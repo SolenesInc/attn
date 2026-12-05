@@ -90,7 +90,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Saves a PNG of the tile that shows the view, as the user sees it now, and returns the file and its size. The picture holds the tile's body alone, one pixel a point, so a point you read off it is the point `view_press` takes. Take one after each change to see what you drew, and after `view_press` to see what the press did. A window must show the tile: the app draws only what it shows. Pass the view file's `path` for a view you opened, or a built-in or kept view's name. The picture goes beside the view file as `<file>.shot.png`, or in your session's folder as `<view>.shot.png`, replacing the last one, unless `to` names another file.
+      Saves a PNG of the tile that shows the view, in the state the user sees now, and returns the file and its size. The picture holds the tile's body alone, one pixel a point, so a point you read off it is the point `view_press` takes. A view without a script is pictured whole, from its top, even where it runs past the tile; a scripted view is pictured at the tile's size. Take one after each change to see what you drew, and after `view_press` to see what the press did. A window must show the tile: the app draws only what it shows. Pass the view file's `path` for a view you opened, or a built-in or kept view's name. The picture goes beside the view file as `<file>.shot.png`, or in your session's folder as `<view>.shot.png`, replacing the last one, unless `to` names another file.
     args:
       - {name: view, type: name, cli: pos, one_of: target, doc: "a built-in or kept view's name"}
       - {name: path, type: path, cli: "--path", one_of: target, placeholder: "<file.md>", doc: "the view file you opened"}
