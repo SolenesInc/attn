@@ -65,7 +65,8 @@ type liveDoc struct {
 	doc           *livedoc.Document
 	rev           int
 	writtenRev    int
-	written       string
+	fileRev       int
+	fileText      string
 	history       []liveDocEntry
 	floors        map[*wsClient]int
 	reconciling   liveDocReconcile
@@ -89,11 +90,9 @@ const (
 	liveDocAuthor  = string(protocol.LiveDocEntryKindAuthor)
 )
 
-// liveDocReconcile pairs outside writes with the sessions that report editing the file, in whichever
-// order the watcher and the report arrive (D19).
 // liveDocReconcile is what reconciling outside writes knows between write-outs (D19): a session's
 // report waiting for the write it names, the edit of a write waiting for its author, and the hash of
-// the file the document has taken in since its row was written, so no write is taken in twice.
+// an outside write the document has taken in that the file still holds, so no write is taken in twice.
 type liveDocReconcile struct {
 	Report   *livedoc.Author `json:"report,omitempty"`
 	Awaiting string          `json:"awaiting,omitempty"`
@@ -283,7 +282,7 @@ func (ld *liveDoc) load() error {
 		if !exists {
 			return fmt.Errorf("%s does not exist", ld.rel)
 		}
-		ld.doc, ld.written = livedoc.NewDocument(content), content
+		ld.doc, ld.fileText = livedoc.NewDocument(content), content
 		return ld.storeWritten()
 	}
 	if !exists && len(row.Ops) == 0 {
@@ -299,7 +298,8 @@ func (ld *liveDoc) load() error {
 	if err := json.Unmarshal(row.Reconcile, &ld.reconciling); err != nil {
 		return fmt.Errorf("read its reconcile state: %w", err)
 	}
-	ld.written, ld.rev, ld.writtenRev = ld.doc.Text, row.WrittenRev, row.WrittenRev
+	rowText := ld.doc.Text
+	ld.rev, ld.writtenRev = row.WrittenRev, row.WrittenRev
 	for _, op := range row.Ops {
 		var e liveDocEntry
 		if err := json.Unmarshal(op.Entry, &e); err != nil {
@@ -311,7 +311,11 @@ func (ld *liveDoc) load() error {
 		ld.rev = op.Rev
 		ld.history = append(ld.history, e)
 	}
-	if ld.rev > ld.writtenRev || exists && content != ld.written {
+	ld.fileText, ld.fileRev = rowText, ld.writtenRev
+	if exists && ld.rev > ld.writtenRev && changeSize(ld.doc.Text, content) < changeSize(rowText, content) {
+		ld.fileText, ld.fileRev = ld.doc.Text, ld.rev
+	}
+	if ld.rev > ld.writtenRev || exists && content != ld.fileText {
 		ld.writeOutNow()
 	}
 	return nil
@@ -461,7 +465,7 @@ func (ld *liveDoc) transformed(op livedoc.Op) livedoc.Op {
 
 // trimHistory forgets entries no client's next op and no reconcile needs to transform over.
 func (ld *liveDoc) trimHistory() {
-	floor := ld.writtenRev
+	floor := ld.fileRev
 	for _, f := range ld.floors {
 		floor = min(floor, f)
 	}
@@ -524,7 +528,7 @@ func (ld *liveDoc) writeOut() bool {
 			return nil
 		}
 		text := ld.doc.Text
-		if exists && content != text && content != ld.written && notebook.Hash([]byte(content)) != ld.reconciling.Absorbed {
+		if exists && content != text && content != ld.fileText && notebook.Hash([]byte(content)) != ld.reconciling.Absorbed {
 			if err := ld.reconcile(content); err != nil {
 				ld.d.logf("live document %s: reconcile an outside write: %v", ld.path, err)
 				return nil
@@ -533,7 +537,7 @@ func (ld *liveDoc) writeOut() bool {
 		} else {
 			ld.reconciling.Report = nil
 		}
-		if exists && content == text || !exists && ld.rev == ld.writtenRev {
+		if exists && content == text || !exists && ld.rev == ld.fileRev {
 			holds = exists
 			return nil
 		}
@@ -557,14 +561,12 @@ func (ld *liveDoc) writeOut() bool {
 		crashpoint.At(crashAfterLiveDocWritten)
 	}
 	if holds {
-		absorbed := ld.reconciling.Absorbed
-		ld.reconciling.Absorbed = ""
+		ld.fileText, ld.fileRev, ld.reconciling.Absorbed = ld.doc.Text, ld.rev, ""
+		ld.trimHistory()
 		if err := ld.storeWritten(); err != nil {
-			ld.reconciling.Absorbed = absorbed
 			ld.d.logf("live document %s: store its row: %v", ld.path, err)
 		} else {
-			ld.written, ld.writtenRev = ld.doc.Text, ld.rev
-			ld.trimHistory()
+			ld.writtenRev = ld.rev
 			ld.stopWriteOut()
 		}
 	}
@@ -574,7 +576,7 @@ func (ld *liveDoc) writeOut() bool {
 // reconcile applies what an outside write changed in the file as an unreviewed edit, word by word,
 // authored by the session that reported writing it (D12, D19).
 func (ld *liveDoc) reconcile(content string) error {
-	op := livedoc.Op{ID: uuid.NewString(), Base: ld.writtenRev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.written, content)}
+	op := livedoc.Op{ID: uuid.NewString(), Base: ld.fileRev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.fileText, content)}
 	op = ld.transformed(op)
 	author := livedoc.Author{Kind: livedoc.AuthorUnknown}
 	edit := livedoc.Edit{ID: uuid.NewString(), Activity: "File write", At: time.Now()}
@@ -881,7 +883,7 @@ func (d *Daemon) liveDocsWent(root string, abs []string) {
 func (d *Daemon) liveDocWritten(path string, ld *liveDoc) (string, bool) {
 	if ld != nil {
 		written := ""
-		ld.call(func() { written = ld.written })
+		ld.call(func() { written = ld.fileText })
 		return written, true
 	}
 	row, found, err := d.store.LiveDoc(path)
@@ -1008,6 +1010,15 @@ func (d *Daemon) forgetGoneLiveDocs() {
 			d.logf("live documents: delete the row of %s: %v", path, err)
 		}
 	}
+}
+
+// changeSize answers how many bytes turning a into b deletes and inserts.
+func changeSize(a, b string) int {
+	size := 0
+	for _, s := range livedoc.Diff(a, b) {
+		size += s.Del + len(s.Ins)
+	}
+	return size
 }
 
 func coveringPath(path string, changed []string) string {

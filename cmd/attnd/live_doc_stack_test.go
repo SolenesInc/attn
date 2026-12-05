@@ -116,6 +116,72 @@ func TestAWriteOutCutOffBeforeItsRowIsStoredTakesInItsTextOnce(t *testing.T) {
 	}
 }
 
+func TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords(t *testing.T) {
+	for _, tc := range []struct {
+		name, written, outside string
+		cutOff                 func(s *testworld.Stack)
+	}{
+		{"cut off after writing the file, before storing its row", "hello world\n", "Hello world\n", func(s *testworld.Stack) {
+			s.AwaitTimer(daemon.LiveDocWriteOutTimer)
+			s.Advance(daemon.LiveDocWriteOutDelay)
+			s.AwaitCrash()
+		}},
+		{"killed before the write-out", "hello\n", "Hello\n", func(s *testworld.Stack) { s.Kill() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t)
+			root := filepath.Join(s.Dir, "notebook")
+			if err := os.MkdirAll(root, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(root, "plan.md")
+			if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s.StartCrashingAt("live-doc-written")
+			app := s.App()
+			opened := openLiveDoc(t, app, "plan.md")
+			app.Send(protocol.LiveDocOpMessage{Cmd: protocol.CmdLiveDocOp, Doc: protocol.Deref(opened.Doc), Op: protocol.LiveDocOp{ID: "typed", Base: protocol.Deref(opened.Rev), Splices: []protocol.LiveDocSplice{{At: len("hello"), Ins: protocol.Ptr(" world")}}}})
+			testworld.Await(app, protocol.EventLiveDocOps, func(m protocol.LiveDocOpsMessage) bool {
+				return len(m.Entries) == 1 && m.Entries[0].Op != nil && m.Entries[0].Op.ID == "typed"
+			})
+			tc.cutOff(s)
+			if on, err := os.ReadFile(path); err != nil || string(on) != tc.written {
+				t.Fatalf("the daemon stopped with the file holding %q (%v), want %q", on, err, tc.written)
+			}
+			if err := os.WriteFile(path, []byte(tc.outside), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			s.Start()
+			reopened := liveDocOf(t, openLiveDoc(t, s.App(), "plan.md").Document)
+			if reopened.Text != "Hello world\n" || len(reopened.Edits) != 1 {
+				t.Fatalf("after the restart the document holds %q with edits %+v, want the typing once and one outside edit", reopened.Text, reopened.Edits)
+			}
+			for id, edit := range reopened.Edits {
+				var written, removed []string
+				for _, sp := range reopened.Spans {
+					if sp.Edit == id {
+						written = append(written, reopened.Text[sp.Start:sp.End])
+					}
+				}
+				for _, mark := range reopened.Tombstones {
+					if mark.Edit == id {
+						removed = append(removed, mark.Removed.Text)
+					}
+				}
+				if edit.Author.Kind != livedoc.AuthorUnknown || !reflect.DeepEqual(written, []string{"Hello"}) || !reflect.DeepEqual(removed, []string{"hello"}) {
+					t.Fatalf("the outside edit by %+v wrote %q and removed %q, want only Hello for hello, by no one known", edit.Author, written, removed)
+				}
+			}
+			if on, err := os.ReadFile(path); err != nil || string(on) != reopened.Text {
+				t.Fatalf("after the restart the file holds %q (%v), want %q", on, err, reopened.Text)
+			}
+		})
+	}
+}
+
 func openLiveDoc(t *testing.T, p *testworld.Peer, path string) protocol.LiveDocSnapshotMessage {
 	t.Helper()
 	id := uuid.NewString()

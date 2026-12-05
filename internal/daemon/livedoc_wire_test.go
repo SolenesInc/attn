@@ -529,6 +529,40 @@ func TestTypingTheDaemonCouldNotWriteOutSurvivesTheClose(t *testing.T) {
 	}
 }
 
+func TestTypingAfterAWriteOutWhoseRowWasNotStoredIsNotAnOutsideEdit(t *testing.T) {
+	w, root := liveWorld(t)
+	w.closeWatchWindows()
+	app := w.App()
+	fsWriteFile(t, filepath.Join(root, "row.md"), []byte("hello\n"))
+	fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "external" && slices.Contains(m.Paths, "row.md")
+	})
+	editor := liveOpen(t, app, "row.md")
+	editor.send("typed", insertAt(len("hello"), " world"))
+	editor.confirm("typed")
+	w.awaitTimer(daemon.LiveDocWriteOutTimer)
+	restore := w.RefuseDatabaseCommits()
+	w.advance(daemon.LiveDocWriteOutDelay)
+	liveAwaitWrittenOut(t, app, root, "row.md")
+	restore()
+	if got := liveFile(t, root, "row.md"); got != "hello world\n" {
+		t.Fatalf("the write-out whose row was refused left the file holding %q", got)
+	}
+
+	editor.send("more", insertAt(len("hello world"), "!"))
+	editor.confirm("more")
+	w.awaitTimer(daemon.LiveDocWriteOutTimer)
+	w.advance(daemon.LiveDocWriteOutDelay)
+	liveAwaitWrittenOut(t, app, root, "row.md")
+	now := liveOpen(t, app, "row.md").confirmed
+	if now.Text != "hello world!\n" || len(now.Edits) != 0 {
+		t.Fatalf("after more typing the document holds %q with edits %+v, want the typing once and no outside edit", now.Text, now.Edits)
+	}
+	if got := liveFile(t, root, "row.md"); got != now.Text {
+		t.Fatalf("the file holds %q, want %q", got, now.Text)
+	}
+}
+
 func TestAnOpenDocumentFollowsItsFileWhenItIsRenamed(t *testing.T) {
 	w, root := liveWorld(t)
 	w.closeWatchWindows()
