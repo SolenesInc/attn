@@ -91,24 +91,36 @@ func (c *Client) EnsureManagedClone(ctx context.Context, cloneURL, target, expec
 	if missingHTTPSAuthorization(cloneURL, authorization) {
 		return "", false, ErrAuthorizationMissing
 	}
+	mainRepo, err := c.cloneThroughStaging(ctx, cloneURL, target, expectedIdentity, authorization, c.writePackBitmaps)
+	return mainRepo, err == nil, err
+}
+
+// ClonePersonal clones into target with the machine's own git credentials. Nothing appears at target unless the
+// clone finished and its origin is expectedIdentity.
+func (c *Client) ClonePersonal(ctx context.Context, cloneURL, target, expectedIdentity string) (string, error) {
+	return c.cloneThroughStaging(ctx, cloneURL, target, expectedIdentity, "", nil)
+}
+
+func (c *Client) cloneThroughStaging(ctx context.Context, cloneURL, target, expectedIdentity, authorization string, prepare func(context.Context, string) error) (string, error) {
 	parent := filepath.Dir(target)
 	if err := os.MkdirAll(parent, 0o700); err != nil {
-		return "", false, fmt.Errorf("create managed clone parent: %w", err)
+		return "", fmt.Errorf("create clone parent: %w", err)
 	}
 	stagingRoot, err := os.MkdirTemp(parent, ".clone-*")
 	if err != nil {
-		return "", false, fmt.Errorf("create managed clone staging directory: %w", err)
+		return "", fmt.Errorf("create clone staging directory: %w", err)
 	}
 	defer os.RemoveAll(stagingRoot)
 	staging := filepath.Join(stagingRoot, "repo")
 	if err := c.cloneWithHTTPAuthorization(ctx, cloneURL, staging, authorization); err != nil {
-		return "", false, err
+		return "", err
 	}
-	if err := c.writePackBitmaps(ctx, staging); err != nil {
-		return "", false, err
+	if prepare != nil {
+		if err := prepare(ctx, staging); err != nil {
+			return "", err
+		}
 	}
-	mainRepo, err := c.publishManagedClone(ctx, staging, target, expectedIdentity)
-	return mainRepo, err == nil, err
+	return c.publishManagedClone(ctx, staging, target, expectedIdentity)
 }
 
 func (c *Client) writePackBitmaps(ctx context.Context, repo string) error {

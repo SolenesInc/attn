@@ -363,6 +363,11 @@ that outpost is offline, the accepted operation waits until the outpost returns.
 `attn delegate status <request-id>` names the host the operation is waiting for.
 Removing that outpost fails the waiting operation.
 
+With **Repositories on every machine** on in **Settings → Experimental**
+(`repository_resolver_enabled`), `--repo acme/shop` replaces `--cwd`: the
+outpost finds its clone of the repository, or clones it into its projects
+folder.
+
 On the Mac, you can settle, snooze and unsnooze the agent's turn, read the
 agent's assistant messages and transcript, and reload the agent's current
 conversation. Harness commands such as `/clear`, `/new` and `/resume` keep the

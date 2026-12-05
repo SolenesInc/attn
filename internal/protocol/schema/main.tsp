@@ -1655,7 +1655,8 @@ model DelegateMessage {
   source_session_id?: SessionID;
   host?: string;
   assignment: DelegateAssignment;
-  cwd: string;
+  cwd: string; // Empty when repo names the repository
+  repo?: string; // host/owner/name or owner/name, found or cloned on the target machine; needs repository_resolver_enabled
   cwd_base?: string;
   checkout?: DelegateCheckout;
   agent?: string;
@@ -4023,6 +4024,69 @@ model CheckoutDirectory {
   path: string;
   repo_root: string;
 }
+// Lists the clones and worktrees on one machine, from its index of projects_directory and the
+// given folders. Read from files, re-checked against the disk on every request.
+@extension("x-on", #{ machine: "host" })
+model RepositoryScanMessage {
+  cmd: "repository_scan";
+  host: string;
+  paths?: string[]; // Main repositories outside projects_directory that the home's recent locations hold for this machine
+}
+model RepositoryCheckout {
+  path: string;
+  main_repo?: string; // Set for a worktree: the clone it belongs to
+  origin: string; // Empty when the checkout has no origin remote
+  branch: string; // Empty when HEAD is detached
+}
+model RepositoryScan {
+  projects_directory: string; // This machine's own, expanded
+  checkouts: RepositoryCheckout[];
+}
+
+// Clones a repository into path on one machine, with that machine's own git credentials. Refuses a path that holds
+// anything; a failed clone leaves no folder at path.
+@extension("x-on", #{ machine: "host" })
+model RepositoryCloneMessage {
+  cmd: "repository_clone";
+  host: string;
+  identity: string; // host/owner/name the clone's origin must have
+  url: string; // The transport git clones with
+  path: string;
+}
+model RepositoryCloneResult {
+  path: string;
+}
+
+// Where a repository is, or was cloned, on one machine.
+model RepositoryPlacement {
+  identity: string;
+  host: string; // Machine id
+  path: string;
+  rule: string; // Why this path, such as the most used of 3 clones
+  others: string[]; // The machine's other clones of the identity; --cwd picks one
+  cloned_from?: string; // The URL cloned, when the repository was missing
+  renamed_from?: string; // The identity the clone's origin still names after a rename
+}
+
+// Finds a repository on a machine and, with place, chooses its clone or clones it. Needs
+// repository_resolver_enabled.
+@extension("x-on", #{ home: true })
+model RepositoryResolveMessage {
+  cmd: "repository_resolve";
+  request_id?: string;
+  host?: string; // Machine name or id; absent is the home
+  repo: string; // host/owner/name or owner/name
+  place: boolean; // false identifies only
+}
+model RepositoryResolveResultMessage {
+  event: "repository_resolve_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  identity?: string;
+  placement?: RepositoryPlacement;
+}
+
 model CheckoutInspection {
   cwd: string;
   exists: boolean;
@@ -9655,6 +9719,7 @@ model DelegateResult {
   // Why the first turn is unconfirmed: the wait hit its limit. Names the limit
   // and where to look. Absent when first_turn_at is set.
   first_turn_unconfirmed?: string;
+  repository?: RepositoryPlacement; // Where repo resolved
 }
 
 model DelegationFailure {
@@ -10645,6 +10710,7 @@ alias DaemonEvent =
   | HarnessModelsResultMessage
   | HarnessTargetsResultMessage
   | MachinesReadResultMessage
+  | RepositoryResolveResultMessage
   | MachineProcessesResultMessage
   | MachineSignalResultMessage
   | AgentCatalogResultMessage

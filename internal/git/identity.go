@@ -65,6 +65,12 @@ func ParseRemote(remote string) (Identity, bool) {
 	return id, true
 }
 
+type BareNameError struct{ Name string }
+
+func (e *BareNameError) Error() string {
+	return fmt.Sprintf("%q is only a name; pass owner/%s or host/owner/%s", e.Name, e.Name, e.Name)
+}
+
 var errNotIdentity = errors.New("repository identity must be host/owner/repository")
 
 func ParseIdentity(text string) (Identity, error) {
@@ -97,7 +103,7 @@ func ParseRepoArg(text string) (RepoArg, error) {
 		return RepoArg{Short: &OwnerName{Owner: parts[0], Name: parts[1]}}, nil
 	case 1:
 		if validComponent(parts[0]) {
-			return RepoArg{}, fmt.Errorf("%q is only a name; pass owner/%s or host/owner/%s", text, parts[0], parts[0])
+			return RepoArg{}, &BareNameError{Name: parts[0]}
 		}
 	}
 	return RepoArg{}, fmt.Errorf("%q is not a repository; pass host/owner/name or owner/name", text)

@@ -647,7 +647,7 @@ func (d *Daemon) defineCodeNav(ctx context.Context, repositoryDir, given, defini
 	}
 	origin := d.repositoryOrigin(reviewTask, repository)
 	if origin == "" {
-		return protocol.CodeNavDefineResult{}, fmt.Errorf("%s has no origin remote; a server definition is keyed by the origin, so outposts with a clone find it", repository)
+		return protocol.CodeNavDefineResult{}, d.originWithoutIdentity(ctx, repository)
 	}
 	key := codeNavSettingKey(origin, language)
 	value := strings.TrimSpace(definition)
@@ -665,6 +665,16 @@ func (d *Daemon) defineCodeNav(ctx context.Context, repositoryDir, given, defini
 		return protocol.CodeNavDefineResult{}, err
 	}
 	return protocol.CodeNavDefineResult{Key: key, Origin: origin, Definition: optional(value)}, nil
+}
+
+func (d *Daemon) originWithoutIdentity(ctx context.Context, repository string) error {
+	_, err := gitValue(ctx, d.gitExecution(), reviewTask, func(ctx context.Context, client *attngit.Client) ([]byte, error) {
+		return client.Output(ctx, attngit.OpMetadata, repository, "remote", "get-url", "origin")
+	})
+	if err != nil {
+		return fmt.Errorf("%s has no origin remote; a server definition is keyed by the origin, so outposts with a clone find it", repository)
+	}
+	return fmt.Errorf("the origin of %s is not host/owner/name, such as github.com/acme/shop; a server definition is keyed by the repository's identity, so outposts with a clone find it", repository)
 }
 
 func validateCodeNavDefinition(value string) error {

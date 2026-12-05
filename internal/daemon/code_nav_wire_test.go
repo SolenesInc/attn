@@ -282,6 +282,20 @@ func TestALanguageWithNoServerIsMissingAndTheReviewStillReads(t *testing.T) {
 	}
 }
 
+func TestNavSetRefusesARepositoryWithoutAnIdentity(t *testing.T) {
+	w := newWorld(t)
+	cli := w.Client()
+	repo := reviewRepo(t)
+	definition := `{"command": ["zls"], "extensions": [".zig"]}`
+	if _, err := cli.CodeNavDefine(repo, "zig", definition); err == nil || !strings.Contains(err.Error(), "has no origin remote") {
+		t.Errorf("nav set in a repository without an origin answered %v, want a refusal saying it has no origin remote", err)
+	}
+	runGit(t, repo, "remote", "add", "origin", w.Path("calc.git"))
+	if _, err := cli.CodeNavDefine(repo, "zig", definition); err == nil || !strings.Contains(err.Error(), "is not host/owner/name") || !strings.Contains(err.Error(), "keyed by the repository's identity") {
+		t.Errorf("nav set in a repository whose origin is a local path answered %v, want a refusal saying the origin is not host/owner/name", err)
+	}
+}
+
 func TestAnAnswerOutsideTheRepositoryOpensThatFileAndNoOtherOutsideFile(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

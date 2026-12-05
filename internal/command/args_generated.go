@@ -588,6 +588,7 @@ type DelegateArgs struct {
 	Authorization      string  `json:"authorization,omitempty"`
 	Host               string  `json:"host,omitempty"`
 	Cwd                string  `json:"cwd,omitempty"`
+	Repo               string  `json:"repo,omitempty"`
 	ReuseCheckout      bool    `json:"reuse_checkout,omitempty"`
 	NewWorktree        bool    `json:"new_worktree,omitempty"`
 	Branch             string  `json:"branch,omitempty"`

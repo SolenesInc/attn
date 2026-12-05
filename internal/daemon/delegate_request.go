@@ -78,8 +78,8 @@ func validateDelegateRequestShape(msg *protocol.DelegateMessage) error {
 	default:
 		return fmt.Errorf("unsupported assignment kind %q", msg.Assignment.Kind)
 	}
-	if strings.TrimSpace(msg.Cwd) == "" {
-		return fmt.Errorf("cwd is required")
+	if (strings.TrimSpace(msg.Cwd) == "") == (strings.TrimSpace(protocol.Deref(msg.Repo)) == "") {
+		return fmt.Errorf("pass exactly one of cwd or repo")
 	}
 	if msg.Choice != nil && strings.TrimSpace(protocol.Deref(msg.Role)) == "" {
 		return fmt.Errorf("choice requires role")

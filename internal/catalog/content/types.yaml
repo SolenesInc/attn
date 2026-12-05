@@ -70,6 +70,10 @@ types:
     json: {type: string, minLength: 1}
     doc: "A path on the caller's machine."
     placeholder: "<path>"
+  repository:
+    json: {type: string, minLength: 1}
+    doc: "A repository as host/owner/name, or owner/name for the one the machine holds on any forge, github.com when it holds none."
+    placeholder: "<owner/name>"
   url:
     json: {type: string, format: uri}
     placeholder: "<url>"

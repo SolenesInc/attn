@@ -1,0 +1,143 @@
+package daemon_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func delegateRepository(repo string, checkout *protocol.DelegateCheckout) protocol.DelegateMessage {
+	request := delegateCheckoutAt("", checkout)
+	request.Repo = protocol.Ptr(repo)
+	return request
+}
+
+func projectsFolder(t *testing.T, app *testworld.Peer) string {
+	t.Helper()
+	projects, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "projects_directory", projects)
+	return projects
+}
+
+func cloneAt(t *testing.T, path, origin string) string {
+	t.Helper()
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, path, "init", "-q", "-b", "main")
+	commitFile(t, path, "README.md", filepath.Base(path)+"\n")
+	runGit(t, path, "remote", "add", "origin", origin)
+	return path
+}
+
+func resolveRepository(t *testing.T, app *testworld.Peer, repo string) protocol.RepositoryResolveResultMessage {
+	t.Helper()
+	id := uuid.NewString()
+	return testworld.Request(app, protocol.RepositoryResolveMessage{Cmd: protocol.CmdRepositoryResolve, RequestID: protocol.Ptr(id), Repo: repo, Place: true},
+		protocol.EventRepositoryResolveResult, func(m protocol.RepositoryResolveResultMessage) bool { return protocol.Deref(m.RequestID) == id })
+}
+
+func TestADelegationNamesItsRepositoryOnlyWithTheResolverOn(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	projects := projectsFolder(t, app)
+	shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+	w.SetCodexFolderTrust(shop, "trusted")
+
+	if result, err := cli.Delegate(delegateRepository("forge.test/acme/shop", reuseMain())); err == nil || !strings.Contains(err.Error(), "repository_resolver_enabled") {
+		t.Errorf("delegating by repository with the resolver off = %+v, %v; want a refusal naming repository_resolver_enabled", result, err)
+	}
+	result, err := cli.Delegate(delegateCheckoutAt(shop, reuseMain()))
+	if err != nil || result.Directory != shop || result.Repository != nil {
+		t.Errorf("delegating into a folder with the resolver off = %+v, %v; want the delegate in %s and no repository", result, err, shop)
+	}
+}
+
+func TestARepositoryThatCannotBeNamedOrPlacedIsRefusedByName(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "repository_resolver_enabled", "true")
+	projects := projectsFolder(t, app)
+	shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+	mirror := cloneAt(t, filepath.Join(projects, "mirrors", "shop"), "https://mirror.test/acme/shop.git")
+	taken := cloneAt(t, filepath.Join(projects, "billing"), "git@forge.test:other/billing.git")
+
+	for _, row := range []struct {
+		name, repo string
+		refusal    []string
+	}{
+		{name: "a bare name", repo: "shop",
+			refusal: []string{"forge.test/acme/shop (", ":" + shop + ")", "mirror.test/acme/shop (", ":" + mirror + ")"}},
+		{name: "an owner/name held on two forges", repo: "acme/shop",
+			refusal: []string{"forge.test/acme/shop", "mirror.test/acme/shop"}},
+		{name: "a landing folder that holds another clone", repo: "forge.test/acme/billing",
+			refusal: []string{taken + " is taken: it holds a clone of git@forge.test:other/billing.git"}},
+	} {
+		result, err := cli.Delegate(delegateRepository(row.repo, reuseMain()))
+		if err == nil {
+			t.Errorf("%s: delegating = %+v; want it refused", row.name, result)
+			continue
+		}
+		for _, want := range row.refusal {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: the refusal %q does not name %q", row.name, err, want)
+			}
+		}
+	}
+
+	if origin := strings.TrimSpace(runGit(t, taken, "remote", "get-url", "origin")); origin != "git@forge.test:other/billing.git" {
+		t.Errorf("the taken folder's clone now has origin %s", origin)
+	}
+	if sessions, err := cli.Query(""); err != nil || len(sessions) != 0 {
+		t.Errorf("refused delegations left sessions %+v, %v", sessions, err)
+	}
+}
+
+func TestADelegationByRepositoryLandsInTheCloneItsMachineUses(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "repository_resolver_enabled", "true")
+	projects := projectsFolder(t, app)
+	near := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+	far := cloneAt(t, filepath.Join(projects, "work", "shop"), "git@forge.test:acme/shop.git")
+	w.SetCodexFolderTrust(near, "trusted")
+	w.SetCodexFolderTrust(far, "trusted")
+
+	tie := resolveRepository(t, app, "forge.test/acme/shop")
+	if !tie.Success || tie.Placement == nil || tie.Placement.Path != near || !reflect.DeepEqual(tie.Placement.Others, []string{far}) {
+		t.Errorf("resolving two clones neither of which was used = %+v (%s); want the shorter path %s, others %s", tie.Placement, protocol.Deref(tie.Error), near, far)
+	}
+
+	w.Spawn(app, fakeagent.Codex, far)
+	used, err := cli.Delegate(delegateRepository("acme/shop", delegateNewWorktree("feat/used", "main")))
+	if err != nil {
+		t.Fatalf("delegating once %s was used: %v", far, err)
+	}
+	if placed := used.Repository; placed == nil || placed.Identity != "forge.test/acme/shop" || placed.Path != far || !reflect.DeepEqual(placed.Others, []string{near}) {
+		t.Errorf("the delegation's repository = %+v; want forge.test/acme/shop at the used %s, others %s", placed, far, near)
+	}
+	if want := filepath.Join(projects, "work", "shop--feat-used"); used.Directory != want {
+		t.Errorf("the delegate works in %s; want a worktree of the used clone at %s", used.Directory, want)
+	}
+
+	fix := filepath.Join(projects, "shop--fix")
+	runGit(t, near, "worktree", "add", "-q", "-b", "fix", fix)
+	reused, err := cli.Delegate(delegateRepository("forge.test/acme/shop", &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "fix"}))
+	if err != nil {
+		t.Fatalf("delegating to reuse the fix checkout: %v", err)
+	}
+	if reused.Directory != fix || reused.Repository == nil || reused.Repository.Path != fix {
+		t.Errorf("reusing branch fix = directory %s, repository %+v; want the checkout %s that has fix checked out", reused.Directory, reused.Repository, fix)
+	}
+}

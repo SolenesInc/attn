@@ -78,7 +78,7 @@ machines share is refused, and the refusal lists their ids. An unknown or
 unreachable host fails before acceptance. A retry or home restart keeps the accepted machine and
 path.
 
-Every delegation, including handover, requires `--cwd`. Attn does not infer it from the source session. Outside Git, the folder is enough. Inside Git, explicitly choose one mode and its branch arguments:
+Every delegation, including handover, names its folder with `--cwd` or its repository with `--repo`. Attn does not infer either from the source session. Outside Git, the folder is enough. Inside Git, explicitly choose one mode and its branch arguments:
 
 ```sh
 # Reuse a checkout on its current branch.
@@ -98,6 +98,14 @@ attn delegate --seed s-example --role builder \
 and checks them there. On your own machine, a relative cwd starts at your
 shell's directory. For another machine, use an absolute path or quote `~`,
 as in `--host ai-sandbox --cwd '~/project'`, so the target expands it.
+
+`--repo` names the repository instead of a folder, as `host/owner/name` or
+`owner/name`, such as `--repo github.com/acme/shop`. A bare name and a clone URL
+are refused. Attn finds a clone on the target machine, or clones the repository
+into that machine's projects folder, and then applies the checkout mode there.
+With `--reuse-checkout`, it picks the clone on that branch. The reply's
+`repository` names the clone it chose and the other clones it found. `--repo`
+needs the experimental setting `repository_resolver_enabled`.
 
 Reuse mode (`--reuse-checkout`) works in an existing checkout, including a linked worktree. It checks that the checkout is on the branch you name and does not switch it. Both worktree modes create the worktree on the target machine and report its path. Use `--worktree-path` to choose where it goes. The worktree keeps the subdirectory of `--cwd`.
 

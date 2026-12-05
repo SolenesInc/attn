@@ -167,6 +167,9 @@ var Placements = map[string][]Placement{
 	"rename_session":                 {Placement{LocatorHome, ""}},
 	"reopen_inspect":                 {Placement{LocatorMachine, "host"}},
 	"reopen_worktree":                {Placement{LocatorMachine, "host"}},
+	"repository_clone":               {Placement{LocatorMachine, "host"}},
+	"repository_resolve":             {Placement{LocatorHome, ""}},
+	"repository_scan":                {Placement{LocatorMachine, "host"}},
 	"resolve_sessions":               {Placement{LocatorHome, ""}},
 	"restart_shared_codex":           {Placement{LocatorHere, ""}},
 	"retry_home":                     {Placement{LocatorHere, ""}},
@@ -2000,6 +2003,42 @@ func (m ReopenWorktreeMessage) Placement() Placement {
 }
 
 func (m ReopenWorktreeMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (RepositoryCloneMessage) CommandName() string {
+	return "repository_clone"
+}
+
+func (m RepositoryCloneMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m RepositoryCloneMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (RepositoryResolveMessage) CommandName() string {
+	return "repository_resolve"
+}
+
+func (m RepositoryResolveMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RepositoryResolveMessage) Locate() string {
+	return ""
+}
+
+func (RepositoryScanMessage) CommandName() string {
+	return "repository_scan"
+}
+
+func (m RepositoryScanMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m RepositoryScanMessage) Locate() string {
 	return string(m.Host)
 }
 

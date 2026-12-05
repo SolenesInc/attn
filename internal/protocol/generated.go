@@ -4494,6 +4494,9 @@ type DelegateMessage struct {
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
 
+	// Repo corresponds to the JSON schema field "repo".
+	Repo *string `json:"repo,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
@@ -4545,6 +4548,9 @@ type DelegateResult struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
+	// Repository corresponds to the JSON schema field "repository".
+	Repository *RepositoryPlacement `json:"repository,omitempty,omitzero"`
 
 	// Role corresponds to the JSON schema field "role".
 	Role *string `json:"role,omitempty,omitzero"`
@@ -11311,6 +11317,121 @@ type ReposUpdatedMessage struct {
 
 	// Repos corresponds to the JSON schema field "repos".
 	Repos []RepoState `json:"repos,omitempty,omitzero"`
+}
+
+type RepositoryCheckout struct {
+	// Branch corresponds to the JSON schema field "branch".
+	Branch string `json:"branch"`
+
+	// MainRepo corresponds to the JSON schema field "main_repo".
+	MainRepo *string `json:"main_repo,omitempty,omitzero"`
+
+	// Origin corresponds to the JSON schema field "origin".
+	Origin string `json:"origin"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type RepositoryCloneMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Identity corresponds to the JSON schema field "identity".
+	Identity string `json:"identity"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// URL corresponds to the JSON schema field "url".
+	URL string `json:"url"`
+}
+
+type RepositoryCloneResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type RepositoryPlacement struct {
+	// ClonedFrom corresponds to the JSON schema field "cloned_from".
+	ClonedFrom *string `json:"cloned_from,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Identity corresponds to the JSON schema field "identity".
+	Identity string `json:"identity"`
+
+	// Others corresponds to the JSON schema field "others".
+	Others []string `json:"others"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// RenamedFrom corresponds to the JSON schema field "renamed_from".
+	RenamedFrom *string `json:"renamed_from,omitempty,omitzero"`
+
+	// Rule corresponds to the JSON schema field "rule".
+	Rule string `json:"rule"`
+}
+
+type RepositoryResolveMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place bool `json:"place"`
+
+	// Repo corresponds to the JSON schema field "repo".
+	Repo string `json:"repo"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type RepositoryResolveResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Identity corresponds to the JSON schema field "identity".
+	Identity *string `json:"identity,omitempty,omitzero"`
+
+	// Placement corresponds to the JSON schema field "placement".
+	Placement *RepositoryPlacement `json:"placement,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type RepositoryScan struct {
+	// Checkouts corresponds to the JSON schema field "checkouts".
+	Checkouts []RepositoryCheckout `json:"checkouts"`
+
+	// ProjectsDirectory corresponds to the JSON schema field "projects_directory".
+	ProjectsDirectory string `json:"projects_directory"`
+}
+
+type RepositoryScanMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Paths corresponds to the JSON schema field "paths".
+	Paths []string `json:"paths,omitempty,omitzero"`
 }
 
 type ResolveSessionsMessage struct {

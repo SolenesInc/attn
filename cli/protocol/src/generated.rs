@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6e0760757676";
+pub const PROTOCOL_VERSION: &str = "150ab1d77134";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3927,6 +3927,8 @@ pub struct DelegateMessage {
     pub priority: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
@@ -3966,6 +3968,8 @@ pub struct DelegateResult {
     pub predecessor_session_id: Option<SessionID>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<RepositoryPlacement>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     pub seed_id: String,
@@ -10328,6 +10332,115 @@ impl ReposUpdatedMessage {
     pub fn new() -> Self {
         Self {
             event: "repos_updated".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryCheckout {
+    pub branch: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_repo: Option<String>,
+    pub origin: String,
+    pub path: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryCloneMessage {
+    pub cmd: String,
+    pub host: String,
+    pub identity: String,
+    pub path: String,
+    pub url: String,
+}
+
+impl RepositoryCloneMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "repository_clone".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryCloneResult {
+    pub path: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryPlacement {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloned_from: Option<String>,
+    pub host: String,
+    pub identity: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub others: Vec<String>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed_from: Option<String>,
+    pub rule: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryResolveMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub place: bool,
+    pub repo: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl RepositoryResolveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "repository_resolve".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryResolveResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<RepositoryPlacement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+}
+
+impl RepositoryResolveResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "repository_resolve_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryScan {
+    #[serde(deserialize_with = "null_as_default")]
+    pub checkouts: Vec<RepositoryCheckout>,
+    pub projects_directory: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryScanMessage {
+    pub cmd: String,
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paths: Option<Vec<String>>,
+}
+
+impl RepositoryScanMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "repository_scan".to_string(),
             ..Self::default()
         }
     }

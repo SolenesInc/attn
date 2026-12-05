@@ -25,6 +25,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "authorization", cli: Cli::Flag("authorization"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "host", cli: Cli::Flag("host"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "cwd", cli: Cli::Flag("cwd"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "repo", cli: Cli::Flag("repo"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "reuse_checkout", cli: Cli::Flag("reuse-checkout"), value: Value::Bool, source: Source::Given, required: false, list: false },
             Arg { name: "new_worktree", cli: Cli::Flag("new-worktree"), value: Value::Bool, source: Source::Given, required: false, list: false },
             Arg { name: "branch", cli: Cli::Flag("branch"), value: Value::Text, source: Source::Given, required: false, list: false },

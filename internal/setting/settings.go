@@ -97,9 +97,9 @@ var (
 		Since:   "2026-12-05",
 		Search:  "machines health vitals cpu memory disk pressure outposts load processes",
 	})
-	RepositoryResolverEnabled = feature("repository_resolver_enabled", "Show each machine's projects folder in Settings → Machines, where attn looks for that machine's repositories: true or false. Experimental; off by default.", Info{
+	RepositoryResolverEnabled = feature("repository_resolver_enabled", "Let attn delegate --repo find a repository on the target machine, or clone it into that machine's projects folder, and show each machine's projects folder in Settings → Machines: true or false. Experimental; off by default.", Info{
 		Name:    "Repositories on every machine",
-		Summary: "Show and change each machine's projects folder in Settings → Machines.",
+		Summary: "Delegate with attn delegate --repo, which finds the repository on the machine or clones it into the machine's projects folder. Show and change each machine's projects folder in Settings → Machines.",
 		Group:   Connections,
 		Applies: Now,
 		Stage:   Experimental,

@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
@@ -27,9 +28,10 @@ type acceptedDelegationRequest struct {
 }
 
 type delegationTarget struct {
-	Host string    `json:"resolved_host"`
-	Cwd  string    `json:"resolved_cwd"`
-	By   who.Actor `json:"resolved_by"`
+	Host       string    `json:"resolved_host"`
+	Cwd        string    `json:"resolved_cwd"`
+	Repository string    `json:"resolved_repository,omitempty"`
+	By         who.Actor `json:"resolved_by"`
 }
 
 func (d *Daemon) startDelegation(ctx context.Context, msg *protocol.DelegateMessage, by who.Actor) (*protocol.DelegationOperation, error) {
@@ -52,7 +54,12 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 	if err := validateDelegateRequestShape(msg); err != nil {
 		return nil, err
 	}
-	if filepath.IsAbs(msg.Cwd) || namesHome(msg.Cwd) {
+	if msg.Repo != nil {
+		if err := d.requireRepositoryResolver(); err != nil {
+			return nil, err
+		}
+	}
+	if filepath.IsAbs(msg.Cwd) || namesHome(msg.Cwd) || msg.Repo != nil {
 		msg.CwdBase = nil
 	}
 	profile, err := d.resolveGardenProfile(protocol.Deref(msg.SourceSessionID), protocol.Deref(msg.ProfileID), "")
@@ -83,7 +90,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 		if protocol.TrimID(protocol.Deref(saved.SourceSessionID)) == "" {
 			saved.SourceSessionID = nil
 		}
-		if filepath.IsAbs(saved.Cwd) || namesHome(saved.Cwd) {
+		if filepath.IsAbs(saved.Cwd) || namesHome(saved.Cwd) || saved.Repo != nil {
 			saved.CwdBase = nil
 		}
 		normalized, err := json.Marshal(saved)
@@ -152,17 +159,27 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			parentSeedID, _ = d.gardenDispatchCrown(sourceID)
 		}
 	}
-	callerHost := d.originPlace(ctx).ID()
-	cwd := msg.Cwd
-	if base := protocol.Deref(msg.CwdBase); base != "" && callerHost == host && !filepath.IsAbs(cwd) && !namesHome(cwd) {
-		cwd = base + string(filepath.Separator) + cwd
-	}
-	inspection, err := d.delegationCheckout(host, cwd, msg.Checkout)
-	if err != nil {
-		return nil, err
+	target := delegationTarget{Host: host, By: by}
+	var inspection protocol.CheckoutInspection
+	if repo := protocol.Deref(msg.Repo); repo != "" {
+		found, err := d.identifyRepository(ctx, repo, []string{host})
+		if err != nil {
+			return nil, err
+		}
+		target.Repository = found.Identity.String()
+	} else {
+		callerHost := d.originPlace(ctx).ID()
+		cwd := msg.Cwd
+		if base := protocol.Deref(msg.CwdBase); base != "" && callerHost == host && !filepath.IsAbs(cwd) && !namesHome(cwd) {
+			cwd = base + string(filepath.Separator) + cwd
+		}
+		if inspection, err = d.delegationCheckout(host, cwd, msg.Checkout); err != nil {
+			return nil, err
+		}
+		target.Cwd = inspection.Cwd
 	}
 	baseCommit := ""
-	if msg.Checkout != nil && msg.Checkout.Kind == protocol.DelegateCheckoutKindNewWorktree {
+	if target.Repository == "" && msg.Checkout != nil && msg.Checkout.Kind == protocol.DelegateCheckoutKindNewWorktree {
 		if inspection.MainRepo == "" {
 			return nil, fmt.Errorf("checkout flags are invalid outside Git: %s", inspection.Cwd)
 		}
@@ -172,7 +189,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			return nil, fmt.Errorf("base ref %q is unavailable; fetch it explicitly or choose another ref", base)
 		}
 	}
-	encoded, err = json.Marshal(acceptedDelegationRequest{DelegateMessage: *msg, delegationTarget: delegationTarget{Host: host, Cwd: inspection.Cwd, By: by}})
+	encoded, err = json.Marshal(acceptedDelegationRequest{DelegateMessage: *msg, delegationTarget: target})
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +325,15 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 	if target.Cwd != "" {
 		msg.Cwd = target.Cwd
 	}
+	var placement *protocol.RepositoryPlacement
+	if target.Repository != "" {
+		placed, err := d.placeDelegationRepository(id, target, msg.Checkout)
+		if err != nil {
+			d.finishDelegationFailure(id, err)
+			return
+		}
+		placement, msg.Cwd, msg.Repo = &placed, placed.Path, nil
+	}
 	var resolved *delegationprefs.Resolved
 	if record.ResolvedPreferences != "" {
 		if err := json.Unmarshal([]byte(record.ResolvedPreferences), &resolved); err != nil {
@@ -360,8 +386,40 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		d.finishDelegationFailure(id, launchErr)
 		return
 	}
+	result.Repository = placement
 	d.persistDelegationTerminal(id, protocol.DelegationOperationStateCompleted,
 		"delegation ready", protocol.Deref(result.ProfileID), "", result, nil)
+}
+
+func (d *Daemon) placeDelegationRepository(id string, target delegationTarget, checkout *protocol.DelegateCheckout) (protocol.RepositoryPlacement, error) {
+	identity, err := git.ParseIdentity(target.Repository)
+	if err != nil {
+		return protocol.RepositoryPlacement{}, err
+	}
+	want := repositoryWant{}
+	if checkout != nil && checkout.Kind == protocol.DelegateCheckoutKindReuse {
+		want.ReuseBranch = strings.TrimSpace(checkout.Branch)
+	}
+	report := func(progress string) {
+		if err := d.store.UpdateDelegationOperation(id, protocol.DelegationOperationStatePreparing, progress, "", "", "", nil, nil, time.Now()); err != nil {
+			d.logf("delegate operation %s progress: %v", id, err)
+		}
+	}
+	found := foundRepository{Identity: identity, Scans: map[string]protocol.RepositoryScan{}}
+	placement, err := d.placeRepository(d.life.Context(), found, target.Host, want, report)
+	if err != nil {
+		return placement, err
+	}
+	report(repositoryPlacementLine(placement, d.repositoryMachineName(placement.Host)))
+	return placement, nil
+}
+
+func repositoryPlacementLine(placement protocol.RepositoryPlacement, machine string) string {
+	line := fmt.Sprintf("repository %s: %s on %s, %s", placement.Identity, placement.Path, machine, placement.Rule)
+	if len(placement.Others) > 0 {
+		line += fmt.Sprintf(". Others: %s. Pass --cwd <path> to use another", strings.Join(placement.Others, ", "))
+	}
+	return line
 }
 
 func (d *Daemon) finishDelegationFailure(id string, err error) {

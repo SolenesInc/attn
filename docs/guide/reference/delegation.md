@@ -40,7 +40,14 @@ The flags you'll reach for most:
 
 - `--brief TEXT` or `--brief-file PATH` plants a new seed for the work. `--seed
   ID` uses an existing seed instead. Pass exactly one of the three.
-- `--cwd PATH` is the folder the delegate works in. It's always required.
+- `--cwd PATH` is the folder the delegate works in. Pass it or `--repo`.
+- `--repo REPOSITORY` names the repository instead of a folder, as
+  `host/owner/name` or `owner/name`, such as `github.com/acme/shop`. Attn finds a
+  clone on the target machine, or clones the repository into that machine's
+  projects folder. The result names the clone it chose and the other clones it
+  found. Attn refuses a bare name and a clone URL. Experimental: turn on
+  **Repositories on every machine** in **Settings → Experimental**
+  (`repository_resolver_enabled`).
 - Inside a Git repository, also pick a checkout: `--reuse-checkout --branch NAME`
   works in the checkout that's already on that branch, `--new-worktree --branch
   NAME --from REF` makes a new branch and worktree, and `--new-worktree

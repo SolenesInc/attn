@@ -174,6 +174,7 @@ type Daemon struct {
 	logger                  *logging.Logger
 	debugLogging            bool
 	ghRegistry              *github.ClientRegistry
+	repositoryIndex         git.CloneIndex
 	reopenGitMu             sync.Mutex
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
 	reopenInspect           func(context.Context, *git.Client, string, string) (branchInspection, error)

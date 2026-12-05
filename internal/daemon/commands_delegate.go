@@ -97,9 +97,9 @@ func delegateRequest(a command.DelegateArgs) (*protocol.DelegateMessage, error) 
 	if note != "" && !a.Handover {
 		return nil, command.Usage("{note} requires {handover}")
 	}
-	cwd := strings.TrimSpace(a.Cwd)
-	if cwd == "" {
-		return nil, command.Usage("{cwd} is required")
+	cwd, repo := strings.TrimSpace(a.Cwd), strings.TrimSpace(a.Repo)
+	if (cwd == "") == (repo == "") {
+		return nil, command.Usage("pass exactly one of {cwd} or {repo}")
 	}
 	checkout, err := delegateCheckout(a)
 	if err != nil {
@@ -111,6 +111,7 @@ func delegateRequest(a command.DelegateArgs) (*protocol.DelegateMessage, error) 
 		RequestID:  strings.TrimSpace(a.RequestID),
 		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr(brief)},
 		Cwd:        cwd,
+		Repo:       nonEmptyText(repo),
 		Checkout:   checkout,
 		Model:      harnessDefault(trimmed(a.Model)),
 		Effort:     harnessDefault(trimmed(a.Effort)),
