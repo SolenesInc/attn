@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Notebook quote caret and hit testing use the wrong font metrics",
+  "at": "2026-12-05T21:09:39.695Z",
+  "detail": "Quoted text is drawn in italics but caret placement, hit testing and wrapping measure upright glyphs. Use the same styled text for interaction and rendering.\n"
+}
