@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Sigma model pin cannot be cleared in Agents settings",
+  "at": "2026-12-05T21:05:43.259Z",
+  "detail": "Provider rows hide the Default model choice, leaving a saved Sigma model pin in place. Restore the empty-model choice for targets that allow it.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/settings/route.rs",
+    "line": 736
+  },
+  "culprit": "8b6fee10ccbb91fcdde8a68d822ed8d015246997"
+}
