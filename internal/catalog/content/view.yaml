@@ -5,7 +5,7 @@ groups:
     summary: "keep, change, duplicate, hide, or show a view"
     map:
       rows:
-        - {need: "Show the user a view to check, choose, or watch things, or change, duplicate, or hide a view on Home", tools: [view_guide, view_export, view_edit]}
+        - {need: "Show the user a view to check, choose, or watch things, see its picture, or change, duplicate, or hide one on Home", tools: [view_guide, view_shot, view_export, view_edit]}
     doc: |
       A view is a folder containing a view file and the files it names. attn draws it in a tile. `view_guide` explains how to write a view and how to change one on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `views_enabled`.
     flags:
@@ -89,6 +89,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    upfront: true
     doc: |
       Saves a PNG of the tile that shows the view, in the state the user sees now, and returns the file and its size. The picture holds the tile's body alone, one pixel a point, so a point you read off it is the point `view_press` takes. A view without a script is pictured whole, from its top, even where it runs past the tile; a scripted view is pictured at the tile's size. Take one after each change to see what you drew, and after `view_press` to see what the press did. A window must show the tile: the app draws only what it shows. Pass the view file's `path` for a view you opened, or a built-in or kept view's name. The picture goes beside the view file as `<file>.shot.png`, or in your session's folder as `<view>.shot.png`, replacing the last one, unless `to` names another file.
     args:

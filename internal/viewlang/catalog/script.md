@@ -2,7 +2,7 @@
 
 A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the other parts cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
 
-The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view read` tells you whether a window runs the script, its problems, and the answers it gave, and `attn view shot` and `attn view press` let you see the tile and use it, as Seeing and pressing the tile below says.
+The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view read` tells you whether a window runs the script, its problems, and the answers it gave. `attn view press` also presses and drags in a scripted tile, as Pressing the tile below says.
 
 #### The view and the script
 
@@ -145,15 +145,14 @@ attn keeps every tile inside these limits, and a tile cannot turn them off.
 
 Honest tiles stay far below: the reference tiles take at most 1.2 ms an entry and build at most 383 elements a render.
 
-#### Seeing and pressing the tile
+#### Pressing the tile
 
-While a window shows the tile, `attn view shot` and `attn view press` let you look at it and use it as the user would. `attn view --help` lists their flags.
+The guide's start says how to see the tile with `attn view shot` and press its keys with `attn view press`. In a scripted tile, keys go by the script's names, and the pointer works too. `attn view --help` lists every flag.
 
-- `attn view shot --path <folder>/view.md` saves a PNG of the tile alone, one pixel a point, as `<folder>/view.shot.png`, or in the file `--to` names, and prints its size. Read the file to see the tile.
 - `attn view press --path <folder>/view.md <key>...` presses keys by the names `e.name` lists in `ui.keys`, each with an optional `Shift+`. The keys that nothing in the tile took come back as `missed`.
-- `attn view press --path <folder>/view.md --at 120,80` presses at a point, and `--from 40,60 --to 240,60` drags. Points are in points from the tile's top left, as you read them off the shot. They reach `onPress` and `onDrag` as the pointer would.
+- `attn view press --path <folder>/view.md --at 120,80` presses at a point, and `--from 40,60 --to 240,60` drags. Points count from the tile's top left. The shot holds one pixel a point, so a point you read off the picture is the point to press. Presses and drags reach `onPress` and `onDrag` as the pointer would.
 
-The user keeps the keyboard and the pointer meanwhile. A press cannot start the view's commands, answer a confirmation, type in a field, or send the answers. When no window shows the tile, both commands say so: ask the user to show it, then try again.
+The user keeps the keyboard and the pointer meanwhile. A press cannot start the view's commands, answer a confirmation, type in a field, or send the answers.
 
 #### When it goes wrong
 
