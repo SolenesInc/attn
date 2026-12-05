@@ -1,0 +1,6 @@
+The Notebook now reads as a manuscript: Literata at a 640-pt measure, with the caret's markdown marks hung in a left gutter and the chrome receding to a breadcrumb above and a word count below. The context rail is gone. Its outline ("On this page") and backlinks moved into the files pane, which is hidden until you press ⌘\ (Ctrl+Shift+\ on Linux) or run "Toggle Notebook files". That key also moves the keyboard into the pane and back. A narrow tile shrinks the measure and keeps the marks in the line. Typing costs what it did before (release, headless: 1124 µs/key against 1137 on main).
+
+![The caret's heading with its marks in the gutter](https://land-feed.caketroll.cloud/m/SolenesInc/attn/d3d01f8eed9b7cd6998088596c33e9bccb86b9b75a602f323c3bf3c3586c415e.png)
+![The files pane with On this page and Backlinks](https://land-feed.caketroll.cloud/m/SolenesInc/attn/ac7c28c56f38255341423cee6e2329a85e3806e886304320cebd6e02a599a382.png)
+![A narrow tile, marks inline](https://land-feed.caketroll.cloud/m/SolenesInc/attn/2f77a2e0028a8059cf54c2eabf87f85ca703fcbbcc9db8be5b6ab2014d566d09.png)
+![The D14 prototype beside the built page](https://land-feed.caketroll.cloud/m/SolenesInc/attn/acb1ef1eb33171858ef64fcff10e424ad2649b58a5f8da106692b1623026be80.png)
