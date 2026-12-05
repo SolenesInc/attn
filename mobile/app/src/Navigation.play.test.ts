@@ -48,18 +48,23 @@ const startSwipe = (w: World, on: Locator.Locator, x0: number) => w.fire(on, 'pa
 
 const window = { x: 0, y: 0, width: 390, height: 844 }
 
-const layOutStackOf = (w: World, on: Locator.Locator) =>
+type TreeNode = { readonly handlers?: Record<string, unknown>; readonly parent?: TreeNode }
+
+const layOutViewsAround = (w: World, on: Locator.Locator) =>
   Effect.gen(function* () {
     const [node] = yield* w.all(on)
-    let stack = node as { handlers?: Record<string, unknown>; parent?: unknown } | undefined
-    while (stack && !stack.handlers?.['layout']) stack = stack.parent as typeof stack
-    if (stack)
-      yield* w.fire({ description: 'the stack', all: () => [stack as never] }, 'layout', { layout: window })
+    const listening: Array<TreeNode> = []
+    for (let view = node as TreeNode | undefined; view; view = view.parent)
+      if (view.handlers?.['layout']) listening.push(view)
+    for (const view of listening)
+      yield* w.fire({ description: 'a view around it', all: () => [view as never] }, 'layout', {
+        layout: window,
+      })
   })
 
 const swipe = (w: World, on: Locator.Locator, dx: number, vx = 0) =>
   Effect.gen(function* () {
-    yield* layOutStackOf(w, on)
+    yield* layOutViewsAround(w, on)
     yield* startSwipe(w, on, 8)
     yield* w.fire(on, 'panEnd', gesture(8, dx, vx))
   })
@@ -375,7 +380,7 @@ describe('a leaving screen', () => {
           w.home(personal).request('seed_get', (command) => command['seed_id'] === 's-abcdef'),
           { event: 'seed_error', message: 'Unavailable' },
         )
-        yield* layOutStackOf(w, role('button', '‹ Ask'))
+        yield* layOutViewsAround(w, role('button', '‹ Ask'))
         const drawn = () => w.play.root.all(role('button', /^‹/)).map((node) => Locator.textOf(node as never))
         yield* w.pressMidSlide(role('button', '‹ Ask'))
         assert.deepStrictEqual(drawn(), ['‹ Queue', '‹ Ask'])

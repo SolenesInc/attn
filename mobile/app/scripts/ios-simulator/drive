@@ -16,7 +16,9 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
   push      leaves the app on Pairings in the background, delivers a
             notification with simctl push, taps it and waits for the queue
   asks      opens the queue's first ask, then its first image or diagram full
-            screen when it has one; skipped when the profile has none
+            screen when it has one, then taps its note, which must scroll
+            clear of the keyboard, and types three lines into it; skipped when
+            the profile has none
   garden    scrolls far down the Garden and opens a seed there, then that
             seed's first image or diagram full screen when it has one; after
             the swipe back, the Garden must show the same rows. Then it opens

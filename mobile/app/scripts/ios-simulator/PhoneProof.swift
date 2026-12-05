@@ -132,6 +132,20 @@ final class PhoneProof: XCTestCase {
     XCTAssertTrue(screen.exists, "the swipe left the \(name) with its zoom")
   }
 
+  func typeAboveKeyboard(into field: XCUIElement, _ name: String) {
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "no \(name) field")
+    field.tap()
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "no keyboard for \(name)")
+    let clear = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in field.frame.maxY <= keyboard.frame.minY }, object: nil)
+    let cleared = XCTWaiter().wait(for: [clear], timeout: 5) == .completed
+    if !cleared { shot("\(name)-hidden") }
+    XCTAssertTrue(cleared, "\(name) stays under the keyboard")
+    field.typeText("Typed on the phone with the keyboard open.\nA second line.\nA third line.")
+    shot("\(name)-keyboard")
+  }
+
   func test5Ask() throws {
     app.launch()
     expectLiveQueue("asks-queue")
@@ -142,6 +156,7 @@ final class PhoneProof: XCTestCase {
     XCTAssertTrue(screen.waitForExistence(timeout: 30), "the ask did not open")
     shot("ask")
     zoomFirstVisual(on: screen, "ask")
+    typeAboveKeyboard(into: app.textViews.matching(NSPredicate(format: "label BEGINSWITH 'Note'")).firstMatch, "ask-note")
     swipeBack(from: screen, "ask")
     XCTAssertTrue(element("identifier == 'ask-entry'").waitForExistence(timeout: 10), "the swipe did not return to the queue")
   }

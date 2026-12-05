@@ -89,6 +89,7 @@ export type OpenSession = typeof OpenSession.Type
 export const OwnerModel = Schema.Struct({
   composers: Schema.Record(Schema.String, Composer),
   dark: Schema.Boolean,
+  os: Schema.String,
   loaded: Schema.Boolean,
   unreadablePairings: Schema.String,
   foreground: Schema.Boolean,
@@ -125,6 +126,7 @@ const ownerCases = {
   FailedSavePairings: { message: Schema.String },
   ChangedAppState: { state: Schema.String },
   ChangedColorScheme: { scheme: Schema.String },
+  DetectedPlatform: { os: Schema.String },
   Ticked: { now: Schema.Finite },
   WelcomedByHome: {
     pairingId: Schema.String,

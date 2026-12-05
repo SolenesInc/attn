@@ -708,9 +708,14 @@ const ticks = (model: OwnerModel) =>
       ),
   )
 
+const detectPlatform = Command.make('attn/DetectPlatform', {}, () =>
+  Effect.map(Native.Device, (device) => OwnerMessage.DetectedPlatform({ os: device.os })),
+).make({})
+
 export const initialModel: OwnerModel = {
   composers: {},
   dark: false,
+  os: 'unknown',
   loaded: false,
   unreadablePairings: '',
   foreground: true,
@@ -748,7 +753,7 @@ export const Owner = Native.component({
     },
   },
 }).make({
-  init: ($) => $.set(initialModel).run(LoadPairings.make()),
+  init: ($) => $.set(initialModel).run(LoadPairings.make(), detectPlatform),
   update: {
     SucceededLoadPairings: ($, { pairings }) => $.evolve({ loaded: true, homes: pairings.map(newHome) }),
     FailedLoadPairings: ($, { message }) =>
@@ -775,6 +780,7 @@ export const Owner = Native.component({
           })
     },
     ChangedColorScheme: ($, { scheme }) => $.evolve({ dark: scheme === 'dark' }),
+    DetectedPlatform: ($, { os }) => $.evolve({ os }),
     Ticked: ($, { now }) => $.evolve({ now }),
     WelcomedByHome: ($, { pairingId, api, homeName, profileName }) => {
       const renamed = $.model.homes.some(

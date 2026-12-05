@@ -1,4 +1,12 @@
-import { Animation, Dimensions, Modal, Pan, Pressable, SafeArea } from '@effect/ui-native/kit'
+import {
+  Animation,
+  Dimensions,
+  KeyboardAvoidingView,
+  Modal,
+  Pan,
+  Pressable,
+  SafeArea,
+} from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Subscription from '@effect/ui/Subscription'
 import { Effect, Stream } from 'effect'
@@ -56,6 +64,7 @@ export const pageScroll = (h: H) =>
     .style({ flex: 1 })
     .prop('contentContainerStyle', { paddingHorizontal: 16, paddingBottom: 24 })
     .prop('keyboardShouldPersistTaps', 'handled')
+    .prop('automaticallyAdjustKeyboardInsets', true)
 
 export type Heading =
   | { readonly title: string; readonly note?: { readonly text: string; readonly color: string } }
@@ -100,7 +109,14 @@ export const Page = <R>(
   body: Native.NoTextInput<AppMessage, R>,
 ) => {
   const palette = paletteOf(owner)
-  return h.view.style({ flex: 1, backgroundColor: palette.page }).children(Header(h, palette, heading), body)
+  const scrollAdjustsForKeyboard = owner.os === 'ios'
+  return KeyboardAvoidingView(h, {
+    props: { enabled: !scrollAdjustsForKeyboard },
+    view: (avoiding) =>
+      avoiding
+        .root(h.view.style({ flex: 1, backgroundColor: palette.page }))
+        .children(Header(h, palette, heading), body),
+  })
 }
 
 export const zoomAfter = (
