@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "pass",
+  "title": "P1 withdrawn: phone maintenance uploads were approved",
+  "at": "2026-12-05T12:34:33.589Z",
+  "detail": "P1 rating 8a16569 withdrawn. The reviewer confirmed both uploads occurred on b2227788, but the plot owner clarified that the approved option in ask a-z19jyf included one TestFlight and one App Distribution upload. Therefore the exact push's deliveries were expected. The author verified the intended future behavior: a tile-host-only change does not upload. No remediation is assigned for this finding.\n"
+}
