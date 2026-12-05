@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A stalled caller scan blocks delegation to a repository pinned at home",
+  "at": "2026-12-05T23:45:18.288Z",
+  "detail": "A fully qualified identity with a home pin is rejected if the calling outpost fails to return its clone scan. The same wire test passes with the parent routing code. Use the exact identity to find its pin while preserving short-name disambiguation and explicit-host precedence.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/repository_places.go",
+    "line": 41
+  },
+  "culprit": "4922408167c3a3a67beb933e276ff8cae7295525"
+}
