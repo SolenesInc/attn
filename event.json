@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Notebook quote caret and hit testing use the wrong font metrics",
+  "at": "2026-12-05T21:09:19.532Z",
+  "detail": "Quoted text is drawn in italics but caret placement, hit testing and wrapping measure upright glyphs. Use the same styled text for interaction and rendering.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/editor/view.rs",
+    "line": 280
+  },
+  "culprit": "a656b24261000d42436ae4a814f1590c38c2eb06"
+}
