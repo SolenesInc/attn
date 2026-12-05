@@ -24,7 +24,8 @@ pub(crate) const CHARGE_MS: f64 = 16.0;
 pub(crate) const STATE_BYTES: usize = 64 << 10;
 /// Reference tiles draw on at most two canvases (Paint).
 pub(crate) const CANVASES: usize = 16;
-/// A tripwire: no reference tile covers its canvas more than a few times.
+/// A tripwire for fill on the GPU, which the update time does not see: no reference tile covers
+/// more than a quarter of its canvas a frame.
 pub(crate) const OVERDRAW: f64 = 64.0;
 /// A looping script costs three cut entries, then nothing.
 pub(crate) const STRIKES: usize = 3;
