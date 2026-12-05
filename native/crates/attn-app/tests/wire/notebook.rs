@@ -2304,6 +2304,28 @@ fn a_press_at_a_hung_line_s_start_lands_before_its_text_and_one_on_its_marks_amo
 }
 
 #[test]
+fn the_caret_at_the_end_of_a_quote_stands_where_its_italic_text_ends() {
+    use attn_ui::system::Reading;
+    use rune::text::{Span, layout};
+    let quoted = "The quick brown fox";
+    let disk = Disk::with(&[("knowledge/index.md", &format!("> {quoted}\n"))]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.0"));
+        d.press("end");
+    });
+    let x = world.rect("notebook.editor.caret")[0] - world.rect("notebook.editor.line.0")[0];
+    let italic = [Span::new(0, quoted.len()).italic()];
+    let drawn = layout(quoted, &italic, Reading::Text.written(), None).width();
+    let upright = layout(quoted, &[], Reading::Text.written(), None).width();
+    assert!(
+        (x - f64::from(drawn)).abs() < 1.0,
+        "the caret at {x} stands where the italic text ends, {drawn}, not the upright, {upright}"
+    );
+}
+
+#[test]
 fn a_fence_too_wide_for_the_gutter_keeps_its_line() {
     let fence = "```typescript title=src/a-file-name-far-too-long-to-hang-in-any-gutter.ts";
     let disk = Disk::with(&[("knowledge/index.md", &format!("{fence}\nlet a = 1;\n```\n"))]);

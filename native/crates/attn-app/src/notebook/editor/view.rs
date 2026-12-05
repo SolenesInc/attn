@@ -248,7 +248,10 @@ fn line_row(
     }
 }
 
-/// The spans that draw a line's styles: weight, slant, type, colour and size.
+/// The spans of a line's styles: weight, slant, type and size, which its row is drawn and
+/// measured with alike, and in `t`'s colours when given, its bullet in the brand colour and a
+/// link to a missing note in it too, underlined in dashes of the error colour and followed by its
+/// warning.
 pub(crate) fn spans(shown: &Shown, t: Option<&Tokens>) -> Vec<Span> {
     let mut spans = Vec::new();
     for (range, style) in &shown.styles {
@@ -270,28 +273,24 @@ pub(crate) fn spans(shown: &Shown, t: Option<&Tokens>) -> Vec<Span> {
         };
         spans.push(span);
     }
-    spans
-}
-
-/// The line's spans in the window's colours: its bullet in the brand colour, and a link to a
-/// missing note in it too, underlined in dashes of the error colour and followed by its warning.
-pub(crate) fn with_theme(shown: &Shown, t: &Tokens) -> Vec<Span> {
-    let mut out = spans(shown, Some(t));
     if shown.quote {
-        out.push(Span::new(0, shown.text.len()).italic());
+        spans.push(Span::new(0, shown.text.len()).italic());
     }
+    let Some(t) = t else {
+        return spans;
+    };
     if let Some(bullet) = &shown.bullet {
-        out.push(Span::new(bullet.start, bullet.end).color(t.brand));
+        spans.push(Span::new(bullet.start, bullet.end).color(t.brand));
     }
     for (link, mark) in &shown.broken {
-        out.push(
+        spans.push(
             Span::new(link.start, link.end)
                 .color(t.brand)
                 .underline_dashed(t.error.alpha(0.5)),
         );
-        out.push(Span::new(mark.start, mark.end).color(t.error));
+        spans.push(Span::new(mark.start, mark.end).color(t.error));
     }
-    out
+    spans
 }
 
 #[allow(clippy::too_many_arguments)]

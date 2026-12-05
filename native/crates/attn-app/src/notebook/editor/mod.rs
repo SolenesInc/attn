@@ -179,10 +179,7 @@ impl Editor {
             _ => {
                 let shown = self.shown(i, active);
                 let role = Editor::role(&shown);
-                let spans = match t {
-                    Some(t) => view::with_theme(&shown, t),
-                    None => view::spans(&shown, None),
-                };
+                let spans = view::spans(&shown, t);
                 (shown, spans, role)
             }
         }
