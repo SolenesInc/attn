@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords sent an op with no client id after ops required one",
+  "at": "2026-12-05T22:36:01.023Z",
+  "fixesBug": "a18ecdb9151e5a1cfe8d0fd8a9fd0af341e16db0"
+}
