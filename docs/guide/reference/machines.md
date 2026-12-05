@@ -43,7 +43,7 @@ letters filter, every other command in the tile is a chord.
 | **↑** **↓** | Choose a row: a group or a process. |
 | **↩** | Go to the agent that owns the chosen row. |
 | **⌘⌫** (**Ctrl+Shift+Backspace** on Linux) | Send the chosen process TERM. Press it again to send KILL. |
-| **⌥S** (**Alt+S** on Linux) | Sort by memory or by CPU. |
+| **⌥S** (**Ctrl+Shift+S** on Linux) | Sort by memory or by CPU. |
 
 The process is named by its pid and its start time, so a pid the machine has
 since given to another process is never signalled. When the machine refuses

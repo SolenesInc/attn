@@ -717,7 +717,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::SessionsOpen, "mod+alt+l"),
     (Action::MachinesOpen, "mod+alt+shift+m"),
     (Action::MachinesKill, "mod+shift+backspace"),
-    (Action::MachinesSort, "alt+s"),
+    (Action::MachinesSort, "mod+shift+s"),
     (Action::MarkdownSendAnnotations, "mod+shift+enter"),
     (Action::TerminalSendAnnotations, "mod+shift+enter"),
 ];
