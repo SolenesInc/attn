@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Provider list replies leave main-window sign-in marks generic",
+  "at": "2026-12-05T19:05:05.317Z",
+  "detail": "Bug f1ed12a. The reply changes the window-local account list without triggering Store-based provider hash discovery. OpenAI and Antigravity sign-in rows can retain generic marks until an unrelated Store update.\n"
+}
