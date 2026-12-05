@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P0: Renaming a disconnected note can discard its pending draft",
+  "at": "2026-12-05T22:07:30.766Z",
+  "detail": "When the previous path fails to reopen after a rename, keep unconfirmed typing as a recoverable draft.\n"
+}
