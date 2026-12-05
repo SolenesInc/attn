@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Inline Notebook code ignores the configured manuscript code font",
+  "at": "2026-12-05T21:04:31.579Z",
+  "detail": "Backtick code uses the global terminal monospace family while fenced code uses the manuscript code family. Honor the written font family for inline code ranges.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-ui/src/system/door.rs",
+    "line": 73
+  },
+  "culprit": "a656b24261000d42436ae4a814f1590c38c2eb06"
+}
