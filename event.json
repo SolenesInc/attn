@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Rune sync skip can close recovery after fork main moved",
+  "at": "2026-12-05T16:06:03.997Z",
+  "detail": "After rune-bump moves Rune fork main but the attn pin landing is interrupted, the next weekly run can resume the same branch and repeat the performance gates if native/ changed. If that run trips a blocking gate and the user chooses skip, the new instructions tell the automation to write a Stopped scorecard row. The next run filters out the branch by that row's date even though fork main already contains the merge and a later fork fix will inherit it. Limit Stopped closure to the pre-merge phase. After the fork update, tell the user which refs moved and keep the pin and scorecard recovery open for their direction.\n\nConfirmed independently by tracing the workflow and in local Git fixtures; no real sync or push. Verification: https://github.com/SolenesInc/attn/blob/dd31e9daaa3c1b23ad24dd7e67ce0fa9fa5864d3/.agents/skills/rune-upstream-sync/SKILL.md#L310\n"
+}
