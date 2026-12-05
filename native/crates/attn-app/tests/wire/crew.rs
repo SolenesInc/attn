@@ -2799,6 +2799,32 @@ fn the_roster_stays_navigable_while_the_harness_list_is_read() {
 }
 
 #[test]
+fn switching_a_crew_harness_shows_its_own_default_effort() {
+    for launch_effort in [None, Some("low")] {
+        let member = with(member("keel", 1), |m| {
+            m.resolved_effort = Some("high".into());
+        });
+        let mut world = start(vec![member]);
+        if let Some(effort) = launch_effort {
+            world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+                changed_key: Some("default_effort_codex".into()),
+                settings: Some([("default_effort_codex".into(), effort.into())].into()),
+                ..attn_protocol::SettingsUpdatedMessage::new()
+            });
+            world.settle();
+        }
+        open(&mut world);
+        open_route(&mut world, "Crew launch model");
+        preview_harness(&mut world, "Codex");
+        press(&mut world, Key::Down);
+        assert_eq!(
+            options(&world, "efforts")[0].0,
+            format!("Default · {}", launch_effort.unwrap_or("medium"))
+        );
+    }
+}
+
+#[test]
 fn a_model_and_an_effort_pin_on_the_member_s_own_harness() {
     let d = daemon(
         vec![routed(member("keel", 5), "codex", "", "")],

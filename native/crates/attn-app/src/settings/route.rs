@@ -183,6 +183,7 @@ pub(crate) struct View<'a> {
     pub(crate) effort_mode: EffortMode,
     pub(crate) effort_levels: Vec<String>,
     pub(crate) default_effort: String,
+    surface_effort: &'a str,
     pub(crate) effort_missing: bool,
 }
 
@@ -355,6 +356,7 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         effort_mode,
         effort_levels,
         default_effort,
+        surface_effort: surface,
         effort_missing,
     }
 }
@@ -710,17 +712,11 @@ fn shown<'a>(
     };
     let view = view(state, &route, rules);
     let effort_pin = view.harness.is_none_or(|h| h.effort_pin);
-    let surface = view
-        .harness
-        .map(|h| h.default_effort.clone())
-        .filter(|e| !e.is_empty())
-        .or_else(|| rules.inherited.as_ref().map(|i| i.effort.clone()))
-        .unwrap_or_default();
     let efforts_of = |m: Option<&HarnessModel>| -> (Vec<String>, String) {
         match m {
             Some(m) if effort_pin && m.effort_support != "unsupported" => (
                 m.effort_levels.clone(),
-                Some(surface.clone())
+                Some(view.surface_effort.to_owned())
                     .filter(|e| !e.is_empty())
                     .or_else(|| m.default_effort.clone())
                     .unwrap_or_default(),
@@ -788,7 +784,7 @@ fn shown<'a>(
                 chosen: true,
                 enabled: true,
                 efforts: Vec::new(),
-                default_effort: surface.clone(),
+                default_effort: view.surface_effort.to_owned(),
                 free_effort: false,
             },
         };

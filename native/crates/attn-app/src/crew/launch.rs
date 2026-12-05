@@ -279,7 +279,15 @@ pub(crate) fn route(state: &State, member: &str) -> Option<(Route, Rules)> {
     let rules = Rules {
         harnesses: crate::settings::harnesses::listed(state)
             .iter()
-            .map(RouteHarness::from)
+            .map(|h| RouteHarness {
+                default_effort: state
+                    .facts
+                    .settings
+                    .get(&format!("default_effort_{}", h.id))
+                    .cloned()
+                    .unwrap_or_default(),
+                ..RouteHarness::from(h)
+            })
             .collect(),
         require_available: true,
         inherited: inherited(state, &shown),
