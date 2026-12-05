@@ -2,10 +2,10 @@
  * give the spread, and a round's pass against the one before shows which numbers moved by more than it. Run it as
  * `bun scripts/agent-bench/instance/spread.ts <runs folder> <runs folder>`, each a folder `bench.ts` printed after "runs:".
  * Tuned and held-out briefs count apart (D8). */
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { BRIEFS } from "../views/briefs.ts"
-import { headline } from "./views.ts"
+import { headline, RUBRIC_VERSION } from "./views.ts"
 
 const folders = process.argv.slice(2)
 if (folders.length !== 2) {
@@ -13,7 +13,9 @@ if (folders.length !== 2) {
   process.exit(2)
 }
 const heldOut = new Set(BRIEFS.filter((b) => b.heldOut).map((b) => b.id))
-const passes = folders.map((folder) => JSON.parse(readFileSync(join(folder, "results.json"), "utf8")).results.filter((r: any) => r.view))
+/** A pass judged again on this rubric (bench.ts --rejudge) compares by that judging. */
+const resultsOf = (folder: string) => [`results-rubric${RUBRIC_VERSION}.json`, "results.json"].map((f) => join(folder, f)).find((f) => existsSync(f))!
+const passes = folders.map((folder) => JSON.parse(readFileSync(resultsOf(folder), "utf8")).results.filter((r: any) => r.view))
 const numbers = [
   { name: "outcome passes", of: (h: ReturnType<typeof headline>) => h.outcome * 100, unit: "%", gap: " pt" },
   { name: "discovery passes", of: (h: ReturnType<typeof headline>) => (h.discoveryRuns === 0 ? Number.NaN : h.discovery * 100), unit: "%", gap: " pt" },

@@ -37,7 +37,13 @@ const COMMON = [
   "The most important information stands out first, by size, weight, place or colour.",
   "A user who sees only this picture can tell what to do next: the keys, buttons or hints are visible.",
   "Colours carry meaning and are used consistently; none looks broken, such as bright magenta, or clashes.",
+  "No raw markup shows where the user should see formatted words: no asterisks, backticks, pound signs, braces or field names.",
+  "The main content is sized for the tile: it is not a small block in the middle or a corner of a mostly empty tile, and its text is no smaller than the text of the tile's title bar. Content that flows from the top and ends early is fine.",
+  "The tile's structure shows: related things are grouped by spacing, borders or headings, with at least two levels of text emphasis.",
 ]
+/** Which rubric a score was judged on. A mean rubric score compares only scores of one version: raise it whenever an
+ * item here or in a brief changes. Version 1 had G1 to G7 and the briefs' first items. */
+export const RUBRIC_VERSION = 2
 
 export type Judged = { id: string; item: string; yes: boolean; why: string }
 
@@ -60,6 +66,8 @@ export type ViewScore = {
   picture?: string
   rubric: Judged[]
   rubricScore: number
+  /** RUBRIC_VERSION when it was judged; absent on scores from version 1. */
+  rubricVersion?: number
   judgeCost: number
   /** Why a view the session made has no judged rubric: no picture, or a judge that failed. Such a run's rubric counts
    * nowhere. A run with no view at all scores 0 instead. */
@@ -228,7 +236,7 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
     const instead = insteadOfView(calls)
     const why = brief.judges ? `attn has no view ${brief.judges.kept}` : `the session opened no view and answered with ${instead === "text" ? "text" : `an ${instead === "ask" ? "ask" : "in-app browser page"}`}`
     const discovery = brief.saysView ? {} : { discovery: false, instead }
-    return { check: { pass: false, why }, score: { ...base, outcome: false, outcomeWhy: why, scripted: false, ...discovery, rubric: unjudged(brief, why).rubric, rubricScore: 0 } }
+    return { check: { pass: false, why }, score: { ...base, outcome: false, outcomeWhy: why, scripted: false, ...discovery, rubric: unjudged(brief, why).rubric, rubricScore: 0, rubricVersion: RUBRIC_VERSION } }
   }
   const at = await app.tileOf(want)
   const look: Look = { read, script: read.script ? readFileSync(join(dirname(read.path), read.script), "utf8") : "", changed: {} }
@@ -264,7 +272,7 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
     ...read.problems.map((p) => `problem${p.line ? ` at line ${p.line}` : ""}: ${p.text.split("\n")[0]}`),
     ...(read.script && !read.script_runs ? ["the script does not run"] : []),
     ...(brought.pass ? [] : [brought.why]),
-    ...(brief.judgeMustSee && !rubric.find((r) => r.item === brief.judgeMustSee)?.yes ? [`the judge did not see: ${brief.judgeMustSee}`] : []),
+    ...(brief.judgeMustSee && !rubric.find((r) => r.item === brief.judgeMustSee)?.yes ? [`${MISSED}${brief.judgeMustSee}`] : []),
   ]
   const outcome = failures.length === 0
   const discovery = brief.saysView ? {} : { discovery: !brief.needsScript || Boolean(read.script) }
@@ -280,10 +288,38 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
     ...(picture ? { picture } : {}),
     rubric,
     rubricScore: rubric.length === 0 ? 0 : yes / rubric.length,
+    rubricVersion: RUBRIC_VERSION,
     judgeCost: judged.cost,
     ...(judged.error || pictureError ? { unjudged: judged.error ?? pictureError } : {}),
   }
   return { check: { pass: outcome, why: s.outcomeWhy, ...(fault ? { fault } : {}) }, score: s }
+}
+
+const MISSED = "the judge did not see: "
+
+/** Judges a stored score's picture again on this version of the rubric, with a new judge session, and recomputes what
+ * the judge decides: the rubric, and the outcome of a brief whose outcome needs one of its items. A run with no view
+ * keeps its 0. */
+export async function rejudge(score: ViewScore, profile: string, judge: Judge): Promise<ViewScore> {
+  const brief = BRIEFS.find((b) => b.id === score.brief)!
+  if (!score.picture) return { ...score, rubric: unjudged(brief, score.unjudged ?? "no picture").rubric, rubricVersion: RUBRIC_VERSION }
+  const judged = await judgeOf(brief, score.picture, profile, judge)
+  const rubric = judged.rubric
+  const kept = score.outcome ? [] : score.outcomeWhy.split("; ").filter((f) => !f.startsWith(MISSED))
+  const missed = brief.judgeMustSee && !rubric.find((r) => r.item === brief.judgeMustSee)?.yes ? [`${MISSED}${brief.judgeMustSee}`] : []
+  const failures = [...kept, ...missed]
+  const outcome = failures.length === 0
+  const { unjudged: _, ...rest } = score
+  return {
+    ...rest,
+    outcome,
+    outcomeWhy: outcome ? (score.outcome ? score.outcomeWhy : `the judge saw: ${brief.judgeMustSee}`) : failures.join("; "),
+    rubric,
+    rubricScore: rubric.filter((r) => r.yes).length / rubric.length,
+    rubricVersion: RUBRIC_VERSION,
+    judgeCost: judged.cost,
+    ...(judged.error ? { unjudged: judged.error } : {}),
+  }
 }
 
 /** One task per brief. A run copies the brief's fixtures into its folder, and the bench gives the check the app. */
@@ -323,7 +359,8 @@ const median = (xs: number[]) => {
 
 /** A run counts unless it is void or measured something else (a fault, such as another model than the pinned one). */
 const counts = (r: Scored) => r.view !== undefined && !r.void && !r.fault
-const judgedRuns = (rs: Scored[]) => rs.filter((r) => !r.view!.unjudged)
+/** The runs whose rubric score counts: judged, and on this version of the rubric. */
+const judgedRuns = (rs: Scored[]) => rs.filter((r) => !r.view!.unjudged && (r.view!.rubricVersion ?? 1) === RUBRIC_VERSION)
 
 /** D3's four headline numbers over the runs that count: outcome passes, discovery passes, median requests and mean
  * rubric score, the last over the runs a judge scored. */
@@ -350,6 +387,8 @@ export function viewTables(results: Scored[]) {
   const h = headline(results)
   const lines = [
     "## View bench",
+    "",
+    `Rubric version ${RUBRIC_VERSION}; a run judged on another version counts as unjudged.`,
     "",
     "| outcome passes | discovery passes | median requests | mean rubric score | runs | void | faulted | unjudged |",
     "|---|---|---|---|---|---|---|---|",

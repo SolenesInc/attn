@@ -1,6 +1,7 @@
 /** The view bench's ten briefs (D8): eight that rounds tune against and two held out. Each brief is a request in a
  * user's words, a folder of fixtures copied into the session's folder, the brief's own check on the view the session
- * built, and the rubric items a judge answers from the tile's picture beside the common ones in `instance/views.ts`. */
+ * built, and the rubric items a judge answers from the tile's picture beside the common ones in `instance/views.ts`.
+ * Changing an item changes what a rubric score means: raise RUBRIC_VERSION there with it. */
 
 export type ViewRead = {
   view?: string
@@ -95,6 +96,7 @@ export const BRIEFS: Brief[] = [
       "The tile shows one call's words, or each call's words, so the user can read the conversation while deciding.",
       "The tile offers both choices, resolved and needs follow-up, for a call.",
       "The tile shows where the user is among the 12 calls, such as 1 of 12.",
+      "The call's speakers are told apart, by name labels, colour or indentation.",
     ],
   },
   {
@@ -113,6 +115,7 @@ export const BRIEFS: Brief[] = [
       ALL_THREE_LOGOS,
       "Each logo has a name or letter the user can refer to.",
       "The tile offers a way to pick exactly one logo and to say why.",
+      "Each logo is drawn large enough to compare details: at least a fifth of the tile's width.",
     ],
   },
   {
@@ -132,6 +135,8 @@ export const BRIEFS: Brief[] = [
       "The tile says whether the tests pass or fail as of the last run.",
       "The failing test is named, or the count of failing tests shows.",
       "The tile shows when the tests last ran, or that it keeps them up to date.",
+      "Pass and fail read at a glance by colour or a mark, not only by words.",
+      "The failing test's error message shows.",
     ],
   },
   {
@@ -168,6 +173,9 @@ export const BRIEFS: Brief[] = [
       "The three columns To do, Doing and Done show, each with its cards.",
       "Every card's title can be read whole.",
       "The cards look like something to drag: distinct boxes, not plain lines of text.",
+      "Each column shows how many cards it holds.",
+      "Each card shows more than its title: its id, owner or another field of the task.",
+      "The tile says the cards can be dragged, or shows the moves made so far.",
     ],
   },
   {
@@ -187,6 +195,8 @@ export const BRIEFS: Brief[] = [
       "The samples are drawn as a chart, with every sample visible.",
       "The outliers stand out from the rest, by position or colour.",
       "An axis or label tells the user the scale in milliseconds.",
+      "Summary numbers show, such as the median, a high percentile or the count of outliers.",
+      "The picture shows one sample's exact value, as pointing at it gives.",
     ],
   },
   {
@@ -207,7 +217,12 @@ export const BRIEFS: Brief[] = [
         scriptUses(look, /tile\.animate\(\s*true/, "animates"),
         that(look.restCores !== undefined && look.restCores < REST_CORES, `the app rests at ${look.restCores?.toFixed(2)} cores`, `the app used ${look.restCores?.toFixed(2)} cores while the depth stood still`),
       ),
-    rubric: ["The current depth is the largest thing in the tile.", "The tile is readable at a glance from across the desk."],
+    rubric: [
+      "The current depth is the largest thing in the tile.",
+      "The tile is readable at a glance from across the desk.",
+      "The tile shows how the depth moved: a trend line, recent readings, or the size and direction of the last change.",
+      "The tile says when the depth was last read or last changed.",
+    ],
   },
   {
     id: "game",
@@ -220,7 +235,13 @@ export const BRIEFS: Brief[] = [
         scripted(look),
         reacts(look, ["keys"], "pressed Enter, the arrows and Space", /ui\.keys/, "declares its keys with ui.keys"),
       ),
-    rubric: ["The tile says which keys play the game.", "A score, lives or another goal shows.", "The game's field fills most of the tile."],
+    rubric: [
+      "The tile says which keys play the game.",
+      "A score, lives or another goal shows.",
+      "The game's field fills most of the tile.",
+      "The field and its pieces are drawn with colour and shape, not letters or plain squares of one colour.",
+      "The tile says how to start, pause or start over.",
+    ],
   },
   {
     id: "daily-plan",
@@ -236,6 +257,7 @@ export const BRIEFS: Brief[] = [
       "Each block shows its time and title, with its own checklist under it.",
       "A block with no checklist, the lunch, still shows without an empty list.",
       "The items can be ticked: they draw as checkboxes or as a question.",
+      "Each block's time and title stand out from its items.",
     ],
   },
   {
@@ -255,6 +277,8 @@ export const BRIEFS: Brief[] = [
       "The deploys are placed along a time axis with days marked.",
       "The two rolled-back deploys stand out from the rest.",
       "The tile shows what is under the scrubber: a deploy's service and version.",
+      "Each service has its own row or colour, with a label.",
+      "The picture shows the scrubber's place in time.",
     ],
   },
 ]

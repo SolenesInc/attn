@@ -84,6 +84,8 @@ A cell is a harness, a setting and a place:
 | `--runs` | runs per cell | 1; with `--grid`, 3 for a task and 1 for a probe; 3 for a view brief |
 | `--connectors` | `on`, `off`: whether Claude Code at the home loads the claude.ai connectors of its account | `off` |
 | `--parallel` | runs of one cell at a time; a view brief and a task that restores state always run alone | 2 |
+| `--product` | the checkout whose attn, attnd, app, PTY host and wsctl the bench measures, built there with `make build build-pty-host`; the bench's own code, briefs and fixtures stay this checkout's | this checkout |
+| `--rejudge` | finished runs folders, comma-separated, whose stored pictures are judged again on the current rubric instead of running tasks | |
 
 `claude-code-mode` restarts the instance's daemon with `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`, so the driver runs those cells last. Claude Code asks for consent the first time code mode starts in a harness home. Answer it once in that home before you run these cells.
 
@@ -201,7 +203,7 @@ Each run is scored on four things (D3):
 - **Outcome**: `view read` on the view shows no problems, its script runs, and the brief's check passes. Where only the picture can show what the brief asks, such as three logos the session joined into one picture, the outcome also needs the judge's yes on that rubric item.
 - **Discovery**: on a brief that never says "view", the session opened one, and a scripted one where the brief needs it. `result.json` records whether the view has a script, so discovery can be read again from a stored result, and, when the session opened no view, what it answered with instead: an ask, an in-app browser page, or text. An ask answers the logos brief well, so that brief says "in a view" and scores no discovery; twelve items one at a time is what a view is for, so the transcripts brief no longer says it.
 - **Effort**: requests, cost, turn seconds, `view read` calls, and the answers that named one of the view's problems. Requests count only the runs whose outcome passed: a run that makes no view ends early and cheap, so counting it would make a round that raises discovery look worse on effort.
-- **Quality**: the share of rubric items a judge answered yes, from the picture alone.
+- **Quality**: the share of rubric items a judge answered yes, from the picture alone. The judge sees the picture taken after the bench acted as the user, so it sees the pointed sample, the moved card or the new depth. The items are ten common ones, G1 to G10 in `instance/views.ts`, and each brief's own. Each score stores `rubricVersion`, and a mean rubric score takes only scores of the current `RUBRIC_VERSION`: version 2 added G8 to G10 and most briefs' later items, because version 1 gave the top score to plain tiles.
 
 The judge is a fresh Claude Code session on `claude-sonnet-5-5`, started like the runs, because the subscription refuses `claude -p`. It works in a folder holding only the picture and a fixed prompt, and stops at 5 minutes or $0.50. A judge that ran on another model scores nothing. A run without a picture answers every item no.
 
@@ -209,9 +211,18 @@ Each run stops at 15 minutes or $3 at API prices, checked every 10 s. A stopped 
 
 The table ends with the four headline numbers (outcome passes, discovery passes, median requests and mean rubric score) beside the void, faulted and unjudged counts, a row per brief, the yes count of every rubric item, and `pictures.png`, a sheet of every run's picture. Each run's folder keeps `tile.png`, and `result.json` holds its `view` score with every judge answer.
 
+### Judging a pass again
+
+When the rubric changes, `--rejudge` scores a finished pass's stored pictures on the new version with new judge sessions only, and writes `results-rubric<N>.json` and `table-rubric<N>.md` beside the pass's own results. It recomputes what the judge decides, the rubric and the logos outcome, and keeps everything else as the pass measured it:
+
+```sh
+bun scripts/agent-bench/instance/bench.ts --instance view-rejudge --rejudge scripts/agent-bench/instance/runs/<pass> \
+  --harness claude --tool-home ~/attn-agent-bench-home
+```
+
 ### The spread
 
-`instance/spread.ts` compares two passes' headline numbers, the tuned and the held-out briefs apart:
+`instance/spread.ts` compares two passes' headline numbers, the tuned and the held-out briefs apart, using a pass's `results-rubric<N>.json` for the current rubric when it has one:
 
 ```sh
 bun scripts/agent-bench/instance/spread.ts scripts/agent-bench/instance/runs/<first> scripts/agent-bench/instance/runs/<second>

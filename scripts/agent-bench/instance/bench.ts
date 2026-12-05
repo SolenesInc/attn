@@ -7,7 +7,7 @@ import { App } from "./app.ts"
 import { ASK_TASKS, OUTPOST_ASK_TASKS } from "./asks.ts"
 import { GRID_PROBES, PROBES } from "./probes.ts"
 import { HARDER_TASKS, SCRIPT_TASKS, UNGROUPED_TASKS, TASKS } from "./tasks.ts"
-import { JUDGE_LIMITS, JUDGE_MODEL, type Judge, viewTables, viewTasks, type ViewScore } from "./views.ts"
+import { JUDGE_LIMITS, rejudge, RUBRIC_VERSION, JUDGE_MODEL, type Judge, viewTables, viewTasks, type ViewScore } from "./views.ts"
 import { attnCalls, blockedRuns, type Call, type Check, claudeNotSent, claudeRequests, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
 
 const repository = resolve(import.meta.dir, "../../..")
@@ -28,7 +28,11 @@ const flag = (name: string) => process.argv.includes(`--${name}`)
 const list = (value: string | undefined, fallback: string) => (value ?? fallback).split(",").filter(Boolean)
 
 const grid = flag("grid")
-const builtAttn = resolve(arg("attn") ?? join(repository, "attn"))
+/** The checkout whose attn the bench measures: its attn, attnd, app, PTY host and wsctl, built there beforehand with
+ * `make build build-pty-host`. The bench's own code, briefs and fixtures stay this checkout's, so one bench compares
+ * two products. */
+const product = resolve(arg("product") ?? repository)
+const builtAttn = resolve(arg("attn") ?? join(product, "attn"))
 if (!existsSync(builtAttn)) throw new Error(`${builtAttn} does not exist: run make build, or pass --attn <binary>`)
 const withoutAttnEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ATTN_|CLAUDE|CODEX_|SIGMA_)/.test(key)))
 
@@ -78,7 +82,9 @@ const groups: Record<string, Task[]> = {
   "views-held-out": VIEW_TASKS.filter((t) => t.brief.heldOut),
   "views-unnamed": VIEW_TASKS.filter((t) => !t.brief.saysView && !t.brief.heldOut),
 }
-const taskIds = list(arg("tasks") ?? (grid ? "grid" : undefined), TASKS.map((t) => t.id).join(",")).flatMap((id) => groups[id]?.map((t) => t.id) ?? [id])
+/** Finished passes whose stored pictures are judged again on this version of the rubric, instead of running tasks. */
+const rejudging = list(arg("rejudge"), "").map((folder) => resolve(folder))
+const taskIds = rejudging.length > 0 ? [] : list(arg("tasks") ?? (grid ? "grid" : undefined), TASKS.map((t) => t.id).join(",")).flatMap((id) => groups[id]?.map((t) => t.id) ?? [id])
 /** Runs per cell of a task: in the grid, three of each task and one of each probe; three of each view brief (D7). */
 const runsOf = (task: Task) => Number(arg("runs") ?? ((grid && !PROBES.includes(task)) || task.app ? 3 : 1))
 const tasks = taskIds.map((id) => ALL.find((t) => t.id === id) ?? (() => { throw new Error(`no task ${id}; tasks: ${ALL.map((t) => t.id).join(", ")}`) })())
@@ -140,11 +146,11 @@ mkdirSync(binaries)
 /** `make build-app` rebuilds `attn` and `attnd` too, so it runs before they are copied: an app beside an older daemon
  * never answers. */
 const needsApp = tasks.some((t) => t.app)
-if (needsApp) App.build({ repository, instance, binaries, env: withoutAttnEnv(), appName: resolved.appName, log: join(out, "app.log") })
+if (needsApp) App.build({ repository: product, instance, binaries, env: withoutAttnEnv(), appName: resolved.appName, log: join(out, "app.log") })
 copyFileSync(builtAttn, attnBinary, constants.COPYFILE_FICLONE)
 copyFileSync(join(dirname(builtAttn), "attnd"), join(binaries, "attnd"), constants.COPYFILE_FICLONE)
 /** The daemon runs every terminal in the shared PTY host it finds beside itself. */
-const ptyHost = join(repository, "pty-host/target/release/attn-pty-host")
+const ptyHost = join(product, "pty-host/target/release/attn-pty-host")
 if (!existsSync(ptyHost)) throw new Error(`${ptyHost} does not exist: run make build-pty-host`)
 copyFileSync(ptyHost, join(binaries, "attn-pty-host"), constants.COPYFILE_FICLONE)
 writeFileSync(cliLog, "")
@@ -588,7 +594,34 @@ const askJudge: Judge = async ({ picture, prompt, profile }) => {
     return { text, cost: used.cost, models: used.models }
   } finally {
     run(wsctlBinary, ["rm-session", "--id", session], daemonEnv)
-    harnessSettings(current!)
+    if (current) harnessSettings(current)
+  }
+}
+
+/** Judges each finished pass's stored pictures again, in a profile of its own, and writes `results-rubric<N>.json` and
+ * `table-rubric<N>.md` beside the pass's own. */
+async function rejudgeAll() {
+  await startDaemon(false)
+  const created = json(wsctl(["request", "--json", JSON.stringify({ cmd: "profile_create", request_id: crypto.randomUUID(), name: "bench rejudge" }), "--event", "profile_action_result"]))
+  if (!created.success) throw new Error(`profile_create bench rejudge: ${created.error}`)
+  const profile = created.profile.id
+  const notebook = join(workRoot, "notebook-rejudge")
+  mkdirSync(notebook, { recursive: true })
+  attnRaw(["settings", "set", "notebook.root", notebook, "--profile", profile])
+  attnRaw(["onboarding", "done", "--profile", profile])
+  for (const folder of rejudging) {
+    const stored = JSON.parse(readFileSync(join(folder, "results.json"), "utf8"))
+    const results: RunResult[] = stored.results
+    for (const r of results) {
+      if (!r.view || r.void) continue
+      r.view = await rejudge(r.view, profile, askJudge)
+      if (!r.fault) Object.assign(r, { pass: r.view.outcome, why: r.view.outcomeWhy })
+      console.error(`${r.task} #${r.n}: rubric ${r.view.rubricScore.toFixed(2)} judge ${r.view.judgeCost.toFixed(3)}${r.view.unjudged ? ` unjudged: ${r.view.unjudged}` : ""}`)
+    }
+    writeFileSync(join(folder, `results-rubric${RUBRIC_VERSION}.json`), JSON.stringify(stored, null, 1))
+    const report = `${viewTables(results)}\n`
+    writeFileSync(join(folder, `table-rubric${RUBRIC_VERSION}.md`), report)
+    console.log(`${folder}\n\n${report}`)
   }
 }
 
@@ -864,11 +897,11 @@ function forgetCodexTrust() {
   }
 }
 
-const build = spawnSync("go", ["build", "-o", wsctlBinary, "./scripts/wsctl"], { cwd: repository, encoding: "utf8" })
+const build = spawnSync("go", ["build", "-o", wsctlBinary, "./scripts/wsctl"], { cwd: product, encoding: "utf8" })
 if (build.status !== 0) throw new Error(`go build ./scripts/wsctl: ${build.stderr}`)
-const mermaidCheck = join(process.env.CARGO_TARGET_DIR ?? join(repository, "native", "target"), "debug", "examples", "mermaid_check")
+const mermaidCheck = join(process.env.CARGO_TARGET_DIR ?? join(product, "native", "target"), "debug", "examples", "mermaid_check")
 if (tasks.some((t) => t.mermaid)) {
-  const built = spawnSync("cargo", ["build", "--example", "mermaid_check", "-p", "attn-app"], { cwd: join(repository, "native"), encoding: "utf8", stdio: ["ignore", "inherit", "inherit"] })
+  const built = spawnSync("cargo", ["build", "--example", "mermaid_check", "-p", "attn-app"], { cwd: join(product, "native"), encoding: "utf8", stdio: ["ignore", "inherit", "inherit"] })
   if (built.status !== 0) throw new Error("cargo build --example mermaid_check -p attn-app failed")
 }
 function drawsMermaid(source: string) {
@@ -899,7 +932,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
 
 const results: RunResult[] = []
 try {
-  for (const codeMode of [false, true]) {
+  if (rejudging.length > 0) await rejudgeAll()
+  for (const codeMode of rejudging.length > 0 ? [] : [false, true]) {
     const group = cells.filter((c) => c.harness.codeMode === codeMode)
     if (group.length === 0) continue
     await startDaemon(codeMode)
@@ -923,11 +957,15 @@ try {
     }
   }
 } finally {
+  if (rejudging.length === 0) writeResults()
+  if (!keep) await app?.stop()
+  cleanUp()
+  console.log(`runs: ${out}\nwork folders: ${workRoot}${keep ? `\ninstance ${instance} kept; clean it with: attn instance clean ${instance}` : ""}`)
+}
+
+function writeResults() {
   writeFileSync(join(out, "results.json"), JSON.stringify({ instance, cells: cells.map((c) => c.id), results }, null, 1))
   const report = `${table(results)}\n${cells.some((c) => c.harness.agent === "sigma") ? `\n${judgeD22(results)}\n` : ""}${results.some((r) => r.view) ? `\n${viewTables(results)}\n${pictures(results)}\n` : ""}`
   writeFileSync(join(out, "table.md"), report)
   console.log(report)
-  if (!keep) await app?.stop()
-  cleanUp()
-  console.log(`runs: ${out}\nwork folders: ${workRoot}${keep ? `\ninstance ${instance} kept; clean it with: attn instance clean ${instance}` : ""}`)
 }
