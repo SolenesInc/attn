@@ -1591,7 +1591,6 @@ fn opening_the_picker_puts_the_keyboard_in_its_filter() {
     world.settle();
     let names: Vec<String> = (options(&world, "found").into_iter())
         .map(|o| o.0)
-        .filter(|name| !name.starts_with("Use “"))
         .collect();
     assert!(
         names.iter().all(|n| n.starts_with("Sonnet")) && !names.is_empty(),

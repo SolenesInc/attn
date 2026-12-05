@@ -1072,9 +1072,8 @@ fn search(
             }
         }
     }
-    let exact = found.iter().any(|f| f.row.id == typed_id);
     let typed = match highlighted {
-        Source::Harness(id) if !exact => rules
+        Source::Harness(id) if found.is_empty() => rules
             .harnesses
             .iter()
             .find(|h| h.id == *id && !h.chat && h.model_pin)
