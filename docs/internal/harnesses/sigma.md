@@ -178,8 +178,12 @@ binding says. attn's courier carries the watch (`internal/courier`,
   `# MCP Server Instructions` (on Sigma's own OpenAI loop, only in
   `describeNamespace()`), so appending attn's map to conversation
   `instructions` delivers it twice on the Claude path.
-- **Tool results `[2ebc9c6]`:** the model reads the text blocks, and the JSON of
-  `structuredContent` only when there is no content. Code-mode programs read
-  `structuredContent` when the tool has an `outputSchema`.
+- **Tool results `[2ebc9c6, de98c78]`:** the model reads the text and image
+  blocks, and the JSON of `structuredContent` only when there is no content. On
+  Sigma's own loop an image goes as an `input_image` (pi-mcp 1.5.2), and on the
+  Claude path Sigma passes the result to Claude Code unchanged. Text is cut at
+  20 KiB (pi-mcp) and 50 KB (the harness); images pass whole. Code-mode
+  programs read only a result's text, or `structuredContent` when the tool has
+  an `outputSchema`, never its images.
 - HTTP 401/errors surface up to 500 chars of the server body in
   `sigma.mcp_unlisted` / tool error `[f6be0c3]`.

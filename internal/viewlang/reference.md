@@ -4,7 +4,7 @@
 
 A view is a markdown file that attn draws in a tile. Write one when the user needs to check, compare, or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside your session with `attn open <file.md>`. When the user sends, their answers arrive as one message.
 
-Check the view before you tell the user it is ready. `attn view read --path <file.md>` lists its problems and current values. While an app window shows the tile, `attn view shot --path <file.md>` saves a picture of the tile as the user sees it and prints the picture's file. `attn view press --path <file.md> <key>...` presses the tile's keys. Read each picture, fix what looks wrong, and take another shot after each change or press.
+Check the view before you tell the user it is ready. `attn view read --path <file.md>` lists its problems and current values. While an app window shows the tile, `attn view shot --path <file.md>` saves a picture of the tile as the user sees it and answers with the picture's file, and through attn's tools with the picture itself when your harness shows pictures. `attn view press --path <file.md> <key>...` presses the tile's keys. Look at each picture, reading its file when the answer does not show it, fix what looks wrong, and take another shot after each change or press.
 
 A view holds prose and parts. A part opens with `:::name` and its arguments on their own line, and closes with a line containing only `:::`. A container part that holds other parts opens with four colons and closes with `::::`. Quote an argument value when it contains a space, as in `run="scripts/weather.sh Stockholm"`.
 

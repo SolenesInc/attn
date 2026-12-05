@@ -362,7 +362,10 @@ profile, unless it sets `needs_session`.
 
 A `record` or `act` command may list in `receipt` the paths of its result that
 its tool answers with, such as `seed.id`; the CLI, `--json` and the tools that
-only read answer whole. A command that is not
+only read answer whole. A command may name in `picture` its result's field
+that holds a file the command wrote on the caller's machine, such as `file`;
+a tool's answer then carries that file as an image when the caller's harness
+states `Facts.ToolImages`. A command that is not
 offered as a tool says `offered: false` and its `reason`; `not-offered.yaml`
 holds the ones the CLI runs outside the command layer. Edit the catalog, not
 those files, then run `make generate-types`. The CLI sends a catalog command as

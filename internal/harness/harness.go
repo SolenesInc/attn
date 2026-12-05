@@ -258,6 +258,8 @@ type Facts struct {
 	Activity bool
 	// AgentTools is whether every launch hands the agent attn's tools while attn serves them, so attn's texts to the agent name commands as calls. A launch through a harness's server gets the tools only once that server has registered them, so a server-bound harness leaves it false.
 	AgentTools bool
+	// ToolImages is whether the harness gives its model the images in a tool's result, so attn's tools answer with pictures.
+	ToolImages bool
 	// ConversationIsSession: a launch that names no conversation starts one with the session's own id.
 	ConversationIsSession bool
 	// ScrollToBottom is the input that brings the harness's own scrolled view back to its latest output after a client scrolled it with wheel reports; "" when it has none, and the client sends as many wheel-downs as it sent wheel-ups.

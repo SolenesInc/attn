@@ -33,6 +33,7 @@ type agentToolDefinition struct {
 	Effect      catalog.Effect  `json:"effect"`
 	InputSchema json.RawMessage `json:"inputSchema"`
 	Receipt     []string        `json:"receipt"`
+	Picture     string          `json:"picture"`
 }
 
 type scriptToolDefinition struct {

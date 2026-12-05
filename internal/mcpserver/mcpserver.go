@@ -35,11 +35,31 @@ type Result struct {
 }
 
 type Content struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type     string
+	Text     string
+	Data     []byte
+	MimeType string
 }
 
 func Text(text string) Content { return Content{Type: "text", Text: text} }
+
+func Image(data []byte, mimeType string) Content {
+	return Content{Type: "image", Data: data, MimeType: mimeType}
+}
+
+func (c Content) MarshalJSON() ([]byte, error) {
+	if c.Type == "image" {
+		return json.Marshal(struct {
+			Type     string `json:"type"`
+			Data     []byte `json:"data"`
+			MimeType string `json:"mimeType"`
+		}{c.Type, c.Data, c.MimeType})
+	}
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}{c.Type, c.Text})
+}
 
 type Call func(ctx context.Context, tool string, arguments, meta json.RawMessage) Result
 

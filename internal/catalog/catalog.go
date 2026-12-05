@@ -144,6 +144,7 @@ type Command struct {
 	RunsWithoutDaemon bool             `yaml:"runs_without_daemon"`
 	Result            string           `yaml:"result"`
 	Receipt           []string         `yaml:"receipt"`
+	Picture           string           `yaml:"picture"`
 	Errors            []Error          `yaml:"errors"`
 	Examples          []map[string]any `yaml:"examples"`
 	Offered           *bool            `yaml:"offered"`

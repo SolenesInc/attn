@@ -24,6 +24,7 @@ type toolDefinition struct {
 	Effect      catalog.Effect `json:"effect"`
 	InputSchema map[string]any `json:"inputSchema"`
 	Receipt     []string       `json:"receipt,omitempty"`
+	Picture     string         `json:"picture,omitempty"`
 }
 
 type scriptTool struct {
@@ -51,11 +52,12 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 			Effect:      cmd.Effect,
 			InputSchema: g.inputSchema(cmd),
 			Receipt:     cmd.Receipt,
+			Picture:     cmd.Picture,
 		}
 		if n := utf8.RuneCountInString(tool.Description); cmd.Tool && n > catalog.MaxUpfrontChars {
 			g.problems = append(g.problems, fmt.Sprintf("%s: the description of %s is %d characters, over the limit of %d that Claude Code keeps", where, tool.Name, n, catalog.MaxUpfrontChars))
 		}
-		if len(cmd.Receipt) > 0 {
+		if len(cmd.Receipt) > 0 || cmd.Picture != "" {
 			schema, err := bundledSchema(cmd.Result)
 			if err != nil {
 				return fmt.Errorf("%s: result %s: %w", where, cmd.Result, err)
@@ -63,6 +65,9 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 			defs, _ := schema["$defs"].(map[string]any)
 			if err := checkReceipt(schema, defs, catalog.ReceiptOf(cmd.Receipt), ""); err != nil {
 				return fmt.Errorf("%s: receipt of %s: %w", where, cmd.Result, err)
+			}
+			if picture, _ := objectProperties(schema, defs)[cmd.Picture].(map[string]any); cmd.Picture != "" && picture["type"] != "string" {
+				return fmt.Errorf("%s: picture %q of %s is not a string field", where, cmd.Picture, cmd.Result)
 			}
 		}
 		tools = append(tools, tool)

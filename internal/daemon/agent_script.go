@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -35,6 +37,8 @@ const (
 	ledgerArgsChars    = 1_000  // The longest of 131 changing calls in the stored bench runs, a plot, wrote 719.
 	ledgerReceiptChars = 20_000 // A plot of 96 children answered 12,940.
 )
+
+const scriptPictureLimit = 16 // The busiest script in the view bench's 185 runs took 8 shots.
 
 const (
 	codeActs         = "acts"
@@ -66,6 +70,8 @@ type scriptRun struct {
 	ledger      []string
 	ledgerChars int
 	readOnce    []readOnce
+	pictures    []mcpserver.Content
+	unshown     int
 }
 
 type readOnce struct {
@@ -128,6 +134,9 @@ func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 	}
 	if shownOnce {
 		run.readOnce = append(run.readOnce, readOnce{call: ledgerCall(name, args), result: tool.json(result)})
+	}
+	if tool.def.Picture != "" {
+		run.show(tool, result)
 	}
 	if shown != "" && shown != "{}" {
 		run.results = append(run.results, shown)
@@ -253,7 +262,26 @@ func (run *scriptRun) result(out script.Output) mcpserver.Result {
 	if text == "" {
 		text = "The script ran and returned nothing."
 	}
-	return mcpserver.Result{IsError: failed, Content: []mcpserver.Content{mcpserver.Text(text)}}
+	return mcpserver.Result{IsError: failed, Content: append([]mcpserver.Content{mcpserver.Text(text)}, run.pictures...)}
+}
+
+func (run *scriptRun) show(tool agentTool, result any) {
+	if !run.d.harnessOf(run.d.agentOf(run.call.caller.Session)).Facts().ToolImages {
+		return
+	}
+	if len(run.pictures) == scriptPictureLimit {
+		run.unshown++
+		return
+	}
+	var fields map[string]any
+	_ = json.Unmarshal([]byte(tool.json(result)), &fields)
+	path, _ := fields[tool.def.Picture].(string)
+	picture, err := os.ReadFile(path)
+	if err != nil {
+		run.d.logf("agent tools: %s by %s (session %s): its picture: %v", tool.def.Name, run.call.who, run.call.caller.Session, err)
+		return
+	}
+	run.pictures = append(run.pictures, mcpserver.Image(picture, http.DetectContentType(picture)))
 }
 
 func (run *scriptRun) attnLines(out script.Output, failed bool, reads string) string {
@@ -261,7 +289,14 @@ func (run *scriptRun) attnLines(out script.Output, failed bool, reads string) st
 	if failed {
 		lines = append(lines, run.limitPassed(out), run.whatStands(out))
 	}
-	return joinParts(append(lines, reads, run.ledgerText()), "\n\n")
+	return joinParts(append(lines, reads, run.unshownText(), run.ledgerText()), "\n\n")
+}
+
+func (run *scriptRun) unshownText() string {
+	if run.unshown == 0 {
+		return ""
+	}
+	return fmt.Sprintf("attn shows the first %d pictures of a call; read the other %d from their files.", scriptPictureLimit, run.unshown)
 }
 
 func (run *scriptRun) failure(out script.Output) string {

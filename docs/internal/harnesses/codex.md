@@ -121,6 +121,12 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
   `structuredContent`, and the model reads what the script prints:
   `text(r.content)` prints `[]` when the server sends no content, and `text(r)`
   prints both fields, so it shows a result twice.
+- **Images in tool results `[0.167.0, read from the source]`:** a direct
+  call's `image` block reaches the model as an input image (high detail, scaled
+  to fit 2,048 a side), when the model takes image input; otherwise the model
+  reads "image content omitted because you do not support image input". With
+  `structuredContent` the image is dropped. Output truncation cuts text only.
+  A code-mode script shows a picture only by calling `image(r.content[i])`.
 - **Deferred tools `[0.167.0, measured on gpt-6.2-sol]`:** an MCP server's
   tools are deferred. The rollout names the server in `world_state`
   `state.tools`, not in `additional_tools`, and the model's first script

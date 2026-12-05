@@ -189,12 +189,19 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   connection on 2.1.329, the oldest probed; on an older one that answers at
   once, the mod logs that answer and starts the turn, so it keeps the race
   (read from the mod, not probed). A session without the mod keeps it too.
-- **Tool results `[2.1.332, read from the binary]`:** a result with
+- **Tool results `[2.1.337, read from the binary]`:** a result with
   `structuredContent` reaches the model as its compact JSON, without its text
-  blocks and with its other blocks. Behind gates (`mcp_content_over_structured`)
-  the content reaches it instead. A result over 25,000 tokens
-  (`MAX_MCP_OUTPUT_TOKENS`) or 100,000 characters is saved to a file and the
-  model gets a pointer.
+  blocks and with its other blocks. Behind gates (`mcp_content_over_structured`,
+  only in claude.ai chat sessions) the content reaches it instead. Each `image`
+  block reaches the model as an image block, scaled to fit 2,000 by 2,000 and
+  re-encoded as JPEG when over 512,000 bytes. A text-only result over 50,000
+  characters, or over the tool's `_meta["anthropic/maxResultSizeChars"]` up to
+  500,000 when the tool sets it, is saved to a file and the model gets a
+  2,000-byte preview. A
+  result that holds an image is never saved: past 25,000 tokens
+  (`MAX_MCP_OUTPUT_TOKENS`), counting each image as 1,600, it is cut in place,
+  and an image that does not fit is shrunk or replaced by `[Image left out: it
+  did not fit in the tool output limit]`.
 - **Upfront texts `[2.1.332]`:** a tool in the first request
   (`_meta["anthropic/alwaysLoad"]`) has its description cut at 4,096 characters,
   and the server's `instructions` are cut at 4,096 too. Only a tool loaded

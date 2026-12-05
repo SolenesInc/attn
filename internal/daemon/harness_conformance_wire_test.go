@@ -40,14 +40,14 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	home := conformance.Home
 	conformance.Run(t, w.daemon.Harnesses(), []conformance.Row{
 		{
-			Facts: harness.Facts{ID: "claude", DisplayName: "Claude Code", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Options: claudeOptions, Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_EXECUTABLE"}, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}}, CrewModel: "fable", ModelDiscovery: true, Activity: true, AgentTools: true, ConversationIsSession: true, ScrollToBottom: "\x1b[1;5F",
+			Facts: harness.Facts{ID: "claude", DisplayName: "Claude Code", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Options: claudeOptions, Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_EXECUTABLE"}, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}}, CrewModel: "fable", ModelDiscovery: true, Activity: true, AgentTools: true, ToolImages: true, ConversationIsSession: true, ScrollToBottom: "\x1b[1;5F",
 				Signals: harness.Signals{TurnStarts: harness.TurnStartsReported, ReportsTools: true, ReportsBackgroundTasks: true, ReportsSteps: true, Heartbeat: 1500 * time.Millisecond, Titles: harness.TitlesClaude, StopsReadable: true, StopsClassified: true, ForkStart: "fork"}},
 			SkillDirs: []string{home + "/.claude/skills"},
 			Offered:   true,
 			OneShot:   true,
 		},
 		{
-			Facts: harness.Facts{ID: "codex", DisplayName: "Codex", Logo: adapterLogo(t, 24, "../harness/internal/codex/logo.svg"), Options: codexOptions, Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "gpt-6-luna", Effort: "low"}, modeltiers.Standard: {Model: "gpt-5.6-terra"}, modeltiers.Deep: {Model: "gpt-6.1-sol"}}, ModelDiscovery: true, Activity: true, AgentTools: true, ConversationIsSession: true,
+			Facts: harness.Facts{ID: "codex", DisplayName: "Codex", Logo: adapterLogo(t, 24, "../harness/internal/codex/logo.svg"), Options: codexOptions, Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "gpt-6-luna", Effort: "low"}, modeltiers.Standard: {Model: "gpt-5.6-terra"}, modeltiers.Deep: {Model: "gpt-6.1-sol"}}, ModelDiscovery: true, Activity: true, AgentTools: true, ToolImages: true, ConversationIsSession: true,
 				Caller:  harness.CallerEnv{Scope: "ATTN_CODEX_SHARED_PROFILE", Conversation: "CODEX_THREAD_ID"},
 				Signals: harness.Signals{TurnStarts: harness.TurnStartsReported, ReportsTools: true, Heartbeat: 500 * time.Millisecond, ReviewerDwell: time.Minute, ConfirmsFirstTurn: true, Titles: harness.TitlesCodex, StopsReadable: true, StopsClassified: true, ForgetsRecoveredClaim: true}},
 			SkillDirs:      []string{home + "/.agents/skills"},
@@ -56,7 +56,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			OneShot:        true,
 		},
 		{
-			Facts:          harness.Facts{ID: "sigma", DisplayName: "Sigma", Logo: adapterLogo(t, 24, "../harness/internal/sigma/logo.svg"), ProviderLogos: map[string]harness.Logo{"claude": adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), "openai": adapterLogo(t, 411, "../harness/internal/marks/openai.svg"), "agy": adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg")}, Options: sigmaOptions, Executable: harness.Executable{Default: "sigma", Env: "ATTN_SIGMA_EXECUTABLE"}, Signals: harness.Signals{Heartbeat: 500 * time.Millisecond}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, Chat: true},
+			Facts:          harness.Facts{ID: "sigma", DisplayName: "Sigma", Logo: adapterLogo(t, 24, "../harness/internal/sigma/logo.svg"), ProviderLogos: map[string]harness.Logo{"claude": adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), "openai": adapterLogo(t, 411, "../harness/internal/marks/openai.svg"), "agy": adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg")}, Options: sigmaOptions, Executable: harness.Executable{Default: "sigma", Env: "ATTN_SIGMA_EXECUTABLE"}, Signals: harness.Signals{Heartbeat: 500 * time.Millisecond}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ToolImages: true, ConversationIsSession: true, Chat: true},
 			SkillDirs:      []string{home + "/.sigma/skills", home + "/.claude/skills"},
 			ServerTerminal: "sigma-server",
 			Offered:        true,
