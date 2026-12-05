@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: attn-tile over-account test depends on CPU speed",
+  "at": "2026-12-05T10:11:26.996Z",
+  "fixesBug": "d326fb872eeca45db61bcb9bcc0668b624baeb65"
+}
