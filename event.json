@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: The seed pulse rename rejects existing callers",
+  "at": "2026-12-05T11:37:33.487Z",
+  "detail": "Commit d582d1f77d7ed1cf30e84f68a6df0ca618eb5590 (s-erzj26), at reviewed head ac61ae0ae983cb3fcbcc5f84424e142fa42802bc. The approved rename to pulse removes acceptance of text at agent-tool validation and the command decoder. Existing scripts using text and older CLI builds still send that key and receive a refusal. Independent decoder checks confirmed the behavior. Preserve pulse as the canonical teaching and accept the legacy text input at the relevant compatibility boundaries. Review s-bs33hn.\n"
+}
