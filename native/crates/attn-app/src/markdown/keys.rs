@@ -62,11 +62,14 @@ fn held(state: &State) -> Option<Doc> {
 /// remembered.
 pub(crate) fn follow(state: &mut State) {
     let selected = &state.facts.profiles.selected;
-    let markdown: std::collections::HashSet<String> = (state.facts.desktops.iter())
+    let markdown: std::collections::HashSet<attn_client::TileKey> = (state.facts.desktops.iter())
         .filter(|d| selected.is_empty() || d.profile_id.is_empty() || &d.profile_id == selected)
-        .flat_map(|d| d.leaves())
-        .filter(|leaf| leaf.tile().is_some_and(|(kind, _)| kind == "markdown"))
-        .map(|leaf| leaf.id.clone())
+        .flat_map(|d| d.leaves().into_iter().map(|leaf| (d.id.clone(), leaf)))
+        .filter(|(_, leaf)| leaf.tile().is_some_and(|(kind, _)| kind == "markdown"))
+        .map(|(desktop, leaf)| attn_client::TileKey {
+            desktop,
+            tile: leaf.id.clone(),
+        })
         .collect();
     state.views.keep_only(&markdown);
     let shown: std::collections::HashSet<String> = (state.facts.desktops.iter())

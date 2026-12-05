@@ -4,26 +4,21 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
 
 // scriptReports holds, for each connected app, the last report of each
-// scripted tile it runs, by the profile whose desktop holds the tile and the
-// tile. A report lives while its app stays connected: an app that connects
-// again reports its tiles again.
+// scripted tile it runs, by the desktop and tile it runs at. A report lives
+// while its app stays connected: an app that connects again reports its tiles
+// again.
 type scriptReports struct {
 	mu       sync.Mutex
-	byClient map[*wsClient]map[scriptTile]scriptReport
-}
-
-type scriptTile struct {
-	profile string
-	tile    string
+	byClient map[*wsClient]map[desktopTileKey]scriptReport
 }
 
 type scriptReport struct {
+	profile string
 	view    store.HostPath
 	problem string
 	line    int
@@ -31,18 +26,15 @@ type scriptReport struct {
 
 func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScriptReportMessage) {
 	reports := &d.scriptReports
+	place := desktopTileKey{desktopID: msg.DesktopID, tileID: msg.TileID}
 	if !msg.Runs {
 		reports.mu.Lock()
-		for key := range reports.byClient[client] {
-			if key.tile == msg.TileID {
-				delete(reports.byClient[client], key)
-			}
-		}
+		delete(reports.byClient[client], place)
 		reports.mu.Unlock()
 		return
 	}
 	profile := client.selectedProfile()
-	document, err := d.scriptedTileDocument(profile, msg.TileID)
+	tile, err := d.shownViewTile(profile, msg.DesktopID, msg.TileID)
 	if err != nil {
 		d.logf("view script report: %v", err)
 		return
@@ -50,27 +42,12 @@ func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScri
 	reports.mu.Lock()
 	defer reports.mu.Unlock()
 	if reports.byClient == nil {
-		reports.byClient = map[*wsClient]map[scriptTile]scriptReport{}
+		reports.byClient = map[*wsClient]map[desktopTileKey]scriptReport{}
 	}
 	if reports.byClient[client] == nil {
-		reports.byClient[client] = map[scriptTile]scriptReport{}
+		reports.byClient[client] = map[desktopTileKey]scriptReport{}
 	}
-	reports.byClient[client][scriptTile{profile: profile, tile: msg.TileID}] = scriptReport{view: d.viewAnswersKey(document), problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)}
-}
-
-// scriptedTileDocument is the view file the tile tileID of profileID shows,
-// on whichever of the profile's desktops holds it.
-func (d *Daemon) scriptedTileDocument(profileID, tileID string) (tileDocument, error) {
-	_, desktops, err := d.store.ProfileArrangement(profileID)
-	if err != nil {
-		return tileDocument{}, err
-	}
-	for _, desktop := range desktops {
-		if leaf, found := tileLeafByID(desktop.Tree, tileID); found && leaf.TileKind == string(layouttree.TileKindMarkdown) {
-			return d.tileDocumentOf(profileID, leaf.TileParams)
-		}
-	}
-	return tileDocument{}, fmt.Errorf("no view tile %s in profile %s", tileID, profileID)
+	reports.byClient[client][place] = scriptReport{profile: profile, view: d.viewAnswersKey(tile.document), problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)}
 }
 
 func (d *Daemon) forgetScriptReports(client *wsClient) {
@@ -88,8 +65,8 @@ func (d *Daemon) scriptState(profileID string, document tileDocument, script str
 	defer reports.mu.Unlock()
 	seen := map[scriptReport]bool{}
 	for _, tiles := range reports.byClient {
-		for key, report := range tiles {
-			if key.profile != profileID || report.view != view {
+		for _, report := range tiles {
+			if report.profile != profileID || report.view != view {
 				continue
 			}
 			runs = true

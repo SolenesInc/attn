@@ -375,7 +375,7 @@ func TestViewReadLeavesOutTheLineOfAScriptProblemThatHasNone(t *testing.T) {
 // report when it answers the answer sent after it.
 func reportScriptProblem(app *testworld.Peer, tile protocol.DesktopTileContentMessage, problem string) {
 	app.T.Helper()
-	app.Send(protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, TileID: tile.TileID, Runs: true, Problem: protocol.Ptr(problem)})
+	app.Send(protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, DesktopID: tile.DesktopID, TileID: tile.TileID, Runs: true, Problem: protocol.Ptr(problem)})
 	testworld.Request(app, protocol.ViewAnswerMessage{Cmd: protocol.CmdViewAnswer, RequestID: "after-report", DesktopID: tile.DesktopID, TileID: tile.TileID},
 		protocol.EventViewAnswerResult, func(r protocol.ViewAnswerResultMessage) bool { return r.RequestID == "after-report" })
 }

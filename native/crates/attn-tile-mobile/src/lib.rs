@@ -21,7 +21,7 @@ mod ios;
 const TILE: &str = "phone";
 
 pub struct Phone {
-    scripts: Scripts<Phone>,
+    scripts: Scripts<Phone, ()>,
     script: Option<ViewPartScript>,
     given: Given,
     given_version: u64,
@@ -47,8 +47,8 @@ impl Phone {
     }
 
     fn follow(&mut self, now: f64, tx: &mut Tx) -> bool {
-        let shown: HashSet<String> = match self.shown {
-            true => HashSet::from([TILE.to_owned()]),
+        let shown: HashSet<()> = match self.shown {
+            true => HashSet::from([()]),
             false => HashSet::new(),
         };
         let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
@@ -56,7 +56,7 @@ impl Phone {
             .extend(follow.asked.into_iter().map(|asked| asked.ask));
         for report in self.scripts.reports() {
             if let Some(problem) = report.problem {
-                log(&format!("{}: {problem}", report.tile));
+                log(&format!("{TILE}: {problem}"));
             }
         }
         follow.changed
@@ -71,7 +71,9 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
     let body = phone.script.as_ref().map(|script| {
         phone
             .scripts
-            .draw(TILE, script, phone.given_version, || phone.given.clone())
+            .draw(&(), TILE, script, phone.given_version, || {
+                phone.given.clone()
+            })
     });
     let t = scheme_for(None).colors(cx.system_dark()).ui;
     col().w_full().h_full().fill(t.bg_tile).children(body)

@@ -704,6 +704,60 @@ fn a_tile_no_window_shows_is_reported_as_not_running_and_with_its_current_proble
     );
 }
 
+/// Where the app told the home tile `m`'s script ran, newest last: the desktop, and whether it
+/// runs there.
+fn placed(world: &World) -> Vec<(String, bool)> {
+    (world.daemon.sent_of("view_script_report").iter())
+        .filter(|r| r["tile_id"] == "m")
+        .map(|r| {
+            (
+                r["desktop_id"].as_str().unwrap_or_default().to_owned(),
+                r["runs"] == true,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_tile_of_the_same_id_in_the_profile_the_window_moves_to_starts_its_own_script() {
+    let mut world = start_on(desktop(tile("m", VIEW), "m"));
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    typed(&mut world, "a");
+    assert!(says(&world, "v1: 2 cards, 1 keys"), "{:#?}", shown(&world));
+
+    const HOME_DESKTOP: &str = "home/desktop_1";
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "home".into(),
+            name: "Home".into(),
+            current_desktop_id: HOME_DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: HOME_DESKTOP.into(),
+            profile_id: "home".into(),
+            ..desktop(tile("m", VIEW), "m")
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: HOME_DESKTOP.into(),
+        ..content(Some(scripted(&cards("v1"), two_cards())), None)
+    });
+    world.settle();
+    frames(&mut world, 2);
+
+    assert!(says(&world, "v1: 2 cards, 0 keys"), "{:#?}", shown(&world));
+    assert_eq!(
+        placed(&world),
+        [
+            (DESKTOP.to_owned(), true),
+            (DESKTOP.to_owned(), false),
+            (HOME_DESKTOP.to_owned(), true)
+        ]
+    );
+}
+
 /// The work desktop holding `tiles` in a row, beside agent a.
 fn arranged(world: &mut World, tiles: Vec<Value>, revision: i64) {
     let mut row_of = vec![attn_testkit::tree::pane("a")];

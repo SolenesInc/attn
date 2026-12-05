@@ -18082,6 +18082,9 @@ type ViewScriptReportMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
 	// Line corresponds to the JSON schema field "line".
 	Line *int `json:"line,omitempty,omitzero"`
 

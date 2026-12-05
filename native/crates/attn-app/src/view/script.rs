@@ -18,7 +18,7 @@ use super::commands::Phase;
 use super::{Commands, Doors, answers, values};
 use crate::State;
 
-pub(crate) type Scripts = attn_tile::Scripts<State>;
+pub(crate) type Scripts = attn_tile::Scripts<State, TileKey>;
 
 /// The drawing thread's update time of the window's last frame, which the tiles that caused it
 /// are charged.
@@ -71,10 +71,13 @@ pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
         reduced_motion: doors.room.reduced_motion,
     };
     let version = doors.tile.given_version;
-    (doors
-        .tile
-        .scripts
-        .draw(doors.tile.tile, script, version, given))
+    (doors.tile.scripts.draw(
+        doors.tile.place,
+        &doors.tile.place.tile,
+        script,
+        version,
+        given,
+    ))
     .on_key_preview(leave)
 }
 
@@ -102,10 +105,10 @@ pub(crate) struct Keyboard {
     focus_asked: bool,
 }
 
-fn hand_keyboard(state: &mut State, shown: &HashSet<String>, tx: &mut Tx) {
+fn hand_keyboard(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
     let holder = super::keys::held(state)
         .map(|(tile, _)| tile)
-        .filter(|tile| shown.contains(tile));
+        .filter(|tile| shown.iter().any(|place| &place.tile == tile));
     let keyboard = &mut state.views.keyboard;
     if keyboard.holder != holder {
         if let Some(left) = keyboard.holder.take()
@@ -138,21 +141,14 @@ pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -
     true
 }
 
-/// The place and content of the scripted tile `tile` this window draws.
-fn scripted<'s>(
-    state: &'s State,
-    tile: &str,
-) -> Option<(&'s TileKey, &'s attn_client::TileContent)> {
-    let (desktop, _) = crate::desktop::drawn_leaves(state)?;
-    (state.facts.tile_contents.tiles.iter()).find(|(place, content)| {
-        place.tile == tile
-            && place.desktop == desktop.id
-            && content.message.view.as_ref().and_then(of).is_some()
-    })
+/// The content of the scripted tile at `place`.
+fn scripted<'s>(state: &'s State, place: &TileKey) -> Option<&'s attn_client::TileContent> {
+    (state.facts.tile_contents.get(place))
+        .filter(|content| content.message.view.as_ref().and_then(of).is_some())
 }
 
 /// The scripted tiles whose bodies a person sees.
-fn shown(state: &State, tx: &Tx) -> HashSet<String> {
+fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
     let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) else {
         return HashSet::new();
     };
@@ -162,7 +158,7 @@ fn shown(state: &State, tx: &Tx) -> HashSet<String> {
                 && leaves.contains(&place.tile)
                 && content.message.view.as_ref().and_then(of).is_some()
         })
-        .map(|(place, _)| place.tile.clone())
+        .map(|(place, _)| place.clone())
         .collect()
 }
 
@@ -178,7 +174,8 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     for report in state.views.scripts.reports() {
         let _ = state.daemon.send(&ViewScriptReportMessage {
-            tile_id: report.tile,
+            desktop_id: report.tile.desktop,
+            tile_id: report.tile.tile,
             runs: report.runs,
             problem: report.problem,
             line: report.line.map(i64::from),
@@ -193,11 +190,10 @@ pub(crate) fn reconnected(state: &mut State) {
     state.views.scripts.report_again();
 }
 
-fn carry_out(state: &mut State, Asked { tile, ask }: Asked, tx: &mut Tx) {
-    let Some((place, content)) = scripted(state, &tile) else {
+fn carry_out(state: &mut State, Asked { tile: place, ask }: Asked<TileKey>, tx: &mut Tx) {
+    let Some(content) = scripted(state, &place) else {
         return;
     };
-    let place = place.clone();
     match ask {
         Ask::Answer { name, value } => {
             let answer = ViewAnswer {

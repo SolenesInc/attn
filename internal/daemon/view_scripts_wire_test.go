@@ -194,7 +194,7 @@ func TestAKeptViewKeepsItsScriptThroughKeepExportForkAndRestore(t *testing.T) {
 
 func reportScript(app *testworld.Peer, tile protocol.DesktopTileContentMessage, runs bool, problem string, line int) {
 	app.T.Helper()
-	report := protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, TileID: tile.TileID, Runs: runs}
+	report := protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, DesktopID: tile.DesktopID, TileID: tile.TileID, Runs: runs}
 	if problem != "" {
 		report.Problem, report.Line = protocol.Ptr(problem), protocol.Ptr(line)
 	}
@@ -242,7 +242,7 @@ func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgain
 	})
 }
 
-func TestViewReadListsOnlyTheScriptReportsOfTilesInItsOwnProfile(t *testing.T) {
+func TestTwoProfilesShowingOneViewEachHearOnlyTheScriptReportsOfTheirOwnTile(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -254,23 +254,41 @@ func TestViewReadListsOnlyTheScriptReportsOfTilesInItsOwnProfile(t *testing.T) {
 		if _, err := cli.OpenMarkdown(view, "s1"); err != nil {
 			t.Fatalf("open: %v", err)
 		}
-		tile := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
-		reportScript(app, tile, true, "runtime error: board.luau:3: attempt to index nil with 'q'", 3)
+		first := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
+		failed := "runtime error: board.luau:3: attempt to index nil with 'q'"
+		reportScript(app, first, true, failed, 3)
 
 		other := createProfile(app, "Other")
 		if err := w.InjectSession("s-other", "s-other", w.Path("other-work"), "claude", other.ID); err != nil {
 			t.Fatalf("inject other session: %v", err)
 		}
-		var read protocol.ViewReadResult
-		if err := cli.RunCommand("view read", "s-other", command.ViewReadArgs{Path: view}, &read); err != nil {
-			t.Fatalf("view read from the other profile: %v", err)
+		selectProfile(app, other.ID)
+		mark := len(app.Log())
+		if _, err := cli.OpenMarkdown(view, "s-other"); err != nil {
+			t.Fatalf("open in the other profile: %v", err)
 		}
-		if protocol.Deref(read.ScriptRuns) || len(read.Problems) != 0 {
-			t.Errorf("the other profile's view read says the script runs %v with problems %q, want neither", protocol.Deref(read.ScriptRuns), problemTexts(read.Problems))
+		second := awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
+		if second.TileID != first.TileID || second.DesktopID == first.DesktopID {
+			t.Fatalf("the profiles show the view at %s/%s and %s/%s, want one tile id on two desktops", first.DesktopID, first.TileID, second.DesktopID, second.TileID)
 		}
-		if own := readViewAt(t, cli, command.ViewReadArgs{Path: view}); !protocol.Deref(own.ScriptRuns) || len(own.Problems) != 1 {
-			t.Errorf("the tile's own profile's view read says the script runs %v with problems %q, want it running with its problem", protocol.Deref(own.ScriptRuns), problemTexts(own.Problems))
+		reportScript(app, first, true, failed, 3)
+		reportScript(app, second, true, "", 0)
+		read := func(when, session string, runs bool, problems int) {
+			t.Helper()
+			var got protocol.ViewReadResult
+			if err := cli.RunCommand("view read", protocol.SessionID(session), command.ViewReadArgs{Path: view}, &got); err != nil {
+				t.Fatalf("view read as %s: %v", session, err)
+			}
+			if protocol.Deref(got.ScriptRuns) != runs || len(got.Problems) != problems {
+				t.Errorf("%s, view read as %s says the script runs %v with problems %q, want %v with %d", when, session, protocol.Deref(got.ScriptRuns), problemTexts(got.Problems), runs, problems)
+			}
 		}
+		read("with both tiles running", "s1", true, 1)
+		read("with both tiles running", "s-other", true, 0)
+
+		reportScript(app, first, false, "", 0)
+		read("once the first profile's tile stopped", "s1", false, 0)
+		read("once the first profile's tile stopped", "s-other", true, 0)
 	})
 }
 

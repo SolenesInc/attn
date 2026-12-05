@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b7416577c812";
+pub const PROTOCOL_VERSION: &str = "a772b0c1a06d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15829,6 +15829,7 @@ pub type ViewRunState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewScriptReportMessage {
     pub cmd: String,
+    pub desktop_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -22,8 +22,8 @@ pub enum Ask {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Asked {
-    pub tile: String,
+pub struct Asked<K = String> {
+    pub tile: K,
     pub ask: Ask,
 }
 
@@ -40,17 +40,26 @@ pub struct Given {
 /// A change in a tile's script: it started, failed, was stopped or runs again, or the tile is
 /// gone and `runs` is false.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Report {
-    pub tile: String,
+pub struct Report<K = String> {
+    pub tile: K,
     pub runs: bool,
     pub problem: Option<String>,
     pub line: Option<u32>,
 }
 
-#[derive(Debug, Default)]
-pub struct Follow {
+#[derive(Debug)]
+pub struct Follow<K = String> {
     pub changed: bool,
-    pub asked: Vec<Asked>,
+    pub asked: Vec<Asked<K>>,
+}
+
+impl<K> Default for Follow<K> {
+    fn default() -> Follow<K> {
+        Follow {
+            changed: false,
+            asked: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -77,8 +86,9 @@ enum Life {
     Stopped(String),
 }
 
-struct Tile {
-    key: String,
+struct Tile<K> {
+    key: K,
+    name: String,
     script: RefCell<Rc<Script>>,
     source: RefCell<ViewPartScript>,
     doors: SharedDoors,
@@ -102,7 +112,7 @@ struct Tile {
     quiet: Cell<u64>,
 }
 
-impl Tile {
+impl<K> Tile<K> {
     fn running(&self) -> bool {
         matches!(*self.life.borrow(), Life::Running)
     }
@@ -159,17 +169,17 @@ impl Tile {
     }
 }
 
-/// The scripted tiles of one window, by tile key: one VM each.
-pub struct Scripts<S> {
-    tiles: RefCell<BTreeMap<String, Rc<Tile>>>,
+/// The scripted tiles of one window, by where each is drawn: one VM each.
+pub struct Scripts<S, K = String> {
+    tiles: RefCell<BTreeMap<K, Rc<Tile<K>>>>,
     waker: RefCell<Option<Waker>>,
-    forgotten: Vec<String>,
+    forgotten: Vec<K>,
     changes: u64,
     shape: std::marker::PhantomData<S>,
 }
 
-impl<S: 'static> Default for Scripts<S> {
-    fn default() -> Scripts<S> {
+impl<S: 'static, K: Ord> Default for Scripts<S, K> {
+    fn default() -> Scripts<S, K> {
         Scripts {
             tiles: RefCell::default(),
             waker: RefCell::default(),
@@ -180,28 +190,32 @@ impl<S: 'static> Default for Scripts<S> {
     }
 }
 
-impl<S: 'static> Scripts<S> {
-    /// The tile's body: its script's elements, or attn's card when the script failed or was
-    /// stopped. Starts the script the first time, and reloads it when its source changed.
+impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
+    /// The body of the tile drawn at `key`, whose elements are keyed by `name`: its script's
+    /// elements, or attn's card when the script failed or was stopped. Starts the script the
+    /// first time, and reloads it when its source changed.
     ///
     /// `given` is asked for only when `version` differs from the version it last gave, so a
     /// tile that draws every frame converts the view's data only when it changes.
     pub fn draw(
         &self,
-        tile: &str,
+        key: &K,
+        name: &str,
         script: &ViewPartScript,
         version: u64,
         given: impl FnOnce() -> Given,
     ) -> El {
-        let tile = self.tile(tile, script, version, given);
+        let tile = self.tile(key, name, script, version, given);
         let (dark, reduced_motion) = (tile.doors.borrow().dark, tile.reduced_motion.get());
         tile.script.borrow().set_reduced_motion(reduced_motion);
         let body = match tile.life.borrow().clone() {
-            Life::Stopped(why) => card::<S>(&tile, "attn stopped this tile", &why, "Restart", dark),
-            Life::Failed(error) => {
-                card::<S>(&tile, "The tile's script failed", &error, "Reload", dark)
+            Life::Stopped(why) => {
+                card::<S, K>(&tile, "attn stopped this tile", &why, "Restart", dark)
             }
-            Life::Running => surface::<S>(&tile, dark, reduced_motion),
+            Life::Failed(error) => {
+                card::<S, K>(&tile, "The tile's script failed", &error, "Reload", dark)
+            }
+            Life::Running => surface::<S, K>(&tile, dark, reduced_motion),
         };
         if *tile.reported.borrow() != Some(tile.told())
             && let Some(waker) = self.waker.borrow().clone()
@@ -210,7 +224,7 @@ impl<S: 'static> Scripts<S> {
         }
         let doors = tile.doors.clone();
         col()
-            .key(format!("tile.{}.script", tile.key))
+            .key(format!("tile.{}.script", tile.name))
             .w_full()
             .grow(1.0)
             .min_h(0.0)
@@ -221,11 +235,12 @@ impl<S: 'static> Scripts<S> {
 
     fn tile(
         &self,
-        key: &str,
+        key: &K,
+        name: &str,
         script: &ViewPartScript,
         version: u64,
         given: impl FnOnce() -> Given,
-    ) -> Rc<Tile> {
+    ) -> Rc<Tile<K>> {
         if let Some(tile) = self.tiles.borrow().get(key).cloned() {
             let changed = {
                 let had = tile.source.borrow();
@@ -248,9 +263,10 @@ impl<S: 'static> Scripts<S> {
             dark: given.dark,
             ..Doors::default()
         }));
-        let first = start::<S>(key, script, &doors);
+        let first = start::<S>(name, script, &doors);
         let tile = Rc::new(Tile {
-            key: key.to_owned(),
+            key: key.clone(),
+            name: name.to_owned(),
             script: RefCell::new(Rc::new(first)),
             source: RefCell::new(script.clone()),
             doors,
@@ -274,14 +290,14 @@ impl<S: 'static> Scripts<S> {
             quiet: Cell::new(0),
         });
         self.started(&tile);
-        self.tiles.borrow_mut().insert(key.to_owned(), tile.clone());
+        self.tiles.borrow_mut().insert(key.clone(), tile.clone());
         tile
     }
 
-    fn start(&self, tile: &Tile) {
+    fn start(&self, tile: &Tile<K>) {
         tile.starts.set(tile.starts.get() + 1);
         tile.doors.borrow_mut().restart();
-        let script = start::<S>(&tile.key, &tile.source.borrow(), &tile.doors);
+        let script = start::<S>(&tile.name, &tile.source.borrow(), &tile.doors);
         *tile.script.borrow_mut() = Rc::new(script);
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
@@ -293,7 +309,7 @@ impl<S: 'static> Scripts<S> {
         self.started(tile);
     }
 
-    fn started(&self, tile: &Tile) {
+    fn started(&self, tile: &Tile<K>) {
         let script = tile.script.borrow();
         let metrics = script.metrics();
         tile.start_ms.set(metrics.vm_time.as_secs_f64() * 1000.0);
@@ -334,12 +350,12 @@ impl<S: 'static> Scripts<S> {
     /// the tile's own rate drops. No tile outside `shown` runs an entry.
     pub fn follow(
         &mut self,
-        shown: &HashSet<String>,
+        shown: &HashSet<K>,
         now: f64,
         update_ms: f64,
         tx: &mut Tx,
-    ) -> Follow {
-        let tiles: Vec<Rc<Tile>> = self.tiles.borrow().values().cloned().collect();
+    ) -> Follow<K> {
+        let tiles: Vec<Rc<Tile<K>>> = self.tiles.borrow().values().cloned().collect();
         let mut follow = Follow::default();
         for tile in &tiles {
             if tile.restart.take() {
@@ -360,7 +376,7 @@ impl<S: 'static> Scripts<S> {
             }
             tile.shown.set(here);
         }
-        let mut cheapest_first: Vec<&Rc<Tile>> = tiles
+        let mut cheapest_first: Vec<&Rc<Tile<K>>> = tiles
             .iter()
             .filter(|tile| shown.contains(&tile.key) && tile.running())
             .collect();
@@ -497,11 +513,11 @@ impl<S: 'static> Scripts<S> {
 
     fn charge_update(
         &self,
-        tiles: &[Rc<Tile>],
-        shown: &HashSet<String>,
+        tiles: &[Rc<Tile<K>>],
+        shown: &HashSet<K>,
         update_ms: f64,
         now: f64,
-        follow: &mut Follow,
+        follow: &mut Follow<K>,
     ) {
         let caused: Vec<f64> = tiles
             .iter()
@@ -551,7 +567,7 @@ impl<S: 'static> Scripts<S> {
 
     /// Forgets every tile not in `keep`, with its VM. The next [`Scripts::reports`] says each
     /// forgotten tile it reported runs no more.
-    pub fn forget(&mut self, keep: &HashSet<String>) {
+    pub fn forget(&mut self, keep: &HashSet<K>) {
         let forgotten = &mut self.forgotten;
         self.tiles.borrow_mut().retain(|key, tile| {
             let kept = keep.contains(key);
@@ -571,8 +587,8 @@ impl<S: 'static> Scripts<S> {
 
     /// What changed in each tile's script since the last call: a tile that started, failed, was
     /// stopped or runs again, a tile no window shows any more or shows again, and a forgotten tile.
-    pub fn reports(&mut self) -> Vec<Report> {
-        let mut reports: Vec<Report> = self
+    pub fn reports(&mut self) -> Vec<Report<K>> {
+        let mut reports: Vec<Report<K>> = self
             .forgotten
             .drain(..)
             .map(|tile| Report {
@@ -598,7 +614,7 @@ impl<S: 'static> Scripts<S> {
         reports
     }
 
-    pub fn stats(&self, tile: &str) -> Option<Stats> {
+    pub fn stats(&self, tile: &K) -> Option<Stats> {
         let tiles = self.tiles.borrow();
         let tile = tiles.get(tile)?;
         let script = tile.script.borrow();
@@ -685,7 +701,7 @@ fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> S
     Script::with_options(key, sources, options)
 }
 
-fn surface<S: 'static>(tile: &Tile, dark: bool, reduced_motion: bool) -> El {
+fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> El {
     let script = tile.script.borrow().clone();
     let mut h = DefaultHasher::new();
     (
@@ -728,7 +744,7 @@ fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
     (out, ms)
 }
 
-fn card<S: 'static>(tile: &Tile, title: &str, said: &str, again: &str, dark: bool) -> El {
+fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dark: bool) -> El {
     let t = nodes::tokens(dark);
     let restart = tile.restart.clone();
     let button = Button::new(again.to_owned())
@@ -738,7 +754,7 @@ fn card<S: 'static>(tile: &Tile, title: &str, said: &str, again: &str, dark: boo
             tx.wake_after(Duration::ZERO);
         });
     let notice = Notice::error(
-        format!("tile.{}.script.card", tile.key),
+        format!("tile.{}.script.card", tile.name),
         format!("{title}. {said}"),
     )
     .action(button.build(&t))

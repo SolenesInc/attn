@@ -68,8 +68,11 @@ impl Tiles {
         self.revision += 1;
     }
 
-    /// Forgets the tile state of tiles that closed.
-    pub(crate) fn keep_only(&mut self, shown: &std::collections::HashSet<String>) {
+    /// Forgets the tile state of tiles that closed, and the scripts of tiles no longer at their
+    /// place.
+    pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
+        let shown: &std::collections::HashSet<String> =
+            &places.iter().map(|place| place.tile.clone()).collect();
         self.tiles.retain(|tile, _| shown.contains(tile));
         self.refusals.retain(|tile, _| shown.contains(tile));
         self.entries.retain(|key, _| {
@@ -87,7 +90,7 @@ impl Tiles {
         }
         self.writing.keep_only(shown);
         self.choosing.keep_only(shown);
-        self.scripts.forget(shown);
+        self.scripts.forget(places);
     }
 
     /// Keeps why the home refused the tile's last answer or send, or forgets it once one is taken.
@@ -162,7 +165,7 @@ pub(crate) struct Doors<'a> {
 
 /// A part's tile state, and the handlers that change it.
 pub(crate) struct TileDoor<'a> {
-    tile: &'a str,
+    place: &'a TileKey,
     state: &'a TileState,
     scripts: &'a script::Scripts,
     given_version: u64,
@@ -194,7 +197,7 @@ impl TileDoor<'_> {
     /// Folds the list, or the item of a `foldable` each, keyed `key`, or unfolds it, and puts
     /// the highlight on its heading.
     pub(crate) fn fold(&self, key: &str) -> impl Fn(&mut State) + 'static {
-        let (tile, key) = (self.tile.to_owned(), key.to_owned());
+        let (tile, key) = (self.place.tile.clone(), key.to_owned());
         move |state: &mut State| keys::toggle_fold(state, &tile, &key)
     }
 }
@@ -493,7 +496,7 @@ pub(crate) fn body(
         ),
         answers: Answers::of(&place, content.message.answers.as_ref(), tiles),
         tile: TileDoor {
-            tile,
+            place: &place,
             state: &state,
             scripts: &tiles.scripts,
             given_version: script::given_version(

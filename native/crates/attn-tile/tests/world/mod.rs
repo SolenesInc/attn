@@ -107,7 +107,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                     .child(
                         world
                             .scripts
-                            .draw(key, part, given_version(&world.given), || {
+                            .draw(key, key, part, given_version(&world.given), || {
                                 world.givens_taken.set(world.givens_taken.get() + 1);
                                 world.given.clone()
                             }),
@@ -199,7 +199,7 @@ impl Window {
     pub fn stats(&self, tile: &str) -> Stats {
         self.world()
             .scripts
-            .stats(tile)
+            .stats(&tile.to_owned())
             .unwrap_or_else(|| panic!("no tile {tile}"))
     }
 }
