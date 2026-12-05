@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Machine switching during reconnect can mislabel cached process rows",
+  "at": "2026-12-05T03:37:56.351Z",
+  "detail": "Commit 1d45740c5d65ac51bf36f03fa443d9d045da1539 (s-tdefjh), at review head 6ec92d526bdf3ff36a2820a630cb0c838b3ec71a. During reconnect the desktop is interactive. Switching machine cards relabels cached process rows from the previous machine as belonging to the selected machine. native/crates/attn-app/src/machines/processes.rs:241 returns before clearing the rows when disconnected, while view.rs:396 labels the list from current selection. Bind rows and selection to their source machine or clear on switch regardless of connection. Connected switching clears the list and the disconnected path refuses home commands. Independently confirmed in source. Review s-7e1963.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/machines/view.rs",
+    "line": 396
+  },
+  "culprit": "1d45740c5d65ac51bf36f03fa443d9d045da1539"
+}
