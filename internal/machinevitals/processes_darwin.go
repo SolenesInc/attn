@@ -7,20 +7,46 @@ package machinevitals
 #include <libproc.h>
 #include <mach/mach_time.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/proc_info.h>
 #include <sys/sysctl.h>
 
-static int attn_pids(int *pids, int bytes) {
-	return proc_listallpids(pids, bytes);
+// attn_kinfo_all lists every process the way ps does. The list can grow between the size query and the read, so it
+// asks again when the buffer comes back too small.
+static struct kinfo_proc *attn_kinfo_all(int *count) {
+	int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0};
+	for (int attempt = 0; attempt < 8; attempt++) {
+		size_t size = 0;
+		if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0) {
+			return NULL;
+		}
+		size += size / 8;
+		struct kinfo_proc *procs = malloc(size);
+		if (procs == NULL) {
+			return NULL;
+		}
+		if (sysctl(mib, 4, procs, &size, NULL, 0) == 0) {
+			*count = (int)(size / sizeof(struct kinfo_proc));
+			return procs;
+		}
+		free(procs);
+		if (errno != ENOMEM) {
+			return NULL;
+		}
+	}
+	return NULL;
+}
+
+static int attn_kinfo(int pid, struct kinfo_proc *proc) {
+	int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
+	size_t size = sizeof(*proc);
+	if (sysctl(mib, 4, proc, &size, NULL, 0) != 0 || size != sizeof(*proc)) {
+		return -1;
+	}
+	return 0;
 }
 
 static int attn_task_all(int pid, struct proc_taskallinfo *info) {
 	return proc_pidinfo(pid, PROC_PIDTASKALLINFO, 0, info, sizeof(*info)) == sizeof(*info) ? 0 : -1;
-}
-
-static int attn_bsd(int pid, struct proc_bsdinfo *info) {
-	return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, info, sizeof(*info)) == sizeof(*info) ? 0 : -1;
 }
 
 static int attn_args_max(void) {
@@ -52,17 +78,17 @@ import (
 	"unsafe"
 )
 
+// readProcesses lists every process from the kernel's process list. CPU time, resident memory, the long name and the
+// command line come from calls macOS answers only for the daemon's own user's processes; another user's process
+// shows its short name with no CPU or memory.
 func readProcesses() ([]sample, error) {
-	count := C.attn_pids(nil, 0)
-	if count <= 0 {
-		return nil, fmt.Errorf("proc_listallpids failed")
+	var count C.int
+	list := C.attn_kinfo_all(&count)
+	if list == nil {
+		return nil, fmt.Errorf("sysctl kern.proc.all failed")
 	}
-	pids := make([]C.int, int(count)+64)
-	count = C.attn_pids(&pids[0], C.int(len(pids)*int(unsafe.Sizeof(pids[0]))))
-	if count <= 0 {
-		return nil, fmt.Errorf("proc_listallpids failed")
-	}
-	pids = pids[:min(int(count), len(pids))]
+	defer C.free(unsafe.Pointer(list))
+	procs := unsafe.Slice(list, int(count))
 	var numer, denom C.uint
 	C.attn_timebase(&numer, &denom)
 	argsMax := C.attn_args_max()
@@ -72,28 +98,29 @@ func readProcesses() ([]sample, error) {
 	args := (*C.char)(C.malloc(C.size_t(argsMax)))
 	defer C.free(unsafe.Pointer(args))
 	users := userNames{}
-	out := make([]sample, 0, len(pids))
-	for _, pid := range pids {
+	out := make([]sample, 0, len(procs))
+	for i := range procs {
+		proc := &procs[i]
+		pid := proc.kp_proc.p_pid
 		if pid <= 0 {
 			continue
 		}
-		var s sample
+		s := sample{Process: Process{
+			PID:     int(pid),
+			Parent:  int(proc.kp_eproc.e_ppid),
+			Started: kinfoStarted(proc),
+			Name:    C.GoString(&proc.kp_proc.p_comm[0]),
+			User:    users.of(uint32(proc.kp_eproc.e_ucred.cr_uid)),
+		}}
 		var all C.struct_proc_taskallinfo
-		bsd := &all.pbsd
 		if C.attn_task_all(pid, &all) == 0 {
 			ticks := uint64(all.ptinfo.pti_total_user) + uint64(all.ptinfo.pti_total_system)
 			s.cpu = time.Duration(ticks * uint64(numer) / uint64(denom))
 			s.Memory = uint64(all.ptinfo.pti_resident_size)
-		} else if C.attn_bsd(pid, bsd) != 0 {
-			continue
+			if name := C.GoString(&all.pbsd.pbi_name[0]); name != "" {
+				s.Name = name
+			}
 		}
-		s.PID, s.Parent = int(pid), int(bsd.pbi_ppid)
-		s.Started = bsdStarted(bsd)
-		s.Name = C.GoString(&bsd.pbi_name[0])
-		if s.Name == "" {
-			s.Name = C.GoString(&bsd.pbi_comm[0])
-		}
-		s.User = users.of(uint32(bsd.pbi_uid))
 		s.Command = s.Name
 		if n := C.attn_args(pid, args, C.size_t(argsMax)); n > 0 {
 			if command := commandLine(C.GoBytes(unsafe.Pointer(args), C.int(n))); command != "" {
@@ -106,15 +133,17 @@ func readProcesses() ([]sample, error) {
 }
 
 func startedAt(pid int) (time.Time, error) {
-	var bsd C.struct_proc_bsdinfo
-	if C.attn_bsd(C.int(pid), &bsd) != 0 {
-		return time.Time{}, fmt.Errorf("proc_pidinfo PROC_PIDTBSDINFO failed")
+	var proc C.struct_kinfo_proc
+	if C.attn_kinfo(C.int(pid), &proc) != 0 || proc.kp_proc.p_pid != C.pid_t(pid) {
+		return time.Time{}, fmt.Errorf("sysctl kern.proc.pid found no process")
 	}
-	return bsdStarted(&bsd), nil
+	return kinfoStarted(&proc), nil
 }
 
-func bsdStarted(bsd *C.struct_proc_bsdinfo) time.Time {
-	return time.Unix(int64(bsd.pbi_start_tvsec), int64(bsd.pbi_start_tvusec)*int64(time.Microsecond)).UTC()
+func kinfoStarted(proc *C.struct_kinfo_proc) time.Time {
+	start := proc.kp_proc.p_un[:]
+	tv := (*C.struct_timeval)(unsafe.Pointer(&start[0]))
+	return time.Unix(int64(tv.tv_sec), int64(tv.tv_usec)*int64(time.Microsecond)).UTC()
 }
 
 // commandLine reads KERN_PROCARGS2: argc as an int, the executable's path, padding NULs, then argc arguments.

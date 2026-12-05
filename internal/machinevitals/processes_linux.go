@@ -43,13 +43,14 @@ func readProcesses() ([]sample, error) {
 	}
 	page := uint64(os.Getpagesize())
 	users := userNames{}
+	var buf procBuffer
 	out := make([]sample, 0, len(names))
 	for _, name := range names {
 		pid, err := strconv.Atoi(name)
 		if err != nil {
 			continue
 		}
-		stat, err := readProcStat(pid)
+		stat, err := buf.stat(pid)
 		if err != nil || stat.flags&pfKthread != 0 {
 			continue
 		}
@@ -58,7 +59,7 @@ func readProcesses() ([]sample, error) {
 			continue
 		}
 		command := stat.name
-		if raw, err := os.ReadFile("/proc/" + name + "/cmdline"); err == nil && len(raw) > 0 {
+		if raw, err := buf.read("/proc/" + name + "/cmdline"); err == nil && len(raw) > 0 {
 			command = string(bytes.ReplaceAll(bytes.TrimRight(raw, "\x00"), []byte{0}, []byte{' '}))
 		}
 		out = append(out, sample{
@@ -82,7 +83,8 @@ func startedAt(pid int) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	stat, err := readProcStat(pid)
+	var buf procBuffer
+	stat, err := buf.stat(pid)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -110,10 +112,42 @@ func bootTime() (time.Time, error) {
 	return time.Time{}, fmt.Errorf("/proc/stat has no btime")
 }
 
-// readProcStat reads /proc/<pid>/stat. The name sits in parentheses and may hold spaces and parentheses itself, so
-// the fields after it start after the last ')'.
-func readProcStat(pid int) (procStat, error) {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+// procBuffer reads one pass's /proc files into one buffer, which a pass of some 600 processes would otherwise
+// allocate twice for each process.
+type procBuffer struct{ data []byte }
+
+func (b *procBuffer) read(path string) ([]byte, error) {
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer syscall.Close(fd)
+	if b.data == nil {
+		b.data = make([]byte, 4096)
+	}
+	n := 0
+	for {
+		if n == len(b.data) {
+			b.data = append(b.data, make([]byte, len(b.data))...)
+		}
+		got, err := syscall.Read(fd, b.data[n:])
+		if err == syscall.EINTR {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if got == 0 {
+			return b.data[:n], nil
+		}
+		n += got
+	}
+}
+
+// stat reads /proc/<pid>/stat. The name sits in parentheses and may hold spaces and parentheses itself, so the
+// fields after it start after the last ')'.
+func (b *procBuffer) stat(pid int) (procStat, error) {
+	data, err := b.read("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {
 		return procStat{}, err
 	}
