@@ -115,6 +115,7 @@ const (
 	TerminalCopyApplied            = "terminal-copy-applied"
 	NotebookStreamOpen             = "notebook-stream-open"
 	NotebookReportSent             = "notebook-report-sent"
+	MachineVitalsDisksReading      = "machine-vitals-disks-reading"
 	OutpostBridgeAccept            = "outpost-bridge-accept"
 	HomeMoveFinished               = "home-move-finished"
 	HomeMoveChecking               = "home-move-checking"

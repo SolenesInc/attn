@@ -60,28 +60,63 @@ func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, e
 	if err != nil {
 		return nil, err
 	}
-	var asks []func()
-	for i := range readings {
-		reading := &readings[i]
+	slow := fmt.Errorf("did not answer within %s", machineAnswerWithin)
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	deadline := d.clock.AfterFunc(machineAnswerTimer, machineAnswerWithin, func() { cancel(slow) })
+	defer deadline.Stop()
+	type answer struct {
+		index  int
+		vitals protocol.MachineVitals
+		err    error
+	}
+	answers := make(chan answer, len(readings))
+	pending := 0
+	for i, reading := range readings {
 		if reading.Reach != protocol.MachineReachHere && reading.Reach != protocol.MachineReachReachable {
 			continue
 		}
-		asks = append(asks, func() {
-			vitals, err := callMachine[protocol.MachineVitals](d, ctx, protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: reading.ID})
-			if err != nil {
-				reading.Reason = protocol.Ptr(err.Error())
-				return
+		host := reading.ID
+		if d.life.Go("machineVitals", func() {
+			vitals, err := Call[protocol.MachineVitals](ctx, d.router(), protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: host})
+			if ctx.Err() == nil {
+				answers <- answer{index: i, vitals: vitals, err: err}
 			}
-			reading.Vitals = &vitals
-		})
+		}) {
+			pending++
+		} else {
+			readings[i].Reason = protocol.Ptr(errDaemonStopping.Error())
+		}
 	}
-	runJoined(asks...)
+collect:
+	for range pending {
+		var reply answer
+		select {
+		case reply = <-answers:
+		case <-ctx.Done():
+			select {
+			case reply = <-answers:
+			default:
+				break collect
+			}
+		}
+		reading := &readings[reply.index]
+		if reply.err != nil {
+			reading.Reason = protocol.Ptr(reply.err.Error())
+		} else {
+			reading.Vitals = &reply.vitals
+		}
+	}
 	for i := range readings {
 		reading := &readings[i]
 		if reading.Vitals == nil {
 			reading.Health = protocol.MachineHealthUnreachable
 			if reading.Reason == nil {
-				reading.Reason = protocol.Ptr(unansweredReason[reading.Reach])
+				reason := unansweredReason[reading.Reach]
+				if cause := context.Cause(ctx); reason == "" && cause != nil {
+					reason = cause.Error()
+				}
+				reading.Reason = protocol.Ptr(reason)
 			}
 			continue
 		}

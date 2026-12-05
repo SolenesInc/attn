@@ -3,9 +3,11 @@ package machinevitals
 import (
 	"context"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/stepclock"
 	"golang.org/x/sys/unix"
 )
@@ -66,20 +68,24 @@ const stalestCounters = 20 * time.Second
 const WindowTimer stepclock.Name = "machine-vitals-window"
 
 // Sampler turns two CPU counter readings into busy cores. It keeps the last reading between requests and starts no
-// goroutine and no timer of its own: it samples only inside Read.
+// goroutine and no timer until a request calls Read.
 type Sampler struct {
-	clock *stepclock.Clock
-	mu    sync.Mutex
-	last  counters
+	clock    *stepclock.Clock
+	mu       sync.Mutex
+	last     counters
+	diskSlot chan struct{}
 }
 
 func New(clock *stepclock.Clock) *Sampler {
-	return &Sampler{clock: clock}
+	return &Sampler{clock: clock, diskSlot: make(chan struct{}, 1)}
 }
 
 // Read samples this machine. folders name the volumes whose free space it reports; one that does not exist is
 // skipped, and two on one volume report it once.
 func (s *Sampler) Read(ctx context.Context, folders []string) (Vitals, error) {
+	if ctx.Err() != nil {
+		return Vitals{}, context.Cause(ctx)
+	}
 	start, wait, err := s.start()
 	if err != nil {
 		return Vitals{}, err
@@ -108,7 +114,9 @@ func (s *Sampler) Read(ctx context.Context, folders []string) (Vitals, error) {
 	if total := end.ticks.total - start.ticks.total; total > 0 && end.ticks.total > start.ticks.total {
 		v.BusyCores = float64(v.Capacity.Cores) * float64(end.ticks.busy-start.ticks.busy) / float64(total)
 	}
-	v.Disks = disks(folders)
+	if v.Disks, err = s.readDisks(ctx, folders); err != nil {
+		return Vitals{}, err
+	}
 	return v, nil
 }
 
@@ -136,7 +144,36 @@ func (s *Sampler) keep(c counters) {
 	}
 }
 
+func (s *Sampler) readDisks(ctx context.Context, folders []string) ([]Disk, error) {
+	slot := s.diskSlot
+	select {
+	case slot <- struct{}{}:
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+	if ctx.Err() != nil {
+		<-slot
+		return nil, context.Cause(ctx)
+	}
+
+	paths := slices.Clone(folders)
+	result := make(chan []Disk, 1)
+	go func() {
+		reading := disks(paths)
+		<-slot
+		result <- reading
+	}()
+
+	select {
+	case reading := <-result:
+		return reading, nil
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+}
+
 func disks(folders []string) []Disk {
+	pausepoint.At(pausepoint.MachineVitalsDisksReading)
 	out := []Disk{}
 	seen := map[unix.Fsid]bool{}
 	for _, folder := range folders {

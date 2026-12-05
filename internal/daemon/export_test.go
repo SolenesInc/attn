@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/outpostbuild"
 	"github.com/victorarias/attn/internal/outpostssh"
@@ -43,6 +44,7 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 	}
 	d.notebookSyncWatch = nativeWatch
 	d.clock = clock
+	d.vitals = machinevitals.New(clock)
 	if gardenClock != nil {
 		d.gardenNow = gardenClock
 	}
