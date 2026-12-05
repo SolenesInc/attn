@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Saved two-key process sort shortcuts fail in the filter",
+  "at": "2026-12-05T03:37:52.480Z",
+  "detail": "Commit 1d45740c5d65ac51bf36f03fa443d9d045da1539 (s-tdefjh), at review head 6ec92d526bdf3ff36a2820a630cb0c838b3ec71a. The shortcut editor can save a two-key process sort binding and the tile displays it. With the process filter focused, the leader is dropped and the second key becomes filter text. See native/crates/attn-app/src/machines/processes.rs:370 and shortcut_editor.rs:949 and :207. Keep the saved binding usable or constrain the editor to supported bindings for these actions. Independently confirmed in source. Review s-7e1963.\n"
+}
