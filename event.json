@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Focused scripted view tabs ignore their accepted titles",
+  "at": "2026-12-05T10:06:35.845Z",
+  "detail": "Commit f8395bc24bd2b55ae9c7a364cf14bab0424b4b91 (s-bcvq2h), exact review head 4e7d5b43e444d272b5594cfe3b1f6a4a2c17fd7d. Focus tabs label titled scripted views by their filename, so two scripted views with different titles but the same basename remain indistinguishable. D12 promises the accepted title on the tab. Independently confirmed in native/crates/attn-app/src/desktop/view.rs:271 and sidebar/model.rs:307. Use the accepted scripted view title while preserving ordinary document tab labels. Review s-g07fw2.\n"
+}
