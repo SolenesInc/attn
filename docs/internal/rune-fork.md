@@ -113,7 +113,8 @@ Each sync also measures the build's memory. A cold build of the `rune` lib tests
 on oma must peak under 16 GB, as `scripts/rune-build-peak <rune-worktree>`
 measures it. [Rune syncs](rune-syncs.md) records each sync's peak. Past 16 GB,
 stop and bring the user the measured peak and the options: move generic runtime
-code behind `RuntimeCore`, or port the old fork's erasure of `Runtime<S>`.
+code behind `RuntimeCore`, port the old fork's erasure of `Runtime<S>`, or skip
+this upstream and wait a week for upstream to bring the peak down.
 
 ## Traps
 

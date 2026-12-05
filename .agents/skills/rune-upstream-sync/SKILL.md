@@ -38,9 +38,9 @@ on the same file it waits forever. Mind the other
    anything else, stop and tell the user that the phase cannot be read.
 3. Run `attn ask list`. Close last week's ask if it is still open:
    `attn ask close <id> -m "This week's sync replaces it"`.
-4. Fill the "regressions on attn's main" cell of the last row in
-   `docs/internal/rune-syncs.md`. Find the commit that moved that row's pin
-   with `git log -1 --format='%h %cI %s' --grep='upstream dev <its upstream dev>' -- native/Cargo.toml`.
+4. Fill the "regressions on attn's main" cell of the last row of Pinned
+   syncs in `docs/internal/rune-syncs.md`. Find the commit that moved that
+   row's pin with `git log -1 --format='%h %cI %s' --grep='upstream dev <its upstream dev>' -- native/Cargo.toml`.
    Search the garden for the seeds planted since then that name that commit,
    its Rune revision or Rune (`attn seed search <commit>`,
    `attn seed search Rune`). Write the count of seeds the Sheriff or
@@ -48,7 +48,8 @@ on the same file it waits forever. Mind the other
    lands with this sync's row.
 5. Look for an open sync: a `sync-<yyyy-mm-dd>` branch on the fork whose date
    has no row in `docs/internal/rune-syncs.md` on attn's `origin/main`. A
-   sync is done only when its pin and row land.
+   sync is done when its row lands: under "Pinned syncs" with its pin, or under
+   "Stopped syncs" when the user skips its upstream.
 
    ```sh
    git fetch origin main && git -C ~/projects/rune fetch origin
@@ -202,8 +203,8 @@ holds the sync, every fix's pin carries it too. `rune-bump` fast-forwards
    `git fetch origin main`. Run them once per sync. If the Mac is asleep,
    count the wait in "hours waiting for a Mac".
 3. Compare idle CPU, footprint at rest and launch with the last row of
-   `docs/internal/rune-syncs.md`. When one is worse, run the gates again in
-   the same terminal at `origin/main`, the last pin.
+   Pinned syncs in `docs/internal/rune-syncs.md`. When one is worse, run the
+   gates again in the same terminal at `origin/main`, the last pin.
 4. The pin is blocked when the new pin's best run of a number is worse than
    the last pin's worst run of it, or when a `rest` sample counts a
    `displayLink`, a `timer` or a `gpuSubmit` that attn causes. A
@@ -249,7 +250,7 @@ move with
 
 ## Land the pin with its row
 
-1. Add the sync's row to the table in `docs/internal/rune-syncs.md`, each
+1. Add the sync's row to Pinned syncs in `docs/internal/rune-syncs.md`, each
    column as the file says to measure it, and commit it with the regressions
    cell from [Start the run](#start-the-run). Each pin lands with its row.
    When you resume a sync whose `main` moved without its landing, make the
@@ -291,13 +292,13 @@ attn now pins Rune `<fork main>`: upstream's `dev` through `<dev commit>`,
 - Clashes: <row, upstream commit, which behaviour won and why>
 - Upstream's failing tests listed and removed: <test, platform>
 
-<the header and the last four rows of the table in docs/internal/rune-syncs.md>
+<the header and the last four rows of Pinned syncs in docs/internal/rune-syncs.md>
 ASK
 ```
 
 Add a question to the same ask in two cases:
 
-- The table has three rows or more and the Limits section of
+- Pinned syncs has three rows or more and the Limits section of
   `docs/internal/rune-syncs.md` sets none: propose a limit for each column,
   set past the worst of the rows so that a healthy sync never reaches it. When
   the user answers, land the limits in that section.
@@ -309,7 +310,9 @@ Add a question to the same ask in two cases:
 When the pin cannot move, because a test fails that you cannot fix, the build
 peak passed its limit or the perf gates blocked it, ask instead: name what
 stopped the sync, what you measured or tried, and the branch. Leave the pin and
-the sync where they are.
+the sync open until the user answers. If the user skips this upstream, add the
+sync's row under "Stopped syncs" in `docs/internal/rune-syncs.md` and land it;
+that closes the sync.
 
 Then note on your stake: upstream's `dev` commit, the fork's `main` and attn's
 landed commit, and the row. Remove the Rune worktree with
