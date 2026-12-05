@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Distinct unidentified outside edits lose their revert history",
+  "at": "2026-12-05T18:36:05.187Z",
+  "detail": "Two edits from distinct unidentified outside writers compare as coming from the same author. If one inserts text and the other deletes it, both edit records are discarded and the deletion cannot be reverted. Limit same-author discard to cases with a known common principal or the same edit. Independently reproduced through the Go kernel API.\n"
+}
