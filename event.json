@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rune bump cannot fetch its own merge of a diverged topic",
+  "at": "2026-12-05T13:06:02.019Z",
+  "detail": "Commit 9de7ef125e7ad3650affc732c21f7c2462538f3b (s-wdq27g), exact review head 9a9d8766e5dca22c1db88d535b71d0f19aea309d. When fork main has advanced and a topic still merges cleanly, rune-bump --branch creates a local merge revision and invokes Cargo with that SHA before it exists on the fork remote. Cargo cannot resolve it and the manifest remains modified. Two independent benign local Git fixtures confirmed the failure; the same topology passed with the previous version and with the exact candidate published to a temporary fixture ref. Make the tested candidate available to Cargo while preserving the approved fork main and CI ordering. Review s-0m3v94.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/rune-bump",
+    "line": 186
+  },
+  "culprit": "9de7ef125e7ad3650affc732c21f7c2462538f3b"
+}
