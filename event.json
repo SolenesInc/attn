@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A later revert restores text from an already reverted edit",
+  "at": "2026-12-05T18:35:54.250Z",
+  "detail": "Both kernels keep deleted attributed fragments. Reverting edit A while its text is hidden in edit B leaves A in the saved fragment. Reverting B later restores text the user already reverted. Apply whole-edit revert to retained fragments as well as visible state, emitting only visible splices. Independent Go and Rust review confirmed the sequence.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/livedoc/attribution.go",
+    "line": 133
+  },
+  "culprit": "9be0d522d750f746da228edfa639a648e6985f9a"
+}
