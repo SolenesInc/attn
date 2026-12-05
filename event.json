@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Machine selection can choose an outpost whose repository scan stalled",
+  "at": "2026-12-05T22:06:28.305Z",
+  "detail": "A machine with fresh vitals but no timely repository scan can outrank a healthy home and stall the start. Require both responses before ranking.\n"
+}
