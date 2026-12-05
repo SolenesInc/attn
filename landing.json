@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "4bbb1e7f2ecf9a11efab95d742ba74f5a70bb4a1",
+  "head": "a1bf4e1bf86118a27e264501b2968d32d24f670b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 153.127,
+    "ranOn": "a1bf4e1bf86118a27e264501b2968d32d24f670b"
+  },
+  "noMediaReason": "Behavior-preserving tidy-up, covered by the existing paste regression test",
+  "recordings": []
+}
