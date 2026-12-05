@@ -381,6 +381,13 @@ home                    the main daemon, which holds the user's state; like a
 │  │  └─ refused       ssh refused authentication or a host key, or attn
 │  │                   refused the outpost's identity or build
 │  └─ outpost (1)     a remote daemon paired to that home
+├─ machine (1..n)      a computer that runs one of the home's daemons: the
+│  │                   home's own, or an outpost's; like a node in a cluster
+│  ├─ capacity (1)     what the machine has: cores, memory, OS and architecture
+│  ├─ vitals (1)       what the machine uses now: busy cores, load, available
+│  │                   memory, pressure and free disk; like a metrics sample
+│  └─ health (1)       one word the home derives from the vitals and the bridge:
+│                      ok, busy, strained or unreachable; like a health check
 ├─ Home Gateway (1)    the API a home serves to its paired phones; like a
 │                      backend API
 └─ cloud link (at most 1)
