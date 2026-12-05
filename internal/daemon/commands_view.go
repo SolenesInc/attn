@@ -703,7 +703,7 @@ func (d *Daemon) runViewRead(ctx context.Context, c command.Caller, a command.Vi
 	for _, part := range answer.View.Parts {
 		if part.Script != nil {
 			result.Script = protocol.Ptr(part.Script.File)
-			runs, problems := d.scriptState(document, part.Script.File)
+			runs, problems := d.scriptState(profile.ID, document, part.Script.File)
 			result.ScriptRuns = protocol.Ptr(runs)
 			result.Problems = append(result.Problems, problems...)
 		}

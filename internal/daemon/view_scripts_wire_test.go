@@ -242,6 +242,38 @@ func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgain
 	})
 }
 
+func TestViewReadListsOnlyTheScriptReportsOfTilesInItsOwnProfile(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "scripted_tiles_enabled", "true")
+		folder := w.Path("board")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": boardView, "board.luau": boardScript, "cards.json": `[]`})
+		if _, err := cli.OpenMarkdown(view, "s1"); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		tile := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
+		reportScript(app, tile, true, "runtime error: board.luau:3: attempt to index nil with 'q'", 3)
+
+		other := createProfile(app, "Other")
+		if err := w.InjectSession("s-other", "s-other", w.Path("other-work"), "claude", other.ID); err != nil {
+			t.Fatalf("inject other session: %v", err)
+		}
+		var read protocol.ViewReadResult
+		if err := cli.RunCommand("view read", "s-other", command.ViewReadArgs{Path: view}, &read); err != nil {
+			t.Fatalf("view read from the other profile: %v", err)
+		}
+		if protocol.Deref(read.ScriptRuns) || len(read.Problems) != 0 {
+			t.Errorf("the other profile's view read says the script runs %v with problems %q, want neither", protocol.Deref(read.ScriptRuns), problemTexts(read.Problems))
+		}
+		if own := readViewAt(t, cli, command.ViewReadArgs{Path: view}); !protocol.Deref(own.ScriptRuns) || len(own.Problems) != 1 {
+			t.Errorf("the tile's own profile's view read says the script runs %v with problems %q, want it running with its problem", protocol.Deref(own.ScriptRuns), problemTexts(own.Problems))
+		}
+	})
+}
+
 func TestAScriptsAnswerIsReadAndSentAsAQuestionsAnswerIs(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

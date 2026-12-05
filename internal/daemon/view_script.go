@@ -10,11 +10,17 @@ import (
 )
 
 // scriptReports holds, for each connected app, the last report of each
-// scripted tile it runs, by tile. A report lives while its app stays
-// connected: an app that connects again reports its tiles again.
+// scripted tile it runs, by the profile whose desktop holds the tile and the
+// tile. A report lives while its app stays connected: an app that connects
+// again reports its tiles again.
 type scriptReports struct {
 	mu       sync.Mutex
-	byClient map[*wsClient]map[string]scriptReport
+	byClient map[*wsClient]map[scriptTile]scriptReport
+}
+
+type scriptTile struct {
+	profile string
+	tile    string
 }
 
 type scriptReport struct {
@@ -27,11 +33,16 @@ func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScri
 	reports := &d.scriptReports
 	if !msg.Runs {
 		reports.mu.Lock()
-		delete(reports.byClient[client], msg.TileID)
+		for key := range reports.byClient[client] {
+			if key.tile == msg.TileID {
+				delete(reports.byClient[client], key)
+			}
+		}
 		reports.mu.Unlock()
 		return
 	}
-	document, err := d.scriptedTileDocument(client.selectedProfile(), msg.TileID)
+	profile := client.selectedProfile()
+	document, err := d.scriptedTileDocument(profile, msg.TileID)
 	if err != nil {
 		d.logf("view script report: %v", err)
 		return
@@ -39,12 +50,12 @@ func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScri
 	reports.mu.Lock()
 	defer reports.mu.Unlock()
 	if reports.byClient == nil {
-		reports.byClient = map[*wsClient]map[string]scriptReport{}
+		reports.byClient = map[*wsClient]map[scriptTile]scriptReport{}
 	}
 	if reports.byClient[client] == nil {
-		reports.byClient[client] = map[string]scriptReport{}
+		reports.byClient[client] = map[scriptTile]scriptReport{}
 	}
-	reports.byClient[client][msg.TileID] = scriptReport{view: d.viewAnswersKey(document), problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)}
+	reports.byClient[client][scriptTile{profile: profile, tile: msg.TileID}] = scriptReport{view: d.viewAnswersKey(document), problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)}
 }
 
 // scriptedTileDocument is the view file the tile tileID of profileID shows,
@@ -68,17 +79,17 @@ func (d *Daemon) forgetScriptReports(client *wsClient) {
 	d.scriptReports.mu.Unlock()
 }
 
-// scriptState says whether an app runs the script of a tile that shows
-// document, and the problems the apps last reported for it, each once.
-func (d *Daemon) scriptState(document tileDocument, script string) (runs bool, problems []protocol.ViewProblem) {
+// scriptState says whether an app runs the script of a tile of profileID that
+// shows document, and the problems the apps last reported for it, each once.
+func (d *Daemon) scriptState(profileID string, document tileDocument, script string) (runs bool, problems []protocol.ViewProblem) {
 	view := d.viewAnswersKey(document)
 	reports := &d.scriptReports
 	reports.mu.Lock()
 	defer reports.mu.Unlock()
 	seen := map[scriptReport]bool{}
 	for _, tiles := range reports.byClient {
-		for _, report := range tiles {
-			if report.view != view {
+		for key, report := range tiles {
+			if key.profile != profileID || report.view != view {
 				continue
 			}
 			runs = true
