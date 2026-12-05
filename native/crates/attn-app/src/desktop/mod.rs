@@ -520,7 +520,8 @@ fn lays_out_islands(
     desktop: &Desktop,
     settings: &std::collections::BTreeMap<String, String>,
 ) -> bool {
-    !holds_nothing(desktop) && TileLook::on(desktop, settings) == TileLook::Islands
+    TileLook::on(desktop, settings) == TileLook::Islands
+        && desktop.leaves().iter().any(|leaf| leaf.window.is_none())
 }
 
 /// The window shows island tiles beside the sidebar: a desktop that lays them out, with nothing

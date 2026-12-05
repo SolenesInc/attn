@@ -1,6 +1,6 @@
 use super::desktops::spotlit;
 use attn_app::{Action, Binding, Keymap};
-use attn_protocol::{Desktop, InitialStateMessage, Profile};
+use attn_protocol::{Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage};
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Request, Target, World, key_event};
 use rune::{Key, KeyEvent, Mods};
@@ -43,6 +43,10 @@ fn desktops() -> Vec<Desktop> {
 }
 
 pub(super) fn start(current: &str, queue: bool) -> World {
+    start_with_desktops(current, queue, desktops())
+}
+
+fn start_with_desktops(current: &str, queue: bool, desktops: Vec<Desktop>) -> World {
     let daemon = super::palette::daemon(
         InitialStateMessage {
             selected_profile_id: Some("work".into()),
@@ -52,7 +56,7 @@ pub(super) fn start(current: &str, queue: bool) -> World {
                 current_desktop_id: current.into(),
                 ..Profile::default()
             }]),
-            desktops: Some(desktops()),
+            desktops: Some(desktops),
             settings: Some(
                 [
                     ("views_enabled".to_owned(), "true".to_owned()),
@@ -346,5 +350,45 @@ fn home_has_island_tiles_without_the_spotlight_and_other_desktops_take_the_tile_
         (gap(&world, "a", "b") - flush, spotlit(&world)),
         (8.0, vec![])
     );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn popping_out_the_last_island_restores_the_main_window_dividers() {
+    let mut document = tile("doc", "markdown");
+    document["tile_params"] = "/repo/plan.md".into();
+    let mut desktops = desktops();
+    desktops[1].tree_json = document.to_string();
+    desktops[1].active_pane_id = "doc".into();
+
+    let mut world = start_with_desktops("one", false, desktops.clone());
+    super::palette::run_command(&mut world, "tile look: islands");
+    world.advance(Duration::from_secs(1));
+    assert!(has(&world, "tile.doc"));
+    assert_eq!(lines(&world), (false, false));
+
+    press(&mut world, &Action::TilePopOut);
+    let requests = world.daemon.sent_of("desktop_pop_out_leaf");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["leaf_id"], "doc");
+
+    document["window"] = requests[0]["frame"].clone();
+    desktops[1].tree_json = document.to_string();
+    desktops[1].revision += 1;
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "one".into(),
+            ..Profile::default()
+        },
+        desktops,
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    world.advance(Duration::from_secs(1));
+
+    assert!(!has(&world, "tile.doc"));
+    assert_eq!(lines(&world), (true, true));
     assert!(world.runtime_is_at_rest());
 }
