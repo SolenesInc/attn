@@ -28,7 +28,7 @@ func navigatedRepo(t *testing.T) string {
 	t.Helper()
 	repo := reviewRepo(t)
 	commitFile(t, repo, "use.go", useOfAdd)
-	runGit(t, repo, "remote", "add", "origin", "https://example.test/calc.git")
+	runGit(t, repo, "remote", "add", "origin", "https://example.test/acme/calc.git")
 	return repo
 }
 
@@ -228,7 +228,7 @@ func TestALanguageWithNoServerIsMissingAndTheReviewStillReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, err := cli.CodeNavDefine(repo, "zig", `{"command": ["attn-no-such-zls"], "extensions": [".zig"]}`)
-	if err != nil || set.Key != "code_navigation_example.test/calc_zig" {
+	if err != nil || set.Key != "code_navigation_example.test/acme/calc_zig" {
 		t.Fatalf("nav set answered %+v, %v; want the key for the repository's origin", set, err)
 	}
 	document := w.Path("reviews", "calc.md")
@@ -626,7 +626,7 @@ func TestAReviewOfALanguageWithNoDefinitionShowsItMissingUntilOneIsSet(t *testin
 	placeSessions(t, w, app, cli, "s1")
 	repo := reviewRepo(t)
 	commitFile(t, repo, "Calc.java", "class Calc {\n  int twice(int a) {\n    return a + a;\n  }\n}\n")
-	runGit(t, repo, "remote", "add", "origin", "https://example.test/calc.git")
+	runGit(t, repo, "remote", "add", "origin", "https://example.test/acme/calc.git")
 	document := w.Path("reviews", "calc.md")
 	if _, err := cli.ReviewStart(document, repo, "HEAD~1"); err != nil {
 		t.Fatalf("review start: %v", err)

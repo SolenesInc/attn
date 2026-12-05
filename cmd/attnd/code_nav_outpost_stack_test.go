@@ -209,7 +209,7 @@ func TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne
 	if err := os.WriteFile(filepath.Join(repo, "Calc.java"), []byte("class Calc {\n  int twice(int a) {\n    return a + a;\n  }\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://example.test/calc.git"}, {"add", "Calc.java"}, {"-c", "user.name=attn", "-c", "user.email=attn@example.invalid", "commit", "-qm", "base"}} {
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://example.test/acme/calc.git"}, {"add", "Calc.java"}, {"-c", "user.name=attn", "-c", "user.email=attn@example.invalid", "commit", "-qm", "base"}} {
 		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}

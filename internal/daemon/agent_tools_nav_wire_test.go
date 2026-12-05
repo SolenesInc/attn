@@ -35,7 +35,7 @@ func TestAnAgentSetsUpAndChecksCodeNavigationWithTheNavTools(t *testing.T) {
 	}
 
 	set := narrowed[protocol.CodeNavDefineResult](t, shapes.call("nav_set", map[string]any{"language": "zig", "definition": `{"command": ["zls"], "extensions": [".zig"]}`, "repository": repo}).StructuredContent)
-	if set.Key != "code_navigation_example.test/calc_zig" || protocol.Deref(set.Definition) == "" {
+	if set.Key != "code_navigation_example.test/acme/calc_zig" || protocol.Deref(set.Definition) == "" {
 		t.Errorf("nav_set = %+v, want zig defined for the repository's origin", set)
 	}
 	removed := narrowed[protocol.CodeNavDefineResult](t, shapes.call("nav_rm", map[string]any{"language": "zig", "repository": repo}).StructuredContent)
