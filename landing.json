@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "f032315d349f833552b3144947db52c3fc7d91fe",
+  "head": "40336590785c3ca4f0b81b58a8d4342524838f5f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1407.123,
+    "ranOn": "8afd796206e579147cbd8ca7e12e5c30dca6b0c5"
+  },
+  "noMediaReason": "daemon and wire only; the app's cards land next with a recording",
+  "recordings": []
+}
