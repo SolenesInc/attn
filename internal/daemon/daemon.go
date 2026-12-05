@@ -321,6 +321,7 @@ type Daemon struct {
 	browserControl         appRequests[browserControlResult]
 	calloutRequests        appRequests[calloutReply]
 	appPerformanceRequests appRequests[*protocol.AppPerformance]
+	viewTileRequests       appRequests[viewTileReply]
 
 	lastBackupMu sync.Mutex
 	lastBackupAt time.Time

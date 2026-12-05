@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "d32c1964a9ec";
+pub const PROTOCOL_VERSION: &str = "15731590dc3d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -16033,6 +16033,11 @@ pub struct ViewPartTasks {
     pub tasks: Vec<ViewTask>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewPressResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Vec<String>>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewProblem {
     pub fix: String,
     pub line: i64,
@@ -16217,6 +16222,30 @@ pub struct ViewSent {
     pub told: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewShotResult {
+    pub file: String,
+    pub height: i64,
+    pub width: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewShotWriteMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    pub png: String,
+}
+
+impl ViewShotWriteMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "view_shot_write".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewShowResult {
     pub added: bool,
     pub desktop_id: String,
@@ -16290,6 +16319,66 @@ pub struct ViewTemplatePiece {
     pub format: Option<ViewFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+}
+pub type ViewTileAction = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewTileDrag {
+    pub from: ViewTilePoint,
+    pub to: ViewTilePoint,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewTilePoint {
+    pub x: f64,
+    pub y: f64,
+}
+pub type ViewTileRefusal = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewTileRequestMessage {
+    pub action: ViewTileAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<ViewTilePoint>,
+    pub desktop_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drag: Option<ViewTileDrag>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<String>>,
+    pub request_id: String,
+    pub tile_id: String,
+}
+
+impl ViewTileRequestMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "view_tile_request".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewTileResultMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub png: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<ViewTileRefusal>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl ViewTileResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "view_tile_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewValues {

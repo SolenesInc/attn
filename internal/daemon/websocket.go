@@ -703,6 +703,7 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 	d.browserControl.failFor(client, browserControlResult{err: "the in-app browser host disconnected"})
 	d.calloutRequests.failFor(client, calloutReply{err: fmt.Errorf("the attn app disconnected")})
 	d.appPerformanceRequests.failFor(client, nil)
+	d.viewTileRequests.failFor(client, viewTileAppGone)
 	d.logf("WebSocket message pump exited")
 }
 
@@ -710,7 +711,7 @@ func isAppResultFrame(data []byte) bool {
 	var peek struct {
 		Cmd string `json:"cmd"`
 	}
-	return json.Unmarshal(data, &peek) == nil && (peek.Cmd == protocol.CmdBrowserControlResult || peek.Cmd == protocol.CmdCalloutResult || peek.Cmd == protocol.CmdAppPerformanceResult)
+	return json.Unmarshal(data, &peek) == nil && (peek.Cmd == protocol.CmdBrowserControlResult || peek.Cmd == protocol.CmdCalloutResult || peek.Cmd == protocol.CmdAppPerformanceResult || peek.Cmd == protocol.CmdViewTileResult)
 }
 
 func (c *wsClient) sendChannelClosed() bool {
@@ -1510,6 +1511,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.handleAppPerformanceResult(client, msg.(*protocol.AppPerformanceResultMessage))
 	case protocol.CmdBrowserControlResult:
 		d.handleBrowserControlResult(client, msg.(*protocol.BrowserControlResultMessage))
+	case protocol.CmdViewTileResult:
+		d.handleViewTileResult(client, msg.(*protocol.ViewTileResultMessage))
 	case protocol.CmdRenameSession:
 		rename := msg.(*protocol.RenameSessionMessage)
 		d.inSessionOrder(client, rename.SessionID, func() { d.handleRenameSession(client, rename) })

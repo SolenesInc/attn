@@ -215,6 +215,10 @@ types:
     json: {type: object}
     doc: "The occurrence's structured input, as JSON; empty by default."
     placeholder: "<file>"
+  tile_point:
+    json: {type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?,-?[0-9]+(\\.[0-9]+)?$"}
+    doc: "A point in the tile as x,y, in points from its top left, such as 120,80."
+    placeholder: "<x,y>"
   view_item:
     json: {type: object}
     doc: "An item's fields, as a JSON object."

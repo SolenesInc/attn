@@ -12,6 +12,7 @@ var _ json.RawMessage
 const (
 	CodeAmbiguousSession            = "ambiguous_session"
 	CodeAppNotShowingProfile        = "app_not_showing_profile"
+	CodeAppUnavailable              = "app_unavailable"
 	CodeAsUserWithSteer             = "as_user_with_steer"
 	CodeBadBookmark                 = "bad_bookmark"
 	CodeBadCapture                  = "bad_capture"
@@ -58,6 +59,7 @@ const (
 	CodeNeedsDeadline               = "needs_deadline"
 	CodeNeedsNext                   = "needs_next"
 	CodeNeedsPulse                  = "needs_pulse"
+	CodeNeedsScript                 = "needs_script"
 	CodeNeedsStatement              = "needs_statement"
 	CodeNoAlternative               = "no_alternative"
 	CodeNoDocument                  = "no_document"
@@ -77,6 +79,7 @@ const (
 	CodeNotExported                 = "not_exported"
 	CodeNotFound                    = "not_found"
 	CodeNotOnScreen                 = "not_on_screen"
+	CodeNotShown                    = "not_shown"
 	CodeNotStamped                  = "not_stamped"
 	CodeNoteAndClear                = "note_and_clear"
 	CodeNothingToChange             = "nothing_to_change"
@@ -86,6 +89,7 @@ const (
 	CodePlotAndStale                = "plot_and_stale"
 	CodePRWithoutWhenMerged         = "pr_without_when_merged"
 	CodeReferenceNeedsPath          = "reference_needs_path"
+	CodeRefused                     = "refused"
 	CodeReposAndClear               = "repos_and_clear"
 	CodeReviewerWithoutFormalReview = "reviewer_without_formal_review"
 	CodeRevisionConflict            = "revision_conflict"
@@ -291,6 +295,8 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"view list":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list."}},
 		"view read":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_target": "Pass {view} or {path}.", "not_found": "Name a view listed by view_list."}},
 		"view export":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list."}},
+		"view shot":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_target": "Pass {view} or {path}.", "not_found": "Name a view listed by view_list.", "not_shown": "Show the tile: open the view file with open, or put the view on the desktop the app shows with view_show, then try again.", "app_unavailable": "The app did not answer: it disconnected, or no window draws the tile. Ask the user to open the attn app and show the tile in a window that is not covered or minimized, then try again.", "bad_capture": "Take the picture again.", "write_failed": "Pass a {to} in a folder you can write to."}},
+		"view press":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Show the tile: open the view file with open, then try again.", "app_unavailable": "The app did not answer: it disconnected, or no window draws the tile. Ask the user to open the attn app and show the tile in a window that is not covered or minimized, then try again.", "unknown_key": "Use a key name the message lists.", "needs_script": "Press keys instead: a view without a script takes keys alone.", "refused": "The tile refused the press; the message says why."}},
 		"view keep":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Use lowercase letters, digits, and dashes, starting with a letter.", "built_in": "Choose a name other than attn, sessions, or pull-requests.", "exists": "Pick another {name}, or update the kept view with view_export and view_edit.", "has_problems": "Fix each listed line, then call view_keep again. Nothing was kept.", "other_view": "Save an export with view_edit, or remove its first line to keep it as a new view.", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows."}},
 		"view edit":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list.", "not_stamped": "Export the view with view_export, edit that copy, and keep its first line.", "other_view": "Save the folder as the view named in its first line, or export {view} and reapply your change.", "stale_export": "Export again into another folder and reapply your change. Nothing was saved.", "has_problems": "Fix each listed line, then call view_edit again. Nothing was saved.", "built_in": "Built-in views do not have stores. Fork the view with view_fork to give it a store, or read another kept view's store as \"view/set\".", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows."}},
 		"view restore":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view and version listed by view_list.", "not_built_in": "Restore one of the view's versions. Only built-in views have an original.", "stale_export": "The view changed while restoring. Call view_restore again."}},
@@ -1266,6 +1272,20 @@ type ViewReadArgs struct {
 type ViewExportArgs struct {
 	View string `json:"view,omitempty"`
 	To   string `json:"to,omitempty"`
+}
+
+type ViewShotArgs struct {
+	View string `json:"view,omitempty"`
+	Path string `json:"path,omitempty"`
+	To   string `json:"to,omitempty"`
+}
+
+type ViewPressArgs struct {
+	Path string   `json:"path,omitempty"`
+	Keys []string `json:"keys,omitempty"`
+	At   string   `json:"at,omitempty"`
+	From string   `json:"from,omitempty"`
+	To   string   `json:"to,omitempty"`
 }
 
 type ViewKeepArgs struct {

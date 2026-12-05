@@ -175,6 +175,8 @@ var CommandRuns = map[string]Locator{
 	"view list":               LocatorHome,
 	"view read":               LocatorHome,
 	"view export":             LocatorHome,
+	"view shot":               LocatorHome,
+	"view press":              LocatorHome,
 	"view keep":               LocatorHome,
 	"view edit":               LocatorHome,
 	"view restore":            LocatorHome,

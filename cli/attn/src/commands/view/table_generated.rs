@@ -47,6 +47,30 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "shot",
+        result: true,
+        runs_without_daemon: false,
+        usage: &["no_target"],
+        args: &[
+            Arg { name: "view", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "path", cli: Cli::Flag("path"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "to", cli: Cli::Flag("to"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "press",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "path", cli: Cli::Flag("path"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "keys", cli: Cli::Rest("keys"), value: Value::Text, source: Source::Given, required: false, list: true },
+            Arg { name: "at", cli: Cli::Flag("at"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "from", cli: Cli::Flag("from"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "to", cli: Cli::Flag("to"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "keep",
         result: true,
         runs_without_daemon: false,

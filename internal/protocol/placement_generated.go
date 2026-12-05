@@ -235,6 +235,7 @@ var Placements = map[string][]Placement{
 	"view_folder_read":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"view_folder_write":              {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"view_responses_write":           {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+	"view_shot_write":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"wake_turn":                      {Placement{LocatorHome, ""}},
 	"worktree_keep":                  {Placement{LocatorHere, ""}},
 	"worktree_list":                  {Placement{LocatorHere, ""}},
@@ -2882,6 +2883,24 @@ func (m ViewResponsesWriteMessage) Placement() Placement {
 }
 
 func (m ViewResponsesWriteMessage) Locate() string {
+	if m.Host != nil {
+		return string(*m.Host)
+	}
+	return ""
+}
+
+func (ViewShotWriteMessage) CommandName() string {
+	return "view_shot_write"
+}
+
+func (m ViewShotWriteMessage) Placement() Placement {
+	if m.Host != nil {
+		return Placement{LocatorMachine, "host"}
+	}
+	return Placement{LocatorHere, ""}
+}
+
+func (m ViewShotWriteMessage) Locate() string {
 	if m.Host != nil {
 		return string(*m.Host)
 	}

@@ -18279,6 +18279,11 @@ type ViewPartTasks struct {
 	Tasks []ViewTask `json:"tasks"`
 }
 
+type ViewPressResult struct {
+	// Missed corresponds to the JSON schema field "missed".
+	Missed []string `json:"missed,omitempty,omitzero"`
+}
+
 type ViewProblem struct {
 	// Fix corresponds to the JSON schema field "fix".
 	Fix string `json:"fix"`
@@ -18495,6 +18500,31 @@ type ViewSent struct {
 	Told bool `json:"told"`
 }
 
+type ViewShotResult struct {
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+}
+
+type ViewShotWriteMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Png corresponds to the JSON schema field "png".
+	Png string `json:"png"`
+}
+
 type ViewShowResult struct {
 	// Added corresponds to the JSON schema field "added".
 	Added bool `json:"added"`
@@ -18622,6 +18652,81 @@ type ViewTemplatePiece struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text *string `json:"text,omitempty,omitzero"`
+}
+
+type ViewTileAction string
+
+const ViewTileActionPress ViewTileAction = "press"
+const ViewTileActionShot ViewTileAction = "shot"
+
+type ViewTileDrag struct {
+	// From corresponds to the JSON schema field "from".
+	From ViewTilePoint `json:"from"`
+
+	// To corresponds to the JSON schema field "to".
+	To ViewTilePoint `json:"to"`
+}
+
+type ViewTilePoint struct {
+	// X corresponds to the JSON schema field "x".
+	X float64 `json:"x"`
+
+	// Y corresponds to the JSON schema field "y".
+	Y float64 `json:"y"`
+}
+
+type ViewTileRefusal string
+
+const ViewTileRefusalNeedsScript ViewTileRefusal = "needs_script"
+const ViewTileRefusalNotShown ViewTileRefusal = "not_shown"
+
+type ViewTileRequestMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action ViewTileAction `json:"action"`
+
+	// At corresponds to the JSON schema field "at".
+	At *ViewTilePoint `json:"at,omitempty,omitzero"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// Drag corresponds to the JSON schema field "drag".
+	Drag *ViewTileDrag `json:"drag,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Keys corresponds to the JSON schema field "keys".
+	Keys []string `json:"keys,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID string `json:"tile_id"`
+}
+
+type ViewTileResultMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Missed corresponds to the JSON schema field "missed".
+	Missed []string `json:"missed,omitempty,omitzero"`
+
+	// Png corresponds to the JSON schema field "png".
+	Png *string `json:"png,omitempty,omitzero"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *ViewTileRefusal `json:"refused,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
 }
 
 type ViewValues struct {

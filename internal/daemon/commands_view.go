@@ -34,6 +34,8 @@ func (d *Daemon) keptViewCommands() map[string]command.Handler {
 		"view delete":  command.Typed(d.runViewDelete),
 		"view show":    command.Typed(d.runViewShow),
 		"view hide":    command.Typed(d.runViewHide),
+		"view shot":    command.Typed(d.runViewShot),
+		"view press":   command.Typed(d.runViewPress),
 	}
 }
 

@@ -72,6 +72,8 @@ const (
 	CmdViewResponsesWrite         = "view_responses_write"
 	CmdViewFolderRead             = "view_folder_read"
 	CmdViewFolderWrite            = "view_folder_write"
+	CmdViewShotWrite              = "view_shot_write"
+	CmdViewTileResult             = "view_tile_result"
 	CmdViewRun                    = "view_run"
 	CmdViewCommandRun             = "view_command_run"
 	CmdAskImage                   = "ask_image"
@@ -589,6 +591,7 @@ const (
 	EventCalloutShowRequest              = "callout_show_request"
 	EventCalloutAnchorsRequest           = "callout_anchors_request"
 	EventBrowserControlRequest           = "browser_control_request"
+	EventViewTileRequest                 = "view_tile_request"
 	EventAppPerformanceRequest           = "app_performance_request"
 	EventCommandError                    = "command_error"
 )

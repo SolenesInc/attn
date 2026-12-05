@@ -4937,6 +4937,77 @@ model ViewFolderWritten {
   folder: string;
 }
 
+// The daemon asks the app that shows a view's tile for a picture of the tile's
+// body, or to press in it as a person would, without moving the keyboard or the
+// pointer. Points are in the tile's own points from its top left, as the
+// picture shows them.
+model ViewTileRequestMessage {
+  event: "view_tile_request";
+  request_id: string;
+  desktop_id: string;
+  tile_id: string;
+  action: ViewTileAction;
+  // Key names as a script's ui.keys lists them, each with an optional Shift+.
+  keys?: string[];
+  at?: ViewTilePoint;
+  drag?: ViewTileDrag;
+}
+
+enum ViewTileAction {
+  shot,
+  press,
+}
+
+model ViewTilePoint {
+  x: float64;
+  y: float64;
+}
+
+model ViewTileDrag {
+  from: ViewTilePoint;
+  to: ViewTilePoint;
+}
+
+model ViewTileResultMessage {
+  cmd: "view_tile_result";
+  request_id: string;
+  success: boolean;
+  // A shot's PNG, as base64, one pixel a point.
+  png?: string;
+  // The keys of a press that nothing in the tile took.
+  missed?: string[];
+  refused?: ViewTileRefusal;
+  error?: string;
+}
+
+// Why the app did not act: no window of it draws the tile now, or a point or a
+// drag went to a tile without a script.
+enum ViewTileRefusal {
+  not_shown,
+  needs_script,
+}
+
+// The home puts a view's picture on the machine of the agent that asked for it.
+@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
+model ViewShotWriteMessage {
+  cmd: "view_shot_write";
+  host?: string;
+  path: string;
+  // The PNG, as base64.
+  png: string;
+}
+
+model ViewShotResult {
+  file: string;
+  width: int32;
+  height: int32;
+}
+
+model ViewPressResult {
+  // The keys that nothing in the tile took, in the order they were pressed.
+  missed?: string[];
+}
+
 model ViewKeepResult {
   view: string;
   version: int32;

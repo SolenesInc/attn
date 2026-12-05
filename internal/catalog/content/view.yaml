@@ -13,6 +13,8 @@ groups:
     sections:
       - title: Reading views
         commands: [view guide, view list, view read, view export]
+      - title: Seeing and pressing in a tile
+        commands: [view shot, view press]
       - title: Keeping and changing views
         commands: [view keep, view edit, view restore, view fork, view delete]
       - title: Placing views
@@ -81,6 +83,49 @@ commands:
     result: ViewExportResult
     errors:
       - {code: not_found, fix: "Name a view listed by view_list."}
+
+  - name: view shot
+    summary: take a picture of a view's tile
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Saves a PNG of the tile that shows the view, as the user sees it now, and returns the file and its size. The picture holds the tile's body alone, one pixel a point, so a point you read off it is the point `view_press` takes. Take one after each change to see what you drew, and after `view_press` to see what the press did. A window must show the tile: the app draws only what it shows. Pass the view file's `path` for a view you opened, or a built-in or kept view's name. The picture goes beside the view file as `<file>.shot.png`, or in your session's folder as `<view>.shot.png`, replacing the last one, unless `to` names another file.
+    args:
+      - {name: view, type: name, cli: pos, one_of: target, doc: "a built-in or kept view's name"}
+      - {name: path, type: path, cli: "--path", one_of: target, placeholder: "<file.md>", doc: "the view file you opened"}
+      - {name: to, type: path, cli: "--to", placeholder: "<file.png>", doc: "where to save the PNG"}
+    result: ViewShotResult
+    receipt: [file, width, height]
+    errors:
+      - {code: no_target, usage: true, fix: "Pass {view} or {path}."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
+      - {code: not_shown, fix: "Show the tile: open the view file with open, or put the view on the desktop the app shows with view_show, then try again."}
+      - {code: app_unavailable, fix: "The app did not answer: it disconnected, or no window draws the tile. Ask the user to open the attn app and show the tile in a window that is not covered or minimized, then try again."}
+      - {code: bad_capture, fix: "Take the picture again."}
+      - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
+
+  - name: view press
+    summary: press keys, or press or drag at a point, in a view's tile
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Presses in the tile that shows a view file you opened, as the user's keys and pointer would, while the user keeps the keyboard and the pointer. Pass `keys`, `at`, or `from` with `to`. `keys` presses the keys in order, by the names a script's `ui.keys` lists: Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space, or one character, each with an optional `Shift+`. A view without a script takes keys alone, which reach the view's own keys, such as j, k, the digits and Enter. `at` presses at a point, and `from` with `to` drags, in a scripted tile only, in points from the tile's top left as `view_shot`'s picture shows them. A press cannot start the view's commands, answer a confirmation, type in a field, or send the answers: those stay the user's. The result lists the keys that nothing in the tile took. Take a `view_shot` to see what the press did.
+    args:
+      - {name: path, type: path, cli: "--path", required: true, placeholder: "<file.md>", doc: "the view file you opened"}
+      - {name: keys, type: text, list: true, cli: rest, one_of: input, placeholder: "<key>", doc: "the keys to press, in order"}
+      - {name: at, type: tile_point, cli: "--at", one_of: input, doc: "the point to press"}
+      - {name: from, type: tile_point, cli: "--from", one_of: input, doc: "where a drag starts; pass to with it"}
+      - {name: to, type: tile_point, cli: "--to", doc: "where a drag ends"}
+    result: ViewPressResult
+    receipt: [missed]
+    errors:
+      - {code: not_shown, fix: "Show the tile: open the view file with open, then try again."}
+      - {code: app_unavailable, fix: "The app did not answer: it disconnected, or no window draws the tile. Ask the user to open the attn app and show the tile in a window that is not covered or minimized, then try again."}
+      - {code: unknown_key, fix: "Use a key name the message lists."}
+      - {code: needs_script, fix: "Press keys instead: a view without a script takes keys alone."}
+      - {code: refused, fix: "The tile refused the press; the message says why."}
 
   - name: view keep
     summary: save a view under a name
