@@ -54,15 +54,17 @@ and recorded.
 
 ### 1. Establish the verdict on `main`
 
-**Outcome**: an exact verdict on `origin/main` across all four CI tracks (Linux
-push and full, macOS push and full), with current failures and recovered runs
-ready for triage.
+**Outcome**: an exact verdict on `origin/main` across all five CI tracks (Linux
+push and full, macOS push and full, and the Rune fork's tests on the fork's
+`main`), with current failures and recovered runs ready for triage.
 
 ```bash
 scripts/ci-main-red.sh
 gh run list --workflow ci.yml --branch main --event push --limit 5 \
   --json databaseId,headSha,status,conclusion
 gh run list --workflow ci-macos.yml --branch main --event push --limit 5 \
+  --json databaseId,headSha,status,conclusion
+gh run list -R SolenesInc/rune --workflow fork-tests.yml --branch main --event push --limit 5 \
   --json databaseId,headSha,status,conclusion
 git rev-parse origin/main
 ```
@@ -72,17 +74,19 @@ git rev-parse origin/main
   `gh run view <id> --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | {databaseId, name}'`.
 - Read every run from `scripts/ci-main-red.sh`. A `<run-id> <attempt>` line
   names a current failure. A `recovered <run-id> <attempt>` line names a
-  failure followed by a green run on the same track. Inspect the attempt
-  named on each line. Handle current failures first. A `window <UTC half
-  hour>` line changes every 30 minutes while anything is red so the guard
-  starts fresh runs ([Step 6](#6-wrap-up-when-the-pass-is-settled)).
+  failure followed by a green run on the same track. A line whose run id
+  follows `SolenesInc/rune` names a run of the Rune fork's tests: read it with
+  `gh`'s `-R SolenesInc/rune`. Inspect the attempt named on each line. Handle
+  current failures first. A `window <UTC half hour>` line changes every 30
+  minutes while anything is red so the guard starts fresh runs ([Step 6](#6-wrap-up-when-the-pass-is-settled)).
 - On a scheduled run, also read the captured `guard_output` from the
   occurrence. Use the fresh scan for current health and triage each distinct
   failed attempt from either output. If a captured run is absent from the
   fresh scan, check its track before treating it as current or recovered.
 - Call `main` green when there are no current failures, no in-progress run has
-  a failed job, and the newest completed push run of both `ci.yml` and
-  `ci-macos.yml` passed at `origin/main`. When nothing is red, note the green
+  a failed job, the newest completed push run of both `ci.yml` and
+  `ci-macos.yml` passed at `origin/main`, and the newest completed push run of
+  the fork's `fork-tests.yml` passed. When nothing is red, note the green
   SHA on your seed if `origin/main` passed, or the last green SHA if it is
   still in CI. Continue to Step 2 for recovered runs, even when `main` is
   green. Wrap up in [Step 6](#6-wrap-up-when-the-pass-is-settled) when there
@@ -103,6 +107,7 @@ ignored, and repeated failed repairs stop patching and question the premise.
 | `CI` (`ci.yml`) | full (nightly, dispatch, release) | `Branch health: main CI full run` |
 | `CI macOS` (`ci-macos.yml`) | push | `Branch health: main macOS` |
 | `CI macOS` (`ci-macos.yml`) | full (nightly, dispatch, release) | `Branch health: main full run` |
+| `fork tests` (`fork-tests.yml` in `SolenesInc/rune`) | push | none |
 
 Find the matching issue, including closed issues, and read its recent
 comments. Reopen it (`gh issue reopen <number>`) only when acting on an
@@ -161,6 +166,14 @@ gathered through fast reads without reproducing bugs or burning context.
   back to the last green run from
   `gh run list --workflow <workflow> --branch main --event schedule`).
   Intermittent bugs can predate the last green run.
+- For the Rune fork, find candidates with
+  `git -C ~/projects/rune log <green-sha>..<red-sha>` after fetching the fork.
+  Its commits carry no `Attn-Session:` or `Attn-Seed:`; the attn commit that
+  moved the pin to the red run's head does
+  (`git log -S <red-sha> -- native/Cargo.toml`).
+  A repair to the fork, a fix or a revert, reaches its `main` through
+  `scripts/rune-bump`, as [The Rune fork](../../../docs/internal/rune-fork.md)
+  says, and lands with its pin move.
 - When a full run fails in a carried group and the failure is not a flake,
   `.github/ci-inputs.yml` excluded a file that the group reads. The repair must
   fix the break and stop excluding that file in `.github/ci-inputs.yml` (remove
@@ -319,7 +332,11 @@ Write every question for a reader with **no context on the run, test, or seed**:
 - An unacquired macOS job on a push run passes `macOS acceptance` with a
   `macOS coverage missing` warning (not a failure). On a full run, an
   unacquired macOS job turns `Full macOS run` red: escalate it as a runner
-  outage.
+  outage. On the Rune fork, an unacquired macOS job (`cancelled`, `runner_id`
+  0, no steps) fails its `fork tests` run without running a test:
+  `scripts/ci-main-red.sh` does not report it, and the fork's track is green
+  when its newest run whose jobs all ran passed. The next push to the fork's
+  `main` runs macOS again.
 - Waiting push runs replaced by a newer push conclude `cancelled` with no jobs,
   so a red run covers every commit since the last green run. Release commits
   run in their own concurrency group and are never dropped.

@@ -220,24 +220,28 @@ revision you measured:
 scripts/rune-bump --branch sync-<yyyy-mm-dd> --expect <measured Rune commit>
 ```
 
-`rune-bump` runs the fork's tests on this machine, the fork's tests workflow
-on Linux and macOS, and attn's native suite, and pushes the fork's `main` only
-when all pass and the new `main` is the revision you measured. A sync that
-passes them and the perf gates moves the fork's `main` without asking anyone.
+`rune-bump` runs the fork's tests on this machine and attn's native suite, and
+pushes the fork's `main` only when both pass and the new `main` is the
+revision you measured. It does not run the fork's tests workflow: the run in
+[Test the branch](#test-the-branch) proved the whole suite on Linux and macOS at
+that revision. A sync that passes them and the perf gates moves the fork's
+`main` without asking anyone.
 
 - When `rune-bump` stops because the fork's `main` has commits the branch
   lacks, or its push fails because `main` moved, drop the pin move with
-  `git checkout -- native/Cargo.toml native/Cargo.lock` and merge the new
-  `main` into the sync branch as in [Test the branch](#test-the-branch).
-  Then measure the new head again: repeat
+  `git checkout -- native/Cargo.toml native/Cargo.lock`, merge the new `main`
+  into the sync branch and run its workflow again, as
+  [Test the branch](#test-the-branch) says. Then measure the new head again:
+  repeat
   [Run the app's perf gates at the new pin](#run-the-apps-perf-gates-at-the-new-pin)
   in this worktree, from its `old=` line.
 - When attn's native suite fails, drop the pin move the same way, adapt attn
   and commit the change. The app you measured has changed, so measure again
   the same way before you run `rune-bump` again.
-- When `rune-bump` stops because no Mac is reachable, note the wait on your
-  stake, count it in "hours waiting for a Mac", and run it again once the Mac
-  is back. Do not wake the Mac.
+- When `rune-bump` stops because this worktree lacks attn's `origin/main`,
+  rebase it onto `origin/main` and run `rune-bump` again.
+  [Land the pin with its row](#land-the-pin-with-its-row) measures the gates
+  again when `native/` changed.
 
 Note on your stake the fork's `main` that `rune-bump` pushed. Commit the pin
 move with

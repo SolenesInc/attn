@@ -6,59 +6,9 @@ base="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rune-bump-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$base"' EXIT
 PATH="$(rustc --print sysroot)/bin:$PATH"
 
-# gh answers for the fork's tests workflow from $FAKE_GH: the run's jobs from linux.json and
-# macos.json, filtered by jq as gh --jq does, and a job's log from <job id>/suite.log and
-# <job id>/fork.log, the logs of its steps suite and fork, unless <job id>/unreadable exists. ssh
-# stands for the Mac: reachable when $FAKE_MAC/reachable exists, and its macOS VM prints
-# $FAKE_MAC/vm.out and exits with $FAKE_MAC/vm.exit.
-mkdir -p "$base/bin"
-cat >"$base/bin/gh" <<'EOF'
-#!/usr/bin/env bash
-case "$1 $2" in
-  "workflow run") echo "$*" >>"$FAKE_GH/dispatched"; echo "https://github.com/SolenesInc/rune/actions/runs/7" ;;
-  "run watch" | "run cancel") ;;
-  "api repos/SolenesInc/rune/actions/runs/7/jobs")
-    [ "$3" = --jq ] && jq -s '{jobs: .}' "$FAKE_GH/linux.json" "$FAKE_GH/macos.json" | jq -r "$4" ;;
-  "run view")
-    job="$(sed -E 's/.*--job ([0-9]+).*/\1/' <<<"$*")"
-    [ ! -f "$FAKE_GH/$job/unreadable" ] || exit 1
-    echo $'test\tSet up job\t2026-12-04T00:00:00.0000000Z Runner Image'
-    for step in suite fork; do
-      sed "s/^/test\t$step\t2026-12-04T00:00:00.0000000Z /" "$FAKE_GH/$job/$step.log"
-    done ;;
-  *) echo "fake gh: $*" >&2; exit 1 ;;
-esac
-EOF
-cat >"$base/bin/ssh" <<'EOF'
-#!/usr/bin/env bash
-[ -f "$FAKE_MAC/reachable" ] || exit 255
-[ "${!#}" != true ] || exit 0
-cat >"$FAKE_MAC/script"
-cat "$FAKE_MAC/vm.out"
-exit "$(cat "$FAKE_MAC/vm.exit" 2>/dev/null || echo 0)"
-EOF
-chmod +x "$base/bin/gh" "$base/bin/ssh"
-PATH="$base/bin:$PATH"
 export CARGO_HOME="$base/cargo-home"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-
-# The macOS job of SolenesInc/rune's run 47381744788, which GitHub cancelled without giving it a
-# runner, and a job that ran, in the shape of the run 47378776253's macOS job, with the steps the
-# fork's scripts/ci.sh defines.
-never_ran='{"check_run_url":"https://api.github.com/repos/SolenesInc/rune/check-runs/145211421628","completed_at":"2026-12-04T17:19:12Z","conclusion":"cancelled","created_at":"2026-12-04T16:57:42Z","head_branch":"rune-bump/c76c70e2e6ed29ca2bb174582b6810eedf5b64fd","head_sha":"c76c70e2e6ed29ca2bb174582b6810eedf5b64fd","html_url":"https://github.com/SolenesInc/rune/actions/runs/47381744788/job/145211421628","id":145211421628,"labels":["macos-15"],"name":"test (macos-15)","node_id":"CR_kwDOVnPxNs8AAAAhz0ZzvA","run_attempt":1,"run_id":47381744788,"run_url":"https://api.github.com/repos/SolenesInc/rune/actions/runs/47381744788","runner_group_id":0,"runner_group_name":"","runner_id":0,"runner_name":"","started_at":"2026-12-04T16:57:42Z","status":"completed","steps":[],"url":"https://api.github.com/repos/SolenesInc/rune/actions/jobs/145211421628","workflow_name":"fork tests"}'
-ran() {
-  printf '{"completed_at":"2026-12-04T17:31:17Z","conclusion":"%s","id":%s,"labels":["%s"],"name":"test (%s)","run_id":7,"runner_group_name":"GitHub Actions","runner_id":1000159941,"runner_name":"GitHub Actions 1000159941","status":"completed","steps":[{"conclusion":"success","name":"Set up job","number":1,"status":"completed"},{"conclusion":"%s","name":"suite","number":6,"status":"completed"},{"conclusion":"%s","name":"fork","number":7,"status":"completed"},{"conclusion":"success","name":"Complete job","number":13,"status":"completed"}],"workflow_name":"fork tests"}\n' "$3" "$2" "$1" "$1" "$4" "$5"
-}
-linux_job() { echo "$1" >"$work/gh/linux.json"; }
-macos_job() { echo "$1" >"$work/gh/macos.json"; }
-# Writes the macOS VM's output: each step's lines from suite.log and fork.log, then its conclusion.
-vm_run() {
-  { echo "macOS VM: macvm-1"
-    sed $'s/^/suite\t/' "$work/gh/2/suite.log"; printf 'conclusion\tsuite\t%s\n' "$1"
-    sed $'s/^/fork\t/' "$work/gh/2/fork.log"; printf 'conclusion\tfork\t%s\n' "$2"
-  } >"$work/mac/vm.out"
-}
 
 case_name=""
 api='pub fn answer() -> u32 { 42 }
@@ -82,14 +32,6 @@ setup() {
   work="$base/$1"
   mkdir -p "$work"
   : >"$work/out"
-  mkdir -p "$work/gh" "$work/mac"
-  mkdir -p "$work/gh/1" "$work/gh/2"
-  linux_job "$(ran ubuntu-24.04 1 success success success)"
-  printf 'test tests::an_upstream_test_holds ... ok\n' >"$work/gh/1/suite.log"
-  printf 'test tests::fork_holds_on_linux ... ok\n' >"$work/gh/1/fork.log"
-  macos_job "$(ran macos-15 2 success success success)"
-  printf 'test tests::an_upstream_test_holds ... ok\nfork_launcher_panel_hide: skipped (set RUNE_GUI_TESTS=1 in a GUI session)\n' >"$work/gh/2/suite.log"
-  printf 'test tests::fork_holds_on_macos ... ok\nfork_launcher_panel_hide: ok\n' >"$work/gh/2/fork.log"
   local up="$work/upstream-src"
   git init -q -b dev "$up"
   printf '[workspace]\nmembers = ["crates/*"]\nexclude = ["vendor"]\nresolver = "2"\n\n[patch.crates-io]\nwinit = { path = "vendor/winit" }\n' >"$up/Cargo.toml"
@@ -219,27 +161,12 @@ branch_from_main() {
 
 bump() {
   (cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
-    RUNE_LOCK="$work/lock" FAKE_GH="$work/gh" FAKE_MAC="$work/mac" scripts/rune-bump "$@") >"$work/out" 2>&1
-}
-
-# A sync whose bump reaches the fork's tests on macOS.
-macos_case() {
-  setup "$1"
-  upstream_commit "Upstream adds newer" "$api
-pub fn newer() {}" >/dev/null
-  sync_branch sync
-  old_main="$(fork_rev main)"
-}
-refused_on_macos() {
-  bump --branch sync && fail "$1"
-  [ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though $1"
-  pin_unchanged || fail "moved the pin though $1"
+    RUNE_LOCK="$work/lock" scripts/rune-bump "$@") >"$work/out" 2>&1
 }
 
 fork_rev() { git -C "$work/fork.git" rev-parse "$1"; }
 pinned() { grep -oE 'rev = "[0-9a-f]{40}"' "$work/attn/native/Cargo.toml" | cut -d'"' -f2 | sort -u; }
 pin_unchanged() { git -C "$work/attn" diff --quiet; }
-candidates() { git -C "$work/fork.git" for-each-ref --format='%(refname)' refs/heads/rune-bump; }
 
 setup sync
 upstream_commit "Upstream adds newer" "$api
@@ -263,11 +190,6 @@ grep -qF "ok fork_menus::a_menu_opens" "$work/out" || fail "missed a fork test i
 grep -qF "an_upstream_test" "$work/out" && fail "ran a test whose path has no fork_"
 grep -qF "a_menu_never_runs" "$work/out" && fail "ran an integration test whose path has no fork_"
 grep -qF "rune-bump: 6 fork tests passed" "$work/out" || fail "did not count the fork tests that passed"
-grep -qF -- "--ref rune-bump/$(fork_rev main)" "$work/gh/dispatched" || fail "did not run the fork's tests workflow on the candidate"
-grep -qF "rune-bump: 2 fork tests passed on macOS in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "refused a green macOS job whose suite step skipped the fork GUI suite its fork step ran"
-grep -qF "rune-bump: the whole suite passed on macOS in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "did not check the macOS job's suite step"
-grep -qF "rune-bump: the whole suite passed on Linux in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "did not check the Linux job's suite step"
-grep -qF "rune-bump: 1 fork tests passed on Linux in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "did not check the Linux job's fork step"
 grep -qE "test result: ok. 1 passed" "$work/out" || fail "did not show the native suite's result"
 
 setup broken-sync
@@ -417,7 +339,6 @@ bump --branch sync && fail "reported success though the native suite fails"
 grep -qE "the native suite fails at [0-9a-f]{40}; the fork's main stays where it was" "$work/out" || fail "did not say the native suite fails at the new rev and main stays"
 grep -qF "greeting" "$work/out" || fail "did not show the native suite's failure"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed a main attn's native suite fails against"
-[ -z "$(candidates)" ] || fail "left the candidate ref on the fork"
 
 setup breaking-branch
 branch_from_main rename
@@ -429,13 +350,11 @@ bump --branch rename && fail "reported success though the branch breaks attn"
 grep -qF "the fork's main stays where it was" "$work/out" || fail "did not say main stays when the branch breaks attn"
 grep -qF "run scripts/rune-bump --branch rename" "$work/out" || fail "did not say how to bring the branch in once attn is fixed"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed a branch that breaks attn into the fork's main"
-[ -z "$(candidates)" ] || fail "left the candidate ref on the fork"
 git -C "$work/attn" checkout -q -- native
 sed -i.bak 's/rune::greeting()/rune::salutation()/' "$work/attn/native/crates/app/src/lib.rs" && rm "$work/attn/native/crates/app/src/lib.rs.bak"
 bump --branch rename || fail "refused the branch once attn uses its new API"
 git -C "$work/fork.git" merge-base --is-ancestor rename main || fail "did not bring the branch into main once attn passes"
 [ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin the main it pushed"
-[ -z "$(candidates)" ] || fail "left the candidate ref on the fork after pushing main"
 
 setup main-moved
 branch_from_main topic
@@ -456,7 +375,7 @@ exec 8>>"$work/lock"
 flock 8
 mkfifo "$work/stream"
 (cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
-  RUNE_LOCK="$work/lock" FAKE_GH="$work/gh" FAKE_MAC="$work/mac" scripts/rune-bump --rev "$(fork_rev main)") >"$work/stream" 2>&1 8>&- &
+  RUNE_LOCK="$work/lock" scripts/rune-bump --rev "$(fork_rev main)") >"$work/stream" 2>&1 8>&- &
 bumping=$!
 exec 7<"$work/stream"
 read -r first <&7
@@ -514,94 +433,5 @@ git -C "$work/attn" checkout -q -- native
 bump --branch topic || fail "refused a branch that merged upstream's dev"
 git -C "$work/fork.git" merge-base --is-ancestor "$(upstream_dev)" main || fail "did not bring upstream's dev into main"
 
-
-refused_without_vm() {
-  touch "$work/mac/reachable"
-  vm_run success success
-  refused_on_macos "$1"
-  [ ! -f "$work/mac/script" ] || fail "ran the macOS VM though GitHub ran the macOS job, which $1"
-}
-
-macos_case linux-red
-linux_job "$(ran ubuntu-24.04 1 failure failure success)"
-refused_on_macos "the whole suite fails on Linux"
-grep -qF "Linux job in https://github.com/SolenesInc/rune/actions/runs/7 ended failure" "$work/out" || fail "did not name the failed Linux run"
-
-macos_case linux-no-runner
-linux_job "$(sed 's/macos-15/ubuntu-24.04/g' <<<"$never_ran")"
-touch "$work/mac/reachable"
-vm_run success success
-refused_on_macos "GitHub gave the Linux job no runner"
-grep -qF "GitHub gave the Linux job in https://github.com/SolenesInc/rune/actions/runs/7 no runner" "$work/out" || fail "did not say the Linux job had no runner"
-[ ! -f "$work/mac/script" ] || fail "ran the macOS VM for a Linux job that had no runner"
-
-macos_case macos-red
-macos_job "$(ran macos-15 2 failure success failure)"
-printf 'test tests::fork_holds_on_macos ... FAILED\n' >"$work/gh/2/fork.log"
-refused_without_vm "failed"
-grep -qF "macOS job in https://github.com/SolenesInc/rune/actions/runs/7 ended failure" "$work/out" || fail "did not name the failed macOS run"
-grep -qF "fork_holds_on_macos ... FAILED" "$work/out" || fail "did not show the test that failed in the macOS job"
-
-macos_case macos-red-no-log
-macos_job "$(ran macos-15 2 failure success failure)"
-touch "$work/gh/2/unreadable"
-refused_without_vm "failed with a log that cannot be read"
-grep -qF "macOS job in https://github.com/SolenesInc/rune/actions/runs/7 ended failure" "$work/out" || fail "did not name the failed macOS run whose log cannot be read"
-
-macos_case macos-green-no-log
-touch "$work/gh/2/unreadable"
-refused_without_vm "passed with a log that cannot be read"
-grep -qF "its log cannot be read" "$work/out" || fail "did not say the macOS job's log cannot be read"
-
-macos_case gui-suite-skipped
-printf 'test tests::fork_holds_on_macos ... ok\nfork_launcher_panel_hide: skipped (set RUNE_GUI_TESTS=1 in a GUI session)\n' >"$work/gh/2/fork.log"
-refused_on_macos "a fork GUI suite skipped in the macOS job's fork step"
-grep -qF "fork_launcher_panel_hide: skipped" "$work/out" || fail "did not name the fork GUI suite that skipped"
-
-macos_case macos-vm
-macos_job "$never_ran"
-touch "$work/mac/reachable"
-vm_run success success
-bump --branch sync || fail "the macOS VM route failed"
-grep -qF "rune-bump: the whole suite passed on macOS in the macOS VM on Victors-MacBook-Air" "$work/out" || fail "did not take the macOS VM's suite step"
-grep -qF "rune-bump: 2 fork tests passed on macOS in the macOS VM on Victors-MacBook-Air" "$work/out" || fail "did not take the macOS VM's fork step"
-grep -qF "$(fork_rev main)" "$work/mac/script" || fail "did not run the macOS VM at the candidate"
-[ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin after the macOS VM passed"
-
-macos_case macos-vm-suite-red
-macos_job "$never_ran"
-touch "$work/mac/reachable"
-printf 'test tests::an_upstream_test_holds ... FAILED\n' >"$work/gh/2/suite.log"
-vm_run failure success
-refused_on_macos "a test whose path has no fork_ fails in the macOS VM"
-grep -qF "suite step ended failure in the macOS VM" "$work/out" || fail "did not say the macOS VM's suite step failed"
-grep -qF "an_upstream_test_holds ... FAILED" "$work/out" || fail "did not name the test that failed in the macOS VM"
-
-macos_case macos-vm-red
-macos_job "$never_ran"
-touch "$work/mac/reachable"
-printf 'test tests::fork_holds_on_macos ... FAILED\n' >"$work/gh/2/fork.log"
-vm_run success failure
-refused_on_macos "the fork's tests fail in the macOS VM"
-
-macos_case macos-vm-broken
-macos_job "$never_ran"
-touch "$work/mac/reachable"
-vm_run success success
-echo 1 >"$work/mac/vm.exit"
-refused_on_macos "the macOS VM could not run the steps"
-
-macos_case mac-unreachable
-macos_job "$never_ran"
-refused_on_macos "the Mac is unreachable"
-grep -qF "the Mac Victors-MacBook-Air is unreachable over ssh" "$work/out" || fail "did not say the Mac is unreachable"
-
-macos_case no-mac
-macos_job "$never_ran"
-touch "$work/mac/reachable"
-export RUNE_MAC=
-refused_on_macos "no Mac is named"
-unset RUNE_MAC
-grep -qF "RUNE_MAC is empty" "$work/out" || fail "did not say no Mac is named"
 
 echo "rune-bump tests passed"

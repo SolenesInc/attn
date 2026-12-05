@@ -10,7 +10,7 @@ job_conclusions_dir="$(mktemp -d "${TMPDIR:-/tmp}/attn-ci-main-red.XXXXXX")"
 trap 'rm -rf "$job_conclusions_dir"' EXIT
 
 report_failures() {
-  local workflow="$1" kind="$2" runs run attempt conclusion failed_run job_conclusions
+  local workflow="$1" kind="$2" repo="${3:-}" runs run attempt conclusion failed_run job_conclusions
   local fields=databaseId,attempt,status,conclusion events event listing
   local row='[.databaseId, .attempt, .conclusion] | @tsv'
   local current="" passed_after=""
@@ -21,7 +21,7 @@ report_failures() {
   fi
   listing="$(
     for event in "${events[@]}"; do
-      gh run list --workflow "$workflow" --branch main --event "$event" \
+      GH_REPO="$repo" gh run list --workflow "$workflow" --branch main --event "$event" \
         --limit "$listing_limit" --json "$fields" || exit
     done
   )"
@@ -31,7 +31,7 @@ report_failures() {
   )"
   [ -n "$runs" ] || return 0
   while IFS=$'\t' read -r run attempt conclusion; do
-    [ "$conclusion" = success ] || fetch_job_conclusions "$run" "$attempt" &
+    [ "$conclusion" = success ] || fetch_job_conclusions "$run" "$attempt" "$repo" &
   done <<<"$runs"
   wait
   while IFS=$'\t' read -r run attempt conclusion; do
@@ -59,21 +59,21 @@ report_failures() {
       { [ -n "$failed_run" ] && [ -z "$job_conclusions" ]; } ||
       continue
     if [ -n "$passed_after" ]; then
-      printf 'recovered %s %s\n' "$run" "$attempt"
+      printf 'recovered %s%s %s\n' "${repo:+$repo }" "$run" "$attempt"
     elif [ -z "$current" ]; then
-      printf '%s %s\n' "$run" "$attempt"
+      printf '%s%s %s\n' "${repo:+$repo }" "$run" "$attempt"
       current=red
       found_red=1
     fi
   done <<<"$runs"
   [ -n "$current" ] && return 0
-  echo "ci-main-red: none of main's last $run_limit completed $kind $workflow runs passed or failed a job; raise run_limit in scripts/ci-main-red.sh" >&2
+  echo "ci-main-red: none of main's last $run_limit completed $kind $workflow runs${repo:+ in $repo} passed or failed a job; raise run_limit in scripts/ci-main-red.sh" >&2
   return 1
 }
 
 fetch_job_conclusions() {
-  local run="$1" attempt="$2" conclusions
-  if conclusions="$(gh api --paginate \
+  local run="$1" attempt="$2" repo="$3" conclusions
+  if conclusions="$(GH_REPO="$repo" gh api --paginate \
     "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
     --jq '.jobs[].conclusion')"; then
     printf '%s' "$conclusions" >"$job_conclusions_dir/$run"
@@ -84,6 +84,7 @@ report_failures ci.yml push
 report_failures ci.yml full
 report_failures ci-macos.yml push
 report_failures ci-macos.yml full
+report_failures fork-tests.yml push SolenesInc/rune
 
 if [ -n "$found_red" ]; then
   read -r hour minute < <(date -u '+%Y-%m-%dT%H %M')

@@ -26,13 +26,14 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
+runs="$FAKE_RUNS${GH_REPO:+/$GH_REPO}"
 if [ -n "${run:-}" ]; then
-  jq -r "$jq_filter" "$FAKE_RUNS/$run.json"
+  jq -r "$jq_filter" "$runs/$run.json"
 else
-  listing="$FAKE_RUNS/$workflow-${event:-all}.json"
-  [ -f "$listing" ] || listing="$FAKE_RUNS/$workflow-all.json"
-  [ -n "${status:-}" ] && [ -f "$FAKE_RUNS/$workflow-${event:-all}-$status.json" ] &&
-    listing="$FAKE_RUNS/$workflow-${event:-all}-$status.json"
+  listing="$runs/$workflow-${event:-all}.json"
+  [ -f "$listing" ] || listing="$runs/$workflow-all.json"
+  [ -n "${status:-}" ] && [ -f "$runs/$workflow-${event:-all}-$status.json" ] &&
+    listing="$runs/$workflow-${event:-all}-$status.json"
   if [ -f "$listing" ]; then cat "$listing"; else echo '[]'; fi |
     jq --arg event "${event:-}" --arg status "${status:-}" '
       map(.event //= $event | .status //= "completed"
@@ -53,6 +54,7 @@ fixture() {
   shift
   mkdir -p "$work/$name"
   while [ "$#" -gt 0 ]; do
+    mkdir -p "$(dirname "$work/$name/$1")"
     printf '%s' "$2" >"$work/$name/$1.json"
     shift 2
   done
@@ -273,6 +275,21 @@ fixture unacquired-macos-push-and-full \
   ]}'
 expect unacquired-macos-push-and-full 0 "69 1
 73 1
+window 2026-11-23T22:00Z"
+
+fixture red-rune-fork-beside-green-attn \
+  ci.yml-push '[{"databaseId":91,"attempt":1,"conclusion":"success"}]' \
+  91 '{"attempt":1,"conclusion":"success","jobs":[]}' \
+  SolenesInc/rune/fork-tests.yml-push '[
+    {"databaseId":94,"attempt":1,"conclusion":"failure"},
+    {"databaseId":93,"attempt":1,"conclusion":"success"},
+    {"databaseId":92,"attempt":1,"conclusion":"failure"}
+  ]' \
+  SolenesInc/rune/94 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"success"},{"conclusion":"failure"}]}' \
+  SolenesInc/rune/93 '{"attempt":1,"conclusion":"success","jobs":[]}' \
+  SolenesInc/rune/92 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"},{"conclusion":"success"}]}'
+expect red-rune-fork-beside-green-attn 0 "SolenesInc/rune 94 1
+recovered SolenesInc/rune 92 1
 window 2026-11-23T22:00Z"
 
 fixture startup-failure ci.yml-push '[
