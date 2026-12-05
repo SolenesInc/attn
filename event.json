@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "End places the caret before a fully hung opening code fence",
+  "at": "2026-12-05T21:09:08.118Z",
+  "detail": "Typing a language after End or Cmd+Right puts it before the opening fence. Map end of line to the source end of a fully hung fence.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/editor/markdown.rs",
+    "line": 245
+  },
+  "culprit": "a656b24261000d42436ae4a814f1590c38c2eb06"
+}
