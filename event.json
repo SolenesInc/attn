@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A folded Machines tile still polls and redraws at tile cadence",
+  "at": "2026-12-05T02:04:50.531Z",
+  "detail": "Commit 4465296e83140acd1983f85f600c723ab2d9f002 (s-3g1644) at review head a34b35d50095785384c2c82118833e80746ea509. Fold Machines into an accordion header while another tile remains open. The app still polls every two seconds and redraws on vitals updates even though only the title-bar chip is showing. Use the same body visibility as the renderer for cadence and redraw. Independently confirmed in native/crates/attn-app/src/machines/mod.rs:259–289 and 338–354, desktop/mod.rs:657–671, and desktop/view.rs:1069. Review s-33pzpq.\n"
+}
