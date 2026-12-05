@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Machine selection can choose an outpost whose repository scan stalled",
+  "at": "2026-12-05T22:06:13.436Z",
+  "detail": "A machine with fresh vitals but no timely repository scan can outrank a healthy home and stall the start. Require both responses before ranking.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/machine_pick.go",
+    "line": 95
+  },
+  "culprit": "d2c1a5417fcc1c2d37eb03ac083ced7a9837b499"
+}
