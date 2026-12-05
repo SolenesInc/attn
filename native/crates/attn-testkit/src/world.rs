@@ -673,6 +673,18 @@ impl World {
         self.gesture(f);
     }
 
+    /// Delivers a daemon event through the link and draws one frame without advancing time
+    /// or settling any follow-up wakes.
+    pub fn deliver_one_frame(&mut self, event: impl serde::Serialize) {
+        self.daemon.emit(event);
+        self.await_delivery();
+        let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
+        for update in updates {
+            self.runtime.update_if(update);
+        }
+        self.main_frame(0.0);
+    }
+
     /// Returns once nothing is in flight: every message each side sent has been handled, the
     /// window has drawn what the link delivered with its motion landed, and the link waits on
     /// the socket or on a time the clock has not reached.
@@ -1039,6 +1051,12 @@ impl World {
         *tile.frame.lock().unwrap() = frame;
         tile.runtime.window_focus(false);
         self.lose_keyboard(key);
+        self.settle();
+    }
+
+    /// Changes a popped-out window's visibility without closing its tile.
+    pub fn cover_tile_window(&mut self, key: &str, covered: bool) {
+        self.tile_mut(key).runtime.set_live_visible(!covered);
         self.settle();
     }
 

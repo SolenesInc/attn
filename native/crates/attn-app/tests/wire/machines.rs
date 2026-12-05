@@ -7,7 +7,7 @@ use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, MachineAgents, MachineCapacity, MachineDisk,
     MachinePressure, MachineReading, MachineVitals, MachinesReadResultMessage, Profile, Session,
 };
-use attn_testkit::tree::{pane, row, tile};
+use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
 use serde_json::{Value, json};
 
@@ -945,4 +945,97 @@ fn choosing_another_machine_while_reconnecting_drops_the_rows_of_the_one_before(
     );
     chord(&mut world, &Action::MachinesKill);
     assert!(world.daemon.sent_of("machine_signal").is_empty());
+}
+
+#[test]
+fn a_folded_machines_tile_asks_at_the_chip_rate_without_drawing_its_vitals() {
+    let mut agent = pane("a");
+    agent["accordion"] = true.into();
+    let (mut world, served) = start(typical(), below(agent, tile("m", "machines")), true);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("machines.vitals"))
+            .is_none()
+    );
+    let since = asked(&world);
+    let commits = world.runtime().stats.commits;
+    served.lock().unwrap()[0] = reading("home-id", "home", "busy", "here", 7.1, 8);
+
+    for _ in 0..10 {
+        world.advance(Duration::from_secs(1));
+    }
+
+    assert_eq!(asked(&world) - since, 1);
+    assert_eq!(world.runtime().stats.commits, commits);
+}
+
+#[test]
+fn a_covered_popped_out_machines_tile_stops_asking_until_it_shows_again() {
+    let (mut world, _) = start(typical(), with_tile_popped_out(), true);
+    let window = world.tile_windows().remove(0).key;
+    world.cover_tile_window(&window, true);
+    let since = asked(&world);
+    for _ in 0..10 {
+        world.advance(Duration::from_secs(1));
+    }
+    assert_eq!(asked(&world) - since, 1, "only the main window should ask");
+
+    let since = asked(&world);
+    world.cover_tile_window(&window, false);
+    assert_eq!(
+        asked(&world) - since,
+        1,
+        "the tile should ask when it shows"
+    );
+}
+
+#[test]
+fn the_cpu_sparkline_restarts_when_a_covered_tile_shows_again() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.advance(Duration::from_secs(2));
+    let one_sample = world.rect("machines.vitals.cpu")[2];
+    assert!(one_sample > 0.0);
+    for _ in 0..6 {
+        world.advance(Duration::from_secs(2));
+    }
+    assert!(world.rect("machines.vitals.cpu")[2] > one_sample);
+
+    world.cover(true);
+    for _ in 0..7 {
+        world.advance(Duration::from_secs(10));
+    }
+    world.cover(false);
+    assert_eq!(world.rect("machines.vitals.cpu")[2], one_sample);
+}
+
+#[test]
+fn an_unchanged_late_reply_wakes_polling_without_requesting_a_new_view() {
+    let readings = typical();
+    let (mut world, _) = start(readings.clone(), with_tile(), true);
+    for _ in 0..35 {
+        world.advance(Duration::from_secs(2));
+    }
+    world.daemon.on("machines_read", |_| ());
+    world.daemon.on("machine_processes", |_| ());
+    world.advance(Duration::from_secs(2));
+    let request = world.daemon.sent_of("machines_read").pop().unwrap();
+    world.advance(Duration::from_secs(2));
+
+    let since = asked(&world);
+    let commits = world.runtime().stats.commits;
+    world.deliver_one_frame(MachinesReadResultMessage {
+        request_id: request["request_id"].as_str().unwrap().into(),
+        success: true,
+        machines: readings,
+        ..MachinesReadResultMessage::new()
+    });
+    let wake = world
+        .runtime()
+        .wake_deadline()
+        .expect("the reply should wake polling");
+    assert!(wake <= world.now().as_secs_f64(), "next poll is due now");
+    world.settle();
+    assert_eq!(asked(&world) - since, 1);
+    assert_eq!(world.runtime().stats.commits, commits);
 }

@@ -252,11 +252,11 @@ impl Pool {
         }
         for pooled in &self.windows {
             let replies = replies.clone();
-            pooled.window.update(Box::new(move |state, _| {
+            pooled.window.update(Box::new(move |state, tx| {
                 let mut shown = false;
                 let mut waiting = Vec::new();
                 for reply in replies {
-                    match crate::machines::receive(state, &reply) {
+                    match crate::machines::receive(state, &reply, tx) {
                         Some(changed) => shown |= changed,
                         None if crate::machines::reading(&reply) => {}
                         None => waiting.push(reply),

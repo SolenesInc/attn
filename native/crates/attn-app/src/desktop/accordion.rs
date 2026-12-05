@@ -62,7 +62,7 @@ pub(super) fn fold(placed: &mut Placement, rendered: &Node, folded: &[String]) {
     }
 }
 
-fn folds(column: &Column) -> bool {
+pub(super) fn folds(column: &Column) -> bool {
     column.accordion && column.leaf_ids.len() > 1 && stacked(&column.node)
 }
 

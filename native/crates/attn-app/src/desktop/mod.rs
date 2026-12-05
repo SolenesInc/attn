@@ -672,6 +672,39 @@ pub(crate) fn on_screen_leaves(state: &crate::State) -> Vec<String> {
     }
 }
 
+pub(crate) fn shows_tile_body(state: &State, desktop: &Desktop, kind: &str) -> bool {
+    let is_kind = |leaf: &layout::Leaf| leaf.tile().is_some_and(|(tile, _)| tile == kind);
+    let desk = &state.window.desk;
+    if state.window.view != crate::shell::View::Desktop
+        || desk.area().is_none()
+        || !desktop.leaves().into_iter().any(is_kind)
+    {
+        return false;
+    }
+    let Some((tree, plan)) = desk.plan(&state.facts, desktop) else {
+        return false;
+    };
+    let row = desk.row(&desktop.id);
+    let shows = |column: &layout::Column| {
+        if accordion::folds(column) {
+            let open = column.last_used(&row.focus_order);
+            return column
+                .node
+                .leaves()
+                .into_iter()
+                .any(|leaf| leaf.id == open && is_kind(leaf));
+        }
+        column.node.leaves().into_iter().any(is_kind)
+    };
+    if let View::Focused(leaf) = &row.view {
+        return match tree.find_leaf(leaf) {
+            Some(Node::Leaf(leaf)) => is_kind(leaf),
+            _ => layout::read_row(&tree).iter().any(shows),
+        };
+    }
+    plan.screen.iter().any(shows)
+}
+
 pub(crate) fn shown_panes<'f>(
     facts: &'f Facts,
     window: &crate::Window,

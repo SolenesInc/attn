@@ -131,7 +131,7 @@ impl Card {
         (&self.id, &self.name, &self.health, self.reason.as_deref())
     }
 
-    fn of(reading: &MachineReading, earlier: Option<&Card>) -> Card {
+    fn of(reading: &MachineReading) -> Card {
         let vitals = reading.vitals.as_ref().map(|v| Vitals {
             busy_cores: v.cpu_busy_cores,
             cores: v.capacity.cores,
@@ -145,11 +145,6 @@ impl Card {
             os: v.capacity.os.clone(),
             arch: v.capacity.arch.clone(),
         });
-        let mut samples = earlier.map(|c| c.samples.clone()).unwrap_or_default();
-        samples.push_back(vitals.as_ref().map(|v| v.busy_cores as f32));
-        while samples.len() > HISTORY {
-            samples.pop_front();
-        }
         Card {
             id: reading.id.clone(),
             name: reading.name.clone(),
@@ -159,7 +154,7 @@ impl Card {
             live: reading.agents.live,
             working: reading.agents.working,
             vitals,
-            samples,
+            samples: VecDeque::new(),
         }
     }
 }
@@ -262,10 +257,31 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// How often the window asks now: at the tile's rate while a Machines tile shows, the chip's
-/// while only the title bar does, and never while the window is off screen or the feature off.
-fn every(state: &State) -> Option<f64> {
-    if !enabled(&state.facts) || state.hidden || state.facts.connection != Connection::Connected {
+fn tile_on_screen(state: &State) -> bool {
+    let is_machines = |leaf: &crate::desktop::layout::Leaf| matches!(leaf.tile(), Some((KIND, _)));
+    if let Some((desktop, leaf)) = crate::desktop::tile_window_leaf(state) {
+        return state
+            .facts
+            .desktops
+            .iter()
+            .find(|d| d.id == desktop)
+            .is_some_and(|d| {
+                d.leaves()
+                    .into_iter()
+                    .any(|l| l.id == leaf && is_machines(l))
+            });
+    }
+    state
+        .facts
+        .current_desktop()
+        .is_some_and(|desktop| crate::desktop::shows_tile_body(state, desktop, KIND))
+}
+
+fn cadence(state: &State, tx: &Tx) -> Option<f64> {
+    if !enabled(&state.facts)
+        || !tx.window_visible()
+        || state.facts.connection != Connection::Connected
+    {
         return None;
     }
     if tile_on_screen(state) {
@@ -274,35 +290,11 @@ fn every(state: &State) -> Option<f64> {
     state.window.tile.is_none().then_some(CHIP_EVERY)
 }
 
-fn tile_on_screen(state: &State) -> bool {
-    let shows = |desktop: &attn_client::Desktop, leaf: &str| {
-        desktop
-            .leaves()
-            .iter()
-            .any(|l| l.id == leaf && matches!(l.tile(), Some((KIND, _))))
-    };
-    if let Some((desktop, leaf)) = crate::desktop::tile_window_leaf(state) {
-        return state
-            .facts
-            .desktops
-            .iter()
-            .find(|d| d.id == desktop)
-            .is_some_and(|d| shows(d, &leaf));
-    }
-    let Some(desktop) = state.facts.current_desktop() else {
-        return false;
-    };
-    crate::desktop::on_screen_leaves(state)
-        .iter()
-        .any(|leaf| shows(desktop, leaf))
-}
-
 /// Asks for what the window shows when it is due: the process table while the tile shows, and
 /// every machine's reading.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
-    let every = every(state);
-    let table = every.filter(|_| tile_on_screen(state));
-    processes::poll(state, now, table, tx);
+    let every = cadence(state, tx);
+    processes::poll(state, now, every.filter(|&every| every == TILE_EVERY), tx);
     read(state, now, every, tx);
 }
 
@@ -310,8 +302,15 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
 /// the window for the next. Nothing is asked while an ask waits, so a slow home sets the pace; an
 /// ask the window stopped waiting for, off screen or across a reconnect, is forgotten.
 fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
+    let machines = &mut state.window.machines;
+    if every != Some(TILE_EVERY) && machines.cards.iter().any(|card| !card.samples.is_empty()) {
+        for card in &mut machines.cards {
+            card.samples.clear();
+        }
+        machines.revision += 1;
+    }
     let Some(every) = every else {
-        state.window.machines.asking = None;
+        machines.asking = None;
         return;
     };
     if state.window.machines.asking.is_some() {
@@ -330,7 +329,9 @@ fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     machines.asked_at = Some(now);
     machines.asking = sent.is_ok().then_some(request_id);
-    tx.wake_at(now + every);
+    if sent.is_err() {
+        tx.wake_at(now + every);
+    }
 }
 
 /// Whether `reply` answers a window's `machines_read` or process table, this window's or
@@ -345,7 +346,7 @@ pub(crate) fn reading(reply: &Reply) -> bool {
 /// whether what the window shows changed: the cards while a Machines tile is on screen, each
 /// machine's health and why while Settings → Machines is, else the chip. An answer that changes
 /// nothing shown draws nothing.
-pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
+pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
     if processes::listing(reply) {
         return processes::receive(state, reply);
     }
@@ -357,19 +358,36 @@ pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
     if !ours {
         return None;
     }
-    let whole = tile_on_screen(state);
+    let every = cadence(state, tx);
+    let whole = every == Some(TILE_EVERY);
     let rows = crate::settings::is_open(state)
         && state.window.settings.section == crate::settings::Section::Machines;
     let machines = &mut state.window.machines;
     machines.asking = None;
+    let Some(every) = every else {
+        return Some(false);
+    };
+    if let Some(asked_at) = machines.asked_at {
+        tx.wake_at(asked_at + every);
+    }
     let refused = match reply.parse::<MachinesReadResultMessage>() {
         Some(result) if result.success => {
             let cards: Vec<Card> = result
                 .machines
                 .iter()
                 .map(|reading| {
-                    let earlier = machines.cards.iter().find(|c| c.id == reading.id);
-                    Card::of(reading, earlier.filter(|_| whole))
+                    let mut card = Card::of(reading);
+                    if whole {
+                        if let Some(earlier) = machines.cards.iter().find(|c| c.id == reading.id) {
+                            card.samples = earlier.samples.clone();
+                        }
+                        if card.samples.len() == HISTORY {
+                            card.samples.pop_front();
+                        }
+                        card.samples
+                            .push_back(card.vitals.as_ref().map(|v| v.busy_cores as f32));
+                    }
+                    card
                 })
                 .collect();
             let shown = if whole {

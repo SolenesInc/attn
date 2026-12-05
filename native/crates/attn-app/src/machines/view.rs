@@ -254,7 +254,7 @@ fn vitals_line(card: &Card, alone: bool, t: &Tokens) -> El {
             said.push(
                 Inline::tight()
                     .child(words(cores(vitals), Type::Small, t.text_secondary))
-                    .child(spark(card, vitals, health)),
+                    .child(spark(card, vitals, health).key("machines.vitals.cpu")),
             );
             said.push(small(
                 format!(

@@ -66,8 +66,8 @@ impl Refused {
 /// every few seconds draw nothing while they repeat.
 pub fn reply_sink(deliver: impl Fn(crate::UpdateIf) + Send + Sync + 'static) -> ReplySink {
     Box::new(move |reply| {
-        deliver(Box::new(move |state, _| {
-            if let Some(changed) = crate::machines::receive(state, &reply) {
+        deliver(Box::new(move |state, tx| {
+            if let Some(changed) = crate::machines::receive(state, &reply, tx) {
                 return changed;
             }
             if crate::machines::reading(&reply) {
