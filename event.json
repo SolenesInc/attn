@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Crew effort picker shows the previous harness default",
+  "at": "2026-12-05T21:05:54.600Z",
+  "detail": "Switching a crew member from Claude to Codex shows the inherited Claude effort in the Default row even though selecting it uses the Codex default. Resolve the label for the highlighted harness.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/settings/route.rs",
+    "line": 717
+  },
+  "culprit": "8b6fee10ccbb91fcdde8a68d822ed8d015246997"
+}
