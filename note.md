@@ -1,0 +1,1 @@
+`rune-bump --branch` can test and pin a Rune topic after it diverges from the fork’s `main`. Cargo reads the exact merge from the local worktree, and the fork’s `main` moves after both local suites pass.
