@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "6913b39b8fdb414418328e4929434ea3ca789afa",
+  "head": "4e7d5b43e444d272b5594cfe3b1f6a4a2c17fd7d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 235.115,
+    "ranOn": "4e7d5b43e444d272b5594cfe3b1f6a4a2c17fd7d"
+  },
+  "recordings": [
+    {
+      "sha256": "6f2536eba9cfde00b5d539ff95903ccec1521133cf9e9800b68725b0f4368e41",
+      "ext": "mp4",
+      "bytes": 176321
+    }
+  ]
+}
