@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Notebook verdict goes back to syncing when an older snapshot is stored last, refusing a home move",
+  "at": "2026-12-05T07:15:40.101Z",
+  "fixesBug": "657ff5a656bebc1a90e3f3378c9269ab1aa1498c"
+}
