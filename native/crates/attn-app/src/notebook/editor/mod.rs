@@ -20,6 +20,16 @@ pub(crate) use view::view;
 
 use markdown::{LineKind, Marks, Shown};
 
+/// A move of the caret within its row, read in the source. The marks a row hangs are one group
+/// before its text: a word move crosses them whole, and the line's start stands before them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Along {
+    LineStart,
+    LineEnd,
+    WordBack,
+    WordForward,
+}
+
 /// How far a code block's band reaches past its text on each side.
 pub(crate) const CODE_BAND_INSET: f32 = 16.0;
 
@@ -213,12 +223,11 @@ impl Editor {
         start..end
     }
 
-    /// The marks line `i` hangs before it, and where they draw within its row: `[x, y]` of
-    /// their first letter, x before the line's start.
-    pub(crate) fn hung_mark(&self, i: usize) -> Option<(String, [f32; 2])> {
+    /// The source of the marks line `i` hangs before it, and where they draw within its row:
+    /// `[x, y]` of their first letter, x before the line's start.
+    pub(crate) fn hung_mark(&self, i: usize) -> Option<(std::ops::Range<usize>, [f32; 2])> {
         let (layout, shown) = self.laid_out(i, self.active(i));
         let hung = shown.hung.as_ref()?;
-        let marks = self.doc.line(i)[hung.source.clone()].to_owned();
         let mark = attn_ui::system::written_mark();
         let before = Selection::from(Cursor::from_byte_index(
             &layout,
@@ -231,12 +240,47 @@ impl Editor {
         let x = before
             - self.edge_before(i)
             - attn_ui::system::WRITTEN_MARK_GAP
-            - rune::text::advance(&marks, mark);
+            - self.marks_advance(i, hung.source.clone());
         let line = layout.lines().next().map_or(mark.line_px(), |l| {
             let m = l.metrics();
             m.block_max_coord - m.block_min_coord
         });
-        Some((marks, [x, (line - mark.line_px()) / 2.0]))
+        Some((hung.source.clone(), [x, (line - mark.line_px()) / 2.0]))
+    }
+
+    /// How wide `cols` of line `i` stand, set as its hung marks are.
+    fn marks_advance(&self, i: usize, cols: std::ops::Range<usize>) -> f32 {
+        match cols.is_empty() {
+            true => 0.0,
+            false => rune::text::advance(&self.doc.line(i)[cols], attn_ui::system::written_mark()),
+        }
+    }
+
+    /// The column of the marks row `i` hangs that a press at `x` lands on; none when the press
+    /// is past them.
+    fn hit_marks(&self, i: usize, x: f32) -> Option<usize> {
+        let (marks, [left, _]) = self.hung_mark(i)?;
+        let x = x - left;
+        if x >= self.marks_advance(i, marks.clone()) {
+            return None;
+        }
+        let line = self.doc.line(i);
+        let distance = |col: usize| (self.marks_advance(i, marks.start..col) - x).abs();
+        (marks.start..=marks.end)
+            .filter(|&col| line.is_char_boundary(col))
+            .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
+    }
+
+    /// The source columns of line `i` the selection covers.
+    pub(crate) fn selected_cols(&self, i: usize) -> Option<std::ops::Range<usize>> {
+        let (a, b) = self.doc.range();
+        let from = if a.line == i { a.col } else { 0 };
+        let to = if b.line == i {
+            b.col
+        } else {
+            self.doc.line(i).len()
+        };
+        (a != b && a.line <= i && i <= b.line).then_some(from..to)
     }
 
     /// How tall row `i` stands as it draws now.
@@ -264,12 +308,8 @@ impl Editor {
             return None;
         }
         let (_, [x, y]) = self.hung_mark(p.line)?;
-        let mark = attn_ui::system::written_mark();
-        let typed = match p.col == hung.source.start {
-            true => 0.0,
-            false => rune::text::advance(&line[hung.source.start..p.col], mark),
-        };
-        Some([x + typed, y, 1.0, mark.line_px()])
+        let typed = self.marks_advance(p.line, hung.source.start..p.col);
+        Some([x + typed, y, 1.0, attn_ui::system::written_mark().line_px()])
     }
 
     /// Line `line` laid out as its row draws it, showing its source when `active`.
@@ -364,38 +404,44 @@ impl Editor {
         self.move_to(target, extend, true);
     }
 
-    /// Moves to the start of the caret's visual line, on its first one to the start of the marks
-    /// the line hangs, as Home does where the marks stay in the line.
-    pub(crate) fn home(&mut self, extend: bool) {
-        let to = self.in_row(|s, l| s.line_start(l, extend));
-        let (_, shown) = self.laid_out(to.line, true);
-        let to = match shown.hung {
-            Some(hung) if to.col == hung.source.end => Pos::new(to.line, hung.source.start),
-            _ => to,
-        };
+    /// Moves the caret `along` its row, extending the selection when `extend`.
+    pub(crate) fn move_along(&mut self, along: Along, extend: bool) {
+        let to = self.along(along, extend);
         self.move_to(to, extend, false);
     }
 
-    /// Moves within the caret's row as Parley moves a selection.
-    pub(crate) fn within_row(
-        &mut self,
-        extend: bool,
-        step: impl Fn(&Selection, &rune::text::parley::Layout<rune::text::Ink>) -> Selection,
-    ) {
-        let to = self.in_row(step);
-        self.move_to(to, extend, false);
-    }
-
-    /// Where `step` takes a caret standing alone at the caret, within its row.
-    pub(crate) fn in_row(
-        &self,
-        step: impl Fn(&Selection, &rune::text::parley::Layout<rune::text::Ink>) -> Selection,
-    ) -> Pos {
+    /// Where a move `along` the caret's row takes it: Parley moves over the row as drawn, and
+    /// the hung marks, which are not in it, take their part in the source.
+    pub(crate) fn along(&self, along: Along, extend: bool) -> Pos {
         let caret = self.doc.caret;
-        let (selection, layout) = self.cursor(caret);
-        let moved = step(&selection, &layout);
-        let (_, shown) = self.laid_out(caret.line, true);
-        Pos::new(caret.line, shown.to_source(moved.focus().index()))
+        let at = |col: usize| Pos::new(caret.line, col);
+        let (layout, shown) = self.laid_out(caret.line, true);
+        let marks = shown.hung.as_ref().map(|h| h.source.clone());
+        match (along, &marks) {
+            (Along::WordBack, Some(m)) if m.start < caret.col && caret.col <= m.end => {
+                return at(m.start);
+            }
+            (Along::WordForward, Some(m)) if m.start <= caret.col && caret.col < m.end => {
+                return at(m.end);
+            }
+            _ => {}
+        }
+        let from = Selection::from(Cursor::from_byte_index(
+            &layout,
+            shown.to_display(caret.col),
+            Affinity::Downstream,
+        ));
+        let moved = match along {
+            Along::LineStart => from.line_start(&layout, extend),
+            Along::LineEnd => from.line_end(&layout, extend),
+            Along::WordBack => from.previous_visual_word(&layout, false),
+            Along::WordForward => from.next_visual_word(&layout, false),
+        };
+        match (along, shown.to_source(moved.focus().index()), marks) {
+            (Along::LineStart, col, Some(m)) if col == m.end => at(m.start),
+            (Along::WordBack, col, _) => at(col.min(caret.col)),
+            (_, col, _) => at(col),
+        }
     }
 
     pub(crate) fn move_to(&mut self, p: Pos, extend: bool, keep_goal: bool) {
@@ -407,8 +453,12 @@ impl Editor {
         self.doc.select(anchor, p);
     }
 
-    /// Where a press at `(x, y)` in row `line` lands, in the source.
+    /// Where a press at `(x, y)` in row `line` lands, in the source: x before the row's start
+    /// lands among the marks it hangs there.
     pub(crate) fn hit(&self, line: usize, x: f32, y: f32) -> Pos {
+        if let Some(col) = self.hit_marks(line, x) {
+            return Pos::new(line, col);
+        }
         let (layout, shown) = self.laid_out(line, self.active(line));
         let found = Selection::from_point(&layout, x, y);
         Pos::new(line, shown.to_source(found.focus().index()))

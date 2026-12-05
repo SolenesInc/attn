@@ -4,7 +4,7 @@
 
 use rune::{Key, KeyEvent, Tx};
 
-use super::{Editor, Kind, Pos};
+use super::{Along, Editor, Kind, Pos};
 
 /// Runs `ev` in the editor at time `now`; false when the editor leaves the key to the app.
 pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) -> bool {
@@ -28,8 +28,8 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         Key::Delete if word => delete_word(editor, false, now),
         Key::Backspace => editor.doc.backspace(now),
         Key::Delete => editor.doc.delete_forward(now),
-        Key::Left if line_jump => editor.within_row(shift, |s, l| s.line_start(l, shift)),
-        Key::Right if line_jump => editor.within_row(shift, |s, l| s.line_end(l, shift)),
+        Key::Left if line_jump => editor.move_along(Along::LineStart, shift),
+        Key::Right if line_jump => editor.move_along(Along::LineEnd, shift),
         Key::Left if word => move_word(editor, true, shift),
         Key::Right if word => move_word(editor, false, shift),
         Key::Left if editor.doc.has_selection() && !shift => {
@@ -82,8 +82,8 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
             let end = editor.doc.end();
             editor.move_to(end, shift, false);
         }
-        Key::Home => editor.home(shift),
-        Key::End => editor.within_row(shift, |s, l| s.line_end(l, shift)),
+        Key::Home => editor.move_along(Along::LineStart, shift),
+        Key::End => editor.move_along(Along::LineEnd, shift),
         Key::Command('a') if !shift => {
             let end = editor.doc.end();
             editor.doc.select(Pos::default(), end);
@@ -136,9 +136,9 @@ fn word_edge(editor: &Editor, back: bool) -> Pos {
     } else if !back && c.col == len && c.line + 1 < editor.doc.len() {
         Pos::new(c.line + 1, 0)
     } else if back {
-        editor.in_row(|s, l| s.previous_visual_word(l, false))
+        editor.along(Along::WordBack, false)
     } else {
-        editor.in_row(|s, l| s.next_visual_word(l, false))
+        editor.along(Along::WordForward, false)
     }
 }
 

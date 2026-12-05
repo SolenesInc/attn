@@ -359,11 +359,23 @@ fn text_row(
         .text_highlights(highlights);
     let mut line = col().w_full().child(body).with_press(key, i, access);
     if let Some((marks, [x, y])) = editor.hung_mark(i) {
+        let selected = editor
+            .selected_cols(i)
+            .map(|cols| cols.start.max(marks.start)..cols.end.min(marks.end))
+            .filter(|cols| cols.start < cols.end)
+            .map(|cols| {
+                TextHighlight::new(
+                    cols.start - marks.start..cols.end - marks.start,
+                    selection_color(t),
+                )
+            });
         line = line.child(
-            hung_marks(text(marks))
+            hung_marks(text(editor.doc.line(i)[marks].to_owned()))
                 .key(format!("{key}.marks"))
                 .color(t.text_tertiary)
-                .absolute(x, y),
+                .text_highlights(selected)
+                .absolute(x, y)
+                .with_press_from(key, i, access, [x, y]),
         );
     }
     if caret_here {
@@ -404,19 +416,26 @@ fn find_color(t: &Tokens) -> Color {
 
 trait Press {
     fn with_press(self, key: &str, i: usize, access: Access) -> El;
+    fn with_press_from(self, key: &str, i: usize, access: Access, origin: [f32; 2]) -> El;
 }
 
 impl Press for El {
     /// A press in row `i` places the caret where it lands; a drag extends the selection; two
     /// presses select the word and three the line. ⌘ or Ctrl with a press follows a link.
     fn with_press(self, key: &str, i: usize, access: Access) -> El {
+        self.with_press_from(key, i, access, [0.0, 0.0])
+    }
+
+    /// [`Press::with_press`] on an element drawn at `origin` within row `i`.
+    fn with_press_from(self, key: &str, i: usize, access: Access, [ox, oy]: [f32; 2]) -> El {
         let key = key.to_owned();
         self.on_drag(move |state: &mut State, d, tx: &mut Tx| {
+            let (x, y) = (d.x + ox, d.y + oy);
             let follow_link = matches!(d.phase, Phase::Down) && (tx.mods().cmd || tx.mods().ctrl);
             let Some(editor) = access(state, &key) else {
                 return;
             };
-            if matches!(d.phase, Phase::Down) && editor.toggle_task(i, d.x, d.y, tx.clock()) {
+            if matches!(d.phase, Phase::Down) && editor.toggle_task(i, x, y, tx.clock()) {
                 editor.toggling = true;
                 crate::notebook::edited_editor(state, &key, tx);
                 return;
@@ -425,8 +444,8 @@ impl Press for El {
                 editor.toggling = !matches!(d.phase, Phase::Up);
                 return;
             }
-            let at = editor.hit(i, d.x, d.y);
-            if follow_link && let Some(href) = editor.link_at(i, d.x, d.y) {
+            let at = editor.hit(i, x, y);
+            if follow_link && let Some(href) = editor.link_at(i, x, y) {
                 crate::notebook::follow_link(state, &key, &href, tx);
                 return;
             }

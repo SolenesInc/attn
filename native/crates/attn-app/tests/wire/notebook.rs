@@ -2142,6 +2142,34 @@ fn the_caret_at_the_start_of_a_hung_line_stands_before_its_marks() {
     );
 }
 
+/// Line `line` of the note `content` after a press on it, End, then `keys`, with `|` typed where
+/// the caret stands.
+fn typed_after(content: &str, line: usize, keys: &[&str]) -> String {
+    let disk = Disk::with(&[("knowledge/index.md", content)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key(format!("notebook.editor.line.{line}")));
+        d.press("end");
+    });
+    for key in keys {
+        world.gesture(|d| d.press(key));
+    }
+    world.gesture(|d| d.type_text("|"));
+    let text = editor_text(&world, "notebook.editor");
+    text.lines().nth(line).unwrap_or_default().to_owned()
+}
+
+/// Notes whose first line hangs its marks while the caret is on it: a heading, a list item, a
+/// task, a quote and a code block's opening fence.
+const HUNG_NOTES: [&str; 5] = [
+    "## Title words\n",
+    "- item words\n",
+    "- [ ] todo words\n",
+    "> quoted words\n",
+    "```rust\nx\n```\n",
+];
+
 #[test]
 fn end_or_a_press_on_a_line_of_marks_alone_puts_the_caret_after_them() {
     for (content, typed, want) in [
@@ -2177,6 +2205,102 @@ fn end_or_a_press_on_a_line_of_marks_alone_puts_the_caret_after_them() {
     world.advance(Duration::from_millis(700));
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn home_and_command_left_both_put_the_caret_before_a_hung_line_s_marks() {
+    let starts: &[&str] = if mac() {
+        &["home", "cmd+left"]
+    } else {
+        &["home"]
+    };
+    for content in HUNG_NOTES {
+        let line = content.lines().next().unwrap();
+        for key in starts {
+            assert_eq!(
+                typed_after(content, 0, &[key]),
+                format!("|{line}"),
+                "{key} on {line:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn word_motion_crosses_a_hung_line_s_marks_as_one_word() {
+    let cases = [
+        (
+            &["## Title |words", "## |Title words", "|## Title words"][..],
+            &["## |Title words", "## Title| words"][..],
+        ),
+        (
+            &["- item |words", "- |item words", "|- item words"][..],
+            &["- |item words", "- item| words"][..],
+        ),
+        (
+            &[
+                "- [ ] todo |words",
+                "- [ ] |todo words",
+                "|- [ ] todo words",
+            ][..],
+            &["- [ ] |todo words", "- [ ] todo| words"][..],
+        ),
+        (
+            &["> quoted |words", "> |quoted words", "|> quoted words"][..],
+            &["> |quoted words", "> quoted| words"][..],
+        ),
+        (&["|```rust", "|```rust", "|```rust"][..], &["```rust|"][..]),
+    ];
+    let (left, right) = (word("left"), word("right"));
+    for (content, (back, forward)) in HUNG_NOTES.into_iter().zip(cases) {
+        for (n, want) in back.iter().enumerate() {
+            let keys = vec![left.as_str(); n + 1];
+            assert_eq!(typed_after(content, 0, &keys), *want, "{content:?}");
+        }
+        for (n, want) in forward.iter().enumerate() {
+            let keys: Vec<&str> = ["home"]
+                .into_iter()
+                .chain(vec![right.as_str(); n + 1])
+                .collect();
+            assert_eq!(typed_after(content, 0, &keys), *want, "{content:?}");
+        }
+    }
+}
+
+#[test]
+fn a_press_at_a_hung_line_s_start_lands_before_its_text_and_one_on_its_marks_among_them() {
+    for (content, at_start) in [
+        ("## Title words\n", "## |Title words"),
+        ("- item words\n", "- |item words"),
+        ("- [ ] todo words\n", "- [ ] |todo words"),
+        ("> quoted words\n", "> |quoted words"),
+    ] {
+        let disk = Disk::with(&[("knowledge/index.md", content)]);
+        let mut world = start(&disk);
+        open_fullscreen(&mut world);
+        world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
+        let middle = |r: [f64; 4]| (r[0] as f32 + 1.0, (r[1] + r[3] / 2.0) as f32);
+        let line = world.rect("notebook.editor.line.0");
+        world.gesture(|d| {
+            d.click_at(middle(line));
+            d.type_text("|");
+        });
+        let text = editor_text(&world, "notebook.editor");
+        assert_eq!(text.lines().next(), Some(at_start), "a press at its start");
+
+        world.gesture(|d| d.press("mod+z"));
+        let marks = world.rect("notebook.editor.marks");
+        world.gesture(|d| {
+            d.click_at(middle(marks));
+            d.type_text("|");
+        });
+        let text = editor_text(&world, "notebook.editor");
+        assert_eq!(
+            text.lines().next(),
+            Some(format!("|{}", content.trim_end()).as_str()),
+            "a press on its marks"
+        );
+    }
 }
 
 #[test]

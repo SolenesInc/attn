@@ -430,6 +430,7 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                             } else {
                                 block.push(mark.clone());
                                 block_put.push((mark.start, BULLET));
+                                mark_space(line, mark.end, &mut block, &mut block_put);
                             }
                             styles.push((mark, Style::Mark));
                         }
@@ -445,6 +446,7 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                 task = Some((open..close, checked));
                 block.push(open..close);
                 block_put.push((open, if checked { CHECKED } else { UNCHECKED }));
+                mark_space(line, close, &mut block, &mut block_put);
                 widen(&mut stack, &range);
             }
             Event::Code(_) => {
@@ -536,6 +538,20 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     b.shown.heading = heading;
     b.shown.quote = quote;
     b.shown
+}
+
+/// Takes the space after a list's mark at `at` into the block's marks and puts a space in its
+/// place, so the marks end where the item's text starts, as a heading's and a quote's do.
+fn mark_space(
+    line: &str,
+    at: usize,
+    block: &mut Vec<Range<usize>>,
+    put: &mut Vec<(usize, &'static str)>,
+) {
+    if line[at..].starts_with(' ') {
+        block.push(at..at + 1);
+        put.push((at, " "));
+    }
 }
 
 /// An element being read: its tag, its whole range, and the range of the text inside it.
