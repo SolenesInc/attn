@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Phone can miss a push when a session needs attention",
+  "at": "2026-12-05T23:24:33.446Z",
+  "detail": "Bug c9f937d. The durable push consumer can advance past a transition while reading the old applied session state. Independently traced at cafb3ad68 and compared with the parent revision. Paired wire verification is in progress.\n"
+}
