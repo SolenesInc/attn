@@ -3,8 +3,8 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Card as CardBlock, Inline, List, Notice, Reader, Room, Standing};
 use attn_ui::system::{
-    DotShape, DotSize, ListRow, Tone, Type, dot, dot_on_line, press_area, search_field, sparkline,
-    tag, words,
+    DotShape, DotSize, ListRow, Tone, Type, dot, dot_on_line, hugging_press_area, search_field,
+    sparkline, tag, words,
 };
 use rune::{Color, El, ScrollSpec, Tx, col, row};
 use rune_kit::ScrollBar;
@@ -67,7 +67,7 @@ pub(crate) fn chip(state: &State, t: &Tokens) -> Option<El> {
         .child(words(health.to_owned(), Type::Small, ink(&worst.health, t)))
         .children((others > 0).then(|| words(format!("+{others}"), Type::Small, t.text_tertiary)));
     Some(
-        press_area(
+        hugging_press_area(
             "titlebar.machines",
             &format!("Machines: {said}"),
             false,

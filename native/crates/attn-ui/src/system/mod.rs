@@ -68,7 +68,7 @@ pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
 pub use mark::{code_span, dot_on_line, grounded, marked, meter, sparkline, with_command};
 pub use pager::pager;
-pub use press_area::{pick_area, press_area};
+pub use press_area::{hugging_press_area, pick_area, press_area};
 pub use radius::Radius;
 pub use reading::{
     Reading, document_style, laid_out, note_style, passage_mark, read_alone_style, read_as,

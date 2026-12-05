@@ -1,5 +1,8 @@
-use attn_protocol::{InitialStateMessage, Profile, SettingsUpdatedMessage};
-use attn_testkit::{Daemon, World};
+use attn_protocol::{
+    InitialStateMessage, MachineAgents, MachineReading, MachinesReadResultMessage, Profile,
+    SettingsUpdatedMessage,
+};
+use attn_testkit::{Daemon, Target, World, message};
 
 fn world() -> World {
     World::start(Daemon::scripted().state(InitialStateMessage {
@@ -57,6 +60,79 @@ fn the_title_bar_keeps_its_tools_left_and_its_panels_right() {
         right[0] + right[2],
         "the profile pill ends the title bar"
     );
+}
+
+fn machine(id: &str, name: &str, health: &str) -> MachineReading {
+    MachineReading {
+        id: id.into(),
+        name: name.into(),
+        health: health.into(),
+        reach: "reachable".into(),
+        agents: MachineAgents {
+            live: 4,
+            working: 1,
+        },
+        ..MachineReading::default()
+    }
+}
+
+fn world_with_three_machines_not_ok() -> World {
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            ..Profile::default()
+        }]),
+        settings: Some([("machines_enabled".to_owned(), "true".to_owned())].into()),
+        ..InitialStateMessage::new()
+    });
+    daemon.on("machines_read", |_| {
+        message(MachinesReadResultMessage {
+            success: true,
+            machines: vec![
+                machine("home-id", "home", "busy"),
+                machine("oma", "oma", "strained"),
+                machine("sandbox", "ai-sandbox", "unreachable"),
+            ],
+            ..MachinesReadResultMessage::new()
+        })
+    });
+    World::start_sized(daemon, (1280.0, 800.0))
+}
+
+#[test]
+fn the_machines_chip_leaves_the_panels_in_the_window() {
+    let mut world = world_with_three_machines_not_ok();
+    let chip = world.screen().find(Target::key("titlebar.machines"));
+    assert_eq!(
+        chip.and_then(|n| n.name).as_deref(),
+        Some("Machines: ai-sandbox unreachable +2")
+    );
+    for (platform, leading, trailing) in [
+        ("macOS", super::MACOS_WINDOW_CONTROLS, 0.0),
+        ("Linux", 0.0, LINUX_CAPTION_BUTTONS),
+    ] {
+        world.window_controls_take(leading, trailing);
+        let edge = world.rect("window")[2] - f64::from(trailing);
+        for key in [
+            "titlebar.machines",
+            "titlebar.garden",
+            "titlebar.notebook",
+            "titlebar.ledger",
+            "titlebar.automations",
+            "titlebar.asks",
+            "titlebar.instance",
+            "titlebar.profile",
+        ] {
+            let [x, _, w, _] = world.rect(key);
+            assert!(
+                x >= 0.0 && x + w <= edge,
+                "on {platform} {key} spans {x}..{}, past the edge at {edge}",
+                x + w
+            );
+        }
+    }
 }
 
 /// What Rune's own Linux frame reports its minimize, maximize and close buttons take of the title
