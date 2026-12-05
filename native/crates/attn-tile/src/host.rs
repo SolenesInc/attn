@@ -230,18 +230,20 @@ impl<S: 'static> Scripts<S> {
                 let had = tile.source.borrow();
                 had.source != script.source || had.file != script.file
             };
+            if tile.given_version.replace(version) != version {
+                tile.take(&given());
+            }
             if changed {
                 *tile.source.borrow_mut() = script.clone();
                 self.start(&tile);
-            }
-            if tile.given_version.replace(version) != version {
-                tile.take(&given());
             }
             return tile;
         }
         let given = given();
         let doors = Rc::new(RefCell::new(Doors {
             values: given.values.clone(),
+            answers: given.answers.clone(),
+            commands: given.commands.clone(),
             dark: given.dark,
             ..Doors::default()
         }));
@@ -271,7 +273,6 @@ impl<S: 'static> Scripts<S> {
         });
         self.started(&tile);
         self.tiles.borrow_mut().insert(key.to_owned(), tile.clone());
-        tile.take(&given);
         tile
     }
 
@@ -283,6 +284,7 @@ impl<S: 'static> Scripts<S> {
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
         *tile.render_error.borrow_mut() = None;
+        tile.missed.borrow_mut().clear();
         tile.drawn.set(0);
         tile.last_frame.set(None);
         self.started(tile);

@@ -2,7 +2,7 @@ mod world;
 
 use std::collections::HashSet;
 
-use attn_tile::{Ask, Report};
+use attn_tile::{Ask, Data, Report};
 use world::{Window, inline, tile};
 
 const NEIGHBOR: &str = "motion";
@@ -656,6 +656,55 @@ fn a_restarted_script_starts_with_none_of_the_tile_state_a_failed_start_left() {
     window.frames(2);
     assert!(
         shows(&window, "default mode"),
+        "{}",
+        window.rt.accessibility_json()
+    );
+}
+
+fn reads_at_start(caption: &str) -> attn_protocol::ViewPartScript {
+    inline(&format!(
+        r#"
+local tile = require("@attn/tile")
+local ui = require("@rune/ui")
+local value = tile.value("label")
+local answer = tile.answers().choice or "no answer"
+return {{ render = function() return ui.text("{caption} " .. value .. " " .. answer) end }}
+"#
+    ))
+}
+
+#[test]
+fn a_script_starts_with_what_the_view_gives_in_the_same_draw() {
+    let mut window = Window::new(vec![]);
+    window.update(|w| {
+        w.given
+            .values
+            .insert("label".into(), Data::from("first value"));
+        w.given
+            .answers
+            .insert("choice".into(), Data::from("first answer"));
+        w.tiles.push(("inputs".into(), reads_at_start("fresh")));
+        w.shown.insert("inputs".into());
+    });
+    window.frames(2);
+    assert!(
+        shows(&window, "fresh first value first answer"),
+        "{}",
+        window.rt.accessibility_json()
+    );
+
+    window.update(|w| {
+        w.given
+            .values
+            .insert("label".into(), Data::from("second value"));
+        w.given
+            .answers
+            .insert("choice".into(), Data::from("second answer"));
+        w.tiles[0].1 = reads_at_start("edited");
+    });
+    window.frames(2);
+    assert!(
+        shows(&window, "edited second value second answer"),
         "{}",
         window.rt.accessibility_json()
     );
