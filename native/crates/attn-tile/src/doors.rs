@@ -54,13 +54,14 @@ impl Doors {
     }
 
     pub(crate) fn restart(&mut self) {
-        self.asks.clear();
-        self.canvases.clear();
-        self.drawn = Rc::default();
-        self.animate = false;
-        self.held.clear();
-        self.fence_hits.clear();
-        self.error = None;
+        *self = Doors {
+            values: std::mem::take(&mut self.values),
+            answers: std::mem::take(&mut self.answers),
+            commands: std::mem::take(&mut self.commands),
+            size: self.size,
+            dark: self.dark,
+            ..Doors::default()
+        };
     }
 }
 

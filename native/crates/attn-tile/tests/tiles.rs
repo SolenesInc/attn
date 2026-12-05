@@ -626,3 +626,37 @@ fn each_edit_of_a_script_draws_the_edited_script() {
         );
     }
 }
+
+const SAVES_THEN_FAILS: &str = r#"
+local tile = require("@attn/tile")
+tile.setState("mode", "unfinished draft mode")
+error("ordinary initialization error")
+"#;
+
+const READS_STATE: &str = r#"
+local tile = require("@attn/tile")
+local ui = require("@rune/ui")
+local mode = tile.state("mode") or "default mode"
+return { render = function() return ui.text(mode) end }
+"#;
+
+#[test]
+fn a_restarted_script_starts_with_none_of_the_tile_state_a_failed_start_left() {
+    let mut window = Window::new(vec![("state", inline(SAVES_THEN_FAILS))]);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        reports.iter().any(|r| r
+            .problem
+            .as_deref()
+            .is_some_and(|p| p.contains("ordinary initialization error"))),
+        "{reports:?}"
+    );
+    window.update(|w| w.tiles[0].1 = inline(READS_STATE));
+    window.frames(2);
+    assert!(
+        shows(&window, "default mode"),
+        "{}",
+        window.rt.accessibility_json()
+    );
+}
