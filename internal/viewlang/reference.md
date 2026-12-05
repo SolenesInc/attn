@@ -37,8 +37,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | entry | `:::entry <command>` | A line to type in. Pressing ↩ runs the command with the typed text, which a view's own command receives as its last argument. The body is the hint shown while the line is empty. |
 | controls | `:::controls` | The view's own buttons, at the right of its header, one command per line. |
 | commands | `:::commands` | Defines the view's own commands, one `name: program arguments` per line. `name: confirm="Question?" program arguments` asks the user first. It draws nothing. |
-
-Do not name a part `script`: attn reserves the name and refuses it.
+| script | `:::script file=<name.luau>` | A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts. It needs the experimental setting `scripted_tiles_enabled`. |
 
 ## Example
 
@@ -552,5 +551,29 @@ sync
 title: {name}
 press: rerun
 controls: rerun, stop
+:::
+```
+
+## script
+
+`:::script file=<name.luau>`
+
+A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts. It needs the experimental setting `scripted_tiles_enabled`.
+
+Arguments:
+
+- `file=<name.luau>`: a Luau file in the view's folder. Required.
+
+Goes at the top level of a view, not inside a four-colon part.
+
+```markdown
+:::data file="cards.jsonl" as=cards
+:::
+
+:::commands
+archive: scripts/archive.sh {id}
+:::
+
+:::script file="board.luau"
 :::
 ```

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "565408842376";
+pub const PROTOCOL_VERSION: &str = "4e75a0e7521e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15430,6 +15430,8 @@ pub struct ViewPart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question_text: Option<ViewPartQuestionText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<ViewPartScript>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<ViewPartStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table: Option<ViewPartTable>,
@@ -15566,6 +15568,11 @@ pub struct ViewPartQuestionText {
     pub value: Option<Vec<ViewTemplatePiece>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewPartScript {
+    pub file: String,
+    pub source: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewPartStatus {
     #[serde(deserialize_with = "null_as_default")]
     pub field: Vec<String>,
@@ -15595,6 +15602,8 @@ pub struct ViewReadResult {
     pub path: String,
     #[serde(deserialize_with = "null_as_default")]
     pub problems: Vec<ViewProblem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub sources: Vec<ViewSource>,
     pub text: String,

@@ -23,17 +23,29 @@ func (d *Daemon) storedViewTileParams(profileID, view string) (string, error) {
 }
 
 // readView checks the view at path, whose text is content, and reads the
-// values of the files it names from its folder and of its commands' last runs.
-func (d *Daemon) readView(path, content string) *protocol.ViewDocument {
-	checked := viewlang.Check(content)
+// values of the files it names from its folder and of its commands' last runs,
+// and its tile script while scripted is on.
+func (d *Daemon) readView(path, content string, scripted bool) *protocol.ViewDocument {
+	checked := viewlang.Check(content, scriptsIn(filepath.Dir(path), scripted))
 	commands := viewCommands(checked.Parts)
 	sources, values := d.viewSources(path, checked.Parts, commands)
 	return &protocol.ViewDocument{Language: checked.Language, Parts: checked.Parts, Problems: checked.Problems, Sources: sources, Values: values, Commands: d.viewRunCommands(path, commands)}
 }
 
 // viewFiles is the files the view at path shows besides itself.
-func viewFiles(path, content string) []string {
-	return viewDataFiles(filepath.Dir(path), viewlang.Check(content).Parts)
+func viewFiles(path, content string, scripted bool) []string {
+	folder := filepath.Dir(path)
+	return viewDataFiles(folder, viewlang.Check(content, scriptsIn(folder, scripted)))
+}
+
+// scriptsIn reads the tile scripts of the view folder while scripted is on.
+func scriptsIn(folder string, scripted bool) viewlang.Scripts {
+	if !scripted {
+		return nil
+	}
+	return func(file string) ([]byte, error) {
+		return readBounded(filepath.Join(folder, file), viewlang.MaxScriptBytes)
+	}
 }
 
 // openProblems is what open answers about a view's problems.

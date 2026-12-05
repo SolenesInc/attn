@@ -1,0 +1,9 @@
+line 1: prose draws beside the script of line 6, and a view with a script draws nothing else
+fix: Draw it from the script, or remove the ":::script" part.
+line 9: ":::list" draws beside the script of line 6, and a view with a script draws nothing else
+fix: Draw it from the script, or remove the ":::script" part.
+
+markdown on line 1 shows the problem of line 1
+data on line 3
+script on line 6
+list on line 9 shows the problem of line 9

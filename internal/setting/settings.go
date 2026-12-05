@@ -106,6 +106,15 @@ var (
 		Since:   "2026-11-27",
 		Search:  "views tiles sessions pull requests home dashboard",
 	})
+	ScriptedTilesEnabled = feature("scripted_tiles_enabled", "Let a view name a Luau script that draws its whole tile, written as :::script file=<name>.luau: true or false. Needs views_enabled. Experimental; off by default.", Info{
+		Name:    "Scripted tiles",
+		Summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Views.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-05",
+		Search:  "views tiles script luau games boards draw",
+	})
 )
 
 var (

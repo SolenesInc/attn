@@ -248,7 +248,7 @@ func removeOrphanViewValues() {
 			continue
 		}
 		current := map[string]bool{viewValuesOwner: true}
-		for _, command := range viewCommands(viewlang.Check(content).Parts) {
+		for _, command := range viewCommands(viewlang.Check(content, nil).Parts) {
 			current[filepath.Base(viewValuesFile(path, command.line))] = true
 		}
 		files, _ := os.ReadDir(dir)
@@ -338,7 +338,7 @@ func (d *Daemon) readViewCommands(path string) []viewCommandRead {
 	}
 	folder := filepath.Dir(path)
 	var read []viewCommandRead
-	for _, command := range viewCommands(viewlang.Check(content).Parts) {
+	for _, command := range viewCommands(viewlang.Check(content, nil).Parts) {
 		files := viewScriptFiles(folder, command.words())
 		read = append(read, viewCommandRead{command: command, files: files, script: viewScript(folder, files)})
 	}
@@ -665,17 +665,20 @@ func (d *Daemon) viewSources(path string, parts []protocol.ViewPart, commands []
 	return sources, values
 }
 
-// viewDataFiles is the files of a view's folder that its parts show or its
-// commands run, so a change to one reaches the tile.
-func viewDataFiles(folder string, parts []protocol.ViewPart) []string {
+// viewDataFiles is the files of a view's folder that its parts show, its
+// commands run or its script part names, so a change to one reaches the tile.
+func viewDataFiles(folder string, checked viewlang.Checked) []string {
 	var files []string
-	for _, source := range namedViewSources(parts) {
+	for _, source := range namedViewSources(checked.Parts) {
 		if source.Kind == protocol.ViewSourceKindFile {
 			files = append(files, filepath.Join(folder, source.ID))
 		}
 	}
-	for _, command := range viewCommands(parts) {
+	for _, command := range viewCommands(checked.Parts) {
 		files = append(files, viewLineFiles(folder, command.words())...)
+	}
+	if checked.Script != "" {
+		files = append(files, filepath.Join(folder, checked.Script))
 	}
 	return files
 }

@@ -200,6 +200,9 @@ fn read(view: &ViewReadResult) -> String {
             problem.line, problem.text, problem.fix
         );
     }
+    if let Some(script) = &view.script {
+        let _ = writeln!(out, "script: {script}");
+    }
     for source in &view.sources {
         let _ = write!(
             out,

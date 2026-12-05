@@ -1,0 +1,43 @@
+{
+  "language": 1,
+  "parts": [
+    {
+      "data": {
+        "as": "cards",
+        "file": "cards.jsonl"
+      },
+      "line": 1,
+      "name": "data"
+    },
+    {
+      "commands": {
+        "commands": [
+          {
+            "args": [
+              [
+                {
+                  "field": [
+                    "id"
+                  ]
+                }
+              ]
+            ],
+            "name": "archive",
+            "program": "scripts/archive.sh",
+            "written": "archive: scripts/archive.sh {id}"
+          }
+        ]
+      },
+      "line": 4,
+      "name": "commands"
+    },
+    {
+      "line": 8,
+      "name": "script",
+      "script": {
+        "file": "board.luau",
+        "source": "local ui = require(\"@rune/ui\")\nlocal tile = require(\"@attn/tile\")\n\nreturn function()\n\treturn ui.col({ gap = 8 }, { ui.text(#tile.value(\"cards\") .. \" cards\") })\nend\n"
+      }
+    }
+  ]
+}

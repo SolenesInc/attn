@@ -4758,6 +4758,8 @@ model ViewReadResult {
   text: string;
   language: int32;
   problems: ViewProblem[];
+  // The file of the tile script the view runs, while scripted tiles are on.
+  script?: string;
   sources: ViewSource[];
   values: ViewValues[];
   commands: ViewRunCommand[];

@@ -510,7 +510,7 @@ func TestKeptViewUnplacedTileResolvesAfterOutpostPlacementAndSerializesReads(t *
 					}
 					return versions, nil
 				case protocol.CmdTileDocumentRead:
-					checked := viewlang.Check(farViewText)
+					checked := viewlang.Check(farViewText, nil)
 					return protocol.TileDocument{
 						Content: farViewText,
 						Version: 1,

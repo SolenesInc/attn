@@ -2,7 +2,9 @@ package viewlang
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"path"
 	"path/filepath"
@@ -23,7 +25,20 @@ type Checked struct {
 	Language int
 	Parts    []protocol.ViewPart
 	Problems []protocol.ViewProblem
+	// Script is the file the view's script part names, whether or not it
+	// could be read, so a change to it reaches the tile.
+	Script string
 }
+
+// Scripts reads a tile script by its path in the view's folder. Check
+// refuses the script part when Scripts is nil, as attn does while scripted
+// tiles are off.
+type Scripts func(file string) ([]byte, error)
+
+// MaxScriptBytes bounds a tile script, which reaches the app inside the view's
+// document. Measured 2026-12-05 on ai-sandbox: the prototype's largest tile
+// script, a game (tiles/m7-sootsweep), is 11 KB, and its board 8.9 KB.
+const MaxScriptBytes = 256 << 10
 
 var (
 	openerPattern  = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(:{3,4})([a-z][a-z0-9-]*)(?:[ \t]+(.*))?$`) })
@@ -59,8 +74,8 @@ func IsView(markdown string) bool {
 	return false
 }
 
-func Check(markdown string) Checked {
-	c := &checker{prepared: map[int]out{}, storeFields: map[string]string{}}
+func Check(markdown string, scripts Scripts) Checked {
+	c := &checker{prepared: map[int]out{}, storeFields: map[string]string{}, scripts: scripts}
 	lines := strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n")
 	language, versioned := c.language(lines[0])
 	if language > catalog.Language {
@@ -72,10 +87,11 @@ func Check(markdown string) Checked {
 	blocks, refused := viewSyntax.Blocks(strings.Join(lines, "\n"))
 	c.prepare(blocks)
 	parts := c.blocks(blocks, 0, c.top, true)
+	c.drawnBesideScript(parts)
 	if refused != nil {
 		c.lexProblem(refused, 0)
 	}
-	return Checked{Language: language, Parts: typed(parts), Problems: c.sorted()}
+	return Checked{Language: language, Parts: typed(parts), Problems: c.sorted(), Script: c.scriptFile}
 }
 
 type problem struct {
@@ -91,6 +107,9 @@ type checker struct {
 	storeFields map[string]string
 	own         map[string]int
 	hasStore    bool
+	scripts     Scripts
+	scriptLine  int
+	scriptFile  string
 }
 
 func (c *checker) report(line int, fix, format string, args ...any) {
@@ -245,7 +264,7 @@ func (c *checker) part(b document.Block, line int, sc *shape, top bool, answers 
 	mark := len(c.problems)
 	part, ok := catalog.FindPart(o.name)
 	switch {
-	case o.name == catalog.ReservedPart:
+	case ok && part.Body == catalog.ScriptBody && c.scripts == nil:
 		c.report(line, "Draw it with the parts a view has, such as \":::list\" or \":::chart\".", "%q is reserved for programs that draw, which are not available", o.name)
 	case !ok:
 		c.report(line, didYouMean(o.name, partNames(), "Use one of the parts: "+strings.Join(partNames(), ", ")+"."), "%q is not a part", o.name)
@@ -289,6 +308,9 @@ func (c *checker) part(b document.Block, line int, sc *shape, top bool, answers 
 		}
 	case catalog.ControlsBody:
 		payload["controls"] = c.controls(b, line)
+	case catalog.ScriptBody:
+		c.noBody(b, line, part)
+		c.script(line, payload)
 	case catalog.BlocksBody:
 		own := len(c.problems)
 		inner, refused := innerSyntax.Blocks(strings.Join(b.Lines, "\n"))
@@ -308,6 +330,62 @@ func (c *checker) part(b document.Block, line int, sc *shape, top bool, answers 
 		return result
 	}
 	return c.finish(result, part, payload, mark)
+}
+
+// script reads the tile script the script part names into its payload. A view
+// runs one script, so a second script part is a problem.
+func (c *checker) script(line int, payload out) {
+	if c.scriptLine != 0 {
+		c.report(line, "Keep one \":::script\" part, and draw the whole tile from its script.", "the view already runs the script of line %d, and a view runs one", c.scriptLine)
+		return
+	}
+	file, named := payload["file"].(string)
+	if !named {
+		return
+	}
+	c.scriptLine, c.scriptFile = line, file
+	source, err := c.scripts(file)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		c.report(line, "Put the script in the view's folder, or name the file that holds it.", "%q is not in the view's folder", file)
+	case err != nil:
+		c.report(line, "Make the script a file attn can read.", "%q cannot be read: %v", file, err)
+	case len(source) > MaxScriptBytes:
+		c.report(line, fmt.Sprintf("Keep the script within %d bytes.", MaxScriptBytes), "%q holds more than the %d bytes a tile script may hold", file, MaxScriptBytes)
+	default:
+		payload["source"] = string(source)
+	}
+}
+
+// drawnBesideScript reports each part that draws beside the view's script,
+// which fills the tile alone.
+func (c *checker) drawnBesideScript(parts []out) {
+	if c.scriptLine == 0 {
+		return
+	}
+	for _, p := range parts {
+		name := p["name"].(string)
+		if _, shown := p["problem"]; shown || name == "data" || name == "commands" || name == "script" {
+			continue
+		}
+		line := p["line"].(int)
+		mark := len(c.problems)
+		c.report(line, "Draw it from the script, or remove the \":::script\" part.", "%s draws beside the script of line %d, and a view with a script draws nothing else", drawnName(name), c.scriptLine)
+		delete(p, wireName(name))
+		c.finish(p, catalog.Part{}, nil, mark)
+	}
+}
+
+func drawnName(name string) string {
+	switch name {
+	case "markdown":
+		return "prose"
+	case "tasks":
+		return "a task list"
+	case "media":
+		return "a picture or clip"
+	}
+	return strconv.Quote(":::" + name)
 }
 
 func partNames() []string {
@@ -486,6 +564,15 @@ func (c *checker) argValue(line int, part catalog.Part, arg catalog.Arg, value s
 	case catalog.FileArg:
 		if !isDataFile(value) {
 			c.report(line, "Name a .json or .jsonl file in the view's folder.", "%s=%q is not a JSON or JSON Lines file", arg.Name, value)
+			return nil, false
+		}
+		if !c.inFolder(line, value) {
+			return nil, false
+		}
+		return value, true
+	case catalog.ScriptFileArg:
+		if path.Ext(value) != ".luau" {
+			c.report(line, "Name a .luau file in the view's folder.", "%s=%q is not a Luau file", arg.Name, value)
 			return nil, false
 		}
 		if !c.inFolder(line, value) {

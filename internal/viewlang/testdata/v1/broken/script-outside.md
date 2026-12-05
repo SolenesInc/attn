@@ -1,0 +1,2 @@
+:::script file="../board.luau"
+:::

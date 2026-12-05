@@ -5,6 +5,7 @@ package views
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"slices"
 	"sort"
@@ -38,6 +39,20 @@ func (f Files) size() int {
 		size += len(content)
 	}
 	return size
+}
+
+// scripts reads the folder's tile scripts while scripted tiles are on.
+func (f Files) scripts(scripted bool) viewlang.Scripts {
+	if !scripted {
+		return nil
+	}
+	return func(file string) ([]byte, error) {
+		content, ok := f[file]
+		if !ok {
+			return nil, fs.ErrNotExist
+		}
+		return content, nil
+	}
 }
 
 var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`) })
@@ -82,12 +97,13 @@ func CheckName(name string) error {
 
 // Kept is the first version of a view an agent made: its view file as attn
 // saves it and the files it names, or the refusal that says what to fix.
-func Kept(folder Files) (Files, error) {
+// scripted says whether scripted tiles are on.
+func Kept(folder Files, scripted bool) (Files, error) {
 	view, ok := folder[ViewFile]
 	if !ok {
 		return nil, refuse(CodeHasProblems, "the folder has no view.md; name its view file view.md")
 	}
-	checked := viewlang.Check(string(view))
+	checked := viewlang.Check(string(view), folder.scripts(scripted))
 	if len(checked.Problems) > 0 {
 		return nil, problems(checked.Problems)
 	}
@@ -105,8 +121,8 @@ func Kept(folder Files) (Files, error) {
 // Edited is what an edit of the view name saves: the folder the agent edited
 // from an export of version current, whose files kept holds, with the files
 // that are not text and that the folder lacks but its view file still names
-// carried over from kept.
-func Edited(name string, current int, kept, folder Files, missing []string) (Files, error) {
+// carried over from kept. scripted says whether scripted tiles are on.
+func Edited(name string, current int, kept, folder Files, missing []string, scripted bool) (Files, error) {
 	view, ok := folder[ViewFile]
 	if !ok {
 		return nil, refuse(CodeNotStamped, "the folder has no view file")
@@ -120,7 +136,7 @@ func Edited(name string, current int, kept, folder Files, missing []string) (Fil
 	case stamp.Version != current:
 		return nil, refuse(CodeStale, "the folder was exported from version %d of %s, and its newest version is %d", stamp.Version, name, current)
 	}
-	checked := viewlang.Check(string(view))
+	checked := viewlang.Check(string(view), folder.scripts(scripted))
 	if len(checked.Problems) > 0 {
 		return nil, problems(checked.Problems)
 	}

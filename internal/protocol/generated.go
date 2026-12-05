@@ -17563,6 +17563,9 @@ type ViewPart struct {
 	// QuestionText corresponds to the JSON schema field "question_text".
 	QuestionText *ViewPartQuestionText `json:"question_text,omitempty,omitzero"`
 
+	// Script corresponds to the JSON schema field "script".
+	Script *ViewPartScript `json:"script,omitempty,omitzero"`
+
 	// Status corresponds to the JSON schema field "status".
 	Status *ViewPartStatus `json:"status,omitempty,omitzero"`
 
@@ -17745,6 +17748,14 @@ type ViewPartQuestionText struct {
 	Value []ViewTemplatePiece `json:"value,omitempty,omitzero"`
 }
 
+type ViewPartScript struct {
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Source corresponds to the JSON schema field "source".
+	Source string `json:"source"`
+}
+
 type ViewPartStatus struct {
 	// Field corresponds to the JSON schema field "field".
 	Field []string `json:"field"`
@@ -17786,6 +17797,9 @@ type ViewReadResult struct {
 
 	// Problems corresponds to the JSON schema field "problems".
 	Problems []ViewProblem `json:"problems"`
+
+	// Script corresponds to the JSON schema field "script".
+	Script *string `json:"script,omitempty,omitzero"`
 
 	// Sources corresponds to the JSON schema field "sources".
 	Sources []ViewSource `json:"sources"`

@@ -135,6 +135,7 @@ const DRAWN: ViewParts<Draw> = ViewParts {
     entry: draw::entry,
     controls: draw::controls,
     commands: draw::commands,
+    script: undrawn,
 };
 
 /// Everything a part reaches the rest of attn through.
@@ -301,12 +302,17 @@ fn part(part: &ViewPart, doors: &Doors<'_>) -> Block {
     }
     match DRAWN.get(&part.name) {
         Some(draw) => draw(part, doors),
-        None => draw::notice(
-            &doors.room.key,
-            &format!("attn cannot draw \"{}\" yet", part.name),
-            doors.room.t,
-        ),
+        None => undrawn(part, doors),
     }
+}
+
+/// What a part this app has no drawing for draws: a notice naming it.
+fn undrawn(part: &ViewPart, doors: &Doors<'_>) -> Block {
+    draw::notice(
+        &doors.room.key,
+        &format!("attn cannot draw \"{}\" yet", part.name),
+        doors.room.t,
+    )
 }
 
 /// `parts`, one under another, each keyed by its place. A heading written just above a list

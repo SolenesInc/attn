@@ -93,6 +93,7 @@ model ViewPart {
   `entry`?: ViewPartEntry;
   `controls`?: ViewPartControls;
   `commands`?: ViewPartCommands;
+  `script`?: ViewPartScript;
 }
 
 model ViewPartMarkdown {
@@ -203,4 +204,9 @@ model ViewPartControls {
 
 model ViewPartCommands {
   `commands`: ViewOwnCommand[];
+}
+
+model ViewPartScript {
+  `file`: string;
+  `source`: string;
 }

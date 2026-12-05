@@ -1,0 +1,4 @@
+line 1: "../board.luau" is outside the view's folder
+fix: Put the file in the view's folder, and name it from there, such as "rows.jsonl" or "data/rows.jsonl".
+
+script on line 1 shows the problem of line 1

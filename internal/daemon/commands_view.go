@@ -181,7 +181,7 @@ func callerHost(ctx context.Context) string {
 // commands already run on, or the machine of whoever saves the first version
 // with commands.
 func viewMachine(files views.Files, runsOn, saver string) string {
-	if len(viewCommands(viewlang.Check(string(files[views.ViewFile])).Parts)) == 0 {
+	if len(viewCommands(viewlang.Check(string(files[views.ViewFile]), nil).Parts)) == 0 {
 		return ""
 	}
 	if runsOn != "" {
@@ -236,7 +236,7 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 	if err != nil {
 		return nil, err
 	}
-	files, err := views.Kept(folder)
+	files, err := views.Kept(folder, d.on(setting.ScriptedTilesEnabled))
 	if err != nil {
 		return nil, refusedView(err)
 	}
@@ -269,7 +269,7 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 	if err != nil {
 		return nil, err
 	}
-	files, err := views.Edited(view.name, view.version(), kept, folder, missing)
+	files, err := views.Edited(view.name, view.version(), kept, folder, missing, d.on(setting.ScriptedTilesEnabled))
 	if err != nil {
 		return nil, refusedView(err)
 	}
@@ -700,5 +700,10 @@ func (d *Daemon) runViewRead(ctx context.Context, c command.Caller, a command.Vi
 	answer.View = d.withLiveDataSets(answer.View, kept.forProfile(profile.ID), profile.ID)
 	result.Path, result.Text = document.path, answer.Content
 	result.Language, result.Problems, result.Sources, result.Values, result.Commands = answer.View.Language, answer.View.Problems, answer.View.Sources, answer.View.Values, answer.View.Commands
+	for _, part := range answer.View.Parts {
+		if part.Script != nil {
+			result.Script = protocol.Ptr(part.Script.File)
+		}
+	}
 	return result, nil
 }

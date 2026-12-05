@@ -1,0 +1,5 @@
+line 4: the view already runs the script of line 1, and a view runs one
+fix: Keep one ":::script" part, and draw the whole tile from its script.
+
+script on line 1
+script on line 4 shows the problem of line 4

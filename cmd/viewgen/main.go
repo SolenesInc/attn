@@ -103,6 +103,8 @@ func bodyProperties(part catalog.Part) string {
 		return property("controls", "ViewCommandCall[]", true)
 	case catalog.CommandsBody:
 		return property("commands", "ViewOwnCommand[]", true)
+	case catalog.ScriptBody:
+		return property("source", "string", true)
 	}
 	return ""
 }

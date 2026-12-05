@@ -20,6 +20,7 @@ pub struct ViewParts<T> {
     pub entry: T,
     pub controls: T,
     pub commands: T,
+    pub script: T,
 }
 
 impl<T> ViewParts<T> {
@@ -45,6 +46,7 @@ impl<T> ViewParts<T> {
             "entry" => Some(&self.entry),
             "controls" => Some(&self.controls),
             "commands" => Some(&self.commands),
+            "script" => Some(&self.script),
             _ => None,
         }
     }

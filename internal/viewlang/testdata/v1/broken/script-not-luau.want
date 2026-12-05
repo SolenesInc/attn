@@ -1,0 +1,4 @@
+line 1: file="board.lua" is not a Luau file
+fix: Name a .luau file in the view's folder.
+
+script on line 1 shows the problem of line 1

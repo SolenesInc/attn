@@ -1,0 +1,4 @@
+line 1: "gone.luau" is not in the view's folder
+fix: Put the script in the view's folder, or name the file that holds it.
+
+script on line 1 shows the problem of line 1

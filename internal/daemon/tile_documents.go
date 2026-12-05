@@ -24,11 +24,12 @@ import (
 // documentKinds says which kinds of document a tile reads as more than
 // markdown and a review, by the experimental settings that are on.
 type documentKinds struct {
-	view bool
+	view    bool
+	scripts bool
 }
 
 func (d *Daemon) documentKinds() documentKinds {
-	return documentKinds{view: d.on(setting.ViewsEnabled)}
+	return documentKinds{view: d.on(setting.ViewsEnabled), scripts: d.on(setting.ScriptedTilesEnabled)}
 }
 
 type watchedTileDocument struct {
@@ -50,7 +51,7 @@ func (doc *watchedTileDocument) watchShown(path string, kinds documentKinds, now
 	var files []string
 	switch {
 	case kinds.view && viewlang.IsView(content):
-		files = viewFiles(path, content)
+		files = viewFiles(path, content, kinds.scripts)
 	case review.IsReview(content):
 		files = review.StopFiles(content)
 	}
@@ -251,7 +252,7 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 	kinds := d.documentKinds()
 	if kinds.view && viewlang.IsView(content) {
 		d.releaseCodeNavigation(msg.Path)
-		answer.View = d.readView(msg.Path, content)
+		answer.View = d.readView(msg.Path, content, kinds.scripts)
 		return answer, nil
 	}
 	if !review.IsReview(content) {

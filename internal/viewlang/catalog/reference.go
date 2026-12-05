@@ -67,7 +67,7 @@ func writeGuide(examples fs.FS) (string, error) {
 	for _, part := range Parts {
 		fmt.Fprintf(&out, "| %s | `%s` | %s |\n", part.Name, written(part), strings.ReplaceAll(part.Summary, "|", "\\|"))
 	}
-	out.WriteString("\nDo not name a part `script`: attn reserves the name and refuses it.\n\n## Example\n\n")
+	out.WriteString("\n## Example\n\n")
 	whole, err := example(examples, "check-transcripts.md")
 	if err != nil {
 		return "", err

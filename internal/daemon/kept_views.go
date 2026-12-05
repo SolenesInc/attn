@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/viewlang"
 	"github.com/victorarias/attn/internal/views"
@@ -47,7 +48,7 @@ func (d *Daemon) readViewFolder(_ context.Context, msg protocol.ViewFolderReadMe
 	}
 	folder := filepath.Dir(viewFile)
 	found := protocol.ViewFolder{Files: protocol.RecordString{views.ViewFile: base64.StdEncoding.EncodeToString([]byte(content))}, Missing: []string{}, Bytes: len(content)}
-	for _, file := range keptViewFiles(folder, content) {
+	for _, file := range keptViewFiles(folder, content, d.on(setting.ScriptedTilesEnabled)) {
 		name, _ := filepath.Rel(folder, file)
 		info, err := os.Stat(file)
 		if err != nil || !info.Mode().IsRegular() {
@@ -79,8 +80,8 @@ func readBounded(path string, limit int) ([]byte, error) {
 // keptViewFiles is the files besides the view file that a kept view keeps:
 // those its sources read and its commands run, and the pictures and clips it
 // names, inside folder.
-func keptViewFiles(folder, content string) []string {
-	files := viewDataFiles(folder, viewlang.Check(content).Parts)
+func keptViewFiles(folder, content string, scripted bool) []string {
+	files := viewDataFiles(folder, viewlang.Check(content, scriptsIn(folder, scripted)))
 	for _, match := range namedFilePattern().FindAllStringSubmatch(content, -1) {
 		if filepath.IsLocal(match[1]) {
 			files = append(files, filepath.Join(folder, match[1]))
@@ -172,7 +173,7 @@ func viewPrograms(encoded string) ([]string, error) {
 		return nil, err
 	}
 	var programs []string
-	for _, command := range viewCommands(viewlang.Check(string(content)).Parts) {
+	for _, command := range viewCommands(viewlang.Check(string(content), nil).Parts) {
 		if words := command.words(); len(words) > 0 && filepath.IsLocal(words[0]) {
 			programs = append(programs, filepath.Clean(words[0]))
 		}

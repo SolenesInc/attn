@@ -124,6 +124,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "state_replay_enabled", machine: false, default_on: false },
     Setting { key: "machines_enabled", machine: false, default_on: false },
     Setting { key: "views_enabled", machine: false, default_on: false },
+    Setting { key: "scripted_tiles_enabled", machine: false, default_on: false },
     Setting { key: "notebook_sync_state", machine: true, default_on: false },
     Setting { key: "notebook_sync_last_error", machine: true, default_on: false },
     Setting { key: "outpost_state", machine: true, default_on: false },
@@ -227,6 +228,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "state_replay_enabled", name: "Catch fast runs", summary: "Count a run that starts and ends between two of attn's state checks, so its turn and waiting messages are not lost, without showing a state the agent already left.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "resolver state replay fast run missed turn doorbell mail flicker" },
     Feature { key: "machines_enabled", name: "Machine health", summary: "Show each machine's capacity, vitals and health with attn machine ls.", note: "", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "machines health vitals cpu memory disk pressure outposts load" },
     Feature { key: "views_enabled", name: "Views", summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles sessions pull requests home dashboard" },
+    Feature { key: "scripted_tiles_enabled", name: "Scripted tiles", summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Views.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles script luau games boards draw" },
 ];
 
 pub struct AttnStackLeaf {

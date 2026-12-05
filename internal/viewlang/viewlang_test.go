@@ -19,7 +19,7 @@ var update = flag.Bool("update", false, "rewrite each fixture's expected output"
 func TestEveryViewOfLanguageVersion1ChecksClean(t *testing.T) {
 	for _, path := range fixtures(t, "views") {
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			checked := viewlang.Check(read(t, path))
+			checked := viewlang.Check(read(t, path), scriptsBeside(path))
 			if len(checked.Problems) > 0 {
 				t.Fatalf("problems:\n%s", problems(checked))
 			}
@@ -35,7 +35,7 @@ func TestEveryViewOfLanguageVersion1ChecksClean(t *testing.T) {
 func TestEachBrokenViewNamesItsProblemsLineAndFix(t *testing.T) {
 	for _, path := range fixtures(t, "broken") {
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			checked := viewlang.Check(read(t, path))
+			checked := viewlang.Check(read(t, path), scriptsBeside(path))
 			if len(checked.Problems) == 0 {
 				t.Fatal("no problem")
 			}
@@ -50,6 +50,10 @@ func fixtures(t *testing.T, kind string) []string {
 		t.Fatalf("no %s fixtures: %v", kind, err)
 	}
 	return paths
+}
+
+func scriptsBeside(path string) viewlang.Scripts {
+	return func(file string) ([]byte, error) { return os.ReadFile(filepath.Join(filepath.Dir(path), file)) }
 }
 
 func read(t *testing.T, path string) string {
@@ -207,7 +211,7 @@ set status "done now"
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			checked := viewlang.Check(tc.markdown)
+			checked := viewlang.Check(tc.markdown, nil)
 			if tc.wantProblem == "" {
 				if len(checked.Problems) > 0 {
 					t.Fatalf("unexpected problems:\n%s", problems(checked))
