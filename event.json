@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Closing the last editor leaves a stale Notebook refinement running",
+  "at": "2026-12-05T23:35:55.221Z",
+  "detail": "Editing the selected passage marks its refinement stale. Closing the final editor then skips cancellation and journaling the close reason. The unused run occupies a shared slot until completion or timeout. Cancel active refinements on close and persist the reason.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/livedoc_refine.go",
+    "line": 265
+  },
+  "culprit": "4e62b1ebd62e0f9ed6076cf463176d23fd3f4c43"
+}
