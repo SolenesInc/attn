@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Word-left stalls in right-to-left Notebook text",
+  "at": "2026-12-05T23:09:50.503Z",
+  "detail": "Word navigation clamps the visual destination to the original source index in ordinary Hebrew text. Preserve the visual destination for navigation and selection and limit hung-mark adjustments to the affected mapping.\n"
+}
