@@ -150,6 +150,8 @@ func (h adapterHost) RepositoryOrigin(repository string) string {
 
 type hostClock adapterHost
 
+func (c hostClock) Now() time.Time { return c.d.clock.Now() }
+
 func (c hostClock) NewTimer(name stepclock.Name, d time.Duration) stepclock.Timer {
 	return c.d.clock.NewTimer(name, d)
 }

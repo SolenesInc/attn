@@ -268,7 +268,9 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
     rejects immediately if called inside a `tool.call` hook).
   - After user Esc during a turn, `$.prompt.submit` drops with `"the session
     was stopped and nobody has sent input since"` indefinitely until the user
-    types input `[2.1.317]`.
+    types input `[2.1.317]`. A prompt queued before the Esc runs as its own
+    turn but does not lift the drop; typed input does, including attn's
+    bracketed paste and Enter `[2.1.337]`.
 - **`$.session.append` (steering) `[2.1.326+]`:**
   - Appends after a main-loop `tool.call` hook's `next(e)` reach the next model
     request (appends inside `turn.step` miss that request).

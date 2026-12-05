@@ -9,7 +9,7 @@ Your own words, such as a Quick Capture, an answer to an ask or an annotation,
 reach Claude as yours, so Claude and its auto mode count an approval in them as
 yours. Attn's own messages, such as the line that says the inbox has unread
 items, reach Claude as sent by the attn plugin. Attn was checked against Claude
-Code 2.1.330.
+Code 2.1.337.
 
 ## What you see
 
@@ -26,12 +26,17 @@ Code 2.1.330.
   its message starts the next turn. Neither counts as your Esc. Claude reads a
   steer as from another agent, never from you. It reads an interrupt the same
   way, unless the agent passed on your words with `--as-user`. If you press Esc
-  first, the message waits for your next prompt like any other.
-- **You press Esc while Claude works.** Attn stops delivering its own messages, so a session you
-  stopped stays stopped. The band lists them under "Waiting in attn — sent with
-  your next prompt", and they go out after your next prompt. Your own words, such
-  as annotations and phone prompts, are typed into the terminal, which counts as
-  your next prompt. If the mod was holding your words when you pressed Esc, Attn
+  first, the message waits as any other does after an Esc.
+- **You press Esc while Claude works.** Attn holds its own messages for 5
+  minutes, so a session you stopped stays stopped while you decide what comes
+  next. The band lists them under "Waiting in attn — sent after your next
+  prompt, or 5 min after you stopped". They go out after your next prompt. If
+  you send none within 5 minutes of the Esc, Attn types them into the terminal,
+  because Claude takes nothing from a mod after an Esc until someone types. A
+  prompt you queued before the Esc runs, but Claude does not count it as your
+  next prompt, so the 5 minutes still apply. Your own words, such as annotations
+  and phone prompts, are typed into the terminal, which counts as your next
+  prompt. If the mod was holding your words when you pressed Esc, Attn
   types and submits them, along with anything already in the prompt.
 - **Claude asks permission during a turn.** The mod takes the message. Claude
   draws no band while the question replaces the prompt, so nothing shows in the
@@ -48,10 +53,11 @@ listed in the band until your next prompt.
 
 ## When Attn still types
 
-Typing stays the fallback. Attn types into the terminal whenever the mod is not
-connected, for example while Claude is starting, while Claude waits for you to
-answer its trust question in a folder it has not trusted yet, or if the mod
-failed to load. A session whose mod has not connected 30 seconds after it
+Typing stays the fallback. Attn types its own messages that waited out the 5
+minutes after an Esc, and types everything whenever the mod is not connected,
+for example while Claude is starting, while Claude waits for you to answer its
+trust question in a folder it has not trusted yet, or if the mod failed to load.
+A session whose mod has not connected 30 seconds after it
 launched gets a warning in the daemon log that names its Claude Code version,
 including when you take longer than that to answer the trust question. There is
 no setting that turns the mod off: if a Claude Code update breaks it, Attn says

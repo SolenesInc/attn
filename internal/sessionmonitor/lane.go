@@ -218,6 +218,14 @@ func (e *quietError) Error() string {
 
 func (e *quietError) Unwrap() error { return ErrUserTyping }
 
+type stoppedError struct{ retryAfter time.Duration }
+
+func (e *stoppedError) Error() string {
+	return fmt.Sprintf("%v, or %s at most", ErrSessionStopped, e.retryAfter.Round(time.Second))
+}
+
+func (e *stoppedError) Unwrap() error { return ErrSessionStopped }
+
 // Over 14x the 4,390 user records in the busiest sampled transcript across 23 days (2026-10-29).
 const MaxPlacedDeliveries = 65_536
 
@@ -225,6 +233,10 @@ func RetryDelay(err error) (time.Duration, bool) {
 	var quiet *quietError
 	if errors.As(err, &quiet) {
 		return quiet.retryAfter, true
+	}
+	var stopped *stoppedError
+	if errors.As(err, &stopped) {
+		return stopped.retryAfter, true
 	}
 	return 0, false
 }
@@ -446,7 +458,7 @@ func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Deliver
 		if delivery.origin.kind == originUserConversation {
 			return Attempt{}, false
 		}
-		return Attempt{Stage: Deferred, Err: ErrSessionStopped}, true
+		return Attempt{Stage: Deferred, Err: &stoppedError{retryAfter: custody.At.Add(harness.StopHold).Sub(l.monitor.registry.host.Clock().Now())}}, true
 	case harness.Rejected:
 		return Attempt{Stage: Failed, Err: errors.New(custody.Reason)}, true
 	case harness.Deferred:

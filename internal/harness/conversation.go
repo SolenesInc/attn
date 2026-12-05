@@ -76,11 +76,15 @@ const (
 	Held
 	// Rejected: refused for good, for Reason.
 	Rejected
-	// Stopped: the user stopped the session.
+	// Stopped: the user stopped the session at At, and attn's input waits StopHold from then.
 	Stopped
 	// NotMine: not over the harness's channel, so attn types it into the terminal.
 	NotMine
 )
+
+// StopHold is how long attn's input waits after the user stops a session, unless the user's next prompt comes first. The
+// user chose 5 minutes on 2026-12-05.
+const StopHold = 5 * time.Minute
 
 // Custody is a delivery's only result: what the harness did with the input, and when.
 type Custody struct {

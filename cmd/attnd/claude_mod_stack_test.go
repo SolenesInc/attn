@@ -15,8 +15,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/claudemod"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -345,6 +347,11 @@ func TestMailFromHomeReachesRealClaudeOnAnOutpostThroughTheMod(t *testing.T) {
 
 func realClaudeRunningATool(t *testing.T) (*testworld.Stack, *testworld.Peer, *fakeclaudeapi.Model, string, *os.File) {
 	t.Helper()
+	return realClaudeRunningAToolTypedBy(t, (*testworld.Peer).TypeLine)
+}
+
+func realClaudeRunningAToolTypedBy(t *testing.T, typeLine func(app *testworld.Peer, session, line string)) (*testworld.Stack, *testworld.Peer, *fakeclaudeapi.Model, string, *os.File) {
+	t.Helper()
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		t.Skip("claude is not on PATH")
@@ -377,7 +384,7 @@ func realClaudeRunningATool(t *testing.T) (*testworld.Stack, *testworld.Peer, *f
 	const longTask = "run the long task"
 	fifo := makeFifo(t, filepath.Join(work, "tool.fifo"))
 	model.RunBashAfter(longTask, "cat "+fifo)
-	app.TypeLine(recipient, longTask)
+	typeLine(app, recipient, longTask)
 	opened := make(chan *os.File, 1)
 	go func() {
 		toolRunning, err := os.OpenFile(fifo, os.O_WRONLY, 0)
@@ -426,6 +433,73 @@ func TestAQuickCaptureRealClaudesModHoldsThroughADaemonRestartComesBackUnreadAtE
 	mark := model.Mark()
 	app.TypeLine(recipient, "carry on")
 	model.AwaitPromptSince(t, mark, words)
+}
+
+func typedByAnAgent(app *testworld.Peer, session, line string) {
+	app.Type(session, line+"\r", "agent")
+}
+
+func TestMailToRealClaudeStoppedAfterAQueuedPromptIsTypedWhenTheStopHoldEndsAndLaterMailGoesThroughTheMod(t *testing.T) {
+	t.Parallel()
+	s, app, model, recipient, toolRunning := realClaudeRunningAToolTypedBy(t, typedByAnAgent)
+	defer toolRunning.Close()
+	const reviewer = "rev-1111-2222"
+	register(t, s, reviewer, "reviewer")
+	configDir := filepath.Join(s.Dir, "toolhome", ".claude")
+
+	const queued = "frame this so we can set a new goal"
+	typedByAnAgent(app, recipient, queued)
+	app.AwaitScreen(recipient, queued)
+	mark := model.Mark()
+	app.Type(recipient, "\x1b", "agent")
+	model.AwaitPromptSince(t, mark, queued)
+	app.AwaitScreen(recipient, "Noted.")
+	testworld.AwaitSession(app, recipient, func(s protocol.Session) bool {
+		return s.State != protocol.SessionStateWorking && protocol.Deref(s.StateReason) != "turn_aborted"
+	})
+
+	mark = model.Mark()
+	const ring = "attn agent inbox"
+	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", recipient, "the discount is applied after tax"}, Session: reviewer}); sent.Code != 0 {
+		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
+	}
+	app.AwaitScreen(recipient, fmt.Sprintf("Waiting in attn — sent after your next prompt, or %d min after you stopped", int(harness.StopHold.Minutes())))
+	if prompts := model.Prompts()[mark:]; slices.ContainsFunc(prompts, func(p string) bool { return strings.Contains(p, ring) }) {
+		t.Fatalf("the ring reached the model during the stop hold: %q", prompts)
+	}
+
+	turnAfter := func(logMark int) {
+		t.Helper()
+		working := testworld.AwaitSessionSince(app, logMark, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+	}
+	recorded := func(text string) claudeUserRow {
+		t.Helper()
+		rows := claudeUserRows(t, configDir)
+		if i := slices.IndexFunc(rows, func(r claudeUserRow) bool { return strings.Contains(r.Text, text) }); i >= 0 {
+			return rows[i]
+		}
+		t.Fatalf("Claude's transcript has no user row with %q; rows: %+v", text, rows)
+		return claudeUserRow{}
+	}
+
+	logMark := len(app.Log())
+	s.AwaitTimer(daemon.StopHoldTimer)
+	s.Advance(harness.StopHold)
+	model.AwaitPromptSince(t, mark, ring)
+	turnAfter(logMark)
+	if row := recorded(ring); row.Origin.Kind == "plugin" {
+		t.Fatalf("Claude recorded the ring with origin %+v once the stop hold ended, want it typed into the terminal", row.Origin)
+	}
+
+	const words = "check the rounding"
+	mark, logMark = model.Mark(), len(app.Log())
+	quickCapture(t, app, recipient, words)
+	model.AwaitPromptSince(t, mark, words)
+	turnAfter(logMark)
+	if row := recorded(words); row.Origin.Kind != "plugin" || row.Origin.Name != "attn" {
+		t.Fatalf("Claude recorded the capture after the typed ring with origin %+v, want the attn plugin's: Claude still refused the mod", row.Origin)
+	}
 }
 
 func TestAMultiLineMessageRealClaudesModHoldsReachesItAsAPromptAfterTheTurn(t *testing.T) {

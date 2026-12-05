@@ -2,15 +2,18 @@ package appserver
 
 import (
 	"sync"
+	"time"
 
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// chatStops is what the person's stop of a chat holds: whether attn's input to the session waits for the person's next
-// words, and the rings attn gave the session's conversation that a stop may still withdraw, until a run ends otherwise.
+// chatStops is what the person's stop of a chat holds: when the person stopped the session, for attn's input to wait
+// harness.StopHold from then unless the person's next words come first, and the rings attn gave the session's
+// conversation that a stop may still withdraw, until a run ends otherwise.
 type chatStops struct {
 	mu      sync.Mutex
-	stopped map[protocol.SessionID]bool
+	stopped map[protocol.SessionID]time.Time
 	rings   map[protocol.SessionID]map[string]protocol.InboxRingRecord
 }
 
@@ -19,13 +22,13 @@ type withdrawnRing struct {
 	ring protocol.InboxRingRecord
 }
 
-func (s *chatStops) stop(session protocol.SessionID) {
+func (s *chatStops) stop(session protocol.SessionID, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopped == nil {
-		s.stopped = map[protocol.SessionID]bool{}
+		s.stopped = map[protocol.SessionID]time.Time{}
 	}
-	s.stopped[session] = true
+	s.stopped[session] = at
 }
 
 func (s *chatStops) resume(session protocol.SessionID) {
@@ -34,10 +37,11 @@ func (s *chatStops) resume(session protocol.SessionID) {
 	delete(s.stopped, session)
 }
 
-func (s *chatStops) waits(session protocol.SessionID) bool {
+func (s *chatStops) holding(session protocol.SessionID, now time.Time) (stoppedAt time.Time, holds bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.stopped[session]
+	stoppedAt, stopped := s.stopped[session]
+	return stoppedAt, stopped && now.Sub(stoppedAt) < harness.StopHold
 }
 
 func (s *chatStops) gave(session protocol.SessionID, id string, ring *protocol.InboxRingRecord) {

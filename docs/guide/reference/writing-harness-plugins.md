@@ -449,7 +449,8 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   come back also when the connection drops before the answer. Attn takes its
   own inbox messages among the answer's inputs back into the inbox, matched by
   the `requestId` it submitted them with, and holds its input to the
-  conversation until the user's next words. When the server
+  conversation until the user's next words or for 5 minutes after the stop,
+  whichever ends first. When the server
   stops the run but refuses the message, Attn shows the run's interrupted end
   and keeps the message queued.
 

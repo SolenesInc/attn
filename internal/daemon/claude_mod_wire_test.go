@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -255,6 +256,45 @@ func TestAfterEscAnAskAnswerWaitsForTheUsersNextPrompt(t *testing.T) {
 	workingOn(t, app, run, session, "carry on")
 	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
 	submittedAtTurnEnd(t, run, cacheAnswerText, true)
+}
+
+func TestAfterEscAttnsMailWaitsOutTheStopHoldAndIsThenTypedOnce(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	session, run := moddedClaude(t, w, app)
+	registerSessions(t, w, cli, "peer")
+	workingOn(t, app, run, session, "write the essay")
+	stoppedByEsc(t, app, run, session)
+
+	sent := sendAgentMessage(t, cli, "peer", session, "the schema changed")
+	if want := "or in " + harness.StopHold.String() + " at most"; !strings.Contains(sent.Detail, want) {
+		t.Errorf("the sender was told %q, want it to say the message lands after the user's next prompt %s", sent.Detail, want)
+	}
+	modEvent(t, run, fakeagent.ModEventRefusedStop, inboxDoorbell)
+
+	w.awaitTimer(daemon.StopHoldTimer)
+	w.advance(harness.StopHold)
+	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || run.ThroughMod {
+		t.Fatalf("once the stop's hold ended the agent took %q (through the mod: %t), want the ring typed", got, run.ThroughMod)
+	}
+	nothingElsePrompted(t, app, run, session)
+}
+
+func TestAttnsMailToAClaudeStoppedLongerAgoThanTheStopHoldIsTypedAtOnce(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "asks_enabled", "true")
+	session, run := moddedClaude(t, w, app)
+	workingOn(t, app, run, session, "write the essay")
+	stoppedByEsc(t, app, run, session)
+	run.ModStoppedAgo(25 * time.Minute)
+
+	cacheAskAnswered(t, w, app, session)
+	modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
+	if got := run.Prompted(); !strings.Contains(got, cacheAnswerText) || run.ThroughMod {
+		t.Fatalf("25 minutes after the stop the agent took %q (through the mod: %t), want the answer typed at once", got, run.ThroughMod)
+	}
+	nothingElsePrompted(t, app, run, session)
 }
 
 func heldRingAndAnnotation(t *testing.T, w *world, app *testworld.Peer, run *fakeagent.Run, session string) {

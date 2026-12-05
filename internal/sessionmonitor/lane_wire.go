@@ -104,7 +104,11 @@ func AttemptFromResult(result protocol.SessionPlaceResult) Attempt {
 	case protocol.SessionPlaceErrorKindHarnessStarting:
 		attempt.Err = errHarnessStarting
 	case protocol.SessionPlaceErrorKindSessionStopped:
-		attempt.Err = ErrSessionStopped
+		if result.RetryAfterMs != nil {
+			attempt.Err = &stoppedError{retryAfter: time.Duration(*result.RetryAfterMs) * time.Millisecond}
+		} else {
+			attempt.Err = ErrSessionStopped
+		}
 	case protocol.SessionPlaceErrorKindSessionClosing:
 		attempt.Err = ErrSessionClosing
 	default:

@@ -71,6 +71,12 @@ type claudeModTerminal struct {
 	compacting        map[string]protocol.SessionID
 	refusedCompact    protocol.SessionID
 	accepted          uint64
+	stop              claudeModStop
+}
+
+type claudeModStop struct {
+	turn string
+	at   time.Time
 }
 
 type claudeModPoll struct {
@@ -471,12 +477,14 @@ func heldIDs(t *claudeModTerminal) []string {
 }
 
 type claudeModAck struct {
-	Terminal harness.TerminalID        `json:"terminal"`
-	Instance string                    `json:"instance"`
-	ID       string                    `json:"id"`
-	Outcome  string                    `json:"outcome"`
-	Reason   string                    `json:"reason"`
-	Ring     *protocol.InboxRingRecord `json:"ring"`
+	Terminal     harness.TerminalID        `json:"terminal"`
+	Instance     string                    `json:"instance"`
+	ID           string                    `json:"id"`
+	Outcome      string                    `json:"outcome"`
+	Reason       string                    `json:"reason"`
+	Ring         *protocol.InboxRingRecord `json:"ring"`
+	StoppedTurn  string                    `json:"stopped_turn"`
+	StoppedMsAgo int64                     `json:"stopped_ms_ago"`
 }
 
 func (a claudeModAck) takenAs() *protocol.PeerTurn {
@@ -502,6 +510,11 @@ func (m *claudeMod) serveAck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.acknowledge(ack)
+	if ack.Outcome == claudeModOutcomeStopped {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]int64{"hold_ms": harness.StopHold.Milliseconds()})
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -539,10 +552,22 @@ func (m *claudeMod) acknowledge(ack claudeModAck) {
 	case claudeModOutcomeAppended:
 		m.typedLocked(t, ack.ID, ack.takenAs())
 	case claudeModOutcomeStopped:
-		answer(harness.Custody{Outcome: harness.Stopped})
+		answer(m.stoppedLocked(t, ack))
 	case claudeModOutcomeRefused:
 		answer(harness.Custody{Reason: "claude mod: Claude refused input " + ack.ID + ": " + ack.Reason})
 	}
+}
+
+func (m *claudeMod) stoppedLocked(t *claudeModTerminal, ack claudeModAck) harness.Custody {
+	now := m.host.Clock().Now()
+	if t.stop.at.IsZero() || t.stop.turn != ack.StoppedTurn {
+		t.stop = claudeModStop{turn: ack.StoppedTurn, at: now.Add(-time.Duration(ack.StoppedMsAgo) * time.Millisecond)}
+	}
+	if now.Sub(t.stop.at) < harness.StopHold {
+		return harness.Custody{Outcome: harness.Stopped, At: t.stop.at}
+	}
+	m.host.Logf("claude mod: input %s waited out the %s stop hold in terminal %s, so attn types it", ack.ID, harness.StopHold, t.id)
+	return harness.Custody{Outcome: harness.NotMine}
 }
 
 type claudeModReturn struct {

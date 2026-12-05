@@ -56,6 +56,7 @@ const (
 	methodModReaddressHeld  = "mod_readdress_held"
 	methodModTool           = "mod_tool_boundary"
 	methodModAbortLands     = "mod_abort_lands"
+	methodModStoppedAgo     = "mod_stopped_ago"
 )
 
 const (
@@ -69,6 +70,11 @@ const (
 type ModCompactReport struct {
 	Outcome string `json:"outcome"`
 	Reason  string `json:"reason"`
+}
+
+type fakeModStop struct {
+	turn int
+	at   time.Time
 }
 
 type fakeModHold struct {
@@ -108,6 +114,8 @@ type fakeMod struct {
 	cancel   context.CancelFunc
 	working  bool
 	stopped  bool
+	turns    int
+	stop     fakeModStop
 	held     []fakeModMessage
 	steers   []fakeModMessage
 	aborts   []fakeModMessage
@@ -225,8 +233,10 @@ func (m *fakeMod) place(instance string, message fakeModMessage) {
 	}
 	switch {
 	case m.stopped:
+		stop := m.stop
 		m.mu.Unlock()
-		m.post("/claude/ack", map[string]any{"terminal": m.terminal, "instance": instance, "id": message.ID, "outcome": ModEventRefusedStop})
+		m.post("/claude/ack", map[string]any{"terminal": m.terminal, "instance": instance, "id": message.ID, "outcome": ModEventRefusedStop,
+			"stopped_turn": fmt.Sprint(stop.turn), "stopped_ms_ago": time.Since(stop.at).Milliseconds()})
 		m.events <- ModEvent{Kind: ModEventRefusedStop, Text: message.Text}
 	case m.working && message.Turn == fakeModTurnSteer:
 		m.steers = append(m.steers, message)
@@ -366,6 +376,7 @@ func (m *fakeMod) turnStarted() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.working, m.stopped = true, false
+	m.turns++
 }
 
 func (m *fakeMod) turnCompleted(interrupted bool) {
@@ -515,6 +526,18 @@ func (m *fakeMod) handle(a *agent, method string, params json.RawMessage) (any, 
 			close(hold.release)
 		}
 		return struct{}{}, nil
+	case methodModStoppedAgo:
+		var ago time.Duration
+		if err := json.Unmarshal(params, &ago); err != nil {
+			return nil, err
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if !m.stopped {
+			return nil, errors.New("the mod holds no stop to date")
+		}
+		m.stop.at = time.Now().Add(-ago)
+		return struct{}{}, nil
 	case methodModAckHold:
 		m.mu.Lock()
 		m.ackHold = &fakeModHold{arrived: make(chan struct{}), release: make(chan struct{})}
@@ -634,6 +657,7 @@ func (m *fakeMod) esc() []string {
 	m.mu.Lock()
 	held, instance := m.takeHeldLocked(), m.instance
 	m.working, m.stopped = false, true
+	m.stop = fakeModStop{turn: m.turns, at: time.Now()}
 	m.back = append(m.back, held...)
 	m.mu.Unlock()
 	texts := make([]string, 0, len(held))

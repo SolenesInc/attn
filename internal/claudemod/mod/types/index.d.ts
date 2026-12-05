@@ -9,6 +9,8 @@ declare module 'claude-code' {
       turnId: string
       heldLines: string[]
       waitingLines: string[]
+      stop: { turn: string; at: number }
+      stopHoldMinutes: number
     }
   }
 }

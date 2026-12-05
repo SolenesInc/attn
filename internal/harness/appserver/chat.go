@@ -9,13 +9,13 @@ import (
 
 // ChatStop stops the run of the session's conversation as the person, as closing the session stops it as attn; what
 // it said stays. The conversation's interrupted row names the stop by request, with the inputs it took back. attn's
-// rings among them go back to the inbox, and attn's input waits for the person's next words.
+// rings among them go back to the inbox, and attn's input waits for the person's next words or harness.StopHold.
 func (c *Client) ChatStop(ctx context.Context, session protocol.SessionID, request string) error {
 	l, conversation, err := c.timelineOf(session)
 	if err != nil {
 		return err
 	}
-	l.b.stops.stop(session)
+	l.b.stops.stop(session, c.host.Clock().Now())
 	interrupted, err := l.interrupt(ctx, conversation, harness.VoiceUser, request)
 	if err != nil {
 		l.b.stops.resume(session)

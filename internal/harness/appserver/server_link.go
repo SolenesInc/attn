@@ -482,8 +482,8 @@ func (s serverConversation) CanCompact() error {
 
 func (l *Link) deliver(ctx context.Context, session protocol.SessionID, in harness.Input) harness.Custody {
 	thePersons := in.Voice == harness.VoiceUser && in.Ring == nil
-	if !thePersons && l.b.stops.waits(session) {
-		return harness.Custody{Outcome: harness.Stopped}
+	if stoppedAt, holds := l.b.stops.holding(session, l.c.host.Clock().Now()); !thePersons && holds {
+		return harness.Custody{Outcome: harness.Stopped, At: stoppedAt}
 	}
 	conversation := l.c.host.Sessions().Conversation(session)
 	if conversation == "" {
@@ -514,7 +514,7 @@ func (l *Link) deliver(ctx context.Context, session protocol.SessionID, in harne
 		if err := call("conversation/submit", params, nil); err != nil {
 			return l.undelivered(conversation, err)
 		}
-		l.took(session, in, thePersons)
+		l.took(session, in)
 		return harness.Custody{Outcome: harness.Taken, At: time.Now(), TookAs: took}
 	}
 	l.b.interrupting.Store(session, &ownInterrupt{})
@@ -536,14 +536,12 @@ func (l *Link) deliver(ctx context.Context, session protocol.SessionID, in harne
 	if err != nil {
 		return harness.Custody{Outcome: harness.Rejected, Reason: fmt.Sprintf("%s stopped its run but did not take the message: %v", l.b.name, err)}
 	}
-	l.took(session, in, thePersons)
+	l.took(session, in)
 	return harness.Custody{Outcome: harness.Taken, At: time.Now(), TookAs: took}
 }
 
-func (l *Link) took(session protocol.SessionID, in harness.Input, thePersons bool) {
-	if thePersons {
-		l.b.stops.resume(session)
-	}
+func (l *Link) took(session protocol.SessionID, in harness.Input) {
+	l.b.stops.resume(session)
 	l.b.stops.gave(session, in.ID, in.Ring)
 }
 

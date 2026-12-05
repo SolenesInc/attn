@@ -67,6 +67,7 @@ type Life interface {
 
 // Clock makes timers a test can step by name.
 type Clock interface {
+	Now() time.Time
 	NewTimer(name stepclock.Name, d time.Duration) stepclock.Timer
 	AfterFunc(name stepclock.Name, d time.Duration, f func()) stepclock.Timer
 }

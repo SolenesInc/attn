@@ -140,6 +140,12 @@ func (r *Run) ModEsc() []string {
 	return returned
 }
 
+// ModStoppedAgo dates the stop the mod holds ago before now, as when Claude went on refusing the mod long after Esc.
+func (r *Run) ModStoppedAgo(ago time.Duration) {
+	r.t.Helper()
+	r.call(methodModStoppedAgo, ago, nil)
+}
+
 func (r *Run) ModReload() {
 	r.t.Helper()
 	r.call(methodModReload, struct{}{}, nil)

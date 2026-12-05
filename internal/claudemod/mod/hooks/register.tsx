@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Message, Request } from '../types'
 
 type Link = { terminal: string; socketPath: string }
+type Stop = { turn: string; at: number }
 type Outcome = 'submitted' | 'held' | 'appended' | 'interrupted' | 'refused'
 type Compacted = 'compacted' | 'skipped' | 'busy' | 'ready' | 'failed'
 
@@ -18,11 +19,14 @@ const persistedTurnRunning = atom({ plugin: 'attn', key: 'isTurnRunning' } as co
 const persistedTurnId = atom({ plugin: 'attn', key: 'turnId' } as const, '')
 const heldLines = atom({ plugin: 'attn', key: 'heldLines' } as const, [] as string[])
 const waitingLines = atom({ plugin: 'attn', key: 'waitingLines' } as const, [] as string[])
+const noStop: Stop = { turn: '', at: 0 }
+const persistedStop = atom({ plugin: 'attn', key: 'stop' } as const, noStop)
+const stopHoldMinutes = atom({ plugin: 'attn', key: 'stopHoldMinutes' } as const, 0)
 
 const instance = crypto.randomUUID()
 let link: Link = { terminal: '', socketPath: '' }
 let isTurnRunning = false
-let isStopped = false
+let stop = noStop
 let turnId = ''
 let ownAbort = false
 let steers: Message[] = []
@@ -96,6 +100,15 @@ function reportBetweenTurns($: EngineInterface): Promise<void> {
   return post($, '/claude/compacted', { outcome: 'ready' })
 }
 
+function setStop($: EngineInterface, value: Stop): Promise<unknown> {
+  stop = value
+  return update($, persistedStop, () => value)
+}
+
+function stoppedThisTurn(): boolean {
+  return stop.turn !== '' && stop.turn === turnId
+}
+
 function setQueued($: EngineInterface, messages: Message[]): Promise<unknown> {
   queued = messages
   return update($, heldLines, () => messages.map(message => firstLine(message.text)))
@@ -109,19 +122,31 @@ function listWaiting($: EngineInterface, messages: Message[]): Promise<unknown> 
 async function submit($: EngineInterface, text: string, asUser: boolean): Promise<string | undefined> {
   try {
     const entered = await $.prompt.submit({ text, asUser })
-    return 'drop' in entered ? entered.drop : undefined
+    if ('drop' in entered) {
+      return entered.drop
+    }
+    if (stop.turn !== '') {
+      await setStop($, noStop)
+    }
+    return undefined
   } catch (err) {
     return String(err)
   }
 }
 
 async function refuseStopped($: EngineInterface, message: Message): Promise<void> {
-  await listWaiting($, [message])
-  await post($, '/claude/ack', { id: message.id, outcome: 'stopped' })
+  if (stop.turn === '') {
+    await setStop($, { turn: turnId, at: Date.now() })
+  }
+  let holdMs = 0
+  await post($, '/claude/ack', { id: message.id, outcome: 'stopped', stopped_turn: stop.turn, stopped_ms_ago: Date.now() - stop.at }, text => {
+    holdMs = (JSON.parse(text) as { hold_ms: number }).hold_ms
+  })
+  await Promise.all([update($, stopHoldMinutes, () => Math.round(holdMs / 60_000)), listWaiting($, [message])])
 }
 
 async function place($: EngineInterface, message: Message): Promise<void> {
-  if (isStopped) {
+  if (stoppedThisTurn()) {
     return refuseStopped($, message)
   }
   if (isTurnRunning && message.turn === 'steer') {
@@ -142,7 +167,6 @@ async function place($: EngineInterface, message: Message): Promise<void> {
     return ack($, message.id, 'submitted')
   }
   if (drop.includes('stopped')) {
-    isStopped = true
     return refuseStopped($, message)
   }
   return ack($, message.id, 'refused', drop)
@@ -276,6 +300,7 @@ export const register: Register = on => {
     }
     isTurnRunning = await read($, persistedTurnRunning)
     turnId = await read($, persistedTurnId)
+    stop = await read($, persistedStop)
     await setQueued($, [])
     await awaitAttnTools($)
     void pollForever($)
@@ -284,7 +309,6 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      isStopped = false
       turnId = e.turnId
       await Promise.all([setTurnRunning($, true), update($, persistedTurnId, () => e.turnId)])
       await update($, waitingLines, () => [])
@@ -306,10 +330,11 @@ export const register: Register = on => {
       return result
     }
     const interrupted = e.isAborted && ownAbort
-    isStopped = e.isAborted && !ownAbort
+    const stoppedByUser = e.isAborted && !ownAbort
     ownAbort = false
     const held = takeHeld()
-    if (isStopped) {
+    if (stoppedByUser) {
+      await setStop($, { turn: turnId, at: Date.now() })
       await Promise.all([setQueued($, []), setTurnRunning($, false)])
       await listWaiting($, held)
       if (held.length > 0) {
@@ -328,6 +353,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const held = await read($, heldLines)
     const waiting = await read($, waitingLines)
+    const holdMinutes = await read($, stopHoldMinutes)
     if (e.props.hasSurvey || (held.length === 0 && waiting.length === 0)) {
       return next(e)
     }
@@ -340,7 +366,11 @@ export const register: Register = on => {
           </Text>
         ))}
         {held.length > 0 && <Text dimColor>attn sends this when the turn ends</Text>}
-        {waiting.length > 0 && <Text dimColor>Waiting in attn — sent with your next prompt</Text>}
+        {waiting.length > 0 && (
+          <Text dimColor>
+            Waiting in attn — sent after your next prompt{holdMinutes > 0 ? `, or ${holdMinutes} min after you stopped` : ''}
+          </Text>
+        )}
         {waiting.map((line, index) => (
           <Text key={`waiting-${index}`} dimColor wrap="truncate">
             ❯ {line}

@@ -18,9 +18,12 @@ import (
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
 )
+
+const StopHoldTimer stepclock.Name = "inbox-stop-hold"
 
 func inboxRingText(tools bool) string {
 	return prompts.RenderText("session", "inbox-notification", prompts.Values{"agent_tools": strconv.FormatBool(tools)})
@@ -52,11 +55,12 @@ type mailboxWake struct {
 }
 
 type doorbell struct {
-	gate    inboxGate
-	timer   *time.Timer
-	stopped bool
-	pending *inboxRing
-	opening *inboxOpening
+	gate     inboxGate
+	timer    *time.Timer
+	stopHold stepclock.Timer
+	stopped  bool
+	pending  *inboxRing
+	opening  *inboxOpening
 }
 
 type inboxOpening struct {
@@ -135,7 +139,7 @@ func (d *Daemon) lockDoorbell(session protocol.SessionID) *doorbell {
 }
 
 func (d *Daemon) forgetIdleDoorbell(session protocol.SessionID, bell *doorbell) {
-	if bell.timer == nil && bell.pending == nil && bell.opening == nil {
+	if bell.timer == nil && bell.stopHold == nil && bell.pending == nil && bell.opening == nil {
 		forgetInboxState(&d.inboxMu, &d.doorbells, session, bell)
 	}
 }
@@ -406,6 +410,10 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		bell.timer.Stop()
 		bell.timer = nil
 	}
+	if bell.stopHold != nil {
+		bell.stopHold.Stop()
+		bell.stopHold = nil
+	}
 	if bell.stopped || d.life.Ended() {
 		return receipt, nil
 	}
@@ -638,7 +646,10 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		receipt.Detail = d.memberStartQueuedDetail(opening.memberID, session)
 	}
 	delay, retry := sessionmonitor.RetryDelay(placement.Err)
-	if retry {
+	switch {
+	case retry && stopped:
+		d.ringAfterStopHoldLocked(session, bell, delay)
+	case retry:
 		d.armDoorbellLocked(session, bell, delay)
 	}
 	return receipt, nil
@@ -913,6 +924,24 @@ func (d *Daemon) armDoorbellLocked(session protocol.SessionID, bell *doorbell, d
 	})
 	bell.timer = timer
 }
+func (d *Daemon) ringAfterStopHoldLocked(session protocol.SessionID, bell *doorbell, delay time.Duration) {
+	var timer stepclock.Timer
+	timer = d.clock.AfterFunc(StopHoldTimer, delay, func() {
+		d.life.Do("inbox", func() {
+			bell.gate.lock()
+			defer bell.gate.unlock()
+			if bell.stopHold != timer || bell.stopped {
+				return
+			}
+			bell.stopHold = nil
+			if _, err := d.ringSessionLocked(session, bell, true); err != nil {
+				d.logf("inbox: session %s: %v", session, err)
+			}
+		})
+	})
+	bell.stopHold = timer
+}
+
 func (d *Daemon) recoverInbox() {
 	addresses, err := d.store.UnreadInboxAddresses()
 	if err != nil {
@@ -988,6 +1017,10 @@ func (d *Daemon) stopInbox() {
 		if bell.timer != nil {
 			bell.timer.Stop()
 			bell.timer = nil
+		}
+		if bell.stopHold != nil {
+			bell.stopHold.Stop()
+			bell.stopHold = nil
 		}
 		bell.gate.unlock()
 	}

@@ -7,7 +7,9 @@ import (
 
 	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -429,6 +431,28 @@ func TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgai
 				t.Fatalf("after the user's run Sigma took %+v, want the doorbell for the withdrawn steer", got)
 			}
 		})
+	}
+}
+
+func TestAttnsMailToASigmaChatTheUserStoppedWaitsOutTheStopHoldThenReachesTheChat(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+	chat := protocol.SessionID(session)
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: chat}))
+	server.AwaitInterrupted(session)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	sent := sendAgentMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.")
+	if want := "or in " + harness.StopHold.String() + " at most"; !strings.Contains(sent.Detail, want) {
+		t.Fatalf("the sender was told %q, want it to say the message lands after the user's next prompt %s", sent.Detail, want)
+	}
+
+	w.awaitTimer(daemon.StopHoldTimer)
+	w.advance(harness.StopHold)
+	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, inboxDoorbell) {
+		t.Fatalf("once the stop's hold ended Sigma took %+v, want the doorbell from attn", got)
 	}
 }
 

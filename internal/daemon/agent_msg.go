@@ -236,6 +236,9 @@ func agentMessageQueuedDetail(err error) string {
 		return "queued (the user typed in the target moments ago; lands once they have stopped typing for a while)"
 	}
 	if errors.Is(err, sessionmonitor.ErrSessionStopped) {
+		if after, held := sessionmonitor.RetryDelay(err); held {
+			return fmt.Sprintf("queued (the user stopped the target; lands after the user's next prompt there, or in %s at most)", after.Round(time.Second))
+		}
 		return "queued (the user stopped the target; lands after the user's next prompt there)"
 	}
 	if errors.Is(err, sessionmonitor.ErrSessionClosing) {
