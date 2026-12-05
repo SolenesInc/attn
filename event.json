@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A late unchanged Machines reply can stop polling",
+  "at": "2026-12-05T02:05:42.948Z",
+  "detail": "Commit 4465296e83140acd1983f85f600c723ab2d9f002 (s-3g1644) at review head a34b35d50095785384c2c82118833e80746ea509. If a Machines request is still in flight at the two-second wake, the wake is consumed without replacement. A late unchanged reply clears asking without scheduling a repaint or poll. Sampling stops until unrelated work wakes the app. A slow outpost can take three seconds. Confirmed independently in native/crates/attn-app/src/machines/mod.rs:300 and :371. Ensure a late reply on a visible surface schedules the next poll even when display state is unchanged. Review s-weazxy.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/machines/mod.rs",
+    "line": 300
+  },
+  "culprit": "4465296e83140acd1983f85f600c723ab2d9f002"
+}
