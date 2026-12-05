@@ -27,7 +27,7 @@ pub(crate) struct Doors {
     pub(crate) animate: bool,
     pub(crate) held: HashSet<String>,
     pub(crate) fence_hits: Vec<String>,
-    pub(crate) errors: Vec<String>,
+    pub(crate) error: Option<String>,
 }
 
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
@@ -60,7 +60,7 @@ impl Doors {
         self.animate = false;
         self.held.clear();
         self.fence_hits.clear();
-        self.errors.clear();
+        self.error = None;
     }
 }
 

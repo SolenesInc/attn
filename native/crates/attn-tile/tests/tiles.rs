@@ -500,3 +500,103 @@ fn a_script_that_fails_reports_its_line_whether_it_does_not_parse_or_errs_when_i
         "{reports:?}"
     );
 }
+
+const PRESS_FAILS: &str = r#"
+local ui = require("@rune/ui")
+local missing = nil
+return {
+    render = function()
+        return ui.col({}, { ui.button({ label = "Count", onPress = function() return missing.count end }) })
+    end,
+}
+"#;
+
+const PRESS_COUNTS: &str = r#"
+local ui = require("@rune/ui")
+local count = 0
+return {
+    render = function()
+        return ui.col({}, { ui.button({ label = "Count " .. count, onPress = function() count += 1 end }) })
+    end,
+}
+"#;
+
+fn press_the_button(window: &mut Window) {
+    let [x, y, w, h] = window
+        .rt
+        .elements()
+        .into_iter()
+        .rfind(|e| e.rect[2] > 0.0 && e.rect[3] > 0.0)
+        .expect("the button")
+        .rect;
+    window.rt.pointer_down(x + w / 2.0, y + h / 2.0);
+    window.rt.pointer_up(x + w / 2.0, y + h / 2.0);
+    window.frames(2);
+}
+
+fn repair(window: &mut Window, source: &str) -> Vec<Report> {
+    window.update(|w| w.tiles[0].1 = inline(source));
+    window.frames(2);
+    window.world_mut().scripts.reports()
+}
+
+#[test]
+fn an_error_in_a_callback_is_reported_while_the_tile_draws_on_and_clears_once_repaired() {
+    let mut window = Window::new(vec![("press", inline(PRESS_FAILS))]);
+    window.frames(2);
+    let started = window.world_mut().scripts.reports();
+    assert!(
+        started.iter().all(|r| r.runs && r.problem.is_none()),
+        "{started:?}"
+    );
+
+    press_the_button(&mut window);
+    let said = window.rt.accessibility_json().to_string();
+    assert!(said.contains("Count"), "the tile draws on: {said}");
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report { tile, runs: true, problem: Some(problem), line: Some(6) }]
+                if tile == "press" && problem.contains("attempt to index nil")
+        ),
+        "{reports:?}"
+    );
+
+    assert_eq!(
+        repair(&mut window, PRESS_COUNTS),
+        vec![Report {
+            tile: "press".into(),
+            runs: true,
+            problem: None,
+            line: None
+        }]
+    );
+    press_the_button(&mut window);
+    assert_eq!(window.world_mut().scripts.reports(), vec![]);
+}
+
+#[test]
+fn a_module_with_no_render_function_is_reported_and_clears_once_repaired() {
+    let mut window = Window::new(vec![("bare", inline("return { frame = function() end }"))]);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report { tile, problem: Some(problem), .. }]
+                if tile == "bare" && problem.contains("render")
+        ),
+        "{reports:?}"
+    );
+
+    assert_eq!(
+        repair(&mut window, STILL),
+        vec![Report {
+            tile: "bare".into(),
+            runs: true,
+            problem: None,
+            line: None
+        }]
+    );
+}

@@ -8,7 +8,7 @@ use attn_protocol::ViewPartScript;
 use attn_ui::blocks::{Notice, Reader};
 use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
-use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources};
+use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::doors::{self, Doors, SharedDoors};
 use crate::fences::{self, Account};
@@ -110,7 +110,11 @@ impl Tile {
         match &*self.life.borrow() {
             Life::Stopped(why) => Some(format!("attn stopped the tile: {why}")),
             Life::Failed(error) => Some(error.clone()),
-            Life::Running => self.render_error.borrow().clone(),
+            Life::Running => self
+                .render_error
+                .borrow()
+                .clone()
+                .or_else(|| self.doors.borrow().error.clone()),
         }
     }
 
@@ -613,6 +617,7 @@ fn line_of(problem: &str) -> Option<u32> {
 
 fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> Script {
     let (bind, around, logged) = (doors.clone(), doors.clone(), doors.clone());
+    let file = part.file.clone();
     let mut options = ScriptOptions::new()
         .time_limit(fences::ENTRY)
         .start_limit(fences::START)
@@ -620,6 +625,14 @@ fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> S
         .memory_limit(fences::MEMORY)
         .palette(nodes::palette())
         .setup(move |host| doors::bind(host, bind.clone()))
+        .start(
+            move |_, module, _| match module.raw_get::<mlua::Value>("render")? {
+                mlua::Value::Function(_) => Ok(()),
+                _ => Err(mlua::Error::runtime(format!(
+                    "{file} returns no render function"
+                ))),
+            },
+        )
         .around(move |_, mut tx, run| {
             let (asks, hits) = {
                 let mut d = around.borrow_mut();
@@ -639,7 +652,7 @@ fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> S
                     d.fence_hits
                         .push(line.lines().next().unwrap_or_default().to_owned());
                 } else if level == LogLevel::Error {
-                    d.errors.push(line.to_owned());
+                    d.error = Some(line.to_owned());
                 }
             }
         });
@@ -671,14 +684,9 @@ fn surface<S: 'static>(tile: &Tile, dark: bool, reduced_motion: bool) -> El {
     tile.drawn.set(hash);
     let id = format!("{}render", script.memo_prefix());
     rune::memo::memo_with_hash(id.clone(), hash, || {
-        let errors = tile.doors.borrow().errors.len();
+        let outside = tile.doors.borrow_mut().error.take();
         let (el, cpu_ms) = fences::cpu_ms(|| script.render_uncached::<S>("render", dark).key(id));
-        let failed = tile
-            .doors
-            .borrow()
-            .errors
-            .get(errors..)
-            .and_then(|e| e.last().cloned());
+        let failed = std::mem::replace(&mut tile.doors.borrow_mut().error, outside);
         let mut account = tile.account.borrow_mut();
         account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
         if cpu_ms > fences::OVERRUN_MS && failed.is_none() {
@@ -687,7 +695,7 @@ fn surface<S: 'static>(tile: &Tile, dark: bool, reduced_motion: bool) -> El {
                 .fence_hits
                 .push(format!("render used {cpu_ms:.0} ms in one built-in call"));
         }
-        *tile.render_error.borrow_mut() = failed.filter(|e| !fences::is_fence(e));
+        *tile.render_error.borrow_mut() = failed;
         el
     })
 }
