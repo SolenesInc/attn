@@ -36,7 +36,9 @@ on the same file it waits forever. Mind the other
    `Phase: Following`, go on. On `Phase: On our own`, merge nothing: this
    skill has no phase 2 run yet, so tell the user that in an ask and stop. On
    anything else, stop and tell the user that the phase cannot be read.
-3. Run `attn ask list`. Close last week's ask if it is still open:
+3. Run `attn ask list`. If an open ask is waiting for recovery direction
+   after the fork's `main` moved, stop and leave the ask open. Otherwise close
+   last week's open ask with
    `attn ask close <id> -m "This week's sync replaces it"`.
 4. Fill the "regressions on attn's main" cell of the last row of Pinned
    syncs in `docs/internal/rune-syncs.md`. Find the commit that moved that
@@ -48,8 +50,8 @@ on the same file it waits forever. Mind the other
    lands with this sync's row.
 5. Look for an open sync: a `sync-<yyyy-mm-dd>` branch on the fork whose date
    has no row in `docs/internal/rune-syncs.md` on attn's `origin/main`. A
-   sync is done when its row lands: under "Pinned syncs" with its pin, or under
-   "Stopped syncs" when the user skips its upstream.
+   sync is done when its row lands under "Pinned syncs" or "Stopped syncs".
+   Follow [Tell the user](#tell-the-user) to close a stopped sync.
 
    ```sh
    git fetch origin main && git -C ~/projects/rune fetch origin
@@ -166,9 +168,9 @@ scripts/rune-build-peak ~/projects/rune--sync-<yyyy-mm-dd>
 ```
 
 Note `peak_anon_GB`. If it passes the limit in
-[Merge upstream](../../../docs/internal/rune-fork.md#merge-upstream), stop: ask
-the user with the measured peak and the options that section names, and do not
-move the pin.
+[Merge upstream](../../../docs/internal/rune-fork.md#merge-upstream), stop.
+Take the measured peak and the options from that section to
+[Tell the user](#tell-the-user).
 
 ## Run the app's perf gates at the new pin
 
@@ -209,7 +211,7 @@ holds the sync, every fix's pin carries it too. `rune-bump` fast-forwards
    the last pin's worst run of it, or when a `rest` sample counts a
    `displayLink`, a `timer` or a `gpuSubmit` that attn causes. A
    `metalHeapPurge` is Apple's driver and blocks nothing. When the pin is
-   blocked, ask the user with both pins' runs, and leave the sync open.
+   blocked, take both pins' runs to [Tell the user](#tell-the-user).
 
 ## Move the fork's main
 
@@ -250,33 +252,34 @@ move with
 
 ## Land the pin with its row
 
-1. Add the sync's row to Pinned syncs in `docs/internal/rune-syncs.md`, each
-   column as the file says to measure it, and commit it with the regressions
-   cell from [Start the run](#start-the-run). Each pin lands with its row.
-   When you resume a sync whose `main` moved without its landing, make the
-   attn worktree on a new branch from `origin/main` first, and read its pin
+1. If you resume after the fork's `main` moved without the attn landing,
+   make the attn worktree on a new branch from `origin/main` and read its pin
    with `grep -oE 'rev = "[0-9a-f]{40}"' native/Cargo.toml | head -1`. If
    `git -C ~/projects/rune merge-base --is-ancestor <noted> <pin>` exits 0,
-   attn already pins the fork's `main` noted on your stake or a newer one:
-   keep that pin and land the row alone. If it exits with anything but 1, a
-   commit is missing from the clone: fetch it and run the check again. On 1,
-   cherry-pick the adaptations from
-   `refs/rune-sync/<yyyy-mm-dd>`, every commit on it after `origin/main` but
-   the trial pin, and pin the noted commit with
-   `scripts/rune-bump --rev <noted>`. Commit the pin move. Then check that
-   the gates measured the app you are about to land:
+   attn already pins the fork's `main` noted on your stake or a newer one.
+   Keep that pin. If the check exits with anything but 0 or 1, fetch the
+   missing commit and run the check again. On 1, cherry-pick the adaptations
+   from `refs/rune-sync/<yyyy-mm-dd>`, every commit on it after `origin/main`
+   but the trial pin. Pin the noted commit with
+   `scripts/rune-bump --rev <noted>` and commit the pin move.
+2. Check that the gates measured the app you are about to land.
 
    ```sh
    git fetch origin refs/rune-sync/<yyyy-mm-dd>
    git diff --quiet FETCH_HEAD HEAD -- native
    ```
 
-   If the diff is not empty, attn's app or its pin changed after the gates:
-   run them again at `HEAD`, pushed to `refs/rune-sync/<yyyy-mm-dd>` as
-   before, and take the row's perf cells from that run.
-2. Land the branch with `land`, as the `land-on-main` skill says. Land soon
+   If the diff is not empty, rerun the gates at `HEAD`, pushed to
+   `refs/rune-sync/<yyyy-mm-dd>` as before. Apply the same blocking rule as
+   [the first run](#run-the-apps-perf-gates-at-the-new-pin). If the gates
+   block, stop and go to [Tell the user](#tell-the-user). Otherwise take the
+   row's perf cells from the rerun.
+3. Add the sync's row to Pinned syncs in `docs/internal/rune-syncs.md`.
+   Measure each column as the file says. Commit the row with the regressions
+   cell from [Start the run](#start-the-run). Each pin lands with its row.
+4. Land the branch with `land`, as the `land-on-main` skill says. Land soon
    after `rune-bump` pushes the fork's `main`.
-3. Delete the trial pin's ref: `git push origin :refs/rune-sync/<yyyy-mm-dd>`.
+5. Delete the trial pin's ref with `git push origin :refs/rune-sync/<yyyy-mm-dd>`.
 
 ## Tell the user
 
@@ -307,14 +310,21 @@ Add a question to the same ask in two cases:
   phase 2, land `Phase: On our own` as the first line of
   `docs/internal/rune-syncs.md`.
 
-When the pin cannot move, because a test fails that you cannot fix, the build
-peak passed its limit or the perf gates blocked it, ask instead: name what
-stopped the sync, what you measured or tried, and the branch. Leave the pin and
-the sync open until the user answers. If the user skips this upstream, add the
-sync's row under "Stopped syncs" in `docs/internal/rune-syncs.md` and land it;
-that closes the sync.
+When a test you cannot fix, the build peak, or the perf gates block the sync,
+fetch the fork's `main` and check whether it contains the sync branch's head.
+Ask the user what to do. Name the branch, what blocked it, and what you
+measured or tried.
 
-Then note on your stake: upstream's `dev` commit, the fork's `main` and attn's
-landed commit, and the row. Remove the Rune worktree with
+- If the fork's `main` contains the sync, give the user its revision, attn's
+  current pin, and the trial ref and revision you measured. Keep the pin and
+  scorecard recovery open and stop here until the user directs recovery.
+- If the fork's `main` lacks the sync, wait for the user's answer. If the
+  user chooses to skip, refresh the fork's `main` and check again. If it
+  still lacks the sync, land the row under "Stopped syncs" in
+  `docs/internal/rune-syncs.md` to close the sync. If the sync reached the
+  fork's `main` while you waited, follow the recovery case above.
+
+After the sync's row lands, note upstream's `dev` commit, the fork's `main`,
+attn's landed commit, and the row on your stake. Remove the Rune worktree with
 `git -C ~/projects/rune worktree remove ~/projects/rune--sync-<yyyy-mm-dd>`
 and the attn worktree the same way.
