@@ -153,12 +153,12 @@ impl Accounts {
         }
     }
 
-    /// What `provider` is called, as its harness names it once listed.
     /// The provider the model picker of the chat of `session` asked to sign in to.
     pub(crate) fn asked(&self, session: &str) -> Option<&Provider> {
         self.asked_in.get(session)
     }
 
+    /// What `provider` is called, as its harness names it once listed.
     pub(crate) fn name<'a>(&'a self, provider: &'a Provider) -> &'a str {
         self.provider(provider)
             .map_or(provider.id.as_str(), |listed| listed.name.as_str())
@@ -713,13 +713,10 @@ pub(crate) fn copy_link(state: &mut State, provider: Provider, tx: &mut Tx) {
 
 /// The field the person pastes the page's code or address into, for the sign-in of
 /// `provider`.
-/// What the person pasted changed, so the cards show it.
-pub(crate) fn paste_changed(state: &mut State) {
-    accounts(state).changed();
-}
-
 pub(crate) fn paste_field<'a>(state: &'a mut State, provider: &Provider) -> &'a mut TextEdit {
-    accounts(state).pasted.entry(provider.clone()).or_default()
+    let accounts = accounts(state);
+    accounts.changed();
+    accounts.pasted.entry(provider.clone()).or_default()
 }
 
 /// Answers the sign-in of `provider` with what the person pasted; a refusal brings the field
