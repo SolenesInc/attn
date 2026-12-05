@@ -427,6 +427,7 @@ func (d *Daemon) seedOpenAsks(seedID string) []protocol.SeedOpenAsk {
 func (d *Daemon) handleAskAnswer(client *wsClient, msg *protocol.AskAnswerMessage) {
 	result := protocol.AskAnswerResultMessage{Event: protocol.EventAskAnswerResult, RequestID: msg.RequestID, AskID: msg.AskID}
 	if err := d.answerAsk(msg, client.selectedProfile()); err != nil {
+		d.logf("asks: answer to %s refused: %v", msg.AskID, err)
 		result.Error = protocol.Ptr(err.Error())
 	} else {
 		result.Success = true
@@ -584,6 +585,7 @@ func (d *Daemon) noteAnswer(profileID, askID, seedID string, reply protocol.AskR
 func (d *Daemon) handleAskFollowUp(client *wsClient, msg *protocol.AskFollowUpMessage) {
 	result := protocol.AskFollowUpResultMessage{Event: protocol.EventAskFollowUpResult, RequestID: msg.RequestID, AskID: msg.AskID}
 	if holder, err := d.followUpAsk(msg, client.selectedProfile()); err != nil {
+		d.logf("asks: follow-up to %s refused: %v", msg.AskID, err)
 		result.Error = protocol.Ptr(err.Error())
 	} else {
 		result.Success = true

@@ -695,8 +695,11 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 		if client.sendChannelClosed() && !isAppResultFrame(data) {
 			continue
 		}
+		arrived := time.Now()
 		client.awaitControlRoom()
+		started := time.Now()
 		d.handleClientMessage(client, data)
+		d.logHeldCommand(client, data, started.Sub(arrived), time.Since(started))
 	}
 
 	d.releasePtySizes(client)
@@ -705,6 +708,22 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 	d.appPerformanceRequests.failFor(client, nil)
 	d.viewTileRequests.failFor(client, viewTileAppGone)
 	d.logf("WebSocket message pump exited")
+}
+
+// A request from a Mac app through its relaying daemon makes a round trip in at most 503 ms
+// when healthy (seed s-mbmrx0); a command held twice that is one the person sees hang.
+const heldCommandTripwire = time.Second
+
+func (d *Daemon) logHeldCommand(client *wsClient, data []byte, waited, ran time.Duration) {
+	if waited < heldCommandTripwire && ran < heldCommandTripwire {
+		return
+	}
+	var peek struct {
+		Cmd string `json:"cmd"`
+	}
+	_ = json.Unmarshal(data, &peek)
+	d.logf("WebSocket command %s held: waited %s for room among the client's answers (%d of %d unsent), ran %s, %d commands queued behind it",
+		peek.Cmd, waited.Round(time.Millisecond), len(client.controlSlots), controlQueueSlots, ran.Round(time.Millisecond), len(client.recv))
 }
 
 func isAppResultFrame(data []byte) bool {
