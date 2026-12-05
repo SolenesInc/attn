@@ -152,6 +152,7 @@ go ./internal/daemon TestAReviewOfALanguageWithNoDefinitionShowsItMissingUntilOn
 go ./internal/daemon TestAnAnswerOutsideTheRepositoryOpensThatFileAndNoOtherOutsideFile
 go ./internal/daemon TestAStartingServerSaysWhenItsStartBeganAndAReadyOneDoesNot
 go ./cmd/attnd TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne
+go ./cmd/attnd TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords
 
 group pty-host ^pty-host/|^internal/ptyhost/
 go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal

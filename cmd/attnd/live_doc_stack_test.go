@@ -142,7 +142,7 @@ func TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWord
 			s.StartCrashingAt("live-doc-written")
 			app := s.App()
 			opened := openLiveDoc(t, app, "plan.md")
-			app.Send(protocol.LiveDocOpMessage{Cmd: protocol.CmdLiveDocOp, Doc: protocol.Deref(opened.Doc), Op: protocol.LiveDocOp{ID: "typed", Base: protocol.Deref(opened.Rev), Splices: []protocol.LiveDocSplice{{At: len("hello"), Ins: protocol.Ptr(" world")}}}})
+			app.Send(protocol.LiveDocOpMessage{Cmd: protocol.CmdLiveDocOp, Doc: protocol.Deref(opened.Doc), Client: protocol.Deref(opened.Client), Op: protocol.LiveDocOp{ID: "typed", Base: protocol.Deref(opened.Rev), Splices: []protocol.LiveDocSplice{{At: len("hello"), Ins: protocol.Ptr(" world")}}}})
 			testworld.Await(app, protocol.EventLiveDocOps, func(m protocol.LiveDocOpsMessage) bool {
 				return len(m.Entries) == 1 && m.Entries[0].Op != nil && m.Entries[0].Op.ID == "typed"
 			})
