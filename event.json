@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Machine signaling does not retain the validated process identity",
+  "at": "2026-12-05T02:33:40.583Z",
+  "detail": "Commit accaeec9d80fdca8a81942b8a10a061780611409 (s-zgpzmf). Machine signaling verifies process identity before delivery, but the final OS call at internal/machinevitals/processes.go:132–140 uses a recyclable numeric PID. A process exit and PID reuse in that interval can cause an unintended interruption to unrelated work. Couple the final signal operation to the validated identity or refuse when a platform cannot preserve the guarantee. Confirmed by two independent source reads. No race reproduction performed. Review s-rpvc1r.\n"
+}
