@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Garden batch writes repeatedly announce the same committed transaction",
+  "at": "2026-12-05T23:05:32.907Z",
+  "detail": "The per-document announcement no longer uses the document fact or sequence. Each announcement locks and scans the bus even though the first drains the committed batch. Announce once per successful transaction, preserving early Garden seed-event handling.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/documents.go",
+    "line": 66
+  },
+  "culprit": "8613bc8383c3a1a2f610708cd408c4c5a499ceae"
+}
