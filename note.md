@@ -1,0 +1,1 @@
+A paired phone can now receive a waiting or approval notification even when an unrelated event wakes the bus immediately after the agent changes state. The daemon uses the saved state, turn and run together when deciding which push to send or hold.
