@@ -165,7 +165,12 @@ type CrewRetirement struct {
 	ClosedAsks     []string
 }
 
-func (s *Store) RetireCrewMember(key who.MemberKey, at time.Time) (CrewRetirement, error) {
+type CrewRetireFacts struct {
+	Updated   string
+	AskClosed string
+}
+
+func (s *Store) RetireCrewMember(key who.MemberKey, at time.Time, facts ...CrewRetireFacts) (CrewRetirement, error) {
 	var retirement CrewRetirement
 	err := s.profilesTx(func(tx *sql.Tx, _ string) error {
 		result, err := tx.Exec(`UPDATE crew_members SET retired_at = ? WHERE member_key = ? AND retired_at = ''`, at.UTC().Format(time.RFC3339Nano), key.String())
@@ -187,12 +192,26 @@ func (s *Store) RetireCrewMember(key who.MemberKey, at time.Time) (CrewRetiremen
 		}
 		retirement.RemovedWatches = int(removed)
 		retirement.ClosedAsks, err = closeAsksTo(tx, who.Member(key).Address())
-		return err
+		if err != nil {
+			return err
+		}
+		if len(facts) > 0 {
+			f := facts[0]
+			if f.Updated != "" {
+				if _, err := appendBusEventWith(tx, BusEvent{Name: f.Updated, Subject: key.String()}, at); err != nil {
+					return err
+				}
+			}
+			if err := appendFactsForIDs(tx, f.AskClosed, retirement.ClosedAsks, at); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return retirement, err
 }
 
-func (s *Store) RestoreCrewMember(key string) (bool, error) {
+func (s *Store) RestoreCrewMember(key string, facts ...BusEvent) (bool, error) {
 	restored := false
 	err := s.profilesTx(func(tx *sql.Tx, _ string) error {
 		result, err := tx.Exec(`UPDATE crew_members SET retired_at = '' WHERE member_key = ? AND retired_at != ''`, key)
@@ -200,15 +219,25 @@ func (s *Store) RestoreCrewMember(key string) (bool, error) {
 			return err
 		}
 		changed, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
 		restored = changed != 0
+		if restored {
+			_, err = appendBusEventsWith(tx, facts, time.Now())
+		}
 		return err
 	})
 	return restored, err
 }
 
-func (s *Store) RenameCrewMember(key, name string) (previous string, err error) {
+func (s *Store) RenameCrewMember(key, name string, facts ...BusEvent) (previous string, err error) {
 	err = s.profilesTx(func(tx *sql.Tx, _ string) error {
 		previous, err = renameCrewMember(tx, key, name)
+		if err != nil {
+			return err
+		}
+		_, err = appendBusEventsWith(tx, facts, time.Now())
 		return err
 	})
 	return previous, err
@@ -241,12 +270,12 @@ func (s *Store) HomeSessionsInDirectory(dir string) ([]protocol.SessionID, error
 	return ids, rows.Err()
 }
 
-func (s *Store) MoveCrewHome(move CrewHomeMove, now time.Time) ([]DocumentWriteResult, error) {
-	results, _, err := s.commitDocumentWrites(move.Documents, nil, now, false, move.followSessions(s.MachineID()))
+func (s *Store) MoveCrewHome(move CrewHomeMove, now time.Time, extra ...BusEvent) ([]DocumentWriteResult, error) {
+	results, _, err := s.commitDocumentWrites(move.Documents, extra, now, false, move.followSessions(s.MachineID()))
 	return results, err
 }
 
-func (s *Store) RenameCrewMemberMovingHome(key, name string, move CrewHomeMove, now time.Time) (previous string, written []DocumentWriteResult, err error) {
+func (s *Store) RenameCrewMemberMovingHome(key, name string, move CrewHomeMove, now time.Time, extra ...BusEvent) (previous string, written []DocumentWriteResult, err error) {
 	tables := make([]string, len(move.Documents))
 	for i, commit := range move.Documents {
 		if tables[i], err = s.documentTable(commit.Write.Schema); err != nil {
@@ -260,7 +289,10 @@ func (s *Store) RenameCrewMemberMovingHome(key, name string, move CrewHomeMove, 
 		if written, _, err = commitDocumentWritesWith(tx, &s.writes.documents, move.Documents, tables, now); err != nil {
 			return err
 		}
-		_, err = move.followSessionsOn(tx, s.MachineID())
+		if _, err = move.followSessionsOn(tx, s.MachineID()); err != nil {
+			return err
+		}
+		_, err = appendBusEventsWith(tx, extra, now)
 		return err
 	})
 	return previous, written, err

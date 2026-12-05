@@ -22,24 +22,20 @@ import (
 )
 
 func (d *Daemon) transferCrewBinding(memberID string, from protocol.SessionID, to protocol.SessionID) error {
-	_, err := d.updateCrewMember(memberID, func(member *crew.Member) (bool, error) {
+	_, err := d.updateCrewMemberWith(memberID, func(member *crew.Member) (bool, error) {
 		if member.BindingSession != from {
 			return false, fmt.Errorf("%s's session is no longer %s; nothing was moved", member.Name, shortSessionID(from))
 		}
 		member.BindingSession = to
 		return true, nil
-	})
+	}, func() {
+		d.invalidateGardenSeedParties("crew handoff")
+	}, busFact(FactCrewBound, memberID))
 	if err != nil {
 		return err
 	}
-	d.crewBindingMoved(memberID, from, to)
-	return nil
-}
-
-func (d *Daemon) crewBindingMoved(memberID string, from, to protocol.SessionID) {
-	d.invalidateGardenSeedParties("crew handoff")
-	d.publishFact(FactCrewBound, memberID, nil)
 	d.logf("crew: %s's binding moved from session %s to %s", memberID, from, to)
+	return nil
 }
 
 func (d *Daemon) crewMemberForSession(sessionID protocol.SessionID) (crew.Member, bool) {

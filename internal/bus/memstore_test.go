@@ -36,6 +36,20 @@ func (m *memStore) Append(e Event, now time.Time) (int64, error) {
 	return e.Seq, nil
 }
 
+func (m *memStore) AppendBatch(events []Event, now time.Time) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seqs := make([]int64, len(events))
+	for i, e := range events {
+		m.nextSeq++
+		e.Seq = m.nextSeq
+		e.CreatedAt = now
+		m.events = append(m.events, e)
+		seqs[i] = e.Seq
+	}
+	return seqs, nil
+}
+
 func (m *memStore) Since(cursor int64, limit int) ([]Event, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

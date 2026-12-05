@@ -22,6 +22,7 @@ type Saver interface {
 
 type savedView struct {
 	view       View
+	force      bool
 	cost       sessioncost.Checkpoint
 	retry      *time.Timer
 	retryDelay time.Duration
@@ -153,7 +154,7 @@ func (m *Monitor) save(view View) bool {
 	m.saveMu.Lock()
 	defer m.saveMu.Unlock()
 	m.mu.Lock()
-	saved, stopped := m.saved.view, m.stopped
+	saved, force, stopped := m.saved.view, m.saved.force, m.stopped
 	checkpoint := sessioncost.Checkpoint{Initialized: m.costInitialized, Sources: m.cost}
 	var cost *CostSave
 	if m.saved.cost.Initialized != checkpoint.Initialized || !maps.Equal(m.saved.cost.Sources, checkpoint.Sources) {
@@ -168,7 +169,7 @@ func (m *Monitor) save(view View) bool {
 	if stopped {
 		return false
 	}
-	if saved.Revision.V >= view.Revision.V {
+	if !force && saved.Revision.V >= view.Revision.V {
 		return true
 	}
 	err := saver.SaveRuntime(session, saved, view, cost)
@@ -180,6 +181,7 @@ func (m *Monitor) save(view View) bool {
 		return false
 	}
 	m.saved.view = view
+	m.saved.force = false
 	m.saved.cost = checkpoint
 	m.stopSaveRetryLocked()
 	m.mu.Unlock()

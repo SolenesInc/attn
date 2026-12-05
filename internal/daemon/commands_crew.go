@@ -208,12 +208,14 @@ func (d *Daemon) runCrewRestore(_ context.Context, c command.Caller, a command.C
 		return nil, crewFailed("restore", err)
 	}
 	d.crewStartMu.Lock()
-	restored, err := d.store.RestoreCrewMember(member.ID)
+	restored, err := d.store.RestoreCrewMember(member.ID, busFact(FactCrewUpdated, member.ID))
 	d.crewStartMu.Unlock()
 	if err != nil {
 		return nil, crewFailed("restore", err)
 	}
-	d.publishFact(FactCrewUpdated, member.ID, nil)
+	if restored {
+		d.announceCommitted()
+	}
 	d.kickInbox(who.Member(member.Key).Address())
 	member, doc, err := d.crewMember(member.ID)
 	if err != nil {

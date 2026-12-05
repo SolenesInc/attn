@@ -144,10 +144,13 @@ func (h phoneHome) Serve(phone cloudlink.Phone, stream cloudlink.Stream) {
 }
 
 func (d *Daemon) touchPhonePairing(phone cloudlink.Phone) {
-	if err := d.store.TouchPhonePairing(phone.ID, phone.ProfileID, time.Now()); err != nil {
+	fact := busFact(FactPhonesChanged, phone.ProfileID)
+	if err := d.store.TouchPhonePairing(phone.ID, phone.ProfileID, time.Now(), fact); err != nil {
 		d.logf("phones: recording when phone %s was last seen: %v", phone.ID, err)
+		d.publishFact(FactPhonesChanged, phone.ProfileID, nil)
+		return
 	}
-	d.publishFact(FactPhonesChanged, phone.ProfileID, nil)
+	d.announceCommitted()
 }
 
 func (h phoneHome) Changed() { h.d.publishFact(FactPhonesChanged, "", nil) }
@@ -207,6 +210,9 @@ func (d *Daemon) projectPhones() {
 		return
 	}
 	d.projectSnapshot(snapshotPhones, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		d.wsHub.BroadcastValue(d.phonesSnapshot())
 	})
 }
@@ -280,7 +286,7 @@ func (d *Daemon) handlePhonePairingRevoke(client *wsClient, msg *protocol.PhoneP
 }
 
 func (d *Daemon) removePhonePairing(phone cloudlink.Phone) error {
-	removed, err := d.store.RemovePhonePairing(phone.ID, phone.ProfileID)
+	removed, err := d.store.RemovePhonePairing(phone.ID, phone.ProfileID, busFact(FactPhonesChanged, phone.ProfileID))
 	if err == nil && !removed {
 		err = fmt.Errorf("phone %s has no pairing with profile %s", phone.ID, phone.ProfileID)
 	}
@@ -293,5 +299,5 @@ func (d *Daemon) phonePairingRemoved(phone cloudlink.Phone) {
 	if link := d.cloudLink(); link != nil {
 		link.Revoked(phone)
 	}
-	d.publishFact(FactPhonesChanged, phone.ProfileID, nil)
+	d.announceCommitted()
 }

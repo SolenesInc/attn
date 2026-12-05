@@ -2349,7 +2349,9 @@ func (d *Daemon) closeSessionRecord(sessionID protocol.SessionID, closed store.S
 			closed.FallbackLabel = store.DefaultSessionLabel(session.Directory, sessionID)
 		}
 	}
-	return d.recordSessionClose(sessionID, d.store.Get(sessionID), func() (store.SessionClosure, error) { return d.store.CloseSession(sessionID, closed, time.Now()) })
+	return d.recordSessionClose(sessionID, d.store.Get(sessionID), func() (store.SessionClosure, error) {
+		return d.store.CloseSession(sessionID, closed, time.Now(), FactAskClosed)
+	})
 }
 
 func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *protocol.Session, commit func() (store.SessionClosure, error)) (store.SessionClosure, error) {
@@ -2404,7 +2406,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 	d.clearSnoozeState(sessionID)
 	d.forkOffers.end(sessionID)
 	d.sessionMonitor(sessionID).FenceInput()
-	closedAsks := d.store.Remove(sessionID)
+	closedAsks := d.store.Remove(sessionID, FactAskClosed)
 	for _, terminal := range terminals {
 		d.forgetTerminalTitle(terminal)
 	}
@@ -2745,11 +2747,11 @@ func (d *Daemon) forgetPRsOfHostsOtherThan(hosts []string) {
 			d.logf("Forgetting pull requests of signed-out GitHub hosts: %v", err)
 			return
 		}
-		d.coalesceSnapshots(func() {
-			for _, id := range forgotten {
-				d.publishFact(FactPRDisappeared, id, nil)
-			}
-		})
+		facts := make([]bus.Event, len(forgotten))
+		for i, id := range forgotten {
+			facts[i] = bus.Event{Name: FactPRDisappeared, Subject: id}
+		}
+		d.publishFacts(facts)
 	})
 }
 
@@ -2779,22 +2781,25 @@ func (d *Daemon) broadcastGitHubHosts(before []string) {
 		currentSet[host] = struct{}{}
 	}
 
-	d.coalesceSnapshots(func() {
-		for _, host := range current {
-			if _, had := previous[host]; !had {
-				d.publishFact(FactGitHubHostAdded, host, nil)
-			}
+	var facts []bus.Event
+	for _, host := range current {
+		if _, had := previous[host]; !had {
+			facts = append(facts, bus.Event{Name: FactGitHubHostAdded, Subject: host})
 		}
-		for _, host := range before {
-			if _, still := currentSet[host]; !still {
-				d.publishFact(FactGitHubHostRemoved, host, nil)
-			}
+	}
+	for _, host := range before {
+		if _, still := currentSet[host]; !still {
+			facts = append(facts, bus.Event{Name: FactGitHubHostRemoved, Subject: host})
 		}
-	})
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) projectGitHubHostsUpdated() {
 	d.projectSnapshot(snapshotGHHosts, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		d.wsHub.BroadcastValue(d.gitHubHostsUpdatedMessage())
 	})
 }
@@ -3257,6 +3262,9 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 }
 
 func (d *Daemon) projectSessionEvent(event string, sessionID protocol.SessionID) {
+	if !d.wsHub.hasClients() {
+		return
+	}
 	decorated := d.sessionForBroadcast(d.store.Get(sessionID))
 	if decorated == nil {
 		return
@@ -3268,6 +3276,9 @@ func (d *Daemon) projectSessionEvent(event string, sessionID protocol.SessionID)
 }
 
 func (d *Daemon) projectSessionUnregistered(ev bus.Event) {
+	if !d.wsHub.hasClients() {
+		return
+	}
 	session, ok := decodeFact[*protocol.Session](d, ev)
 	if !ok || session == nil {
 		return
@@ -3581,6 +3592,9 @@ func (d *Daemon) broadcastSessionStateChanged(sessionID protocol.SessionID) {
 }
 
 func (d *Daemon) projectSessionStateChanged(sessionID protocol.SessionID) {
+	if !d.wsHub.hasClients() {
+		return
+	}
 	session := d.store.Get(sessionID)
 	decorated := d.sessionForBroadcast(session)
 	if decorated == nil {
@@ -3603,6 +3617,9 @@ func (d *Daemon) broadcastRateLimited(resource string, resetAt time.Time) {
 }
 
 func (d *Daemon) projectRateLimited(ev bus.Event) {
+	if !d.wsHub.hasClients() {
+		return
+	}
 	window, ok := decodeFact[rateLimitWindow](d, ev)
 	if !ok {
 		return
@@ -3978,11 +3995,11 @@ func (d *Daemon) publishPRDetailsChanged(origin string, ids []string) {
 		return
 	}
 	d.logf("%s: details changed on %d PRs", origin, len(ids))
-	d.coalesceSnapshots(func() {
-		for _, id := range ids {
-			d.publishFact(FactPRDetailsChanged, id, nil)
-		}
-	})
+	facts := make([]bus.Event, len(ids))
+	for i, id := range ids {
+		facts[i] = bus.Event{Name: FactPRDetailsChanged, Subject: id}
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) fetchAllPRDetails() (askedEveryPR bool) {
@@ -4268,16 +4285,16 @@ func (d *Daemon) publishSessionsReconciled(report workerReconcileReport) {
 	if !report.Changed {
 		return
 	}
-	d.coalesceSnapshots(func() {
-		for _, sessionID := range report.ChangedSessionIDs {
-			d.publishFact(FactSessionReconciled, sessionID, nil)
-		}
-	})
+	facts := make([]bus.Event, len(report.ChangedSessionIDs))
+	for i, sessionID := range report.ChangedSessionIDs {
+		facts[i] = bus.Event{Name: FactSessionReconciled, Subject: sessionID}
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) projectSessionsUpdated() {
 	d.projectSnapshot(snapshotSessions, func() {
-		if d.wsHub == nil || d.store == nil {
+		if !d.wsHub.hasClients() || d.store == nil {
 			return
 		}
 		d.wsHub.Broadcast(&protocol.WebSocketEvent{

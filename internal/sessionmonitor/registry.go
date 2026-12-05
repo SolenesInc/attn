@@ -186,6 +186,7 @@ type Start struct {
 	Conversation string
 	Linked       bool
 	Candidate    *Monitor
+	Saved        View
 	FreshCost    bool
 	Launch       func() Launch
 	Policy       Policy
@@ -274,8 +275,10 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 	}
 	if start.Candidate == nil {
 		m.saved.view = m.snapshotLocked()
+		m.saved.force = false
 	} else {
-		m.saved.view = View{}
+		m.saved.view = start.Saved
+		m.saved.force = true
 	}
 	w.monitors[m] = struct{}{}
 	r.monitors[m] = struct{}{}

@@ -47,14 +47,33 @@ const sessionPullRequestColumns = `session_id, pr_id, repository, number, url, c
 	state, ci_status, review_status, mergeable_state, head_sha, head_branch, status_fetched_at, last_activity_at,
 	status_checked_at`
 
-func (s *Store) RecordSessionPullRequest(rec SessionPullRequestRecord, now time.Time) (bool, error) {
+func (s *Store) RecordSessionPullRequest(rec SessionPullRequestRecord, now time.Time, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return false, errors.New("store has no database")
 	}
-
-	return recordSessionPullRequest(s.db, rec, now)
+	if len(facts) == 0 {
+		return recordSessionPullRequest(s.db, rec, now)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	recorded, err := recordSessionPullRequest(tx, rec, now)
+	if err != nil {
+		return false, err
+	}
+	if recorded {
+		if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return recorded, nil
 }
 
 func recordSessionPullRequest(ex execer, rec SessionPullRequestRecord, now time.Time) (bool, error) {

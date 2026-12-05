@@ -80,15 +80,31 @@ func (s *Store) UsePairedSender(tokenHash string, at time.Time) (*PairedSender, 
 	return &p, nil
 }
 
-func (s *Store) RemovePairedSender(profileID, idOrName string) (bool, error) {
+func (s *Store) RemovePairedSender(profileID, idOrName string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, err := s.db.Exec(`DELETE FROM paired_senders WHERE profile_id = ? AND (id = ? OR name = ?)`, profileID, idOrName, idOrName)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`DELETE FROM paired_senders WHERE profile_id = ? AND (id = ? OR name = ?)`, profileID, idOrName, idOrName)
 	if err != nil {
 		return false, err
 	}
 	n, err := result.RowsAffected()
-	return n > 0, err
+	if err != nil {
+		return false, err
+	}
+	if n > 0 {
+		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func (s *Store) HasPairedSenders() (bool, error) {

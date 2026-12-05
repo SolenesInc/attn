@@ -36,9 +36,11 @@ func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage) error {
 	if label == "" && session.Agent != protocol.AgentShellValue {
 		return fmt.Errorf("name cannot be empty for an agent; only shell terminals have automatic titles")
 	}
-	d.store.UpdateSessionLabel(sessionID, label)
+	if err := d.store.UpdateSessionLabel(sessionID, label, busFact(FactSessionRenamed, string(sessionID))); err != nil {
+		return err
+	}
 	session.Label = label
-	d.publishFact(FactSessionRenamed, string(sessionID), nil)
+	d.announceCommitted()
 	d.linkRenamed(sessionID, label)
 	return nil
 }

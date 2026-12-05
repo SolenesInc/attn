@@ -100,19 +100,12 @@ func (d *Daemon) sendNotificationMarkReadWSResult(client *wsClient, requestID st
 	var markErr error
 	if notificationID != nil && *notificationID != "" {
 		var marked bool
-		marked, markErr = d.store.MarkNotificationRead(profileID, *notificationID, time.Now())
+		marked, markErr = d.store.MarkNotificationRead(profileID, *notificationID, time.Now(), FactNotificationRead)
 		if marked {
 			markedIDs = []string{*notificationID}
 		}
 	} else {
-		if all, err := d.store.ListNotifications(profileID); err == nil {
-			for _, rec := range all {
-				if rec.ReadAt.IsZero() {
-					markedIDs = append(markedIDs, rec.ID)
-				}
-			}
-		}
-		_, markErr = d.store.MarkAllNotificationsRead(profileID, time.Now())
+		markedIDs, markErr = d.store.MarkAllNotificationsRead(profileID, time.Now(), FactNotificationRead)
 	}
 	if markErr != nil {
 		fail(markErr.Error())
@@ -129,11 +122,9 @@ func (d *Daemon) sendNotificationMarkReadWSResult(client *wsClient, requestID st
 		Success:     true,
 		UnreadCount: unread,
 	})
-	d.coalesceSnapshots(func() {
-		for _, id := range markedIDs {
-			d.publishFact(FactNotificationRead, id, nil)
-		}
-	})
+	if len(markedIDs) > 0 {
+		d.announceCommitted()
+	}
 }
 
 const notificationKindTaskFailed = "task_failed"
@@ -175,13 +166,13 @@ func (d *Daemon) notifyTaskTerminalFailure(t *jobs.Job) {
 	}
 	record := renderer(t)
 	record.ID = taskFailureNotificationID(t)
-	record, created, err := d.store.RaiseNotification(record, time.Now())
+	record, created, err := d.store.RaiseNotification(record, time.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add task-failure notification for %s: %v", t.ID, err)
 		return
 	}
 	if created {
-		d.publishFact(FactNotificationCreated, record.ID, nil)
+		d.announceCommitted()
 	}
 }
 
@@ -198,13 +189,13 @@ func (d *Daemon) resolveTaskFailure(t *jobs.Job) {
 		return
 	}
 	id := taskFailureNotificationID(t)
-	resolved, err := d.store.ResolveNotification(id, time.Now())
+	resolved, err := d.store.ResolveNotification(id, time.Now(), FactNotificationRead)
 	if err != nil {
 		d.logf("notifications: resolve task-failure notification for %s: %v", t.ID, err)
 		return
 	}
 	if resolved {
-		d.publishFact(FactNotificationRead, id, nil)
+		d.announceCommitted()
 	}
 }
 

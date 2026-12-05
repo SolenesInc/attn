@@ -279,7 +279,7 @@ type homePathsPush struct {
 
 // projectHomePaths sends each app its profile's fix list as a crew member or an automation changes.
 func (d *Daemon) projectHomePaths() {
-	if !d.runsHomeRole() {
+	if !d.runsHomeRole() || !d.wsHub.hasClients() {
 		return
 	}
 	push := &d.homePathsPush

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -72,14 +73,13 @@ func (d *Daemon) handleMutePRWS(msg *protocol.MutePRMessage) {
 
 	d.store.ToggleMutePR(msg.ID)
 
-	d.coalesceSnapshots(func() {
-		d.publishFact(FactPRMuteChanged, msg.ID, nil)
-		if wasMuted {
-			d.store.SetPRHot(msg.ID)
-			d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(msg.ID) })
-			d.publishFact(FactPRHeatChanged, msg.ID, nil)
-		}
-	})
+	facts := []bus.Event{{Name: FactPRMuteChanged, Subject: msg.ID}}
+	if wasMuted {
+		d.store.SetPRHot(msg.ID)
+		d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(msg.ID) })
+		facts = append(facts, bus.Event{Name: FactPRHeatChanged, Subject: msg.ID})
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) handleMuteRepoWS(msg *protocol.MuteRepoMessage) {
@@ -88,16 +88,16 @@ func (d *Daemon) handleMuteRepoWS(msg *protocol.MuteRepoMessage) {
 
 	d.store.ToggleMuteRepo(msg.Repo)
 
-	d.coalesceSnapshots(func() {
-		if wasMuted {
-			for _, pr := range d.store.ListPRsByRepo(msg.Repo) {
-				d.store.SetPRHot(pr.ID)
-				d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(pr.ID) })
-				d.publishFact(FactPRHeatChanged, pr.ID, nil)
-			}
+	var facts []bus.Event
+	if wasMuted {
+		for _, pr := range d.store.ListPRsByRepo(msg.Repo) {
+			d.store.SetPRHot(pr.ID)
+			d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(pr.ID) })
+			facts = append(facts, bus.Event{Name: FactPRHeatChanged, Subject: pr.ID})
 		}
-		d.publishFact(FactRepoMuteChanged, msg.Repo, nil)
-	})
+	}
+	facts = append(facts, bus.Event{Name: FactRepoMuteChanged, Subject: msg.Repo})
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) handleMuteAuthorWS(msg *protocol.MuteAuthorMessage) {
@@ -145,40 +145,42 @@ func (d *Daemon) handleFetchPRDetailsWS(client *wsClient, msg *protocol.FetchPRD
 func (d *Daemon) handlePRVisitedWS(msg *protocol.PRVisitedMessage) {
 	d.logf("Marking PR %s as visited", msg.ID)
 	d.store.MarkPRVisited(msg.ID)
-	d.coalesceSnapshots(func() {
-		d.publishFact(FactPRVisited, msg.ID, nil)
-		if _, repo, _, err := protocol.ParsePRID(msg.ID); err == nil {
-			for _, pr := range d.store.ListPRs("") {
-				if pr.Repo == repo {
-					d.store.SetPRHot(pr.ID)
-					d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(pr.ID) })
-					d.publishFact(FactPRHeatChanged, pr.ID, nil)
-				}
+	facts := []bus.Event{{Name: FactPRVisited, Subject: msg.ID}}
+	if _, repo, _, err := protocol.ParsePRID(msg.ID); err == nil {
+		for _, pr := range d.store.ListPRs("") {
+			if pr.Repo == repo {
+				d.store.SetPRHot(pr.ID)
+				d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(pr.ID) })
+				facts = append(facts, bus.Event{Name: FactPRHeatChanged, Subject: pr.ID})
 			}
-		} else {
-			d.store.SetPRHot(msg.ID)
-			d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(msg.ID) })
-			d.publishFact(FactPRHeatChanged, msg.ID, nil)
 		}
-	})
+	} else {
+		d.store.SetPRHot(msg.ID)
+		d.life.Go("fetchPRDetailsImmediate", func() { d.fetchPRDetailsImmediate(msg.ID) })
+		facts = append(facts, bus.Event{Name: FactPRHeatChanged, Subject: msg.ID})
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) publishPRChanges(changes store.PRChanges) {
-	d.coalesceSnapshots(func() {
-		for _, id := range changes.Appeared {
-			d.publishFact(FactPRAppeared, id, nil)
-		}
-		for _, id := range changes.Updated {
-			d.publishFact(FactPRUpdated, id, nil)
-		}
-		for _, id := range changes.Disappeared {
-			d.publishFact(FactPRDisappeared, id, nil)
-		}
-	})
+	facts := make([]bus.Event, 0, len(changes.Appeared)+len(changes.Updated)+len(changes.Disappeared))
+	for _, id := range changes.Appeared {
+		facts = append(facts, bus.Event{Name: FactPRAppeared, Subject: id})
+	}
+	for _, id := range changes.Updated {
+		facts = append(facts, bus.Event{Name: FactPRUpdated, Subject: id})
+	}
+	for _, id := range changes.Disappeared {
+		facts = append(facts, bus.Event{Name: FactPRDisappeared, Subject: id})
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) projectPRsUpdated() {
 	d.projectSnapshot(snapshotPRs, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		d.wsHub.Broadcast(&protocol.WebSocketEvent{
 			Event: protocol.EventPRsUpdated,
 			Prs:   protocol.PRsToValues(d.store.ListPRs("")),
@@ -188,6 +190,9 @@ func (d *Daemon) projectPRsUpdated() {
 
 func (d *Daemon) projectRepoStatesUpdated() {
 	d.projectSnapshot(snapshotRepos, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		d.wsHub.Broadcast(&protocol.WebSocketEvent{
 			Event: protocol.EventReposUpdated,
 			Repos: protocol.RepoStatesToValues(d.store.ListRepoStates()),
@@ -197,6 +202,9 @@ func (d *Daemon) projectRepoStatesUpdated() {
 
 func (d *Daemon) projectAuthorStatesUpdated() {
 	d.projectSnapshot(snapshotAuthors, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		d.wsHub.Broadcast(&protocol.WebSocketEvent{
 			Event:   protocol.EventAuthorsUpdated,
 			Authors: protocol.AuthorStatesToValues(d.store.ListAuthorStates()),

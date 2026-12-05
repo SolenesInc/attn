@@ -274,9 +274,13 @@ func (s *Store) LaunchDesktopChoices(kind, id string) (LaunchDesktopItem, []prof
 	return item, desktops, err
 }
 
-func (s *Store) SetLaunchDesktop(kind, id string, setting LaunchDesktopSetting) error {
+func (s *Store) SetLaunchDesktop(kind, id string, setting LaunchDesktopSetting, facts ...BusEvent) error {
 	return s.profilesTx(func(tx *sql.Tx, now string) error {
-		return saveLaunchSetting(tx, now, kind, id, setting, true)
+		if err := saveLaunchSetting(tx, now, kind, id, setting, true); err != nil {
+			return err
+		}
+		_, err := appendBusEventsWith(tx, facts, time.Now())
+		return err
 	})
 }
 
@@ -522,7 +526,7 @@ func applyMigration167(tx *sql.Tx, migrationSQL string) error {
 	return err
 }
 
-func (s *Store) CommitCrewSettings(w DocumentWrite, fact BusEvent, now time.Time, setting LaunchDesktopSetting) (DocumentWriteResult, error) {
+func (s *Store) CommitCrewSettings(w DocumentWrite, fact BusEvent, now time.Time, setting LaunchDesktopSetting, extra ...BusEvent) (DocumentWriteResult, error) {
 	table, err := s.documentTable(w.Schema)
 	if err != nil {
 		return DocumentWriteResult{}, err
@@ -534,6 +538,9 @@ func (s *Store) CommitCrewSettings(w DocumentWrite, fact BusEvent, now time.Time
 			return err
 		}
 		if err := saveLaunchSetting(tx, stamp, "crew", w.ID, setting, false); err != nil {
+			return err
+		}
+		if _, err := appendBusEventsWith(tx, extra, now); err != nil {
 			return err
 		}
 		result = results[0]

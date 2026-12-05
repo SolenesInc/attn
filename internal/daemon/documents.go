@@ -63,25 +63,17 @@ func documentChangedFact(namespace string, collection string, id string, deleted
 	return store.DocumentChangedFact(namespace, collection, id, deleted)
 }
 
-func (d *Daemon) announceCommittedWrite(fact store.BusEvent, seq int64) {
-	d.coalesceSnapshots(func() {
-		if d.eventBus == nil {
-			d.projectToClients(bus.Event{
-				Seq: seq, Name: fact.Name, Subject: fact.Subject, Payload: json.RawMessage(fact.Payload),
-			})
-			return
-		}
-		d.eventBus.Announce()
-	})
+func (d *Daemon) announceCommittedWrite(store.BusEvent, int64) {
+	d.announceCommitted()
 }
 
-func (d *Daemon) publishCollectionRemoved(namespace, collection string, documents int) {
-	d.publishFact(FactDocumentCollectionRemoved, docstore.Target(namespace, collection),
+func collectionRemovedFact(namespace, collection string, documents int) store.BusEvent {
+	return busFactJSON(FactDocumentCollectionRemoved, docstore.Target(namespace, collection),
 		documentCollectionRemoved{Namespace: namespace, Collection: collection, Documents: documents})
 }
 
-func (d *Daemon) publishCollectionRedeclared(namespace, collection string) {
-	d.publishFact(FactDocumentCollectionRedeclared, docstore.Target(namespace, collection),
+func collectionRedeclaredFact(namespace, collection string) store.BusEvent {
+	return busFactJSON(FactDocumentCollectionRedeclared, docstore.Target(namespace, collection),
 		documentCollectionRedeclared{Namespace: namespace, Collection: collection})
 }
 
@@ -298,13 +290,13 @@ func (d *Daemon) handleDocDefine(conn net.Conn, msg *protocol.DocDefineMessage) 
 		d.sendError(conn, "no database")
 		return
 	}
-	redeclared, err := d.store.DefineDocumentCollection(schema, time.Now())
+	redeclared, err := d.store.DefineDocumentCollection(schema, time.Now(), collectionRedeclaredFact(schema.Namespace, schema.Collection))
 	if err != nil {
 		d.sendDocError(conn, err)
 		return
 	}
 	if redeclared {
-		d.publishCollectionRedeclared(schema.Namespace, schema.Collection)
+		d.announceCommitted()
 	}
 	d.sendDocResponse(conn, protocol.Response{
 		Ok:              true,
@@ -321,14 +313,14 @@ func (d *Daemon) handleDocUndefine(conn net.Conn, msg *protocol.DocUndefineMessa
 		d.sendDocError(conn, err)
 		return
 	}
-	removed, err := d.store.DeleteDocumentCollection(msg.Namespace, msg.Collection)
+	removed, err := d.store.DeleteDocumentCollection(msg.Namespace, msg.Collection, func(n int) store.BusEvent {
+		return collectionRemovedFact(msg.Namespace, msg.Collection, n)
+	})
 	if err != nil {
 		d.sendDocError(conn, err)
 		return
 	}
-	d.coalesceSnapshots(func() {
-		d.publishCollectionRemoved(msg.Namespace, msg.Collection, removed)
-	})
+	d.announceCommitted()
 	d.sendDocResponse(conn, protocol.Response{
 		Ok: true,
 		DocUndefineResult: &protocol.DocUndefineResult{

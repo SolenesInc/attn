@@ -51,6 +51,7 @@ type Consumer struct {
 
 type Store interface {
 	Append(e Event, now time.Time) (int64, error)
+	AppendBatch(events []Event, now time.Time) ([]int64, error)
 	Since(cursor int64, limit int) ([]Event, error)
 	// Bounds reports head as the last seq ever assigned, and earliest as
 	// head+1 when retention has removed every event.
@@ -189,6 +190,20 @@ func (b *Bus) PublishFrom(source, name, subject string, payload any) (int64, err
 	return b.publish(Event{Name: name, Subject: subject, Source: source}, payload)
 }
 
+func (b *Bus) PublishBatch(events []Event) ([]int64, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+	copied := make([]Event, len(events))
+	for i, ev := range events {
+		if strings.TrimSpace(ev.Name) == "" {
+			return nil, errors.New("bus: publish requires an event name")
+		}
+		copied[i] = ev
+	}
+	return b.publishEvents(copied)
+}
+
 func (b *Bus) publish(ev Event, payload any) (int64, error) {
 	if strings.TrimSpace(ev.Name) == "" {
 		return 0, errors.New("bus: publish requires an event name")
@@ -200,27 +215,62 @@ func (b *Bus) publish(ev Event, payload any) (int64, error) {
 		}
 		ev.Payload = raw
 	}
+	seqs, err := b.publishEvents([]Event{ev})
+	if err != nil {
+		return 0, err
+	}
+	return seqs[0], nil
+}
+
+func (b *Bus) publishEvents(events []Event) ([]int64, error) {
 	b.publishMu.Lock()
 	defer b.publishMu.Unlock()
 
 	now := b.now()
-	ev.CreatedAt = now
+	for i := range events {
+		events[i].CreatedAt = now
+	}
 
 	if b.store == nil {
-		b.fanoutEphemeral(ev)
-		return 0, nil
+		for _, ev := range events {
+			b.fanoutEphemeral(ev)
+		}
+		return make([]int64, len(events)), nil
 	}
 
-	seq, err := b.store.Append(ev, now)
+	if !b.marked {
+		b.markHead()
+	}
+
+	var (
+		seqs []int64
+		err  error
+	)
+	if len(events) == 1 {
+		var seq int64
+		seq, err = b.store.Append(events[0], now)
+		if err == nil {
+			seqs = []int64{seq}
+		}
+	} else {
+		seqs, err = b.store.AppendBatch(events, now)
+	}
 	if err != nil {
-		b.fanoutEphemeral(ev)
-		return 0, fmt.Errorf("bus: appending %s: %w", ev.Name, err)
+		for _, ev := range events {
+			b.fanoutEphemeral(ev)
+		}
+		if len(events) == 1 {
+			return nil, fmt.Errorf("bus: appending %s: %w", events[0].Name, err)
+		}
+		return nil, fmt.Errorf("bus: appending %d events: %w", len(events), err)
 	}
-	ev.Seq = seq
+	for i := range events {
+		events[i].Seq = seqs[i]
+	}
 
-	b.announceLocked(&ev)
-	b.wakeDurables(ev.Name)
-	return seq, nil
+	names, wakeAll := b.announceLocked(events)
+	b.wakeDurablesFor(names, wakeAll)
+	return seqs, nil
 }
 
 func (b *Bus) Retention() time.Duration {
@@ -234,8 +284,8 @@ func (b *Bus) Announce() {
 	pausepoint.At(pausepoint.BusAnnounce)
 	b.publishMu.Lock()
 	defer b.publishMu.Unlock()
-	b.announceLocked(nil)
-	b.wakeDurables("")
+	names, wakeAll := b.announceLocked(nil)
+	b.wakeDurablesFor(names, wakeAll)
 }
 
 func (b *Bus) markHead() bool {
@@ -249,34 +299,48 @@ func (b *Bus) markHead() bool {
 	return true
 }
 
-func (b *Bus) announceLocked(fallback *Event) {
-	if !b.marked && !b.markHead() {
-		if fallback != nil {
-			b.fanoutEphemeral(*fallback)
+func (b *Bus) announceLocked(fallback []Event) ([]string, bool) {
+	if !b.marked {
+		b.markHead()
+		for _, ev := range fallback {
+			b.fanoutEphemeral(ev)
 		}
-		return
+		return nil, true
 	}
+	var names []string
 	for {
 		events, err := b.store.Since(b.announced, b.batchSize)
 		if err != nil {
 			b.log("bus: reading the log forward from seq %d to announce: %v", b.announced, err)
-			if fallback != nil && fallback.Seq > b.announced {
-				b.fanoutEphemeral(*fallback)
-				b.announced = fallback.Seq
+			for _, ev := range fallback {
+				if ev.Seq > b.announced {
+					b.fanoutEphemeral(ev)
+					b.announced = ev.Seq
+				}
 			}
-			return
+			return nil, true
 		}
 		if len(events) == 0 {
-			return
+			return names, false
 		}
 		for _, ev := range events {
 			b.fanoutEphemeral(ev)
+			names = appendDistinct(names, ev.Name)
 			b.announced = ev.Seq
 		}
 		if len(events) < b.batchSize {
-			return
+			return names, false
 		}
 	}
+}
+
+func appendDistinct(names []string, name string) []string {
+	for _, existing := range names {
+		if existing == name {
+			return names
+		}
+	}
+	return append(names, name)
 }
 
 func (b *Bus) fanoutEphemeral(ev Event) {
@@ -294,21 +358,41 @@ func (b *Bus) fanoutEphemeral(ev Event) {
 	}
 }
 
-// wakeDurables wakes the consumers whose filter matches name, or every consumer when name is
-// empty; a consumer skipped here still advances past the event on its next poll.
-func (b *Bus) wakeDurables(name string) {
+func (b *Bus) wakeDurablesFor(names []string, wakeAll bool) {
+	if !wakeAll && len(names) == 0 {
+		return
+	}
 	b.mu.Lock()
 	ds := append([]*durable(nil), b.durables...)
 	b.mu.Unlock()
 
 	for _, d := range ds {
-		if name != "" && !d.matches(name) {
+		if !wakeAll && !d.matchesAny(names) {
 			continue
 		}
 		select {
 		case d.wake <- struct{}{}:
 		default:
 		}
+	}
+}
+
+func (b *Bus) Wake(name string) {
+	b.mu.Lock()
+	var found *durable
+	for _, d := range b.durables {
+		if d.name == name {
+			found = d
+			break
+		}
+	}
+	b.mu.Unlock()
+	if found == nil {
+		return
+	}
+	select {
+	case found.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -556,6 +640,12 @@ func (b *Bus) initConsumer(d *durable, head int64) error {
 		return fmt.Errorf("bus: updating consumer %s: %w", d.name, err)
 	}
 	d.setPosition(existing.Cursor, existing.Enabled)
+	if existing.Enabled && existing.Cursor < head {
+		select {
+		case d.wake <- struct{}{}:
+		default:
+		}
+	}
 	return nil
 }
 
@@ -742,6 +832,10 @@ func (b *Bus) drainEnabled(d *durable) error {
 			if err := b.advance(d, skipped); err != nil {
 				return err
 			}
+			d.clearFailure()
+		}
+		if len(events) < b.batchSize {
+			return nil
 		}
 	}
 }
@@ -873,6 +967,17 @@ func (d *durable) matches(name string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.filter.Matches(name)
+}
+
+func (d *durable) matchesAny(names []string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, name := range names {
+		if d.filter.Matches(name) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *durable) filterExpr() string {

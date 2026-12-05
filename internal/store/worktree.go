@@ -85,15 +85,21 @@ const worktreeColumns = `path, branch, main_repo, created_at, origin, pinned_at,
 	observed_at, head_sha, detached, dirty, dirty_files, stashes, unpushed, merged_signal,
 	prunable, last_activity_at, sweep_status, sweep_reason, sweep_at, refresh_error`
 
-func (s *Store) AddWorktree(wt *Worktree) {
+func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.db == nil {
-		return
+		return false
 	}
 
-	s.execLog(`
+	tx, err := s.db.Begin()
+	if err != nil {
+		log.Printf("[store] add worktree %s: %v", wt.Path, err)
+		return false
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`
 		INSERT INTO worktrees (path, branch, main_repo, created_at, origin, pinned_at)
 		VALUES (?, ?, ?, ?, ?, CASE WHEN ? = ? THEN COALESCE((SELECT pinned_at FROM forgotten_worktree_pins WHERE path = ?), '') ELSE '' END)
 		ON CONFLICT(path) DO UPDATE SET
@@ -101,8 +107,23 @@ func (s *Store) AddWorktree(wt *Worktree) {
 			main_repo = excluded.main_repo`,
 		wt.Path, wt.Branch, wt.MainRepo, wt.CreatedAt.Format(time.RFC3339), string(wt.Origin),
 		string(wt.Origin), string(WorktreeOriginGit), wt.Path,
-	)
-	s.execLog(`DELETE FROM forgotten_worktree_pins WHERE path = ?`, wt.Path)
+	); err != nil {
+		log.Printf("[store] add worktree %s: %v", wt.Path, err)
+		return false
+	}
+	if _, err := tx.Exec(`DELETE FROM forgotten_worktree_pins WHERE path = ?`, wt.Path); err != nil {
+		log.Printf("[store] add worktree %s: %v", wt.Path, err)
+		return false
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		log.Printf("[store] add worktree %s: %v", wt.Path, err)
+		return false
+	}
+	if err := tx.Commit(); err != nil {
+		log.Printf("[store] add worktree %s: %v", wt.Path, err)
+		return false
+	}
+	return true
 }
 
 func (s *Store) GetWorktree(path string) *Worktree {
@@ -121,15 +142,33 @@ func (s *Store) GetWorktree(path string) *Worktree {
 	return wt
 }
 
-func (s *Store) RemoveWorktree(path string) {
+func (s *Store) RemoveWorktree(path string, facts ...BusEvent) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.db == nil {
-		return
+		return false
 	}
 
-	s.execLog("DELETE FROM worktrees WHERE path = ?", path)
+	tx, err := s.db.Begin()
+	if err != nil {
+		log.Printf("[store] remove worktree %s: %v", path, err)
+		return false
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("DELETE FROM worktrees WHERE path = ?", path); err != nil {
+		log.Printf("[store] remove worktree %s: %v", path, err)
+		return false
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		log.Printf("[store] remove worktree %s: %v", path, err)
+		return false
+	}
+	if err := tx.Commit(); err != nil {
+		log.Printf("[store] remove worktree %s: %v", path, err)
+		return false
+	}
+	return true
 }
 
 func (s *Store) ListWorktreesByRepo(mainRepo string) []*Worktree {

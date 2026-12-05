@@ -77,20 +77,20 @@ func (d *Daemon) offerRelease(offered string) {
 		if n.Kind != notificationKindReleaseAvailable || !(reached || replaced) {
 			continue
 		}
-		resolved, err := d.store.ResolveNotification(n.ID, time.Now())
+		resolved, err := d.store.ResolveNotification(n.ID, time.Now(), FactNotificationRead)
 		if err != nil {
 			d.logf("release offer: resolve the %s offer: %v", n.SourceID, err)
 			continue
 		}
 		if resolved {
-			d.publishFact(FactNotificationRead, n.ID, nil)
+			d.announceCommitted()
 		}
 	}
 	if offered == "" {
 		return
 	}
 	impact := "Update installs attn " + offered + " and restarts attn. Your agents keep running."
-	record, created, err := d.store.EnsureNotification(store.NotificationRecord{
+	_, created, err := d.store.EnsureNotification(store.NotificationRecord{
 		ID:         notificationKindReleaseAvailable + ":" + offered,
 		Kind:       notificationKindReleaseAvailable,
 		Severity:   store.NotificationInfo,
@@ -101,13 +101,13 @@ func (d *Daemon) offerRelease(offered string) {
 		Actions:    []store.NotificationAction{{Kind: notificationActionUpdate, Label: "Update"}},
 		SourceKind: "update",
 		SourceID:   offered,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("release offer: offer %s: %v", offered, err)
 		return
 	}
 	if created {
-		d.publishFact(FactNotificationCreated, record.ID, nil)
+		d.announceCommitted()
 	}
 }
 

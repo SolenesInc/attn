@@ -7,30 +7,54 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view sessionmonitor.View) {
+func (d *Daemon) monitorRuntimeFacts(session protocol.SessionID, previous, view sessionmonitor.View) []store.BusEvent {
+	var facts []store.BusEvent
 	if previous.Live.V != view.Live.V {
-		d.publishFact(FactSessionLiveChanged, string(session), nil)
+		facts = append(facts, busFact(FactSessionLiveChanged, string(session)))
 	}
 	if previous.HarnessTitle.V != view.HarnessTitle.V && d.store.SessionLabels(session).UserLabel == "" {
-		d.publishFact(FactSessionRenamed, string(session), nil)
-	}
-	if previous.TerminalTitle.V != view.TerminalTitle.V {
-		d.publishFact(FactSessionTitleChanged, string(session), nil)
-	}
-	d.reactFileReports(session, previous, view)
-	d.observeAttention(session, previous, view)
-	if view.AssistantWindow.V != previous.AssistantWindow.V {
-		d.publishFact(FactSessionAssistantWindowChanged, string(session), nil)
+		facts = append(facts, busFact(FactSessionRenamed, string(session)))
 	}
 	if previous.Branch.V != view.Branch.V {
-		d.logf("Branch changed: session=%s branch=%s isWorktree=%v", session, view.Branch.V.Branch, view.Branch.V.IsWorktree)
-		d.publishFact(FactSessionBranchChanged, string(session), nil)
+		facts = append(facts, busFact(FactSessionBranchChanged, string(session)))
 	}
 	state, turn := view.State.V, view.Turn.V
 	stateChanged := state.Sequence != previous.State.V.Sequence
 	if view.LastModelRequestAt.V != previous.LastModelRequestAt.V && !stateChanged {
-		d.publishFact(FactSessionModelRequestStarted, string(session), nil)
+		facts = append(facts, busFact(FactSessionModelRequestStarted, string(session)))
 	}
+	broadcast := view.RunRecord.V.Path != previous.RunRecord.V.Path
+	if stateChanged && !state.Quiet {
+		broadcast = broadcast || state.Broadcast
+	}
+	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) {
+		broadcast = true
+	}
+	if settler := settledBy(previous.Turn.V, turn); settler != "" {
+		facts = append(facts, busFactJSON(FactSessionStateChanged, string(session), turnSettledFact{SettledBy: settler}))
+	} else if broadcast {
+		facts = append(facts, busFact(FactSessionStateChanged, string(session)))
+	}
+	return facts
+}
+
+func hasCommittedFact(names []string, name string) bool {
+	for _, existing := range names {
+		if existing == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view sessionmonitor.View, committed []string, linked, usageChanged bool) {
+	if previous.Branch.V != view.Branch.V {
+		d.logf("Branch changed: session=%s branch=%s isWorktree=%v", session, view.Branch.V.Branch, view.Branch.V.IsWorktree)
+	}
+	d.reactFileReports(session, previous, view)
+	d.observeAttention(session, previous, view)
+	state, turn := view.State.V, view.Turn.V
+	stateChanged := state.Sequence != previous.State.V.Sequence
 	if previous.FirstReportAt.V.IsZero() && !view.FirstReportAt.V.IsZero() {
 		d.noteLaunchStarted(session)
 	}
@@ -54,11 +78,41 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 	if becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || initialPromptTaken(previous, view) || previous.RunRecord.V.ID != view.RunRecord.V.ID || previous.Conversation.V.NativeID != view.Conversation.V.NativeID {
 		d.kickSessionInboxAddresses(session)
 	}
-	if settler := settledBy(previous.Turn.V, turn); settler != "" {
-		d.publishFact(FactSessionStateChanged, string(session), turnSettledFact{SettledBy: settler})
-	} else if broadcast {
-		d.broadcastSessionStateChanged(session)
-	}
+
+	d.coalesceSnapshots(func() {
+		if len(committed) > 0 || linked {
+			d.announceCommitted()
+		}
+		if usageChanged {
+			d.publishSessionCostChanged(session)
+		}
+		if previous.Live.V != view.Live.V && !hasCommittedFact(committed, FactSessionLiveChanged) {
+			d.publishFact(FactSessionLiveChanged, string(session), nil)
+		}
+		if previous.HarnessTitle.V != view.HarnessTitle.V && d.store.SessionLabels(session).UserLabel == "" && !hasCommittedFact(committed, FactSessionRenamed) {
+			d.publishFact(FactSessionRenamed, string(session), nil)
+		}
+		if previous.TerminalTitle.V != view.TerminalTitle.V {
+			d.publishFact(FactSessionTitleChanged, string(session), nil)
+		}
+		if view.AssistantWindow.V != previous.AssistantWindow.V {
+			d.publishFact(FactSessionAssistantWindowChanged, string(session), nil)
+		}
+		if previous.Branch.V != view.Branch.V && !hasCommittedFact(committed, FactSessionBranchChanged) {
+			d.publishFact(FactSessionBranchChanged, string(session), nil)
+		}
+		if view.LastModelRequestAt.V != previous.LastModelRequestAt.V && !stateChanged && !hasCommittedFact(committed, FactSessionModelRequestStarted) {
+			d.publishFact(FactSessionModelRequestStarted, string(session), nil)
+		}
+		if !hasCommittedFact(committed, FactSessionStateChanged) {
+			if settler := settledBy(previous.Turn.V, turn); settler != "" {
+				d.publishFact(FactSessionStateChanged, string(session), turnSettledFact{SettledBy: settler})
+			} else if broadcast {
+				d.broadcastSessionStateChanged(session)
+			}
+		}
+	})
+
 	if exit := view.Exit.V; exit != nil && !exit.Held && !sameAppliedExit(exit, previous.Exit.V) {
 		d.reactSessionExit(session, *exit)
 	}

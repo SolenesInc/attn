@@ -105,6 +105,9 @@ func (d *Daemon) latestUpdateRunForApp() *protocol.UpdateRun {
 }
 
 func (d *Daemon) projectUpdateRun() {
+	if !d.wsHub.hasClients() {
+		return
+	}
 	run := d.latestUpdateRunForApp()
 	if run == nil {
 		return
@@ -199,7 +202,7 @@ func (d *Daemon) requestUpdate(profileID, requester, reason string) (*protocol.U
 	if err := d.resolveRequestNotifications(pending); err != nil {
 		return nil, err
 	}
-	note, _, err := d.store.EnsureNotification(store.NotificationRecord{
+	note, created, err := d.store.EnsureNotification(store.NotificationRecord{
 		ID:       notificationKindUpdateRequest + ":" + request.ID,
 		Kind:     notificationKindUpdateRequest,
 		Severity: store.NotificationInfo,
@@ -214,7 +217,7 @@ func (d *Daemon) requestUpdate(profileID, requester, reason string) (*protocol.U
 		SourceKind: "update",
 		SourceID:   request.ID,
 		ProfileID:  profileID,
-	}, now)
+	}, now, FactNotificationCreated)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +225,9 @@ func (d *Daemon) requestUpdate(profileID, requester, reason string) (*protocol.U
 	if err := d.store.AddUpdateRequest(request, store.UpdateRequestPending, "", now); err != nil {
 		return nil, err
 	}
-	d.publishFact(FactNotificationCreated, note.ID, nil)
+	if created {
+		d.announceCommitted()
+	}
 	return &protocol.UpdateRequestResult{RequestID: request.ID}, nil
 }
 
@@ -386,12 +391,12 @@ func (d *Daemon) resolveRequestNotifications(requests []store.UpdateRequest) err
 			continue
 		}
 		seen[request.NotificationID] = true
-		resolved, err := d.store.ResolveNotification(request.NotificationID, time.Now())
+		resolved, err := d.store.ResolveNotification(request.NotificationID, time.Now(), FactNotificationRead)
 		if err != nil {
 			return err
 		}
 		if resolved {
-			d.publishFact(FactNotificationRead, request.NotificationID, nil)
+			d.announceCommitted()
 		}
 	}
 	return nil

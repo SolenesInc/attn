@@ -60,7 +60,7 @@ const (
 
 const openAsk = "answered_at = ''"
 
-func (s *Store) AddAsk(a Ask, defaultDueAt time.Time) error {
+func (s *Store) AddAsk(a Ask, defaultDueAt time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -103,6 +103,9 @@ func (s *Store) AddAsk(a Ask, defaultDueAt time.Time) error {
 	}
 	if n > 0 {
 		if err := addAskReferences(tx, a.ID, 0, a.References); err != nil {
+			return err
+		}
+		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -243,7 +246,7 @@ func amendmentsOf(db rowsQuerier, askID string, references map[int][]protocol.As
 	return amendments, rows.Err()
 }
 
-func (s *Store) AmendAsk(id string, amendment AskAmendment) error {
+func (s *Store) AmendAsk(id string, amendment AskAmendment, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -264,6 +267,9 @@ func (s *Store) AmendAsk(id string, amendment AskAmendment) error {
 		return err
 	}
 	if err := addAskReferences(tx, id, seq, amendment.References); err != nil {
+		return err
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -334,16 +340,27 @@ func (s *Store) getAsk(id, condition string) (Ask, error) {
 	return a, readAskAfterward(s.db, &a)
 }
 
-func (s *Store) CloseAsk(id string) error {
+func (s *Store) CloseAsk(id string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return ErrAskNotOpen
 	}
-	return expectOpenAsk(s.db.Exec("DELETE FROM asks WHERE id = ? AND "+openAsk, id))
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := expectOpenAsk(tx.Exec("DELETE FROM asks WHERE id = ? AND "+openAsk, id)); err != nil {
+		return err
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-func (s *Store) AnswerAsk(profileID, id string, reply protocol.AskReply, answer inbox.Item, at time.Time) error {
+func (s *Store) AnswerAsk(profileID, id string, reply protocol.AskReply, answer inbox.Item, at time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -360,15 +377,22 @@ func (s *Store) AnswerAsk(profileID, id string, reply protocol.AskReply, answer 
 	if err := putInbox(tx, answer, at); err != nil {
 		return err
 	}
+	if _, err := appendBusEventsWith(tx, facts, at); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
-func (s *Store) AnswerAskWithNote(profileID, id string, reply protocol.AskReply, answer inbox.Item, note DocumentWrite, fact BusEvent, events []BusEvent, now time.Time) (DocumentWriteResult, []int64, error) {
+func (s *Store) AnswerAskWithNote(profileID, id string, reply protocol.AskReply, answer inbox.Item, note DocumentWrite, fact BusEvent, events []BusEvent, now time.Time, extra ...BusEvent) (DocumentWriteResult, []int64, error) {
 	results, eventSeqs, err := s.commitDocumentWrites([]DocumentCommit{{Write: note, Fact: fact}}, events, now, true, func(tx *sql.Tx) (bool, error) {
 		if err := replyToAsk(tx, profileID, id, reply, now); err != nil {
 			return true, err
 		}
-		return true, putInbox(tx, answer, now)
+		if err := putInbox(tx, answer, now); err != nil {
+			return true, err
+		}
+		_, err := appendBusEventsWith(tx, extra, now)
+		return true, err
 	})
 	if err != nil {
 		return DocumentWriteResult{}, nil, err
@@ -435,22 +459,56 @@ func (s *Store) FireAskDefault(id string, notice inbox.Item, now time.Time) (boo
 	return true, tx.Commit()
 }
 
-func (s *Store) ForgetRepliesBefore(cutoff time.Time) ([]string, error) {
+func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact ...string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return nil, nil
 	}
-	return deleteAsks(s.db, "DELETE FROM asks WHERE answered_at != '' AND answered_at < ? RETURNING id", cutoff.UTC().Format(sortableTimeFormat))
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	ids, err := deleteAsks(tx, "DELETE FROM asks WHERE answered_at != '' AND answered_at < ? RETURNING id", cutoff.UTC().Format(sortableTimeFormat))
+	if err != nil {
+		return nil, err
+	}
+	if len(closedFact) > 0 {
+		if err := appendFactsForIDs(tx, closedFact[0], ids, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
-func (s *Store) CloseAsksTo(to who.Address) ([]string, error) {
+func (s *Store) CloseAsksTo(to who.Address, closedFact ...string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return nil, nil
 	}
-	return closeAsksTo(s.db, to)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	ids, err := closeAsksTo(tx, to)
+	if err != nil {
+		return nil, err
+	}
+	if len(closedFact) > 0 {
+		if err := appendFactsForIDs(tx, closedFact[0], ids, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 func closeAsksTo(db rowsQuerier, to who.Address) ([]string, error) {

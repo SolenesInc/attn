@@ -731,17 +731,17 @@ func (d *Daemon) notifyNotebookConflict(folder, root, rel string) error {
 	d.notebookSync.mu.Unlock()
 	for _, profileID := range users {
 		sum := sha256.Sum256([]byte(profileID + "\x00" + root + "\x00" + rel))
-		notification, inserted, err := d.store.EnsureNotification(store.NotificationRecord{
+		_, inserted, err := d.store.EnsureNotification(store.NotificationRecord{
 			ID: "notebook-conflict-" + hex.EncodeToString(sum[:]), Kind: "notebook_sync_conflict", Severity: store.NotificationWarning,
 			Title:      "Notebook conflict copy",
 			Body:       fmt.Sprintf("Both versions were kept. Compare %s and %s, merge what you need, then remove the conflict copy.", notebookConflictOriginal(path), path),
 			SourceKind: "notebook", SourceID: rel, ProfileID: profileID,
-		}, time.Now())
+		}, time.Now(), FactNotificationCreated)
 		if err != nil {
 			return err
 		}
 		if inserted {
-			d.publishFact(FactNotificationCreated, notification.ID, nil)
+			d.announceCommitted()
 		}
 	}
 	return nil

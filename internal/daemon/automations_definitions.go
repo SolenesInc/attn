@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/victorarias/attn/internal/automation"
@@ -151,7 +152,7 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 		}
 		setting = &chosen
 	}
-	definition, err := d.store.UpsertAutomationDefinitionWithLaunch(spec.ID, spec.Name, string(canonical), profileID, time.Now(), setting)
+	definition, err := d.store.UpsertAutomationDefinitionWithLaunch(spec.ID, spec.Name, string(canonical), profileID, time.Now(), setting, FactAutomationChanged)
 	if err != nil {
 		return definition, err
 	}
@@ -161,7 +162,7 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 	if setting != nil || existing == nil {
 		d.publishArrangementChanged(definition.ProfileID)
 	}
-	d.broadcastAutomationsChanged(definition.ID)
+	d.announceCommitted()
 	if err := d.redecorateSessionsOfDefinition(existing, spec, definition); err != nil {
 		return definition, err
 	}
@@ -247,7 +248,8 @@ func (d *Daemon) automationSetEnabled(ctx context.Context, definitionID int, ena
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
-	definition, changed, err := d.store.SetAutomationEnabled(definitionID, enabled, time.Now())
+	fact := busFact(FactAutomationChanged, strconv.Itoa(definitionID))
+	definition, changed, err := d.store.SetAutomationEnabled(definitionID, enabled, time.Now(), fact)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +262,7 @@ func (d *Daemon) automationSetEnabled(ctx context.Context, definitionID int, ena
 	if !enabled {
 		err = d.cancelPendingAutomationRuns(definitionID, store.AutomationCancelReasonDefinitionDisabled)
 	}
-	d.broadcastAutomationsChanged(definitionID)
+	d.announceCommitted()
 	return definition, err
 }
 
@@ -290,9 +292,10 @@ func (d *Daemon) automationDelete(ctx context.Context, definitionID int) error {
 	if err := d.store.FenceAutomationProviderCursors(definitionID, now); err != nil {
 		return err
 	}
-	if err := d.store.DeleteAutomationDefinition(definitionID, now); err != nil {
+	fact := busFact(FactAutomationChanged, strconv.Itoa(definitionID))
+	if err := d.store.DeleteAutomationDefinition(definitionID, now, fact); err != nil {
 		return err
 	}
-	d.broadcastAutomationsChanged(definitionID)
+	d.announceCommitted()
 	return nil
 }

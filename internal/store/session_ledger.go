@@ -72,7 +72,7 @@ type SessionClosure struct {
 	ReleasedConversation string
 }
 
-func (s *Store) CloseSession(id protocol.SessionID, closed SessionClose, now time.Time) (SessionClosure, error) {
+func (s *Store) CloseSession(id protocol.SessionID, closed SessionClose, now time.Time, closedAskFact ...string) (SessionClosure, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -112,7 +112,11 @@ func (s *Store) CloseSession(id protocol.SessionID, closed SessionClose, now tim
 	}
 	defer tx.Rollback()
 	closed.By = by
-	closedNow, emptied, asks, err := s.closeSessionTx(tx, id, closed, at)
+	askFact := ""
+	if len(closedAskFact) > 0 {
+		askFact = closedAskFact[0]
+	}
+	closedNow, emptied, asks, err := s.closeSessionTx(tx, id, closed, at, askFact)
 	if err != nil || !closedNow {
 		return SessionClosure{}, err
 	}
@@ -144,7 +148,7 @@ func conversationReleasedByTx(tx *sql.Tx, id protocol.SessionID) (string, error)
 
 // closeSessionTx closes an open session's row, unplaces it, finalizes its cost and closes the asks
 // addressed to it; the caller forgets the cost and announces an emptied desktop after commit.
-func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed SessionClose, at string) (bool, bool, []string, error) {
+func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed SessionClose, at, closedAskFact string) (bool, bool, []string, error) {
 	result, err := tx.Exec(`UPDATE sessions SET closed_at = ?, closed_by = ?, close_reason = ?,
 		user_label = CASE WHEN agent = 'shell' AND user_label = '' THEN ? ELSE user_label END
 		WHERE id = ? AND closed_at = ''`, at, closed.By, strings.TrimSpace(closed.Reason), closed.FallbackLabel, id)
@@ -174,6 +178,9 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	asks, err := closeAsksTo(tx, who.ToSession(id))
 	if err != nil {
 		return false, false, nil, fmt.Errorf("close session %s asks: %w", id, err)
+	}
+	if err := appendFactsForIDs(tx, closedAskFact, asks, time.Now()); err != nil {
+		return false, false, nil, fmt.Errorf("close session %s ask facts: %w", id, err)
 	}
 	emptied, err := stampEmptyDesktops(tx, unplacedAt)
 	if err != nil {

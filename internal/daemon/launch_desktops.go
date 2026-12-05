@@ -83,8 +83,14 @@ func (d *Daemon) launchDesktopResult(action, requestID, kind, id string, setting
 			chosen = &fromRef
 		}
 	}
+	var launchFact store.BusEvent
 	if err == nil && chosen != nil {
-		err = d.store.SetLaunchDesktop(kind, id, *chosen)
+		if kind == "crew" {
+			launchFact = busFact(FactCrewUpdated, id)
+		} else {
+			launchFact = busFact(FactAutomationChanged, id)
+		}
+		err = d.store.SetLaunchDesktop(kind, id, *chosen, launchFact)
 	}
 	if err == nil {
 		item, desktops, readErr := d.store.LaunchDesktopChoices(kind, id)
@@ -117,11 +123,7 @@ func (d *Daemon) launchDesktopResult(action, requestID, kind, id string, setting
 	}
 	if err == nil && chosen != nil {
 		d.publishArrangementChanged(result.Item.ProfileID)
-		if kind == "crew" {
-			d.publishFact(FactCrewUpdated, id, nil)
-		} else {
-			d.publishFact(FactAutomationChanged, id, nil)
-		}
+		d.announceCommitted()
 	}
 	return result
 }

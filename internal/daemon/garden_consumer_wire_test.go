@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -73,7 +74,7 @@ func TestALateSeedBellRingsWhoeverTendsTheSeedNow(t *testing.T) {
 			}
 		}
 		seedBellsConsumerEnabled(t, app, true)
-		w.advance(bus.DefaultPollInterval)
+		w.advance(0)
 
 		for _, earlier := range []string{"first", "second"} {
 			if items := readInbox(t, cli, earlier, 0).Items; len(items) != 0 {
@@ -109,6 +110,85 @@ func TestEditingAWatchedSeedRingsNoOne(t *testing.T) {
 		w.advance(0)
 		if items := readInbox(t, cli, "watcher", 0).Items; len(items) != 1 {
 			t.Errorf("a ringing note after the edit left the watcher %q, want one bell", inboxContents(items))
+		}
+	})
+}
+
+func TestAnOvertakingUpdateStillWakesDurableConsumersOfAnEarlierCommit(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "watcher", "writer")
+		seed := plantSeedAs(t, cli, "writer", "overtaken wake")
+		if _, err := cli.SeedWatch("watcher", seed, false); err != nil {
+			t.Fatal(err)
+		}
+
+		announce := w.PauseAt(pausepoint.BusAnnounce)
+		noteDone := make(chan error, 1)
+		go func() {
+			_, err := cli.SeedNote("writer", seed, "please look", "", true, nil)
+			noteDone <- err
+		}()
+		announce.Await()
+
+		app.Send(protocol.MuteAuthorMessage{Cmd: protocol.CmdMuteAuthor, Author: "octocat"})
+		_ = busStatus(t, app)
+
+		announce.Release()
+		if err := <-noteDone; err != nil {
+			t.Fatal(err)
+		}
+		w.advance(0)
+		if items := readInbox(t, cli, "watcher", 0).Items; len(items) != 1 || !strings.Contains(items[0].Content, seed) {
+			t.Fatalf("overtaking update left watcher inbox = %q, want one bell for %s", inboxContents(items), seed)
+		}
+	})
+}
+
+func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "sender")
+		seed := plantSeedAs(t, cli, "sender", "drain after restart")
+		writeCrewCharter(t, w, "trellis")
+		w.restart()
+		w.App()
+		cli = w.Client()
+		giveImportedMemberAHarness(t, cli, "trellis")
+		w.advance(0)
+
+		announce := w.PauseAt(pausepoint.BusAnnounce)
+		tendDone := make(chan error, 1)
+		go func() {
+			_, err := cli.SeedTransition("", seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "trellis"})
+			tendDone <- err
+		}()
+		announce.Await()
+		restore := w.RefuseDatabaseCommits()
+		announce.Release()
+		if err := <-tendDone; err != nil {
+			t.Fatal(err)
+		}
+		w.advance(0)
+		restore()
+		if got := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession); got != "" {
+			t.Fatalf("trellis bound while commits were refused: %q", got)
+		}
+
+		w.stop()
+		w.pauses = nil
+		w.start()
+		w.App()
+		w.advance(0)
+		cli = w.Client()
+		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
+		if dayID == "" {
+			t.Fatalf("lagging consumer did not drain immediately on restart without advancing poll timer")
+		}
+		day := w.bootBubbleClaude(t, string(dayID))
+		day.reply("Ready. <!-- attn:state=idle -->")
+		if mail := readInbox(t, cli, day.id, 0).Items; len(mail) != 1 || !strings.Contains(mail[0].Content, seed) {
+			t.Fatalf("lagging consumer after restart delivered %q, want tended bell for %s", inboxContents(mail), seed)
 		}
 	})
 }

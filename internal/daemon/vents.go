@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/analytics"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/jobs"
@@ -71,11 +72,11 @@ func (d *Daemon) vent(sessionID protocol.SessionID, kind protocol.VentKind, text
 			vent.Queued = true
 		}
 	}
-	d.publishFact(FactVentChanged, vent.ID, nil)
+	d.announceCommitted()
 	return vent.wire(), nil
 }
 
-func (d *Daemon) queueVentRecord(vent storedVent) error {
+func (d *Daemon) queueVentRecord(vent storedVent, facts ...store.BusEvent) error {
 	if vent.Kind != protocol.VentKindAttn {
 		return fmt.Errorf("vent %s is about the agent's other tools, so it stays on this machine. File it under attn first if it is about attn", vent.ID)
 	}
@@ -88,7 +89,7 @@ func (d *Daemon) queueVentRecord(vent storedVent) error {
 	} else if len(line) > analytics.RecordLineLimit {
 		return fmt.Errorf("vent %s cannot be sent: attn-ingest takes records of up to %d bytes, and this vent's record is %d", vent.ID, analytics.RecordLineLimit, len(line))
 	}
-	switch queued, err := d.store.QueueVentRecord(vent.ID, record, vent.Context.Build); {
+	switch queued, err := d.store.QueueVentRecord(vent.ID, record, vent.Context.Build, facts...); {
 	case errors.Is(err, store.ErrVentSent):
 		return fmt.Errorf("vent %s was already sent", vent.ID)
 	case err != nil:
@@ -99,10 +100,10 @@ func (d *Daemon) queueVentRecord(vent storedVent) error {
 	return nil
 }
 
-func (d *Daemon) unqueueVentRecord(id string) (bool, error) {
+func (d *Daemon) unqueueVentRecord(id string, facts ...store.BusEvent) (bool, error) {
 	d.analyticsUpload.run.Lock()
 	defer d.analyticsUpload.run.Unlock()
-	unqueued, err := d.store.UnqueueVentRecord(id)
+	unqueued, err := d.store.UnqueueVentRecord(id, facts...)
 	if errors.Is(err, store.ErrVentSent) {
 		return false, fmt.Errorf("vent %s was already sent to attn's maintainers, so it cannot be kept here", id)
 	}
@@ -125,17 +126,18 @@ func (d *Daemon) setVentSend(id string, send bool, profileID string) error {
 		return err
 	}
 	stored := storedVent{vent}
+	fact := busFact(FactVentChanged, id)
 	if send {
 		if vent.Queued {
 			return nil
 		}
-		if err := d.queueVentRecord(stored); err != nil {
+		if err := d.queueVentRecord(stored, fact); err != nil {
 			return err
 		}
-	} else if unqueued, err := d.unqueueVentRecord(id); err != nil || !unqueued {
+	} else if unqueued, err := d.unqueueVentRecord(id, fact); err != nil || !unqueued {
 		return err
 	}
-	d.publishFact(FactVentChanged, id, nil)
+	d.announceCommitted()
 	return nil
 }
 
@@ -156,8 +158,9 @@ func (d *Daemon) setVentKind(id string, kind protocol.VentKind, profileID string
 	if _, err := d.profileVent(id, profileID); err != nil {
 		return err
 	}
+	fact := busFact(FactVentChanged, id)
 	d.analyticsUpload.run.Lock()
-	changed, err := d.store.SetVentKind(id, kind)
+	changed, err := d.store.SetVentKind(id, kind, fact)
 	d.analyticsUpload.run.Unlock()
 	switch {
 	case errors.Is(err, store.ErrVentSent):
@@ -165,7 +168,7 @@ func (d *Daemon) setVentKind(id string, kind protocol.VentKind, profileID string
 	case err != nil || !changed:
 		return err
 	}
-	d.publishFact(FactVentChanged, id, nil)
+	d.announceCommitted()
 	return nil
 }
 
@@ -173,11 +176,11 @@ func (d *Daemon) announceVentSends(vents []store.Vent) {
 	if len(vents) == 0 {
 		return
 	}
-	d.coalesceSnapshots(func() {
-		for _, vent := range vents {
-			d.publishFact(FactVentChanged, vent.ID, nil)
-		}
-	})
+	facts := make([]bus.Event, len(vents))
+	for i, vent := range vents {
+		facts[i] = bus.Event{Name: FactVentChanged, Subject: vent.ID}
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) recordVent(sessionID protocol.SessionID, kind protocol.VentKind, text string) (storedVent, error) {
@@ -219,7 +222,7 @@ func (d *Daemon) recordVent(sessionID protocol.SessionID, kind protocol.VentKind
 		CreatedAt: time.Now(),
 	}}
 	var taken *store.VentTurnTakenError
-	switch err := d.store.AddVent(vent.Vent); {
+	switch err := d.store.AddVent(vent.Vent, busFact(FactVentChanged, vent.ID)); {
 	case errors.As(err, &taken):
 		return storedVent{}, protocol.Refuse(protocol.RefusalLimit, "the limit is 1 vent per turn, and this turn already has %s. Withdraw it ({attn vent withdraw %s}) and send one vent that covers both", taken.VentID, taken.VentID)
 	case err != nil:
@@ -281,8 +284,9 @@ func (d *Daemon) sessionModels(session *protocol.Session, intent store.LaunchInt
 
 func (d *Daemon) withdrawVent(sessionID protocol.SessionID, id string) (protocol.VentWithdrawResult, error) {
 	id = strings.TrimSpace(id)
+	fact := busFact(FactVentChanged, id)
 	d.analyticsUpload.run.Lock()
-	withdrawn, err := d.store.WithdrawVent(sessionID, id, time.Now())
+	withdrawn, err := d.store.WithdrawVent(sessionID, id, time.Now(), fact)
 	d.analyticsUpload.run.Unlock()
 	if err != nil {
 		return protocol.VentWithdrawResult{}, err
@@ -290,7 +294,7 @@ func (d *Daemon) withdrawVent(sessionID protocol.SessionID, id string) (protocol
 	if !withdrawn {
 		return protocol.VentWithdrawResult{}, fmt.Errorf("%s is not a vent this session can withdraw", id)
 	}
-	d.publishFact(FactVentChanged, id, nil)
+	d.announceCommitted()
 	return protocol.VentWithdrawResult{ID: id}, nil
 }
 
@@ -317,11 +321,12 @@ func (d *Daemon) setVentDismissed(msg *protocol.SetVentDismissedMessage, profile
 	if _, err := d.profileVent(id, profileID); err != nil {
 		return err
 	}
-	changed, err := d.store.SetVentDismissed(id, msg.Dismissed, time.Now())
+	fact := busFact(FactVentChanged, id)
+	changed, err := d.store.SetVentDismissed(id, msg.Dismissed, time.Now(), fact)
 	if err != nil || !changed {
 		return err
 	}
-	d.publishFact(FactVentChanged, id, nil)
+	d.announceCommitted()
 	return nil
 }
 
@@ -351,10 +356,14 @@ func (d *Daemon) plantVentSeed(id, profileID string, by who.Actor) (protocol.See
 	if err != nil {
 		return protocol.Seed{}, fmt.Errorf("seed plant: %w", err)
 	}
-	if _, err := d.store.SetVentPlanted(id, seed.ID); err != nil {
+	fact := busFact(FactVentChanged, id)
+	updated, err := d.store.SetVentPlanted(id, seed.ID, fact)
+	if err != nil {
 		return protocol.Seed{}, fmt.Errorf("planted %s but could not link it to vent %s: %w", seed.ID, id, err)
 	}
-	d.publishFact(FactVentChanged, id, nil)
+	if updated {
+		d.announceCommitted()
+	}
 	return seed, nil
 }
 
@@ -381,10 +390,14 @@ func (d *Daemon) unplantVentSeed(id, profileID string) error {
 	if _, _, err := d.applySeedTransition(vent.PlantedSeedID, garden.VerbWither, garden.Ask{Reason: ventUnplantReason}); err != nil {
 		return fmt.Errorf("withering %s: %w", vent.PlantedSeedID, err)
 	}
-	if _, err := d.store.ClearVentPlanted(id, vent.PlantedSeedID); err != nil {
+	fact := busFact(FactVentChanged, id)
+	cleared, err := d.store.ClearVentPlanted(id, vent.PlantedSeedID, fact)
+	if err != nil {
 		return err
 	}
-	d.publishFact(FactVentChanged, id, nil)
+	if cleared {
+		d.announceCommitted()
+	}
 	return nil
 }
 
@@ -392,11 +405,7 @@ func (d *Daemon) announceDeletedVents(vents []store.Vent) {
 	if len(vents) == 0 {
 		return
 	}
-	d.coalesceSnapshots(func() {
-		for _, vent := range vents {
-			d.publishFact(FactVentChanged, vent.ID, nil)
-		}
-	})
+	d.announceCommitted()
 }
 
 func (d *Daemon) projectVents() {
@@ -439,7 +448,7 @@ func (d *Daemon) ventsSnapshot(profileID string) *protocol.VentsUpdatedMessage {
 }
 
 func (d *Daemon) ventsPruneHandler(_ context.Context, _ *jobs.Job) (any, error) {
-	pruned, err := d.store.PruneVents(time.Now().Add(-ventsRetention))
+	pruned, err := d.store.PruneVents(time.Now().Add(-ventsRetention), FactVentChanged)
 	if err != nil {
 		return nil, fmt.Errorf("pruning vents: %w", err)
 	}

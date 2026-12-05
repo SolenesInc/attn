@@ -26,7 +26,7 @@ func DocumentChangedFact(namespace, collection, id string, deleted bool) BusEven
 	return BusEvent{Name: "document.changed", Subject: docstore.Address(namespace, collection, id), Payload: string(payload)}
 }
 
-func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now time.Time) (bool, error) {
+func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now time.Time, redeclaredFacts ...BusEvent) (bool, error) {
 	if s.db == nil {
 		return false, fmt.Errorf("store: no database")
 	}
@@ -57,6 +57,7 @@ func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now t
 	}
 	defer func() { s.writes.documents.reset(table) }()
 
+	redeclared := false
 	if !found {
 		res, err := tx.Exec(
 			`INSERT INTO document_collections (namespace, collection, fields_json, text_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
@@ -73,6 +74,7 @@ func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now t
 			return false, fmt.Errorf("store: creating storage for %s/%s: %w", schema.Namespace, schema.Collection, err)
 		}
 	} else if !slices.Equal(existing.Fields, schema.Fields) {
+		redeclared = true
 		if err := alterCollectionTable(tx, table, existing.Fields, schema.Fields); err != nil {
 			return false, fmt.Errorf("store: redeclaring %s/%s: %w", schema.Namespace, schema.Collection, err)
 		}
@@ -84,6 +86,9 @@ func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now t
 	}
 
 	if !slices.Equal(existing.Text, schema.Text) || len(schema.Text) > 0 && !slices.Equal(existing.Fields, schema.Fields) {
+		if found {
+			redeclared = true
+		}
 		if len(existing.Text) > 0 {
 			if _, err := tx.Exec(`DROP TABLE ` + table + `_text`); err != nil {
 				return false, err
@@ -100,10 +105,16 @@ func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now t
 		}
 	}
 
+	if redeclared && len(redeclaredFacts) > 0 {
+		if _, err := appendBusEventsWith(tx, redeclaredFacts, now); err != nil {
+			return false, fmt.Errorf("store: recording redeclaration of %s/%s: %w", schema.Namespace, schema.Collection, err)
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("store: committing declaration of %s/%s: %w", schema.Namespace, schema.Collection, err)
 	}
-	return found, nil
+	return redeclared, nil
 }
 
 func (s *Store) DocumentCollection(namespace, collection string) (*docstore.CollectionSchema, bool, error) {
@@ -150,7 +161,7 @@ func (s *Store) ListDocumentCollections() ([]docstore.CollectionSchema, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteDocumentCollection(namespace, collection string) (int, error) {
+func (s *Store) DeleteDocumentCollection(namespace, collection string, removedFact ...func(int) BusEvent) (int, error) {
 	if s.db == nil {
 		return 0, fmt.Errorf("store: no database")
 	}
@@ -186,6 +197,14 @@ func (s *Store) DeleteDocumentCollection(namespace, collection string) (int, err
 	if _, err := tx.Exec(
 		`DELETE FROM document_collections WHERE namespace = ? AND collection = ?`, namespace, collection); err != nil {
 		return 0, fmt.Errorf("store: deleting declaration for %s/%s: %w", namespace, collection, err)
+	}
+	for _, build := range removedFact {
+		if build == nil {
+			continue
+		}
+		if _, err := appendBusEventWith(tx, build(n), time.Now()); err != nil {
+			return 0, fmt.Errorf("store: recording deletion of %s/%s: %w", namespace, collection, err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("store: committing deletion of %s/%s: %w", namespace, collection, err)

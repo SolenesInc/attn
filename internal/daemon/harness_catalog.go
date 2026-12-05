@@ -72,8 +72,10 @@ func (d *Daemon) harnessCatalogMessage() protocol.HarnessCatalogMessage {
 
 func (d *Daemon) projectHarnessCatalog() {
 	d.projectSnapshot(snapshotHarnessCatalog, func() {
-		message := d.harnessCatalogMessage()
-		d.wsHub.ForEachClient(func(client *wsClient) { d.sendToClient(client, message) })
+		if !d.wsHub.hasClients() {
+			return
+		}
+		d.wsHub.BroadcastValue(d.harnessCatalogMessage())
 	})
 }
 

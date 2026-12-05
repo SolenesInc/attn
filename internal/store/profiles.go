@@ -385,7 +385,7 @@ func touchProfileUse(tx *sql.Tx, profile *profiles.Profile, now string) error {
 	return err
 }
 
-func (s *Store) CreateProfile(name string) (profiles.Profile, profiles.Desktop, error) {
+func (s *Store) CreateProfile(name string, createdFact ...string) (profiles.Profile, profiles.Desktop, error) {
 	var profile profiles.Profile
 	var desktop profiles.Desktop
 	err := s.profilesTx(func(tx *sql.Tx, now string) error {
@@ -407,10 +407,17 @@ func (s *Store) CreateProfile(name string) (profiles.Profile, profiles.Desktop, 
 		if s.homeListed.Load() {
 			profile.CurrentDesktopID = profiles.HomeDesktopID(profile.ID)
 		}
-		_, err = tx.Exec(`
+		if _, err = tx.Exec(`
 			INSERT INTO profiles (id, name, current_desktop_id, last_used_at, revision, created_at, deleted_at)
-			VALUES (?, ?, ?, '', 1, ?, '')`, profile.ID, profile.Name, profile.CurrentDesktopID, now)
-		return err
+			VALUES (?, ?, ?, '', 1, ?, '')`, profile.ID, profile.Name, profile.CurrentDesktopID, now); err != nil {
+			return err
+		}
+		if fact := firstNonEmpty(createdFact); fact != "" {
+			if _, err := appendBusEventWith(tx, BusEvent{Name: fact, Subject: profile.ID}, time.Now()); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return profile, desktop, err
 }
@@ -474,7 +481,7 @@ func (s *Store) MostRecentlyUsedProfile() (profiles.Profile, error) {
 	return profile, err
 }
 
-func (s *Store) RenameProfile(id, name string, expectedRevision int64) (profiles.Profile, error) {
+func (s *Store) RenameProfile(id, name string, expectedRevision int64, facts ...BusEvent) (profiles.Profile, error) {
 	var profile profiles.Profile
 	err := s.profilesTx(func(tx *sql.Tx, _ string) error {
 		trimmed, err := profiles.ValidateName("profile", name)
@@ -491,7 +498,11 @@ func (s *Store) RenameProfile(id, name string, expectedRevision int64) (profiles
 			return err
 		}
 		profile.Name = trimmed
-		return bumpProfile(tx, &profile)
+		if err := bumpProfile(tx, &profile); err != nil {
+			return err
+		}
+		_, err = appendBusEventsWith(tx, facts, time.Now())
+		return err
 	})
 	return profile, err
 }
@@ -554,7 +565,13 @@ func deleteProfileDesktops(tx *sql.Tx, profileID string) error {
 	return err
 }
 
-func (s *Store) DeleteProfile(id string, expectedRevision int64, members int) (profiles.Profile, []string, error) {
+type DeleteProfileFacts struct {
+	AskClosed      string
+	PhonesChanged  string
+	ProfileDeleted string
+}
+
+func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, facts ...DeleteProfileFacts) (profiles.Profile, []string, error) {
 	var profile profiles.Profile
 	var closedAsks []string
 	err := s.profilesTx(func(tx *sql.Tx, now string) error {
@@ -622,8 +639,27 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int) (p
 		if _, err = tx.Exec(`UPDATE profiles SET current_desktop_id = '', chief_session_id = '', deleted_at = ?, revision = ? WHERE id = ?`, now, profile.Revision, id); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE crew_members SET retired_at = ? WHERE retired_at = '' AND member_key = (SELECT chief_member FROM profiles WHERE id = ?)`, now, id)
-		return err
+		if _, err = tx.Exec(`UPDATE crew_members SET retired_at = ? WHERE retired_at = '' AND member_key = (SELECT chief_member FROM profiles WHERE id = ?)`, now, id); err != nil {
+			return err
+		}
+		if len(facts) > 0 {
+			nowAt := time.Now()
+			f := facts[0]
+			if err := appendFactsForIDs(tx, f.AskClosed, closedAsks, nowAt); err != nil {
+				return err
+			}
+			var trailing []BusEvent
+			if f.PhonesChanged != "" {
+				trailing = append(trailing, BusEvent{Name: f.PhonesChanged, Subject: id})
+			}
+			if f.ProfileDeleted != "" {
+				trailing = append(trailing, BusEvent{Name: f.ProfileDeleted, Subject: id})
+			}
+			if _, err := appendBusEventsWith(tx, trailing, nowAt); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return profile, nil, err

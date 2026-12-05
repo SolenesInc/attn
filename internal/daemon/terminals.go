@@ -384,6 +384,9 @@ func (d *Daemon) terminalBindingsSnapshot(profileID string) *protocol.TerminalBi
 
 func (d *Daemon) projectTerminalBindings() {
 	d.projectSnapshot(protocol.EventTerminalBindingsUpdated, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		bindings := d.terminals().Bindings()
 		snapshots := map[string][]byte{}
 		d.wsHub.ForEachClient(func(client *wsClient) {

@@ -61,14 +61,13 @@ func (d *Daemon) createCrewMember(profileID, name, agent string) (crew.Member, e
 	if err := d.store.CreateCrewMember(store.CrewIdentity{Key: key, ProfileID: profileID, Name: name}); err != nil {
 		return crew.Member{}, err
 	}
-	if _, err := d.writeCrewMember(*schema, member, docstore.ExpectAbsent); err != nil {
+	if _, err := d.writeCrewMember(*schema, member, docstore.ExpectAbsent, busFact(FactCrewRegistered, key)); err != nil {
 		if undo := d.store.DeleteCrewMember(key); undo != nil {
 			d.logf("crew: removing %s's identity after its record failed: %v", key, undo)
 		}
 		return crew.Member{}, err
 	}
 	created = true
-	d.publishFact(FactCrewRegistered, key, nil)
 	d.publishArrangementChanged(profileID)
 	d.logf("crew: created %s (key %s) in profile %s at %s", name, key, profileID, member.HomeDir(d.dataRoot))
 	return member, nil

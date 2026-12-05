@@ -211,7 +211,7 @@ func githubReviewCycleStatus(q automationReviewQueryer, definitionID int, subjec
 func (s *Store) UpsertAutomationDefinition(id int, name, specJSON, profileID string, now time.Time) (*AutomationDefinition, error) {
 	return s.UpsertAutomationDefinitionWithLaunch(id, name, specJSON, profileID, now, nil)
 }
-func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, profileID string, now time.Time, launch *LaunchDesktopSetting) (*AutomationDefinition, error) {
+func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, profileID string, now time.Time, launch *LaunchDesktopSetting, changedFact ...string) (*AutomationDefinition, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -299,6 +299,11 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 	if err != nil {
 		return nil, err
 	}
+	if fact := firstNonEmpty(changedFact); fact != "" {
+		if _, err := appendBusEventWith(tx, BusEvent{Name: fact, Subject: itemID}, now); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -321,7 +326,7 @@ func fenceAutomationProviderCursorsTx(tx *sql.Tx, definitionID int, now time.Tim
 	return err
 }
 
-func (s *Store) SetAutomationEnabled(id int, enabled bool, now time.Time) (*AutomationDefinition, bool, error) {
+func (s *Store) SetAutomationEnabled(id int, enabled bool, now time.Time, facts ...BusEvent) (*AutomationDefinition, bool, error) {
 	s.mu.Lock()
 	locked := true
 	defer func() {
@@ -360,6 +365,9 @@ func (s *Store) SetAutomationEnabled(id int, enabled bool, now time.Time) (*Auto
 		if err := activateAutomationReviewRequestsTx(tx, id, now); err != nil {
 			return nil, false, err
 		}
+	}
+	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+		return nil, false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, err
@@ -599,13 +607,18 @@ func (s *Store) FenceAutomationProviderCursors(definitionID int, now time.Time) 
 	return tx.Commit()
 }
 
-func (s *Store) DeleteAutomationDefinition(id int, now time.Time) error {
+func (s *Store) DeleteAutomationDefinition(id int, now time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	res, err := s.db.Exec(`UPDATE automation_definitions SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at=''`, formatStoredTime(now), formatStoredTime(now), id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE automation_definitions SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at=''`, formatStoredTime(now), formatStoredTime(now), id)
 	if err != nil {
 		return err
 	}
@@ -616,7 +629,10 @@ func (s *Store) DeleteAutomationDefinition(id int, now time.Time) error {
 	if affected == 0 {
 		return fmt.Errorf("automation %d not found or already deleted", id)
 	}
-	return nil
+	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ListAutomationDefinitions() ([]AutomationDefinition, error) {

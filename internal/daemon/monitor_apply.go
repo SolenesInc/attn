@@ -92,14 +92,18 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) bool {
 		return true
 	}
 	if save {
-		var cost *sessionmonitor.CostSave
-		if changed, durable, _ := sessionmonitor.CostChange(previous, view); changed {
-			checkpoint := sessioncost.FromSourceTotals(view.CostInitialized.V, view.Cost.Entries)
-			cost = &sessionmonitor.CostSave{Checkpoint: checkpoint, Durable: durable}
-		}
-		if err := (storeSaver{daemon: d}).SaveRuntime(session, previous, view, cost); err != nil {
-			r.applyMu.Unlock()
-			return false
+		saved := binding.saved
+		if saved.Epoch.V != view.Epoch.V || saved.Revision.V < view.Revision.V {
+			var cost *sessionmonitor.CostSave
+			if changed, durable, _ := sessionmonitor.CostChange(saved, view); changed {
+				checkpoint := sessioncost.FromSourceTotals(view.CostInitialized.V, view.Cost.Entries)
+				cost = &sessionmonitor.CostSave{Checkpoint: checkpoint, Durable: durable}
+			}
+			if err := (storeSaver{daemon: d}).SaveRuntime(session, saved, view, cost); err != nil {
+				r.applyMu.Unlock()
+				return false
+			}
+			binding.saved = view
 		}
 	}
 	linked, err := h.recordPullRequests(session, previous, view)
@@ -110,14 +114,10 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) bool {
 	}
 	binding.applied = view
 	h.catchUp(session, binding, nil)
+	committed := r.takeCommittedFacts(session, view.Epoch.V, view.Revision.V)
 	r.applyMu.Unlock()
-	for _, id := range linked {
-		d.publishFact(FactSessionPullRequestChanged, string(session), sessionPullRequestFact{PRID: id})
-	}
-	if _, _, usageChanged := sessionmonitor.CostChange(previous, view); usageChanged {
-		d.publishSessionCostChanged(session)
-	}
-	d.reactMonitorView(session, previous, view)
+	_, _, usageChanged := sessionmonitor.CostChange(previous, view)
+	d.reactMonitorView(session, previous, view, committed, linked, usageChanged)
 	return true
 }
 
@@ -129,6 +129,7 @@ func (s storeSaver) SaveRuntime(session protocol.SessionID, saved, view sessionm
 	if d.store.Get(session) == nil {
 		return nil
 	}
+	_, copied, _ := d.store.SessionHost(session)
 	if cost != nil {
 		if err := d.store.ApplySessionCostSnapshot(session, cost.Checkpoint, cost.Durable); err != nil {
 			return fmt.Errorf("cost: %w", err)
@@ -140,11 +141,21 @@ func (s storeSaver) SaveRuntime(session protocol.SessionID, saved, view sessionm
 			return fmt.Errorf("exit screen was not saved")
 		}
 	}
-	if runtime != runtimeStateOf(saved) && !d.store.SaveSessionRuntime(session, runtime) {
-		return fmt.Errorf("runtime state was not saved")
-	}
 	if !sameFileReports(saved, view) && !d.store.SaveSessionFileReports(session, encodeFileReports(view)) {
 		return fmt.Errorf("file reports were not saved")
+	}
+	if runtime != runtimeStateOf(saved) {
+		var facts []store.BusEvent
+		if !copied {
+			facts = d.monitorRuntimeFacts(session, saved, view)
+		}
+		written, ok := d.store.SaveSessionRuntimeWithFacts(session, runtime, facts, time.Now())
+		if !ok {
+			return fmt.Errorf("runtime state was not saved")
+		}
+		if written && len(facts) > 0 {
+			d.monitors().noteCommittedFacts(session, view.Epoch.V, view.Revision.V, facts)
+		}
 	}
 	return nil
 }
@@ -182,21 +193,22 @@ func sameExitScreen(a, b *sessionmonitor.Exit) bool {
 	return b != nil && a.Text == b.Text && a.Cols == b.Cols && a.Rows == b.Rows && a.Code == b.Code && a.Signal == b.Signal && a.At.Equal(b.At)
 }
 
-func (h *monitorHome) recordPullRequests(session protocol.SessionID, previous, view sessionmonitor.View) ([]string, error) {
-	var inserted []string
+func (h *monitorHome) recordPullRequests(session protocol.SessionID, previous, view sessionmonitor.View) (bool, error) {
+	inserted := false
 	for id, link := range view.PullRequests.Entries {
 		if sameLink(previous.PullRequests.Entries[id], link) {
 			continue
 		}
 		crashpoint.At(crashBeforeLinkRecorded)
+		fact := busFactJSON(FactSessionPullRequestChanged, string(session), sessionPullRequestFact{PRID: id})
 		recorded, err := h.daemon.store.RecordSessionPullRequest(store.SessionPullRequestRecord{
 			SessionID: session, PRID: id, Repository: link.Repository, Number: link.Number, URL: link.URL,
-		}, time.Now())
+		}, time.Now(), fact)
 		if err != nil {
 			return inserted, fmt.Errorf("pull request %s: %w", id, err)
 		}
 		if recorded {
-			inserted = append(inserted, id)
+			inserted = true
 		}
 	}
 	return inserted, nil

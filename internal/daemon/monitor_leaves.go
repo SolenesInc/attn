@@ -149,14 +149,15 @@ func (d *Daemon) saveSessionPullRequest(ctx context.Context, msg protocol.Sessio
 	if origin, remote := OriginOf(ctx); remote && d.sessionHost(msg.SessionID) != origin.Host {
 		return struct{}{}, fmt.Errorf("session %s does not run on %s", msg.SessionID, origin.Name)
 	}
+	fact := busFactJSON(FactSessionPullRequestChanged, string(msg.SessionID), sessionPullRequestFact{PRID: msg.PRID})
 	recorded, err := d.store.RecordSessionPullRequest(store.SessionPullRequestRecord{
 		SessionID: msg.SessionID, PRID: msg.PRID, Repository: msg.Repository, Number: msg.Number, URL: msg.URL,
-	}, time.Now())
+	}, time.Now(), fact)
 	if err != nil {
 		return struct{}{}, fmt.Errorf("pull request %s: %w", msg.PRID, err)
 	}
 	if recorded {
-		d.publishFact(FactSessionPullRequestChanged, string(msg.SessionID), sessionPullRequestFact{PRID: msg.PRID})
+		d.announceCommitted()
 	}
 	return struct{}{}, nil
 }

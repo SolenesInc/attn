@@ -72,7 +72,7 @@ func (d *Daemon) moveHomeToItsName(member crew.Member) crew.Member {
 	return moved
 }
 
-type crewHomeCommit func(store.CrewHomeMove) ([]store.DocumentWriteResult, error)
+type crewHomeCommit func(store.CrewHomeMove, store.BusEvent) ([]store.DocumentWriteResult, error)
 
 func (d *Daemon) relocateCrewHome(member crew.Member, revision int64, parent, name string, commit crewHomeCommit) (crew.Member, int64, error) {
 	if d.crewBindingLive(member) {
@@ -109,14 +109,14 @@ func (d *Daemon) relocateCrewHome(member crew.Member, revision int64, parent, na
 		}
 		return member, revision, fmt.Errorf("move %s's home from %s to %s: %w", member.Name, previous, home, err)
 	}
-	written, err := commit(store.CrewHomeMove{Documents: documents, From: previous, To: home})
+	written, err := commit(store.CrewHomeMove{Documents: documents, From: previous, To: home}, busFact(FactCrewUpdated, member.ID))
 	if err != nil {
 		if restoreErr := os.Rename(home, source); restoreErr != nil {
 			return member, revision, errors.Join(err, fmt.Errorf("put %s's home back from %s to %s: %w; its files are at %s", member.Name, home, previous, restoreErr, home))
 		}
 		return member, revision, err
 	}
-	d.announceCrewHomeMove(member, documents, written, previous, home)
+	d.announceCrewHomeMove(member, previous, home)
 	return moved, written[0].Rev, nil
 }
 
@@ -140,11 +140,11 @@ func (d *Daemon) repointCrewHome(member crew.Member, revision int64, dir string)
 	if err != nil {
 		return member, revision, err
 	}
-	written, err := d.commitCrewHomeMove(store.CrewHomeMove{Documents: documents, From: previous, To: home})
+	written, err := d.commitCrewHomeMove(store.CrewHomeMove{Documents: documents, From: previous, To: home}, busFact(FactCrewUpdated, member.ID))
 	if err != nil {
 		return member, revision, err
 	}
-	d.announceCrewHomeMove(member, documents, written, previous, home)
+	d.announceCrewHomeMove(member, previous, home)
 	if moved.InDataDir() || crewHomeNamedFor(moved.Home, moved.Name) {
 		return moved, written[0].Rev, nil
 	}
@@ -250,11 +250,8 @@ func (d *Daemon) rehomedCrewRecord(member crew.Member, revision int64, previous,
 	return moved, append(documents, dispatches...), nil
 }
 
-func (d *Daemon) announceCrewHomeMove(member crew.Member, documents []store.DocumentCommit, written []store.DocumentWriteResult, previous, home string) {
-	for i, document := range documents {
-		d.announceCommittedWrite(document.Fact, written[i].Seq)
-	}
-	d.publishFact(FactCrewUpdated, member.ID, nil)
+func (d *Daemon) announceCrewHomeMove(member crew.Member, previous, home string) {
+	d.announceCommitted()
 	d.logf("crew: moved %s's home from %s to %s", member.ID, previous, home)
 }
 
@@ -296,8 +293,8 @@ func (d *Daemon) dispatchesFollowingHome(previous, home string) ([]store.Documen
 	return commits, nil
 }
 
-func (d *Daemon) commitCrewHomeMove(move store.CrewHomeMove) ([]store.DocumentWriteResult, error) {
-	return d.store.MoveCrewHome(move, time.Now())
+func (d *Daemon) commitCrewHomeMove(move store.CrewHomeMove, updated store.BusEvent) ([]store.DocumentWriteResult, error) {
+	return d.store.MoveCrewHome(move, time.Now(), updated)
 }
 
 func rebaseCrewPath(previous, home, path string) string {

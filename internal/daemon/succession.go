@@ -63,7 +63,12 @@ func (d *Daemon) succeed(t harness.TerminalID, from *protocol.Session, sc store.
 	if sc.Member != "" {
 		d.lockGardenRoles()
 	}
-	outcome, err := d.store.CommitSuccession(sc, t)
+	outcome, err := d.store.CommitSuccession(sc, t, store.SuccessionFacts{
+		MemberUpdated: FactCrewUpdated,
+		MemberBound:   FactCrewBound,
+		Registered:    FactSessionRegistered,
+		AskClosed:     FactAskClosed,
+	})
 	if sc.Member != "" {
 		d.unlockGardenRoles()
 	}
@@ -75,12 +80,11 @@ func (d *Daemon) succeed(t harness.TerminalID, from *protocol.Session, sc store.
 		d.forkOffers.offer(sc.To, forkOf)
 	}
 	if outcome.MemberDay.Changed {
-		d.announceCommittedWrite(documentChangedFact(crew.Namespace, crew.CollectionMembers, sc.Member, false), outcome.MemberDay.Seq)
-		d.publishFact(FactCrewUpdated, sc.Member, nil)
-		d.crewBindingMoved(sc.Member, from.ID, sc.To)
+		d.invalidateGardenSeedParties("crew handoff")
+		d.logf("crew: %s's binding moved from session %s to %s", sc.Member, from.ID, sc.To)
 		d.life.Go("crew-retired-clear", func() { d.askRetiredMemberToClose(sc.Member) })
 	}
-	d.publishFact(FactSessionRegistered, string(sc.To), nil)
+	d.announceCommitted()
 	d.publishArrangementChanged(from.ProfileID)
 	d.terminalEvent(t, harness.Handed{Profile: from.ProfileID})
 	d.mirrorLabel(sc.To)

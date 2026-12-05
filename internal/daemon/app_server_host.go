@@ -475,7 +475,7 @@ func (h hostNotifications) Ensure(n harness.Notification) error {
 	for _, a := range n.Actions {
 		actions = append(actions, store.NotificationAction{Kind: a.Kind, Label: a.Label})
 	}
-	record, created, err := h.d.store.EnsureNotification(store.NotificationRecord{
+	_, created, err := h.d.store.EnsureNotification(store.NotificationRecord{
 		ID:         n.ID,
 		Kind:       n.Kind,
 		Severity:   store.NotificationSeverity(n.Severity),
@@ -486,12 +486,12 @@ func (h hostNotifications) Ensure(n harness.Notification) error {
 		Actions:    actions,
 		SourceKind: n.SourceKind,
 		SourceID:   n.SourceID,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil {
 		return err
 	}
 	if created {
-		h.d.publishFact(FactNotificationCreated, record.ID, nil)
+		h.d.announceCommitted()
 	}
 	return nil
 }
@@ -500,12 +500,12 @@ func (h hostNotifications) Resolve(id string) error {
 	if h.d.store == nil {
 		return nil
 	}
-	resolved, err := h.d.store.ResolveNotification(id, time.Now())
+	resolved, err := h.d.store.ResolveNotification(id, time.Now(), FactNotificationRead)
 	if err != nil {
 		return err
 	}
 	if resolved {
-		h.d.publishFact(FactNotificationRead, id, nil)
+		h.d.announceCommitted()
 	}
 	return nil
 }

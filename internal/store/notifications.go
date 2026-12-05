@@ -54,23 +54,39 @@ type NotificationAction struct {
 	TargetID protocol.SessionID `json:"target_id"`
 }
 
-func (s *Store) AddNotification(rec NotificationRecord, now time.Time) (NotificationRecord, error) {
+func (s *Store) AddNotification(rec NotificationRecord, now time.Time, createdFact ...string) (NotificationRecord, error) {
 	rec.ID = uuid.NewString()
-	rec, _, err := s.insertNotification("INSERT", rec, now)
+	rec, _, err := s.insertNotification("INSERT", rec, now, firstNonEmpty(createdFact))
 	return rec, err
 }
 
-func (s *Store) EnsureNotification(rec NotificationRecord, now time.Time) (NotificationRecord, bool, error) {
+func (s *Store) EnsureNotification(rec NotificationRecord, now time.Time, createdFact ...string) (NotificationRecord, bool, error) {
 	if rec.ID == "" {
 		return NotificationRecord{}, false, fmt.Errorf("store: ensure notification needs an id")
 	}
-	return s.insertNotification("INSERT OR IGNORE", rec, now)
+	return s.insertNotification("INSERT OR IGNORE", rec, now, firstNonEmpty(createdFact))
 }
 
-func (s *Store) insertNotification(insert string, rec NotificationRecord, now time.Time) (NotificationRecord, bool, error) {
+func (s *Store) insertNotification(insert string, rec NotificationRecord, now time.Time, createdFact string) (NotificationRecord, bool, error) {
 	if s.db == nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: no database")
 	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return NotificationRecord{}, false, fmt.Errorf("store: add notification: %w", err)
+	}
+	defer tx.Rollback()
+	rec, inserted, err := insertNotificationTx(tx, insert, rec, now, createdFact)
+	if err != nil {
+		return NotificationRecord{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return NotificationRecord{}, false, fmt.Errorf("store: add notification: %w", err)
+	}
+	return rec, inserted, nil
+}
+
+func insertNotificationTx(x execer, insert string, rec NotificationRecord, now time.Time, createdFact string) (NotificationRecord, bool, error) {
 	rec.CreatedAt = now.UTC()
 	rec.ReadAt = time.Time{}
 	rec.Severity = NormalizeNotificationSeverity(string(rec.Severity))
@@ -78,7 +94,7 @@ func (s *Store) insertNotification(insert string, rec NotificationRecord, now ti
 	if err != nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: encode notification actions: %w", err)
 	}
-	result, err := s.db.Exec(
+	result, err := x.Exec(
 		insert+` INTO notifications (id, kind, severity, title, body, detail, trigger, impact, cause, diagnostic, actions_json, source_kind, source_id, profile_id, created_at, read_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')`,
 		rec.ID, rec.Kind, string(rec.Severity), rec.Title, rec.Body, rec.Detail,
@@ -92,20 +108,37 @@ func (s *Store) insertNotification(insert string, rec NotificationRecord, now ti
 	if err != nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: add notification: %w", err)
 	}
+	if inserted == 1 && createdFact != "" {
+		if _, err := appendBusEventWith(x, BusEvent{Name: createdFact, Subject: rec.ID}, now); err != nil {
+			return NotificationRecord{}, false, fmt.Errorf("store: add notification: %w", err)
+		}
+	}
 	return rec, inserted == 1, nil
 }
 
-func (s *Store) RaiseNotification(rec NotificationRecord, now time.Time) (NotificationRecord, bool, error) {
+func (s *Store) RaiseNotification(rec NotificationRecord, now time.Time, createdFact ...string) (NotificationRecord, bool, error) {
 	if rec.ID == "" {
 		return NotificationRecord{}, false, fmt.Errorf("store: raise notification needs an id")
 	}
 	if s.db == nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: no database")
 	}
-	if _, err := s.db.Exec(`DELETE FROM notifications WHERE id = ? AND read_at != ''`, rec.ID); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: raise notification %s: %w", rec.ID, err)
 	}
-	return s.insertNotification("INSERT OR IGNORE", rec, now)
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM notifications WHERE id = ? AND read_at != ''`, rec.ID); err != nil {
+		return NotificationRecord{}, false, fmt.Errorf("store: raise notification %s: %w", rec.ID, err)
+	}
+	rec, inserted, err := insertNotificationTx(tx, "INSERT OR IGNORE", rec, now, firstNonEmpty(createdFact))
+	if err != nil {
+		return NotificationRecord{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return NotificationRecord{}, false, fmt.Errorf("store: raise notification %s: %w", rec.ID, err)
+	}
+	return rec, inserted, nil
 }
 
 const notificationsSeenBy = `profile_id IN ('', ?)`
@@ -164,11 +197,16 @@ func (s *Store) UnreadCriticalNotifications(profileID string) (int, string, erro
 	return n, title, nil
 }
 
-func (s *Store) ResolveNotification(id string, now time.Time) (bool, error) {
+func (s *Store) ResolveNotification(id string, now time.Time, readFact ...string) (bool, error) {
 	if s.db == nil {
 		return false, fmt.Errorf("store: no database")
 	}
-	result, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, fmt.Errorf("store: resolve notification %s: %w", id, err)
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(
 		`UPDATE notifications SET actions_json = '[]', read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END
 		 WHERE id = ? AND (read_at = '' OR actions_json NOT IN ('[]', 'null'))`,
 		now.UTC().Format(sortableTimeFormat), id)
@@ -176,38 +214,85 @@ func (s *Store) ResolveNotification(id string, now time.Time) (bool, error) {
 		return false, fmt.Errorf("store: resolve notification %s: %w", id, err)
 	}
 	resolved, err := result.RowsAffected()
-	return resolved > 0, err
+	if err != nil {
+		return false, err
+	}
+	if resolved > 0 {
+		if fact := firstNonEmpty(readFact); fact != "" {
+			if _, err := appendBusEventWith(tx, BusEvent{Name: fact, Subject: id}, now); err != nil {
+				return false, fmt.Errorf("store: resolve notification %s: %w", id, err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("store: resolve notification %s: %w", id, err)
+	}
+	return resolved > 0, nil
 }
 
-func (s *Store) MarkNotificationRead(profileID, id string, now time.Time) (bool, error) {
+func (s *Store) MarkNotificationRead(profileID, id string, now time.Time, readFact ...string) (bool, error) {
 	if s.db == nil {
 		return false, fmt.Errorf("store: no database")
 	}
-	res, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, fmt.Errorf("store: mark notification read %s: %w", id, err)
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(
 		`UPDATE notifications SET read_at = ? WHERE id = ? AND read_at = '' AND `+notificationsSeenBy,
 		now.UTC().Format(sortableTimeFormat), id, profileID)
 	if err != nil {
 		return false, fmt.Errorf("store: mark notification read %s: %w", id, err)
 	}
 	n, err := res.RowsAffected()
-	return n > 0, err
+	if err != nil {
+		return false, err
+	}
+	if n > 0 {
+		if fact := firstNonEmpty(readFact); fact != "" {
+			if _, err := appendBusEventWith(tx, BusEvent{Name: fact, Subject: id}, now); err != nil {
+				return false, fmt.Errorf("store: mark notification read %s: %w", id, err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("store: mark notification read %s: %w", id, err)
+	}
+	return n > 0, nil
 }
 
-func (s *Store) MarkAllNotificationsRead(profileID string, now time.Time) (int, error) {
+func (s *Store) MarkAllNotificationsRead(profileID string, now time.Time, readFact ...string) ([]string, error) {
 	if s.db == nil {
-		return 0, fmt.Errorf("store: no database")
+		return nil, fmt.Errorf("store: no database")
 	}
-	res, err := s.db.Exec(
-		`UPDATE notifications SET read_at = ? WHERE read_at = '' AND `+notificationsSeenBy,
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("store: mark all notifications read: %w", err)
+	}
+	defer tx.Rollback()
+	ids, err := queryColumn[string](tx,
+		`UPDATE notifications SET read_at = ? WHERE read_at = '' AND `+notificationsSeenBy+` RETURNING id`,
 		now.UTC().Format(sortableTimeFormat), profileID)
 	if err != nil {
-		return 0, fmt.Errorf("store: mark all notifications read: %w", err)
+		return nil, fmt.Errorf("store: mark all notifications read: %w", err)
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
+	if err := appendFactsForIDs(tx, firstNonEmpty(readFact), ids, now); err != nil {
+		return nil, fmt.Errorf("store: mark all notifications read: %w", err)
 	}
-	return int(n), nil
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("store: mark all notifications read: %w", err)
+	}
+	return ids, nil
+}
+
+func firstNonEmpty(values []string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func scanNotificationRow(sc rowScanner) (*NotificationRecord, error) {

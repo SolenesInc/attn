@@ -33,7 +33,7 @@ func (d *Daemon) handleSharedArtifactRejected(rejection ptybackend.SharedArtifac
 	if d.store == nil {
 		return nil
 	}
-	record, created, err := d.store.EnsureNotification(store.NotificationRecord{
+	_, created, err := d.store.EnsureNotification(store.NotificationRecord{
 		ID:         notificationKindPTYHostRejected + ":" + rejection.ArtifactID,
 		Kind:       notificationKindPTYHostRejected,
 		Severity:   store.NotificationWarning,
@@ -45,11 +45,11 @@ func (d *Daemon) handleSharedArtifactRejected(rejection ptybackend.SharedArtifac
 		Cause:      rejection.Reason,
 		SourceKind: "pty_host",
 		SourceID:   rejection.ArtifactID,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil || !created {
 		return err
 	}
-	d.publishFact(FactNotificationCreated, record.ID, nil)
+	d.announceCommitted()
 	return nil
 }
 

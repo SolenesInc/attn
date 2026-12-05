@@ -67,6 +67,9 @@ func (d *Daemon) handleBusSetConsumerEnabled(client *wsClient, msg *protocol.Bus
 		d.sendToClient(client, result)
 		return
 	}
+	if msg.Enabled && d.eventBus != nil {
+		d.eventBus.Wake(name)
+	}
 	verb := "disabled"
 	if msg.Enabled {
 		verb = "enabled"

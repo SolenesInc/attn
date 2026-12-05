@@ -49,21 +49,47 @@ func (s *Store) AddPhonePairing(p PhonePairing) error {
 	return err
 }
 
-func (s *Store) TouchPhonePairing(phoneID, profileID string, seen time.Time) error {
+func (s *Store) TouchPhonePairing(phoneID, profileID string, seen time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE phone_pairings SET last_seen_at = ? WHERE device_id = ? AND profile_id = ?`,
-		seen.UTC().Format(time.RFC3339Nano), phoneID, profileID)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE phone_pairings SET last_seen_at = ? WHERE device_id = ? AND profile_id = ?`,
+		seen.UTC().Format(time.RFC3339Nano), phoneID, profileID); err != nil {
+		return err
+	}
+	if _, err := appendBusEventsWith(tx, facts, seen); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-func (s *Store) RemovePhonePairing(phoneID, profileID string) (bool, error) {
+func (s *Store) RemovePhonePairing(phoneID, profileID string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, err := s.db.Exec(`DELETE FROM phone_pairings WHERE device_id = ? AND profile_id = ?`, phoneID, profileID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`DELETE FROM phone_pairings WHERE device_id = ? AND profile_id = ?`, phoneID, profileID)
 	if err != nil {
 		return false, err
 	}
 	n, err := result.RowsAffected()
-	return n > 0, err
+	if err != nil {
+		return false, err
+	}
+	if n > 0 {
+		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }

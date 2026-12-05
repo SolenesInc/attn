@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 )
 
 func (s *Store) ProfileSetting(profileID, key string) string {
@@ -45,7 +46,7 @@ func (s *Store) LiveProfileSettingValues(key string) (map[string]string, error) 
 	return values, rows.Err()
 }
 
-func (s *Store) SetProfileSetting(profileID, key, value string) error {
+func (s *Store) SetProfileSetting(profileID, key, value string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -65,6 +66,9 @@ func (s *Store) SetProfileSetting(profileID, key, value string) error {
 		_, err = tx.Exec(`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, ?, ?) ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value`, profileID, key, value)
 	}
 	if err != nil {
+		return fmt.Errorf("set profile setting %q: %w", key, err)
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
 		return fmt.Errorf("set profile setting %q: %w", key, err)
 	}
 	return tx.Commit()

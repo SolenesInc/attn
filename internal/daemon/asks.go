@@ -106,7 +106,8 @@ func (d *Daemon) askOpen(msg *protocol.AskOpenMessage) (protocol.Ask, error) {
 	if err := writeAskImages(id, images); err != nil {
 		return protocol.Ask{}, fmt.Errorf("keep the ask's images: %v", err)
 	}
-	err = d.store.AddAsk(stored, defaultDueAt(opened.wire))
+	fact := busFact(FactAskOpened, id)
+	err = d.store.AddAsk(stored, defaultDueAt(opened.wire), fact)
 	if err != nil {
 		d.forgetAskImages([]string{id})
 	}
@@ -119,7 +120,7 @@ func (d *Daemon) askOpen(msg *protocol.AskOpenMessage) (protocol.Ask, error) {
 	case err != nil:
 		return protocol.Ask{}, err
 	}
-	d.publishFact(FactAskOpened, id, nil)
+	d.announceCommitted()
 	return opened.wire, nil
 }
 
@@ -206,7 +207,8 @@ func (d *Daemon) askAmend(msg *protocol.AskAmendMessage) (protocol.Ask, error) {
 			return protocol.Ask{}, fmt.Errorf("keep the amendment's images: %v", err)
 		}
 	}
-	err = d.store.AmendAsk(shown.stored.ID, store.AskAmendment{Markdown: msg.Markdown, AmendedAt: d.clock.Now(), References: references})
+	fact := busFact(FactAskAmended, shown.stored.ID)
+	err = d.store.AmendAsk(shown.stored.ID, store.AskAmendment{Markdown: msg.Markdown, AmendedAt: d.clock.Now(), References: references}, fact)
 	if errors.Is(err, store.ErrAskNotOpen) {
 		d.forgetAskImages([]string{shown.stored.ID})
 		return protocol.Ask{}, errAskGone
@@ -214,7 +216,7 @@ func (d *Daemon) askAmend(msg *protocol.AskAmendMessage) (protocol.Ask, error) {
 	if err != nil {
 		return protocol.Ask{}, err
 	}
-	d.publishFact(FactAskAmended, shown.stored.ID, nil)
+	d.announceCommitted()
 	stored, err := d.store.GetAsk(shown.stored.ID)
 	if err != nil {
 		return protocol.Ask{}, err
@@ -384,7 +386,7 @@ func (d *Daemon) askClose(sessionID protocol.SessionID, askID, reason string) (*
 		return nil, protocol.Refuse(protocol.RefusalInvalidInput, "%s is not your ask. Say why you withdraw it, and attn tells its asker: {attn ask close %s -m \"<why>\"}",
 			shown.stored.ID, shown.stored.ID)
 	}
-	if err := d.store.CloseAsk(shown.stored.ID); err != nil {
+	if err := d.store.CloseAsk(shown.stored.ID, busFact(FactAskClosed, shown.stored.ID)); err != nil {
 		return nil, err
 	}
 	if reach == askOverseen {
@@ -460,7 +462,7 @@ func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) err
 		return err
 	}
 	d.kickInboxAfterCommit(to)
-	d.publishFact(FactAskClosed, stored.ID, nil)
+	d.announceCommitted()
 	if holder := d.inboxHolder(stored.To); holder != nil && holder.State != protocol.SessionStatePendingApproval {
 		d.handBackTurn(holder.ID)
 	}
@@ -484,10 +486,11 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	}
 	reply := protocol.AskReply{Answers: msg.Answers, Note: msg.Note, Attachments: files}
 	answer := inbox.Item{ID: uuid.NewString(), To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
+	closedFact := busFact(FactAskClosed, stored.ID)
 	if seedID, seed := stored.To.TenderOf(); seed {
-		err = d.noteAnswer(profileID, stored.ID, seedID, reply, answer, text)
+		err = d.noteAnswer(profileID, stored.ID, seedID, reply, answer, text, closedFact)
 	} else {
-		err = d.store.AnswerAsk(profileID, stored.ID, reply, answer, time.Now())
+		err = d.store.AnswerAsk(profileID, stored.ID, reply, answer, time.Now(), closedFact)
 	}
 	if errors.Is(err, store.ErrAskNotOpen) {
 		return errAskGone
@@ -574,10 +577,10 @@ func (d *Daemon) answerFiles(profileID, askID string, ids []string) ([]protocol.
 	return files, nil
 }
 
-func (d *Daemon) noteAnswer(profileID, askID, seedID string, reply protocol.AskReply, answer inbox.Item, body string) error {
+func (d *Daemon) noteAnswer(profileID, askID, seedID string, reply protocol.AskReply, answer inbox.Item, body string, extra ...store.BusEvent) error {
 	note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: body}
 	_, _, err := d.mintAndWriteNote(note, false, "", func(write store.DocumentWrite, fact store.BusEvent, events []store.BusEvent, now time.Time) (store.DocumentWriteResult, []int64, error) {
-		return d.store.AnswerAskWithNote(profileID, askID, reply, answer, write, fact, events, now)
+		return d.store.AnswerAskWithNote(profileID, askID, reply, answer, write, fact, events, now, extra...)
 	})
 	return err
 }
@@ -701,7 +704,7 @@ func (d *Daemon) addressedText(stored store.Ask, to who.Address, text string) st
 }
 
 func (d *Daemon) askRepliesForgetHandler(_ context.Context, _ *jobs.Job) (any, error) {
-	ids, err := d.store.ForgetRepliesBefore(time.Now().Add(-askReplyShownFor))
+	ids, err := d.store.ForgetRepliesBefore(time.Now().Add(-askReplyShownFor), FactAskClosed)
 	if err != nil {
 		return nil, fmt.Errorf("forgetting ask replies: %w", err)
 	}
@@ -790,7 +793,7 @@ func (d *Daemon) closeSeedAsks(seed garden.Seed, by who.Actor) []protocol.SeedCl
 	if err != nil {
 		d.logf("asks: reading the open asks to %s: %v", to, err)
 	}
-	ids, err := d.store.CloseAsksTo(to)
+	ids, err := d.store.CloseAsksTo(to, FactAskClosed)
 	if err != nil {
 		d.logf("asks: closing the asks to %s: %v", to, err)
 	}
@@ -938,17 +941,20 @@ func (d *Daemon) mayStrandShownAsks(ev bus.Event) bool {
 	return shown
 }
 
-func (d *Daemon) announceClosedAsks(ids []string) {
+func (d *Daemon) cleanupClosedAsks(ids []string) {
 	if len(ids) == 0 {
 		return
 	}
 	d.forgetAskImages(ids)
 	d.removeDiscardedAskFiles(ids)
-	d.coalesceSnapshots(func() {
-		for _, id := range ids {
-			d.publishFact(FactAskClosed, id, nil)
-		}
-	})
+}
+
+func (d *Daemon) announceClosedAsks(ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	d.cleanupClosedAsks(ids)
+	d.announceCommitted()
 }
 
 func (d *Daemon) removeDiscardedAskFiles(ids []string) {
@@ -1072,6 +1078,9 @@ func (d *Daemon) projectAsks() {
 		return
 	}
 	d.projectSnapshot(snapshotAsks, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		asks := d.asks()
 		snapshots := map[string][]byte{}
 		d.wsHub.ForEachClient(func(client *wsClient) {

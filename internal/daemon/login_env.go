@@ -227,20 +227,20 @@ func (d *Daemon) showLoginEnvFailure(latest *loginCapture, shown string) string 
 		if n.Kind != notificationKindLoginEnvFailed {
 			continue
 		}
-		resolved, err := d.store.ResolveNotification(n.ID, time.Now())
+		resolved, err := d.store.ResolveNotification(n.ID, time.Now(), FactNotificationRead)
 		if err != nil {
 			d.logf("notifications: resolve the login environment failure: %v", err)
 			continue
 		}
 		if resolved {
-			d.publishFact(FactNotificationRead, n.ID, nil)
+			d.announceCommitted()
 		}
 	}
 	if failure == "" {
 		return ""
 	}
 	impact := "Agents, shell panes and plugins started now do not get the variables and PATH from your shell's login files, and agents found only on that PATH read as still being checked. The next launch tries again, and this clears when a capture succeeds."
-	record, err := d.store.AddNotification(store.NotificationRecord{
+	_, err = d.store.AddNotification(store.NotificationRecord{
 		Kind:       notificationKindLoginEnvFailed,
 		Severity:   store.NotificationWarning,
 		Title:      "attn could not read your login shell's environment",
@@ -250,12 +250,12 @@ func (d *Daemon) showLoginEnvFailure(latest *loginCapture, shown string) string 
 		Cause:      failure,
 		SourceKind: "login_shell",
 		SourceID:   latest.shell,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add the login environment failure: %v", err)
 		return shown
 	}
-	d.publishFact(FactNotificationCreated, record.ID, nil)
+	d.announceCommitted()
 	return failure
 }
 

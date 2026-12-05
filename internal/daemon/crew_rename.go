@@ -59,11 +59,11 @@ func (d *Daemon) renameCrewMember(key, name string) (crewRenaming, error) {
 	}
 	homeFits := member.InDataDir() || crewHomeNamedFor(member.Home, name)
 	if homeFits || d.crewBindingLive(member) {
-		previous, err := d.store.RenameCrewMember(member.ID, name)
+		previous, err := d.store.RenameCrewMember(member.ID, name, busFact(FactCrewUpdated, member.ID))
 		if err != nil {
 			return crewRenaming{}, err
 		}
-		d.publishFact(FactCrewUpdated, member.ID, nil)
+		d.announceCommitted()
 		return crewRenaming{previous: previous, homeMovesAtStart: !homeFits}, nil
 	}
 	if holder, taken, err := d.crewMemberIn(member.ProfileID, name); err != nil {
@@ -72,9 +72,9 @@ func (d *Daemon) renameCrewMember(key, name string) (crewRenaming, error) {
 		return crewRenaming{}, fmt.Errorf("the name %q is already taken by %s in this profile", name, holder.Name)
 	}
 	var previous string
-	moved, _, err := d.relocateCrewHome(member, doc.Rev, filepath.Dir(member.Home), name, func(move store.CrewHomeMove) ([]store.DocumentWriteResult, error) {
+	moved, _, err := d.relocateCrewHome(member, doc.Rev, filepath.Dir(member.Home), name, func(move store.CrewHomeMove, updated store.BusEvent) ([]store.DocumentWriteResult, error) {
 		var written []store.DocumentWriteResult
-		previous, written, err = d.store.RenameCrewMemberMovingHome(member.ID, name, move, time.Now())
+		previous, written, err = d.store.RenameCrewMemberMovingHome(member.ID, name, move, time.Now(), updated)
 		return written, err
 	})
 	if err != nil {

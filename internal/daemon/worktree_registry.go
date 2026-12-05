@@ -61,11 +61,16 @@ func (d *Daemon) reconcileWorktreeRegistryContext(ctx context.Context, repo stri
 		d.store.ApplyWorktreeInventory(state.Path, state.Branch, state.HeadSHA, state.Detached, state.Prunable)
 	}
 
+	deleted := false
 	for _, row := range d.store.ListWorktreesByRepo(repo) {
 		if !listed[row.Path] {
-			d.store.RemoveWorktree(row.Path)
-			d.publishFact(FactWorktreeDeleted, row.Path, nil)
+			if d.store.RemoveWorktree(row.Path, busFact(FactWorktreeDeleted, row.Path)) {
+				deleted = true
+			}
 		}
+	}
+	if deleted {
+		d.announceCommitted()
 	}
 	d.store.DiscardForgottenWorktreePins(repo)
 	return rows, nil

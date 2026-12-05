@@ -20,13 +20,14 @@ func (d *Daemon) ensureCrewCollections() {
 		return
 	}
 	schema := crew.MembersSchema()
-	redeclared, err := d.store.DefineDocumentCollection(schema, time.Now())
+	fact := collectionRedeclaredFact(schema.Namespace, schema.Collection)
+	redeclared, err := d.store.DefineDocumentCollection(schema, time.Now(), fact)
 	if err != nil {
 		d.logf("crew: declaring %s/%s: %v", schema.Namespace, schema.Collection, err)
 		return
 	}
 	if redeclared {
-		d.publishCollectionRedeclared(schema.Namespace, schema.Collection)
+		d.announceCommitted()
 	}
 }
 
@@ -60,14 +61,13 @@ func (d *Daemon) registerCrewHomes() {
 			d.logf("crew: import refused member %s: %v", member.ID, err)
 			continue
 		}
-		if _, err := d.writeCrewMember(*schema, member, docstore.ExpectAbsent); err != nil {
+		if _, err := d.writeCrewMember(*schema, member, docstore.ExpectAbsent, busFact(FactCrewRegistered, member.ID)); err != nil {
 			if docstore.IsConflict(err) {
 				continue
 			}
 			d.logf("crew: importing %s: %v", member.ID, err)
 			continue
 		}
-		d.publishFact(FactCrewRegistered, member.ID, nil)
 		d.logf("crew: imported member %s from %s", member.ID, member.HomeDir(d.dataRoot))
 	}
 }
@@ -119,31 +119,41 @@ func (d *Daemon) crewCollection() (*docstore.CollectionSchema, error) {
 	return d.collectionFor(crew.Namespace, crew.CollectionMembers)
 }
 
-func (d *Daemon) writeCrewMember(schema docstore.CollectionSchema, member crew.Member, expected int64) (int64, error) {
-	return d.writeCrewMemberWithLaunch(schema, member, expected, nil)
+func (d *Daemon) writeCrewMember(schema docstore.CollectionSchema, member crew.Member, expected int64, extra ...store.BusEvent) (int64, error) {
+	return d.writeCrewMemberWithLaunch(schema, member, expected, nil, extra...)
 }
 
-func (d *Daemon) writeCrewMemberWithLaunch(schema docstore.CollectionSchema, member crew.Member, expected int64, setting *store.LaunchDesktopSetting) (int64, error) {
+func (d *Daemon) writeCrewMemberWithLaunch(schema docstore.CollectionSchema, member crew.Member, expected int64, setting *store.LaunchDesktopSetting, extra ...store.BusEvent) (int64, error) {
+	rev, err := d.commitCrewMember(schema, member, expected, setting, extra...)
+	if err != nil {
+		return 0, err
+	}
+	d.announceCommitted()
+	return rev, nil
+}
+
+func (d *Daemon) commitCrewMember(schema docstore.CollectionSchema, member crew.Member, expected int64, setting *store.LaunchDesktopSetting, extra ...store.BusEvent) (int64, error) {
 	body, err := member.Encode()
 	if err != nil {
 		return 0, err
 	}
-	fact := documentChangedFact(crew.Namespace, crew.CollectionMembers, member.ID, false)
+	docFact := documentChangedFact(crew.Namespace, crew.CollectionMembers, member.ID, false)
+	sideFacts := make([]store.BusEvent, 0, 1+len(extra))
+	sideFacts = append(sideFacts, busFact(FactCrewUpdated, member.ID))
+	sideFacts = append(sideFacts, extra...)
 	// A member's binding decides which session its seed roles reach, so it changes under the role lock.
 	d.lockGardenRoles()
 	write := store.DocumentWrite{Schema: schema, ID: member.ID, Body: body, Expected: &expected}
 	var written store.DocumentWriteResult
 	if setting == nil {
-		written, err = d.store.CommitDocumentWrite(write, fact, time.Now())
+		written, _, err = d.store.CommitDocumentWriteWithEvents(write, docFact, sideFacts, time.Now())
 	} else {
-		written, err = d.store.CommitCrewSettings(write, fact, time.Now(), *setting)
+		written, err = d.store.CommitCrewSettings(write, docFact, time.Now(), *setting, sideFacts...)
 	}
 	d.unlockGardenRoles()
 	if err != nil {
 		return 0, err
 	}
-	d.announceCommittedWrite(fact, written.Seq)
-	d.publishFact(FactCrewUpdated, member.ID, nil)
 	return written.Rev, nil
 }
 
@@ -261,6 +271,10 @@ func (d *Daemon) readCrewMembersNamed(identities map[string]store.CrewIdentity) 
 }
 
 func (d *Daemon) updateCrewMember(memberID string, mutate func(*crew.Member) (bool, error)) (crew.Member, error) {
+	return d.updateCrewMemberWith(memberID, mutate, nil)
+}
+
+func (d *Daemon) updateCrewMemberWith(memberID string, mutate func(*crew.Member) (bool, error), beforeAnnounce func(), extra ...store.BusEvent) (crew.Member, error) {
 	schema, err := d.crewCollection()
 	if err != nil {
 		return crew.Member{}, err
@@ -279,8 +293,12 @@ func (d *Daemon) updateCrewMember(memberID string, mutate func(*crew.Member) (bo
 		if err != nil || !write {
 			return member, err
 		}
-		_, err = d.writeCrewMember(*schema, member, docs[member.ID].Rev)
+		_, err = d.commitCrewMember(*schema, member, docs[member.ID].Rev, nil, extra...)
 		if err == nil {
+			if beforeAnnounce != nil {
+				beforeAnnounce()
+			}
+			d.announceCommitted()
 			return member, nil
 		}
 		if !docstore.IsConflict(err) {
@@ -334,11 +352,10 @@ func (d *Daemon) claimCrewBinding(key string, sessionID protocol.SessionID) (str
 		d.releaseCrewBindingsExcept(*schema, members, docs, member.ID, sessionID)
 
 		member.BindingSession = sessionID
-		_, err = d.writeCrewMember(*schema, member, docs[member.ID].Rev)
+		_, err = d.commitCrewMember(*schema, member, docs[member.ID].Rev, nil, busFact(FactCrewBound, member.ID))
 		if err == nil {
-
 			d.invalidateGardenSeedParties("crew bind")
-			d.publishFact(FactCrewBound, member.ID, nil)
+			d.announceCommitted()
 			d.logf("crew: session %s bound as %s", sessionID, member.Name)
 			return member.ID, nil
 		}
@@ -369,7 +386,7 @@ func (d *Daemon) releaseCrewBindingIfSession(sessionID protocol.SessionID) {
 
 func (d *Daemon) releaseCrewBinding(memberID string, sessionID protocol.SessionID) (bool, error) {
 	released := false
-	_, err := d.updateCrewMember(memberID, func(member *crew.Member) (bool, error) {
+	_, err := d.updateCrewMemberWith(memberID, func(member *crew.Member) (bool, error) {
 		released = false
 		if member.BindingSession != sessionID {
 			return false, nil
@@ -378,12 +395,12 @@ func (d *Daemon) releaseCrewBinding(memberID string, sessionID protocol.SessionI
 		member.BindingSession = ""
 		released = true
 		return true, nil
-	})
+	}, func() {
+		d.invalidateGardenSeedParties("crew release")
+	}, busFact(FactCrewReleased, memberID))
 	if err != nil || !released {
 		return released, err
 	}
-	d.invalidateGardenSeedParties("crew release")
-	d.publishFact(FactCrewReleased, memberID, nil)
 	d.logf("crew: session %s released %s's binding", sessionID, memberID)
 	return true, nil
 }
@@ -432,12 +449,12 @@ func (d *Daemon) releaseCrewBindingsExcept(schema docstore.CollectionSchema, mem
 		}
 
 		member.BindingSession = ""
-		if _, err := d.writeCrewMember(schema, member, docs[member.ID].Rev); err != nil {
+		if _, err := d.commitCrewMember(schema, member, docs[member.ID].Rev, nil, busFact(FactCrewReleased, member.ID)); err != nil {
 			d.logf("crew: releasing %s's binding for session %s: %v", member.Name, sessionID, err)
 			continue
 		}
 		d.invalidateGardenSeedParties("crew release")
-		d.publishFact(FactCrewReleased, member.ID, nil)
+		d.announceCommitted()
 		d.logf("crew: session %s released %s's binding", sessionID, member.Name)
 	}
 }
@@ -595,13 +612,12 @@ func (d *Daemon) projectCrewRoster() {
 		return
 	}
 	d.projectSnapshot(snapshotCrew, func() {
-		members := d.crewForBroadcast()
-		if d.wsHub == nil {
+		if !d.wsHub.hasClients() {
 			return
 		}
 		d.broadcastMessage(&protocol.CrewUpdatedMessage{
 			Event:   protocol.EventCrewUpdated,
-			Members: members,
+			Members: d.crewForBroadcast(),
 		})
 	})
 }

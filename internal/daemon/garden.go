@@ -28,6 +28,7 @@ func (d *Daemon) ensureGardenCollections() {
 	if d.store == nil {
 		return
 	}
+	redeclaredAny := false
 	for _, schema := range []docstore.CollectionSchema{
 		garden.SeedsSchema(),
 		garden.SeedBodiesSchema(),
@@ -36,14 +37,17 @@ func (d *Daemon) ensureGardenCollections() {
 		garden.DispatchesSchema(),
 		garden.BedsSchema(),
 	} {
-		redeclared, err := d.store.DefineDocumentCollection(schema, time.Now())
+		redeclared, err := d.store.DefineDocumentCollection(schema, time.Now(), collectionRedeclaredFact(schema.Namespace, schema.Collection))
 		if err != nil {
 			d.logf("garden: declaring %s/%s: %v", schema.Namespace, schema.Collection, err)
 			continue
 		}
 		if redeclared {
-			d.publishCollectionRedeclared(schema.Namespace, schema.Collection)
+			redeclaredAny = true
 		}
+	}
+	if redeclaredAny {
+		d.announceCommitted()
 	}
 	d.dispatchSeedsMu.Lock()
 	d.dispatchSeeds, d.dispatchersBySession, d.dispatchFromChief, d.dispatchProjectionRevs, d.dispatchSeedsLoaded = nil, nil, nil, nil, false

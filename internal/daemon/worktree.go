@@ -159,14 +159,15 @@ func (d *Daemon) registerCreatedWorktree(_ foregroundCleanupProtection, mainRepo
 		MainRepo:  mainRepo,
 		CreatedAt: time.Now(),
 	}
-	d.store.AddWorktree(wt)
-
-	d.publishFact(FactWorktreeCreated, wt.Path, protocol.Worktree{
+	fact := busFactJSON(FactWorktreeCreated, wt.Path, protocol.Worktree{
 		Path:      wt.Path,
 		Branch:    wt.Branch,
 		MainRepo:  wt.MainRepo,
 		CreatedAt: protocol.Ptr(wt.CreatedAt.Format(time.RFC3339)),
 	})
+	if d.store.AddWorktree(wt, fact) {
+		d.announceCommitted()
+	}
 }
 
 func (d *Daemon) readWorktreeFromGit(ctx context.Context, path string) *store.Worktree {
@@ -398,8 +399,10 @@ func (d *Daemon) finalizeDeletedWorktree(protection worktreeCleanupProtection, w
 	_, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{
 		Cmd: protocol.CmdWorktreeRemoved, Path: wt.Path, Seeds: seeds, Note: protocol.Ptr(worktreeRemovalNote(wt, opts)),
 	})
-	d.store.RemoveWorktree(wt.Path)
-	d.publishFact(FactWorktreeDeleted, wt.Path, nil)
+	fact := busFact(FactWorktreeDeleted, wt.Path)
+	if d.store.RemoveWorktree(wt.Path, fact) {
+		d.announceCommitted()
+	}
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but closing its sessions and noting its seeds failed: %w", wt.Path, err), unclassified: true}
 	}

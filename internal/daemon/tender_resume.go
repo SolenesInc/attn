@@ -353,7 +353,7 @@ func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason strin
 	if _, err := d.appendSeedNote(seed.ID, body, who.Attn(), garden.NoteKindNote, nil, !memberTender, sessionTender); err != nil {
 		d.logf("tender resume: note the block on %s: %v", seed.ID, err)
 	}
-	record, err := d.store.AddNotification(store.NotificationRecord{
+	_, err := d.store.AddNotification(store.NotificationRecord{
 		Kind:       notificationKindResumeBlocked,
 		Severity:   store.NotificationCritical,
 		Title:      fmt.Sprintf("%s could not resume its tender", seed.ID),
@@ -363,12 +363,12 @@ func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason strin
 		SourceKind: "seed",
 		SourceID:   seed.ID,
 		ProfileID:  seed.ProfileID,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("tender resume: notify about %s: %v", seed.ID, err)
 		return detail
 	}
-	d.publishFact(FactNotificationCreated, record.ID, nil)
+	d.announceCommitted()
 	return detail
 }
 

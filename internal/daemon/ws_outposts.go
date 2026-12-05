@@ -210,5 +210,10 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 }
 
 func (d *Daemon) projectOutpostsUpdated() {
-	d.projectSnapshot(protocol.EventOutpostsUpdated, func() { d.wsHub.BroadcastValue(d.outpostsUpdatedMessage()) })
+	d.projectSnapshot(protocol.EventOutpostsUpdated, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
+		d.wsHub.BroadcastValue(d.outpostsUpdatedMessage())
+	})
 }

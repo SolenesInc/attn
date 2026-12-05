@@ -220,6 +220,9 @@ func (d *Daemon) handleSetPluginPriorityWS(client *wsClient, msg *protocol.SetPl
 
 func (d *Daemon) projectPluginsUpdated() {
 	d.projectSnapshot(snapshotPlugins, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		d.wsHub.BroadcastValue(d.pluginsUpdatedMessage())
 	})
 }

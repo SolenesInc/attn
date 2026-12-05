@@ -203,7 +203,7 @@ func (d *Daemon) sendClearAnalyticsRecordsWSResult(client *wsClient, msg *protoc
 		return
 	}
 	result.Records = int(cleared)
-	vents, err := d.store.DeleteDismissedVents(client.selectedProfile())
+	vents, err := d.store.DeleteDismissedVents(client.selectedProfile(), FactVentChanged)
 	if err != nil {
 		result.Error = protocol.Ptr(fmt.Sprintf("cleared %d records but not the dismissed vents: %v", cleared, err))
 		d.sendToClient(client, result)

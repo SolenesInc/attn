@@ -32,12 +32,17 @@ type SessionRuntimeState struct {
 }
 
 func (s *Store) SaveSessionRuntime(id protocol.SessionID, state SessionRuntimeState) bool {
+	_, ok := s.SaveSessionRuntimeWithFacts(id, state, nil, time.Time{})
+	return ok
+}
+
+func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state SessionRuntimeState, facts []BusEvent, now time.Time) (bool, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		session := s.sessions[id]
 		if session == nil {
-			return false
+			return false, false
 		}
 		session.State = state.State
 		session.StateSince = string(protocol.NewTimestamp(state.Since))
@@ -92,7 +97,7 @@ func (s *Store) SaveSessionRuntime(id protocol.SessionID, state SessionRuntimeSt
 		records.Background = state.Background
 		records.NotificationStop = state.NotificationStop
 		s.runtimeRecords[id] = records
-		return true
+		return true, true
 	}
 	request := ""
 	if !state.LastModelRequestAt.IsZero() {
@@ -102,7 +107,7 @@ func (s *Store) SaveSessionRuntime(id protocol.SessionID, state SessionRuntimeSt
 	if !state.LastSeen.IsZero() {
 		lastSeen = string(protocol.NewTimestamp(state.LastSeen))
 	}
-	result, err := s.db.Exec(`INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
+	const stmt = `INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
 		turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at, last_model_request_at,
 		agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_metadata, agent_driver_transcript_path, agent_driver_route,
 		branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, home_id, agent, live, server_completion, background, notification_stop)
@@ -119,17 +124,49 @@ func (s *Store) SaveSessionRuntime(id protocol.SessionID, state SessionRuntimeSt
 		last_seen = CASE WHEN excluded.last_seen = '' THEN session_runtime.last_seen ELSE excluded.last_seen END,
 		pull_requests = excluded.pull_requests, home_id = excluded.home_id, agent = excluded.agent, live = excluded.live,
 		conversation_native_id = excluded.conversation_native_id, conversation_transcript_path = excluded.conversation_transcript_path,
-		server_completion = excluded.server_completion, background = excluded.background, notification_stop = excluded.notification_stop`,
+		server_completion = excluded.server_completion, background = excluded.background, notification_stop = excluded.notification_stop`
+	args := []any{
 		id, string(state.State), string(protocol.NewTimestamp(state.Since)), string(protocol.NewTimestamp(state.Updated)),
 		turnStamp(state.Turn.OpenedAt), turnStamp(state.Turn.SettledAt), turnStamp(state.Turn.SnoozedUntil), turnStamp(state.Turn.AgentAt), turnStamp(state.Turn.RequestedAt), turnStamp(state.Turn.CaptureAt), request,
 		state.Driver.PluginName, state.Driver.RunID, state.Driver.Seq, state.DriverMetadata, state.DriverTranscript, state.Driver.Route,
-		state.Branch.Branch, boolToInt(state.Branch.IsWorktree), state.Branch.MainRepo, state.Branch.Repository, state.Branch.Origin, state.HarnessTitle, lastSeen, state.PullRequests, state.ConversationNativeID, state.ConversationTranscriptPath, boolToInt(state.Live), state.ServerCompletion, state.Background, boolToInt(state.NotificationStop), id)
+		state.Branch.Branch, boolToInt(state.Branch.IsWorktree), state.Branch.MainRepo, state.Branch.Repository, state.Branch.Origin, state.HarnessTitle, lastSeen, state.PullRequests, state.ConversationNativeID, state.ConversationTranscriptPath, boolToInt(state.Live), state.ServerCompletion, state.Background, boolToInt(state.NotificationStop), id,
+	}
+	if len(facts) == 0 {
+		result, err := s.db.Exec(stmt, args...)
+		if err != nil {
+			log.Printf("[store] save session runtime: session=%s: %v", id, err)
+			return false, false
+		}
+		rows, err := result.RowsAffected()
+		return rows > 0, err == nil
+	}
+	tx, err := s.db.Begin()
 	if err != nil {
 		log.Printf("[store] save session runtime: session=%s: %v", id, err)
-		return false
+		return false, false
 	}
-	_, err = result.RowsAffected()
-	return err == nil
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.Exec(stmt, args...)
+	if err != nil {
+		log.Printf("[store] save session runtime: session=%s: %v", id, err)
+		return false, false
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		log.Printf("[store] save session runtime: session=%s: %v", id, err)
+		return false, false
+	}
+	if rows > 0 {
+		if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+			log.Printf("[store] save session runtime facts: session=%s: %v", id, err)
+			return false, false
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		log.Printf("[store] commit session runtime: session=%s: %v", id, err)
+		return false, false
+	}
+	return rows > 0, true
 }
 
 func (s *Store) SaveSessionFileReports(id protocol.SessionID, reports string) bool {

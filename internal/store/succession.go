@@ -35,7 +35,14 @@ type SuccessionOutcome struct {
 // CommitSuccession opens sc.To, or reopens it when it exists, in the pane that holds terminal; the pane now
 // shows it and To's other panes close unless their terminals are Live. sc.From closes into the ledger in the
 // same transaction unless KeepFrom, along with the asks addressed to it.
-func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID) (SuccessionOutcome, error) {
+type SuccessionFacts struct {
+	MemberUpdated string
+	MemberBound   string
+	Registered    string
+	AskClosed     string
+}
+
+func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID, facts ...SuccessionFacts) (SuccessionOutcome, error) {
 	if terminal == "" {
 		return SuccessionOutcome{}, errNoTerminal
 	}
@@ -100,15 +107,37 @@ func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID) (S
 				return fmt.Errorf("show successor %s: %w", sc.To, err)
 			}
 		}
+		var factNames SuccessionFacts
+		if len(facts) > 0 {
+			factNames = facts[0]
+		}
 		if sc.Member != "" {
 			if outcome.MemberDay, err = moveMemberDayTx(tx, &s.writes.documents, sc.Member, sc.From, sc.To); err != nil {
 				return fmt.Errorf("move crew member %s's day to %s: %w", sc.Member, sc.To, err)
+			}
+			if outcome.MemberDay.Changed {
+				nowAt := time.Now()
+				var memberFacts []BusEvent
+				if factNames.MemberUpdated != "" {
+					memberFacts = append(memberFacts, BusEvent{Name: factNames.MemberUpdated, Subject: sc.Member})
+				}
+				if factNames.MemberBound != "" {
+					memberFacts = append(memberFacts, BusEvent{Name: factNames.MemberBound, Subject: sc.Member})
+				}
+				if _, err := appendBusEventsWith(tx, memberFacts, nowAt); err != nil {
+					return fmt.Errorf("announce crew member %s update: %w", sc.Member, err)
+				}
+			}
+		}
+		if factNames.Registered != "" {
+			if _, err := appendBusEventWith(tx, BusEvent{Name: factNames.Registered, Subject: string(sc.To)}, time.Now()); err != nil {
+				return fmt.Errorf("announce successor %s: %w", sc.To, err)
 			}
 		}
 		if sc.KeepFrom {
 			return nil
 		}
-		if _, _, outcome.ClosedAsks, err = s.closeSessionTx(tx, sc.From, sc.Close, at); err != nil {
+		if _, _, outcome.ClosedAsks, err = s.closeSessionTx(tx, sc.From, sc.Close, at, factNames.AskClosed); err != nil {
 			return fmt.Errorf("succeed session %s: %w", sc.From, err)
 		}
 		return nil

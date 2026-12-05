@@ -515,7 +515,7 @@ var sessionOwnedTables = []string{
 	"inbox_doorbells",
 }
 
-func (s *Store) Remove(id protocol.SessionID) []string {
+func (s *Store) Remove(id protocol.SessionID, closedAskFact ...string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -533,7 +533,11 @@ func (s *Store) Remove(id protocol.SessionID) []string {
 		}
 		return nil
 	}
-	asks, err := deleteSessionRows(s.db, id)
+	factName := ""
+	if len(closedAskFact) > 0 {
+		factName = closedAskFact[0]
+	}
+	asks, err := deleteSessionRows(s.db, id, factName)
 	if err != nil {
 		log.Printf("[store] Remove: session %s: %v", id, err)
 		return nil
@@ -545,7 +549,7 @@ func (s *Store) Remove(id protocol.SessionID) []string {
 	return asks
 }
 
-func deleteSessionRows(db *sql.DB, id protocol.SessionID) ([]string, error) {
+func deleteSessionRows(db *sql.DB, id protocol.SessionID, closedAskFact string) ([]string, error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, err
@@ -573,6 +577,9 @@ func deleteSessionRows(db *sql.DB, id protocol.SessionID) ([]string, error) {
 	}
 	asks, err := closeAsksTo(tx, who.ToSession(id))
 	if err != nil {
+		return nil, err
+	}
+	if err := appendFactsForIDs(tx, closedAskFact, asks, time.Now()); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -799,7 +806,7 @@ func (s *Store) HasSessionInDirectory(directory string) bool {
 	return count > 0
 }
 
-func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string) {
+func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -810,12 +817,33 @@ func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string) {
 			s.sessionLabels[id] = labels
 			session.Label = labels.shown(id, session.Directory, session.Agent)
 		}
-		return
+		return nil
 	}
 
-	if _, err := s.db.Exec(`UPDATE sessions SET user_label = ? WHERE id = ? AND closed_at = ''`, label, id); err != nil {
-		log.Printf("[store] UpdateSessionLabel: failed for session %s: %v", id, err)
+	if len(facts) == 0 {
+		if _, err := s.db.Exec(`UPDATE sessions SET user_label = ? WHERE id = ? AND closed_at = ''`, label, id); err != nil {
+			log.Printf("[store] UpdateSessionLabel: failed for session %s: %v", id, err)
+			return err
+		}
+		return nil
 	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`UPDATE sessions SET user_label = ? WHERE id = ? AND closed_at = ''`, label, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n > 0 {
+		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) SetResumeSessionID(id protocol.SessionID, resumeSessionID string) {
@@ -2026,7 +2054,7 @@ func (s *Store) SetSetting(key, value string) {
 	}
 }
 
-func (s *Store) SetSettingChecked(key, value string) error {
+func (s *Store) SetSettingChecked(key, value string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -2034,10 +2062,28 @@ func (s *Store) SetSettingChecked(key, value string) error {
 		return errors.New("settings database is unavailable")
 	}
 
-	_, err := s.db.Exec(`
-		INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
-		key, value)
+	if len(facts) == 0 {
+		_, err := s.db.Exec(`
+			INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
+			key, value)
+		if err != nil {
+			return fmt.Errorf("set setting %q: %w", key, err)
+		}
+		s.settings[key] = value
+		return nil
+	}
+	tx, err := s.db.Begin()
 	if err != nil {
+		return fmt.Errorf("set setting %q: %w", key, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, key, value); err != nil {
+		return fmt.Errorf("set setting %q: %w", key, err)
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		return fmt.Errorf("set setting %q: %w", key, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("set setting %q: %w", key, err)
 	}
 	s.settings[key] = value

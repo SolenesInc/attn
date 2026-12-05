@@ -378,7 +378,7 @@ func (d *Daemon) keepConversations(now time.Time) {
 func (d *Daemon) notifyConversationReferencesIncomplete(cause error) {
 	d.logf("conversation keep: incomplete references: %v", cause)
 	impact := "attn keeps copying conversations, but expiry is paused because some crew letters could not be read. Restore the homes or letters listed below to resume expiry."
-	record, created, err := d.store.EnsureNotification(store.NotificationRecord{
+	_, created, err := d.store.EnsureNotification(store.NotificationRecord{
 		ID:         fmt.Sprintf("conversation-references-incomplete:%x", sha256.Sum256([]byte(cause.Error()))),
 		Kind:       "conversation_references_incomplete",
 		Severity:   store.NotificationWarning,
@@ -390,13 +390,13 @@ func (d *Daemon) notifyConversationReferencesIncomplete(cause error) {
 		Cause:      cause.Error(),
 		SourceKind: "task",
 		SourceID:   conversationKeepKind,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add incomplete conversation references: %v", err)
 		return
 	}
 	if created {
-		d.publishFact(FactNotificationCreated, record.ID, nil)
+		d.announceCommitted()
 	}
 }
 

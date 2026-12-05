@@ -95,10 +95,10 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if spec.Kind == setting.Bool && strings.TrimSpace(msg.Value) != "" {
 		msg.Value = strconv.FormatBool(setting.ParseBool(msg.Value))
 	}
-	if err := d.store.SetSettingChecked(d.storedSettingKey(msg.Key), msg.Value); err != nil {
+	if err := d.store.SetSettingChecked(d.storedSettingKey(msg.Key), msg.Value, busFact(FactSettingChanged, msg.Key)); err != nil {
 		return nil, err
 	}
-	d.settingChanged(msg.Key, msg.Value)
+	d.applySettingChange(msg.Key, msg.Value, true)
 
 	entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, ""))
 	if notice != "" {
@@ -112,18 +112,23 @@ func (d *Daemon) applyProfileSetting(spec *setting.Setting, msg protocol.SetSett
 	if err != nil {
 		return nil, err
 	}
-	if err := d.store.SetProfileSetting(profile.ID, msg.Key, strings.TrimSpace(msg.Value)); err != nil {
+	fact := busFact(FactSettingChanged, msg.Key)
+	if err := d.store.SetProfileSetting(profile.ID, msg.Key, strings.TrimSpace(msg.Value), fact); err != nil {
 		return nil, err
 	}
 	if msg.Key == setting.NotebookRoot.Key {
 		d.notebookFoldersChanged()
 	}
-	d.publishFact(FactSettingChanged, msg.Key, nil)
+	d.announceCommitted()
 	entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, profile.ID))
 	return &entry, nil
 }
 
 func (d *Daemon) settingChanged(key, value string) {
+	d.applySettingChange(key, value, false)
+}
+
+func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	if key == setting.ViewsEnabled.Key {
 		d.homeDesktopsListingChanged()
 	}
@@ -188,7 +193,11 @@ func (d *Daemon) settingChanged(key, value string) {
 	if spec, ok := setting.Lookup(key); ok && spec == setting.CodeNavDefinition {
 		d.life.Go("codeNavDefinitionChanged", func() { d.reportTileDocuments(d.tileDocuments.bumpAll()) })
 	}
-	d.publishFact(FactSettingChanged, key, nil)
+	if committed {
+		d.announceCommitted()
+	} else {
+		d.publishFact(FactSettingChanged, key, nil)
+	}
 	for _, h := range d.harnesses() {
 		h.SettingChanged(key)
 	}
@@ -215,6 +224,9 @@ func (d *Daemon) refreshChangedSettings(before map[string]string, restated ...st
 
 func (d *Daemon) projectSettingsUpdated(changedKey string) {
 	d.projectSnapshot(snapshotSettings+":"+changedKey, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		base := d.daemonSettingsSnapshot()
 		snapshots := map[string]map[string]interface{}{}
 		d.wsHub.ForEachClient(func(client *wsClient) {

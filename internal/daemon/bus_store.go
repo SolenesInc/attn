@@ -25,6 +25,19 @@ func (a *sqlBusStore) Append(e bus.Event, now time.Time) (int64, error) {
 	}, now)
 }
 
+func (a *sqlBusStore) AppendBatch(events []bus.Event, now time.Time) ([]int64, error) {
+	rows := make([]store.BusEvent, len(events))
+	for i, e := range events {
+		rows[i] = store.BusEvent{
+			Name:    e.Name,
+			Subject: e.Subject,
+			Payload: string(e.Payload),
+			Source:  e.Source,
+		}
+	}
+	return a.store.AppendBusEvents(rows, now)
+}
+
 func (a *sqlBusStore) Since(cursor int64, limit int) ([]bus.Event, error) {
 	rows, err := a.store.BusEventsSince(cursor, limit)
 	if err != nil {

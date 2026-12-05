@@ -187,7 +187,8 @@ func (d *Daemon) handleSenderPairDecide(client *wsClient, msg *protocol.SenderPa
 }
 
 func (d *Daemon) unpairSender(profile profiles.Profile, idOrName string) error {
-	removed, err := d.store.RemovePairedSender(profile.ID, strings.TrimSpace(idOrName))
+	fact := busFact(FactSendersChanged, "")
+	removed, err := d.store.RemovePairedSender(profile.ID, strings.TrimSpace(idOrName), fact)
 	if err != nil {
 		return err
 	}
@@ -196,7 +197,7 @@ func (d *Daemon) unpairSender(profile profiles.Profile, idOrName string) error {
 	}
 	d.logf("senders: unpaired %q from profile %s", idOrName, profile.ID)
 	d.checkModelCallSpare()
-	d.publishFact(FactSendersChanged, "", nil)
+	d.announceCommitted()
 	return nil
 }
 

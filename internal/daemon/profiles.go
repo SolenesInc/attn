@@ -399,22 +399,26 @@ func (d *Daemon) desktopChanged(desktop profiles.Desktop) profileActionOutcome {
 
 func (d *Daemon) handleProfileCreate(client *wsClient, msg *protocol.ProfileCreateMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		profile, desktop, err := d.store.CreateProfile(msg.Name)
+		profile, desktop, err := d.store.CreateProfile(msg.Name, FactProfileCreated)
+		var chiefProfiles []string
 		if err == nil {
-			d.ensureChiefs()
+			chiefProfiles = d.ensureChiefsDeferred()
 		}
 		return profileActionOutcome{profile: &profile, desktops: []profiles.Desktop{desktop}, publish: func() {
 			d.notebookFoldersChanged()
-			d.publishFact(FactProfileCreated, profile.ID, nil)
+			d.announceCommitted()
+			for _, profileID := range chiefProfiles {
+				d.publishArrangementChanged(profileID)
+			}
 		}}, err
 	})
 }
 
 func (d *Daemon) handleProfileRename(client *wsClient, msg *protocol.ProfileRenameMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		profile, err := d.store.RenameProfile(msg.ProfileID, msg.Name, int64(msg.ExpectedRevision))
+		profile, err := d.store.RenameProfile(msg.ProfileID, msg.Name, int64(msg.ExpectedRevision), busFact(FactProfileRenamed, msg.ProfileID))
 		return profileActionOutcome{profile: &profile, publish: func() {
-			d.publishFact(FactProfileRenamed, profile.ID, nil)
+			d.announceCommitted()
 		}}, err
 	})
 }
@@ -429,7 +433,11 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 			return profileActionOutcome{}, err
 		}
 		d.automationMu.Lock()
-		deleted, closedAsks, err := d.store.DeleteProfile(msg.ProfileID, int64(msg.ExpectedRevision), members)
+		deleted, closedAsks, err := d.store.DeleteProfile(msg.ProfileID, int64(msg.ExpectedRevision), members, store.DeleteProfileFacts{
+			AskClosed:      FactAskClosed,
+			PhonesChanged:  FactPhonesChanged,
+			ProfileDeleted: FactProfileDeleted,
+		})
 		d.automationMu.Unlock()
 		if err != nil {
 			return profileActionOutcome{}, err
@@ -453,9 +461,8 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		}
 		return profileActionOutcome{arranges: true, publish: func() {
 			d.notebookFoldersChanged()
-			d.announceClosedAsks(closedAsks)
-			d.publishFact(FactPhonesChanged, deleted.ID, nil)
-			d.publishFact(FactProfileDeleted, deleted.ID, nil)
+			d.cleanupClosedAsks(closedAsks)
+			d.announceCommitted()
 		}}, nil
 	})
 }
@@ -836,6 +843,9 @@ func (d *Daemon) handleDesktopBringBackLeaf(client *wsClient, msg *protocol.Desk
 
 func (d *Daemon) projectProfilesChanged() {
 	d.projectSnapshot(protocol.EventProfilesChanged, func() {
+		if !d.wsHub.hasClients() {
+			return
+		}
 		live, err := d.liveProtocolProfiles()
 		if err != nil {
 			d.logf("profiles snapshot: %v", err)
@@ -846,6 +856,11 @@ func (d *Daemon) projectProfilesChanged() {
 }
 
 func (d *Daemon) projectProfileArrangementChanged(ev bus.Event) {
+	if !d.wsHub.AnyClientMatches(func(client *wsClient) bool {
+		return client.selectedProfile() == ev.Subject
+	}) {
+		return
+	}
 	var moved []protocol.LeafMoved
 	if err := ev.Decode(&moved); err != nil {
 		d.logf("arrangement projection: decoding the moved leaves of profile %s: %v", ev.Subject, err)

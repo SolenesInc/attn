@@ -75,7 +75,7 @@ func (d *Daemon) notifyPluginParked(name string, snapshot pluginRuntimeSnapshot)
 	if d.store == nil {
 		return
 	}
-	record, err := d.store.AddNotification(store.NotificationRecord{
+	_, err := d.store.AddNotification(store.NotificationRecord{
 		Kind:       notificationKindPluginParked,
 		Severity:   store.NotificationCritical,
 		Title:      fmt.Sprintf("Plugin stopped: %s", name),
@@ -83,12 +83,12 @@ func (d *Daemon) notifyPluginParked(name string, snapshot pluginRuntimeSnapshot)
 		Detail:     detail,
 		SourceKind: "plugin",
 		SourceID:   name,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add plugin-parked notification for %s: %v", name, err)
 		return
 	}
-	d.publishFact(FactNotificationCreated, record.ID, nil)
+	d.announceCommitted()
 }
 
 func pluginDataDirForSocket(socketPath, pluginName string) string {

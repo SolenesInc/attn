@@ -36,35 +36,53 @@ func crewAlias(member crew.Member) string {
 }
 
 func (d *Daemon) ensureChiefs() {
-	if d.store == nil || !d.enrollmentStatus().IsHome() {
+	profiles := d.ensureChiefsDeferred()
+	if len(profiles) == 0 {
 		return
+	}
+	d.announceCommitted()
+	for _, profileID := range profiles {
+		d.publishArrangementChanged(profileID)
+	}
+}
+
+func (d *Daemon) ensureChiefsDeferred() []string {
+	if d.store == nil || !d.enrollmentStatus().IsHome() {
+		return nil
 	}
 	chiefs, err := d.store.ProfileChiefMembers()
 	if err != nil {
 		d.logf("chief: reading the profiles' Chiefs: %v", err)
-		return
+		return nil
 	}
+	var createdProfiles []string
 	for profileID, key := range chiefs {
-		if err := d.ensureChief(profileID, key); err != nil {
+		created, err := d.ensureChief(profileID, key)
+		if err != nil {
 			d.logf("chief: profile %s has no Chief yet, retrying at the next start: %v", profileID, err)
+			continue
+		}
+		if created {
+			createdProfiles = append(createdProfiles, profileID)
 		}
 	}
+	return createdProfiles
 }
 
-func (d *Daemon) ensureChief(profileID, key string) error {
+func (d *Daemon) ensureChief(profileID, key string) (bool, error) {
 	if key == "" {
 		identities, err := d.store.CrewIdentities()
 		if err != nil {
-			return err
+			return false, err
 		}
 		key = d.unusedCrewKey(crew.ChiefAlias, identities)
 		if err := d.store.CreateChiefMember(profileID, key); err != nil {
-			return err
+			return false, err
 		}
 	} else if _, _, err := d.crewMember(key); err == nil {
-		return nil
+		return false, nil
 	} else if err := d.store.StartChiefOnOwnDesktop(key); err != nil {
-		return err
+		return false, err
 	}
 	member := crew.Member{ID: key, Name: crew.ChiefName, ProfileID: profileID, AwarenessDirs: []string{}, FirstDay: &crew.FirstDay{Onboarding: protocol.OnboardingPathFull}}
 	d.prefillChiefFromLegacySession(&member)
@@ -73,22 +91,20 @@ func (d *Daemon) ensureChief(profileID, key string) error {
 	}
 	home, err := d.newCrewHome(profileID, crew.ChiefName)
 	if err != nil {
-		return err
+		return false, err
 	}
 	member.Home = home
 	schema, err := d.crewCollection()
 	if err != nil {
 		_ = os.RemoveAll(home)
-		return err
+		return false, err
 	}
-	if _, err := d.writeCrewMember(*schema, member, docstore.ExpectAbsent); err != nil {
+	if _, err := d.commitCrewMember(*schema, member, docstore.ExpectAbsent, nil, busFact(FactCrewRegistered, key)); err != nil {
 		_ = os.RemoveAll(home)
-		return err
+		return false, err
 	}
-	d.publishFact(FactCrewRegistered, key, nil)
-	d.publishArrangementChanged(profileID)
 	d.logf("chief: created %s (key %s) in profile %s at %s, prefilled from session %q, onboarding on the %s path", member.Name, key, profileID, home, member.FirstDay.PreviousChief, member.FirstDay.Onboarding)
-	return nil
+	return true, nil
 }
 
 func (d *Daemon) prefillChiefFromLegacySession(member *crew.Member) {

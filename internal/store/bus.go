@@ -37,6 +37,38 @@ func (s *Store) AppendBusEvent(e BusEvent, now time.Time) (int64, error) {
 	return appendBusEventWith(s.db, e, now)
 }
 
+func (s *Store) AppendBusEvents(events []BusEvent, now time.Time) ([]int64, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.db == nil {
+		return make([]int64, len(events)), nil
+	}
+	if len(events) == 1 {
+		seq, err := appendBusEventWith(s.db, events[0], now)
+		if err != nil {
+			return nil, err
+		}
+		return []int64{seq}, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	seqs, err := appendBusEventsWith(tx, events, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return seqs, nil
+}
+
 func (s *Store) AppendBusEventOnce(
 	sourceKind, sourceID string, event BusEvent, now time.Time,
 ) (int64, bool, error) {
@@ -231,6 +263,43 @@ func appendBusEventWith(x execer, e BusEvent, now time.Time) (int64, error) {
 	return res.LastInsertId()
 }
 
+func appendBusEventsWith(x execer, events []BusEvent, now time.Time) ([]int64, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	seqs := make([]int64, len(events))
+	for i, e := range events {
+		at := now
+		if !e.CreatedAt.IsZero() {
+			at = e.CreatedAt
+		}
+		seq, err := appendBusEventWith(x, e, at)
+		if err != nil {
+			return nil, err
+		}
+		seqs[i] = seq
+	}
+	return seqs, nil
+}
+
+func appendFactsForIDs(x execer, factName string, ids []string, now time.Time) error {
+	if factName == "" || len(ids) == 0 {
+		return nil
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	for _, id := range ids {
+		if _, err := appendBusEventWith(x, BusEvent{Name: factName, Subject: id}, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) NewestBusEventAt() (time.Time, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -238,15 +307,16 @@ func (s *Store) NewestBusEventAt() (time.Time, error) {
 	if s.db == nil {
 		return time.Time{}, nil
 	}
-	rows, err := s.db.Query(`SELECT seq, name, subject, payload, source, created_at FROM bus_events ORDER BY seq DESC LIMIT 1`)
-	if err != nil {
+	var createdAt string
+	err := s.db.QueryRow(`SELECT created_at FROM bus_events ORDER BY seq DESC LIMIT 1`).Scan(&createdAt)
+	switch err {
+	case nil:
+		return parseStoredTime(createdAt), nil
+	case sql.ErrNoRows:
+		return time.Time{}, nil
+	default:
 		return time.Time{}, err
 	}
-	events, err := scanBusEvents(rows)
-	if err != nil || len(events) == 0 {
-		return time.Time{}, err
-	}
-	return events[0].CreatedAt, nil
 }
 
 func (s *Store) BusEventsSince(cursor int64, limit int) ([]BusEvent, error) {

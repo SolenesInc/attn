@@ -466,11 +466,13 @@ func (d *Daemon) deleteViewStores(view store.KeptView) ([]protocol.ViewStoreRemo
 		if collection.Namespace != owner.namespace() || !ours {
 			continue
 		}
-		items, err := d.store.DeleteDocumentCollection(collection.Namespace, collection.Collection)
+		items, err := d.store.DeleteDocumentCollection(collection.Namespace, collection.Collection, func(count int) store.BusEvent {
+			return collectionRemovedFact(collection.Namespace, collection.Collection, count)
+		})
 		if err != nil {
 			return removed, err
 		}
-		d.coalesceSnapshots(func() { d.publishCollectionRemoved(collection.Namespace, collection.Collection, items) })
+		d.announceCommitted()
 		removed = append(removed, protocol.ViewStoreRemoved{Set: set, Items: items})
 	}
 	return removed, nil

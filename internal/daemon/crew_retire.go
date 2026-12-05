@@ -7,6 +7,7 @@ import (
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -35,13 +36,16 @@ func (d *Daemon) retireCrewMember(member crew.Member) (*protocol.CrewRetireResul
 		return nil, err
 	}
 	d.crewStartMu.Lock()
-	retirement, err := d.store.RetireCrewMember(member.Key, time.Now())
+	retirement, err := d.store.RetireCrewMember(member.Key, time.Now(), store.CrewRetireFacts{
+		Updated:   FactCrewUpdated,
+		AskClosed: FactAskClosed,
+	})
 	d.crewStartMu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	d.publishFact(FactCrewUpdated, member.ID, nil)
-	d.announceClosedAsks(retirement.ClosedAsks)
+	d.cleanupClosedAsks(retirement.ClosedAsks)
+	d.announceCommitted()
 	result := &protocol.CrewRetireResult{AlreadyRetired: retirement.AlreadyRetired, ClosedAsks: append([]string{}, retirement.ClosedAsks...)}
 	stopped, err := d.stopMemberPullRequestWatches(member.Key)
 	if err != nil {

@@ -21,7 +21,7 @@ func (d *Daemon) notifySupervisorClose(session protocol.SessionID, reason string
 	if entry == nil {
 		return
 	}
-	record, created, err := d.store.RaiseNotification(store.NotificationRecord{
+	_, created, err := d.store.RaiseNotification(store.NotificationRecord{
 		ID:         supervisorCloseNotificationID(session),
 		Kind:       notificationKindSupervisorClosed,
 		Severity:   store.NotificationInfo,
@@ -31,24 +31,24 @@ func (d *Daemon) notifySupervisorClose(session protocol.SessionID, reason string
 		SourceKind: "session",
 		SourceID:   string(session),
 		ProfileID:  entry.ProfileID,
-	}, d.clock.Now())
+	}, d.clock.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add supervisor-close notification for %s: %v", session, err)
 		return
 	}
 	if created {
-		d.publishFact(FactNotificationCreated, record.ID, nil)
+		d.announceCommitted()
 	}
 }
 
 func (d *Daemon) resolveSupervisorClose(session protocol.SessionID) {
 	id := supervisorCloseNotificationID(session)
-	resolved, err := d.store.ResolveNotification(id, d.clock.Now())
+	resolved, err := d.store.ResolveNotification(id, d.clock.Now(), FactNotificationRead)
 	if err != nil {
 		d.logf("notifications: resolve supervisor-close notification for %s: %v", session, err)
 		return
 	}
 	if resolved {
-		d.publishFact(FactNotificationRead, id, nil)
+		d.announceCommitted()
 	}
 }

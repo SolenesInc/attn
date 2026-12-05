@@ -163,7 +163,8 @@ func (d *Daemon) applyHomeView(id protocol.SessionID, view sessionmonitor.View, 
 	}
 	r.mu.Lock()
 	if r.sessions[id] == nil {
-		r.sessions[id] = &monitorBinding{applied: d.storedMonitorView(id)}
+		stored := d.storedMonitorView(id)
+		r.sessions[id] = &monitorBinding{applied: stored, saved: stored}
 	}
 	r.mu.Unlock()
 	r.applyMu.Unlock()

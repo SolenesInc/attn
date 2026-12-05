@@ -9,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 )
 
 const (
@@ -169,7 +170,7 @@ func buildWireProjections() []projection {
 			filter: bus.Filter{FactSessionRegistered},
 			apply: func(d *Daemon, ev bus.Event) {
 				d.projectSessionEvent(protocol.EventSessionRegistered, protocol.SessionID(ev.Subject))
-				if d.crewMemberBoundTo(protocol.SessionID(ev.Subject)) != "" {
+				if d.wsHub.hasClients() && d.crewMemberBoundTo(protocol.SessionID(ev.Subject)) != "" {
 					d.projectCrewRoster()
 				}
 				d.projectGardenSeeds()
@@ -516,6 +517,28 @@ func (d *Daemon) projectToClients(ev bus.Event) {
 	}
 }
 
+func busFact(name, subject string) store.BusEvent {
+	return store.BusEvent{Name: name, Subject: subject}
+}
+
+func busFactJSON(name, subject string, payload any) store.BusEvent {
+	if payload == nil {
+		return store.BusEvent{Name: name, Subject: subject}
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return store.BusEvent{Name: name, Subject: subject}
+	}
+	return store.BusEvent{Name: name, Subject: subject, Payload: string(raw)}
+}
+
+func (d *Daemon) announceCommitted() {
+	if d == nil || d.eventBus == nil {
+		return
+	}
+	d.coalesceSnapshots(d.eventBus.Announce)
+}
+
 func (d *Daemon) publishFact(name, subject string, payload any) {
 	if d == nil {
 		return
@@ -536,6 +559,23 @@ func (d *Daemon) publishFact(name, subject string, payload any) {
 	if _, err := d.eventBus.Publish(name, subject, payload); err != nil {
 		d.logf("bus: publishing %s (%s): %v", name, subject, err)
 	}
+}
+
+func (d *Daemon) publishFacts(facts []bus.Event) {
+	if d == nil || len(facts) == 0 {
+		return
+	}
+	d.coalesceSnapshots(func() {
+		if d.eventBus == nil {
+			for _, ev := range facts {
+				d.projectToClients(ev)
+			}
+			return
+		}
+		if _, err := d.eventBus.PublishBatch(facts); err != nil {
+			d.logf("bus: publishing %d facts: %v", len(facts), err)
+		}
+	})
 }
 
 func decodeFact[T any](d *Daemon, ev bus.Event) (T, bool) {

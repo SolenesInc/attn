@@ -14,12 +14,14 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/store"
 )
 
 type monitorBinding struct {
 	copied     bool
 	monitor    *sessionmonitor.Monitor
 	applied    sessionmonitor.View
+	saved      sessionmonitor.View
 	catchUp    *time.Timer
 	retryDelay time.Duration
 	replaced   []string
@@ -52,13 +54,64 @@ func (r *monitorIndex) copied(id protocol.SessionID) bool {
 	return r.sessions[id] != nil && r.sessions[id].copied
 }
 
+type committedMonitorFacts struct {
+	epoch    string
+	revision uint64
+	names    []string
+}
+
 type monitorIndex struct {
-	policyMu     sync.Mutex
-	applyMu      sync.Mutex
-	mu           sync.Mutex
-	sessions     map[protocol.SessionID]*monitorBinding
-	registry     *sessionmonitor.Registry
-	viewsChanged chan struct{}
+	policyMu       sync.Mutex
+	applyMu        sync.Mutex
+	mu             sync.Mutex
+	sessions       map[protocol.SessionID]*monitorBinding
+	committedFacts map[protocol.SessionID][]committedMonitorFacts
+	registry       *sessionmonitor.Registry
+	viewsChanged   chan struct{}
+}
+
+func (r *monitorIndex) noteCommittedFacts(id protocol.SessionID, epoch string, revision uint64, facts []store.BusEvent) {
+	if len(facts) == 0 {
+		return
+	}
+	names := make([]string, len(facts))
+	for i, fact := range facts {
+		names[i] = fact.Name
+	}
+	r.mu.Lock()
+	if r.committedFacts == nil {
+		r.committedFacts = make(map[protocol.SessionID][]committedMonitorFacts)
+	}
+	r.committedFacts[id] = append(r.committedFacts[id], committedMonitorFacts{
+		epoch:    epoch,
+		revision: revision,
+		names:    names,
+	})
+	r.mu.Unlock()
+}
+
+func (r *monitorIndex) takeCommittedFacts(id protocol.SessionID, epoch string, revision uint64) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entries := r.committedFacts[id]
+	if len(entries) == 0 {
+		return nil
+	}
+	var taken []string
+	kept := entries[:0]
+	for _, entry := range entries {
+		if entry.epoch != epoch || entry.revision <= revision {
+			taken = append(taken, entry.names...)
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	if len(kept) == 0 {
+		delete(r.committedFacts, id)
+	} else {
+		r.committedFacts[id] = kept
+	}
+	return taken
 }
 
 func (d *Daemon) monitors() *monitorIndex {
@@ -146,8 +199,14 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 		if monitor != nil {
 			monitor.Stop()
 		}
+		var storedView sessionmonitor.View
+		if candidate != nil {
+			storedView = d.storedMonitorView(sessionID)
+		}
+		nextStart := start()
+		nextStart.Saved = storedView
 		r.policyMu.Lock()
-		monitor = r.registry.Start(monitor, start())
+		monitor = r.registry.Start(monitor, nextStart)
 		if candidate != nil {
 			pausepoint.At(pausepoint.ConversationCandidateStart)
 		}
@@ -157,10 +216,10 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 		}
 		applied := monitor.Snapshot()
 		if candidate != nil {
-			applied = d.storedMonitorView(sessionID)
+			applied = storedView
 		}
 		applied.PullRequests.Entries = d.recordedLinks(sessionID)
-		r.sessions[sessionID] = &monitorBinding{monitor: monitor, applied: applied, copied: d.copiedSession(sessionID)}
+		r.sessions[sessionID] = &monitorBinding{monitor: monitor, applied: applied, saved: applied, copied: d.copiedSession(sessionID)}
 		if previousID != sessionID {
 			if old := r.sessions[previousID]; old != nil && old.monitor == monitor {
 				old.stopCatchUp()
@@ -271,6 +330,7 @@ func (d *Daemon) forgetMonitor(sessionID protocol.SessionID) {
 		binding.stopCatchUp()
 		delete(r.sessions, sessionID)
 	}
+	delete(r.committedFacts, sessionID)
 	r.mu.Unlock()
 	r.policyMu.Unlock()
 	if binding != nil && binding.monitor != monitor {

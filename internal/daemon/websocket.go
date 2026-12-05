@@ -283,8 +283,6 @@ func (c *wsClient) push(message outboundMessage, slots chan struct{}) (queued, f
 	return false, full
 }
 
-type BroadcastListener func(event *protocol.WebSocketEvent)
-
 type messageKind int
 
 const (
@@ -299,12 +297,11 @@ type outboundMessage struct {
 }
 
 type wsHub struct {
-	clients           map[*wsClient]bool
-	connections       map[*wsClient]struct{}
-	mu                sync.RWMutex
-	stopped           bool
-	logf              func(format string, args ...interface{})
-	broadcastListener BroadcastListener
+	clients     map[*wsClient]bool
+	connections map[*wsClient]struct{}
+	mu          sync.RWMutex
+	stopped     bool
+	logf        func(format string, args ...interface{})
 }
 
 const (
@@ -387,15 +384,24 @@ func (h *wsHub) remove(client *wsClient) {
 	h.mu.Unlock()
 }
 
-func (h *wsHub) Broadcast(event *protocol.WebSocketEvent) {
-	if h.broadcastListener != nil {
-		h.broadcastListener(event)
+func (h *wsHub) hasClients() bool {
+	if h == nil {
+		return false
 	}
+	h.mu.RLock()
+	n := len(h.clients)
+	h.mu.RUnlock()
+	return n > 0
+}
 
+func (h *wsHub) Broadcast(event *protocol.WebSocketEvent) {
 	h.BroadcastValue(event)
 }
 
 func (h *wsHub) BroadcastValue(message interface{}) {
+	if !h.hasClients() {
+		return
+	}
 	data, err := json.Marshal(message)
 	if err != nil {
 		h.logf("WebSocket broadcast marshal error: %v", err)
@@ -445,10 +451,14 @@ func (h *wsHub) deliver(client *wsClient, message outboundMessage) (queued, evic
 }
 
 func (h *wsHub) ForEachClient(fn func(*wsClient)) {
-	if fn == nil {
+	if h == nil || fn == nil {
 		return
 	}
 	h.mu.RLock()
+	if len(h.clients) == 0 {
+		h.mu.RUnlock()
+		return
+	}
 	clients := make([]*wsClient, 0, len(h.clients))
 	for client := range h.clients {
 		clients = append(clients, client)
@@ -460,7 +470,7 @@ func (h *wsHub) ForEachClient(fn func(*wsClient)) {
 }
 
 func (h *wsHub) AnyClientMatches(match func(*wsClient) bool) bool {
-	if match == nil {
+	if h == nil || match == nil {
 		return false
 	}
 	h.mu.RLock()

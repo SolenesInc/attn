@@ -91,7 +91,7 @@ func (d *Daemon) notifyBusPin(p bus.Pin) {
 	if d.store == nil {
 		return
 	}
-	record, err := d.store.AddNotification(store.NotificationRecord{
+	_, err := d.store.AddNotification(store.NotificationRecord{
 		Kind:       notificationKindBusPinned,
 		Severity:   store.NotificationWarning,
 		Title:      fmt.Sprintf("Event log held open by %s", p.Consumer),
@@ -99,12 +99,12 @@ func (d *Daemon) notifyBusPin(p bus.Pin) {
 		Detail:     fmt.Sprintf("oldest unread event: seq %d, %s", p.Cursor+1, p.OldestUnreadAt.UTC().Format(time.RFC3339)),
 		SourceKind: "bus_consumer",
 		SourceID:   p.Consumer,
-	}, time.Now())
+	}, time.Now(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add bus-pin notification for %s: %v", p.Consumer, err)
 		return
 	}
-	d.publishFact(FactNotificationCreated, record.ID, nil)
+	d.announceCommitted()
 }
 
 func busPinNotificationBody(p bus.Pin) string {
