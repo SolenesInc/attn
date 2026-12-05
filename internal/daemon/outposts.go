@@ -416,7 +416,7 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 	var buildRefusal *bridge.Refusal
 	canPin := err == nil || errors.As(err, &buildRefusal) && buildRefusal.Reason == "build"
 	if canPin && seen != nil && (pin == nil || seen.HostKey != pin.HostKey) {
-		pinError := d.store.PinOutpost(row.ID, seen.HostKey, seen.DaemonID)
+		pinError := d.store.PinOutpost(row.ID, seen.HostKey, seen.DaemonID, busFact(FactOutpostChanged, row.ID))
 		if pinError != nil {
 			err = pinError
 		}
@@ -432,7 +432,7 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 		} else {
 			row.HostKey, row.DaemonID = seen.HostKey, seen.DaemonID
 			d.configureNotebookSync()
-			d.publishFact(FactOutpostChanged, row.ID, nil)
+			d.announceCommitted()
 		}
 	}
 	if err != nil {
@@ -466,21 +466,17 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 }
 
 func (d *Daemon) learnOutpostIdentity(row *store.Machine, peer bridge.Identity) {
-	learned := false
-	if peer.Home != "" && peer.Home != row.Home {
-		if err := d.store.SetOutpostHome(row.ID, peer.Home); err != nil {
-			d.logf("outpost %s home: %v", row.ID, err)
-		} else {
-			row.Home, learned = peer.Home, true
-		}
+	changed, err := d.store.SetOutpostIdentity(row.ID, peer.Home, peer.ProjectsDirectory, busFact(FactOutpostChanged, row.ID))
+	if err != nil {
+		d.logf("outpost %s identity: %v", row.ID, err)
+		return
 	}
-	if err := d.store.SetOutpostProjectsDirectory(row.ID, peer.ProjectsDirectory); err != nil {
-		d.logf("outpost %s projects directory: %v", row.ID, err)
-	} else {
-		row.ProjectsDirectory, learned = peer.ProjectsDirectory, true
+	if peer.Home != "" {
+		row.Home = peer.Home
 	}
-	if learned {
-		d.publishFact(FactOutpostChanged, row.ID, nil)
+	row.ProjectsDirectory = peer.ProjectsDirectory
+	if changed {
+		d.announceCommitted()
 	}
 }
 

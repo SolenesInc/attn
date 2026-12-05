@@ -33,12 +33,14 @@ func (d *Daemon) changeOutpost(action, id, name, address string) error {
 		if err := validateOutpostDestination(address); err != nil {
 			return err
 		}
-		row, err := d.store.AddOutpost(name, address)
+		row, err := d.store.AddOutpost(name, address, func(id string) store.BusEvent {
+			return busFact(FactOutpostChanged, id)
+		})
 		if err != nil {
 			return fmt.Errorf("add outpost %s (%s): %w", name, address, err)
 		}
 		d.startOutpostDial(row)
-		d.publishFact(FactOutpostChanged, row.ID, nil)
+		d.announceCommitted()
 		return nil
 	}
 	rows, err := d.store.ListOutposts()
@@ -86,7 +88,7 @@ func (d *Daemon) changeOutpost(action, id, name, address string) error {
 	d.stopOutpostDial(id)
 	if action == "remove" && row.Reverse() {
 		d.forgetReverseArrivals(id)
-		err = d.store.DeleteOutpost(id)
+		err = d.store.DeleteOutpost(id, busFact(FactOutpostChanged, id))
 	} else if action == "remove" {
 		remote := d.outpostSSH(*row)
 		r.mu.Lock()
@@ -106,9 +108,9 @@ func (d *Daemon) changeOutpost(action, id, name, address string) error {
 		if exitErr := remote.ExitMaster(d.life.Context()); exitErr != nil {
 			d.logf("stop removed outpost master: %v", exitErr)
 		}
-		err = d.store.DeleteOutpost(id)
+		err = d.store.DeleteOutpost(id, busFact(FactOutpostChanged, id))
 	} else {
-		err = d.store.ClearOutpostPins(id)
+		err = d.store.ClearOutpostPins(id, busFact(FactOutpostChanged, id))
 	}
 	if err != nil {
 		d.startOutpostDial(*row)
@@ -127,7 +129,7 @@ func (d *Daemon) changeOutpost(action, id, name, address string) error {
 	if action == "remove" {
 		d.forgetNotebookSyncPeer(row.DaemonID)
 	}
-	d.publishFact(FactOutpostChanged, id, nil)
+	d.announceCommitted()
 	return removeError
 }
 

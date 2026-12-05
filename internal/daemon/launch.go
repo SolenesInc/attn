@@ -336,10 +336,11 @@ func (d *Daemon) markLaunchStep(req *spawnRequest, index int, state protocol.Lau
 		step.Error = protocol.Ptr(failure.Error())
 	}
 	if req.launch.recorded {
-		if err := d.store.SetLaunchStep(req.msg.ID, index, *step); err != nil {
+		if err := d.store.SetLaunchStep(req.msg.ID, index, *step, busFact(FactSessionLaunchChanged, string(req.msg.ID))); err != nil {
 			d.logf("launch %s: record step %s: %v", req.msg.ID, step.Kind, err)
+		} else {
+			d.announceCommitted()
 		}
-		d.publishFact(FactSessionLaunchChanged, string(req.msg.ID), nil)
 	}
 	if state == protocol.LaunchStepStateRunning {
 		pausepoint.At(pausepoint.LaunchStepRunning)
@@ -385,10 +386,11 @@ func (d *Daemon) failLaunchBeforeItsSteps(id protocol.SessionID, userStarted boo
 	}
 	step := stored.Steps[index]
 	step.State, step.Error, step.FinishedAt = protocol.LaunchStepStateFailed, protocol.Ptr(failure.Error()), protocol.Ptr(time.Now().UTC().Format(time.RFC3339Nano))
-	if err := d.store.SetLaunchStep(id, index, step); err != nil {
+	if err := d.store.SetLaunchStep(id, index, step, busFact(FactSessionLaunchChanged, string(id))); err != nil {
 		d.logf("launch %s: record step %s: %v", id, step.Kind, err)
+	} else {
+		d.announceCommitted()
 	}
-	d.publishFact(FactSessionLaunchChanged, string(id), nil)
 	d.keepOrDropFailedLaunch(id, userStarted)
 }
 
@@ -424,14 +426,16 @@ func (d *Daemon) settleFailedLaunchTurn(id protocol.SessionID) {
 	}
 }
 
-func (d *Daemon) endLaunch(id protocol.SessionID) bool {
+func (d *Daemon) endLaunch(id protocol.SessionID, facts ...store.BusEvent) bool {
 	if !d.hasLaunch(id) {
 		return false
 	}
-	if err := d.store.RemoveSessionLaunch(id); err != nil {
+	removed, err := d.store.RemoveSessionLaunch(id, facts...)
+	if err != nil {
 		d.logf("launch %s: remove the finished launch: %v", id, err)
+		return false
 	}
-	return true
+	return removed
 }
 
 // dropLaunchSession removes a session whose launch never started its terminal, with the worktree
@@ -583,12 +587,12 @@ func (d *Daemon) recordChangedLaunch(req *spawnRequest, was launchRequest) *spaw
 		err = d.store.SetSessionLifetime(req.msg.ID, harness.InTerminal)
 	}
 	if err == nil {
-		err = d.store.PutSessionLaunch(req.msg.ID, store.SessionLaunch{Request: request, Steps: req.launch.wire()})
+		err = d.store.PutSessionLaunch(req.msg.ID, store.SessionLaunch{Request: request, Steps: req.launch.wire()}, busFact(FactSessionLaunchChanged, string(req.msg.ID)))
 	}
 	if err != nil {
 		return &spawnRejection{err: fmt.Errorf("record the changed launch of session %s: %w", req.msg.ID, err)}
 	}
-	d.publishFact(FactSessionLaunchChanged, string(req.msg.ID), nil)
+	d.announceCommitted()
 	return nil
 }
 

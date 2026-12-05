@@ -98,10 +98,11 @@ func (d *Daemon) relabelLaunchStep(req *spawnRequest, kind protocol.LaunchStepKi
 		}
 		step.Label = label
 		if req.launch.recorded {
-			if err := d.store.SetLaunchStep(req.msg.ID, i, *step); err != nil {
+			if err := d.store.SetLaunchStep(req.msg.ID, i, *step, busFact(FactSessionLaunchChanged, string(req.msg.ID))); err != nil {
 				d.logf("launch %s: record step %s: %v", req.msg.ID, step.Kind, err)
+			} else {
+				d.announceCommitted()
 			}
-			d.publishFact(FactSessionLaunchChanged, string(req.msg.ID), nil)
 		}
 		return
 	}

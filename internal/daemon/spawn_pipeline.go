@@ -440,8 +440,8 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 			}
 			return &spawnOutcome{err: err}
 		}
-		if d.endLaunch(msg.ID) {
-			d.publishFact(FactSessionLaunchChanged, string(msg.ID), nil)
+		if d.endLaunch(msg.ID, busFact(FactSessionLaunchChanged, string(msg.ID))) {
+			d.announceCommitted()
 		}
 		return &spawnOutcome{alreadyLive: true}
 	}
@@ -523,7 +523,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		}
 		return &spawnOutcome{err: err}
 	}
-	d.endLaunch(msg.ID)
+	d.endLaunch(msg.ID, busFact(FactSessionLaunchChanged, string(msg.ID)))
 	if req.isShell {
 		d.clearExitScreenBefore(msg.ID, req.spawnStartedAt)
 	} else {
@@ -684,7 +684,7 @@ func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	}
 	switch {
 	case req.launch.recorded:
-		d.publishFact(FactSessionLaunchChanged, string(session.ID), nil)
+		d.announceCommitted()
 	case req.existingSession != nil:
 		d.publishFact(FactSessionReregistered, string(session.ID), nil)
 	default:

@@ -18,7 +18,7 @@ type SessionLaunch struct {
 	Steps   []protocol.LaunchStep
 }
 
-func (s *Store) PutSessionLaunch(id protocol.SessionID, launch SessionLaunch) error {
+func (s *Store) PutSessionLaunch(id protocol.SessionID, launch SessionLaunch, facts ...BusEvent) error {
 	steps, err := json.Marshal(launch.Steps)
 	if err != nil {
 		return err
@@ -28,13 +28,32 @@ func (s *Store) PutSessionLaunch(id protocol.SessionID, launch SessionLaunch) er
 	if s.db == nil {
 		return errors.New("store has no database")
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	_, err = s.db.Exec(`
+	now := time.Now()
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	if len(facts) == 0 {
+		_, err = s.db.Exec(`
+			INSERT INTO session_launches (session_id, request, steps, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT(session_id) DO UPDATE SET request = excluded.request, steps = excluded.steps, updated_at = excluded.updated_at`,
+			id, string(launch.Request), string(steps), stamp, stamp)
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`
 		INSERT INTO session_launches (session_id, request, steps, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(session_id) DO UPDATE SET request = excluded.request, steps = excluded.steps, updated_at = excluded.updated_at`,
-		id, string(launch.Request), string(steps), now, now)
-	return err
+		id, string(launch.Request), string(steps), stamp, stamp); err != nil {
+		return err
+	}
+	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) SessionLaunch(id protocol.SessionID) (SessionLaunch, bool) {
@@ -84,7 +103,7 @@ func (s *Store) SessionLaunches() map[protocol.SessionID]SessionLaunch {
 	return out
 }
 
-func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.LaunchStep) error {
+func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.LaunchStep, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -107,7 +126,11 @@ func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.La
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE session_launches SET steps = ?, updated_at = ? WHERE session_id = ?`, string(steps), time.Now().UTC().Format(time.RFC3339Nano), id); err != nil {
+	now := time.Now()
+	if _, err := tx.Exec(`UPDATE session_launches SET steps = ?, updated_at = ? WHERE session_id = ?`, string(steps), now.UTC().Format(time.RFC3339Nano), id); err != nil {
+		return err
+	}
+	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -130,14 +153,39 @@ func (s *Store) SetLaunchRequest(id protocol.SessionID, request json.RawMessage)
 	return nil
 }
 
-func (s *Store) RemoveSessionLaunch(id protocol.SessionID) error {
+func (s *Store) RemoveSessionLaunch(id protocol.SessionID, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
-		return nil
+		return false, nil
 	}
-	_, err := s.db.Exec(`DELETE FROM session_launches WHERE session_id = ?`, id)
-	return err
+	if len(facts) == 0 {
+		res, err := s.db.Exec(`DELETE FROM session_launches WHERE session_id = ?`, id)
+		if err != nil {
+			return false, err
+		}
+		n, _ := res.RowsAffected()
+		return n > 0, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`DELETE FROM session_launches WHERE session_id = ?`, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	if n > 0 {
+		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 // UnfinishedLaunches returns the open sessions that have a launch, oldest first.

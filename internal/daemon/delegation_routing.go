@@ -445,10 +445,10 @@ func (d *Daemon) setMachineGroups(msg *protocol.SetMachineGroupsMessage) error {
 		}
 		groups = append(groups, name)
 	}
-	if err := d.store.SetMachineGroups(target.ID(), groups); err != nil {
+	if err := d.store.SetMachineGroups(target.ID(), groups, busFact(FactOutpostChanged, target.ID())); err != nil {
 		return err
 	}
-	d.publishFact(FactOutpostChanged, target.ID(), nil)
+	d.announceCommitted()
 	return nil
 }
 

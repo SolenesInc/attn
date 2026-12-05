@@ -65,11 +65,11 @@ func (d *Daemon) learnProjectsDirectorySet(machine, folder string) {
 	if host == "" {
 		return
 	}
-	if err := d.store.SetOutpostProjectsDirectory(host, folder); err != nil {
+	if err := d.store.SetOutpostProjectsDirectory(host, folder, busFact(FactOutpostChanged, host)); err != nil {
 		d.logf("outpost %s projects directory: %v", host, err)
 		return
 	}
-	d.publishFact(FactOutpostChanged, host, nil)
+	d.announceCommitted()
 }
 
 func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage) (*protocol.SettingEntry, error) {

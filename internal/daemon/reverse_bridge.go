@@ -214,13 +214,13 @@ func (d *Daemon) addReverseMachine(id, name string, seen bridge.Pin) (store.Mach
 	if strings.TrimSpace(name) == "" {
 		name = seen.DaemonID
 	}
-	row, err := d.store.AddReverseMachine(id, name, seen.HostKey, seen.DaemonID)
+	row, err := d.store.AddReverseMachine(id, name, seen.HostKey, seen.DaemonID, busFact(FactOutpostChanged, id))
 	if err != nil {
 		return store.Machine{}, fmt.Errorf("add machine %s: %w", name, err)
 	}
 	d.startOutpostDial(row)
 	d.configureNotebookSync()
-	d.publishFact(FactOutpostChanged, row.ID, nil)
+	d.announceCommitted()
 	return row, nil
 }
 

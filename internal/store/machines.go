@@ -67,18 +67,56 @@ const TransportReverse = "reverse"
 
 func (m Machine) Reverse() bool { return m.Transport == TransportReverse }
 
-func (s *Store) AddOutpost(name, destination string) (Machine, error) {
-	row := Machine{ID: uuid.NewString(), Name: name, Transport: "ssh", Destination: destination, AddedAt: time.Now().UTC().Format(time.RFC3339Nano)}
-	_, err := s.db.Exec(`INSERT INTO machines (id,name,transport,destination,added_at) VALUES (?,?,'ssh',?,?)`, row.ID, row.Name, row.Destination, row.AddedAt)
-	return row, err
+func (s *Store) AddOutpost(name, destination string, factForID ...func(string) BusEvent) (Machine, error) {
+	now := time.Now()
+	row := Machine{ID: uuid.NewString(), Name: name, Transport: "ssh", Destination: destination, AddedAt: now.UTC().Format(time.RFC3339Nano)}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Machine{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO machines (id,name,transport,destination,added_at) VALUES (?,?,'ssh',?,?)`, row.ID, row.Name, row.Destination, row.AddedAt); err != nil {
+		return Machine{}, err
+	}
+	var facts []BusEvent
+	for _, build := range factForID {
+		if build != nil {
+			facts = append(facts, build(row.ID))
+		}
+	}
+	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+		return Machine{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Machine{}, err
+	}
+	return row, nil
 }
 
 // AddReverseMachine adds a machine that dials this home, pinned to the host key and daemon id it presented.
-func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string) (Machine, error) {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	row := Machine{ID: id, Name: name, Transport: TransportReverse, HostKey: hostKey, DaemonID: daemonID, AddedAt: now}
-	_, err := s.db.Exec(`INSERT INTO machines (id,name,transport,host_key,daemon_id,added_at,paired_at) VALUES (?,?,'reverse',?,?,?,?)`, id, name, hostKey, daemonID, now, now)
-	return row, err
+func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string, facts ...BusEvent) (Machine, error) {
+	now := time.Now()
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	row := Machine{ID: id, Name: name, Transport: TransportReverse, HostKey: hostKey, DaemonID: daemonID, AddedAt: stamp}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Machine{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO machines (id,name,transport,host_key,daemon_id,added_at,paired_at) VALUES (?,?,'reverse',?,?,?,?)`, id, name, hostKey, daemonID, stamp, stamp); err != nil {
+		return Machine{}, err
+	}
+	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+		return Machine{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Machine{}, err
+	}
+	return row, nil
 }
 
 // SelfMachine is this database's own machine row.
@@ -115,13 +153,14 @@ func (s *Store) ListOutposts() ([]Machine, error) {
 }
 
 // SetMachineGroups replaces the groups of the machine id, the home's own or an outpost.
-func (s *Store) SetMachineGroups(id string, groups []string) error {
+func (s *Store) SetMachineGroups(id string, groups []string, facts ...BusEvent) error {
 	encoded, err := json.Marshal(groups)
 	if err != nil {
 		return err
 	}
-	result, err := s.db.Exec(`UPDATE machines SET groups=? WHERE id=?`, string(encoded), id)
-	return outpostWriteResult(id, result, err)
+	return s.updateOutpost(id, time.Now(), facts, func(tx *sql.Tx) (sql.Result, error) {
+		return tx.Exec(`UPDATE machines SET groups=? WHERE id=?`, string(encoded), id)
+	})
 }
 
 func readGroups(text string) ([]string, error) {
@@ -132,19 +171,52 @@ func readGroups(text string) ([]string, error) {
 	return groups, nil
 }
 
-func (s *Store) PinOutpost(id, hostKey, daemonID string) error {
-	result, err := s.db.Exec(`UPDATE machines SET host_key=?,daemon_id=?,paired_at=? WHERE id=? AND transport != 'self'`, hostKey, daemonID, time.Now().UTC().Format(time.RFC3339Nano), id)
-	return outpostWriteResult(id, result, err)
+func (s *Store) PinOutpost(id, hostKey, daemonID string, facts ...BusEvent) error {
+	now := time.Now()
+	return s.updateOutpost(id, now, facts, func(tx *sql.Tx) (sql.Result, error) {
+		return tx.Exec(`UPDATE machines SET host_key=?,daemon_id=?,paired_at=? WHERE id=? AND transport != 'self'`, hostKey, daemonID, now.UTC().Format(time.RFC3339Nano), id)
+	})
 }
 
-func (s *Store) SetOutpostHome(id, home string) error {
-	result, err := s.db.Exec(`UPDATE machines SET home=? WHERE id=? AND transport != 'self'`, home, id)
-	return outpostWriteResult(id, result, err)
+func (s *Store) SetOutpostIdentity(id, home, projectsDirectory string, facts ...BusEvent) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var currentHome, currentProjects string
+	err = tx.QueryRow(`SELECT COALESCE(home,''), projects_directory FROM machines WHERE id=? AND transport != 'self'`, id).Scan(&currentHome, &currentProjects)
+	if err == sql.ErrNoRows {
+		return false, fmt.Errorf("outpost %q does not exist", id)
+	}
+	if err != nil {
+		return false, err
+	}
+	nextHome := currentHome
+	if home != "" {
+		nextHome = home
+	}
+	if nextHome == currentHome && projectsDirectory == currentProjects {
+		return false, nil
+	}
+	if _, err := tx.Exec(`UPDATE machines SET home=?, projects_directory=? WHERE id=? AND transport != 'self'`, nextHome, projectsDirectory, id); err != nil {
+		return false, err
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
-func (s *Store) SetOutpostProjectsDirectory(id, folder string) error {
-	result, err := s.db.Exec(`UPDATE machines SET projects_directory=? WHERE id=? AND transport != 'self'`, folder, id)
-	return outpostWriteResult(id, result, err)
+func (s *Store) SetOutpostProjectsDirectory(id, folder string, facts ...BusEvent) error {
+	return s.updateOutpost(id, time.Now(), facts, func(tx *sql.Tx) (sql.Result, error) {
+		return tx.Exec(`UPDATE machines SET projects_directory=? WHERE id=? AND transport != 'self'`, folder, id)
+	})
 }
 
 func (s *Store) SetOutpostPlatform(id, platform string) error {
@@ -152,12 +224,15 @@ func (s *Store) SetOutpostPlatform(id, platform string) error {
 	return outpostWriteResult(id, result, err)
 }
 
-func (s *Store) ClearOutpostPins(id string) error {
-	result, err := s.db.Exec(`UPDATE machines SET host_key=NULL,daemon_id=NULL,paired_at=NULL WHERE id=? AND transport != 'self'`, id)
-	return outpostWriteResult(id, result, err)
+func (s *Store) ClearOutpostPins(id string, facts ...BusEvent) error {
+	return s.updateOutpost(id, time.Now(), facts, func(tx *sql.Tx) (sql.Result, error) {
+		return tx.Exec(`UPDATE machines SET host_key=NULL,daemon_id=NULL,paired_at=NULL WHERE id=? AND transport != 'self'`, id)
+	})
 }
 
-func (s *Store) DeleteOutpost(id string) error {
+func (s *Store) DeleteOutpost(id string, facts ...BusEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -171,6 +246,27 @@ func (s *Store) DeleteOutpost(id string) error {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE host=?`, id); err != nil {
 			return err
 		}
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) updateOutpost(id string, now time.Time, facts []BusEvent, exec func(*sql.Tx) (sql.Result, error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := exec(tx)
+	if err := outpostWriteResult(id, result, err); err != nil {
+		return err
+	}
+	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
