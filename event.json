@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Cmd+Left skips the Markdown prefix of a hung heading",
+  "at": "2026-12-05T21:09:13.704Z",
+  "detail": "Cmd+Left in a heading moves to the start of visible text, preventing the expected edit at the start of the source line. Use the same source-aware line start as Home.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/editor/keys.rs",
+    "line": 31
+  },
+  "culprit": "a656b24261000d42436ae4a814f1590c38c2eb06"
+}
