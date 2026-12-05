@@ -583,12 +583,15 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 				return receipt, err
 			}
 		}
+		facts := make([]bus.Event, 0, len(ring.Captures)+len(ring.AuthorizedSeeds))
+		payload := map[string]string{"profile_id": holder.ProfileID, "read_at": readAt}
 		for _, captureID := range ring.Captures {
-			d.publishQuickCaptureRead(holder.ProfileID, captureID, readAt)
+			facts = append(facts, busEventJSON(FactQuickCaptureRead, captureID, payload))
 		}
 		for _, seedID := range ring.AuthorizedSeeds {
-			d.publishFact(FactSeedAuthorizationTyped, seedID, map[string]string{"profile_id": holder.ProfileID, "read_at": readAt})
+			facts = append(facts, busEventJSON(FactSeedAuthorizationTyped, seedID, payload))
 		}
+		d.publishFacts(facts)
 		if !placement.Held && len(ring.Typed) > 0 {
 			d.endWaitsOnReadItems(ring.Typed)
 		}

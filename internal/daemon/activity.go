@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/activity"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
@@ -343,6 +344,7 @@ func (d *Daemon) advanceSessionActivityCursor(sessionID protocol.SessionID, resu
 }
 
 func (d *Daemon) clearAllSessionActivity() {
+	var facts []bus.Event
 	for _, session := range d.store.List("") {
 		stored := d.store.GetSessionActivity(session.ID)
 		if stored.Line == "" && stored.Cursor == "" {
@@ -350,9 +352,10 @@ func (d *Daemon) clearAllSessionActivity() {
 		}
 		d.store.UpdateSessionActivity(session.ID, "", time.Time{}, "")
 		if stored.Line != "" {
-			d.publishFact(FactSessionActivityChanged, string(session.ID), nil)
+			facts = append(facts, bus.Event{Name: FactSessionActivityChanged, Subject: string(session.ID)})
 		}
 	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) runActivity(ctx context.Context, c command.Caller, a command.ActivityArgs) (any, error) {

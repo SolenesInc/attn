@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -935,6 +936,7 @@ func (d *Daemon) refreshNotebookRows() {
 	if err != nil {
 		return
 	}
+	var changedOutposts []bus.Event
 	for _, row := range rows {
 		if row.DaemonID == "" {
 			continue
@@ -959,11 +961,12 @@ func (d *Daemon) refreshNotebookRows() {
 		d.outposts.mu.Unlock()
 		if changed {
 			d.cancelNotebookProgress()
-			d.publishFact(FactOutpostChanged, row.ID, nil)
+			changedOutposts = append(changedOutposts, bus.Event{Name: FactOutpostChanged, Subject: row.ID})
 		} else if progress {
 			d.queueNotebookProgress()
 		}
 	}
+	d.publishFacts(changedOutposts)
 }
 
 func (d *Daemon) cancelNotebookProgress() {

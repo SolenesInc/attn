@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/outpostbuild"
@@ -102,20 +103,20 @@ func (d *Daemon) configureOutposts() {
 			d.closeOutpostCommand(row.ID)
 		}
 	}
-	d.coalesceSnapshots(func() {
-		for _, row := range rows {
-			if home {
-				d.startOutpostDial(row)
-			} else if row.Reverse() {
-				d.forgetReverseArrivals(row.ID)
-			} else {
-				if err := d.outpostSSH(row).ExitMaster(d.life.Context()); err != nil {
-					d.logf("stop outpost master %s: %v", row.Name, err)
-				}
+	facts := make([]bus.Event, 0, len(rows))
+	for _, row := range rows {
+		if home {
+			d.startOutpostDial(row)
+		} else if row.Reverse() {
+			d.forgetReverseArrivals(row.ID)
+		} else {
+			if err := d.outpostSSH(row).ExitMaster(d.life.Context()); err != nil {
+				d.logf("stop outpost master %s: %v", row.Name, err)
 			}
-			d.publishFact(FactOutpostChanged, row.ID, nil)
 		}
-	})
+		facts = append(facts, bus.Event{Name: FactOutpostChanged, Subject: row.ID})
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) startOutpostDial(row store.Machine) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/automation"
+	"github.com/victorarias/attn/internal/bus"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
@@ -176,13 +177,13 @@ func (d *Daemon) redecorateSessionsOfDefinition(existing *store.AutomationDefini
 	if existing != nil {
 		var before automation.DefinitionSpec
 		if json.Unmarshal([]byte(existing.SpecJSON), &before) != nil || before.RunsInAutomationsQueue() != spec.RunsInAutomationsQueue() {
-			d.coalesceSnapshots(func() {
-				for _, session := range d.store.List("") {
-					if session.ProfileID == updated.ProfileID {
-						d.broadcastSessionStateChanged(session.ID)
-					}
+			var facts []bus.Event
+			for _, session := range d.store.List("") {
+				if session.ProfileID == updated.ProfileID {
+					facts = append(facts, bus.Event{Name: FactSessionStateChanged, Subject: string(session.ID)})
 				}
-			})
+			}
+			d.publishFacts(facts)
 			return nil
 		}
 	}
@@ -190,11 +191,13 @@ func (d *Daemon) redecorateSessionsOfDefinition(existing *store.AutomationDefini
 	if err != nil {
 		return err
 	}
+	var facts []bus.Event
 	for _, record := range records {
 		if record.DefinitionID == updated.ID {
-			d.broadcastSessionStateChanged(record.SessionID)
+			facts = append(facts, bus.Event{Name: FactSessionStateChanged, Subject: string(record.SessionID)})
 		}
 	}
+	d.publishFacts(facts)
 	return nil
 }
 

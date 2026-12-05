@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/automation"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/prreadiness"
@@ -200,12 +201,14 @@ func (d *Daemon) publishSessionPullRequestMembershipChanged(prID string, extraSe
 	}
 	sessionIDs = append(sessionIDs, extraSessionIDs...)
 	seen := make(map[string]bool, len(sessionIDs))
+	facts := make([]bus.Event, 0, len(sessionIDs))
 	for _, sessionID := range sessionIDs {
 		if sessionID != "" && !seen[sessionID] {
 			seen[sessionID] = true
-			d.publishFact(FactSessionPullRequestChanged, sessionID, sessionPullRequestFact{PRID: prID})
+			facts = append(facts, busEventJSON(FactSessionPullRequestChanged, sessionID, sessionPullRequestFact{PRID: prID}))
 		}
 	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) recordSessionPullRequest(rec store.SessionPullRequestRecord) error {

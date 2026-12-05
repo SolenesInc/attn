@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/attention"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -127,18 +128,20 @@ func (d *Daemon) loadAttentionLog() {
 	d.attention.waits = waits
 	d.attention.finished = finished
 	d.attention.mu.Unlock()
+	var stateFacts []bus.Event
 	for _, entry := range surfaced {
 		d.attention.surface(entry)
-		d.broadcastSessionStateChanged(entry.Session)
+		stateFacts = append(stateFacts, bus.Event{Name: FactSessionStateChanged, Subject: string(entry.Session)})
 	}
 	for _, notice := range dispatcherNotices {
 		d.awaitDispatcher(notice)
 	}
 	for session, agent := range finished {
 		if agent.mark != nil {
-			d.broadcastSessionStateChanged(session)
+			stateFacts = append(stateFacts, bus.Event{Name: FactSessionStateChanged, Subject: string(session)})
 		}
 	}
+	d.publishFacts(stateFacts)
 	for verdict := range pending {
 		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogFollowUp, At: d.clock.Now(), Session: verdict.session, VerdictAt: &verdict.at, FollowUp: followUpUnknown})
 	}

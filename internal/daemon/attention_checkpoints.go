@@ -374,9 +374,11 @@ func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
 		}
 	}
 	a.mu.Unlock()
-	for _, session := range marked {
-		d.broadcastSessionStateChanged(session)
+	facts := make([]bus.Event, len(marked))
+	for i, session := range marked {
+		facts[i] = bus.Event{Name: FactSessionStateChanged, Subject: string(session)}
 	}
+	d.publishFacts(facts)
 	if !enabled {
 		return
 	}

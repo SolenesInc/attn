@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/inbox"
@@ -749,11 +750,13 @@ func (d *Daemon) isWaitingTender(p parties, party who.Party) bool {
 }
 
 func (d *Daemon) publishWaitViewChanged(addresses ...who.Address) {
+	var facts []bus.Event
 	for _, a := range addresses {
 		if seedID, seedMail := a.TenderOf(); seedMail {
-			d.publishFact(FactSeedWaitViewChanged, seedID, nil)
+			facts = append(facts, bus.Event{Name: FactSeedWaitViewChanged, Subject: seedID})
 		}
 	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) anyOpenSeedWait() bool {

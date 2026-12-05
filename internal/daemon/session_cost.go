@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -144,6 +145,7 @@ func isSessionCostPriceSetting(key string) bool {
 }
 
 func (d *Daemon) publishSessionCostReprices() {
+	var facts []bus.Event
 	for _, session := range d.store.List("") {
 		state, err := d.store.SessionCost(session.ID)
 		if err != nil {
@@ -151,7 +153,8 @@ func (d *Daemon) publishSessionCostReprices() {
 		}
 		summary := sessioncost.Summarize(state.Ledger, nil)
 		if summary.HasUsage || state.UsageUnavailable {
-			d.publishFact(FactSessionCostChanged, string(session.ID), nil)
+			facts = append(facts, bus.Event{Name: FactSessionCostChanged, Subject: string(session.ID)})
 		}
 	}
+	d.publishFacts(facts)
 }

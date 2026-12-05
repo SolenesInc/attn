@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/garden"
@@ -368,11 +369,11 @@ func (d *Daemon) keepConversations(now time.Time) {
 		}
 	}
 	d.retireConversations(all, changed, now)
-	d.coalesceSnapshots(func() {
-		for key := range changed {
-			d.publishFact(factConversationKeptChanged, key.resumeID, nil)
-		}
-	})
+	facts := make([]bus.Event, 0, len(changed))
+	for key := range changed {
+		facts = append(facts, bus.Event{Name: factConversationKeptChanged, Subject: key.resumeID})
+	}
+	d.publishFacts(facts)
 }
 
 func (d *Daemon) notifyConversationReferencesIncomplete(cause error) {

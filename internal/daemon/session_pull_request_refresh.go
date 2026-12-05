@@ -234,16 +234,16 @@ func (d *Daemon) refreshSessionPullRequestsContext(ctx context.Context, now time
 
 	d.broadcastSessionPullRequestLimits(limitedResources)
 	if len(changedSessions) > 0 {
-		d.coalesceSnapshots(func() {
-			published := make(map[string]bool, len(changedSessions))
-			for _, sessionID := range changedSessions {
-				if published[sessionID] {
-					continue
-				}
-				published[sessionID] = true
-				d.publishFact(FactSessionPullRequestChanged, sessionID, nil)
+		published := make(map[string]bool, len(changedSessions))
+		facts := make([]bus.Event, 0, len(changedSessions))
+		for _, sessionID := range changedSessions {
+			if published[sessionID] {
+				continue
 			}
-		})
+			published[sessionID] = true
+			facts = append(facts, bus.Event{Name: FactSessionPullRequestChanged, Subject: sessionID})
+		}
+		d.publishFacts(facts)
 	}
 	if changed > 0 {
 		d.settleHarvestConditions()
@@ -442,11 +442,15 @@ func recordSessionPullRequestLimit(limits map[string]time.Time, resource string,
 }
 
 func (d *Daemon) broadcastSessionPullRequestLimits(limits map[string]time.Time) {
+	var facts []bus.Event
 	for resource, resetAt := range limits {
 		if !resetAt.IsZero() {
-			d.broadcastRateLimited(resource, resetAt)
+			facts = append(facts, busEventJSON(FactRateLimited, resource, rateLimitWindow{
+				ResetAt: string(protocol.NewTimestamp(resetAt)),
+			}))
 		}
 	}
+	d.publishFacts(facts)
 }
 
 func hostRateLimitReset(host sessionPRHost, resource string, err error) (time.Time, bool) {

@@ -534,6 +534,17 @@ func busFactJSON(name, subject string, payload any) store.BusEvent {
 	return store.BusEvent{Name: name, Subject: subject, Payload: string(raw)}
 }
 
+func busEventJSON(name, subject string, payload any) bus.Event {
+	if payload == nil {
+		return bus.Event{Name: name, Subject: subject}
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return bus.Event{Name: name, Subject: subject}
+	}
+	return bus.Event{Name: name, Subject: subject, Payload: raw}
+}
+
 func (d *Daemon) announceCommitted() {
 	if d == nil || d.eventBus == nil {
 		return

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/garden"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/jobs"
@@ -439,17 +440,22 @@ func (d *Daemon) forgetMissingRepository(repo string, now time.Time) {
 	d.logf("worktree sweep: %s is gone; no longer tracking it", repo)
 	rows := d.store.ListWorktreesByRepo(repo)
 	d.store.ForgetWorktreeRepository(repo)
+	facts := make([]bus.Event, 0, 2*len(rows)+1)
 	for _, wt := range rows {
-		d.publishFact(FactWorktreeDeleted, wt.Path, nil)
-		d.recordForgotten(store.WorktreeSweepLogEntry{Path: wt.Path, MainRepo: repo, Branch: wt.Branch}, now)
+		facts = append(facts, bus.Event{Name: FactWorktreeDeleted, Subject: wt.Path})
+		entry := store.WorktreeSweepLogEntry{
+			Path: wt.Path, MainRepo: repo, Branch: wt.Branch,
+			Action: "forgotten", Reason: repositoryGoneReason,
+		}
+		entry.ID = d.store.AppendWorktreeSweepLog(entry, now)
+		facts = append(facts, busEventJSON(FactWorktreeSwept, entry.Path, protocolSweepEntry(entry)))
 	}
-	d.recordForgotten(store.WorktreeSweepLogEntry{Path: repo, MainRepo: repo}, now)
-}
-
-func (d *Daemon) recordForgotten(entry store.WorktreeSweepLogEntry, now time.Time) {
-	entry.Action, entry.Reason = "forgotten", repositoryGoneReason
-	entry.ID = d.store.AppendWorktreeSweepLog(entry, now)
-	d.publishFact(FactWorktreeSwept, entry.Path, protocolSweepEntry(entry))
+	repoEntry := store.WorktreeSweepLogEntry{
+		Path: repo, MainRepo: repo, Action: "forgotten", Reason: repositoryGoneReason,
+	}
+	repoEntry.ID = d.store.AppendWorktreeSweepLog(repoEntry, now)
+	facts = append(facts, busEventJSON(FactWorktreeSwept, repoEntry.Path, protocolSweepEntry(repoEntry)))
+	d.publishFacts(facts)
 }
 
 func removalActionAndReason(opts deleteWorktreeOptions) (string, string) {

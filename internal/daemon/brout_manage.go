@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/protocol"
@@ -186,9 +187,11 @@ func (d *Daemon) convertTypeSafeKeyWith(fetched broutKeychainFetch) (*string, er
 	}
 	d.store.DeleteSetting(key)
 	d.logf("brout: converted %s into %s", key, setting.BroutConfig.Key)
-	for _, changed := range []string{key, setting.BroutSecrets.Key, setting.BroutConfig.Key} {
-		d.publishFact(FactSettingChanged, changed, nil)
-	}
+	d.publishFacts([]bus.Event{
+		{Name: FactSettingChanged, Subject: key},
+		{Name: FactSettingChanged, Subject: setting.BroutSecrets.Key},
+		{Name: FactSettingChanged, Subject: setting.BroutConfig.Key},
+	})
 	return savedSecrets, nil
 }
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtin"
@@ -140,11 +141,11 @@ func (h adapterHost) RegisterProfileSnapshot(s harness.ProfileSnapshot) func(pro
 				profiles = append(profiles, profile.ID)
 			}
 		}
-		h.d.coalesceSnapshots(func() {
-			for _, profile := range profiles {
-				h.d.publishFact(s.Fact, profile, nil)
-			}
-		})
+		facts := make([]bus.Event, len(profiles))
+		for i, profile := range profiles {
+			facts[i] = bus.Event{Name: s.Fact, Subject: profile}
+		}
+		h.d.publishFacts(facts)
 	}
 }
 
