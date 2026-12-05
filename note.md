@@ -1,0 +1,1 @@
+Fixes red main: the live-document stack test that crashes a write-out sent its op without the client id its open answered, which D25 (3efd0d14a) made the daemon refuse. The test now names the client, and joins the landing tests' `go` group.
