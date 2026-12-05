@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Notebook root changes can send pending edits to a different note",
+  "at": "2026-12-05T22:07:16.322Z",
+  "detail": "Recovery by relative path alone can target a same-named note in a different Notebook root. Bind pending edits to their original root.\n",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/live_docs.rs",
+    "line": 255
+  },
+  "culprit": "44fa937387c9bd273a2552eddbe38bc7bc68ae43"
+}
