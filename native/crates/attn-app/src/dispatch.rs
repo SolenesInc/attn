@@ -112,6 +112,7 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         }
         Action::CapContextWindow { session } => crate::context_cap::open(state, &session, tx),
         Action::NotebookOpenFullscreen => crate::notebook::open_fullscreen(state, tx),
+        Action::ShowUnkeptTyping { slot } => crate::notebook::show_unkept(state, slot, tx),
         Action::CreateDiagnosticReport => crate::diagnostic_report::open(state, tx),
         Action::SessionRefreshPrs => crate::home::pull_requests::refresh(state, tx),
         Action::DockAsks if crate::asks::available(&state.facts) => crate::asks::toggle(state, tx),

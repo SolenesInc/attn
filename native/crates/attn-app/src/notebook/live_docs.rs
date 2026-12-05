@@ -11,10 +11,10 @@ use attn_protocol::{
 use rune::Tx;
 use serde::Deserialize;
 
-use super::live::{Client, Entry, Snapshot, Splice};
-use super::model::{Doc, Draft, Home, Open, Surface, SurfaceId};
-use crate::State;
+use super::live::{Client, Document, Entry, Fragment, Snapshot, Splice};
+use super::model::{Backlinks, Doc, Draft, Home, Open, Surface, SurfaceId};
 use crate::requests::Answer;
+use crate::{Action, State};
 
 #[derive(Default)]
 pub(crate) struct LiveDocs {
@@ -24,22 +24,30 @@ pub(crate) struct LiveDocs {
 
 struct Slot {
     path: String,
+    /// The Notebook folder the note was opened in: the slot opens again only while the window's
+    /// Notebook is still that folder.
+    notebook: Option<String>,
     client: Client,
     link: Link,
     /// The daemon refused this slot's op since it last confirmed one.
     refused: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Link {
     Joined,
     /// The daemon no longer counts this client: its connection ended, or the app closed it after
     /// a refusal or an entry it could not follow.
     Lost,
     Reopening,
-    /// The daemon refused the same typing twice in a row: nothing more is sent, and the editor
-    /// says why.
-    Stopped,
+    /// The daemon cannot take this slot's typing, for `why`: it refused it twice in a row,
+    /// refused to open the note again, or the window's Notebook is now another folder. Nothing
+    /// more is sent. The slot stays, holding the text, until the user has `seen` it in an editor
+    /// that says why and leaves that editor.
+    Stopped {
+        why: String,
+        seen: bool,
+    },
 }
 
 impl LiveDocs {
@@ -49,6 +57,35 @@ impl LiveDocs {
             .find(|(_, s)| s.client.doc == doc && s.client.id == client)
             .map(|(key, _)| *key)
     }
+
+    /// Whether the daemon holds all that slot `key` typed; true for a slot that is gone.
+    pub(crate) fn settled(&self, key: u64) -> bool {
+        self.slots.get(&key).is_none_or(|s| s.client.settled())
+    }
+
+    /// The stopped slot of note `path` in Notebook folder `notebook` whose text the user has
+    /// not seen yet.
+    fn unseen(&self, path: &str, notebook: &Option<String>) -> Option<u64> {
+        self.slots
+            .iter()
+            .find(|(_, s)| {
+                s.path == path
+                    && s.notebook == *notebook
+                    && matches!(s.link, Link::Stopped { seen: false, .. })
+            })
+            .map(|(key, _)| *key)
+    }
+}
+
+fn notebook_of(home: &Home) -> Option<String> {
+    match home {
+        Home::Notebook(read_in) => read_in.clone(),
+        Home::Folder(_) => None,
+    }
+}
+
+fn unkept(path: &str, why: &str) -> String {
+    format!("Could not keep your edit of {path}: {why}")
 }
 
 /// Whether `path`, read from `home`, is a live document: a `.md` note of the Notebook, the
@@ -70,6 +107,9 @@ pub(crate) fn open(
     load: u64,
     tx: &mut Tx,
 ) {
+    if let Some(key) = state.notebook.live.unseen(&path, &notebook_of(&home)) {
+        tell(state, key, tx);
+    }
     let (id, asked) = (id.clone(), path.clone());
     state.ask(
         move |request_id| LiveDocOpenMessage {
@@ -86,10 +126,12 @@ pub(crate) fn open(
                     let key = state.notebook.live.next;
                     state.notebook.live.next += 1;
                     let text = snapshot.document.fragment.text.clone();
+                    let notebook = notebook_of(&home);
                     state.notebook.live.slots.insert(
                         key,
                         Slot {
                             path: path.clone(),
+                            notebook,
                             client: Client::opened(snapshot),
                             link: Link::Joined,
                             refused: false,
@@ -172,6 +214,20 @@ fn shown(state: &State) -> BTreeMap<u64, SurfaceId> {
         .collect()
 }
 
+/// The live document each surface's editor shows and edits now, by its slot: not the editor a
+/// surface still shows while it loads another file.
+fn editing(state: &State) -> BTreeMap<u64, SurfaceId> {
+    surface_ids(state)
+        .into_iter()
+        .filter_map(|id| {
+            let Doc::Open(open) = &state.notebook.surface(&id)?.doc else {
+                return None;
+            };
+            Some((open.live?, id))
+        })
+        .collect()
+}
+
 /// Sends what each editor typed, reopens what the daemon lost, and closes what no editor shows
 /// once the daemon holds it all.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
@@ -179,24 +235,36 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         flush(state, &id);
     }
     let shown = shown(state);
+    let editing = editing(state);
     let connected = state.facts.connection == attn_client::Connection::Connected;
+    let notebook = super::notebook_root(state);
     let keys: Vec<u64> = state.notebook.live.slots.keys().copied().collect();
     for key in keys {
         let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
             continue;
         };
-        let wanted = shown.contains_key(&key) || !slot.client.settled();
+        let on_screen = shown.contains_key(&key);
+        let wanted = on_screen || !slot.client.settled();
+        let moved = slot.notebook != notebook;
+        if let Link::Stopped { seen, .. } = &mut slot.link {
+            if editing.contains_key(&key) {
+                *seen = true;
+            } else if *seen && !on_screen {
+                state.notebook.live.slots.remove(&key);
+            }
+            continue;
+        }
         match slot.link {
             Link::Lost if !wanted => {
                 state.notebook.live.slots.remove(&key);
             }
+            Link::Lost if connected && moved && !slot.client.settled() => {
+                stop(state, key, "the Notebook is now another folder", tx);
+            }
+            Link::Lost if connected && moved => {}
             Link::Lost if connected => reopen(state, key, tx),
             Link::Lost => {}
-            Link::Reopening => {}
-            Link::Stopped if !shown.contains_key(&key) => {
-                state.notebook.live.slots.remove(&key);
-            }
-            Link::Stopped => {}
+            Link::Reopening | Link::Stopped { .. } => {}
             Link::Joined => {
                 if let Some(op) = slot.client.next_op() {
                     let message = LiveDocOpMessage {
@@ -240,7 +308,9 @@ fn wire_op(op: super::live::Op) -> LiveDocOp {
 /// The connection ended: the daemon dropped every client it carried.
 pub(crate) fn disconnected(state: &mut State) {
     for slot in state.notebook.live.slots.values_mut() {
-        slot.link = Link::Lost;
+        if !matches!(slot.link, Link::Stopped { .. }) {
+            slot.link = Link::Lost;
+        }
     }
 }
 
@@ -258,7 +328,7 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
             request_id: Some(request_id),
             ..LiveDocOpenMessage::new()
         },
-        move |state, answer, _| {
+        move |state, answer, tx| {
             let refused = matches!(&answer, Answer::Reply(_));
             match snapshot(answer) {
                 Ok(snapshot) => {
@@ -268,6 +338,9 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
                     let theirs = slot.client.reopened(snapshot);
                     slot.link = Link::Joined;
                     apply_remote(state, key, &theirs);
+                }
+                Err(error) if refused && !state.notebook.live.settled(key) => {
+                    stop(state, key, &error, tx);
                 }
                 Err(error) if refused => {
                     state.notebook.live.slots.remove(&key);
@@ -353,7 +426,7 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                 }
             }
         }
-        "live_doc_refused" => refused(state, key, &message.error),
+        "live_doc_refused" => refused(state, key, &message.error, tx),
         "live_doc_snapshot" if !message.path.is_empty() => renamed(state, key, message.path, tx),
         _ => {}
     }
@@ -372,7 +445,7 @@ fn lose(state: &mut State, key: u64) {
 
 /// The daemon refused slot `key`'s op. Once, it opens again and sends what the daemon lacks;
 /// twice in a row, the typing cannot be kept, so it stops and the editor says why.
-fn refused(state: &mut State, key: u64, error: &str) {
+fn refused(state: &mut State, key: u64, error: &str, tx: &mut Tx) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
     };
@@ -380,19 +453,122 @@ fn refused(state: &mut State, key: u64, error: &str) {
         slot.refused = true;
         return lose(state, key);
     }
-    slot.link = Link::Stopped;
-    let (doc, client, path) = (
-        slot.client.doc.clone(),
-        slot.client.id.clone(),
-        slot.path.clone(),
-    );
+    let (doc, client) = (slot.client.doc.clone(), slot.client.id.clone());
     close(state, &doc, &client);
-    let Some(id) = shown(state).get(&key).cloned() else {
+    stop(state, key, error, tx);
+}
+
+/// Slot `key`'s typing cannot reach its note: nothing more is sent. The editor that shows it
+/// keeps the text and says why; with no editor showing it, the slot is held where the user can
+/// reach it.
+fn stop(state: &mut State, key: u64, why: &str, tx: &mut Tx) {
+    let editor = editing(state).get(&key).cloned();
+    let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
     };
-    if let Some(open) = state.notebook.surface_mut(&id).and_then(Surface::open_mut) {
-        open.save.error = Some(format!("Could not keep your edit of {path}: {error}"));
+    slot.link = Link::Stopped {
+        why: why.to_owned(),
+        seen: editor.is_some(),
+    };
+    let said = unkept(&slot.path, why);
+    match editor {
+        Some(id) => {
+            if let Some(open) = state.notebook.surface_mut(&id).and_then(Surface::open_mut) {
+                open.save.error = Some(said);
+            }
+        }
+        None => hold(state, key, tx),
     }
+}
+
+/// Keeps stopped slot `key`, which no editor shows, where the user can reach it: the window
+/// says so and offers to show it. A tile window draws no notices, so it hands the text to the
+/// main window, which holds it instead.
+fn hold(state: &mut State, key: u64, tx: &mut Tx) {
+    if state.window.tile.is_none() {
+        return tell(state, key, tx);
+    }
+    let Some(slot) = state.notebook.live.slots.remove(&key) else {
+        return;
+    };
+    let Link::Stopped { why, .. } = slot.link else {
+        return;
+    };
+    let text = slot.client.text();
+    let (path, notebook, doc, client) = (slot.path, slot.notebook, slot.client.doc, slot.client.id);
+    crate::desktop::to_main(
+        state,
+        Box::new(move |state: &mut State, tx: &mut Tx| {
+            let key = state.notebook.live.next;
+            state.notebook.live.next += 1;
+            let snapshot = Snapshot {
+                doc,
+                client,
+                rev: 0,
+                document: Document {
+                    fragment: Fragment {
+                        text,
+                        ..Fragment::default()
+                    },
+                    ..Document::default()
+                },
+            };
+            state.notebook.live.slots.insert(
+                key,
+                Slot {
+                    path,
+                    notebook,
+                    client: Client::opened(snapshot),
+                    link: Link::Stopped { why, seen: false },
+                    refused: false,
+                },
+            );
+            tell(state, key, tx);
+        }),
+    );
+}
+
+/// Tells the window that stopped slot `key`'s note could not take its typing, offering to show
+/// it.
+fn tell(state: &mut State, key: u64, tx: &mut Tx) {
+    let Some(Slot {
+        path,
+        link: Link::Stopped { why, .. },
+        ..
+    }) = state.notebook.live.slots.get(&key)
+    else {
+        return;
+    };
+    let said = unkept(path, why);
+    state.window.notify_offering_for(
+        said,
+        "Show",
+        Action::ShowUnkeptTyping { slot: key },
+        crate::shell::REOPEN_NOTICE_SECONDS,
+        tx,
+    );
+}
+
+/// Shows stopped slot `key` on the fullscreen Notebook: an editor holding its text that says why
+/// its note could not take it.
+pub(crate) fn show_unkept(state: &mut State, key: u64, tx: &mut Tx) {
+    let Some(slot) = state.notebook.live.slots.get(&key) else {
+        return;
+    };
+    let Link::Stopped { why, .. } = &slot.link else {
+        return;
+    };
+    let home = Home::Notebook(slot.notebook.clone());
+    let mut open = Open::live(home, slot.path.clone(), &slot.client.text(), key);
+    open.save.error = Some(unkept(&slot.path, why));
+    super::open_fullscreen(state, tx);
+    super::io::leave_then(state, &SurfaceId::Fullscreen, tx, move |state, _| {
+        if let Some(surface) = state.notebook.surface_mut(&SurfaceId::Fullscreen) {
+            surface.load += 1;
+            surface.backlinks = Backlinks::None;
+            surface.show(open);
+        }
+    });
 }
 
 /// The note's file moved to `path`: the document, its rev and the editor stay.

@@ -410,3 +410,199 @@ fn opening_another_note_while_typing_is_in_flight_opens_it_at_once_and_the_typin
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
 }
+
+/// The window's notebook is now `root`, as a daemon that came back with the profile on another
+/// folder answers the app's next hello.
+fn notebook_moves_to(world: &mut World, root: &str) {
+    world.daemon.answer_hello_with(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        }]),
+        desktops: Some(vec![desktop(row(vec![pane("a")]), 1)]),
+        settings: Some(BTreeMap::from([(
+            "notebook.root.effective".into(),
+            root.into(),
+        )])),
+        ..InitialStateMessage::new()
+    });
+}
+
+#[test]
+fn a_note_renamed_while_the_connection_was_down_keeps_the_typing_in_its_editor_and_says_why() {
+    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    disk.hold_ops();
+    type_at_end(&mut world, "Not sent yet.");
+    disk.drop_held();
+    disk.pass_ops();
+    disk.0.lock().unwrap().remove("knowledge/index.md");
+    disk.put("knowledge/renamed.md", INDEX);
+
+    world.reconnect();
+    world.settle();
+    world.advance(Duration::from_secs(3));
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{INDEX}Not sent yet.")
+    );
+    let notice = world.screen().get(Target::key("notebook.save-error"));
+    assert!(
+        notice
+            .name
+            .as_deref()
+            .unwrap_or("")
+            .contains("knowledge/index.md does not exist"),
+        "{notice:?}"
+    );
+    assert_eq!(disk.get("knowledge/renamed.md").as_deref(), Some(INDEX));
+    assert_eq!(world.daemon.sent_of("live_doc_op").len(), 1);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn typing_from_a_notebook_the_window_left_never_reaches_the_same_named_note_of_the_new_one() {
+    let path = "knowledge/index.md";
+    let old = Disk::with(&[(path, INDEX)]);
+    let new = Disk::with(&[(path, INDEX)]);
+    let mut world = start(&old);
+    open_fullscreen(&mut world);
+    old.hold_ops();
+    type_at_end(&mut world, "Only for the first notebook.");
+    old.drop_held();
+    new.serve(&world.daemon);
+    notebook_moves_to(&mut world, "/home/me/other-notebook");
+
+    world.reconnect();
+    world.settle();
+    world.advance(Duration::from_secs(3));
+    assert_eq!(new.get(path).as_deref(), Some(INDEX));
+    assert_eq!(world.daemon.sent_of("live_doc_op").len(), 1);
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{INDEX}Only for the first notebook.")
+    );
+    let notice = world.screen().get(Target::key("notebook.save-error"));
+    assert!(
+        notice
+            .name
+            .as_deref()
+            .unwrap_or("")
+            .contains("the Notebook is now another folder"),
+        "{notice:?}"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+/// Opens `path` from the fullscreen Notebook's files pane, opening its folder first.
+fn open_from_tree(world: &mut World, path: &str) {
+    let file = format!("notebook.file.{path}");
+    if world.screen().find(Target::key(&file)).is_none() {
+        let (folder, _) = path.rsplit_once('/').unwrap();
+        world.gesture(|d| d.click(Target::key(format!("notebook.file.{folder}"))));
+    }
+    world.gesture(|d| d.click(Target::key(&file)));
+}
+
+fn offer(world: &World) -> Option<String> {
+    let screen = world.screen();
+    Some(
+        screen
+            .find(Target::key("notice.offer"))?
+            .name
+            .clone()
+            .unwrap_or_default(),
+    )
+}
+
+#[test]
+fn typing_refused_twice_after_its_note_left_the_screen_is_told_and_shown_when_asked() {
+    let path = "knowledge/index.md";
+    let friday = "journal/2026-11-14.md";
+    let disk = Disk::with(&[(path, INDEX), (friday, "# Friday\n")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    show_files(&mut world, "notebook");
+    disk.hold_ops();
+    type_at_end(&mut world, "Not kept.");
+    let held = disk.held()[0].clone();
+    disk.drop_held();
+    open_from_tree(&mut world, friday);
+    disk.pass_ops();
+    disk.refuse_ops(1);
+    world.daemon.emit(json!({
+        "event": "live_doc_refused", "doc": held["doc"], "client": held["client"],
+        "op_id": held["op"]["id"], "error": "the daemon could not keep it: disk full"
+    }));
+    world.settle();
+
+    assert_eq!(world.daemon.sent_of("live_doc_op").len(), 2);
+    assert_eq!(disk.get(path).as_deref(), Some(INDEX));
+    let told = offer(&world).unwrap_or_default();
+    assert!(
+        told.contains("Could not keep your edit of knowledge/index.md")
+            && told.contains("disk full"),
+        "{told}"
+    );
+
+    world.advance(Duration::from_secs(11));
+    assert_eq!(offer(&world), None);
+    open_from_tree(&mut world, path);
+    assert_eq!(editor_text(&world, "notebook.editor"), INDEX);
+    assert!(offer(&world).is_some_and(|o| o.contains("disk full")));
+
+    world.gesture(|d| d.click(Target::key("notice.offer")));
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{INDEX}Not kept.")
+    );
+    let notice = world.screen().get(Target::key("notebook.save-error"));
+    assert!(
+        notice.name.as_deref().unwrap_or("").contains("disk full"),
+        "{notice:?}"
+    );
+
+    open_from_tree(&mut world, friday);
+    world.advance(Duration::from_secs(11));
+    open_from_tree(&mut world, path);
+    assert_eq!(editor_text(&world, "notebook.editor"), INDEX);
+    assert_eq!(offer(&world), None);
+    assert_eq!(world.daemon.sent_of("live_doc_op").len(), 2);
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn typing_a_closed_pop_out_could_not_send_is_told_and_shown_in_the_main_window() {
+    let disk = Disk::with(&[("plan.md", PLAN)]);
+    let (mut world, window) = popped_out_editor(&disk);
+    disk.hold_ops();
+    type_in_tile_window(&mut world, &window, "Not sent.");
+    disk.drop_held();
+    world.close_tile_window(&window);
+    disk.pass_ops();
+    disk.0.lock().unwrap().remove("plan.md");
+    disk.put("plan-renamed.md", PLAN);
+
+    world.reconnect();
+    world.settle();
+    let told = offer(&world).unwrap_or_default();
+    assert!(
+        told.contains("Could not keep your edit of plan.md")
+            && told.contains("plan.md does not exist"),
+        "{told}"
+    );
+    world.gesture(|d| d.click(Target::key("notice.offer")));
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{PLAN}Not sent.")
+    );
+    assert_eq!(disk.get("plan-renamed.md").as_deref(), Some(PLAN));
+    assert_eq!(world.daemon.sent_of("live_doc_op").len(), 1);
+    world.advance(Duration::from_secs(11));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}

@@ -100,6 +100,8 @@ macro_rules! actions {
             WakeSession { session: String },
             /// Resume an agent the attention supervisor closed, from the notice that says so.
             ResumeSession { session: String },
+            /// Show the typing a Notebook note could not take, from the notice that says so.
+            ShowUnkeptTyping { slot: u64 },
             /// Store a daemon setting.
             SetSetting { key: String, value: String },
             /// Mark the active tile among several in this style from now on.
@@ -191,6 +193,7 @@ macro_rules! actions {
                     Action::OpenStake { .. } => "session.openStake",
                     Action::WakeSession { .. } => "session.wake",
                     Action::ResumeSession { .. } => "session.resume",
+                    Action::ShowUnkeptTyping { .. } => "notebook.showUnkeptTyping",
                     Action::SetSetting { .. } => "setting.set",
                     Action::SetTileFocus { .. } => "tileFocus.set",
                     Action::SetTileLook { .. } => "tileLook.set",
@@ -256,6 +259,7 @@ macro_rules! actions {
                     Action::OpenStake { .. } => "Open an agent's stake",
                     Action::WakeSession { .. } => "Unsnooze an agent",
                     Action::ResumeSession { .. } => "Resume an agent the supervisor closed",
+                    Action::ShowUnkeptTyping { .. } => "Show typing a note could not take",
                     Action::SetSetting { .. } => "Change a setting",
                     Action::SetTileFocus { .. } => "Change the tile focus style",
                     Action::SetTileLook { .. } => "Change the tile look",

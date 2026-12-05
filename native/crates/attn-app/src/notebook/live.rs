@@ -823,6 +823,19 @@ impl Client {
         Some(op)
     }
 
+    /// The editor's text: the confirmed text with the op in flight and then the typing applied.
+    pub(crate) fn text(&self) -> String {
+        let confirmed = &self.confirmed.fragment.text;
+        let mine: Vec<Splice> = self
+            .flight
+            .iter()
+            .flat_map(|f| f.splices.iter())
+            .chain(&self.typing)
+            .cloned()
+            .collect();
+        applied(confirmed, &mine).unwrap_or_else(|| confirmed.clone())
+    }
+
     /// Whether the daemon holds all the user typed.
     pub(crate) fn settled(&self) -> bool {
         self.flight.is_none() && self.typing.is_empty()

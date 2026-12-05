@@ -518,8 +518,11 @@ fn follow_notebook(state: &mut State, tx: &mut Tx) -> bool {
             s.on_notebook()
                 && s.notebook != now
                 && !notebook.after_save.contains_key(id)
-                && s.open()
-                    .is_none_or(|o| o.save.conflict.is_none() && o.save.error.is_none())
+                && s.open().is_none_or(|o| {
+                    o.save.conflict.is_none()
+                        && o.save.error.is_none()
+                        && o.live.is_none_or(|key| notebook.live.settled(key))
+                })
         })
         .map(|(id, _)| id)
         .collect();
@@ -658,6 +661,12 @@ impl Keys {
             files: key_of(&crate::Action::NotebookToggleFiles),
         }
     }
+}
+
+/// Shows on the fullscreen Notebook the typing of live document slot `slot` that its note could
+/// not take.
+pub(crate) fn show_unkept(state: &mut State, slot: u64, tx: &mut Tx) {
+    live_docs::show_unkept(state, slot, tx);
 }
 
 /// The connection to the daemon ended, and with it every live document's client.
