@@ -4,6 +4,8 @@
 
 A view is a markdown file that attn draws in a tile. Write one when the user needs to check, compare, or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside your session with `attn open <file.md>`. When the user sends, their answers arrive as one message.
 
+When the user wants to explore or play with something, such as a board whose cards they drag, a chart that shows details under the pointer, a dashboard with its own motion, or a small game, write a view with a script part. Choose such a view over a web page. The view opens beside your session without a web server, and what the user does in the tile can come back to you as answers. A script runs only while the experimental setting `scripted_tiles_enabled` is on, and `attn settings get scripted_tiles_enabled` says whether it is.
+
 Check the view before you tell the user it is ready. `attn view read --path <file.md>` lists its problems and current values. While an app window shows the tile, `attn view shot --path <file.md>` saves a picture of the view as the app draws it and answers with the picture's file, and through attn's tools with the picture itself when your harness shows pictures. `attn view press --path <file.md> <key>...` presses the tile's keys. Look at each picture, reading its file when the answer does not show it, fix what looks wrong, and take another shot after each change or press.
 
 A view holds prose and parts. A part opens with `:::name` and its arguments on their own line, and closes with a line containing only `:::`. A container part that holds other parts opens with four colons and closes with `::::`. Quote an argument value when it contains a space, as in `run="scripts/weather.sh Stockholm"`. Below the `# Title`, write one line of prose that tells the user what the view is for and what to do in it. A view with a script says it in its tile instead.
@@ -39,7 +41,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | entry | `:::entry <command>` | A line to type in. Pressing ↩ runs the command with the typed text, which a view's own command receives as its last argument. The body is the hint shown while the line is empty. |
 | controls | `:::controls` | The view's own buttons, at the right of its header, one command per line. |
 | commands | `:::commands` | Defines the view's own commands, one `name: program arguments` per line. `name: confirm="Question?" program arguments` asks the user first. It draws nothing. |
-| script | `:::script file=<name.luau>` | A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`. |
+| script | `:::script file=<name.luau>` | A Luau script that draws the whole tile and hears the pointer and the keys, so the user can explore or play with it. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`. |
 
 ## Example
 
@@ -562,7 +564,7 @@ controls: rerun, stop
 
 `:::script file=<name.luau>`
 
-A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`.
+A Luau script that draws the whole tile and hears the pointer and the keys, so the user can explore or play with it. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`.
 
 Arguments:
 
@@ -586,7 +588,7 @@ archive: scripts/archive.sh {id}
 
 ### Writing a tile script
 
-A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the other parts cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
+A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. For lists, tables, questions and line charts that the user only reads, the parts are simpler and an agent can read what they show.
 
 The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view press` presses the script's keys and presses or drags at a point, as Pressing the tile below says.
 
