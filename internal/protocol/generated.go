@@ -17936,6 +17936,9 @@ type ViewProblem struct {
 }
 
 type ViewReadResult struct {
+	// Answers corresponds to the JSON schema field "answers".
+	Answers RecordUnknown `json:"answers"`
+
 	// Commands corresponds to the JSON schema field "commands".
 	Commands []ViewRunCommand `json:"commands"`
 
@@ -17947,6 +17950,9 @@ type ViewReadResult struct {
 
 	// Problems corresponds to the JSON schema field "problems".
 	Problems []ViewProblem `json:"problems"`
+
+	// Rows corresponds to the JSON schema field "rows".
+	Rows RecordUnknown `json:"rows"`
 
 	// Script corresponds to the JSON schema field "script".
 	Script *string `json:"script,omitempty,omitzero"`
@@ -18068,6 +18074,20 @@ type ViewRunState string
 const ViewRunStateChanged ViewRunState = "changed"
 const ViewRunStateStarted ViewRunState = "started"
 const ViewRunStateWaiting ViewRunState = "waiting"
+
+type ViewScriptReportMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line *int `json:"line,omitempty,omitzero"`
+
+	// Problem corresponds to the JSON schema field "problem".
+	Problem *string `json:"problem,omitempty,omitzero"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID string `json:"tile_id"`
+}
 
 type ViewSendMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".

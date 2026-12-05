@@ -305,6 +305,7 @@ type Daemon struct {
 	openTileMu sync.Mutex
 
 	desktopTiles     desktopTileDelivery
+	scriptReports    scriptReports
 	keptViewFolders  keptViewFolders
 	shipping         sync.Mutex
 	viewStoreSchemas viewStoreSchemaCache

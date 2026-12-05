@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9df47dc83324";
+pub const PROTOCOL_VERSION: &str = "b43855374c56";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15715,11 +15715,15 @@ pub struct ViewProblem {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewReadResult {
     #[serde(deserialize_with = "null_as_default")]
+    pub answers: BTreeMap<String, serde_json::Value>,
+    #[serde(deserialize_with = "null_as_default")]
     pub commands: Vec<ViewRunCommand>,
     pub language: i64,
     pub path: String,
     #[serde(deserialize_with = "null_as_default")]
     pub problems: Vec<ViewProblem>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub rows: BTreeMap<String, serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
@@ -15820,6 +15824,25 @@ impl ViewRunResultMessage {
     }
 }
 pub type ViewRunState = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewScriptReportMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    pub tile_id: String,
+}
+
+impl ViewScriptReportMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "view_script_report".to_string(),
+            ..Self::default()
+        }
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewSendMessage {
     pub cmd: String,

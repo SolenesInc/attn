@@ -402,3 +402,39 @@ fn a_tile_drawn_every_frame_takes_what_the_view_gives_only_when_it_changes() {
         "not taken once changed"
     );
 }
+
+#[test]
+fn a_script_that_fails_reports_its_line_whether_it_does_not_parse_or_errs_when_it_runs() {
+    let mut window = Window::new(vec![
+        (
+            "unparsed",
+            inline(
+                "local ui = require(\"@rune/ui\")\nreturn function() return ui.text(\"x\" end\n",
+            ),
+        ),
+        (
+            "erring",
+            inline(
+                "local ui = require(\"@rune/ui\")\nlocal card = nil\nlocal title = card.title\nreturn function() return ui.text(title) end\n",
+            ),
+        ),
+    ]);
+    window.frames(2);
+    let mut reports = window.world_mut().scripts.reports();
+    reports.sort_by(|a, b| a.tile.cmp(&b.tile));
+    let said: Vec<(&str, Option<u32>, bool)> = (reports.iter())
+        .map(|r| {
+            let at = format!("tile.luau:{}:", r.line.unwrap_or_default());
+            (
+                r.tile.as_str(),
+                r.line,
+                r.problem.as_deref().is_some_and(|p| p.contains(&at)),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [("erring", Some(3), true), ("unparsed", Some(2), true)],
+        "{reports:?}"
+    );
+}

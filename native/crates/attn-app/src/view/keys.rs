@@ -995,11 +995,8 @@ pub(crate) fn send_key(state: &mut State, tx: &mut Tx) -> bool {
         desktop: content.message.desktop_id.clone(),
         tile,
     };
-    let asking = content
-        .message
-        .view
-        .as_ref()
-        .is_some_and(|v| asks(&v.parts));
+    let asking = (content.message.view.as_ref())
+        .is_some_and(|v| super::sends(v, content.message.answers.as_ref()));
     if !asking || !bound(state, &place) {
         return false;
     }

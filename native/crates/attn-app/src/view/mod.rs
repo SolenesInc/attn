@@ -27,7 +27,7 @@ pub(crate) use answers::{Answers, keep_paused as keep_writing};
 pub(crate) use commands::{Commands, confirmation};
 pub(crate) use keys::{on_key, send_key};
 pub use script::FrameCost;
-pub(crate) use script::follow as follow_scripts;
+pub(crate) use script::{follow as follow_scripts, reconnected as scripts_reconnected};
 pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};
 
@@ -532,6 +532,16 @@ pub(crate) fn body(
             .chain(refused())
             .collect();
         let notices = (!notices.is_empty()).then(|| Reader::new().push_all(notices).bare(t));
+        let sending =
+            (session.is_some() && sends(view, content.message.answers.as_ref())).then(|| {
+                Reader::new()
+                    .push_all([draw::sending(
+                        &format!("tile.{tile}.view.send"),
+                        send_key,
+                        &doors,
+                    )])
+                    .bare(t)
+            });
         let drawn = col()
             .key(format!("tile.{tile}.view"))
             .role("group")
@@ -540,7 +550,8 @@ pub(crate) fn body(
             .grow(1.0)
             .min_h(0.0)
             .children(notices)
-            .child(script::tile(script, &doors));
+            .child(script::tile(script, &doors))
+            .children(sending);
         let document = col()
             .key(scroll_key)
             .role("document")
@@ -554,7 +565,7 @@ pub(crate) fn body(
     }
     let drawn = memo(format!("{scroll_key}.view"), version, || {
         let doors = doors();
-        let sending = (keys::asks(&view.parts) && session.is_some())
+        let sending = (sends(view, content.message.answers.as_ref()) && session.is_some())
             .then(|| draw::sending(&format!("tile.{tile}.view.send"), send_key, &doors));
         let stopped = start::stopped(view);
         let drawn = parts(&view.parts, &doors)
@@ -596,6 +607,15 @@ pub(crate) fn body(
         .child(crate::markdown::card(padding, drawn, t))
         .scroll_bar_styled(attn_ui::document_scroll_bar(t));
     Surface::gutter(col().w_full().grow(1.0).min_h(0.0)).child(document)
+}
+
+/// Whether the view has answers for the user to send: questions to answer, or a script that
+/// answered something.
+pub(crate) fn sends(view: &ViewDocument, answers: Option<&attn_protocol::ViewAnswers>) -> bool {
+    match script::of(view) {
+        Some(_) => answers.is_some_and(|a| a.drafts.iter().any(|d| d.row.is_none())),
+        None => keys::asks(&view.parts),
+    }
 }
 
 /// The markdown a view shows, its prose and pictures with their values in place, so the

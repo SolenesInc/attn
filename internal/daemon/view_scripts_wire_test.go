@@ -3,13 +3,16 @@ package daemon_test
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 	"github.com/victorarias/attn/internal/viewlang"
 )
 
@@ -185,6 +188,79 @@ func TestAKeptViewKeepsItsScriptThroughKeepExportForkAndRestore(t *testing.T) {
 		keptRuns("board")
 		if got := exportedScript("board"); got != boardScript {
 			t.Errorf("after the restore board.luau is %q, want the first version's %q", got, boardScript)
+		}
+	})
+}
+
+func reportScript(app *testworld.Peer, tile protocol.DesktopTileContentMessage, problem string, line int) {
+	app.T.Helper()
+	report := protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, TileID: tile.TileID}
+	if problem != "" {
+		report.Problem, report.Line = protocol.Ptr(problem), protocol.Ptr(line)
+	}
+	app.Send(report)
+	synctest.Wait()
+}
+
+func TestViewReadListsTheProblemAShownTilesScriptReportedUntilItRunsAgainOrItsAppLeaves(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "scripted_tiles_enabled", "true")
+		folder := w.Path("board")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": boardView, "board.luau": boardScript, "cards.json": `[]`})
+		if _, err := cli.OpenMarkdown(view, "s1"); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		tile := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
+		failed := "runtime error: board.luau:3: attempt to index nil with 'q'"
+		want := []protocol.ViewProblem{{Line: 3, Text: failed, Fix: "Fix board.luau and save it: the tile runs the new script at once, and this problem goes when it runs."}}
+
+		reportScript(app, tile, failed, 3)
+		if got := readViewAt(t, cli, command.ViewReadArgs{Path: view}).Problems; !reflect.DeepEqual(got, want) {
+			t.Fatalf("after the script failed view read lists %+v, want %+v", got, want)
+		}
+
+		reportScript(app, tile, "", 0)
+		if got := readViewAt(t, cli, command.ViewReadArgs{Path: view}).Problems; len(got) != 0 {
+			t.Fatalf("after the script runs again view read lists %+v, want none", got)
+		}
+
+		reportScript(app, tile, failed, 3)
+		app.Close()
+		synctest.Wait()
+		if got := readViewAt(t, cli, command.ViewReadArgs{Path: view}).Problems; len(got) != 0 {
+			t.Errorf("after the app that reported left view read lists %+v, want none", got)
+		}
+	})
+}
+
+func TestAScriptsAnswerIsReadAndSentAsAQuestionsAnswerIs(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "scripted_tiles_enabled", "true")
+		folder := w.Path("board")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": boardView, "board.luau": boardScript, "cards.json": `[]`})
+		if _, err := cli.OpenMarkdown(view, "s1"); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
+		tile := viewTileOf{desktop: shown.DesktopID, tile: shown.TileID}
+		answerView(t, app, tile, protocol.ViewAnswer{Part: protocol.Ptr("move"), Text: protocol.Ptr(`{"card":"c-1","column":2}`)})
+		answerView(t, app, tile, protocol.ViewAnswer{Part: protocol.Ptr("best"), Text: protocol.Ptr(`655`)})
+		want := map[string]any{"move": map[string]any{"card": "c-1", "column": float64(2)}, "best": float64(655)}
+
+		if got := map[string]any(readViewAt(t, cli, command.ViewReadArgs{Path: view}).Answers); !reflect.DeepEqual(got, want) {
+			t.Errorf("view read holds the answers %#v, want %#v", got, want)
+		}
+		sent := sendView(t, app, tile)
+		if got := readResponses(t, sent.Responses)["answers"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("the responses file holds the answers %#v, want %#v", got, want)
 		}
 	})
 }

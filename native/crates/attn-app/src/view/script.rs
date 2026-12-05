@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_client::TileKey;
-use attn_protocol::{ViewAnswer, ViewCommandCall, ViewDocument, ViewPart};
+use attn_protocol::{ViewAnswer, ViewCommandCall, ViewDocument, ViewPart, ViewScriptReportMessage};
 use attn_tile::{Ask, Asked, Data, Given};
 use attn_ui::blocks::Block;
 use rune::{El, Key, KeyEvent, Tx};
@@ -179,7 +179,20 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     for asked in follow.asked {
         carry_out(state, asked, tx);
     }
+    for report in state.views.scripts.reports() {
+        let _ = state.daemon.send(&ViewScriptReportMessage {
+            tile_id: report.tile,
+            problem: report.problem,
+            line: report.line.map(i64::from),
+            ..ViewScriptReportMessage::new()
+        });
+    }
     follow.changed
+}
+
+/// A home the app connects to again hears the problem of every scripted tile that has one.
+pub(crate) fn reconnected(state: &mut State) {
+    state.views.scripts.report_again();
 }
 
 fn carry_out(state: &mut State, Asked { tile, ask }: Asked, tx: &mut Tx) {

@@ -203,6 +203,12 @@ fn read(view: &ViewReadResult) -> String {
     if let Some(script) = &view.script {
         let _ = writeln!(out, "script: {script}");
     }
+    for (name, value) in &view.answers {
+        let _ = writeln!(out, "answer: {name} = {value}");
+    }
+    for (id, row) in &view.rows {
+        let _ = writeln!(out, "row: {id} = {row}");
+    }
     for source in &view.sources {
         let _ = write!(
             out,

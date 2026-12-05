@@ -319,6 +319,7 @@ pub fn bind(
                 sender_pairing::connected(state);
                 picker::reconnected(state, tx);
                 crew::reconnected(state, tx);
+                view::scripts_reconnected(state);
             }
             if let Some(keymap) = keymap {
                 if let Some(menus) = &state.menus {

@@ -68,6 +68,7 @@ const (
 	CmdAskDraftSave               = "ask_draft_save"
 	CmdViewAnswer                 = "view_answer"
 	CmdViewSend                   = "view_send"
+	CmdViewScriptReport           = "view_script_report"
 	CmdViewResponsesWrite         = "view_responses_write"
 	CmdViewFolderRead             = "view_folder_read"
 	CmdViewFolderWrite            = "view_folder_write"

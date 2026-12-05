@@ -340,6 +340,8 @@ type viewQuestion struct {
 	files   bool
 	// valued is a question-text with a Value:, which the user may change.
 	valued bool
+	// scripted is an answer a tile script gave, as the JSON of its value.
+	scripted bool
 }
 
 func questionsAmong(parts []protocol.ViewPart) viewQuestions {
@@ -374,6 +376,7 @@ func viewResponses(path string, view *protocol.ViewDocument, answers protocol.Vi
 		shown[row.id] = row
 	}
 	top := questionsAmong(view.Parts)
+	scripted := slices.ContainsFunc(view.Parts, func(part protocol.ViewPart) bool { return part.Script != nil })
 	steps := map[string]protocol.ViewStep{}
 	changedRows := map[string]bool{}
 	topAnswers := 0
@@ -393,6 +396,9 @@ func viewResponses(path string, view *protocol.ViewDocument, answers protocol.Vi
 		}
 		part := protocol.Deref(draft.Part)
 		question, asked := questions[part]
+		if !asked && scripted && row == "" {
+			question, asked = viewQuestion{scripted: true}, true
+		}
 		if !asked {
 			continue
 		}
@@ -472,6 +478,12 @@ func countOf(n int, one, many string) string {
 // for a question-file the line that retrieves each file.
 func viewAnswerValue(answer protocol.ViewAnswer, question viewQuestion, files map[string]protocol.Attachment) any {
 	switch {
+	case question.scripted:
+		var value any
+		if json.Unmarshal([]byte(protocol.Deref(answer.Text)), &value) != nil {
+			return protocol.Deref(answer.Text)
+		}
+		return value
 	case question.files:
 		lines := []string{}
 		for _, id := range answer.Attachments {

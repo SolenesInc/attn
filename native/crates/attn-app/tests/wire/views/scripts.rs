@@ -16,8 +16,8 @@ use rune::Key;
 use serde_json::{Value, json};
 
 use super::{
-    COMMANDS, DESKTOP, VIEW, content, given, home_keeps_answers, parts_of, press, says, show,
-    shown, start, typed,
+    COMMANDS, DESKTOP, VIEW, content, given, home_keeps_answers, parts_of, press, press_action,
+    says, show, shown, start, start_opened_by_a, typed,
 };
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -65,6 +65,15 @@ local ui = require("@rune/ui")
 return {
 	render = function() return ui.text("nothing to focus") end,
 }
+"#;
+
+/// Reads a field of nothing on line 5 each time it renders.
+const BROKEN: &str = r#"
+local ui = require("@rune/ui")
+return function()
+	local card = nil
+	return ui.text(card.title)
+end
 "#;
 
 const ENDLESS: &str = r#"
@@ -453,4 +462,135 @@ fn a_tile_folded_in_an_accordion_stack_runs_no_entry_and_hears_how_long_it_was_f
         back_at <= before + 1,
         "the tile ran frames while folded, past the one its fold landed in: {said:?}"
     );
+}
+
+/// What the app last told the home about tile `m`'s script: its problem and line, or neither once
+/// it runs again. Every report so far, newest last.
+fn reports(world: &World) -> Vec<(Option<String>, Option<i64>)> {
+    (world.daemon.sent_of("view_script_report").iter())
+        .filter(|r| r["tile_id"] == "m")
+        .map(|r| (r["problem"].as_str().map(str::to_owned), r["line"].as_i64()))
+        .collect()
+}
+
+#[test]
+fn the_home_hears_why_a_script_failed_or_was_stopped_until_it_runs_again_and_again_after_a_reconnect()
+ {
+    let mut world = start();
+    show(&mut world, scripted(BROKEN, two_cards()));
+    frames(&mut world, 2);
+    let failed = reports(&world);
+    assert!(
+        matches!(failed.as_slice(), [(Some(why), Some(5))] if why.contains("tile.luau:5: attempt to index nil")),
+        "{failed:?}"
+    );
+
+    show(&mut world, scripted(ENDLESS, two_cards()));
+    frames(&mut world, 20);
+    let stopped = reports(&world);
+    assert!(
+        matches!(stopped.last(), Some((Some(why), None)) if why.starts_with("attn stopped the tile")),
+        "{stopped:?}"
+    );
+
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    frames(&mut world, 1);
+    assert_eq!(reports(&world).last(), Some(&(None, None)));
+
+    show(&mut world, scripted(BROKEN, two_cards()));
+    frames(&mut world, 2);
+    let before = reports(&world).len();
+    world.reconnect();
+    frames(&mut world, 1);
+    let again = reports(&world);
+    assert_eq!(again.len(), before + 1, "{again:?}");
+    assert_eq!(again.last(), again.get(before - 1), "{again:?}");
+}
+
+/// The work desktop holding `tiles` in a row, beside agent a.
+fn arranged(world: &mut World, tiles: Vec<Value>, revision: i64) {
+    let mut row_of = vec![attn_testkit::tree::pane("a")];
+    row_of.extend(tiles);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: DESKTOP.into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: row(row_of).to_string(),
+            active_pane_id: "a".into(),
+            panes: vec![attn_protocol::DesktopPane {
+                desktop_id: DESKTOP.into(),
+                pane_id: "a".into(),
+                runtime_id: "r-a".into(),
+                session_id: "s-a".into(),
+                kind: "agent".into(),
+                ..attn_protocol::DesktopPane::default()
+            }],
+            revision,
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_script_reads_its_answer_back_after_its_tile_is_closed_and_opened_again() {
+    let mut world = start();
+    let view = scripted(&cards("v1"), two_cards());
+    let kept = home_keeps_answers(&world, &view);
+    show(&mut world, view.clone());
+    typed(&mut world, "a");
+    assert!(
+        says(&world, "v1: 2 cards, 1 keys, moved to 2"),
+        "{:#?}",
+        shown(&world)
+    );
+
+    arranged(&mut world, vec![], 2);
+    assert!(
+        world.screen().find(Target::key("tile.m")).is_none(),
+        "the tile is still open"
+    );
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": VIEW }).to_string(),
+    });
+    arranged(&mut world, vec![tile], 3);
+    let answers = kept.lock().unwrap().clone();
+    world.daemon.emit(content(Some(view), Some(answers)));
+    world.settle();
+    assert!(
+        says(&world, "v1: 2 cards, 0 keys, moved to 2"),
+        "a new script reads the answer the home kept: {:#?}",
+        shown(&world)
+    );
+}
+
+#[test]
+fn a_scripted_view_an_agent_opened_offers_to_send_once_its_script_answered() {
+    let mut world = start_opened_by_a();
+    let view = scripted(&cards("v1"), two_cards());
+    home_keeps_answers(&world, &view);
+    show(&mut world, view);
+    let send = Target::key("tile.m.view.send");
+    assert!(
+        world.screen().find(send.clone()).is_none(),
+        "nothing to send yet"
+    );
+
+    typed(&mut world, "a");
+    assert!(world.screen().find(send).is_some(), "{:#?}", shown(&world));
+    press_action(&mut world, &attn_app::Action::MarkdownSendAnnotations);
+    assert_eq!(world.daemon.sent_of("view_send").len(), 1);
 }

@@ -703,7 +703,17 @@ func (d *Daemon) runViewRead(ctx context.Context, c command.Caller, a command.Vi
 	for _, part := range answer.View.Parts {
 		if part.Script != nil {
 			result.Script = protocol.Ptr(part.Script.File)
+			result.Problems = append(result.Problems, d.scriptProblems(document, part.Script.File)...)
 		}
+	}
+	answers, err := d.viewAnswers(profile.ID, document)
+	if err != nil {
+		return nil, err
+	}
+	responses, _ := viewResponses(document.path, answer.View, answers, time.Now())
+	result.Answers, result.Rows = responses.Answers, protocol.RecordUnknown{}
+	for id, row := range responses.Rows {
+		result.Rows[id] = row
 	}
 	return result, nil
 }

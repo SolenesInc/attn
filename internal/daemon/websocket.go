@@ -770,6 +770,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.detachAllSessions(client)
 		d.leaveCouriers(client)
 		d.leaveSignIns(client, true)
+		d.forgetScriptReports(client)
 		close(client.recv)
 		d.presenceDeparted(client)
 		d.wsHub.remove(client)
@@ -1267,6 +1268,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.handleViewAnswer(client, msg.(*protocol.ViewAnswerMessage))
 	case protocol.CmdViewSend:
 		d.handleViewSend(client, msg.(*protocol.ViewSendMessage))
+	case protocol.CmdViewScriptReport:
+		d.handleViewScriptReport(client, msg.(*protocol.ViewScriptReportMessage))
 	case protocol.CmdReviewFile:
 		d.handleReviewFileWS(client, msg.(*protocol.ReviewFileMessage))
 	case protocol.CmdReviewSearch:
