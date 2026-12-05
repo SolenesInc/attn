@@ -2,11 +2,11 @@
 
 A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the other parts cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
 
-The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view read` tells you whether a window runs the script, its problems, and the answers it gave. `attn view press` presses the script's keys and presses or drags at a point, as Pressing the tile below says.
+The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view press` presses the script's keys and presses or drags at a point, as Pressing the tile below says.
 
 #### The view and the script
 
-Put the view file and its script in one folder, and show it with `attn open <folder>/view.md`. The view begins with a `# Title` that names the tile, names its sources with `:::data` and its commands with `:::commands`, and ends with the `:::script` part. Each file under Reference tiles below is complete.
+Put the view file and its script in one folder, and show it with `attn open <folder>/view.md`.
 
 A script file is one Luau module of at most 256 KB, with no `require` of other files. It returns either a render function or a table:
 
@@ -14,7 +14,7 @@ A script file is one Luau module of at most 256 KB, with no `require` of other f
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
 
-local count = 0                         -- the top level runs once, when the tile starts
+local count = 0
 
 return {
 	frame = function(dt: number)        -- optional: once a display frame while tile.animate(true)
@@ -30,10 +30,18 @@ return {
 
 - The top level runs once when the tile starts, and again from scratch when you save the script: keep the tile's state in local variables there.
 - `render(view)` builds the tile and returns one element. attn calls it again after every handler and `tile.changed` event, and after every `frame` that does not return `false`. It must only build: it cannot wait, and it cannot run commands. `view.dark` is true in the dark theme and `view.reducedMotion` when the user asked for less motion.
-- Handlers (`onPress`, `onKey`, `onDrag`, `onToggle`, `onPointer`) and `tile.changed` connections change the locals, then attn renders.
 - `task.spawn`, `task.delay(seconds, fn)`, `task.wait(seconds)` and `task.cancel(thread)` time things inside handlers and spawned tasks, never inside `render` or `frame`.
 - There is no clock: add up `dt` for elapsed time. `math.random` works. `print` goes nowhere you can read: show what you need to see in the tile.
 - `--!strict` only helps an editor: a type mistake does not stop the tile.
+
+#### Fill the tile and say how to use it
+
+The user sees the tile at whatever size their layout gives it, with nobody there to explain it.
+
+- Size the main content from the tile. Read `tile.box()` in `render`, which runs again after a resize, and work sizes out from `w` and `h`: a grid's cell as `math.min(w / cols, h / rows)`, a headline number's `size` as a share of `h`. Give the main element `grow = 1` so it takes the room the lines above it leave, and fit a canvas drawing to `cv:size()`. A fixed `size = 72` or `h = 120` leaves most of a large tile empty.
+- Set words the user reads at `size = 13` or larger, the size of the `# Title` in the tile's header. Keep 11 and 12 for labels beside a value.
+- Write each key, and what a press or a drag does, in a line of the tile's own text, such as `← → steer · Space pauses · Enter starts`. Keep the line on screen while the keys work: the user sees nothing of the `ui.keys` list.
+- Show a value that changes with its recent past and the time it was read. Keep the last readings in a local and draw them beside the value as a line or bars. A script has no clock, so have the `:::data` command print the time with the value.
 
 #### @attn/tile
 
@@ -41,10 +49,10 @@ return {
 |---|---|
 | `tile.value(name)` | A copy of the view's value `name`: a `:::data` part's `as=` field, or a top-level field of its data. A `file=` or `attn=` value is there at once; a `run=` value is `nil` until the user starts the view's commands and the command has printed. |
 | `tile.changed:Connect(fn(name, value))` | Runs when a value changes (`name` is its name, `value` the new copy), when the tile's size changes (`"box"`), and when a hidden tile shows again (`"shown"`, with `value.away` the seconds it was hidden). |
-| `tile.answer(name, value)` | Saves an answer, as a question does, from anywhere, the top level included: any value a JSON object can hold. The user sends the view's answers to the agent that opened it, and the responses file holds them under `answers` by name. `attn view read` shows them before the user sends. Answers outlive the tile and the app. A table with items `1..n` is saved as a list and any other table as an object, so an empty table is `{}`. |
+| `tile.answer(name, value)` | Saves an answer, as a question does, from anywhere, the top level included: any value a JSON object can hold. Answers outlive the tile and the app. A table with items `1..n` is saved as a list and any other table as an object, so an empty table is `{}`. |
 | `tile.answers()` | Every answer the view holds, by name, including those given before the tile was last closed; an empty table when there are none. |
 | `tile.state(key)`, `tile.setState(key, value)` | Small state kept while the window shows the tile, at most 64 KB. It is gone when the tile closes: keep what must last in an answer. |
-| `tile.run(command, args?)` | Runs the view's `:::commands` entry `command`, once per handler, from a handler of the user's own press, key, drag or toggle; from `frame` or the top level it errors. `args` reaches the program as its last argument, as `:::entry`'s typed text does: a string as it is, any other value as JSON text. `{field}` in the command's line takes the view's top-level values, since no row was pressed. Until the user starts the view's commands, attn runs nothing and shows why under the tile; the script hears nothing of it. Name the command so it is not one of attn's view commands, such as `open-pr` rather than `open`. |
+| `tile.run(command, args?)` | Runs the view's `:::commands` entry `command`, once per handler, from a handler of the user's own press, key, drag or toggle; from `frame` or the top level it errors. `args` reaches the program as its last argument, as `:::entry`'s typed text does: a string as it is, any other value as JSON text. `{field}` in the command's line takes the view's top-level values, since no row was pressed. Until the user starts the view's commands, attn runs nothing and shows why under the tile; the script hears nothing of it. |
 | `tile.animate(on)` | Asks for `frame(dt)` every display frame (`true`), or stops asking (`false`). |
 | `tile.key(name)` | Whether a key the tile declared in `ui.keys` is held down now, such as `"Left"`, `"Space"` or `"a"`, in any case. Read it in `frame`. |
 | `tile.box()` | `{ w, h }`, the tile's size in points: `0, 0` before its first layout, so treat 0 as wide. |
@@ -77,7 +85,7 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 
 | Element | Props | What it is |
 |---|---|---|
-| `ui.keys(props, children)` | `keys = { { "Left", "move" }, ... }`, `onKey = fn(e)`, `autofocus` | The tile's keyboard. Wrap the tile's root in it and list every key the tile uses, each as `{ name, what it does }`; attn reads the name. List the key alone for its Shift form too: `onKey` hears both. `e.name` is `Up`, `Down`, `Left`, `Right`, `Enter`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Delete`, `Space`, or one lowercase character; `e.shift` is true with Shift. The list matches names in any case. A key not on the list stays attn's. |
+| `ui.keys(props, children)` | `keys = { { "Left", "move" }, ... }`, `onKey = fn(e)`, `autofocus` | The tile's keyboard. Wrap the tile's root in it and list every key the tile uses, each as `{ name, what it does }`; attn reads only the name. List the key alone for its Shift form too: `onKey` hears both. `e.name` is `Up`, `Down`, `Left`, `Right`, `Enter`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Delete`, `Space`, or one lowercase character; `e.shift` is true with Shift. The list matches names in any case. A key not on the list stays attn's. |
 | `ui.button(props)` | `label`, `look` (`"primary"`, `"quiet"`, `"danger"`), `disabled`, `onPress` | attn's button. |
 | `ui.switch(props)` | `label`, `on`, `onToggle = fn(e)` (`e.on` is the new value), `name`, `disabled` | attn's switch. |
 | `ui.drag(props, children)` | `onDrag = fn(e)` | Makes its child draggable by mouse and touch. `e.phase` is `down`, `move` or `up`; `e.x`, `e.y` are inside the child, `e.dx`, `e.dy` the distance since the press, `e.w`, `e.h` the child's size. |
@@ -127,10 +135,9 @@ A tile that moves by itself calls `tile.animate(true)` and exports `frame(dt)`, 
 
 A `frame` that only sets `ui.live` values and draws on canvases returns `false`: both show at the next paint and attn skips `render`, so the frame costs the app almost nothing. Motion, Board and Game below move this way. Any other result, nothing included, renders: return one from a frame that changes what `render` builds.
 
-- A tile gets frames only while it is shown. A hidden tile runs nothing. When it shows again it hears `changed("shown", { away = seconds })` once: a game pauses itself there.
+- A tile gets frames only while it is shown. A hidden tile runs nothing. A game pauses itself on `changed("shown")`.
 - Call `tile.animate(false)` once nothing moves, as Board does when the dropped card settles. A tile at rest costs nothing.
 - For things that settle, let attn animate: `layout = true`, `enter`, `exit` and `matched` cost no script time.
-- A pointer move shows in the same frame. A key `onKey` hears shows one frame later, and a held key read with `tile.key` in `frame` two frames later.
 
 #### Limits
 
@@ -140,10 +147,8 @@ attn keeps every tile inside these limits, and a tile cannot turn them off.
 - All shown tiles share 8 ms of each display frame, counted as the time the app takes to draw what they changed. A tile that takes more gets fewer frames: its own motion slows, and the app's does not.
 - One render builds at most 4,000 elements. Use `ui.virtualList` for long lists.
 - A tile's canvases hold at most 50,000 operations together (a path or a fill counts one per point), at most 16 canvases, and paint each point of their area at most 64 times a frame.
-- A tile's script holds at most 4 MB of memory, and `tile.setState` at most 64 KB.
+- A tile's script holds at most 4 MB of memory.
 - Each cut or limit is a strike. Three strikes in 10 seconds stop the tile: attn shows why, with a Restart button, in its place.
-
-Honest tiles stay far below: the reference tiles take at most 1.2 ms an entry and build at most 383 elements a render.
 
 #### Pressing the tile
 
@@ -165,8 +170,6 @@ stack traceback:
 	board.luau:177: in function 'render' Fix board.luau and save it: the tile runs the new script at once, and this problem goes when it runs.
 script: board.luau (runs in the app)
 ```
-
-Save the script and the tile starts it again from its top level; the problem goes once it runs.
 
 attn checks a script only by running it, in the app, while a window shows its tile: a script that does not parse shows as a problem then, with its line. So read the `script:` line of `view read` first:
 

@@ -1,5 +1,7 @@
 # Check 12 transcripts
 
+Check each clip's transcript, and correct it where it is wrong.
+
 ::::one-by-one clips.jsonl
 ![{id}]({file})
 

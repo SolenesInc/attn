@@ -111,6 +111,7 @@ return {
 					ui.button({ label = "Redo", disabled = #undone == 0, onPress = redo }),
 					ui.button({ label = "Clear", look = "quiet", disabled = #strokes == 0, onPress = clear }),
 				}),
+				ui.text("Drag to draw · Z undo · Shift+Z redo · C clear · [ ] width · 1–5 colour", { size = 13, color = "text-2", px = 14, pb = 8 }),
 				ui.drag({ onDrag = onDrag, grow = 1, w = "full" }, {
 					ui.box({ grow = 1, w = "full", h = "full", fill = "panel", cursor = "crosshair" }, {
 						ui.canvas({ draw = "paper", w = "full", h = "full" }),

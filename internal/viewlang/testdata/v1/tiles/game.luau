@@ -1,6 +1,6 @@
 --!strict
 -- Driftlight: an original arcade game. 240 motes drift over the field: 40 sparks to gather and
--- 200 embers to avoid. Arrows or WASD steer, Space sends a pulse that throws embers back.
+-- 200 embers to avoid. Space sends a pulse that throws embers back.
 -- Everything on the field is drawn by this script on a canvas, once a frame. The canvas paints
 -- again on its own, so a frame returns false unless the header above it changed.
 local ui = require("@rune/ui")
@@ -18,7 +18,8 @@ local px, py, pvx, pvy = 0, 0, 0, 0
 local score, lives, best = 0, 3, (tile.state("best") or 0) :: number
 local state = "ready" -- ready | playing | paused | over
 local elapsed, safe, pulse, cooldown = 0, 0, -1, 0
-local note = "Press Enter or touch the field to start"
+local KEYS = "Arrows or WASD steer · Space pulses · P pauses"
+local note = "Enter or a touch starts. " .. KEYS
 local seed = 7
 local dark: boolean? = nil
 local EMBER, SPARK, SHIP, RING, HURT = 0, 0, 0, 0, 0
@@ -56,7 +57,7 @@ local function start()
 	if W == 0 then return end
 	reset()
 	state = "playing"
-	note = ""
+	note = KEYS
 	tile.animate(true)
 end
 
@@ -175,7 +176,7 @@ local function onKey(e: any)
 		stop("paused", "Paused. Press P to go on")
 	elseif e.name == "p" and state == "paused" then
 		state = "playing"
-		note = ""
+		note = KEYS
 		tile.animate(true)
 	elseif e.name == "Space" and state == "playing" and cooldown == 0 then
 		pulse, cooldown = 0, 3
@@ -230,9 +231,8 @@ return {
 					stat("Lives", string.rep("●", math.max(lives, 0)), "error"),
 					stat("Best", tostring(best)),
 					stat("Pulse", if cooldown == 0 then "ready" else string.format("%.0f s", math.ceil(cooldown)), if cooldown == 0 then "success" else "text-3"),
-					ui.spacer(),
-					ui.text(note, { size = 12, color = "text-2" }),
 				}),
+				ui.text(note, { size = 13, color = "text-2", px = 14, pb = 8 }),
 				ui.box({ grow = 1, w = "full", fill = "panel" }, {
 					ui.canvas({ draw = "field", w = "full", h = "full", onPointer = onTouch }),
 				}),

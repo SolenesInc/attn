@@ -6,19 +6,19 @@
       "markdown": {
         "text": [
           {
-            "text": "# Check 12 transcripts"
+            "text": "# Check 12 transcripts\n\nCheck each clip's transcript, and correct it where it is wrong."
           }
         ]
       },
       "name": "markdown"
     },
     {
-      "line": 3,
+      "line": 5,
       "name": "one-by-one",
       "one_by_one": {
         "blocks": [
           {
-            "line": 4,
+            "line": 6,
             "media": {
               "file": [
                 {
@@ -38,7 +38,7 @@
             "name": "media"
           },
           {
-            "line": 6,
+            "line": 8,
             "name": "question-text",
             "question_text": {
               "name": "transcript",

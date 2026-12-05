@@ -222,7 +222,10 @@ return {
 			keys = { { "Left", "select, and with Shift move the card" }, { "Right" }, { "Up" }, { "Down" } },
 			onKey = onKey, autofocus = true,
 		}, {
-			ui.row({ grow = 1, w = "full", h = "full", gap = if narrow then 6 else 12, pad = if narrow then 8 else PAD }, cols),
+			ui.col({ grow = 1, w = "full", h = "full", gap = 10, pad = if narrow then 8 else PAD }, {
+				ui.text("Drag a card, or pick one with the arrows and move it with Shift+arrows.", { size = 13, color = "text-2" }),
+				ui.row({ grow = 1, w = "full", gap = if narrow then 6 else 12 }, cols),
+			}),
 		})
 	end,
 }

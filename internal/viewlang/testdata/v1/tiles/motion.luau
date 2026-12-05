@@ -1,9 +1,4 @@
 --!strict
--- Motion showcase. Declared motion (Rune runs it): the row-to-detail flight (`matched`), the
--- staggered entrances (`enter`), and rows that slide when the order changes (`layout`).
--- Script-driven motion (this file steps it in `frame`): the rolling number, which renders while
--- it rolls, and a ring of real buttons that orbit through `ui.live` values, which move with no
--- render, each still pressable.
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
 
@@ -91,7 +86,7 @@ local function detail(a: any)
 	}, {
 		ui.text(a.name, { size = 20, weight = "semibold" }),
 		ui.text(a.note, { size = 13, color = "text-2" }),
-		ui.text(`Score {a.score}. Press Escape or click to go back.`, { size = 12, color = "text-3" }),
+		ui.text(`Score {a.score}. Press Escape or click to go back.`, { size = 13, color = "text-3" }),
 	})
 end
 
@@ -166,16 +161,17 @@ return {
 						ui.button({ label = "Shuffle", onPress = shuffle }),
 						ui.button({ label = "Replay entrances", onPress = stagger }),
 					}),
+					ui.text("S shuffle · E entrances · N roll · O orbit", { size = 13, color = "text-2" }),
 					if shownAgent then detail(shownAgent) else ui.col({ gap = 6 }, list),
 				}),
 				ui.col({ grow = 1, gap = 14, align = "center" }, {
-					ui.text("A number the script rolls", { size = 12, color = "text-3" }),
+					ui.text("A number the script rolls", { size = 13, color = "text-3" }),
 					digits(),
 					ui.row({ gap = 8 }, {
 						ui.button({ label = "Roll", look = "primary", onPress = function() bump(math.random(-400, 900)) end }),
 						ui.button({ label = "+1", onPress = function() bump(1) end }),
 					}),
-					ui.text("Buttons the script moves on every frame", { size = 12, color = "text-3", mt = 10 }),
+					ui.text("Buttons the script moves on every frame", { size = 13, color = "text-3", mt = 10 }),
 					orbit(),
 					ui.switch({ name = "orbit", label = "Orbit", on = orbiting, onToggle = function() orbiting = not orbiting; wake() end }),
 				}),
