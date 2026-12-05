@@ -15,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -120,7 +119,7 @@ func (d *Daemon) agentTools(t harness.TerminalID) *harness.AgentTools {
 }
 
 func (d *Daemon) agentToolsServed() bool {
-	return d.on(setting.AgentToolsEnabled) && d.agentKey.err == nil
+	return d.agentKey.err == nil
 }
 
 func (d *Daemon) carriesAgentTools(agent string) bool {

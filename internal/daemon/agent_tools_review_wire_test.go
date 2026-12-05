@@ -11,7 +11,6 @@ import (
 
 func TestAnAgentStartsChecksAndAnswersAReviewWithTheReviewTools(t *testing.T) {
 	r := openCalcReview(t)
-	setSetting(t, r.app, "agent_tools_enabled", "true")
 	agent := agentToolsCaller{w: r.w, bearer: terminalCredential(t, r.w, r.app.Terminal(r.session))}
 	shapes := newToolShapes(t, agent, listOfferedTools(t, agent))
 

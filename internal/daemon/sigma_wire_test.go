@@ -401,22 +401,14 @@ func TestTheCatalogSaysWhatSigmaTakesBesideTheOtherBuiltInHarnesses(t *testing.T
 	}
 }
 
-func TestASigmaSessionStartsWithAttnsToolsWhileAgentToolsAreOn(t *testing.T) {
+func TestASigmaSessionStartsWithAttnsToolsOnlyWhileItsServerHoldsThem(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
 	setSetting(t, app, "sigma_enabled", "true")
 	seed := plantForTools(t, w)
 
-	first := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	server := w.AppServer(fakeagent.Sigma)
-	todays := server.Started(first)
-	if len(todays.MCPServers) != 0 {
-		t.Fatalf("with agent_tools_enabled off Sigma started its conversation with MCP servers %+v, want none", todays.MCPServers)
-	}
-
-	setSetting(t, app, "agent_tools_enabled", "true")
-	server.AwaitMCPRegistration("attn", true)
 	session := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
+	server := w.AppServer(fakeagent.Sigma)
 	started := server.Started(session)
 	if len(started.MCPServers) != 1 || started.MCPServers[0].Name != "attn" || started.MCPServers[0].Description == "" {
 		t.Fatalf("Sigma started the conversation with MCP servers %+v, want attn with its description", started.MCPServers)
@@ -430,14 +422,25 @@ func TestASigmaSessionStartsWithAttnsToolsWhileAgentToolsAreOn(t *testing.T) {
 	if intentMap == "" || !strings.HasSuffix(started.Instructions, "\n\n"+strings.TrimSpace(intentMap)) {
 		t.Errorf("Sigma started the conversation with instructions %q, want them to end with attn's intent map %q", started.Instructions, intentMap)
 	}
-	if taught := strings.Contains(todays.Instructions, seedCLITeaching); !taught || strings.Contains(started.Instructions, seedCLITeaching) {
-		t.Errorf("the garden's CLI teaching was in Sigma's launch without the tools %t and with them %t, want only without", taught, strings.Contains(started.Instructions, seedCLITeaching))
-	}
 	called := server.CallTool(session, "attn_do", noteScript(seed, "From the Sigma session."))
 	if called.Refused != "" || called.IsError {
 		t.Fatalf("the Sigma conversation calling seed_note: refused %q, %s", called.Refused, called.Text())
 	}
 	if author, _ := newestNoteAuthor(t, w, seed); author != session {
 		t.Errorf("the Sigma conversation's note is by %s, want its session %s", author, session)
+	}
+
+	server.RefuseMCPRegistration("McpServerUnreachable")
+	if closed := closeFromApp(app, session); !closed.Accepted {
+		t.Fatal(protocol.Deref(closed.Error))
+	}
+	awaitClosed(app, session)
+	server.AwaitMCPRegistration("attn", false)
+	refused := server.Started(w.Spawn(app, fakeagent.Sigma, w.Path("shop")))
+	if len(refused.MCPServers) != 0 {
+		t.Errorf("a server that refused attn's MCP server started the conversation with MCP servers %+v, want none", refused.MCPServers)
+	}
+	if taught := strings.Contains(refused.Instructions, seedCLITeaching); !taught || strings.Contains(started.Instructions, seedCLITeaching) {
+		t.Errorf("the garden's CLI teaching was in Sigma's launch without the tools %t and with them %t, want only without", taught, strings.Contains(started.Instructions, seedCLITeaching))
 	}
 }

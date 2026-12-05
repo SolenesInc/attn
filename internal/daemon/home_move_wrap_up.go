@@ -300,7 +300,7 @@ func (d *Daemon) settleMoveAgents(ending moveEnding) {
 			To:   to,
 			Kind: inbox.Notice,
 			Hint: prompts.RenderText("session", "start-cause-home-move", prompts.Values{"to": ending.to}),
-			Text: prompts.RenderText("crew", "home-move-ended", prompts.Values{"from": ending.from, "to": ending.to, "moved": fmt.Sprint(ending.moved), "runs": strings.Join(runs, "\n")}),
+			Text: prompts.RenderText("crew", "home-move-ended", prompts.Values{"from": ending.from, "to": ending.to, "moved": fmt.Sprint(ending.moved), "runs": strings.Join(runs, "\n"), "agent_tools": fmt.Sprint(d.addressCarriesAgentTools(to))}),
 		}
 		if _, err := d.store.PutInbox(item, time.Now()); err != nil {
 			d.logf("home move %s: mail %s: %v", ending.id, chief.Name, err)

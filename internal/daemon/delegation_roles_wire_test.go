@@ -141,7 +141,7 @@ func TestADelegateLaunchedInARoleGetsOnlyThatRolesGuidance(t *testing.T) {
 	}
 	launched := w.Launched(string(result.SessionID))
 	prompt := launched.Prompted()
-	for _, want := range []string{"Role: Builder", "Check {{literal}} carefully", "Stop once the tests pass", "attn seed show " + result.SeedID} {
+	for _, want := range []string{"Role: Builder", "Check {{literal}} carefully", "Stop once the tests pass", `seed_show({seed: "` + result.SeedID + `"})`} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the delegate's prompt lacks %q: %s", want, prompt)
 		}

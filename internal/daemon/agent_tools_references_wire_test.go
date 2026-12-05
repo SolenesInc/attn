@@ -222,7 +222,6 @@ func offeredDeeper(tools offeredTools, name, word string) bool {
 func TestAReferenceReadThroughAToolTeachesTheToolsAndReadFromTheCLIKeepsItsText(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	tools := listOfferedTools(t, agent)
@@ -307,9 +306,7 @@ func TestAReferenceReadThroughAToolTeachesTheToolsAndReadFromTheCLIKeepsItsText(
 func TestALaunchWithToolsWritesEachCommandAsACallAScriptCanMake(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app := w.App()
-	for _, key := range []string{"agent_tools_enabled", "asks_enabled"} {
-		setSetting(t, app, key, "true")
-	}
+	setSetting(t, app, "asks_enabled", "true")
 	plain := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(plain))}
 	tools := listOfferedTools(t, agent)

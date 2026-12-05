@@ -19,7 +19,6 @@ func startSampleHarnessSession(t *testing.T) (s *testworld.Stack, app *testworld
 	s = testworld.NewStack(t)
 	s.Start()
 	app = s.App()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
 	if installed := s.Attn("plugin", "install", "--path", plugin); installed.Code != 0 {
 		t.Fatalf("attn plugin install: %s%s", installed.Stdout, installed.Stderr)
 	}
@@ -89,7 +88,6 @@ func TestEachConversationOfTheSampleServerCallsAttnsToolsAsItsOwnSession(t *test
 	s.Vars = append(s.Vars, "ATTN_SAMPLE_SERVER_EXECUTABLE="+filepath.Join(s.Dir, "bin", "sample-server"), "SAMPLE_SERVER_HOME="+filepath.Join(s.Dir, "sample-server-home"))
 	s.Start()
 	app := s.App()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
 	id := "tools_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
 	if installed := s.Attn("plugin", "install", "--path", installedSampleServer(t, id, packSDK(t))); installed.Code != 0 {
 		t.Fatalf("attn plugin install: %s%s", installed.Stdout, installed.Stderr)

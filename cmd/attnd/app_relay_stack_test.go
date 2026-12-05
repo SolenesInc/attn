@@ -107,7 +107,6 @@ func TestAnAppOnAMachineThatDialsItsHomeWorksAgainstTheHome(t *testing.T) {
 		t.Fatalf("/health on the laptop's port: %v; want the laptop's daemon and machine id %s", health, row.ID)
 	}
 	requireStdout(t, w.laptop.Attn("enrollment", "status"), "dial:       home (bridged)")
-	requireStdout(t, w.home.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
 	agent := w.home.Spawn(w.app, fakeagent.Claude, w.home.Path("agent"))
 	tools := claudeToolEndpoint(t, w.home.LaunchedCarrying(w.app.Terminal(agent)))
 	if answer := tools.call(t, "presence", map[string]any{}); answer.IsError || !strings.Contains(answer.Text, agent) {

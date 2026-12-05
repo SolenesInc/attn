@@ -95,7 +95,7 @@ func TestAHandoverInterruptedByARestartFinishesOnTheSuccessorThatOutlivedIt(t *t
 	if err != nil || result.SessionID != accepted.SessionID {
 		t.Fatalf("after the restart the handover = %+v, %v; want it finished on %s", result, err, accepted.SessionID)
 	}
-	if prompt := successor.Prompted(); !strings.Contains(prompt, "attn seed show "+predecessor.SeedID) {
+	if prompt := successor.Prompted(); !strings.Contains(prompt, `seed_show({seed: "`+predecessor.SeedID+`"})`) {
 		t.Errorf("the successor that outlived the restart was prompted %q, want a pointer to its seed", prompt)
 	}
 	shown, err := s.Client().SeedShow("", predecessor.SeedID)

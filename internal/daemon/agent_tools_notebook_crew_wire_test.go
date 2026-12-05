@@ -17,7 +17,6 @@ func TestEveryJournalCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	tools := newToolShapes(t, agent, listOfferedTools(t, agent))
@@ -32,7 +31,6 @@ func TestEveryJournalCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 func TestEveryCrewCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	tools := newToolShapes(t, agent, listOfferedTools(t, agent))
@@ -70,7 +68,6 @@ func TestEveryCrewCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 func TestAJournalOrCrewCallerReadsAndChangesNothingOfAnotherProfile(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	defaultNotebook := fsNotebookRoot(t, w)
 	sideApp := w.AppOn(createProfile(app, "Side").ID)
 	sideNotebook := w.Path("side-notebook")

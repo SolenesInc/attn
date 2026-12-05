@@ -6,6 +6,7 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/hooks"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 const seedCLITeaching = "`attn seed wait`"
@@ -38,14 +39,10 @@ func TestALaunchThatCarriesTheToolsLeavesTheirFamiliesCLITeachingToTheServer(t *
 	}
 
 	for launch, text := range guidance() {
-		if !strings.Contains(text, hooks.GardenGuidance()) || !strings.Contains(text, seedCLITeaching) {
-			t.Errorf("with agent_tools_enabled off, %s launched without the garden's CLI teaching:\n%s", launch, text)
-		}
-	}
-
-	setSetting(t, app, "agent_tools_enabled", "true")
-	for launch, text := range guidance() {
 		taught := launch != "a plugin that takes no tool"
+		if !taught && (!strings.Contains(text, hooks.GardenGuidance()) || !strings.Contains(text, seedCLITeaching)) {
+			t.Errorf("%s launched without the garden's CLI teaching:\n%s", launch, text)
+		}
 		if dropped := !strings.Contains(text, hooks.GardenGuidance()) && !strings.Contains(text, seedCLITeaching); dropped != taught {
 			t.Errorf("%s left out the seed family's CLI teaching: %t, want %t, because its launch carries the tools: %t:\n%s", launch, dropped, taught, taught, text)
 		}
@@ -74,22 +71,26 @@ func TestASharedServerViewTakesTheServersTeachingOnlyWhileTheServerHoldsTheTools
 	app := w.App()
 	driver := registerToolsServerDriver(t, w, "launch_instructions")
 	awaitDriverAvailable(app, serverPluginAgent)
-	spawnToolsServerView(w, app, driver)
+	first := spawnToolsServerView(w, app, driver)
 	server := w.AppServer(fakeagent.SampleServer)
-	setSetting(t, app, "agent_tools_enabled", "true")
 	server.AwaitMCPRegistration("attn", true)
 
 	taught := func(view toolsServerView) bool {
 		return strings.Contains(view.instructions, hooks.GardenGuidance()) && strings.Contains(view.instructions, seedCLITeaching)
 	}
-	if held := spawnToolsServerView(w, app, driver); held.tools == nil || taught(held) {
+	held := spawnToolsServerView(w, app, driver)
+	if held.tools == nil || taught(held) {
 		t.Errorf("a view of a server holding attn's MCP server launched with agent_tools %+v and the garden's CLI teaching %t, want the tools and no teaching", held.tools, taught(held))
 	}
 
-	setSetting(t, app, "agent_tools_enabled", "false")
-	server.AwaitMCPRegistration("attn", false)
 	server.RefuseMCPRegistration("McpServerUnreachable")
-	setSetting(t, app, "agent_tools_enabled", "true")
+	for _, view := range []toolsServerView{first, held} {
+		if closed := closeFromApp(app, view.session); !closed.Accepted {
+			t.Fatal(protocol.Deref(closed.Error))
+		}
+		awaitClosed(app, view.session)
+	}
+	server.AwaitMCPRegistration("attn", false)
 	if refused := spawnToolsServerView(w, app, driver); refused.tools != nil || !taught(refused) {
 		t.Errorf("a view of a server that refused attn's MCP server launched with agent_tools %+v and the garden's CLI teaching %t, want no tools and the teaching:\n%s", refused.tools, taught(refused), refused.instructions)
 	}
@@ -134,32 +135,24 @@ func TestEveryLaunchWithAsksTeachesTheirRulesAndVisualsAndLeavesTheCLIToLaunches
 			"a plugin that takes no tool": plain.Instructions.Content,
 		}
 	}
-	check := func(toolsOn bool) {
-		t.Helper()
-		for launch, text := range launches() {
-			section := askSection(text)
-			for _, rule := range []string{askGuidanceLead, askVisualsTeaching, askInlineTeaching} {
-				if !strings.Contains(section, rule) {
-					t.Errorf("with agent_tools_enabled %t, %s launched without the ask rule %q:\n%s", toolsOn, launch, rule, section)
-				}
+	for launch, text := range launches() {
+		section := askSection(text)
+		for _, rule := range []string{askGuidanceLead, askVisualsTeaching, askInlineTeaching} {
+			if !strings.Contains(section, rule) {
+				t.Errorf("%s launched without the ask rule %q:\n%s", launch, rule, section)
 			}
-			carried := toolsOn && launch != "a plugin that takes no tool"
-			if taught := strings.Contains(section, askCLITeaching); taught == carried {
-				t.Errorf("with agent_tools_enabled %t, %s launched with the ask CLI teaching %t, want it only without attn's tools:\n%s", toolsOn, launch, taught, section)
-			}
-			if !carried {
-				continue
-			}
-			for _, cliWord := range []string{"attn ask", "--re", "--seed", "--help"} {
-				if strings.Contains(section, cliWord) {
-					t.Errorf("%s carries attn's tools, yet its ask guidance says the CLI word %q:\n%s", launch, cliWord, section)
-				}
+		}
+		carried := launch != "a plugin that takes no tool"
+		if taught := strings.Contains(section, askCLITeaching); taught == carried {
+			t.Errorf("%s launched with the ask CLI teaching %t, want it only without attn's tools:\n%s", launch, taught, section)
+		}
+		if !carried {
+			continue
+		}
+		for _, cliWord := range []string{"attn ask", "--re", "--seed", "--help"} {
+			if strings.Contains(section, cliWord) {
+				t.Errorf("%s carries attn's tools, yet its ask guidance says the CLI word %q:\n%s", launch, cliWord, section)
 			}
 		}
 	}
-
-	check(false)
-	setSetting(t, app, "agent_tools_enabled", "true")
-	w.AppServer(fakeagent.Sigma).AwaitMCPRegistration("attn", true)
-	check(true)
 }

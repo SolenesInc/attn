@@ -118,7 +118,6 @@ func plantForTools(t *testing.T, w *world) string {
 func TestAgentToolsRefuseACallWithoutThisDaemonsCredential(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	terminal := app.Terminal(session)
 	genuine := terminalCredential(t, w, terminal)
@@ -142,7 +141,6 @@ func TestAgentToolsRefuseACallWithoutThisDaemonsCredential(t *testing.T) {
 func TestAToolCallActsAsTheSessionTheCredentialsTerminalShows(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	first := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	other := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -178,7 +176,6 @@ func TestAToolCallActsAsTheSessionTheCredentialsTerminalShows(t *testing.T) {
 func TestATerminalsCredentialEndsWithItsTerminalAndOutlivesADaemonRestart(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	kept := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	ended := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -209,35 +206,9 @@ func TestATerminalsCredentialEndsWithItsTerminalAndOutlivesADaemonRestart(t *tes
 	}
 }
 
-func TestEveryAgentToolCallIsRefusedWithTheSettingOff(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	seed := plantForTools(t, w)
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
-	for tool, args := range map[string]map[string]any{
-		"attn_record": {"script": "return seed_show({seed: '" + seed + "'})"},
-		"attn_do":     {"script": "seed_note({seed: '" + seed + "', text: 'with the setting off'})"},
-		"ask":         {"markdown": "Ship it?"},
-		"skill":       {},
-	} {
-		refused, err := agent.tool(t, tool, args, nil)
-		if err != nil {
-			t.Fatalf("%s: %v", tool, err)
-		}
-		if text := resultText(refused); !refused.IsError || !strings.HasPrefix(text, "setting_off: ") || !strings.Contains(text, "agent_tools_enabled") {
-			t.Errorf("%s with the setting off answered %q, want the setting's refusal", tool, text)
-		}
-	}
-	if notes, err := w.Client().SeedNotes("", seed, client.SeedNotesQuery{Kind: "note"}); err != nil || len(notes.Notes) != 0 {
-		t.Errorf("with the setting off the seed has notes %+v, %v; want only the plant", notes, err)
-	}
-}
-
 func TestASharedServersCredentialActsAsTheSessionHoldingTheConversationItsHeaderNames(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	session, server := sigmaChat(t, w, app)
 	server.AwaitMCPRegistration("attn", true)
@@ -263,7 +234,6 @@ func TestASharedServersCredentialActsAsTheSessionHoldingTheConversationItsHeader
 func TestAgentToolsAnswerEachPostAloneWithOneJSONBodyAndRefuseAStream(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	bearer := terminalCredential(t, w, app.Terminal(session))
@@ -322,13 +292,6 @@ func TestALaunchedClaudeCallsTheToolsAsItsSessionWithACredentialOnlyItsEnvironme
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	seed := plantForTools(t, w)
-
-	without := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("off")))
-	if config, ok := flagValue(without.Argv, "--mcp-config"); ok {
-		t.Errorf("with agent_tools_enabled off claude launched with --mcp-config %s, want none", config)
-	}
-
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	claude := w.Launched(session)
 	agent := launchedToolsCaller(t, w, claude)
@@ -395,7 +358,6 @@ func launchedToolsCaller(t *testing.T, w *world, claude *fakeagent.Run) agentToo
 func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
 	session, err := agent.connect(t)
 	if err != nil {
@@ -456,7 +418,6 @@ func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
 func TestTheServerOffersExactlyFourToolsEachWholeInTheFirstRequest(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
 	session, err := agent.connect(t)
 	if err != nil {

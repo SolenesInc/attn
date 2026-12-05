@@ -314,8 +314,7 @@ subagents. Attn finds (or adopts, for a worker) the session that holds that
 conversation and runs the `attn` command as that session, as it does for other
 harnesses.
 
-With **Agent tools** on in **Settings → Experimental** (`agent_tools_enabled`),
-a Sigma agent also gets Attn's tools, such as `attn_do`, as the MCP server
+A Sigma agent also gets Attn's tools, such as `attn_do`, as the MCP server
 `attn`. Attn registers the server with the Sigma server each time it connects.
 It names `attn` among each new conversation's MCP servers and appends the
 intent map, the text that says which command serves each need, to
@@ -326,9 +325,8 @@ the worker's own session. Attn gives the credential to the Sigma server alone:
 Sigma's database never holds it.
 
 Sigma lists a conversation's tools when the conversation starts and keeps the
-list. A conversation started with the setting off therefore has no Attn tools
-for its whole life, and turning the setting on affects new conversations only.
-Turning it off ends the registration, so the calls of a conversation that has
-the tools fail until you turn it on again.
+list. A conversation started before Attn registered its server with the Sigma
+server therefore has no Attn tools for its whole life, and new conversations
+get them once the registration is in place.
 Attn refuses the calls of a conversation no Attn session holds, such as one you
 start with your own `sigma --mcp-server attn=…`.

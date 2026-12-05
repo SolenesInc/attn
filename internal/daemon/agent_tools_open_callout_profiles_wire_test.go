@@ -11,7 +11,6 @@ import (
 func TestOpenAndCalloutReachNothingInAnotherProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	home := w.Spawn(app, fakeagent.Claude, w.Path("home"))
 	work := w.AppOn(createProfile(app, "Work").ID)
 	stranger := w.Spawn(work, fakeagent.Claude, w.Path("work"))

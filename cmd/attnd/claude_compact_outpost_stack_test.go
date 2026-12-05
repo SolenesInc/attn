@@ -21,7 +21,7 @@ import (
 const (
 	outpostCompactReason = "the checkout fix landed"
 	outpostCompactAsked  = "wrap up the checkout fix"
-	outpostCompactRing   = "attn agent inbox"
+	outpostCompactRing   = "unread items in your attn inbox"
 	outpostCompactReply  = "Fixed and closing. <!-- attn:state=idle -->"
 )
 
@@ -116,7 +116,7 @@ func (c *realOutpostClaude) compactedAfter(t *testing.T, resultOf string) {
 func TestARealClaudeOnAnOutpostThatClosesCompactingCompactsThroughTheModAndThenCloses(t *testing.T) {
 	t.Parallel()
 	c := newRealOutpostClaude(t, true)
-	c.model.RunBashAfter(outpostCompactRing, outpostCompactRing)
+	c.model.RunBashAfter(outpostCompactRing, "attn agent inbox")
 	c.model.RunBashAfter(outpostCompactAsked, `attn agent close --self --compact -m "`+outpostCompactReason+`"`)
 
 	c.mail(t, c.session, outpostCompactAsked)
@@ -130,7 +130,7 @@ func TestARealClaudeOnAnOutpostClosesAfterTheHomeLinkReturnsWhenItWasDownForTheC
 	c := newRealOutpostClaude(t, true)
 	release := c.model.HoldCompacts()
 	defer release()
-	c.model.RunBashAfter(outpostCompactRing, outpostCompactRing)
+	c.model.RunBashAfter(outpostCompactRing, "attn agent inbox")
 	c.model.RunBashAfter(outpostCompactAsked, `attn agent close --self --compact -m "`+outpostCompactReason+`"`)
 	c.mail(t, c.session, outpostCompactAsked)
 	c.model.AwaitPrompt(t, fakeclaudeapi.CompactPrompt)
@@ -161,7 +161,7 @@ func TestARealWaitingClaudeOnAnOutpostCompactsClosesAndResumesOnSeedMailWithItsC
 	}
 	const note = "On approval: merge the pull request."
 	const deadline = "2099-01-01T00:00:00Z"
-	c.model.RunBashAfter(outpostCompactRing, outpostCompactRing)
+	c.model.RunBashAfter(outpostCompactRing, "attn agent inbox")
 	c.model.RunBashAfter(outpostCompactAsked, `attn seed wait `+seed.ID+` -m "`+note+`" --at `+deadline)
 
 	c.mail(t, c.session, outpostCompactAsked)
@@ -172,7 +172,7 @@ func TestARealWaitingClaudeOnAnOutpostCompactsClosesAndResumesOnSeedMailWithItsC
 	}
 
 	mark, appMark := c.model.Mark(), len(app.Log())
-	c.model.RunBashAfter(note, outpostCompactRing)
+	c.model.RunBashAfter(note, "attn agent inbox")
 	c.mail(t, seed.ID, "the pull request is approved")
 	if opening := c.model.AwaitPromptSince(t, mark, note); !strings.Contains(opening, fakeclaudeapi.CompactSummary) {
 		t.Fatalf("the woken conversation's first request opens with %q, want Claude's compact summary", opening)
@@ -186,7 +186,7 @@ func TestARealClaudeDraftOnAnOutpostDoesNotStopACompactingClose(t *testing.T) {
 	t.Parallel()
 	c := newRealOutpostClaude(t, false)
 	app := c.pair.App
-	c.model.RunBashAfter(outpostCompactRing, outpostCompactRing)
+	c.model.RunBashAfter(outpostCompactRing, "attn agent inbox")
 	c.model.RunBashAfter(outpostCompactAsked, `attn agent close --self --compact -m "`+outpostCompactReason+`"`)
 
 	app.Type(c.session, "please do not keep this draft", "keyboard")

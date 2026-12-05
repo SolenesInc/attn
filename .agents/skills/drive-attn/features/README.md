@@ -10,9 +10,8 @@ incomplete while the file lists other ways in.
 ## Audiences
 
 - **People**: the user, through the app and their own shell.
-- **Agents**: the agents attn runs. They use the `attn` CLI and read the
-  prompts attn sends them. With `agent_tools_enabled` on, they call the
-  commands from scripts over `/mcp`, so a tool `<family>_<verb>` in a feature
+- **Agents**: the agents attn runs. They read the prompts attn sends them
+  and call attn's commands from scripts over `/mcp`, or run the `attn` CLI, so a tool `<family>_<verb>` in a feature
   file is a function of such a script ([agent-tools.md](agent-tools.md)).
 - **Maintainers**: the agents and people changing attn itself. This map is
   written for them.
@@ -366,7 +365,7 @@ whose recipe ran live says so here. A Linux audit pass at `5cb276c3a`, on a name
 ### Agent toolkit and operations
 
 - [Agent guidance](agent-guidance.md) (agents): What attn tells the agents it runs: session instructions, the attn map, references and prompts.
-- [Agent tools](agent-tools.md) (agents): Agents call attn through MCP tools instead of the attn CLI, behind an experimental setting.
+- [Agent tools](agent-tools.md) (agents): Agents call attn through MCP tools instead of the attn CLI.
 - [Document store](doc-store.md) (agents): Collections of documents with live queries, for agents and plugins.
 - [Vents](vents.md) (agents): Agents report what got in their way, for the user to review later, like a bug report.
 - [Vision check](vision-check.md) (agents): Ask a model one question about an image.

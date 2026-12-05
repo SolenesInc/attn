@@ -62,9 +62,9 @@ func TestARealClaudeSessionThatClosesCompactingCompactsItsConversationThroughThe
 	const reviewer = closingReviewer
 
 	const reason = "the checkout fix landed"
-	const ring = "attn agent inbox"
+	const ring = "unread items in your attn inbox"
 	const asked = "wrap up the checkout fix"
-	model.RunBashAfter(ring, ring)
+	model.RunBashAfter(ring, "attn agent inbox")
 	model.RunBashAfter(asked, `attn agent close --self --compact -m "`+reason+`"`)
 	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", worker, asked}, Session: reviewer}); sent.Code != 0 {
 		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
@@ -112,9 +112,9 @@ func TestARealClaudeSessionThatClosesCompactingWhileAShellRunsInTheBackgroundCom
 	s, app, worker, model, _ := realModdedClaude(t)
 
 	const reason = "the deploy is running"
-	const ring = "attn agent inbox"
+	const ring = "unread items in your attn inbox"
 	const asked = "start the deploy and wrap up"
-	model.RunBashAfter(ring, ring)
+	model.RunBashAfter(ring, "attn agent inbox")
 	model.RunBackgroundBashAfter(asked, "sleep 600")
 	model.RunBashAfter("running in background", `attn agent close --self --compact -m "`+reason+`"`)
 	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", worker, asked}, Session: closingReviewer}); sent.Code != 0 {
@@ -136,8 +136,8 @@ func TestARealClaudeDraftDoesNotStopACompactingClose(t *testing.T) {
 	s, app, worker, model, _ := realModdedClaude(t)
 	const asked = "wrap up the checkout fix"
 	const reason = "the checkout fix landed"
-	const ring = "attn agent inbox"
-	model.RunBashAfter(ring, ring)
+	const ring = "unread items in your attn inbox"
+	model.RunBashAfter(ring, "attn agent inbox")
 	model.RunBashAfter(asked, `attn agent close --self --compact -m "`+reason+`"`)
 
 	app.Type(worker, "please do not keep this draft", "keyboard")

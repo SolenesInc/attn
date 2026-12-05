@@ -20,6 +20,7 @@ func (d *Daemon) inboxStartCause(a who.Address) (string, error) {
 	}
 	var lines []string
 	unlisted := 0
+	tools := d.addressCarriesAgentTools(a)
 	for _, delivery := range deliveries {
 		if delivery.Item.Kind.Typed() {
 			return "", nil
@@ -27,7 +28,7 @@ func (d *Daemon) inboxStartCause(a who.Address) (string, error) {
 		if delivery.Item.Attempts >= inbox.MaxAttempts {
 			continue
 		}
-		line := d.startCauseLine(delivery)
+		line := d.startCauseLine(delivery, tools)
 		if line == "" || len(lines) == startCauseListLimit {
 			unlisted++
 			continue
@@ -43,10 +44,10 @@ func (d *Daemon) inboxStartCause(a who.Address) (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
-func (d *Daemon) startCauseLine(delivery store.InboxDelivery) string {
+func (d *Daemon) startCauseLine(delivery store.InboxDelivery, tools bool) string {
 	switch delivery.Item.Kind {
 	case inbox.SeedUpdate:
-		return mailboxItemContent(delivery, false)
+		return mailboxItemContent(delivery, tools)
 	case inbox.Notice:
 		return delivery.Item.Hint
 	case inbox.AutomationMessage:

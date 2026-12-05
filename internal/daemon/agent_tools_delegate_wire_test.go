@@ -15,7 +15,6 @@ import (
 func TestEveryDelegateCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	shapes := newToolShapes(t, agent, listOfferedTools(t, agent))
@@ -67,7 +66,6 @@ func TestEveryDelegateCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 func TestADelegateCallerReadsAndDelegatesNothingOfAnotherProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	home := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	seed := plantForTools(t, w)
 	var started protocol.DelegationOperation
@@ -154,7 +152,6 @@ func TestADelegateToolCallNamesTheFolderTrustQuestionItsDelegateIsStoppedAt(t *t
 func TestADelegationThatFailsAfterItWasAcceptedAnswersFailedAndReachesTheCallersInbox(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	repo := w.Path("repo")

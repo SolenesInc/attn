@@ -23,7 +23,7 @@ func TestWaitUntilAsksTheAgentToWaitOnItsSeedUntilThatTime(t *testing.T) {
 		for _, input := range claude.term.Inputs() {
 			typed += input.Data
 		}
-		if want := "attn seed wait <seed> --at " + until.Format(time.RFC3339); !strings.Contains(typed, want) || !strings.HasSuffix(typed, "\r") {
+		if want := `seed_wait({seed: "<seed>", at: "` + until.Format(time.RFC3339) + `"`; !strings.Contains(typed, want) || !strings.HasSuffix(typed, "\r") {
 			t.Fatalf("attn typed %q into the session, want a submitted request to run %q", typed, want)
 		}
 	})

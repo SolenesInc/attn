@@ -12,7 +12,9 @@ import (
 	"github.com/victorarias/attn/internal/sessionref"
 )
 
-const inboxDoorbell = "You have unread items in your attn inbox. Run attn agent inbox to read them."
+const cliInboxDoorbell = "You have unread items in your attn inbox. Run attn agent inbox to read them."
+
+const inboxDoorbell = "You have unread items in your attn inbox. Read them with `attn_record({script: 'agent_inbox()'})`."
 
 func TestAgentInboxReadsItsOwnMessagesOldestFirstInBoundedBatches(t *testing.T) {
 	w := newWorld(t)

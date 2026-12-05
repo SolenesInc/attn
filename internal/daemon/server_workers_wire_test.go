@@ -281,7 +281,6 @@ func TestClosedAppServerWorkerStaysClosedWhileIdleAndReopensWhenItRunsAgain(t *t
 func TestASigmaWorkerIsAdoptedAsAChatWhoseToolCallsActAsItAndAnOutsideWorkerIsRefused(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	parent, server := sigmaChat(t, w, app)
 	server.AwaitMCPRegistration("attn", true)
 	seed := plantSeed(t, w, "worker note target").ID
@@ -318,7 +317,6 @@ func TestServerBackedPluginAdoptsWorkersOverMCPAndWithoutWatchOrResume(t *testin
 	t.Run("mcp-caller-header", func(t *testing.T) {
 		w := newWorld(t, fakeagent.SampleServer)
 		app := w.App()
-		setSetting(t, app, "agent_tools_enabled", "true")
 		seed := plantForTools(t, w)
 		driver := registerToolsServerDriver(t, w)
 		awaitDriverAvailable(app, serverPluginAgent)

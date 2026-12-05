@@ -230,7 +230,6 @@ func TestAScriptsAnswerIsWhatItReturnedOrLoggedAndThenItsChanges(t *testing.T) {
 func TestATerminalThatShowsNoSessionCanListTheToolsAndCallNone(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	nobodys := harness.ServerCaller{Variable: "CODEX_THREAD_ID", Scope: app.SelectedProfile(), Conversation: "conversation-nobody-holds"}
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, string(nobodys.Terminal()))}
 	if session, err := agent.connect(t); err != nil {

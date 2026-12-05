@@ -35,12 +35,6 @@ func TestAPluginHarnessThatAsksForAgentToolsLaunchesWithItsTerminalsEndpoint(t *
 	awaitDriverAvailable(app, "snipe")
 	awaitDriverAvailable(app, "plain")
 
-	_, off := spawnDriven(w, app, asking, w.Path("shop"))
-	if tools := launchAgentTools(t, off); tools != nil {
-		t.Errorf("with agent_tools_enabled off the launch carried agent_tools %+v, want none", tools)
-	}
-
-	setSetting(t, app, "agent_tools_enabled", "true")
 	_, unasked := spawnDriven(w, app, plain, w.Path("shop"))
 	if tools := launchAgentTools(t, unasked); tools != nil {
 		t.Errorf("a driver that did not declare agent_tools was given %+v, want none", tools)
@@ -138,7 +132,6 @@ func spawnToolsServerView(w *world, app *testworld.Peer, driver *driverPeer, edi
 func TestASharedServerPluginGetsTheToolsAndEachConversationActsAsItsOwnSession(t *testing.T) {
 	w := newWorld(t, fakeagent.SampleServer)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	driver := registerToolsServerDriver(t, w)
 	awaitDriverAvailable(app, serverPluginAgent)
@@ -176,14 +169,6 @@ func TestASharedServerPluginGetsTheToolsAndEachConversationActsAsItsOwnSession(t
 	if author, _ := newestNoteAuthor(t, w, seed); author != forked.session || forked.session == first.session {
 		t.Errorf("the opened fork wrote as %s, want its own session %s, not %s", author, forked.session, first.session)
 	}
-
-	setSetting(t, app, "agent_tools_enabled", "false")
-	server.AwaitMCPRegistration("attn", false)
-	if off := spawnToolsServerView(w, app, driver); off.tools != nil {
-		t.Errorf("with agent_tools_enabled off a view's driver.spawn carried agent_tools %+v, want none", off.tools)
-	}
-	setSetting(t, app, "agent_tools_enabled", "true")
-	server.AwaitMCPRegistration("attn", true)
 }
 
 func registerServerAlias(t *testing.T, w *world, app *testworld.Peer, plugin, agent string, tools bool) *driverPeer {
@@ -224,7 +209,6 @@ func uninstallServerAlias(t *testing.T, w *world, app *testworld.Peer, plugin st
 func TestASharedServerKeepsTheToolsForItsOtherAliasesWhenOneIsUninstalled(t *testing.T) {
 	w := newWorld(t, fakeagent.SampleServer)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	first := registerServerAlias(t, w, app, "first-plugin", "aaa-first", true)
 	second := registerServerAlias(t, w, app, "second-plugin", "bbb-second", true)
@@ -255,7 +239,6 @@ func TestASharedServerKeepsTheToolsForItsOtherAliasesWhenOneIsUninstalled(t *tes
 func TestAnOptedInAliasJoiningAConnectedServerGetsTheToolsUntilItLeaves(t *testing.T) {
 	w := newWorld(t, fakeagent.SampleServer)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	plain := registerServerAlias(t, w, app, "plain-plugin", "aaa-plain", false)
 	plainView := spawnAliasView(w, app, plain)

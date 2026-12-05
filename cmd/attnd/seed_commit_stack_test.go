@@ -39,11 +39,6 @@ func TestACheckReportsCommitResolvesInTheRepositoryTheCallersGitEnvironmentSelec
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	app := s.App()
-	mark := app.EventCount()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
-	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["agent_tools_enabled"] == "true"
-	})
 	shop, a, b := s.Path("shop"), s.Path("a"), s.Path("b")
 	shopHead, aHead, bHead := repoWithOwnHead(t, shop), repoWithOwnHead(t, a), repoWithOwnHead(t, b)
 	seed := plant(t, s, "Commit resolution").ID

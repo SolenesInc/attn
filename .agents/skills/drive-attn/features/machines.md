@@ -34,7 +34,7 @@ and `attn machine` refuses and names the setting.
 
 ### Agents
 
-- `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, handler `internal/daemon/machines.go`), and the tool `machine_ls` when `agent_tools_enabled` is on. The home asks every machine with `machine_vitals` (`internal/daemon/machines_machine.go`, `internal/machinevitals`) and derives health in `internal/machinehealth`.
+- `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, handler `internal/daemon/machines.go`), and the tool `machine_ls`. The home asks every machine with `machine_vitals` (`internal/daemon/machines_machine.go`, `internal/machinevitals`) and derives health in `internal/machinehealth`.
 - The app asks with the protocol command `machines_read`, the same reading `machine ls` prints.
 - `attn machine ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]` (handler `internal/daemon/machine_processes.go`, readers in `internal/machinevitals/processes*.go`), and the tool `machine_ps`. It sends the routed `machine_processes`; `machine_signal` has no CLI command, and the tile is its only way in (D12).
 

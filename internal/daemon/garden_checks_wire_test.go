@@ -657,7 +657,6 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	root := seedArtifactsNotebook(t, w)
 	planner := w.Spawn(app, fakeagent.Claude, w.Path("planner"))
 	stranger := w.Spawn(app, fakeagent.Claude, w.Path("stranger"))

@@ -71,10 +71,11 @@ func TestACrewMemberLaunchedWithoutTheToolsIsPrimedWithCommandsItCanRun(t *testi
 	w := newCrewWorld(t, fakeagent.Claude)
 	cli := w.Client()
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "false")
-	before := startCrew(t, cli, "Keel", "")
-	w.Launched(string(before.SessionID))
-	setSetting(t, app, "agent_tools_enabled", "true")
+	plain := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"initial_prompt": true, "resume": true})
+	awaitDriverAvailable(app, "plain")
+	before := startCrew(t, cli, "Keel", "plain")
+	plain.launched()
+	setCrew(t, cli, "Keel", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
 	after := startCrew(t, cli, "Alder", "")
 	w.Launched(string(after.SessionID))
 	for _, member := range []struct {
@@ -85,7 +86,8 @@ func TestACrewMemberLaunchedWithoutTheToolsIsPrimedWithCommandsItCanRun(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
-		if guidance := protocol.Deref(primed.Guidance); strings.Contains(guidance, "handoff({letter") != member.tools {
+		guidance := protocol.Deref(primed.Guidance)
+		if strings.Contains(guidance, "handoff({letter") != member.tools || strings.Contains(guidance, "`attn ") == member.tools {
 			t.Errorf("a member launched with the tools %v was primed with %q", member.tools, guidance)
 		}
 	}

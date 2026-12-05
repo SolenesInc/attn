@@ -29,7 +29,6 @@ func noteThroughCodexConfig(t *testing.T, server *fakeagent.CodexServer, convers
 func TestSharedCodexConversationsCallAttnToolsAsTheSessionThatShowsThem(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
 	server := w.CodexServer()
@@ -100,13 +99,6 @@ func TestACodexLaunchCarriesOneAttnServerAndLeavesTheCLITeachingToIt(t *testing.
 	t.Run("shared", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Codex)
 		app := w.App()
-		_, before, _ := sharedCodexWaiting(t, w, app)
-		for key := range w.CodexServer().MemoryConfig(before.ConversationID) {
-			if strings.HasPrefix(key, "mcp_servers.") {
-				t.Errorf("with agent_tools_enabled off, the conversation was configured with %s", key)
-			}
-		}
-		setSetting(t, app, "agent_tools_enabled", "true")
 		seed := plantForTools(t, w)
 		session, codex, _ := sharedCodexWaiting(t, w, app)
 		given := map[string]string{}
@@ -138,13 +130,6 @@ func TestACodexLaunchCarriesOneAttnServerAndLeavesTheCLITeachingToIt(t *testing.
 				}
 				return given
 			}
-			_, off := launch()
-			for key := range overrides(off) {
-				if strings.HasPrefix(key, "mcp_servers.") {
-					t.Errorf("with agent_tools_enabled off, Codex launched with %s", key)
-				}
-			}
-			setSetting(t, app, "agent_tools_enabled", "true")
 			session, on := launch()
 			given := overrides(on)
 			wantServer(t, given, "bearer_token_env_var")
@@ -170,7 +155,6 @@ func TestACodexLaunchCarriesOneAttnServerAndLeavesTheCLITeachingToIt(t *testing.
 func TestASharedCodexConversationResumedInASecondTerminalCallsToolsAsItsOwnSessionAfterTheFirstMovesOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	cart, codex, first := sharedCodexWaiting(t, w, app)
 	conversation := codex.ConversationID
@@ -197,7 +181,6 @@ func TestASharedCodexConversationResumedInASecondTerminalCallsToolsAsItsOwnSessi
 func TestASharedCodexCallThatNamesNoConversationOfItsProfileIsRefusedNamingIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	sharedCodexWaiting(t, w, app)
 	agent := sharedCodexCaller(t, w, app)
@@ -227,7 +210,6 @@ func TestASharedCodexCallThatNamesNoConversationOfItsProfileIsRefusedNamingIt(t 
 func TestAHiddenSharedCodexConversationThatAttnWakesKeepsItsAttnTools(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
 	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
 	conversation := codex.ConversationID
@@ -246,44 +228,22 @@ func TestAHiddenSharedCodexConversationThatAttnWakesKeepsItsAttnTools(t *testing
 }
 
 func TestASharedCodexConversationAfterClearIsAddressedAsItsConversationWasStarted(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		spawnedWith   string
-		clearedWith   string
-		wantsTheTools bool
-	}{
-		{name: "spawned off, cleared on", spawnedWith: "false", clearedWith: "true", wantsTheTools: true},
-		{name: "spawned on, cleared off, then on", spawnedWith: "true", clearedWith: "false", wantsTheTools: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app, cli := w.App(), w.Client()
-			setSetting(t, app, "agent_tools_enabled", tc.spawnedWith)
-			checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-			setSetting(t, app, "agent_tools_enabled", tc.clearedWith)
-			mark := len(app.Log())
-			moveOn(t, app, codex, terminal, "/clear", "add a discount field")
-			discount := awaitTerminalSessionChange(app, mark, terminal, checkout)
-			_, served := w.CodexServer().MemoryConfig(codex.ConversationID)["mcp_servers.attn.url"]
-			if served != tc.wantsTheTools {
-				t.Fatalf("the cleared conversation was started with attn's server %t, want %t", served, tc.wantsTheTools)
-			}
-			setSetting(t, app, "agent_tools_enabled", "true")
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
+	mark := len(app.Log())
+	moveOn(t, app, codex, terminal, "/clear", "add a discount field")
+	discount := awaitTerminalSessionChange(app, mark, terminal, checkout)
+	if _, served := w.CodexServer().MemoryConfig(codex.ConversationID)["mcp_servers.attn.url"]; !served {
+		t.Fatal("the cleared conversation was started without attn's server")
+	}
 
-			registerSessions(t, w, cli, "planter")
-			seed := plantSeedAs(t, cli, "planter", "discount field")
-			gardenNudgeWatch(t, cli, discount, seed, false)
-			gardenNudgeNote(t, cli, "planter", seed, "please look", true)
-			items := readInbox(t, cli, discount, 0).Items
-			call := "Read what changed with `seed_show({seed: \"" + seed + "\", since: "
-			command := "Read what changed with `attn seed show " + seed + " --since "
-			want := command
-			if tc.wantsTheTools {
-				want = call
-			}
-			if len(items) != 1 || !strings.Contains(items[0].Content, want) {
-				t.Errorf("the session after /clear holds %q; want the bell's read written as %q", inboxContents(items), want)
-			}
-		})
+	registerSessions(t, w, cli, "planter")
+	seed := plantSeedAs(t, cli, "planter", "discount field")
+	gardenNudgeWatch(t, cli, discount, seed, false)
+	gardenNudgeNote(t, cli, "planter", seed, "please look", true)
+	items := readInbox(t, cli, discount, 0).Items
+	if want := "Read what changed with `seed_show({seed: \"" + seed + "\", since: "; len(items) != 1 || !strings.Contains(items[0].Content, want) {
+		t.Errorf("the session after /clear holds %q; want the bell's read written as %q", inboxContents(items), want)
 	}
 }

@@ -325,7 +325,7 @@ func TestASteerOrInterruptToAnAgentThatIsNotWorkingRingsAtOnceAsAPlainMessage(t 
 				if sent.Status != protocol.AgentMsgStatusNotified {
 					t.Fatalf("a %s to an idle %s = %+v, want it notified at once", flag, h, sent)
 				}
-				if submitted := server.Prompted(view.ConversationID); !strings.Contains(submitted.Text, inboxDoorbell) {
+				if submitted := server.Prompted(view.ConversationID); !strings.Contains(submitted.Text, cliInboxDoorbell) {
 					t.Fatalf("the idle %s took %+v, want the doorbell", h, submitted)
 				}
 			})
@@ -427,7 +427,7 @@ func TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgai
 			}
 			testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 			server.Reply(session, "Carried on. <!-- attn:state=idle -->")
-			if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, inboxDoorbell) || strings.Contains(got.Text, "slog") {
+			if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) || strings.Contains(got.Text, "slog") {
 				t.Fatalf("after the user's run Sigma took %+v, want the doorbell for the withdrawn steer", got)
 			}
 		})
@@ -451,7 +451,7 @@ func TestAttnsMailToASigmaChatTheUserStoppedWaitsOutTheStopHoldThenReachesTheCha
 
 	w.awaitTimer(daemon.StopHoldTimer)
 	w.advance(harness.StopHold)
-	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, inboxDoorbell) {
+	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) {
 		t.Fatalf("once the stop's hold ended Sigma took %+v, want the doorbell from attn", got)
 	}
 }
@@ -483,7 +483,7 @@ func TestASteerTheUsersStopWithdrewReachesSigmaAfterAContinuedRunThatEndsBeforeA
 	verdict.Release()
 	resolving.Release()
 
-	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, inboxDoorbell) || strings.Contains(got.Text, "slog") {
+	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) || strings.Contains(got.Text, "slog") {
 		t.Fatalf("after a continued run that ended before attn resolved it, Sigma took %+v, want the doorbell for the withdrawn steer", got)
 	}
 }
@@ -554,7 +554,7 @@ func TestAnInterruptWhoseMessageSigmaRefusesEndsTheRunAndQueuesTheMessage(t *tes
 	}
 	server.AwaitInterrupted(session)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
-	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, inboxDoorbell) {
+	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) {
 		t.Fatalf("once the interrupted run ended Sigma took %+v, want the inbox doorbell for the queued message", got)
 	}
 	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
@@ -576,7 +576,7 @@ func TestASteerOrInterruptToAWorkingServerWithoutTheAbilityQueuesWithTheReason(t
 				t.Fatalf("a %s to a working server without the ability = %+v, want queued with the reason", flag, sent)
 			}
 			server.Reply(view.ConversationID, "Found it. <!-- attn:state=idle -->")
-			if got := server.Prompted(view.ConversationID); !strings.Contains(got.Text, inboxDoorbell) || strings.Contains(got.Text, "ttl_seconds") {
+			if got := server.Prompted(view.ConversationID); !strings.Contains(got.Text, cliInboxDoorbell) || strings.Contains(got.Text, "ttl_seconds") {
 				t.Fatalf("at the turn's end the server took %+v, want the doorbell", got)
 			}
 		})

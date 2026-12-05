@@ -188,7 +188,7 @@ func TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves(t *testing.T) {
 		session := string(protocol.Deref(crewRoster(t, h.outpost)["chief"].BindingSession))
 		inbox := h.outpost.Run(testworld.Invocation{Args: []string{"agent", "inbox"}, Session: session})
 		t.Logf("the Chief's inbox on the new home:\n%s", inbox.Stdout)
-		requireStdout(t, inbox, "The user moved the home from", "to outpost", fmt.Sprintf("- Check (automation %d): run", h.check), "session "+h.run, "attn automation run <automation>")
+		requireStdout(t, inbox, "The user moved the home from", "to outpost", fmt.Sprintf("- Check (automation %d): run", h.check), "session "+h.run, "automation_run({id: <automation>})")
 		if inSession(t, h.outpost, "scout") {
 			t.Errorf("Scout is in session on the new home; the move starts only the Chief")
 		}

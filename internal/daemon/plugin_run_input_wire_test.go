@@ -153,7 +153,7 @@ func TestAnArbitraryDriverReceivesBothVoicesAndOnlyOptedInInputDuringApproval(t 
 				if err := <-sent; err != nil {
 					t.Fatal(err)
 				}
-				if ring.Voice != "attn" || ring.ConversationID != "native-conversation" || !strings.Contains(ring.Text, inboxDoorbell) {
+				if ring.Voice != "attn" || ring.ConversationID != "native-conversation" || !strings.Contains(ring.Text, cliInboxDoorbell) {
 					t.Fatalf("attributed ring=%+v", ring)
 				}
 				if got := w.terminal(session).Inputs(); len(got) != 0 {
@@ -501,7 +501,7 @@ func TestADeferredPluginNoticeDoesNotHoldBackTheUsersInputDuringWork(t *testing.
 		capture := sendQuickCapture(t, app, mailbox, "the user is steering this turn")
 		var input deliveredMessage
 		held := driver.asked("driver.deliver_message", &input)
-		if input.Voice != "user" || !strings.Contains(input.Text, capture.Content) || strings.Contains(input.Text, inboxDoorbell) {
+		if input.Voice != "user" || !strings.Contains(input.Text, capture.Content) || strings.Contains(input.Text, cliInboxDoorbell) {
 			t.Fatalf("typed input=%+v", input)
 		}
 		driver.answer(held, map[string]bool{"ok": true})
@@ -529,7 +529,7 @@ func TestAPluginGetsTheUsersTextAndAnInboxNoticeAsTwoRingsInTheirOwnVoices(t *te
 		}
 		var input deliveredMessage
 		held := driver.asked("driver.deliver_message", &input)
-		if input.Voice != "user" || !strings.Contains(input.Text, capture.Content) || strings.Contains(input.Text, inboxDoorbell) {
+		if input.Voice != "user" || !strings.Contains(input.Text, capture.Content) || strings.Contains(input.Text, cliInboxDoorbell) {
 			t.Fatalf("the user's input=%+v, want the capture alone in the user's voice", input)
 		}
 		driver.answer(held, map[string]bool{"ok": true})
@@ -542,7 +542,7 @@ func TestAPluginGetsTheUsersTextAndAnInboxNoticeAsTwoRingsInTheirOwnVoices(t *te
 		}
 		var notice deliveredMessage
 		driver.answer(driver.asked("driver.deliver_message", &notice), map[string]bool{"ok": true})
-		if notice.Voice != "attn" || !strings.Contains(notice.Text, inboxDoorbell) || strings.Contains(notice.Text, capture.Content) {
+		if notice.Voice != "attn" || !strings.Contains(notice.Text, cliInboxDoorbell) || strings.Contains(notice.Text, capture.Content) {
 			t.Fatalf("the notice=%+v, want the doorbell alone in attn's voice", notice)
 		}
 	})

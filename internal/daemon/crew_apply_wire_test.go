@@ -103,7 +103,7 @@ func TestApplyingAHarnessChangeTurnsTheLetterIntoASessionOnTheNewHarness(t *test
 		t.Fatalf("apply = %+v, want the letter asked of %s", applied, day.SessionID)
 	}
 	items := readInbox(t, cli, string(day.SessionID), 0).Items
-	if want := prompts.RenderText("crew", "switch-requested", prompts.Values{"agent": "codex"}); len(items) != 1 || items[0].Content != want {
+	if want := prompts.RenderText("crew", "switch-requested", prompts.Values{"agent": "codex", "agent_tools": "true"}); len(items) != 1 || items[0].Content != want {
 		t.Fatalf("trellis's inbox = %+v, want the request to file its letter", items)
 	}
 	if got := crewSessionCount(t, cli); got != before {

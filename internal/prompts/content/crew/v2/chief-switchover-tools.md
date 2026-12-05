@@ -1,0 +1,1 @@
+Before you, this profile's Chief was the session {{previous_chief}}. That session is an ordinary session now and keeps its own seeds. If you need its open work, claims or context, ask the session with `agent_msg({target: "{{previous_chief}}", text: "<message>"})` in a script for `attn_do`, or read the session's conversation with `session_transcript({id: "{{previous_chief}}"})`.

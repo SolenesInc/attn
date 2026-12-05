@@ -65,7 +65,7 @@ func TestABellStoredBeforeBellsKeptAPositionReadsTheWholeSeed(t *testing.T) {
 		w.advance(0)
 
 		items := readInbox(t, w.Client(), watcher, 0).Items
-		want := seed + " moved: note.added. Read it with `attn seed show " + seed + "`."
+		want := seed + " moved: note.added. Read it with `seed_show({seed: \"" + seed + "\"})`."
 		if len(items) != 1 || items[0].Content != want {
 			t.Fatalf("watcher's inbox holds %q, want %q", inboxContents(items), want)
 		}

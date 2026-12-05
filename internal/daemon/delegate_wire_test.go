@@ -59,7 +59,7 @@ func TestADelegateStartsOnASeedPointerBesideItsCaller(t *testing.T) {
 				t.Errorf("the delegation returned %+v; want the first turn it saw", result)
 			}
 			prompt := w.Launched(string(result.SessionID)).Prompted()
-			if !strings.Contains(prompt, "attn seed show "+result.SeedID) {
+			if !strings.Contains(prompt, seedPointer(result.SeedID, true)) {
 				t.Errorf("the delegate was prompted %q; want a pointer to seed %s", prompt, result.SeedID)
 			}
 			for _, copied := range []string{"Migrate the store", "attn seed note", "attn seed harvest", "attn seed attach", "attn seed detach", "attn seed link", "attn seed wither", "attn ticket"} {
@@ -150,7 +150,7 @@ func TestADelegatesModelAndEffortReachItsCommandLineOrAreRefusedByFlag(t *testin
 			if effort, _ := delegateLaunchFlag(argv, "--effort"); effort != row.wantEffort {
 				t.Errorf("%s launched with --effort %q; want %q (argv %q)", row.agent, effort, row.wantEffort, argv)
 			}
-			if !strings.Contains(strings.Join(argv, " "), "attn seed show "+result.SeedID) {
+			if !strings.Contains(strings.Join(argv, " "), seedPointer(result.SeedID, row.agent == "claude")) {
 				t.Errorf("%s launched without its seed pointer: %q", row.agent, argv)
 			}
 		})
@@ -192,7 +192,7 @@ func TestADelegationFromTheChiefIsMarkedAndLandsBesideTheChief(t *testing.T) {
 	if err != nil {
 		t.Fatalf("delegating from the chief: %v", err)
 	}
-	if prompt := w.Launched(string(result.SessionID)).Prompted(); !strings.Contains(prompt, "attn seed show "+result.SeedID) {
+	if prompt := w.Launched(string(result.SessionID)).Prompted(); !strings.Contains(prompt, seedPointer(result.SeedID, true)) {
 		t.Errorf("the chief's delegate was prompted %q; want a pointer to seed %s", prompt, result.SeedID)
 	}
 	if shown, err := cli.SeedShow("", result.SeedID); err != nil || tenderSessionOf(shown.Seed) != result.SessionID || shown.Seed.Body != "Audit the backlog" {
@@ -415,4 +415,11 @@ func TestADelegateAtACustomDirectoryStaysBesideItsCaller(t *testing.T) {
 	if session := sessionOfDelegate(t, w, string(result.SessionID)); session.Directory != target {
 		t.Errorf("session directory = %s; want %s", session.Directory, target)
 	}
+}
+
+func seedPointer(seed string, agentTools bool) string {
+	if agentTools {
+		return `seed_show({seed: "` + seed + `"})`
+	}
+	return "attn seed show " + seed
 }

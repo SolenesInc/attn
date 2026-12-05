@@ -15,10 +15,14 @@ import (
 const ventGuidanceLead = "by running `attn vent --about attn"
 
 func TestAnAgentIsTaughtToVentOnlyWhenItLaunchedWithAnalyticsOn(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	taught := func(run *fakeagent.Run) bool { return strings.Contains(launchGuidance(t, w, run), ventGuidanceLead) }
-	respawn := func(session string) *fakeagent.Run {
+	plain := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"launch_instructions": true, "resume": true})
+	awaitDriverAvailable(app, "plain")
+	taught := func(launch driverLaunch) bool {
+		return launch.Instructions != nil && strings.Contains(launch.Instructions.Content, ventGuidanceLead)
+	}
+	respawn := func(session string) driverLaunch {
 		t.Helper()
 		app.Send(protocol.KillSessionMessage{Cmd: protocol.CmdKillSession, ID: protocol.SessionID(session)})
 		testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == session })
@@ -27,16 +31,16 @@ func TestAnAgentIsTaughtToVentOnlyWhenItLaunchedWithAnalyticsOn(t *testing.T) {
 		if !reloaded.Success {
 			t.Fatalf("respawning %s: %s", session, protocol.Deref(reloaded.Error))
 		}
-		return w.Launched(session)
+		return plain.launched()
 	}
-	without := w.Spawn(app, fakeagent.Claude, w.Path("before"))
-	if taught(w.Launched(without)) {
+	without, launched := spawnDriven(w, app, plain, w.Path("before"))
+	if taught(launched) {
 		t.Fatal("an agent launched with analytics off was taught to vent")
 	}
 
 	setSetting(t, app, "analytics.enabled", "true")
-	with := w.Spawn(app, fakeagent.Claude, w.Path("after"))
-	if !taught(w.Launched(with)) {
+	with, launched := spawnDriven(w, app, plain, w.Path("after"))
+	if !taught(launched) {
 		t.Fatal("an agent launched with analytics on was not taught to vent")
 	}
 	if taught(respawn(without)) {
@@ -212,13 +216,18 @@ func TestOpenAppsDropADismissedVentThirtyDaysOn(t *testing.T) {
 }
 
 func TestToolVentsNeedTheUsersSettingAndNeverLeaveTheMachine(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "analytics.enabled", "true")
+	plain := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"launch_instructions": true})
+	awaitDriverAvailable(app, "plain")
 	launch := func(dir string) (string, string) {
 		t.Helper()
-		session := w.Spawn(app, fakeagent.Claude, w.Path(dir))
-		return session, launchGuidance(t, w, w.Launched(session))
+		session, launched := spawnDriven(w, app, plain, w.Path(dir))
+		if launched.Instructions == nil {
+			t.Fatalf("the plugin harness launched %s without attn's instructions", session)
+		}
+		return session, launched.Instructions.Content
 	}
 	attnOnly, taught := launch("attn-only")
 	if strings.Contains(taught, "--about tools") || !strings.Contains(taught, "are not vents") {

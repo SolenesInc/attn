@@ -149,10 +149,8 @@ attn serves four tools as an MCP server: `attn_record` and `attn_do` run a
 JavaScript script in which each attn command is a function, `attn_record` when
 no command in the script acts and `attn_do` when one does, and `ask` and
 `skill` are commands themselves. With `agentTools: true`, from SDK 0.6.0,
-`spawn` and `resume` receive `agent_tools` while the user has attn's tools on
-(the experimental setting Agent tools, `agent_tools_enabled`). Without the
-declaration, or with the setting off, the field is absent and the agent uses
-the attn CLI. A terminal harness that declares `agentTools` also gets attn's
+`spawn` and `resume` receive `agent_tools`. Without the declaration the field
+is absent and the agent uses the attn CLI. A terminal harness that declares `agentTools` also gets attn's
 messages to its agent, such as a delegation's brief or a seed update, with
 each command written as a call. A server harness's agents keep the CLI words
 in them, since a conversation gets the tools only once the server has
@@ -456,9 +454,8 @@ and register the changed declaration from the same owner.
 ### Shared servers and attn's tools
 
 With `agentTools: true`, also set `callerConversationHeader` in the server
-declaration, such as `"Sample-Server-Root-Conversation"`. While the user has
-attn's tools on, attn registers its MCP server with your server, with
-`mcp/register` described below, and `spawn` and `resume` get
+declaration, such as `"Sample-Server-Root-Conversation"`. attn registers its
+MCP server with your server, with `mcp/register` described below, and `spawn` and `resume` get
 `agent_tools: {name, description}` once your server has confirmed the
 registration. A server that refuses `mcp/register` or does not answer it gets
 no `agent_tools` for its views, and attn's log says why. The view starts its
@@ -468,7 +465,7 @@ Several harness IDs can share one server. They share one registration, which
 attn makes when it connects, or when a harness ID that declares the header
 launches on a connection that has none. The registration lasts while one such
 harness ID remains: uninstalling one leaves the tools working for the others.
-attn ends it when the last one is uninstalled or the user turns the tools off.
+attn ends it when the last one is uninstalled.
 
 Your server sends the registered headers on every request to attn's MCP
 server, and adds the declared header with the root conversation of the caller's

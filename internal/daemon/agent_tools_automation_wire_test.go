@@ -22,7 +22,6 @@ func TestEveryAutomationCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("check"))
 	w.Launched(session)
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
@@ -83,7 +82,6 @@ func TestAnAutomationRunToolGivesTheAgentItsInputsIntegersExactly(t *testing.T) 
 		t.Fatal(err)
 	}
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("check"))
 	w.Launched(session)
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
@@ -114,7 +112,6 @@ func TestAScriptPassesWholeNumbersAndNothingElseForAnIntegerArgument(t *testing.
 		t.Fatal(err)
 	}
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("check"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	var applied protocol.AutomationDefinitionSummary
@@ -155,7 +152,6 @@ func TestAnAutomationCallerReadsAndChangesNothingOfAnotherProfile(t *testing.T) 
 		t.Fatal(err)
 	}
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	home := w.Client().WithGardenProfile("Default", "")
 	theirs := applyAutomation(t, home, manualAutomation(w, "Check Default's shop."))
 	sideApp := w.AppOn(createProfile(app, "Side").ID)
@@ -230,7 +226,6 @@ func TestAnAutomationCallerReadsAndChangesNothingOfAnotherProfile(t *testing.T) 
 
 func TestTheAutomationRunToolAnswersOnceTheRunIsRecordedAndTheRunIsDeliveredAfter(t *testing.T) {
 	r := newAutomationReviewWorld(t)
-	setSetting(t, r.app, "agent_tools_enabled", "true")
 	applyAutomation(t, r.cli, automationReviewSpec("manual-review", "manual", automationReviewOverride(r.clone)))
 	agent := agentToolsCaller{w: r.w, bearer: terminalCredential(t, r.w, r.app.Terminal(r.w.Spawn(r.app, fakeagent.Claude, r.clone)))}
 	input := automationReviewInput(42, r.head)
@@ -259,7 +254,6 @@ func TestTheAutomationRunToolAnswersOnceTheRunIsRecordedAndTheRunIsDeliveredAfte
 
 func TestAPendingRunShowsItsLastRetryableFailureUntilARetryDeliversIt(t *testing.T) {
 	r := newAutomationReviewWorld(t)
-	setSetting(t, r.app, "agent_tools_enabled", "true")
 	applyAutomation(t, r.cli, automationReviewSpec("manual-review", "manual", automationReviewOverride(r.clone)))
 	agent := agentToolsCaller{w: r.w, bearer: terminalCredential(t, r.w, r.app.Terminal(r.w.Spawn(r.app, fakeagent.Claude, r.clone)))}
 	pushed := filepath.Join(t.TempDir(), "pushed")

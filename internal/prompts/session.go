@@ -138,7 +138,7 @@ var (
 		Use("session.agent-trust", "content/agent-trust.md"),
 		delegationBoundary)
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/session/quick-capture.md")
-	crewCleared          = Use("crew.cleared", "content/crew/cleared.md")
+	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
 	gardenRules          = gardenRulesWith(forSurface)
 	gardenCLI            = Use("session.garden-cli", "content/garden-cli.md")
 	gardenV2Rules        = Use("session.garden-v2", "content/garden-v2.md")

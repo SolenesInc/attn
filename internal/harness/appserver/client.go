@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 const (
@@ -132,12 +131,6 @@ func (c *Client) ForgetPlugin(plugin string) {
 			p.reconcileAgentTools()
 			p.reconcilePluginMCP()
 		}
-	}
-}
-
-func (c *Client) SettingChanged(key string) {
-	if key == setting.AgentToolsEnabled.Key {
-		c.host.Life().Go("reconcileAgentTools", c.reconcileAgentTools)
 	}
 }
 

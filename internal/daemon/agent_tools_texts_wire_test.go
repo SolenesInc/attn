@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -15,13 +14,11 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestEveryTextAttnTypesToASessionWithToolsWritesItsCommandsAsCalls(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	plain := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(plain))}
 	tools := listOfferedTools(t, agent)
@@ -80,7 +77,6 @@ func TestEveryTextAttnTypesToASessionWithToolsWritesItsCommandsAsCalls(t *testin
 func TestTheRecipientsHarnessDecidesWhetherAGardenBellNamesACallOrACommand(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		setSetting(t, app, "agent_tools_enabled", "true")
 		watcher := w.bubbleClaude(t, app, "watcher")
 		watcher.reply("Ready. <!-- attn:state=waiting_input -->")
 		registerSessions(t, w, cli, "planter", "worker")
@@ -110,7 +106,6 @@ func TestTheRecipientsHarnessDecidesWhetherAGardenBellNamesACallOrACommand(t *te
 func TestABodyWrittenAsTheUpfrontTextSaysIsStoredAsMeant(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	connected, err := agent.connect(t)
@@ -149,7 +144,6 @@ func TestABodyWrittenAsTheUpfrontTextSaysIsStoredAsMeant(t *testing.T) {
 func TestACallOfARetiredToolNameSaysHowToReachTheCommand(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	for name, answer := range map[string]struct{ names, leavesOut []string }{
@@ -179,7 +173,6 @@ func TestACallOfARetiredToolNameSaysHowToReachTheCommand(t *testing.T) {
 func TestSkillWithNoArgumentsOpensWithTheWayInOfItsCaller(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	cliWayIn := "`attn <command> --help` shows a command's syntax."
@@ -203,24 +196,45 @@ var shownToolCall = regexp.MustCompile(`attn_do|attn_record|\b[a-z]+_[a-z_]+\(`)
 func TestOnlyASessionLaunchedWithTheToolsIsToldToCallThem(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
+		plain := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"initial_prompt": true, "state_reporting": true})
+		awaitDriverAvailable(app, "plain")
 		dispatcher := w.Spawn(app, fakeagent.Claude, w.Path("dispatcher"))
-		launch := func(name string) (*bubbleClaude, string) {
+		delegate := func(name, agent string) (string, string) {
 			seed := plantDelegationSeed(t, cli, dispatcher, name)
 			request := delegateAtSeed(dispatcher, w.Path("dispatcher"), seed)
-			request.Agent = protocol.Ptr("claude")
+			request.Agent = protocol.Ptr(agent)
 			delegated, err := cli.Delegate(request)
 			if err != nil {
 				t.Fatal(err)
 			}
-			tender := w.bootBubbleClaude(t, string(delegated.SessionID))
-			tender.reply("Started. <!-- attn:state=waiting_input -->")
-			return tender, seed
+			return string(delegated.SessionID), seed
 		}
-		before, beforeSeed := launch("Launched before the tools")
-		setSetting(t, app, "agent_tools_enabled", "true")
-		with, withSeed := launch("Launched with the tools")
+		type tender struct {
+			id, seed string
+			prompts  func() []string
+			ready    func()
+		}
 
-		textsTo := func(tender *bubbleClaude, seed, when string) map[string]string {
+		withoutID, withoutSeed := delegate("Launched without the tools", "plain")
+		run, reported := plain.launched(), uint64(0)
+		without := tender{id: withoutID, seed: withoutSeed, prompts: w.terminal(withoutID).Submitted, ready: func() {
+			for _, state := range []string{protocol.StateWorking, protocol.StateWaitingInput} {
+				reported++
+				if err := plain.state(run, reported, state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			synctest.Wait()
+		}}
+		withID, withSeed := delegate("Launched with the tools", "claude")
+		claude := w.bootBubbleClaude(t, withID)
+		with := tender{id: withID, seed: withSeed, prompts: claude.prompts, ready: func() {
+			claude.reply("Ready. <!-- attn:state=waiting_input -->")
+		}}
+		without.ready()
+		with.ready()
+
+		textsTo := func(tender tender, when string) map[string]string {
 			texts := map[string]string{}
 			typed := func(what string, act func()) {
 				already := len(tender.prompts())
@@ -235,140 +249,70 @@ func TestOnlyASessionLaunchedWithTheToolsIsToldToCallThem(t *testing.T) {
 				gardenNudgeNote(t, cli, dispatcher, bell, "please look", true)
 			})
 			texts["the bell in the inbox"] = inboxContents(readInbox(t, cli, tender.id, 0).Items)
-			tender.reply("Read it. <!-- attn:state=waiting_input -->")
+			tender.ready()
 			typed("a wait request", func() {
 				app.Send(protocol.WaitSessionMessage{Cmd: protocol.CmdWaitSession, SessionID: protocol.SessionID(tender.id), Until: time.Now().Add(2 * time.Hour)})
 			})
-			tender.reply("Not yet. <!-- attn:state=waiting_input -->")
+			tender.ready()
 			typed("an authorization change", func() {
-				if _, err := cli.WithGardenProfile("", protocol.SessionID(dispatcher)).SeedAuthorization(seed, "Ask me before pushing "+when+".", false); err != nil {
+				if _, err := cli.WithGardenProfile("", protocol.SessionID(dispatcher)).SeedAuthorization(tender.seed, "Ask me before pushing "+when+".", false); err != nil {
 					t.Fatal(err)
 				}
 			})
-			tender.reply("Noted. <!-- attn:state=waiting_input -->")
+			tender.ready()
 			return texts
 		}
-		judge := func(when string) {
-			for what, text := range textsTo(before, beforeSeed, when) {
-				if text == "" || shownToolCall.MatchString(text) || !strings.Contains(text, "attn ") {
-					t.Errorf("%s: %s reached the session launched before the tools as\n%s\nwant attn commands and no call", when, what, text)
-				}
+		for what, text := range textsTo(without, "at launch") {
+			if text == "" || shownToolCall.MatchString(text) || !strings.Contains(text, "attn ") {
+				t.Errorf("%s reached the session launched without the tools as\n%s\nwant attn commands and no call", what, text)
 			}
-			for what, text := range textsTo(with, withSeed, when) {
+		}
+		withTools := func(when string) {
+			for what, text := range textsTo(with, when) {
 				if !shownToolCall.MatchString(text) {
 					t.Errorf("%s: %s reached the session launched with the tools as\n%s\nwant a call", when, what, text)
 				}
 			}
 		}
-		judge("once the setting is on")
+		withTools("at launch")
 		w.restart()
 		cli = w.Client()
 		app = w.App()
-		before.cli, with.cli = cli, cli
+		claude.cli = cli
 		w.advance(0)
-		judge("after a restart")
-
-		reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(before.id), Cols: 100, Rows: 30},
-			protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == before.id })
-		if !reloaded.Success {
-			t.Fatalf("reloading %s: %s", before.id, protocol.Deref(reloaded.Error))
-		}
-		relaunched := w.bootBubbleClaude(t, before.id)
-		relaunched.reply("Back. <!-- attn:state=waiting_input -->")
-		for what, text := range textsTo(relaunched, beforeSeed, "after a reload") {
-			if !shownToolCall.MatchString(text) {
-				t.Errorf("after a reload with the setting on: %s reached the relaunched session as\n%s\nwant a call", what, text)
+		plain = connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"initial_prompt": true, "state_reporting": true})
+		awaitDriverAvailable(app, "plain")
+		withTools("after a restart")
+		for what, text := range textsTo(without, "after a restart") {
+			if text == "" || shownToolCall.MatchString(text) || !strings.Contains(text, "attn ") {
+				t.Errorf("after a restart: %s reached the session launched without the tools as\n%s\nwant attn commands and no call", what, text)
 			}
 		}
 	})
 }
 
-func TestAfterResumeTheToolWordingFollowsTheProcessThatReceivesIt(t *testing.T) {
-	for _, running := range []struct {
-		name  string
-		tools bool
-		want  string
-	}{{"a process launched without the tools", false, "Run attn agent inbox"}, {"a process launched with the tools", true, "agent_inbox()"}} {
-		t.Run(running.name, func(t *testing.T) {
+func TestAPeerTurnsReplyLineNamesACallForASessionWithTools(t *testing.T) {
+	for _, turn := range []string{"steer", "interrupt"} {
+		t.Run(turn, func(t *testing.T) {
 			w := newWorld(t, fakeagent.Claude)
 			app, cli := w.App(), w.Client()
-			cwd := w.Path("shop")
-			setSetting(t, app, "agent_tools_enabled", strconv.FormatBool(!running.tools))
-			first := w.Spawn(app, fakeagent.Claude, cwd)
-			original := w.Launched(first)
-			app.TypeLine(first, "add a discount field")
-			original.Prompted()
-			added := "Added. <!-- attn:state=idle -->"
-			original.Reply(added)
-			awaitUsageTokens(app, first, claudeTokens(added))
-			conversation := original.ConversationID
-			clearClaude(app, original, first)
-			awaitClosed(app, first)
+			registerSessions(t, w, cli, "lead")
+			session, run := moddedClaude(t, w, app)
+			workingOn(t, app, run, session, "refactor the cache")
 
-			setSetting(t, app, "agent_tools_enabled", strconv.FormatBool(running.tools))
-			current := w.Spawn(app, fakeagent.Claude, cwd)
-			claude := w.Launched(current)
-			if slices.Contains(claude.Argv, "--mcp-config") != running.tools {
-				t.Fatalf("the running Claude was launched with %q; want --mcp-config only when it has the tools", claude.Argv)
+			sendPeerMessage(t, cli, "lead", session, "New code logs through slog.", turn)
+			modEvent(t, run, fakeagent.ModEventHeld, "slog")
+			var typed []string
+			if turn == "steer" {
+				typed = run.ModToolBoundary()
+			} else {
+				run.ModAbortLands()
+				typed = []string{run.Prompted()}
 			}
-			app.TypeLine(current, "inspect the checkout")
-			claude.Prompted()
-			inspected := "Inspected. <!-- attn:state=idle -->"
-			claude.Reply(inspected)
-			awaitUsageTokens(app, current, claudeTokens(inspected))
-			setSetting(t, app, "agent_tools_enabled", "true")
-			resumeClaude(app, claude, current, conversation)
-			if back := awaitSuccessor(app, current); string(back.ID) != first {
-				t.Fatalf("/resume moved the terminal to %s, want the conversation's session %s", back.ID, first)
-			}
-
-			app.TypeLine(first, "continue")
-			claude.Prompted()
-			claude.Reply("Ready. <!-- attn:state=waiting_input -->")
-			testworld.AwaitSession(app, first, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-			seed := plantSeedAs(t, cli, "", "Review the checkout")
-			gardenNudgeWatch(t, cli, first, seed, false)
-			gardenNudgeNote(t, cli, "", seed, "Please look at this.", true)
-			if bell := claude.Prompted(); !strings.Contains(bell, running.want) {
-				t.Errorf("after /resume, %s was rung with %q; want %q", running.name, bell, running.want)
+			want := "reply: attn_do({script: 'agent_msg({target: "
+			if len(typed) != 1 || !strings.Contains(typed[0], "New code logs through slog.") || !strings.Contains(typed[0], want) {
+				t.Fatalf("the %s reached the Claude session as %q, want its reply line to read %q", turn, typed, want)
 			}
 		})
-	}
-}
-
-func TestAPeerTurnsReplyLineNamesACallOnlyForASessionWithTools(t *testing.T) {
-	for _, launch := range []struct {
-		name          string
-		atLaunch, now bool
-	}{{"launched with tools", true, true}, {"launched without", false, false}, {"launched before the setting turned on", false, true}} {
-		tools := launch.atLaunch
-		for _, turn := range []string{"steer", "interrupt"} {
-			t.Run(turn+"/"+launch.name, func(t *testing.T) {
-				w := newWorld(t, fakeagent.Claude)
-				app, cli := w.App(), w.Client()
-				setSetting(t, app, "agent_tools_enabled", strconv.FormatBool(launch.atLaunch))
-				registerSessions(t, w, cli, "lead")
-				session, run := moddedClaude(t, w, app)
-				setSetting(t, app, "agent_tools_enabled", strconv.FormatBool(launch.now))
-				workingOn(t, app, run, session, "refactor the cache")
-
-				sendPeerMessage(t, cli, "lead", session, "New code logs through slog.", turn)
-				modEvent(t, run, fakeagent.ModEventHeld, "slog")
-				var typed []string
-				if turn == "steer" {
-					typed = run.ModToolBoundary()
-				} else {
-					run.ModAbortLands()
-					typed = []string{run.Prompted()}
-				}
-				want := "reply: attn agent msg "
-				if tools {
-					want = "reply: attn_do({script: 'agent_msg({target: "
-				}
-				if len(typed) != 1 || !strings.Contains(typed[0], "New code logs through slog.") || !strings.Contains(typed[0], want) {
-					t.Fatalf("the %s reached the Claude session as %q, want its reply line to read %q", turn, typed, want)
-				}
-			})
-		}
 	}
 }

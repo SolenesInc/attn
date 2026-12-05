@@ -18,7 +18,6 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/mcpserver"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 //go:embed agent_tools_generated.json
@@ -284,9 +283,6 @@ func (d *Daemon) refusesAgentCall(call *agentCall, meta json.RawMessage) *comman
 		if call.caller, call.who, refusal = call.named(meta); refusal != nil {
 			return refusal
 		}
-	}
-	if !d.on(setting.AgentToolsEnabled) {
-		return &command.Refusal{Code: "setting_off", Message: setting.AgentToolsEnabled.Refusal().Error(), Fix: "Use the attn CLI until the setting is on."}
 	}
 	if call.caller.Session == "" {
 		return &command.Refusal{Code: command.CodeNoSession, Message: call.who + " is not showing a session"}

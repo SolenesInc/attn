@@ -37,7 +37,6 @@ func mustRunSeedCmd[T any](t *testing.T, cli *client.Client, cmd string, session
 func TestGardenV2BedsAndPulseRequireFlag(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	seed := plantSeedAs(t, cli, session, "Flag gated seed")

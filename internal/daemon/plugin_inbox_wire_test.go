@@ -24,7 +24,7 @@ func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing
 		go func() { _, err := cli.AgentMsg(recipient, protocol.SessionID(asking), "take a look"); sent <- err }()
 		var message deliveredMessage
 		held := driver.asked("driver.deliver_message", &message)
-		if message.SessionID != recipientRun.SessionID || !strings.Contains(message.Text, inboxDoorbell) {
+		if message.SessionID != recipientRun.SessionID || !strings.Contains(message.Text, cliInboxDoorbell) {
 			t.Fatalf("delivery=%+v", message)
 		}
 		before := time.Now()
@@ -58,7 +58,7 @@ func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
 		go func() { _, err := cli.AgentMsg(recipient, protocol.SessionID(author), "take a look"); sent <- err }()
 		var ring deliveredMessage
 		heldRing := driver.asked("driver.deliver_message", &ring)
-		if !strings.Contains(ring.Text, inboxDoorbell) {
+		if !strings.Contains(ring.Text, cliInboxDoorbell) {
 			t.Fatalf("first delivery=%+v, want the ring", ring)
 		}
 
@@ -138,7 +138,7 @@ func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
 		if elapsed := time.Since(before); elapsed != 0 {
 			t.Errorf("the ring waited %s after the annotation was placed", elapsed)
 		}
-		if !strings.Contains(ring.Text, inboxDoorbell) {
+		if !strings.Contains(ring.Text, cliInboxDoorbell) {
 			t.Fatalf("second delivery=%+v, want the ring", ring)
 		}
 		driver.answer(heldRing, map[string]bool{"ok": true})

@@ -18,7 +18,6 @@ import (
 func TestEveryAgentSessionAndStateCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	shapes := newToolShapes(t, agent, listOfferedTools(t, agent))
@@ -57,7 +56,6 @@ func TestTheSessionTranscriptAndInstructionsCommandsReturnToAScriptWhatTheirCLIP
 		}
 	})
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
 	codex := w.Launched(session)
 	app.TypeLine(session, "Please merge PR #571.")
@@ -76,7 +74,6 @@ func TestTheSessionTranscriptAndInstructionsCommandsReturnToAScriptWhatTheirCLIP
 func TestAnotherProfilesSessionDoesNotExistForTheSessionCommands(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	registerSessions(t, w, cli, "planter", "neighbour")
 	side := createProfile(app, "Side")
 	if err := w.InjectSession("stranger", "stranger", w.Path("stranger"), "claude", side.ID); err != nil {
@@ -142,7 +139,6 @@ func TestAnotherProfilesSessionDoesNotExistForTheSessionCommands(t *testing.T) {
 func TestEveryAgentCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	mine := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	w.Launched(mine)
 	other := w.Spawn(app, fakeagent.Claude, w.Path("blog"))
@@ -175,7 +171,6 @@ func TestEveryAgentCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 func TestAnotherProfilesSessionDoesNotExistForTheAgentCommands(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	registerSessions(t, w, cli, "planter", "neighbour")
 	side := createProfile(app, "Side")
 	if err := w.InjectSession("stranger", "stranger", w.Path("stranger"), "claude", side.ID); err != nil {

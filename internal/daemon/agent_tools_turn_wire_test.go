@@ -22,7 +22,7 @@ func newSessionTools(t *testing.T, settings ...string) sessionTools {
 	t.Helper()
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	for _, key := range append([]string{"agent_tools_enabled"}, settings...) {
+	for _, key := range settings {
 		setSetting(t, app, key, "true")
 	}
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))

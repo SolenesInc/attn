@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -63,7 +62,7 @@ func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t
 "Ask me before landing."
 It replaces: "You may land on main."
 Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
-If this applies to work you delegated, update those seeds with attn seed authorization.`
+If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
 		if typed := typedAuthorizations(tender); len(typed) != 1 || typed[0] != want {
 			t.Fatalf("after the restart and the approval the tender was typed %q; want only the newer words:\n%s", typed, want)
 		}
@@ -120,7 +119,7 @@ If this applies to work you delegated, update those seeds with attn seed authori
 		}
 		wantCleared := `The user removed the authorization for seed ` + seed + ` "Search endpoint", set by dispatcher. These words no longer apply: "The user said I may push this branch."
 The project's guidance is now the whole boundary of what you may do without asking.
-If this applies to work you delegated, update those seeds with attn seed authorization.`
+If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
 		w.advance(time.Hour)
 		if typed := typedAuthorizations(tender); len(typed) != 2 || typed[1] != wantCleared {
 			t.Fatalf("the tender was typed %q; want the earlier update, then the cleared form:\n%s", typed, wantCleared)
@@ -149,7 +148,7 @@ func TestASharedCodexDelegateReceivesItsDispatchersAuthorizationChange(t *testin
 	want := `The user changed the authorization for seed ` + seed + ` "Search endpoint", set by caller:
 "Ask me before pushing."
 Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
-If this applies to work you delegated, update those seeds with attn seed authorization.`
+If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
 	if got := w.CodexServer().Prompted(codex.ConversationID); got != want {
 		t.Fatalf("the shared Codex delegate was typed %q; want\n%s", got, want)
 	}
@@ -193,7 +192,7 @@ func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
 		want := `The user changed the authorization for seed ` + seed + ` "Search endpoint":
 "You may land on main."
 Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
-If this applies to work you delegated, update those seeds with attn seed authorization.`
+If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
 		if typed := typedAuthorizations(tender); len(typed) != 1 || typed[0] != want {
 			t.Fatalf("the tender was typed %q; want\n%s", typed, want)
 		}
@@ -210,7 +209,7 @@ If this applies to work you delegated, update those seeds with attn seed authori
 		w.advance(0)
 		wantCleared := `The user removed the authorization for seed ` + seed + ` "Search endpoint". These words no longer apply: "You may land on main."
 The project's guidance is now the whole boundary of what you may do without asking.
-If this applies to work you delegated, update those seeds with attn seed authorization.`
+If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
 		if typed := typedAuthorizations(tender); len(typed) != 2 || typed[1] != wantCleared {
 			t.Fatalf("the tender was typed %q; want the set, then the cleared form:\n%s", typed, wantCleared)
 		}
@@ -298,27 +297,43 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 			}
 		}
 	}
-	for _, launch := range []struct {
-		name  string
-		tools bool
-	}{{"launched with the tools", true}, {"launched without the tools", false}} {
-		t.Run("a live member "+launch.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				app, day := crewDayInBubble(t, w, map[string]string{"agent_tools_enabled": strconv.FormatBool(launch.tools)})
-				seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
-				setSetting(t, app, "agent_tools_enabled", "true")
-				authorize(app, seed, "Ask before releasing.")
-				w.advance(0)
-				judge(t, typedAuthorizations(day), launch.tools, "set")
-				authorize(app, seed, "")
-				w.advance(0)
-				judge(t, typedAuthorizations(day)[1:], launch.tools, "cleared")
-			})
+	t.Run("a live member launched with the tools", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, day := crewDayInBubble(t, w, nil)
+			seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
+			authorize(app, seed, "Ask before releasing.")
+			w.advance(0)
+			judge(t, typedAuthorizations(day), true, "set")
+			authorize(app, seed, "")
+			w.advance(0)
+			judge(t, typedAuthorizations(day)[1:], true, "cleared")
 		})
-	}
+	})
+	t.Run("a live member launched without the tools", func(t *testing.T) {
+		w := newCrewWorld(t)
+		app, cli := w.App(), w.Client()
+		plain := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"initial_prompt": true, "state_reporting": true, "message_delivery": true})
+		awaitDriverAvailable(app, "plain")
+		day := string(startCrew(t, cli, "trellis", "plain").SessionID)
+		run := plain.launched()
+		seed := memberTendsASeed(t, w, protocol.SessionID(day))
+		typed := func(seq uint64, words string) []string {
+			t.Helper()
+			if err := plain.state(run, seq, protocol.StateWaitingInput); err != nil {
+				t.Fatal(err)
+			}
+			testworld.AwaitSession(app, day, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+			authorize(app, seed, words)
+			var message deliveredMessage
+			plain.answer(plain.asked("driver.deliver_message", &message), map[string]bool{"ok": true})
+			return []string{message.Text}
+		}
+		judge(t, typed(1, "Ask before releasing."), false, "set")
+		judge(t, typed(2, ""), false, "cleared")
+	})
 	t.Run("a member the change starts", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
-			app, day := crewDayInBubble(t, w, map[string]string{"agent_tools_enabled": "true"})
+			app, day := crewDayInBubble(t, w, nil)
 			cli := w.Client()
 			seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
 			crewHandoff(t, cli, day.id, "Asleep until the user writes.", false)

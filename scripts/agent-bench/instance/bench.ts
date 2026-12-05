@@ -103,17 +103,16 @@ const outposts = list(arg("outpost"), "").map((spec) => {
   if (!name || !ssh) throw new Error(`--outpost takes <outpost name>=<ssh destination>, got ${spec}`)
   return { name, ssh }
 })
-const tools = list(arg("tools"), grid ? "on,off" : "on")
 
 type Place = { name: string; ssh?: string }
-type Cell = { harness: Harness; tools: string; place: Place; id: string }
+type Cell = { harness: Harness; place: Place; id: string }
 const cells: Cell[] = []
 const places: Place[] = flag("no-home") ? outposts : [{ name: "home" }, ...outposts]
 if (places.length === 0) throw new Error("--no-home runs the cells on the outposts only: pass --outpost")
 for (const place of places)
   for (const harness of harnesses) {
     if (place.name !== "home" && (harness.codeMode || harnesses.find((h) => h.agent === harness.agent && !h.codeMode) !== harness)) continue
-    for (const t of tools) cells.push({ harness, tools: t, place, id: `${harness.name} tools-${t} ${place.name}`.replace(/[^\w.@ -]/g, "_") })
+    cells.push({ harness, place, id: `${harness.name} ${place.name}`.replace(/[^\w.@ -]/g, "_") })
   }
 const homeOnly = tasks.filter((t) => t.stage && !t.stagesOnOutposts)
 if (cells.some((c) => c.place.ssh) && homeOnly.length > 0) throw new Error(`${homeOnly.map((t) => t.id).join(", ")} stage a folder on this machine, so they run on the home only`)
@@ -536,7 +535,7 @@ const pinned = (harness: Harness) => harness.model.split("/").at(-1)!
 /** Why a run measures something other than its cell, if it does. */
 function faultOf(cell: Cell, held: string, used: Usage, events: any[]): string {
   if (cell.harness.agent === "claude" && !cell.harness.codeMode && events.some((e) => e.tool_name === "REPL")) return "Claude Code ran in code mode"
-  if (held !== "unknown" && held !== cell.tools) return `the session launched with attn's tools ${held}`
+  if (held === "off") return "the session launched without attn's tools"
   const other = used.models.filter((m) => m !== pinned(cell.harness))
   if (cell.harness.model && (used.models.length === 0 || other.length > 0)) return `pinned ${pinned(cell.harness)}, but attn reports ${used.models.join(", ") || "no model"}`
   return ""
@@ -547,7 +546,7 @@ let profiles = 0
 /** `fault` says why a run measures something other than its cell, such as another model; such a run fails and stays out
  * of the comparisons. `launchMs` is from the run's start to the prompt being typed; `turnMs` from its Enter to settled, and
  * `retryMs` is how long Codex waited in it for the provider to take a request again. */
-type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; void?: string; view?: ViewScore; ended: string; tools: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number; rerun?: Rerun }
+type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; void?: string; view?: ViewScore; ended: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number; rerun?: Rerun }
 /** A run whose prompt never reached the agent runs once more in its place; `rerun` keeps the first try's reason and cost. */
 type Rerun = { why: string; cost: number }
 const NEVER_REACHED = "the prompt never reached the agent"
@@ -759,7 +758,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
           : faultOf(cell, held, used, events) || (verdict.fault ?? "")
     const result: RunResult = {
       task: task.id, cell: cell.id, n, pass: verdict.pass && !fault, why: fault ? `bench: ${fault}; ${verdict.why}` : verdict.why, fault, ended, ...(voided ? { void: voided } : {}), ...(verdict.view ? { view: verdict.view } : {}),
-      tools: cell.tools, toolsHeld: held, missed, metrics: metrics(events, calls, blockedRuns(records), notSent), requests, usage: used, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs,
+      toolsHeld: held, missed, metrics: metrics(events, calls, blockedRuns(records), notSent), requests, usage: used, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs,
     }
     writeFileSync(join(evidence, "calls.json"), JSON.stringify(calls, null, 1))
     if (records) writeFileSync(join(evidence, "records.json"), JSON.stringify(records, null, 1))
@@ -768,7 +767,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
     return result
   } catch (error) {
     const fault = (error as Error).message
-    return { task: task.id, cell: cell.id, n, pass: false, why: `bench: ${fault}`, fault, ended, tools: cell.tools, toolsHeld: "unknown", missed: [], metrics: metrics(events, []), usage: NO_USAGE, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs: 0 }
+    return { task: task.id, cell: cell.id, n, pass: false, why: `bench: ${fault}`, fault, ended, toolsHeld: "unknown", missed: [], metrics: metrics(events, []), usage: NO_USAGE, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs: 0 }
   } finally {
     if (session) {
       writeFileSync(join(evidence, "screen.txt"), screen(session))
@@ -788,8 +787,8 @@ function table(results: RunResult[]) {
   const lines = [
     `${[...new Set(tasks.map(runsOf))].join(" or ")} run(s) per cell on instance ${instance}, attn ${attnRaw(["version"]).trim()}, claude.ai connectors ${connectors}, ${new Date().toISOString().slice(0, 10)}. Turns, reqs (API requests), first k (the first request's input tokens), tokens in thousands (uncached input, cache reads, cache writes), output tokens, calls and seconds are medians per run. Tool and CLI show calls, then failed ones in parentheses. Blocked is commands a Codex sandbox kept from attn, and denied is calls holding an attn command or tool that Claude Code refused to run. Neither counts as CLI calls. Usage is calls refused because their arguments did not fit, on either surface. Help is --help reads, ref is skill and guide reads. Cost is the mean per run at API prices, as attn accounts it; "+ unpriced" marks a model attn has no price for. Runs whose fault says they measured something else fail. A run whose usage attn could not measure whole is marked and left out of tokens and cost, and one that waited for the provider out of the seconds.`,
     "",
-    "| task | harness | models | tools | place | pass | turns | reqs | first k | in k | read k | write k | out | tool | CLI | blocked | denied | usage | searches | help | ref | turn s | cost/run | failures |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    "| task | harness | models | place | pass | turns | reqs | first k | in k | read k | write k | out | tool | CLI | blocked | denied | usage | searches | help | ref | turn s | cost/run | failures |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
   ]
   for (const task of tasks)
     for (const cell of cells) {
@@ -808,9 +807,9 @@ function table(results: RunResult[]) {
       const fails = rs.filter((r) => !r.pass).map((r) => `#${r.n}: ${r.why}`.slice(0, 160).replace(/\|/g, "/"))
       const denied = rs.filter((r) => r.metrics.harnessDenied > 0).map((r) => `#${r.n} Claude Code denied ${r.metrics.harnessDenied} attn call${r.metrics.harnessDenied === 1 ? "" : "s"}`)
       const reruns = rs.filter((r) => r.rerun).map((r) => `#${r.n} ran again: ${r.rerun!.why}`.slice(0, 160).replace(/\|/g, "/"))
-      const cli = rs.filter((r) => cell.tools === "on" && r.metrics.cliCalls > 0).map((r) => `#${r.n} used the CLI`)
+      const cli = rs.filter((r) => r.metrics.cliCalls > 0).map((r) => `#${r.n} used the CLI`)
       lines.push(
-        `| ${task.id} | ${cell.harness.name} | ${[...new Set(rs.flatMap((r) => r.usage.models))].join(" ") || "-"} | ${cell.tools} | ${cell.place.name} | ${rs.filter((r) => r.pass).length}/${rs.length} | ${m((r) => r.metrics.turns)} | ${req((q) => q.count)} | ${req((q) => q.firstTokens / 1000)} | ${k((u) => u.input)} | ${k((u) => u.cacheRead)} | ${k((u) => u.cacheWrite)} | ${measured.length === 0 ? "-" : used((u) => u.output)} | ${m((r) => r.metrics.toolCalls)} (${m((r) => r.metrics.toolRefusals)}) | ${m((r) => r.metrics.cliCalls)} (${m((r) => r.metrics.cliFailures)}) | ${m((r) => r.metrics.sandboxBlocked)} | ${m((r) => r.metrics.harnessDenied)} | ${m((r) => r.metrics.usageRefusals)} | ${m((r) => r.metrics.searches)} | ${m((r) => r.metrics.cliHelpReads)} | ${m((r) => r.metrics.referenceReads)} | ${timed.length === 0 ? "-" : (median(timed.map((r) => r.turnMs)) / 1000).toFixed(1)} | ${measured.length === 0 ? "-" : `$${(measured.reduce((a, r) => a + r.usage.cost, 0) / measured.length).toFixed(3)}`}${rs.some((r) => r.usage.unpriced) ? " + unpriced" : ""} | ${[...fails, ...reruns, ...cli, ...denied, ...unmeasured, ...waited, ...missed].join("<br>") || "-"} |`,
+        `| ${task.id} | ${cell.harness.name} | ${[...new Set(rs.flatMap((r) => r.usage.models))].join(" ") || "-"} | ${cell.place.name} | ${rs.filter((r) => r.pass).length}/${rs.length} | ${m((r) => r.metrics.turns)} | ${req((q) => q.count)} | ${req((q) => q.firstTokens / 1000)} | ${k((u) => u.input)} | ${k((u) => u.cacheRead)} | ${k((u) => u.cacheWrite)} | ${measured.length === 0 ? "-" : used((u) => u.output)} | ${m((r) => r.metrics.toolCalls)} (${m((r) => r.metrics.toolRefusals)}) | ${m((r) => r.metrics.cliCalls)} (${m((r) => r.metrics.cliFailures)}) | ${m((r) => r.metrics.sandboxBlocked)} | ${m((r) => r.metrics.harnessDenied)} | ${m((r) => r.metrics.usageRefusals)} | ${m((r) => r.metrics.searches)} | ${m((r) => r.metrics.cliHelpReads)} | ${m((r) => r.metrics.referenceReads)} | ${timed.length === 0 ? "-" : (median(timed.map((r) => r.turnMs)) / 1000).toFixed(1)} | ${measured.length === 0 ? "-" : `$${(measured.reduce((a, r) => a + r.usage.cost, 0) / measured.length).toFixed(3)}`}${rs.some((r) => r.usage.unpriced) ? " + unpriced" : ""} | ${[...fails, ...reruns, ...cli, ...denied, ...unmeasured, ...waited, ...missed].join("<br>") || "-"} |`,
       )
     }
   return lines.join("\n")
@@ -844,8 +843,8 @@ function judgeD22(results: RunResult[]) {
   }
   const points = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(0)}`
   for (const sigma of cells.filter((c) => c.harness.agent === "sigma"))
-    for (const other of cells.filter((c) => c.harness.agent !== "sigma" && c.tools === sigma.tools && c.place.name === sigma.place.name)) {
-      const against = `tools ${sigma.tools}, ${sigma.place.name}: ${sigma.harness.name} against ${other.harness.name}`
+    for (const other of cells.filter((c) => c.harness.agent !== "sigma" && c.place.name === sigma.place.name)) {
+      const against = `${sigma.place.name}: ${sigma.harness.name} against ${other.harness.name}`
       for (const [group, members] of strata) {
         const pairs = tasks.filter((t) => members.includes(t)).flatMap((task) => {
           const [s, o] = [rate(sigma, task), rate(other, task)]
@@ -950,7 +949,6 @@ try {
     for (const [index, task] of tasks.entries()) {
       for (const name of taskSettings) setting(name, task.settings?.[name] ?? "")
       for (const cell of (index % 2 ? [...group].reverse() : group).filter((c) => runsAt(task, c))) {
-        setting("agent_tools_enabled", cell.tools === "on" ? "true" : "false")
         harnessSettings(cell)
         const jobs = Array.from({ length: runsOf(task) }, (_, i) => i + 1)
         await Promise.all(

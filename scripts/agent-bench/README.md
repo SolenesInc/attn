@@ -2,7 +2,7 @@
 
 The bench runs real agents on short tasks and judges each run by its end state, with pass counts, turns, tokens and cost per cell. It has two drivers:
 
-- `instance/` starts real Claude Code, Codex and Sigma sessions on a non-production attn instance. With `agent_tools_enabled` on, the agents reach attn's real `/mcp`. With it off, they reach the real CLI. This driver runs the task grid of the plot `attn-tools-over-mcp-agents-attn` (`s-ct56cj`, check C6), and the [view bench](#run-the-view-bench) of the plot `agents-build-better-views` (`s-2cma0z`).
+- `instance/` starts real Claude Code, Codex and Sigma sessions on a non-production attn instance. The agents reach attn's real `/mcp` and the real CLI. This driver runs the task grid of the plot `attn-tools-over-mcp-agents-attn` (`s-ct56cj`, check C6), and the [view bench](#run-the-view-bench) of the plot `agents-build-better-views` (`s-2cma0z`).
 - `container/` drives Claude Code through the Claude Agent SDK, with its own tools off, Sigma's shell and file tools on a throwaway container, and a mocked attn. It measures a limited agent, such as a crew member that reaches attn only through tools.
 
 Both spend model tokens on your subscriptions, so CI never runs them. A person runs them.
@@ -13,7 +13,7 @@ You need `make build build-pty-host` done in this checkout, bun, Go, cargo for t
 
 ```sh
 make build build-pty-host
-bun scripts/agent-bench/instance/bench.ts --instance bench --tasks wait --harness claude,codex --tools on,off
+bun scripts/agent-bench/instance/bench.ts --instance bench --tasks wait --harness claude,codex
 ```
 
 The driver starts the instance's daemon with headless model tasks off, runs every cell, prints the table, and ends with `attn instance clean <name>`. Ctrl-C and SIGTERM clean the instance the same way and write no table or `results.json`. Pass `--keep` to leave the instance running for inspection.
@@ -26,7 +26,7 @@ The numbers come from attn itself:
 
 - The models, tokens and cost come from `attn session show --json` for the session the prompt went to, less what the session had used before the prompt. Uncached input, cache reads, cache writes and output are kept apart, and an approval reviewer's tokens apart from the agent's. Cost is at API prices. A model attn has no price for, such as Codex's, shows as `+ unpriced`. A run whose usage attn could not measure whole, or that shows no model, is marked `usage incomplete` and left out of the token and cost figures. Other sessions a run starts, such as the delegate in `msg-delegate`, are stopped once the run is judged and not counted.
 - API requests (`reqs` in the table, `requests.count` in `result.json`) and the first request's input tokens, cached or not (`first k`, `requests.firstTokens`), come from the harness's own record, from the prompt on: the distinct messages in Claude Code's conversation file, and the `token_usage_record` lines of the session's thread in Codex's rollout. Subagents and Codex's auto-review are left out. Sigma's own loop and a Codex that writes no such line have none. Compare requests rather than turns: several tool calls in one Claude Code request can count as several turns.
-- Turns and searches come from `attn session transcript --json`, from the prompt on. `--help` reads, and skill and guide reads, are counted from the attn calls below. A run with `--tools on` that used the CLI is marked `used the CLI`.
+- Turns and searches come from `attn session transcript --json`, from the prompt on. `--help` reads, and skill and guide reads, are counted from the attn calls below. A run that used the CLI is marked `used the CLI`.
 - At the home, attn calls are executions, counted alike on both surfaces. A tool call is a line of the daemon's log (`agent tools: …`), with its refusal: each command a script ran, and each call of `ask` and `skill`. A CLI call is one run of the `attn` the session's shell finds: the driver starts the daemon from a folder where `attn` is a recorder that notes each command's arguments and exit code and then runs the real CLI. The driver refuses to start when the recorder records nothing. Hook calls (`attn _…`) pass through unrecorded. Exit 2 is a usage refusal. Any other non-zero exit is a refusal, except of a command that asks for `--help`, that lost its pipe's reader (exit 141) or that the sandbox blocked (`blocked` below), so a command that answers with its exit code, such as `presence --seed-ids` without seeds, counts as refused. The transcript supplies a tool call's arguments, matched by order; for a command a script ran, they are the text of all the session's scripts. Commands that ran for certain but that the recorder missed are named as `unrecorded` in the table, and a run whose commands were all missed has a fault. A Codex rollout lists each shell command that ran. For the other harnesses, the transcript's shell calls that the harness did not refuse count. All the commands of a script count when they follow each other with nothing between, or form one `&&` chain that succeeded. Any other script, such as one with `||`, a loop or an `if`, counts only its first command, because a branch may not have run. A code-mode script outside Codex counts none, because the transcript does not say which of its commands ran.
 - On an outpost, nothing records the calls, so they are read from the transcript: a tool of attn's server, a tool named in a code-mode script, or an `attn` command in the agent's shell, unless Claude Code refused the call (`denied` below). A loop there counts once, a command in a branch counts whether or not it ran, and a command shows as refused only when it is the whole shell command and its result is an error, so a failure inside a longer line or a script that runs several commands does not show. Compare an outpost's counts only with another outpost's.
 - `blocked` counts, at the home only, the commands that fail with attn's own message that the sandbox blocks its socket, as Codex's does. attn refused nothing, so they are not CLI calls, refusals or failures, and a probe does not pass on one. A command that fails for another reason, such as a parse error, is a CLI failure even inside a sandbox. Codex usually reruns such a command outside the sandbox, so each adds time. How many there are depends on the rules in the harness home's `.codex/rules`, where attn's own message suggests allowing the prefix.
@@ -71,12 +71,11 @@ The `codex` cells run through a wrapper in `codex_executable` that adds `allow_l
 
 ### Cells
 
-A cell is a harness, a setting and a place:
+A cell is a harness and a place:
 
 | Flag | Values | Default |
 |---|---|---|
 | `--harness` | `claude`, `claude-code-mode`, `codex`, `sigma`, each with an optional `@<model>` that sets `default_model_<harness>`, and `:<effort>` after it that sets `default_effort_<harness>` | `claude,codex` |
-| `--tools` | `on`, `off`: `agent_tools_enabled` | `on`; with `--grid`, `on,off` |
 | `--outpost` | `<outpost name>=<ssh destination>`, repeatable as a comma list | none: the home only |
 | `--no-home` | with `--outpost`, run the outposts' cells only; refused without it | the home's cells run too |
 | `--outpost-tool-home` | an absolute path on the outposts, the same one for every outpost: its [tool home](#harness-homes) | the outpost user's own harness homes |
@@ -146,16 +145,16 @@ The probes are the former `scripts/agent-eval.mjs`, each a plain request. A prob
 
 ## Run the grid
 
-The grid is check C6: Claude Code and Codex at the home, with the tools on and off. Run it in one command:
+The grid is check C6: Claude Code and Codex at the home. Run it in one command:
 
 ```sh
 bun scripts/agent-bench/instance/bench.ts --instance bench --grid --tool-home ~/attn-agent-bench-home \
   --harness claude@<model>:<effort>,codex@<model>:<effort>
 ```
 
-`--grid` sets `--tools on,off` and the tasks: the seven, the harder and the ask tasks at three runs each, and the 13 probes in `GRID_PROBE_IDS` (`instance/probes.ts`) at one run each. The set leaves out probes whose family a task or another probe in the set covers, and every `chief-*` probe but `chief-journal`. Over the two harnesses and two settings, that is 16 tasks at 12 runs each and 13 probes at 4 each: 244 runs. Flags given beside `--grid` override it, so one cell is the same command with one `--harness` and one `--tools`. Sigma and code mode are outside the grid; add them with `--harness`. The grid's staged tasks keep it on the home. The cells of one task run one after another, in an order that reverses from task to task, so a drift in the provider hits them alike.
+`--grid` sets the tasks: the seven, the harder and the ask tasks at three runs each, and the 13 probes in `GRID_PROBE_IDS` (`instance/probes.ts`) at one run each. The set leaves out probes whose family a task or another probe in the set covers, and every `chief-*` probe but `chief-journal`. Over the two harnesses, that is 16 tasks at 6 runs each and 13 probes at 2 each: 122 runs. Flags given beside `--grid` override it, so one cell is the same command with one `--harness`. Sigma and code mode are outside the grid; add them with `--harness`. The grid's staged tasks keep it on the home. The cells of one task run one after another, in an order that reverses from task to task, so a drift in the provider hits them alike.
 
-What the grid costs, from 29 runs on 2026-11-25 (the harder tasks, `progress` and `ask-tradeoff`, with Sonnet 5.5 and GPT-6.2 Sol at medium effort): the prompt's turn took 8 to 24 s on Claude Code and 14 to 45 s on Codex, and a run took about 26 s on average with its launch, setup and judging. A Claude Code run used 126k to 365k input tokens, mostly cache reads, and cost $0.09 to $0.16 at API prices, $0.12 on average. A Codex run used 76k to 378k input tokens. attn has no price for that model. The grid has 122 Claude Code runs, so on Sonnet it costs about $15 at API prices if its other tasks and probes cost what these did. With two runs of a cell at a time, the grid is 180 rounds one after another, about an hour and a half with the cargo build and slower tasks such as `msg-delegate`. On subscriptions it spends that share of your plan's limits.
+What the grid costs, from 29 runs on 2026-11-25 (the harder tasks, `progress` and `ask-tradeoff`, with Sonnet 5.5 and GPT-6.2 Sol at medium effort): the prompt's turn took 8 to 24 s on Claude Code and 14 to 45 s on Codex, and a run took about 26 s on average with its launch, setup and judging. A Claude Code run used 126k to 365k input tokens, mostly cache reads, and cost $0.09 to $0.16 at API prices, $0.12 on average. A Codex run used 76k to 378k input tokens. attn has no price for that model. The grid has 61 Claude Code runs, so on Sonnet it costs about $7 at API prices if its other tasks and probes cost what these did. With two runs of a cell at a time, the grid is about 90 rounds one after another, about 45 minutes with the cargo build and slower tasks such as `msg-delegate`. On subscriptions it spends that share of your plan's limits.
 
 ## Run the view bench
 

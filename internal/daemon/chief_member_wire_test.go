@@ -124,7 +124,7 @@ func TestAChiefWithoutAHarnessKeepsItsMailUntilItIsConfigured(t *testing.T) {
 		t.Fatalf("the Chief's first prompt: %s", prompt)
 	}
 	run.Reply("Ready. <!-- attn:state=idle -->")
-	if prompt := run.Prompted(); !strings.Contains(prompt, "attn agent inbox") {
+	if prompt := run.Prompted(); !strings.Contains(prompt, inboxDoorbell) {
 		t.Fatalf("the kept mail did not ring the Chief: %s", prompt)
 	}
 	items := readInbox(t, cli, string(woken.SessionID), 0).Items
@@ -159,7 +159,7 @@ func TestChiefMailReachesItAfterCloseAndRename(t *testing.T) {
 	}
 	next.Prompted()
 	next.Reply("Ready. <!-- attn:state=idle -->")
-	if prompt := next.Prompted(); !strings.Contains(prompt, "attn agent inbox") {
+	if prompt := next.Prompted(); !strings.Contains(prompt, inboxDoorbell) {
 		t.Fatalf("mail did not ring: %s", prompt)
 	}
 	_, err = cli.CrewRetire("chief")
@@ -285,7 +285,7 @@ func TestAnUpgradeHandsTodaysChiefRoleToAPrefilledChiefMember(t *testing.T) {
 	woken := startCrew(t, cli, "chief", "")
 	run := w.Launched(string(woken.SessionID))
 	guidance := launchGuidance(t, w, run)
-	for _, want := range []string{"You are the Chief", "attn agent msg " + old, "attn session transcript " + old} {
+	for _, want := range []string{"You are the Chief", `agent_msg({target: "` + old, `session_transcript({id: "` + old} {
 		if !strings.Contains(guidance, want) {
 			t.Fatalf("the first-day guidance misses %q: %s", want, guidance)
 		}

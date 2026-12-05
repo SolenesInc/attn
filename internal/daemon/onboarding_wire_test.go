@@ -72,7 +72,7 @@ func TestAnExistingUsersChiefTakesTheTourAndNamesItsPredecessor(t *testing.T) {
 	woken := startCrew(t, cli, "chief", "")
 	run := w.Launched(string(woken.SessionID))
 	guidance := launchGuidance(t, w, run)
-	for _, want := range []string{onboardingReference, "open with the tour", "attn agent msg " + old} {
+	for _, want := range []string{onboardingReference, "open with the tour", `agent_msg({target: "` + old} {
 		if !strings.Contains(guidance, want) {
 			t.Fatalf("the tour's launch lacks %q: %s", want, guidance)
 		}

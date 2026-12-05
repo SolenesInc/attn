@@ -26,7 +26,6 @@ func TestNoProcessALaunchStartsHoldsTheAgentCredentialInItsArguments(t *testing.
 	loginShell := recordingLoginShell(t, s)
 	s.Start()
 	app := s.App()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
 	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		launch := string(h)
 		session := s.Spawn(app, h, s.Path(string(h)))

@@ -12,7 +12,6 @@ func TestAnAgentOpensTypesIntoReadsMovesAndClosesAShellWithTheTerminalTools(t *t
 	t.Setenv("SHELL", "/bin/bash")
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	tools := listOfferedTools(t, agent)
@@ -70,7 +69,6 @@ func TestAnAgentOpensTypesIntoReadsMovesAndClosesAShellWithTheTerminalTools(t *t
 func TestTerminalCommandsReachNothingInAnotherProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	home := w.Spawn(app, fakeagent.Claude, w.Path("home"))
 	work := w.AppOn(createProfile(app, "Work").ID)
 	stranger := w.Spawn(work, fakeagent.Claude, w.Path("work"))

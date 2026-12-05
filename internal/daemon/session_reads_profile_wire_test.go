@@ -49,7 +49,6 @@ func (r toolReads) run(t *testing.T, name string, args map[string]any, out any) 
 func TestSessionReadsAndActivityClearKeepToTheCallersProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	home := app.SelectedProfile()
 	mine := w.Spawn(app, fakeagent.Claude, w.Path("mine"))
 	private := createProfile(app, "Private")

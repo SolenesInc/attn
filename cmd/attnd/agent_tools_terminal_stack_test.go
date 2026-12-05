@@ -19,11 +19,6 @@ func TestAToolCallOpensABashShellRunsACommandWithoutWaitingAndReadsTheLastBlock(
 	s.Vars = append(s.Vars, "SHELL=/bin/bash")
 	s.Start()
 	app := s.App()
-	mark := app.EventCount()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
-	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["agent_tools_enabled"] == "true"
-	})
 	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
 	tools := claudeToolEndpoint(t, s.LaunchedCarrying(app.Terminal(session)))
 
@@ -113,11 +108,6 @@ func TestTerminalToolsAnswerWithoutWaitingOnTheShell(t *testing.T) {
 	prompted := s.PauseEvery(pausepoint.TerminalOpenCommandAtPrompt)
 	s.Start()
 	app := s.App()
-	mark := app.EventCount()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
-	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["agent_tools_enabled"] == "true"
-	})
 	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
 	claude := s.LaunchedCarrying(app.Terminal(session))
 	tools := claudeToolEndpoint(t, claude)
@@ -167,11 +157,6 @@ func TestTerminalWaitUntilPromptWaitsForTheCommandATerminalOpenToolTyped(t *test
 	s.Vars = append(s.Vars, "SHELL=/bin/bash", slowToStartEachCommand)
 	s.Start()
 	app := s.App()
-	mark := app.EventCount()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
-	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["agent_tools_enabled"] == "true"
-	})
 	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
 	tools := claudeToolEndpoint(t, s.LaunchedCarrying(app.Terminal(session)))
 
@@ -206,11 +191,6 @@ exec /bin/bash "$@"
 	s.Vars = append(s.Vars, "SHELL="+bash)
 	s.Start()
 	app := s.App()
-	mark := app.EventCount()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
-	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["agent_tools_enabled"] == "true"
-	})
 	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
 	tools := claudeToolEndpoint(t, s.LaunchedCarrying(app.Terminal(session)))
 	const accepted = "printf '%s-%s\\n' accepted ran"
@@ -249,11 +229,6 @@ func TestACommandTerminalOpenWasTypingWhenTheDaemonRestartedIsNoticedAsMayHaveRu
 	typed := s.PauseAt(pausepoint.TerminalOpenCommandTyped)
 	s.Start()
 	app := s.App()
-	mark := app.EventCount()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
-	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["agent_tools_enabled"] == "true"
-	})
 	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
 	tools := claudeToolEndpoint(t, s.LaunchedCarrying(app.Terminal(session)))
 	appended := filepath.Join(s.Dir, "appended")

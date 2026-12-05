@@ -10,7 +10,6 @@ import (
 func TestTheSkillAndGuideToolsPrintTheMapReferencesAndPages(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 
@@ -58,7 +57,6 @@ func TestTheSkillAndGuideToolsPrintTheMapReferencesAndPages(t *testing.T) {
 func TestTheViewGuideGivesTheViewLanguageWhileViewsAreOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 

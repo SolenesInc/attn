@@ -159,7 +159,7 @@ func TestADelegationOpeningNamesTheSeedsChecksOrSaysItHasNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	prompt := w.Launched(string(withChecks.SessionID)).Prompted()
-	if !strings.Contains(prompt, "Report C1, C3 and the plot's shared C5 with `attn seed check report`") || strings.Contains(prompt, "C4") {
+	if !strings.Contains(prompt, "Report C1, C3 and the plot's shared C5 with `seed_check_report`") || strings.Contains(prompt, "C4") {
 		t.Errorf("the delegate on a seed with checks was prompted %q; want C1, C3 and the shared C5 named, the removed C4 left out", prompt)
 	}
 

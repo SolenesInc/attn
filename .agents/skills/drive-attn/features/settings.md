@@ -40,7 +40,7 @@ Appearance.
 
 ### Agents
 
-- `attn settings` (`cli/attn/src/commands/settings/`, `internal/catalog/content/settings.yaml`): `list` (with `--all`, `--features` and `--json`), `get <key>` and `set <key> <value>` (each with `--json`). When `agent_tools_enabled` is on, each is also the tool `settings_list`, `settings_get` or `settings_set`; a shell that shows no session may call them too. `set` to `""` restores the default of a key that has one, such as `theme` or `projects_directory`, or where the key's description allows it. A key family such as `default_model_<harness>` is set through a concrete key, such as `default_model_claude`.
+- `attn settings` (`cli/attn/src/commands/settings/`, `internal/catalog/content/settings.yaml`): `list` (with `--all`, `--features` and `--json`), `get <key>` and `set <key> <value>` (each with `--json`). Each is also the tool `settings_list`, `settings_get` or `settings_set`; a shell that shows no session may call them too. `set` to `""` restores the default of a key that has one, such as `theme` or `projects_directory`, or where the key's description allows it. A key family such as `default_model_<harness>` is set through a concrete key, such as `default_model_claude`.
 - Prompts: the attn map tells agents to read and change daemon settings with `attn settings list`, `get` and `set`, (`internal/prompts/content/session/attn-map/settings.md`).
 
 ## Driving it

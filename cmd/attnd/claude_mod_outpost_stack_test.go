@@ -125,7 +125,7 @@ func (m *outpostMod) ringHeld(t *testing.T) {
 	if err := m.outpost.Client().UpdateState(m.terminal, protocol.StateWaitingInput); err != nil {
 		t.Fatal(err)
 	}
-	m.modEvent(t, fakeagent.ModEventHeld, "attn agent inbox")
+	m.modEvent(t, fakeagent.ModEventHeld, "unread items in your attn inbox")
 }
 
 func (m *outpostMod) modEvent(t *testing.T, kind, text string) {
@@ -153,7 +153,7 @@ func TestAMessageFromHomeReachesAnOutpostClaudeThroughTheMod(t *testing.T) {
 	m := newOutpostMod(t)
 	m.sendMail(t, m.session, "the discount is applied after tax")
 	got := m.run.Prompted()
-	if !m.run.ThroughMod || !strings.Contains(got, "attn agent inbox") {
+	if !m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
 		t.Fatalf("the agent took %q (through the mod: %t), want the ring through the mod", got, m.run.ThroughMod)
 	}
 }
@@ -169,7 +169,7 @@ func TestARingReturnedOnAnOutpostIsUnreadAtHomeWithItsAttemptTakenBack(t *testin
 		m.workingOn(t, app, "carry on")
 	}
 	m.ringHeld(t)
-	m.submittedAtTurnEnd(t, "attn agent inbox", false)
+	m.submittedAtTurnEnd(t, "unread items in your attn inbox", false)
 }
 
 func TestARingReturnedWhileTheHomeLinkIsDownIsUnreadAtHomeAfterItComesBack(t *testing.T) {
@@ -250,7 +250,7 @@ func TestARingQueuedOnAnOutpostSurvivesItsRestartWhileTheHomeIsAway(t *testing.T
 	}
 	m.outpost.AwaitTimer(claudemod.AckTimer)
 	resumeMod()
-	m.modEvent(t, fakeagent.ModEventHeld, "attn agent inbox")
+	m.modEvent(t, fakeagent.ModEventHeld, "unread items in your attn inbox")
 }
 
 func TestAUserMessageTheModReturnsAfterTheOutpostRestartsReachesTheSessionOnce(t *testing.T) {
@@ -318,7 +318,7 @@ func TestARingIsNotTypedWhenTheDaemonDiesBeforeRecordingWhatTheModHolds(t *testi
 		mailed <- m.home.Run(testworld.Invocation{Args: []string{"agent", "msg", m.session, "the discount is applied after tax"}, Session: outpostModSender})
 	}()
 	answering.Await()
-	m.modEvent(t, fakeagent.ModEventHeld, "attn agent inbox")
+	m.modEvent(t, fakeagent.ModEventHeld, "unread items in your attn inbox")
 
 	resumeMod := m.run.ModPause()
 	m.home.Kill()
@@ -328,7 +328,7 @@ func TestARingIsNotTypedWhenTheDaemonDiesBeforeRecordingWhatTheModHolds(t *testi
 	m.home.AwaitTimer(claudemod.AckTimer)
 	resumeMod()
 	answering.Await()
-	m.modEvent(t, fakeagent.ModEventHeld, "attn agent inbox")
+	m.modEvent(t, fakeagent.ModEventHeld, "unread items in your attn inbox")
 	answering.Release()
 
 	mark := len(app.Log())
@@ -355,7 +355,7 @@ func TestMailArrivingWhileAnOutpostModRedialsAfterARestartWaitsForTheMod(t *test
 	}
 	m.outpost.AwaitTimer(claudemod.AckTimer)
 	resumeMod()
-	m.modEvent(t, fakeagent.ModEventHeld, "attn agent inbox")
+	m.modEvent(t, fakeagent.ModEventHeld, "unread items in your attn inbox")
 }
 
 func TestAClaudeWhoseModNeverComesBackAfterARestartIsTypedInto(t *testing.T) {
@@ -371,7 +371,7 @@ func TestAClaudeWhoseModNeverComesBackAfterARestartIsTypedInto(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.home.FirePending(claudemod.ReachTimer)
-	if got := m.run.Prompted(); m.run.ThroughMod || !strings.Contains(got, "attn agent inbox") {
+	if got := m.run.Prompted(); m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
 		t.Fatalf("the agent took %q (through the mod: %t), want the ring typed", got, m.run.ThroughMod)
 	}
 }
@@ -392,7 +392,7 @@ func TestARingCaughtWhileTheModDropsAfterARestartIsTypedInto(t *testing.T) {
 	enqueuing.Await()
 	m.home.FirePending(claudemod.ReachTimer)
 	enqueuing.Release()
-	if got := m.run.Prompted(); m.run.ThroughMod || !strings.Contains(got, "attn agent inbox") {
+	if got := m.run.Prompted(); m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
 		t.Fatalf("the agent took %q (through the mod: %t), want the ring typed", got, m.run.ThroughMod)
 	}
 }

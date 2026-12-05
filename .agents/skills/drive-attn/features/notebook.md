@@ -40,7 +40,7 @@ agent's write and the user's typing land together. The chief treats the notebook
 
 ### Agents
 
-- `attn journal append (--entry <text> | --entry-file <path>) [--date YYYY-MM-DD] [--session <id>] [--json]` (`cli/attn/src/commands/journal/`, `internal/catalog/content/journal.yaml`), and the tool `journal_append` when `agent_tools_enabled` is on. There is no notebook CLI: agents read and edit notes with their own file tools.
+- `attn journal append (--entry <text> | --entry-file <path>) [--date YYYY-MM-DD] [--session <id>] [--json]` (`cli/attn/src/commands/journal/`, `internal/catalog/content/journal.yaml`), and the tool `journal_append`. There is no notebook CLI: agents read and edit notes with their own file tools.
 - `attn settings get notebook.root.effective [--profile <name|id>]` gives the folder the caller's profile uses (on an outpost, the copy of that folder, inside a session only). `attn settings set notebook.root <path> [--profile <name|id>]` sets a profile's folder. Inside a session, both commands use the session's profile.
 - Prompts: the Chief's guidance names the notebook (`internal/prompts/content/crew/v2/chief.md`), and `attn skill --reference notebook` covers the two layers, frontmatter, links and the journal command (`internal/prompts/content/skills/attn/references/notebook.md`).
 

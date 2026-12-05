@@ -155,7 +155,6 @@ func TestTheAskToolRequiresItsMarkdownAndSpeaksOnlyInToolWords(t *testing.T) {
 func TestAPluginWithoutLaunchInstructionsCanReadAskGuidance(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
 	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"agent_tools": true})
 	awaitDriverAvailable(app, "snipe")

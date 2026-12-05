@@ -57,8 +57,8 @@ func TestAHandoverStartsTheSuccessorWhereThePredecessorLeftOff(t *testing.T) {
 		t.Errorf("the unfinished work reads %q (%v), want it intact", got, err)
 	}
 	prompt := w.Launched(string(successor.SessionID)).Prompted()
-	if !strings.Contains(prompt, "attn seed show "+seed) || strings.Contains(prompt, body) || strings.Contains(prompt, "Continue from the failing test.") {
-		t.Errorf("the successor was prompted %q, want a pointer to attn seed show %s without the seed's body or handoff", prompt, seed)
+	if !strings.Contains(prompt, seedPointer(seed, true)) || strings.Contains(prompt, body) || strings.Contains(prompt, "Continue from the failing test.") {
+		t.Errorf("the successor was prompted %q, want a pointer to seed %s without the seed's body or handoff", prompt, seed)
 	}
 	seedHandoverHeldBy(t, cli, seed, string(successor.SessionID), 1)
 	if notes := lifeShow(t, cli, seed).Notes; !slices.ContainsFunc(notes, func(note protocol.SeedNote) bool {

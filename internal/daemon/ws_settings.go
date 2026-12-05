@@ -204,7 +204,6 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	for _, h := range d.harnesses() {
 		h.SettingChanged(key)
 	}
-	d.appServer.SettingChanged(key)
 }
 
 func (d *Daemon) refreshChangedSettings(before map[string]string, restated ...string) {

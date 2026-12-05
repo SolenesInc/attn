@@ -2,7 +2,6 @@ package daemon_test
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -56,24 +55,21 @@ func TestAClaudeCodeSessionKeepsItsPeerToolsAndIsToldToReachOtherAgentsThroughAt
 	const notAttns = "Claude Code's own `ListAgents` and `SendMessage` tools are not attn's"
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
-	for _, tools := range []bool{false, true} {
-		setSetting(t, app, "agent_tools_enabled", strconv.FormatBool(tools))
-		claude := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("claude"), func(m *protocol.SpawnSessionMessage) {
-			m.InitialPrompt = protocol.Ptr("--help is text, not a flag")
-		}))
-		if slices.Contains(claude.Argv, "--disallowed-tools") {
-			t.Errorf("with agent_tools_enabled %t, claude launched with tools disallowed: %q", tools, claude.Argv)
-		}
-		if got := claude.Prompted(); got != "--help is text, not a flag" {
-			t.Errorf("claude was prompted %q", got)
-		}
-		if guidance := launchGuidance(t, w, claude); !strings.Contains(guidance, notAttns) {
-			t.Errorf("with agent_tools_enabled %t, claude launched without being told its peer tools are not attn's:\n%s", tools, guidance)
-		}
-		codex := w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("codex")))
-		if guidance := launchGuidance(t, w, codex); strings.Contains(guidance, notAttns) {
-			t.Errorf("with agent_tools_enabled %t, codex was told about Claude Code's peer tools:\n%s", tools, guidance)
-		}
+	claude := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("claude"), func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr("--help is text, not a flag")
+	}))
+	if slices.Contains(claude.Argv, "--disallowed-tools") {
+		t.Errorf("claude launched with tools disallowed: %q", claude.Argv)
+	}
+	if got := claude.Prompted(); got != "--help is text, not a flag" {
+		t.Errorf("claude was prompted %q", got)
+	}
+	if guidance := launchGuidance(t, w, claude); !strings.Contains(guidance, notAttns) {
+		t.Errorf("claude launched without being told its peer tools are not attn's:\n%s", guidance)
+	}
+	codex := w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("codex")))
+	if guidance := launchGuidance(t, w, codex); strings.Contains(guidance, notAttns) {
+		t.Errorf("codex was told about Claude Code's peer tools:\n%s", guidance)
 	}
 }
 
@@ -101,14 +97,14 @@ func TestCrewLaunchesWithQuickCaptureGuidance(t *testing.T) {
 	}
 }
 
-func TestAnAgentIsTaughtToPresentAReview(t *testing.T) {
+func TestAnAgentWithoutAttnsToolsIsTaughtToPresentAReview(t *testing.T) {
 	const reviewRow = "`attn review` | `review` |"
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newWorld(t)
 	app := w.App()
-	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
-		session := w.Spawn(app, harness, w.Path(string(harness)))
-		if guidance := launchGuidance(t, w, w.Launched(session)); !strings.Contains(guidance, reviewRow) {
-			t.Fatalf("%s launched without the review row in the map:\n%s", harness, guidance)
-		}
+	plain := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"launch_instructions": true})
+	awaitDriverAvailable(app, "plain")
+	_, launch := spawnDriven(w, app, plain, w.Path("shop"))
+	if launch.Instructions == nil || !strings.Contains(launch.Instructions.Content, reviewRow) {
+		t.Fatalf("a plugin harness without attn's tools launched without the review row in the map: %+v", launch.Instructions)
 	}
 }

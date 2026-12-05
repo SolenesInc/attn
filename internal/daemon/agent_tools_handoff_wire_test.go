@@ -10,7 +10,6 @@ import (
 func TestTheHandoffToolFilesTheMembersLetterAndEndsItsSession(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "agent_tools_enabled", "true")
 	day := startCrew(t, w.Client(), "trellis", "")
 	w.Launched(string(day.SessionID))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(string(day.SessionID)))}

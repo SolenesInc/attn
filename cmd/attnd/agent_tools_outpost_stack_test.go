@@ -23,7 +23,6 @@ type outpostTools struct {
 	t             *testing.T
 	home, outpost *testworld.Stack
 	pair          *testworld.OutpostPair
-	remote        *testworld.Peer
 	seed          string
 }
 
@@ -33,21 +32,11 @@ func newOutpostTools(t *testing.T, harness fakeagent.Harness) *outpostTools {
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
-	o := &outpostTools{t: t, home: home, outpost: outpost, pair: pair, remote: outpost.App()}
+	o := &outpostTools{t: t, home: home, outpost: outpost, pair: pair}
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	o.setTools("true")
 	o.seed = plant(t, home, "Work done on the outpost").ID
 	return o
-}
-
-func (o *outpostTools) setTools(value string) {
-	o.t.Helper()
-	mark := o.remote.EventCount()
-	requireStdout(o.t, o.home.Attn("settings", "set", "agent_tools_enabled", value), value)
-	testworld.AwaitSince(o.remote, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["agent_tools_enabled"] == value
-	})
 }
 
 func (o *outpostTools) spawn(harness fakeagent.Harness, dir string) (string, *fakeagent.Run) {
@@ -345,10 +334,9 @@ func TestAnAutomationRunToolOnAnOutpostGivesTheHomesAgentItsInputsIntegersExactl
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
-	o := &outpostTools{t: t, home: home, outpost: outpost, pair: pair, remote: outpost.App()}
+	o := &outpostTools{t: t, home: home, outpost: outpost, pair: pair}
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	o.setTools("true")
 	shop := outpost.Path("shop")
 	if err := os.MkdirAll(shop, 0o755); err != nil {
 		t.Fatal(err)
@@ -380,25 +368,6 @@ func TestAnOutpostAgentsCredentialIsRefusedByTheHomeAndByAnotherOutpost(t *testi
 			t.Errorf("%s answered the outpost agent's credential with %d %q, want 401 naming its agent key", name, status, reply)
 		}
 	}
-}
-
-func TestTurningTheToolsOffAtTheHomeRefusesTheNextCallOfAnAgentRunningOnAnOutpost(t *testing.T) {
-	o := newOutpostTools(t, fakeagent.Claude)
-	session, claude := o.spawn(fakeagent.Claude, o.outpost.Path("shop"))
-	tools := claudeToolEndpoint(t, claude)
-	var noted protocol.SeedNoteResult
-	tools.structured(t, "seed_note", map[string]any{"seed": o.seed, "text": "While the tools are on"}, &noted)
-
-	o.setTools("false")
-	refused := tools.call(t, "seed_note", map[string]any{"seed": o.seed, "text": "After the home turned them off"})
-	if !refused.IsError || !strings.HasPrefix(refused.Text, "setting_off: ") || !strings.Contains(refused.Text, "agent_tools_enabled") {
-		t.Errorf("seed_note after the home turned the tools off answered error=%v %q, want the setting's refusal", refused.IsError, refused.Text)
-	}
-	o.requireNoteBy(session, "While the tools are on")
-
-	o.setTools("true")
-	tools.structured(t, "seed_note", map[string]any{"seed": o.seed, "text": "On again"}, &noted)
-	o.requireNoteBy(session, "On again")
 }
 
 func TestACLICommandFromASharedCodexThreadNoSessionHoldsOnAnOutpostRunsInTheThreadsProfile(t *testing.T) {

@@ -101,19 +101,20 @@ func (p Priming) GardenSection() string {
 	}
 	return prompts.RenderText("crew", "garden", prompts.Values{
 		"garden_read": fmt.Sprint(p.GardenRead),
-		"held_seeds":  heldSeedEntries(p.Held),
+		"held_seeds":  heldSeedEntries(p.Held, p.AgentTools),
 		"held_total":  total,
 		"held_limit":  fmt.Sprint(len(p.Held)),
 		"plot_ready":  plotReadyLines(p.Plots),
+		"agent_tools": fmt.Sprint(p.AgentTools),
 	})
 }
 
-func heldSeedEntries(held []HeldSeed) string {
+func heldSeedEntries(held []HeldSeed, agentTools bool) string {
 	entries := make([]string, 0, len(held))
 	for _, seed := range held {
 		note := "No handoff note yet."
 		if text := strings.TrimSpace(seed.Handoff); text != "" {
-			note = "Freshest handoff: " + inlineHeldHandoff(text, seed.ID)
+			note = "Freshest handoff: " + inlineHeldHandoff(text, seed.ID, agentTools)
 		}
 		entries = append(entries, fmt.Sprintf("`%s` %s — %s\n%s", seed.ID, seed.Slug, seed.Title, note))
 	}
@@ -128,15 +129,16 @@ func plotReadyLines(plots []PlotReady) string {
 	return strings.Join(lines, "\n")
 }
 
-func inlineHeldHandoff(text, seedID string) string {
+func inlineHeldHandoff(text, seedID string, agentTools bool) string {
 	if len(text) <= MaxHeldHandoffBytes {
 		return text
 	}
 	return prompts.RenderText("crew", "trimmed-note", prompts.Values{
-		"text":  prompts.CutAtRune(text, MaxHeldHandoffBytes),
-		"limit": fmt.Sprint(MaxHeldHandoffBytes),
-		"total": fmt.Sprint(len(text)),
-		"seed":  seedID,
+		"text":        prompts.CutAtRune(text, MaxHeldHandoffBytes),
+		"limit":       fmt.Sprint(MaxHeldHandoffBytes),
+		"total":       fmt.Sprint(len(text)),
+		"seed":        seedID,
+		"agent_tools": fmt.Sprint(agentTools),
 	})
 }
 

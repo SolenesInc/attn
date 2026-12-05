@@ -58,7 +58,7 @@ func TestAgentMessageReachesRealClaudeThroughTheMod(t *testing.T) {
 	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", recipient, "the discount is applied after tax"}, Session: reviewer}); sent.Code != 0 {
 		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
 	}
-	const ring = "attn agent inbox"
+	const ring = "unread items in your attn inbox"
 	model.AwaitPrompt(t, ring)
 	working := testworld.AwaitSessionSince(app, mark, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
@@ -94,7 +94,6 @@ func TestRealClaudesFirstTurnOnItsBriefHasAttnsTools(t *testing.T) {
 		"DISABLE_AUTOUPDATER=1",
 	)
 	s.Start()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
 
 	const brief = "write the migration guide"
 	app := s.App()
@@ -170,7 +169,7 @@ func TestRefusingAPermissionQuestionLeavesRealClaudeFreeToTakeMessages(t *testin
 			if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", recipient, later}, Session: reviewer}); sent.Code != 0 {
 				t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
 			}
-			model.AwaitPrompt(t, "attn agent inbox")
+			model.AwaitPrompt(t, "unread items in your attn inbox")
 		})
 	}
 }
@@ -307,7 +306,7 @@ func TestMailFromHomeReachesRealClaudeOnAnOutpostThroughTheMod(t *testing.T) {
 	})
 	outpost.AwaitTimer(claudemod.PollHoldTimer)
 
-	const ring = "attn agent inbox"
+	const ring = "unread items in your attn inbox"
 	originOfRing := func(rings int, mail string) (string, string) {
 		t.Helper()
 		before := model.Mark()
@@ -467,7 +466,7 @@ func TestMailToRealClaudeStoppedAfterAQueuedPromptIsTypedWhenTheStopHoldEndsAndL
 	})
 
 	mark = model.Mark()
-	const ring = "attn agent inbox"
+	const ring = "unread items in your attn inbox"
 	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", recipient, "the discount is applied after tax"}, Session: reviewer}); sent.Code != 0 {
 		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
 	}

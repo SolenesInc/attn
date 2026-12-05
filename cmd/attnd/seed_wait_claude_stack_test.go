@@ -54,7 +54,7 @@ func TestSeedMailResumesARealWaitingClaudeTenderThroughTheMod(t *testing.T) {
 	}
 
 	const note = "On approval: merge the pull request."
-	const ring = "attn agent inbox"
+	const ring = "unread items in your attn inbox"
 	model.RunBashAfter(ring, `attn seed wait `+seed.ID+` -m "`+note+`" --in 6h`)
 	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", tender, "wait for the review"}, Session: reviewer}); sent.Code != 0 {
 		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)

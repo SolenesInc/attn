@@ -542,18 +542,6 @@ func (c *Client) reconcilePluginMCP() {
 	}
 }
 
-func (c *Client) reconcileAgentTools() {
-	c.mu.Lock()
-	connections := make([]*serverConnection, 0, len(c.connections))
-	for _, p := range c.connections {
-		connections = append(connections, p)
-	}
-	c.mu.Unlock()
-	for _, p := range connections {
-		p.reconcileAgentTools()
-	}
-}
-
 func (c *Client) serverConnectionAt(socket string) *serverConnection {
 	c.mu.Lock()
 	defer c.mu.Unlock()

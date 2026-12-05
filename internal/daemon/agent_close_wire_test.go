@@ -157,7 +157,6 @@ func TestAChiefCannotCloseAnAgentOfAnotherProfile(t *testing.T) {
 func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "agent_tools_enabled", "true")
 
 	panes := spawnPanes(w, app, w.Path("legacy"), w.Path("worker"), w.Path("dispatcher"))
 	legacy, worker, dispatcher := panes[0].session, panes[1].session, panes[2].session

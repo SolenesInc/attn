@@ -66,7 +66,7 @@ func TestTheAppMachinesTerminalsStayUsableWhileTheHomeIsAway(t *testing.T) {
 	}
 	for _, refused := range []any{
 		protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: "s-offline", Agent: protocol.AgentShellValue, Cwd: w.laptop.Path("on-laptop"), Cols: 80, Rows: 24},
-		protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "agent_tools_enabled", Value: "true"},
+		protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "asks_enabled", Value: "true"},
 	} {
 		machine.Send(refused)
 		if got := testworld.Refused(machine); !strings.Contains(protocol.Deref(got.Error), "home") {

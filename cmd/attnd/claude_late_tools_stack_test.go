@@ -82,7 +82,6 @@ exec %[1]s --debug-file %[4]s "$@"
 		"DISABLE_AUTOUPDATER=1",
 	)
 	s.Start()
-	requireStdout(t, s.Attn("settings", "set", "agent_tools_enabled", "true"), "true")
 	return c
 }
 

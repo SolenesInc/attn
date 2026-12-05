@@ -38,7 +38,7 @@ func TestWhatTheUserTypesWhileAttnRingsTheDoorbellStaysInTheirDraft(t *testing.T
 	waiting.Release()
 	gap.Release()
 
-	if got := claude.Prompted(); strings.Contains(got, "half a thought") || !strings.Contains(got, "attn agent inbox") {
+	if got := claude.Prompted(); strings.Contains(got, "half a thought") || !strings.Contains(got, "unread items in your attn inbox") {
 		t.Errorf("the agent was prompted with %q, want attn's doorbell without the user's draft", got)
 	}
 	if result := sent.Wait(); result.Code != 0 {

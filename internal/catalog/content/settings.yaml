@@ -54,4 +54,4 @@ commands:
       - {name: value, type: clearable, required: true, cli: pos, placeholder: "<value>", doc: "the new value; empty restores the default"}
     result: SettingEntry
     examples:
-      - {key: agent_tools_enabled, value: "true"}
+      - {key: vim_mode_enabled, value: "true"}

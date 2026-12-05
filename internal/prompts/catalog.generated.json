@@ -29,9 +29,27 @@
                     "kind": "compose",
                     "children": [
                       {
-                        "kind": "text",
-                        "id": "crew.cleared",
-                        "source": "content/crew/cleared.md"
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "agent_tools",
+                            "kind": "flag",
+                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "crew.cleared-tools",
+                            "source": "content/crew/cleared-tools.md"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "crew.cleared",
+                            "source": "content/crew/cleared.md"
+                          }
+                        ]
                       },
                       {
                         "kind": "input",
@@ -2762,53 +2780,117 @@
           "delivery": "message_fragment",
           "description": "The adapter cuts a seed's handoff note at a UTF-8 boundary; the catalog adds the command for the whole note.",
           "body": {
-            "kind": "text",
-            "id": "crew.trimmed-note",
-            "source": "content/crew/trimmed-note.md",
-            "bindings": [
+            "kind": "choose",
+            "condition": {
+              "field": {
+                "name": "agent_tools",
+                "kind": "flag",
+                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+              },
+              "test": "enabled"
+            },
+            "children": [
               {
-                "name": "text",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                "kind": "text",
+                "id": "crew.trimmed-note-tools",
+                "source": "content/crew/trimmed-note-tools.md",
+                "bindings": [
+                  {
                     "name": "text",
-                    "kind": "text",
-                    "description": "Bounded note."
-                  }
-                }
-              },
-              {
-                "name": "limit",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "text",
+                        "kind": "text",
+                        "description": "Bounded note."
+                      }
+                    }
+                  },
+                  {
                     "name": "limit",
-                    "kind": "text",
-                    "description": "Priming budget in bytes."
-                  }
-                }
-              },
-              {
-                "name": "total",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "limit",
+                        "kind": "text",
+                        "description": "Priming budget in bytes."
+                      }
+                    }
+                  },
+                  {
                     "name": "total",
-                    "kind": "text",
-                    "description": "Original bytes."
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "total",
+                        "kind": "text",
+                        "description": "Original bytes."
+                      }
+                    }
+                  },
+                  {
+                    "name": "seed",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "seed",
+                        "kind": "text",
+                        "description": "Seed the note belongs to."
+                      }
+                    }
                   }
-                }
+                ]
               },
               {
-                "name": "seed",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                "kind": "text",
+                "id": "crew.trimmed-note",
+                "source": "content/crew/trimmed-note.md",
+                "bindings": [
+                  {
+                    "name": "text",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "text",
+                        "kind": "text",
+                        "description": "Bounded note."
+                      }
+                    }
+                  },
+                  {
+                    "name": "limit",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "limit",
+                        "kind": "text",
+                        "description": "Priming budget in bytes."
+                      }
+                    }
+                  },
+                  {
+                    "name": "total",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "total",
+                        "kind": "text",
+                        "description": "Original bytes."
+                      }
+                    }
+                  },
+                  {
                     "name": "seed",
-                    "kind": "text",
-                    "description": "Seed the note belongs to."
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "seed",
+                        "kind": "text",
+                        "description": "Seed the note belongs to."
+                      }
+                    }
                   }
-                }
+                ]
               }
             ]
           }
@@ -2843,20 +2925,51 @@
                     "kind": "compose",
                     "children": [
                       {
-                        "kind": "text",
-                        "id": "crew.v2.garden",
-                        "source": "content/crew/v2/garden.md",
-                        "bindings": [
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "agent_tools",
+                            "kind": "flag",
+                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
                           {
-                            "name": "held_seeds",
-                            "node": {
-                              "kind": "input",
-                              "field": {
+                            "kind": "text",
+                            "id": "crew.v2.garden-tools",
+                            "source": "content/crew/v2/garden-tools.md",
+                            "bindings": [
+                              {
                                 "name": "held_seeds",
-                                "kind": "text",
-                                "description": "Held seeds with their freshest handoff notes, one entry per blank-line-separated block."
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "held_seeds",
+                                    "kind": "text",
+                                    "description": "Held seeds with their freshest handoff notes, one entry per blank-line-separated block."
+                                  }
+                                }
                               }
-                            }
+                            ]
+                          },
+                          {
+                            "kind": "text",
+                            "id": "crew.v2.garden",
+                            "source": "content/crew/v2/garden.md",
+                            "bindings": [
+                              {
+                                "name": "held_seeds",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "held_seeds",
+                                    "kind": "text",
+                                    "description": "Held seeds with their freshest handoff notes, one entry per blank-line-separated block."
+                                  }
+                                }
+                              }
+                            ]
                           }
                         ]
                       },
@@ -2872,31 +2985,73 @@
                         },
                         "children": [
                           {
-                            "kind": "text",
-                            "id": "crew.garden-more",
-                            "source": "content/crew/garden-more.md",
-                            "bindings": [
+                            "kind": "choose",
+                            "condition": {
+                              "field": {
+                                "name": "agent_tools",
+                                "kind": "flag",
+                                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
                               {
-                                "name": "held_total",
-                                "node": {
-                                  "kind": "input",
-                                  "field": {
+                                "kind": "text",
+                                "id": "crew.garden-more-tools",
+                                "source": "content/crew/garden-more-tools.md",
+                                "bindings": [
+                                  {
                                     "name": "held_total",
-                                    "kind": "text",
-                                    "description": "How many seeds the member holds; blank unless the list was cut."
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "held_total",
+                                        "kind": "text",
+                                        "description": "How many seeds the member holds; blank unless the list was cut."
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "name": "held_limit",
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "held_limit",
+                                        "kind": "text",
+                                        "description": "How many held seeds this block lists."
+                                      }
+                                    }
                                   }
-                                }
+                                ]
                               },
                               {
-                                "name": "held_limit",
-                                "node": {
-                                  "kind": "input",
-                                  "field": {
+                                "kind": "text",
+                                "id": "crew.garden-more",
+                                "source": "content/crew/garden-more.md",
+                                "bindings": [
+                                  {
+                                    "name": "held_total",
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "held_total",
+                                        "kind": "text",
+                                        "description": "How many seeds the member holds; blank unless the list was cut."
+                                      }
+                                    }
+                                  },
+                                  {
                                     "name": "held_limit",
-                                    "kind": "text",
-                                    "description": "How many held seeds this block lists."
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "held_limit",
+                                        "kind": "text",
+                                        "description": "How many held seeds this block lists."
+                                      }
+                                    }
                                   }
-                                }
+                                ]
                               }
                             ]
                           }
@@ -2914,20 +3069,51 @@
                         },
                         "children": [
                           {
-                            "kind": "text",
-                            "id": "crew.garden-plots",
-                            "source": "content/crew/garden-plots.md",
-                            "bindings": [
+                            "kind": "choose",
+                            "condition": {
+                              "field": {
+                                "name": "agent_tools",
+                                "kind": "flag",
+                                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
                               {
-                                "name": "plot_ready",
-                                "node": {
-                                  "kind": "input",
-                                  "field": {
+                                "kind": "text",
+                                "id": "crew.garden-plots-tools",
+                                "source": "content/crew/garden-plots-tools.md",
+                                "bindings": [
+                                  {
                                     "name": "plot_ready",
-                                    "kind": "text",
-                                    "description": "One line per plot with its ready count."
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "plot_ready",
+                                        "kind": "text",
+                                        "description": "One line per plot with its ready count."
+                                      }
+                                    }
                                   }
-                                }
+                                ]
+                              },
+                              {
+                                "kind": "text",
+                                "id": "crew.garden-plots",
+                                "source": "content/crew/garden-plots.md",
+                                "bindings": [
+                                  {
+                                    "name": "plot_ready",
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "plot_ready",
+                                        "kind": "text",
+                                        "description": "One line per plot with its ready count."
+                                      }
+                                    }
+                                  }
+                                ]
                               }
                             ]
                           }
@@ -2936,9 +3122,27 @@
                     ]
                   },
                   {
-                    "kind": "text",
-                    "id": "crew.garden-empty",
-                    "source": "content/crew/garden-empty.md"
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "agent_tools",
+                        "kind": "flag",
+                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "crew.garden-empty-tools",
+                        "source": "content/crew/garden-empty-tools.md"
+                      },
+                      {
+                        "kind": "text",
+                        "id": "crew.garden-empty",
+                        "source": "content/crew/garden-empty.md"
+                      }
+                    ]
                   }
                 ]
               }
@@ -3017,20 +3221,51 @@
                             ]
                           },
                           {
-                            "kind": "text",
-                            "id": "crew.v2.first-day",
-                            "source": "content/crew/v2/first-day.md",
-                            "bindings": [
+                            "kind": "choose",
+                            "condition": {
+                              "field": {
+                                "name": "agent_tools",
+                                "kind": "flag",
+                                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
                               {
-                                "name": "charter_path",
-                                "node": {
-                                  "kind": "input",
-                                  "field": {
+                                "kind": "text",
+                                "id": "crew.v2.first-day-tools",
+                                "source": "content/crew/v2/first-day-tools.md",
+                                "bindings": [
+                                  {
                                     "name": "charter_path",
-                                    "kind": "text",
-                                    "description": "Charter path"
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "charter_path",
+                                        "kind": "text",
+                                        "description": "Charter path"
+                                      }
+                                    }
                                   }
-                                }
+                                ]
+                              },
+                              {
+                                "kind": "text",
+                                "id": "crew.v2.first-day",
+                                "source": "content/crew/v2/first-day.md",
+                                "bindings": [
+                                  {
+                                    "name": "charter_path",
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "charter_path",
+                                        "kind": "text",
+                                        "description": "Charter path"
+                                      }
+                                    }
+                                  }
+                                ]
                               }
                             ]
                           }
@@ -3131,9 +3366,27 @@
                 ]
               },
               {
-                "kind": "text",
-                "id": "crew.v2.operating-model",
-                "source": "content/crew/v2/operating-model.md"
+                "kind": "choose",
+                "condition": {
+                  "field": {
+                    "name": "agent_tools",
+                    "kind": "flag",
+                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "crew.v2.operating-model-tools",
+                    "source": "content/crew/v2/operating-model-tools.md"
+                  },
+                  {
+                    "kind": "text",
+                    "id": "crew.v2.operating-model",
+                    "source": "content/crew/v2/operating-model.md"
+                  }
+                ]
               },
               {
                 "kind": "when",
@@ -3179,20 +3432,51 @@
                         },
                         "children": [
                           {
-                            "kind": "text",
-                            "id": "crew.v2.chief-switchover",
-                            "source": "content/crew/v2/chief-switchover.md",
-                            "bindings": [
+                            "kind": "choose",
+                            "condition": {
+                              "field": {
+                                "name": "agent_tools",
+                                "kind": "flag",
+                                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
                               {
-                                "name": "previous_chief",
-                                "node": {
-                                  "kind": "input",
-                                  "field": {
+                                "kind": "text",
+                                "id": "crew.v2.chief-switchover-tools",
+                                "source": "content/crew/v2/chief-switchover-tools.md",
+                                "bindings": [
+                                  {
                                     "name": "previous_chief",
-                                    "kind": "text",
-                                    "description": "On the Chief's first day, the session that was the profile's Chief of Staff before the Chief was a crew member."
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "previous_chief",
+                                        "kind": "text",
+                                        "description": "On the Chief's first day, the session that was the profile's Chief of Staff before the Chief was a crew member."
+                                      }
+                                    }
                                   }
-                                }
+                                ]
+                              },
+                              {
+                                "kind": "text",
+                                "id": "crew.v2.chief-switchover",
+                                "source": "content/crew/v2/chief-switchover.md",
+                                "bindings": [
+                                  {
+                                    "name": "previous_chief",
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "previous_chief",
+                                        "kind": "text",
+                                        "description": "On the Chief's first day, the session that was the profile's Chief of Staff before the Chief was a crew member."
+                                      }
+                                    }
+                                  }
+                                ]
                               }
                             ]
                           }
@@ -3473,20 +3757,51 @@
                 "kind": "compose",
                 "children": [
                   {
-                    "kind": "text",
-                    "id": "crew.started-for-items",
-                    "source": "content/crew/started-for-items.md",
-                    "bindings": [
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "agent_tools",
+                        "kind": "flag",
+                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
                       {
-                        "name": "start_cause",
-                        "node": {
-                          "kind": "input",
-                          "field": {
+                        "kind": "text",
+                        "id": "crew.started-for-items-tools",
+                        "source": "content/crew/started-for-items-tools.md",
+                        "bindings": [
+                          {
                             "name": "start_cause",
-                            "kind": "text",
-                            "description": "Rendered by inboxStartCause: the unread items that started this session, one per line. Blank when the user started it."
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "start_cause",
+                                "kind": "text",
+                                "description": "Rendered by inboxStartCause: the unread items that started this session, one per line. Blank when the user started it."
+                              }
+                            }
                           }
-                        }
+                        ]
+                      },
+                      {
+                        "kind": "text",
+                        "id": "crew.started-for-items",
+                        "source": "content/crew/started-for-items.md",
+                        "bindings": [
+                          {
+                            "name": "start_cause",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "start_cause",
+                                "kind": "text",
+                                "description": "Rendered by inboxStartCause: the unread items that started this session, one per line. Blank when the user started it."
+                              }
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
@@ -3669,20 +3984,51 @@
                 },
                 "children": [
                   {
-                    "kind": "text",
-                    "id": "crew.home-move-stopped-runs",
-                    "source": "content/crew/home-move-stopped-runs.md",
-                    "bindings": [
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "agent_tools",
+                        "kind": "flag",
+                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
                       {
-                        "name": "runs",
-                        "node": {
-                          "kind": "input",
-                          "field": {
+                        "kind": "text",
+                        "id": "crew.home-move-stopped-runs-tools",
+                        "source": "content/crew/home-move-stopped-runs-tools.md",
+                        "bindings": [
+                          {
                             "name": "runs",
-                            "kind": "text",
-                            "description": "The stopped runs, one per line: automation name and id, run and session."
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "runs",
+                                "kind": "text",
+                                "description": "The stopped runs, one per line: automation name and id, run and session."
+                              }
+                            }
                           }
-                        }
+                        ]
+                      },
+                      {
+                        "kind": "text",
+                        "id": "crew.home-move-stopped-runs",
+                        "source": "content/crew/home-move-stopped-runs.md",
+                        "bindings": [
+                          {
+                            "name": "runs",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "runs",
+                                "kind": "text",
+                                "description": "The stopped runs, one per line: automation name and id, run and session."
+                              }
+                            }
+                          }
+                        ]
                       }
                     ]
                   }
@@ -11300,5 +11646,5 @@
       ]
     }
   ],
-  "definitions_hash": "b5398a25d91f650bc514ec2c943ac71d1705674aad61afe98f6ad9a07388a9f9"
+  "definitions_hash": "ec93e8d44cdce52531a213fc7f339ce4f53df30fb503596fcff92b031ac95cf6"
 }
