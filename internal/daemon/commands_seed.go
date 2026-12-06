@@ -290,8 +290,12 @@ func (d *Daemon) runSeedShow(ctx context.Context, c command.Caller, args command
 		return nil, err
 	}
 	shown, err := d.showFor(ctx, c, args.Seed, since)
-	if err != nil || args.Section == "" {
-		return shown, err
+	if err != nil {
+		return nil, err
+	}
+	if args.Section == "" {
+		d.consumeSeedBell(c.Session, shown.Seed.ID)
+		return shown, nil
 	}
 	part, err := garden.Section(shown.Seed.Body, args.Section)
 	if err != nil {

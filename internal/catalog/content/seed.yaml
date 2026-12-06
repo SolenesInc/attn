@@ -84,7 +84,7 @@ groups:
         text: |
           A plot's tender hears updates from every seed under the plot, including grandchildren, without a watch. When the claim ends, that coverage ends and attn withdraws unread updates unless a watch still covers them. Lifecycle moves ring current and covering tenders and watching sessions, and print who they rang. Harvesting or withering a blocker also rings the parties of each seed it was blocking, unless another open blocker still holds that seed. Notes stay quiet unless you add `--ring`. A successful action never rings the session that caused it. Automation acceptance is quiet, and its bell waits until the work is ready or the attempt needs attention.
 
-          A bell carries the seed, what moved, and the read that shows it: `attn seed show <id> --since <N>`, where N is the bookmark just before the first change the bell covers. Later changes join the unread bell, and the same read returns them too. Any `show` or `notes` of the seed resets the bell for the next meaningful move. You cannot recall updates already read or handed to an agent.
+          A bell carries the seed, what moved, and the read that shows it: `attn seed show <id> --since <N>`, where N is the bookmark just before the first change the bell covers. Later changes join the unread bell, and the same read returns them too. Reading the log, with `notes` or with a `show` that has no `--section`, marks the bell read, and the next meaningful move rings again. You cannot recall updates already read or handed to an agent.
         commands: [seed watch, seed unwatch]
       - title: Waits
         text: |

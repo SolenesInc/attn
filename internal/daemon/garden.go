@@ -1139,7 +1139,6 @@ func (d *Daemon) seedShow(ctx context.Context, msg *seedShowRequest) (*protocol.
 	}
 	handoff, handoffNewer := d.handoffAndNewer(seed.ID)
 	board, closed := d.seedBoard(read, seed.ID)
-	d.consumeSeedBell(sessionID, seed.ID)
 	return &protocol.SeedShowResult{
 		Seed:           wire,
 		Bookmark:       int(mark.head),

@@ -86,7 +86,11 @@ func TestUnreadBellsRingByChoiceAndCoalesceUntilTheSeedIsRead(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "planter", "watcher", "worker")
-		seed := plantSeedAs(t, cli, "planter", "delivery proof")
+		planted, err := cli.SeedPlant("planter", "delivery proof", "## Decisions\n- D1: Retry twice.", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		seed := planted.ID
 		gardenNudgeWatch(t, cli, "watcher", seed, false)
 
 		gardenNudgeNote(t, cli, "worker", seed, "ordinary progress", false)
@@ -117,6 +121,27 @@ func TestUnreadBellsRingByChoiceAndCoalesceUntilTheSeedIsRead(t *testing.T) {
 		gardenNudgeNote(t, cli, "worker", seed, "after the show", true)
 		w.advance(0)
 		gardenNudgeOneBell(t, cli, "watcher", seed, "note.added")
+
+		gardenNudgeNote(t, cli, "worker", seed, "before the reads of the body", true)
+		w.advance(0)
+		var part string
+		if err := cli.RunCommand("seed show", "watcher", map[string]any{"seed": seed, "section": "D1"}, &part); err != nil {
+			t.Fatalf("show a section from the watcher: %v", err)
+		}
+		if err := cli.RunCommand("seed show", "watcher", map[string]any{"seed": seed, "section": "Risks"}, &part); err == nil {
+			t.Fatal("a section the body lacks was not refused")
+		}
+		if err := cli.RunCommand("seed export", "watcher", map[string]any{"seed": seed}, &protocol.SeedExportResult{}); err != nil {
+			t.Fatalf("export from the watcher: %v", err)
+		}
+		gardenNudgeOneBell(t, cli, "watcher", seed, "note.added")
+
+		gardenNudgeNote(t, cli, "worker", seed, "before the show since a bookmark", true)
+		w.advance(0)
+		if _, err := cli.SeedShowSince("watcher", seed, 0); err != nil {
+			t.Fatalf("show since a bookmark from the watcher: %v", err)
+		}
+		gardenNudgeInboxIsEmpty(t, cli, "watcher", "after it showed the seed since a bookmark")
 	})
 }
 
