@@ -289,7 +289,7 @@ func (s *appServer) fork(raw json.RawMessage) (any, error) {
 	return struct{}{}, nil
 }
 
-// forkLocked starts a conversation that inherits from's entries through at and goes on with a sigma.forked entry
+// forkLocked starts a conversation that inherits from's entries through at and goes on with a forked entry
 // naming author, as Sigma's conversation/fork does. A fork with no id is named by its number.
 func (s *appServer) forkLocked(from, id string, at int64, author ServerAuthor) (string, string) {
 	parent := s.convs[from]
@@ -310,7 +310,7 @@ func (s *appServer) forkLocked(from, id string, at int64, author ServerAuthor) (
 	}
 	s.convs[id] = &ServerConversation{ID: id, Cwd: parent.Cwd, Target: parent.Target, Instructions: parent.Instructions, MCPServers: parent.MCPServers, Fork: &ServerFork{Of: from, At: at}, Status: "idle", requests: map[string]int{}}
 	s.transcriptLocked(id).Entries = inherited
-	s.appendLocked(id, serverEntry{Kind: "sigma.forked", Data: map[string]any{"author": author}})
+	s.appendLocked(id, serverEntry{Kind: "forked", Data: map[string]any{"author": author}})
 	return id, ""
 }
 

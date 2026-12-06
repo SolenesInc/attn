@@ -13,7 +13,7 @@ else the one `ATTN_SIGMA_EXECUTABLE` names, else the `sigma` on your login
 shell's PATH. When Attn finds none, Sigma shows as unavailable. Attn uses `SIGMA_HOME` from your login shell as the Sigma home, by
 default `~/.sigma`. The bare `sigma` uses the same home, so Attn and your
 terminal see the same conversations, sign-ins and config. Attn needs a Sigma
-that speaks protocol 6. A Sigma server that started before you updated Sigma
+that speaks protocol 7. A Sigma server that started before you updated Sigma
 may still speak an older one: Attn refuses it, with a message that names the
 protocol it speaks and the server process to stop, and starts a new server once
 that one has stopped.

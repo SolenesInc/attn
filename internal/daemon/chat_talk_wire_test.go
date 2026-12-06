@@ -58,7 +58,7 @@ func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContin
 
 	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
 	server.AwaitInterrupted(session)
-	row := screen.awaitRow(func(r chatRow) bool { return r.Kind == "sigma.interrupted" })
+	row := screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" })
 	var stop struct {
 		RequestID string `json:"requestId"`
 		Withdrawn []struct {

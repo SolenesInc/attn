@@ -29,7 +29,7 @@ const (
 	Sigma                  = Harness("sigma")
 	SampleServer           = Harness("sample-server")
 	serverIdleGrace        = 30 * time.Second // the real Sigma server's, docs/internal/harnesses/sigma.md
-	serverProtocol         = 6
+	serverProtocol         = 7
 	methodServerFakeReply  = "attn-fake/reply"
 	methodAwaitInterrupt   = "await_interrupt"
 	methodFailRun          = "fail_run"
@@ -648,7 +648,7 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 			conv = &p.ServerConversation
 			conv.Status, conv.requests = "idle", map[string]int{}
 			s.convs[p.ID] = conv
-			s.appendLocked(p.ID, serverEntry{Kind: "sigma.started", Data: map[string]any{"author": author}})
+			s.appendLocked(p.ID, serverEntry{Kind: "started", Data: map[string]any{"author": author}})
 		}
 		return conv, ""
 	case "conversation/fork":
@@ -697,7 +697,7 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 			conv.submitted++
 			submission = conv.submitted
 			conv.requests[p.RequestID] = submission
-			s.appendLocked(p.Conversation, serverEntry{Kind: "sigma.user", Data: map[string]any{"author": author, "requestId": p.RequestID}, Model: []json.RawMessage{message("user", map[string]any{"content": p.Text})}})
+			s.appendLocked(p.Conversation, serverEntry{Kind: "input", Data: map[string]any{"author": author, "requestId": p.RequestID}, Model: []json.RawMessage{message("user", map[string]any{"content": p.Text})}})
 			if conv.Status != "idle" {
 				conv.waiting = append(conv.waiting, serverWithdrawn{Submission: submission, RequestID: p.RequestID, Author: author, Text: p.Text})
 			}
@@ -736,7 +736,7 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		if p.RequestID != "" {
 			interrupted["requestId"] = p.RequestID
 		}
-		s.appendLocked(p.Conversation, serverEntry{Kind: "sigma.interrupted", Data: interrupted})
+		s.appendLocked(p.Conversation, serverEntry{Kind: "interrupted", Data: interrupted})
 		if conv.Status != "idle" {
 			s.statusLocked(conv, "idle", s.endedLocked(conv, map[string]any{"outcome": "interrupted"}))
 		}
@@ -896,10 +896,10 @@ func (s *appServer) end(conversation string, ended map[string]any) string {
 	}
 	runEnd := map[string]any{"outcome": ended["outcome"]}
 	if said, answered := ended["said"].(string); answered {
-		s.appendLocked(conversation, serverEntry{Kind: "pi.assistant", Model: []json.RawMessage{message("assistant", map[string]any{"content": []any{map[string]any{"type": "text", "text": said}}})}})
+		s.appendLocked(conversation, serverEntry{Kind: "assistant", Model: []json.RawMessage{message("assistant", map[string]any{"content": []any{map[string]any{"type": "text", "text": said}}})}})
 		runEnd["answer"] = s.nextEntry
 	}
-	s.appendLocked(conversation, serverEntry{Kind: "sigma.run_end", Data: runEnd})
+	s.appendLocked(conversation, serverEntry{Kind: "run_end", Data: runEnd})
 	s.statusLocked(conv, "idle", s.endedLocked(conv, ended))
 	if s.offline != nil {
 		close(s.offline)

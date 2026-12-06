@@ -369,11 +369,11 @@ func (f *serverFeed) takeView(raw json.RawMessage) ([]transcript.ServerEntry, in
 }
 
 func (f *serverFeed) takeDocs(docs map[string]json.RawMessage) {
-	f.usage = decodeJSON(docs["pi.usage"])
+	f.usage = decodeJSON(docs["usage"])
 	var live struct {
 		Compactions json.RawMessage `json:"compactions"`
 	}
-	_ = json.Unmarshal(docs["pi.live"], &live)
+	_ = json.Unmarshal(docs["live"], &live)
 	f.compactions = decodeJSON(live.Compactions)
 	f.usageChanged, f.compactionsChanged = true, true
 }
@@ -430,10 +430,10 @@ func (f *serverFeed) applyDocOp(kind string, path []any, args []json.RawMessage)
 		return
 	}
 	switch {
-	case path[0] == "pi.usage":
+	case path[0] == "usage":
 		f.usage = applyJSONOp(f.usage, kind, path[1:], args)
 		f.usageChanged = true
-	case path[0] == "pi.live" && len(path) == 1:
+	case path[0] == "live" && len(path) == 1:
 		f.compactionsChanged = true
 		if kind == "d" {
 			f.compactions = nil
@@ -444,7 +444,7 @@ func (f *serverFeed) applyDocOp(kind string, path []any, args []json.RawMessage)
 			_ = json.Unmarshal(args[0], &live)
 			f.compactions = decodeJSON(live.Compactions)
 		}
-	case path[0] == "pi.live" && path[1] == "compactions":
+	case path[0] == "live" && path[1] == "compactions":
 		f.compactions = applyJSONOp(f.compactions, kind, path[2:], args)
 		f.compactionsChanged = true
 	}
@@ -489,14 +489,14 @@ func (f *serverFeed) observe(ctx context.Context, entry transcript.ServerEntry, 
 		if !f.subagent {
 			f.p.c.host.Events().Prompt(harness.FromSession(f.session), time.Now(), harness.Prompt{Text: entry.Text(), Live: live, Titles: !f.titledFromHistory})
 		}
-	case "pi.assistant":
+	case "assistant":
 		for _, call := range entry.ToolCalls() {
 			f.calls[call.ID] = serverToolCall{name: call.Name, input: call.Arguments}
 		}
 		if !f.subagent && strings.TrimSpace(entry.Text()) != "" {
 			f.p.c.host.Events().Replied(f.session)
 		}
-	case "pi.tool-result":
+	case "tool_result":
 		finished := false
 		for _, result := range entry.ToolResults() {
 			call, known := f.calls[result.ToolCallID]
@@ -520,8 +520,8 @@ func (f *serverFeed) observe(ctx context.Context, entry transcript.ServerEntry, 
 }
 
 const (
-	serverPrompt   = "sigma.user"
-	serverSubagent = "sigma.subagent"
+	serverPrompt   = "input"
+	serverSubagent = "subagent"
 )
 
 func (f *serverFeed) requestBefore(ctx context.Context, result int64, id string) (serverToolCall, bool) {
@@ -529,7 +529,7 @@ func (f *serverFeed) requestBefore(ctx context.Context, result int64, id string)
 	found := false
 	params := map[string]any{"conversation": f.conversation, "to": result - 1, "order": "descending", "limit": serverEntriesPerCall}
 	err := pageEntries(ctx, f.c, params, func(entry transcript.ServerEntry) bool {
-		if entry.Kind != "pi.assistant" {
+		if entry.Kind != "assistant" {
 			return true
 		}
 		for _, call := range entry.ToolCalls() {

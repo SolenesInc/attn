@@ -160,7 +160,7 @@ func TestASigmaChatOnAServerSpeakingAnOlderProtocolIsRefusedNamingTheProcessToSt
 	if result.Success {
 		t.Fatal("a chat on a server answering protocol 2 launched, want it refused")
 	}
-	for _, want := range []string{"sigma initialize: ", "speaks attn-app-server protocol 2", "needs protocol 6", fmt.Sprintf("Stop pid %d", old.PID()), filepath.Join(w.Dir, "bin", "sigma") + " serve"} {
+	for _, want := range []string{"sigma initialize: ", "speaks attn-app-server protocol 2", "needs protocol 7", fmt.Sprintf("Stop pid %d", old.PID()), filepath.Join(w.Dir, "bin", "sigma") + " serve"} {
 		if !strings.Contains(reason, want) {
 			t.Errorf("the refusal %q does not say %q", reason, want)
 		}

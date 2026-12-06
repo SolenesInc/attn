@@ -107,7 +107,7 @@ func (s *appServer) transcriptLocked(conversation string) *serverTranscript {
 	t := s.transcripts[conversation]
 	if t == nil {
 		s.nextEntry++
-		t = &serverTranscript{Number: s.nextEntry, Docs: map[string]any{"pi.live": map[string]any{}, "pi.usage": map[string]any{"models": map[string]any{}, "tools": map[string]any{}}}}
+		t = &serverTranscript{Number: s.nextEntry, Docs: map[string]any{"live": map[string]any{}, "usage": map[string]any{"models": map[string]any{}, "tools": map[string]any{}}}}
 		s.transcripts[conversation] = t
 	}
 	return t
@@ -282,17 +282,17 @@ func (s *appServer) handleTranscriptKit(method string, raw json.RawMessage) (any
 			s.toolCallLocked(p.ThreadID, *p.Call)
 		}
 	case methodSetUsage:
-		s.docOpLocked(p.ThreadID, []any{"s", []any{"pi.usage", "models", p.Key}, p.Usage})
+		s.docOpLocked(p.ThreadID, []any{"s", []any{"usage", "models", p.Key}, p.Usage})
 	case methodServerCompacting:
-		s.docOpLocked(p.ThreadID, []any{"s", []any{"pi.live", "compactions"}, []any{map[string]any{"taskId": 1, "trigger": p.Text}}})
+		s.docOpLocked(p.ThreadID, []any{"s", []any{"live", "compactions"}, []any{map[string]any{"taskId": 1, "trigger": p.Text}}})
 	case methodServerCompacted:
-		s.docOpLocked(p.ThreadID, []any{"d", []any{"pi.live", "compactions"}})
-		s.appendLocked(p.ThreadID, serverEntry{Kind: "pi.compaction", Data: map[string]any{"reason": p.Text}})
+		s.docOpLocked(p.ThreadID, []any{"d", []any{"live", "compactions"}})
+		s.appendLocked(p.ThreadID, serverEntry{Kind: "compaction", Data: map[string]any{"reason": p.Text}})
 	case methodStartedElsewhere:
 		s.convs[p.ThreadID] = &ServerConversation{ID: p.ThreadID, Cwd: p.Key, Status: "idle", requests: map[string]int{}}
 		s.appendLocked(p.ThreadID,
-			serverEntry{Kind: "sigma.user", Data: map[string]any{"author": "you"}, Model: []json.RawMessage{message("user", map[string]any{"content": p.Text})}},
-			serverEntry{Kind: "pi.assistant", Model: []json.RawMessage{message("assistant", map[string]any{"content": []any{map[string]any{"type": "text", "text": "Started."}}})}},
+			serverEntry{Kind: "input", Data: map[string]any{"author": "you"}, Model: []json.RawMessage{message("user", map[string]any{"content": p.Text})}},
+			serverEntry{Kind: "assistant", Model: []json.RawMessage{message("assistant", map[string]any{"content": []any{map[string]any{"type": "text", "text": "Started."}}})}},
 		)
 	case methodServerSubagent, methodServerForkSubagent, methodServerWorker, methodServerForkWorker:
 		parent := s.convs[p.ThreadID]
@@ -334,9 +334,9 @@ func (s *appServer) handleTranscriptKit(method string, raw json.RawMessage) (any
 		if len(inherited) > 0 {
 			childTranscript.Entries = inherited
 		}
-		s.appendLocked(p.Key, serverEntry{Kind: "sigma.started", Data: map[string]any{"author": ServerAuthor{ID: "attn", Name: "attn"}}})
+		s.appendLocked(p.Key, serverEntry{Kind: "started", Data: map[string]any{"author": ServerAuthor{ID: "attn", Name: "attn"}}})
 		if !isWorker {
-			s.appendLocked(parent.ID, serverEntry{Kind: "sigma.subagent", Data: map[string]any{"call": callID, "conversation": childTranscript.Number, "title": p.Text}})
+			s.appendLocked(parent.ID, serverEntry{Kind: "subagent", Data: map[string]any{"call": callID, "conversation": childTranscript.Number, "title": p.Text}})
 		}
 	case methodServerMail:
 		conv := s.convs[p.ThreadID]
@@ -350,7 +350,7 @@ func (s *appServer) handleTranscriptKit(method string, raw json.RawMessage) (any
 		}
 		body := fmt.Sprintf("Message Type: NEW_TASK\nTask name: %s\nSender: %s\nPayload:\n%s", task, p.Key, p.Text)
 		s.appendLocked(conv.ID, serverEntry{
-			Kind:  "sigma.mail",
+			Kind:  "mail",
 			Data:  map[string]any{"kind": "new_task", "task": task, "sender": p.Key},
 			Model: []json.RawMessage{message("user", map[string]any{"content": body})},
 		})
@@ -398,11 +398,11 @@ func (s *appServer) nextCallID() string {
 }
 
 func toolRequestEntry(id string, call ServerToolCall) serverEntry {
-	return serverEntry{Kind: "pi.assistant", Model: []json.RawMessage{message("assistant", map[string]any{"content": []any{map[string]any{"type": "toolCall", "id": id, "name": call.Name, "arguments": call.Input}}})}}
+	return serverEntry{Kind: "assistant", Model: []json.RawMessage{message("assistant", map[string]any{"content": []any{map[string]any{"type": "toolCall", "id": id, "name": call.Name, "arguments": call.Input}}})}}
 }
 
 func toolResultEntry(id string, call ServerToolCall) serverEntry {
-	return serverEntry{Kind: "pi.tool-result", Model: []json.RawMessage{message("toolResult", map[string]any{"toolCallId": id, "toolName": call.Name, "content": []any{map[string]any{"type": "text", "text": call.Output}}, "isError": false})}}
+	return serverEntry{Kind: "tool_result", Model: []json.RawMessage{message("toolResult", map[string]any{"toolCallId": id, "toolName": call.Name, "content": []any{map[string]any{"type": "text", "text": call.Output}}, "isError": false})}}
 }
 
 func itoa(n int) string {

@@ -16,8 +16,11 @@ adding claims: [Harness behavior](../harnesses.md).
   A server from before that commit ignores it, and a server attn did not start
   (or an older attn started) keeps the entrypoint it began with.
 - **Handshake & queries:** `initialize` returns `{version, protocol, readOnly,
-  pid}` `[71629ed]` with protocol 6 `[68d7c43]` (3 from `[f1bea1b]`, 4 and 5
-  under Install); builds from 43ebbba return 2, older ones 1. attn requires 6.
+  pid}` `[71629ed]` with protocol 7 `[a079c5e]` (3 from `[f1bea1b]`, 4 and 5
+  under Install, 6 from `[68d7c43]`); builds from 43ebbba return 2, older ones 1. attn requires 7.
+  From 7 every kind is named without a `pi.` or `sigma.` prefix, and a
+  person's input is `input` (`assistant`, `tool_result`, `input`, `run_end`,
+  `live`, `usage`) `[a079c5e]`.
   `conversation/list` requires a `null` payload and rejects `{}` (`Expected null`) `[43ebbba]`.
 - **Authors:** every mutating RPC (`conversation/submit`,
   `conversation/interrupt`, `conversation/compact`, …) requires
@@ -68,9 +71,9 @@ adding claims: [Harness behavior](../harnesses.md).
   ignores `shown`: no TUI of attn's opens `client/shows`.
 - **`conversation/watch` & entries:** entry ids ascend server-wide, not per
   conversation; idle watches send nothing `[a903aa0]`. Entry types:
-  `sigma.user`, `sigma.mail` (`kind: new_task|message|final_answer`),
-  `sigma.forked`, `sigma.subagent`, `sigma.mcp_unlisted`, `pi.assistant`,
-  `pi.tool-result`, `pi.usage` (per-conversation only), `pi.live` `[e69ff71]`.
+  `input`, `mail` (`kind: new_task|message|final_answer`),
+  `forked`, `subagent`, `mcp_unlisted`, `assistant`,
+  `tool_result`, `usage` (per-conversation only), `live` `[e69ff71]`.
 - **Lineage (`conversation/list` `lineage.{parent,root,title,task}`):**
   - **Worker** (`start_worker`): has `lineage.task`, `lineage.root == id`, own
     status tree, takes direct input, outlives parent turns (`fork_turns: "all"`
@@ -78,7 +81,7 @@ adding claims: [Harness behavior](../harnesses.md).
   - **Hosted subagent** (Claude Code subagent): no `task`, `lineage.root` is
     nearest worker or person-started root, rolls up into root's tree, refuses
     direct input (`TakesNoInput`), stops with parent `[e69ff71]`.
-- **Forks (`/fork`):** emits `shown`, writes `sigma.forked` (`fork.of`,
+- **Forks (`/fork`):** emits `shown`, writes `forked` (`fork.of`,
   `fork.at` in `conversation/list`), emits no tree status until it works or
   waits `[a903aa0]`.
 - **Tasks & tools:** `tasks/watch` shows only `claude.run` tasks (no task
@@ -174,8 +177,8 @@ binding says. attn's courier carries the watch (`internal/courier`,
   memory for the stream's life (never written to disk). New conversations name
   servers via `--mcp-server <name>=<desc>` or `conversation/start`
   `mcpServers`; attn uses `mcpServers`.
-- Sigma lists tools once at conversation start and stores them in `pi.agent`
-  (inherited by subagents and forks; failures record `sigma.mcp_unlisted` and
+- Sigma lists tools once at conversation start and stores them in `agent`
+  (inherited by subagents and forks; failures record `mcp_unlisted` and
   give no tools for the conversation's life).
 - Every bash call, Claude/`agy` process, and MCP request carries the tree root
   in `SIGMA_ROOT_CONVERSATION` / `Sigma-Root-Conversation` (MCP clients are
@@ -194,4 +197,4 @@ binding says. attn's courier carries the watch (`internal/courier`,
   programs read only a result's text, or `structuredContent` when the tool has
   an `outputSchema`, never its images.
 - HTTP 401/errors surface up to 500 chars of the server body in
-  `sigma.mcp_unlisted` / tool error `[f6be0c3]`.
+  `mcp_unlisted` / tool error `[f6be0c3]`.

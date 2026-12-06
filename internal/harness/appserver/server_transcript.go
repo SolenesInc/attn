@@ -58,7 +58,7 @@ func (l *Link) transcriptPageFrom(ctx context.Context, start bool, conversation,
 func (l *Link) LastReply(ctx context.Context, conversation string) (string, error) {
 	reply := ""
 	err := l.entries(ctx, map[string]any{"conversation": conversation, "order": "descending", "limit": pageSize}, func(entry transcript.ServerEntry) bool {
-		if entry.Kind != "pi.assistant" {
+		if entry.Kind != "assistant" {
 			return true
 		}
 		reply = statemarker.Strip(entry.Text())

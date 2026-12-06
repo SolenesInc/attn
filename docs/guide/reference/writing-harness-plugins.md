@@ -506,12 +506,14 @@ array. The client acknowledges each chunk with `@effect/rpc/Ack` and
 The required calls are `initialize`, `status/watch`, `conversation/list`,
 `conversation/submit`, `conversation/interrupt` and `models/list`:
 
-- `initialize {client, version, protocol: 6}` answers `{protocol: 6}`, and
+- `initialize {client, version, protocol: 7}` answers `{protocol: 7}`, and
   `server` when the declaration checks the identity. The answer carries the
-  version only: abilities come from the declaration. Protocol 6 is the
-  first whose providers carry `name`, and whose sign-ins take a pasted code
-  or address and last while a connection that started them is open, as the
-  accounts binding below describes. Attn refuses a
+  version only: abilities come from the declaration. Protocol 7 is the
+  first whose kinds carry no `pi.` or `sigma.` prefix (`assistant`,
+  `tool_result`, `input`, `live`, `usage`). Protocol 6 was the first whose
+  providers carry `name`, and whose sign-ins take a pasted code or address
+  and last while a connection that started them is open, as the accounts
+  binding below describes. Attn refuses a
   server that answers an older protocol with a message that names what it
   speaks and the server process to stop. Attn never restarts a server that is
   running, so the user stops it and Attn starts a new one when it next needs
@@ -621,12 +623,12 @@ and the list of a running server no longer holds cannot be resumed.
   `content`, a string or blocks of `{type: "text", text}` and
   `{type: "toolCall", id, name, arguments}`. A tool result names its
   `toolCallId` and `toolName`, and `isError` when the call failed. attn reads
-  the kinds `sigma.user`, `pi.assistant` and `pi.tool-result`. Entries written
+  the kinds `input`, `assistant` and `tool_result`. Entries written
   before a session launched are history: they title a resumed session and
   count toward nothing else.
-- `docs["pi.usage"].models` maps `provider/model` to
+- `docs["usage"].models` maps `provider/model` to
   `{input, output, cacheRead, cacheWrite, cost: {total}}`, the conversation's
-  totals so far. `docs["pi.live"].compactions` lists the compactions running,
+  totals so far. `docs["live"].compactions` lists the compactions running,
   each with its `trigger`.
 - Attn finds edited markdown files in `Edit`, `Write`, `MultiEdit`,
   `NotebookEdit`, `edit` and `write` calls, by `file_path`, `notebook_path` or
@@ -635,8 +637,8 @@ and the list of a running server no longer holds cannot be resumed.
   URL in its output.
 - Attn watches each subagent under a session's conversation (whether the
   session holds a user-started conversation or a worker) the same way, and
-  counts its files, pull requests and `pi.usage` toward that session. A worker
-  has its own session, which counts its own `pi.usage`, files and pull requests
+  counts its files, pull requests and `usage` toward that session. A worker
+  has its own session, which counts its own `usage`, files and pull requests
   from zero (skipping any entries inherited up to `fork.at` for a forked
   worker) and never toward the session that started it.
 
