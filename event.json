@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Retrying an unacknowledged follow-up can deliver the instruction twice",
+  "at": "2026-12-06T00:04:09.321Z",
+  "detail": "Retrying before the original reply arrives creates a new request ID. The daemon accepts both follow-ups, queuing the instruction and appending a seed note twice. Preserve the logical follow-up across retries and apply its effects once. Reproduced on an isolated daemon at the reviewed head.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/asks/mod.rs",
+    "line": 1520
+  },
+  "culprit": "47b71b1f2348b40cdb394700f41d5ed5b47c34f2"
+}
