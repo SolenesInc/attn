@@ -224,6 +224,7 @@ fn read_route(state: &State, id: &str) -> Option<(Route, Rules)> {
                 route_of(current.clone()),
                 Rules {
                     harnesses: harnesses::headless(state, &current.agent),
+                    served: harnesses::served(state),
                     allow_none: true,
                     require_available: true,
                     tier: Some("light"),

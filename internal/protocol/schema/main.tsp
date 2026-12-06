@@ -1419,6 +1419,15 @@ model Harness {
   options: HarnessOptions;
   chat: boolean;                       // every session of this harness is a chat
   activity_effort?: string;            // the harness's default effort for light-tier background tasks, when it sets one
+  provider?: HarnessProvider;          // the account the harness answers through, when it names one
+}
+
+// An account a harness answers through, under the id a chat harness's server
+// lists it by. logo is the hash harness_logo answers with its mark.
+model HarnessProvider {
+  id: string;
+  name: string;
+  logo?: string;
 }
 
 // What a harness can do, as its adapter states it.

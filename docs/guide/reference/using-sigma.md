@@ -249,7 +249,8 @@ files to a tile.
 
 Sigma answers the model calls Attn makes in the background, as Claude Code and
 Codex do. Sigma titles its own sessions and judges how their turns end. In
-Settings, you can also choose Sigma for the activity line and dictation, and
+**Settings → Background agents**, a provider runs on Sigma while Sigma is on and
+signed in to it. In Settings you can also choose Sigma for dictation, and
 `attn model call` takes `"harness": "sigma"`. So a machine
 with Sigma alone needs neither Claude Code nor Codex. Each call is one prompt
 that Sigma answers on its server with no tools, and Sigma keeps nothing of it:

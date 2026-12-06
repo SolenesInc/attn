@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use attn_protocol::{ChatProvider, HarnessLogo, HarnessLogoMessage, HarnessLogoResultMessage};
+use attn_protocol::{HarnessLogo, HarnessLogoMessage, HarnessLogoResultMessage};
 use rune::{Icon, IconSource, OwnedIcon, Tx, Waker};
 
 use super::catalog;
@@ -226,7 +226,13 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
     let connected = state.facts.connection == attn_client::Connection::Connected;
     let hashes: Vec<String> = (state.facts.harnesses.iter())
-        .filter_map(|h| h.logo.as_deref())
+        .flat_map(|h| {
+            [
+                h.logo.as_deref(),
+                h.provider.as_ref().and_then(|p| p.logo.as_deref()),
+            ]
+        })
+        .flatten()
         .chain(state.window.accounts.logos())
         .map(str::trim)
         .filter(|h| !h.is_empty())
@@ -274,10 +280,10 @@ pub(crate) fn of(state: &State, harness_id: &str) -> IconSource {
     state.logos.of(&state.facts.harnesses, harness_id)
 }
 
-/// The mark of a chat harness's provider: the cached logo for its hash, or the generic mark
-/// while loading or absent.
-pub(crate) fn provider(state: &State, provider: &ChatProvider) -> IconSource {
-    state.logos.loaded(provider.logo.as_deref())
+/// The mark of a provider, by the hash of its logo: the cached logo, or the generic mark while
+/// loading or absent.
+pub(crate) fn provider(state: &State, logo: Option<&str>) -> IconSource {
+    state.logos.loaded(logo)
 }
 
 impl Logos {

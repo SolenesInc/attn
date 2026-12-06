@@ -5873,7 +5873,7 @@ fn route_picker_callers(dark: bool) {
         "activity",
         "settings.route.activity",
         Some("settings.body"),
-        Some("claude"),
+        Some("claude.claude"),
         settings("backgroundAgents", "background agents"),
     );
     picker_states(
@@ -5897,6 +5897,104 @@ fn route_picker_callers(dark: bool) {
             world
         },
     );
+}
+
+/// Background agents' picker on a home whose Sigma is signed in to Claude and signed out of
+/// ChatGPT, with Codex missing: None chosen, Claude's models on Sigma, and ChatGPT's sign-in in
+/// place of its models.
+fn background_provider_picker(dark: bool) {
+    for (state, downs) in [("none", 0), ("ready", 1), ("setup", 2)] {
+        let name = format!("picker-activity-provider-{state}");
+        if !drawing(&name) {
+            continue;
+        }
+        let mut world = settings_world(
+            dark,
+            "backgroundAgents",
+            "background agents",
+            &[],
+            |_| {},
+            |daemon| {
+                let mut list = attn_testkit::built_in_harnesses();
+                list[1].installation = "missing".into();
+                list.push(attn_protocol::Harness {
+                    id: "sigma".into(),
+                    name: "Sigma".into(),
+                    installation: "installed".into(),
+                    offered: true,
+                    chat: true,
+                    options: attn_protocol::HarnessOptions {
+                        discovery: true,
+                        model_pin: true,
+                        effort_pin: true,
+                        one_shot: true,
+                        ..attn_protocol::HarnessOptions::default()
+                    },
+                    ..Default::default()
+                });
+                daemon.set_harnesses(list);
+                serve_marks(daemon);
+                let provider = |id: &str, name: &str, status: &str| attn_protocol::ChatProvider {
+                    id: id.into(),
+                    name: name.into(),
+                    kind: id.into(),
+                    status: status.into(),
+                    logo: Some(format!("mark-{id}")),
+                    sign_in: vec!["browser".into()],
+                    ..attn_protocol::ChatProvider::default()
+                };
+                daemon.on("chat_providers", move |_| {
+                    message(attn_protocol::ChatProvidersResultMessage {
+                        agent: "sigma".into(),
+                        providers: Some(vec![
+                            provider("claude", "Claude", "ready"),
+                            provider("openai", "ChatGPT", "signed_out"),
+                        ]),
+                        success: true,
+                        ..attn_protocol::ChatProvidersResultMessage::new()
+                    })
+                });
+                daemon.on("harness_models", |r: &Request| {
+                    let model = |provider: &str, id: &str, name: &str, tier: &str| HarnessModel {
+                        harness: "sigma".into(),
+                        provider: provider.into(),
+                        id: format!("{provider}/{id}"),
+                        name: name.into(),
+                        access: "unknown".into(),
+                        one_shot: "supported".into(),
+                        effort_support: "supported".into(),
+                        effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
+                        tier: Some(tier.into()),
+                        shipped_tier: Some(tier.into()),
+                        tier_source: "shipped".into(),
+                        ..HarnessModel::default()
+                    };
+                    message(HarnessModelsResultMessage {
+                        request_id: r["request_id"].as_str().unwrap_or_default().into(),
+                        success: true,
+                        models: vec![
+                            model("claude", "opus", "Opus 5.5", "deep"),
+                            model("claude", "sonnet", "Sonnet 5.5", "standard"),
+                            model("claude", "haiku", "Haiku 5.5", "light"),
+                            model("openai", "gpt-6-luna", "GPT-6 Luna", "light"),
+                        ],
+                        ..HarnessModelsResultMessage::new()
+                    })
+                });
+            },
+        );
+        let chip = "settings.route.activity";
+        world.gesture(move |app| {
+            app.update(move |_, tx| tx.scroll_center_in_instant("settings.body", chip))
+        });
+        world.gesture(move |app| app.update(move |_, tx| tx.focus(chip.to_owned(), true)));
+        tap(&mut world, Key::Text(" ".into()));
+        world.settle();
+        for _ in 0..downs {
+            tap(&mut world, Key::Down);
+        }
+        snap(&mut world, &name, dark);
+    }
 }
 
 /// Unfolds `agent`'s group on the Agents page, where its default-model chip sits.
@@ -11872,6 +11970,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_pricing", || settings_pricing(dark));
         scene("settings_route_picker", || settings_route_picker(dark));
         scene("route_picker_callers", || route_picker_callers(dark));
+        scene("background_provider_picker", || {
+            background_provider_picker(dark)
+        });
         scene("settings_refused_rows", || settings_refused_rows(dark));
         scene("settings_smallest_pages", || settings_smallest_pages(dark));
         scene("settings_plugin_priority_refused", || {

@@ -28,6 +28,7 @@ only for the model. Attn Lens refines dictation this way. attn's own tasks, such
 
 - A program the user paired with `attn send pair` (Attn Lens, a script), allowed in the app's approval dialog, as [Quick capture](quick-capture.md) describes.
 - Settings: `model_calls.agent` and `model_calls.model`, through `attn settings set`. The settings dialog has no control for them.
+- Settings → Background agents, "Session activity model": the provider and model of the `session-activity` task; [settings.md](settings.md) "The model picker" has its provider rows and runners.
 
 - Settings → Agents → **Costs** (`settings.nav.costs`, `native/crates/attn-app/src/settings/costs.rs`), while `attention_supervisor` is on: the stretch `settings.costs.stretch.{1,7,30}` beside the heading, one row `settings.costs.task.<task>` (or `settings.costs.task.paired-sender.<purpose>`) for each task, and the tiles `settings.costs.notice-runs.{runs,agents,tokens,cost}`.
 

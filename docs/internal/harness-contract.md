@@ -48,9 +48,13 @@ Prefer a plugin (`driver.register`, see
 [Writing a harness plugin](../guide/reference/writing-harness-plugins.md))
 unless the harness must ship built-in. For a built-in adapter:
 
-1. Implement the contract under `internal/harness/internal/<name>/` (with
-   embedded SVG `Logo`; bind `attn-app-server-v2` via `internal/harness/appserver`
-   if server-backed, and give `ProviderLogos` for the providers its server lists).
+1. Implement the contract under `internal/harness/internal/<name>/`, with an
+   embedded SVG `Logo`.
+   - Server-backed: bind `attn-app-server-v2` via `internal/harness/appserver`
+     and give `ProviderLogos` for the providers its server lists.
+   - Answers through one account: state it as `Facts.Provider`, under the id a
+     chat harness's server lists it by.
+
    Marks more than one harness draws live in `internal/harness/internal/marks`. A harness whose sessions are chats states `Facts.Chat`:
    its `Launch` starts the conversation on its server and returns no command,
    and it must state `ServerTerminal`, `Recovery: ByServer` and

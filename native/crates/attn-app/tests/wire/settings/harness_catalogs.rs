@@ -45,6 +45,16 @@ pub(crate) fn harness(id: &str, name: &str) -> Harness {
         installation: "installed".into(),
         offered: true,
         activity_effort: (id == "codex").then(|| "low".into()),
+        provider: match id {
+            "claude" => Some(("claude", "Claude")),
+            "codex" => Some(("openai", "ChatGPT")),
+            _ => None,
+        }
+        .map(|(id, name)| attn_protocol::HarnessProvider {
+            id: id.into(),
+            name: name.into(),
+            logo: None,
+        }),
         options,
         ..Harness::default()
     }

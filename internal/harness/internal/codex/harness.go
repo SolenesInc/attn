@@ -11,6 +11,7 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/marks"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/modeltiers"
 	"github.com/victorarias/attn/internal/protocol"
@@ -52,6 +53,7 @@ func Facts() harness.Facts {
 		ID:          codexID,
 		DisplayName: codexDisplayName,
 		Logo:        harness.Logo{View: 24, Body: codexLogo},
+		Provider:    harness.Provider{ID: "openai", Name: "ChatGPT", Logo: marks.OpenAI},
 		Options: harness.Options{
 			Resume:               true,
 			Yolo:                 true,

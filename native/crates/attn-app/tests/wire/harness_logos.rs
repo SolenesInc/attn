@@ -6,7 +6,7 @@ use attn_protocol::{
 };
 use attn_testkit::{Answer, Daemon, Target, World, built_in_harnesses, message, tree};
 
-const HASH_A: &str = "deadbeef0123456789abcdef01234567";
+pub(crate) const HASH_A: &str = "deadbeef0123456789abcdef01234567";
 const HASH_B: &str = "cafe0000111122223333444455556666";
 const LOGO_A: &str = r##"<rect x="2" y="2" width="20" height="20" rx="4" fill="#d97757"/>"##;
 const LOGO_B: &str = r##"<circle cx="12" cy="12" r="10" fill="#2f8f83"/>"##;
@@ -62,7 +62,7 @@ fn nebula(hash: Option<&str>) -> Harness {
     }
 }
 
-fn answer_logo(hash: Option<&str>) -> serde_json::Value {
+pub(crate) fn answer_logo(hash: Option<&str>) -> serde_json::Value {
     let logo = match hash {
         Some(HASH_A) => Some(HarnessLogo {
             view: 24.0,
@@ -332,7 +332,7 @@ fn an_unrenderable_plugin_logo_keeps_the_fallback_mark() {
     assert!(world.runtime_is_at_rest());
 }
 
-const PROVIDER_HASH: &str = "0123456789abcdef0123456789abcdef";
+pub(crate) const PROVIDER_HASH: &str = "0123456789abcdef0123456789abcdef";
 
 fn sigma_chat(popped_out: bool) -> InitialStateMessage {
     let mut chat = tree::pane("c");
@@ -380,7 +380,7 @@ fn sigma_chat(popped_out: bool) -> InitialStateMessage {
 
 /// The painted instances inside `key` in tile window `window`, or in the main window when
 /// `window` is none, by render kind and UV.
-fn painted_in(world: &World, window: Option<&str>, key: &str) -> Vec<(u32, [u32; 4])> {
+pub(crate) fn painted_in(world: &World, window: Option<&str>, key: &str) -> Vec<(u32, [u32; 4])> {
     let (runtime, screen) = match window {
         Some(window) => (world.tile_runtime(window), world.tile_screen(window)),
         None => (world.runtime(), world.screen()),

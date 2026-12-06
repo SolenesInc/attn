@@ -76,7 +76,10 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
     let setup = |said: String| {
         let setup = Setup::new(key, name.clone(), said);
         match listed {
-            Some(listed) => setup.mark(crate::harness::logo::provider(state, listed)),
+            Some(listed) => setup.mark(crate::harness::logo::provider(
+                state,
+                listed.logo.as_deref(),
+            )),
             None => setup,
         }
     };

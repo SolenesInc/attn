@@ -6975,6 +6975,9 @@ type Harness struct {
 
 	// Options corresponds to the JSON schema field "options".
 	Options HarnessOptions `json:"options"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider *HarnessProvider `json:"provider,omitempty,omitzero"`
 }
 
 type HarnessCatalogMessage struct {
@@ -7161,6 +7164,17 @@ type HarnessOptions struct {
 
 	// Yolo corresponds to the JSON schema field "yolo".
 	Yolo bool `json:"yolo"`
+}
+
+type HarnessProvider struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Logo corresponds to the JSON schema field "logo".
+	Logo *string `json:"logo,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
 }
 
 type HarnessTargetsMessage struct {

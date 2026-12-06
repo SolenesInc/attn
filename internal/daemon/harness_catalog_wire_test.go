@@ -85,6 +85,29 @@ func TestTheAppDrawsABuiltInHarnessLogoItAsksForByHash(t *testing.T) {
 	}
 }
 
+func TestTheCatalogNamesTheProviderEachCLIHarnessAnswersThroughWithItsMark(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	catalog := testworld.Await(app, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
+	want := map[string]struct{ id, name, ink string }{
+		"claude": {"claude", "Claude", `fill="#D97757"`},
+		"codex":  {"openai", "ChatGPT", "fill-rule"},
+	}
+	for harness, want := range want {
+		entry, _ := catalogEntry(catalog, harness)
+		provider := entry.Provider
+		if provider == nil || provider.ID != want.id || provider.Name != want.name || protocol.Deref(provider.Logo) == "" {
+			t.Fatalf("%s's provider in the catalog = %+v, want %s named %s with a mark", harness, provider, want.id, want.name)
+		}
+		if logo := requestLogo(app, *provider.Logo); !logo.Success || !strings.Contains(logo.Logo.Body, want.ink) {
+			t.Fatalf("harness_logo for %s's provider mark = %+v, want the %s mark", harness, logo, want.name)
+		}
+	}
+	if sigma, _ := catalogEntry(catalog, "sigma"); sigma.Provider != nil {
+		t.Fatalf("Sigma names provider %+v, want none: it answers through each provider it lists", sigma.Provider)
+	}
+}
+
 func TestAPluginHarnessReachesTheCatalogWithTheLogoItRegistered(t *testing.T) {
 	t.Setenv("ATTN_FAKE_PLUG_DISPLAY_NAME", "Example Agent")
 	t.Setenv("ATTN_FAKE_PLUG_LOGO", `{"view": 16, "body": "<circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"currentColor\"/>"}`)

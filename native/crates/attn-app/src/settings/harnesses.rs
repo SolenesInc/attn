@@ -2,12 +2,12 @@
 //! preferences when the Delegation page needs them.
 
 use attn_protocol::{
-    DelegationPreferences, DelegationPreferencesGetMessage, DelegationPreferencesResultMessage,
-    DelegationRole, Harness,
+    ChatProvider, DelegationPreferences, DelegationPreferencesGetMessage,
+    DelegationPreferencesResultMessage, DelegationRole, Harness,
 };
 use rune::Tx;
 
-use super::route::RouteHarness;
+use super::route::{RouteHarness, Served};
 use crate::State;
 use crate::harness::catalog;
 
@@ -176,6 +176,69 @@ pub(crate) fn listed(state: &State) -> Vec<Harness> {
         .filter(|h| h.options.initial_prompt)
         .cloned()
         .collect()
+}
+
+/// The providers a background route offers, each with the harness that runs it: the chat
+/// harness that is offered and signed in to the provider, else the installed harness that
+/// answers through it, else the chat harness that can set it up.
+pub(crate) fn served(state: &State) -> Vec<Served> {
+    let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
+    let runners: Vec<&Harness> = catalog::ordered(&state.facts.harnesses, Some(&preferred))
+        .into_iter()
+        .filter(|h| h.available() && h.options.one_shot)
+        .collect();
+    let listed: Vec<(&Harness, &ChatProvider)> = (runners.iter())
+        .filter(|h| h.chat)
+        .flat_map(|h| {
+            let at = crate::accounts::Harness {
+                host: String::new(),
+                agent: h.id.clone(),
+            };
+            (state.window.accounts.listed(&at).unwrap_or_default().iter()).map(move |p| (*h, p))
+        })
+        .collect();
+    let ready = |h: &Harness, p: &ChatProvider| {
+        p.status == "ready"
+            && (state.window.accounts)
+                .card(&crate::accounts::Provider {
+                    host: String::new(),
+                    agent: h.id.clone(),
+                    id: p.id.clone(),
+                })
+                .is_none()
+    };
+    let on_chat = |h: &Harness, p: &ChatProvider| Served {
+        id: p.id.clone(),
+        name: p.name.clone(),
+        logo: p.logo.clone(),
+        runner: h.id.clone(),
+    };
+    let mut out: Vec<Served> = Vec::new();
+    for h in runners.iter().filter(|h| !h.chat) {
+        let Some(p) = &h.provider else { continue };
+        if out.iter().any(|s| s.id == p.id) {
+            continue;
+        }
+        out.push(
+            match listed.iter().find(|(c, l)| l.id == p.id && ready(c, l)) {
+                Some((chat, l)) => on_chat(chat, l),
+                None => Served {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    logo: p.logo.clone(),
+                    runner: h.id.clone(),
+                },
+            },
+        );
+    }
+    for (chat, p) in &listed {
+        let sets_up =
+            p.status == "signed_out" || p.status == "not_installed" && p.can_install == Some(true);
+        if !out.iter().any(|s| s.id == p.id) && (ready(chat, p) || sets_up) {
+            out.push(on_chat(chat, p));
+        }
+    }
+    out
 }
 
 /// The harnesses a background route offers: offered harnesses that can answer one-shot calls here,

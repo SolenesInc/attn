@@ -63,6 +63,12 @@ func harnessRecord(ctx context.Context, h harnessapi.Harness) protocol.Harness {
 	if hash := facts.Logo.Hash(); hash != "" {
 		record.Logo = protocol.Ptr(hash)
 	}
+	if provider := facts.Provider; provider.ID != "" {
+		record.Provider = &protocol.HarnessProvider{ID: provider.ID, Name: provider.Name}
+		if hash := provider.Logo.Hash(); hash != "" {
+			record.Provider.Logo = protocol.Ptr(hash)
+		}
+	}
 	return record
 }
 
@@ -84,7 +90,7 @@ func (d *Daemon) handleHarnessLogo(client *wsClient, msg *protocol.HarnessLogoMe
 	hash := strings.TrimSpace(msg.Hash)
 	for _, h := range d.harnesses() {
 		facts := h.Facts()
-		for _, logo := range append([]harnessapi.Logo{facts.Logo}, slices.Collect(maps.Values(facts.ProviderLogos))...) {
+		for _, logo := range append([]harnessapi.Logo{facts.Logo, facts.Provider.Logo}, slices.Collect(maps.Values(facts.ProviderLogos))...) {
 			if hash != "" && logo.Hash() == hash {
 				result.Success = true
 				result.Logo = &protocol.HarnessLogo{View: logo.View, Body: logo.Body}

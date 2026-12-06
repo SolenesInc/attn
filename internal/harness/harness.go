@@ -238,6 +238,13 @@ type Availability struct {
 	OutpostLost bool
 }
 
+// Provider is an account a harness answers through, as people know it.
+type Provider struct {
+	ID   string
+	Name string
+	Logo Logo
+}
+
 // Facts are what a harness is, constant for a built-in and fixed by the registration for a plugin.
 type Facts struct {
 	ID          ID
@@ -245,13 +252,15 @@ type Facts struct {
 	Logo        Logo
 	// ProviderLogos are the marks of the providers the harness's server lists, by provider id.
 	ProviderLogos map[string]Logo
-	Options       Options
-	Executable    Executable
-	SkillDirs     func(lookupEnv func(string) string, homeDir string) ([]string, error)
-	Tiers         map[modeltiers.Tier]ModelChoice
-	CrewModel     string
-	Signals       Signals
-	Recovery      Recovery
+	// Provider is the account the harness answers through, under the id a chat harness's server lists it by; zero when it answers through several or names none.
+	Provider   Provider
+	Options    Options
+	Executable Executable
+	SkillDirs  func(lookupEnv func(string) string, homeDir string) ([]string, error)
+	Tiers      map[modeltiers.Tier]ModelChoice
+	CrewModel  string
+	Signals    Signals
+	Recovery   Recovery
 	// ModelDiscovery is whether the harness can list the models it offers.
 	ModelDiscovery bool
 	// Activity is whether attn can read the harness's conversations to write activity lines.

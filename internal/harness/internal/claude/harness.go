@@ -36,6 +36,7 @@ func Facts() harness.Facts {
 		ID:          claudeID,
 		DisplayName: claudeDisplayName,
 		Logo:        marks.Claude,
+		Provider:    harness.Provider{ID: "claude", Name: "Claude", Logo: marks.Claude},
 		Options: harness.Options{
 			Resume:               true,
 			Yolo:                 true,

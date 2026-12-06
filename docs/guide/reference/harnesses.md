@@ -32,7 +32,7 @@ Kept conversation copies in the Ledger are supported for Claude Code (see [Sessi
 
 ## Choosing a harness
 
-Attn requires an explicit harness choice and does not fall back to a built-in default when you start a session, add a crew member, delegate from a shell, or configure an automation or background agent. Pick a harness in **Settings → Agents and models**, in the launcher, in crew setup, in automations, and in **Settings → Background agents**.
+Attn requires an explicit harness choice and does not fall back to a built-in default when you start a session, add a crew member, delegate from a shell, or configure an automation or background agent. Pick a harness in **Settings → Agents and models**, in the launcher, in crew setup and in automations. Pick a provider in **Settings → Background agents**: Attn runs it on Sigma while Sigma is on and signed in to it, and otherwise on the installed Claude Code or Codex that answers through it.
 
 For how delegations choose a harness (including delegating from a shell), see [Delegation](delegation.md).
 

@@ -1,6 +1,7 @@
-use attn_protocol::HarnessModel;
-use attn_testkit::{Daemon, Target, World, message};
+use attn_protocol::{ChatProvider, ChatProvidersResultMessage, HarnessModel};
+use attn_testkit::{Answer, Daemon, Target, World, message};
 
+use super::super::harness_logos::{HASH_A, PROVIDER_HASH, answer_logo, painted_in};
 use super::harness_catalogs::{
     catalog, enter_model, harness, harnesses, model, open_route, options, pick_effort, pick_model,
     picker_open, preview_harness, reported, route_value, serve,
@@ -39,7 +40,7 @@ fn activity_stays_off_while_browsing_and_enables_once_a_light_default_is_saved()
     let mut world = on_background(&[]);
     assert!(toggle_disabled(&world));
     open_route(&mut world, "Session activity model");
-    preview_harness(&mut world, "Codex");
+    preview_harness(&mut world, "ChatGPT");
     assert!(writes(&world).is_empty());
     pick_model(&mut world, "Light default");
     assert!(!picker_open(&world));
@@ -62,7 +63,7 @@ fn activity_stays_off_while_browsing_and_enables_once_a_light_default_is_saved()
 fn the_activity_route_saves_as_one_config_and_the_refresh_fields_as_one_pair() {
     let mut world = on_background(&[]);
     open_route(&mut world, "Session activity model");
-    preview_harness(&mut world, "Codex");
+    preview_harness(&mut world, "ChatGPT");
     pick_model(&mut world, "gpt-6-luna");
     open_route(&mut world, "Session activity model");
     pick_effort(&mut world, "low");
@@ -100,7 +101,7 @@ fn at_any_window_height_the_route_picker_keeps_its_effort_within_reach() {
     for height in (400..=720).step_by(40) {
         let mut world = to_background(World::start_sized(serving(&[]), (960.0, height as f32)));
         open_route(&mut world, "Session activity model");
-        preview_harness(&mut world, "Codex");
+        preview_harness(&mut world, "ChatGPT");
         pick_model(&mut world, "gpt-6-luna");
         open_route(&mut world, "Session activity model");
         pick_effort(&mut world, "high");
@@ -157,11 +158,9 @@ fn claude_activity_recommends_light_over_a_deep_pick_and_default_effort_labels_f
             .next()
             .map(|(name, _, _)| name)
     };
-    let mut listed = harnesses();
-    listed.push(harness("sigma", "Sigma"));
     let (daemon, stored) =
         accepting(&[("activity.config", r#"{"agent":"claude","model":"opus"}"#)]);
-    serve(&daemon, &stored, listed);
+    serve(&daemon, &stored, harnesses());
     let mut world = World::start(daemon);
     open(&mut world);
     click(&mut world, "settings.nav.backgroundAgents");
@@ -178,17 +177,11 @@ fn claude_activity_recommends_light_over_a_deep_pick_and_default_effort_labels_f
         Some("Default"),
         "Claude activity has no shipped activity effort override"
     );
-    preview_harness(&mut world, "Codex");
+    preview_harness(&mut world, "ChatGPT");
     assert_eq!(
         effort_first(&world).as_deref(),
         Some("Default · low"),
         "Codex activity labels its low tier default"
-    );
-    preview_harness(&mut world, "Sigma");
-    assert_eq!(
-        effort_first(&world).as_deref(),
-        Some("Default"),
-        "Sigma activity has no low-effort override (s-hd06eq)"
     );
     preview_harness(&mut world, "Claude");
     pick_model(&mut world, "Haiku 5.5");
@@ -274,16 +267,19 @@ fn an_unavailable_saved_activity_harness_stays_shown_and_cannot_be_picked() {
     click(&mut world, "settings.nav.backgroundAgents");
     world.settle();
     open_route(&mut world, "Session activity model");
-    let codex = options(&world, "sources")
+    let chatgpt = options(&world, "sources")
         .into_iter()
-        .find(|(name, _, _)| name.starts_with("Codex"))
+        .find(|(name, _, _)| name.starts_with("ChatGPT"))
         .unwrap();
-    assert!(!codex.2, "Codex is disabled");
+    assert!(
+        !chatgpt.2,
+        "ChatGPT, which only the missing Codex serves, is disabled"
+    );
     assert!(
         world
             .screen()
             .find(Target::key(
-                "settings.route-picker.source.codex.unavailable"
+                "settings.route-picker.source.codex.openai.unavailable"
             ))
             .is_some()
     );
@@ -401,6 +397,8 @@ fn a_refused_refresh_window_keeps_both_windows_where_they_are_on_every_frame() {
     rest(&mut world);
 }
 
+const SOURCE: &str = "settings.route-picker.source";
+
 fn sigma_model(provider: &str, id: &str, name: &str, one_shot: &str) -> HarnessModel {
     HarnessModel {
         provider: provider.into(),
@@ -415,78 +413,360 @@ fn sigma_model(provider: &str, id: &str, name: &str, one_shot: &str) -> HarnessM
     }
 }
 
-fn on_sigma_background(settings: &[(&str, &str)]) -> World {
+fn sigma_catalog() -> Vec<HarnessModel> {
+    vec![
+        HarnessModel {
+            tier: Some("deep".into()),
+            ..sigma_model("claude", "opus", "Sigma Opus", "supported")
+        },
+        sigma_model("agy", "gemini-4-neon", "Gemini 4 Neon", "unsupported"),
+        sigma_model("claude", "haiku", "Sigma Haiku", "supported"),
+        sigma_model("openai", "gpt-6-luna", "Sigma Luna", "supported"),
+        sigma_model("openai-work", "gpt-6-luna", "Work Luna", "supported"),
+    ]
+}
+
+fn chat_provider(id: &str, name: &str, status: &str) -> ChatProvider {
+    ChatProvider {
+        id: id.into(),
+        name: name.into(),
+        kind: id.into(),
+        status: status.into(),
+        can_install: (status == "not_installed").then_some(true),
+        sign_in: vec!["browser".into()],
+        ..ChatProvider::default()
+    }
+}
+
+/// Settings → Background on a home whose Sigma is turned on when it lists `providers`, and
+/// whose Codex is installed when `codex` says so.
+fn on_providers(
+    settings: &[(&str, &str)],
+    providers: Option<Vec<ChatProvider>>,
+    codex: bool,
+) -> World {
     let (daemon, stored) = accepting(settings);
     let mut listed = harnesses();
-    listed.push(harness("sigma", "Sigma"));
+    if !codex {
+        listed[1].installation = "missing".into();
+    }
+    let mut sigma = harness("sigma", "Sigma");
+    sigma.offered = providers.is_some();
+    sigma.chat = true;
+    listed.push(sigma);
     serve(&daemon, &stored, listed);
     daemon.on("harness_models", move |r| {
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
         let models = if harness == "sigma" {
-            vec![
-                sigma_model("agy", "gemini-4-neon", "Gemini 4 Neon", "unsupported"),
-                sigma_model("openai", "gpt-6-luna", "Luna", "supported"),
-                sigma_model("openai-work", "gpt-6-luna", "Work Luna", "supported"),
-            ]
+            sigma_catalog()
         } else {
             catalog(&harness)
         };
         message(reported(&harness, &stored, models))
     });
+    let providers = providers.unwrap_or_default();
+    daemon.on("chat_providers", move |_| {
+        message(ChatProvidersResultMessage {
+            agent: "sigma".into(),
+            success: true,
+            providers: Some(providers.clone()),
+            ..ChatProvidersResultMessage::new()
+        })
+    });
     to_background(World::start(daemon))
 }
 
+/// The picker's sources as keys, which name the harness that runs each, with the setup each
+/// asks for.
+fn sources(world: &World) -> Vec<(String, Option<String>)> {
+    let screen = world.screen();
+    screen
+        .descendants(Target::key("settings.route-picker.sources"))
+        .into_iter()
+        .filter(|n| n.role == "list-box-option")
+        .filter_map(|n| n.key)
+        .map(|key| {
+            let setup = screen
+                .find(Target::key(format!("{key}.setup")))
+                .and_then(|n| n.name);
+            (
+                key.trim_start_matches(&format!("{SOURCE}.")).to_owned(),
+                setup,
+            )
+        })
+        .collect()
+}
+
+fn listed(rows: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
+    rows.iter()
+        .map(|(key, setup)| ((*key).to_owned(), setup.map(str::to_owned)))
+        .collect()
+}
+
 #[test]
-fn a_sigma_activity_model_saves_and_reads_back_as_its_catalog_id() {
-    let mut world = on_sigma_background(&[]);
+fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
+    let mut world = on_providers(&[], None, true);
     open_route(&mut world, "Session activity model");
-    preview_harness(&mut world, "Sigma");
-    pick_model(&mut world, "Work Luna");
-    let saved: serde_json::Value = serde_json::from_str(&writes(&world).last().unwrap().1).unwrap();
-    assert_eq!(saved["agent"], "sigma");
-    assert_eq!(saved["model"], "openai-work/gpt-6-luna");
+    assert_eq!(
+        sources(&world),
+        listed(&[
+            ("none", None),
+            ("claude.claude", None),
+            ("codex.openai", None)
+        ]),
+        "with Sigma off, each installed CLI serves its provider"
+    );
     rest(&mut world);
 
-    let mut world = on_sigma_background(&[(
-        "activity.config",
-        r#"{"agent":"sigma","model":"openai-work/gpt-6-luna"}"#,
-    )]);
+    let mut world = on_providers(&[], None, false);
     open_route(&mut world, "Session activity model");
-    let selected: Vec<String> = options(&world, "models")
-        .into_iter()
-        .filter(|(_, selected, _)| *selected)
-        .map(|(name, _, _)| name)
-        .collect();
+    assert_eq!(
+        sources(&world),
+        listed(&[("none", None), ("claude.claude", None)]),
+        "no row for a provider whose only CLI is missing"
+    );
+    rest(&mut world);
+
+    let signed_in_to_claude = || {
+        Some(vec![
+            chat_provider("claude", "Claude", "ready"),
+            chat_provider("openai", "ChatGPT", "signed_out"),
+            chat_provider("agy", "agy", "not_installed"),
+        ])
+    };
+    let mut world = on_providers(&[], signed_in_to_claude(), true);
+    open_route(&mut world, "Session activity model");
+    assert_eq!(
+        sources(&world),
+        listed(&[
+            ("none", None),
+            ("sigma.claude", None),
+            ("codex.openai", None),
+            ("sigma.agy", Some("Download")),
+        ]),
+        "Sigma runs what it is signed in to; Codex runs ChatGPT while Sigma is signed out of it; \
+         Sigma offers to set up what no CLI serves"
+    );
+    rest(&mut world);
+
+    let mut world = on_providers(&[], signed_in_to_claude(), false);
+    open_route(&mut world, "Session activity model");
+    assert_eq!(
+        sources(&world),
+        listed(&[
+            ("none", None),
+            ("sigma.claude", None),
+            ("sigma.openai", Some("Sign in")),
+            ("sigma.agy", Some("Download")),
+        ]),
+        "without Codex, ChatGPT waits on Sigma's sign-in"
+    );
+    click(&mut world, &format!("{SOURCE}.sigma.openai"));
     assert!(
-        selected.len() == 1 && selected[0].starts_with("Work Luna"),
-        "{selected:?}"
+        world
+            .screen()
+            .find(Target::key("settings.route-picker.setup"))
+            .is_some(),
+        "ChatGPT's setup takes the models' place"
     );
     assert!(writes(&world).is_empty());
     rest(&mut world);
 }
 
 #[test]
-fn the_background_routes_disable_a_sigma_model_that_cannot_answer_a_one_shot_call() {
-    let label = "Session activity model";
-    let mut world = on_sigma_background(&[]);
-    open_route(&mut world, label);
-    preview_harness(&mut world, "Sigma");
-    let enabled = |name: &str| {
-        options(&world, "models")
-            .into_iter()
-            .find(|(shown, _, _)| shown.starts_with(name))
-            .unwrap_or_else(|| panic!("{label} lists {name}"))
-            .2
-    };
-    assert!(!enabled("Gemini 4 Neon"), "{label} disables agy's model");
-    assert!(enabled("Work Luna"), "{label} offers openai-work's model");
+fn light_default_writes_no_model_for_a_cli_and_the_providers_light_model_for_sigma() {
+    let mut world = on_providers(&[], None, true);
+    open_route(&mut world, "Session activity model");
+    preview_harness(&mut world, "Claude");
+    pick_model(&mut world, "Light default");
+    assert_eq!(
+        writes(&world).last().unwrap().1,
+        r#"{"agent":"claude"}"#,
+        "Claude Code picks its own light model"
+    );
+    rest(&mut world);
+
+    let ready = Some(vec![chat_provider("claude", "Claude", "ready")]);
+    let mut world = on_providers(&[], ready, true);
+    open_route(&mut world, "Session activity model");
+    preview_harness(&mut world, "Claude");
     let light = world
         .screen()
         .get(Target::key("settings.route-picker.model.0"));
     assert_eq!(
         (light.name.as_deref(), light.description.as_deref()),
-        (Some("Light default"), Some("Luna")),
-        "{label} defaults to the first light model that answers"
+        (Some("Light default"), Some("Sigma Haiku")),
+        "Sigma's light default is Claude's, not the catalog's first light model"
+    );
+    assert_eq!(
+        options(&world, "efforts")
+            .first()
+            .map(|(name, _, _)| name.as_str()),
+        Some("Default"),
+        "Sigma activity has no low-effort override (s-hd06eq)"
+    );
+    pick_model(&mut world, "Light default");
+    assert_eq!(
+        writes(&world).last().unwrap().1,
+        r#"{"agent":"sigma","model":"claude/haiku"}"#
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
+    let ready = || Some(vec![chat_provider("claude", "Claude", "ready")]);
+    for (stored, chip) in [
+        (
+            r#"{"agent":"claude","model":"haiku"}"#,
+            "Claude › Haiku 5.5",
+        ),
+        (
+            r#"{"agent":"sigma","model":"claude/haiku"}"#,
+            "Claude › Sigma Haiku",
+        ),
+    ] {
+        let mut world = on_providers(&[("activity.config", stored)], ready(), true);
+        assert!(
+            route_value(&world, ACTIVITY).starts_with(chip),
+            "{stored} reads {:?}",
+            route_value(&world, ACTIVITY)
+        );
+        open_route(&mut world, "Session activity model");
+        let chosen: Vec<String> = options(&world, "sources")
+            .into_iter()
+            .filter(|(_, selected, _)| *selected)
+            .map(|(name, _, _)| name)
+            .collect();
+        assert_eq!(chosen, ["Claude"], "{stored}");
+        assert!(writes(&world).is_empty());
+        rest(&mut world);
+    }
+
+    let mut world = on_providers(
+        &[("activity.config", r#"{"agent":"sigma"}"#)],
+        ready(),
+        true,
+    );
+    open_route(&mut world, "Session activity model");
+    let sigma: Vec<(String, bool, bool)> = options(&world, "sources")
+        .into_iter()
+        .filter(|(name, _, _)| name.starts_with("Sigma"))
+        .collect();
+    assert_eq!(
+        sigma,
+        [("Sigma".to_owned(), true, false)],
+        "a Sigma route with no model names no provider, so it reads as Sigma, disabled"
+    );
+    rest(&mut world);
+
+    let mut world = on_providers(&[("activity.config", r#"{"agent":"codex"}"#)], None, true);
+    open_route(&mut world, "Session activity model");
+    click(&mut world, &format!("{SOURCE}.none"));
+    assert_eq!(
+        writes(&world),
+        [("activity.config".to_owned(), String::new())]
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn the_background_route_disables_a_sigma_model_that_cannot_answer_a_one_shot_call() {
+    let providers = Some(vec![chat_provider("agy", "agy", "ready")]);
+    let mut world = on_providers(&[], providers, true);
+    open_route(&mut world, "Session activity model");
+    preview_harness(&mut world, "agy");
+    let models = options(&world, "models");
+    assert!(
+        models
+            .iter()
+            .any(|(name, _, enabled)| name.starts_with("Gemini 4 Neon") && !enabled),
+        "{models:?}"
+    );
+    assert!(
+        models
+            .iter()
+            .any(|(name, _, enabled)| name.starts_with("Light default") && !enabled),
+        "agy has no light model that answers, so its light default is off: {models:?}"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn a_sigma_model_of_a_named_instance_saves_and_reads_back_as_its_own_row() {
+    let work = || {
+        Some(vec![ChatProvider {
+            kind: "openai".into(),
+            ..chat_provider("openai-work", "Work", "ready")
+        }])
+    };
+    let mut world = on_providers(&[], work(), true);
+    open_route(&mut world, "Session activity model");
+    preview_harness(&mut world, "Work");
+    pick_model(&mut world, "Work Luna");
+    let saved: serde_json::Value = serde_json::from_str(&writes(&world).last().unwrap().1).unwrap();
+    assert_eq!(
+        (saved["agent"].as_str(), saved["model"].as_str()),
+        (Some("sigma"), Some("openai-work/gpt-6-luna"))
+    );
+    rest(&mut world);
+
+    let stored = r#"{"agent":"sigma","model":"openai-work/gpt-6-luna"}"#;
+    let mut world = on_providers(&[("activity.config", stored)], work(), true);
+    open_route(&mut world, "Session activity model");
+    let selected = |list: &str| -> Vec<String> {
+        options(&world, list)
+            .into_iter()
+            .filter(|(_, selected, _)| *selected)
+            .map(|(name, _, _)| name)
+            .collect()
+    };
+    assert_eq!(selected("sources"), ["Work"]);
+    let models = selected("models");
+    assert!(
+        models.len() == 1 && models[0].starts_with("Work Luna"),
+        "{models:?}"
+    );
+    assert!(writes(&world).is_empty());
+    rest(&mut world);
+}
+
+#[test]
+fn a_cli_providers_row_and_chip_draw_the_providers_mark() {
+    let (daemon, stored) =
+        accepting(&[("activity.config", r#"{"agent":"claude","model":"haiku"}"#)]);
+    let mut listed = harnesses();
+    if let Some(provider) = listed[0].provider.as_mut() {
+        provider.logo = Some(PROVIDER_HASH.into());
+    }
+    serve(&daemon, &stored, listed);
+    daemon.answer_in_turn("harness_logo", [Answer::Hold]);
+    let mut world = to_background(World::start(daemon));
+    let generic_chip = painted_in(&world, None, ACTIVITY);
+    open_route(&mut world, "Session activity model");
+    let row = format!("{SOURCE}.claude.claude");
+    let generic_row = painted_in(&world, None, &row);
+
+    let asked = world
+        .daemon
+        .sent_of("harness_logo")
+        .into_iter()
+        .find(|r| r["hash"] == PROVIDER_HASH)
+        .expect("the app asks for Claude Code's provider mark");
+    world.daemon.reply_to(&asked, answer_logo(Some(HASH_A)));
+    world.settle();
+
+    assert_ne!(
+        painted_in(&world, None, &row),
+        generic_row,
+        "the Claude row draws Claude's mark in place of the generic one"
+    );
+    press(&mut world, rune::Key::Escape);
+    assert!(!picker_open(&world));
+    assert_ne!(
+        painted_in(&world, None, ACTIVITY),
+        generic_chip,
+        "the chip draws Claude's mark in place of the generic one"
     );
     rest(&mut world);
 }
