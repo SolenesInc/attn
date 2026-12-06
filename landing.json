@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "5f760c8979dce0c8cf364de6de04c83a3b502fa5",
+  "head": "bbe9e4142a5133116df194af54f092f73a9f4014",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 681.043,
+    "ranOn": "bbe9e4142a5133116df194af54f092f73a9f4014"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestTheAppMachinesTerminalsStayUsableWhileTheHomeIsAway",
+    "owner": "s-ezq0kt"
+  },
+  "recordings": []
+}
