@@ -1,0 +1,1 @@
+Fixes a red main left by f6756502b (agent tools always on): the prompts stack test now renders a launch with `agent_tools=true`, as every Claude session now launches, and the plugin guide no longer names the removed `agent_tools_enabled` setting.
