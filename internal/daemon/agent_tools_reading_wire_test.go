@@ -1,9 +1,12 @@
 package daemon_test
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/script"
 )
@@ -60,6 +63,20 @@ func TestTheViewGuideGivesTheViewLanguageWhileViewsAreOn(t *testing.T) {
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
+
+	connected, err := agent.connect(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := connected.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(listed.Tools, func(tool *mcp.Tool) bool {
+		return tool.Name == "attn_record" && strings.Contains(tool.Description, "\nview_guide({part?})")
+	}) {
+		t.Error("attn_record's description does not show view_guide's signature, so an agent reads its rules before it can read the guide")
+	}
 
 	if text, failed := agent.script(t, "attn_record", "return view_guide({})"); !failed || !strings.Contains(text, "views_enabled") {
 		t.Errorf("view_guide with views off answered %s, want a refusal naming views_enabled", text)
