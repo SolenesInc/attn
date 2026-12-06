@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Routed-start tests bypass the existing deterministic home sampler",
+  "at": "2026-12-06T01:04:57.864Z",
+  "detail": "Every routed wire world already sets ATTN_TEST_MACHINE_VITALS before daemon construction. The sampler sees four idle cores, zero pressure and no disks. Routing requests an immediate reading. Remove UseHomeVitals, homeVitals and vitalsReader, restore the concrete sampler and retain the landing test selection.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/routed_start_wire_test.go",
+    "line": 39
+  },
+  "culprit": "0e915aff5ce88576ab7ac2c5b594424e0a838ceb"
+}
