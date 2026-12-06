@@ -129,7 +129,8 @@ In the index, "both" means people and agents.
   shows as a `mock agent error:` block.
 - Text typed through `wsctl input` counts as the user typing: attn types no
   ring, answer or quick capture into that terminal for 30 seconds after the
-  text.
+  text. A mock `claude` is the exception: what reaches it through its mod
+  ([Mock agent](../SKILL.md#drive)) does not wait.
 
 ### In the app
 

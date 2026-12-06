@@ -99,7 +99,10 @@ repository root.
 
 - Scenarios built on `createScenarioRunner` launch the mock agent for `claude`
   and `codex`. Script its turns with `writeMockAgentFixture` in the session cwd
-  before launch; no fixture means a silent agent. For `sigma` they launch the
+  before launch; no fixture means a silent agent. A mock `claude` also plays
+  attn's Claude Code mod, so a ring reaches it as it reaches a real Claude
+  ([drive-attn](../../../.agents/skills/drive-attn/SKILL.md#drive) says what the
+  mock does with it). For `sigma` they launch the
   mock Sigma server, which plays recorded timeline runs that
   `writeMockSigmaFixture` puts in the session cwd, one per submitted prompt. It
   serves under the daemon's tool home, so a Sigma scenario turns on

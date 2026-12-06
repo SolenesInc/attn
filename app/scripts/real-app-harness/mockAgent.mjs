@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,8 @@ function resolveFixturePath(cwd, value) {
 
 // Mirrors internal/statemarker.States(); the two must not drift.
 export const MOCK_AGENT_STATES = ['waiting_input', 'idle'];
+// Mirrors POLL_RETRY_MS in internal/claudemod/mod/hooks/register.tsx.
+const CLAUDE_MOD_POLL_RETRY_MS = 1000;
 const REPLYING_ACTIONS = ['reply', 'attn', 'exec'];
 const ACTION_TYPES = ['reply', 'delay', 'touch', 'wait_for_file', 'attn', 'capture', 'exec'];
 const CAPTURE_SOURCES = ['prompt'];
@@ -294,6 +297,68 @@ export function writeMockAgentFixture(cwd, config) {
   const configPath = path.join(cwd, MOCK_AGENT_CONFIG);
   fs.writeFileSync(configPath, `${JSON.stringify(checked, null, 2)}\n`, 'utf8');
   return { configPath, executablePath };
+}
+
+function claudeModRequest(socketPath, method, requestPath, body) {
+  return new Promise((resolve, reject) => {
+    const payload = body === undefined ? '' : JSON.stringify(body);
+    const request = http.request({ socketPath, method, path: requestPath, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) } }, (response) => {
+      let text = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => { text += chunk; });
+      response.on('end', () => resolve({ status: response.statusCode, text }));
+    });
+    request.on('error', reject);
+    request.end(payload);
+  });
+}
+
+// Claude Code loads attn's mod from --plugin-dir, and the mod finds the daemon through these two variables.
+function claudeModLink(argv, env) {
+  const link = { terminal: String(env.ATTN_TERMINAL_ID || ''), socketPath: String(env.ATTN_CLAUDE_MOD_SOCKET || '') };
+  return argv.includes('--plugin-dir') && link.terminal && link.socketPath ? link : null;
+}
+
+// Mirrors the fake mod in internal/testworld/terminal_mod.go; the two must not drift.
+function connectMockClaudeMod({ terminal, socketPath }, submit) {
+  const instance = randomUUID();
+  const next = `/claude/next?${new URLSearchParams({ terminal, instance })}`;
+  let turnRunning = false;
+  let held = [];
+
+  const post = (requestPath, body) => claudeModRequest(socketPath, 'POST', requestPath, { terminal, instance, ...body }).catch(() => {});
+  const place = (message) => {
+    if (message.kind === 'compact') return post('/claude/compacted', { id: message.id, outcome: 'compacted' });
+    if (turnRunning) {
+      held.push(message);
+      return post('/claude/ack', { id: message.id, outcome: 'held' });
+    }
+    submit(message.text);
+    return post('/claude/ack', { id: message.id, outcome: 'submitted' });
+  };
+  const pollForever = async () => {
+    for (;;) {
+      const answer = await claudeModRequest(socketPath, 'GET', next).catch(() => ({ status: 0, text: '' }));
+      if (answer.status === 409) return;
+      if (answer.status === 200) await place(JSON.parse(answer.text));
+      else if (answer.status !== 204) await delay(CLAUDE_MOD_POLL_RETRY_MS);
+    }
+  };
+  pollForever();
+
+  return {
+    turnStarted() { turnRunning = true; },
+    turnEnded() {
+      turnRunning = false;
+      const asUser = held.some((message) => message.user_words === true);
+      const inVoice = (message) => (message.user_words === true) === asUser;
+      const prompt = held.filter(inVoice);
+      held = held.filter((message) => !inVoice(message));
+      if (prompt.length === 0) return;
+      submit(prompt.map((message) => message.text).join('\n\n'));
+      for (const message of prompt) post('/claude/ack', { id: message.id, outcome: 'submitted', ring: message.ring });
+    },
+  };
 }
 
 function runAttn(args, input = '') {
@@ -614,6 +679,7 @@ async function runMockAgent() {
     const turn = selectMockAgentTurn(config, input);
     appendMessage('user', input);
     phase = 'working';
+    mod?.turnStarted();
     setTitle();
     if (turn.submitHook !== false) {
       requireAttn(['_hook-state', 'working', 'user_prompt_submit'], JSON.stringify({ prompt: input }));
@@ -629,8 +695,7 @@ async function runMockAgent() {
     } finally {
       clearInterval(beating);
     }
-    phase = 'ready';
-    prompt();
+    endTurn();
   };
 
   if (!launch.resumeSessionId && !launch.resumePicker) startConversation();
@@ -643,9 +708,19 @@ async function runMockAgent() {
     turns = turns.then(() => answer(input)).catch((error) => {
       emit(`• mock agent error: ${error.message}`);
       try { stop('idle'); } catch { /* the daemon may be closing */ }
-      phase = 'ready';
-      prompt();
+      endTurn();
     });
+  };
+  const link = agent === 'claude' ? claudeModLink(launch.argv, process.env) : null;
+  const mod = link && connectMockClaudeMod(link, (text) => {
+    blocks.push(`${flavor.prompt}${text}`);
+    process.stdout.write(`${text}\n`);
+    take(text);
+  });
+  const endTurn = () => {
+    phase = 'ready';
+    prompt();
+    mod?.turnEnded();
   };
   const parseInput = createMockAgentInputParser(take);
   process.stdin.setEncoding('utf8');
