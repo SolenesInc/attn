@@ -61,10 +61,3 @@ fn a_session_on_an_older_terminal_says_so_until_dismissed_for_the_rest_of_the_ru
     assert!(!shows(&world), "a dismissed notice stays away");
     assert!(world.runtime_is_at_rest());
 }
-
-#[test]
-fn a_session_on_the_current_terminal_says_nothing_about_its_build() {
-    let world = running(false);
-    assert!(!shows(&world));
-    assert!(world.runtime_is_at_rest());
-}

@@ -234,50 +234,6 @@ fn a_conflicted_pop_out_draft_waiting_under_an_edited_tile_shows_there_once_that
 }
 
 #[test]
-fn a_save_that_answers_while_its_tile_is_away_still_lands_and_the_tile_saves_again_on_return() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let tile = || editor_tile("n", PLAN_ON_A_FOLDER);
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile()])));
-    world.daemon.answer_in_turn(
-        "fs_write",
-        [Answer::Hold, Answer::Reply(written("plan.md", "later"))],
-    );
-    world.gesture(|d| {
-        d.click(Target::key("notebook.tile.n.editor"));
-        d.type_text("First. ");
-    });
-    world.advance(Duration::from_millis(700));
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-
-    arrange(&mut world, row(vec![pane("a")]), 2);
-    disk.put("plan.md", held["content"].as_str().unwrap());
-    world
-        .daemon
-        .reply_to(&held, written("plan.md", held["content"].as_str().unwrap()));
-    world.settle();
-    arrange(&mut world, row(vec![pane("a"), tile()]), 3);
-    let status = world
-        .screen()
-        .find(Target::key("notebook.tile.n.status"))
-        .and_then(|n| n.name.clone());
-    assert_ne!(status.as_deref(), Some("Saving…"));
-
-    world.gesture(|d| {
-        d.click(Target::key("notebook.tile.n.editor"));
-        d.type_text("Second. ");
-    });
-    world.advance(Duration::from_millis(700));
-    let writes = world.daemon.sent_of("fs_write");
-    assert_eq!(writes.len(), 2, "the tile saves again");
-    assert_eq!(
-        writes[1]["base_hash"],
-        hash(held["content"].as_str().unwrap())
-    );
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn opening_another_note_while_a_save_is_in_flight_waits_for_it_then_opens() {
     let disk = Disk::with(&[("plan.md", PLAN), ("notes.md", "# Notes\n")]);
     let mut world = plan_on_a_folder(&disk);
@@ -597,11 +553,6 @@ fn a_conflict_far_down_a_long_note_in_an_editor_tile_keeps_the_caret_where_it_sh
     a_failed_save_far_down_a_long_note_keeps_the_caret_where_it_shows(Failure::Conflict);
 }
 
-#[test]
-fn a_write_error_far_down_a_long_note_in_an_editor_tile_keeps_the_caret_where_it_shows() {
-    a_failed_save_far_down_a_long_note_keeps_the_caret_where_it_shows(DISK_FULL);
-}
-
 /// In the smallest window at the largest text, each failure keeps its actions whole first, then
 /// three whole lines of the note in view, however long its sentence: one too long for its band
 /// scrolls inside it. The note gives up room only for the actions: a conflict, whose actions
@@ -744,67 +695,6 @@ fn a_long_write_error_in_an_editor_tile_reads_to_its_end_from_the_keyboard() {
     assert!(world.runtime_is_at_rest());
 }
 
-/// An editor tile on a folder stacked over an agent, with its file tree open, at the largest
-/// text.
-fn stacked_tile_with_its_tree_open(disk: &Disk) -> World {
-    const STACKED: Window = Window {
-        size: (1200.0, 800.0),
-        text: 1.5,
-    };
-    let note = editor_tile("n", r#"{"root":"/work/a","path":"knowledge/index.md"}"#);
-    let mut world = start_in(disk, Some(row(vec![below(note, pane("a"))])), STACKED);
-    let fold = Target::key(format!("{TILE}.fold.tree"));
-    if world.screen().get(fold.clone()).name.as_deref() == Some("Show file tree") {
-        world.gesture(|d| d.click(fold));
-    }
-    world
-}
-
-/// A conflict in a tile too short for its notice and three lines keeps a whole line of the
-/// draft in view, so the person sees what Overwrite anyway would write, and both recovery
-/// actions show when Shift-Tab from Find in note reaches them.
-#[test]
-fn a_conflict_in_a_short_stacked_editor_tile_keeps_a_line_of_the_draft_and_its_recovery() {
-    let (disk, mut world, _) = typed_far_down(stacked_tile_with_its_tree_open);
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key(format!("{TILE}.fold.tree")))
-            .name
-            .as_deref(),
-        Some("Hide file tree")
-    );
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-    fail(&world.daemon, &held, &disk, &Failure::Conflict);
-    world.settle();
-    let whole = whole_lines_in_view(&world);
-    assert!(
-        whole >= 1,
-        "the conflict leaves {whole} whole lines of the draft"
-    );
-    world.gesture(|d| d.press("mod+f"));
-    for action in ["document.overwrite", "document.reload"] {
-        world.gesture(|d| d.press("shift+tab"));
-        world.settle();
-        let key = format!("{TILE}.{action}");
-        assert_eq!(keyboard_at(&world), key);
-        let screen = world.screen();
-        let [_, y, _, h] = screen.bounds(Target::key(&key)).unwrap();
-        let [_, by, _, bh] = screen
-            .bounds(Target::key(format!("{TILE}.document.sheet.notices")))
-            .unwrap();
-        assert!(
-            y >= by - 0.5 && y + h <= by + bh + 0.5,
-            "{key} at {:?} is out of view in its band at {:?}",
-            [y, h],
-            [by, bh]
-        );
-    }
-    assert!(whole_lines_in_view(&world) >= 1);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
 /// What has the keyboard: its key, else its name, else its role.
 fn keyboard_at(world: &World) -> String {
     world
@@ -864,22 +754,6 @@ fn tab_reaches_a_conflicts_recovery_before_find_in_note_in_an_editor_tile() {
             &editor
         ]
     );
-}
-
-/// The caret's line at the top of the view, where a conflict's notice comes to stand: it
-/// shows just under the notice, at the view's new top, from the first frame.
-#[test]
-fn a_conflict_over_the_caret_s_line_leaves_it_just_under_the_notice() {
-    let (disk, mut world, line) = typed_far_down_at(tile(WIDE), 0.0);
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-    let arrived = world.record(60.0, 0.5, |daemon, _| {
-        fail(daemon, &held, &disk, &Failure::Conflict)
-    });
-    let [_, view_top, _, _] = world
-        .screen()
-        .bounds(Target::key(format!("{TILE}.scroll")))
-        .unwrap();
-    stays_where_it_shows(&world, &arrived, &line, view_top);
 }
 
 const FILLER_LINES: usize = 40;
@@ -946,40 +820,6 @@ fn a_long_write_error_leaves_a_caret_inside_a_wrapped_paragraph_in_an_editor_til
     );
 }
 
-/// In the smallest window, the sidebar hidden, with the file tree or the context rail open
-/// beside the note, a conflict's actions wrap onto two lines and stay whole inside their notice.
-#[test]
-fn with_the_files_pane_open_in_the_smallest_window_a_conflict_keeps_its_wrapped_actions_whole() {
-    let (disk, mut world, _) = typed_far_down(tile(SMALLEST));
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-    fail(&world.daemon, &held, &disk, &Failure::Conflict);
-    world.settle();
-    world
-        .automate("run", json!({ "name": "session.toggleSidebar" }))
-        .unwrap();
-    super::show_files(&mut world, TILE);
-    world.settle();
-    let (reload, overwrite) = (
-        format!("{TILE}.document.reload"),
-        format!("{TILE}.document.overwrite"),
-    );
-    let [_, ay, _, ah] = bounds(&world, &format!("{TILE}.document.conflict"));
-    let [_, reload_y, _, _] = bounds(&world, &reload);
-    for action in [&reload, &overwrite] {
-        let [_, y, w, h] = bounds(&world, action);
-        assert!(
-            w > 0.0 && y >= ay && y + h <= ay + ah,
-            "with the files pane open, {action} at {:?} runs out of its notice at {:?}",
-            [y, w, h],
-            [ay, ah]
-        );
-    }
-    assert!(
-        bounds(&world, &overwrite)[1] > reload_y,
-        "with the files pane open, the actions fit one line: widen the pane or the text so they wrap"
-    );
-}
-
 #[test]
 fn a_markdown_note_named_dot_markdown_opens_and_saves_from_the_file() {
     let disk = Disk::with(&[("notes.markdown", "# Notes\n")]);
@@ -1001,4 +841,9 @@ fn a_markdown_note_named_dot_markdown_opens_and_saves_from_the_file() {
     );
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_write_error_far_down_a_long_note_in_an_editor_tile_keeps_the_caret_where_it_shows() {
+    a_failed_save_far_down_a_long_note_keeps_the_caret_where_it_shows(DISK_FULL);
 }

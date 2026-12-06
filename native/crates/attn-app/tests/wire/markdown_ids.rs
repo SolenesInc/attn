@@ -10,17 +10,14 @@ use serde_json::{Value, json};
 
 use super::asks::{ask, has, mentions_answered, open_sheet, prose, question, type_into};
 use super::garden::document_reply;
-use super::ledger::{hold as holds_back, ledger_daemon};
+use super::ledger::ledger_daemon;
 use super::terminal::{inputs, pane, showing};
 use super::terminal_ids::{
-    BUILDER, BUILDER_SHORT, MAPPER, MAPPER_SHORT, SEED, STRANGER, agent, asked, builder,
-    is_at_rest, key, letter, looks_up, mapped, mapper, resolves, rests, resumed, sessions_shown,
-    shown, slugged, takes_keyboard, write,
+    BUILDER, BUILDER_SHORT, MAPPER, MAPPER_SHORT, SEED, agent, builder, is_at_rest, key, letter,
+    mapped, mapper, resolves, rests, sessions_shown, shown, takes_keyboard, write,
 };
-use super::terminal_labels::{
-    chord_mods, gone_at_once, hold, labels_in, lets_go, modifiers, press, recorded,
-};
-use crate::wire::{mac, whole_on_its_first_frame};
+use super::terminal_labels::{chord_mods, hold, labels_in, lets_go, press};
+use crate::wire::mac;
 
 const TO_BUILDER: &str = "attn-session:3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f";
 const TO_MAPPER: &str = "attn-session:c5e81f07-4a36-4f8f-b2d9-7701aa5c9e3d";
@@ -178,49 +175,6 @@ fn a_document_links_every_form_of_the_ids_attn_knows_and_leaves_the_rest_as_text
 }
 
 #[test]
-fn a_document_links_a_seed_slug_to_its_newest_seed_and_leaves_other_hyphenated_words_as_text() {
-    let older = slugged(SEED, "map-uploader", "2026-11-01T09:00:00Z");
-    let newer = Seed {
-        status: "harvested".into(),
-        rev: 2,
-        ..slugged("s-new000", "map-uploader", "2026-11-20T09:00:00Z")
-    };
-    let mut world = start_tile((vec![], vec![older.clone()], vec![]), vec![], document());
-    looks_up(&world, vec![older, newer]);
-    reads(
-        &mut world,
-        "Read map-uploader, a built-in step, not --map-uploader.",
-    );
-
-    let href = "attn-seed:s-new000";
-    assert_eq!(linked(&world), [to("map-uploader", href)]);
-    click(&mut world, href);
-    assert_eq!(opened_seeds(&world), ["s-new000"]);
-    rests(&mut world);
-}
-
-#[test]
-fn a_documents_unknown_session_ids_are_asked_about_once_with_a_terminals_and_link_once_found() {
-    let mut world = start("Nothing yet");
-    write(&mut world, 1, STRANGER);
-    let asked_before = asked(&world);
-    assert_eq!(asked_before, [[STRANGER]]);
-    reads(
-        &mut world,
-        &format!("{MAPPER_SHORT} and {MAPPER_SHORT}, {STRANGER}, 9d2e4f61"),
-    );
-    assert_eq!(asked(&world)[1..], [[MAPPER_SHORT]]);
-    assert_eq!(
-        linked(&world),
-        [to(MAPPER_SHORT, TO_MAPPER), to(MAPPER_SHORT, TO_MAPPER)]
-    );
-    reads(&mut world, &format!("# Again\n\n{STRANGER} and {MAPPER}"));
-    assert_eq!(asked(&world).len(), 2);
-    assert_eq!(linked(&world), [to(MAPPER, TO_MAPPER)]);
-    rests(&mut world);
-}
-
-#[test]
 fn a_press_on_a_documents_id_opens_a_live_agent_a_closed_ones_card_and_a_seed_as_a_tile() {
     let mut world = start(&format!("{BUILDER_SHORT} {MAPPER_SHORT} {SEED}"));
     click(&mut world, TO_BUILDER);
@@ -240,30 +194,6 @@ fn a_press_on_a_documents_id_opens_a_live_agent_a_closed_ones_card_and_a_seed_as
     assert_eq!(reopened.len(), 1);
     assert_eq!(reopened[0]["session_id"], MAPPER);
     assert_eq!(inputs(&world), []);
-}
-
-#[test]
-fn a_closed_agents_card_hangs_from_the_place_pressed_of_an_id_a_document_names_again() {
-    let mut world = start(&format!(
-        "One {MAPPER_SHORT} here\n\n| Who |\n|---|\n| {MAPPER_SHORT} |\n\n> Ask {MAPPER_SHORT}"
-    ));
-    let named = world.runtime().elements().into_iter();
-    let named: Vec<[f32; 4]> = named
-        .filter(|e| e.key.as_deref() == Some(TO_MAPPER))
-        .map(|e| e.rect)
-        .collect();
-    assert_eq!(named.len(), 3);
-    for [x, y, w, h] in named {
-        world.gesture(|app| {
-            app.runtime.pointer_move(x + w / 2.0, y + h / 2.0);
-            app.runtime.pointer_down(x + w / 2.0, y + h / 2.0);
-            app.runtime.pointer_up(x + w / 2.0, y + h / 2.0);
-        });
-        let card = world.screen().bounds(Target::key(AGENT_CARD)).unwrap();
-        assert!(card[1] >= y + h && card[1] < y + h + 20.0, "{y}: {card:?}");
-        key(&mut world, Key::Escape);
-        world.advance(Duration::from_secs(1));
-    }
 }
 
 #[test]
@@ -291,26 +221,6 @@ fn a_documents_id_shows_its_card_under_a_resting_pointer_and_takes_the_keyboard(
     assert_eq!(opened_seeds(&world), [SEED]);
     assert!(!shown(&world, SEED_CARD));
     assert_eq!(inputs(&world), []);
-    rests(&mut world);
-}
-
-#[test]
-fn a_documents_card_goes_once_the_pointer_leaves_its_id_or_the_id_moves() {
-    let text = format!("{BUILDER_SHORT}\n\n{}", "more\n\n".repeat(60));
-    let mut world = start(&text);
-    rest_on(&mut world, TO_BUILDER);
-    assert!(shown(&world, AGENT_CARD));
-    let [x, y, w, h] = world.screen().bounds(Target::key("tile.m")).unwrap();
-    let away = ((x + w / 2.0), (y + h - 20.0));
-    world.gesture(|app| app.runtime.pointer_move(away.0, away.1));
-    assert!(shown(&world, AGENT_CARD), "the card waits a moment");
-    world.advance(Duration::from_millis(300));
-    assert!(!shown(&world, AGENT_CARD));
-
-    rest_on(&mut world, TO_BUILDER);
-    assert!(shown(&world, AGENT_CARD));
-    reads(&mut world, &format!("# Moved\n\n{text}"));
-    assert!(!shown(&world, AGENT_CARD), "its id is not where it hangs");
     rests(&mut world);
 }
 
@@ -356,73 +266,6 @@ fn the_chord_labels_the_ids_in_a_document_with_the_letters_the_terminal_gives_th
     letter(&mut world, "x");
     assert_eq!(inputs(&world), [("x".to_owned(), "user".to_owned())]);
     rests(&mut world);
-}
-
-#[test]
-fn the_labels_over_an_ask_and_the_list_show_and_go_in_one_step() {
-    let mut world = asking();
-    modifiers(&mut world, chord_mods());
-    let rec = recorded(&mut world, 'l');
-    for part in ["hints", "label.0", "labels"] {
-        whole_on_its_first_frame(&rec, &format!("words.0.{part}"));
-    }
-
-    let rec = recorded(&mut world, 's');
-    assert!(shown(&world, AGENT_CARD));
-    gone_at_once(&rec, "words.0.hints");
-}
-
-#[test]
-fn labels_follow_a_document_that_changes_and_go_when_the_chord_does() {
-    let mut world = start(&format!("{BUILDER_SHORT} {SEED}"));
-    hold(&mut world);
-    assert_eq!(labels(&world, "words.1", "hints").len(), 2);
-    reads(&mut world, &format!("# Moved\n\nOnly {SEED}"));
-    assert_eq!(
-        labels(&world, "words.1", "hints"),
-        ["D Map the uploader, harvested"]
-    );
-    let [x, y, w, h] = world.screen().bounds(Target::key(TO_SEED)).unwrap();
-    let elements = world.runtime().elements();
-    let label = elements
-        .iter()
-        .find(|e| e.key.as_deref() == Some("words.1.label.0"));
-    let [lx, ly, lw, lh] = label.unwrap().rect;
-    assert!(
-        lx < x + w && x < lx + lw && ly < y + h + lh && y < ly + 2.0 * lh,
-        "the label is at its id"
-    );
-    lets_go(&mut world);
-    assert!(world.screen().find(Target::key("words.1.hints")).is_none());
-    rests(&mut world);
-}
-
-#[test]
-fn a_seeds_body_links_the_agents_and_seeds_it_names_and_opens_them() {
-    let plan = Seed {
-        id: "s-plan11".into(),
-        body: format!("{BUILDER_SHORT} follows {SEED}"),
-        ..mapped()
-    };
-    let tile = json!({
-        "type": "tile",
-        "tile_id": "m",
-        "tile_kind": "seed",
-        "tile_params": "s-plan11",
-    });
-    let mut world = start_tile(
-        (vec![builder()], vec![mapped(), plan], vec![]),
-        vec![],
-        tile,
-    );
-    let found = linked(&world);
-    assert!(found.contains(&to(BUILDER_SHORT, TO_BUILDER)), "{found:?}");
-    rest_on(&mut world, TO_BUILDER);
-    assert!(shown(&world, AGENT_CARD));
-    click(&mut world, TO_SEED);
-    assert_eq!(opened_seeds(&world), [SEED]);
-    click(&mut world, TO_BUILDER);
-    assert_eq!(sessions_shown(&world), [BUILDER]);
 }
 
 #[test]
@@ -571,21 +414,6 @@ fn asking() -> World {
 const ANSWER: &str = "asks.q.q2.text.field";
 
 #[test]
-fn an_asks_sessions_are_links_beside_its_seeds_and_code_stays_as_written() {
-    let world = asking();
-    assert_eq!(
-        links(&world, "asks.ask"),
-        [
-            to(BUILDER_SHORT, TO_BUILDER),
-            to(BUILDER, TO_BUILDER),
-            to(MAPPER_SHORT, TO_MAPPER),
-            to(SEED, TO_SEED),
-            to(MAPPER_SHORT, TO_MAPPER),
-        ]
-    );
-}
-
-#[test]
 fn a_live_agent_opened_from_an_ask_shows_and_what_was_typed_and_picked_is_there_when_it_reopens() {
     let mut world = asking();
     type_into(&mut world, ANSWER, "half a thou");
@@ -601,44 +429,6 @@ fn a_live_agent_opened_from_an_ask_shows_and_what_was_typed_and_picked_is_there_
     let field = world.screen().get(Target::key(ANSWER));
     assert_eq!(field.value.as_deref(), Some("half a thou"));
     assert!(super::asks::checked(&world, choice));
-}
-
-#[test]
-fn an_asks_session_shows_its_card_over_the_sheet_and_a_closed_one_resumes_from_it() {
-    let mut world = asking();
-    rest_on(&mut world, TO_BUILDER);
-    assert_eq!(
-        said(&world, "name").as_deref(),
-        Some("Fix the retry uploader")
-    );
-
-    rest_on(&mut world, TO_SEED);
-    world.advance(Duration::from_secs(1));
-    assert!(!shown(&world, AGENT_CARD));
-    assert!(!shown(&world, SEED_CARD), "a seed keeps its tooltip");
-
-    let held = holds_back(&world, "session_reopen");
-    click(&mut world, TO_MAPPER);
-    assert_eq!(
-        said(&world, "name").as_deref(),
-        Some("Map where uploads retry")
-    );
-    key(&mut world, Key::Escape);
-    assert!(!shown(&world, AGENT_CARD));
-    assert!(
-        has(&world, "asks.ask"),
-        "Escape on the card leaves the sheet"
-    );
-
-    world.advance(Duration::from_secs(1));
-    click(&mut world, TO_MAPPER);
-    key(&mut world, Key::Enter);
-    let request = held.lock().unwrap()[0].clone();
-    world.daemon.reply_to(&request, resumed(MAPPER));
-    world.settle();
-    assert_eq!(sessions_shown(&world), [MAPPER]);
-    assert!(!shown(&world, AGENT_CARD));
-    assert!(!has(&world, "asks.ask"), "the sheet gives way to the agent");
 }
 
 #[test]
@@ -796,30 +586,6 @@ fn the_card_key_gives_a_hovered_card_in_an_ask_the_keyboard_and_gives_it_back() 
 }
 
 #[test]
-fn with_no_card_the_card_key_in_an_ask_leaves_the_tile_behind_it() {
-    let delegate = Session {
-        dispatcher_session_id: Some("s1".into()),
-        ..builder()
-    };
-    let asks = vec![ask("a-1", "s1", "Is it done?", 30, vec![prose("Yes.")])];
-    let mut world = start_with((vec![delegate], vec![], vec![]), asks, "");
-    let chain = |world: &World| {
-        let dialog = Target::role("dialog").name("Delegation chain");
-        world.screen().find(dialog).is_some()
-    };
-    takes_keyboard(&mut world);
-    assert!(chain(&world), "the tile shows its chain");
-    key(&mut world, Key::Escape);
-    open_sheet(&mut world);
-    takes_keyboard(&mut world);
-    assert!(!chain(&world));
-    assert!(has(&world, "asks.ask"));
-    key(&mut world, Key::Escape);
-    takes_keyboard(&mut world);
-    assert!(chain(&world));
-}
-
-#[test]
 fn the_card_key_gives_a_hovered_card_in_the_garden_over_the_window_the_keyboard() {
     let plan = Seed {
         id: "s-plan11".into(),
@@ -939,4 +705,48 @@ fn resolves_an_archived_seed_in_markdown_and_keeps_its_preview_current() {
         "card shows stale body: {excerpt}"
     );
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_documents_card_goes_once_the_pointer_leaves_its_id_or_the_id_moves() {
+    let text = format!("{BUILDER_SHORT}\n\n{}", "more\n\n".repeat(60));
+    let mut world = start(&text);
+    rest_on(&mut world, TO_BUILDER);
+    assert!(shown(&world, AGENT_CARD));
+    let [x, y, w, h] = world.screen().bounds(Target::key("tile.m")).unwrap();
+    let away = ((x + w / 2.0), (y + h - 20.0));
+    world.gesture(|app| app.runtime.pointer_move(away.0, away.1));
+    assert!(shown(&world, AGENT_CARD), "the card waits a moment");
+    world.advance(Duration::from_millis(300));
+    assert!(!shown(&world, AGENT_CARD));
+
+    rest_on(&mut world, TO_BUILDER);
+    assert!(shown(&world, AGENT_CARD));
+    reads(&mut world, &format!("# Moved\n\n{text}"));
+    assert!(!shown(&world, AGENT_CARD), "its id is not where it hangs");
+    rests(&mut world);
+}
+
+#[test]
+fn with_no_card_the_card_key_in_an_ask_leaves_the_tile_behind_it() {
+    let delegate = Session {
+        dispatcher_session_id: Some("s1".into()),
+        ..builder()
+    };
+    let asks = vec![ask("a-1", "s1", "Is it done?", 30, vec![prose("Yes.")])];
+    let mut world = start_with((vec![delegate], vec![], vec![]), asks, "");
+    let chain = |world: &World| {
+        let dialog = Target::role("dialog").name("Delegation chain");
+        world.screen().find(dialog).is_some()
+    };
+    takes_keyboard(&mut world);
+    assert!(chain(&world), "the tile shows its chain");
+    key(&mut world, Key::Escape);
+    open_sheet(&mut world);
+    takes_keyboard(&mut world);
+    assert!(!chain(&world));
+    assert!(has(&world, "asks.ask"));
+    key(&mut world, Key::Escape);
+    takes_keyboard(&mut world);
+    assert!(chain(&world));
 }

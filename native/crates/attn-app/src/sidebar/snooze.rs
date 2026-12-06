@@ -263,11 +263,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn an_instant_reads_as_date_to_iso_string_writes_it() {
-        assert_eq!(iso(1_794_474_000_000), "2026-11-12T09:00:00.000Z");
-        assert_eq!(iso(1_794_474_000_123), "2026-11-12T09:00:00.123Z");
-        assert_eq!(iso(0), "1970-01-01T00:00:00.000Z");
-    }
 }

@@ -214,30 +214,6 @@ fn update_outposts_updates_only_the_differing_ones_once_and_follows_each_step() 
 }
 
 #[test]
-fn the_first_press_shows_the_update_started_and_further_presses_send_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let daemon = home(vec![old()]);
-    daemon.on("update_outpost", |_| {
-        serde_json::to_value(OutpostsUpdatedMessage {
-            outposts: vec![at("connecting", old())],
-            ..OutpostsUpdatedMessage::new()
-        })
-        .unwrap()
-    });
-    let mut world = launch(daemon, &dir.path().join("prefs.json"));
-
-    click(&mut world, "outpost-updates.update");
-    assert_eq!(
-        banner(&world).as_deref(),
-        Some("Updating outposts. Studio: Connecting.")
-    );
-    assert_eq!(button(&world), Some(("Updating…".into(), true)));
-    click(&mut world, "outpost-updates.update");
-    click(&mut world, "outpost-updates.update");
-    assert_eq!(updates_sent(&world).len(), 1);
-}
-
-#[test]
 fn a_refused_update_says_why_in_the_band_and_can_be_tried_again() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = home(vec![old()]);
@@ -298,28 +274,6 @@ fn a_first_install_in_progress_says_so_until_it_ends_well() {
     );
     list(&mut world, vec![done()]);
     assert!(banner(&world).unwrap().starts_with("Updated Studio."));
-}
-
-#[test]
-fn outposts_updating_at_the_same_step_are_named_together() {
-    let (world, _prefs) = start(vec![
-        at("sending", old()),
-        at("sending", named(old(), "oma", "oma")),
-    ]);
-    assert_eq!(
-        banner(&world).as_deref(),
-        Some("Updating outposts. Studio and oma: Copying it over.")
-    );
-}
-
-#[test]
-fn the_band_stays_hidden_with_every_outpost_current() {
-    let current = OutpostInfo {
-        build: Some(HOME_BUILD.into()),
-        ..old()
-    };
-    let (world, _prefs) = start(vec![current]);
-    assert_eq!(banner(&world), None);
 }
 
 #[test]

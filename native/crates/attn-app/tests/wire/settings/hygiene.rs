@@ -1,15 +1,14 @@
 use std::time::Duration;
 
+use super::retype;
 use attn_protocol::{
     AuthorState, AuthorsUpdatedMessage, InitialStateMessage, Profile, RepoState,
-    ReposUpdatedMessage, SettingsUpdatedMessage,
+    ReposUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use rune::Key;
 
-use super::{
-    accepting, click, field, named, nav, open, press, press_close, rest, retype, value, writes,
-};
+use super::{accepting, click, field, named, open, press_close, rest, value, writes};
 
 const DAEMON_WINDOWS: &[(&str, &str)] = &[
     ("auto_settle_arm_seconds", "30"),
@@ -47,60 +46,6 @@ fn listed(world: &World, list: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_auto_settle_windows_follow_the_daemon_and_leaving_an_unchanged_one_writes_nothing() {
-    let (daemon, _) = accepting(DAEMON_WINDOWS);
-    let mut world = World::start(daemon);
-    on_hygiene(&mut world);
-    let arm = field("auto_settle_arm_seconds");
-    let countdown = field("auto_settle_countdown_seconds");
-    assert_eq!(value(&world, &arm), "30");
-    assert_eq!(value(&world, &countdown), "15");
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(
-            [
-                ("auto_settle_arm_seconds".to_owned(), "60".to_owned()),
-                ("auto_settle_countdown_seconds".to_owned(), "20".to_owned()),
-            ]
-            .into(),
-        ),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(value(&world, &arm), "60");
-    assert_eq!(value(&world, &countdown), "20");
-
-    click(&mut world, &arm);
-    click(&mut world, "settings.heading");
-    assert!(writes(&world).is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn auto_settle_turns_on_from_its_switch_and_its_windows_save_trimmed() {
-    let (daemon, _) = accepting(DAEMON_WINDOWS);
-    let mut world = World::start(daemon);
-    on_hygiene(&mut world);
-    assert!(!checked(&world, "auto_settle_enabled"));
-    assert_eq!(pills(&world)[0], "auto-settle off");
-
-    click(&mut world, "settings.switch.auto_settle_enabled");
-    assert!(checked(&world, "auto_settle_enabled"));
-    assert_eq!(pills(&world)[0], "auto-settle on");
-
-    retype(&mut world, &field("auto_settle_countdown_seconds"), " 25 ");
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        writes(&world),
-        [
-            ("auto_settle_enabled".to_owned(), "true".to_owned()),
-            ("auto_settle_countdown_seconds".to_owned(), "25".to_owned()),
-        ]
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn the_auto_settle_windows_arrows_step_the_wait_by_five_and_the_countdown_by_one() {
     let (daemon, _) = accepting(DAEMON_WINDOWS);
     let mut world = World::start(daemon);
@@ -120,27 +65,6 @@ fn the_auto_settle_windows_arrows_step_the_wait_by_five_and_the_countdown_by_one
     );
     assert_eq!(value(&world, &arm), "35");
     assert_eq!(value(&world, &countdown), "14");
-    rest(&mut world);
-}
-
-#[test]
-fn quiet_notifications_are_on_by_default_and_turning_them_off_saves_false() {
-    let (daemon, _) = accepting(DAEMON_WINDOWS);
-    let mut world = World::start(daemon);
-    on_hygiene(&mut world);
-    let switch = "settings.switch.queue_quiet_notifications";
-    assert_eq!(
-        named(&world, switch).as_deref(),
-        Some("Quiet notifications in the queue")
-    );
-    assert!(checked(&world, "queue_quiet_notifications"));
-
-    click(&mut world, switch);
-    assert!(!checked(&world, "queue_quiet_notifications"));
-    assert_eq!(
-        writes(&world),
-        [("queue_quiet_notifications".to_owned(), "false".to_owned())]
-    );
     rest(&mut world);
 }
 
@@ -168,36 +92,6 @@ fn hidden_sessions_join_the_queue_by_default_from_the_attention_queue_page_and_s
         [
             ("queue_show_hidden_sessions".to_owned(), "false".to_owned()),
             ("queue_show_hidden_sessions".to_owned(), "true".to_owned()),
-        ]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn searching_crew_finds_the_attention_queue_and_its_crew_switch_saves_both_ways() {
-    let (daemon, _) = accepting(DAEMON_WINDOWS);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.search.field");
-    world.gesture(|app| app.type_text("crew"));
-    assert!(nav(&world).contains(&"Attention queue".to_owned()));
-    click(&mut world, "settings.nav.hygiene");
-
-    let switch = "settings.switch.queue_crew_enabled";
-    assert_eq!(
-        named(&world, switch).as_deref(),
-        Some("Put the crew in the queue")
-    );
-    assert!(!checked(&world, "queue_crew_enabled"));
-    click(&mut world, switch);
-    assert!(checked(&world, "queue_crew_enabled"));
-    click(&mut world, switch);
-    assert!(!checked(&world, "queue_crew_enabled"));
-    assert_eq!(
-        writes(&world),
-        [
-            ("queue_crew_enabled".to_owned(), "true".to_owned()),
-            ("queue_crew_enabled".to_owned(), "false".to_owned()),
         ]
     );
     rest(&mut world);

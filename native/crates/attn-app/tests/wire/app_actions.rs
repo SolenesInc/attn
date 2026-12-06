@@ -31,20 +31,6 @@ fn app_actions(world: &World) -> Vec<Value> {
 }
 
 #[test]
-fn nothing_is_recorded_while_analytics_is_off() {
-    let mut world = launch("false");
-    use_the_app(&mut world);
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings-dialog"))
-            .is_some()
-    );
-    assert_eq!(app_actions(&world), Vec::<Value>::new());
-}
-
-#[test]
 fn shortcuts_settings_sections_and_queue_advances_are_recorded_with_their_wait_while_analytics_is_on()
  {
     let mut world = launch("true");

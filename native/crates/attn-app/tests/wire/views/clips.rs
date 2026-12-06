@@ -7,67 +7,6 @@ use super::*;
 const COMPARE: &str =
     include_str!("../../../../../../internal/viewlang/testdata/v1/views/compare.json");
 
-/// The transcript check: one clip at a time, each with what the agent heard.
-fn check_transcripts() -> ViewDocument {
-    ViewDocument {
-        language: 1,
-        parts: parts_of(CHECK_TRANSCRIPTS),
-        sources: vec![source("clips.jsonl", false)],
-        values: vec![ViewValues {
-            source: "clips.jsonl".into(),
-            kind: "file".into(),
-            values: json!([
-                {"id": "clip-03", "file": "clips/03.wav", "transcript": "book a table for two"},
-                {"id": "clip-05", "file": "clips/05.wav", "transcript": "at eight"},
-            ]),
-        }],
-        ..ViewDocument::default()
-    }
-}
-
-/// The clip the one-by-one shows, as assistive tech reads it.
-fn clip(world: &World, item: usize) -> String {
-    heard(world, &format!("tile.m.view.1.{item}.0"))
-}
-
-/// What the app shows for the clip keyed `key`, as assistive tech reads it.
-fn heard(world: &World, key: &str) -> String {
-    let node = world.screen().get(Target::key(key));
-    format!(
-        "{}: {}",
-        node.name.unwrap_or_default(),
-        node.value.unwrap_or_default()
-    )
-}
-
-fn read_clips(world: &World) -> Vec<(Option<String>, String)> {
-    world
-        .daemon
-        .sent_of("tile_asset_read")
-        .iter()
-        .map(|r| {
-            (
-                r["host"].as_str().map(str::to_owned),
-                r["path"].as_str().unwrap_or_default().to_owned(),
-            )
-        })
-        .collect()
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn on_linux_a_clip_shows_its_name_and_says_audio_does_not_play_there() {
-    let mut world = start();
-    show(&mut world, check_transcripts());
-    assert_eq!(clip(&world, 0), "clip-03: audio does not play on Linux yet");
-    press(&mut world, Key::Text(" ".into()));
-    assert!(
-        read_clips(&world).is_empty(),
-        "the app read a clip it cannot play: {:?}",
-        read_clips(&world)
-    );
-}
-
 /// A WAV file of `seconds` of silence, 8 kHz mono 16-bit, as base64.
 #[cfg(target_os = "macos")]
 fn silent_wav(seconds: u32) -> String {
@@ -299,33 +238,6 @@ fn a_clip_stops_when_the_user_leaves_its_desktop() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn the_keys_reach_either_clip_of_a_compare() {
-    let mut world = start();
-    answer_clips(&mut world);
-    show(
-        &mut world,
-        ViewDocument {
-            language: 1,
-            parts: parts_of(&COMPARE.replace(".png", ".wav")),
-            ..ViewDocument::default()
-        },
-    );
-    typed(&mut world, "j");
-    typed(&mut world, "j");
-    press(&mut world, Key::Text(" ".into()));
-    world.advance(Duration::from_millis(1200));
-    assert_eq!(
-        heard(&world, "tile.m.view.1.0"),
-        "Before: Paused, 0:00 / 0:20"
-    );
-    assert_eq!(
-        heard(&world, "tile.m.view.1.1"),
-        "After: Playing, 0:01 / 0:20"
-    );
-}
-
-#[cfg(target_os = "macos")]
-#[test]
 fn a_clip_in_a_popped_out_tile_window_keeps_playing_when_the_main_window_switches_desktops() {
     let popped = |current: &str, revision: i64| {
         let mut tile = json!({
@@ -435,4 +347,92 @@ fn a_clip_in_a_popped_out_tile_window_keeps_playing_when_the_main_window_switche
         1,
         "the popped-out clip stayed loaded without re-reading"
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn on_linux_a_clip_shows_its_name_and_says_audio_does_not_play_there() {
+    let mut world = start();
+    show(&mut world, check_transcripts());
+    assert_eq!(clip(&world, 0), "clip-03: audio does not play on Linux yet");
+    press(&mut world, Key::Text(" ".into()));
+    assert!(
+        read_clips(&world).is_empty(),
+        "the app read a clip it cannot play: {:?}",
+        read_clips(&world)
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_keys_reach_either_clip_of_a_compare() {
+    let mut world = start();
+    answer_clips(&mut world);
+    show(
+        &mut world,
+        ViewDocument {
+            language: 1,
+            parts: parts_of(&COMPARE.replace(".png", ".wav")),
+            ..ViewDocument::default()
+        },
+    );
+    typed(&mut world, "j");
+    typed(&mut world, "j");
+    press(&mut world, Key::Text(" ".into()));
+    world.advance(Duration::from_millis(1200));
+    assert_eq!(
+        heard(&world, "tile.m.view.1.0"),
+        "Before: Paused, 0:00 / 0:20"
+    );
+    assert_eq!(
+        heard(&world, "tile.m.view.1.1"),
+        "After: Playing, 0:01 / 0:20"
+    );
+}
+
+/// The transcript check: one clip at a time, each with what the agent heard.
+fn check_transcripts() -> ViewDocument {
+    ViewDocument {
+        language: 1,
+        parts: parts_of(CHECK_TRANSCRIPTS),
+        sources: vec![source("clips.jsonl", false)],
+        values: vec![ViewValues {
+            source: "clips.jsonl".into(),
+            kind: "file".into(),
+            values: json!([
+                {"id": "clip-03", "file": "clips/03.wav", "transcript": "book a table for two"},
+                {"id": "clip-05", "file": "clips/05.wav", "transcript": "at eight"},
+            ]),
+        }],
+        ..ViewDocument::default()
+    }
+}
+
+/// The clip the one-by-one shows, as assistive tech reads it.
+fn clip(world: &World, item: usize) -> String {
+    heard(world, &format!("tile.m.view.1.{item}.0"))
+}
+
+fn read_clips(world: &World) -> Vec<(Option<String>, String)> {
+    world
+        .daemon
+        .sent_of("tile_asset_read")
+        .iter()
+        .map(|r| {
+            (
+                r["host"].as_str().map(str::to_owned),
+                r["path"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// What the app shows for the clip keyed `key`, as assistive tech reads it.
+fn heard(world: &World, key: &str) -> String {
+    let node = world.screen().get(Target::key(key));
+    format!(
+        "{}: {}",
+        node.name.unwrap_or_default(),
+        node.value.unwrap_or_default()
+    )
 }

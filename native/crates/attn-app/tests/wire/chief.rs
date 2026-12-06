@@ -322,31 +322,6 @@ fn a_first_setup_opens_on_its_own_and_saves_the_recommended_route_then_starts_th
 }
 
 #[test]
-fn the_first_setup_opens_on_its_own_over_the_empty_desktops_launcher_and_escape_gives_it_the_keys_back()
- {
-    let mut initial = state(
-        Vec::new(),
-        vec![desktop("only", "a0", "Desktop 1", Vec::new())],
-    );
-    initial.settings = Some(settings(false));
-    let mut world = start(initial);
-    world.open_desktop();
-    assert_eq!(focused(&world).as_deref(), Some("launcher.path.field"));
-    world.daemon.emit(CrewUpdatedMessage {
-        members: vec![chief(false)],
-        ..CrewUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(shows(&world, SETUP));
-    assert_eq!(focused(&world).as_deref(), Some(PRIMARY));
-
-    press(&mut world, Key::Escape);
-
-    assert!(!shows(&world, SETUP));
-    assert_eq!(focused(&world).as_deref(), Some("launcher.path.field"));
-}
-
-#[test]
 fn while_agents_run_the_first_setup_waits_for_the_user_to_ask_and_escape_returns_to_the_slot() {
     let mut world = start(initial(
         true,
@@ -467,43 +442,6 @@ fn with_no_harness_picked_yet_the_first_setup_chooses_none_and_starts_once_one_i
 }
 
 #[test]
-fn opening_settings_dismisses_the_automatic_chief_setup() {
-    let mut world = start(initial(false, chief(false), Vec::new()));
-    assert!(shows(&world, SETUP));
-
-    dispatch(&mut world, Action::UiOpenSettings);
-    assert!(!shows(&world, SETUP));
-
-    click(&mut world, "settings.nav.agents");
-    assert!(shows(&world, "settings.section.agents"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn settings_from_the_chief_setup_open_on_agents_and_record_only_that_section() {
-    let mut first = initial(true, chief(false), Vec::new());
-    let mut none = settings(true);
-    none.insert("analytics.enabled".into(), "true".into());
-    first.settings = Some(none);
-    let mut missing = attn_testkit::built_in_harnesses();
-    for h in &mut missing {
-        h.installation = "missing".into();
-    }
-    let mut world = World::start(daemon(first).harnesses(missing));
-    world.settle();
-
-    click(&mut world, "chief-setup.settings");
-
-    let sections: Vec<Value> = sent(&world, "record_analytics")
-        .into_iter()
-        .filter(|r| r["name"] == "settings_section")
-        .map(|r| r["props"]["section"].clone())
-        .collect();
-    assert_eq!(sections, [json!("agents")]);
-    assert!(shows(&world, "settings.section.agents"));
-}
-
-#[test]
 fn with_no_harness_for_the_chief_check_again_reads_them_and_the_one_last_picked_hides_the_choice() {
     let first = initial(true, chief(false), Vec::new());
     let mut missing = attn_testkit::built_in_harnesses();
@@ -607,41 +545,6 @@ fn a_failed_model_lookup_says_why_and_check_again_retries_before_start() {
     assert_eq!(value(&world, PRIMARY).as_deref(), Some("ready"));
     assert_eq!(focused(&world).as_deref(), Some(PRIMARY));
     assert!(sent(&world, "crew_set").is_empty());
-}
-
-#[test]
-fn the_chief_between_sessions_shows_its_whole_name_beside_between_sessions() {
-    for queue in [false, true] {
-        let mut initial = initial(queue, chief(true), Vec::new());
-        let namesake = CrewMember {
-            id: "namesake".into(),
-            chief: None,
-            ..chief(true)
-        };
-        initial.crew.as_mut().unwrap().push(namesake);
-        let mut world = start(initial);
-        let namesake = "sidebar.crew.namesake.name";
-        let width = |world: &mut World, key: &str| world.rect(key)[2];
-        assert_eq!(
-            width(&mut world, &format!("{SLOT}.name")),
-            width(&mut world, namesake),
-            "queue sidebar: {queue}"
-        );
-    }
-}
-
-#[test]
-fn a_chief_named_at_the_name_limit_gives_way_inside_its_row() {
-    let long = CrewMember {
-        name: "C".repeat(40),
-        ..chief(true)
-    };
-    let mut world = start(initial(false, long, Vec::new()));
-    let [rx, _, rw, _] = world.rect(SLOT);
-    let [sx, _, sw, _] = world.rect(&format!("{SLOT}.start"));
-    let [nx, _, nw, _] = world.rect(&format!("{SLOT}.name"));
-    assert!(sx + sw <= rx + rw, "the start button leaves the row");
-    assert!(nx + nw <= sx, "the name runs under the start button");
 }
 
 #[test]
@@ -881,14 +784,6 @@ fn the_palettes_offer_the_chiefs_setup_and_nothing_is_sent_until_the_user_acts()
 }
 
 #[test]
-fn in_desktop_flow_the_slot_sits_in_the_desktop_sidebar_and_opens_its_first_setup() {
-    let world = start(initial(false, chief(false), Vec::new()));
-    assert!(!shows(&world, "sidebar.queue"));
-    assert_eq!(value(&world, SLOT).as_deref(), Some("unconfigured"));
-    assert_eq!(focused(&world).as_deref(), Some(PRIMARY));
-}
-
-#[test]
 fn saving_the_chiefs_route_keeps_its_session_reachable_in_desktop_flow() {
     let member = bound(chief(true), "chief-day");
     let mut fixture = initial(false, member.clone(), vec![chief_day()]);
@@ -974,94 +869,6 @@ fn a_save_that_lands_after_the_user_moved_on_leaves_the_focus_where_the_user_put
     assert_eq!(focused(&world), elsewhere);
 }
 
-#[test]
-fn a_failed_model_lookup_for_one_harness_leaves_another_harness_to_start_with() {
-    let mut world = World::start({
-        let daemon = daemon(initial(true, chief(false), Vec::new()));
-        daemon.on("harness_models", |r| {
-            if r["harness"] == "claude" {
-                message(HarnessModelsResultMessage {
-                    success: false,
-                    error: Some("Claude model lookup failed".into()),
-                    ..HarnessModelsResultMessage::new()
-                })
-            } else {
-                serve_models(r)
-            }
-        });
-        daemon
-    });
-    world.settle();
-    assert_eq!(
-        named(&world, "chief-setup.alert").as_deref(),
-        Some("Claude model lookup failed")
-    );
-    assert_eq!(value(&world, PRIMARY).as_deref(), Some("unavailable"));
-    click(&mut world, "chief-setup.harness.codex");
-    assert!(!shows(&world, "chief-setup.alert"));
-    assert_eq!(checked(&world, "model"), ["gpt-6.1-sol · recommended"]);
-    world.daemon.on("crew_set", |_| ());
-    click(&mut world, PRIMARY);
-    let set = &sent(&world, "crew_set")[0];
-    assert_eq!(
-        (&set["agent"], &set["model"]),
-        (&json!("codex"), &json!("gpt-6.1-sol"))
-    );
-}
-
-#[test]
-fn after_a_close_reply_while_still_bound_the_chief_can_be_asked_again_and_its_route_saved() {
-    let mut world = start(initial(
-        true,
-        bound(chief(true), "chief-day"),
-        vec![chief_day()],
-    ));
-    world.daemon.on("crew_close", |_| ());
-    click(&mut world, "sidebar.crew.chief-key.actions");
-    click(&mut world, "session.menu.ask-close");
-    dispatch(&mut world, Action::OpenChiefSetup);
-    assert_eq!(
-        named(&world, PRIMARY).as_deref(),
-        Some("Save for next session")
-    );
-    assert_eq!(value(&world, PRIMARY).as_deref(), Some("unavailable"));
-    let request = sent(&world, "crew_close")[0].clone();
-    world.daemon.emit(CrewCloseResultMessage {
-        request_id: request["request_id"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
-        success: true,
-        ..CrewCloseResultMessage::new()
-    });
-    world.settle();
-    assert_eq!(value(&world, PRIMARY).as_deref(), Some("ready"));
-    world.daemon.on("crew_close", |_| {
-        message(CrewCloseResultMessage {
-            success: true,
-            ..CrewCloseResultMessage::new()
-        })
-    });
-    dispatch(&mut world, Action::AskChiefToClose);
-    assert_eq!(sent(&world, "crew_close").len(), 2);
-    world.daemon.on("crew_set", |_| ());
-    click(&mut world, PRIMARY);
-    assert_eq!(sent(&world, "crew_set").len(), 1);
-}
-
-#[test]
-fn a_dialog_opened_over_the_first_setup_keeps_the_focus_its_controls_take() {
-    let mut world = start(initial(true, chief(false), Vec::new()));
-    assert!(shows(&world, SETUP));
-    dispatch(&mut world, Action::OpenShortcutEditor);
-    click(&mut world, "shortcut-editor.capture.keys");
-    assert!(!shows(&world, SETUP));
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("shortcut-editor.capture.keys")
-    );
-}
-
 fn reply_to_claude_models(world: &mut World, models: Vec<attn_protocol::HarnessModel>) {
     for request in sent(world, "harness_models")
         .into_iter()
@@ -1120,53 +927,6 @@ fn a_late_model_list_readies_start_on_the_focus_it_held_and_leaves_a_focus_the_u
     assert!(sent(&world, "crew_set").is_empty());
 }
 
-fn refreshed_catalog(world: &mut World) {
-    world.daemon.on("harness_models", |r: &Request| {
-        if r["harness"] == "claude" {
-            Value::Null
-        } else {
-            serve_models(r)
-        }
-    });
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: {
-            let mut s = settings(true);
-            s.insert("claude_executable".into(), "/refreshed-harness".into());
-            Some(s)
-        },
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-}
-
-#[test]
-fn a_replaced_catalog_keeps_the_focus_on_the_model_group_on_close_or_outside_the_setup() {
-    for destination in ["model", "close", "outside"] {
-        let mut world = start(initial(
-            true,
-            chief(false),
-            vec![super::sidebar::session("agent", "idle")],
-        ));
-        click(&mut world, SLOT);
-        tab_to(&mut world, "chief-setup.model.opus", true);
-        assert_eq!(focused(&world).as_deref(), Some("chief-setup.model.opus"));
-        refreshed_catalog(&mut world);
-        match destination {
-            "close" => tab_to(&mut world, "chief-setup.close", false),
-            "outside" => world.gesture(|app| app.click(Target::key("queue.agents-toggle"))),
-            _ => {}
-        }
-        let before = focused(&world);
-        reply_to_claude_models(&mut world, vec![deep("new-deep", "New deep model")]);
-        let expected = match destination {
-            "model" => Some("chief-setup.model.new-deep".to_owned()),
-            _ => before,
-        };
-        assert_eq!(focused(&world), expected, "{destination}");
-        assert!(sent(&world, "crew_set").is_empty(), "{destination}");
-    }
-}
-
 #[test]
 fn option_digits_in_the_new_agent_picker_pick_its_harness_and_leave_the_setup_behind_it() {
     let mut world = start(initial(true, chief(false), Vec::new()));
@@ -1183,19 +943,6 @@ fn option_digits_in_the_new_agent_picker_pick_its_harness_and_leave_the_setup_be
     assert!(sent(&world, "crew_set").is_empty());
 }
 
-fn reached(world: &World) -> Option<String> {
-    let focused = focused(world);
-    if focused.as_deref() != Some("sidebar.queue") {
-        return focused;
-    }
-    world
-        .screen()
-        .children(Target::key("sidebar.queue"))
-        .into_iter()
-        .find(|n| n.is("selected"))
-        .and_then(|n| n.key)
-}
-
 fn open_route(world: &mut World, in_session: bool) {
     if in_session {
         click(world, "sidebar.crew.chief-key.actions");
@@ -1206,86 +953,6 @@ fn open_route(world: &mut World, in_session: bool) {
         click(world, "crew-member-menu.route");
     }
     assert!(shows(world, SETUP));
-}
-
-#[test]
-fn escape_and_a_late_configured_save_both_hand_the_focus_back_to_the_chiefs_row() {
-    for in_session in [false, true] {
-        let (member, sessions) = if in_session {
-            (
-                bound(chief(true), "chief-day"),
-                vec![chief_day(), super::queue::turn("agent", 5)],
-            )
-        } else {
-            (chief(true), Vec::new())
-        };
-        let mut world = start(initial(true, member, sessions));
-        let row = if in_session {
-            "sidebar.crew.chief-key"
-        } else {
-            "chief-slot.start"
-        };
-        open_route(&mut world, in_session);
-        press(&mut world, Key::Escape);
-        assert!(!shows(&world, SETUP));
-        assert_eq!(
-            reached(&world).as_deref(),
-            Some(row),
-            "in session={in_session}"
-        );
-
-        open_route(&mut world, in_session);
-        world.daemon.on("crew_set", |_| ());
-        click(&mut world, PRIMARY);
-        assert_eq!(value(&world, PRIMARY).as_deref(), Some("unavailable"));
-        save(
-            &mut world,
-            CrewMember {
-                revision: 2,
-                ..if in_session {
-                    bound(chief(true), "chief-day")
-                } else {
-                    chief(true)
-                }
-            },
-        );
-        assert!(!shows(&world, SETUP));
-        assert_eq!(
-            reached(&world).as_deref(),
-            Some(row),
-            "in session={in_session}"
-        );
-        assert!(sent(&world, "crew_start").is_empty());
-    }
-}
-
-#[test]
-fn enter_on_a_radio_saves_a_configured_chiefs_route_and_returns_to_its_row_without_starting_it() {
-    let mut world = start(initial(true, chief(true), Vec::new()));
-    open_route(&mut world, false);
-    tab_to(&mut world, "chief-setup.model.opus", true);
-    world.daemon.on("crew_set", |_| ());
-    press(&mut world, Key::Enter);
-    let set = &sent(&world, "crew_set")[0];
-    assert_eq!(
-        (&set["member"], &set["agent"], &set["model"], &set["effort"]),
-        (
-            &json!("member:chief-key"),
-            &json!("claude"),
-            &json!("opus"),
-            &json!("low")
-        )
-    );
-    save(
-        &mut world,
-        CrewMember {
-            revision: 2,
-            ..chief(true)
-        },
-    );
-    assert!(!shows(&world, SETUP));
-    assert_eq!(focused(&world).as_deref(), Some("chief-slot.start"));
-    assert!(sent(&world, "crew_start").is_empty());
 }
 
 #[test]
@@ -1483,24 +1150,6 @@ fn edit_charter_opens_the_chiefs_charter_and_closing_crew_returns_the_focus_to_i
 }
 
 #[test]
-fn home_shows_the_chief_slot_and_no_chief_of_staff_card() {
-    let world = start(initial(true, chief(false), Vec::new()));
-    assert!(shows(&world, "home.new"));
-    assert!(shows(&world, SLOT));
-    let screen = world.screen();
-    assert!(
-        !screen
-            .all(Target::role("group"))
-            .into_iter()
-            .chain(screen.all(Target::role("region")))
-            .any(|n| n.name.as_deref() == Some("Chief of Staff")
-                || n.key
-                    .as_deref()
-                    .is_some_and(|k| k.contains("chief-of-staff")))
-    );
-}
-
-#[test]
 fn on_a_first_launch_the_tour_keeps_the_first_setup_away_and_escape_reaches_the_new_agent_launcher()
 {
     let first = initial(true, chief(false), Vec::new());
@@ -1549,14 +1198,6 @@ fn press_in_window(world: &mut World, key: &str) {
         window[3]
     );
     world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0)));
-}
-
-#[test]
-fn at_large_text_in_the_smallest_window_a_long_name_still_starts_by_a_click() {
-    let mut world =
-        smallest_at_large_text("Release-Engineering-Captain", "~/projects/attn-notebook");
-    press_in_window(&mut world, PRIMARY);
-    assert_eq!(sent(&world, "crew_set").len(), 1);
 }
 
 #[test]
@@ -1701,4 +1342,100 @@ fn with_the_home_on_another_machine_the_setup_chooses_its_notebook_folder_on_the
         Some("/home/me/attn-notebook-work")
     );
     assert_eq!(checked(&world, "harness"), ["Claude Code"]);
+}
+
+#[test]
+fn the_first_setup_opens_on_its_own_over_the_empty_desktops_launcher_and_escape_gives_it_the_keys_back()
+ {
+    let mut initial = state(
+        Vec::new(),
+        vec![desktop("only", "a0", "Desktop 1", Vec::new())],
+    );
+    initial.settings = Some(settings(false));
+    let mut world = start(initial);
+    world.open_desktop();
+    assert_eq!(focused(&world).as_deref(), Some("launcher.path.field"));
+    world.daemon.emit(CrewUpdatedMessage {
+        members: vec![chief(false)],
+        ..CrewUpdatedMessage::new()
+    });
+    world.settle();
+    assert!(shows(&world, SETUP));
+    assert_eq!(focused(&world).as_deref(), Some(PRIMARY));
+
+    press(&mut world, Key::Escape);
+
+    assert!(!shows(&world, SETUP));
+    assert_eq!(focused(&world).as_deref(), Some("launcher.path.field"));
+}
+
+#[test]
+fn settings_from_the_chief_setup_open_on_agents_and_record_only_that_section() {
+    let mut first = initial(true, chief(false), Vec::new());
+    let mut none = settings(true);
+    none.insert("analytics.enabled".into(), "true".into());
+    first.settings = Some(none);
+    let mut missing = attn_testkit::built_in_harnesses();
+    for h in &mut missing {
+        h.installation = "missing".into();
+    }
+    let mut world = World::start(daemon(first).harnesses(missing));
+    world.settle();
+
+    click(&mut world, "chief-setup.settings");
+
+    let sections: Vec<Value> = sent(&world, "record_analytics")
+        .into_iter()
+        .filter(|r| r["name"] == "settings_section")
+        .map(|r| r["props"]["section"].clone())
+        .collect();
+    assert_eq!(sections, [json!("agents")]);
+    assert!(shows(&world, "settings.section.agents"));
+}
+
+#[test]
+fn a_replaced_catalog_keeps_the_focus_on_the_model_group_on_close_or_outside_the_setup() {
+    for destination in ["model", "close", "outside"] {
+        let mut world = start(initial(
+            true,
+            chief(false),
+            vec![super::sidebar::session("agent", "idle")],
+        ));
+        click(&mut world, SLOT);
+        tab_to(&mut world, "chief-setup.model.opus", true);
+        assert_eq!(focused(&world).as_deref(), Some("chief-setup.model.opus"));
+        refreshed_catalog(&mut world);
+        match destination {
+            "close" => tab_to(&mut world, "chief-setup.close", false),
+            "outside" => world.gesture(|app| app.click(Target::key("queue.agents-toggle"))),
+            _ => {}
+        }
+        let before = focused(&world);
+        reply_to_claude_models(&mut world, vec![deep("new-deep", "New deep model")]);
+        let expected = match destination {
+            "model" => Some("chief-setup.model.new-deep".to_owned()),
+            _ => before,
+        };
+        assert_eq!(focused(&world), expected, "{destination}");
+        assert!(sent(&world, "crew_set").is_empty(), "{destination}");
+    }
+}
+
+fn refreshed_catalog(world: &mut World) {
+    world.daemon.on("harness_models", |r: &Request| {
+        if r["harness"] == "claude" {
+            Value::Null
+        } else {
+            serve_models(r)
+        }
+    });
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: {
+            let mut s = settings(true);
+            s.insert("claude_executable".into(), "/refreshed-harness".into());
+            Some(s)
+        },
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
 }

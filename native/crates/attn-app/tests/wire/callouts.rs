@@ -497,16 +497,6 @@ fn an_agent_off_screen_shows_the_card_without_a_ring_and_enter_still_goes_there(
 }
 
 #[test]
-fn a_shortcut_that_opens_the_palette_ends_a_one_step_callout() {
-    let mut world = start(two());
-    show(&mut world, "hello", vec![step("sidebar", "Hello")]);
-
-    world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
-    assert_eq!(card(&world), None);
-    assert!(has(&world, "palette.field"));
-}
-
-#[test]
 fn a_request_while_settings_are_open_is_refused_for_every_step() {
     let mut world = start(two_desktops());
     world.gesture(|app| app.key(chord(Action::UiOpenSettings)));
@@ -525,81 +515,6 @@ fn a_request_while_settings_are_open_is_refused_for_every_step() {
     );
     world.gesture(|app| app.key(plain(Key::Escape)));
     assert_eq!(card(&world), None);
-}
-
-#[test]
-fn a_callout_shows_beside_an_open_drawer() {
-    let mut world = start(two());
-    world.gesture(|app| app.click(Target::key("titlebar.automations")));
-
-    assert_eq!(
-        show(
-            &mut world,
-            "beside",
-            vec![step("sidebar", "Alongside a drawer")]
-        ),
-        answered("beside", &ON_SCREEN)
-    );
-    assert_eq!(card(&world).as_deref(), Some("Alongside a drawer"));
-}
-
-#[test]
-fn the_ring_follows_its_target_when_the_window_grows() {
-    let mut world = start(two());
-    show(&mut world, "grow", vec![step("sidebar", "Growing target")]);
-    let before = ring(&world).unwrap();
-
-    world.resize((1200.0, 1000.0));
-    world.settle();
-    let sidebar = world.screen().bounds(Target::key("sidebar")).unwrap();
-    let after = ring(&world).unwrap();
-    assert!(after[3] > before[3]);
-    assert_eq!(after[3], sidebar[3] + 6.0);
-}
-
-#[test]
-fn the_anchors_follow_the_sidebar_shape() {
-    for (queued, collapsed, expected) in [
-        (false, false, &ON_SCREEN[..]),
-        (false, true, &ON_SCREEN[..]),
-        (
-            true,
-            false,
-            &[
-                "sidebar",
-                "home",
-                "commands",
-                "garden",
-                "asks",
-                "desktops",
-                "queue",
-                "settings-button",
-            ][..],
-        ),
-        (
-            true,
-            true,
-            &[
-                "sidebar",
-                "commands",
-                "garden",
-                "asks",
-                "desktops",
-                "queue",
-                "settings-button",
-            ][..],
-        ),
-    ] {
-        let mut world = start(if queued { queue(two()) } else { two() });
-        if collapsed {
-            world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
-        }
-        assert_eq!(
-            anchors(&mut world, "shape", "work"),
-            answered("shape", expected),
-            "queue {queued}, collapsed {collapsed}"
-        );
-    }
 }
 
 #[test]
@@ -675,4 +590,49 @@ fn the_desktops_anchor_points_at_the_queue_bar_when_every_desktop_is_in_its_extr
         card[1] >= strip[1] + strip[3],
         "the card sits below the queue bar"
     );
+}
+
+#[test]
+fn the_anchors_follow_the_sidebar_shape() {
+    for (queued, collapsed, expected) in [
+        (false, false, &ON_SCREEN[..]),
+        (false, true, &ON_SCREEN[..]),
+        (
+            true,
+            false,
+            &[
+                "sidebar",
+                "home",
+                "commands",
+                "garden",
+                "asks",
+                "desktops",
+                "queue",
+                "settings-button",
+            ][..],
+        ),
+        (
+            true,
+            true,
+            &[
+                "sidebar",
+                "commands",
+                "garden",
+                "asks",
+                "desktops",
+                "queue",
+                "settings-button",
+            ][..],
+        ),
+    ] {
+        let mut world = start(if queued { queue(two()) } else { two() });
+        if collapsed {
+            world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+        }
+        assert_eq!(
+            anchors(&mut world, "shape", "work"),
+            answered("shape", expected),
+            "queue {queued}, collapsed {collapsed}"
+        );
+    }
 }

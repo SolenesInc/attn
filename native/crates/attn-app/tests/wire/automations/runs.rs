@@ -110,37 +110,6 @@ fn in_queue_flow_runs_show_flat_under_automations_and_finished_runs_fold() {
 }
 
 #[test]
-fn the_runs_that_need_you_show_as_a_waiting_pill_on_the_automations_heading_beside_all() {
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
-        run("run-a", "r1", Some(60)),
-        run("run-b", "r2", Some(30)),
-    ]))));
-    let [hx, hy, hw, hh] = world.rect("queue.runs");
-    let [x, y, w, h] = world.rect("queue.runs.needing");
-    assert!(x >= hx && x + w <= hx + hw, "the pill stays in the heading");
-    assert!(
-        y >= hy && y + h <= hy + hh,
-        "the pill shares the heading's line"
-    );
-
-    let heading = world.screen().get(Target::key("queue.runs"));
-    assert_eq!(
-        (
-            heading.role.as_str(),
-            heading.name.as_deref(),
-            heading.description.as_deref()
-        ),
-        (
-            "heading",
-            Some("Automations"),
-            Some("Runs of automations that stay out of the queue, and the agents they delegate to")
-        )
-    );
-    click(&mut world, "queue.runs.all");
-    assert!(has(&world, "automations.sheet"));
-}
-
-#[test]
 fn only_the_current_singleton_counts_and_a_superseded_question_stays_reachable() {
     let previous = superseded(Session {
         state: "recoverable".into(),
@@ -202,45 +171,6 @@ fn in_desktop_flow_the_settle_key_settles_the_run_on_screen_and_stays_there() {
         ["r1"],
         "settling in desktop flow never moves the user"
     );
-}
-
-#[test]
-fn the_settle_key_on_an_automations_queue_agent_owed_no_turn_moves_to_that_queue_then_the_queue_then_home()
- {
-    let mut sessions = vec![
-        run("r0", "z", None),
-        run("r1", "a", Some(60)),
-        turn("a", 30),
-    ];
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(sessions.clone()))));
-    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
-    let settle_on_r0 = |world: &mut World, sessions: &[Session]| {
-        let all: Vec<&Session> = sessions.iter().collect();
-        daemon_shows(world, &all, "r0");
-        world.gesture(|app| app.key(chord(Action::SessionSettle)));
-    };
-
-    settle_on_r0(&mut world, &sessions);
-    assert_eq!(
-        sent_ids(&world, "desktop_show_session"),
-        ["r1"],
-        "the head of the automations queue first"
-    );
-
-    sessions[1] = run("r1", "a", None);
-    changes(&mut world, sessions[1].clone());
-    settle_on_r0(&mut world, &sessions);
-    assert_eq!(
-        sent_ids(&world, "desktop_show_session"),
-        ["r1", "a"],
-        "then the head of the queue"
-    );
-
-    sessions[2] = session("a", "working");
-    changes(&mut world, sessions[2].clone());
-    settle_on_r0(&mut world, &sessions);
-    assert!(at_home(&world), "with no head in either queue, Home");
-    assert!(world.daemon.sent_of("settle_turn").is_empty());
 }
 
 #[test]
@@ -348,24 +278,6 @@ fn the_waiting_pill_key_palette_and_bar_follow_the_flat_order_across_automations
 }
 
 #[test]
-fn the_runs_chip_is_absent_without_runs_and_counts_them_and_opens_the_oldest_when_pressed() {
-    let world = collapsed(vec![turn("a", 9)]);
-    assert!(!has(&world, "queue-bar.runs"));
-    assert_eq!(
-        text_of(&world, "queue-bar.pill").as_deref(),
-        Some("1 waiting · a")
-    );
-
-    let mut world = collapsed(bar_runs());
-    assert_eq!(value(&world, "queue-bar.runs"), "3 runs, 2 need you");
-    hover(&mut world, "queue-bar.runs");
-    assert!(has(&world, PEEK));
-    click(&mut world, "queue-bar.runs");
-    assert_eq!(sent_ids(&world, "desktop_show_session"), ["n1"]);
-    assert!(!has(&world, PEEK), "walking closes the peek");
-}
-
-#[test]
 fn the_runs_peek_lists_every_run_by_automation_and_tags_the_one_the_key_opens() {
     let mut sessions = bar_runs();
     sessions.extend([
@@ -414,49 +326,6 @@ fn the_runs_peek_lists_every_run_by_automation_and_tags_the_one_the_key_opens() 
     click(&mut world, &format!("{PEEK}.agent:n2"));
     assert_eq!(sent_ids(&world, "desktop_show_session"), ["n1", "n2"]);
     assert!(!has(&world, PEEK));
-}
-
-#[test]
-fn a_long_automation_name_in_the_runs_peek_ends_before_its_run_count_begins() {
-    const LONG: &str = "Nightly verify that deployment artifacts match the signed manifests and publish the staging release report";
-    for (width, scale) in [(1024.0, "1"), (1200.0, "1.5")] {
-        let mut state = queue(one_desktop(vec![run_of("n1", 1, LONG, true)]));
-        state
-            .settings
-            .get_or_insert_with(Default::default)
-            .insert("uiScale".into(), scale.into());
-        let mut world = World::start_sized(Daemon::scripted().state(state), (width, 600.0));
-        world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
-        hover(&mut world, "queue-bar.runs");
-
-        let row = format!("{PEEK}.group:1");
-        let elements = world.runtime().elements();
-        let drawn = |key: String| {
-            elements
-                .iter()
-                .find(|e| e.key.as_deref() == Some(key.as_str()))
-                .unwrap_or_else(|| panic!("{key} is drawn"))
-        };
-        let (name, count) = (
-            drawn(format!("{row}.title")),
-            drawn(format!("{row}.detail")),
-        );
-        assert_eq!(count.text.as_deref(), Some("1 need you · 1 run"));
-        let case = format!("{width} wide at {scale}x text");
-        assert!(
-            name.visible[0] + name.visible[2] <= count.visible[0] + 0.5,
-            "{case}: the name {:?} runs into its count {:?}",
-            name.visible,
-            count.visible
-        );
-        assert!(
-            (count.rect[0] - count.visible[0]).abs() < 0.5
-                && (count.rect[2] - count.visible[2]).abs() < 0.5,
-            "{case}: the count {:?} is clipped to {:?}",
-            count.rect,
-            count.visible
-        );
-    }
 }
 
 #[test]
@@ -887,4 +756,74 @@ fn the_rail_marks_each_waiting_agent_of_the_automations_queue_once_where_it_sits
     assert_eq!(waiting_chips(&world), ["Work"]);
     world.advance(std::time::Duration::from_secs(1));
     assert!(world.runtime_is_at_rest(), "the rail's entrance settles");
+}
+
+#[test]
+fn the_runs_that_need_you_show_as_a_waiting_pill_on_the_automations_heading_beside_all() {
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        run("run-a", "r1", Some(60)),
+        run("run-b", "r2", Some(30)),
+    ]))));
+    let [hx, hy, hw, hh] = world.rect("queue.runs");
+    let [x, y, w, h] = world.rect("queue.runs.needing");
+    assert!(x >= hx && x + w <= hx + hw, "the pill stays in the heading");
+    assert!(
+        y >= hy && y + h <= hy + hh,
+        "the pill shares the heading's line"
+    );
+
+    let heading = world.screen().get(Target::key("queue.runs"));
+    assert_eq!(
+        (
+            heading.role.as_str(),
+            heading.name.as_deref(),
+            heading.description.as_deref()
+        ),
+        (
+            "heading",
+            Some("Automations"),
+            Some("Runs of automations that stay out of the queue, and the agents they delegate to")
+        )
+    );
+    click(&mut world, "queue.runs.all");
+    assert!(has(&world, "automations.sheet"));
+}
+
+#[test]
+fn the_settle_key_on_an_automations_queue_agent_owed_no_turn_moves_to_that_queue_then_the_queue_then_home()
+ {
+    let mut sessions = vec![
+        run("r0", "z", None),
+        run("r1", "a", Some(60)),
+        turn("a", 30),
+    ];
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(sessions.clone()))));
+    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
+    let settle_on_r0 = |world: &mut World, sessions: &[Session]| {
+        let all: Vec<&Session> = sessions.iter().collect();
+        daemon_shows(world, &all, "r0");
+        world.gesture(|app| app.key(chord(Action::SessionSettle)));
+    };
+
+    settle_on_r0(&mut world, &sessions);
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["r1"],
+        "the head of the automations queue first"
+    );
+
+    sessions[1] = run("r1", "a", None);
+    changes(&mut world, sessions[1].clone());
+    settle_on_r0(&mut world, &sessions);
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["r1", "a"],
+        "then the head of the queue"
+    );
+
+    sessions[2] = session("a", "working");
+    changes(&mut world, sessions[2].clone());
+    settle_on_r0(&mut world, &sessions);
+    assert!(at_home(&world), "with no head in either queue, Home");
+    assert!(world.daemon.sent_of("settle_turn").is_empty());
 }

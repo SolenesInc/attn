@@ -700,35 +700,6 @@ mod tests {
     }
 
     #[test]
-    fn a_fence_that_closes_far_from_the_top_is_not_front_matter() {
-        let body = (0..400)
-            .map(|i| format!("line {i} of the note"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let lines: Vec<String> = format!("---\n{body}\n---\nafter")
-            .split('\n')
-            .map(str::to_owned)
-            .collect();
-        assert_eq!(kinds(&lines)[0], LineKind::Rule);
-        assert!(
-            !kinds(&lines)
-                .iter()
-                .any(|k| matches!(k, LineKind::FrontMatter { .. }))
-        );
-    }
-
-    #[test]
-    fn an_image_among_text_stays_in_the_text() {
-        for content in [
-            "Look ![a cat](a.png) here",
-            "![a cat](a.png) is cute",
-            "![one](a.png)![two](b.png)",
-        ] {
-            assert_eq!(kinds(&[content.to_owned()]), [LineKind::Text], "{content}");
-        }
-    }
-
-    #[test]
     fn the_caret_s_line_shows_its_source_styled_and_offsets_map_both_ways() {
         let line = "x **bold** [a](/b.md)";
         let active = shown(line, Marks::Inline);

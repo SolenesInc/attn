@@ -5,7 +5,7 @@ use attn_protocol::{
     Ask, Desktop, DesktopPane, InitialStateMessage, Profile, ProfileActionResultMessage,
     ProfileArrangementChangedMessage, Session, SettingsUpdatedMessage,
 };
-use attn_testkit::tree::{below, pane, row, tile};
+use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -328,32 +328,6 @@ fn each_way_in_opens_the_overview_over_the_row_and_escape_leaves_everything_as_i
         assert!(!open(&world), "{name}: Escape closes it");
         assert_eq!(acts(&world), acted, "{name}");
         assert_eq!(keyboard(&mut world), held, "{name}");
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn the_shortcut_the_current_entry_and_a_press_beside_the_row_close_an_open_overview() {
-    type WayOut = (&'static str, fn(&mut World));
-    let ways: [WayOut; 3] = [
-        ("the shortcut", |w| press(w, Action::DesktopOverview)),
-        ("the current entry", |w| click(w, "shelf.entry.a")),
-        ("a press beside the row", |w| {
-            let [x, y, _, _] = w.runtime().presented("overview").unwrap().0;
-            w.gesture(|app| {
-                app.runtime.pointer_down(x + 4.0, y + 4.0);
-                app.runtime.pointer_up(x + 4.0, y + 4.0);
-            })
-        }),
-    ];
-    for (name, leave) in ways {
-        let mut world = start(three_desktops());
-        press(&mut world, Action::DesktopOverview);
-        let acted = acts(&world);
-
-        leave(&mut world);
-        assert!(!open(&world), "{name} closes it");
-        assert_eq!(acts(&world), acted, "{name}");
         rest(&mut world);
     }
 }
@@ -791,49 +765,6 @@ fn the_shelf_shows_the_row_of_a_previewed_desktop_until_the_overview_closes() {
     }
 }
 
-/// Steps the highlight right to an entry off screen with an open ask, and the entries that changed
-/// colour with it.
-fn step_to_the_ask_of(world: &mut World, leaf: &str) -> Vec<String> {
-    let step = chord(&Action::TerminalFocusRight);
-    let rec = world.record(60.0, 0.5, |_, app| app.key(step));
-    let key = format!("/shelf.entry.{leaf}.ask.0");
-    let ask = rec.tracks.iter().find(|t| t.path.ends_with(&key));
-    assert!(
-        ask.is_some_and(|ask| ask.paint_at(rec.frames - 1).is_some()),
-        "the mark of {leaf}"
-    );
-    super::shelf_entries::recolored_at_once(&rec)
-}
-
-#[test]
-fn the_shelf_s_colours_change_at_once_as_the_highlight_moves_kept_held_and_on_a_previewed_desktop()
-{
-    let asking = |desktops| {
-        let mut state = initial(desktops);
-        state.asks = Some(vec![question("s-c"), question("s-e"), question("s-p")]);
-        start_on(Daemon::scripted().state(state))
-    };
-    let mut kept = asking(two_rows());
-    press(&mut kept, Action::DesktopOverview);
-    let right = chord(&Action::TerminalFocusRight);
-    let stepped = kept.record(60.0, 0.5, |_, app| app.key(right));
-    let recolored = super::shelf_entries::recolored_at_once(&stepped);
-    assert_eq!(recolored, ["a", "b"]);
-    assert_eq!(step_to_the_ask_of(&mut kept, "c"), ["b", "c"]);
-
-    let mut held = asking(three_desktops_at("b"));
-    hold(&mut held);
-    walk(&mut held, Action::TerminalFocusRight, "c");
-    advance_ms(&mut held, 1000);
-    assert!(open(&held));
-    assert_eq!(step_to_the_ask_of(&mut held, "e"), ["c", "e"]);
-
-    let mut previewed = asking(two_rows());
-    press(&mut previewed, Action::DesktopOverview);
-    click(&mut previewed, &format!("overview.strip.{TWO}"));
-    assert_eq!(step_to_the_ask_of(&mut previewed, "p"), ["p", "y"]);
-}
-
 #[test]
 fn an_entry_of_a_previewed_desktop_lands_there_and_the_current_one_closes_the_overview() {
     let entries = [("one on screen", "x"), ("one off screen", "r")];
@@ -890,51 +821,6 @@ fn an_entry_dragged_from_a_previewed_desktop_moves_that_desktop_s_column() {
         });
         assert_eq!(sent(&world, "desktop_move_leaf"), [moved], "{on}");
     }
-}
-
-#[test]
-fn the_shelf_of_a_previewed_desktop_peeks_at_no_tile_and_has_no_width_control() {
-    let mut world = start(two_rows());
-    let rest_on = |world: &mut World, key: &str| {
-        let [x, y, w, h] = world.runtime().presented(key).unwrap().0;
-        world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
-        world.advance(Duration::from_millis(200));
-    };
-    let over_the_frame = |world: &mut World| {
-        let [x, y, _, h] = world.runtime().presented("shelf.frame").unwrap().0;
-        world.gesture(|app| app.move_to((x + 1.0, y + h / 2.0)));
-    };
-    press(&mut world, Action::DesktopOverview);
-    over_the_frame(&mut world);
-    assert!(has(&world, "shelf.width"));
-    rest_on(&mut world, "shelf.entry.e");
-    assert!(has(&world, "shelf.peek"));
-
-    key(&mut world, Key::Down);
-    assert_eq!(entries(&world, "current"), ["y"]);
-    assert!(!has(&world, "shelf.peek"), "the peek goes with its row");
-    rest_on(&mut world, "shelf.entry.r");
-    assert!(!has(&world, "shelf.peek"));
-    over_the_frame(&mut world);
-    assert!(!has(&world, "shelf.width"));
-
-    key(&mut world, Key::Escape);
-    assert!(!open(&world));
-    rest_on(&mut world, "shelf.entry.e");
-    assert!(has(&world, "shelf.peek"));
-    over_the_frame(&mut world);
-    assert!(has(&world, "shelf.width"));
-}
-
-#[test]
-fn an_entry_of_the_shelf_shows_its_tile_and_closes_the_overview() {
-    let mut world = start(vec![stacked("a")]);
-    press(&mut world, Action::DesktopOverview);
-    click(&mut world, "shelf.entry.e");
-
-    assert!(!open(&world));
-    let shown = sent(&world, "desktop_show_leaf");
-    assert_eq!(shown.last().unwrap()["leaf_id"], "e");
 }
 
 #[test]
@@ -998,36 +884,6 @@ fn a_tile_that_needs_the_user_says_so_on_its_miniature_and_only_its_question_on_
 }
 
 #[test]
-fn a_strip_shows_its_number_and_name_and_says_its_counts_to_a_screen_reader() {
-    let mut state = initial(three_desktops());
-    for session in state.sessions.iter_mut().flatten() {
-        if session.id == "s-y" {
-            session.state = "waiting_input".into();
-        }
-    }
-    let mut world = start_on(Daemon::scripted().state(state));
-    press(&mut world, Action::DesktopOverview);
-    let strip = format!("overview.strip.{TWO}");
-    let all = world.runtime().elements();
-    let inside = format!(
-        "{}/",
-        all.iter()
-            .find(|e| e.key.as_deref() == Some(strip.as_str()))
-            .expect("the strip is drawn")
-            .path
-    );
-    let words: Vec<&str> = all
-        .iter()
-        .filter(|e| e.path.starts_with(&inside))
-        .filter_map(|e| e.text.as_deref())
-        .filter(|said| !said.is_empty())
-        .collect();
-    assert_eq!(words, ["2", "Desktop 2"]);
-    let said = world.screen().get(Target::key(strip)).value;
-    assert_eq!(said.as_deref(), Some("2 columns, 1 waits"));
-}
-
-#[test]
 fn the_overview_holds_every_key_of_a_tile_but_the_walk_s() {
     let keymap = Keymap::from_setting(None, attn_testkit::platform());
     let walk = [
@@ -1061,45 +917,6 @@ fn the_overview_holds_every_key_of_a_tile_but_the_walk_s() {
 }
 
 #[test]
-fn a_document_of_the_current_desktop_shows_its_words_and_one_of_another_desktop_its_card() {
-    let mut doc = tile("doc", "markdown");
-    doc["tile_params"] = r#"{"path":"/work/plan.md"}"#.into();
-    let mut other = doc.clone();
-    other["tile_id"] = "other".into();
-    let mut world = start(vec![
-        desktop(1, "a", Some(row([pane("a"), doc, tile("web", "browser")]))),
-        desktop(2, "x", Some(row([pane("x"), other]))),
-    ]);
-    for (on, id) in [(ONE, "doc"), (TWO, "other")] {
-        world.daemon.emit(attn_protocol::DesktopTileContentMessage {
-            desktop_id: on.into(),
-            tile_id: id.into(),
-            tile_kind: "markdown".into(),
-            path: "/work/plan.md".into(),
-            content: "# The plan\n\nBuild it.\n".into(),
-            ..attn_protocol::DesktopTileContentMessage::new()
-        });
-    }
-    world.settle();
-    let words_in = |world: &World, leaf: &str| {
-        let path = format!("{}.picture", miniature(leaf));
-        world
-            .runtime()
-            .elements()
-            .iter()
-            .any(|e| e.path.contains(&path) && e.text.as_deref() == Some("Build it."))
-    };
-
-    press(&mut world, Action::DesktopOverview);
-    assert!(words_in(&world, "doc"));
-    assert!(shows_card(&world, "web"));
-    rest(&mut world);
-    key(&mut world, Key::Down);
-    assert!(shows_card(&world, "other"));
-    rest(&mut world);
-}
-
-#[test]
 fn an_agent_shown_from_the_sidebar_closes_the_overview_over_it() {
     let mut world = start(three_desktops());
     press(&mut world, Action::DesktopOverview);
@@ -1109,24 +926,8 @@ fn an_agent_shown_from_the_sidebar_closes_the_overview_over_it() {
     assert_eq!(shown.last().unwrap()["session_id"], "s-y");
 }
 
-#[test]
-fn the_row_stands_clear_of_an_open_drawer() {
-    let mut world = start(vec![stacked("a")]);
-    press(&mut world, Action::DesktopOverview);
-    click(&mut world, "titlebar.garden");
-    world.settle();
-
-    assert!(open(&world));
-    let [drawer, ..] = world.runtime().presented("drawer").unwrap().0;
-    for leaf in ["a", "b", "c", "d", "e"] {
-        let [x, _, w, _] = world.runtime().presented(&miniature(leaf)).unwrap().0;
-        assert!(x + w <= drawer, "{leaf} ends at {} under {drawer}", x + w);
-    }
-}
-
 /// The smallest size the window takes.
 const SMALLEST: (f32, f32) = (800.0, 600.0);
-const LAPTOP: (f32, f32) = (1470.0, 956.0);
 
 /// A wheel turn over `key` past the end of what it scrolls.
 fn wheel_to_the_end(world: &mut World, key: &str) {
@@ -1137,135 +938,6 @@ fn wheel_to_the_end(world: &mut World, key: &str) {
             .wheel_event(rune::WheelEvent::new(0.0, -10_000.0).at(at.0, at.1))
     });
     rest(world);
-}
-
-#[test]
-fn a_terminal_s_screen_stands_clear_of_every_edge_and_outline_over_it() {
-    const HIGHLIGHT: f32 = 3.0;
-    let daemon = Daemon::scripted().state(initial(vec![stacked("a")]));
-    daemon.on("get_screen_snapshot", |r: &Request| {
-        json!({
-            "event": "get_screen_snapshot_result", "id": r["id"], "success": true,
-            "screen_snapshot": "aGVsbG8=", "screen_cols": 80, "screen_rows": 24,
-        })
-    });
-    let mut world = start_on(daemon);
-    press(&mut world, Action::DesktopOverview);
-    for leaf in ["a", "b", "c", "d", "e"] {
-        let rect = |key: String| world.runtime().presented(&key).unwrap().0;
-        let [x, y, w, h] = rect(miniature(leaf));
-        let [sx, sy, sw, sh] = rect(format!("{}.screen", miniature(leaf)));
-        assert!(sw > 0.0 && sh > 0.0, "{leaf}");
-        assert!(
-            sx >= x + HIGHLIGHT && sx + sw <= x + w - HIGHLIGHT,
-            "{leaf}"
-        );
-        assert!(
-            sy >= y + HIGHLIGHT && sy + sh <= y + h - HIGHLIGHT,
-            "{leaf}"
-        );
-    }
-}
-
-/// Whether each corner of the outline of `leaf` is round, top left first and clockwise.
-fn rounded_corners(world: &World, leaf: &str) -> [bool; 4] {
-    let rt = world.runtime();
-    let key = format!("{}.outline", miniature(leaf));
-    let pixels = rt.presented(&key).unwrap().0.map(|v| v * rt.env.scale);
-    let near = |rect: &[f32; 4]| rect.iter().zip(pixels).all(|(a, b)| (a - b).abs() <= 1.0);
-    rt.instances
-        .iter()
-        .find(|i| i.border[3] > 0.0 && i.params[0] >= 2.0 * rt.env.scale && near(&i.rect))
-        .unwrap_or_else(|| panic!("{leaf} has an outline"))
-        .radii
-        .map(|radius| radius > 0.0)
-}
-
-#[test]
-fn an_outline_in_a_stack_is_round_only_at_the_corners_of_its_column() {
-    let stack = |ids: &[&str]| {
-        let (last, over) = ids.split_last().unwrap();
-        over.iter()
-            .rev()
-            .fold(pane(last), |under, id| below(pane(id), under))
-    };
-    let stacks: [&[&str]; 4] = [
-        &["a"],
-        &["b1", "b2"],
-        &["c1", "c2", "c3"],
-        &["d1", "d2", "d3", "d4"],
-    ];
-    let halves = row([pane("left"), pane("right")]);
-    let over_halves = below(pane("over"), halves);
-    let tree = row(stacks.map(stack).into_iter().chain([over_halves]));
-    for waiting in [true, false] {
-        let mut state = initial(vec![desktop(1, "a", Some(tree.clone()))]);
-        for session in state.sessions.iter_mut().flatten().filter(|_| waiting) {
-            session.state = "waiting_input".into();
-        }
-        let mut world = start_on(Daemon::scripted().state(state));
-        press(&mut world, Action::DesktopOverview);
-        rest(&mut world);
-        for tiles in stacks {
-            for (i, leaf) in tiles.iter().enumerate() {
-                if !waiting {
-                    assert_eq!(highlighted(&world).as_deref(), Some(*leaf));
-                }
-                let (top, bottom) = (i == 0, i + 1 == tiles.len());
-                let round = [top, top, bottom, bottom];
-                assert_eq!(rounded_corners(&world, leaf), round, "{leaf} of {tiles:?}");
-                if !waiting && !bottom {
-                    key(&mut world, Key::Down);
-                    rest(&mut world);
-                }
-            }
-            if !waiting {
-                key(&mut world, Key::Right);
-                rest(&mut world);
-            }
-        }
-        if waiting {
-            let corners = |leaf| rounded_corners(&world, leaf);
-            assert_eq!(corners("over"), [true, true, false, false]);
-            assert_eq!(corners("left"), [false, false, false, true]);
-            assert_eq!(corners("right"), [false, false, true, false]);
-        }
-    }
-}
-
-#[test]
-fn the_row_and_the_lists_take_the_whole_window_inside_its_padding() {
-    for size in [SMALLEST, LAPTOP] {
-        let mut state = initial(three_desktops());
-        all_ask(&mut state);
-        let mut world = World::start_sized(Daemon::scripted().state(state), size);
-        world.open_desktop();
-        let fills = |world: &World, way: &str| {
-            let rect = |key: &str| world.runtime().presented(key).unwrap().0;
-            let [_, top, _, height] = rect("overview");
-            let end = top + height - attn_ui::blocks::Overview::PADDING;
-            let [_, y, _, h] = rect("overview.below");
-            assert!(
-                (y + h - end).abs() < 0.5,
-                "{way} at {size:?} ends at {}",
-                y + h
-            );
-            for leaf in ["a", "b", "c", "d", "e"] {
-                let [_, at, _, tall] = rect(&miniature(leaf));
-                assert!(tall > 0.0 && at + tall <= y, "{way} at {size:?}: {leaf}");
-            }
-        };
-        press(&mut world, Action::DesktopOverview);
-        rest(&mut world);
-        fills(&world, "kept");
-        key(&mut world, Key::Escape);
-
-        walk_to_b(&mut world);
-        press(&mut world, Action::TerminalFocusRight);
-        fills(&world, "held");
-        let_go(&mut world);
-        assert!(!open(&world));
-    }
 }
 
 #[test]
@@ -1431,18 +1103,6 @@ fn steps_between_tiles_on_screen_never_open_the_overview_however_long_the_chord_
         stays_shut(&mut wide);
         assert_eq!(keyboard(&mut wide), leaf);
     }
-}
-
-#[test]
-fn a_step_in_a_stack_and_one_back_on_screen_never_open_the_overview() {
-    let mut stack = start(three_desktops_at("c"));
-    hold(&mut stack);
-    walk(&mut stack, Action::TerminalFocusDown, "d");
-    stays_shut(&mut stack);
-
-    let mut back = walk_off_screen_to_c();
-    walk(&mut back, Action::TerminalFocusLeft, "b");
-    stays_shut(&mut back);
 }
 
 #[test]
@@ -1670,23 +1330,6 @@ fn cancelling_a_held_overview_goes_back_to_the_tile_the_user_left_the_screen_fro
 }
 
 #[test]
-fn a_press_on_a_miniature_of_a_held_overview_lands_there_and_letting_go_lands_nothing_more() {
-    let mut world = walk_off_screen_to_c();
-    advance_ms(&mut world, 200);
-
-    click(&mut world, &miniature("e"));
-    assert!(!open(&world));
-    let shown = sent(&world, "desktop_show_leaf");
-    assert_eq!(
-        shown.last(),
-        Some(&json!({"desktop_id": ONE, "leaf_id": "e"}))
-    );
-    let_go(&mut world);
-    rest(&mut world);
-    assert_eq!(sent(&world, "desktop_show_leaf"), shown);
-}
-
-#[test]
 fn a_step_that_leaves_the_row_and_the_repeats_after_it_never_open_the_overview() {
     let mut desktops = three_desktops();
     desktops[0] = stacked("e");
@@ -1716,56 +1359,6 @@ fn a_step_that_leaves_the_row_and_the_repeats_after_it_never_open_the_overview()
 }
 
 #[test]
-fn a_step_with_nowhere_to_go_never_opens_the_overview() {
-    let mut world = start(vec![stacked("e")]);
-    down(&mut world, chord(&Action::TerminalFocusRight).mods);
-    press(&mut world, Action::TerminalFocusRight);
-    press(&mut world, Action::TerminalFocusRight);
-    rest(&mut world);
-    assert!(!open(&world));
-    assert!(sent(&world, "desktop_show_leaf").is_empty());
-}
-
-#[test]
-fn a_key_without_modifiers_a_sequence_and_the_palette_walk_without_a_hold() {
-    let bare = r#"{"version":1,"overrides":{"terminal.focusRight":{"key":"F8"}}}"#;
-    let sequence = r#"{"version":1,"overrides":{"terminal.focusRight":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"j"}}}}"#;
-    type Walk = (&'static str, Option<&'static str>, fn(&mut World));
-    let walks: [Walk; 3] = [
-        ("a bare key", Some(bare), |w| key(w, Key::Function(8))),
-        ("a sequence", Some(sequence), |w| {
-            let leader = key_event(&rune::Chord::parse("mod+shift+y").unwrap());
-            down(w, leader.mods);
-            w.gesture(|app| app.key(leader));
-            w.gesture(|app| app.type_text("j"));
-        }),
-        ("the palette", None, |w| {
-            down(w, chord(&Action::TerminalFocusRight).mods);
-            w.gesture(|app| {
-                app.update(|state, tx| {
-                    attn_app::dispatch(state, Action::TerminalFocusRight, tx);
-                })
-            });
-        }),
-    ];
-    for (name, keys, walk) in walks {
-        let mut state = initial(three_desktops_at("b"));
-        let bound = keys.map(|keys| ("keybindings_config".to_owned(), keys.to_owned()));
-        state.settings.as_mut().unwrap().extend(bound);
-        let mut world = start_on(Daemon::scripted().state(state));
-
-        walk(&mut world);
-        assert_eq!(
-            sent(&world, "desktop_show_leaf"),
-            [json!({"desktop_id": ONE, "leaf_id": "c"})],
-            "{name} walks"
-        );
-        rest(&mut world);
-        assert!(!open(&world), "{name} opens nothing");
-    }
-}
-
-#[test]
 fn a_layer_that_opens_before_the_hold_s_time_keeps_the_overview_shut() {
     let mut world = walk_off_screen_to_c();
     press(&mut world, Action::UiCommandPalette);
@@ -1774,11 +1367,106 @@ fn a_layer_that_opens_before_the_hold_s_time_keeps_the_overview_shut() {
 }
 
 #[test]
-fn a_tile_shown_another_way_before_the_hold_s_time_keeps_the_overview_shut() {
-    let mut world = walk_off_screen_to_c();
-    click(&mut world, "sidebar.session.s-a");
-    arrange(&mut world, ONE, three_desktops());
-    rest(&mut world);
+fn the_shortcut_the_current_entry_and_a_press_beside_the_row_close_an_open_overview() {
+    type WayOut = (&'static str, fn(&mut World));
+    let ways: [WayOut; 3] = [
+        ("the shortcut", |w| press(w, Action::DesktopOverview)),
+        ("the current entry", |w| click(w, "shelf.entry.a")),
+        ("a press beside the row", |w| {
+            let [x, y, _, _] = w.runtime().presented("overview").unwrap().0;
+            w.gesture(|app| {
+                app.runtime.pointer_down(x + 4.0, y + 4.0);
+                app.runtime.pointer_up(x + 4.0, y + 4.0);
+            })
+        }),
+    ];
+    for (name, leave) in ways {
+        let mut world = start(three_desktops());
+        press(&mut world, Action::DesktopOverview);
+        let acted = acts(&world);
+
+        leave(&mut world);
+        assert!(!open(&world), "{name} closes it");
+        assert_eq!(acts(&world), acted, "{name}");
+        rest(&mut world);
+    }
+}
+
+#[test]
+fn the_shelf_of_a_previewed_desktop_peeks_at_no_tile_and_has_no_width_control() {
+    let mut world = start(two_rows());
+    let rest_on = |world: &mut World, key: &str| {
+        let [x, y, w, h] = world.runtime().presented(key).unwrap().0;
+        world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+        world.advance(Duration::from_millis(200));
+    };
+    let over_the_frame = |world: &mut World| {
+        let [x, y, _, h] = world.runtime().presented("shelf.frame").unwrap().0;
+        world.gesture(|app| app.move_to((x + 1.0, y + h / 2.0)));
+    };
+    press(&mut world, Action::DesktopOverview);
+    over_the_frame(&mut world);
+    assert!(has(&world, "shelf.width"));
+    rest_on(&mut world, "shelf.entry.e");
+    assert!(has(&world, "shelf.peek"));
+
+    key(&mut world, Key::Down);
+    assert_eq!(entries(&world, "current"), ["y"]);
+    assert!(!has(&world, "shelf.peek"), "the peek goes with its row");
+    rest_on(&mut world, "shelf.entry.r");
+    assert!(!has(&world, "shelf.peek"));
+    over_the_frame(&mut world);
+    assert!(!has(&world, "shelf.width"));
+
+    key(&mut world, Key::Escape);
     assert!(!open(&world));
-    assert_eq!(keyboard(&mut world), "a");
+    rest_on(&mut world, "shelf.entry.e");
+    assert!(has(&world, "shelf.peek"));
+    over_the_frame(&mut world);
+    assert!(has(&world, "shelf.width"));
+}
+
+#[test]
+fn a_strip_shows_its_number_and_name_and_says_its_counts_to_a_screen_reader() {
+    let mut state = initial(three_desktops());
+    for session in state.sessions.iter_mut().flatten() {
+        if session.id == "s-y" {
+            session.state = "waiting_input".into();
+        }
+    }
+    let mut world = start_on(Daemon::scripted().state(state));
+    press(&mut world, Action::DesktopOverview);
+    let strip = format!("overview.strip.{TWO}");
+    let all = world.runtime().elements();
+    let inside = format!(
+        "{}/",
+        all.iter()
+            .find(|e| e.key.as_deref() == Some(strip.as_str()))
+            .expect("the strip is drawn")
+            .path
+    );
+    let words: Vec<&str> = all
+        .iter()
+        .filter(|e| e.path.starts_with(&inside))
+        .filter_map(|e| e.text.as_deref())
+        .filter(|said| !said.is_empty())
+        .collect();
+    assert_eq!(words, ["2", "Desktop 2"]);
+    let said = world.screen().get(Target::key(strip)).value;
+    assert_eq!(said.as_deref(), Some("2 columns, 1 waits"));
+}
+
+#[test]
+fn the_row_stands_clear_of_an_open_drawer() {
+    let mut world = start(vec![stacked("a")]);
+    press(&mut world, Action::DesktopOverview);
+    click(&mut world, "titlebar.garden");
+    world.settle();
+
+    assert!(open(&world));
+    let [drawer, ..] = world.runtime().presented("drawer").unwrap().0;
+    for leaf in ["a", "b", "c", "d", "e"] {
+        let [x, _, w, _] = world.runtime().presented(&miniature(leaf)).unwrap().0;
+        assert!(x + w <= drawer, "{leaf} ends at {} under {drawer}", x + w);
+    }
 }

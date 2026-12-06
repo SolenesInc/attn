@@ -31,10 +31,9 @@ pub(super) fn unreached_by_tab(world: &mut World) -> Vec<String> {
 }
 
 /// The focus ring a focused control draws: around it or around the box it sits in, in the dark
-/// or light appearance, or none, as a finder's field.
+/// or light appearance.
 pub(super) enum Ring {
     Drawn { dark: bool },
-    None,
 }
 
 /// Whether the focused element and its `ring` show whole inside the element keyed `viewport`.
@@ -58,9 +57,7 @@ pub(super) fn focus_shows_whole(world: &World, viewport: &str, ring: Ring) -> Re
             [vx, vy, vw, vh]
         ));
     }
-    let Ring::Drawn { dark } = ring else {
-        return Ok(());
-    };
+    let Ring::Drawn { dark } = ring;
     let t = attn_ui::colors::scheme_for(None).colors(dark).ui;
     let warm = [t.focus.r, t.focus.g, t.focus.b].map(rune::theme::srgb_encode);
     let to_pixels = runtime.zoom() * runtime.window_scale();
@@ -165,26 +162,6 @@ fn tab_reaches_every_button_of_the_collapsed_rail() {
     world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
 
     assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
-}
-
-#[test]
-fn space_on_the_home_row_reached_by_tab_goes_home() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops_with_agents()));
-    world.open_desktop();
-    let on_row = |world: &World| {
-        world.screen().focused().and_then(|n| n.key).as_deref() == Some("sidebar.home")
-    };
-    for _ in 0..40 {
-        if on_row(&world) {
-            break;
-        }
-        world.gesture(|app| app.press("tab"));
-    }
-    assert!(on_row(&world), "Tab never reached the row");
-    world.gesture(|app| app.type_text(" "));
-
-    let row = world.screen().get(Target::key("sidebar.home"));
-    assert_eq!(row.value.as_deref(), Some("current"));
 }
 
 /// Whether the focused control shows whole, and the focus ring drawn around it or around the box

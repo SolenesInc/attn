@@ -5,11 +5,6 @@ use rune::{Key, KeyEvent, Mods};
 use super::terminal::{inputs, one_terminal, output, typed};
 use super::terminal_blocks::{pick, ran, right_click};
 
-/// The find key: ⌘F on macOS, Ctrl+Shift+F elsewhere.
-fn find_key() -> &'static str {
-    if mac() { "mod+f" } else { "mod+shift+f" }
-}
-
 fn started(text: &[u8]) -> World {
     let mut world = World::start(one_terminal());
     world.open_desktop();
@@ -157,4 +152,9 @@ fn find_and_the_filter_take_each_others_place() {
             .is("focused")
     );
     assert!(world.runtime_is_at_rest());
+}
+
+/// The find key: ⌘F on macOS, Ctrl+Shift+F elsewhere.
+fn find_key() -> &'static str {
+    if mac() { "mod+f" } else { "mod+shift+f" }
 }

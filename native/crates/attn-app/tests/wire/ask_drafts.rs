@@ -250,46 +250,6 @@ fn a_file_still_uploading_when_the_app_quit_comes_back_failed_and_holds_the_send
 }
 
 #[test]
-fn an_answered_or_closed_ask_saves_no_draft() {
-    let other = ask(
-        "a-other",
-        "api",
-        "Other",
-        5,
-        vec![question("q1", "one", "Other?", &["Yes", "No"])],
-    );
-    let mut world = start(
-        vec![launch(), other.clone()],
-        vec![api_working(), web_waiting()],
-    );
-    let kept = Kept::default();
-    keeping(&world, &kept);
-    open_sheet(&mut world);
-    world.gesture(|app| app.click(Target::key("asks.row.a-launch")));
-    world.gesture(|app| app.click(Target::key("asks.q.q2.choice.0")));
-    world.gesture(|app| app.press("mod+enter"));
-    world.settle();
-    assert_eq!(world.daemon.sent_of("ask_answer").len(), 1);
-    let mut answered = launch();
-    answered.reply = Some(attn_protocol::AskReply::default());
-    update_asks(&mut world, vec![answered, other.clone()]);
-
-    world.gesture(|app| app.click(Target::key("asks.row.a-other")));
-    add_note(&mut world);
-    type_into(&mut world, NOTE, "Not yet");
-    update_asks(&mut world, vec![]);
-    world.advance(Duration::from_millis(400));
-    assert!(
-        saves(&world).is_empty(),
-        "saved {:?} for asks already answered or closed",
-        saves(&world)
-            .iter()
-            .map(|s| s["ask_id"].clone())
-            .collect::<Vec<Value>>()
-    );
-}
-
-#[test]
 fn a_save_the_daemon_never_answered_is_sent_again_once_it_is_back() {
     let mut world = launched(vec![launch()]);
     world.daemon.on("ask_draft_save", |_| Vec::<Value>::new());

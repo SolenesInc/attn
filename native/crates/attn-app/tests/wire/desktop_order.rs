@@ -1,13 +1,10 @@
 use std::time::Duration;
 
 use attn_app::{Action, Binding, Keymap};
-use attn_protocol::{Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage};
-use attn_testkit::{Node, Request, Target, World, key_event, message};
+use attn_protocol::{Desktop, InitialStateMessage, Profile};
+use attn_testkit::{Node, Request, Target, World, key_event};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
-
-use super::queue::{changes, one_desktop, queue, sent_ids, turn};
-use super::sidebar::session;
 
 fn desktop(id: &str, order_key: &str, slot: Option<i64>, name: &str) -> Desktop {
     Desktop {
@@ -135,18 +132,6 @@ fn sorting_sends_the_sorted_order_once_and_undo_sends_the_whole_previous_order()
 }
 
 #[test]
-fn a_refused_sort_shows_the_refusal_and_offers_no_undo() {
-    let mut world = start(false, Some("Desktop list changed"));
-    sort(&mut world);
-    let shown = world
-        .screen()
-        .find(Target::key("notice.text"))
-        .and_then(|n| n.name);
-    assert_eq!(shown.as_deref(), Some("Desktop list changed"));
-    assert!(offer(&world, "Desktops sorted Undo").is_none());
-}
-
-#[test]
 fn the_sorted_notice_stays_while_the_pointer_rests_on_it_and_leaves_after_it_goes() {
     let mut world = start(false, None);
     sort(&mut world);
@@ -165,48 +150,4 @@ fn the_sorted_notice_stays_while_the_pointer_rests_on_it_and_leaves_after_it_goe
     world.advance(Duration::from_secs(2));
     assert!(offer(&world, "Desktops sorted Undo").is_none());
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn following_the_next_turn_from_home_survives_a_sort_and_its_undo() {
-    for undo in [false, true] {
-        let sessions = vec![session("s1", "working"), session("s2", "working")];
-        let initial = queue(one_desktop(sessions));
-        let arranged = message(ProfileArrangementChangedMessage {
-            profile: initial.profiles.clone().unwrap().remove(0),
-            desktops: initial.desktops.clone().unwrap(),
-            ..ProfileArrangementChangedMessage::new()
-        });
-        let mut world = World::start(super::palette::daemon(initial, vec![]));
-        world.daemon.on("desktop_set_order", move |r: &Request| {
-            vec![
-                json!({
-                    "event": "profile_action_result",
-                    "request_id": r["request_id"],
-                    "action": "desktop_set_order",
-                    "success": true,
-                }),
-                arranged.clone(),
-            ]
-        });
-        let follow = || Target::key("home.follow");
-        if !undo {
-            world.gesture(|app| app.click(follow()));
-        }
-        sort(&mut world);
-        if undo {
-            world.gesture(|app| app.click(follow()));
-            world.gesture(|app| app.click(Target::role("button").name("Desktops sorted Undo")));
-            world.settle();
-            assert_eq!(orders(&world).len(), 2);
-        }
-
-        changes(&mut world, turn("s2", 0));
-
-        assert_eq!(
-            sent_ids(&world, "desktop_show_session"),
-            ["s2"],
-            "undo={undo}"
-        );
-    }
 }

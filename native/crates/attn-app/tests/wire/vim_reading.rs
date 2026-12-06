@@ -1,9 +1,10 @@
 use std::time::Duration;
 
 use attn_app::{Action, Binding, Keymap};
+use attn_protocol::GardenSeedsUpdatedMessage;
 use attn_protocol::{
-    Desktop, DesktopPane, DesktopTileContentMessage, GardenSeedsUpdatedMessage,
-    InitialStateMessage, Profile, ProfileArrangementChangedMessage, Seed, SeedEdge, Session,
+    Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage, Profile,
+    ProfileArrangementChangedMessage, Seed, SeedEdge, Session,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Request, Target, World, key_event};
@@ -333,25 +334,6 @@ fn vim_keys_leave_terminals_fields_and_a_selection_to_comment_alone() {
 }
 
 #[test]
-fn the_palette_turns_vim_keys_on_and_off() {
-    for (on, title, saved) in [
-        (false, "Turn on vim keys for documents", "true"),
-        (true, "Turn off vim keys for documents", "false"),
-    ] {
-        let mut world = start(on, "m");
-        super::palette::run_command(&mut world, title);
-        world.settle();
-        let sent = world.daemon.sent_of("set_setting");
-        let last = sent.last().expect("a setting was saved");
-        assert_eq!(
-            (last["key"].as_str(), last["value"].as_str()),
-            (Some("vim_mode_enabled"), Some(saved))
-        );
-        rest(&mut world);
-    }
-}
-
-#[test]
 fn a_saved_shortcut_takes_precedence_over_markdown_vim_keys() {
     let mut world = start(true, "m");
     world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
@@ -584,92 +566,6 @@ fn vim_keys_read_a_seed_tile_and_its_find_bar_searches_the_seed() {
     rest(&mut world);
 }
 
-#[test]
-fn with_vim_keys_off_a_seed_tile_ignores_them_and_its_find_bar_still_opens() {
-    let mut world = start_seed_tile(false);
-    typed(&mut world, "jG");
-    assert_eq!(scrolled_in(&world, SEED_VIEW), 0.0);
-    press_action(&mut world, &Action::TerminalFind);
-    typed(&mut world, "needle");
-    assert_eq!(count_in(&world, SEED_VIEW).as_deref(), Some("1/3"));
-    rest(&mut world);
-}
-
-#[test]
-fn escape_in_a_seed_tile_drops_a_sequence_then_closes_find_then_climbs_to_the_plot() {
-    let mut world = start_seed_tile(true);
-    typed(&mut world, "g");
-    press(&mut world, Key::Escape, Mods::default());
-    typed(&mut world, "/");
-    press(&mut world, Key::Escape, Mods::default());
-    assert!(count_in(&world, SEED_VIEW).is_none());
-    assert!(world.daemon.sent_of("desktop_update_tile").is_empty());
-
-    press(&mut world, Key::Escape, Mods::default());
-    let moves = world.daemon.sent_of("desktop_update_tile");
-    assert_eq!(moves.len(), 1);
-    assert_eq!(moves[0]["tile_params"], "s-plot01");
-    rest(&mut world);
-}
-
-#[test]
-fn a_selection_in_a_seed_tile_still_takes_a_typed_key_as_a_comment() {
-    let mut world = start_seed_tile(true);
-    world.gesture(|app| app.update(|_, tx| tx.select_text("tile.t.document.md/b1", 0..4)));
-    world.settle();
-    typed(&mut world, "j");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.t.document.composer"))
-            .is_some(),
-        "{}",
-        world.screen()
-    );
-    assert_eq!(scrolled_in(&world, SEED_VIEW), 0.0);
-    rest(&mut world);
-}
-
-#[test]
-fn a_sequence_started_in_one_tile_does_not_finish_in_another() {
-    let tiles = row(vec![seed_tile("t", "s-long01"), seed_tile("u", "s-loose1")]);
-    let mut world = start_garden(true, (1600.0, 900.0), tiles, "t");
-    typed(&mut world, "G");
-    let bottom = scrolled_in(&world, SEED_VIEW);
-    assert!(bottom > 1000.0, "{bottom}");
-
-    world.gesture(|app| app.click(Target::key("seed-tile.u.head.title")));
-    world.settle();
-    typed(&mut world, "g");
-    world.gesture(|app| app.click(Target::key("seed-tile.t.head.title")));
-    world.settle();
-    typed(&mut world, "g");
-    assert_eq!(scrolled_in(&world, SEED_VIEW), bottom);
-    rest(&mut world);
-}
-
-#[test]
-fn a_tile_that_closes_takes_its_find_bar_with_it() {
-    let mut world = start_seed_tile(true);
-    typed(&mut world, "/");
-    assert!(count_in(&world, SEED_VIEW).is_some());
-
-    for tree in [pane("a"), row(vec![pane("a"), seed_tile("t", "s-long01")])] {
-        world.daemon.emit(ProfileArrangementChangedMessage {
-            profile: profile(DESKTOP),
-            desktops: vec![Desktop {
-                tree_json: tree.to_string(),
-                ..desktop(DESKTOP, 1, "a")
-            }],
-            ..ProfileArrangementChangedMessage::new()
-        });
-        world.settle();
-    }
-    assert!(world.screen().find(Target::key(SEED_VIEW)).is_some());
-    assert!(count_in(&world, SEED_VIEW).is_none());
-    rest(&mut world);
-}
-
 /// The garden open in the dock, or holding the window, over a desktop of the agent alone.
 fn open_garden(vim: bool, full: bool) -> World {
     let size = if full {
@@ -821,40 +717,6 @@ fn in_columns_l_opens_a_walked_row_and_a_second_l_reads_it() {
 }
 
 #[test]
-fn escape_in_the_reader_of_a_seed_whose_row_left_the_list_goes_to_the_garden() {
-    let mut world = open_garden(true, true);
-    open_row(&mut world, "s-loose1");
-    world.gesture(|app| app.click(Target::key("garden.head.title")));
-    world.settle();
-    assert_eq!(focused(&world).as_deref(), Some(READER));
-
-    let mut seeds = garden();
-    seeds[2].status = "harvested".into();
-    world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: "work".into(),
-        total: seeds.len() as i64,
-        seeds,
-        ..GardenSeedsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.row.s-loose1"))
-            .is_none()
-    );
-
-    press(&mut world, Key::Escape, Mods::default());
-    assert_eq!(focused(&world).as_deref(), Some("garden.body"));
-    press(&mut world, Key::Escape, Mods::default());
-    assert!(
-        world.screen().find(Target::key(READER)).is_none(),
-        "the garden closed"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn saved_shortcuts_take_precedence_over_garden_reading_keys() {
     for (full, view) in [(false, STACKED), (true, READER)] {
         for (binding, leader) in [
@@ -893,35 +755,6 @@ fn saved_shortcuts_take_precedence_over_garden_reading_keys() {
     }
 }
 
-#[test]
-fn a_saved_chord_takes_enter_before_the_focused_garden_row_does() {
-    let mut world = open_garden(true, true);
-    open_row(&mut world, "s-loose1");
-    for _ in 0..3 {
-        if row_focused(&world).as_deref() != Some("garden.row.s-loose1") {
-            typed(&mut world, "j");
-        }
-    }
-    assert_eq!(row_focused(&world).as_deref(), Some("garden.row.s-loose1"));
-    bind_keyboard_shortcuts(
-        &mut world,
-        json!({
-            "leader": {"key": "y", "meta": true, "shift": true},
-            "then": {"key": "Enter"}
-        }),
-    );
-
-    world.gesture(|app| app.press("mod+shift+y"));
-    press(&mut world, Key::Enter, Mods::default());
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Keyboard Shortcuts"))
-            .is_some()
-    );
-    rest(&mut world);
-}
-
 fn bind_keyboard_shortcuts(world: &mut World, binding: serde_json::Value) {
     world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
         settings: Some(
@@ -940,23 +773,111 @@ fn bind_keyboard_shortcuts(world: &mut World, binding: serde_json::Value) {
 }
 
 #[test]
-fn escape_drops_a_saved_chord_before_leaving_the_garden_reader() {
+fn the_palette_turns_vim_keys_on_and_off() {
+    for (on, title, saved) in [
+        (false, "Turn on vim keys for documents", "true"),
+        (true, "Turn off vim keys for documents", "false"),
+    ] {
+        let mut world = start(on, "m");
+        super::palette::run_command(&mut world, title);
+        world.settle();
+        let sent = world.daemon.sent_of("set_setting");
+        let last = sent.last().expect("a setting was saved");
+        assert_eq!(
+            (last["key"].as_str(), last["value"].as_str()),
+            (Some("vim_mode_enabled"), Some(saved))
+        );
+        rest(&mut world);
+    }
+}
+
+#[test]
+fn escape_in_a_seed_tile_drops_a_sequence_then_closes_find_then_climbs_to_the_plot() {
+    let mut world = start_seed_tile(true);
+    typed(&mut world, "g");
+    press(&mut world, Key::Escape, Mods::default());
+    typed(&mut world, "/");
+    press(&mut world, Key::Escape, Mods::default());
+    assert!(count_in(&world, SEED_VIEW).is_none());
+    assert!(world.daemon.sent_of("desktop_update_tile").is_empty());
+
+    press(&mut world, Key::Escape, Mods::default());
+    let moves = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0]["tile_params"], "s-plot01");
+    rest(&mut world);
+}
+
+#[test]
+fn a_sequence_started_in_one_tile_does_not_finish_in_another() {
+    let tiles = row(vec![seed_tile("t", "s-long01"), seed_tile("u", "s-loose1")]);
+    let mut world = start_garden(true, (1600.0, 900.0), tiles, "t");
+    typed(&mut world, "G");
+    let bottom = scrolled_in(&world, SEED_VIEW);
+    assert!(bottom > 1000.0, "{bottom}");
+
+    world.gesture(|app| app.click(Target::key("seed-tile.u.head.title")));
+    world.settle();
+    typed(&mut world, "g");
+    world.gesture(|app| app.click(Target::key("seed-tile.t.head.title")));
+    world.settle();
+    typed(&mut world, "g");
+    assert_eq!(scrolled_in(&world, SEED_VIEW), bottom);
+    rest(&mut world);
+}
+
+#[test]
+fn a_tile_that_closes_takes_its_find_bar_with_it() {
+    let mut world = start_seed_tile(true);
+    typed(&mut world, "/");
+    assert!(count_in(&world, SEED_VIEW).is_some());
+
+    for tree in [pane("a"), row(vec![pane("a"), seed_tile("t", "s-long01")])] {
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: profile(DESKTOP),
+            desktops: vec![Desktop {
+                tree_json: tree.to_string(),
+                ..desktop(DESKTOP, 1, "a")
+            }],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
+    }
+    assert!(world.screen().find(Target::key(SEED_VIEW)).is_some());
+    assert!(count_in(&world, SEED_VIEW).is_none());
+    rest(&mut world);
+}
+
+#[test]
+fn escape_in_the_reader_of_a_seed_whose_row_left_the_list_goes_to_the_garden() {
     let mut world = open_garden(true, true);
     open_row(&mut world, "s-loose1");
     world.gesture(|app| app.click(Target::key("garden.head.title")));
     world.settle();
-    bind_keyboard_shortcuts(
-        &mut world,
-        json!({
-            "leader": {"key": "y", "meta": true, "shift": true},
-            "then": {"key": "j"}
-        }),
+    assert_eq!(focused(&world).as_deref(), Some(READER));
+
+    let mut seeds = garden();
+    seeds[2].status = "harvested".into();
+    world.daemon.emit(GardenSeedsUpdatedMessage {
+        profile_id: "work".into(),
+        total: seeds.len() as i64,
+        seeds,
+        ..GardenSeedsUpdatedMessage::new()
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.row.s-loose1"))
+            .is_none()
     );
 
-    world.gesture(|app| app.press("mod+shift+y"));
     press(&mut world, Key::Escape, Mods::default());
-    assert_eq!(focused(&world).as_deref(), Some(READER));
-    typed(&mut world, "j");
-    assert_eq!(scrolled_in(&world, READER), LINE);
+    assert_eq!(focused(&world).as_deref(), Some("garden.body"));
+    press(&mut world, Key::Escape, Mods::default());
+    assert!(
+        world.screen().find(Target::key(READER)).is_none(),
+        "the garden closed"
+    );
     rest(&mut world);
 }

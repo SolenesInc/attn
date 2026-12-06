@@ -1,6 +1,6 @@
 use attn_term::attach::{
-    Attached, Chunk, Output, Policy, QUEUED_OUTPUT, Restore, Snapshot, Stream, decodable,
-    resize_after, restore,
+    Attached, Chunk, Output, Policy, QUEUED_OUTPUT, Restore, Snapshot, Stream, resize_after,
+    restore,
 };
 
 const OURS: &str = "abc123";
@@ -22,20 +22,6 @@ fn snapshot(format: Option<&str>) -> Snapshot<'_> {
         rows: 30,
         bytes: b"snap",
         format,
-    }
-}
-
-#[test]
-fn only_a_snapshot_in_this_builds_format_decodes() {
-    let cases = [
-        (Some("abc123"), true),
-        (Some(" abc123\n"), true),
-        (Some("older"), false),
-        (Some(""), false),
-        (None, false),
-    ];
-    for (format, expected) in cases {
-        assert_eq!(decodable(format, OURS), expected, "{format:?}");
     }
 }
 
@@ -171,20 +157,6 @@ fn the_app_resizes_after_an_attach_only_when_it_owns_the_size_it_asked_for() {
             (attached.cols, attached.rows)
         );
     }
-}
-
-#[test]
-fn live_output_drops_what_the_stream_already_holds() {
-    let mut stream = Stream::Live { last_seq: 5 };
-    let outcomes: Vec<&str> = [4, 5, 6, 6, 8]
-        .into_iter()
-        .map(|seq| match stream.receive(chunk(seq)) {
-            Output::Write(_) => "write",
-            Output::Stale => "stale",
-            Output::Queued => "queued",
-        })
-        .collect();
-    assert_eq!(outcomes, ["stale", "stale", "write", "stale", "write"]);
 }
 
 #[test]

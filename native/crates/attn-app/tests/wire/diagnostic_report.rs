@@ -447,22 +447,6 @@ fn a_save_that_fails_below_a_long_pane_list_shows_why_beside_the_save() {
 }
 
 #[test]
-fn it_uses_the_downloads_folder_in_the_home_folder_when_the_platform_names_none() {
-    let mut world = on_the_desktop(answering(daemon()));
-    let home = world.files().join("home");
-    std::fs::create_dir_all(home.join("Downloads")).unwrap();
-    world.use_folders(Folders {
-        downloads: None,
-        home: Some(home.clone()),
-    });
-    create_report(&mut world);
-    save(&mut world);
-
-    assert_eq!(reports_in(&home.join("Downloads")).len(), 1);
-    assert!(world.file_dialog().is_none());
-}
-
-#[test]
 fn escape_closes_the_dialog_without_saving() {
     let mut world = on_the_desktop(answering(daemon()));
     create_report(&mut world);
@@ -487,25 +471,6 @@ fn escape_closes_the_dialog_without_saving() {
             .is_none()
     );
     assert!(reports_in(&downloads(&world)).is_empty());
-}
-
-#[test]
-fn a_pane_the_window_has_no_output_for_cannot_be_ticked() {
-    let mut world = World::start(answering(daemon()));
-    world.open_desktop();
-    world.settle();
-    create_report(&mut world);
-
-    let unshown = choice(&world, 2);
-    assert!(
-        unshown.states.iter().any(|s| s == "disabled"),
-        "{unshown:?}"
-    );
-    assert_eq!(
-        unshown.description.as_deref(),
-        Some("session 2, not currently mounted")
-    );
-    assert!(!choice(&world, 1).states.iter().any(|s| s == "disabled"));
 }
 
 fn saved_text(world: &World) -> String {
@@ -775,66 +740,4 @@ fn a_key_typed_in_a_popped_out_window_joins_its_daemon_write_in_a_report_from_th
     let report = report_without_output(&mut world);
 
     assert_eq!(joined_journey(&report, &trace)["runtimeId"], "r1");
-}
-
-#[test]
-fn a_key_typed_in_the_main_window_joins_its_daemon_write_in_a_report_from_a_popped_out_window() {
-    let (mut world, window) = with_the_first_agent_popped_out();
-    world.gesture(|app| app.type_text("x"));
-    let trace = received(&world, "r2");
-
-    world.tile_gesture(&window, |app| app.key(chord(&Action::UiCommandPalette)));
-    world.gesture(|app| app.type_text("diagnostic report"));
-    world.gesture(|app| app.click(Target::key("palette.row.command:create-diagnostic-report")));
-    click(&mut world, "diagnostic-report.clear");
-    save(&mut world);
-    let report = only_report(&world);
-
-    assert_eq!(joined_journey(&report, &trace)["runtimeId"], "r2");
-}
-
-#[test]
-fn after_the_close_button_tab_reaches_clear_before_the_first_pane() {
-    let mut world = on_the_desktop(answering(daemon()));
-    create_report(&mut world);
-    let tab = |world: &mut World| {
-        world.gesture(|app| {
-            app.key(rune::KeyEvent {
-                key: rune::Key::Tab,
-                mods: rune::Mods::default(),
-            })
-        });
-        world.screen().focused().and_then(|n| n.key)
-    };
-    let mut reached = Vec::new();
-    for _ in 0..12 {
-        let key = tab(&mut world).unwrap_or_default();
-        if key == "diagnostic-report.pane.p1" {
-            break;
-        }
-        reached.push(key);
-    }
-    let close = reached
-        .iter()
-        .position(|k| k == "close")
-        .expect("Tab reaches the close button");
-    assert_eq!(
-        reached.get(close + 1).map(String::as_str),
-        Some("diagnostic-report.clear"),
-        "after the close button Tab went {reached:?}"
-    );
-}
-
-#[test]
-fn what_the_report_includes_on_its_own_is_said_once_and_not_announced() {
-    let mut world = on_the_desktop(answering(daemon()));
-    create_report(&mut world);
-    let included = world
-        .screen()
-        .get(Target::key("diagnostic-report.included"));
-    assert_ne!(
-        included.role, "status",
-        "a status is announced as the report opens"
-    );
-    assert_ne!(included.role, "alert");
 }

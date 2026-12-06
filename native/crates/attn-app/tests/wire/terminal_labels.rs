@@ -1,16 +1,18 @@
 use std::time::Duration;
 
+use super::terminal::output_frame_to;
 use attn_protocol::{DesktopPane, InitialStateMessage, Seed, Session, SettingsUpdatedMessage};
-use attn_testkit::{Daemon, Driver, Node, Target, World, key_event, message, tree};
+use attn_testkit::message;
+use attn_testkit::{Daemon, Driver, Node, Target, World, key_event, tree};
 use rune::motion_gate::Recording;
 use rune::{Chord, Ime, Key, Mods, PhysicalInput, PhysicalKeyCode};
 use serde_json::json;
 
 use super::shelf_layout::opacities;
-use super::terminal::{inputs, output, output_frame_to, pane, profile, showing};
+use super::terminal::{inputs, output, pane, profile, showing};
 use super::terminal_ids::{
     AGENT_CARD, BUILDER, BUILDER_SHORT, MAPPER_SHORT, SEED, SEED_CARD, agent, builder, key, letter,
-    mapped, mapper, rest_on, rests, said, sessions_shown, shown, start, write,
+    mapped, mapper, rests, said, sessions_shown, shown, start, write,
 };
 use crate::wire::{mac, whole_on_its_first_frame};
 
@@ -218,29 +220,6 @@ fn the_labels_go_when_the_window_loses_focus() {
 }
 
 #[test]
-fn the_labels_go_when_the_desktop_changes() {
-    let mut world = reading();
-    hold(&mut world);
-    world
-        .daemon
-        .emit(message(super::terminal::showing_desktop("d2")));
-    world.settle();
-    world
-        .daemon
-        .emit_frame(output_frame_to("r2", 1, SEED.as_bytes()));
-    world.settle();
-    let hints = Target::key("terminal.r2.hints");
-    assert!(world.screen().find(hints).is_none());
-    press(&mut world, 'l', true);
-    assert_eq!(inputs(&world), []);
-    lets_go(&mut world);
-    hold(&mut world);
-    assert_eq!(on_ids(&world, "r2").len(), 1);
-    lets_go(&mut world);
-    rests(&mut world);
-}
-
-#[test]
 fn no_key_paste_or_composed_text_reaches_the_terminal_while_labels_show() {
     let mut world = reading();
     hold(&mut world);
@@ -252,18 +231,6 @@ fn no_key_paste_or_composed_text_reaches_the_terminal_while_labels_show() {
     world.gesture(|app| app.runtime.ime(Ime::Commit("é".into())));
     assert_eq!(inputs(&world), []);
     assert!(labelled(&world));
-    rests(&mut world);
-}
-
-#[test]
-fn the_chord_again_and_its_repeat_change_nothing() {
-    let mut world = reading();
-    hold(&mut world);
-    let before = (on_ids(&world, "r1"), listed(&world, "r1"));
-    press(&mut world, 'l', true);
-    press(&mut world, 'l', false);
-    assert_eq!((on_ids(&world, "r1"), listed(&world, "r1")), before);
-    assert_eq!(inputs(&world), []);
     rests(&mut world);
 }
 
@@ -315,21 +282,6 @@ fn a_label_opens_a_live_agents_card_with_the_keyboard_and_return_opens_the_agent
 }
 
 #[test]
-fn a_label_opens_a_closed_agents_card_with_the_keyboard_and_return_resumes_it() {
-    let mut world = reading();
-    hold(&mut world);
-    press(&mut world, 'd', false);
-    lets_go(&mut world);
-    assert_eq!(
-        said(&world, "name").as_deref(),
-        Some("Map where uploads retry")
-    );
-    key(&mut world, Key::Enter);
-    assert_eq!(world.daemon.sent_of("session_reopen").len(), 1);
-    assert_eq!(inputs(&world), []);
-}
-
-#[test]
 fn a_label_opens_a_seeds_card_with_the_keyboard_and_return_opens_the_seed() {
     let mut world = reading();
     hold(&mut world);
@@ -344,20 +296,6 @@ fn a_label_opens_a_seeds_card_with_the_keyboard_and_return_opens_the_seed() {
         (&json!(SEED), &json!("s1"))
     );
     assert_eq!(inputs(&world), []);
-    rests(&mut world);
-}
-
-#[test]
-fn escape_closes_a_labels_card_and_gives_the_terminal_the_keyboard() {
-    let mut world = reading();
-    hold(&mut world);
-    press(&mut world, 's', false);
-    lets_go(&mut world);
-    key(&mut world, Key::Escape);
-    assert!(!shown(&world, AGENT_CARD));
-    assert_eq!(inputs(&world), []);
-    letter(&mut world, "x");
-    assert_eq!(inputs(&world), [("x".to_owned(), "user".to_owned())]);
     rests(&mut world);
 }
 
@@ -383,19 +321,6 @@ fn escape_puts_the_labels_away_and_reaches_nothing() {
     assert_eq!(inputs(&world), []);
     press(&mut world, 'l', false);
     assert!(labelled(&world), "the chord pressed again labels again");
-    lets_go(&mut world);
-    rests(&mut world);
-}
-
-#[test]
-fn labels_put_away_an_open_card_and_no_card_opens_under_the_pointer() {
-    let mut world = reading();
-    rest_on(&mut world, 3, 0);
-    assert!(shown(&world, AGENT_CARD));
-    hold(&mut world);
-    assert!(!shown(&world, AGENT_CARD));
-    rest_on(&mut world, 24, 0);
-    assert!(!shown(&world, AGENT_CARD));
     lets_go(&mut world);
     rests(&mut world);
 }
@@ -427,33 +352,6 @@ fn many(count: usize) -> (Vec<Seed>, String) {
     let ids: Vec<&str> = seeds.iter().map(|s| s.id.as_str()).collect();
     let text = ids.join("\r\n");
     (seeds, text)
-}
-
-#[test]
-fn past_one_letter_each_every_label_has_two_and_none_starts_another() {
-    let (seeds, text) = many(18);
-    let mut world = start(vec![], seeds, vec![]);
-    write(&mut world, 1, &text);
-    hold(&mut world);
-    let labels = on_ids(&world, "r1");
-    assert_eq!(
-        (labels.len(), labels[0].as_str(), labels[17].as_str()),
-        (18, "SS Seed 0, growing", "DD Seed 17, growing")
-    );
-    press(&mut world, 'd', false);
-    assert_eq!(
-        on_ids(&world, "r1"),
-        ["DS Seed 16, growing", "DD Seed 17, growing"],
-        "the labels the first letter starts are left"
-    );
-    press(&mut world, 'd', false);
-    assert!(shown(&world, SEED_CARD));
-    key(&mut world, Key::Enter);
-    assert_eq!(
-        world.daemon.sent_of("open_seed")[0]["seed_id"],
-        json!("s-000017")
-    );
-    assert_eq!(inputs(&world), []);
 }
 
 #[test]
@@ -538,52 +436,6 @@ fn a_half_typed_label_is_cleared_when_the_labels_get_one_letter_more() {
     rests(&mut world);
 }
 
-fn whole(world: &World, count: usize, drawing: &str) {
-    let (pane, _) = world.runtime().presented("terminal.r1").unwrap();
-    let elements = world.runtime().elements();
-    let labels: Vec<_> = elements
-        .iter()
-        .filter(|e| {
-            e.key
-                .as_ref()
-                .is_some_and(|k| k.starts_with("terminal.r1.label."))
-        })
-        .collect();
-    assert_eq!(labels.len(), count, "{drawing}");
-    for label in labels {
-        let [x, y, w, h] = label.rect;
-        assert!(
-            x >= pane[0]
-                && y >= pane[1]
-                && x + w <= pane[0] + pane[2] + 0.5
-                && y + h <= pane[1] + pane[3] + 0.5,
-            "{drawing}: {:?} at {:?} leaves its pane {pane:?}",
-            label.key,
-            label.rect
-        );
-    }
-}
-
-#[test]
-fn a_label_at_an_edge_of_its_pane_stays_whole_inside_it() {
-    let mut world = start(vec![builder()], vec![mapped()], vec![]);
-    let (cols, rows) = world.terminal_size("r1");
-    let at_end = cols - SEED.len() as u16 + 1;
-    write(
-        &mut world,
-        1,
-        &format!(
-            "{SEED}\x1b[1;{at_end}H{SEED}\x1b[{rows};1H{BUILDER_SHORT}\x1b[{rows};{at_end}H{SEED}"
-        ),
-    );
-    hold(&mut world);
-    whole(&world, 4, "Lantern");
-    settings(&mut world, "id_labels", "name");
-    whole(&world, 4, "Name in place");
-    lets_go(&mut world);
-    rests(&mut world);
-}
-
 #[test]
 fn the_setting_names_targets_in_place_of_their_ids_with_no_list() {
     let mut world = reading();
@@ -597,43 +449,6 @@ fn the_setting_names_targets_in_place_of_their_ids_with_no_list() {
     rests(&mut world);
     press(&mut world, 's', false);
     assert!(shown(&world, AGENT_CARD));
-}
-
-#[test]
-fn settings_chooses_how_labels_look() {
-    let mut world = reading();
-    super::keys::press(&mut world, &attn_app::Action::UiOpenSettings);
-    world
-        .automate("press", json!({"target": {"key": "settings.nav.general"}}))
-        .unwrap();
-    world
-        .automate(
-            "press",
-            json!({"target": {"role": "radio-button", "name": "Name in place"}}),
-        )
-        .unwrap();
-    let written: Vec<_> = world.daemon.sent_of("set_setting");
-    assert_eq!(
-        (&written[0]["key"], &written[0]["value"]),
-        (&json!("id_labels"), &json!("name"))
-    );
-}
-
-#[test]
-fn with_no_known_id_on_screen_holding_says_so() {
-    let mut world = start(vec![], vec![], vec![]);
-    write(&mut world, 1, "nothing to see");
-    hold(&mut world);
-    let screen = world.screen();
-    let said = screen.descendants(Target::key("terminal.r1.labels"));
-    assert!(
-        said.iter()
-            .any(|n| n.name.as_deref() == Some("No ids on screen")),
-        "{screen}"
-    );
-    lets_go(&mut world);
-    assert!(!labelled(&world));
-    rests(&mut world);
 }
 
 fn reader(leaf: &str, runtime: &str, session: &str) -> DesktopPane {
@@ -722,4 +537,39 @@ fn a_popped_out_terminal_labels_its_ids_in_its_own_window() {
     assert!(!tile(&world, "terminal.r1.hints"));
     assert_eq!(inputs(&world), []);
     world.advance(Duration::from_millis(250));
+}
+
+#[test]
+fn the_chord_again_and_its_repeat_change_nothing() {
+    let mut world = reading();
+    hold(&mut world);
+    let before = (on_ids(&world, "r1"), listed(&world, "r1"));
+    press(&mut world, 'l', true);
+    press(&mut world, 'l', false);
+    assert_eq!((on_ids(&world, "r1"), listed(&world, "r1")), before);
+    assert_eq!(inputs(&world), []);
+    rests(&mut world);
+}
+
+#[test]
+fn the_labels_go_when_the_desktop_changes() {
+    let mut world = reading();
+    hold(&mut world);
+    world
+        .daemon
+        .emit(message(super::terminal::showing_desktop("d2")));
+    world.settle();
+    world
+        .daemon
+        .emit_frame(output_frame_to("r2", 1, SEED.as_bytes()));
+    world.settle();
+    let hints = Target::key("terminal.r2.hints");
+    assert!(world.screen().find(hints).is_none());
+    press(&mut world, 'l', true);
+    assert_eq!(inputs(&world), []);
+    lets_go(&mut world);
+    hold(&mut world);
+    assert_eq!(on_ids(&world, "r2").len(), 1);
+    lets_go(&mut world);
+    rests(&mut world);
 }

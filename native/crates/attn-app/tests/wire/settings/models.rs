@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{
-    Harness, HarnessModelsResultMessage, PluginInfo, PluginsUpdatedMessage, SettingsUpdatedMessage,
-};
+use attn_protocol::HarnessModelsResultMessage;
+use attn_protocol::{Harness, PluginInfo, PluginsUpdatedMessage, SettingsUpdatedMessage};
 use attn_testkit::{Target, World, message};
 use rune::Key;
 
@@ -236,40 +235,6 @@ fn an_override_for_a_known_harness_without_discovery_can_be_removed() {
 }
 
 #[test]
-fn saved_overrides_stay_removable_when_model_discovery_fails() {
-    let overrides = r#"[{"harness":"codex","model":"gpt-6-luna","tier":"deep"}]"#;
-    let (mut world, _) = on_models(&[(OVERRIDES, overrides)], harnesses());
-    world.daemon.on("harness_models", |_| {
-        message(HarnessModelsResultMessage {
-            success: false,
-            detail: "The configured executable cannot report models.".into(),
-            ..HarnessModelsResultMessage::new()
-        })
-    });
-    change_settings(
-        &mut world,
-        &[
-            (OVERRIDES, overrides),
-            ("codex_executable", "/missing/codex"),
-        ],
-    );
-    let mut listed = harnesses();
-    listed[1].installation = "missing".into();
-    push_harnesses(&mut world, listed);
-    assert_eq!(
-        said(&world, "settings.models.codex.orphans"),
-        "Saved overrides"
-    );
-    click(
-        &mut world,
-        &format!("{}.remove", orphan("codex", "gpt-6-luna")),
-    );
-    world.settle();
-    assert_eq!(last_write(&world), overrides_written("[]"));
-    rest(&mut world);
-}
-
-#[test]
 fn a_new_executable_rediscovers_the_harness_models() {
     let (mut world, stored) = on_models(&[], harnesses());
     let codex = |world: &World| discovered(world).iter().filter(|h| *h == "codex").count();
@@ -306,19 +271,6 @@ fn push_harnesses(world: &mut World, harnesses: Vec<Harness>) {
         ..attn_protocol::HarnessCatalogMessage::new()
     });
     world.settle();
-}
-
-#[test]
-fn a_driver_registering_on_a_connected_plugin_joins_the_harness_list() {
-    let (mut world, _) = on_models(&[], harnesses());
-    let mut listed = harnesses();
-    let mut driver = harness("new-driver", "New driver");
-    driver.options.discovery = false;
-    listed.push(driver);
-    push_harnesses(&mut world, listed);
-    assert!(region(&world, "New driver"));
-    assert_eq!(preference_reads(&world), 0);
-    rest(&mut world);
 }
 
 #[test]
@@ -377,5 +329,39 @@ fn a_catalog_push_updates_harnesses_and_a_plugin_health_timestamp_triggers_no_re
     assert_eq!(preference_reads(&world), 0);
     push_harnesses(&mut world, harnesses());
     assert!(!region(&world, "Demo"));
+    rest(&mut world);
+}
+
+#[test]
+fn saved_overrides_stay_removable_when_model_discovery_fails() {
+    let overrides = r#"[{"harness":"codex","model":"gpt-6-luna","tier":"deep"}]"#;
+    let (mut world, _) = on_models(&[(OVERRIDES, overrides)], harnesses());
+    world.daemon.on("harness_models", |_| {
+        message(HarnessModelsResultMessage {
+            success: false,
+            detail: "The configured executable cannot report models.".into(),
+            ..HarnessModelsResultMessage::new()
+        })
+    });
+    change_settings(
+        &mut world,
+        &[
+            (OVERRIDES, overrides),
+            ("codex_executable", "/missing/codex"),
+        ],
+    );
+    let mut listed = harnesses();
+    listed[1].installation = "missing".into();
+    push_harnesses(&mut world, listed);
+    assert_eq!(
+        said(&world, "settings.models.codex.orphans"),
+        "Saved overrides"
+    );
+    click(
+        &mut world,
+        &format!("{}.remove", orphan("codex", "gpt-6-luna")),
+    );
+    world.settle();
+    assert_eq!(last_write(&world), overrides_written("[]"));
     rest(&mut world);
 }

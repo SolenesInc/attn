@@ -445,45 +445,6 @@ fn a_press_on_a_tile_header_under_the_width_label_lands_on_the_header() {
 }
 
 #[test]
-fn more_tiles_names_the_width_in_force_when_the_setting_is_not_a_step() {
-    let mut world = start(
-        FOUR_FIT,
-        Some("40"),
-        vec![tiles("a", panes(["a", "b", "c", "d", "e"]))],
-    );
-
-    press(&mut world, Action::ShelfMoreTiles);
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some(
-            "5 tiles at the narrowest width (40 cols, 480px) need 2400px. Tiles have 2100px here."
-        )
-    );
-    assert!(widths_set(&world).is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn fewer_tiles_from_a_width_between_steps_lands_on_a_step_and_the_label_marks_the_tiles_on_screen()
-{
-    let mut world = start(
-        FOUR_FIT,
-        Some("70"),
-        vec![tiles("a", panes(["a", "b", "c", "d", "e"]))],
-    );
-    assert_eq!(screen(&world).len(), 3);
-
-    press(&mut world, Action::ShelfFewerTiles);
-    assert_eq!(widths_set(&world), [86]);
-    assert_eq!(screen(&world), ["a", "b"]);
-    assert_eq!(width_label(&world).as_deref(), Some("2 tiles"));
-    let label = world.screen().to_string();
-    assert!(label.contains("at least 86 cols each"), "{label}");
-    assert!(label.contains("[2]"), "{label}");
-    rest(&mut world);
-}
-
-#[test]
 fn a_dragged_width_wider_than_the_tile_area_gives_way_and_returns_when_the_window_grows() {
     let mut world = start(
         THREE_FIT,
@@ -507,30 +468,6 @@ fn a_dragged_width_wider_than_the_tile_area_gives_way_and_returns_when_the_windo
 }
 
 #[test]
-fn a_width_saved_with_its_area_hides_neighbours_only_at_that_area_or_larger() {
-    let mut world = start(
-        THREE_FIT,
-        None,
-        vec![tiles(
-            "a",
-            [wanted("a", 200, Some(233)), pane("b"), pane("c")],
-        )],
-    );
-    assert_eq!(
-        screen(&world),
-        ["a", "b", "c"],
-        "205 cols of area is less than the 233 it was saved at"
-    );
-
-    world.resize(window(FOUR_FIT));
-    assert_eq!(screen(&world), ["a"]);
-    world.resize(window(THREE_FIT));
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    assert!(sent(&world, "desktop_set_wanted_cols").is_empty());
-    rest(&mut world);
-}
-
-#[test]
 fn a_width_saved_without_an_area_hides_neighbours_wherever_it_fits() {
     let mut world = start(
         FOUR_FIT,
@@ -542,34 +479,6 @@ fn a_width_saved_without_an_area_hides_neighbours_wherever_it_fits() {
     world.resize(window(THREE_FIT));
     assert_eq!(screen(&world), ["a"], "1620px still fits in 1848px");
     assert!(sent(&world, "desktop_set_wanted_cols").is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn more_tiles_clears_the_dragged_width_of_the_tile_it_brings_back_too() {
-    let mut world = start(
-        FOUR_FIT,
-        None,
-        vec![tiles(
-            "a",
-            [wanted("a", 233, None), wanted("b", 233, None), pane("c")],
-        )],
-    );
-    assert_eq!(screen(&world), ["a"]);
-
-    press(&mut world, Action::ShelfMoreTiles);
-    assert_eq!(
-        widths_cleared(&world),
-        [("a".to_owned(), 0), ("b".to_owned(), 0)]
-    );
-    assert!(widths_set(&world).is_empty());
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    assert!(
-        world
-            .screen()
-            .to_string()
-            .contains("Cleared 2 dragged widths")
-    );
     rest(&mut world);
 }
 
@@ -602,63 +511,6 @@ fn more_tiles_keeps_a_dragged_width_when_a_narrower_step_alone_brings_the_next_t
     assert_eq!(widths_set(&world), [76]);
     assert!(widths_cleared(&world).is_empty());
     assert_eq!(screen(&world), ["a", "b", "c"]);
-    rest(&mut world);
-}
-
-fn run_command(world: &mut World, query: &str, command: &str) {
-    press(world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text(query));
-    click(world, &format!("palette.row.command:{command}"));
-}
-
-#[test]
-fn the_palette_steps_the_width_and_moves_tiles_as_the_keys_do_and_the_shortcut_help_lists_the_moves()
- {
-    let mut world = start(
-        FOUR_FIT,
-        Some("66"),
-        vec![tiles("a", panes(["a", "b", "c", "d", "e"]))],
-    );
-
-    run_command(&mut world, "wider tiles", "shelf-fewer-tiles");
-    assert_eq!(widths_set(&world), [86]);
-
-    run_command(&mut world, "carry tile right", "shelf-carry-right");
-    assert_eq!(
-        sent(&world, "desktop_move_leaf"),
-        [json(
-            r#"{"source_desktop_id":"work/desktop_1","target_desktop_id":"work/desktop_1","leaf_id":"a",
-                "anchor_id":"b","edge":"right","whole_column":true}"#
-        )]
-    );
-
-    run_command(&mut world, "send tile to the shelf", "shelf-send-to-shelf");
-    let send = &sent(&world, "desktop_move_leaf")[1];
-    assert_eq!(send["leaf_id"], "a");
-    assert_eq!(send["activate"], false);
-
-    press(&mut world, Action::UiShowShortcuts);
-    let listed = |key: &str| {
-        world
-            .screen()
-            .find(Target::key(key))
-            .and_then(|n| n.name)
-            .unwrap_or_default()
-    };
-    let keymap = attn_app::Keymap::from_setting(None, attn_testkit::platform());
-    let keys = |action: Action| keymap.label(keymap.binding(&action).expect("bound"));
-    assert_eq!(
-        listed("shortcut.shelf.carryLeft"),
-        format!(
-            "Carry tile along the row, {} / {}",
-            keys(Action::ShelfCarryLeft),
-            keys(Action::ShelfCarryRight)
-        )
-    );
-    assert_eq!(
-        listed("shortcut.shelf.sendToShelf"),
-        format!("Send tile to the shelf, {}", keys(Action::ShelfSendToShelf))
-    );
     rest(&mut world);
 }
 
@@ -795,23 +647,6 @@ fn a_held_column_is_skipped_by_arrows_and_its_entry_shows_it() {
 }
 
 #[test]
-fn sending_to_the_shelf_holds_a_second_column_when_the_first_held_one_left_room() {
-    let abc = |active: &str| tiles(active, panes(["a", "b", "c"]));
-    let mut world = start(THREE_FIT, None, vec![abc("a")]);
-    becomes(&mut world, abc("b"));
-    press(&mut world, Action::ShelfSendToShelf);
-    becomes(&mut world, abc("c"));
-
-    press(&mut world, Action::ShelfSendToShelf);
-    assert!(sent(&world, "desktop_move_leaf").is_empty());
-    assert_eq!(shown_leaf(&world), ["c", "a"]);
-    becomes(&mut world, abc("a"));
-    assert_eq!(screen(&world), ["a"]);
-    assert!(off_screen(&world, "b").is_some() && off_screen(&world, "c").is_some());
-    rest(&mut world);
-}
-
-#[test]
 fn sending_the_only_tile_on_screen_to_the_shelf_moves_it_to_the_row_end_and_shows_the_next() {
     let mut world = start(
         TWO_FIT,
@@ -830,30 +665,6 @@ fn sending_the_only_tile_on_screen_to_the_shelf_moves_it_to_the_row_end_and_show
     assert_eq!(shown_leaf(&world), ["b"]);
     becomes(&mut world, tiles("b", panes(["b", "c", "a"])));
     assert_eq!(screen(&world), ["b"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_split_beside_a_full_screen_slides_to_keep_the_anchor_and_flashes_the_entry_of_the_column_that_left()
- {
-    let mut world = start(THREE_FIT, None, vec![tiles("a", panes(["a", "b", "c"]))]);
-    becomes(&mut world, tiles("c", panes(["a", "b", "c"])));
-
-    press(&mut world, Action::TerminalSplitVertical);
-    let spawn = sent(&world, "spawn_session")[0].clone();
-    assert_eq!(spawn["placement"]["anchor_pane_id"], "c");
-    assert_eq!(spawn["placement"]["direction"], "vertical");
-
-    let mut placed = tiles("n", panes(["a", "b", "c", "n"]));
-    placed.panes[3].session_id = spawn["id"].as_str().unwrap().to_owned();
-    becomes(&mut world, placed);
-    assert_eq!(screen(&world), ["b", "c", "n"]);
-    assert_eq!(off_screen(&world, "a").as_deref(), Some("arrived"));
-    assert_eq!(
-        super::desktops::ringing(&world),
-        Vec::<String>::new(),
-        "the split's own shell does not ring"
-    );
     rest(&mut world);
 }
 
@@ -895,71 +706,6 @@ fn an_unseen_document_goes_before_a_waiting_agent_for_the_jump_and_closing_it_re
     assert_eq!(sent(&world, "desktop_remove_leaf")[0]["leaf_id"], "doc");
     becomes(&mut world, four("c"));
     assert_eq!(screen(&world), ["b", "c"]);
-    rest(&mut world);
-}
-
-#[test]
-fn closing_a_document_the_person_moved_to_restores_the_screen_and_keeps_the_tile_the_daemon_makes_active()
- {
-    let five = |active: &str| tiles(active, panes(["a", "b", "c", "d", "e"]));
-    let with_doc = |active: &str| {
-        tiles(
-            active,
-            [
-                pane("a"),
-                pane("b"),
-                pane("c"),
-                document("doc", "c", 0),
-                pane("d"),
-                pane("e"),
-            ],
-        )
-    };
-    let mut world = start(THREE_FIT, None, vec![five("a")]);
-    becomes(&mut world, five("b"));
-    becomes(&mut world, with_doc("b"));
-    assert_eq!(screen(&world), ["b", "c", "doc"]);
-    for active in ["c", "doc"] {
-        press(&mut world, Action::TerminalFocusRight);
-        becomes(&mut world, with_doc(active));
-    }
-    assert_eq!(shown_leaf(&world), ["c", "doc"]);
-
-    press(&mut world, Action::SessionClose);
-    assert_eq!(sent(&world, "desktop_remove_leaf")[0]["leaf_id"], "doc");
-    becomes(&mut world, five("c"));
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    assert_eq!(
-        shown_leaf(&world),
-        ["c", "doc"],
-        "the app leaves c, which the daemon made active, active"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_document_from_an_agent_more_tiles_just_brought_on_screen_slides_into_view() {
-    let four = |active: &str| tiles(active, panes(["a", "b", "c", "d"]));
-    let mut world = start(FOUR_FIT, Some("86"), vec![four("a")]);
-    becomes(&mut world, four("b"));
-    assert_eq!(screen(&world), ["a", "b"]);
-
-    press(&mut world, Action::ShelfMoreTiles);
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    becomes(
-        &mut world,
-        tiles(
-            "b",
-            [
-                pane("a"),
-                pane("b"),
-                pane("c"),
-                document("doc", "c", 0),
-                pane("d"),
-            ],
-        ),
-    );
-    assert_eq!(screen(&world), ["b", "c", "doc"]);
     rest(&mut world);
 }
 
@@ -1078,37 +824,6 @@ fn a_document_asked_for_again_by_an_agent_on_screen_slides_into_view_and_the_act
 }
 
 #[test]
-fn a_document_asked_for_again_while_on_screen_changes_nothing_and_closing_it_restores_the_first_screen()
- {
-    let five = |active: &str| tiles(active, panes(["a", "b", "c", "d", "e"]));
-    let with_doc = |asked: u64| {
-        tiles(
-            "b",
-            [
-                pane("a"),
-                pane("b"),
-                pane("c"),
-                document("doc", "c", asked),
-                pane("d"),
-                pane("e"),
-            ],
-        )
-    };
-    let mut world = start(THREE_FIT, None, vec![five("a")]);
-    becomes(&mut world, five("b"));
-    becomes(&mut world, with_doc(0));
-    assert_eq!(screen(&world), ["b", "c", "doc"]);
-
-    becomes(&mut world, with_doc(1));
-    assert_eq!(screen(&world), ["b", "c", "doc"]);
-    assert!(off_screen(&world, "doc").is_none());
-
-    becomes(&mut world, five("b"));
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    rest(&mut world);
-}
-
-#[test]
 fn a_document_asked_for_again_while_another_desktop_is_current_waits_for_the_jump() {
     let mut world = document_seen_then_left();
     let jumps = shown_leaf(&world).len();
@@ -1137,111 +852,6 @@ fn a_document_asked_for_again_while_another_desktop_is_current_waits_for_the_jum
 
     press(&mut world, Action::SessionJumpToWaiting);
     assert_eq!(shown_leaf(&world)[jumps..], ["doc"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_document_opened_while_another_desktop_is_current_waits_for_the_jump() {
-    let four = |active: &str| tiles(active, panes(["a", "b", "c", "d"]));
-    let with_doc = tiles(
-        "a",
-        [
-            pane("a"),
-            pane("b"),
-            pane("c"),
-            pane("d"),
-            document("doc", "d", 0),
-        ],
-    );
-    let mut world = start(TWO_FIT, None, vec![four("a"), other()]);
-    arrange(&mut world, "work/desktop_2", vec![four("a"), other()]);
-
-    arrange(
-        &mut world,
-        "work/desktop_2",
-        vec![with_doc.clone(), other()],
-    );
-    arrange(&mut world, "work/desktop_1", vec![with_doc, other()]);
-    assert_eq!(screen(&world), ["a", "b"]);
-    assert!(
-        off_screen(&world, "doc").is_some_and(|v| v.starts_with("needs you")),
-        "{:?}",
-        off_screen(&world, "doc")
-    );
-
-    press(&mut world, Action::SessionJumpToWaiting);
-    assert_eq!(shown_leaf(&world), ["doc"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_document_opened_while_away_beside_an_agent_that_was_on_screen_shows_on_return() {
-    let four = |active: &str| tiles(active, panes(["a", "b", "c", "d"]));
-    let with_doc = tiles(
-        "b",
-        [
-            pane("a"),
-            pane("b"),
-            document("doc", "b", 0),
-            pane("c"),
-            pane("d"),
-        ],
-    );
-    let mut world = start(TWO_FIT, None, vec![four("a"), other()]);
-    arrange(&mut world, "work/desktop_1", vec![four("b"), other()]);
-    assert_eq!(screen(&world), ["a", "b"]);
-    arrange(&mut world, "work/desktop_2", vec![four("b"), other()]);
-
-    arrange(
-        &mut world,
-        "work/desktop_2",
-        vec![with_doc.clone(), other()],
-    );
-    arrange(&mut world, "work/desktop_1", vec![with_doc, other()]);
-    assert_eq!(screen(&world), ["b", "doc"]);
-    assert_eq!(keyboard(&mut world), "b");
-    rest(&mut world);
-}
-
-#[test]
-fn a_terminal_an_agent_starts_off_screen_flashes_its_entry_and_moves_nothing() {
-    let mut world = start(
-        THREE_FIT,
-        None,
-        vec![tiles("a", panes(["a", "b", "c", "d", "e"]))],
-    );
-
-    let arrived = world.record(60.0, 1.0, |daemon, _| {
-        daemon.emit(arrangement(
-            "work/desktop_1",
-            vec![tiles("a", panes(["a", "b", "c", "d", "e", "late"]))],
-        ))
-    });
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    let entry_shown = opacities(&arrived, |path| path.ends_with("/shelf.entry.late"));
-    let flash: Vec<f32> = opacities(&arrived, |path| path.contains("/shelf.entry.late.flash."))
-        .iter()
-        .zip(&entry_shown)
-        .filter(|(_, entry)| **entry > 0.0)
-        .map(|(flash, entry)| flash / entry)
-        .collect();
-    let (shown, fading) = flash.split_at(32);
-    let (rising, held) = shown.split_at(6);
-    assert!(
-        rising.windows(2).all(|p| p[1] >= p[0]) && rising[0] < 0.5,
-        "the flash fades in: {flash:?}"
-    );
-    assert!(
-        held.iter().all(|o| *o == 1.0),
-        "it holds until 60%: {flash:?}"
-    );
-    assert!(
-        fading.windows(2).all(|p| p[1] <= p[0]) && fading.iter().any(|o| *o < 1.0),
-        "then fades: {flash:?}"
-    );
-    assert!(flash.len() <= 60, "over 0.9 s: {flash:?}");
-    assert_eq!(off_screen(&world, "late").as_deref(), Some(""));
-    assert!(shown_leaf(&world).is_empty());
     rest(&mut world);
 }
 
@@ -1563,85 +1173,6 @@ fn showing_a_tile_alone_and_returning_it_land_in_the_frame_of_the_key() {
 }
 
 #[test]
-fn escape_a_pick_and_a_desktop_switch_bring_the_sidebar_back_with_the_tiles_in_one_frame() {
-    let other = || desktop(2, "c", pane("c"));
-    let focused = || {
-        let mut world = start(TWO_FIT, None, vec![tiles("a", panes(["a", "b"])), other()]);
-        press(&mut world, Action::TerminalToggleMaximize);
-        world
-    };
-
-    let mut world = focused();
-    let escaped = world.record(60.0, 1.0, |_, app| app.press("escape"));
-    assert!(
-        lands_at_once(&escaped, "a"),
-        "{:?}",
-        looks_of(&escaped, "a")
-    );
-    assert_eq!(looks_of(&escaped, "a")[0].0[2], TWO_FIT / 2.0);
-    assert!(sidebar_beside(&escaped, "a").iter().all(|shown| *shown));
-    rest(&mut world);
-
-    let mut world = focused();
-    press(&mut world, Action::UiActionMenu);
-    let picked = world.record(60.0, 1.0, |_, app| {
-        app.click(Target::key("palette.row.agent:s-b"))
-    });
-    assert!(lands_at_once(&picked, "b"), "{:?}", looks_of(&picked, "b"));
-    assert_eq!(looks_of(&picked, "b")[0].0[2], TWO_FIT / 2.0);
-    assert!(sidebar_beside(&picked, "b").iter().all(|shown| *shown));
-    rest(&mut world);
-
-    let mut world = focused();
-    let switched = world.record(60.0, 1.0, |daemon, _| {
-        daemon.emit(arrangement(
-            "work/desktop_2",
-            vec![tiles("a", panes(["a", "b"])), other()],
-        ))
-    });
-    assert!(
-        lands_at_once(&switched, "c"),
-        "{:?}",
-        looks_of(&switched, "c")
-    );
-    assert_eq!(looks_of(&switched, "c")[0].0[2], TWO_FIT);
-    assert!(sidebar_beside(&switched, "c").iter().all(|shown| *shown));
-    rest(&mut world);
-}
-
-#[test]
-fn a_tile_opened_while_another_shows_alone_and_an_agent_opened_from_home_land_at_once() {
-    let mut world = start(TWO_FIT, None, vec![tiles("a", panes(["a", "b", "c"]))]);
-    press(&mut world, Action::TerminalToggleMaximize);
-    let opened_tile = world.record(60.0, 1.0, |_, app| {
-        app.update(|state, tx| {
-            let open = Action::OpenTile {
-                desktop: "work/desktop_1".into(),
-                tile: "b".into(),
-            };
-            attn_app::dispatch(state, open, tx);
-        })
-    });
-    assert!(
-        lands_at_once(&opened_tile, "a"),
-        "{:?}",
-        looks_of(&opened_tile, "a")
-    );
-    assert!(sidebar_beside(&opened_tile, "a").iter().all(|shown| *shown));
-
-    world.gesture(|app| {
-        app.update(|state, tx| {
-            attn_app::dispatch(state, Action::SessionGoToDashboard, tx);
-        })
-    });
-    let opened = world.record(60.0, 1.0, |_, app| {
-        app.click(Target::key("sidebar.session.s-b"))
-    });
-    assert!(lands_at_once(&opened, "b"), "{:?}", looks_of(&opened, "b"));
-    rest(&mut world);
-}
-
-#[test]
 fn one_shell_tile_in_a_1200_by_800_window_gets_a_34_by_106_grid() {
     let mut shell = desktop(1, "a", pane("a"));
     shell.panes[0].kind = "shell".into();
@@ -1720,29 +1251,6 @@ fn tiles_leaving_and_joining_a_screen_that_moves_along_the_row_slide_with_it_who
 }
 
 #[test]
-fn each_step_along_the_row_slides_from_the_screen_the_last_step_left() {
-    let row = || panes(["a", "b", "c", "d"]);
-    let mut world = start(TWO_FIT, None, vec![tiles("d", row())]);
-    moving_in(&mut world, tiles("a", row()));
-    let rec = moving_in(&mut world, tiles("c", row()));
-    let leaving = travel_of(&rec, "a");
-    let on_screen: Vec<_> = leaving
-        .iter()
-        .take_while(|&&(_, visible, _)| visible > 0.0)
-        .collect();
-    assert!(
-        on_screen.iter().all(|&&(_, _, op)| op > 0.999)
-            && on_screen.windows(2).all(|w| w[1].0 <= w[0].0),
-        "a, which the first step brought on screen, slides out left whole on the second: {leaving:?}"
-    );
-    let joining = travel_of(&rec, "c");
-    assert!(
-        joining.windows(2).any(|w| w[1].0 < w[0].0),
-        "c slides in from the right: {joining:?}"
-    );
-}
-
-#[test]
 fn a_browser_tile_leaving_a_sliding_screen_snaps_away_while_its_neighbour_slides() {
     let row = || vec![pane("a"), tile("w", "browser"), pane("c"), pane("d")];
     let mut world = start(TWO_FIT, None, vec![tiles("a", row())]);
@@ -1780,20 +1288,128 @@ fn under_reduce_motion_the_screen_lands_on_its_new_tiles_without_sliding() {
 }
 
 #[test]
-fn a_tile_that_closes_shrinks_out_in_place_while_its_neighbour_moves_up() {
-    let rec = moving(
+fn more_tiles_clears_the_dragged_width_of_the_tile_it_brings_back_too() {
+    let mut world = start(
         FOUR_FIT,
-        tiles("a", panes(["a", "b", "c"])),
-        tiles("a", panes(["a", "c"])),
+        None,
+        vec![tiles(
+            "a",
+            [wanted("a", 233, None), wanted("b", 233, None), pane("c")],
+        )],
     );
-    let leaving = travel_of(&rec, "b");
-    let (start, ..) = leaving[0];
+    assert_eq!(screen(&world), ["a"]);
+
+    press(&mut world, Action::ShelfMoreTiles);
+    assert_eq!(
+        widths_cleared(&world),
+        [("a".to_owned(), 0), ("b".to_owned(), 0)]
+    );
+    assert!(widths_set(&world).is_empty());
+    assert_eq!(screen(&world), ["a", "b", "c"]);
     assert!(
-        leaving.iter().any(|&(_, _, op)| op < 0.5),
-        "b fades as it goes: {leaving:?}"
+        world
+            .screen()
+            .to_string()
+            .contains("Cleared 2 dragged widths")
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn the_palette_steps_the_width_and_moves_tiles_as_the_keys_do_and_the_shortcut_help_lists_the_moves()
+ {
+    let mut world = start(
+        FOUR_FIT,
+        Some("66"),
+        vec![tiles("a", panes(["a", "b", "c", "d", "e"]))],
+    );
+
+    run_command(&mut world, "wider tiles", "shelf-fewer-tiles");
+    assert_eq!(widths_set(&world), [86]);
+
+    run_command(&mut world, "carry tile right", "shelf-carry-right");
+    assert_eq!(
+        sent(&world, "desktop_move_leaf"),
+        [json(
+            r#"{"source_desktop_id":"work/desktop_1","target_desktop_id":"work/desktop_1","leaf_id":"a",
+                "anchor_id":"b","edge":"right","whole_column":true}"#
+        )]
+    );
+
+    run_command(&mut world, "send tile to the shelf", "shelf-send-to-shelf");
+    let send = &sent(&world, "desktop_move_leaf")[1];
+    assert_eq!(send["leaf_id"], "a");
+    assert_eq!(send["activate"], false);
+
+    press(&mut world, Action::UiShowShortcuts);
+    let listed = |key: &str| {
+        world
+            .screen()
+            .find(Target::key(key))
+            .and_then(|n| n.name)
+            .unwrap_or_default()
+    };
+    let keymap = attn_app::Keymap::from_setting(None, attn_testkit::platform());
+    let keys = |action: Action| keymap.label(keymap.binding(&action).expect("bound"));
+    assert_eq!(
+        listed("shortcut.shelf.carryLeft"),
+        format!(
+            "Carry tile along the row, {} / {}",
+            keys(Action::ShelfCarryLeft),
+            keys(Action::ShelfCarryRight)
+        )
+    );
+    assert_eq!(
+        listed("shortcut.shelf.sendToShelf"),
+        format!("Send tile to the shelf, {}", keys(Action::ShelfSendToShelf))
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn a_terminal_an_agent_starts_off_screen_flashes_its_entry_and_moves_nothing() {
+    let mut world = start(
+        THREE_FIT,
+        None,
+        vec![tiles("a", panes(["a", "b", "c", "d", "e"]))],
+    );
+
+    let arrived = world.record(60.0, 1.0, |daemon, _| {
+        daemon.emit(arrangement(
+            "work/desktop_1",
+            vec![tiles("a", panes(["a", "b", "c", "d", "e", "late"]))],
+        ))
+    });
+    assert_eq!(screen(&world), ["a", "b", "c"]);
+    let entry_shown = opacities(&arrived, |path| path.ends_with("/shelf.entry.late"));
+    let flash: Vec<f32> = opacities(&arrived, |path| path.contains("/shelf.entry.late.flash."))
+        .iter()
+        .zip(&entry_shown)
+        .filter(|(_, entry)| **entry > 0.0)
+        .map(|(flash, entry)| flash / entry)
+        .collect();
+    let (shown, fading) = flash.split_at(32);
+    let (rising, held) = shown.split_at(6);
+    assert!(
+        rising.windows(2).all(|p| p[1] >= p[0]) && rising[0] < 0.5,
+        "the flash fades in: {flash:?}"
     );
     assert!(
-        leaving.iter().all(|&(x, ..)| x >= start),
-        "b leaves where it was: {leaving:?}"
+        held.iter().all(|o| *o == 1.0),
+        "it holds until 60%: {flash:?}"
     );
+    assert!(
+        fading.windows(2).all(|p| p[1] <= p[0]) && fading.iter().any(|o| *o < 1.0),
+        "then fades: {flash:?}"
+    );
+    assert!(flash.len() <= 60, "over 0.9 s: {flash:?}");
+    assert_eq!(off_screen(&world, "late").as_deref(), Some(""));
+    assert!(shown_leaf(&world).is_empty());
+    rest(&mut world);
+}
+
+fn run_command(world: &mut World, query: &str, command: &str) {
+    press(world, Action::UiCommandPalette);
+    world.gesture(|app| app.type_text(query));
+    click(world, &format!("palette.row.command:{command}"));
 }

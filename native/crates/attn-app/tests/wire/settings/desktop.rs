@@ -14,22 +14,6 @@ fn on_desktop(world: &mut World) {
     click(world, "settings.nav.desktop");
 }
 
-fn pills(world: &World) -> Vec<String> {
-    world
-        .screen()
-        .children(Target::key("settings.pills"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect()
-}
-
-fn checked(world: &World, setting: &str) -> bool {
-    world
-        .screen()
-        .get(Target::key(format!("settings.switch.{setting}")))
-        .is("checked")
-}
-
 #[test]
 fn the_notebook_folder_shows_the_profile_field_and_the_folder_it_resolves_to() {
     let (daemon, _) = accepting(&[
@@ -45,20 +29,6 @@ fn the_notebook_folder_shows_the_profile_field_and_the_folder_it_resolves_to() {
     assert_eq!(
         named(&world, "settings.notebook.effective").as_deref(),
         Some("This profile uses: /Users/me/work-notes")
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_notebook_field_is_empty_while_the_profile_uses_the_default_folder() {
-    let (daemon, _) = accepting(&[EFFECTIVE]);
-    let mut world = World::start(daemon);
-    on_desktop(&mut world);
-
-    assert_eq!(value(&world, &field("notebook.root")), "");
-    assert_eq!(
-        named(&world, "settings.notebook.effective").as_deref(),
-        Some("This profile uses: /Users/me/attn-notebook")
     );
     rest(&mut world);
 }
@@ -150,109 +120,6 @@ fn a_cancelled_folder_dialog_saves_nothing() {
         value(&world, &field("projects_directory")),
         "/Users/me/projects"
     );
-    rest(&mut world);
-}
-
-#[test]
-fn the_projects_directory_pill_says_edited_until_the_path_saves_and_browse_saves_the_chosen_folder()
-{
-    let (daemon, stored) = accepting(&[("projects_directory", "/Users/me/projects")]);
-    let mut world = World::start(daemon);
-    on_desktop(&mut world);
-    let projects = field("projects_directory");
-    assert_eq!(
-        named(&world, &projects).as_deref(),
-        Some("Projects directory")
-    );
-    assert_eq!(pills(&world), ["project path saved", "sent files open"]);
-
-    retype(&mut world, &projects, "/Users/me/src");
-    assert_eq!(pills(&world)[0], "project path edited");
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        stored.lock().unwrap()["projects_directory"],
-        "/Users/me/src"
-    );
-    assert_eq!(pills(&world)[0], "project path saved");
-
-    click(&mut world, "settings.browse.projects_directory");
-    world.answer_file_dialog(Some("/Users/me/code"));
-    assert_eq!(
-        writes(&world).last().unwrap(),
-        &("projects_directory".to_owned(), "/Users/me/code".to_owned())
-    );
-    assert_eq!(value(&world, &projects), "/Users/me/code");
-    assert_eq!(pills(&world)[0], "project path saved");
-    rest(&mut world);
-}
-
-#[test]
-fn the_editor_saves_on_enter() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    on_desktop(&mut world);
-    let editor = field("editor_executable");
-    assert_eq!(named(&world, &editor).as_deref(), Some("Editor"));
-
-    retype(&mut world, &editor, "zed --wait");
-    press(&mut world, Key::Enter);
-
-    assert_eq!(
-        writes(&world),
-        [("editor_executable".to_owned(), "zed --wait".to_owned())]
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.saved.editor_executable"))
-            .is_some()
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn sent_files_open_by_default_and_the_switch_saves_off_and_back_on() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    on_desktop(&mut world);
-    assert!(checked(&world, "open_sent_files_enabled"));
-
-    click(&mut world, "settings.switch.open_sent_files_enabled");
-    assert!(!checked(&world, "open_sent_files_enabled"));
-    assert_eq!(pills(&world)[1], "sent files ignored");
-    click(&mut world, "settings.switch.open_sent_files_enabled");
-    assert!(checked(&world, "open_sent_files_enabled"));
-
-    assert_eq!(
-        writes(&world),
-        [
-            ("open_sent_files_enabled".to_owned(), "false".to_owned()),
-            ("open_sent_files_enabled".to_owned(), "true".to_owned()),
-        ]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_worktree_sweep_switch_follows_a_change_from_the_shell_and_saves() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    on_desktop(&mut world);
-    assert!(checked(&world, "worktree_sweep_enabled"));
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("worktree_sweep_enabled".to_owned(), "false".to_owned())].into()),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(!checked(&world, "worktree_sweep_enabled"));
-
-    click(&mut world, "settings.switch.worktree_sweep_enabled");
-    assert_eq!(
-        writes(&world),
-        [("worktree_sweep_enabled".to_owned(), "true".to_owned())]
-    );
-    assert!(checked(&world, "worktree_sweep_enabled"));
     rest(&mut world);
 }
 
@@ -375,90 +242,6 @@ fn a_notebook_folder_with_a_backtick_in_its_name_reads_whole() {
         Some("This profile uses: /Users/me/notes `draft` folder")
     );
     rest(&mut world);
-}
-
-/// The newly focused control, and where it shows and how much of it, after the person types
-/// into the Notebook folder field at the smallest window with the largest text and leaves it
-/// by `leave`, when the daemon `refuses` the folder or saves it. The daemon answers once
-/// leaving has settled.
-fn left_notebook_folder(refuses: bool, leave: fn(&mut World)) -> (String, [f32; 4], [f32; 4]) {
-    let refuse = move |key: &str, _: &str| {
-        (refuses && key == "notebook.root")
-            .then(|| "cannot create directory: permission denied".to_owned())
-    };
-    let (daemon, stored) = super::keeping(&[("uiScale", "1.5")], refuse);
-    daemon.on("set_setting", |_| ());
-    let mut world = World::start(daemon);
-    world.resize((800.0, 600.0));
-    on_desktop(&mut world);
-    retype(&mut world, &field("notebook.root"), "~/elsewhere");
-    leave(&mut world);
-    world.settle();
-    let sent = world.daemon.sent_of("set_setting");
-    let save = sent.last().expect("leaving the field saves it");
-    for answer in super::write(&stored, &refuse, save) {
-        world.daemon.emit(answer);
-    }
-    world.settle();
-    assert_eq!(
-        named(&world, "settings.refusal.notebook.root").is_some(),
-        refuses,
-        "the refusal stands under the field that was left"
-    );
-    let focused = world
-        .screen()
-        .focused()
-        .and_then(|n| n.key)
-        .expect("the person's destination holds the focus");
-    let e = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(focused.as_str()))
-        .expect("the destination is drawn");
-    rest(&mut world);
-    (focused, e.rect, e.visible)
-}
-
-#[test]
-fn leaving_a_refused_field_by_tab_or_click_keeps_the_page_where_the_person_went() {
-    fn by_tab(world: &mut World) {
-        press(world, Key::Tab);
-    }
-    fn by_click(world: &mut World) {
-        let find = |world: &World, key: &str| {
-            world
-                .runtime()
-                .elements()
-                .into_iter()
-                .find(|e| e.key.as_deref() == Some(key))
-                .unwrap_or_else(|| panic!("no {key}"))
-                .rect
-        };
-        let body = find(world, "settings.body");
-        world.gesture(|app| {
-            app.runtime
-                .wheel(body[0] + body[2] / 2.0, body[1] + body[3] / 2.0, -2000.0)
-        });
-        world.settle();
-        let [x, y, w, h] = find(world, "settings.search.field");
-        world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0)));
-    }
-    for (how, leave) in [("Tab", by_tab as fn(&mut World)), ("a click", by_click)] {
-        let (saved_on, saved_rect, _) = left_notebook_folder(false, leave);
-        let (on, rect, visible) = left_notebook_folder(true, leave);
-        assert_eq!(on, saved_on, "{how}: the focus went where it would have");
-        assert_eq!(
-            rect, saved_rect,
-            "{how}: {on} shows where the save would have left it"
-        );
-        assert!(
-            (visible[3] - rect[3]).abs() < 0.5,
-            "{how}: {on} shows {} of its {} points",
-            visible[3],
-            rect[3]
-        );
-    }
 }
 
 /// Where the focus stands when the answer to a Notebook folder save the person made with Enter

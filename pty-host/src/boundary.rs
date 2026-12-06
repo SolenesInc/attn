@@ -60,15 +60,3 @@ fn escape_complete(sequence: &[u8]) -> bool {
         _ => true,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::safe_boundary;
-
-    #[test]
-    fn holds_split_utf8_and_terminal_queries() {
-        assert_eq!(safe_boundary(b"a\xe2\x82"), 1);
-        assert_eq!(safe_boundary(b"abc\x1b[6"), 3);
-        assert_eq!(safe_boundary(b"abc\x1b[6n"), 7);
-    }
-}

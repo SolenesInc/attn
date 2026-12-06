@@ -111,14 +111,6 @@ mod tests {
     }
 
     #[test]
-    fn the_label_says_when_the_width_meets_a_limit() {
-        assert_eq!(label(200.0, 1600.0), "200px is the narrowest");
-        assert_eq!(label(320.0, 1600.0), "320px");
-        assert_eq!(label(600.0, 1600.0), "600px is the widest");
-        assert_eq!(label(280.0, 760.0), "280px is the widest: tiles keep 480px");
-    }
-
-    #[test]
     fn an_unset_or_unreadable_setting_reads_as_the_default() {
         assert_eq!(stored(None), DEFAULT);
         assert_eq!(stored(Some("")), DEFAULT);

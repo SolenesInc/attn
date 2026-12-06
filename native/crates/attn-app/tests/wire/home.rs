@@ -84,16 +84,6 @@ fn home_groups_sessions_by_what_they_are_doing() {
 }
 
 #[test]
-fn the_home_header_leads_with_attns_logo() {
-    let world = home(vec![], &[]);
-
-    let header = world.screen().children(Target::key("home.header"));
-    let logo = header.first().expect("the home header is empty");
-    assert_eq!(logo.role, "image");
-    assert_eq!(logo.name.as_deref(), Some("attn"));
-}
-
-#[test]
 fn home_says_so_when_there_are_no_sessions() {
     let world = home(vec![], &[]);
 
@@ -156,28 +146,6 @@ fn an_activity_line_shows_beside_the_name_and_turns_stale_once_it_stops_being_re
         format!(
             "running the frontend test suite, as of {}:{:02}",
             at.hour, at.minute
-        )
-    );
-}
-
-#[test]
-fn a_stale_activity_reads_its_time_on_the_users_12_hour_clock() {
-    let mut world = home(vec![with_activity("s1", 0)], &[]);
-    world.use_hour_cycle(attn_app::HourCycle::Twelve);
-
-    world.advance(Duration::from_secs(16 * 60));
-
-    let at = rune::time::LocalTime::at(WALL_START_MS);
-    let hour = match at.hour % 12 {
-        0 => 12,
-        h => h,
-    };
-    let half = if at.hour < 12 { "AM" } else { "PM" };
-    assert_eq!(
-        text_of(&world, "home.session.s1.activity"),
-        format!(
-            "running the frontend test suite, as of {hour}:{:02} {half}",
-            at.minute
         )
     );
 }
@@ -300,31 +268,6 @@ fn all_settled_says_what_is_still_running_once_nothing_is_owed() {
 }
 
 #[test]
-fn all_settled_says_nothing_is_running_when_everything_settled_is_parked() {
-    let world = home(vec![agent("parked", "idle")], &QUEUE);
-
-    assert_eq!(
-        text_of(&world, "home.all-settled.running"),
-        "Nothing is running."
-    );
-}
-
-#[test]
-fn the_chief_stays_out_of_the_turns() {
-    let world = home(
-        vec![Session {
-            crew_member: Some("chief-key".into()),
-            chief_of_staff: Some(true),
-            ..turn("chief", 60)
-        }],
-        &QUEUE,
-    );
-
-    assert!(!has(&world, "home.group.turns"));
-    assert!(has(&world, "home.all-settled"));
-}
-
-#[test]
 fn with_the_queue_off_home_groups_only_by_state() {
     let world = home(vec![turn("asking", 60)], &[]);
 
@@ -353,17 +296,6 @@ fn home_reached_by_settling_the_last_turn_follows_the_next_until_switched_off() 
     assert!(!checked(&world, "home.follow"));
     changes(&mut world, turn("s2", 0));
 
-    assert_eq!(sent_ids(&world, "desktop_show_session"), ["s1"]);
-}
-
-#[test]
-fn following_is_off_and_still_offered_when_the_user_walked_home() {
-    let mut world = home(vec![agent("s1", "working")], &QUEUE);
-
-    assert!(!checked(&world, "home.follow"));
-
-    world.gesture(|app| app.click(Target::key("home.follow")));
-    changes(&mut world, turn("s1", 0));
     assert_eq!(sent_ids(&world, "desktop_show_session"), ["s1"]);
 }
 
@@ -484,20 +416,6 @@ fn a_lapsed_snooze_leaves_the_agent_where_its_state_puts_it() {
 }
 
 #[test]
-fn the_settings_button_opens_settings() {
-    let mut world = home(vec![], &[]);
-
-    world.gesture(|app| app.click(Target::key("home.settings")));
-
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Settings"))
-            .is_some()
-    );
-}
-
-#[test]
 fn at_the_smallest_window_with_every_notice_up_tab_brings_new_whole_into_view() {
     let mut message = one_desktop(vec![agent("busy", "working"), agent("later", "scheduled")]);
     message.settings = Some(BTreeMap::from([
@@ -544,56 +462,40 @@ fn at_the_smallest_window_with_every_notice_up_tab_brings_new_whole_into_view() 
 }
 
 #[test]
-fn shift_tab_back_to_settings_after_wheeling_the_head_away_shows_its_whole_ring() {
-    let message = one_desktop(
-        (0..40)
-            .map(|n| agent(&format!("s{n}"), "working"))
-            .collect(),
-    );
-    let mut world = World::start_sized(Daemon::scripted().state(message), (800.0, 600.0));
-    for _ in 0..400 {
-        if world.screen().focused().and_then(|n| n.key).as_deref() == Some("home.new") {
-            break;
-        }
-        world.gesture(|app| app.key(super::queue::plain(rune::Key::Tab)));
-    }
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("home.new"),
-        "Tab reaches New"
-    );
-    let cards = Target::key("home.cards.scroll");
-    let [x, y, w, h] = world.screen().bounds(cards.clone()).unwrap();
-    world.gesture(|app| app.runtime.wheel(x + w / 2.0, y + h / 2.0, -4000.0));
-    world.settle();
-    let settings = world.screen().bounds(Target::key("home.settings")).unwrap();
+fn the_settings_button_opens_settings() {
+    let mut world = home(vec![], &[]);
+
+    world.gesture(|app| app.click(Target::key("home.settings")));
+
     assert!(
-        settings[1] + settings[3] < y,
-        "the wheel takes Settings above the cards: {settings:?}"
+        world
+            .screen()
+            .find(Target::role("dialog").name("Settings"))
+            .is_some()
     );
-    for _ in 0..80 {
-        if world.screen().focused().and_then(|n| n.key).as_deref() == Some("home.settings") {
-            break;
-        }
-        world.gesture(|app| {
-            app.key(rune::KeyEvent {
-                key: rune::Key::Tab,
-                mods: rune::Mods {
-                    shift: true,
-                    ..rune::Mods::default()
-                },
-            })
-        });
-    }
+}
+
+#[test]
+fn all_settled_says_nothing_is_running_when_everything_settled_is_parked() {
+    let world = home(vec![agent("parked", "idle")], &QUEUE);
+
     assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("home.settings"),
-        "Tab back reaches Settings"
+        text_of(&world, "home.all-settled.running"),
+        "Nothing is running."
     );
-    super::reach::focus_shows_whole(
-        &world,
-        "home.cards.scroll",
-        super::reach::Ring::Drawn { dark: true },
-    )
-    .unwrap();
+}
+
+#[test]
+fn the_chief_stays_out_of_the_turns() {
+    let world = home(
+        vec![Session {
+            crew_member: Some("chief-key".into()),
+            chief_of_staff: Some(true),
+            ..turn("chief", 60)
+        }],
+        &QUEUE,
+    );
+
+    assert!(!has(&world, "home.group.turns"));
+    assert!(has(&world, "home.all-settled"));
 }

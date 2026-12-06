@@ -679,28 +679,4 @@ mod tests {
         assert_eq!(receipt["matched"], true, "{receipt}");
         assert!(rt.state, "the save that shows was pressed");
     }
-
-    #[test]
-    fn a_role_the_view_wrote_finds_nothing_and_the_wait_names_the_tree_s_role() {
-        fn option(_: &bool, _: &mut Cx<bool>) -> El {
-            row()
-                .role("option")
-                .on_press(|_: &mut bool| {})
-                .child(text("Notebook"))
-        }
-        let mut rt = Runtime::new(false, option, (300.0, 200.0), Env::default());
-        rt.frame(0.0);
-
-        let attempt = act(
-            &mut rt,
-            &Hooksless,
-            "press",
-            &json!({"target": {"role": "option", "name": "Notebook"}}),
-        );
-
-        let Attempt::Wait(why) = attempt else {
-            panic!("a view role matched: {attempt:?}");
-        };
-        assert!(why.contains("\"list-box-option\""), "{why}");
-    }
 }

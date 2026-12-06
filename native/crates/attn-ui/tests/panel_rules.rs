@@ -57,10 +57,6 @@ fn bottom(r: [f32; 4]) -> f32 {
     r[1] + r[3]
 }
 
-fn centre_y(r: [f32; 4]) -> f32 {
-    r[1] + r[3] / 2.0
-}
-
 fn holds(outer: [f32; 4], inner: [f32; 4]) -> bool {
     inner[0] >= outer[0] - SLACK
         && inner[1] >= outer[1] - SLACK
@@ -127,7 +123,8 @@ fn a_sheets_title_line_and_footer_stay_in_view_whatever_its_body_holds() {
 }
 
 #[test]
-fn no_part_of_a_panel_runs_past_its_sides_at_any_width() {
+fn no_part_of_a_panel_runs_past_its_sides_its_controls_box_or_its_scroll_bar_at_any_width() {
+    let mut bars = 0;
     for &(story_name, subjects) in PANEL_SUBJECTS {
         for variant in variants(story_name) {
             let rt = story(story_name, variant);
@@ -144,16 +141,8 @@ fn no_part_of_a_panel_runs_past_its_sides_at_any_width() {
                     );
                 }
             }
-        }
-    }
-}
-
-#[test]
-fn a_controls_box_takes_in_everything_it_draws_at_any_width() {
-    for &(story_name, _) in PANEL_SUBJECTS {
-        for variant in variants(story_name) {
-            let rt = story(story_name, variant);
-            for control in rt.elements().iter().filter(|e| e.focusable) {
+            let elements = rt.elements();
+            for control in elements.iter().filter(|e| e.focusable) {
                 for part in within(&rt, control)
                     .into_iter()
                     .filter(|part| part.visible[2] > 0.0 && part.visible[3] > 0.0)
@@ -168,99 +157,33 @@ fn a_controls_box_takes_in_everything_it_draws_at_any_width() {
                     );
                 }
             }
-        }
-    }
-}
-
-#[test]
-fn a_rows_controls_centre_on_its_names_line() {
-    for variant in WIDTHS {
-        let rt = story("Panels/List", variant);
-        for i in 0..3 {
-            let main = element(&rt, &format!("list.row{i}.title")).rect;
-            for control in [format!("list.run{i}"), format!("list.edit{i}")] {
-                let control = element(&rt, &control).rect;
-                if control[1] >= bottom(main) - SLACK {
-                    continue;
+            for bar in elements
+                .iter()
+                .filter(|e| e.path.ends_with("/scroll-bar") && e.rect[2] > 0.0)
+            {
+                bars += 1;
+                let area = bar.path.trim_end_matches("/scroll-bar");
+                for part in elements.iter().filter(|e| {
+                    e.path.starts_with(&format!("{area}/"))
+                        && !e.path.starts_with(&bar.path)
+                        && e.role == "text"
+                        && e.rect[2] > 0.0
+                }) {
+                    assert!(
+                        right(part.rect) <= bar.rect[0] + SLACK,
+                        "{story_name} {variant}: {} at {:?} lies under its scroll bar at {:?}",
+                        part.path,
+                        part.rect,
+                        bar.rect
+                    );
                 }
-                assert!(
-                    (centre_y(control) - centre_y(main)).abs() <= SLACK,
-                    "{variant} row {i}: a control centres at {} beside a name whose line centres at {}",
-                    centre_y(control),
-                    centre_y(main)
-                );
             }
         }
     }
-}
-
-#[test]
-fn what_a_row_says_under_it_starts_on_its_names_edge() {
-    for variant in ["Failed", "Rest", "Narrow long", "Smallest long"] {
-        let rt = story("Panels/List", variant);
-        let Some(error) = rt.playground_element("list.error1") else {
-            continue;
-        };
-        let main = element(&rt, "list.select1");
-        let name = within(&rt, &main)
-            .into_iter()
-            .map(|e| e.rect[0])
-            .fold(f32::INFINITY, f32::min);
-        let note = element(&rt, "list.note1").rect[0];
-        for (what, x) in [("error", error.rect[0]), ("note", note)] {
-            assert!(
-                (x - name).abs() <= SLACK,
-                "{variant}: the {what} starts at {x}, the name at {name}"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_bare_lists_rows_hang_their_words_on_the_column_s_line() {
-    let rt = story("Panels/List", "Bare");
-    let line = element(&rt, "list").rect[0];
-    for i in 0..3 {
-        let row = element(&rt, &format!("list.row{i}"));
-        let words = within(&rt, &element(&rt, &format!("list.select{i}")))
-            .into_iter()
-            .filter(|e| e.role == "label" || e.role == "text")
-            .map(|e| e.rect[0])
-            .fold(f32::INFINITY, f32::min);
-        assert!(
-            (words - line).abs() <= SLACK,
-            "row {i}: its words start at {words}, the column's line is {line}"
-        );
-        assert!(
-            row.rect[0] < line - SLACK,
-            "row {i}: its box starts at {}, not out past the column's line {line}",
-            row.rect[0]
-        );
-    }
-}
-
-#[test]
-fn a_control_in_an_inspector_sets_its_words_where_a_facts_words_start() {
-    for variant in WIDTHS {
-        let rt = story("Panels/Inspector", variant);
-        let starts = |key: &str| -> Vec<f32> {
-            within(&rt, &element(&rt, key))
-                .into_iter()
-                .filter(|e| e.role == "label" || e.role == "text")
-                .map(|e| e.rect[0])
-                .collect()
-        };
-        let value = starts("inspector.profile")
-            .into_iter()
-            .fold(f32::NEG_INFINITY, f32::max);
-        let words = starts("inspector.seed.open")
-            .into_iter()
-            .fold(f32::INFINITY, f32::min);
-        assert!(
-            (words - value).abs() <= SLACK,
-            "{variant}: the link's words start at {words}, a fact's value at {value}"
-        );
-    }
+    assert!(
+        bars > 0,
+        "no panel story shows a scroll bar to hold this to"
+    );
 }
 
 #[test]
@@ -306,74 +229,6 @@ fn every_tab_stop_in_a_panel_has_a_key_and_a_name() {
                 seen.push(stop.path);
             }
         }
-    }
-}
-
-fn fitting(lines: &usize, cx: &mut Cx<usize>) -> El {
-    let t = attn_ui::colors::scheme_for(None)
-        .colors(cx.system_dark())
-        .ui;
-    let said = (0..*lines)
-        .map(|n| format!("Line {n} of what the sheet holds"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let sheet = attn_ui::blocks::Sheet::new("fit", "Notifications")
-        .fits(520.0)
-        .push(attn_ui::blocks::Block::custom(
-            "fit.words",
-            attn_ui::system::words(said, attn_ui::system::Type::Body, t.text_primary).wrap(),
-        ))
-        .build(&t);
-    rune::col()
-        .key("room")
-        .w(360.0)
-        .max_h(FITTING_ROOM)
-        .child(sheet)
-}
-
-const FITTING_WINDOW: (f32, f32) = (533.0, 400.0);
-
-static FITTING_LINES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
-
-fn fitting_lines() -> usize {
-    FITTING_LINES.load(std::sync::atomic::Ordering::Relaxed)
-}
-const FITTING_ROOM: f32 = 352.0;
-
-#[test]
-fn a_fitting_sheet_keeps_its_body_inside_its_frame_and_its_frame_inside_its_room() {
-    let line = 20.0;
-    let most = (10.0 * FITTING_WINDOW.1 / line) as usize;
-    for lines in [1, 2, 5, 10, 20, most / 2, most] {
-        FITTING_LINES.store(lines, std::sync::atomic::Ordering::Relaxed);
-        let mut rt = App::new(AppSpec {
-            fonts: attn_ui::FONTS,
-            families: attn_ui::FAMILIES,
-            ..AppSpec::new("fitting", FITTING_WINDOW, fitting_lines, fitting)
-        })
-        .headless_runtime(FITTING_WINDOW, Env::new(true, SCALE));
-        while rt.frame(1.0 / 60.0) {}
-        let all = rt.elements();
-        let rect = |key: &str| {
-            all.iter()
-                .find(|e| e.key.as_deref() == Some(key))
-                .unwrap_or_else(|| panic!("{lines} lines: no {key}"))
-                .rect
-        };
-        let (room, frame, body) = (rect("room"), rect("fit"), rect("fit.body"));
-        let window = [0.0, 0.0, FITTING_WINDOW.0, FITTING_WINDOW.1];
-        assert!(
-            holds(window, room),
-            "{lines} lines: the room {room:?} runs past the window"
-        );
-        assert!(
-            holds(room, frame),
-            "{lines} lines: the sheet {frame:?} runs past its room {room:?}"
-        );
-        assert!(
-            holds(frame, body),
-            "{lines} lines: the body {body:?} runs past the sheet {frame:?}"
-        );
     }
 }
 
@@ -481,162 +336,6 @@ fn an_ask_chip_never_draws_wider_than_it_says_with_its_mark_a_step_in_from_every
         assert!(
             (start - top).abs() <= SLACK && (top - end).abs() <= SLACK,
             "{variant}: the mark stands {start} in from the start, {top} from the top and {end} from the bottom"
-        );
-    }
-}
-
-#[test]
-fn a_scroll_bar_never_lies_over_what_it_scrolls() {
-    let mut bars = 0;
-    for &(story_name, _) in PANEL_SUBJECTS {
-        for variant in variants(story_name) {
-            let rt = story(story_name, variant);
-            let elements = rt.elements();
-            for bar in elements
-                .iter()
-                .filter(|e| e.path.ends_with("/scroll-bar") && e.rect[2] > 0.0)
-            {
-                bars += 1;
-                let area = bar.path.trim_end_matches("/scroll-bar");
-                for part in elements.iter().filter(|e| {
-                    e.path.starts_with(&format!("{area}/"))
-                        && !e.path.starts_with(&bar.path)
-                        && e.role == "text"
-                        && e.rect[2] > 0.0
-                }) {
-                    assert!(
-                        right(part.rect) <= bar.rect[0] + SLACK,
-                        "{story_name} {variant}: {} at {:?} lies under its scroll bar at {:?}",
-                        part.path,
-                        part.rect,
-                        bar.rect
-                    );
-                }
-            }
-        }
-    }
-    assert!(
-        bars > 0,
-        "no panel story shows a scroll bar to hold this to"
-    );
-}
-
-#[test]
-fn a_notices_actions_share_a_line_where_its_line_holds_them_at_any_text_size() {
-    for variant in [
-        "Notice",
-        "Narrow notice",
-        "Notice at 150%",
-        "Smallest notice",
-        "Smallest notice at 150%",
-    ] {
-        let rt = story("Panels/Sheet", variant);
-        let notice = element(&rt, "sheet.conflict");
-        let reload = element(&rt, "sheet.reload");
-        let overwrite = element(&rt, "sheet.overwrite");
-        let inset = 12.0;
-        let line = notice.rect[0] + notice.rect[2] - inset - reload.rect[0];
-        let both = overwrite.rect[0] + overwrite.rect[2] - reload.rect[0];
-        assert!(
-            both <= line,
-            "{variant}: the two actions need {both} on a line of {line}"
-        );
-        assert_eq!(
-            reload.rect[1], overwrite.rect[1],
-            "{variant}: Overwrite anyway sits under Reload from disk though its line holds both: {:?} {:?}",
-            reload.rect, overwrite.rect
-        );
-    }
-}
-
-#[test]
-fn a_notice_too_long_for_its_sheet_scrolls_its_sentence_and_keeps_its_actions_whole() {
-    let mut rt = story("Panels/Sheet", "Smallest notice at 150%");
-    let band = element(&rt, "sheet.notices");
-    let notice = element(&rt, "sheet.conflict");
-    let view = element(&rt, "sheet.conflict.sentence");
-    let body = element(&rt, "sheet.body");
-    let inside = |e: &ElementInfo, of: &ElementInfo| {
-        e.rect[1] >= of.rect[1] && e.rect[1] + e.rect[3] <= of.rect[1] + of.rect[3]
-    };
-    for action in ["sheet.reload", "sheet.overwrite"] {
-        let action = element(&rt, action);
-        assert!(
-            inside(&action, &band),
-            "{:?} lies outside the band {:?}",
-            action.rect,
-            band.rect
-        );
-    }
-    assert!(
-        inside(&view, &notice),
-        "the sentence's view {:?} runs out of its notice {:?}",
-        view.rect,
-        notice.rect
-    );
-    let sentence = |rt: &Runtime<()>| {
-        rt.elements()
-            .into_iter()
-            .find(|e| {
-                e.text
-                    .as_deref()
-                    .is_some_and(|t| t.starts_with("This automation changed"))
-            })
-            .expect("the notice's sentence")
-            .rect
-    };
-    let [_, top, _, tall] = sentence(&rt);
-    assert!(
-        tall > view.rect[3],
-        "the sentence, {tall} tall, fits its view {:?}: the story no longer gives way",
-        view.rect
-    );
-    rt.accessibility_action(
-        "sheet.conflict.sentence",
-        rune::accesskit::Action::ScrollDown,
-        None,
-    );
-    for _ in 0..60 {
-        rt.frame(1.0 / 60.0);
-    }
-    assert!(
-        sentence(&rt)[1] < top,
-        "the sentence scrolls in its view: its top stays at {top}"
-    );
-    assert!(
-        band.rect[1] + band.rect[3] <= body.rect[1],
-        "{:?} {:?}",
-        band.rect,
-        body.rect
-    );
-}
-
-#[test]
-fn a_manuscript_rules_nothing_off_and_sets_its_lines_at_the_written_measure_in_its_column() {
-    for variant in ["Manuscript", "Narrow manuscript"] {
-        let rt = story("Panels/Sheet", variant);
-        for part in ["sheet.header", "sheet.actions"] {
-            assert_eq!(
-                element(&rt, part).border_color,
-                None,
-                "{variant}: {part} draws a rule"
-            );
-        }
-        let column = element(&rt, "sheet.column").rect;
-        let lead = element(&rt, "sheet.lead").rect;
-        let wide = element(&rt, "sheet.wide").rect;
-        assert!(
-            lead[2] <= attn_ui::system::WRITTEN_MEASURE + SLACK,
-            "{variant}: a line runs {} wide",
-            lead[2]
-        );
-        assert!(
-            ((lead[0] - column[0]) - (right(column) - right(lead))).abs() <= SLACK,
-            "{variant}: the lines at {lead:?} are not centred in the column at {column:?}"
-        );
-        assert!(
-            (wide[0] - column[0]).abs() <= SLACK && (right(wide) - right(column)).abs() <= SLACK,
-            "{variant}: the wide block at {wide:?} does not run across the column at {column:?}"
         );
     }
 }

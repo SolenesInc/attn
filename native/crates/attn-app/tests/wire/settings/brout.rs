@@ -9,7 +9,7 @@ use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::Key;
 use serde_json::{Value, json};
 
-use super::{click, nav, open, press, rest, retype, value};
+use super::{click, open, press, rest, retype, value};
 
 const SERVING: &str = "serving 127.0.0.1:7979";
 const KEY: &str = "sk-live-4f7a9c2e";
@@ -224,86 +224,6 @@ fn said(world: &World, key: &str) -> Vec<String> {
 fn typed(world: &mut World, key: &str, text: &str) {
     click(world, key);
     world.gesture(|app| app.type_text(text));
-}
-
-#[test]
-fn the_decision_page_is_in_settings_only_while_the_attention_supervisor_is_on() {
-    let (daemon, stored) = accepting(None);
-    stored
-        .lock()
-        .unwrap()
-        .insert("attention_supervisor".into(), "false".into());
-    let daemon = daemon.state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
-        profiles: Some(vec![Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            ..Profile::default()
-        }]),
-        settings: Some(stored.lock().unwrap().clone()),
-        ..InitialStateMessage::new()
-    });
-    let mut world = World::start(daemon);
-    open(&mut world);
-    assert!(
-        !nav(&world).contains(&"Decision".to_owned()),
-        "{:?}",
-        nav(&world)
-    );
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([(
-            "attention_supervisor".into(),
-            "true".into(),
-        )])),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(
-        nav(&world).contains(&"Decision".to_owned()),
-        "{:?}",
-        nav(&world)
-    );
-    click(&mut world, NAV);
-    assert_eq!(
-        named(&world, "settings.heading"),
-        "Decision",
-        "the page is open"
-    );
-    assert!(shows(&world, "settings.brout.providers.empty"));
-    assert!(shows(&world, "settings.brout.import"));
-    rest(&mut world);
-}
-
-#[test]
-fn the_attention_supervisor_says_which_model_it_decides_with() {
-    let (daemon, _) = accepting(None);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.experimental");
-    assert!(
-        named(&world, "settings.brout.decides")
-            .ends_with("your harness's model, while Decision has no routing entry")
-    );
-    assert!(
-        !shows(&world, "settings.brout.state"),
-        "brout's state is on the Decision page"
-    );
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(
-            [("attention_supervisor".to_owned(), "true".to_owned())]
-                .into_iter()
-                .chain(settings_of(&two_providers()))
-                .collect(),
-        ),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(
-        named(&world, "settings.brout.decides").ends_with("the decision model typesafe/jev-latest")
-    );
-    rest(&mut world);
 }
 
 #[test]

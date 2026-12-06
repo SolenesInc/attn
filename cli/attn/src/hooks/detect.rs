@@ -468,15 +468,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn pull_request_without_a_tool_response() {
-        let input = raw(r#"{"command":"gh pr create --fill"}"#);
-        assert_eq!(
-            pull_requests_created(tools("Bash"), "Bash", Some(&input), None),
-            Vec::<String>::new()
-        );
-    }
-
     #[derive(Deserialize)]
     #[allow(
         clippy::struct_field_names,

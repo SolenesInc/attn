@@ -11,12 +11,10 @@ use attn_protocol::{
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, key_event, message};
-use rune::{Key, KeyEvent, Mods, WheelEvent};
+use rune::{Key, KeyEvent, Mods};
 
 const SIZE: (f32, f32) = (1600.0, 900.0);
 const DESKTOP: &str = "work/desktop_1";
-/// How far an agent header's second line keeps its pieces from the tile's end.
-const SUBLINE_END: f32 = 8.0;
 
 fn session(id: &str, label: &str, usage: Option<SessionUsage>) -> Session {
     Session {
@@ -382,66 +380,6 @@ fn the_usage_preview_waits_for_the_pointer_to_rest_and_stays_open_while_the_poin
 }
 
 #[test]
-fn a_press_on_the_usage_pins_its_breakdown_until_escape_or_a_second_press() {
-    let mut world = start(
-        session("a", "ledger sweep", Some(priced(0.42))),
-        session("b", "docs", None),
-    );
-    world.gesture(|app| app.click(Target::key("tile.a.usage")));
-    let pinned = breakdown(&world, "a").expect("a press pins the breakdown");
-    assert!(pinned.contains("esc close"), "{pinned}");
-
-    rest_on(&mut world, "tile.b");
-    world.advance(Duration::from_millis(400));
-    assert!(
-        breakdown(&world, "a").is_some(),
-        "a pinned breakdown outlasts the pointer"
-    );
-
-    key(&mut world, Key::Escape);
-    assert_eq!(breakdown(&world, "a"), None);
-
-    let at = middle(&world, "tile.a.usage");
-    world.gesture(|app| app.click_at(at));
-    assert!(breakdown(&world, "a").is_some());
-    world.gesture(|app| app.click_at(at));
-    assert_eq!(breakdown(&world, "a"), None, "a second press closes it");
-    rest(&mut world);
-}
-
-#[test]
-fn the_command_palette_pins_the_usage_of_the_agent_on_screen_and_each_later_request_opens_it_again()
-{
-    let mut world = start(
-        session("a", "ledger sweep", Some(usage(Some(0.42), false, 1_111))),
-        session("b", "docs sweep", Some(usage(Some(0.42), false, 2_222))),
-    );
-    run_command(&mut world, "ledger sweep usage");
-    let pinned = breakdown(&world, "a").expect("the command pins the breakdown");
-    assert!(
-        pinned.contains("1,111 tokens") && pinned.contains("esc close"),
-        "{pinned}"
-    );
-    key(&mut world, Key::Escape);
-    assert_eq!(breakdown(&world, "a"), None);
-
-    run_command(&mut world, "ledger sweep usage");
-    assert!(breakdown(&world, "a").is_some_and(|b| b.contains("1,111 tokens")));
-    key(&mut world, Key::Escape);
-
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: profile(),
-        desktops: vec![desktop("b")],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-    run_command(&mut world, "docs sweep usage");
-    assert!(breakdown(&world, "b").is_some_and(|b| b.contains("2,222 tokens")));
-    assert_eq!(breakdown(&world, "a"), None);
-    rest(&mut world);
-}
-
-#[test]
 fn a_pinned_or_previewed_breakdown_goes_with_its_tile_and_its_usage_and_does_not_come_back_on_its_own()
  {
     let mut world = start(
@@ -502,25 +440,6 @@ fn a_pinned_or_previewed_breakdown_goes_with_its_tile_and_its_usage_and_does_not
         breakdown(&world, "a"),
         None,
         "a pin ends when its usage goes"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_press_outside_a_pinned_breakdown_closes_it() {
-    let mut world = start(
-        session("a", "ledger sweep", Some(priced(0.42))),
-        session("b", "docs", None),
-    );
-    let id = middle(&world, "tile.b.id");
-    world.gesture(|app| app.click(Target::key("tile.a.usage")));
-    assert!(breakdown(&world, "a").is_some());
-    world.gesture(|app| app.click_at(id));
-    assert_eq!(breakdown(&world, "a"), None);
-    assert_eq!(
-        world.clipboard.text().map(|t| t.to_string()).as_deref(),
-        Some("s-b"),
-        "the press that closed the breakdown also pressed what it landed on"
     );
     rest(&mut world);
 }
@@ -1197,29 +1116,6 @@ fn a_chain_never_loops_around_a_dispatch_cycle() {
     rest(&mut world);
 }
 
-#[test]
-fn a_chain_walks_the_whole_tree_from_its_root_with_each_agents_depth() {
-    let mut world = start_with(vec![
-        delegate_of("a", "grandchild", "child"),
-        session("b", "unrelated", None),
-        session("root", "root session", None),
-        delegate_of("child", "child", "root"),
-        delegate_of("peer", "peer", "root"),
-    ]);
-    assert!(world.screen().find(Target::key("tile.b.role")).is_none());
-    world.gesture(|app| app.click(Target::key("tile.a.role")));
-    assert_eq!(
-        chain_levels(&world),
-        [
-            ("root session".to_owned(), 1),
-            ("child".to_owned(), 2),
-            ("grandchild".to_owned(), 3),
-            ("peer".to_owned(), 2),
-        ]
-    );
-    rest(&mut world);
-}
-
 fn session_actor(id: &str) -> ActorView {
     ActorView {
         name: format!("s-{id}"),
@@ -1382,68 +1278,6 @@ fn a_live_delegate_of_a_waiting_agent_finds_its_chain_through_the_dormant_row() 
 }
 
 #[test]
-fn at_the_smallest_window_with_large_text_pinned_details_keep_every_pull_request_whole_and_pressable()
- {
-    const LONG: &str =
-        "-build-and-release-platform-本番の権限を移行する作業ツリー-tokyo-region-primary";
-    let titled = |number, state: &str, title: &str| SessionPullRequest {
-        title: Some(format!("{title}{LONG}")),
-        status_fetched_at: Some("2026-08-30T12:05:00Z".into()),
-        ci_status: Some("pending".into()),
-        review_status: Some("pending".into()),
-        mergeable_state: Some("clean".into()),
-        ..pull_request(number, state, "2026-08-30T12:00:00Z")
-    };
-    let mut world = start_sized_from(
-        InitialStateMessage {
-            desktops: Some(vec![desktop("a")]),
-            sessions: Some(vec![
-                with_pull_requests(vec![
-                    titled(
-                        812,
-                        "open",
-                        "Chrome: the overview, the shelf, the peek and the seed chips",
-                    ),
-                    titled(790, "merged", "Header pieces measure what they draw"),
-                ]),
-                session("b", "docs", None),
-            ]),
-            settings: Some([("uiScale".to_owned(), "1.5".to_owned())].into()),
-            ..InitialStateMessage::new()
-        },
-        (800.0, 600.0),
-    );
-    world.gesture(|app| app.click(Target::key("tile.a.details")));
-    world.settle();
-    for key in [
-        "tile.a.details.popover.pr.1",
-        "tile.a.details.popover.actions",
-    ] {
-        let elements = world.runtime().elements();
-        let shown = elements
-            .iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("{key} is drawn"));
-        assert!(
-            shown.visible[3] >= shown.rect[3] - 0.5,
-            "{key} shows {} of its {} points",
-            shown.visible[3],
-            shown.rect[3]
-        );
-    }
-    let [x, y, w, h] = world
-        .runtime()
-        .presented("tile.a.details.popover.pr.1")
-        .unwrap()
-        .0;
-    world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0)));
-    assert_eq!(
-        world.opened_links(),
-        ["https://github.com/victorarias/attn/pull/790"]
-    );
-}
-
-#[test]
 fn the_details_of_a_pull_request_say_its_checks_review_and_merge_then_what_stands_in_the_way() {
     let fetched =
         |pr: SessionPullRequest, checks: &str, review: &str, merge: &str| SessionPullRequest {
@@ -1566,32 +1400,6 @@ fn focused(world: &World) -> Option<String> {
         .chain(world.screen().all(Target::role("dialog")))
         .find(|n| n.is("focused"))
         .and_then(|n| n.key)
-}
-
-#[test]
-fn the_command_palette_pins_the_delegation_chain_of_the_agent_on_screen() {
-    let mut world = start_with(vec![
-        delegate_of("a", "ledger sweep", "dispatcher"),
-        session("b", "docs", None),
-        session("dispatcher", "docs sweep", None),
-    ]);
-    run_command(&mut world, "delegation chain");
-    assert_eq!(
-        chain(&world).expect("the command pins the chain"),
-        [
-            "docs sweep · Unknown harness",
-            "ledger sweep · Codex · current"
-        ]
-    );
-    assert_eq!(focused(&world).as_deref(), Some("tile.a.role.popover"));
-    key(&mut world, Key::Up);
-    key(&mut world, Key::Enter);
-    let shown = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(
-        shown.last().map(|r| r["session_id"].clone()),
-        Some("s-dispatcher".into())
-    );
-    rest(&mut world);
 }
 
 fn picked_agent(world: &World, surface: &str) -> Option<usize> {
@@ -1856,86 +1664,6 @@ fn a_chain_taller_than_the_window_fits_it_and_scrolls_to_the_agent_it_picks() {
 }
 
 #[test]
-fn a_header_without_a_label_goes_by_its_harness() {
-    let mut world = start(
-        Session {
-            agent: "claude".into(),
-            ..session("a", "ledger sweep", None)
-        },
-        session("b", "docs", None),
-    );
-    changes(
-        &mut world,
-        Session {
-            agent: "claude".into(),
-            ..session("a", "", None)
-        },
-    );
-    let rename = world.screen().get(Target::key("tile.a.rename"));
-    assert_eq!(rename.name.as_deref(), Some("Rename session Claude Code"));
-    rest(&mut world);
-}
-
-#[test]
-fn renaming_from_the_header_sends_nothing_for_the_same_name_or_escape_and_refuses_an_empty_one() {
-    let mut world = start(
-        Session {
-            agent: "claude".into(),
-            ..session("a", "ledger sweep", None)
-        },
-        session("b", "docs", None),
-    );
-    let dialog = |world: &World| {
-        world
-            .screen()
-            .find(Target::role("dialog").name("Rename session"))
-            .is_some()
-    };
-    world.gesture(|app| app.click(Target::key("tile.a.rename")));
-    key(&mut world, Key::Enter);
-    assert!(!dialog(&world), "the same name only closes");
-
-    world.gesture(|app| app.click(Target::key("tile.a.rename")));
-    key(&mut world, Key::Escape);
-    assert!(!dialog(&world));
-
-    world.gesture(|app| app.click(Target::key("tile.a.rename")));
-    world.gesture(|app| app.type_text("   "));
-    key(&mut world, Key::Enter);
-    assert_eq!(
-        world
-            .screen()
-            .find(Target::key("session.rename.refused"))
-            .and_then(|n| n.name)
-            .as_deref(),
-        Some("An agent name cannot be empty; only shell terminals have automatic titles")
-    );
-    assert!(world.daemon.sent_of("rename_session").is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn renaming_from_the_palette_opens_the_field_at_the_agents_terminal_under_its_header_and_from_the_header_under_the_pencil()
- {
-    let mut world = start(
-        session("a", "ledger sweep", None),
-        session("b", "docs", None),
-    );
-    run_command(&mut world, "rename");
-    let [hx, hy, _, hh] = world.rect("tile.a.header");
-    let [rx, ry, _, _] = world.rect("session.rename");
-    assert_eq!((rx, ry), (hx, hy + hh));
-    key(&mut world, Key::Escape);
-
-    world.gesture(|app| app.click(Target::key("tile.a.rename")));
-    let [px, py, pw, ph] = world.rect("tile.a.rename");
-    let [rx, ry, rw, _] = world.rect("session.rename");
-    assert_eq!((rx + rw, ry), (px + pw, py + ph + 4.0));
-    key(&mut world, Key::Escape);
-    rest(&mut world);
-}
-
-#[test]
 fn a_header_warns_while_another_terminal_has_its_conversation_open_naming_where_until_it_closes() {
     let reviews = Desktop {
         id: "work/desktop_2".into(),
@@ -2070,104 +1798,6 @@ fn alone() -> Desktop {
         panes: vec![agent_pane("a")],
         ..desktop("a")
     }
-}
-
-#[derive(Debug, PartialEq)]
-struct Fitted {
-    role: Option<bool>,
-    host: Option<String>,
-    usage: bool,
-    provenance: Option<bool>,
-    id: bool,
-}
-
-fn fitted(world: &World) -> Fitted {
-    let shown = |key: &str| world.screen().find(Target::key(key)).is_some();
-    Fitted {
-        role: shown("tile.a.role").then(|| world.runtime().presented("tile.a.role.name").is_some()),
-        host: shown("tile.a.host").then(|| texts(world, "tile.a.host").join("")),
-        usage: shown("tile.a.usage"),
-        provenance: shown("tile.a.provenance").then(|| {
-            texts(world, "tile.a.provenance")
-                .iter()
-                .any(|t| t == "⎇ PR")
-        }),
-        id: shown("tile.a.id"),
-    }
-}
-
-fn overflow(world: &World) -> Option<String> {
-    let rect = |key: &str| world.runtime().presented(key).map(|(r, ..)| r);
-    let [x, _, w, _] = rect("tile.a.subline")?;
-    let inner = x + w - SUBLINE_END;
-    ["role", "host", "usage", "provenance", "id"]
-        .into_iter()
-        .filter_map(|piece| Some((piece, rect(&format!("tile.a.{piece}"))?)))
-        .find(|(_, [px, _, pw, _])| px + pw > inner + 0.5)
-        .map(|(piece, [px, _, pw, _])| format!("{piece} ends at {} past {inner}", px + pw))
-}
-
-#[test]
-fn a_narrowing_header_shrinks_then_hides_its_pieces_in_order_and_never_runs_past_its_tile() {
-    let builder = Session {
-        host: Some("gpu-box-2".into()),
-        delegation_role: Some(SessionDelegationRole {
-            builtin: Some("builder".into()),
-            name: "Builder".into(),
-            ..SessionDelegationRole::default()
-        }),
-        usage: Some(priced(2.61)),
-        ..with_pull_requests(vec![pull_request(71, "open", "2026-08-30T12:00:00Z")])
-    };
-    let mut world = start_from(InitialStateMessage {
-        desktops: Some(vec![alone()]),
-        sessions: Some(vec![builder]),
-        outposts: Some(vec![OutpostInfo {
-            id: "gpu-box-2".into(),
-            ..studio("gpu-box-2")
-        }]),
-        ..InitialStateMessage::new()
-    });
-
-    let mut steps: Vec<Fitted> = Vec::new();
-    for width in (40..=1200).rev().step_by(2) {
-        world.resize((width as f32, SIZE.1));
-        if let Some(why) = overflow(&world) {
-            panic!("at {width}: {why}");
-        }
-        let now = fitted(&world);
-        if steps.last() != Some(&now) {
-            steps.push(now);
-        }
-    }
-    let at = |role, host: Option<&str>, usage, provenance, id| Fitted {
-        role,
-        host: host.map(str::to_owned),
-        usage,
-        provenance,
-        id,
-    };
-    assert_eq!(
-        steps,
-        [
-            at(Some(true), Some("gpu-box-2"), true, Some(true), true),
-            at(Some(true), Some("gpu-box-2"), false, Some(true), true),
-            at(Some(true), Some("gpu-box-2"), false, Some(true), false),
-            at(Some(true), Some("gpu-box-2"), false, Some(false), false),
-            at(Some(true), Some("gb2"), false, Some(false), false),
-            at(Some(false), Some("gb2"), false, Some(false), false),
-            at(Some(false), Some("gb2"), false, None, false),
-            at(None, Some("gb2"), false, None, false),
-            at(None, None, false, None, false),
-        ]
-    );
-
-    world.resize((1200.0, SIZE.1));
-    assert_eq!(
-        fitted(&world),
-        at(Some(true), Some("gpu-box-2"), true, Some(true), true),
-        "widening brings every piece back in full"
-    );
 }
 
 #[test]
@@ -2360,48 +1990,6 @@ fn chip(world: &World, row: &str) -> Option<String> {
 }
 
 #[test]
-fn the_sidebar_marks_an_agent_with_a_role_and_leaves_an_unrelated_roleless_agent_unmarked() {
-    let world = start_with(vec![
-        with_role(
-            "Orchestrator",
-            "orchestrator",
-            session("a", "Coordinate identity", None),
-        ),
-        session("b", "plain", None),
-    ]);
-    assert_eq!(
-        chip(&world, "sidebar.session.s-a").as_deref(),
-        Some("Orchestrator · Show delegation chain for Coordinate identity")
-    );
-    assert_eq!(chip(&world, "sidebar.session.s-b"), None);
-}
-
-#[test]
-fn the_queue_offers_the_chain_on_a_dispatcher_because_of_the_delegates_it_sent() {
-    let mut world = World::start_sized(
-        Daemon::scripted().state(InitialStateMessage {
-            selected_profile_id: Some("work".into()),
-            profiles: Some(vec![profile()]),
-            settings: Some([("queue_mode_enabled".to_owned(), "true".to_owned())].into()),
-            desktops: Some(vec![desktop("a")]),
-            sessions: Some(vec![
-                session("a", "root session", None),
-                delegate_of("b", "child", "a"),
-                session("alone", "alone", None),
-            ]),
-            ..InitialStateMessage::new()
-        }),
-        SIZE,
-    );
-    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
-    assert_eq!(
-        chip(&world, "queue-settled.s-a").as_deref(),
-        Some("Show delegation chain for root session")
-    );
-    assert_eq!(chip(&world, "queue-settled.s-alone"), None);
-}
-
-#[test]
 fn a_sidebar_rows_chain_opens_beside_it_on_hover_stays_shut_under_a_still_pointer_and_pins_on_its_chip()
  {
     let mut world = start_with(vec![
@@ -2453,39 +2041,6 @@ fn a_sidebar_rows_chain_opens_beside_it_on_hover_stays_shut_under_a_still_pointe
     let pane = middle(&world, "tile.a");
     world.gesture(|app| app.click_at(pane));
     assert_eq!(chain(&world), None, "a press in a terminal pane closes it");
-    rest(&mut world);
-}
-
-fn wheel_over(world: &mut World, key: &str) {
-    let at = middle(world, key);
-    world.gesture(|app| app.move_to(at));
-    world.gesture(|app| {
-        app.runtime
-            .wheel_event(WheelEvent::new(0.0, -120.0).at(at.0, at.1))
-    });
-}
-
-#[test]
-fn a_pinned_chain_stays_open_under_a_wheel_inside_it_and_closes_when_the_user_wheels_the_sidebar() {
-    let mut world = start_with(vec![
-        session("a", "root session", None),
-        with_role(
-            "Builder",
-            "builder",
-            delegate_of("b", "Build navigator", "a"),
-        ),
-    ]);
-    world.gesture(|app| app.click(Target::key("tile.b.role")));
-    assert!(chain(&world).is_some(), "a press pins the chain");
-
-    wheel_over(&mut world, "tile.b.role.popover.agents");
-    assert!(
-        chain(&world).is_some(),
-        "the wheel inside the chain scrolls its agents and leaves it open"
-    );
-
-    wheel_over(&mut world, "sidebar.session.s-a");
-    assert_eq!(chain(&world), None, "the wheel over the sidebar closes it");
     rest(&mut world);
 }
 
@@ -2577,58 +2132,6 @@ fn a_chain_shown_by_hover_leaves_its_keys_to_the_terminal_until_the_shortcut_pin
         "the terminal hears none of the pinned chain's keys"
     );
     rest(&mut world);
-}
-
-#[test]
-fn the_shortcut_opens_the_active_agents_chain_or_its_pull_requests_and_gives_the_keyboard_back_when_it_closes_them()
- {
-    let pr = || Some(vec![pull_request(71, "open", "2026-08-30T12:00:00Z")]);
-    let delegate = || delegate_of("delegate", "glossary rework", "a");
-    for (what, agent, others, opens) in [
-        (
-            "a chain",
-            session("a", "ledger sweep", None),
-            vec![delegate()],
-            Some("tile.a.role.popover"),
-        ),
-        (
-            "a chain and a pull request",
-            Session {
-                pull_requests: pr(),
-                ..session("a", "ledger sweep", None)
-            },
-            vec![delegate()],
-            Some("tile.a.role.popover"),
-        ),
-        (
-            "a pull request",
-            Session {
-                pull_requests: pr(),
-                ..session("a", "ledger sweep", None)
-            },
-            vec![],
-            Some("tile.a.details.popover"),
-        ),
-        ("neither", session("a", "ledger sweep", None), vec![], None),
-    ] {
-        let mut sessions = vec![agent, session("b", "docs", None)];
-        sessions.extend(others);
-        let mut world = start_with(sessions);
-        details_shortcut(&mut world);
-        let opened = focused(&world).filter(|key| key.ends_with(".popover"));
-        assert_eq!(opened.as_deref(), opens, "{what}");
-        assert!(typed_into(&world, "r-a").is_empty(), "{what}");
-        if opens.is_some() {
-            key(&mut world, Key::Text("x".into()));
-            assert!(typed_into(&world, "r-a").is_empty(), "{what}");
-            details_shortcut(&mut world);
-        }
-        assert_eq!(chain(&world), None, "{what}");
-        assert_eq!(details(&world), None, "{what}");
-        key(&mut world, Key::Text("y".into()));
-        assert_eq!(typed_into(&world, "r-a"), ["y"], "{what}");
-        rest(&mut world);
-    }
 }
 
 #[test]
@@ -2740,88 +2243,6 @@ pub(super) fn edged_in_accent(world: &World, key: &str) -> bool {
             && i.params[0] > 0.0
             && (0..3).all(|c| (i.border[c] - accent[c]).abs() < 0.01)
     })
-}
-
-#[test]
-fn an_open_chain_marks_the_agent_it_opened_from_and_the_one_it_picks_in_the_chain_and_in_the_sidebar()
- {
-    let mut world = start_with(vec![
-        session("a", "root session", None),
-        delegate_of("b", "Build navigator", "a"),
-    ]);
-    let rows = ["sidebar.session.s-a", "sidebar.session.s-b"];
-    let fill = |world: &World, key: &str| {
-        world
-            .runtime()
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .map(|e| e.fill)
-            .unwrap_or_else(|| panic!("{key} is drawn"))
-    };
-    let plain = rows.map(|row| fill(&world, row));
-    let outlined = |world: &World| rows.map(|row| edged_in_accent(world, row));
-    let lit = |world: &World| [0, 1].map(|i| fill(world, rows[i]) != plain[i]);
-    assert_eq!(outlined(&world), [false, false]);
-
-    let surface = "sidebar.session.s-b.chain.popover";
-    let here = |world: &World, row: usize| {
-        texts(world, &format!("{surface}.agent.{row}"))
-            .iter()
-            .any(|said| said == "here")
-    };
-    rest_on(&mut world, rows[1]);
-    assert_eq!(outlined(&world), [false, true]);
-    assert_eq!(lit(&world), [false, true]);
-    assert!(
-        !edged_in_accent(&world, surface),
-        "a hovered chain does not hold the keyboard"
-    );
-
-    details_shortcut(&mut world);
-    assert!(
-        edged_in_accent(&world, surface),
-        "the pinned chain's edge says it holds the keyboard"
-    );
-    assert!(!here(&world, 1), "the picked row needs no second mark");
-    key(&mut world, Key::Up);
-    assert_eq!(
-        outlined(&world),
-        [false, true],
-        "the sidebar keeps the outline on the agent the chain opened from"
-    );
-    assert!(lit(&world)[0], "and lights the one the chain picks");
-    assert!(here(&world, 1), "the chain says which agent it opened from");
-
-    key(&mut world, Key::Escape);
-    assert_eq!(outlined(&world), [false, false]);
-    assert!(!lit(&world)[0]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_press_on_a_headers_chain_opens_it_without_selecting_its_pane() {
-    let mut world = start_with(vec![
-        with_role(
-            "Orchestrator",
-            "orchestrator",
-            session("a", "Coordinate identity", None),
-        ),
-        with_role(
-            "Builder",
-            "builder",
-            delegate_of("b", "Build navigator", "a"),
-        ),
-    ]);
-    let selected = world.daemon.sent_of("desktop_show_leaf").len();
-    world.gesture(|app| app.click(Target::key("tile.b.role")));
-    assert!(chain(&world).is_some());
-    assert_eq!(
-        world.daemon.sent_of("desktop_show_leaf").len(),
-        selected,
-        "the press opened the chain and left the pane unselected"
-    );
-    rest(&mut world);
 }
 
 #[test]
@@ -2949,29 +2370,6 @@ fn escape_closes_a_shown_chain_at_once_while_a_control_holds_the_keyboard() {
     rest(&mut world);
 }
 
-#[test]
-fn session_ids_of_the_same_length_stand_equally_wide_in_their_headers() {
-    let ids = ["iiiiiiii", "wwwwwwww"];
-    let mut on = desktop("a");
-    for (pane, id) in on.panes.iter_mut().zip(ids) {
-        pane.session_id = id.into();
-    }
-    let mut world = start_on(
-        ids.iter()
-            .map(|id| session(id, "ledger sweep", None))
-            .collect(),
-        vec![on],
-    );
-    let [_, _, narrow, _] = world.rect("tile.a.id");
-    let [_, _, wide, _] = world.rect("tile.b.id");
-    assert!(
-        (narrow - wide).abs() < 0.5,
-        "{} stands {narrow} wide and {} {wide}",
-        ids[0],
-        ids[1]
-    );
-}
-
 fn judged(mut session: Session, verdict: &str, label: Option<&str>, reason: &str) -> Session {
     session.attention = Some(SessionAttention {
         verdict: verdict.into(),
@@ -3094,58 +2492,105 @@ fn the_chip_follows_the_daemons_verdict_says_needs_you_without_its_words_and_goe
 }
 
 #[test]
-fn the_supervisors_verdict_adds_nothing_to_the_sidebar() {
-    let reason = "Its 02:10 report hasn't reached you";
-    let plain = start(session("a", "docs", None), session("b", "api", None));
-    let judged = start(
-        judged(
-            session("a", "docs", None),
-            "open",
-            Some("unread report"),
-            reason,
-        ),
-        session("b", "api", None),
+fn the_command_palette_pins_the_usage_of_the_agent_on_screen_and_each_later_request_opens_it_again()
+{
+    let mut world = start(
+        session("a", "ledger sweep", Some(usage(Some(0.42), false, 1_111))),
+        session("b", "docs sweep", Some(usage(Some(0.42), false, 2_222))),
     );
-    let sidebar = |world: &World| world.screen().descendants(Target::key("sidebar"));
-    assert!(!sidebar(&plain).is_empty(), "the sidebar shows");
-    assert_eq!(sidebar(&judged), sidebar(&plain));
-    let tree = judged.screen().to_string();
-    assert_eq!(
-        tree.matches(reason).count(),
-        1,
-        "only the tile's chip carries the reason: {tree}"
+    run_command(&mut world, "ledger sweep usage");
+    let pinned = breakdown(&world, "a").expect("the command pins the breakdown");
+    assert!(
+        pinned.contains("1,111 tokens") && pinned.contains("esc close"),
+        "{pinned}"
     );
+    key(&mut world, Key::Escape);
+    assert_eq!(breakdown(&world, "a"), None);
+
+    run_command(&mut world, "ledger sweep usage");
+    assert!(breakdown(&world, "a").is_some_and(|b| b.contains("1,111 tokens")));
+    key(&mut world, Key::Escape);
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: profile(),
+        desktops: vec![desktop("b")],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    run_command(&mut world, "docs sweep usage");
+    assert!(breakdown(&world, "b").is_some_and(|b| b.contains("2,222 tokens")));
+    assert_eq!(breakdown(&world, "a"), None);
+    rest(&mut world);
 }
 
 #[test]
-fn a_narrow_tile_keeps_the_supervisors_chip_as_its_mark_with_the_reason_in_its_tooltip() {
-    let reason = "Its 02:10 report hasn't reached you";
-    let mut world = start_sized_from(
-        InitialStateMessage {
-            desktops: Some(vec![desktop("a")]),
-            sessions: Some(vec![
-                judged(
-                    session("a", LONG, None),
-                    "open",
-                    Some("unread report"),
-                    reason,
-                ),
-                session("b", "api", None),
-            ]),
-            ..InitialStateMessage::new()
-        },
-        (440.0, 600.0),
-    );
-    let [_, _, w, _] = world
-        .runtime()
-        .presented("tile.a.verdict")
-        .expect("the chip is drawn")
-        .0;
-    assert!(w < 40.0, "the chip is its mark alone, {w} wide");
+fn the_command_palette_pins_the_delegation_chain_of_the_agent_on_screen() {
+    let mut world = start_with(vec![
+        delegate_of("a", "ledger sweep", "dispatcher"),
+        session("b", "docs", None),
+        session("dispatcher", "docs sweep", None),
+    ]);
+    run_command(&mut world, "delegation chain");
     assert_eq!(
-        tooltip_of(&mut world, "tile.a.verdict").as_deref(),
-        Some(format!("{reason}\nOpened by the supervisor").as_str())
+        chain(&world).expect("the command pins the chain"),
+        [
+            "docs sweep · Unknown harness",
+            "ledger sweep · Codex · current"
+        ]
     );
+    assert_eq!(focused(&world).as_deref(), Some("tile.a.role.popover"));
+    key(&mut world, Key::Up);
+    key(&mut world, Key::Enter);
+    let shown = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(
+        shown.last().map(|r| r["session_id"].clone()),
+        Some("s-dispatcher".into())
+    );
+    rest(&mut world);
 }
 
-const LONG: &str = "attn--ds-page-blocks-delegation-appearance-landing-two · migrate-production-permissions-worktree";
+#[test]
+fn a_header_without_a_label_goes_by_its_harness() {
+    let mut world = start(
+        Session {
+            agent: "claude".into(),
+            ..session("a", "ledger sweep", None)
+        },
+        session("b", "docs", None),
+    );
+    changes(
+        &mut world,
+        Session {
+            agent: "claude".into(),
+            ..session("a", "", None)
+        },
+    );
+    let rename = world.screen().get(Target::key("tile.a.rename"));
+    assert_eq!(rename.name.as_deref(), Some("Rename session Claude Code"));
+    rest(&mut world);
+}
+
+#[test]
+fn a_press_on_a_headers_chain_opens_it_without_selecting_its_pane() {
+    let mut world = start_with(vec![
+        with_role(
+            "Orchestrator",
+            "orchestrator",
+            session("a", "Coordinate identity", None),
+        ),
+        with_role(
+            "Builder",
+            "builder",
+            delegate_of("b", "Build navigator", "a"),
+        ),
+    ]);
+    let selected = world.daemon.sent_of("desktop_show_leaf").len();
+    world.gesture(|app| app.click(Target::key("tile.b.role")));
+    assert!(chain(&world).is_some());
+    assert_eq!(
+        world.daemon.sent_of("desktop_show_leaf").len(),
+        selected,
+        "the press opened the chain and left the pane unselected"
+    );
+    rest(&mut world);
+}

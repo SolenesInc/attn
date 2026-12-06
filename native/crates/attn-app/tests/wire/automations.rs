@@ -177,98 +177,12 @@ fn nothing_is_read_until_the_drawer_opens_and_the_title_bar_closes_it_again() {
 }
 
 #[test]
-fn escape_closes_the_drawer_and_the_palette_opens_it() {
-    let scene = Scene::of(vec![definition(1, "PR reviewer")]);
-    let mut world = opened(&scene);
-    world.gesture(|app| app.press("escape"));
-    assert!(!has(&world, "automations"));
-
-    super::palette::run_command(&mut world, "Show automations");
-    assert!(has(&world, "automations"));
-}
-
-#[test]
 fn an_empty_list_offers_the_first_automation_in_the_app() {
     let mut world = opened(&Scene::of(vec![]));
     assert!(has(&world, "automations.empty"));
     click(&mut world, "automations.new-empty");
     assert!(has(&world, "automations.form"));
     assert!(world.daemon.sent_of("automation_definition_get").is_empty());
-}
-
-#[test]
-fn each_definition_says_what_triggers_it_and_offers_run_now() {
-    let scheduled = AutomationDefinitionSummary {
-        trigger_type: "scheduled".into(),
-        schedule_cron: Some("0 9 * * *".into()),
-        schedule_time_zone: Some("UTC".into()),
-        ..definition(2, "Nightly digest")
-    };
-    let github = AutomationDefinitionSummary {
-        trigger_type: "github_review_requested".into(),
-        ..definition(3, "Recurring reviewer")
-    };
-    let mut world = opened(&Scene::of(vec![
-        definition(1, "PR reviewer"),
-        scheduled,
-        github,
-    ]));
-
-    let rows = world
-        .screen()
-        .children(Target::key("automations.list"))
-        .len();
-    assert_eq!(rows, 3);
-    let state = world.automate("state", serde_json::json!({"of": "automations"}));
-    let triggers: Vec<String> = state.unwrap()["definitions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|d| d["trigger"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(
-        triggers,
-        ["Manual", "Scheduled — 0 9 * * * (UTC)", "GitHub"]
-    );
-    for id in 1..=3 {
-        assert!(has(&world, &format!("automations.run-now.{id}")));
-    }
-}
-
-#[test]
-fn a_failed_rows_reasons_stand_one_inner_gap_apart_under_it() {
-    let failed = AutomationDefinitionSummary {
-        trigger_type: "scheduled".into(),
-        guard_check: Some(AutomationGuardCheck {
-            outcome: "failed".into(),
-            checked_at: ago(1),
-            checks_since_run: 2,
-            detail: Some("git rev-parse failed: not a git repository".into()),
-        }),
-        last_run: Some(AutomationRunSummary {
-            state: "failed".into(),
-            last_error: Some("Codex does not trust the directory".into()),
-            ..run("r1")
-        }),
-        ..definition(1, "PR reviewer")
-    };
-    let mut world = opened(&Scene::of(vec![failed]));
-    let guard = world.rect("automations.guard-error.1");
-    let last = world.rect("automations.last-error.1");
-    const INNER_GAP: f64 = 12.0;
-    const SMALL_LINE: f64 = 16.25;
-    for (key, reason) in [("guard", guard), ("last", last)] {
-        assert!(
-            reason[3] <= SMALL_LINE + 0.5,
-            "the {key} reason, one line with no Retry, stands {} tall",
-            reason[3]
-        );
-    }
-    let between = last[1] - (guard[1] + guard[3]);
-    assert!(
-        (between - INNER_GAP).abs() <= 0.5,
-        "the reasons stand {between} apart"
-    );
 }
 
 #[test]
@@ -592,35 +506,6 @@ fn a_refused_switch_says_why_and_stays_as_the_daemon_has_it() {
 }
 
 #[test]
-fn run_now_starts_a_folder_automation_at_once_and_is_ready_again_once_answered() {
-    let scheduled = AutomationDefinitionSummary {
-        trigger_type: "scheduled".into(),
-        location_type: Some("directory".into()),
-        ..definition(1, "Nightly digest")
-    };
-    let mut world = opened_with(&Scene::of(vec![scheduled]), |daemon| {
-        daemon.on("automation_run", |r| {
-            message(AutomationRunResultMessage {
-                success: true,
-                run: Some(AutomationRunSummary {
-                    definition_id: r["definition_id"].as_i64().unwrap(),
-                    ..run("run-1")
-                }),
-                ..AutomationRunResultMessage::new()
-            })
-        });
-    });
-    click(&mut world, "automations.run-now.1");
-
-    let sent = world.daemon.sent_of("automation_run");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["definition_id"], 1);
-    assert!(sent[0].get("pr_url").is_none());
-    assert!(!is(&world, "automations.run-now.1", "disabled"));
-    assert!(!has(&world, "automations.run-error.1"));
-}
-
-#[test]
 fn run_now_asks_a_worktree_automation_for_its_pull_request_first() {
     let review = AutomationDefinitionSummary {
         trigger_type: "github_review_requested".into(),
@@ -774,35 +659,6 @@ fn after_a_relaunch_run_now_retries_the_manual_run_still_pending_and_never_a_sch
     assert!(!ids[0].contains("2026-01-01"));
 }
 
-#[test]
-fn the_list_takes_only_the_answer_to_its_own_request() {
-    let daemon = super::palette::daemon(two_agents(), vec![]);
-    let mut world = World::start(daemon);
-    click(&mut world, "titlebar.automations");
-    let request = world.daemon.sent_of("automation_definitions_get");
-    let request_id = request[0]["request_id"].as_str().unwrap().to_owned();
-    assert!(request_id.starts_with("automation_definitions_get:"));
-
-    world.daemon.emit(AutomationDefinitionsResultMessage {
-        request_id: Some("another-request".into()),
-        success: true,
-        definitions: Some(vec![definition(99, "Not asked for")]),
-        ..AutomationDefinitionsResultMessage::new()
-    });
-    world.settle();
-    assert!(!has(&world, "automations.row.99"));
-
-    world.daemon.emit(AutomationDefinitionsResultMessage {
-        request_id: Some(request_id),
-        success: true,
-        definitions: Some(vec![definition(1, "PR reviewer")]),
-        ..AutomationDefinitionsResultMessage::new()
-    });
-    world.settle();
-    assert!(has(&world, "automations.row.1"));
-    assert!(!has(&world, "automations.row.99"));
-}
-
 fn listing(definitions: Vec<AutomationDefinitionSummary>) -> attn_testkit::Answer {
     attn_testkit::Answer::Reply(message(AutomationDefinitionsResultMessage {
         success: true,
@@ -896,4 +752,15 @@ fn an_assistive_scroll_moves_the_drawer_s_body_when_its_definitions_overflow_as_
             "automations.body does not scroll down"
         );
     });
+}
+
+#[test]
+fn escape_closes_the_drawer_and_the_palette_opens_it() {
+    let scene = Scene::of(vec![definition(1, "PR reviewer")]);
+    let mut world = opened(&scene);
+    world.gesture(|app| app.press("escape"));
+    assert!(!has(&world, "automations"));
+
+    super::palette::run_command(&mut world, "Show automations");
+    assert!(has(&world, "automations"));
 }

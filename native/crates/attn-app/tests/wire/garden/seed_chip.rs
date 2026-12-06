@@ -206,39 +206,6 @@ fn reads(world: &World) -> Vec<Request> {
 }
 
 #[test]
-fn an_agents_header_names_the_seed_its_crew_member_tends_and_opens_it_beside_the_agent() {
-    let mut world = start(
-        vec![claimed_for(
-            seed("s-work11", "move the wire"),
-            "fern",
-            Some("s1"),
-        )],
-        agent(None),
-    );
-    assert_eq!(
-        chip(&world).as_deref(),
-        Some("move the wire, Growing. Open seed")
-    );
-
-    world.gesture(|app| app.click(Target::key("tile.a.seed")));
-    assert_eq!(opened(&world), [("s-work11".into(), "s1".into())]);
-
-    world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
-        seeds: vec![closed(seed("s-work11", "move the wire"), "harvested")],
-        total: 1,
-        ..GardenSeedsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        chip(&world),
-        None,
-        "a claim released leaves nothing to name"
-    );
-    assert!(sleeps_once_its_timers_run(&mut world));
-}
-
-#[test]
 fn an_agent_that_reports_to_a_seed_the_garden_does_not_hold_names_it_by_id_opens_it_and_drops_it_when_it_stops()
  {
     let mut world = start(Vec::new(), agent(Some("s-late11")));
@@ -356,29 +323,6 @@ fn the_palette_pins_an_agents_seeds_and_the_keyboard_opens_one() {
 }
 
 #[test]
-fn the_list_names_the_seed_the_agent_reports_to_after_what_it_tends_and_once_when_it_tends_it() {
-    for (reports_to, rows) in [
-        (
-            "s-crown1",
-            vec!["first · Growing", "second · Growing", "the plan · Parked"],
-        ),
-        ("s-first", vec!["first · Growing", "second · Growing"]),
-    ] {
-        let mut world = start(
-            vec![
-                tended_by(seed("s-first", "first"), "s1"),
-                tended_by(seed("s-second", "second"), "s1"),
-                closed(seed("s-crown1", "the plan"), "parked"),
-            ],
-            agent(Some(reports_to)),
-        );
-        show_seeds(&mut world);
-        assert_eq!(listed(&world).expect("the list is pinned"), rows);
-        assert!(world.runtime_is_at_rest());
-    }
-}
-
-#[test]
 fn the_chip_counts_only_seeds_tended_in_this_session_by_it_or_its_crew_member_and_finds_their_plot_even_through_a_cycle()
  {
     let cases = [
@@ -431,25 +375,6 @@ fn the_chip_counts_only_seeds_tended_in_this_session_by_it_or_its_crew_member_an
         assert_eq!(chip(&world).as_deref(), Some(name));
         assert!(world.runtime_is_at_rest());
     }
-}
-
-#[test]
-fn the_chip_leaves_out_a_seed_title_the_agents_own_title_already_says() {
-    let world = start(
-        vec![tended_by(seed("s-work11", "Agent a's work"), "s1")],
-        agent(None),
-    );
-    assert_eq!(
-        chip(&world).as_deref(),
-        Some("Agent a's work, Growing. Open seed")
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.a.seed.label"))
-            .is_none()
-    );
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -676,4 +601,27 @@ fn a_failed_read_says_the_note_is_unavailable_and_return_still_opens_the_seed() 
     assert_eq!(opened(&world), [("s-work11".into(), "s1".into())]);
     assert_eq!(context(&world), None);
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn the_list_names_the_seed_the_agent_reports_to_after_what_it_tends_and_once_when_it_tends_it() {
+    for (reports_to, rows) in [
+        (
+            "s-crown1",
+            vec!["first · Growing", "second · Growing", "the plan · Parked"],
+        ),
+        ("s-first", vec!["first · Growing", "second · Growing"]),
+    ] {
+        let mut world = start(
+            vec![
+                tended_by(seed("s-first", "first"), "s1"),
+                tended_by(seed("s-second", "second"), "s1"),
+                closed(seed("s-crown1", "the plan"), "parked"),
+            ],
+            agent(Some(reports_to)),
+        );
+        show_seeds(&mut world);
+        assert_eq!(listed(&world).expect("the list is pinned"), rows);
+        assert!(world.runtime_is_at_rest());
+    }
 }

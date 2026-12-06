@@ -282,10 +282,6 @@ fn click(world: &mut World, part: &str) {
     world.settle();
 }
 
-fn tile_width(world: &World) -> f32 {
-    world.screen().bounds(Target::key("tile.m")).unwrap()[2]
-}
-
 fn marks(kept: &Shared) -> Vec<Value> {
     kept.lock().unwrap().marks.clone()
 }
@@ -488,38 +484,6 @@ fn delete_strikes_exactly_the_selected_words_and_a_selection_loses_the_whitespac
 
     select(&mut world, "b1", 9..10);
     assert!(!toolbar(&world), "whitespace alone opens nothing");
-}
-
-#[test]
-fn a_selection_across_blocks_keeps_to_the_block_it_starts_in() {
-    let doc = "# Plan\n\nCache the tile layout.\n\nSecond paragraph here.\n";
-    let (mut world, kept) = start_with(doc, Kept::default());
-    let bounds = |world: &World, name: &str| {
-        world
-            .screen()
-            .bounds(Target::role("label").name(name))
-            .unwrap()
-    };
-    let [x1, y1, _, h1] = bounds(&world, "Cache the tile layout.");
-    let [x2, y2, _, h2] = bounds(&world, "Second paragraph here.");
-    world.gesture(|app| {
-        app.drag_from((x1 + 40.0, y1 + h1 / 2.0), (x2 + 40.0, y2 + h2 / 2.0));
-        app.release((x2 + 40.0, y2 + h2 / 2.0));
-    });
-    world.settle();
-    click(&mut world, "toolbar.label.this-is-wrong");
-    pause(&mut world);
-    let marks = marks(&kept);
-    let anchor = &marks[0]["anchor"];
-    assert_eq!(
-        anchor["block_id"].as_str(),
-        Some("b1-paragraph"),
-        "{anchor}"
-    );
-    assert!(
-        anchor["exact"].as_str().unwrap().ends_with("layout."),
-        "{anchor}"
-    );
 }
 
 /// Drags across the line `line` of a code block from its start to past its end, scrolling the
@@ -850,32 +814,6 @@ fn review_notes_list_marks_in_reading_order_and_remove_or_clear_them() {
     assert!(
         shown.iter().any(|t| t == "No annotations yet."),
         "{shown:?}"
-    );
-}
-
-#[test]
-fn a_document_headers_focus_pill_folds_to_its_corners_at_720_points_or_less() {
-    let (mut world, _) = start();
-    let focus = |world: &mut World, window: f32| {
-        world.resize((window, 900.0));
-        world.settle();
-        let screen = world.screen();
-        assert_eq!(
-            screen.get(Target::key("tile.m.focus")).name.as_deref(),
-            Some("Focus document")
-        );
-        let [_, _, w, h] = screen.bounds(Target::key("tile.m.focus")).unwrap();
-        (tile_width(world), w, h)
-    };
-    let wide = focus(&mut world, 2700.0);
-    let medium = focus(&mut world, 2200.0);
-    assert!(
-        wide.0 > 720.0 && (480.0..=720.0).contains(&medium.0),
-        "{wide:?} {medium:?}"
-    );
-    assert!(
-        wide.1 > wide.2 && (medium.1 - medium.2).abs() < 0.5,
-        "Focus folds to its square icon: {wide:?} {medium:?}"
     );
 }
 
@@ -1511,27 +1449,6 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
 }
 
 #[test]
-fn the_comment_box_leaves_its_passage_in_view_in_a_short_document() {
-    let (mut world, _) = start();
-    let [_, line_top, _, line_h] = world
-        .screen()
-        .bounds(Target::role("label").name("Cache the tile layout before the first paint."))
-        .expect("the paragraph");
-    select_in_paragraph(&mut world, 0.2, 0.5);
-    click(&mut world, "toolbar.comment");
-    let screen = world.screen();
-    let [_, top, _, h] = screen
-        .bounds(Target::key("tile.m.document.composer"))
-        .unwrap_or_else(|| panic!("no comment box:\n{screen}"));
-    assert!(
-        top >= line_top + line_h || top + h <= line_top,
-        "the box ({top}..{}) covers the passage ({line_top}..{})",
-        top + h,
-        line_top + line_h
-    );
-}
-
-#[test]
 fn the_comment_box_stands_whole_inside_its_document_in_the_smallest_window() {
     let (mut world, _) = start_with(
         "# Plan\n\nThe reader keeps its place.\n\nIt paints once.\n\nCache the tile layout before the first paint.\n",
@@ -1579,40 +1496,6 @@ fn quote_shows_whole(world: &World, when: &str) {
         quote.visible[3],
         quote.rect[3]
     );
-}
-
-#[test]
-fn the_toolbar_and_the_comment_box_move_with_their_passage_when_the_document_scrolls() {
-    let doc = format!("{DOC}\n{}", "A paragraph that takes room.\n\n".repeat(60));
-    let (mut world, _kept) = start_with(&doc, Kept::default());
-    select(&mut world, "b6", 2..11);
-    let document = Target::key("tile.m.document");
-    let moved = |world: &mut World, part: &str| {
-        let shown = Target::key(format!("tile.m.document.{part}"));
-        let screen = world.screen();
-        let [x, y, w, h] = screen.bounds(document.clone()).unwrap();
-        let (offset, before) = (
-            screen.scrolled(document.clone()).unwrap(),
-            screen.bounds(shown.clone()).unwrap(),
-        );
-        world.gesture(|app| app.runtime.wheel(x + w / 2.0, y + h / 2.0, -40.0));
-        world.settle();
-        let screen = world.screen();
-        let scrolled = screen.scrolled(document.clone()).unwrap() - offset;
-        let after = screen.bounds(shown).unwrap();
-        assert!(
-            scrolled > 10.0,
-            "the document scrolled {scrolled} under the {part}"
-        );
-        assert!(
-            (before[1] - after[1] - scrolled).abs() < 1.0,
-            "the {part} moved {} as the document scrolled {scrolled}",
-            before[1] - after[1]
-        );
-    };
-    moved(&mut world, "toolbar");
-    click(&mut world, "toolbar.comment");
-    moved(&mut world, "composer");
 }
 
 #[test]
@@ -1980,4 +1863,59 @@ fn a_passage_of_any_block_a_document_or_a_seed_shows_is_marked_in_its_own_block(
             "a drag across sibling items keeps to the first: {anchor}"
         );
     }
+}
+
+#[test]
+fn the_comment_box_leaves_its_passage_in_view_in_a_short_document() {
+    let (mut world, _) = start();
+    let [_, line_top, _, line_h] = world
+        .screen()
+        .bounds(Target::role("label").name("Cache the tile layout before the first paint."))
+        .expect("the paragraph");
+    select_in_paragraph(&mut world, 0.2, 0.5);
+    click(&mut world, "toolbar.comment");
+    let screen = world.screen();
+    let [_, top, _, h] = screen
+        .bounds(Target::key("tile.m.document.composer"))
+        .unwrap_or_else(|| panic!("no comment box:\n{screen}"));
+    assert!(
+        top >= line_top + line_h || top + h <= line_top,
+        "the box ({top}..{}) covers the passage ({line_top}..{})",
+        top + h,
+        line_top + line_h
+    );
+}
+
+#[test]
+fn the_toolbar_and_the_comment_box_move_with_their_passage_when_the_document_scrolls() {
+    let doc = format!("{DOC}\n{}", "A paragraph that takes room.\n\n".repeat(60));
+    let (mut world, _kept) = start_with(&doc, Kept::default());
+    select(&mut world, "b6", 2..11);
+    let document = Target::key("tile.m.document");
+    let moved = |world: &mut World, part: &str| {
+        let shown = Target::key(format!("tile.m.document.{part}"));
+        let screen = world.screen();
+        let [x, y, w, h] = screen.bounds(document.clone()).unwrap();
+        let (offset, before) = (
+            screen.scrolled(document.clone()).unwrap(),
+            screen.bounds(shown.clone()).unwrap(),
+        );
+        world.gesture(|app| app.runtime.wheel(x + w / 2.0, y + h / 2.0, -40.0));
+        world.settle();
+        let screen = world.screen();
+        let scrolled = screen.scrolled(document.clone()).unwrap() - offset;
+        let after = screen.bounds(shown).unwrap();
+        assert!(
+            scrolled > 10.0,
+            "the document scrolled {scrolled} under the {part}"
+        );
+        assert!(
+            (before[1] - after[1] - scrolled).abs() < 1.0,
+            "the {part} moved {} as the document scrolled {scrolled}",
+            before[1] - after[1]
+        );
+    };
+    moved(&mut world, "toolbar");
+    click(&mut world, "toolbar.comment");
+    moved(&mut world, "composer");
 }

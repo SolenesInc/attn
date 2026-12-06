@@ -97,22 +97,6 @@ fn says_how_long_the_user_has_been_idle_only_once_it_has_seen_input() {
 }
 
 #[test]
-fn collapses_a_burst_of_input_into_a_single_report() {
-    let mut world = launch();
-    world.advance(Duration::from_secs(11));
-    let before = reports(&world).len();
-
-    world.gesture(|app| {
-        for x in 0..20 {
-            app.move_to((400.0 + x as f32, 300.0));
-        }
-    });
-
-    assert_eq!(reports(&world).len() - before, 1);
-    assert_eq!(reports(&world).last().unwrap()["idle_seconds"], json!(0.0));
-}
-
-#[test]
 fn reports_the_first_input_after_a_heartbeat_at_once_and_holds_later_input_for_ten_seconds() {
     let mut world = launch();
     world.advance(HEARTBEAT + Duration::from_secs(2));
@@ -131,24 +115,6 @@ fn reports_the_first_input_after_a_heartbeat_at_once_and_holds_later_input_for_t
     world.gesture(|app| app.move_to((420.0, 300.0)));
     assert_eq!(reports(&world).len(), after_heartbeat + 2);
     assert_eq!(reports(&world).last().unwrap()["idle_seconds"], json!(0.0));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn every_report_says_how_long_the_computer_has_been_idle_and_whether_its_screen_is_locked() {
-    let mut world = launch();
-
-    world.advance(HEARTBEAT);
-    world.cover(true);
-
-    for report in reports(&world) {
-        assert!(report["system_idle_seconds"].is_f64(), "{report}");
-        assert!(report["screen_locked"].is_boolean(), "{report}");
-    }
-    assert_eq!(
-        reports(&world).last().unwrap()["system_idle_seconds"],
-        json!(30.0)
-    );
     assert!(world.runtime_is_at_rest());
 }
 

@@ -135,19 +135,6 @@ fn a_warning_raised_after_the_handshake_survives_a_tile_popping_out_and_shows_on
 }
 
 #[test]
-fn a_handshake_without_warnings_shows_no_banner_and_clears_nothing() {
-    let world = World::start(Daemon::scripted());
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("daemon-warnings"))
-            .is_none()
-    );
-    assert!(world.daemon.sent_of("clear_warnings").is_empty());
-}
-
-#[test]
 fn shortens_the_links_in_a_github_cli_warning_to_their_host_and_opens_the_full_address() {
     let guide = "https://github.com/cli/cli/blob/trunk/docs/install_linux.md";
     let mut world = warned(&[

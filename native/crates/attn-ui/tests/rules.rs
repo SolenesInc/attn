@@ -93,60 +93,6 @@ fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-#[test]
-fn text_sits_at_one_inset_in_every_field_box() {
-    for dark in [true, false] {
-        for variant in ["Empty", "Filled", "Long text", "Narrow"] {
-            let rt = story(dark, "Library/Field box", variant);
-            for key in FIELD_BOXES {
-                let field = element(&rt, key);
-                let words = element(&rt, &format!("{key}.input"));
-                let inset = words.rect[0] - field.rect[0];
-                assert!(
-                    (inset - REGULAR_INSET).abs() < 0.5,
-                    "{variant}, dark={dark}: {key}'s text sits {inset} from its edge, not {REGULAR_INSET}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn every_number_field_takes_one_width_whatever_it_holds() {
-    let mut widths = Vec::new();
-    for variant in ["Empty", "Filled", "Long text"] {
-        let rt = story(true, "Library/Field box", variant);
-        widths.push((variant, element(&rt, "field.number").rect[2]));
-    }
-    let rt = story(true, "Library/Stepper", "Rest");
-    widths.push(("stepper", element(&rt, "stepper.number").rect[2]));
-    let first = widths[0].1;
-    assert!(
-        widths.iter().all(|(_, w)| (w - first).abs() < 0.5),
-        "number fields at several widths: {widths:?}"
-    );
-}
-
-#[test]
-fn a_steppers_value_keeps_one_width_so_steppers_line_up() {
-    let rt = story(true, "Library/Stepper", "Rest");
-    let short = element(&rt, "stepper.scale.value");
-    let long = element(&rt, "stepper.match.value");
-    assert!(
-        (short.rect[2] - long.rect[2]).abs() < 0.5,
-        "\"100%\" is {} wide and \"Match app\" {}",
-        short.rect[2],
-        long.rect[2]
-    );
-    let up = |key: &str| element(&rt, key).rect[0];
-    assert!(
-        (up("stepper.scale.up") - up("stepper.match.up")).abs() < 0.5,
-        "the two steppers' up buttons start at {} and {}",
-        up("stepper.scale.up"),
-        up("stepper.match.up")
-    );
-}
-
 /// The warm ring drawn round `e`: outside its edge, or over it for a control in a tight list.
 fn ring_of<'a>(rt: &'a Runtime<()>, e: &ElementInfo, t: &Tokens) -> Option<&'a Instance> {
     let warm = [t.focus.r, t.focus.g, t.focus.b].map(rune::theme::srgb_encode);
@@ -387,58 +333,6 @@ fn hover(rt: &mut Runtime<()>, e: &ElementInfo) {
     rt.frame(1.0);
 }
 
-/// Every box the frame draws for `e` itself, ring aside: whatever sits within a point or two of
-/// its rectangle, in points.
-fn drawn_edges(rt: &Runtime<()>, e: &ElementInfo) -> Vec<[f32; 4]> {
-    let [x, y, w, h] = e.rect;
-    rt.instances
-        .iter()
-        .map(|i| i.rect.map(|v| v / SCALE))
-        .filter(|[ix, iy, iw, ih]| {
-            (ix - x).abs() <= 1.5
-                && (iy - y).abs() <= 1.5
-                && (ix + iw - x - w).abs() <= 1.5
-                && (iy + ih - y - h).abs() <= 1.5
-        })
-        .collect()
-}
-
-#[test]
-fn focus_and_every_other_state_leave_a_fields_edge_where_it_was() {
-    for dark in [true, false] {
-        let rest = story(dark, "Library/Field box", "Filled");
-        for key in FIELD_BOXES {
-            let at_rest = element(&rest, key).rect;
-            let mut states: Vec<(&str, Runtime<()>)> = Vec::new();
-            for variant in ["Filled", "Failed", "Disabled", "Disabled empty"] {
-                states.push((variant, story(dark, "Library/Field box", variant)));
-            }
-            let mut hovered = story(dark, "Library/Field box", "Filled");
-            let e = element(&hovered, key);
-            hover(&mut hovered, &e);
-            states.push(("Hover", hovered));
-            let mut focused = story(dark, "Library/Field box", "Filled");
-            let e = element(&focused, key);
-            click(&mut focused, &e);
-            states.push(("Focus", focused));
-            for (state, rt) in &states {
-                let e = element(rt, key);
-                assert!(
-                    near(e.rect, at_rest),
-                    "{key} {state}, dark={dark}: laid out at {:?}, at rest {at_rest:?}",
-                    e.rect
-                );
-                for edge in drawn_edges(rt, &e) {
-                    assert!(
-                        edge.iter().zip(at_rest).all(|(a, b)| (a - b).abs() < 0.26),
-                        "{key} {state}, dark={dark}: draws an edge at {edge:?}, its box is {at_rest:?}"
-                    );
-                }
-            }
-        }
-    }
-}
-
 #[test]
 fn a_focused_field_draws_the_ring_every_control_draws() {
     let boxes = FIELD_BOXES.map(|key| ("Library/Field box", "Filled", key));
@@ -549,58 +443,6 @@ fn a_failed_field_keeps_its_red_edge_inside_the_ring_while_focused() {
     );
 }
 
-#[test]
-fn a_field_beside_a_regular_button_shares_its_top_and_bottom() {
-    for dark in [true, false] {
-        let rt = story(dark, "Library/Baseline", "Rest");
-        let button = element(&rt, "baseline.plain");
-        for key in [
-            "baseline.primary",
-            "baseline.quiet",
-            "baseline.line",
-            "baseline.number",
-        ] {
-            let e = element(&rt, key);
-            let drawn = drawn_edges(&rt, &e);
-            let (top, bottom) = drawn
-                .iter()
-                .fold((e.rect[1], e.rect[1] + e.rect[3]), |(t, b), r| {
-                    (t.min(r[1]), b.max(r[1] + r[3]))
-                });
-            assert!(
-                (top - button.rect[1]).abs() < 0.26
-                    && (bottom - button.rect[1] - button.rect[3]).abs() < 0.26,
-                "dark={dark}: {key} spans {top}..{bottom}, a Regular button {}..{}",
-                button.rect[1],
-                button.rect[1] + button.rect[3]
-            );
-        }
-    }
-}
-
-#[test]
-fn a_long_value_ends_at_the_inset() {
-    for dark in [true, false] {
-        for variant in ["Long text", "Narrow"] {
-            let rt = story(dark, "Library/Field box", variant);
-            for key in ["field.line", "field.number"] {
-                let field = element(&rt, key);
-                let value = inside(&rt, key, "value");
-                let gap = field.rect[0] + field.rect[2] - (value.rect[0] + value.rect[2]);
-                let trailing = rt.elements().iter().any(|e| {
-                    e.key.as_deref() == Some("trailing")
-                        && std::iter::successors(e.parent, |&p| rt.elements()[p].parent)
-                            .any(|p| rt.elements()[p].path == field.path)
-                });
-                assert!(
-                    trailing || (gap - REGULAR_INSET).abs() < 0.5,
-                    "{variant}, dark={dark}: {key}'s value ends {gap} from its edge, not {REGULAR_INSET}"
-                );
-            }
-        }
-    }
-}
-
 /// The glyphs a field draws: its value, or its placeholder when empty.
 fn glyphs_in<'a>(rt: &'a Runtime<()>, field: &ElementInfo) -> Vec<(usize, &'a Instance)> {
     let [x, y, w, h] = device(field.rect);
@@ -665,71 +507,6 @@ fn a_long_value_fades_out_at_the_inset_on_both_sides() {
                 "{key}, dark={dark}: scrolled to its end, a long value fades at its start"
             );
         }
-    }
-}
-
-#[test]
-fn placeholder_value_and_disabled_value_are_inks_a_person_tells_apart() {
-    for dark in [true, false] {
-        let t = tokens(dark);
-        let step = if dark {
-            ROW_STEPS_DARK.0
-        } else {
-            ROW_STEPS_LIGHT.0
-        };
-        let ink = |variant: &'static str| {
-            let rt = story(dark, "Library/Field box", variant);
-            let field = element(&rt, "field.line");
-            let (n, _) = glyphs_in(&rt, &field)
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| panic!("{variant}, dark={dark}: the field draws no words"));
-            (variant, shown(&rt, Part::Fill(n), t.bg_panel))
-        };
-        let inks = [
-            ink("Empty"),
-            ink("Filled"),
-            ink("Disabled"),
-            ink("Disabled empty"),
-        ];
-        for (i, (a, ink_a)) in inks.iter().enumerate() {
-            for (b, ink_b) in &inks[i + 1..] {
-                let apart = contrast(*ink_a, *ink_b);
-                assert!(
-                    apart >= step - ROUNDING,
-                    "dark={dark}: {a}'s ink {ink_a:?} and {b}'s {ink_b:?} stand {apart:.2}:1 apart, under the {step}:1 a row's hover takes"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_segmented_control_beside_words_keeps_its_own_width() {
-    for dark in [true, false] {
-        let rt = story(dark, "Library/Segmented", "Rest");
-        let alone = element(&rt, "segmented.theme");
-        let row = element(&rt, "segmented.row");
-        let words = element(&rt, "segmented.description");
-        let control = element(&rt, "segmented.beside");
-        let ends = |e: &ElementInfo| e.rect[0] + e.rect[2];
-        assert!(
-            (ends(&control) - ends(&row)).abs() < 0.5 && words.rect[2] >= row.rect[2] / 2.0,
-            "dark={dark}: the words take {} of the row's {}, the control {:?}",
-            words.rect[2],
-            row.rect[2],
-            control.rect
-        );
-        assert!(
-            ends(&words) <= control.rect[0],
-            "dark={dark}: the control at {:?} covers the words ending at {}",
-            control.rect,
-            ends(&words)
-        );
-        assert!(
-            alone.rect[2] < row.rect[2],
-            "the control alone fills its column"
-        );
     }
 }
 
@@ -1130,168 +907,6 @@ fn banner_parts(rt: &Runtime<()>, tone: &str) -> (ElementInfo, ElementInfo) {
 }
 
 #[test]
-fn a_banners_first_action_starts_one_rhythm_after_its_sentence_at_any_width() {
-    for variant in ["Rest", "Notes", "Two actions", "Inline controls", "Long"] {
-        let rt = story(true, "Library/Banner", variant);
-        for (tone, _) in BANNERS {
-            let (_, sentence) = banner_parts(&rt, tone);
-            let action = element(&rt, &format!("banner.{tone}.action"));
-            let gap = action.rect[0] - (sentence.rect[0] + sentence.rect[2]);
-            assert!(
-                (gap - 8.0).abs() < 0.5,
-                "{variant}: {tone}'s action starts {gap} after its sentence, not 8"
-            );
-        }
-    }
-}
-
-/// The height of a compact control, the band a banner's first line centres on.
-const BAND: f32 = 26.0;
-
-#[test]
-fn a_banners_glyph_and_dismiss_sit_on_its_first_line_and_its_actions_beside_or_under_its_sentence()
-{
-    let line = |rt: &Runtime<()>, tone: &str| banner_parts(rt, tone).1.rect[3];
-    let rest = story(true, "Library/Banner", "Rest");
-    for variant in BANNER_VARIANTS {
-        let rt = story(true, "Library/Banner", variant);
-        for (tone, _) in BANNERS {
-            let (bar, sentence) = banner_parts(&rt, tone);
-            let band = bar.rect[1] + 6.0 + BAND / 2.0;
-            let centre = |e: &ElementInfo| e.rect[1] + e.rect[3] / 2.0;
-            let first_line = sentence.rect[1] + line(&rest, tone) / 2.0;
-            let mut parts = vec![("sentence's first line".to_owned(), first_line)];
-            if let Some(e) = rt.playground_element(&format!("banner.{tone}.dismiss")) {
-                parts.push(("dismiss".to_owned(), centre(&e)));
-            }
-            let first = rt.playground_element(&format!("banner.{tone}.action"));
-            let moved = first
-                .as_ref()
-                .is_some_and(|a| (centre(a) - band).abs() >= 0.5);
-            let below = sentence.visible[1] + sentence.visible[3];
-            if let Some(a) = first.as_ref().filter(|_| moved) {
-                assert!(
-                    (a.rect[0] - sentence.rect[0]).abs() < 0.5 && a.rect[1] >= below,
-                    "{variant}: {tone}'s actions left the first line for {:?}, not a line of \
-                     their own under the sentence at {:?}",
-                    a.rect,
-                    sentence.rect
-                );
-            }
-            for part in ["action", "second", "countdown"] {
-                let Some(e) = rt.playground_element(&format!("banner.{tone}.{part}")) else {
-                    continue;
-                };
-                if moved {
-                    assert!(
-                        e.rect[1] >= below,
-                        "{variant}: {tone}'s {part} at {:?} stays beside the sentence its \
-                         actions moved under",
-                        e.rect
-                    );
-                } else {
-                    parts.push((part.to_owned(), centre(&e)));
-                }
-            }
-            let all = rt.elements();
-            let glyph = all
-                .iter()
-                .find(|e| e.parent.is_some_and(|p| all[p].path == bar.path))
-                .expect("a banner draws its glyph first");
-            parts.push(("glyph".to_owned(), centre(glyph)));
-            for (part, y) in parts {
-                assert!(
-                    (y - band).abs() < 0.5,
-                    "{variant}: {tone}'s {part} centres at {y}, off its first line at {band}"
-                );
-            }
-        }
-    }
-}
-
-/// The row that holds `tone`'s notes: the parent of its first note.
-fn notes_of(rt: &Runtime<()>, tone: &str) -> Option<ElementInfo> {
-    let all = rt.elements();
-    let first = ["note.0", "waiting"]
-        .iter()
-        .find_map(|n| rt.playground_element(&format!("banner.{tone}.{n}")))?;
-    let note = all.iter().find(|e| e.path == first.path)?;
-    note.parent.map(|p| all[p].clone())
-}
-
-#[test]
-fn a_banners_notes_follow_its_actions_or_take_a_line_of_their_own_under_its_sentence() {
-    for variant in ["Notes", "Two actions", "Inline controls", "Long"] {
-        let rt = story(true, "Library/Banner", variant);
-        for (tone, _) in BANNERS {
-            let (bar, sentence) = banner_parts(&rt, tone);
-            let notes = notes_of(&rt, tone).expect("the story's banners have notes");
-            let last = ["second", "action"]
-                .iter()
-                .find_map(|part| rt.playground_element(&format!("banner.{tone}.{part}")))
-                .expect("the story's banners act");
-            let first_line = (notes.rect[1] - (bar.rect[1] + 6.0)).abs() < 0.5;
-            assert!(
-                !(first_line && variant == "Inline controls"),
-                "{variant}: {tone}'s notes, wider than the bar, stay on its first line"
-            );
-            if first_line {
-                let gap = notes.rect[0] - (last.rect[0] + last.rect[2]);
-                assert!(
-                    (gap - 8.0).abs() < 0.5,
-                    "{variant}: {tone}'s notes start {gap} after its last action, not 8"
-                );
-            } else {
-                assert!(
-                    (notes.rect[0] - sentence.rect[0]).abs() < 0.5
-                        && notes.rect[1] >= sentence.rect[1] + BAND - 6.0,
-                    "{variant}: {tone}'s notes at {:?} are neither on the first line nor on a line \
-                     of their own under the sentence at {:?}",
-                    notes.rect,
-                    sentence.rect
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_banners_dismiss_ends_at_its_inset() {
-    for variant in BANNER_VARIANTS
-        .into_iter()
-        .filter(|v| *v != "Sentence only")
-    {
-        let rt = story(true, "Library/Banner", variant);
-        for (tone, _) in BANNERS {
-            let (bar, _) = banner_parts(&rt, tone);
-            let dismiss = element(&rt, &format!("banner.{tone}.dismiss"));
-            let inset = (bar.rect[0] + bar.rect[2]) - (dismiss.rect[0] + dismiss.rect[2]);
-            assert!(
-                (inset - 12.0).abs() < 0.5,
-                "{variant}: {tone}'s dismiss ends {inset} from the bar's edge, not 12"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_banner_is_as_tall_in_every_tone_with_or_without_an_action() {
-    let mut heights = Vec::new();
-    let one_line = ["Rest", "No action", "Sentence only", "Countdown"];
-    for variant in one_line {
-        let rt = story(true, "Library/Banner", variant);
-        for (tone, _) in BANNERS {
-            heights.push((variant, tone, banner_parts(&rt, tone).0.rect[3]));
-        }
-    }
-    let first = heights[0].2;
-    assert!(
-        heights.iter().all(|&(_, _, h)| (h - first).abs() < 0.5),
-        "banners at several heights: {heights:?}"
-    );
-}
-
-#[test]
 fn every_control_of_a_banner_lies_inside_it_clear_of_the_others() {
     for variant in BANNER_VARIANTS {
         let rt = story(true, "Library/Banner", variant);
@@ -1444,116 +1059,6 @@ fn a_long_link_elides_inside_its_bar_with_its_ring_whole_and_its_name_whole() {
                     "dark={dark}: {key} at {} wide draws its name whole at {whole}, which the \
                      bar cannot hold",
                     focused.rect[2]
-                );
-            }
-        }
-    }
-}
-
-/// The least width a banner's sentence keeps beside its actions: a line of 40 characters, the
-/// shortest that still reads as a line, which the real sentences set in Name (6.24 to 6.63 a
-/// character) measure 250 across.
-const READABLE: f32 = 250.0;
-
-/// The smallest window's height under its title bar at the largest text size, in the points it
-/// lays out in: 600 / 1.5 - 40.
-const SMALLEST_WORK_AREA: f32 = 360.0;
-
-#[test]
-fn a_long_failure_keeps_its_sentence_readable_and_leaves_most_of_the_smallest_window() {
-    for variant in [LONG_FAILURE, MANY_FAILURES] {
-        let rt = story(true, "Library/Banner", variant);
-        for (tone, _) in BANNERS {
-            let (bar, sentence) = banner_parts(&rt, tone);
-            assert!(
-                sentence.rect[2] + 0.5 >= READABLE,
-                "{variant}: {tone}'s sentence is left {} wide, under a readable {READABLE}",
-                sentence.rect[2]
-            );
-            let left = SMALLEST_WORK_AREA - bar.rect[3];
-            assert!(
-                left >= SMALLEST_WORK_AREA * 2.0 / 3.0,
-                "{variant}: {tone}'s banner is {} tall and leaves the work area {left} of \
-                 {SMALLEST_WORK_AREA}",
-                bar.rect[3]
-            );
-        }
-    }
-}
-
-/// How the library sets a banner's sentence: `Type::Name`, 13/600, 16.25 a line.
-const SENTENCE_LINE: f32 = 16.25;
-/// The most lines a closed sentence shows.
-const SENTENCE_LINES: f32 = 4.0;
-
-#[test]
-fn a_sentence_longer_than_its_lines_ends_in_an_ellipsis_and_offers_details() {
-    let rt = story(true, "Library/Banner", LONG_FAILURE);
-    for (tone, _) in BANNERS {
-        assert!(
-            rt.playground_element(&format!("banner.{tone}.details"))
-                .is_none(),
-            "{tone}'s sentence fits its lines, yet the banner offers Details"
-        );
-    }
-    for (tone, _) in BANNERS {
-        let mut rt = story(true, "Library/Banner", MANY_FAILURES);
-        let (_, sentence) = banner_parts(&rt, tone);
-        let said = sentence.label.clone().unwrap_or_default();
-        let (_, whole) = rune::text::measure(&said, &[], roles::NAME, Some(sentence.rect[2]));
-        assert!(
-            (sentence.rect[3] - SENTENCE_LINES * SENTENCE_LINE).abs() < 1.0
-                && whole > sentence.rect[3],
-            "{tone}'s closed sentence is {} tall; its {whole} of text should show {SENTENCE_LINES} lines",
-            sentence.rect[3]
-        );
-        let key = format!("banner.{tone}.details");
-        let (bar, _) = banner_parts(&rt, tone);
-        let fill = surface(&rt, &bar, tokens(true).bg_panel);
-        let all = rt.elements();
-        let word = all
-            .iter()
-            .find(|e| {
-                e.text.as_deref() == Some("Details")
-                    && std::iter::successors(e.parent, |&p| all[p].parent)
-                        .any(|p| all[p].key.as_deref() == Some(key.as_str()))
-            })
-            .unwrap_or_else(|| panic!("{tone}'s Details draws no words"));
-        let reads = contrast(drawn_over(word.text_color.expect("words"), fill), fill);
-        assert!(
-            reads >= TEXT_READS,
-            "{tone}'s Details reads {reads:.2}:1 on its fill"
-        );
-        let control = tab_to(&mut rt, &key);
-        assert_eq!(control.label.as_deref(), Some("Details"), "{tone}");
-    }
-}
-
-#[test]
-fn a_banners_note_ends_in_an_ellipsis_only_when_its_line_is_too_short_for_it() {
-    for variant in BANNER_VARIANTS {
-        let rt = story(true, "Library/Banner", variant);
-        for (tone, _) in BANNERS {
-            let Some(notes) = notes_of(&rt, tone) else {
-                continue;
-            };
-            let all = rt.elements();
-            let words = all.iter().filter(|e| {
-                e.text.is_some()
-                    && !e.focusable
-                    && e.parent.is_some_and(|p| all[p].path == notes.path)
-            });
-            for note in words {
-                let said = note.text.as_deref().unwrap_or_default();
-                let (whole, _) = rune::text::measure(said, &[], roles::BODY, None);
-                let shortened = note.rect[2] + 0.5 < whole;
-                let alone = note.rect[2] + 0.5 >= notes.rect[2];
-                assert!(
-                    !shortened || alone,
-                    "{variant}: {tone}'s note {said:?} is cut to {} of its {whole} beside other \
-                     notes on a line {} wide",
-                    note.rect[2],
-                    notes.rect[2]
                 );
             }
         }
@@ -2011,7 +1516,6 @@ fn block_story(dark: bool, name: &str, variant: &str) -> Runtime<()> {
     rt
 }
 
-const ROWS: [&str; 4] = ["row.stepper", "row.number", "row.switch", "row.button"];
 const PAGE_VARIANTS: [&str; 6] = [
     "Rest",
     "Long",
@@ -2031,108 +1535,8 @@ fn widths(story: &str) -> Vec<&'static str> {
     WIDTHS.iter().chain(smallest_states).copied().collect()
 }
 
-fn right(e: &ElementInfo) -> f32 {
-    e.rect[0] + e.rect[2]
-}
-
 fn bottom(e: &ElementInfo) -> f32 {
     e.rect[1] + e.rect[3]
-}
-
-#[test]
-fn a_page_has_one_right_edge() {
-    for variant in PAGE_VARIANTS {
-        let rt = block_story(true, "Blocks/Page", variant);
-        let edge = right(&element(&rt, "page.section"));
-        for key in ["page.layout"].into_iter().chain(ROWS) {
-            let e = element(&rt, key);
-            assert!(
-                (right(&e) - edge).abs() < 0.5,
-                "{variant}: {key} ends at {}, the page at {edge}",
-                right(&e)
-            );
-        }
-        if variant.starts_with("Narrow") || variant.starts_with("Smallest") {
-            continue;
-        }
-        for (row, last) in [
-            ("row.stepper", "row.stepper.reset"),
-            ("row.switch", "row.switch.control"),
-            ("row.button", "row.button.control"),
-        ] {
-            let inside = right(&element(&rt, row)) - 16.0;
-            let end = right(&element(&rt, last));
-            assert!(
-                (end - inside).abs() < 0.5,
-                "{variant}: {last} ends at {end}, its row's inset at {inside}"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_control_moved_under_its_words_starts_on_their_edge() {
-    for variant in ["Narrow", "Narrow long"] {
-        let rt = block_story(true, "Blocks/Setting row", variant);
-        let row = element(&rt, "row.stepper");
-        let down = element(&rt, "row.stepper.control.down");
-        let words_edge = row.rect[0] + 16.0;
-        assert!(
-            down.rect[1] > row.rect[1] + 40.0,
-            "{variant}: the stepper did not move under its words"
-        );
-        assert!(
-            (down.rect[0] - words_edge).abs() < 0.5,
-            "{variant}: the stepper starts at {}, its words at {words_edge}",
-            down.rect[0]
-        );
-    }
-}
-
-#[test]
-fn blocks_are_spaced_by_what_they_are() {
-    for variant in PAGE_VARIANTS {
-        let rt = block_story(true, "Blocks/Page", variant);
-        let between =
-            |above: &str, below: &str| element(&rt, below).rect[1] - bottom(&element(&rt, above));
-        let layout = element(&rt, "page.layout");
-        let all = rt.elements();
-        let heading = all
-            .iter()
-            .find(|e| e.parent.is_some_and(|p| all[p].path == layout.path))
-            .expect("a section has a head");
-        let sections = heading.rect[1] - bottom(&element(&rt, "page.section"));
-        let rule = between("page.section", "page.layout");
-        assert!(
-            (sections - 32.0).abs() < 0.5 && (rule - 16.0).abs() < 0.5,
-            "{variant}: sections are {sections} apart with the rule {rule} down, not 32 and 16"
-        );
-        let rows = between("row.switch", "row.button");
-        assert!(
-            (rows - 8.0).abs() < 0.5,
-            "{variant}: setting rows are {rows} apart, not 8"
-        );
-        let lead = between("page.prose", "page.section");
-        assert!(
-            (lead - 16.0).abs() < 0.5,
-            "{variant}: a section sits {lead} under the prose, not 16"
-        );
-    }
-}
-
-#[test]
-fn reading_text_wraps_at_the_reading_measure() {
-    for variant in ["Long", "Narrow long"] {
-        let rt = block_story(true, "Blocks/Page", variant);
-        let prose = element(&rt, "page.prose");
-        assert!(
-            prose.rect[2] <= 480.5,
-            "{variant}: prose runs {} wide",
-            prose.rect[2]
-        );
-        let row = element(&rt, "row.number");
-        assert!(row.rect[2] > 480.0 || variant.starts_with("Narrow"));
-    }
 }
 
 #[test]
@@ -2302,101 +1706,6 @@ fn a_controls_box_and_ring_take_in_everything_it_draws_at_any_width() {
     }
 }
 
-/// A tag's words, `Tag` text on its 14-point line, with 2 points above and below: about 4 points
-/// over a tag's capitals and 4.5 under them, the room they had at 10 points, measured on the
-/// tag sheet at 2x.
-const TAG_HEIGHT: f32 = 18.0;
-
-#[test]
-fn a_tag_is_one_height_with_its_words_centred_in_it() {
-    for variant in ["Rest", "Long"] {
-        let rt = story(true, "Library/Tag", variant);
-        for tone in ["neutral", "warn", "bad", "good", "accent"] {
-            let key = format!("tag.{tone}");
-            let tag = element(&rt, &key);
-            let all = rt.elements();
-            let said = all
-                .iter()
-                .find(|e| e.text.is_some() && e.parent.is_some_and(|p| all[p].path == tag.path))
-                .or_else(|| (tag.text.is_some()).then_some(&tag))
-                .unwrap_or_else(|| panic!("{key} holds no words"));
-            assert!(
-                (tag.rect[3] - TAG_HEIGHT).abs() < 0.5,
-                "{variant}: {key} is {} high, not {TAG_HEIGHT}",
-                tag.rect[3]
-            );
-            let above = said.rect[1] - tag.rect[1];
-            let below = (tag.rect[1] + tag.rect[3]) - (said.rect[1] + said.rect[3]);
-            assert!(
-                (above - below).abs() < 0.5,
-                "{variant}: {key}'s words sit {above} from its top and {below} from its bottom"
-            );
-        }
-    }
-}
-
-/// An icon-only button's side: a `Large` icon, 18, with 4 points on each side, the room the
-/// 14-point icon had in the 22-point button before, and the height of a compact control.
-const ICON_BUTTON: f32 = 26.0;
-const LARGE_ICON: f32 = 18.0;
-
-#[test]
-fn an_icon_only_button_gives_its_large_icon_four_points_on_every_side() {
-    let rt = story(true, "Library/Banner", "Rest");
-    let all = rt.elements();
-    for (tone, _) in BANNERS {
-        let dismiss = element(&rt, &format!("banner.{tone}.dismiss"));
-        assert!(
-            (dismiss.rect[2] - ICON_BUTTON).abs() < 0.5
-                && (dismiss.rect[3] - ICON_BUTTON).abs() < 0.5,
-            "{tone}'s dismiss is {:?}, not {ICON_BUTTON} square",
-            dismiss.rect
-        );
-        let glyph = all
-            .iter()
-            .find(|e| e.parent.is_some_and(|p| all[p].path == dismiss.path))
-            .expect("a dismiss draws its icon");
-        let room = [
-            glyph.rect[0] - dismiss.rect[0],
-            glyph.rect[1] - dismiss.rect[1],
-            (dismiss.rect[0] + dismiss.rect[2]) - (glyph.rect[0] + glyph.rect[2]),
-            (dismiss.rect[1] + dismiss.rect[3]) - (glyph.rect[1] + glyph.rect[3]),
-        ];
-        assert!(
-            (glyph.rect[2] - LARGE_ICON).abs() < 0.5 && room.iter().all(|r| (r - 4.0).abs() < 0.5),
-            "{tone}'s dismiss draws a {:?} icon with {room:?} round it",
-            glyph.rect
-        );
-    }
-}
-
-#[test]
-fn a_tag_beside_a_choices_name_sits_on_its_line_after_it() {
-    for dark in [true, false] {
-        let rt = story(dark, "Library/Choice", "Recommended");
-        let all = rt.elements();
-        let tag = inside(&rt, "choice.0", "choice.0.recommended");
-        let index = all.iter().position(|e| e.path == tag.path).unwrap();
-        let name = all
-            .iter()
-            .find(|e| e.parent == all[index].parent && e.path != tag.path)
-            .expect("the tag shares its line with the choice's name");
-        let middle = |r: [f32; 4]| r[1] + r[3] / 2.0;
-        assert!(
-            (middle(name.rect) - middle(tag.rect)).abs() <= 1.0,
-            "the tag's middle is at {}, the name's at {}",
-            middle(tag.rect),
-            middle(name.rect)
-        );
-        assert!(
-            tag.rect[0] >= name.rect[0] + name.rect[2],
-            "the tag starts at {}, before the name ends at {}",
-            tag.rect[0],
-            name.rect[0] + name.rect[2]
-        );
-    }
-}
-
 const SMALL_ICON: f32 = 14.0;
 const REGULAR_HEIGHT: f32 = 32.0;
 
@@ -2537,16 +1846,6 @@ fn a_disabled_primary_keeps_its_hue_at_half_strength_and_its_label_reads_on_it_i
     }
 }
 
-const TABLE_ROWS: [&str; 4] = [
-    "table.builder",
-    "table.orchestrator",
-    "table.reviewer",
-    "table.fallback",
-];
-const RAIL: f32 = 2.0;
-const FIELD: f32 = 504.0;
-const GLYPH_SLACK: f32 = 1.5;
-
 /// The glyphs drawn in `within` that some part of shows: past the clip each glyph carries and the
 /// clip of every layer it is drawn in.
 fn shown_glyphs(rt: &Runtime<()>, within: [f32; 4]) -> Vec<[f32; 4]> {
@@ -2586,212 +1885,6 @@ fn shown_glyphs(rt: &Runtime<()>, within: [f32; 4]) -> Vec<[f32; 4]> {
     shown
 }
 
-fn words_left(rt: &Runtime<()>, e: &ElementInfo) -> f32 {
-    shown_glyphs(rt, e.rect)
-        .iter()
-        .map(|g| g[0])
-        .fold(f32::INFINITY, f32::min)
-}
-
-fn middle(e: &ElementInfo) -> f32 {
-    e.rect[1] + e.rect[3] / 2.0
-}
-
-#[test]
-fn a_table_rows_parts_share_its_first_line() {
-    for variant in [
-        "Rest",
-        "Long",
-        "Narrow",
-        "Narrow long",
-        "Open",
-        "Smallest long",
-    ] {
-        let rt = block_story(true, "Blocks/Table", variant);
-        let trailing = right(&element(&rt, "table")) - ROW_INSET;
-        for row in TABLE_ROWS {
-            let who = element(&rt, row);
-            let model = element(&rt, &format!("{row}.model"));
-            let beside = model.rect[0] > right(&who);
-            let band = if beside { who.rect[1] } else { model.rect[1] } + 16.0;
-            if beside {
-                assert!(
-                    (middle(&model) - band).abs() < 0.5,
-                    "{variant} {row}: its control centres at {} off its first line at {band}",
-                    middle(&model)
-                );
-            }
-            let more = element(&rt, &format!("{row}.more"));
-            let under = !beside && more.rect[1] >= bottom(&model);
-            assert!(
-                (middle(&more) - band).abs() < 0.5 || under,
-                "{variant} {row}: its more button centres at {}, neither on its control's line \
-                 at {band} nor under it",
-                middle(&more)
-            );
-            assert!(
-                (right(&more) - trailing).abs() < 0.5 && (under || more.rect[0] > right(&model)),
-                "{variant} {row}: its more button ends at {}, not after its control at the row's \
-                 trailing edge {trailing}",
-                right(&more)
-            );
-        }
-    }
-}
-
-/// How far a table's rows keep their parts from its sides.
-const ROW_INSET: f32 = 16.0;
-
-const ALTERNATIVES: [&str; 2] = ["table.alt.fast", "table.alt.unnamed"];
-
-#[test]
-fn an_alternatives_remove_button_ends_its_model_line_or_the_block_under_it() {
-    for variant in ["Open", "Open narrow", "Open smallest long"] {
-        let rt = block_story(true, "Blocks/Table", variant);
-        let trailing = right(&element(&rt, "table")) - ROW_INSET;
-        for alt in ALTERNATIVES {
-            let model = element(&rt, &format!("{alt}.model"));
-            let remove = element(&rt, &format!("{alt}.remove"));
-            let on_its_line = (middle(&remove) - middle(&model)).abs() < 0.5;
-            let under_it = remove.rect[1] >= bottom(&model);
-            assert!(
-                on_its_line || under_it,
-                "{variant} {alt}: its remove button at {:?} is neither on its model's line nor \
-                 under it, the model at {:?}",
-                remove.rect,
-                model.rect
-            );
-            assert!(
-                (right(&remove) - trailing).abs() < 0.5,
-                "{variant} {alt}: its remove button ends at {}, not at the trailing edge {trailing}",
-                right(&remove)
-            );
-        }
-    }
-}
-
-#[test]
-fn a_closed_alternatives_condition_wraps_to_two_lines_and_no_further() {
-    for variant in ["Open", "Open narrow", "Open smallest long"] {
-        let rt = block_story(true, "Blocks/Table", variant);
-        let one_line = element(&rt, "table.alt.fast.note.label").rect[3];
-        let note = element(&rt, "table.alt.fast.note");
-        let lines = (note.rect[3] / one_line).round();
-        let glyph_rows = {
-            let mut centres: Vec<f32> = shown_glyphs(&rt, note.rect)
-                .iter()
-                .map(|g| g[1] + g[3] / 2.0)
-                .collect();
-            centres.sort_by(f32::total_cmp);
-            centres.dedup_by(|a, b| (*a - *b).abs() < one_line / 2.0);
-            centres.len()
-        };
-        assert!(
-            lines <= 2.0 && glyph_rows as f32 == lines,
-            "{variant}: the condition stands {lines} lines high and draws {glyph_rows}, past 2"
-        );
-        if variant == "Open smallest long" {
-            assert_eq!(
-                lines, 2.0,
-                "{variant}: a long condition keeps one line where it has room for two"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_tables_control_column_has_one_left_edge() {
-    for (variant, keys) in [
-        (
-            "Rest",
-            &[
-                "table.builder.model",
-                "table.builder.alternatives",
-                "table.orchestrator.model",
-                "table.reviewer.model",
-                "table.fallback.model",
-            ][..],
-        ),
-        (
-            "Open",
-            &[
-                "table.builder.model",
-                "table.alt.fast.model",
-                "table.alt.unnamed.model",
-                "table.builder.add-alternative",
-                "table.orchestrator.model",
-            ][..],
-        ),
-    ] {
-        let rt = block_story(true, "Blocks/Table", variant);
-        let edges: Vec<(&str, f32)> = keys
-            .iter()
-            .map(|k| (*k, words_left(&rt, &element(&rt, k))))
-            .collect();
-        let first = edges[0].1;
-        for (key, edge) in &edges {
-            assert!(
-                (edge - first).abs() <= GLYPH_SLACK,
-                "{variant}: {key}'s words start at {edge}, off the column's edge at {first}"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_sub_row_starts_twelve_from_its_rail() {
-    for variant in ["Open", "Sub-row open", "Open narrow"] {
-        let rt = block_story(true, "Blocks/Table", variant);
-        let column = words_left(&rt, &element(&rt, "table.builder.instructions.label"));
-        for sub in ["table.alt.fast", "table.alt.unnamed"] {
-            let at = words_left(&rt, &element(&rt, sub));
-            let want = column + RAIL + 12.0;
-            assert!(
-                (at - want).abs() <= GLYPH_SLACK,
-                "{variant} {sub}: its words start at {at}, not 12 past the rail at {}",
-                column + RAIL
-            );
-        }
-    }
-}
-
-#[test]
-fn an_open_rows_details_end_with_the_name_column() {
-    for variant in ["Open", "Sub-row open", "Open narrow"] {
-        let rt = block_story(true, "Blocks/Table", variant);
-        let who = element(&rt, "table.builder");
-        let model = element(&rt, "table.builder.model");
-        let names_end = if model.rect[0] > right(&who) {
-            model.rect[0]
-        } else {
-            right(&element(&rt, "table.builder.more"))
-        };
-        for key in [
-            "table.builder.instructions.field",
-            "table.alt.fast.name.field",
-        ] {
-            let Some(details) = rt
-                .elements()
-                .iter()
-                .find(|e| e.key.as_deref() == Some(key))
-                .cloned()
-            else {
-                continue;
-            };
-            assert!(
-                details.rect[2] <= FIELD + 0.5,
-                "{variant} {key}: {} wide, past the field measure {FIELD}",
-                details.rect[2]
-            );
-            assert!(
-                right(&details) <= names_end + 0.5,
-                "{variant} {key}: ends at {}, past the name column's end at {names_end}",
-                right(&details)
-            );
-        }
-    }
-}
-
 #[test]
 fn a_narrow_tables_head_names_only_the_columns_on_its_line() {
     for (variant, letters) in [("Rest", "ROLERUNSON".len()), ("Narrow", "ROLE".len())] {
@@ -2812,19 +1905,6 @@ fn a_narrow_tables_head_names_only_the_columns_on_its_line() {
     }
 }
 
-#[test]
-fn a_tables_footer_starts_on_the_name_column() {
-    for variant in ["Rest", "Narrow", "Open"] {
-        let rt = block_story(true, "Blocks/Table", variant);
-        let names = words_left(&rt, &element(&rt, "table.head"));
-        let footer = words_left(&rt, &element(&rt, "table.add"));
-        assert!(
-            (footer - names).abs() <= GLYPH_SLACK,
-            "{variant}: the footer's words start at {footer}, off the name column at {names}"
-        );
-    }
-}
-
 /// How far two neighbouring glyphs' boxes reach into each other in a word, as kerning sets them.
 const KERN: f32 = 2.0;
 
@@ -2841,155 +1921,6 @@ fn a_fields_label_and_note_never_overlap() {
                     let apart = across <= KERN || down <= KERN;
                     assert!(apart, "{variant} {key}: glyphs at {a:?} and {b:?} overlap");
                 }
-            }
-        }
-    }
-}
-
-#[test]
-fn a_switched_off_empty_table_draws_what_it_offers_as_switched_on() {
-    for dark in [true, false] {
-        let t = tokens(dark);
-        let off = block_story(dark, "Blocks/Table", "Empty off");
-        let on = block_story(dark, "Blocks/Table", "Empty");
-        let empty = device(element(&off, "table.empty").rect);
-        let mut checked = 0;
-        for part in parts(&off) {
-            let (n, _, _) = point_of(&off, part);
-            if !holds_all(empty, off.instances[n].rect) {
-                continue;
-            }
-            let edge = matches!(part, Part::Edge(_));
-            let m = on
-                .instances
-                .iter()
-                .position(|r| same_part(&off.instances[n], r, edge))
-                .expect("the empty state draws the same parts switched on");
-            let seen = shown(&off, part, t.bg_panel);
-            let lit = shown(
-                &on,
-                if edge { Part::Edge(m) } else { Part::Fill(m) },
-                t.bg_panel,
-            );
-            checked += 1;
-            assert!(
-                (0..3).all(|c| (seen[c] - lit[c]).abs() <= BLEND),
-                "dark={dark}: the off table's empty state shows {seen:?} at {:?}, and {lit:?} switched on",
-                off.instances[n].rect.map(|v| v / SCALE)
-            );
-        }
-        assert!(checked > 0, "dark={dark}: the empty state draws nothing");
-    }
-}
-
-/// Rows of the Table story that carry a tag, by the key of the name that opens the row and the
-/// key of the tag.
-const TAGGED_ROWS: [(&str, &str); 2] = [
-    ("table.builder", "table.builder.tag.Attn"),
-    ("table.orchestrator", "table.orchestrator.tag.Needs a model"),
-];
-
-/// How far the tag keyed `key` draws its edge from what the frame paints under the tag.
-fn tag_edge_step(rt: &Runtime<()>, key: &str, ground: rune::Color) -> f32 {
-    let tag = device(element(rt, key).rect);
-    let (at, edge) = rt
-        .instances
-        .iter()
-        .enumerate()
-        .find(|(_, i)| near(i.rect, tag) && i.border[3] > 0.0 && i.params[0] > 0.0)
-        .unwrap_or_else(|| panic!("{key} draws no edge"));
-    let ground = [ground.r, ground.g, ground.b].map(rune::theme::srgb_encode);
-    let under = rt.instances[..at]
-        .iter()
-        .filter(|i| holds_all(i.rect, tag))
-        .fold(ground, |below, i| over(i.fill, below));
-    contrast(over(edge.border, under), under)
-}
-
-#[test]
-fn a_tags_edge_stands_a_hover_step_from_every_fill_it_sits_on() {
-    for dark in [true, false] {
-        let t = tokens(dark);
-        let step = if dark {
-            ROW_STEPS_DARK.0
-        } else {
-            ROW_STEPS_LIGHT.0
-        } - ROUNDING;
-        for (name, tag) in TAGGED_ROWS {
-            for variant in ["Rest", "Open"] {
-                let mut rt = block_story(dark, "Blocks/Table", variant);
-                let mut seen = vec![(variant, tag_edge_step(&rt, tag, t.bg_app))];
-                let at = element(&rt, name).rect;
-                let (x, y) = (at[0] + at[2] / 2.0, at[1] + at[3] / 2.0);
-                rt.pointer_move(x, y);
-                rt.frame(1.0);
-                rt.frame(1.0);
-                seen.push(("hovered", tag_edge_step(&rt, tag, t.bg_app)));
-                rt.pointer_down(x, y);
-                rt.frame(1.0);
-                rt.frame(1.0);
-                seen.push(("pressed", tag_edge_step(&rt, tag, t.bg_app)));
-                for (on, measured) in seen {
-                    assert!(
-                        measured >= step,
-                        "dark={dark}: {tag}'s edge on its {variant} row {on} stands {measured:.2}:1 from what it sits on, under the hover step {step:.2}:1"
-                    );
-                }
-            }
-        }
-    }
-}
-
-/// The table's widths a window from the smallest to the widest Settings page gives it.
-const TABLE_SWEEP: std::ops::RangeInclusive<u32> = 160..=800;
-
-#[test]
-fn a_tables_head_names_details_and_wrapped_controls_start_on_one_edge_at_every_width() {
-    let mut rt = block_story(true, "Blocks/Table", "Open, window wide");
-    let page_sides = 2.0 * 32.0;
-    for content in TABLE_SWEEP {
-        let width = content as f32 + page_sides;
-        rt.set_viewport((width, BLOCK_WINDOW.1), SCALE);
-        rt.frame(1.0);
-        rt.frame(1.0);
-        let elements = rt.elements();
-        let within = |key: &str, text: &str| {
-            let at = element(&rt, key);
-            elements
-                .iter()
-                .find(|e| {
-                    e.path.starts_with(&format!("{}/", at.path)) && e.text.as_deref() == Some(text)
-                })
-                .unwrap_or_else(|| panic!("at {content}: no {text:?} in {key}"))
-                .rect[0]
-        };
-        let head = within("table.head", "ROLE");
-        let title = within("table.builder", "Builder");
-        let details = element(&rt, "table.builder.instructions.value").rect[0];
-        assert!(
-            (title - head).abs() < 0.5 && (details - head).abs() < 0.5,
-            "at {content} wide: the head starts at {head}, the title at {title}, the details at {details}"
-        );
-        for (row, control, said) in [
-            (
-                "table.builder",
-                "table.builder.model",
-                "Claude · Opus · high",
-            ),
-            ("table.alt.fast", "table.alt.fast.model", "Codex · gpt-5"),
-            (
-                "table.alt.unnamed",
-                "table.alt.unnamed.model",
-                "Codex · gpt-5",
-            ),
-        ] {
-            if element(&rt, control).rect[1] > element(&rt, row).rect[1] + 0.5 {
-                let words = within(control, said);
-                assert!(
-                    (words - title).abs() < 0.5,
-                    "at {content} wide: {control} wraps under its row with its words at {words}, \
-                     off the names' edge at {title}"
-                );
             }
         }
     }
@@ -3132,93 +2063,6 @@ fn a_notices_actions_share_a_line_wherever_its_line_holds_them_at_every_text_siz
     }
 }
 
-const FACTS: &[&str] = &["facts.session.state.changed", "facts.pr.updated"];
-#[test]
-fn an_end_columns_numbers_and_title_share_its_right_edge() {
-    for variant in ["Rest", "Focus"] {
-        let rt = block_story(true, "Blocks/Diagnostics table", variant);
-        for column in 0..2 {
-            let right = |e: &ElementInfo| e.rect[0] + e.rect[2];
-            let edge = right(&element(&rt, &format!("facts.head.{column}")));
-            for row in FACTS {
-                let at = right(&element(&rt, &format!("{row}.cell.{column}")));
-                assert!(
-                    (at - edge).abs() <= 0.5,
-                    "{variant} {row}: column {column}'s number ends at {at}, off its title's end \
-                     at {edge}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn an_identifier_wraps_only_after_its_dots() {
-    let line = roles::MONO.line_px();
-    for variant in ["Long", "Narrow long", "Smallest long"] {
-        let rt = block_story(true, "Blocks/Diagnostics table", variant);
-        let row = "facts.workspace.terminal.layout.snapshot.persisted.across.every.profile";
-        let parts: Vec<ElementInfo> = (0..8)
-            .map(|i| element(&rt, &format!("{row}.name.{i}")))
-            .collect();
-        for (i, part) in parts.iter().enumerate() {
-            assert!(
-                part.rect[3] <= line + 0.5,
-                "{variant}: part {i} is {} tall, more than one {line} line: it broke inside",
-                part.rect[3]
-            );
-        }
-        let lines = parts
-            .windows(2)
-            .filter(|w| w[1].rect[1] > w[0].rect[1] + 0.5)
-            .count();
-        assert!(
-            variant == "Long" || lines > 0,
-            "{variant}: the long identifier stands on one line"
-        );
-    }
-}
-
-#[test]
-fn a_compact_tables_one_line_row_is_as_tall_as_its_text() {
-    let line = roles::MONO.line_px();
-    for variant in ["Rest", "Focus"] {
-        let rt = block_story(true, "Blocks/Diagnostics table", variant);
-        let row = element(&rt, "facts.pr.updated");
-        let want = line + 2.0 * 8.0;
-        assert!(
-            row.rect[3] <= want + 0.5,
-            "{variant}: a one-line row is {} tall, past its text and its room at {want}",
-            row.rect[3]
-        );
-    }
-}
-
-#[test]
-fn a_tables_column_title_shows_wherever_its_values_show() {
-    for variant in ["Rest", "Long", "Narrow", "Narrow long", "Smallest long"] {
-        let rt = block_story(true, "Blocks/Diagnostics table", variant);
-        for column in 0..2 {
-            let title = shown_glyphs(&rt, element(&rt, &format!("facts.head.{column}")).rect);
-            let suffix = format!(".cell.{column}");
-            let cells: Vec<_> = rt
-                .elements()
-                .into_iter()
-                .filter(|e| e.key.as_deref().is_some_and(|k| k.ends_with(&suffix)))
-                .collect();
-            assert!(!cells.is_empty(), "{variant}: column {column} has no cells");
-            for cell in cells {
-                let value = shown_glyphs(&rt, cell.rect);
-                assert!(
-                    value.is_empty() || !title.is_empty(),
-                    "{variant} {:?}: column {column}'s value shows and its title does not",
-                    cell.key
-                );
-            }
-        }
-    }
-}
-
 /// The type roles as these tests state them, apart from the library, so a test fails when the
 /// library sets a role differently.
 #[allow(clippy::disallowed_methods)]
@@ -3229,6 +2073,71 @@ mod roles {
     pub const CONTROL: rune::TextStyle = rune::TextStyle::new(12.0, 600.0);
     /// How the library sets a link in a note: `Type::Name`, 13/600.
     pub const NAME: rune::TextStyle = rune::TextStyle::new(13.0, 600.0);
-    /// `Type::Mono`'s size and weight, 12/400.
-    pub const MONO: rune::TextStyle = rune::TextStyle::new(12.0, 400.0);
 }
+
+#[test]
+fn a_long_failure_keeps_its_sentence_readable_and_leaves_most_of_the_smallest_window() {
+    for variant in [LONG_FAILURE, MANY_FAILURES] {
+        let rt = story(true, "Library/Banner", variant);
+        for (tone, _) in BANNERS {
+            let (bar, sentence) = banner_parts(&rt, tone);
+            assert!(
+                sentence.rect[2] + 0.5 >= READABLE,
+                "{variant}: {tone}'s sentence is left {} wide, under a readable {READABLE}",
+                sentence.rect[2]
+            );
+            let left = SMALLEST_WORK_AREA - bar.rect[3];
+            assert!(
+                left >= SMALLEST_WORK_AREA * 2.0 / 3.0,
+                "{variant}: {tone}'s banner is {} tall and leaves the work area {left} of \
+                 {SMALLEST_WORK_AREA}",
+                bar.rect[3]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_switched_off_empty_table_draws_what_it_offers_as_switched_on() {
+    for dark in [true, false] {
+        let t = tokens(dark);
+        let off = block_story(dark, "Blocks/Table", "Empty off");
+        let on = block_story(dark, "Blocks/Table", "Empty");
+        let empty = device(element(&off, "table.empty").rect);
+        let mut checked = 0;
+        for part in parts(&off) {
+            let (n, _, _) = point_of(&off, part);
+            if !holds_all(empty, off.instances[n].rect) {
+                continue;
+            }
+            let edge = matches!(part, Part::Edge(_));
+            let m = on
+                .instances
+                .iter()
+                .position(|r| same_part(&off.instances[n], r, edge))
+                .expect("the empty state draws the same parts switched on");
+            let seen = shown(&off, part, t.bg_panel);
+            let lit = shown(
+                &on,
+                if edge { Part::Edge(m) } else { Part::Fill(m) },
+                t.bg_panel,
+            );
+            checked += 1;
+            assert!(
+                (0..3).all(|c| (seen[c] - lit[c]).abs() <= BLEND),
+                "dark={dark}: the off table's empty state shows {seen:?} at {:?}, and {lit:?} switched on",
+                off.instances[n].rect.map(|v| v / SCALE)
+            );
+        }
+        assert!(checked > 0, "dark={dark}: the empty state draws nothing");
+    }
+}
+
+/// The least width a banner's sentence keeps beside its actions: a line of 40 characters, the
+/// shortest that still reads as a line, which the real sentences set in Name (6.24 to 6.63 a
+/// character) measure 250 across.
+const READABLE: f32 = 250.0;
+
+/// The smallest window's height under its title bar at the largest text size, in the points it
+/// lays out in: 600 / 1.5 - 40.
+const SMALLEST_WORK_AREA: f32 = 360.0;

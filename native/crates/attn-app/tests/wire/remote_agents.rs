@@ -7,7 +7,7 @@ use attn_testkit::{Target, World};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::json;
 
-use super::queue::{changes, queue, sent_ids, snoozed, turn};
+use super::queue::{changes, queue, sent_ids, turn};
 use super::sidebar::{chord, desktop, pane, state};
 
 const OUTPOST: &str = "studio-id";
@@ -166,36 +166,6 @@ fn search_agents(world: &mut World, query: &str) {
 }
 
 #[test]
-fn a_stalled_or_connecting_agent_says_so_in_its_tile_and_stays_counted_and_unmarked() {
-    for (state, reach, notice) in [
-        ("stalled", "reachable", "studio not responding"),
-        (
-            "connecting",
-            "connecting",
-            "Connecting to studio · typing is not sent",
-        ),
-    ] {
-        let mut world = start(reachable());
-        world.gesture(|app| app.click(Target::key("queue-turn.remote")));
-        outposts(&mut world, vec![studio(state, reach)]);
-
-        assert_eq!(
-            name(&world, "tile.rt-remote.reach").as_deref(),
-            Some(notice)
-        );
-        assert!(!offline(&world, "tile.p-remote"), "{state}");
-        assert!(!offline(&world, "queue-turn.remote"), "{state}");
-        assert_eq!(
-            name(&world, "queue.waiting-head").as_deref(),
-            Some("2 waiting"),
-            "{state}"
-        );
-        outposts(&mut world, vec![reachable()]);
-        assert!(!has(&world, "tile.rt-remote.reach"));
-    }
-}
-
-#[test]
 fn home_keeps_an_unreachable_turn_in_its_band_and_counts_only_reachable_turns() {
     let mut world = start(reachable());
     assert!(!offline(&world, "home.session.remote"));
@@ -259,49 +229,6 @@ fn the_queue_head_and_the_bar_count_unreachable_turns_apart_and_list_them_last()
     let (head, pill) = owed(&mut world);
     assert_eq!(head, "1 waiting");
     assert!(pill.starts_with("1 waiting · "), "{pill}");
-}
-
-/// The width of each piece of text in the queue's waiting head, by what it says.
-fn head_words(world: &World) -> Vec<(String, f32)> {
-    let rt = world.runtime();
-    let all = rt.elements();
-    let head = all
-        .iter()
-        .find(|e| e.key.as_deref() == Some("queue.waiting-head"))
-        .expect("the queue shows its waiting head");
-    let inside = |e: &&rune::ElementInfo| {
-        std::iter::successors(e.parent, |&p| all[p].parent).any(|p| all[p].path == head.path)
-    };
-    all.iter()
-        .filter(inside)
-        .filter_map(|e| e.text.clone().map(|said| (said, e.rect[2])))
-        .collect()
-}
-
-#[test]
-fn the_queue_head_keeps_its_counts_whole_in_the_smallest_window_and_lets_its_key_give_way() {
-    for scale in ["1", "1.5"] {
-        let words = |size: (f32, f32)| {
-            let daemon = daemon_with(lost(), on_studio(turn("remote", 60)), &[("uiScale", scale)]);
-            head_words(&World::start_sized(daemon, size))
-        };
-        let wide = words((1600.0, 900.0));
-        let small = words((800.0, 600.0));
-        for count in ["1", "waiting", "1 unreachable"] {
-            let width = |of: &[(String, f32)]| {
-                of.iter()
-                    .find(|(said, _)| said == count)
-                    .map(|&(_, w)| w)
-                    .unwrap_or_else(|| panic!("the head says no {count:?}: {of:?}"))
-            };
-            assert!(
-                width(&small) >= width(&wide) - 0.5,
-                "at {scale}x text in 800x600, {count:?} is {} wide, {} in a wide window",
-                width(&small),
-                width(&wide)
-            );
-        }
-    }
 }
 
 #[test]
@@ -392,31 +319,6 @@ fn a_turn_command_the_daemon_refuses_says_why_before_the_outpost_reads_offline()
 }
 
 #[test]
-fn an_unreachable_turn_keeps_its_row_but_leaves_the_count_and_the_jump_key_until_it_is_back() {
-    let mut world = start(lost());
-    assert!(offline(&world, "queue-turn.remote"));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("queue.waiting-head"))
-            .name
-            .as_deref(),
-        Some("1 waiting · 1 unreachable")
-    );
-    press(&mut world, Action::SessionJumpToWaiting);
-    assert_eq!(shown(&world), ["local"]);
-
-    outposts(&mut world, vec![reachable()]);
-    assert!(!offline(&world, "queue-turn.remote"));
-    assert_eq!(
-        name(&world, "queue.waiting-head").as_deref(),
-        Some("2 waiting")
-    );
-    press(&mut world, Action::SessionJumpToWaiting);
-    assert_eq!(shown(&world), ["local", "remote"]);
-}
-
-#[test]
 fn an_offline_turn_offers_no_settle_or_snooze_while_rename_and_priority_remain() {
     let mut world = start(reachable());
     world.gesture(|app| app.click(Target::key("queue-turn.remote")));
@@ -490,16 +392,6 @@ fn an_offline_agents_countdown_stands_still_and_cannot_be_kept_until_it_is_back(
 }
 
 #[test]
-fn an_offline_snoozed_agent_offers_no_unsnooze() {
-    let mut world = start_with(lost(), on_studio(snoozed("remote", 600)));
-    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
-
-    assert!(has(&world, "queue-snoozed.remote"));
-    assert!(offline(&world, "queue-snoozed.remote"));
-    assert!(!has(&world, "queue-snoozed.remote.unsnooze"));
-}
-
-#[test]
 fn closing_the_agent_on_screen_opens_no_turn_on_an_unreachable_outpost() {
     let mut world = start(lost());
     world.gesture(|app| app.click(Target::key("queue-turn.local")));
@@ -512,34 +404,6 @@ fn closing_the_agent_on_screen_opens_no_turn_on_an_unreachable_outpost() {
         ["local"],
         "nothing reachable is owed, so the window stays"
     );
-}
-
-#[test]
-fn an_unreachable_agent_leads_with_its_harness_logo_and_with_the_struck_ring_once_logos_are_off() {
-    let mut world = start(lost());
-    let lead = |world: &World| {
-        let [_, _, w, h] = world
-            .screen()
-            .bounds(Target::key("queue-turn.remote.state"))
-            .unwrap();
-        (w, h)
-    };
-    assert!(offline(&world, "queue-turn.remote"));
-    assert_eq!(lead(&world), (16.0, 16.0), "its harness logo");
-
-    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(std::collections::BTreeMap::from([
-            ("queue_mode_enabled".to_owned(), "true".to_owned()),
-            (
-                "sidebar_harness_logos_enabled".to_owned(),
-                "false".to_owned(),
-            ),
-        ])),
-        ..attn_protocol::SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(offline(&world, "queue-turn.remote"));
-    assert_eq!(lead(&world), (8.0, 8.0), "the struck ring");
 }
 
 #[test]

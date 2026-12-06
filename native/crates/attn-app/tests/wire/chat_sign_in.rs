@@ -14,7 +14,8 @@ use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::Key;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use super::chat_tile::{change, emit, idle, press, rows, sigma, start_as, timeline};
 use crate::wire::terminal::output_frame_to;

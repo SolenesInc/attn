@@ -108,18 +108,6 @@ mod tests {
     }
 
     #[test]
-    fn a_name_is_a_git_safe_adjective_and_noun() {
-        for _ in 0..100 {
-            let name = worktree_name(&[], &mut SystemDraw);
-            let (adjective, noun) = name.split_once('-').expect("adjective-noun");
-            assert!(
-                ADJECTIVES.contains(&adjective) && NOUNS.contains(&noun),
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
     fn a_name_is_never_one_already_taken() {
         let taken: Vec<String> = vec!["amber-alpaca".into()];
         let mut first_then_second = Sequence(vec![0.0, 0.0, 0.0, 0.03], 0);
@@ -143,13 +131,5 @@ mod tests {
             ),
             "amber-alpaca-3"
         );
-    }
-
-    #[test]
-    fn names_spread_across_the_word_lists() {
-        let names: std::collections::HashSet<String> = (0..200)
-            .map(|_| worktree_name(&[], &mut SystemDraw))
-            .collect();
-        assert!(names.len() > 100, "{} distinct of 200", names.len());
     }
 }

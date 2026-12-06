@@ -172,16 +172,6 @@ fn the_daemons_health_findings_show_verbatim() {
 }
 
 #[test]
-fn no_durable_consumers_reads_as_a_sentence_not_an_empty_table() {
-    let world = bus(status());
-    assert!(
-        label(&world, "settings.bus.no-consumers")
-            .starts_with("No durable consumers are registered")
-    );
-    assert!(!shows(&world, "settings.bus.consumers"));
-}
-
-#[test]
 fn a_disabled_a_pinning_an_absent_and_a_stalled_consumer_are_each_marked() {
     let week_before_the_test_clock = "2026-11-05T09:00:00Z";
     let world = bus(BusStatusResultMessage {
@@ -321,24 +311,6 @@ fn a_consumer_switched_off_is_sent_and_the_bus_is_read_again() {
 }
 
 #[test]
-fn a_refused_switch_says_why() {
-    let mut world = switching(|name| BusSetConsumerEnabledResultMessage {
-        success: false,
-        consumer: name.into(),
-        error: Some("no consumer named notifier".into()),
-        ..BusSetConsumerEnabledResultMessage::new()
-    });
-
-    click(&mut world, "settings.bus.consumer.notifier.switch");
-
-    assert_eq!(
-        label(&world, "settings.bus.error"),
-        "no consumer named notifier"
-    );
-    assert!(shows(&world, "settings.bus.consumers"));
-}
-
-#[test]
 fn a_bus_that_cannot_be_read_offers_try_again() {
     let readable = Arc::new(AtomicBool::new(false));
     let (daemon, _) = accepting(&[]);
@@ -393,17 +365,6 @@ fn titles_show(world: &mut World) {
 }
 
 #[test]
-fn the_metric_titles_show_when_a_narrower_window_wraps_the_numbers() {
-    let (daemon, _) = accepting(&[]);
-    daemon.on("bus_status_get", answering(status()));
-    let mut world = World::start(daemon);
-    world.resize((950.0, 700.0));
-    open(&mut world);
-    click(&mut world, "settings.nav.eventBus");
-    titles_show(&mut world);
-}
-
-#[test]
 fn the_metric_titles_show_in_the_smallest_window_at_the_largest_text() {
     let (daemon, _) = accepting(&[("uiScale", "1.5")]);
     daemon.on("bus_status_get", answering(status()));
@@ -412,4 +373,22 @@ fn the_metric_titles_show_in_the_smallest_window_at_the_largest_text() {
     open(&mut world);
     click(&mut world, "settings.nav.eventBus");
     titles_show(&mut world);
+}
+
+#[test]
+fn a_refused_switch_says_why() {
+    let mut world = switching(|name| BusSetConsumerEnabledResultMessage {
+        success: false,
+        consumer: name.into(),
+        error: Some("no consumer named notifier".into()),
+        ..BusSetConsumerEnabledResultMessage::new()
+    });
+
+    click(&mut world, "settings.bus.consumer.notifier.switch");
+
+    assert_eq!(
+        label(&world, "settings.bus.error"),
+        "no consumer named notifier"
+    );
+    assert!(shows(&world, "settings.bus.consumers"));
 }

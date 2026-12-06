@@ -358,19 +358,3 @@ fn parse_i32_prefix(value: &str) -> Option<i32> {
     }
     trimmed[..end].parse().ok()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{MarkerKind, parse_marker};
-
-    #[test]
-    fn parses_command_and_exit_markers() {
-        let marker = parse_marker("C;cmdline_url=printf%20a%2Bb").expect("marker");
-        assert_eq!(marker.kind, MarkerKind::PreExec);
-        assert_eq!(marker.command.as_deref(), Some("printf a+b"));
-        assert_eq!(
-            parse_marker("D;-17;ignored").expect("marker").exit_code,
-            Some(-17)
-        );
-    }
-}

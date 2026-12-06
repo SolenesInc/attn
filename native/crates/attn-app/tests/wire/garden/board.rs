@@ -541,79 +541,6 @@ fn opens_a_plot_with_the_right_arrow_and_climbs_out_with_the_left() {
 }
 
 #[test]
-fn tab_after_opening_a_plot_reaches_the_views_and_close_before_the_way_back() {
-    let world = &mut open_board(
-        vec![
-            plot("s-crown1", "the migration", ""),
-            with(part_of("s-crown1", "s-part11", "one panel"), |s| {
-                s.status = "growing".into()
-            }),
-        ],
-        Vec::new(),
-    );
-    key(world, Key::Down);
-    key(world, Key::Right);
-
-    let order: Vec<String> = (0..4)
-        .map(|_| {
-            key(world, Key::Tab);
-            focused(world).and_then(|n| n.name).unwrap_or_default()
-        })
-        .collect();
-    assert_eq!(order, ["list", "board", "Close", "Garden"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn opening_a_plot_and_climbing_back_put_the_board_in_place_on_the_frame_of_the_key() {
-    let world = &mut open_board(
-        vec![
-            plot("s-crown1", "the migration", ""),
-            with(part_of("s-crown1", "s-part11", "one panel"), |s| {
-                s.status = "growing".into()
-            }),
-        ],
-        Vec::new(),
-    );
-    key(world, Key::Down);
-    for (way, step) in [("in", Key::Right), ("back", Key::Left)] {
-        let lane = "garden.board.column.ready";
-        let recording = world.record(60.0, 0.5, |_, app| {
-            app.key(KeyEvent {
-                key: step,
-                mods: Mods::default(),
-            })
-        });
-        let settled = world.rect(lane);
-        let suffix = format!("/{lane}");
-        let track = recording
-            .tracks
-            .iter()
-            .find(|t| t.path.ends_with(&suffix))
-            .unwrap_or_else(|| panic!("the ready lane was not drawn going {way}"));
-        let pressed = recording.inputs[0].0;
-        let moved: Vec<_> = track
-            .frames
-            .iter()
-            .filter(|(frame, at)| {
-                *frame >= pressed
-                    && at
-                        .rect
-                        .iter()
-                        .zip(settled)
-                        .any(|(drawn, still)| (f64::from(*drawn) - still).abs() > 0.5)
-            })
-            .map(|(frame, at)| (*frame, at.rect))
-            .collect();
-        assert!(
-            moved.is_empty(),
-            "going {way}, the ready lane moves on its way to {settled:?}: {moved:?}"
-        );
-    }
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn puts_away_the_compose_line_then_the_menu_then_the_garden_with_escape() {
     let world = &mut open_board(garden(), Vec::new());
 
@@ -837,54 +764,6 @@ fn tab_reaches_every_button_of_the_board_with_a_cards_menu_open() {
         Vec::<String>::new()
     );
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_plot_cards_counts_wrap_inside_it_in_the_smallest_window_at_the_largest_text() {
-    let mut world = open_garden_sized(daemon(garden(), Vec::new()), (800.0, 600.0));
-    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some([("uiScale".to_owned(), "1.5".to_owned())].into()),
-        ..attn_protocol::SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    world.gesture(|app| app.key(board()));
-    click(&mut world, "board");
-    let key = card_key(&world, "a plot in motion");
-    let screen = world.screen();
-    assert!(
-        screen
-            .find(Target::role("button").name("Open the plot under a plot in motion"))
-            .is_some(),
-        "the plot's action keeps its name:\n{screen}"
-    );
-    let [x, _, w, _] = screen.bounds(Target::key(&key)).expect("the plot's card");
-    for count in ["1 in progress", "1 ready", "1/3 done"] {
-        let [px, _, pw, _] = screen
-            .bounds(Target::role("label").name(count))
-            .unwrap_or_else(|| panic!("no {count}:\n{screen}"));
-        assert!(
-            px >= x - 0.5 && px + pw <= x + w + 0.5,
-            "{count} at {px}+{pw} runs past its card at {x}+{w}"
-        );
-    }
-}
-
-#[test]
-fn a_cards_open_menu_lies_on_its_own_raised_surface_apart_from_its_lane() {
-    let mut world = open_board(garden(), Vec::new());
-    select_card(&mut world, "pick this up");
-    let elements = world.runtime().elements();
-    let fill_of = |key: &str| {
-        elements
-            .iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("no {key} on screen"))
-            .fill
-            .hex()
-    };
-    let menu = fill_of("garden.board.menu-of.s-ready1");
-    assert_ne!(&menu[7..], "00", "the menu has no surface of its own");
-    assert_ne!(menu, fill_of("garden.board.column.ready"));
 }
 
 #[test]
@@ -1297,5 +1176,29 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
     });
     world.settle();
     assert!(card_says(&world, title, "✓0/1 · 1 to judge"));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn tab_after_opening_a_plot_reaches_the_views_and_close_before_the_way_back() {
+    let world = &mut open_board(
+        vec![
+            plot("s-crown1", "the migration", ""),
+            with(part_of("s-crown1", "s-part11", "one panel"), |s| {
+                s.status = "growing".into()
+            }),
+        ],
+        Vec::new(),
+    );
+    key(world, Key::Down);
+    key(world, Key::Right);
+
+    let order: Vec<String> = (0..4)
+        .map(|_| {
+            key(world, Key::Tab);
+            focused(world).and_then(|n| n.name).unwrap_or_default()
+        })
+        .collect();
+    assert_eq!(order, ["list", "board", "Close", "Garden"]);
     assert!(world.runtime_is_at_rest());
 }

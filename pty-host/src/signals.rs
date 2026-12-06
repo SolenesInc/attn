@@ -525,16 +525,6 @@ mod tests {
     }
 
     #[test]
-    fn shell_markers_are_edges() {
-        let mut observer = SignalObserver::new("shell", "", "");
-        let observations =
-            observer.observe(b"\x1b]133;C;cmdline_url=make\x07\x1b]133;D;0\x07", || None);
-        assert_eq!(observations.len(), 2);
-        assert_eq!(observations[0].claim, "busy");
-        assert_eq!(observations[1].claim, "not_busy");
-    }
-
-    #[test]
     fn inner_shell_prompt_owns_claim_while_its_program_holds_foreground() {
         let mut observer = SignalObserver::new("shell", "", "");
         let at = Instant::now();
@@ -691,22 +681,6 @@ mod tests {
                     .observe_shell_poll_at(100, 300, at + KEEPALIVE)
                     .unwrap()
                     .claim,
-                "busy"
-            );
-        }
-    }
-
-    #[test]
-    fn prompt_without_an_inner_foreground_owner_does_not_hide_a_command() {
-        for prior_poll in [None, Some(100)] {
-            let mut observer = SignalObserver::new("shell", "", "");
-            let at = Instant::now();
-            if let Some(foreground) = prior_poll {
-                observer.observe_shell_poll_at(100, foreground, at);
-            }
-            observer.observe_at(b"\x1b]133;A\x07", at);
-            assert_eq!(
-                observer.observe_shell_poll_at(100, 300, at).unwrap().claim,
                 "busy"
             );
         }

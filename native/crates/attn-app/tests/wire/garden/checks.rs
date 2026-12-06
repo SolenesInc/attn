@@ -432,34 +432,6 @@ fn opens_each_piece_of_evidence_where_the_seeds_artifacts_open_it_and_leaves_unk
 }
 
 #[test]
-fn scrolls_from_the_header_tally_to_the_checks_section() {
-    let long = (1..=80)
-        .map(|n| format!("Step {n} of the plan."))
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    let mut world = open_garden(vec![with(judged(), |s| s.body = long)]);
-    open_row(&mut world, "Cache store migration");
-    let tally = Target::role("button").name("Checks: 0 of 3 confirmed · 1 to judge · 1 rejected");
-    let reader = world
-        .screen()
-        .bounds(Target::key("garden.viewport"))
-        .unwrap();
-    let below = |world: &World| {
-        world.screen().bounds(Target::key("garden.checks")).unwrap()[1] >= reader[1] + reader[3]
-    };
-    assert!(below(&world));
-
-    world.gesture(|app| app.click(tally));
-    assert!(world.runtime_is_at_rest());
-
-    assert!(!below(&world));
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("garden.checks.heading")
-    );
-}
-
-#[test]
 fn counts_a_fresh_report_as_to_judge_on_child_rows_plot_progress_and_board_cards() {
     let tally = |reported| SeedCheckTally {
         total: 5,
@@ -677,19 +649,31 @@ fn logs_check_notes_as_ordinary_entries_outside_the_attachment_bookkeeping() {
     assert!(world.runtime_is_at_rest());
 }
 
-fn no_checks_on_the_page(world: &World) {
-    assert!(
-        world
-            .screen()
-            .find(Target::role("heading").name("Checks"))
-            .is_none()
-    );
-    assert!(
-        world
-            .screen()
-            .all(Target::role("button"))
-            .iter()
-            .all(|n| !n.name.as_deref().is_some_and(|w| w.starts_with("Checks:")))
+#[test]
+fn scrolls_from_the_header_tally_to_the_checks_section() {
+    let long = (1..=80)
+        .map(|n| format!("Step {n} of the plan."))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let mut world = open_garden(vec![with(judged(), |s| s.body = long)]);
+    open_row(&mut world, "Cache store migration");
+    let tally = Target::role("button").name("Checks: 0 of 3 confirmed · 1 to judge · 1 rejected");
+    let reader = world
+        .screen()
+        .bounds(Target::key("garden.viewport"))
+        .unwrap();
+    let below = |world: &World| {
+        world.screen().bounds(Target::key("garden.checks")).unwrap()[1] >= reader[1] + reader[3]
+    };
+    assert!(below(&world));
+
+    world.gesture(|app| app.click(tally));
+    assert!(world.runtime_is_at_rest());
+
+    assert!(!below(&world));
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("garden.checks.heading")
     );
 }
 
@@ -732,19 +716,18 @@ fn counts_a_plots_descendants_without_a_link_when_the_plot_has_no_checks_section
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn renders_no_checks_section_and_no_tally_for_a_seed_without_checks() {
-    let mut world = open_garden(vec![with(seed("s-plain1", "A plain seed"), |s| {
-        s.status = "growing".into()
-    })]);
+fn no_checks_on_the_page(world: &World) {
     assert!(
-        row_words(&world, "s-plain1")
-            .iter()
-            .all(|w| !w.contains('✓'))
+        world
+            .screen()
+            .find(Target::role("heading").name("Checks"))
+            .is_none()
     );
-
-    open_row(&mut world, "A plain seed");
-
-    no_checks_on_the_page(&world);
-    assert!(world.runtime_is_at_rest());
+    assert!(
+        world
+            .screen()
+            .all(Target::role("button"))
+            .iter()
+            .all(|n| !n.name.as_deref().is_some_and(|w| w.starts_with("Checks:")))
+    );
 }

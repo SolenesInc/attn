@@ -1,3 +1,4 @@
+use super::super::sidebar::chord;
 use attn_app::Action;
 use attn_protocol::{
     GitOperation, GitOperationFinishedMessage, GitOperationStartedMessage, Session, Worktree,
@@ -8,7 +9,7 @@ use attn_testkit::{Request, World, message};
 use rune::Key;
 
 use super::super::queue::ago;
-use super::super::sidebar::{chord, desktop, pane, session, state};
+use super::super::sidebar::{desktop, pane, session, state};
 use super::{
     click, come_back, entry, focused, hang_up, has, heard, ledger_daemon, letter, name, open,
     plain, query_text, rows, selected, shown_session, text_in, type_query,

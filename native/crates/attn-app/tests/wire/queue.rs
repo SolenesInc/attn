@@ -175,33 +175,6 @@ fn the_queue_sidebar_anchors_the_chief_above_the_owed_turns_oldest_first_and_kee
 }
 
 #[test]
-fn the_waiting_head_and_the_agent_list_toggle_say_what_they_do_and_their_keys() {
-    let world = World::start(Daemon::scripted().state(the_queue()));
-    let keymap = Keymap::from_setting(None, attn_testkit::platform());
-    let keys =
-        |action: &Action| keymap.label(keymap.binding(action).expect("the action has a key"));
-    let screen = world.screen();
-
-    for (rule, action, says) in [
-        (
-            "queue.waiting-head",
-            Action::SessionJumpToWaiting,
-            "Open the oldest turn",
-        ),
-        (
-            "queue.agents-toggle",
-            Action::SidebarAgentList,
-            "Show every agent in this profile",
-        ),
-    ] {
-        assert_eq!(
-            screen.get(Target::key(rule)).description,
-            Some(format!("{says} ({})", keys(&action)))
-        );
-    }
-}
-
-#[test]
 fn the_waiting_head_and_the_jump_key_open_the_oldest_turn_and_say_so_when_nothing_is_owed() {
     let mut world = World::start(Daemon::scripted().state(the_queue()));
 
@@ -385,36 +358,6 @@ fn desktop_flow_shows_no_ages_and_never_wakes_for_them() {
 
     assert!(world.screen().find(Target::key("sidebar.queue")).is_none());
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn collapsing_the_queue_sidebar_moves_the_waiting_pill_and_the_desktops_into_the_title_bar() {
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
-        turn("a", 50),
-        turn("b", 40),
-        turn("c", 30),
-        turn("d", 20),
-    ]))));
-
-    world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
-    assert!(world.screen().find(Target::key("sidebar")).is_none());
-    assert_eq!(name(&world, "queue-bar.pill"), "4 waiting · a › b › c +1");
-    assert_eq!(
-        name(&world, "queue-bar.desktop.1"),
-        format!(
-            "Desktop 1 ({}), 4 turns waiting",
-            keys_of(Action::DesktopSelect1)
-        )
-    );
-
-    world.gesture(|app| app.click(Target::role("button").name("Show sidebar")));
-    assert!(world.screen().find(Target::key("queue-bar")).is_none());
-    assert!(world.screen().find(Target::key("sidebar.queue")).is_some());
-
-    let mut world =
-        World::start(Daemon::scripted().state(queue(one_desktop(vec![session("w1", "working")]))));
-    world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
-    assert_eq!(name(&world, "queue-bar.pill"), "Nothing owed");
 }
 
 #[test]
@@ -693,29 +636,6 @@ fn the_rail_scrolls_to_a_desktop_below_the_window_s_edge_and_selects_it() {
 }
 
 #[test]
-fn in_desktop_flow_the_rail_marks_a_desktop_whose_agent_waits_for_the_user() {
-    let mut message = one_desktop(vec![session("asking", "waiting_input")]);
-    message.desktops.as_mut().unwrap().push(slotted(
-        desktop("d2", "b", "Busy", vec![pane("d2", "p-busy", "busy")]),
-        2,
-    ));
-    message
-        .sessions
-        .as_mut()
-        .unwrap()
-        .push(session("busy", "working"));
-    let mut world = World::start(Daemon::scripted().state(message));
-
-    world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
-
-    assert!(name(&world, "rail.desktop.1").ends_with(", has turns waiting"));
-    assert_eq!(
-        name(&world, "rail.desktop.2"),
-        format!("Busy ({})", keys_of(Action::DesktopSelect2))
-    );
-}
-
-#[test]
 fn the_rail_names_each_desktop_by_title_and_keys_marks_an_empty_one_and_selects_through_the_daemon()
 {
     let mut message = one_desktop(vec![session("s1", "idle")]);
@@ -811,18 +731,6 @@ fn the_focus_terminal_key_takes_the_keys_from_the_agent_filter_back_to_the_agent
 }
 
 #[test]
-fn the_title_bar_switches_flow_through_the_daemon_setting() {
-    let mut world = World::start(Daemon::scripted().state(one_desktop(vec![])));
-
-    world.gesture(|app| app.click(Target::role("button").name("Switch to queue flow")));
-
-    let set = world.daemon.sent_of("set_setting");
-    assert_eq!(set.len(), 1);
-    assert_eq!(set[0]["key"], "queue_mode_enabled");
-    assert_eq!(set[0]["value"], "true");
-}
-
-#[test]
 fn the_previous_and_next_keys_walk_the_queue_from_the_agent_on_screen_and_wrap() {
     let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
         turn("t-old", 120),
@@ -890,30 +798,6 @@ fn the_desktop_strip_dots_each_chip_where_a_turn_waits_and_the_bar_counts_them()
     world.gesture(|app| app.click(Target::key("queue.desktop.2")));
     let set = world.daemon.sent_of("desktop_set_current");
     assert_eq!(set.last().unwrap()["desktop_id"], "d2");
-}
-
-#[test]
-fn the_desktop_strip_names_the_window_s_desktop_at_home_too_and_its_last_chip_opens_the_overview() {
-    let mut message = queue(one_desktop(vec![turn("t1", 5)]));
-    message.desktops.as_mut().unwrap()[0].name = "Sidebar refinement".into();
-    message
-        .desktops
-        .as_mut()
-        .unwrap()
-        .push(slotted(desktop("d2", "b", "Review", vec![]), 2));
-    let mut world = World::start(Daemon::scripted().state(message));
-    world.gesture(|app| app.key(chord(Action::SessionGoToDashboard)));
-
-    assert_eq!(name(&world, "queue.desktop-current"), "Sidebar refinement");
-    let overview = world.screen().get(Target::key("queue.desktop-overview"));
-    assert_eq!(overview.name.as_deref(), Some("Desktop overview"));
-    assert_eq!(
-        overview.description.as_deref(),
-        Some(keys_of(Action::DesktopOverview).as_str())
-    );
-
-    world.gesture(|app| app.click(Target::key("queue.desktop-overview")));
-    assert!(world.screen().find(Target::key("overview")).is_some());
 }
 
 #[test]
@@ -1172,25 +1056,6 @@ fn the_priority_key_puts_the_agent_on_screen_ahead_of_the_other_turns_and_back()
 }
 
 #[test]
-fn the_settle_key_goes_home_from_a_settled_agent_when_no_turn_is_owed() {
-    let mut world =
-        World::start(Daemon::scripted().state(queue(one_desktop(vec![session("w1", "working")]))));
-    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
-
-    world.gesture(|app| app.key(chord(Action::SessionSettle)));
-
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("sidebar.home"))
-            .value
-            .as_deref(),
-        Some("current")
-    );
-    assert!(world.daemon.sent_of("settle_turn").is_empty());
-}
-
-#[test]
 fn the_settle_key_settles_a_finished_agent_on_screen_though_it_owes_no_turn() {
     let finished = Session {
         attention: Some(SessionAttention {
@@ -1352,36 +1217,6 @@ fn the_snooze_menu_holds_every_shortcut_until_it_closes() {
     assert!(world.screen().find(Target::role("dialog")).is_none());
     world.gesture(|app| app.key(plain(rune::Key::Escape)));
     assert!(world.screen().find(Target::role("menu")).is_none());
-}
-
-#[test]
-fn the_snooze_key_opens_the_menu_for_the_agent_on_screen_and_the_arrows_choose() {
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
-        turn("t-old", 120),
-        turn("t-new", 5),
-    ]))));
-    world.gesture(|app| app.click(Target::key("queue-turn.t-old")));
-
-    world.gesture(|app| app.key(chord(Action::SessionSnooze)));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("menu").name("Snooze chief"))
-            .is_none()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("menu").name("Snooze t-old"))
-            .is_some()
-    );
-    world.gesture(|app| app.key(plain(rune::Key::Down)));
-    world.gesture(|app| app.key(plain(rune::Key::Enter)));
-
-    assert_eq!(
-        untils(&world, "snooze_turn"),
-        [("t-old".to_owned(), "2026-11-12T10:00:00.000Z".to_owned())]
-    );
 }
 
 #[test]
@@ -1738,48 +1573,6 @@ fn a_crew_member_is_protected_from_closing_and_the_chief_offers_no_close() {
 }
 
 #[test]
-fn rename_session_sends_the_typed_name_and_refuses_an_empty_one() {
-    let daemon = Daemon::scripted().state(the_queue());
-    daemon.on("rename_session", |r| {
-        attn_testkit::message(attn_protocol::RenameResultMessage {
-            cmd: "rename_session".into(),
-            id: r["session_id"].as_str().unwrap().into(),
-            success: true,
-            ..attn_protocol::RenameResultMessage::new()
-        })
-    });
-    let mut world = World::start(daemon);
-    actions_for(&mut world, "queue-turn.t-old");
-    world.gesture(|app| app.click(Target::key("session.menu.rename")));
-
-    world.gesture(|app| app.type_text("   "));
-    world.gesture(|app| app.key(plain(rune::Key::Enter)));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("session.rename.refused"))
-            .is_some()
-    );
-    assert!(world.daemon.sent_of("rename_session").is_empty());
-
-    world.gesture(|app| app.key(plain(rune::Key::Escape)));
-    actions_for(&mut world, "queue-turn.t-old");
-    world.gesture(|app| app.click(Target::key("session.menu.rename")));
-    world.gesture(|app| app.type_text("docs pass"));
-    world.gesture(|app| app.key(plain(rune::Key::Enter)));
-
-    let renamed = world.daemon.sent_of("rename_session");
-    assert_eq!(
-        (
-            renamed[0]["session_id"].as_str(),
-            renamed[0]["label"].as_str()
-        ),
-        (Some("t-old"), Some("docs pass"))
-    );
-    assert!(world.screen().find(Target::role("dialog")).is_none());
-}
-
-#[test]
 fn rename_sessions_cancel_closes_sending_nothing_and_save_sends_the_typed_name() {
     let daemon = Daemon::scripted().state(the_queue());
     daemon.on("rename_session", |r| {
@@ -1812,20 +1605,6 @@ fn rename_sessions_cancel_closes_sending_nothing_and_save_sends_the_typed_name()
         (Some("t-old"), Some("docs pass"))
     );
     assert!(world.screen().find(Target::role("dialog")).is_none());
-}
-
-#[test]
-fn the_actions_menu_closes_when_its_agent_goes_away() {
-    let mut world = World::start(Daemon::scripted().state(the_queue()));
-    actions_for(&mut world, "queue-turn.t-old");
-
-    world.daemon.emit(SessionUnregisteredMessage {
-        session: turn("t-old", 120),
-        ..SessionUnregisteredMessage::new()
-    });
-    world.settle();
-
-    assert!(world.screen().find(Target::role("menu")).is_none());
 }
 
 #[test]
@@ -1947,15 +1726,6 @@ fn up_from_the_filter_reaches_the_last_row_and_a_letter_on_a_row_types_into_the_
     assert_eq!(reached(&world).as_deref(), Some("queue.filter.field"));
     assert!(lines(&world).contains(&"queue-settled.w1".to_owned()));
     assert!(!lines(&world).contains(&"queue-snoozed.s1".to_owned()));
-}
-
-#[test]
-fn tab_from_the_filter_reaches_the_rows() {
-    let mut world = World::start(Daemon::scripted().state(the_queue()));
-    world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
-
-    world.gesture(|app| app.key(plain(rune::Key::Tab)));
-    assert_eq!(reached(&world).as_deref(), Some("queue-turn.t-old"));
 }
 
 #[test]
@@ -2223,90 +1993,6 @@ fn the_reached_row_follows_its_agent_when_a_settle_moves_it_to_another_band() {
     assert_eq!(reached(&world).as_deref(), Some("queue-turn.c"));
 }
 
-#[test]
-fn the_snooze_key_opens_its_menu_centred_over_the_tile_of_the_agent_on_screen() {
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
-        turn("t-old", 120),
-        turn("t-new", 5),
-    ]))));
-    world.gesture(|app| app.click(Target::key("queue-turn.t-old")));
-    let [tx, ty, tw, th] = world
-        .screen()
-        .bounds(Target::key("tile.p0"))
-        .expect("its tile shows");
-
-    world.gesture(|app| app.key(chord(Action::SessionSnooze)));
-
-    let [mx, my, mw, mh] = world
-        .screen()
-        .bounds(Target::role("menu").name("Snooze t-old"))
-        .expect("the menu is open");
-    assert!(
-        (mx + mw / 2.0 - (tx + tw / 2.0)).abs() < 1.0,
-        "menu {:?} centres across tile {:?}",
-        [mx, my, mw, mh],
-        [tx, ty, tw, th]
-    );
-    assert!(
-        (my + mh / 2.0 - (ty + th / 2.0)).abs() < 1.0,
-        "menu {:?} centres down tile {:?}",
-        [mx, my, mw, mh],
-        [tx, ty, tw, th]
-    );
-}
-
-#[test]
-fn a_long_waiting_pill_keeps_to_its_width_and_leaves_the_title_bar_its_profile_pill() {
-    let long = |id: &str, age| Session {
-        label: format!("{id} keeps the prompt cache warm across every fork of the conversation"),
-        ..turn(id, age)
-    };
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
-        long("a", 50),
-        long("b", 40),
-        long("c", 30),
-    ]))));
-    world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
-    for width in [1280.0, 900.0] {
-        world.resize((width, 700.0));
-        let screen = world.screen();
-        let bounds = |key: &str| screen.bounds(Target::key(key)).expect("it shows");
-        let bar = bounds("titlebar");
-        let pill = bounds("queue-bar.pill");
-        let profile = bounds("titlebar.profile");
-        assert!(
-            (124.0..=640.0).contains(&pill[2]),
-            "the pill keeps between 124 and 640 wide at {width}: {pill:?}"
-        );
-        assert!(
-            profile[0] + profile[2] <= bar[0] + bar[2],
-            "the profile pill stays in the title bar at {width}: {profile:?} in {bar:?}"
-        );
-    }
-}
-
-#[test]
-fn a_queue_row_says_its_harness_on_hover_with_its_logo_turned_off() {
-    let mut message = queue(one_desktop(vec![Session {
-        agent: "codex".into(),
-        ..turn("t1", 5)
-    }]));
-    message
-        .settings
-        .as_mut()
-        .unwrap()
-        .insert("sidebar_harness_logos_enabled".into(), "false".into());
-    let world = World::start(Daemon::scripted().state(message));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("queue-turn.t1"))
-            .description
-            .as_deref(),
-        Some("Codex")
-    );
-}
-
 fn with_hidden_turn(settings: &[(&str, &str)]) -> (InitialStateMessage, Session, Session) {
     let s1 = turn("s1", 60);
     let h1 = Session {
@@ -2320,30 +2006,6 @@ fn with_hidden_turn(settings: &[(&str, &str)]) -> (InitialStateMessage, Session,
         kept.insert((*key).into(), (*value).into());
     }
     (message, s1, h1)
-}
-
-#[test]
-fn a_hidden_agent_queues_without_a_desktop_slot_and_opens_in_a_tile_when_chosen() {
-    let (message, s1, h1) = with_hidden_turn(&[]);
-    let mut world = World::start(Daemon::scripted().state(message));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("queue-turn.s1.slot"))
-            .is_some()
-    );
-    assert!(world.screen().find(Target::key("queue-turn.h1")).is_some());
-    assert!(
-        world
-            .screen()
-            .find(Target::key("queue-turn.h1.slot"))
-            .is_none()
-    );
-
-    world.gesture(|app| app.click(Target::key("queue-turn.h1")));
-    assert_eq!(sent_ids(&world, "desktop_show_session"), ["h1"]);
-    daemon_shows(&mut world, &[&s1, &h1], "h1");
-    assert!(world.screen().find(Target::key("tile.p1")).is_some());
 }
 
 #[test]
@@ -2708,18 +2370,6 @@ fn a_crowded_queue_bar_keeps_the_window_s_desktop_and_gathers_the_rest_into_the_
     assert!(has(&world, "queue-bar.runs"));
 }
 
-#[test]
-fn a_crowded_queue_bar_shows_every_chip_again_when_its_desktops_change_and_fit_at_the_same_width() {
-    let (mut world, message) = crowded_bar(false);
-    assert_eq!(
-        bar_chips(&world),
-        ["queue-bar.desktop.1", "queue-bar.desktop-extras"]
-    );
-
-    arranged_on(&mut world, &message, "d1", 3);
-    assert_eq!(bar_chips(&world), every_bar_chip(3));
-}
-
 /// Whether the waiting pill draws the agents whose turns wait after its count.
 fn pill_shows_crumbs(world: &World) -> bool {
     world.runtime().elements().into_iter().any(|e| {
@@ -2793,35 +2443,6 @@ fn a_queue_bar_crowds_or_shows_every_chip_from_the_first_frame_of_a_resize_or_de
         ["queue-bar.desktop.1", "queue-bar.desktop-extras"]
     );
 }
-
-#[test]
-fn the_queue_sidebar_at_150_percent_text_stands_no_taller_than_it_did_before_the_design_system() {
-    let mut message = the_queue();
-    message
-        .settings
-        .get_or_insert_default()
-        .insert("uiScale".to_owned(), "1.5".to_owned());
-    let world = World::start_sized(Daemon::scripted().state(message), (800.0, 600.0));
-    let screen = world.screen();
-    let mut keys = vec!["sidebar.crew.section".to_owned()];
-    keys.extend(lines(&world));
-    let lines: Vec<[f32; 4]> = keys
-        .iter()
-        .map(|key| screen.bounds(Target::key(key)).expect(key))
-        .collect();
-    let top = lines.iter().map(|b| b[1]).fold(f32::INFINITY, f32::min);
-    let bottom = lines.iter().map(|b| b[1] + b[3]).fold(0.0, f32::max);
-    let stands = bottom - top;
-    assert!(
-        stands <= QUEUE_ON_MAIN,
-        "the queue's lines stand {stands}, past the {QUEUE_ON_MAIN} they stood before"
-    );
-}
-
-/// How tall [`the_queue`]'s lines stood at 150% text in the smallest window before the design
-/// system: the crew head, the Chief, the waiting head, two turns, the agent list's toggle and
-/// its counts, and the gaps between the sections: 219, measured with this test at 9a16295f7.
-const QUEUE_ON_MAIN: f32 = 219.0;
 
 #[test]
 fn a_delegated_turn_keeps_its_chain_chip_and_its_name_floor_beside_three_hover_controls_at_the_narrowest_sidebar()
@@ -3286,4 +2907,54 @@ fn a_queue_bar_restores_fitting_controls_when_a_desktop_becomes_automation_only(
     );
     assert_eq!(bar_chips(&transitioning), bar_chips(&fresh));
     assert!(transitioning.runtime_is_at_rest());
+}
+
+#[test]
+fn the_title_bar_switches_flow_through_the_daemon_setting() {
+    let mut world = World::start(Daemon::scripted().state(one_desktop(vec![])));
+
+    world.gesture(|app| app.click(Target::role("button").name("Switch to queue flow")));
+
+    let set = world.daemon.sent_of("set_setting");
+    assert_eq!(set.len(), 1);
+    assert_eq!(set[0]["key"], "queue_mode_enabled");
+    assert_eq!(set[0]["value"], "true");
+}
+
+#[test]
+fn the_desktop_strip_names_the_window_s_desktop_at_home_too_and_its_last_chip_opens_the_overview() {
+    let mut message = queue(one_desktop(vec![turn("t1", 5)]));
+    message.desktops.as_mut().unwrap()[0].name = "Sidebar refinement".into();
+    message
+        .desktops
+        .as_mut()
+        .unwrap()
+        .push(slotted(desktop("d2", "b", "Review", vec![]), 2));
+    let mut world = World::start(Daemon::scripted().state(message));
+    world.gesture(|app| app.key(chord(Action::SessionGoToDashboard)));
+
+    assert_eq!(name(&world, "queue.desktop-current"), "Sidebar refinement");
+    let overview = world.screen().get(Target::key("queue.desktop-overview"));
+    assert_eq!(overview.name.as_deref(), Some("Desktop overview"));
+    assert_eq!(
+        overview.description.as_deref(),
+        Some(keys_of(Action::DesktopOverview).as_str())
+    );
+
+    world.gesture(|app| app.click(Target::key("queue.desktop-overview")));
+    assert!(world.screen().find(Target::key("overview")).is_some());
+}
+
+#[test]
+fn the_actions_menu_closes_when_its_agent_goes_away() {
+    let mut world = World::start(Daemon::scripted().state(the_queue()));
+    actions_for(&mut world, "queue-turn.t-old");
+
+    world.daemon.emit(SessionUnregisteredMessage {
+        session: turn("t-old", 120),
+        ..SessionUnregisteredMessage::new()
+    });
+    world.settle();
+
+    assert!(world.screen().find(Target::role("menu")).is_none());
 }

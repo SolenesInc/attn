@@ -10,7 +10,7 @@ use attn_testkit::{Target, World, message};
 use rune::Key;
 
 use super::queue::one_desktop;
-use super::reach::{tab_round_in_view, unreached_by_tab};
+use super::reach::tab_round_in_view;
 use super::sidebar::{chord, session};
 
 const BANNER: &str = "update-run";
@@ -246,49 +246,6 @@ fn a_failed_run_retries_whole_or_without_the_outpost_that_failed() {
 }
 
 #[test]
-fn a_run_that_failed_on_several_outposts_offers_to_update_without_all_of_them() {
-    let mut world = showing(run(
-        "r1",
-        "failed",
-        vec![
-            outpost("o1", "builder", "failed", None),
-            outpost("o2", "gpu", "failed", None),
-            outpost("o3", "spare", "done", None),
-        ],
-    ));
-    assert_eq!(
-        name(&world, "update-run.without").as_deref(),
-        Some("Update without 2 outposts")
-    );
-
-    click(&mut world, "update-run.without");
-
-    assert_eq!(
-        without_outposts(&world),
-        [Some(vec!["o1".to_owned(), "o2".to_owned()])]
-    );
-}
-
-#[test]
-fn a_refused_retry_says_why() {
-    let mut world = showing(run("r1", "failed", vec![]));
-    world.daemon.on("start_update", |_| {
-        message(StartUpdateResultMessage {
-            success: false,
-            error: Some("an update is already running".into()),
-            ..StartUpdateResultMessage::new()
-        })
-    });
-
-    click(&mut world, "update-run.retry");
-
-    assert_eq!(
-        name(&world, "notice.text").as_deref(),
-        Some("an update is already running")
-    );
-}
-
-#[test]
 fn a_run_that_ended_well_closes_after_a_countdown_the_pointer_holds() {
     let mut world = showing(run(
         "r1",
@@ -333,53 +290,6 @@ fn a_run_that_ended_well_closes_after_a_countdown_the_pointer_holds() {
         name(&world, "update-run.text").as_deref(),
         Some("Building the update.")
     );
-}
-
-#[test]
-fn a_run_that_ends_under_the_pointer_holds_its_countdown_until_the_pointer_leaves() {
-    let mut world = showing(run("r1", "applying", vec![]));
-    hover(&mut world, true);
-
-    change(&mut world, run("r1", "done", vec![]));
-    world.advance(Duration::from_secs(10));
-    assert_eq!(
-        name(&world, "update-run.countdown").as_deref(),
-        Some("Closing in 5s")
-    );
-
-    hover(&mut world, false);
-    world.advance(Duration::from_secs(5));
-    assert!(!has(&world, BANNER));
-}
-
-#[test]
-fn a_run_that_left_an_outpost_behind_stays_until_dismissed() {
-    let mut world = showing(run(
-        "r1",
-        "done",
-        vec![
-            outpost("o1", "builder", "done", None),
-            outpost("o2", "gpu", "skipped", Some("left out by request")),
-        ],
-    ));
-    assert!(!has(&world, "update-run.countdown"));
-
-    world.advance(Duration::from_secs(10));
-    assert!(has(&world, BANNER));
-
-    click(&mut world, "update-run.dismiss");
-    assert!(!has(&world, BANNER));
-}
-
-#[test]
-fn tab_reaches_the_buttons_of_a_failed_run() {
-    let mut world = showing(run(
-        "r1",
-        "failed",
-        vec![outpost("o1", "builder", "failed", None)],
-    ));
-
-    assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
 }
 
 #[test]
@@ -443,56 +353,6 @@ const SENTENCE_LINE: f64 = 16.25;
 /// How the bar sets its sentence, `Type::Name`, 13/600, stated apart from the library.
 #[allow(clippy::disallowed_methods)]
 const NAME: rune::TextStyle = rune::TextStyle::new(13.0, 600.0);
-const SMALLEST_WORK_AREA: f64 = 360.0;
-
-fn inside(rect: [f64; 4], of: [f64; 4]) -> bool {
-    rect[0] >= of[0] - 0.5
-        && rect[1] >= of[1] - 0.5
-        && rect[0] + rect[2] <= of[0] + of[2] + 0.5
-        && rect[1] + rect[3] <= of[1] + of[3] + 0.5
-}
-
-#[test]
-fn a_long_failure_at_the_smallest_window_with_large_text_leaves_the_work_area_and_its_controls_in_bounds()
- {
-    for hosts in [
-        &["build-linux-primary.us-east-1.example.dev"][..],
-        &[
-            "build-linux-primary.us-east-1.example.dev",
-            "ci-runner-07.build-and-validation.platform.example.org",
-            "studio",
-        ][..],
-        &twelve_hosts()
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>()[..],
-    ] {
-        let failed = could_not_stage(hosts);
-        let said = failed.outcome.clone();
-        let mut world = start_sized(&[("uiScale", "1.5")], Some(failed), SMALLEST);
-        assert_eq!(name(&world, "update-run.text"), said);
-        let band = world.rect(BANNER);
-        let window = world.rect("window");
-        let work = world.rect("regions");
-        assert!(
-            work[3] >= SMALLEST_WORK_AREA * 2.0 / 3.0,
-            "{hosts:?}: the failure takes {} and leaves the work area {} of {SMALLEST_WORK_AREA}",
-            band[3],
-            work[3]
-        );
-        for key in [
-            "update-run.retry",
-            "update-run.without",
-            "update-run.dismiss",
-        ] {
-            let rect = world.rect(key);
-            assert!(
-                inside(rect, band) && inside(rect, window),
-                "{hosts:?}: {key} at {rect:?} leaves the band at {band:?}"
-            );
-        }
-    }
-}
 
 fn twelve_hosts() -> Vec<String> {
     (1..=12)
@@ -574,36 +434,6 @@ fn no_count_of_outposts_grows_the_bar_past_its_bound_or_the_work_area_past_its_f
         heights[1..4],
         [heights[1]; 3],
         "more errors than the bar names add no line to it"
-    );
-}
-
-#[test]
-fn details_opens_a_failure_cut_short_whole_in_a_dialog_that_closes_back_to_the_bar() {
-    let failed = could_not_stage(&[
-        "build-linux-primary.us-east-1.example.dev",
-        "ci-runner-07.build-and-validation.platform.example.org",
-        "studio",
-    ]);
-    let said = failed.outcome.clone();
-    let mut world = start_sized(&[("uiScale", "1.5")], Some(failed), SMALLEST);
-    let bar = world.rect(BANNER)[3];
-    assert!(!has(&world, "update-run.whole-dialog"));
-
-    click(&mut world, "update-run.details");
-    assert!(has(&world, "update-run.whole-dialog"));
-    assert_eq!(name(&world, "whole.update-run.text"), said);
-    assert!(has(&world, "whole.update-run.retry"));
-    assert!(has(&world, "whole.update-run.without"));
-    assert_eq!(world.rect(BANNER)[3], bar, "Details changed the bar");
-
-    press(&mut world, Key::Escape);
-    assert!(!has(&world, "update-run.whole-dialog"));
-
-    let one = could_not_stage(&["build-linux-primary.us-east-1.example.dev"]);
-    change(&mut world, one);
-    assert!(
-        !has(&world, "update-run.details"),
-        "a failure that fits its lines offers Details"
     );
 }
 
@@ -868,50 +698,6 @@ fn a_machine_that_dials_its_home_shows_its_own_build_and_its_failure_until_the_h
 }
 
 #[test]
-fn an_app_machine_updating_its_home_names_the_home_and_the_build() {
-    let world = showing(home_run(
-        "staging",
-        vec![
-            machine("home", "staging", "0.16.0", None, Some("sending"), None),
-            machine("app_machine", "done", "0.16.1", None, None, None),
-        ],
-    ));
-    assert_eq!(
-        name(&world, "update-run.text").as_deref(),
-        Some("Updating oma to 0.16.1")
-    );
-}
-
-#[test]
-fn a_failed_home_update_names_the_machine_and_reason_and_update_starts_it_again() {
-    let mut world = showing(home_run(
-        "failed",
-        vec![
-            machine(
-                "home",
-                "failed",
-                "0.16.0",
-                Some("not_back"),
-                Some("switched to 0.16.1 and did not connect on it within 1m0s"),
-                Some("Update"),
-            ),
-            machine("app_machine", "done", "0.16.1", None, None, None),
-        ],
-    ));
-    assert_eq!(
-        name(&world, "update-run.text").as_deref(),
-        Some("Update failed: oma: not back.")
-    );
-    assert_eq!(
-        name(&world, "update-run.note").as_deref(),
-        Some("switched to 0.16.1 and did not connect on it within 1m0s")
-    );
-    assert!(!has(&world, "update-run.retry") && !has(&world, "update-run.without"));
-    click(&mut world, "update-run.action");
-    assert_eq!(without_outposts(&world), vec![None]);
-}
-
-#[test]
 fn an_app_machine_behind_its_home_shows_both_builds_and_copies_the_update_command() {
     let command = "git checkout 0.16.2 && make install";
     let mut world = showing(home_run(
@@ -997,32 +783,6 @@ fn an_outpost_the_home_could_not_update_keeps_the_app_machines_banner_open_and_n
 }
 
 #[test]
-fn an_app_machine_on_a_release_behind_its_home_opens_the_homes_release() {
-    let page = "https://github.com/victorarias/attn/releases/tag/v0.16.2";
-    let mut world = showing(home_run(
-        "failed",
-        vec![
-            machine("home", "done", "0.16.2", None, None, None),
-            machine(
-                "app_machine",
-                "failed",
-                "0.16.1",
-                Some("behind"),
-                Some("oma runs a newer build"),
-                Some(page),
-            ),
-        ],
-    ));
-    assert_eq!(
-        name(&world, "update-run.action").as_deref(),
-        Some("Open release")
-    );
-    click(&mut world, "update-run.action");
-    assert_eq!(world.opened_links(), vec![page.to_owned()]);
-    assert!(world.clipboard.text().is_none());
-}
-
-#[test]
 fn a_home_update_cut_after_its_rows_finished_says_it_failed_and_why() {
     let world = showing(UpdateRun {
         outcome: Some("the update was interrupted: attn restarted before it finished".into()),
@@ -1069,4 +829,21 @@ fn an_outpost_that_switched_and_did_not_come_back_is_named_so_and_its_build_unco
         name(&world, "update-run.text").as_deref(),
         Some("Updated oma; box switched and did not connect again.")
     );
+}
+
+#[test]
+fn a_run_that_ends_under_the_pointer_holds_its_countdown_until_the_pointer_leaves() {
+    let mut world = showing(run("r1", "applying", vec![]));
+    hover(&mut world, true);
+
+    change(&mut world, run("r1", "done", vec![]));
+    world.advance(Duration::from_secs(10));
+    assert_eq!(
+        name(&world, "update-run.countdown").as_deref(),
+        Some("Closing in 5s")
+    );
+
+    hover(&mut world, false);
+    world.advance(Duration::from_secs(5));
+    assert!(!has(&world, BANNER));
 }

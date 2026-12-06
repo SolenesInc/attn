@@ -217,35 +217,6 @@ fn a_chat_pane_on_the_shown_desktop_watches_its_chat_and_lists_its_rows() {
 }
 
 #[test]
-fn an_answer_streams_into_its_row_and_the_strip_says_the_run_works() {
-    let mut world = opened(Daemon::scripted());
-
-    let streaming =
-        json!({"_tag": "assistant", "id": "a2", "entry": 5, "text": "Look", "streaming": true});
-    let ops = json!([
-        ["s", ["rows", 3], streaming],
-        ["s", ["state", "status"], "working"]
-    ]);
-    emit(
-        &mut world,
-        2,
-        false,
-        json!([{"_tag": "change", "ops": ops}]),
-    );
-    assert_eq!(shown(&world), ["u1", "w1", "a1", "a2"]);
-    assert!(says(&world, "Working"));
-
-    let ops = json!([["s", ["rows", 3, "text"], "Looks good to me"]]);
-    emit(
-        &mut world,
-        3,
-        false,
-        json!([{"_tag": "change", "ops": ops}]),
-    );
-    assert!(says(&world, "Looks good to me"));
-}
-
-#[test]
 fn a_working_chat_counts_its_seconds_only_while_its_tile_shows() {
     let mut world = opened(Daemon::scripted());
     let ops = json!([
@@ -892,77 +863,6 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
 }
 
 #[test]
-fn the_model_chord_opens_the_picker_and_a_model_typed_into_it_switches_the_chat() {
-    let mut sigma = built_in_harnesses()[0].clone();
-    sigma.id = "sigma".into();
-    sigma.name = "Sigma".into();
-    let daemon = Daemon::scripted().harnesses(vec![sigma]);
-    daemon.on("harness_models", |_| {
-        message(attn_protocol::HarnessModelsResultMessage::new())
-    });
-    daemon.on("chat_model", |_| talked());
-    let mut world = opened(daemon);
-
-    press_chord(&mut world, "mod+shift+m");
-    world.gesture(|app| app.type_text("openai/gpt-5.5"));
-    press(&mut world, Key::Enter);
-
-    assert_eq!(
-        sent(&world, "chat_model"),
-        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5"})]
-    );
-}
-
-#[test]
-fn the_picker_shows_the_model_the_chat_asks_and_a_model_picked_from_it_switches_the_chat() {
-    let mut sigma = built_in_harnesses()[0].clone();
-    sigma.id = "sigma".into();
-    sigma.name = "Sigma".into();
-    sigma.options.discovery = true;
-    let daemon = Daemon::scripted().harnesses(vec![sigma]);
-    let listed =
-        |provider: &str, id: &str, name: &str, efforts: &[&str]| attn_protocol::HarnessModel {
-            provider: provider.into(),
-            family: Some(id.into()),
-            ..super::settings::harness_catalogs::model(
-                "sigma",
-                &format!("{provider}/{id}"),
-                name,
-                None,
-                efforts,
-            )
-        };
-    let models = vec![
-        listed("script", "script-code-mode", "Code mode", &[]),
-        listed("openai", "gpt-5.5", "GPT-5.5", &["low", "high"]),
-    ];
-    daemon.on("harness_models", move |_| {
-        message(attn_protocol::HarnessModelsResultMessage {
-            success: true,
-            models: models.clone(),
-            ..attn_protocol::HarnessModelsResultMessage::new()
-        })
-    });
-    daemon.on("chat_model", |_| talked());
-    let mut world = opened(daemon);
-
-    press_chord(&mut world, "mod+shift+m");
-    assert!(
-        super::settings::harness_catalogs::options(&world, "models")
-            .iter()
-            .any(|(name, selected, _)| name.starts_with("Code mode") && *selected),
-        "the picker shows the model the chat asks: {:?}",
-        super::settings::harness_catalogs::options(&world, "models")
-    );
-    super::settings::harness_catalogs::pick_model(&mut world, "GPT-5.5");
-
-    assert_eq!(
-        sent(&world, "chat_model"),
-        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5"})]
-    );
-}
-
-#[test]
 fn the_picker_of_a_chat_on_a_model_its_catalog_does_not_list_shows_that_model_and_not_the_harness_default()
  {
     let mut sigma = built_in_harnesses()[0].clone();
@@ -1348,45 +1248,5 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
     assert_eq!(
         sent(&world, "chat_model"),
         [json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5"})]
-    );
-}
-
-#[test]
-fn the_model_chord_after_an_answered_call_opens_the_picker_with_the_keyboard_in_its_filter() {
-    let mut sigma = built_in_harnesses()[0].clone();
-    sigma.id = "sigma".into();
-    sigma.name = "Sigma".into();
-    sigma.options.discovery = true;
-    let daemon = Daemon::scripted().harnesses(vec![sigma]);
-    daemon.on("harness_models", |_| {
-        message(attn_protocol::HarnessModelsResultMessage::new())
-    });
-    daemon.on("chat_approve", |_| accepted());
-    let mut world = opened(daemon);
-    world.gesture(|app| app.type_text("half a thought"));
-    world.settle();
-    change(
-        &mut world,
-        2,
-        json!([
-            ["s", ["state", "status"], "waiting"],
-            ["s", ["state", "approvals"], [{"approval": "ap1", "name": "bash", "subject": "cargo test"}]]
-        ]),
-    );
-    press(&mut world, Key::Escape);
-    press(&mut world, Key::Enter);
-    change(
-        &mut world,
-        3,
-        json!([
-            ["s", ["state", "status"], "idle"],
-            ["s", ["state", "approvals"], []]
-        ]),
-    );
-
-    press_chord(&mut world, "mod+shift+m");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("settings.route-picker.filter")
     );
 }

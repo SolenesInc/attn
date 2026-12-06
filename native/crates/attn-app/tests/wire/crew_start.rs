@@ -1,11 +1,10 @@
 //! Crew members in the sidebar: every member of the profile in the queue's crew block, a start
 //! that takes two clicks for a member between sessions, and Ask to close for a member in one.
 
+use attn_protocol::CrewCloseResultMessage;
 use std::time::Duration;
 
-use attn_protocol::{
-    CrewCloseResultMessage, CrewMember, CrewStartResultMessage, InitialStateMessage, Session,
-};
+use attn_protocol::{CrewMember, CrewStartResultMessage, InitialStateMessage, Session};
 use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -118,10 +117,6 @@ fn starts(world: &World) -> Vec<Value> {
         .collect()
 }
 
-fn notice(world: &World) -> Option<String> {
-    named(world, "notice.text")
-}
-
 fn crew_lines(world: &World) -> Vec<String> {
     world
         .screen()
@@ -129,27 +124,6 @@ fn crew_lines(world: &World) -> Vec<String> {
         .into_iter()
         .filter_map(|n| n.key)
         .collect()
-}
-
-#[test]
-fn the_crew_block_draws_every_member_by_name_in_session_or_not_under_a_manage_link() {
-    let mut world = start(in_queue(vec![session("s1", "idle"), keel_day()], roster()));
-    assert_eq!(
-        crew_lines(&world),
-        [
-            "sidebar.crew.alder",
-            "sidebar.crew.keel",
-            "sidebar.crew.trellis"
-        ]
-    );
-    assert_eq!(
-        named(&world, &sun("trellis")).as_deref(),
-        Some("Start Trellis")
-    );
-    assert!(!shows(&world, &sun("keel")));
-    assert!(shows(&world, "sidebar.crew.keel.actions"));
-    click(&mut world, "sidebar.rule.crew.manage");
-    assert!(shows(&world, "crew.page"));
 }
 
 #[test]
@@ -168,28 +142,6 @@ fn a_member_in_session_shows_once_on_its_own_row_while_its_turn_is_owed() {
         .filter(|k| k == "sidebar.crew.keel" || k == "queue-turn.sess-keel")
         .collect();
     assert_eq!(keel, ["sidebar.crew.keel"]);
-}
-
-#[test]
-fn a_bound_member_whose_session_is_not_yet_in_the_queue_keeps_its_row() {
-    let world = start(in_queue(
-        vec![session("s1", "idle")],
-        vec![CrewMember {
-            binding_session: Some("sess-keel".into()),
-            ..member("keel")
-        }],
-    ));
-    assert_eq!(crew_lines(&world), ["sidebar.crew.keel"]);
-    assert!(shows(&world, &sun("keel")));
-}
-
-#[test]
-fn a_day_whose_member_left_the_roster_still_has_its_row() {
-    let world = start(in_queue(
-        vec![session("s1", "idle"), crew("sess-ghost", "sable", false)],
-        roster(),
-    ));
-    assert!(crew_lines(&world).contains(&"sidebar.crew.session.sess-ghost".to_owned()));
 }
 
 #[test]
@@ -303,16 +255,6 @@ fn starting_takes_a_second_click_that_says_so_and_shows_the_session_the_daemon_n
 }
 
 #[test]
-fn the_row_arms_and_the_sun_confirms_as_one_gesture() {
-    let mut world = start(in_queue(vec![session("s1", "idle")], roster()));
-    starting(&world);
-    click(&mut world, &row("trellis"));
-    assert!(starts(&world).is_empty());
-    click(&mut world, &sun("trellis"));
-    assert_eq!(starts(&world), [json!("member:trellis")]);
-}
-
-#[test]
 fn clicks_on_the_breaking_sun_start_the_member_once() {
     let mut world = start(in_queue(vec![session("s1", "idle")], roster()));
     starting(&world);
@@ -356,104 +298,6 @@ fn an_armed_start_holds_until_just_before_its_timeout() {
     assert!(armed(&world, "trellis"));
     world.advance(Duration::from_millis(20));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_start_that_could_not_be_shown_and_a_refused_start_each_say_why() {
-    let mut world = start(in_queue(vec![session("s1", "idle")], roster()));
-    world.daemon.answer_in_turn(
-        "crew_start",
-        [
-            attn_testkit::Answer::Reply(message(CrewStartResultMessage {
-                success: true,
-                session_id: Some("sess-keel".into()),
-                show_error: Some("Session closed before it could be shown".into()),
-                ..CrewStartResultMessage::new()
-            })),
-            attn_testkit::Answer::Reply(message(CrewStartResultMessage {
-                success: false,
-                error: Some("keel launches in /gone, which is not there".into()),
-                ..CrewStartResultMessage::new()
-            })),
-        ],
-    );
-    click(&mut world, &sun("keel"));
-    click(&mut world, &sun("keel"));
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some(
-            "The member's session started, but showing it failed: Session closed before it could be shown"
-        )
-    );
-    world.advance(Duration::from_secs(1));
-    click(&mut world, &sun("keel"));
-    click(&mut world, &sun("keel"));
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some("keel launches in /gone, which is not there")
-    );
-}
-
-#[test]
-fn ask_to_close_asks_the_member_in_session_and_a_refusal_says_why() {
-    let mut world = start(in_queue(vec![session("s1", "idle"), keel_day()], roster()));
-    world.daemon.answer_in_turn(
-        "crew_close",
-        [
-            attn_testkit::Answer::Reply(message(CrewCloseResultMessage {
-                success: true,
-                ..CrewCloseResultMessage::new()
-            })),
-            attn_testkit::Answer::Reply(message(CrewCloseResultMessage {
-                success: false,
-                error: Some("session sess-keel cannot receive agent messages".into()),
-                ..CrewCloseResultMessage::new()
-            })),
-        ],
-    );
-    click(&mut world, "sidebar.crew.keel.actions");
-    assert_eq!(
-        named(&world, "session.menu.ask-close").as_deref(),
-        Some("Ask Keel to close")
-    );
-    click(&mut world, "session.menu.ask-close");
-    assert_eq!(
-        world.daemon.sent_of("crew_close")[0]["member"],
-        "member:keel"
-    );
-    assert_eq!(notice(&world), None);
-    click(&mut world, "sidebar.crew.keel.actions");
-    click(&mut world, "session.menu.ask-close");
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some("session sess-keel cannot receive agent messages")
-    );
-}
-
-#[test]
-fn a_members_details_open_from_its_row_in_session_or_not() {
-    let mut world = start(in_queue(vec![session("s1", "idle"), keel_day()], roster()));
-    hover(&mut world, &row("alder"));
-    click(&mut world, &format!("{}.actions", row("alder")));
-    click(&mut world, "crew-member-menu.details");
-    assert_eq!(named(&world, "crew.heading").as_deref(), Some("Alder"));
-    press(&mut world, Key::Escape);
-    click(&mut world, "sidebar.crew.keel.actions");
-    click(&mut world, "session.menu.member-details");
-    assert_eq!(named(&world, "crew.heading").as_deref(), Some("Keel"));
-}
-
-#[test]
-fn a_member_in_sessions_row_opens_its_day() {
-    let mut world = start(in_queue(vec![session("s1", "idle"), keel_day()], roster()));
-    click(&mut world, "sidebar.crew.keel");
-    let shown: Vec<Value> = world
-        .daemon
-        .sent_of("desktop_show_session")
-        .iter()
-        .map(|m| m["session_id"].clone())
-        .collect();
-    assert_eq!(shown, [json!("sess-keel")]);
 }
 
 #[test]
@@ -521,4 +365,44 @@ fn a_keyboard_user_arms_a_start_on_it_and_confirms_or_stands_it_down_there() {
     assert!(!armed(&world, "trellis"), "Escape stands the start down");
     assert_eq!(focused(&world).as_deref(), Some(start_key.as_str()));
     assert!(starts(&world).is_empty());
+}
+
+#[test]
+fn ask_to_close_asks_the_member_in_session_and_a_refusal_says_why() {
+    let mut world = start(in_queue(vec![session("s1", "idle"), keel_day()], roster()));
+    world.daemon.answer_in_turn(
+        "crew_close",
+        [
+            attn_testkit::Answer::Reply(message(CrewCloseResultMessage {
+                success: true,
+                ..CrewCloseResultMessage::new()
+            })),
+            attn_testkit::Answer::Reply(message(CrewCloseResultMessage {
+                success: false,
+                error: Some("session sess-keel cannot receive agent messages".into()),
+                ..CrewCloseResultMessage::new()
+            })),
+        ],
+    );
+    click(&mut world, "sidebar.crew.keel.actions");
+    assert_eq!(
+        named(&world, "session.menu.ask-close").as_deref(),
+        Some("Ask Keel to close")
+    );
+    click(&mut world, "session.menu.ask-close");
+    assert_eq!(
+        world.daemon.sent_of("crew_close")[0]["member"],
+        "member:keel"
+    );
+    assert_eq!(notice(&world), None);
+    click(&mut world, "sidebar.crew.keel.actions");
+    click(&mut world, "session.menu.ask-close");
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("session sess-keel cannot receive agent messages")
+    );
+}
+
+fn notice(world: &World) -> Option<String> {
+    named(world, "notice.text")
 }

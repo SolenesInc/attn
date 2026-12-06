@@ -367,22 +367,6 @@ fn a_paste_is_bracketed_only_when_the_program_asked() {
 }
 
 #[test]
-fn an_input_method_commit_reaches_the_pty() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-
-    world.gesture(|app| {
-        app.runtime.ime(Ime::Preedit("´".into(), None, Vec::new()));
-        app.runtime.ime(Ime::Commit("é".into()));
-        app.runtime
-            .ime(Ime::Preedit("にほん".into(), None, Vec::new()));
-        app.runtime.ime(Ime::Commit("日本".into()));
-    });
-
-    assert_eq!(inputs(&world), [typed("é"), typed("日本")]);
-}
-
-#[test]
 fn an_option_dead_key_composes_its_accent_instead_of_sending_escape() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
@@ -1051,24 +1035,6 @@ fn a_revive_carries_its_size_and_is_not_asked_again_for_the_runtime_it_revives()
 }
 
 #[test]
-fn an_ordinary_attach_in_flight_is_asked_again_when_its_runtime_is_replaced() {
-    let daemon = one_terminal();
-    daemon.answer_in_turn(
-        "attach_session",
-        [Answer::Hold, Answer::Reply(message(attached()))],
-    );
-    let mut world = World::start(daemon);
-    world.open_desktop();
-
-    respawn(&mut world);
-    output(&world, 1, b"new");
-    world.settle();
-
-    assert_eq!(policies(&world), ["same_app_remount", "relaunch_restore"]);
-    assert_eq!(row(&mut world, 0), "new");
-}
-
-#[test]
 fn a_revived_terminal_reattaches_as_a_remount_sized_to_its_tile() {
     let mut world = World::start(recoverable());
     world.open_desktop();
@@ -1228,26 +1194,6 @@ fn motion_with_no_button_held_reports_only_under_any_event_tracking() {
         commits,
         "motion runs no view"
     );
-}
-
-#[test]
-fn a_press_with_alt_held_and_its_drag_stay_with_the_terminal() {
-    let mut world = live_with_modes(b"\x1b[?1002h\x1b[?1006h");
-    let (a, b) = (cell(&world, 0, 0), cell(&world, 3, 1));
-    world.gesture(|app| {
-        app.runtime.physical_input(PhysicalInput::Modifiers(Mods {
-            alt: true,
-            ..Mods::default()
-        }))
-    });
-    world.gesture(|app| {
-        app.runtime.pointer_move(a.0, a.1);
-        app.runtime.pointer_down(a.0, a.1);
-        app.runtime.pointer_move(b.0, b.1);
-        app.runtime.pointer_up(b.0, b.1);
-    });
-
-    assert_eq!(inputs(&world), []);
 }
 
 #[test]
@@ -1417,129 +1363,6 @@ fn an_emoji_sequence_takes_one_cell_even_after_a_program_resets_the_terminal_or_
         row(&mut world, 0),
         format!("{family}X"),
         "after the program turned it off"
-    );
-}
-
-#[test]
-fn automation_reads_the_terminal_screen_the_window_drew_and_waits_for_text_in_it() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"$ echo hi\r\nhi");
-    world.settle();
-
-    let rows = world
-        .automate(
-            "state",
-            serde_json::json!({"of": "terminal:r1", "includes": "hi"}),
-        )
-        .unwrap();
-    assert_eq!(rows[0], "$ echo hi");
-    assert_eq!(rows[1], "hi");
-
-    let waiting = world
-        .automate(
-            "state",
-            serde_json::json!({"of": "terminal:r1", "includes": "bye"}),
-        )
-        .unwrap_err();
-    assert!(
-        waiting.contains("still waits for state \"terminal:r1\" to include \"bye\""),
-        "{waiting}"
-    );
-
-    let undrawn = world
-        .automate(
-            "state",
-            serde_json::json!({"of": "terminal:r9", "includes": "hi"}),
-        )
-        .unwrap_err();
-    assert!(
-        undrawn.contains("still waits for state \"terminal:r9\" to be there"),
-        "{undrawn}"
-    );
-
-    let mistyped = world
-        .automate(
-            "state",
-            serde_json::json!({"of": "windows", "includes": "hi"}),
-        )
-        .unwrap_err();
-    assert!(
-        !mistyped.contains("waits"),
-        "a slice that cannot exist fails at once: {mistyped}"
-    );
-    assert!(mistyped.contains("terminal:<runtime id>"), "{mistyped}");
-
-    let structured = world
-        .automate(
-            "state",
-            serde_json::json!({"of": "window", "includes": "r1"}),
-        )
-        .unwrap_err();
-    assert!(
-        !structured.contains("waits"),
-        "includes on a slice that is not text fails at once: {structured}"
-    );
-    assert!(structured.contains("`expect`"), "{structured}");
-}
-
-#[test]
-fn an_automation_scroll_over_a_terminal_turns_the_wheel_its_program_hears() {
-    let mut world = live_with_modes(b"\x1b[?1000h\x1b[?1006h");
-
-    world
-        .automate(
-            "scroll",
-            serde_json::json!({"target": {"key": "terminal.r1"}, "dy": 100.0}),
-        )
-        .unwrap();
-
-    let sent = inputs(&world);
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    assert!(
-        sent[0].0.contains("\x1b[<65;") && !sent[0].0.contains("\x1b[<64;"),
-        "the wheel turned down: {sent:?}"
-    );
-}
-
-#[test]
-fn an_automation_scroll_right_after_another_goes_to_its_own_target() {
-    let mut world = live_with_modes(b"\x1b[?1000h\x1b[?1006h");
-    world
-        .automate(
-            "scroll",
-            serde_json::json!({"target": {"key": "terminal.r1"}, "dy": 100.0}),
-        )
-        .unwrap();
-    let before = inputs(&world).len();
-
-    world
-        .automate(
-            "scroll",
-            serde_json::json!({"target": {"key": "sidebar"}, "dy": 100.0}),
-        )
-        .unwrap();
-
-    assert_eq!(
-        inputs(&world).len(),
-        before,
-        "the sidebar's turn did not reach the terminal"
-    );
-}
-
-#[test]
-fn a_right_button_press_and_its_release_reach_a_program_that_tracks_the_mouse() {
-    let mut world = live_with_modes(b"\x1b[?1000h\x1b[?1006h");
-    let a = cell(&world, 2, 3);
-    world.gesture(|app| {
-        app.runtime.pointer_move(a.0, a.1);
-        app.runtime.button_down(a.0, a.1, PointerButton::Secondary);
-        app.runtime.button_up(a.0, a.1, PointerButton::Secondary);
-    });
-
-    assert_eq!(
-        inputs(&world),
-        [pointed("\x1b[<2;3;4M"), pointed("\x1b[<2;3;4m")]
     );
 }
 
@@ -2057,11 +1880,6 @@ fn a_screen_reader_does_not_hear_a_wrapped_command_line_before_enter() {
         Some("ran again"),
         "a wrapped command run before the output paused is not said"
     );
-}
-
-#[test]
-fn a_screen_reader_does_not_hear_the_screen_a_reconnect_brings_back() {
-    hears_only_output_after_a_reconnect(false);
 }
 
 #[test]

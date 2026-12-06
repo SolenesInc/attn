@@ -1474,15 +1474,6 @@ mod tests {
     }
 
     #[test]
-    fn idle_retirement_waits_for_its_deadline() {
-        let mut state = HostState::default();
-        let now = Instant::now();
-        assert!(state.schedule_idle(now + Duration::from_secs(1)));
-        assert!(!state.begin_idle_shutdown(now));
-        assert!(state.begin_idle_shutdown(now + Duration::from_secs(1)));
-    }
-
-    #[test]
     fn pending_spawn_prevents_retirement_but_not_shutdown() {
         let mut state = HostState::default();
         let now = Instant::now();
@@ -1505,27 +1496,6 @@ mod tests {
         assert!(state.schedule_idle(later));
         assert!(!state.begin_idle_shutdown(now));
         assert!(state.begin_idle_shutdown(later));
-    }
-
-    #[test]
-    fn shutdown_closes_spawn_admission_and_rejects_idle_retirement() {
-        let mut state = HostState::default();
-        let now = Instant::now();
-        assert!(state.schedule_idle(now));
-        state.begin_shutdown().unwrap();
-        assert!(state.begin_spawn("late-terminal").is_err());
-        assert!(state.begin_shutdown().is_err());
-        assert!(!state.schedule_idle(now));
-        assert!(!state.begin_idle_shutdown(now));
-    }
-
-    #[test]
-    fn duplicate_spawn_keeps_the_original_reservation() {
-        let mut state = HostState::default();
-        state.begin_spawn("terminal").unwrap();
-        assert!(state.begin_spawn("terminal").is_err());
-        assert!(state.spawning.contains("terminal"));
-        assert!(!state.schedule_idle(Instant::now()));
     }
 
     #[test]

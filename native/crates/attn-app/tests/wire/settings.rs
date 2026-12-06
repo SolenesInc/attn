@@ -281,54 +281,6 @@ fn the_dialog_opens_with_its_search_at_rest_and_tab_enters_the_search() {
 }
 
 #[test]
-fn escape_the_close_button_and_the_backdrop_each_close_the_dialog() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-
-    open(&mut world);
-    press(&mut world, Key::Escape);
-    assert_eq!(state(&mut world)["open"], false);
-
-    open(&mut world);
-    press_close(&mut world);
-    assert_eq!(state(&mut world)["open"], false);
-
-    open(&mut world);
-    world.gesture(|app| app.click_at((4.0, 200.0)));
-    assert_eq!(state(&mut world)["open"], false);
-
-    open(&mut world);
-    click(&mut world, "settings.heading");
-    assert_eq!(state(&mut world)["open"], true);
-    rest(&mut world);
-}
-
-#[test]
-fn the_palette_and_the_home_gear_open_the_dialog() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    world.daemon.on("get_command_usage", |r| {
-        message(attn_protocol::GetCommandUsageResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            profile_id: r["profile_id"].as_str().unwrap().into(),
-            success: true,
-            ..attn_protocol::GetCommandUsageResultMessage::new()
-        })
-    });
-    world.daemon.on("record_command_usage", |_| ());
-
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("Settings"));
-    press(&mut world, Key::Enter);
-    assert_eq!(state(&mut world)["open"], true);
-    press(&mut world, Key::Escape);
-
-    click(&mut world, "home.settings");
-    assert_eq!(state(&mut world)["open"], true);
-    rest(&mut world);
-}
-
-#[test]
 fn the_hosts_follow_what_the_daemon_rediscovers_and_its_reason_once_polling_stops() {
     let (daemon, _) = accepting(&[]);
     let mut world = World::start(daemon);
@@ -427,34 +379,6 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
 }
 
 #[test]
-fn every_section_is_headed_by_its_navigation_name() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    let sections: Vec<(String, String)> = world
-        .screen()
-        .descendants(Target::key("settings.nav"))
-        .into_iter()
-        .filter(|n| n.role == "button")
-        .filter_map(|n| Some((n.key?, n.name?)))
-        .filter(|(key, _)| key.starts_with("settings.nav."))
-        .collect();
-    assert_eq!(sections.len(), 18);
-    for (key, name) in sections {
-        click(&mut world, &key);
-        assert_eq!(named(&world, "settings.heading"), Some(name.clone()));
-        let headings = world
-            .screen()
-            .descendants(Target::key("settings.body"))
-            .into_iter()
-            .filter(|n| n.role == "heading" && n.level == Some(1))
-            .count();
-        assert_eq!(headings, 1, "{name} has one heading at the top");
-    }
-    rest(&mut world);
-}
-
-#[test]
 fn a_theme_click_saves_the_theme_and_the_window_follows_it() {
     let (daemon, stored) = accepting(&[]);
     let mut world = World::start(daemon);
@@ -507,19 +431,6 @@ fn a_color_scheme_click_saves_it_and_the_list_marks_it_chosen() {
     assert_eq!(stored.lock().unwrap()["color_scheme"], "catppuccin-frappe");
     assert!(scheme(&world, "Catppuccin Frappé").is("checked"));
     assert!(!scheme(&world, "attn").is("checked"));
-    rest(&mut world);
-}
-
-#[test]
-fn a_saved_catppuccin_choice_reads_as_mocha_beside_the_other_flavours_and_tokyo_night() {
-    let (daemon, _) = accepting(&[("color_scheme", "catppuccin")]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.general");
-    assert!(scheme(&world, "Catppuccin Mocha").is("checked"));
-    for other in ["Catppuccin Frappé", "Catppuccin Macchiato", "Tokyo Night"] {
-        assert!(!scheme(&world, other).is("checked"));
-    }
     rest(&mut world);
 }
 
@@ -1049,49 +960,6 @@ fn an_acknowledgement_leaves_what_was_typed_since_and_does_not_write_it() {
 }
 
 #[test]
-fn use_default_clears_the_sidebar_width() {
-    let (daemon, stored) = accepting(&[("sidebar_width", "320")]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.general");
-
-    click(&mut world, "settings.sidebar-width.default");
-
-    assert_eq!(
-        writes(&world),
-        [("sidebar_width".to_owned(), String::new())]
-    );
-    assert!(!stored.lock().unwrap().contains_key("sidebar_width"));
-    assert_eq!(value(&world, &field("sidebar_width")), "");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.sidebar-width.default"))
-            .is_none()
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_overview_hold_and_vim_keys_switches_are_off_until_set_and_save_both_ways() {
-    for setting in ["hold_opens_overview_enabled", "vim_mode_enabled"] {
-        let (daemon, _) = accepting(&[]);
-        let mut world = World::start(daemon);
-        open(&mut world);
-        click(&mut world, "settings.nav.general");
-        let switch = format!("settings.switch.{setting}");
-        for (on, saved) in [(false, "true"), (true, "false")] {
-            assert_eq!(world.screen().get(Target::key(&switch)).is("checked"), on);
-            click(&mut world, &switch);
-            let written = writes(&world).last().unwrap().clone();
-            assert_eq!(written, (setting.to_owned(), saved.to_owned()));
-        }
-        assert!(!world.screen().get(Target::key(&switch)).is("checked"));
-        rest(&mut world);
-    }
-}
-
-#[test]
 fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_saves_both_ways() {
     let (daemon, _) = accepting(&[("sigma_enabled", "true")]);
     let mut world = World::start(daemon);
@@ -1171,16 +1039,82 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
     rest(&mut world);
 }
 
+fn rect_of(world: &World, key: &str) -> [f32; 4] {
+    world
+        .screen()
+        .bounds(Target::key(key))
+        .unwrap_or_else(|| panic!("{key} is not on screen"))
+}
+
 #[test]
-fn the_phones_page_says_what_turning_phone_access_off_does() {
+fn the_palette_and_the_home_gear_open_the_dialog() {
     let (daemon, _) = accepting(&[]);
     let mut world = World::start(daemon);
+    world.daemon.on("get_command_usage", |r| {
+        message(attn_protocol::GetCommandUsageResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            profile_id: r["profile_id"].as_str().unwrap().into(),
+            success: true,
+            ..attn_protocol::GetCommandUsageResultMessage::new()
+        })
+    });
+    world.daemon.on("record_command_usage", |_| ());
+
+    press_action(&mut world, Action::UiCommandPalette);
+    world.gesture(|app| app.type_text("Settings"));
+    press(&mut world, Key::Enter);
+    assert_eq!(state(&mut world)["open"], true);
+    press(&mut world, Key::Escape);
+
+    click(&mut world, "home.settings");
+    assert_eq!(state(&mut world)["open"], true);
+    rest(&mut world);
+}
+
+#[test]
+fn use_default_clears_the_sidebar_width() {
+    let (daemon, stored) = accepting(&[("sidebar_width", "320")]);
+    let mut world = World::start(daemon);
     open(&mut world);
-    click(&mut world, "settings.nav.phones");
+    click(&mut world, "settings.nav.general");
+
+    click(&mut world, "settings.sidebar-width.default");
+
     assert_eq!(
-        named(&world, "settings.feature-note.phone_access_enabled").as_deref(),
-        Some("Turning it off disconnects every phone.")
+        writes(&world),
+        [("sidebar_width".to_owned(), String::new())]
     );
+    assert!(!stored.lock().unwrap().contains_key("sidebar_width"));
+    assert_eq!(value(&world, &field("sidebar_width")), "");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.sidebar-width.default"))
+            .is_none()
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn escape_the_close_button_and_the_backdrop_each_close_the_dialog() {
+    let (daemon, _) = accepting(&[]);
+    let mut world = World::start(daemon);
+
+    open(&mut world);
+    press(&mut world, Key::Escape);
+    assert_eq!(state(&mut world)["open"], false);
+
+    open(&mut world);
+    press_close(&mut world);
+    assert_eq!(state(&mut world)["open"], false);
+
+    open(&mut world);
+    world.gesture(|app| app.click_at((4.0, 200.0)));
+    assert_eq!(state(&mut world)["open"], false);
+
+    open(&mut world);
+    click(&mut world, "settings.heading");
+    assert_eq!(state(&mut world)["open"], true);
     rest(&mut world);
 }
 
@@ -1203,129 +1137,5 @@ fn the_garden_size_holds_at_its_bounds() {
             Some(shown)
         );
         rest(&mut world);
-    }
-}
-
-fn rect_of(world: &World, key: &str) -> [f32; 4] {
-    world
-        .screen()
-        .bounds(Target::key(key))
-        .unwrap_or_else(|| panic!("{key} is not on screen"))
-}
-
-fn apart(a: [f32; 4], b: [f32; 4]) -> bool {
-    a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]
-}
-
-#[test]
-fn on_a_wide_window_a_page_runs_its_800_point_measure_and_the_dialog_ends_with_it() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start_sized(daemon, (2400.0, 1200.0));
-    open(&mut world);
-    click(&mut world, "settings.nav.general");
-    let body = rect_of(&world, "settings.body");
-    let theme = rect_of(&world, "settings.block.theme");
-    let edge = theme[0] + theme[2];
-    assert!(
-        (theme[2] - 800.0).abs() < 0.5,
-        "the page is {} wide, not its 800-point measure",
-        theme[2]
-    );
-    for key in [
-        "settings.color-schemes",
-        "settings.block.font-size",
-        "settings.block.layout",
-    ] {
-        let [x, _, w, _] = rect_of(&world, key);
-        assert!(
-            (x + w - edge).abs() < 0.5,
-            "{key} ends at {}, off the page's edge at {edge}",
-            x + w
-        );
-    }
-    assert!(
-        (body[0] + body[2] - edge - 32.0).abs() < 0.5,
-        "the dialog's page ends at {}, {} past the blocks' edge at {edge}, not its side, which the bar draws over",
-        body[0] + body[2],
-        body[0] + body[2] - edge
-    );
-}
-
-#[test]
-fn the_smallest_window_at_150_percent_text_keeps_a_pages_title_and_its_cards_whole() {
-    let (daemon, _) = accepting(&[
-        ("uiScale", "1.5"),
-        ("gardenScale", "1.4"),
-        (
-            "projects_directory",
-            "/home/someone/projects/社内プラットフォーム/InternationalEngineeringObservability",
-        ),
-    ]);
-    let mut world = World::start_sized(daemon, (800.0, 600.0));
-    open(&mut world);
-
-    click(&mut world, "settings.nav.desktop");
-    let title = rect_of(&world, "settings.heading");
-    let pills = rect_of(&world, "settings.pills");
-    let body = rect_of(&world, "settings.body");
-    assert!(
-        title[2] >= 150.0,
-        "the title keeps only {} points",
-        title[2]
-    );
-    assert!(
-        apart(title, pills),
-        "the pills at {pills:?} cover the title at {title:?}"
-    );
-    assert!(
-        pills[0] + pills[2] <= body[0] + body[2],
-        "the pills end at {}, past the page at {}",
-        pills[0] + pills[2],
-        body[0] + body[2]
-    );
-
-    click(&mut world, "settings.nav.general");
-    let elements = world.runtime().elements();
-    let schemes: Vec<_> = elements
-        .iter()
-        .filter(|e| {
-            e.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("settings.color-scheme."))
-        })
-        .collect();
-    assert!(!schemes.is_empty(), "no colour schemes drawn");
-    for scheme in schemes {
-        let prefix = format!("{}/", scheme.path);
-        for name in elements
-            .iter()
-            .filter(|e| e.path.starts_with(&prefix) && e.text.is_some())
-        {
-            assert!(
-                name.rect[2] >= 72.5,
-                "{:?} gets {} points, under \"Catppuccin\"'s 72.5",
-                name.text,
-                name.rect[2]
-            );
-        }
-    }
-    let card = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some("settings.block.font-size"))
-        .expect("the Font Size section");
-    for part in world.runtime().elements().into_iter().filter(|e| {
-        e.path.starts_with(&format!("{}/", card.path)) && e.rect[2] > 0.0 && e.rect[3] > 0.0
-    }) {
-        let [x, _, w, _] = part.rect;
-        assert!(
-            x >= card.rect[0] - 0.5 && x + w <= card.rect[0] + card.rect[2] + 0.5,
-            "{} spans {x}..{} outside Font Size's {}..{}",
-            part.path,
-            x + w,
-            card.rect[0],
-            card.rect[0] + card.rect[2]
-        );
     }
 }

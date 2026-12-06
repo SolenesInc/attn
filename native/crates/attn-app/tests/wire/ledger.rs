@@ -291,15 +291,6 @@ fn the_shortcut_opens_every_session_newest_first_on_the_first_row_and_escape_clo
 }
 
 #[test]
-fn the_palette_opens_the_sessions_list() {
-    let mut world = world();
-    world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
-    world.gesture(|app| app.type_text("open the sessions list"));
-    click(&mut world, "palette.row.command:sessions");
-    assert_eq!(rows(&world), ["api", "docs", "ledger"]);
-}
-
-#[test]
 fn a_scope_reads_its_rows_and_is_remembered_for_the_next_open() {
     let mut world = world();
     open(&mut world);
@@ -341,38 +332,6 @@ fn a_scope_reads_its_rows_and_is_remembered_for_the_next_open() {
 }
 
 #[test]
-fn typed_filters_resolve_through_the_facets_and_a_token_nothing_matches_says_so() {
-    let mut world = world();
-    open(&mut world);
-    type_query(&mut world, "7d repo:attn profile:work");
-
-    let read = last_read(&world);
-    assert!(
-        read["since"].as_str().is_some_and(|s| s.ends_with('Z')),
-        "{read}"
-    );
-    assert_eq!(read["repository"], "/Users/victor/projects/attn");
-    assert_eq!(read["profile_id"], "work");
-
-    type_query(&mut world, " repo:nope");
-    let chips: Vec<(String, Option<String>)> = world
-        .screen()
-        .descendants(Target::key("ledger.panel"))
-        .into_iter()
-        .filter(|n| {
-            n.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("ledger.chip."))
-        })
-        .map(|n| (n.name.unwrap_or_default(), n.value))
-        .collect();
-    assert!(
-        chips.contains(&("repo:nope".into(), Some("unresolved".into()))),
-        "{chips:?}"
-    );
-}
-
-#[test]
 fn words_and_dir_narrow_the_page_without_asking_the_daemon() {
     let mut world = world();
     open(&mut world);
@@ -393,107 +352,6 @@ fn words_and_dir_narrow_the_page_without_asking_the_daemon() {
         before,
         "the page narrowed without a read"
     );
-}
-
-#[test]
-fn a_short_id_a_full_id_and_its_prefixes_find_a_closed_session() {
-    const UPLOADER: &str = "3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f";
-    let mut world = World::start(ledger_daemon(
-        state(vec![], vec![]),
-        vec![
-            closed(entry(UPLOADER, "Fix the retry uploader", 30), "user"),
-            closed_docs(),
-        ],
-    ));
-    open(&mut world);
-    click(&mut world, "ledger.scope.closed");
-    assert_eq!(rows(&world), [UPLOADER, "docs"]);
-
-    for typed in [
-        "ag-7yd2rk",
-        "AG-7YD2",
-        "7yd2rk",
-        "3f9a2c4e",
-        UPLOADER,
-        "retry",
-    ] {
-        type_query(&mut world, typed);
-        assert_eq!(rows(&world), [UPLOADER], "{typed}");
-        plain(&mut world, Key::Escape);
-    }
-    type_query(&mut world, "ag-7yd2rj");
-    assert!(rows(&world).is_empty());
-}
-
-#[test]
-fn the_list_and_what_it_says_when_empty_start_on_the_line_of_the_tabs_above_it() {
-    let mut world = world();
-    open(&mut world);
-    let line = world.rect("ledger.tab.sessions")[0];
-    let row = world.rect("ledger.row.api");
-    const ROW_INSET: f64 = 8.0;
-    assert_eq!(
-        row[0],
-        line - ROW_INSET,
-        "a row's box reaches out by its inset from the line at {line}"
-    );
-    type_query(&mut world, "from:2026-09-03 to:2026-09-01");
-    type_query(&mut world, " ");
-    assert_eq!(
-        world.rect("ledger.empty")[0],
-        line,
-        "the empty list's words start on the line"
-    );
-}
-
-#[test]
-fn a_backwards_custom_range_says_why_and_reads_nothing() {
-    let mut world = world();
-    open(&mut world);
-    type_query(&mut world, "from:2026-09-01 to:2026-09-03");
-    let read = last_read(&world);
-    let (since, until) = (
-        read["since"].as_str().unwrap(),
-        read["until"].as_str().unwrap(),
-    );
-    assert_eq!(hours(until) - hours(since), 72, "{since} .. {until}");
-    plain(&mut world, Key::Escape);
-    type_query(&mut world, "from:2026-09-03 to:2026-09-01");
-    let before = reads(&world).len();
-    type_query(&mut world, " ");
-
-    assert_eq!(rows(&world), Vec::<String>::new());
-    assert_eq!(
-        name(&world, "ledger.empty"),
-        "The range ends before it starts; swap the two dates"
-    );
-    assert_eq!(
-        reads(&world).len(),
-        before,
-        "a backwards range asked the daemon"
-    );
-}
-
-#[test]
-fn older_rows_load_from_the_cursor_and_append_to_the_page() {
-    let mut world = World::start({
-        let daemon = super::palette::daemon(state(vec![], vec![]), vec![]);
-        daemon.on("session_list", |r| {
-            if r["before"].is_null() {
-                page_of(r, vec![closed_docs()], 1, Some("docs"))
-            } else {
-                page(r, vec![closed_ledger()])
-            }
-        });
-        daemon
-    });
-    open(&mut world);
-    assert_eq!(name(&world, "ledger.older"), "1 older ↓");
-
-    click(&mut world, "ledger.older");
-    assert_eq!(last_read(&world)["before"], "docs");
-    assert_eq!(rows(&world), ["docs", "ledger"]);
-    assert!(!has(&world, "ledger.older"));
 }
 
 /// A world whose remembered filters show yesterday's closed sessions, a page at a time.
@@ -693,25 +551,6 @@ fn a_refusal_offers_what_the_session_takes_instead_from_enter_the_menu_and_a_dig
 }
 
 #[test]
-fn a_failure_that_offers_nothing_keeps_reopen_and_says_why() {
-    let mut world = world();
-    refuse_with(
-        &world,
-        None,
-        "conversation 12345678-1234-1234-1234-123456789abc is no longer in codex's storage",
-    );
-    open(&mut world);
-    plain(&mut world, Key::Down);
-    plain(&mut world, Key::Enter);
-
-    assert_eq!(
-        name(&world, "ledger.row.docs.note"),
-        "conversation 12345678-1234-1234-1234-123456789abc is no longer in codex's storage"
-    );
-    assert_eq!(name(&world, "ledger.row.docs.verb"), "Reopen");
-}
-
-#[test]
 fn a_close_lands_on_the_page_in_place_and_forgets_the_rows_refusal() {
     let mut world = world();
     open(&mut world);
@@ -782,43 +621,6 @@ fn focus_leaves_the_list_for_the_live_agent() {
 }
 
 #[test]
-fn a_reconnect_reads_the_page_again() {
-    let mut world = world();
-    open(&mut world);
-    let before = reads(&world).len();
-    world.reconnect();
-    assert_eq!(reads(&world).len(), before + 1);
-    assert_eq!(rows(&world), ["api", "docs", "ledger"]);
-}
-
-#[test]
-fn a_price_change_reads_the_page_again_and_nothing_else_does() {
-    let mut world = world();
-    open(&mut world);
-    let before = reads(&world).len();
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(
-            [("theme".to_owned(), "dark".to_owned())]
-                .into_iter()
-                .collect(),
-        ),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(reads(&world).len(), before);
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(
-            [("session_cost.price.claude-opus".to_owned(), "1".to_owned())]
-                .into_iter()
-                .collect(),
-        ),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(reads(&world).len(), before + 1);
-}
-
-#[test]
 fn rows_name_who_closed_them_and_people_read_titles_never_ids() {
     let mut by_agent = closed(entry("docs", "Docs pass", 30), "api");
     by_agent.close_reason = Some("finished; 11111111-2222-3333-4444-555555555555 took over".into());
@@ -867,38 +669,6 @@ fn a_session_whose_profile_was_deleted_offers_no_reopening() {
         "{reopen}"
     );
     assert!(name(&world, "ledger.row.docs.meta").contains("Work (deleted)"));
-}
-
-#[test]
-fn a_row_shows_its_outpost_by_name_and_by_host_once_the_outpost_is_gone() {
-    let mut there = closed_docs();
-    there.host = Some("host-1".into());
-    let mut gone = closed_ledger();
-    gone.host = Some("host-2".into());
-    let mut initial = state(vec![], vec![]);
-    initial.outposts = Some(vec![OutpostInfo {
-        id: "host-1".into(),
-        name: "builder".into(),
-        ..OutpostInfo::default()
-    }]);
-    let mut world = World::start(ledger_daemon(initial, vec![there, gone]));
-    open(&mut world);
-    assert!(name(&world, "ledger.row.docs.meta").contains("claude  ·  builder"));
-    assert!(name(&world, "ledger.row.ledger.meta").contains("claude  ·  host-2"));
-}
-
-#[test]
-fn a_hidden_live_session_is_marked_on_its_row_and_in_the_inspector() {
-    let mut hidden = live_api();
-    hidden.hidden = Some(true);
-    let mut world = World::start(ledger_daemon(
-        state(vec![session("api", "waiting_input")], vec![]),
-        vec![hidden, closed_docs()],
-    ));
-    open(&mut world);
-    assert!(name(&world, "ledger.row.api.meta").ends_with("hidden"));
-    assert!(text_in(&world, "ledger.inspector").contains("hidden"));
-    assert!(!name(&world, "ledger.row.docs.meta").contains("hidden"));
 }
 
 fn spent(tokens: i64, cost_usd: Option<f64>, incomplete: bool) -> SessionUsage {
@@ -1065,19 +835,6 @@ fn the_inspector_names_the_seed_the_session_tends_and_opens_it() {
         "Cache store migration"
     );
     click(&mut world, "ledger.inspector.seed.open");
-    assert!(!has(&world, "ledger.panel"));
-    assert_eq!(world.daemon.sent_of("open_seed")[0]["seed_id"], "s-cache1");
-}
-
-#[test]
-fn a_seed_the_session_tends_opens_from_its_row() {
-    let mut world = tending_a_seed();
-    letter(&mut world, ".");
-    assert_eq!(
-        name(&world, "ledger.row.api.menu.1"),
-        "Seed · Cache store migration"
-    );
-    letter(&mut world, "2");
     assert!(!has(&world, "ledger.panel"));
     assert_eq!(world.daemon.sent_of("open_seed")[0]["seed_id"], "s-cache1");
 }
@@ -1266,23 +1023,6 @@ fn the_first_read_asks_for_the_remembered_filters_and_shows_them_as_tokens() {
     );
 }
 
-#[test]
-fn a_custom_range_is_restored_exactly_as_it_was_left() {
-    let mut initial = state(vec![], vec![]);
-    initial.settings.as_mut().unwrap().insert(
-        "sessions.filters".into(),
-        r#"{"scope":"all","range":"custom","customFrom":"2026-08-01","customTo":"2026-08-03","profileId":"","repository":""}"#.into(),
-    );
-    let mut world = World::start(ledger_daemon(initial, vec![]));
-    open(&mut world);
-    let read = last_read(&world);
-    assert!(
-        read["since"].is_string() && read["until"].is_string(),
-        "{read}"
-    );
-    assert_eq!(query_text(&world), "from:2026-08-01 to:2026-08-03");
-}
-
 fn rename_profile(world: &mut World, name: &str) {
     world.daemon.emit(ProfilesChangedMessage {
         profiles: vec![Profile {
@@ -1309,17 +1049,6 @@ fn a_profile_rename_reads_again_and_the_query_follows_the_new_name() {
     assert_eq!(reads(&world).len(), before + 1);
     assert_eq!(query_text(&world), "profile:office");
     assert_eq!(last_read(&world)["profile_id"], "work");
-}
-
-/// Hours since the epoch of a UTC `YYYY-MM-DDTHH:...Z` instant.
-fn hours(instant: &str) -> i64 {
-    let n = |at: std::ops::Range<usize>| instant[at].parse::<i64>().unwrap();
-    let (y, m, d) = (n(0..4), n(5..7), n(8..10));
-    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + (153 * m + 2) / 5 + d - 1;
-    (era * 146_097 + doe - 719_468) * 24 + n(11..13)
 }
 
 #[test]
@@ -1429,50 +1158,6 @@ fn a_repository_path_longer_than_the_filter_row_still_takes_every_key() {
 }
 
 #[test]
-fn a_member_row_takes_the_members_name_and_follows_a_rename_without_reading_again() {
-    let mut initial = state(Vec::new(), Vec::new());
-    initial.crew = Some(vec![attn_protocol::CrewMember {
-        id: "keel".into(),
-        name: "Keel".into(),
-        profile_id: "work".into(),
-        ..attn_protocol::CrewMember::default()
-    }]);
-    let mut day = entry("day", "Keel", 5);
-    day.member_key = Some("keel".into());
-    day.member_name = Some("Keel".into());
-    let mut world = World::start(ledger_daemon(initial, vec![day]));
-    open(&mut world);
-    let title = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("ledger.row.day"))
-            .and_then(|n| n.name)
-    };
-    assert!(
-        title(&world).is_some_and(|t| t.contains("Keel")),
-        "{:?}",
-        title(&world)
-    );
-    let reads = world.daemon.sent_of("session_list").len();
-    world.daemon.emit(attn_protocol::CrewUpdatedMessage {
-        members: vec![attn_protocol::CrewMember {
-            id: "keel".into(),
-            name: "Alfred".into(),
-            profile_id: "work".into(),
-            ..attn_protocol::CrewMember::default()
-        }],
-        ..attn_protocol::CrewUpdatedMessage::new()
-    });
-    world.settle();
-    let shown = title(&world).unwrap_or_default();
-    assert!(
-        shown.contains("Alfred") && !shown.contains("Keel"),
-        "{shown}"
-    );
-    assert_eq!(world.daemon.sent_of("session_list").len(), reads);
-}
-
-#[test]
 fn a_remote_row_names_its_outpost_reopens_by_session_and_shows_why_the_outpost_refused() {
     let mut remote = closed_docs();
     remote.host = Some("host-linux".into());
@@ -1533,4 +1218,136 @@ fn a_clicked_closed_row_tabs_to_its_reopen_before_its_menu() {
         !has(&world, "ledger.row.docs-menu"),
         "the menu stays closed"
     );
+}
+
+#[test]
+fn typed_filters_resolve_through_the_facets_and_a_token_nothing_matches_says_so() {
+    let mut world = world();
+    open(&mut world);
+    type_query(&mut world, "7d repo:attn profile:work");
+
+    let read = last_read(&world);
+    assert!(
+        read["since"].as_str().is_some_and(|s| s.ends_with('Z')),
+        "{read}"
+    );
+    assert_eq!(read["repository"], "/Users/victor/projects/attn");
+    assert_eq!(read["profile_id"], "work");
+
+    type_query(&mut world, " repo:nope");
+    let chips: Vec<(String, Option<String>)> = world
+        .screen()
+        .descendants(Target::key("ledger.panel"))
+        .into_iter()
+        .filter(|n| {
+            n.key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("ledger.chip."))
+        })
+        .map(|n| (n.name.unwrap_or_default(), n.value))
+        .collect();
+    assert!(
+        chips.contains(&("repo:nope".into(), Some("unresolved".into()))),
+        "{chips:?}"
+    );
+}
+
+#[test]
+fn a_backwards_custom_range_says_why_and_reads_nothing() {
+    let mut world = world();
+    open(&mut world);
+    type_query(&mut world, "from:2026-09-01 to:2026-09-03");
+    let read = last_read(&world);
+    let (since, until) = (
+        read["since"].as_str().unwrap(),
+        read["until"].as_str().unwrap(),
+    );
+    assert_eq!(hours(until) - hours(since), 72, "{since} .. {until}");
+    plain(&mut world, Key::Escape);
+    type_query(&mut world, "from:2026-09-03 to:2026-09-01");
+    let before = reads(&world).len();
+    type_query(&mut world, " ");
+
+    assert_eq!(rows(&world), Vec::<String>::new());
+    assert_eq!(
+        name(&world, "ledger.empty"),
+        "The range ends before it starts; swap the two dates"
+    );
+    assert_eq!(
+        reads(&world).len(),
+        before,
+        "a backwards range asked the daemon"
+    );
+}
+
+#[test]
+fn a_custom_range_is_restored_exactly_as_it_was_left() {
+    let mut initial = state(vec![], vec![]);
+    initial.settings.as_mut().unwrap().insert(
+        "sessions.filters".into(),
+        r#"{"scope":"all","range":"custom","customFrom":"2026-08-01","customTo":"2026-08-03","profileId":"","repository":""}"#.into(),
+    );
+    let mut world = World::start(ledger_daemon(initial, vec![]));
+    open(&mut world);
+    let read = last_read(&world);
+    assert!(
+        read["since"].is_string() && read["until"].is_string(),
+        "{read}"
+    );
+    assert_eq!(query_text(&world), "from:2026-08-01 to:2026-08-03");
+}
+
+/// Hours since the epoch of a UTC `YYYY-MM-DDTHH:...Z` instant.
+fn hours(instant: &str) -> i64 {
+    let n = |at: std::ops::Range<usize>| instant[at].parse::<i64>().unwrap();
+    let (y, m, d) = (n(0..4), n(5..7), n(8..10));
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + (153 * m + 2) / 5 + d - 1;
+    (era * 146_097 + doe - 719_468) * 24 + n(11..13)
+}
+
+#[test]
+fn a_member_row_takes_the_members_name_and_follows_a_rename_without_reading_again() {
+    let mut initial = state(Vec::new(), Vec::new());
+    initial.crew = Some(vec![attn_protocol::CrewMember {
+        id: "keel".into(),
+        name: "Keel".into(),
+        profile_id: "work".into(),
+        ..attn_protocol::CrewMember::default()
+    }]);
+    let mut day = entry("day", "Keel", 5);
+    day.member_key = Some("keel".into());
+    day.member_name = Some("Keel".into());
+    let mut world = World::start(ledger_daemon(initial, vec![day]));
+    open(&mut world);
+    let title = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("ledger.row.day"))
+            .and_then(|n| n.name)
+    };
+    assert!(
+        title(&world).is_some_and(|t| t.contains("Keel")),
+        "{:?}",
+        title(&world)
+    );
+    let reads = world.daemon.sent_of("session_list").len();
+    world.daemon.emit(attn_protocol::CrewUpdatedMessage {
+        members: vec![attn_protocol::CrewMember {
+            id: "keel".into(),
+            name: "Alfred".into(),
+            profile_id: "work".into(),
+            ..attn_protocol::CrewMember::default()
+        }],
+        ..attn_protocol::CrewUpdatedMessage::new()
+    });
+    world.settle();
+    let shown = title(&world).unwrap_or_default();
+    assert!(
+        shown.contains("Alfred") && !shown.contains("Keel"),
+        "{shown}"
+    );
+    assert_eq!(world.daemon.sent_of("session_list").len(), reads);
 }

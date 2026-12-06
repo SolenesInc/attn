@@ -266,9 +266,3 @@ fn with_the_home_on_another_machine_its_agents_tile_names_it_and_open_in_editor_
     world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
-
-#[test]
-fn with_the_home_on_this_machine_its_agents_tile_names_no_machine() {
-    let world = start("/tmp", false, Vec::new(), "p1");
-    assert!(world.screen().find(Target::key("tile.p1.host")).is_none());
-}

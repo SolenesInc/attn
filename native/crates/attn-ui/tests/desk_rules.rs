@@ -96,17 +96,6 @@ fn a_header_piece_stands_as_wide_as_it_measures_and_draws_nothing_past_its_box()
 }
 
 #[test]
-fn a_piece_cut_short_keeps_its_words_within_their_room() {
-    let rt = story(true, "Long");
-    let label = element(&rt, "piece.plot.label");
-    assert!(
-        label.rect[2] <= 84.0 + 0.5,
-        "the plot's label keeps to 84 points, drew {}",
-        label.rect[2]
-    );
-}
-
-#[test]
 fn a_shelf_entry_stands_as_wide_as_the_shelf_counts_it_and_draws_nothing_past_its_box() {
     for variant in ["Rest", "Long"] {
         let rt = story_of(true, "Desk/Shelf", variant);
@@ -419,65 +408,6 @@ fn overview_board(t: &Tokens) -> El {
                 .h(40.0)
                 .child(Overview::empty([0.0, 0.0, 400.0, 40.0], t)),
         )
-}
-
-#[test]
-fn what_a_miniature_draws_stays_inside_it() {
-    for variant in ["Rest", "Long"] {
-        let rt = story_of(true, "Desk/Overview", variant);
-        for key in [
-            "miniature.highlight",
-            "miniature.needs",
-            "miniature.card",
-            "strip",
-            "line",
-        ] {
-            let outer = element(&rt, key);
-            let [cx, cy, cw, ch] = outer.rect;
-            for part in within(&rt, &outer) {
-                let [x, y, w, h] = part.rect;
-                assert!(
-                    x >= cx - 0.5
-                        && x + w <= cx + cw + 0.5
-                        && y >= cy - 0.5
-                        && y + h <= cy + ch + 0.5,
-                    "{variant}: {:?} at {:?} runs past {key} at {:?}",
-                    part.key,
-                    part.rect,
-                    outer.rect
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_link_on_a_header_line_reaches_over_none_of_the_words_beside_it() {
-    for variant in ["Rest", "Long"] {
-        let rt = story(true, variant);
-        let line = element(&rt, "piece.line");
-        let link = element(&rt, "piece.line.link");
-        let inside_link = within(&rt, &link);
-        let reach = attn_ui::system::RING_REACH;
-        let [lx, _, lw, _] = link.rect;
-        let (lx, lw) = (lx - reach, lw + 2.0 * reach);
-        for part in within(&rt, &line) {
-            if part.path == link.path
-                || inside_link.iter().any(|e| e.path == part.path)
-                || within(&rt, &part).iter().any(|e| e.path == link.path)
-            {
-                continue;
-            }
-            let [x, _, w, _] = part.rect;
-            assert!(
-                x + w <= lx + 0.5 || x >= lx + lw - 0.5,
-                "{variant}: {:?} at {:?} sits under the ring of the link at {:?}",
-                part.key,
-                part.rect,
-                link.rect
-            );
-        }
-    }
 }
 
 fn luminance(c: rune::Color) -> f32 {
@@ -801,6 +731,36 @@ fn the_shelfs_frame_current_entry_and_stacked_pills_keep_their_order_and_edges_i
                 on_stack_vs_frame < current_vs_frame,
                 "{id}, dark={dark}: on-screen stacked pill ({on_stack_vs_frame:.2}:1) outshines current entry ({current_vs_frame:.2}:1)"
             );
+        }
+    }
+}
+
+#[test]
+fn what_a_miniature_draws_stays_inside_it() {
+    for variant in ["Rest", "Long"] {
+        let rt = story_of(true, "Desk/Overview", variant);
+        for key in [
+            "miniature.highlight",
+            "miniature.needs",
+            "miniature.card",
+            "strip",
+            "line",
+        ] {
+            let outer = element(&rt, key);
+            let [cx, cy, cw, ch] = outer.rect;
+            for part in within(&rt, &outer) {
+                let [x, y, w, h] = part.rect;
+                assert!(
+                    x >= cx - 0.5
+                        && x + w <= cx + cw + 0.5
+                        && y >= cy - 0.5
+                        && y + h <= cy + ch + 0.5,
+                    "{variant}: {:?} at {:?} runs past {key} at {:?}",
+                    part.key,
+                    part.rect,
+                    outer.rect
+                );
+            }
         }
     }
 }

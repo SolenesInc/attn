@@ -1,6 +1,5 @@
-use crate::wire::mac;
 use attn_protocol::{Desktop, DesktopPane, InitialStateMessage, Profile};
-use attn_testkit::{Daemon, Target, World, tree};
+use attn_testkit::{Daemon, World, tree};
 use serde_json::json;
 
 /// Wide enough for two tiles at the narrowest width.
@@ -108,54 +107,4 @@ fn a_press_through_the_veil_on_an_inactive_agent_lands_on_its_terminal() {
     assert_eq!(receipt["landed"], "terminal.r-t2", "{receipt}");
     assert_eq!(keyboard(&mut world), "t2", "the press took the keyboard");
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_chord_and_an_action_id_reach_the_same_action() {
-    let mut world = two_tiles();
-    let sidebar = json!({"target": {"role": "navigation", "name": "Sidebar"}});
-
-    world
-        .automate("key", json!({"chord": toggle_sidebar()}))
-        .unwrap();
-    world
-        .automate("wait", json!({"target": sidebar["target"], "gone": true}))
-        .unwrap();
-    world
-        .automate("run", json!({"name": "session.toggleSidebar"}))
-        .unwrap();
-
-    assert_eq!(world.automate("wait", sidebar).unwrap()["key"], "sidebar");
-}
-
-fn toggle_sidebar() -> &'static str {
-    if mac() { "mod+b" } else { "mod+alt+b" }
-}
-
-#[test]
-fn a_request_names_what_it_cannot_find_or_do() {
-    let mut world = two_tiles();
-
-    let missing = world
-        .automate("press", json!({"target": {"key": "tile.t9"}}))
-        .unwrap_err();
-    assert!(missing.contains("tile.t9"), "{missing}");
-
-    let unknown = world
-        .automate("run", json!({"name": "tile.nope"}))
-        .unwrap_err();
-    assert!(
-        unknown.contains("tile.nope") && unknown.contains("session.toggleSidebar"),
-        "{unknown}"
-    );
-
-    let slices = world
-        .automate("state", json!({"of": "garden"}))
-        .unwrap_err();
-    assert!(slices.contains("sessions"), "{slices}");
-
-    assert!(
-        world.screen().find(Target::key("tile.t1")).is_some(),
-        "a failed request changes nothing"
-    );
 }

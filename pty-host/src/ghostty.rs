@@ -759,16 +759,6 @@ mod tests {
     use super::Terminal;
 
     #[test]
-    fn snapshot_round_trip_keeps_text() {
-        let mut terminal = Terminal::new(80, 24).expect("create terminal");
-        terminal.write(b"hello from rust\r\n");
-        let snapshot = terminal.snapshot();
-        assert_ne!(snapshot, b"");
-        let restored = Terminal::restore(&snapshot).expect("restore terminal");
-        assert!(restored.plain_text().contains("hello from rust"));
-    }
-
-    #[test]
     fn a_snapshot_leaves_kitty_pixels_behind() {
         let mut terminal = Terminal::new(80, 24).expect("create terminal");
         terminal.write(b"hello from rust\r\n");

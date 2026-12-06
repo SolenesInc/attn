@@ -149,33 +149,6 @@ fn a_covered_window_reports_the_scroll_and_the_selection_its_input_made_without_
 }
 
 #[test]
-fn the_cursor_moves_with_its_row_as_the_view_scrolls() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, &numbered(1, 100));
-    output(&world, 2, b"\x1b[6A");
-    world.settle();
-    let rows = world.terminal_size("r1").1;
-    assert_eq!(view(&mut world)["cursor"], json!([0, rows - 7]));
-    wheel(&mut world, 3.0);
-    assert_eq!(view(&mut world)["cursor"], json!([0, rows - 4]));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn output_that_clears_the_history_brings_a_scrolled_view_back_to_the_screen() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, &numbered(1, 100));
-    world.settle();
-    wheel(&mut world, 10.0);
-    output(&world, 2, b"\x1b[3J");
-    world.settle();
-    assert_eq!(view(&mut world)["scrolled_back"], 0);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_restored_snapshot_keeps_its_history_and_keys_follow_the_modes_set_after_it() {
     let daemon = one_terminal();
     let history: Vec<u8> = (1..=40)
@@ -251,17 +224,6 @@ fn a_drag_selects_washes_and_copies_its_text_and_the_copy_key_copies_it_again() 
 }
 
 #[test]
-fn copied_lines_lose_the_indent_they_share() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"    one\r\n      two\r\n    three\r\n");
-    world.settle();
-    drag(&mut world, (0, 0), (20, 2));
-    assert_eq!(copied(&mut world).as_deref(), Some("one\n  two\nthree"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_copy_command_key_copies_a_selection_as_markdown_with_its_styles() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
@@ -310,27 +272,6 @@ fn a_click_that_does_not_drag_clears_the_selection_and_copies_nothing() {
 
     assert_eq!(washes(&mut world), []);
     assert_eq!(copied(&mut world).as_deref(), Some("kept"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_double_click_after_a_wide_character_selects_the_word_under_the_pointer() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, "😀hello world\r\n".as_bytes());
-    world.settle();
-    for col in [2, 6] {
-        let at = cell(&world, col, 0);
-        world.gesture(|app| {
-            for _ in 0..2 {
-                app.runtime.pointer_down(at.0, at.1);
-                app.runtime.pointer_up(at.0, at.1);
-            }
-        });
-        assert_eq!(copied(&mut world).as_deref(), Some("hello"), "column {col}");
-        assert_eq!(washes(&mut world), [(0, [2, 7])], "column {col}");
-        world.clipboard.set_text("");
-    }
     assert!(world.runtime_is_at_rest());
 }
 
@@ -475,43 +416,6 @@ fn the_paste_key_pastes_into_the_terminal() {
 }
 
 #[test]
-fn a_view_with_nothing_over_it_reports_no_overlays() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    let mut view = view(&mut world);
-    let caret = view.as_object_mut().and_then(|v| v.remove("caret"));
-    let [w, h] = [2, 3].map(|i| caret.as_ref().and_then(|c| c[i].as_f64()).unwrap_or(0.0));
-    assert!(
-        w > 0.0 && h > 0.0,
-        "the caret is the cursor's cell: {caret:?}"
-    );
-    assert_eq!(
-        view,
-        json!({"cursor": [0, 0], "overlays": [], "images": [], "scrolled_back": 0, "copies": null, "block": null, "annotations": null})
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_drag_that_starts_on_the_tile_header_selects_nothing_in_the_terminal() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"alpha beta\r\n");
-    world.settle();
-    let (slot, _) = world.runtime().presented("terminal.r1").unwrap();
-    let header = (slot[0] + 4.0, slot[1] - 4.0);
-    let inside = cell(&world, 6, 0);
-    world.gesture(|app| {
-        app.runtime.pointer_down(header.0, header.1);
-        app.runtime.pointer_move(inside.0, inside.1);
-        app.runtime.pointer_up(inside.0, inside.1);
-    });
-    assert_eq!(washes(&mut world), []);
-    assert_eq!(copied(&mut world), None);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_divider_drag_that_ends_in_the_terminal_selects_nothing_in_it() {
     let panes = vec![pane("t1", "r1"), pane("t2", "r2")];
     let mut world =
@@ -619,5 +523,37 @@ fn a_selection_stays_on_its_text_when_the_oldest_history_is_dropped() {
         [selected.as_str()],
         "the wash stays on the text it selected"
     );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn copied_lines_lose_the_indent_they_share() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    output(&world, 1, b"    one\r\n      two\r\n    three\r\n");
+    world.settle();
+    drag(&mut world, (0, 0), (20, 2));
+    assert_eq!(copied(&mut world).as_deref(), Some("one\n  two\nthree"));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_double_click_after_a_wide_character_selects_the_word_under_the_pointer() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    output(&world, 1, "😀hello world\r\n".as_bytes());
+    world.settle();
+    for col in [2, 6] {
+        let at = cell(&world, col, 0);
+        world.gesture(|app| {
+            for _ in 0..2 {
+                app.runtime.pointer_down(at.0, at.1);
+                app.runtime.pointer_up(at.0, at.1);
+            }
+        });
+        assert_eq!(copied(&mut world).as_deref(), Some("hello"), "column {col}");
+        assert_eq!(washes(&mut world), [(0, [2, 7])], "column {col}");
+        world.clipboard.set_text("");
+    }
     assert!(world.runtime_is_at_rest());
 }

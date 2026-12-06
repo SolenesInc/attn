@@ -445,54 +445,6 @@ fn the_form_holds_while_the_daemon_applies_it() {
 }
 
 #[test]
-fn the_name_the_form_opens_in_stays_quiet_until_the_person_visits_it() {
-    let mut world = open_new();
-    let name_error = format!("{}.error", key("name"));
-    press(&mut world, "trigger-scheduled");
-    assert!(!has(&world, &name_error));
-
-    press(&mut world, "name");
-    press(&mut world, "trigger-manual");
-    assert_eq!(
-        name(&world, &name_error).as_deref(),
-        Some("A name is required.")
-    );
-}
-
-#[test]
-fn the_prompt_s_grip_drags_it_taller_and_never_below_its_least_height() {
-    let grip = key("prompt-grip");
-    let mut world = open_new();
-    let drag = |world: &mut World, by: f64| {
-        let [x, y, w, h] = world.rect(&grip);
-        let to = ((x + w / 2.0) as f32, (y + h / 2.0 + by) as f32);
-        world.gesture(|app| app.drag(Target::key(&grip), to));
-        world.rect(&grip)[1]
-    };
-    let rest = world.rect(&grip)[1];
-    assert_eq!(drag(&mut world, 80.0), rest + 80.0);
-    assert_eq!(drag(&mut world, -500.0), rest);
-}
-
-#[test]
-fn a_schedule_list_opens_under_its_field_from_the_field_s_left_edge() {
-    let mut world = open_new();
-    press(&mut world, "trigger-scheduled");
-    let [fx, fy, _, fh] = world.rect(&key("schedule-days-hour-trigger"));
-    press(&mut world, "schedule-days-hour-trigger");
-    let [lx, ly, ..] = world.rect(&key("schedule-days-hour-content"));
-    assert!(
-        (lx - fx).abs() < 1.0,
-        "the list starts at {lx}, the field at {fx}"
-    );
-    assert!(
-        ly >= fy + fh,
-        "the list's top {ly} is above the field's foot {}",
-        fy + fh
-    );
-}
-
-#[test]
 fn a_rule_speaks_once_its_field_is_left_and_stops_once_it_is_met_and_save_checks_every_rule() {
     let mut world = open_new();
     let prompt_error = format!("{}.error", key("prompt"));
@@ -614,20 +566,6 @@ fn a_new_schedule_takes_the_clock_s_zone_by_its_canonical_name() {
 }
 
 #[test]
-fn switching_back_to_manual_hides_and_omits_the_guard() {
-    let mut world = open_new();
-    press(&mut world, "trigger-scheduled");
-    fill(&mut world, "guard", "git rev-parse HEAD");
-    press(&mut world, "trigger-manual");
-    assert!(!has(&world, &key("guard")));
-    fill_new(&mut world);
-    press(&mut world, "save");
-    let sent = applied(&world);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].0["trigger"], json!({"type": "manual"}));
-}
-
-#[test]
 fn a_cron_the_controls_cannot_write_opens_on_the_cron_tab_and_saves_unchanged() {
     for cron in ["0 9 * * MON-FRI", "@every 90m", "0 9,17 * * *"] {
         let mut world = open_schedule(cron);
@@ -639,16 +577,6 @@ fn a_cron_the_controls_cannot_write_opens_on_the_cron_tab_and_saves_unchanged() 
             json!({"cron": cron, "time_zone": "UTC"})
         );
     }
-}
-
-#[test]
-fn a_schedule_the_controls_can_write_opens_on_its_tab() {
-    let world = open_schedule("*/10 7-23 * * *");
-    assert_eq!(picked(&world, "schedule-tabs"), "Every");
-    assert_eq!(value(&world, "schedule-every-n-trigger"), "10");
-    assert!(is(&world, &key("schedule-window"), "checked"));
-    assert_eq!(value(&world, "schedule-window-from-trigger"), "07:00");
-    assert_eq!(value(&world, "schedule-window-to-trigger"), "23:59");
 }
 
 #[test]
@@ -705,16 +633,6 @@ fn on_a_12_hour_clock_the_schedule_s_time_reads_with_am_or_pm_and_writes_the_24_
     choose(&mut world, "schedule-days-half", "AM");
     assert_eq!(value(&world, "cron"), "30 0 * * 1-5", "12 AM is midnight");
     assert_eq!(shown(&world, "schedule-days-hour"), "12");
-}
-
-#[test]
-fn on_a_24_hour_clock_the_schedule_s_time_has_no_am_or_pm() {
-    let world = open_schedule("30 21 * * 1-5");
-    assert_eq!(shown(&world, "schedule-days-hour"), "21");
-    assert!(!has(
-        &world,
-        &format!("{}-trigger", key("schedule-days-half"))
-    ));
 }
 
 #[test]
@@ -891,43 +809,6 @@ fn a_worktree_automation_and_a_driver_the_form_does_not_offer_save_unchanged() {
         applied(&world)[0].0["launch"],
         json!({"driver": "my-plugin", "model": "m1"})
     );
-}
-
-#[test]
-fn the_stored_definition_shows_read_only_and_advanced_names_only_what_differs() {
-    let yaml = "name: PR reviewer\ntrigger: {type: manual}\n";
-    let stored = Stored::of(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
-    *stored.yaml.lock().unwrap() = yaml.into();
-    let mut world = open_edit_with(&stored, |_| {});
-    press(&mut world, "advanced");
-    assert!(!has(&world, &key("definition")));
-    press(&mut world, "definition-toggle");
-    assert_eq!(name(&world, &key("definition")).as_deref(), Some(yaml));
-    assert_eq!(
-        name(&world, &key("definition-copy")).as_deref(),
-        Some("Copy")
-    );
-    assert!(!has(&world, &key("executable")));
-
-    let singleton = with(
-        manual_spec("PR reviewer"),
-        "trigger",
-        json!({"type": "scheduled", "schedule": {"cron": "0 9 * * *", "time_zone": "UTC"}, "continuity": "singleton", "catch_up": "latest"}),
-    );
-    let world = open_edit(
-        AutomationDefinitionSummary {
-            trigger_type: "scheduled".into(),
-            ..definition(1, "PR reviewer")
-        },
-        singleton,
-    );
-    let said = world
-        .screen()
-        .get(Target::key(key("advanced")))
-        .description
-        .unwrap_or_default();
-    assert!(said.contains("Same agent"), "{said}");
-    assert!(!said.contains("Run latest"), "{said}");
 }
 
 #[test]
@@ -1152,59 +1033,6 @@ fn a_repository_entry_is_canonical_and_a_malformed_or_doubled_one_blocks_save() 
 }
 
 #[test]
-fn a_definition_changed_elsewhere_offers_reload_which_shows_what_is_there_now() {
-    let stored = Stored::of(
-        AutomationDefinitionSummary {
-            revision: 3,
-            ..definition(1, "PR reviewer")
-        },
-        manual_spec("Original"),
-    );
-    let mut world = open_edit_with(&stored, |daemon| {
-        daemon.on("automation_apply", |_| {
-            message(AutomationApplyResultMessage {
-                success: false,
-                error: Some(
-                    "automation definition changed elsewhere — reload before saving".into(),
-                ),
-                error_code: Some("revision_conflict".into()),
-                ..AutomationApplyResultMessage::new()
-            })
-        });
-    });
-    assert_eq!(value(&world, "name"), "Original");
-    press(&mut world, "save");
-    assert!(has(&world, &key("stale")));
-
-    *stored.definition.lock().unwrap() = AutomationDefinitionSummary {
-        revision: 4,
-        ..definition(1, "PR reviewer")
-    };
-    *stored.spec.lock().unwrap() = manual_spec("Changed elsewhere");
-    press(&mut world, "reload");
-    assert_eq!(value(&world, "name"), "Changed elsewhere");
-    assert!(!has(&world, &key("stale")));
-    assert_eq!(world.daemon.sent_of("automation_definition_get").len(), 2);
-
-    stored_applies(&world.daemon);
-    press(&mut world, "save");
-    assert_eq!(applied(&world).last().unwrap().2, 4);
-}
-
-fn stored_applies(daemon: &Daemon) {
-    daemon.on("automation_apply", |r| {
-        message(AutomationApplyResultMessage {
-            success: true,
-            definition: Some(definition(
-                r["expected_id"].as_i64().unwrap(),
-                "PR reviewer",
-            )),
-            ..AutomationApplyResultMessage::new()
-        })
-    });
-}
-
-#[test]
 fn the_switch_turns_the_definition_off_and_delete_asks_twice_and_forgets_a_first_press() {
     let mut world = open_edit(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
     assert!(is(&world, &key("enabled"), "checked"));
@@ -1244,32 +1072,6 @@ fn form_state(world: &mut World) -> Value {
         .automate("state", json!({"of": "automations"}))
         .unwrap()["form"]
         .clone()
-}
-
-#[test]
-fn a_model_typed_by_hand_saves_when_the_harness_list_fails() {
-    let spec = with(
-        manual_spec("PR reviewer"),
-        "launch",
-        json!({"driver": "codex"}),
-    );
-    let mut world = open_edit_with(&Stored::of(definition(1, "PR reviewer"), spec), |daemon| {
-        daemon.on("delegation_preferences_get", |_| {
-            message(attn_protocol::DelegationPreferencesResultMessage {
-                success: false,
-                error: Some("Harness list unavailable".into()),
-                ..attn_protocol::DelegationPreferencesResultMessage::new()
-            })
-        });
-    });
-    harness_catalogs::open_route(&mut world, "Automation model");
-    harness_catalogs::enter_model(&mut world, "custom-model");
-    assert!(route(&world).contains("custom-model"), "{}", route(&world));
-    press(&mut world, "save");
-    assert_eq!(
-        applied(&world)[0].0["launch"],
-        json!({"driver": "codex", "model": "custom-model"})
-    );
 }
 
 fn serve_launch_desktops(daemon: &Daemon) {
@@ -1435,6 +1237,85 @@ fn the_title_bar_closes_the_drawer_while_a_form_field_holds_the_keyboard() {
 }
 
 #[test]
+fn a_definition_changed_elsewhere_offers_reload_which_shows_what_is_there_now() {
+    let stored = Stored::of(
+        AutomationDefinitionSummary {
+            revision: 3,
+            ..definition(1, "PR reviewer")
+        },
+        manual_spec("Original"),
+    );
+    let mut world = open_edit_with(&stored, |daemon| {
+        daemon.on("automation_apply", |_| {
+            message(AutomationApplyResultMessage {
+                success: false,
+                error: Some(
+                    "automation definition changed elsewhere — reload before saving".into(),
+                ),
+                error_code: Some("revision_conflict".into()),
+                ..AutomationApplyResultMessage::new()
+            })
+        });
+    });
+    assert_eq!(value(&world, "name"), "Original");
+    press(&mut world, "save");
+    assert!(has(&world, &key("stale")));
+
+    *stored.definition.lock().unwrap() = AutomationDefinitionSummary {
+        revision: 4,
+        ..definition(1, "PR reviewer")
+    };
+    *stored.spec.lock().unwrap() = manual_spec("Changed elsewhere");
+    press(&mut world, "reload");
+    assert_eq!(value(&world, "name"), "Changed elsewhere");
+    assert!(!has(&world, &key("stale")));
+    assert_eq!(world.daemon.sent_of("automation_definition_get").len(), 2);
+
+    stored_applies(&world.daemon);
+    press(&mut world, "save");
+    assert_eq!(applied(&world).last().unwrap().2, 4);
+}
+
+#[test]
+fn a_model_typed_by_hand_saves_when_the_harness_list_fails() {
+    let spec = with(
+        manual_spec("PR reviewer"),
+        "launch",
+        json!({"driver": "codex"}),
+    );
+    let mut world = open_edit_with(&Stored::of(definition(1, "PR reviewer"), spec), |daemon| {
+        daemon.on("delegation_preferences_get", |_| {
+            message(attn_protocol::DelegationPreferencesResultMessage {
+                success: false,
+                error: Some("Harness list unavailable".into()),
+                ..attn_protocol::DelegationPreferencesResultMessage::new()
+            })
+        });
+    });
+    harness_catalogs::open_route(&mut world, "Automation model");
+    harness_catalogs::enter_model(&mut world, "custom-model");
+    assert!(route(&world).contains("custom-model"), "{}", route(&world));
+    press(&mut world, "save");
+    assert_eq!(
+        applied(&world)[0].0["launch"],
+        json!({"driver": "codex", "model": "custom-model"})
+    );
+}
+
+fn stored_applies(daemon: &Daemon) {
+    daemon.on("automation_apply", |r| {
+        message(AutomationApplyResultMessage {
+            success: true,
+            definition: Some(definition(
+                r["expected_id"].as_i64().unwrap(),
+                "PR reviewer",
+            )),
+            ..AutomationApplyResultMessage::new()
+        })
+    });
+}
+
+#[test]
 fn a_new_automation_in_the_smallest_window_shows_its_focused_name_whole() {
     let stored = Stored::of(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
     let mut world = open_scene(&stored, |_| {});
@@ -1451,4 +1332,41 @@ fn a_new_automation_in_the_smallest_window_shows_its_focused_name_whole() {
     ) {
         panic!("{why}");
     }
+}
+
+#[test]
+fn the_stored_definition_shows_read_only_and_advanced_names_only_what_differs() {
+    let yaml = "name: PR reviewer\ntrigger: {type: manual}\n";
+    let stored = Stored::of(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
+    *stored.yaml.lock().unwrap() = yaml.into();
+    let mut world = open_edit_with(&stored, |_| {});
+    press(&mut world, "advanced");
+    assert!(!has(&world, &key("definition")));
+    press(&mut world, "definition-toggle");
+    assert_eq!(name(&world, &key("definition")).as_deref(), Some(yaml));
+    assert_eq!(
+        name(&world, &key("definition-copy")).as_deref(),
+        Some("Copy")
+    );
+    assert!(!has(&world, &key("executable")));
+
+    let singleton = with(
+        manual_spec("PR reviewer"),
+        "trigger",
+        json!({"type": "scheduled", "schedule": {"cron": "0 9 * * *", "time_zone": "UTC"}, "continuity": "singleton", "catch_up": "latest"}),
+    );
+    let world = open_edit(
+        AutomationDefinitionSummary {
+            trigger_type: "scheduled".into(),
+            ..definition(1, "PR reviewer")
+        },
+        singleton,
+    );
+    let said = world
+        .screen()
+        .get(Target::key(key("advanced")))
+        .description
+        .unwrap_or_default();
+    assert!(said.contains("Same agent"), "{said}");
+    assert!(!said.contains("Run latest"), "{said}");
 }

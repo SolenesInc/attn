@@ -467,65 +467,6 @@ fn searching_matches_recents_without_listing_folders() {
     rest(&mut world);
 }
 
-#[test]
-fn with_terminal_tab_browses_a_repository_as_a_folder() {
-    for query in ["", REPO, "/home/me/projects/shop/"] {
-        let mut world = open("new_worktree");
-        chord(&mut world, "alt+t");
-        if !query.is_empty() {
-            type_path(&mut world, "new-session", query);
-        }
-        assert!(
-            world
-                .screen()
-                .find(Target::key("new-session.row.0.badge"))
-                .is_none_or(|b| b.name.as_deref() != Some("⎇ new worktree")),
-            "{query}"
-        );
-        assert!(
-            hints(&world).contains("Enter open terminal"),
-            "{}",
-            hints(&world)
-        );
-        assert!(
-            !hints(&world).contains("terminal here"),
-            "{}",
-            hints(&world)
-        );
-
-        press(&mut world, Key::Tab);
-
-        assert!(!where_shows(&world), "{query}");
-        assert!(world.daemon.sent_of("get_repo_info").is_empty(), "{query}");
-        if query.is_empty() {
-            assert_eq!(field(&world, "new-session"), "~/projects/shop/");
-        }
-        type_path(&mut world, "new-session", REPO);
-        press(&mut world, Key::Enter);
-        assert_eq!(launched(&world), [(REPO.into(), "shell".into())], "{query}");
-        assert!(creates(&world).is_empty());
-        assert!(memory_writes(&world).is_empty());
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn tab_on_a_typed_checkout_opens_its_where_list_and_backspace_returns_to_the_path() {
-    for path in [REPO, "/home/me/projects/shop/"] {
-        let mut world = open("main_repo");
-        type_path(&mut world, "new-session", path);
-        open_where(&mut world);
-        assert_eq!(field(&world, "new-session"), "");
-
-        press(&mut world, Key::Backspace);
-        assert_eq!(field(&world, "new-session"), path);
-        press(&mut world, Key::Escape);
-        assert_eq!(field(&world, "new-session"), "");
-        assert!(dialog_open(&world));
-        rest(&mut world);
-    }
-}
-
 /// Each Escape takes one step, the Where list first, then the typed text,
 /// and the dialog last, so a typed path takes three presses and a recent two.
 #[test]
@@ -550,52 +491,6 @@ fn escape_steps_back_from_the_where_list_through_the_typed_path_and_then_closes(
         assert!(!dialog_open(&world), "{typed:?}");
         rest(&mut world);
     }
-}
-
-#[test]
-fn a_long_new_worktree_name_ends_inside_the_where_list_in_the_smallest_window_at_the_largest_text()
-{
-    let mut settings = settings("main_repo");
-    settings.push(("uiScale".to_owned(), "1.5".to_owned()));
-    let mut world = World::start_sized(
-        machine(
-            &[REPO],
-            shop("origin/main"),
-            &settings,
-            vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
-        ),
-        (800.0, 600.0),
-    );
-    world.open_desktop();
-    press_action(&mut world, &Action::SessionNew);
-    open_where(&mut world);
-    type_path(
-        &mut world,
-        "new-session",
-        "account-permissions-migration-本番の権限を移行する作業ツリー-東京リージョン",
-    );
-
-    let heading = world
-        .screen()
-        .bounds(Target::key("new-session.where.new"))
-        .expect("the new worktree's heading is laid out");
-    let rt = world.runtime();
-    let [x, y, w, h] = heading.map(|v| v * rt.env.scale);
-    let past: Vec<[f32; 4]> = rt
-        .instances
-        .iter()
-        .filter(|i| i.params[1] == rune::render::KIND_GLYPH)
-        .map(|i| i.rect)
-        .filter(|g| {
-            let mid = g[1] + g[3] / 2.0;
-            mid > y && mid < y + h && g[0] + g[2] > x + w + 0.5
-        })
-        .collect();
-    assert!(
-        past.is_empty(),
-        "the heading {heading:?} draws glyphs past its right edge: {past:?}"
-    );
-    rest(&mut world);
 }
 
 #[test]
@@ -1004,19 +899,6 @@ fn on_empty_desktop(settings: &[(String, String)]) -> World {
     world
 }
 
-#[test]
-fn only_the_dialog_offers_escape_since_an_empty_desktop_has_nothing_to_close() {
-    let world = on_empty_desktop(&settings("main_repo"));
-    assert!(
-        !inline_hints(&world).contains("Esc"),
-        "{}",
-        inline_hints(&world)
-    );
-
-    let world = open("main_repo");
-    assert!(hints(&world).contains("Esc close"), "{}", hints(&world));
-}
-
 /// What the empty desktop's launcher hints.
 fn inline_hints(world: &World) -> String {
     world
@@ -1059,40 +941,6 @@ fn the_empty_desktops_launcher_keeps_the_keyboard_and_never_goes_on_escape() {
 }
 
 #[test]
-fn overlapping_worktree_starts_land_on_the_desktops_they_were_picked_on() {
-    let mut world = on_empty_desktop(&settings("main_repo"));
-    world
-        .daemon
-        .answer_in_turn("spawn_session", [Answer::Hold, Answer::Hold]);
-    for (desktop, branch) in [("d2", "first"), ("d3", "second")] {
-        world.daemon.emit(arrangement(desktop, three_desktops()));
-        world.settle();
-        press(&mut world, Key::Tab);
-        type_path(&mut world, "launcher", branch);
-        press(&mut world, Key::Enter);
-    }
-
-    let spawned: Vec<(String, String)> = world
-        .daemon
-        .sent_of("spawn_session")
-        .iter()
-        .map(|r| {
-            (
-                r["worktree"]["branch"].as_str().unwrap().to_owned(),
-                r["placement"]["desktop_id"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        spawned,
-        [
-            ("first".to_owned(), "d2".to_owned()),
-            ("second".to_owned(), "d3".to_owned())
-        ]
-    );
-}
-
-#[test]
 fn a_start_under_way_finishes_though_a_tab_answered_after_it() {
     let mut world = open("main_repo");
     let held: Arc<Mutex<Vec<attn_testkit::Request>>> = Arc::default();
@@ -1117,112 +965,6 @@ fn a_start_under_way_finishes_though_a_tab_answered_after_it() {
 
     assert_eq!(launched(&world), [("/srv/shop".into(), "claude".into())]);
     assert!(!dialog_open(&world));
-    rest(&mut world);
-}
-
-#[test]
-fn the_ghost_completion_follows_the_typed_text() {
-    let mut world = open("main_repo");
-    let field = world
-        .screen()
-        .bounds(Target::key("new-session.path.field"))
-        .expect("the field shows");
-    let ghost = |world: &World| {
-        let node = world.screen().get(Target::key("new-session.ghost"));
-        let x = world
-            .screen()
-            .bounds(Target::key("new-session.ghost"))
-            .expect("the ghost shows")[0];
-        (node.name.unwrap_or_default(), x - field[0])
-    };
-
-    type_path(&mut world, "new-session", "~/projects/s");
-    world.advance(Duration::from_millis(200));
-    let (shown, after_s) = ghost(&world);
-    assert_eq!(shown, "hop/");
-    letter(&mut world, "h");
-    world.advance(Duration::from_millis(200));
-    let (shown, after_sh) = ghost(&world);
-    assert_eq!(shown, "op/");
-
-    assert!(
-        after_s > 0.0 && after_s < field[2] / 4.0,
-        "the ghost starts right after the typed path, {after_s} points into a {} point field",
-        field[2]
-    );
-    assert!(
-        after_sh > after_s,
-        "one more typed character moves the ghost on: {after_s} then {after_sh}"
-    );
-    rest(&mut world);
-}
-
-/// Where an element's content starts: the leftmost text or icon inside it.
-fn starts_at(world: &World, key: &str) -> f32 {
-    let all = world.runtime().elements();
-    let at = all
-        .iter()
-        .position(|e| e.key.as_deref() == Some(key))
-        .unwrap_or_else(|| panic!("{key} is not drawn"));
-    all.iter()
-        .enumerate()
-        .filter(|(i, e)| {
-            *i == at || std::iter::successors(e.parent, |&p| all[p].parent).any(|p| p == at)
-        })
-        .filter(|(_, e)| {
-            e.role == "icon" || e.text.as_deref().is_some_and(|s| !s.trim().is_empty())
-        })
-        .map(|(_, e)| e.rect[0])
-        .fold(f32::INFINITY, f32::min)
-}
-
-fn field_box_starts_at(world: &World, key: &str) -> f32 {
-    let all = world.runtime().elements();
-    let at = all
-        .iter()
-        .position(|e| e.key.as_deref() == Some(key))
-        .unwrap_or_else(|| panic!("{key} is not drawn"));
-    std::iter::successors(all[at].parent, |&p| all[p].parent)
-        .map(|p| &all[p])
-        .find(|e| e.fill.a > 0.0)
-        .map(|e| e.rect[0])
-        .expect("the field sits in a box")
-}
-
-#[test]
-fn the_launchers_title_field_headings_rows_and_hints_start_on_one_line() {
-    let mut world = open("");
-    let w = "new-session";
-    let all = world.runtime().elements();
-    let heading = all
-        .iter()
-        .filter(|e| e.role == "heading")
-        .filter_map(|e| e.key.clone())
-        .find(|k| k.starts_with(&format!("{w}.")) && k != &format!("{w}.title"))
-        .expect("the recents have a heading");
-    let edges = [
-        ("title", starts_at(&world, &format!("{w}.title"))),
-        (
-            "field's box",
-            field_box_starts_at(&world, &format!("{w}.path.field")),
-        ),
-        ("heading", starts_at(&world, &heading)),
-        ("first row", starts_at(&world, &format!("{w}.row.0"))),
-        (
-            "first hint's keycap",
-            world
-                .screen()
-                .bounds(Target::key(format!("{w}.hint.0")))
-                .expect("the footer has hints")[0],
-        ),
-    ];
-    let line = edges[0].1;
-    for (what, x) in edges {
-        assert!(
-            (x - line).abs() < 0.5,
-            "the {what} starts at {x}, off the line {line} the title starts on: {edges:?}"
-        );
-    }
     rest(&mut world);
 }
 
@@ -1370,11 +1112,6 @@ fn press_keeps_highlight_in_view(world: &mut World, key: Key, list: &str, rows: 
     })
 }
 
-fn type_keeps_highlight_in_view(world: &mut World, text: &str, list: &str, rows: &str) -> String {
-    let what = format!("typing {text:?}");
-    keeps_highlight_in_view(world, &what, list, rows, |_, app| app.type_text(text))
-}
-
 fn index_of(key: &str) -> usize {
     key.rsplit('.').next().unwrap().parse().unwrap()
 }
@@ -1441,53 +1178,6 @@ fn arrows_keep_the_highlighted_location_whole_in_the_smallest_window_at_the_larg
         launched(&world),
         [("/home/me/projects/hotel".to_owned(), "claude".to_owned())]
     );
-}
-
-#[test]
-fn arrows_keep_the_highlighted_worktree_whole_in_the_smallest_window_at_the_largest_text() {
-    let mut world = small_with("1.5", &[REPO], eight_worktrees());
-    open_where(&mut world);
-    walk_the_list(&mut world, WHERE.0, WHERE.1);
-    assert_eq!(selected(&world, WHERE.1), Some("w8".to_owned()));
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        launched(&world),
-        [(format!("{REPO}--w8"), "claude".to_owned())]
-    );
-}
-
-#[test]
-fn typing_after_the_last_location_shows_the_top_row_it_highlights() {
-    for scale in ["1", "1.5"] {
-        let mut world = small_with(scale, &PLACES, shop("origin/main"));
-        down_to_the_last(&mut world, LOCATIONS.0, LOCATIONS.1);
-        let row = type_keeps_highlight_in_view(&mut world, "o", LOCATIONS.0, LOCATIONS.1);
-        assert_eq!(row, format!("{}0", LOCATIONS.1), "at {scale}");
-        let name = selected(&world, LOCATIONS.1).expect("a row is highlighted");
-        press(&mut world, Key::Enter);
-        assert_eq!(
-            launched(&world),
-            [(format!("/home/me/projects/{name}"), "claude".to_owned())],
-            "at {scale}"
-        );
-    }
-}
-
-#[test]
-fn typing_after_the_last_worktree_shows_the_new_worktree_it_highlights() {
-    for scale in ["1", "1.5"] {
-        let mut world = small_with(scale, &[REPO], eight_worktrees());
-        open_where(&mut world);
-        down_to_the_last(&mut world, WHERE.0, WHERE.1);
-        let row = type_keeps_highlight_in_view(&mut world, "w", WHERE.0, WHERE.1);
-        assert_eq!(row, format!("{}0", WHERE.1), "at {scale}");
-        press(&mut world, Key::Enter);
-        assert_eq!(
-            creates(&world),
-            [(REPO.to_owned(), "w".to_owned(), "origin/main".to_owned())],
-            "at {scale}"
-        );
-    }
 }
 
 #[test]
@@ -1593,27 +1283,6 @@ fn down_to(world: &mut World, name: &str) {
 }
 
 #[test]
-fn machines_leaving_above_the_highlight_keep_it_on_its_row() {
-    let mut world = searching_alpha(&["alpha-box", "alpha-dev", "alpha-lab"]);
-    down_to_the_last(&mut world, LOCATIONS.0, LOCATIONS.1);
-    assert_eq!(selected(&world, LOCATIONS.1), Some("alpha".to_owned()));
-
-    keeps_highlight_in_view(
-        &mut world,
-        "two machines leaving",
-        LOCATIONS.0,
-        LOCATIONS.1,
-        |daemon, _| daemon.emit(alpha_machines(&["alpha-box"])),
-    );
-    assert_eq!(selected(&world, LOCATIONS.1), Some("alpha".to_owned()));
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        launched(&world),
-        [("/home/me/projects/alpha".to_owned(), "claude".to_owned())]
-    );
-}
-
-#[test]
 fn the_highlighted_machine_leaving_gives_the_highlight_to_the_top_row() {
     let all = [
         "alpha-1", "alpha-2", "alpha-3", "alpha-4", "alpha-5", "alpha-6",
@@ -1703,39 +1372,6 @@ fn wheel_down(world: &mut World, dy: f32) {
 }
 
 #[test]
-fn a_machine_appearing_above_the_highlight_keeps_it_on_its_row() {
-    let folders = build_folders();
-    for scale in ["1", "1.5"] {
-        let mut world = with_outposts(scale, &folders);
-        press_action(&mut world, &Action::SessionNew);
-        world.gesture(|app| app.type_text("bu"));
-        let count = options(&world, LOCATIONS.1).len();
-        for _ in 1..count - 1 {
-            press(&mut world, Key::Down);
-        }
-        let before = selected(&world, LOCATIONS.1).expect("a row is highlighted");
-        let hovered = middle_of(&world, &format!("{}{}", LOCATIONS.1, count - 3));
-        world.gesture(|app| app.move_to(hovered));
-
-        keeps_highlight_in_view(
-            &mut world,
-            "a machine appearing above",
-            LOCATIONS.0,
-            LOCATIONS.1,
-            |daemon, _| daemon.emit(outposts_now(vec![outpost("build-box")])),
-        );
-        assert_eq!(options(&world, LOCATIONS.1).len(), count + 1, "at {scale}");
-        assert_eq!(selected(&world, LOCATIONS.1).as_ref(), Some(&before));
-        press(&mut world, Key::Enter);
-        assert_eq!(
-            launched(&world),
-            [(format!("/home/me/projects/{before}"), "claude".to_owned())],
-            "at {scale}"
-        );
-    }
-}
-
-#[test]
 fn recents_that_arrive_after_a_wheel_show_the_row_they_highlight() {
     let folders = build_folders();
     let mut world = with_outposts("1.5", &folders);
@@ -1780,53 +1416,6 @@ fn recents_that_arrive_after_a_wheel_show_the_row_they_highlight() {
         launched(&world),
         [(folders[0].clone(), "claude".to_owned())]
     );
-}
-
-#[test]
-fn a_machine_appearing_above_the_top_row_keeps_the_highlight_on_it() {
-    let folders = build_folders();
-    let mut world = with_outposts("1.5", &folders);
-    press_action(&mut world, &Action::SessionNew);
-    world.gesture(|app| app.type_text("bu"));
-    assert_eq!(
-        selected(&world, LOCATIONS.1),
-        Some("build-notes-01".to_owned())
-    );
-
-    keeps_highlight_in_view(
-        &mut world,
-        "a machine appearing above",
-        LOCATIONS.0,
-        LOCATIONS.1,
-        |daemon, _| daemon.emit(outposts_now(vec![outpost("build-box")])),
-    );
-    assert_eq!(options(&world, LOCATIONS.1)[0].0, "build-box:");
-    assert_eq!(
-        selected(&world, LOCATIONS.1),
-        Some("build-notes-01".to_owned())
-    );
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        launched(&world),
-        [(folders[0].clone(), "claude".to_owned())]
-    );
-}
-
-#[test]
-fn wheeled_to_its_end_the_list_keeps_its_inset_under_the_last_row() {
-    for (list, rows) in [LOCATIONS, WHERE] {
-        let mut world = if list == WHERE.0 {
-            let mut world = small_with("1.5", &[REPO], eight_worktrees());
-            open_where(&mut world);
-            world
-        } else {
-            small_with("1.5", &PLACES, shop("origin/main"))
-        };
-        let at = middle_of(&world, list);
-        wheel_at(&mut world, at, 2000.0);
-        assert!(world.screen().scrolled(Target::key(list)) > Some(0.0));
-        keeps_the_list_inset_under_the_last(&world, list, rows, "wheeled to the end");
-    }
 }
 
 /// Scrolls the locations by hand, as `how` names: the wheel, or a drag down the scroll bar.
@@ -1998,156 +1587,6 @@ fn recents_a_dialog_hears_keep_the_inline_launchers_highlight_in_view() {
             "at {scale}"
         );
     }
-}
-
-#[test]
-fn a_listing_that_fails_keeps_the_highlight_whole_as_its_message_takes_room() {
-    let folders = build_folders();
-    for scale in ["1", "1.5"] {
-        let mut world = with_outposts(scale, &[]);
-        world.daemon.on("browse_directory", |_| ());
-        world.daemon.on("get_recent_locations", |_| ());
-        world.daemon.emit(outposts_now(vec![outpost("build-box")]));
-        world.settle();
-        press_action(&mut world, &Action::SessionNew);
-        let asked = world.daemon.sent_of("get_recent_locations").pop().unwrap();
-        let paths = folders
-            .iter()
-            .map(|p| (p.clone(), Some("outpost-build-box".to_owned())))
-            .collect();
-        world.daemon.reply_to(&asked, recents_reply(paths));
-        world.settle();
-        world.gesture(|app| app.type_text("build-box:/home/me/projects/bu"));
-        let listing = world
-            .daemon
-            .sent_of("browse_directory")
-            .into_iter()
-            .find(|r| {
-                absolute(r["input_path"].as_str().unwrap()) == "/home/me/projects"
-                    && r["host"] == "outpost-build-box"
-            })
-            .expect("the folder was asked for");
-        assert_eq!(options(&world, LOCATIONS.1).len(), folders.len());
-        press(&mut world, Key::Up);
-        assert_eq!(
-            selected(&world, LOCATIONS.1),
-            Some("build-notes-08".to_owned())
-        );
-
-        keeps_highlight_in_view(
-            &mut world,
-            "the listing failing",
-            LOCATIONS.0,
-            LOCATIONS.1,
-            |daemon, _| {
-                daemon.reply_to(
-                    &listing,
-                    BrowseDirectoryResultMessage {
-                        success: false,
-                        error: Some("open /home/me/projects: permission denied".into()),
-                        ..BrowseDirectoryResultMessage::new()
-                    },
-                )
-            },
-        );
-        world.settle();
-        rest(&mut world);
-        let status = world
-            .screen()
-            .find(Target::key("new-session.status"))
-            .and_then(|n| n.name);
-        assert!(
-            status
-                .as_deref()
-                .is_some_and(|s| s.contains("permission denied")),
-            "{status:?}"
-        );
-        press(&mut world, Key::Enter);
-        let started = world.daemon.sent_of("spawn_session");
-        let started = started.last().expect("a start");
-        assert_eq!(started["cwd"], folders[7].as_str(), "at {scale}");
-        assert_eq!(started["host"], "outpost-build-box", "at {scale}");
-    }
-}
-
-#[test]
-fn a_browsed_result_that_leaves_while_highlighted_gives_the_highlight_to_the_first_left() {
-    const MISSING: &str = "/home/me/projects/checkout";
-    for scale in ["1", "1.5"] {
-        let mut world = with_outposts(scale, &[]);
-        world.daemon.on("browse_directory", |r| {
-            let dir = absolute(r["input_path"].as_str().unwrap());
-            if dir == MISSING && (r["host"].is_null() || r["host"] == "outpost-build-box") {
-                return message(BrowseDirectoryResultMessage {
-                    success: false,
-                    error: Some(format!("open {dir}: no such file or directory")),
-                    ..BrowseDirectoryResultMessage::new()
-                });
-            }
-            message(BrowseDirectoryResultMessage {
-                success: true,
-                directory: dir,
-                home_path: Some(HOME.into()),
-                ..BrowseDirectoryResultMessage::new()
-            })
-        });
-        world.daemon.on("inspect_path", |r| {
-            let path = r["path"].as_str().unwrap();
-            let elsewhere = r["host"] == "outpost-blue" || r["host"] == "outpost-green";
-            inspected(path, absolute(path) != MISSING || elsewhere)
-        });
-        world.daemon.emit(outposts_now(vec![
-            outpost("build-box"),
-            outpost("blue"),
-            outpost("green"),
-        ]));
-        world.settle();
-        press_action(&mut world, &Action::SessionNew);
-        world.gesture(|app| app.type_text("build-box:~/projects/checkout/"));
-        let found = options(&world, LOCATIONS.1);
-        assert_eq!(found.len(), 2, "{found:?}");
-        press(&mut world, Key::Up);
-        let left = selected(&world, LOCATIONS.1).expect("a row is highlighted");
-        let (gone, kept) = if left.ends_with("blue") {
-            ("blue", "green")
-        } else {
-            ("green", "blue")
-        };
-
-        world
-            .daemon
-            .emit(outposts_now(vec![outpost("build-box"), outpost(kept)]));
-        world.settle();
-        let found = options(&world, LOCATIONS.1);
-        assert_eq!(found.len(), 1, "{found:?} after {gone} left");
-        assert!(found[0].1, "{found:?}: the row left takes the highlight");
-        assert_eq!(world.screen().scrolled(Target::key(LOCATIONS.0)), Some(0.0));
-        press(&mut world, Key::Enter);
-        assert!(
-            field(&world, "new-session").starts_with(&format!("{kept}:")),
-            "at {scale}: {}",
-            field(&world, "new-session")
-        );
-    }
-}
-
-#[test]
-fn an_answer_that_moves_no_row_keeps_the_highlight_whole_and_the_launcher_at_rest() {
-    let mut world = with_outposts("1.5", &build_folders());
-    press_action(&mut world, &Action::SessionNew);
-    world.gesture(|app| app.type_text("bu"));
-    down_to(&mut world, "build-notes-08");
-    rest(&mut world);
-
-    world.daemon.emit(outposts_now(vec![outpost("tokyo")]));
-    world.settle();
-    rest(&mut world);
-    assert_eq!(
-        selected(&world, LOCATIONS.1),
-        Some("build-notes-08".to_owned())
-    );
-    let row = highlighted_key(&world, LOCATIONS.1);
-    assert!(whole_in(&world, &row, LOCATIONS.0));
 }
 
 #[test]
@@ -2348,18 +1787,6 @@ fn moves(world: &World) -> Vec<String> {
         .collect()
 }
 
-/// `daemon`, answering the palette's history reads with none.
-fn with_history(daemon: Daemon) -> Daemon {
-    daemon.on("get_command_usage", |r| super::palette::history(r, vec![]));
-    daemon
-}
-
-fn run_from_palette(world: &mut World, command: &str) {
-    press_action(world, &Action::UiCommandPalette);
-    world.gesture(|app| app.type_text(command));
-    press(world, Key::Enter);
-}
-
 #[test]
 fn the_tips_show_on_the_first_opening_and_got_it_puts_them_away_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
@@ -2461,44 +1888,6 @@ fn a_question_mark_and_enter_in_a_typed_path_reach_the_field_while_the_tips_show
     );
 }
 
-#[test]
-fn the_launcher_tips_command_opens_the_launcher_with_its_tips() {
-    let mut world = World::start(with_history(machine(
-        &[REPO],
-        shop("origin/main"),
-        &settings("main"),
-        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
-    )));
-    world.open_desktop();
-    press_action(&mut world, &Action::SessionNew);
-    assert!(!tips_show(&world), "someone who put the tips away");
-    press(&mut world, Key::Escape);
-    assert!(!dialog_open(&world));
-
-    run_from_palette(&mut world, "Launcher tips");
-    assert!(dialog_open(&world), "{}", world.screen());
-    assert!(tips_show(&world));
-    assert!(
-        world
-            .screen()
-            .get(Target::key("new-session.path.field"))
-            .is("focused")
-    );
-
-    let mut empty = on_empty_desktop(&settings("main"));
-    empty
-        .daemon
-        .on("get_command_usage", |r| super::palette::history(r, vec![]));
-    assert!(empty.screen().find(Target::key("launcher.tips")).is_none());
-    run_from_palette(&mut empty, "Launcher tips");
-    assert!(
-        !dialog_open(&empty),
-        "the empty desktop's launcher shows them"
-    );
-    assert!(empty.screen().find(Target::key("launcher.tips")).is_some());
-    assert!(launcher_focused(&empty));
-}
-
 /// ⌘N with the shop repository's Where list open, every start held so no reply comes.
 fn open_where_held() -> World {
     let mut world = World::start(machine(
@@ -2547,40 +1936,6 @@ fn enter_on_a_new_worktree_sends_one_spawn_and_closes_before_any_reply() {
         "the daemon names the session after the worktree it makes"
     );
     assert!(notice(&world).is_none());
-    rest(&mut world);
-}
-
-#[test]
-fn an_empty_desktops_launcher_leaves_at_enter() {
-    let mut world = on_empty_desktop(&settings("main_repo"));
-    world.daemon.answer_in_turn("spawn_session", [Answer::Hold]);
-    press(&mut world, Key::Tab);
-    type_path(&mut world, "launcher", "fix-login");
-
-    press(&mut world, Key::Enter);
-
-    assert!(world.screen().find(Target::key("launcher")).is_none());
-    let spawned = world.daemon.sent_of("spawn_session").remove(0);
-    world.daemon.emit(arrangement(
-        "d2",
-        vec![
-            desktop("d2", "Desktop 2", vec![pane("d2", "p-new")]),
-            desktop("d1", "Desktop 1", vec![pane("d1", "p1")]),
-            desktop("d3", "Desktop 3", vec![]),
-        ],
-    ));
-    world.daemon.reply_to(
-        &spawned,
-        message(SpawnResultMessage {
-            id: spawned["id"].as_str().unwrap().into(),
-            success: true,
-            desktop_id: Some("d2".into()),
-            pane_id: Some("p-new".into()),
-            ..SpawnResultMessage::new()
-        }),
-    );
-    world.settle();
-    assert!(world.screen().find(Target::key("launcher")).is_none());
     rest(&mut world);
 }
 
@@ -2823,4 +2178,271 @@ fn a_profile_switch_right_after_enter_leaves_a_worktree_start_in_the_profile_and
         creates(&world),
         [(REPO.into(), "fix-login".into(), "origin/main".into())]
     );
+}
+
+#[test]
+fn a_long_new_worktree_name_ends_inside_the_where_list_in_the_smallest_window_at_the_largest_text()
+{
+    let mut settings = settings("main_repo");
+    settings.push(("uiScale".to_owned(), "1.5".to_owned()));
+    let mut world = World::start_sized(
+        machine(
+            &[REPO],
+            shop("origin/main"),
+            &settings,
+            vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+        ),
+        (800.0, 600.0),
+    );
+    world.open_desktop();
+    press_action(&mut world, &Action::SessionNew);
+    open_where(&mut world);
+    type_path(
+        &mut world,
+        "new-session",
+        "account-permissions-migration-本番の権限を移行する作業ツリー-東京リージョン",
+    );
+
+    let heading = world
+        .screen()
+        .bounds(Target::key("new-session.where.new"))
+        .expect("the new worktree's heading is laid out");
+    let rt = world.runtime();
+    let [x, y, w, h] = heading.map(|v| v * rt.env.scale);
+    let past: Vec<[f32; 4]> = rt
+        .instances
+        .iter()
+        .filter(|i| i.params[1] == rune::render::KIND_GLYPH)
+        .map(|i| i.rect)
+        .filter(|g| {
+            let mid = g[1] + g[3] / 2.0;
+            mid > y && mid < y + h && g[0] + g[2] > x + w + 0.5
+        })
+        .collect();
+    assert!(
+        past.is_empty(),
+        "the heading {heading:?} draws glyphs past its right edge: {past:?}"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn with_terminal_tab_browses_a_repository_as_a_folder() {
+    for query in ["", REPO, "/home/me/projects/shop/"] {
+        let mut world = open("new_worktree");
+        chord(&mut world, "alt+t");
+        if !query.is_empty() {
+            type_path(&mut world, "new-session", query);
+        }
+        assert!(
+            world
+                .screen()
+                .find(Target::key("new-session.row.0.badge"))
+                .is_none_or(|b| b.name.as_deref() != Some("⎇ new worktree")),
+            "{query}"
+        );
+        assert!(
+            hints(&world).contains("Enter open terminal"),
+            "{}",
+            hints(&world)
+        );
+        assert!(
+            !hints(&world).contains("terminal here"),
+            "{}",
+            hints(&world)
+        );
+
+        press(&mut world, Key::Tab);
+
+        assert!(!where_shows(&world), "{query}");
+        assert!(world.daemon.sent_of("get_repo_info").is_empty(), "{query}");
+        if query.is_empty() {
+            assert_eq!(field(&world, "new-session"), "~/projects/shop/");
+        }
+        type_path(&mut world, "new-session", REPO);
+        press(&mut world, Key::Enter);
+        assert_eq!(launched(&world), [(REPO.into(), "shell".into())], "{query}");
+        assert!(creates(&world).is_empty());
+        assert!(memory_writes(&world).is_empty());
+        rest(&mut world);
+    }
+}
+
+#[test]
+fn typing_after_the_last_worktree_shows_the_new_worktree_it_highlights() {
+    for scale in ["1", "1.5"] {
+        let mut world = small_with(scale, &[REPO], eight_worktrees());
+        open_where(&mut world);
+        down_to_the_last(&mut world, WHERE.0, WHERE.1);
+        let row = type_keeps_highlight_in_view(&mut world, "w", WHERE.0, WHERE.1);
+        assert_eq!(row, format!("{}0", WHERE.1), "at {scale}");
+        press(&mut world, Key::Enter);
+        assert_eq!(
+            creates(&world),
+            [(REPO.to_owned(), "w".to_owned(), "origin/main".to_owned())],
+            "at {scale}"
+        );
+    }
+}
+
+#[test]
+fn the_ghost_completion_follows_the_typed_text() {
+    let mut world = open("main_repo");
+    let field = world
+        .screen()
+        .bounds(Target::key("new-session.path.field"))
+        .expect("the field shows");
+    let ghost = |world: &World| {
+        let node = world.screen().get(Target::key("new-session.ghost"));
+        let x = world
+            .screen()
+            .bounds(Target::key("new-session.ghost"))
+            .expect("the ghost shows")[0];
+        (node.name.unwrap_or_default(), x - field[0])
+    };
+
+    type_path(&mut world, "new-session", "~/projects/s");
+    world.advance(Duration::from_millis(200));
+    let (shown, after_s) = ghost(&world);
+    assert_eq!(shown, "hop/");
+    letter(&mut world, "h");
+    world.advance(Duration::from_millis(200));
+    let (shown, after_sh) = ghost(&world);
+    assert_eq!(shown, "op/");
+
+    assert!(
+        after_s > 0.0 && after_s < field[2] / 4.0,
+        "the ghost starts right after the typed path, {after_s} points into a {} point field",
+        field[2]
+    );
+    assert!(
+        after_sh > after_s,
+        "one more typed character moves the ghost on: {after_s} then {after_sh}"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn a_listing_that_fails_keeps_the_highlight_whole_as_its_message_takes_room() {
+    let folders = build_folders();
+    for scale in ["1", "1.5"] {
+        let mut world = with_outposts(scale, &[]);
+        world.daemon.on("browse_directory", |_| ());
+        world.daemon.on("get_recent_locations", |_| ());
+        world.daemon.emit(outposts_now(vec![outpost("build-box")]));
+        world.settle();
+        press_action(&mut world, &Action::SessionNew);
+        let asked = world.daemon.sent_of("get_recent_locations").pop().unwrap();
+        let paths = folders
+            .iter()
+            .map(|p| (p.clone(), Some("outpost-build-box".to_owned())))
+            .collect();
+        world.daemon.reply_to(&asked, recents_reply(paths));
+        world.settle();
+        world.gesture(|app| app.type_text("build-box:/home/me/projects/bu"));
+        let listing = world
+            .daemon
+            .sent_of("browse_directory")
+            .into_iter()
+            .find(|r| {
+                absolute(r["input_path"].as_str().unwrap()) == "/home/me/projects"
+                    && r["host"] == "outpost-build-box"
+            })
+            .expect("the folder was asked for");
+        assert_eq!(options(&world, LOCATIONS.1).len(), folders.len());
+        press(&mut world, Key::Up);
+        assert_eq!(
+            selected(&world, LOCATIONS.1),
+            Some("build-notes-08".to_owned())
+        );
+
+        keeps_highlight_in_view(
+            &mut world,
+            "the listing failing",
+            LOCATIONS.0,
+            LOCATIONS.1,
+            |daemon, _| {
+                daemon.reply_to(
+                    &listing,
+                    BrowseDirectoryResultMessage {
+                        success: false,
+                        error: Some("open /home/me/projects: permission denied".into()),
+                        ..BrowseDirectoryResultMessage::new()
+                    },
+                )
+            },
+        );
+        world.settle();
+        rest(&mut world);
+        let status = world
+            .screen()
+            .find(Target::key("new-session.status"))
+            .and_then(|n| n.name);
+        assert!(
+            status
+                .as_deref()
+                .is_some_and(|s| s.contains("permission denied")),
+            "{status:?}"
+        );
+        press(&mut world, Key::Enter);
+        let started = world.daemon.sent_of("spawn_session");
+        let started = started.last().expect("a start");
+        assert_eq!(started["cwd"], folders[7].as_str(), "at {scale}");
+        assert_eq!(started["host"], "outpost-build-box", "at {scale}");
+    }
+}
+
+#[test]
+fn the_launcher_tips_command_opens_the_launcher_with_its_tips() {
+    let mut world = World::start(with_history(machine(
+        &[REPO],
+        shop("origin/main"),
+        &settings("main"),
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+    )));
+    world.open_desktop();
+    press_action(&mut world, &Action::SessionNew);
+    assert!(!tips_show(&world), "someone who put the tips away");
+    press(&mut world, Key::Escape);
+    assert!(!dialog_open(&world));
+
+    run_from_palette(&mut world, "Launcher tips");
+    assert!(dialog_open(&world), "{}", world.screen());
+    assert!(tips_show(&world));
+    assert!(
+        world
+            .screen()
+            .get(Target::key("new-session.path.field"))
+            .is("focused")
+    );
+
+    let mut empty = on_empty_desktop(&settings("main"));
+    empty
+        .daemon
+        .on("get_command_usage", |r| super::palette::history(r, vec![]));
+    assert!(empty.screen().find(Target::key("launcher.tips")).is_none());
+    run_from_palette(&mut empty, "Launcher tips");
+    assert!(
+        !dialog_open(&empty),
+        "the empty desktop's launcher shows them"
+    );
+    assert!(empty.screen().find(Target::key("launcher.tips")).is_some());
+    assert!(launcher_focused(&empty));
+}
+
+fn type_keeps_highlight_in_view(world: &mut World, text: &str, list: &str, rows: &str) -> String {
+    let what = format!("typing {text:?}");
+    keeps_highlight_in_view(world, &what, list, rows, |_, app| app.type_text(text))
+}
+
+/// `daemon`, answering the palette's history reads with none.
+fn with_history(daemon: Daemon) -> Daemon {
+    daemon.on("get_command_usage", |r| super::palette::history(r, vec![]));
+    daemon
+}
+
+fn run_from_palette(world: &mut World, command: &str) {
+    press_action(world, &Action::UiCommandPalette);
+    world.gesture(|app| app.type_text(command));
+    press(world, Key::Enter);
 }

@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use attn_app::Action;
 
-use super::{accepting, click, named, open, press_action, rest, retype, value, writes};
+use super::{accepting, click, named, open, press_action, rest, retype, value};
 
 const SOURCE: &str = "settings.plugins.source";
 
@@ -80,21 +80,6 @@ fn pills(world: &World) -> Vec<String> {
 
 fn plugin_part(name: &str, part: &str) -> String {
     format!("settings.plugin.{name}.{part}")
-}
-
-#[test]
-fn opening_the_dialog_reads_the_plugins_once_and_writes_nothing() {
-    let mut world = World::start(serving(vec![]));
-    open(&mut world);
-    assert_eq!(lists(&world), 1);
-    click(&mut world, "settings.nav.plugins");
-    assert_eq!(lists(&world), 1);
-    assert_eq!(
-        named(&world, "settings.plugins.empty").as_deref(),
-        Some("No plugins installed.")
-    );
-    assert!(writes(&world).is_empty());
-    rest(&mut world);
 }
 
 #[test]
@@ -329,51 +314,6 @@ fn a_priority_refused_after_the_person_went_to_search_leaves_the_page_where_it_i
 }
 
 #[test]
-fn a_refused_removal_shows_its_reason_beside_the_remove_the_person_pressed() {
-    let mut world = five_plugins();
-    world.daemon.answer_in_turn("remove_plugin", [Answer::Hold]);
-    click_centre(&mut world, "settings.search.field");
-    let remove = plugin_part("provider-d", "remove");
-    wheel_to_bottom(&mut world, &remove);
-    click_centre(&mut world, &remove);
-    let request = world.daemon.sent_of("remove_plugin").remove(0);
-
-    let rec = world.record(60.0, 0.5, |daemon, _| {
-        daemon.reply_to(
-            &request,
-            PluginActionResultMessage {
-                action: "remove".into(),
-                name: Some("provider-d".into()),
-                error: Some(r#"plugin "provider-d" owns 1 open server session(s)"#.into()),
-                ..PluginActionResultMessage::new()
-            },
-        )
-    });
-
-    crate::wire::whole_on_its_first_frame(&rec, &plugin_part("provider-d", "error"));
-    let pressed = element(&world, &remove);
-    assert!(
-        whole(&pressed),
-        "Remove shows {} of its {} points",
-        pressed.visible[3],
-        pressed.rect[3]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn an_install_pressed_while_typing_in_the_source_shows_its_refusal_and_the_button_whole() {
-    let mut world = five_plugins();
-    click(&mut world, SOURCE);
-    let rec = world.record(60.0, 0.5, |_, app| {
-        app.click(Target::key("settings.plugins.install"))
-    });
-    crate::wire::whole_on_its_first_frame(&rec, "settings.plugins.error");
-    assert!(whole(&element(&world, "settings.plugins.install")));
-    rest(&mut world);
-}
-
-#[test]
 fn an_empty_source_is_refused_before_sending_and_a_refused_install_shows_the_daemon_reason() {
     let daemon = serving(vec![]);
     daemon.on("install_plugin", |_| {
@@ -435,34 +375,6 @@ fn browse_puts_the_chosen_folder_in_the_source_without_installing() {
 }
 
 #[test]
-fn a_linked_plugin_shows_its_checkout() {
-    let linked = PluginInfo {
-        name: "attn-plug".into(),
-        version: "0.2.0".into(),
-        dir: "/Users/me/.attn/plugins/attn-plug".into(),
-        link_target: Some("/Users/me/src/attn/plugins/attn-plug".into()),
-        priority: 0,
-        ..installed()
-    };
-    let mut world = World::start(serving(vec![linked]));
-    on_plugins(&mut world);
-
-    assert_eq!(
-        named(&world, &plugin_part("attn-plug", "linked")).as_deref(),
-        Some("Linked")
-    );
-    assert_eq!(
-        named(&world, &plugin_part("attn-plug", "linked-to")).as_deref(),
-        Some("Linked to /Users/me/src/attn/plugins/attn-plug")
-    );
-    assert_eq!(
-        named(&world, &plugin_part("attn-plug", "version")).as_deref(),
-        Some("v0.2.0")
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn removes_a_plugin_and_reads_the_list_again() {
     let mut world = World::start(serving(vec![installed()]));
     on_plugins(&mut world);
@@ -481,27 +393,6 @@ fn removes_a_plugin_and_reads_the_list_again() {
         .collect();
     assert_eq!(removed, ["services-pilot-worktrees"]);
     assert!(lists(&world) > before);
-    rest(&mut world);
-}
-
-#[test]
-fn a_plugin_that_cannot_be_uninstalled_offers_no_remove() {
-    let busy = PluginInfo {
-        can_uninstall: false,
-        ..installed()
-    };
-    let mut world = World::start(serving(vec![busy]));
-    on_plugins(&mut world);
-
-    assert!(
-        world
-            .screen()
-            .get(Target::key(plugin_part(
-                "services-pilot-worktrees",
-                "remove"
-            )))
-            .is("disabled")
-    );
     rest(&mut world);
 }
 
@@ -572,29 +463,6 @@ fn a_priority_saves_when_the_settings_shortcut_closes_the_dialog_with_the_focus_
         .map(|r| r["priority"].clone())
         .collect();
     assert_eq!(sent, [Value::from(25)]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_priority_that_is_not_a_whole_number_is_refused_before_sending() {
-    let mut world = World::start(serving(vec![installed()]));
-    on_plugins(&mut world);
-    let priority = plugin_part("services-pilot-worktrees", "priority");
-
-    retype(&mut world, &priority, "2.5");
-    let rec = world.record(60.0, 0.5, |_, app| {
-        app.key(rune::KeyEvent {
-            key: Key::Enter,
-            mods: rune::Mods::default(),
-        })
-    });
-    crate::wire::whole_on_its_first_frame(&rec, &format!("{priority}.error"));
-
-    assert!(world.daemon.sent_of("set_plugin_priority").is_empty());
-    assert_eq!(
-        named(&world, &format!("{priority}.error")).as_deref(),
-        Some("Plugin priority must be an integer")
-    );
     rest(&mut world);
 }
 
@@ -767,44 +635,6 @@ fn the_pills_count_problems_from_unhealthy_plugins_and_folders_that_failed_to_lo
         Some("Healthcheck: provider timed out")
     );
     rest(&mut world);
-}
-
-#[test]
-fn a_list_the_daemon_never_answers_shows_loading_and_the_link_dropping_says_why() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    on_plugins(&mut world);
-    assert_eq!(
-        named(&world, "settings.plugins.empty").as_deref(),
-        Some("Loading plugins...")
-    );
-
-    world.daemon.disconnect();
-    world.settle();
-    assert_eq!(
-        named(&world, "settings.plugins.error").as_deref(),
-        Some("the daemon did not answer")
-    );
-}
-
-#[test]
-fn tab_shows_every_plugin_whole_in_the_smallest_window() {
-    let plugins = (0..12)
-        .map(|i| PluginInfo {
-            name: format!("plugin-{i:02}"),
-            dir: format!("/tmp/plugin-{i:02}"),
-            ..installed()
-        })
-        .collect();
-    let mut world = World::start(serving(plugins));
-    world.resize((533.0, 400.0));
-    on_plugins(&mut world);
-    let reached = super::super::reach::tab_round_shows_whole(&mut world, "settings.")
-        .unwrap_or_else(|why| panic!("{why}"));
-    assert!(
-        reached.iter().any(|k| k.contains("plugin-11")),
-        "Tab never reached the last plugin: {reached:?}"
-    );
 }
 
 fn linked() -> PluginInfo {

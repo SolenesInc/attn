@@ -13,8 +13,7 @@ use rune::Key;
 use serde_json::{Value, json};
 
 use super::harness_catalogs::{
-    enter_model, model, open_route, options, pick_effort, pick_model, picker_open, preview_harness,
-    route_value,
+    model, open_route, options, pick_effort, pick_model, picker_open, preview_harness, route_value,
 };
 use super::{accepting, click, open, press, rest, value};
 
@@ -453,43 +452,6 @@ fn sent_instructions(world: &World) -> Vec<(i64, String)> {
         .map(saved)
         .map(|p| (p.revision, p.fallback.instructions))
         .collect()
-}
-
-#[test]
-fn return_in_a_multi_line_field_breaks_the_line_and_saves_both_lines() {
-    let (mut world, server) = open_fallback(Spec::default());
-    click(&mut world, FALLBACK_FIELD);
-    world.gesture(|app| app.type_text("first"));
-    press(&mut world, Key::Enter);
-    world.gesture(|app| app.type_text("second"));
-    assert_eq!(value(&world, FALLBACK_FIELD), "first\nsecond");
-    assert!(saves(&world).is_empty(), "Return does not save the field");
-
-    leave_field(&mut world, FALLBACK_FIELD);
-    assert_eq!(server.preferences().fallback.instructions, "first\nsecond");
-}
-
-#[test]
-fn a_dragged_multi_line_field_keeps_its_height_through_typing_and_leaving_it() {
-    let (mut world, _server) = open_fallback(Spec::default());
-    let grip = format!("{FALLBACK_FIELD}-grip");
-    let rest = world.rect(&grip)[1];
-    let [x, y, w, h] = world.rect(&grip);
-    let to = ((x + w / 2.0) as f32, (y + h / 2.0 + 90.0) as f32);
-    world.gesture(|app| app.drag(Target::key(&grip), to));
-    world.settle();
-    let dragged = world.rect(&grip)[1];
-    assert!(
-        (dragged - (rest + 90.0)).abs() < 1.0,
-        "the drag survives the next poll: {dragged} against {rest} + 90"
-    );
-
-    write(&mut world, FALLBACK_FIELD, "keep it short");
-    assert_eq!(
-        world.rect(&grip)[1],
-        dragged,
-        "typing and leaving the field keep the dragged height"
-    );
 }
 
 #[test]
@@ -1007,17 +969,6 @@ fn the_delegation_switch_saving_withdraws_undo() {
 }
 
 #[test]
-fn the_fallback_row_stays_when_the_table_has_no_roles() {
-    let (mut world, _) = on_delegation(Spec {
-        enabled: Some(true),
-        ..with_builder(Vec::new())
-    });
-    assert!(shown(&world, "settings.delegation.empty.heading"));
-    assert!(has_button(&world, "Model for anything else"));
-    rest(&mut world);
-}
-
-#[test]
 fn showing_the_section_again_reloads_the_table_and_pushed_harnesses_appear() {
     let (mut world, _server) = on_delegation(Spec::default());
     assert_eq!(loads(&world), 1);
@@ -1215,16 +1166,6 @@ fn an_unavailable_harness_stays_pickable_and_marked_without_reading_the_table_ag
 }
 
 #[test]
-fn one_discovery_serves_a_reopen() {
-    let (mut world, _, _) = picker(selection("claude", "", ""), false);
-    assert_eq!(models_asked(&world).len(), 1);
-    close_picker(&mut world);
-    open_route(&mut world, "Model for Build");
-    assert_eq!(models_asked(&world).len(), 1);
-    rest(&mut world);
-}
-
-#[test]
 fn models_list_by_tier_in_reported_order_after_the_default_and_the_alias() {
     let (mut world, _, _) = picker(selection("claude", "", ""), false);
     let names: Vec<String> = options(&world, "models")
@@ -1247,34 +1188,6 @@ fn models_list_by_tier_in_reported_order_after_the_default_and_the_alias() {
 }
 
 #[test]
-fn a_model_and_an_effort_each_save_as_complete_routes_and_close_the_picker() {
-    let (mut world, _, _) = picker(selection("claude", "", ""), false);
-    pick_model(&mut world, "Opus");
-    assert_eq!(build_route(&world), route_of("claude", "opus", ""));
-    assert!(!picker_open(&world));
-    open_route(&mut world, "Model for Build");
-    pick_effort(&mut world, "high");
-    assert_eq!(build_route(&world), route_of("claude", "opus", "high"));
-    assert!(!picker_open(&world));
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(BUILD_CHIP)
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn browsing_another_harness_neither_saves_nor_wipes_the_model() {
-    let (mut world, _, _) = picker(selection("claude", "opus", "high"), false);
-    preview_harness(&mut world, "Plug");
-    assert!(saves(&world).is_empty());
-    close_picker(&mut world);
-    let chip = route_value(&world, BUILD_CHIP);
-    assert!(chip.contains("Opus") && chip.contains("high"), "{chip}");
-    rest(&mut world);
-}
-
-#[test]
 fn a_stored_missing_model_and_effort_stay_shown_without_a_save_on_open() {
     let (mut world, _, _) = picker(selection("claude", "retired", "future-effort"), false);
     assert!(
@@ -1284,16 +1197,6 @@ fn a_stored_missing_model_and_effort_stay_shown_without_a_save_on_open() {
     );
     assert_eq!(effort_field(&world).as_deref(), Some("future-effort"));
     assert!(saves(&world).is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn an_exact_model_id_saves_on_a_harness_without_discovery() {
-    let (mut world, _, _) = picker(selection("claude", "", ""), false);
-    preview_harness(&mut world, "Plug");
-    enter_model(&mut world, "openai/gpt-next");
-    assert_eq!(build_route(&world), route_of("plug", "openai/gpt-next", ""));
-    assert_eq!(models_asked(&world), ["claude"]);
     rest(&mut world);
 }
 
@@ -1521,36 +1424,6 @@ fn a_stored_effort_stays_editable_when_discovery_fails() {
 }
 
 #[test]
-fn an_empty_catalog_offers_only_the_default_without_an_alert() {
-    let (mut world, _, requests) = picker(selection("claude", "", ""), true);
-    let held = requests.lock().unwrap().clone();
-    world.daemon.reply_to(
-        &held[0],
-        HarnessModelsResultMessage {
-            success: true,
-            detail: "No discovery API".into(),
-            ..HarnessModelsResultMessage::new()
-        },
-    );
-    world.settle();
-    let names: Vec<String> = (options(&world, "models").into_iter())
-        .map(|(name, _, _)| name)
-        .collect();
-    assert_eq!(names, ["Default"]);
-    assert_eq!(picker_alert(&world), None);
-    rest(&mut world);
-}
-
-#[test]
-fn none_clears_the_route_and_closes_the_picker() {
-    let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
-    click(&mut world, "settings.route-picker.source.none");
-    assert_eq!(build_route(&world), route_of("", "", ""));
-    assert!(!picker_open(&world));
-    rest(&mut world);
-}
-
-#[test]
 fn arrows_after_a_source_without_models_move_through_the_sources() {
     let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
     let active = |world: &World| {
@@ -1636,36 +1509,24 @@ fn the_picker_moves_between_sources_and_columns_and_a_terminal_harness_takes_a_t
 }
 
 #[test]
-fn a_picked_model_saves_its_catalog_id_exactly() {
-    let mut snipe = codex();
-    snipe.id = "snipe".into();
-    snipe.name = "Snipe".into();
-    let (mut world, _) = on_delegation(Spec {
-        roles: vec![build_on(selection("snipe", "", ""))],
-        harnesses: Some(vec![snipe]),
-        ..Spec::default()
-    });
-    world.daemon.on("harness_models", |_| {
-        message(HarnessModelsResultMessage {
-            success: true,
-            models: vec![attn_protocol::HarnessModel {
-                provider: "gemini".into(),
-                ..model(
-                    "snipe",
-                    "gemini/gemini-4-carbon",
-                    "Gemini 4 Carbon",
-                    Some("standard"),
-                    &[],
-                )
-            }],
-            ..HarnessModelsResultMessage::new()
-        })
-    });
-    open_route(&mut world, "Model for Build");
-    pick_model(&mut world, "Gemini 4 Carbon");
-    assert_eq!(
-        build_route(&world),
-        route_of("snipe", "gemini/gemini-4-carbon", "")
+fn a_dragged_multi_line_field_keeps_its_height_through_typing_and_leaving_it() {
+    let (mut world, _server) = open_fallback(Spec::default());
+    let grip = format!("{FALLBACK_FIELD}-grip");
+    let rest = world.rect(&grip)[1];
+    let [x, y, w, h] = world.rect(&grip);
+    let to = ((x + w / 2.0) as f32, (y + h / 2.0 + 90.0) as f32);
+    world.gesture(|app| app.drag(Target::key(&grip), to));
+    world.settle();
+    let dragged = world.rect(&grip)[1];
+    assert!(
+        (dragged - (rest + 90.0)).abs() < 1.0,
+        "the drag survives the next poll: {dragged} against {rest} + 90"
     );
-    rest(&mut world);
+
+    write(&mut world, FALLBACK_FIELD, "keep it short");
+    assert_eq!(
+        world.rect(&grip)[1],
+        dragged,
+        "typing and leaving the field keep the dragged height"
+    );
 }

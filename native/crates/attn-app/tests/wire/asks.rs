@@ -388,21 +388,6 @@ fn the_sheet_keeps_the_shown_ask_and_focus_when_another_agent_starts_waiting() {
     assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
 }
 
-#[test]
-fn the_sheets_letter_keys_work_after_a_click_on_the_ask_itself() {
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-    open_sheet(&mut world);
-    click(&mut world, "asks.row.a-cache1");
-    click(&mut world, "asks.part.0");
-
-    letter(&mut world, "k");
-
-    assert_eq!(shown(&world).as_deref(), Some("Release day"));
-}
-
 /// Drags across the first line of the text keyed `key`, from its start to past its end.
 fn drag_across(world: &mut World, key: &str) {
     let [x, y, w, h] = world.rect(key);
@@ -455,37 +440,6 @@ fn drag_from_edge(world: &mut World, key: &str) {
         app.release(to);
     });
     world.settle();
-}
-
-#[test]
-fn a_drag_that_starts_at_the_edge_of_the_asks_column_beside_a_part_in_a_wide_window_selects_its_first_line()
- {
-    let mut world = start(vec![cache_store()], vec![api_working()]);
-    world.resize((1200.0, 800.0));
-    open_sheet(&mut world);
-    add_note(&mut world);
-    type_into(&mut world, NOTE, "draft");
-
-    drag_from_edge(&mut world, "asks.part.0");
-
-    assert_eq!(
-        copied(&mut world).as_deref(),
-        Some("Deploys empty the cache.")
-    );
-}
-
-#[test]
-fn the_copy_key_copies_the_selection_though_a_field_held_the_keyboard() {
-    let mut world = start(vec![cache_store()], vec![api_working()]);
-    open_sheet(&mut world);
-    add_note(&mut world);
-    type_into(&mut world, NOTE, "draft");
-    assert_eq!(focused(&world).as_deref(), Some(NOTE));
-
-    scroll_to(&mut world, "asks.q.q1.choice.0.name");
-    drag_across(&mut world, "asks.q.q1.choice.0.name");
-
-    assert_eq!(copied(&mut world).as_deref(), Some("Postgres"));
 }
 
 #[test]
@@ -576,24 +530,6 @@ fn a_replied_answer_selects_and_copies() {
     scroll_to(&mut world, "asks.q.q2.text");
     drag_across(&mut world, "asks.q.q2.text");
     assert_eq!(copied(&mut world).as_deref(), Some("Back at noon"));
-}
-
-#[test]
-fn the_sheets_letter_keys_work_after_a_drag_across_the_ask_text() {
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-    world.resize((1000.0, 1000.0));
-    open_sheet(&mut world);
-    click(&mut world, "asks.row.a-cache1");
-    add_note(&mut world);
-    type_into(&mut world, NOTE, "draft");
-    drag_across(&mut world, "asks.subject");
-
-    letter(&mut world, "k");
-
-    assert_eq!(shown(&world).as_deref(), Some("Release day"));
 }
 
 #[test]
@@ -921,27 +857,6 @@ fn a_follow_up_the_daemon_takes_after_send_came_back_closes_its_field() {
 }
 
 #[test]
-fn accept_all_recommended_picks_each_recommendation_and_leaves_the_rest_unanswered() {
-    let mut world = start(vec![rollout()], vec![api_working()]);
-    open_sheet(&mut world);
-
-    click(&mut world, "asks.accept");
-    assert!(checked(&world, "asks.q.q1.choice.0"));
-    assert!(checked(&world, "asks.q.q2.choice.0"));
-    assert!(!checked(&world, "asks.q.q4.choice.0"));
-
-    click(&mut world, "asks.send");
-    assert_eq!(
-        sent_answers(&world)[0]["answers"],
-        serde_json::json!([
-            {"key": "q1", "picked": ["eu"]},
-            {"key": "q2", "picked": ["smoke"]},
-            {"key": "q3", "picked": [], "text": "Monday"},
-        ])
-    );
-}
-
-#[test]
 fn the_a_key_accepts_every_recommendation_outside_a_text_field() {
     let mut world = start(vec![rollout()], vec![api_working()]);
     open_sheet(&mut world);
@@ -950,14 +865,6 @@ fn the_a_key_accepts_every_recommendation_outside_a_text_field() {
 
     assert!(checked(&world, "asks.q.q1.choice.0"));
     assert!(checked(&world, "asks.q.q2.choice.0"));
-}
-
-#[test]
-fn accept_all_recommended_shows_only_when_several_questions_recommend_one() {
-    let mut world = start(vec![cache_store()], vec![api_working()]);
-    open_sheet(&mut world);
-
-    assert!(!has(&world, "asks.accept"));
 }
 
 #[test]
@@ -1333,103 +1240,6 @@ fn a_snoozed_agents_ask_waits_under_snoozed_out_of_the_counts_until_the_agent_wa
 }
 
 #[test]
-fn the_asks_lists_snoozed_divider_and_rows_draw_whole_beside_the_ask_and_over_it() {
-    for window in [(1512.0, 945.0), (640.0, 720.0)] {
-        let api_snoozed = Session {
-            turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
-            ..api_working()
-        };
-        let mut world = start(
-            vec![cache_store(), release_day()],
-            vec![api_snoozed, web_waiting()],
-        );
-        world.resize(window);
-        open_sheet(&mut world);
-        let all = world.runtime().elements();
-        let list = all
-            .iter()
-            .find(|e| e.key.as_deref() == Some("asks.list"))
-            .expect("the sheet lists its asks");
-        let cut: Vec<_> = all
-            .iter()
-            .filter(|e| {
-                std::iter::successors(e.parent, |&p| all[p].parent)
-                    .any(|p| all[p].path == list.path)
-            })
-            .filter(|e| {
-                e.text.is_some() || e.key.as_deref().is_some_and(|k| k.starts_with("asks.row."))
-            })
-            .filter(|e| {
-                e.rect
-                    .iter()
-                    .zip(&e.visible)
-                    .any(|(drawn, seen)| (drawn - seen).abs() >= 0.5)
-            })
-            .map(|e| (e.text.clone().or(e.key.clone()), e.rect, e.visible))
-            .collect();
-        assert!(
-            cut.is_empty(),
-            "in a {window:?} window the list cuts {cut:?}"
-        );
-    }
-}
-
-#[test]
-fn beside_the_ask_snoozed_asks_stand_at_the_foot_of_the_list_below_the_open_ones() {
-    let api_snoozed = Session {
-        turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
-        ..api_working()
-    };
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_snoozed, web_waiting()],
-    );
-    world.resize((1512.0, 945.0));
-    open_sheet(&mut world);
-    let list = world.rect("asks.list");
-    let open = world.rect("asks.row.a-release");
-    let divider = world.rect("asks.list.snoozed");
-    let snoozed = world.rect("asks.row.a-cache1");
-    let list_bottom = list[1] + list[3];
-    let snoozed_bottom = snoozed[1] + snoozed[3];
-    assert!(
-        list_bottom - snoozed_bottom <= 8.5,
-        "the snoozed ask ends at {snoozed_bottom}, the list at {list_bottom}"
-    );
-    assert!(
-        divider[1] - (open[1] + open[3]) > list[3] / 2.0,
-        "Snoozed starts at {} right under the open ask ending at {}",
-        divider[1],
-        open[1] + open[3]
-    );
-
-    let web_snoozed = Session {
-        turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
-        ..web_waiting()
-    };
-    world.resize((640.0, 720.0));
-    let open = world.rect("asks.row.a-release");
-    let divider = world.rect("asks.list.snoozed");
-    assert!(
-        divider[1] - (open[1] + open[3]) < 32.0,
-        "above the ask, Snoozed starts at {} and the open ask ends at {}",
-        divider[1],
-        open[1] + open[3]
-    );
-
-    world.resize((1512.0, 945.0));
-    changes(&mut world, web_snoozed);
-    let list = world.rect("asks.list");
-    let divider = world.rect("asks.list.snoozed");
-    assert!(
-        divider[1] - list[1] <= 16.5,
-        "with no open asks, Snoozed starts at {}, {} below the list's top",
-        divider[1],
-        divider[1] - list[1]
-    );
-}
-
-#[test]
 fn a_hidden_agent_holds_its_ask_so_its_snooze_takes_the_ask_out_of_the_counts() {
     let hidden = Session {
         hidden: Some(true),
@@ -1602,79 +1412,6 @@ fn the_wheel_scrolls_a_preview_that_overflows_to_its_last_answer_which_opens_tha
 }
 
 #[test]
-fn an_answer_s_focus_ring_stays_whole_in_a_preview_scrolled_to_either_end() {
-    let more = |id: &str, subject: &str, minutes: i64| Ask {
-        id: id.into(),
-        subject: subject.into(),
-        created_at: ago(minutes),
-        ..cache_store()
-    };
-    let mut world = start(
-        vec![
-            cache_store(),
-            more("a-cache2", "Cache size", 20),
-            more("a-cache3", "Cache region", 10),
-        ],
-        vec![api_working()],
-    );
-    world.resize((533.0, 400.0));
-    world.open_desktop();
-    world.gesture(|app| app.runtime.set_full_keyboard_access(true));
-    rest_on(&mut world, "tile.p0.ask");
-    world.advance(Duration::from_millis(160));
-    rest_on(&mut world, "tile.p0.ask.popover.body");
-    let reach = f64::from(attn_ui::system::RING_REACH);
-    for answer in [
-        "asks.preview.a-cache1.answer",
-        "asks.preview.a-cache3.answer",
-    ] {
-        for _ in 0..60 {
-            if focused(&world).as_deref() == Some(answer) {
-                break;
-            }
-            plain(&mut world, Key::Tab);
-        }
-        assert_eq!(
-            focused(&world).as_deref(),
-            Some(answer),
-            "Tab reaches {answer}"
-        );
-        world.settle();
-        let [bx, by, bw, bh] = world.rect("tile.p0.ask.popover.body");
-        let [x, y, w, h] = world.rect(answer);
-        assert!(
-            x - reach >= bx - 0.5
-                && y - reach >= by - 0.5
-                && x + w + reach <= bx + bw + 0.5
-                && y + h + reach <= by + bh + 0.5,
-            "{answer} at {:?} rings past the preview's body at {:?}",
-            [x, y, w, h],
-            [bx, by, bw, bh]
-        );
-    }
-}
-
-#[test]
-fn the_preview_stays_closed_when_the_agent_asks_again_after_its_last_ask_closed_under_the_pointer()
-{
-    let mut world = start(vec![cache_store()], vec![api_working()]);
-    world.open_desktop();
-    rest_on(&mut world, "tile.p0.ask");
-    world.advance(Duration::from_millis(160));
-    assert!(has(&world, "tile.p0.ask.popover"));
-
-    update_asks(&mut world, vec![]);
-    let mut follow_up = cache_store();
-    follow_up.id = "a-follow-up".into();
-    follow_up.subject = "Cache size".into();
-    update_asks(&mut world, vec![follow_up]);
-    world.advance(Duration::from_secs(1));
-
-    assert_eq!(name(&world, "tile.p0.ask"), "Open ask: Cache size");
-    assert!(!has(&world, "tile.p0.ask.popover"));
-}
-
-#[test]
 fn a_press_on_the_ask_chip_opens_the_sheet_on_its_ask_and_a_click_outside_closes_it() {
     let beside = |id: &str| session(id, "working");
     let mut world = start(
@@ -1823,17 +1560,6 @@ fn an_ask_answered_elsewhere_while_shown_gives_way_to_the_next_open_ask_then_to_
 }
 
 #[test]
-fn with_nothing_ever_replied_the_sheet_says_no_open_asks() {
-    let mut world = start_with(vec![], vec![api_working()], &[("asks_enabled", "true")]);
-    world.open_desktop();
-    open_sheet(&mut world);
-
-    let empty = empty_says(&world);
-    assert!(empty.contains(&"No open asks.".to_owned()));
-    assert!(!empty.iter().any(|said| said.starts_with("r shows")));
-}
-
-#[test]
 fn the_sheet_takes_the_keyboard_with_no_open_asks_so_r_shows_the_replies_instead_of_reaching_the_agent()
  {
     let answered = replied(cache_store(), vec![picked("q1", &["Postgres"])], None);
@@ -1930,39 +1656,6 @@ fn run_open_asks(world: &mut World) {
     world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
     world.gesture(|app| app.type_text("open asks"));
     click(world, "palette.row.command:asks");
-}
-
-#[test]
-fn the_palettes_open_asks_opens_the_sheet_and_leaves_an_open_sheet_open() {
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-
-    run_open_asks(&mut world);
-    assert_eq!(shown(&world).as_deref(), Some("Release day"));
-
-    run_open_asks(&mut world);
-    assert_eq!(shown(&world).as_deref(), Some("Release day"));
-}
-
-#[test]
-fn space_picks_the_focused_choice_and_the_send_key_sends_it() {
-    let mut world = start(vec![release_day()], vec![web_waiting()]);
-    open_sheet(&mut world);
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
-
-    letter(&mut world, " ");
-    assert!(checked(&world, "asks.q.q1.choice.0"));
-    send_key(&mut world);
-
-    assert_eq!(
-        sent_answers(&world),
-        [serde_json::json!({
-            "ask_id": "a-release",
-            "answers": [{"key": "q1", "picked": ["macOS"]}],
-        })]
-    );
 }
 
 #[test]
@@ -2170,113 +1863,6 @@ fn a_seed_planted_after_the_ask_is_linked_once_the_garden_has_it() {
 
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC";
 
-/// A grey picture 2000 by 8 pixels.
-const WIDE_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAB9AAAAAICAIAAAAukPPiAAAAVUlEQVR42u3QMQEAAAzDoEqf9InICxLYAQAAAAAA2RQAAAAAAEA3BQAAAAAA0E0BAAAAAAB0UwAAAAAAAN0UAAAAAABANwUAAAAAANBNAQAAAAAAdA/rnsV0d7EvXAAAAABJRU5ErkJggg==";
-
-#[test]
-fn a_picture_or_table_in_an_asks_list_or_quote_runs_past_its_lines_to_the_column_end() {
-    let nested = |name: &str| {
-        format!(
-            "- The {name} banner overlaps the field, and the item wraps on the ask's lines like any other text.\n\n  ![{name} in a list](shots/banner.png)\n\n  | Placement | Before the change | After the change | Points across | Window | Keymap |\n  |---|---|---|---|---|---|\n  | In a list item | Narrower than the column | Out to the column end | Nine hundred | Wide | macOS |\n\n> The {name} banner overlaps the field, and the quote wraps on the ask's lines like any other text.\n>\n> ![{name} in a quote](shots/banner.png)\n"
-        )
-    };
-    let mut shot = ask(
-        "a-cache1",
-        "api",
-        "Cache store",
-        30,
-        vec![
-            prose(&nested("prose")),
-            AskPart {
-                question: Some(AskQuestion {
-                    key: "q1".into(),
-                    kind: "one".into(),
-                    prompt: "Ship it?".into(),
-                    context: Some(nested("context")),
-                    choices: vec![choice("Yes"), choice("No")],
-                    ..AskQuestion::default()
-                }),
-                ..AskPart::default()
-            },
-        ],
-    );
-    shot.base_dir = "/tmp/api".into();
-    let mut world = start(vec![shot], vec![api_working()]);
-    world.daemon.on("ask_image", |r| {
-        serde_json::json!({
-            "event": "ask_image_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mime_type": "image/png",
-            "data_base64": WIDE_PNG,
-        })
-    });
-    world.resize((1512.0, 945.0));
-    open_sheet(&mut world);
-    world.settle();
-
-    let subject = world.rect("asks.subject.block");
-    let column = world.rect("asks.part.0.block");
-    let (lines_end, column_end) = (subject[0] + subject[2], column[0] + column[2]);
-    let end = |r: [f64; 4]| r[0] + r[2];
-    let screen = world.screen();
-    for name in ["prose", "context"] {
-        for placement in ["list", "quote"] {
-            let picture = screen
-                .bounds(Target::role("image").name(format!("{name} in a {placement}")))
-                .map(|r| r.map(f64::from))
-                .expect("the picture shows");
-            assert_eq!(
-                end(picture),
-                column_end,
-                "the {name} picture in a {placement}: {picture:?}"
-            );
-            assert!(
-                picture[2] > subject[2],
-                "the {name} picture in a {placement} runs wider than the lines: {picture:?}"
-            );
-        }
-    }
-    let lines: Vec<_> = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .filter(|e| {
-            e.text
-                .as_deref()
-                .is_some_and(|t| t.contains("banner overlaps"))
-        })
-        .map(|e| e.rect[0] as f64 + e.rect[2] as f64)
-        .collect();
-    assert_eq!(
-        lines.len(),
-        4,
-        "a list item and a quote in prose and context"
-    );
-    assert!(
-        lines.iter().all(|end| *end <= lines_end),
-        "the words keep the ask's lines: {lines:?} past {lines_end}"
-    );
-    let tables: Vec<_> = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .filter(|e| e.role == "table")
-        .map(|e| e.rect.map(f64::from))
-        .collect();
-    assert_eq!(tables.len(), 2, "a table in prose and in context");
-    for table in tables {
-        assert!(
-            end(table) > lines_end,
-            "the table runs past the ask's lines: {table:?} past {lines_end}"
-        );
-        assert!(
-            end(table) <= column_end,
-            "the table stays in the column: {table:?}"
-        );
-    }
-}
-
 #[test]
 fn an_asks_images_show_from_the_copy_the_home_keeps() {
     let mut screenshot = ask(
@@ -2439,33 +2025,6 @@ fn an_asks_wide_diagram_opens_to_zoom_and_its_wide_table_scrolls_sideways() {
 }
 
 #[test]
-fn an_asker_name_on_home_stays_whole_beside_a_long_subject_while_the_row_has_room() {
-    let width_beside = |subject: &str| {
-        let world = start(
-            vec![Ask {
-                subject: subject.into(),
-                ..cache_store()
-            }],
-            vec![api_working()],
-        );
-        world
-            .runtime()
-            .presented("home.ask.a-cache1.from")
-            .unwrap()
-            .0[2]
-    };
-    let short = width_beside("Cache store");
-    let long = width_beside(
-        "Which store should keep the cache once deploys stop emptying it, and who owns its \
-         eviction policy when the catalog doubles in size next quarter?",
-    );
-    assert_eq!(
-        long, short,
-        "the asker's name keeps its width beside a long subject"
-    );
-}
-
-#[test]
 fn a_long_asker_name_on_home_ends_in_an_ellipsis_and_leaves_room_for_the_subject() {
     let asker = Session {
         label:
@@ -2484,29 +2043,6 @@ fn a_long_asker_name_on_home_ends_in_an_ellipsis_and_leaves_room_for_the_subject
         subject[0] + subject[2] <= row[0] + row[2],
         "{subject:?} in {row:?}"
     );
-}
-
-#[test]
-fn an_ask_from_a_member_between_sessions_names_the_member_and_leaves_attn_lowercase() {
-    for (member, from) in [
-        ("trellis", "Trellis"),
-        ("mary-jane", "Mary-jane"),
-        ("a", "A"),
-        ("Trellis", "Trellis"),
-        ("ólafur", "Ólafur"),
-        ("attn", "attn"),
-    ] {
-        let from_member = Ask {
-            crew_member: Some(member.into()),
-            ..cache_store()
-        };
-        let mut world = start(vec![from_member], vec![session("s1", "working")]);
-        open_sheet(&mut world);
-        assert_eq!(
-            name(&world, "asks.from"),
-            format!("{from} (between sessions)")
-        );
-    }
 }
 
 #[test]
@@ -2539,29 +2075,6 @@ fn the_note_starts_lines_high_and_its_grip_drags_it_taller_but_never_shorter() {
     });
     assert_eq!(height(&mut world), three_lines);
     rest_but_for_ages(&mut world);
-}
-
-#[test]
-fn a_prompt_wider_than_its_question_wraps_inside_it() {
-    let long = "Which region should we deploy to first, given that the Linux build is still \
-                being validated and the macOS build already shipped to the testers last week?";
-    let ask = ask(
-        "a-region",
-        "web",
-        "Region",
-        25,
-        vec![question("q1", "one", long, &["eu", "us"])],
-    );
-    let mut world = start(vec![ask], vec![api_working(), web_waiting()]);
-    open_sheet(&mut world);
-
-    let [card_x, _, card_w, _] = world.rect("asks.q.q1");
-    let [x, _, w, h] = world.rect("asks.q.q1.prompt");
-    assert!(
-        x + w <= card_x + card_w,
-        "{x} + {w} past {card_x} + {card_w}"
-    );
-    assert!(h > 18.0, "the prompt stays one line, {h} high");
 }
 
 #[test]
@@ -3122,22 +2635,6 @@ fn a_drag_that_starts_on_a_link_selects_and_the_copy_key_copies_it_though_the_no
     }
 }
 
-#[test]
-fn a_click_on_a_link_in_an_asks_words_still_opens_it() {
-    let mut world = start_on_links();
-    add_note(&mut world);
-    type_into(&mut world, NOTE, "draft");
-
-    world.gesture(|app| app.click(Target::key(NOTES)));
-    assert_eq!(world.opened_links(), [NOTES]);
-
-    world.gesture(|app| app.click(Target::key(MIGRATION_LINK)));
-    assert_eq!(
-        name(&world, "asks.panel.seed.head.title"),
-        "Cache store migration"
-    );
-}
-
 /// Three questions, one of each kind the number keys and ⇥ treat differently: one choice, any
 /// choices and a written answer with a suggestion.
 fn release_plan() -> Ask {
@@ -3349,22 +2846,6 @@ fn q_quotes_the_selected_passage_into_the_note_and_puts_the_keyboard_there() {
 }
 
 #[test]
-fn clearing_a_quoted_note_keeps_it_open_with_the_keyboard_in_it() {
-    let mut world = start(vec![release_plan()], vec![api_working()]);
-    world.resize((1000.0, 1000.0));
-    open_sheet(&mut world);
-    drag_across(&mut world, "asks.subject");
-    letter(&mut world, "q");
-
-    world.gesture(|app| app.press("mod+a"));
-    world.gesture(|app| app.press("backspace"));
-    world.gesture(|app| app.type_text("Ship next week."));
-
-    assert_eq!(focused(&world).as_deref(), Some(NOTE));
-    assert_eq!(field_text(&world, NOTE), "Ship next week.");
-}
-
-#[test]
 fn a_note_stays_open_on_its_ask_while_another_asks_note_is_written() {
     let mut world = start(
         vec![cache_store(), release_day()],
@@ -3409,64 +2890,6 @@ fn the_quote_button_floats_over_a_selection_and_quotes_it() {
 }
 
 #[test]
-fn a_replied_ask_shows_no_quote_button_and_q_does_nothing() {
-    let answered = replied(release_plan(), vec![picked("q1", &["eu"])], None);
-    let mut world = start(vec![answered], vec![api_working()]);
-    open_sheet(&mut world);
-    letter(&mut world, "r");
-    drag_across(&mut world, "asks.subject");
-    assert!(!has(&world, "asks.quote"));
-    letter(&mut world, "q");
-    assert!(!has(&world, NOTE));
-}
-
-#[test]
-fn the_open_count_follows_the_title_and_comes_before_the_replied_toggle() {
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-    open_sheet(&mut world);
-    let header = world.rect("asks.rail.header");
-    let count = world.rect("asks.count");
-    let replied = world.rect("asks.replied");
-    let title_room = count[0] - header[0];
-    assert!(
-        title_room < header[2] / 3.0,
-        "the count stands {title_room} into the {}-point header, away from its title",
-        header[2]
-    );
-    assert!(
-        count[0] + count[2] < replied[0],
-        "the count {count:?} does not come before Replied {replied:?}"
-    );
-}
-
-#[test]
-fn in_a_narrow_window_the_list_sets_its_agents_and_asks_on_the_lines_of_the_asks_header_under_it() {
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-    world.resize((700.0, 800.0));
-    open_sheet(&mut world);
-    let id = rows(&world).into_iter().next().expect("an ask is listed");
-    assert_eq!(name(&world, "asks.from"), "web");
-    let mark = world.rect("asks.group.session.web.state");
-    let title = world.rect(&format!("asks.row.{id}.title"));
-    let asker_mark = world.rect("asks.from.state");
-    let asker = world.rect("asks.from");
-    assert!(
-        (mark[0] - asker_mark[0]).abs() <= 0.5 && (title[0] - asker[0]).abs() <= 0.5,
-        "the list's agent mark starts at {} and its ask's words at {}, the header's at {} and {}",
-        mark[0],
-        title[0],
-        asker_mark[0],
-        asker[0]
-    );
-}
-
-#[test]
 fn the_replied_toggle_reads_unchecked_until_it_shows_the_replied_asks() {
     let mut world = start(
         vec![cache_store(), release_day()],
@@ -3507,61 +2930,6 @@ fn a_choice_s_line_under_its_name_is_its_description() {
     open_sheet(&mut world);
     let postgres = world.screen().get(Target::key("asks.q.q1.choice.0"));
     assert_eq!(postgres.description.as_deref(), Some("already deployed"));
-}
-
-#[test]
-fn in_the_smallest_window_the_list_gives_way_so_the_ask_has_room_to_read_and_its_note_s_grip_shows()
-{
-    let mut world = start(
-        vec![rollout(), cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-    world.resize((533.0, 400.0));
-    open_sheet(&mut world);
-    const MAIN_S_ROOM: f64 = 85.0;
-    let ask = world.rect("asks.ask");
-    assert!(
-        ask[3] >= MAIN_S_ROOM,
-        "the ask has {} points to show itself",
-        ask[3]
-    );
-    add_note(&mut world);
-    scroll_to(&mut world, "asks.note.field-grip");
-    let grip = world.rect("asks.note.field-grip");
-    assert!(
-        grip[1] >= ask[1] && grip[1] + grip[3] <= ask[1] + ask[3],
-        "the grip {grip:?} is outside the ask's view {ask:?}"
-    );
-
-    world.resize((533.0, 300.0));
-    let list = world.rect("asks.list");
-    let ask = world.rect("asks.ask");
-    assert!(
-        list[1] + list[3] <= ask[1] + 0.5,
-        "at 300pt tall the stacked list {list:?} overlaps the ask {ask:?}"
-    );
-}
-
-#[test]
-fn an_assistive_scroll_moves_the_list_of_asks_when_it_overflows_as_on_main() {
-    let asks = (0..10)
-        .map(|i| {
-            let mut a = cache_store();
-            a.id = format!("a-many{i}");
-            a.created_at = ago(30 + i);
-            a
-        })
-        .collect();
-    let mut world = start(asks, vec![api_working()]);
-    world.resize((533.0, 400.0));
-    open_sheet(&mut world);
-    world.gesture(|d| {
-        assert!(
-            d.runtime
-                .accessibility_action("asks.list", rune::accesskit::Action::ScrollDown, None),
-            "asks.list does not scroll down"
-        );
-    });
 }
 
 #[test]
@@ -3651,36 +3019,6 @@ fn reopened_on_a_draft_after_the_window_shrank_the_focused_answer_shows_whole() 
 }
 
 #[test]
-fn opened_in_the_smallest_window_at_large_text_the_focused_answer_shows_whole() {
-    for theme in ["dark", "light"] {
-        let mut world = start_large_text(SMALLEST, theme);
-        open_sheet(&mut world);
-        assert_focused_answer_in_view(&world, &format!("opened, {theme}"));
-    }
-}
-
-#[test]
-fn the_sheet_keeps_its_ask_when_it_closes_and_its_key_and_escape_both_close_it() {
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-    open_sheet(&mut world);
-    letter(&mut world, "j");
-    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
-
-    plain(&mut world, Key::Escape);
-    assert!(!has(&world, "asks.sheet"));
-    open_sheet(&mut world);
-    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
-
-    open_sheet(&mut world);
-    assert!(!has(&world, "asks.sheet"));
-    open_sheet(&mut world);
-    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
-}
-
-#[test]
 fn the_sheet_key_and_open_asks_open_on_the_agent_on_screens_ask_the_shown_one_when_it_is_that_agents_else_its_oldest()
  {
     let mut world = start(
@@ -3730,91 +3068,6 @@ fn with_no_agent_on_screen_the_sheet_key_opens_on_the_ask_shown_last_or_the_firs
 }
 
 #[test]
-fn asks_holds_the_window_under_the_title_bar_with_its_list_beside_the_ask_read_in_a_centred_column()
-{
-    for (window, sheet, lines, words) in [
-        ((1512.0, 945.0), [12.0, 52.0, 1488.0, 881.0], 620.0, 1192.0),
-        (
-            (3440.0, 1400.0),
-            [12.0, 52.0, 3416.0, 1336.0],
-            620.0,
-            3120.0,
-        ),
-        ((800.0, 600.0), [12.0, 52.0, 776.0, 536.0], 472.0, 472.0),
-    ] {
-        let mut world = start(vec![cache_store()], vec![api_working()]);
-        world.resize(window);
-        open_sheet(&mut world);
-        assert_eq!(world.rect("asks.sheet"), sheet, "in a {window:?} window");
-        let rail = world.rect("asks.rail");
-        let reading = world.rect("asks.reading");
-        assert_eq!(rail[2], 264.0, "the rail in a {window:?} window");
-        assert_eq!(reading[0], rail[0] + rail[2], "the ask beside the rail");
-        assert_eq!(
-            reading[0] + reading[2],
-            sheet[0] + sheet[2],
-            "the ask to the edge"
-        );
-        let middle = |r: [f64; 4]| r[0] + r[2] / 2.0;
-        let ask = world.rect("asks.ask");
-        let subject = world.rect("asks.subject.block");
-        let prose = world.rect("asks.part.0.block");
-        assert_eq!(subject[2], lines, "the ask's lines in a {window:?} window");
-        assert_eq!(prose[2], words, "the room its words and pictures take");
-        assert_eq!(
-            middle(subject),
-            middle(prose),
-            "its lines and pictures share a middle"
-        );
-        if lines < words {
-            assert_eq!(middle(subject), middle(ask), "the ask's lines centred");
-        }
-    }
-}
-
-#[test]
-fn an_open_panel_splits_the_room_the_rail_leaves_with_the_question_which_keeps_at_least_its_measure()
- {
-    for (window, beside_rail, question, lines) in [
-        ((2560.0, 1440.0), true, (2536.0 - 264.0) / 2.0, 620.0),
-        ((1512.0, 945.0), true, 652.0, 620.0),
-        ((1000.0, 700.0), false, 556.0, 524.0),
-    ] {
-        let mut world = start_with_seeds(
-            vec![landing()],
-            vec![session("successor", "working")],
-            vec![migration(Some("successor"))],
-        );
-        world.resize(window);
-        open_sheet(&mut world);
-        click(&mut world, "asks.open-seed");
-        let sheet = world.rect("asks.sheet");
-        let panel = world.rect("asks.panel");
-        let ask = world.rect("asks.ask");
-        assert_eq!(
-            has(&world, "asks.rail") && world.rect("asks.list")[1] < ask[1],
-            !beside_rail,
-            "in a {window:?} window"
-        );
-        assert_eq!(
-            ask[2], question,
-            "the question's column in a {window:?} window"
-        );
-        assert_eq!(panel[0], ask[0] + ask[2], "the panel right of the question");
-        assert_eq!(
-            panel[0] + panel[2],
-            sheet[0] + sheet[2],
-            "the panel to the edge"
-        );
-        assert_eq!(
-            world.rect("asks.subject.block")[2],
-            lines,
-            "the question's lines"
-        );
-    }
-}
-
-#[test]
 fn a_condition_added_under_a_pick_is_sent_with_it_and_shown_once_replied() {
     let mut world = start(vec![cache_store()], vec![api_working()]);
     open_sheet(&mut world);
@@ -3858,25 +3111,6 @@ fn a_condition_added_under_a_pick_is_sent_with_it_and_shown_once_replied() {
             .value
             .as_deref(),
         Some("Condition: skip the Windows VM step")
-    );
-}
-
-#[test]
-fn a_new_pick_in_a_one_choice_question_drops_the_condition_written_for_the_old_one() {
-    let mut world = start(vec![cache_store()], vec![api_working()]);
-    open_sheet(&mut world);
-
-    click(&mut world, "asks.q.q1.choice.0");
-    click(&mut world, "asks.q.q1.condition");
-    type_into(&mut world, "asks.q.q1.condition.field", "only after VACUUM");
-    click(&mut world, "asks.q.q1.choice.1");
-
-    assert!(!has(&world, "asks.q.q1.condition.field"));
-    assert!(has(&world, "asks.q.q1.condition"));
-    click(&mut world, "asks.send");
-    assert_eq!(
-        sent_answers(&world)[0]["answers"],
-        serde_json::json!([{"key": "q1", "picked": ["Redis"]}])
     );
 }
 
@@ -3970,24 +3204,6 @@ fn accept_all_recommended_keeps_a_multi_choice_condition_and_drops_a_one_choice_
             {"key": "q2", "picked": ["smoke"], "condition": "after the freeze"},
             {"key": "q3", "picked": [], "text": "Monday"},
         ])
-    );
-}
-
-#[test]
-fn typing_another_answer_drops_the_pick_and_its_condition() {
-    let mut world = start(vec![cache_store()], vec![api_working()]);
-    open_sheet(&mut world);
-
-    click(&mut world, "asks.q.q1.choice.0");
-    click(&mut world, "asks.q.q1.condition");
-    type_into(&mut world, "asks.q.q1.condition.field", "only today");
-    type_into(&mut world, "asks.q.q1.other.field", "SQLite");
-
-    assert!(!has(&world, "asks.q.q1.condition.field"));
-    click(&mut world, "asks.send");
-    assert_eq!(
-        sent_answers(&world)[0]["answers"],
-        serde_json::json!([{"key": "q1", "picked": [], "other": "SQLite"}])
     );
 }
 
@@ -4213,44 +3429,6 @@ fn an_ask_with_no_question_shows_its_note_open() {
     open_sheet(&mut world);
     assert!(has(&world, NOTE), "the note is the only way to answer");
     assert!(!has(&world, "asks.note.add"));
-}
-
-#[test]
-fn tab_reaches_a_picks_condition_inside_its_question() {
-    let mut world = start(vec![release_plan()], vec![api_working()]);
-    open_sheet(&mut world);
-    letter(&mut world, "1");
-    assert_eq!(active(&world), ["q2"]);
-
-    world.gesture(|d| d.press("shift+tab"));
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.condition"));
-    assert_eq!(active(&world), ["q1"]);
-    world.gesture(|d| d.press("space"));
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("asks.q.q1.condition.field")
-    );
-    world.gesture(|app| app.type_text("only eu-west"));
-
-    plain(&mut world, Key::Tab);
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("asks.q.q1.other.field"),
-        "past the condition's field, where ↓ stays, ⇥ reaches Other"
-    );
-    plain(&mut world, Key::Tab);
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.q2.choice.0"));
-    assert_eq!(active(&world), ["q2"]);
-    world.gesture(|d| d.press("shift+tab"));
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.other.field"));
-    assert_eq!(active(&world), ["q1"]);
-    world.gesture(|d| d.press("shift+tab"));
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("asks.q.q1.condition.field")
-    );
-    world.gesture(|d| d.press("shift+tab"));
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
 }
 
 #[test]

@@ -179,28 +179,18 @@ fn opening_a_part_taller_than_the_view_shows_its_control_ring_and_all_and_where_
         first[1] >= control[1] + control[3] && first[1] + first[3] <= view[1] + view[3],
         "the first line at {first:?} shows under the control in the view {view:?}"
     );
-}
-
-#[test]
-fn an_opened_part_with_a_region_name_is_a_landmark_holding_what_it_holds() {
-    let rt = opened();
-    let all = rt.elements();
     let region = all
         .iter()
         .position(|e| e.role == "region" && e.label.as_deref() == Some("Diagnostic output"))
         .expect("a region named Diagnostic output");
-    let first = all
+    let first_line = all
         .iter()
         .position(|e| e.key.as_deref() == Some("held.0"))
         .expect("the first line");
-    let mut parent = all[first].parent;
-    while let Some(p) = parent {
-        if p == region {
-            return;
-        }
-        parent = all[p].parent;
-    }
-    panic!("the first line lies outside the region");
+    assert!(
+        std::iter::successors(all[first_line].parent, |&p| all[p].parent).any(|p| p == region),
+        "the first line lies outside the region"
+    );
 }
 
 fn beside_view(_: &(), cx: &mut Cx<()>) -> El {

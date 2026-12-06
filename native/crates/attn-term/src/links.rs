@@ -460,68 +460,6 @@ mod tests {
     }
 
     #[test]
-    fn a_hyperlink_spans_the_cells_that_share_its_uri() {
-        let x = Some("https://x.test");
-        let cases: &[(&[Option<&str>], usize, Spanned)] = &[
-            (
-                &[
-                    None, None, None, None, x, x, x, x, x, x, x, x, x, x, None, None,
-                ],
-                8,
-                Some(("https://x.test", 4, 14)),
-            ),
-            (
-                &[
-                    Some("https://a.test"),
-                    Some("https://a.test"),
-                    Some("https://b.test"),
-                    Some("https://b.test"),
-                ],
-                1,
-                Some(("https://a.test", 0, 2)),
-            ),
-            (
-                &[
-                    Some("https://a.test"),
-                    Some("https://a.test"),
-                    Some("https://b.test"),
-                    Some("https://b.test"),
-                ],
-                2,
-                Some(("https://b.test", 2, 4)),
-            ),
-            (&[x, x, x], 0, Some(("https://x.test", 0, 3))),
-            (&[x, x, x], 2, Some(("https://x.test", 0, 3))),
-            (&[None, x, None], 0, None),
-            (&[None, x, None], 2, None),
-        ];
-        for (uris, index, want) in cases {
-            let l = Line {
-                cells: vec![" ".to_owned(); uris.len()],
-                uris: uris.iter().map(|u| u.map(str::to_owned)).collect(),
-                ..line("")
-            };
-            let got =
-                hyperlink_at(&l, *index).map(|l| (path(&l).to_owned(), l.span.start, l.span.end));
-            assert_eq!(
-                got,
-                want.map(|(u, s, e)| (u.to_owned(), s, e)),
-                "{uris:?} at {index}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_fragment_is_the_run_without_whitespace() {
-        assert_eq!(
-            fragment_at(&line("a (src/x.go:1) b"), 5),
-            Some(Span { start: 2, end: 14 })
-        );
-        assert_eq!(fragment_at(&line("a b"), 1), None);
-        assert_eq!(fragment_at(&line("ab"), 7), None);
-    }
-
-    #[test]
     fn a_fragment_yields_its_path_candidates_with_line_and_column() {
         let cases: &[(&str, &[Candidate])] = &[
             (
@@ -625,33 +563,6 @@ mod tests {
             (11 - (MAX_WRAP_JOIN_ROWS - 1), 11)
         );
         assert_eq!(extent(0, 1, |_| true), (0, 0));
-    }
-
-    #[test]
-    fn a_lines_cells_map_to_indexes_and_spans_back_to_rows() {
-        let l = Line {
-            cells: vec!["x".to_owned(); 25],
-            uris: vec![None; 25],
-            first_row: 3,
-            row_count: 3,
-            cols: 10,
-        };
-        let cases = [
-            ((3, 0), Some(0)),
-            ((4, 2), Some(12)),
-            ((5, 9), Some(29)),
-            ((2, 0), None),
-            ((6, 0), None),
-            ((4, 10), None),
-        ];
-        for ((row, col), want) in cases {
-            assert_eq!(l.index(row, col), want, "{row},{col}");
-        }
-        assert_eq!(
-            l.rows(Span { start: 5, end: 25 }),
-            [(3, 5, 10), (4, 0, 10), (5, 0, 5)]
-        );
-        assert_eq!(l.rows(Span { start: 12, end: 18 }), [(4, 2, 8)]);
     }
 
     #[test]

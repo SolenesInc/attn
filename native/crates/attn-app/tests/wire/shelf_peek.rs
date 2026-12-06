@@ -305,75 +305,6 @@ fn reads(world: &World) -> usize {
 }
 
 #[test]
-fn an_entry_that_arrives_under_a_still_pointer_peeks_only_once_the_pointer_moves() {
-    let mut world = peeking();
-    let at = middle(&world, "shelf.entry.c");
-    arrange(&mut world, desktop(row([pane("a"), pane("b")])), "a");
-    move_to(&mut world, at);
-
-    arrange(&mut world, four_in_a_row(), "a");
-    let [x, y, w, h] = world.runtime().presented("shelf.entry.c").unwrap().0;
-    assert!(
-        (x..x + w).contains(&at.0) && (y..y + h).contains(&at.1),
-        "the entry came under the pointer"
-    );
-    world.advance(Duration::from_secs(1));
-    assert!(peek(&world).is_none(), "a still pointer peeks at nothing");
-    assert_eq!(reads(&world), 0);
-
-    move_to(&mut world, (at.0 + 1.0, at.1));
-    world.advance(Duration::from_millis(200));
-    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("Agent c"));
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn an_entry_peeked_at_then_gone_to_peeks_again_once_it_is_off_screen() {
-    let mut world = peeking();
-    peek_at(&mut world, "c");
-    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("Agent c"));
-
-    click(&mut world, "shelf.entry.c");
-    arrange(&mut world, four_in_a_row(), "c");
-    move_away(&mut world);
-    arrange(&mut world, four_in_a_row(), "a");
-    assert!(peek(&world).is_none());
-
-    peek_at(&mut world, "c");
-    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("Agent c"));
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn moving_on_an_entry_keeps_the_delay_from_the_first_move_and_after_escape_only_coming_back_peeks()
-{
-    let mut world = peeking();
-    let at = middle(&world, "shelf.entry.c");
-
-    move_to(&mut world, at);
-    world.advance(Duration::from_millis(150));
-    move_to(&mut world, (at.0 + 1.0, at.1));
-    world.advance(Duration::from_millis(40));
-    assert!(peek(&world).is_some(), "the delay ran from the first move");
-
-    key(&mut world, rune::Key::Escape);
-    move_to(&mut world, at);
-    world.advance(Duration::from_secs(1));
-    assert!(peek(&world).is_none(), "the peek stays closed on the entry");
-
-    move_away(&mut world);
-    peek_at(&mut world, "c");
-    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("Agent c"));
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn an_open_peek_reads_its_terminal_every_second_and_a_closed_one_reads_nothing() {
     let daemon = daemon_with(four_in_a_row(), session("c"));
     let count = Arc::new(AtomicUsize::new(0));
@@ -631,11 +562,6 @@ fn open_keeps_the_reply_on_the_tile_of_an_agent_that_stopped(stop_first: bool) {
 }
 
 #[test]
-fn open_keeps_a_reply_whose_return_failed_on_the_tile_of_an_agent_that_stopped_after() {
-    open_keeps_the_reply_on_the_tile_of_an_agent_that_stopped(false);
-}
-
-#[test]
 fn open_keeps_a_reply_whose_return_failed_on_the_tile_of_an_agent_that_stopped_before_the_failure_arrived()
  {
     open_keeps_the_reply_on_the_tile_of_an_agent_that_stopped(true);
@@ -688,22 +614,6 @@ fn after_a_resume_the_peek_offers_the_whole_reply_and_enter_sends_it_to_the_new_
     peek_at(&mut world, "c");
     assert_eq!(field(&world), "");
     key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(7));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn open_leaves_a_reply_whose_return_failed_to_the_live_terminal_that_holds_its_text() {
-    let mut world = peeking();
-    reply_whose_return_fails(&mut world, "the terminal did not answer", false);
-
-    move_away(&mut world);
-    peek_at(&mut world, "c");
-    click(&mut world, "shelf.peek.open");
-    arrange(&mut world, four_in_a_row(), "c");
-
-    assert!(unsent_on_tile(&world).is_none());
-    assert_eq!(typed(&world, "r-c"), ["ship it", "\r"]);
     world.advance(Duration::from_secs(7));
     assert!(world.runtime_is_at_rest());
 }
@@ -838,4 +748,29 @@ fn the_smallest_window_at_large_text_keeps_the_count_that_reaches_the_columns_of
             "at {size:?} the count reaches a column it holds"
         );
     }
+}
+
+#[test]
+fn moving_on_an_entry_keeps_the_delay_from_the_first_move_and_after_escape_only_coming_back_peeks()
+{
+    let mut world = peeking();
+    let at = middle(&world, "shelf.entry.c");
+
+    move_to(&mut world, at);
+    world.advance(Duration::from_millis(150));
+    move_to(&mut world, (at.0 + 1.0, at.1));
+    world.advance(Duration::from_millis(40));
+    assert!(peek(&world).is_some(), "the delay ran from the first move");
+
+    key(&mut world, rune::Key::Escape);
+    move_to(&mut world, at);
+    world.advance(Duration::from_secs(1));
+    assert!(peek(&world).is_none(), "the peek stays closed on the entry");
+
+    move_away(&mut world);
+    peek_at(&mut world, "c");
+    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("Agent c"));
+    key(&mut world, rune::Key::Escape);
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
 }

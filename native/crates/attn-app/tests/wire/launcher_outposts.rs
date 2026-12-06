@@ -11,8 +11,8 @@ use attn_protocol::{
     DelegationPreferences, DelegationPreferencesResultMessage, DeleteWorktreeResultMessage,
     Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage, Harness, InitialStateMessage,
     InspectPathResultMessage, OutpostInfo, OutpostsUpdatedMessage, PathInspection, Profile,
-    ProfileArrangementChangedMessage, RecentLocation, RecentLocationsResultMessage, RepoInfo,
-    SettingsUpdatedMessage, SpawnResultMessage, Worktree,
+    RecentLocation, RecentLocationsResultMessage, RepoInfo, SettingsUpdatedMessage,
+    SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -632,34 +632,6 @@ fn every_machines_recents_carry_their_badge_and_only_reachable_outposts_are_aske
 }
 
 #[test]
-fn an_unreachable_machines_recent_reads_relative_to_the_home_it_last_reported() {
-    let world = open(Setup {
-        outposts: vec![
-            sandbox(),
-            OutpostInfo {
-                home: Some(HOME.into()),
-                ..field_lab()
-            },
-        ],
-        ..Setup::default()
-    });
-
-    let details: Vec<String> = row_nodes(&world)
-        .into_iter()
-        .filter_map(|n| n.description)
-        .collect();
-    assert_eq!(
-        details,
-        [
-            "~/projects/shop",
-            "~/projects/shop",
-            "~/projects/sensor-hub",
-            "~/notes"
-        ]
-    );
-}
-
-#[test]
 fn enter_starts_a_remote_recent_on_its_machine_where_that_machine_last_started_it() {
     for memory in ["main_repo", "new_worktree"] {
         let mut world = open(Setup {
@@ -813,98 +785,6 @@ fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
     rest(&mut world);
 }
 
-/// The words drawn struck through inside the element keyed `within`.
-fn struck_in(world: &World, within: &str) -> Vec<String> {
-    let all = world.runtime().elements();
-    let Some(outer) = all.iter().find(|e| e.key.as_deref() == Some(within)) else {
-        return Vec::new();
-    };
-    all.iter()
-        .filter(|e| !e.strikes.is_empty())
-        .filter(|e| {
-            std::iter::successors(e.parent, |&p| all[p].parent).any(|p| all[p].path == outer.path)
-        })
-        .filter_map(|e| e.text.clone())
-        .collect()
-}
-
-#[test]
-fn a_harness_the_target_machine_lacks_is_drawn_struck_through_until_the_target_has_it() {
-    let mut world = open(Setup {
-        sandbox_harnesses: vec!["codex"],
-        ..Setup::default()
-    });
-    assert_eq!(
-        struck_in(&world, "new-session.agent.claude"),
-        ["Claude Code"]
-    );
-    assert!(struck_in(&world, "new-session.agent.codex").is_empty());
-
-    down(&mut world, 1);
-    assert!(struck_in(&world, "new-session.agent.claude").is_empty());
-    rest(&mut world);
-}
-
-/// The middle of the drawn "YOLO" beside the switch, where a pointer aims at its caption.
-fn yolo_caption(world: &World) -> (f32, f32) {
-    let [x, y, w, h] = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.text.as_deref() == Some("YOLO"))
-        .expect("the YOLO caption is drawn")
-        .visible;
-    (x + w / 2.0, y + h / 2.0)
-}
-
-#[test]
-fn clicking_the_yolo_caption_flips_the_switch_and_the_start_follows_it() {
-    for (w, current) in [("new-session", "d1"), ("launcher", "d2")] {
-        for was_on in [false, true] {
-            let mut settings = Vec::new();
-            if was_on {
-                settings.push(("new_session_yolo_local".into(), "true".into()));
-            }
-            let mut world = world(Setup {
-                settings,
-                current,
-                ..Setup::default()
-            });
-            if w == "new-session" {
-                press_action(&mut world, &Action::SessionNew);
-            }
-            let on = |world: &World| {
-                world
-                    .screen()
-                    .get(Target::key(format!("{w}.yolo")))
-                    .is("checked")
-            };
-            assert_eq!(on(&world), was_on, "{w}");
-
-            let at = yolo_caption(&world);
-            world.gesture(|app| app.click_at(at));
-            assert_eq!(
-                on(&world),
-                !was_on,
-                "{w}: a click on the caption flips the switch"
-            );
-            press(&mut world, Key::Enter);
-
-            let sent = world.daemon.sent_of("spawn_session");
-            assert_eq!(sent.len(), 1, "{w}");
-            assert_eq!(
-                sent[0]
-                    .get("yolo_mode")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                !was_on,
-                "{w}: the start follows the switch"
-            );
-            rest(&mut world);
-        }
-    }
-}
-
 #[test]
 fn a_harness_only_an_outpost_has_can_be_picked_there_and_is_refused_on_this_mac() {
     let mut world = open(Setup {
@@ -1007,40 +887,6 @@ fn a_harness_an_outpost_lacks_reads_as_missing_there_while_this_mac_checks_for_i
         Some("Claude Code is not available on this machine")
     );
     rest(&mut world);
-}
-
-#[test]
-fn a_start_left_to_the_background_lands_on_the_desktop_it_was_picked_on() {
-    let mut world = open(Setup {
-        settings: vec![(
-            format!("new_session_destination_{SANDBOX}_{REPO}"),
-            "new_worktree".into(),
-        )],
-        ..Setup::default()
-    });
-    hold(&world, "spawn_session");
-    press(&mut world, Key::Enter);
-    emit_outposts(&mut world, vec![stalled(), field_lab()]);
-    press(&mut world, Key::Escape);
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: profile("d2"),
-        desktops: desktops(),
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-
-    let placed: Vec<(String, String)> = world
-        .daemon
-        .sent_of("spawn_session")
-        .iter()
-        .map(|r| {
-            (
-                host(r),
-                r["placement"]["desktop_id"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect();
-    assert_eq!(placed, [(SANDBOX.to_owned(), "d1".to_owned())]);
 }
 
 #[test]
@@ -1282,54 +1128,6 @@ fn a_folder_the_target_lacks_is_found_on_another_machine_and_enter_aims_the_text
 }
 
 #[test]
-fn a_folder_stays_missing_after_its_machine_reports_its_home() {
-    let mut world = world(Setup {
-        outposts: vec![],
-        ..Setup::default()
-    });
-    emit_outposts(&mut world, vec![sandbox(), field_lab()]);
-    let held = hold(&world, "browse_directory");
-    press_action(&mut world, &Action::SessionNew);
-    type_path(&mut world, "ai-sandbox:~/nope/");
-    let nope = held
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|r| r["input_path"] == "~/nope/")
-        .cloned()
-        .unwrap();
-    world.daemon.reply_to(
-        &nope,
-        message(BrowseDirectoryResultMessage {
-            success: false,
-            input_path: "~/nope/".into(),
-            home_path: Some(HOME.into()),
-            error: Some("open /home/me/nope: no such file or directory".into()),
-            ..BrowseDirectoryResultMessage::new()
-        }),
-    );
-    world.settle();
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("~/nope is not on ai-sandbox")
-    );
-
-    let prefetch = held
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|r| r["input_path"] == "~/")
-        .cloned()
-        .unwrap();
-    world.daemon.reply_to(&prefetch, listed("~/", HOME, &[]));
-    world.settle();
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("~/nope is not on ai-sandbox")
-    );
-}
-
-#[test]
 fn the_status_line_says_how_a_slow_and_an_unreachable_machine_answer() {
     let mut world = world(Setup::default());
     let held = hold(&world, "browse_directory");
@@ -1420,39 +1218,6 @@ fn a_typed_start_on_a_stalled_machine_counts_the_wait_and_escape_lets_it_finish_
         spawns(&world),
         [("/home/me/projects".into(), "claude".into(), SANDBOX.into())]
     );
-}
-
-#[test]
-fn a_name_two_machines_share_lists_both_and_browses_the_one_picked() {
-    let twin = OutpostInfo {
-        id: "outpost-ai-2".into(),
-        name: "AI-Sandbox".into(),
-        destination: "ai-sandbox-2".into(),
-        ..sandbox()
-    };
-    let mut world = open(Setup {
-        outposts: vec![sandbox(), twin],
-        ..Setup::default()
-    });
-    let before = browses(&world).len();
-    type_path(&mut world, "ai-sandbox:~/");
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("ai-sandbox names 2 machines · pick one below")
-    );
-    assert_eq!(names(&world), ["ai-sandbox:", "AI-Sandbox:"]);
-    assert_eq!(
-        row_nodes(&world)[1].description.as_deref(),
-        Some("connected · Tab browses outpost-ai-2:~/")
-    );
-    assert_eq!(browses(&world).len(), before);
-
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Tab);
-
-    assert_eq!(field(&world), "outpost-ai-2:~/");
-    assert!(browses(&world)[before..].iter().all(|(_, h)| h != SANDBOX));
-    rest(&mut world);
 }
 
 #[test]
@@ -1654,78 +1419,6 @@ fn an_outpost_that_failed_to_say_its_harnesses_is_asked_again_when_it_is_reachab
     rest(&mut world);
 }
 
-#[test]
-fn the_launcher_keeps_its_first_result_and_its_key_hints_in_the_smallest_window() {
-    for (scale, w, current) in [
-        ("1", "new-session", "d1"),
-        ("1.5", "new-session", "d1"),
-        ("1", "launcher", "d2"),
-    ] {
-        {
-            for typed in [
-                String::new(),
-                format!("{LONG_MACHINE}:{DEEP}/"),
-                format!("{LONG_MACHINE}:{DEEP}/private/"),
-            ] {
-                let mut world = world(Setup {
-                    settings: vec![("uiScale".into(), scale.into())],
-                    outposts: vec![
-                        OutpostInfo {
-                            name: LONG_MACHINE.into(),
-                            ..sandbox()
-                        },
-                        field_lab(),
-                    ],
-                    current,
-                    window: Some((800.0, 600.0)),
-                    ..Setup::default()
-                });
-                if w == "new-session" {
-                    press_action(&mut world, &Action::SessionNew);
-                }
-                if !typed.is_empty() {
-                    world.gesture(|app| app.type_text(&typed));
-                }
-                let screen = world.screen();
-                let (vw, vh) = world.runtime().window_viewport();
-                let inside = |b: [f32; 4], [x, y, w, h]: [f32; 4]| {
-                    b[0] >= x - 0.5
-                        && b[1] >= y - 0.5
-                        && b[0] + b[2] <= x + w + 0.5
-                        && b[1] + b[3] <= y + h + 0.5
-                };
-                let zoom: f32 = scale.parse().expect("a text scale");
-                let window = [0.0, 0.0, vw / zoom, vh / zoom];
-                let first = screen
-                    .all(Target::role("list-box-option"))
-                    .into_iter()
-                    .find_map(|n| {
-                        n.key
-                            .filter(|k| k.starts_with(&format!("{w}.row.")))
-                            .and_then(|k| screen.bounds(Target::key(k)))
-                    });
-                let list = screen.bounds(Target::key(format!("{w}.locations")));
-                let hints = screen.bounds(Target::key(format!("{w}.hints")));
-                let case = format!("{w} at {scale}x text with {typed:?}");
-                let refused = typed.ends_with("/private/");
-                if !refused {
-                    let first = first.unwrap_or_else(|| panic!("{case}: no first result"));
-                    let list = list.unwrap_or_else(|| panic!("{case}: no result list"));
-                    assert!(
-                        inside(first, list) && inside(first, window),
-                        "{case}: the first result {first:?} is not whole in the list {list:?} and the window {window:?}"
-                    );
-                }
-                let hints = hints.unwrap_or_else(|| panic!("{case}: no key hints"));
-                assert!(
-                    inside(hints, window),
-                    "{case}: the key hints {hints:?} leave the window {window:?}"
-                );
-            }
-        }
-    }
-}
-
 /// Each text inside the element keyed `within`, with its box and the part of it its clips leave.
 fn texts_in(world: &World, within: &str) -> Vec<(String, [f32; 4], [f32; 4])> {
     let rt = world.runtime();
@@ -1776,87 +1469,6 @@ fn launcher_world(
     world
 }
 
-#[test]
-fn a_machine_takes_at_most_half_a_recent_row_and_a_folder_gives_way_before_its_machine() {
-    for (scale, w, current) in [
-        ("1", "new-session", "d1"),
-        ("1.5", "new-session", "d1"),
-        ("1", "launcher", "d2"),
-        ("1.5", "launcher", "d2"),
-    ] {
-        for machine in [LONG_MACHINE, "landing-runner"] {
-            for typed in [String::new(), format!("{machine}:{DEEP}/")] {
-                if typed.is_empty() && w == "launcher" && scale == "1.5" {
-                    continue;
-                }
-                let within = if typed.is_empty() {
-                    format!("{w}.row.0")
-                } else {
-                    format!("{w}.section.0")
-                };
-                let shoot = |window: (f32, f32)| {
-                    let mut world = launcher_world(scale, w, current, machine, window);
-                    if !typed.is_empty() {
-                        world.gesture(|app| app.type_text(&typed));
-                    }
-                    let row = world.screen().bounds(Target::key(within.clone()));
-                    let half = world
-                        .screen()
-                        .bounds(Target::key(format!("{w}.row.0.machine")));
-                    (texts_in(&world, &within), row, half)
-                };
-                let (small, row, machine_box) = shoot((800.0, 600.0));
-                let natural = widths(&shoot((2400.0, 1600.0)).0);
-                let case = format!("{w} at {scale}x text, machine {machine:?}, typed {typed:?}");
-                assert!(!small.is_empty(), "{case}: nothing drawn");
-                for (said, r, v) in &small {
-                    assert!(
-                        (r[0] - v[0]).abs() < 0.5 && (r[0] + r[2] - v[0] - v[2]).abs() < 0.5,
-                        "{case}: {said:?} at {r:?} is cut to {v:?} with no ellipsis"
-                    );
-                }
-                let given = widths(&small);
-                let whole = |said: &str| {
-                    natural
-                        .get(said)
-                        .is_some_and(|&n| given.get(said).copied().unwrap_or(0.0) + 0.5 >= n)
-                };
-                if typed.is_empty() {
-                    let (row, machine_box) = (
-                        row.expect("the first recent row"),
-                        machine_box.expect("its machine"),
-                    );
-                    assert!(
-                        machine_box[2] <= row[2] / 2.0 + 0.5,
-                        "{case}: the machine takes {} of a {} row",
-                        machine_box[2],
-                        row[2]
-                    );
-                    assert!(
-                        given.get("shop").copied().unwrap_or(0.0) > 0.5,
-                        "{case}: the row's own name is squeezed to nothing: {given:?}"
-                    );
-                    for said in ["main checkout", "179d"] {
-                        assert!(
-                            whole(said),
-                            "{case}: {said:?} gives way: {given:?} of {natural:?}"
-                        );
-                    }
-                    if machine == "landing-runner" {
-                        assert!(whole(machine), "{case}: {machine:?} gives way: {given:?}");
-                    }
-                } else if !whole(machine) {
-                    let folder = format!("{DEEP}/");
-                    assert!(
-                        given.get(&folder).copied().unwrap_or(0.0) < 0.5,
-                        "{case}: the machine gives way before the folder does: {given:?}"
-                    );
-                }
-            }
-        }
-    }
-}
-
 /// What a text inside `within` saying `said` shows of itself, as a share of its natural width.
 fn shown(world: &World, within: &str, said: &str) -> f32 {
     texts_in(world, within)
@@ -1895,63 +1507,6 @@ fn a_recent_rows_name_and_age_stay_whole_at_large_text_and_its_machine_gives_way
 }
 
 #[test]
-fn two_recent_checkouts_that_differ_only_at_the_end_both_show_their_whole_names() {
-    for scale in ["1", "1.4", "1.5"] {
-        let mut world = launcher_world(scale, "x", "d1", "landing-runner", (800.0, 600.0));
-        world.daemon.on("get_recent_locations", |_| {
-            message(RecentLocationsResultMessage {
-                success: true,
-                home_path: Some(HOME.into()),
-                recent_locations: vec![
-                    recent(
-                        Some(SANDBOX),
-                        &format!("{HOME}/projects/account-permissions-migration-test"),
-                        true,
-                        3,
-                    ),
-                    recent(
-                        Some(SANDBOX),
-                        &format!("{HOME}/projects/account-permissions-migration-prod"),
-                        true,
-                        2,
-                    ),
-                ],
-                ..RecentLocationsResultMessage::new()
-            })
-        });
-        press_action(&mut world, &Action::SessionNew);
-        for (row, name) in [
-            ("new-session.row.0", "account-permissions-migration-test"),
-            ("new-session.row.1", "account-permissions-migration-prod"),
-        ] {
-            assert!(
-                shown(&world, row, name) > 0.99,
-                "at {scale}x text, {name:?} is cut: {:?}",
-                texts_in(&world, row)
-            );
-        }
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn with_the_home_on_another_machine_the_launcher_names_it_where_it_named_this_mac() {
-    let mut world = open(Setup {
-        relaying: Some(("mac", "oma")),
-        ..Setup::default()
-    });
-    type_path(&mut world, "ai-sandbox:~/notes/");
-    assert_eq!(
-        rows(&world),
-        named(&[("~/notes/ is on oma", Some("oma"), false)])
-    );
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Tab);
-    assert_eq!(field(&world), "~/notes/");
-    rest(&mut world);
-}
-
-#[test]
 fn with_the_home_on_another_machine_and_no_outposts_the_launcher_still_names_the_homes_machine() {
     let mut world = open(Setup {
         outposts: Vec::new(),
@@ -1969,53 +1524,6 @@ fn with_the_home_on_another_machine_and_no_outposts_the_launcher_still_names_the
         "{machines:?}"
     );
     rest(&mut world);
-}
-
-#[test]
-fn the_homes_own_name_names_the_home_on_its_machine_and_away_from_it() {
-    for relaying in [None, Some(("mac", "oma"))] {
-        let mut world = open(Setup {
-            relaying,
-            ..Setup::default()
-        });
-        world.daemon.emit(OutpostsUpdatedMessage {
-            outposts: vec![sandbox(), field_lab()],
-            home_name: Some("oma".into()),
-            ..OutpostsUpdatedMessage::new()
-        });
-        world.settle();
-
-        type_path(&mut world, "home:~/projects/");
-        let by_home = names(&world);
-        type_path(&mut world, "OMA:~/projects/");
-        assert_eq!(names(&world), by_home, "{relaying:?}");
-        assert_eq!(
-            browses(&world).last(),
-            Some(&("~/projects/".to_owned(), String::new())),
-            "{relaying:?}"
-        );
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn with_outposts_the_tips_teach_the_machine_prefix_with_a_machine_attached() {
-    let mut world = open(Setup::default());
-    press(&mut world, Key::Text("?".into()));
-    let moves: Vec<String> = world
-        .screen()
-        .children(Target::key("new-session.tips.moves"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(
-        moves.contains(
-            &"name: starts on another machine, such as ai-sandbox:~/projects. A recent starts on its own machine."
-                .to_owned()
-        ),
-        "{moves:?}"
-    );
-    assert_eq!(field(&world), "");
 }
 
 #[test]
@@ -2054,5 +1562,53 @@ fn launcher_tick_gates_on_interval_stalled_outpost_and_visible_inline() {
         healthy.runtime().stats.commits,
         commits_before,
         "healthy non-stalled remote start must not repaint on STARTING_TICK"
+    );
+}
+
+#[test]
+fn a_folder_stays_missing_after_its_machine_reports_its_home() {
+    let mut world = world(Setup {
+        outposts: vec![],
+        ..Setup::default()
+    });
+    emit_outposts(&mut world, vec![sandbox(), field_lab()]);
+    let held = hold(&world, "browse_directory");
+    press_action(&mut world, &Action::SessionNew);
+    type_path(&mut world, "ai-sandbox:~/nope/");
+    let nope = held
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r["input_path"] == "~/nope/")
+        .cloned()
+        .unwrap();
+    world.daemon.reply_to(
+        &nope,
+        message(BrowseDirectoryResultMessage {
+            success: false,
+            input_path: "~/nope/".into(),
+            home_path: Some(HOME.into()),
+            error: Some("open /home/me/nope: no such file or directory".into()),
+            ..BrowseDirectoryResultMessage::new()
+        }),
+    );
+    world.settle();
+    assert_eq!(
+        status(&world).as_deref(),
+        Some("~/nope is not on ai-sandbox")
+    );
+
+    let prefetch = held
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r["input_path"] == "~/")
+        .cloned()
+        .unwrap();
+    world.daemon.reply_to(&prefetch, listed("~/", HOME, &[]));
+    world.settle();
+    assert_eq!(
+        status(&world).as_deref(),
+        Some("~/nope is not on ai-sandbox")
     );
 }

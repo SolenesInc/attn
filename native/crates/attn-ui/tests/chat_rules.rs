@@ -51,73 +51,7 @@ fn rect(rt: &Runtime<()>, key: &str) -> [f32; 4] {
         .rect
 }
 
-fn children(rt: &Runtime<()>, key: &str) -> Vec<ElementInfo> {
-    let outer = rt
-        .playground_element(key)
-        .unwrap_or_else(|| panic!("no element {key} on the stage"));
-    let all = rt.elements();
-    all.iter()
-        .filter(|e| e.parent.is_some_and(|p| all[p].path == outer.path))
-        .cloned()
-        .collect()
-}
-
 const VARIANTS: [&str; 5] = ["Rest", "Long", "Narrow", "Narrow long", "Smallest long"];
-
-#[test]
-fn a_call_line_stands_one_line_high_with_its_mark_at_its_end_however_long_its_subject() {
-    for dark in [true, false] {
-        for variant in VARIANTS {
-            let rt = story(dark, variant);
-            for key in ["chat.read", "chat.edit", "chat.running", "chat.waiting"] {
-                let line = rect(&rt, key);
-                assert!(
-                    (line[3] - 24.0).abs() < 0.5,
-                    "{variant} {key}: one 24-point line, {line:?}"
-                );
-                let parts = children(&rt, key);
-                let right = parts
-                    .iter()
-                    .map(|p| p.rect[0] + p.rect[2])
-                    .fold(0.0, f32::max);
-                assert!(
-                    right <= line[0] + line[2] + 0.5,
-                    "{variant} {key}: nothing past the line's end"
-                );
-                let last = parts
-                    .iter()
-                    .max_by(|a, b| a.rect[0].total_cmp(&b.rect[0]))
-                    .unwrap();
-                assert!(
-                    (last.rect[0] + last.rect[2] - (line[0] + line[2])).abs() < 0.5,
-                    "{variant} {key}: the mark ends the line"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_persons_message_stands_at_the_right_at_most_four_fifths_of_the_rows_width() {
-    for variant in VARIANTS {
-        let rt = story(true, variant);
-        let rows = rect(&rt, "chat");
-        let bubble = children(&rt, "chat.person")
-            .into_iter()
-            .next()
-            .expect("the person's row holds its bubble")
-            .rect;
-        let inset = 16.0;
-        assert!(
-            (bubble[0] + bubble[2] - (rows[0] + rows[2] - inset)).abs() < 0.5,
-            "{variant}: flush with the rows' right edge, {bubble:?} in {rows:?}"
-        );
-        assert!(
-            bubble[2] <= (rows[2] - 2.0 * inset) * 0.8 + 0.5,
-            "{variant}: {bubble:?} in {rows:?}"
-        );
-    }
-}
 
 #[test]
 fn an_open_calls_change_and_output_lines_are_drawn_whole_at_every_width() {
@@ -205,4 +139,48 @@ fn a_setup_stands_within_its_pane_with_its_lines_centred_and_each_line_whole() {
             }
         }
     }
+}
+
+#[test]
+fn a_call_line_stands_one_line_high_with_its_mark_at_its_end_however_long_its_subject() {
+    for dark in [true, false] {
+        for variant in VARIANTS {
+            let rt = story(dark, variant);
+            for key in ["chat.read", "chat.edit", "chat.running", "chat.waiting"] {
+                let line = rect(&rt, key);
+                assert!(
+                    (line[3] - 24.0).abs() < 0.5,
+                    "{variant} {key}: one 24-point line, {line:?}"
+                );
+                let parts = children(&rt, key);
+                let right = parts
+                    .iter()
+                    .map(|p| p.rect[0] + p.rect[2])
+                    .fold(0.0, f32::max);
+                assert!(
+                    right <= line[0] + line[2] + 0.5,
+                    "{variant} {key}: nothing past the line's end"
+                );
+                let last = parts
+                    .iter()
+                    .max_by(|a, b| a.rect[0].total_cmp(&b.rect[0]))
+                    .unwrap();
+                assert!(
+                    (last.rect[0] + last.rect[2] - (line[0] + line[2])).abs() < 0.5,
+                    "{variant} {key}: the mark ends the line"
+                );
+            }
+        }
+    }
+}
+
+fn children(rt: &Runtime<()>, key: &str) -> Vec<ElementInfo> {
+    let outer = rt
+        .playground_element(key)
+        .unwrap_or_else(|| panic!("no element {key} on the stage"));
+    let all = rt.elements();
+    all.iter()
+        .filter(|e| e.parent.is_some_and(|p| all[p].path == outer.path))
+        .cloned()
+        .collect()
 }

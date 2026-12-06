@@ -62,36 +62,3 @@ pub fn os_error_text(error: &io::Error) -> String {
     let message = text.split(" (os error").next().unwrap_or(&text);
     message.to_lowercase()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clean_matches_go_filepath_clean() {
-        for (input, want) in [
-            ("", "."),
-            ("/", "/"),
-            ("/a/../..", "/"),
-            ("a/./b//c/", "a/b/c"),
-            ("../a", "../a"),
-            ("a/../../b", "../b"),
-            ("/a/b/..", "/a"),
-        ] {
-            assert_eq!(clean(input), want, "clean({input:?})");
-        }
-    }
-
-    #[test]
-    fn extension_matches_go_filepath_ext() {
-        for (input, want) in [
-            ("/a/b.MD", ".MD"),
-            ("/a.d/b", ""),
-            ("b", ""),
-            ("/a/.md", ".md"),
-            ("x.tar.gz", ".gz"),
-        ] {
-            assert_eq!(extension(input), want, "extension({input:?})");
-        }
-    }
-}

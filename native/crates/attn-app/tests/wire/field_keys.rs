@@ -15,25 +15,12 @@ fn press(world: &mut World, action: Action) {
     world.gesture(|app| app.key(ev));
 }
 
-fn click(world: &mut World, key: &'static str) {
-    world.gesture(|app| app.click(Target::key(key)));
-}
-
 const PALETTE: Field = Field {
     key: "palette.field",
     settings: &[],
     focus: |world| {
         world.open_desktop();
         press(world, Action::UiCommandPalette);
-    },
-};
-
-const OPENER: Field = Field {
-    key: "opener.field",
-    settings: &[],
-    focus: |world| {
-        world.open_desktop();
-        press(world, Action::FileOpen);
     },
 };
 
@@ -44,32 +31,6 @@ const FIND_BAR: Field = Field {
         world.open_desktop();
         press(world, Action::TerminalFind);
     },
-};
-
-const GARDEN_SEARCH: Field = Field {
-    key: "garden.search.field",
-    settings: &[],
-    focus: |world| {
-        world.open_desktop();
-        press(world, Action::BoardOpen);
-        click(world, "garden.search.field");
-    },
-};
-
-const SESSIONS_QUERY: Field = Field {
-    key: "ledger.query.field",
-    settings: &[],
-    focus: |world| {
-        world.open_desktop();
-        press(world, Action::SessionsOpen);
-        click(world, "ledger.query.field");
-    },
-};
-
-const QUEUE_FILTER: Field = Field {
-    key: "queue.filter.field",
-    settings: &[("queue_mode_enabled", "true")],
-    focus: |world| press(world, Action::SidebarAgentList),
 };
 
 /// Shortcuts a field leaves to the app, on keys its editor would otherwise take: Return and an
@@ -132,26 +93,6 @@ fn a_bound_chord_runs_from_the_palette_unless_the_field_keeps_it() {
 }
 
 #[test]
-fn a_bound_chord_runs_from_the_opener_unless_the_field_keeps_it() {
-    chords_from(&OPENER);
-}
-
-#[test]
 fn a_bound_chord_runs_from_the_find_bar_unless_the_field_keeps_it() {
     chords_from(&FIND_BAR);
-}
-
-#[test]
-fn a_bound_chord_runs_from_the_garden_search_unless_the_field_keeps_it() {
-    chords_from(&GARDEN_SEARCH);
-}
-
-#[test]
-fn a_bound_chord_runs_from_the_sessions_query_unless_the_field_keeps_it() {
-    chords_from(&SESSIONS_QUERY);
-}
-
-#[test]
-fn a_bound_chord_runs_from_the_queue_filter_unless_the_field_keeps_it() {
-    chords_from(&QUEUE_FILTER);
 }

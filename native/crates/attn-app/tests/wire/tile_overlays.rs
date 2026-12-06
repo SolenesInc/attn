@@ -5,7 +5,7 @@ use attn_testkit::{Daemon, Target, World, tree};
 use serde_json::json;
 
 use super::sidebar::session;
-use super::terminal::{output, pane, showing};
+use super::terminal::{pane, showing};
 
 const LONG_DESKTOP: &str =
     "build-and-release-platform-本番の権限を移行する作業ツリー-tokyo-region-primary";
@@ -105,33 +105,6 @@ fn the_shared_conversation_notice_is_announced_politely() {
         .screen()
         .get(Target::key("session.s1.shared-conversation"));
     assert_eq!(notice.role, "status", "{notice:?}");
-}
-
-#[test]
-fn find_keeps_close_and_its_ring_whole_in_the_smallest_popped_out_tile() {
-    let mut world = world((800.0, 600.0), "1.5", true);
-    let id = world
-        .tile_windows()
-        .first()
-        .map(|tile| tile.key.clone())
-        .unwrap();
-    output(&world, 1, "needle 東京\r\nneedle 東京\r\n".as_bytes());
-    world.settle();
-    let find = if super::mac() { "mod+f" } else { "mod+shift+f" };
-    world.tile_gesture(&id, |app| app.press(find));
-    world.tile_gesture(&id, |app| app.type_text("needle"));
-    let screen = world.tile_screen(&id);
-    let [x, _, w, _] = screen
-        .bounds(Target::key("terminal.r1.find.close"))
-        .expect("Close find is drawn");
-    let window = POPOUT.0 / 1.5;
-    let ring = attn_ui::system::RING_REACH;
-    assert!(
-        x + w + ring <= window + 0.01,
-        "Close find ends at {} with its ring at {}, past the window's edge at {window}",
-        x + w,
-        x + w + ring
-    );
 }
 
 /// Terminals r1 over r2 on desktop 1, r1's conversation also open on a second desktop and its

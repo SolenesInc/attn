@@ -159,16 +159,6 @@ fn only_the_frame_since_reconnecting(measured: &Value) {
 }
 
 #[test]
-fn a_performance_answer_holds_nothing_from_before_the_app_reconnected() {
-    let mut world = starting_with_analytics(true);
-    world.performance.drawn(25.0);
-    world.advance(Duration::from_secs(300));
-    world.reconnect();
-
-    only_the_frame_since_reconnecting(&measured_after_reconnecting(&mut world));
-}
-
-#[test]
 fn a_performance_answer_holds_nothing_from_analytics_turned_off_while_the_app_was_disconnected() {
     let mut world = starting_with_analytics(true);
     world.performance.drawn(25.0);

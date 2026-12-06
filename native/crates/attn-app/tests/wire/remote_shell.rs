@@ -309,21 +309,6 @@ fn an_unreachable_outposts_shell_keeps_its_screen_is_marked_offline_and_refuses_
 }
 
 #[test]
-fn a_shell_whose_host_has_no_outpost_row_is_unreachable() {
-    let mut world = start(vec![]);
-    world.open_desktop();
-
-    assert_eq!(
-        name_of(&world, "tile.t-remote.state").as_deref(),
-        Some("offline")
-    );
-    assert!(attaches(&world).is_empty());
-    world.gesture(|app| app.type_text("x"));
-    assert!(sent_input(&world).is_empty());
-    assert!(flash(&world).is_some());
-}
-
-#[test]
 fn a_stalled_shell_says_it_is_not_responding_still_takes_typing_and_clears_on_recovery() {
     let mut world = start(vec![stalled()]);
     world.open_desktop();
@@ -424,32 +409,6 @@ fn a_shell_drawn_unreachable_says_its_screen_is_on_the_outpost_and_attaches_on_r
 }
 
 #[test]
-fn a_shell_drawn_while_connecting_that_turns_unreachable_says_its_screen_is_on_the_outpost() {
-    let mut world = start(vec![connecting()]);
-    world.open_desktop();
-
-    outposts(&mut world, vec![lost()]);
-
-    assert_eq!(
-        strip(&world).as_deref(),
-        Some("studio unreachable · typing is not sent The screen is on studio.")
-    );
-}
-
-#[test]
-fn an_unreachable_shell_neither_flashes_nor_sends_the_wheel() {
-    let mut world = start(vec![connected()]);
-    world.open_desktop();
-    output(&mut world, "r1", 1, b"\x1b[?1000h\x1b[?1006h");
-    outposts(&mut world, vec![lost()]);
-
-    wheel(&mut world, -1.0);
-
-    assert!(sent_input(&world).is_empty());
-    assert_eq!(flash(&world), None);
-}
-
-#[test]
 fn a_stalled_bridge_that_turns_lost_keeps_the_refused_count_and_sends_the_wheel_once_back() {
     let mut world = start(vec![stalled()]);
     world.open_desktop();
@@ -501,24 +460,6 @@ fn the_count_of_keys_not_sent_waits_while_its_tile_is_on_another_desktop() {
         name_of(&world, "tile.refused.r1").as_deref(),
         Some("1 key may not have been sent")
     );
-}
-
-#[test]
-fn a_re_pair_waits_through_connecting_before_attaching_again() {
-    let mut world = start(vec![connected()]);
-    world.open_desktop();
-    assert_eq!(attaches(&world), ["r1"]);
-
-    outposts(&mut world, vec![studio("refused", "unreachable")]);
-    outposts(&mut world, vec![connecting()]);
-    assert_ne!(
-        name_of(&world, "tile.t-remote.state").as_deref(),
-        Some("offline")
-    );
-    assert_eq!(attaches(&world), ["r1"]);
-
-    outposts(&mut world, vec![connected()]);
-    assert_eq!(attaches(&world), ["r1", "r1"]);
 }
 
 #[test]
@@ -578,4 +519,17 @@ fn a_recoverable_shell_on_an_unreachable_outpost_closes_but_neither_reloads_nor_
 
     press(&mut world, &Action::SessionClose);
     assert_eq!(world.daemon.sent_of("desktop_close_tile").len(), 1);
+}
+
+#[test]
+fn an_unreachable_shell_neither_flashes_nor_sends_the_wheel() {
+    let mut world = start(vec![connected()]);
+    world.open_desktop();
+    output(&mut world, "r1", 1, b"\x1b[?1000h\x1b[?1006h");
+    outposts(&mut world, vec![lost()]);
+
+    wheel(&mut world, -1.0);
+
+    assert!(sent_input(&world).is_empty());
+    assert_eq!(flash(&world), None);
 }

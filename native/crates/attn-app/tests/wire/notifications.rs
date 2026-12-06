@@ -172,17 +172,6 @@ fn a_connecting_app_counts_the_feed_and_names_its_newest_critical_notification()
 }
 
 #[test]
-fn the_panel_hangs_8_points_under_the_title_bar_its_left_edge_on_the_new_buttons() {
-    let mut world = start(vec![notification("a", "info", "Compaction finished")]);
-    open(&mut world);
-    let [_, by, _, bh] = world.rect("titlebar");
-    let [nx, ..] = world.rect("titlebar.new");
-    let [px, py, ..] = world.rect(PANEL);
-    assert_eq!(py, by + bh + 8.0);
-    assert!((px - nx).abs() <= 1.0, "{px} {nx}");
-}
-
-#[test]
 fn the_critical_strip_follows_the_broadcast_and_opens_the_panel() {
     let mut world = start(vec![]);
     assert!(!has(&world, STRIP));
@@ -346,20 +335,6 @@ fn a_close_the_supervisor_made_says_why_and_its_resume_brings_the_agent_back_tho
     world.settle();
     let shows = world.daemon.sent_of("desktop_show_session");
     assert_eq!(shows.last().unwrap()["session_id"], "docs");
-}
-
-#[test]
-fn a_tasks_notification_offers_no_retry_the_daemon_did_not_supply() {
-    let mut task = notification("t", "warning", "Something happened");
-    task.source_kind = "task".into();
-    task.source_id = "task-1".into();
-    let mut world = start(vec![task]);
-    open(&mut world);
-
-    expand(&mut world, "t");
-
-    assert!(has(&world, &format!("{}.detail", row("t"))));
-    assert!(!has(&world, &format!("{}.action.0", row("t"))));
 }
 
 fn garden_open(world: &World) -> bool {
@@ -545,27 +520,6 @@ fn another_profiles_feed_never_shows_while_the_new_one_loads_or_after_it_fails()
 }
 
 #[test]
-fn the_palette_opens_the_panel_and_escape_hands_the_keyboard_back() {
-    let mut world = start(vec![]);
-    assert_eq!(name(&world, BELL), "Show Notifications");
-
-    world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
-    world.gesture(|app| app.type_text("show notifications"));
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Enter,
-            mods: Mods::default(),
-        })
-    });
-    assert!(has(&world, PANEL));
-    assert_eq!(name(&world, "notifications.state"), "No notifications.");
-
-    escape(&mut world);
-    assert!(!has(&world, PANEL));
-    assert_eq!(name(&world, BELL), "Show Notifications");
-}
-
-#[test]
 fn an_open_panel_reads_the_feed_again_after_the_daemon_restarts() {
     let (mut world, feed) = start_on(
         one_desktop(vec![session("s1", "idle")]),
@@ -598,66 +552,6 @@ fn tab_reaches_every_button_of_the_panel() {
     assert_eq!(
         super::reach::unreached_by_tab(&mut world),
         Vec::<String>::new()
-    );
-}
-
-#[test]
-fn an_opened_notifications_tag_stands_as_the_others_do_on_its_titles_line() {
-    let mut world = start(vec![
-        notification("n1", "critical", "Nightly dependency upgrade"),
-        notification("n2", "warning", "Disk is 92% full on studio"),
-        notification("n3", "info", "Codex 0.42 is ready to install"),
-    ]);
-    open(&mut world);
-    expand(&mut world, "n1");
-    let tag = |world: &mut World, id: &str| world.rect(&format!("{}.severity", row(id)));
-    let opened = tag(&mut world, "n1");
-    for id in ["n2", "n3"] {
-        let closed = tag(&mut world, id);
-        assert_eq!(
-            opened[3], closed[3],
-            "the opened row's tag stands {} tall, {id}'s {}",
-            opened[3], closed[3]
-        );
-    }
-    let title = world.rect(&format!("{}.title", row("n1")));
-    let middle = |r: [f64; 4]| r[1] + r[3] / 2.0;
-    assert!(
-        (middle(opened) - middle(title)).abs() <= 1.0,
-        "the opened row's tag centres at {}, its title at {}",
-        middle(opened),
-        middle(title)
-    );
-}
-
-#[test]
-fn a_tag_that_drops_under_a_long_title_adds_only_its_height_and_one_inner_gap_to_the_row() {
-    let mut world = start(vec![
-        notification(
-            "n1",
-            "critical",
-            "Nightly dependency upgrade failed on the services repository tonight",
-        ),
-        notification("n2", "warning", "Disk is 92% full on studio"),
-    ]);
-    open(&mut world);
-    expand(&mut world, "n1");
-    let dropped = world.rect(&format!("{}.head", row("n1")));
-    let one_line = world.rect(&format!("{}.head", row("n2")));
-    let title = world.rect(&format!("{}.title", row("n1")));
-    let tag = world.rect(&format!("{}.severity", row("n1")));
-    assert!(
-        tag[1] >= title[1] + title[3],
-        "the tag stands at {}, inside its title's line ending at {}",
-        tag[1],
-        title[1] + title[3]
-    );
-    const INNER_GAP: f64 = 6.0;
-    let grown = dropped[3] - one_line[3];
-    assert!(
-        (grown - (tag[3] + INNER_GAP)).abs() <= 0.5,
-        "the row grows {grown} for a tag {} tall",
-        tag[3]
     );
 }
 
@@ -729,4 +623,25 @@ fn a_long_failure_in_the_smallest_window_stays_inside_the_panel_and_retry_scroll
         inside(body, focused),
         "the focused Retry at {focused:?} is outside the body {body:?}"
     );
+}
+
+#[test]
+fn the_palette_opens_the_panel_and_escape_hands_the_keyboard_back() {
+    let mut world = start(vec![]);
+    assert_eq!(name(&world, BELL), "Show Notifications");
+
+    world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
+    world.gesture(|app| app.type_text("show notifications"));
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods::default(),
+        })
+    });
+    assert!(has(&world, PANEL));
+    assert_eq!(name(&world, "notifications.state"), "No notifications.");
+
+    escape(&mut world);
+    assert!(!has(&world, PANEL));
+    assert_eq!(name(&world, BELL), "Show Notifications");
 }

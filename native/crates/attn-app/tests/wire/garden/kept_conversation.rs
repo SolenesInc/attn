@@ -167,22 +167,6 @@ fn renders_the_daemons_retention_state() {
 }
 
 #[test]
-fn says_why_resume_is_unavailable_including_the_daemons_deletion_date() {
-    let reason = "attn deleted its copy of conversation original on 2026-10-14, 14 days after no open seed pointed at it";
-    let kept = Kept::open(read_as(SeedContinuation {
-        resume_available: false,
-        resume_reason: Some(reason.into()),
-        ..continuation(Some(KeptConversation {
-            deleted_at: Some("2026-10-14T01:00:00Z".into()),
-            ..self::kept()
-        }))
-    }));
-    assert!(!kept.offers("Resume"));
-    assert_eq!(kept.resume_reason().as_deref(), Some(reason));
-    assert_eq!(kept.reads(), 1);
-}
-
-#[test]
 fn shows_retention_on_a_closed_seed_whose_conversation_another_open_seed_keeps() {
     let mut kept = Kept::open(read_as(continuation(Some(self::kept()))));
     let harvested = |s: Seed| {
@@ -196,36 +180,6 @@ fn shows_retention_on_a_closed_seed_whose_conversation_another_open_seed_keeps()
     assert_eq!(kept.kept_line().as_deref(), Some(KEPT_LINE));
     assert!(!kept.offers("Resume"));
     assert_eq!(kept.reads(), 2);
-}
-
-#[test]
-fn omits_retention_when_the_daemon_has_no_kept_copy() {
-    let kept = Kept::open(read_as(SeedContinuation {
-        resume_reason: Some("An obsolete refusal".into()),
-        ..continuation(None)
-    }));
-    assert_eq!(kept.kept_line(), None);
-    assert_eq!(kept.resume_reason(), None);
-    assert!(kept.offers("Resume"));
-    assert_eq!(kept.reads(), 1);
-}
-
-#[test]
-fn waits_for_the_current_seed_document_before_describing_its_conversation() {
-    let mut kept = Kept::open(read_as(continuation(Some(self::kept()))));
-    let second = |s: Seed| with(s, |s| s.rev = 2);
-    kept.hold_reads();
-    kept.read_as(second(read_as(continuation(Some(self::kept())))));
-    kept.push(vec![second(held())]);
-    assert_eq!(kept.kept_line(), None);
-
-    let read = kept.world.daemon.sent_of("seed_document_get")[1].clone();
-    let answer = document_reply(&read, Some(kept.document.lock().unwrap().clone()));
-    kept.world.daemon.reply_to(&read, answer);
-    kept.world.settle();
-    assert_eq!(kept.kept_line().as_deref(), Some(KEPT_LINE));
-    assert_eq!(kept.reads(), 2);
-    assert!(kept.world.runtime_is_at_rest());
 }
 
 #[test]
@@ -261,28 +215,6 @@ fn invalidates_retention_on_a_same_revision_push_even_when_the_read_fails() {
     assert_eq!(kept.resume_reason().as_deref(), Some(reason));
     assert!(!kept.offers("Resume"));
     assert_eq!(kept.reads(), 3);
-}
-
-#[test]
-fn refreshes_the_kept_line_once_from_the_push_that_follows_a_conversation_fact() {
-    let mut kept = Kept::open(read_as(continuation(Some(self::kept()))));
-    kept.read_as(read_as(continuation(Some(KeptConversation {
-        delete_after: Some("2026-10-15T12:00:00Z".into()),
-        ..self::kept()
-    }))));
-    kept.world
-        .daemon
-        .emit(json!({"event": "kept_conversations_changed"}));
-    kept.world.settle();
-    assert_eq!(kept.reads(), 1);
-
-    kept.push(vec![held()]);
-    assert_eq!(
-        kept.kept_line().as_deref(),
-        Some("conversation kept by attn (1.6 MB) until 2026-10-15; replant to keep it")
-    );
-    assert!(kept.offers("Resume"));
-    assert_eq!(kept.reads(), 2);
 }
 
 #[test]

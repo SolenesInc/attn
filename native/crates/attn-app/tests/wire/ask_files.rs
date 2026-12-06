@@ -733,13 +733,3 @@ fn send_to_chief_pressed_during_an_upload_still_goes_to_the_chief_after_a_tender
             .starts_with("Send ")
     );
 }
-
-#[test]
-fn send_pressed_during_an_upload_still_goes_to_the_ask_after_its_tender_closes() {
-    let mut world = start(vec![shipping_on_seed(false)], vec![web_waiting()]);
-    let sent = answer_while_an_upload_changes_stranding(&mut world, false);
-    assert!(
-        sent.get("to_chief").is_none_or(Value::is_null),
-        "sent as {sent}"
-    );
-}

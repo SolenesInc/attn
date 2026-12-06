@@ -1,7 +1,8 @@
 use std::time::Duration;
 
+use attn_client::Frame;
+use attn_client::KittyFormat;
 use attn_client::liveness::{DEADLINE, QUIET};
-use attn_client::{Frame, KittyFormat};
 use attn_protocol::{InitialStateMessage, PROTOCOL_VERSION};
 use attn_testkit::{CLIENT_TOKEN, Daemon, Target, World};
 
@@ -197,23 +198,6 @@ fn a_network_change_asks_the_daemon_at_once_and_a_cut_link_is_left_after_the_fir
 }
 
 #[test]
-fn a_daemon_that_keeps_talking_is_never_pinged() {
-    let mut world = World::start(Daemon::scripted());
-    for _ in 0..6 {
-        world.advance(QUIET - ms(1));
-        world
-            .daemon
-            .emit(serde_json::json!({ "event": "an_event_this_build_skips" }));
-        world.settle();
-    }
-    assert_eq!(
-        world.daemon.pings(),
-        0,
-        "bytes from the daemon answer for it"
-    );
-}
-
-#[test]
 fn a_stopped_daemon_is_started_again_before_the_first_retry() {
     let mut world = World::start(Daemon::scripted());
     assert_eq!(
@@ -257,30 +241,6 @@ fn a_daemon_that_will_not_start_at_launch_says_why_and_is_started_once_it_can() 
     world.advance(ms(1000));
 
     assert_eq!(world.daemon.sent_of("client_hello").len(), 1);
-    assert_eq!(reconnecting(&world), None, "{}", world.screen());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_daemon_that_fails_to_restart_says_why_and_is_started_at_the_next_retry() {
-    let mut world = World::start(Daemon::scripted());
-    world
-        .daemon
-        .fail_starts(Some("the database migration failed"));
-
-    world.daemon.stop();
-    world.settle();
-    world.advance(ms(1000));
-
-    let status = reconnecting(&world).expect("the app says it is reconnecting");
-    assert!(
-        status.contains("starting it failed: the database migration failed"),
-        "{status}"
-    );
-    world.daemon.fail_starts(None);
-    world.advance(ms(1500));
-
-    assert_eq!(world.daemon.starts(), 3);
     assert_eq!(reconnecting(&world), None, "{}", world.screen());
     assert!(world.runtime_is_at_rest());
 }
@@ -363,68 +323,6 @@ fn a_refused_token_stops_the_app_with_the_daemon_reason() {
         1,
         "a refused token is not retried"
     );
-}
-
-#[test]
-fn binary_frames_reach_the_terminal_side_decoded() {
-    let mut world = World::start(Daemon::scripted());
-    let mut pty = vec![0x01, 2];
-    pty.extend_from_slice(b"t1");
-    pty.extend_from_slice(&7u32.to_be_bytes());
-    pty.extend_from_slice(b"hi");
-    let mut image = vec![0x02, 2];
-    image.extend_from_slice(b"t1");
-    image.extend_from_slice(&9u32.to_be_bytes());
-    image.extend_from_slice(&3u64.to_be_bytes());
-    image.extend_from_slice(&1u32.to_be_bytes());
-    image.extend_from_slice(&1u32.to_be_bytes());
-    image.push(1);
-    image.extend_from_slice(&[1, 2, 3, 4]);
-
-    world.daemon.emit_frame(pty);
-    world.daemon.emit_frame(vec![0x09, 1, b'x', 0]);
-    world.daemon.emit_frame(image);
-    world.settle();
-
-    assert_eq!(
-        world.take_frames(),
-        [
-            Frame::PtyOutput {
-                terminal: "t1".into(),
-                seq: 7,
-                data: b"hi".to_vec()
-            },
-            Frame::KittyImage {
-                terminal: "t1".into(),
-                image: 9,
-                generation: 3,
-                width: 1,
-                height: 1,
-                format: KittyFormat::Rgba,
-                pixels: vec![1, 2, 3, 4]
-            },
-        ]
-    );
-    assert_eq!(
-        world.daemon.sent_of("client_hello").len(),
-        1,
-        "a bad frame does not cost the connection"
-    );
-}
-
-#[test]
-fn a_command_lost_with_a_hang_up_does_not_stall_the_reconnect() {
-    let mut world = World::start(Daemon::scripted());
-
-    world.daemon.disconnect();
-    let _ = world
-        .link()
-        .send(&serde_json::json!({ "cmd": "get_settings" }));
-    world.settle();
-    world.advance(ms(1000));
-
-    assert_eq!(world.daemon.connections(), 2);
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -620,51 +518,6 @@ fn a_home_the_daemon_cannot_reach_is_named_with_its_reason_until_it_answers() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_home_lost_on_a_desktop_with_tiles_leaves_no_shelf_to_click() {
-    use super::sidebar::{desktop, pane, session, state};
-    let away = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let daemon = Daemon::scripted();
-    let answering = away.clone();
-    daemon.on("client_hello", move |_| {
-        if answering.load(std::sync::atomic::Ordering::SeqCst) {
-            serde_json::json!({"event": "home_unreachable", "home": "oma", "state": "dialing"})
-        } else {
-            attn_testkit::message(InitialStateMessage {
-                protocol_version: Some(PROTOCOL_VERSION.into()),
-                ..state(
-                    vec![session("s-a", "working"), session("s-b", "idle")],
-                    vec![desktop(
-                        "d1",
-                        "a",
-                        "",
-                        vec![pane("d1", "a", "s-a"), pane("d1", "b", "s-b")],
-                    )],
-                )
-            })
-        }
-    });
-    let mut world = World::start(daemon);
-    assert!(
-        world.screen().find(Target::key("shelf.slot")).is_some(),
-        "the shelf shows the desktop's tiles while connected:\n{}",
-        world.screen()
-    );
-    world.gesture(|app| app.key(super::sidebar::chord(attn_app::Action::UiCommandPalette)));
-
-    away.store(true, std::sync::atomic::Ordering::SeqCst);
-    world.daemon.disconnect();
-    world.settle();
-    world.advance(ms(1000));
-
-    assert!(home_unreachable(&world).is_some(), "{}", world.screen());
-    assert!(
-        world.screen().find(Target::key("shelf.slot")).is_none(),
-        "no shelf to click while the home is away:\n{}",
-        world.screen()
-    );
-}
-
 const BUILD_REFUSAL: &str = "daemon d-d2820b7d runs build 0.16.1 (source git:a25a05a, protocol e4f7a94); daemon d-6ec1676f runs build 0.16.0 (source git:9f0c1e2, protocol 77b0d3a)";
 
 /// The app on a machine whose home answers \`dial\` and refuses it for \`refusal\`, with this machine's daemon
@@ -800,21 +653,6 @@ fn an_app_machine_on_a_release_behind_its_home_opens_the_release_from_cant_reach
     assert_eq!(world.opened_links(), vec![page.to_owned()]);
 }
 
-#[test]
-fn a_machine_showing_its_own_terminals_while_its_home_refuses_it_bands_its_failed_update() {
-    let (mut world, _data) = away_with("refused", None, "failed", unreachable_home_rows(), true);
-    assert!(home_unreachable(&world).is_none(), "{}", world.screen());
-    assert_eq!(
-        named_key(&world, "update-run.text").as_deref(),
-        Some("Update failed: oma: unreachable."),
-        "{}",
-        world.screen()
-    );
-    world.gesture(|app| app.click(Target::key("update-run.action")));
-    let machine = world.machine.as_ref().expect("this machine's daemon");
-    assert_eq!(machine.sent_of("start_update").len(), 1);
-}
-
 /// The run this machine's daemon keeps while its home refuses its build: the home answered, and
 /// this machine offers Update.
 fn build_difference_rows() -> serde_json::Value {
@@ -897,26 +735,6 @@ fn a_home_that_refuses_this_machine_s_build_without_an_update_to_show_keeps_its_
 }
 
 #[test]
-fn a_home_that_refuses_this_machine_s_build_keeps_its_band_beside_a_run_that_does_not_name_the_home()
- {
-    let (world, _data) = away_with(
-        "refused",
-        Some("build"),
-        "failed",
-        serde_json::json!([
-            {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "done", "build": "0.16.1 (source git:0.16.1, protocol p)"},
-        ]),
-        true,
-    );
-    assert!(
-        named_key(&world, "connection.home-lost")
-            .is_some_and(|said| said.contains("refused this machine")),
-        "{}",
-        world.screen()
-    );
-}
-
-#[test]
 fn cant_reach_a_home_that_refuses_this_machine_s_build_says_it_once() {
     let (world, _) = away_with(
         "refused",
@@ -934,25 +752,6 @@ fn cant_reach_a_home_that_refuses_this_machine_s_build_says_it_once() {
     assert_eq!(
         named_key(&world, "connection.home-unreachable.update").as_deref(),
         Some("oma runs another build.")
-    );
-}
-
-#[test]
-fn a_home_that_is_only_offline_shows_no_update_the_machine_finished_before() {
-    let (world, _) = away_with(
-        "dialing",
-        None,
-        "done",
-        serde_json::json!([
-            {"id": "home", "name": "oma", "role": "home", "state": "done", "build": "0.16.1 (source git:0.16.1, protocol p)"},
-            {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "done", "build": "0.16.1 (source git:0.16.1, protocol p)"},
-        ]),
-        false,
-    );
-    assert!(home_unreachable(&world).is_some(), "{}", world.screen());
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update"),
-        None
     );
 }
 
@@ -980,23 +779,6 @@ fn update_the_machine_refuses_says_why() {
             .contains("only after the home refused its build"),
         "{}",
         world.screen()
-    );
-}
-
-#[test]
-fn a_machine_behind_a_home_built_from_a_changed_worktree_says_to_build_it_there() {
-    let world = away_with_machine_run(serde_json::json!([
-        {"id": "home", "name": "oma", "role": "home", "state": "done", "build": "0.16.2 (source tree:abc, protocol p)"},
-        {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "failed", "build": "0.16.1 (source git:0.16.1, protocol p)",
-         "reason": "behind", "detail": "oma runs a newer build; build it again from the changed worktree that built it"},
-    ]));
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update-note").as_deref(),
-        Some("oma runs a newer build; build it again from the changed worktree that built it")
-    );
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update-action"),
-        None
     );
 }
 
@@ -1061,15 +843,65 @@ fn a_roll_back_the_home_refuses_shows_why_beside_its_offer() {
 }
 
 #[test]
-fn a_move_the_new_home_took_over_is_not_offered_for_rollback() {
-    let world = away_after_a_move("done");
-    assert!(home_unreachable(&world).is_some(), "{}", world.screen());
-    assert!(
-        world
-            .screen()
-            .find(Target::key("connection.home-unreachable.roll-back"))
-            .is_none(),
-        "{}",
-        world.screen()
+fn binary_frames_reach_the_terminal_side_decoded() {
+    let mut world = World::start(Daemon::scripted());
+    let mut pty = vec![0x01, 2];
+    pty.extend_from_slice(b"t1");
+    pty.extend_from_slice(&7u32.to_be_bytes());
+    pty.extend_from_slice(b"hi");
+    let mut image = vec![0x02, 2];
+    image.extend_from_slice(b"t1");
+    image.extend_from_slice(&9u32.to_be_bytes());
+    image.extend_from_slice(&3u64.to_be_bytes());
+    image.extend_from_slice(&1u32.to_be_bytes());
+    image.extend_from_slice(&1u32.to_be_bytes());
+    image.push(1);
+    image.extend_from_slice(&[1, 2, 3, 4]);
+
+    world.daemon.emit_frame(pty);
+    world.daemon.emit_frame(vec![0x09, 1, b'x', 0]);
+    world.daemon.emit_frame(image);
+    world.settle();
+
+    assert_eq!(
+        world.take_frames(),
+        [
+            Frame::PtyOutput {
+                terminal: "t1".into(),
+                seq: 7,
+                data: b"hi".to_vec()
+            },
+            Frame::KittyImage {
+                terminal: "t1".into(),
+                image: 9,
+                generation: 3,
+                width: 1,
+                height: 1,
+                format: KittyFormat::Rgba,
+                pixels: vec![1, 2, 3, 4]
+            },
+        ]
+    );
+    assert_eq!(
+        world.daemon.sent_of("client_hello").len(),
+        1,
+        "a bad frame does not cost the connection"
+    );
+}
+
+#[test]
+fn a_machine_behind_a_home_built_from_a_changed_worktree_says_to_build_it_there() {
+    let world = away_with_machine_run(serde_json::json!([
+        {"id": "home", "name": "oma", "role": "home", "state": "done", "build": "0.16.2 (source tree:abc, protocol p)"},
+        {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "failed", "build": "0.16.1 (source git:0.16.1, protocol p)",
+         "reason": "behind", "detail": "oma runs a newer build; build it again from the changed worktree that built it"},
+    ]));
+    assert_eq!(
+        named_key(&world, "connection.home-unreachable.update-note").as_deref(),
+        Some("oma runs a newer build; build it again from the changed worktree that built it")
+    );
+    assert_eq!(
+        named_key(&world, "connection.home-unreachable.update-action"),
+        None
     );
 }

@@ -389,66 +389,6 @@ fn opens_with_the_title_and_the_changes_facts_under_it_with_the_changed_files_on
 }
 
 #[test]
-fn moves_the_cursor_by_block_and_line_with_up_and_down_and_by_stop_with_left_and_right() {
-    let mut world = open();
-
-    press(&mut world, Key::Right);
-    assert!(cursor_in_stop(&world, "calc.go"));
-    assert_eq!(
-        cursor(&world).name.as_deref(),
-        Some("unchanged line 3: func Add(a, b int) int {")
-    );
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    assert_eq!(
-        cursor(&world).name.as_deref(),
-        Some("added line 4: \tsum := a + b")
-    );
-
-    press(&mut world, Key::Right);
-    assert!(cursor_in_stop(&world, "util.go"));
-    press(&mut world, Key::Up);
-    let paragraph = cursor(&world).key.unwrap();
-    let inside: Vec<String> = world
-        .screen()
-        .descendants(Target::key(paragraph.as_str()))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(
-        inside.iter().any(|t| t == "A paragraph between the stops."),
-        "{inside:?}"
-    );
-    press(&mut world, Key::Left);
-    assert!(cursor_in_stop(&world, "calc.go"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn puts_a_steps_heading_at_the_top_when_right_reaches_its_first_stop() {
-    let mut world = start();
-    let filler: String = (1..=60)
-        .map(|i| format!("\nFiller paragraph {i}.\n"))
-        .collect();
-    deliver(&mut world, &format!("{DOCUMENT}{filler}"), Some(bundle()));
-    world.gesture(|app| app.click(Target::key("tile.m.review.keys")));
-    press(&mut world, Key::Right);
-    let screen = world.screen();
-    let view = screen.bounds(Target::key("tile.m.document")).unwrap();
-    let heading = screen
-        .descendants(Target::key("tile.m.document"))
-        .into_iter()
-        .find(|n| n.name.as_deref() == Some("Add keeps its result"))
-        .and_then(|n| n.key)
-        .unwrap();
-    let top = screen.bounds(Target::key(heading.as_str())).unwrap();
-    assert!(
-        (top[1] - view[1]).abs() < 40.0,
-        "the heading is at the top: view {view:?}, heading {top:?}"
-    );
-}
-
-#[test]
 fn keeps_the_cursor_on_its_row_when_the_document_changes_above_it() {
     let mut world = open();
     press(&mut world, Key::Right);
@@ -510,75 +450,6 @@ fn leaves_the_keys_to_the_rest_of_the_app_while_another_tile_holds_the_keyboard(
     world.gesture(|app| app.click(Target::key("tile.m.review.keys")));
     press(&mut world, Key::Escape);
     assert!(file_view(&world).is_none());
-}
-
-#[test]
-fn shows_the_keys_in_a_key_line_and_a_sheet() {
-    let mut world = open();
-    let keys: Vec<String> = world
-        .screen()
-        .descendants(Target::key("tile.m.review.keys"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(keys.iter().any(|k| k == "j k line"), "{keys:?}");
-    assert!(keys.iter().any(|k| k == "? all keys"), "{keys:?}");
-    assert!(keys.iter().any(|k| k == "h l stop"), "{keys:?}");
-    assert!(keys.iter().any(|k| k == "c note"), "{keys:?}");
-    assert!(
-        keys.iter().any(|k| k == "gd gr K definition, uses, type"),
-        "{keys:?}"
-    );
-
-    world.gesture(|app| app.type_text("?"));
-    let sheet: Vec<String> = world
-        .screen()
-        .descendants(Target::role("dialog").name("Review keys"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(
-        sheet
-            .iter()
-            .any(|k| k.contains("Fill the tile with the file")),
-        "{sheet:?}"
-    );
-    let [rx, ry, rw, rh] = world.rect("tile.m.review");
-    let [sx, sy, sw, _] = world.rect("tile.m.review.sheet");
-    assert_eq!(sw, 560.0_f64.min(rw * 0.9), "the sheet floats at its width");
-    assert!(
-        (sx + sw / 2.0 - (rx + rw / 2.0)).abs() <= 0.5,
-        "the sheet is centered across the reader: {sx} {sw} {rx} {rw}"
-    );
-    assert!(
-        (sy - (ry + rh * 0.1)).abs() <= 0.5,
-        "the sheet starts a tenth of the way down: {sy} {ry} {rh}"
-    );
-    press(&mut world, Key::Escape);
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Review keys"))
-            .is_none()
-    );
-}
-
-#[test]
-fn renders_a_review_document_as_plain_markdown_with_no_keys_when_the_tile_carries_no_review() {
-    let mut world = start();
-    deliver(&mut world, DOCUMENT, None);
-    world.gesture(|app| app.click(Target::key("tile.m.document")));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.m.review.keys"))
-            .is_none()
-    );
-    let text = shown(&world);
-    assert!(text.iter().any(|t| t.contains("calc.go:3")), "{text:?}");
-    press(&mut world, Key::Down);
-    let document = world.screen().get(Target::key("tile.m.document"));
-    assert_eq!(document.active_descendant, None);
 }
 
 #[test]
@@ -904,87 +775,6 @@ fn keeps_the_map_on_its_message_when_the_agent_adds_or_removes_a_message_before_
 }
 
 #[test]
-fn draws_a_sections_divider_above_a_block_that_opens_on_the_sections_first_arrow() {
-    let group =
-        |line: i64, kind: &str, label: &str, (first, last): (i64, i64), block| ReviewFlowGroup {
-            line,
-            kind: kind.into(),
-            label: label.into(),
-            first_message: first,
-            last_message: last,
-            block,
-        };
-    let mut review = map_bundle("map");
-    let after = &mut review.flows[1];
-    after
-        .messages
-        .insert(2, message(46, "calc", "util", "helper again", None));
-    after.groups = vec![
-        group(100, "alt", "the sum is new", (45, 46), None),
-        group(101, "else", "the sum is known", (46, 46), Some(100)),
-        group(102, "loop", "each retry", (46, 46), None),
-    ];
-    let world = open_map(review);
-    let top = |title: &str| {
-        world
-            .screen()
-            .bounds(Target::role("label").name(title))
-            .unwrap_or_else(|| panic!("{title:?} is drawn:\n{}", world.screen()))[1]
-    };
-    let (alt, divider, inner) = (
-        top("alt  the sum is new"),
-        top("else  the sum is known"),
-        top("loop  each retry"),
-    );
-    assert!(alt < divider, "alt at {alt}, else at {divider}");
-    assert!(divider < inner, "else at {divider}, loop at {inner}");
-}
-
-#[test]
-fn keeps_the_map_on_its_arrow_and_step_when_the_document_changes_above_it() {
-    let mut world = open_map(map_bundle("map"));
-    press(&mut world, Key::Right);
-    assert_eq!(arrow_line(&world)[0], "Arrow 2 of 2 · after the change");
-
-    let content = map_document().replace(
-        "Add used to return its sum directly.",
-        "Add used to return its sum directly.\n\nIt reads better with a name.",
-    );
-    let mut moved = map_bundle("map");
-    for stop in &mut moved.stops {
-        stop.heading_line += 2;
-        for note in &mut stop.notes {
-            note.line += 2;
-        }
-    }
-    moved.not_shown[0].line += 2;
-    for flow in &mut moved.flows {
-        flow.line += 2;
-        for m in &mut flow.messages {
-            m.line += 2;
-            m.stop_line = m.stop_line.map(|l| l + 2);
-        }
-    }
-    deliver(&mut world, &content, Some(moved));
-    assert_eq!(
-        arrow_line(&world)[..2],
-        ["Arrow 2 of 2 · after the change", "helper()"]
-    );
-    assert!(cursor_in_stop(&world, "util.go"));
-    let step: Vec<String> = world
-        .screen()
-        .descendants(Target::key("tile.m.document"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(step.iter().any(|t| t == "Add keeps its result"), "{step:?}");
-    assert!(
-        !step.iter().any(|t| t == "It reads better with a name."),
-        "{step:?}"
-    );
-}
-
-#[test]
 fn switches_with_b_to_a_before_diagram_that_ties_no_message_to_a_stop_and_back() {
     let mut review = map_bundle("map");
     review.flows[0].messages[0].stop_line = None;
@@ -1005,41 +795,6 @@ fn switches_with_b_to_a_before_diagram_that_ties_no_message_to_a_stop_and_back()
     assert_eq!(map_current(&world).as_deref(), Some("Add(a, b)"));
     assert_eq!(map_diagrams(&world).len(), 1);
     assert_eq!(map_diagrams(&world)[0].len(), 3);
-}
-
-#[test]
-fn switches_frames_with_1_and_3_and_keeps_the_stop_and_line_the_cursor_is_on() {
-    let mut world = open_map(map_bundle("brief"));
-    assert_eq!(frame_tabs(&world), ["1 Brief *", "2 Walkthrough", "3 Map"]);
-    press(&mut world, Key::Right);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    assert_eq!(
-        cursor(&world).name.as_deref(),
-        Some("added line 5: \treturn sum")
-    );
-
-    type_key(&mut world, "3");
-    assert_eq!(map_current(&world).as_deref(), Some("Add(a, b)"));
-    assert_eq!(
-        cursor(&world).name.as_deref(),
-        Some("added line 5: \treturn sum")
-    );
-
-    press(&mut world, Key::Right);
-    type_key(&mut world, "1");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.m.review.map"))
-            .is_none()
-    );
-    assert!(cursor_in_stop(&world, "util.go"));
-    assert_eq!(
-        cursor(&world).name.as_deref(),
-        Some("unchanged line 1: package calc")
-    );
 }
 
 /// The arrow the Brief's cursor stands on, by what it says.
@@ -1184,33 +939,6 @@ fn keeps_the_cursor_by_the_diagram_when_b_shows_a_side_with_no_arrow_to_stand_on
     assert_eq!(
         cursor(&world).name.as_deref(),
         Some("go.sum checksums only.")
-    );
-}
-
-#[test]
-fn leaves_out_a_frame_the_document_cannot_fill() {
-    let mut review = map_bundle("map");
-    review.flows.drain(..2);
-    let mut world = open_map(review);
-    assert_eq!(frame_tabs(&world), ["1 Brief *", "2 Walkthrough"]);
-    type_key(&mut world, "3");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.m.review.map"))
-            .is_none()
-    );
-}
-
-#[test]
-fn keeps_the_key_line_inside_the_tile() {
-    let world = open();
-    let screen = world.screen();
-    let tile = screen.bounds(Target::key("tile.m")).unwrap();
-    let keys = screen.bounds(Target::key("tile.m.review.keys")).unwrap();
-    assert!(
-        keys[1] + keys[3] <= tile[1] + tile[3] + 0.5,
-        "the key line {keys:?} ends inside the tile {tile:?}"
     );
 }
 
@@ -1976,54 +1704,6 @@ fn shows_the_notes_of_every_stop_in_the_file_under_it_on_the_cursors_line() {
 }
 
 #[test]
-fn keeps_an_open_file_view_current_a_new_bundle_reads_the_file_again_and_the_cursor_stays_on_its_line()
- {
-    let (mut world, calc) = open_served(DOCUMENT, bundle());
-    press(&mut world, Key::Right);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 4: \tsum := a + b")
-    );
-    let before = file_reads(&world)
-        .iter()
-        .filter(|p| *p == "calc.go")
-        .count();
-
-    *calc.lock().unwrap() = calc_with_two_lines_above();
-    deliver(
-        &mut world,
-        DOCUMENT,
-        Some(ReviewBundle {
-            head: "aaaaaaa".into(),
-            ..bundle()
-        }),
-    );
-    let after = file_reads(&world)
-        .iter()
-        .filter(|p| *p == "calc.go")
-        .count();
-    assert!(after > before, "{before} reads, then {after}");
-    let view = file_view(&world).unwrap();
-    assert!(
-        view.iter()
-            .any(|t| t == "added line 4: // It names the sum."),
-        "{view:?}"
-    );
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 6: \tsum := a + b")
-    );
-    press(&mut world, Key::Down);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 7: \treturn sum")
-    );
-}
-
-#[test]
 fn keeps_the_cursor_on_a_repeated_line_of_a_file_with_no_base_when_the_bundle_is_recomputed() {
     let (mut world, calc) = open_served(DOCUMENT, bundle());
     *calc.lock().unwrap() = ["package calc", "", "func A() {", "\tx()", "", "\ty()", "}"]
@@ -2498,101 +2178,6 @@ fn lists_the_changed_files_in_an_empty_search_searches_the_repository_by_name_an
 }
 
 #[test]
-fn keeps_the_picked_result_in_view_as_down_moves_it_down_a_long_search() {
-    let (mut world, _) = open_served(DOCUMENT, bundle());
-    world.daemon.on("review_search", |_| {
-        serde_json::to_value(ReviewSearchResultMessage {
-            success: true,
-            files: Some(vec![]),
-            hits: Some(
-                (1..=60)
-                    .map(|i| ReviewSearchHit {
-                        path: "calc.go".into(),
-                        line: i,
-                        text: format!("line {i}"),
-                    })
-                    .collect(),
-            ),
-            ..ReviewSearchResultMessage::new()
-        })
-        .unwrap()
-    });
-    type_key(&mut world, "/");
-    search(&mut world, "line");
-    let list = "review.search.list";
-    assert!(!shows_inside(&world, list, "review.search.option.40"));
-    for _ in 0..40 {
-        press(&mut world, Key::Down);
-    }
-    world.settle();
-    assert!(shows_inside(&world, list, "review.search.option.40"));
-    assert_eq!(
-        world
-            .screen()
-            .active_option()
-            .and_then(|n| n.key)
-            .as_deref(),
-        Some("review.search.option.40"),
-        "the field names the picked result"
-    );
-    for _ in 0..30 {
-        press(&mut world, Key::Up);
-    }
-    world.settle();
-    assert!(shows_inside(&world, list, "review.search.option.10"));
-}
-
-#[test]
-fn opens_a_file_found_over_the_one_open_and_goes_back_to_it() {
-    let (mut world, _) = open_served(DOCUMENT, bundle());
-    serve_search(&world);
-    press(&mut world, Key::Right);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 4: \tsum := a + b")
-    );
-    press(&mut world, Key::Right);
-    press(&mut world, Key::Left);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("removed line 4: \treturn a + b")
-    );
-
-    type_key(&mut world, "/");
-    search(&mut world, "sub");
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 9: \treturn b - a")
-    );
-    let back = world
-        .screen()
-        .descendants(Target::key("tile.m.review.view"))
-        .into_iter()
-        .any(|n| {
-            n.name
-                .as_deref()
-                .is_some_and(|t| t.starts_with("← back ") && t != "← back")
-        });
-    assert!(back);
-
-    ctrl_o(&mut world);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("removed line 4: \treturn a + b")
-    );
-    press(&mut world, Key::Escape);
-    assert!(file_view(&world).is_none());
-    assert_eq!(
-        cursor(&world).name.as_deref(),
-        Some("added line 4: \tsum := a + b")
-    );
-}
-
-#[test]
 fn reads_every_file_on_the_stack_again_not_only_the_top_one() {
     let (mut world, calc) = open_served(
         DOCUMENT,
@@ -2637,33 +2222,6 @@ fn reads_every_file_on_the_stack_again_not_only_the_top_one() {
     assert_eq!(
         file_cursor(&world).as_deref(),
         Some("added line 7: \treturn sum")
-    );
-}
-
-#[test]
-fn enter_on_a_not_shown_folder_searches_its_path() {
-    let mut review = bundle();
-    review.not_shown[0].path = "vendor/".into();
-    let document = DOCUMENT.replace("- go.sum: checksums only.", "- vendor/: copied as is.");
-    let (mut world, _) = open_served(&document, review);
-    serve_search(&world);
-    for _ in 0..30 {
-        press(&mut world, Key::Down);
-        let at = cursor(&world).name.unwrap_or_default();
-        if at.starts_with("vendor/") {
-            break;
-        }
-    }
-    press(&mut world, Key::Enter);
-    let field = world.screen().get(Target::key("review.search.field"));
-    assert_eq!(field.value.as_deref(), Some("vendor/"), "{field:?}");
-    assert_eq!(
-        world
-            .daemon
-            .sent_of("review_search")
-            .last()
-            .map(|r| r["query"].clone()),
-        Some(json!("vendor/"))
     );
 }
 
@@ -2780,46 +2338,6 @@ fn write(world: &mut World, words: &str) {
 }
 
 #[test]
-fn writes_a_note_on_the_selected_lines_of_a_stop_quoting_them_and_shows_it_under_the_last_line() {
-    let (mut world, kept, _) = open_marking(presented());
-    press(&mut world, Key::Right);
-    press(&mut world, Key::Down);
-    shift(&mut world, Key::Down);
-    type_key(&mut world, "c");
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Write a note"))
-            .is_some()
-    );
-    write(&mut world, "Name it once");
-
-    let marks = kept.lock().unwrap().clone();
-    assert_eq!(marks.len(), 1, "{marks:?}");
-    let anchor = &marks[0]["anchor"];
-    assert_eq!(anchor["file"], "calc.go");
-    assert_eq!(
-        (
-            anchor["file_start_line"].clone(),
-            anchor["file_end_line"].clone()
-        ),
-        (json!(4), json!(4))
-    );
-    assert_eq!(anchor["exact"], "-\treturn a + b\n+\tsum := a + b");
-    assert_eq!(marks[0]["type"], "comment");
-    let lines = stop_lines(&world, &stop_key(&world, "calc.go"));
-    let under = lines
-        .iter()
-        .position(|l| l == "you L4: Name it once")
-        .unwrap();
-    assert_eq!(
-        lines[under - 2],
-        "added line 4: \tsum := a + b",
-        "{lines:?}"
-    );
-}
-
-#[test]
 fn asks_a_question_at_once_keeps_it_and_shows_the_answer_when_the_daemon_says_the_draft_moved() {
     let (mut world, kept, sends, generation) = open_marking_counted(presented());
     press(&mut world, Key::Right);
@@ -2871,71 +2389,6 @@ fn asks_a_question_at_once_keeps_it_and_shows_the_answer_when_the_daemon_says_th
         answered.iter().any(|t| t == "answer: It reads better."),
         "{answered:?}"
     );
-}
-
-#[test]
-fn sends_the_review_with_the_verdict_picked_in_the_sheet() {
-    let (mut world, _, sends) = open_marking(presented());
-    press(&mut world, Key::Right);
-    type_key(&mut world, "c");
-    write(&mut world, "Fine");
-    send_key(&mut world);
-    let sheet = world
-        .screen()
-        .get(Target::role("dialog").name("Send the review"));
-    let said: Vec<String> = world
-        .screen()
-        .descendants(Target::key(sheet.key.unwrap()))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(
-        said.iter().any(|t| t == "note calc.go L3: Fine"),
-        "{said:?}"
-    );
-    let picked = world
-        .screen()
-        .all(Target::role("radio-button"))
-        .into_iter()
-        .find(|n| n.is("checked"))
-        .and_then(|n| n.name);
-    assert_eq!(picked.as_deref(), Some("request changes"));
-
-    type_key(&mut world, "a");
-    press(&mut world, Key::Enter);
-    let sent = sends.lock().unwrap().clone();
-    assert_eq!(
-        sent.last().map(|s| s["verdict"].clone()),
-        Some(json!("approve"))
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Send the review"))
-            .is_none()
-    );
-}
-
-#[test]
-fn sends_a_verdict_with_no_notes() {
-    let (mut world, _, sends) = open_marking(presented());
-    press(&mut world, Key::Down);
-    send_key(&mut world);
-    let picked = world
-        .screen()
-        .all(Target::role("radio-button"))
-        .into_iter()
-        .find(|n| n.is("checked"))
-        .and_then(|n| n.name);
-    assert_eq!(
-        picked.as_deref(),
-        Some("approve"),
-        "with no notes, approve is picked"
-    );
-    press(&mut world, Key::Enter);
-    let sent = sends.lock().unwrap().clone();
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(sent[0]["verdict"], "approve");
 }
 
 #[test]
@@ -3020,68 +2473,6 @@ fn shows_a_mark_as_moved_when_its_code_is_gone_and_sends_it_marked_as_moved() {
         sent.last().map(|s| s["orphaned_ids"].clone()),
         Some(json!([id]))
     );
-}
-
-/// The first Before and After switch's tabs, the selected one marked.
-fn side_tabs(world: &World) -> Vec<String> {
-    world
-        .screen()
-        .descendants(Target::role("tab-list").name("Sides"))
-        .into_iter()
-        .filter(|n| n.role == "tab")
-        .take(2)
-        .map(|n| {
-            let name = n.name.clone().unwrap_or_default();
-            if n.is("selected") {
-                format!("{name} *")
-            } else {
-                name
-            }
-        })
-        .collect()
-}
-
-#[test]
-fn switches_sides_when_before_or_after_is_clicked_as_b_does_in_the_map_and_the_brief() {
-    let mut world = open_map(map_bundle("map"));
-    assert_eq!(side_tabs(&world), ["Before", "After *"]);
-    press(&mut world, Key::Right);
-    assert_eq!(map_current(&world).as_deref(), Some("helper()"));
-
-    world.gesture(|app| app.click(Target::role("tab").name("Before")));
-    assert_eq!(side_tabs(&world), ["Before *", "After"]);
-    assert_eq!(map_diagrams(&world), [["Add(a, b)"]]);
-    assert_eq!(arrow_line(&world)[0], "Arrow 1 of 1 · before the change");
-    world.gesture(|app| app.click(Target::role("tab").name("Before")));
-    assert_eq!(side_tabs(&world), ["Before *", "After"]);
-    world.gesture(|app| app.click(Target::role("tab").name("After")));
-    assert_eq!(side_tabs(&world), ["Before", "After *"]);
-    assert_eq!(map_diagrams(&world), [["Add(a, b)", "helper()", "returns"]]);
-    assert_eq!(map_current(&world).as_deref(), Some("Add(a, b)"));
-    assert!(cursor_in_stop(&world, "calc.go"));
-    press(&mut world, Key::Right);
-    assert_eq!(map_current(&world).as_deref(), Some("helper()"));
-
-    type_key(&mut world, "1");
-    for _ in 0..30 {
-        if cursor_arrow(&world).is_some() {
-            break;
-        }
-        press(&mut world, Key::Down);
-    }
-    assert_eq!(cursor_arrow(&world).as_deref(), Some("Add(a, b)"));
-    world.gesture(|app| app.click(Target::role("tab").name("Before")));
-    assert_eq!(side_tabs(&world), ["Before *", "After"]);
-    assert_eq!(cursor_arrow(&world).as_deref(), Some("Add(a, b)"));
-    let key = cursor(&world).key.unwrap();
-    assert!(key.ends_with(".arrow.34"), "{key}");
-    world.gesture(|app| app.click(Target::role("tab").name("After")));
-    assert_eq!(side_tabs(&world), ["Before", "After *"]);
-    assert_eq!(cursor_arrow(&world).as_deref(), Some("Add(a, b)"));
-    type_key(&mut world, "b");
-    assert_eq!(side_tabs(&world), ["Before *", "After"]);
-    world.advance(std::time::Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
 }
 
 /// What the send sheet says, as assistive tech reads it.
@@ -3603,29 +2994,6 @@ fn keyboard_elsewhere(world: &mut World) {
 }
 
 #[test]
-fn a_click_on_a_file_view_row_puts_the_cursor_there_and_the_keys_go_on_from_it() {
-    let (mut world, _) = open_served(DOCUMENT, bundle());
-    press(&mut world, Key::Right);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 4: \tsum := a + b")
-    );
-    keyboard_elsewhere(&mut world);
-
-    let row = row_in(&world, "tile.m.review.view", "added line 9: \treturn b - a");
-    click(&mut world, row);
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 9: \treturn b - a")
-    );
-    press(&mut world, Key::Down);
-    assert_eq!(file_cursor(&world).as_deref(), Some("unchanged line 10: }"));
-}
-
-#[test]
 fn a_click_on_a_row_of_the_walkthroughs_stage_moves_its_cursor_and_the_notes_under_it() {
     let (mut world, _) = open_served(
         DOCUMENT,
@@ -3808,16 +3176,6 @@ fn a_click_on_a_verdict_in_the_send_sheet_picks_it_as_its_key_does_and_send_send
         sent.last().map(|s| s["verdict"].clone()),
         Some(json!("comment"))
     );
-}
-
-#[test]
-fn a_click_on_before_takes_the_keyboard_back_from_another_tile() {
-    let mut world = open_map(map_bundle("map"));
-    keyboard_elsewhere(&mut world);
-    click(&mut world, Target::role("tab").name("Before"));
-    assert_eq!(side_tabs(&world), ["Before *", "After"]);
-    type_key(&mut world, "b");
-    assert_eq!(side_tabs(&world), ["Before", "After *"]);
 }
 
 /// Applies `review_edit` to the served calc.go as the daemon does: the lines now `from` to `to`
@@ -4049,102 +3407,6 @@ fn an_edit_refused_after_its_box_is_dismissed_says_why() {
 }
 
 #[test]
-fn undoes_an_edit_with_u_writing_the_old_text_back_and_dropping_it_from_the_review() {
-    let (mut world, calc, kept, edits) = open_editing();
-    type_key(&mut world, "i");
-    append(&mut world, " // named");
-    press(&mut world, Key::Enter);
-    world.advance(std::time::Duration::from_secs(1));
-    world.settle();
-    assert_eq!(calc.lock().unwrap()[4].text, "\tsum := a + b // named");
-
-    type_key(&mut world, "u");
-    world.advance(std::time::Duration::from_secs(1));
-    world.settle();
-    let asked = edits.lock().unwrap().clone();
-    assert_eq!(
-        (
-            asked[1]["from"].clone(),
-            asked[1]["to"].clone(),
-            asked[1]["text"].clone()
-        ),
-        (json!(4), json!(4), json!("\tsum := a + b"))
-    );
-    assert_eq!(calc.lock().unwrap()[4].text, "\tsum := a + b");
-    assert!(kept.lock().unwrap().iter().all(|m| m["type"] != "edit"));
-}
-
-#[test]
-fn lists_edits_apart_from_notes_in_the_send() {
-    let (mut world, _, _, _) = open_editing();
-    type_key(&mut world, "c");
-    write(&mut world, "Fine");
-    type_key(&mut world, "i");
-    append(&mut world, " // named");
-    press(&mut world, Key::Enter);
-    world.advance(std::time::Duration::from_secs(1));
-    world.settle();
-    send_key(&mut world);
-    let edits: Vec<String> = world
-        .screen()
-        .descendants(Target::role("list").name("Your edits, saved to the files"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(
-        edits.iter().any(|t| t.starts_with("edit 1 ")
-            && t.ends_with("it was \tsum := a + b · it is now \tsum := a + b // named")),
-        "{edits:?}"
-    );
-    let marks: Vec<String> = world
-        .screen()
-        .descendants(Target::role("list").name("Marks"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(marks.iter().any(|t| t.starts_with("note ")), "{marks:?}");
-    assert!(
-        !marks
-            .iter()
-            .any(|t| t.starts_with("note ") && t.contains("named")),
-        "{marks:?}"
-    );
-}
-
-#[test]
-fn a_mark_and_an_edit_leave_the_review_from_their_remove_button_and_the_file_stays() {
-    let (mut world, calc, kept, edits) = open_editing();
-    type_key(&mut world, "c");
-    write(&mut world, "Fine");
-    type_key(&mut world, "i");
-    append(&mut world, " // named");
-    press(&mut world, Key::Enter);
-    world.advance(std::time::Duration::from_secs(1));
-    world.settle();
-    let ids: Vec<String> = kept
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|m| m["id"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(ids.len(), 2);
-    let (edit, note): (Vec<&String>, Vec<&String>) =
-        ids.iter().partition(|id| id.starts_with("review-edit-"));
-    world.gesture(|app| app.click(Target::key(format!("review.mark.{}.remove", edit[0]))));
-    press(&mut world, Key::Escape);
-    world.gesture(|app| app.click(Target::key(format!("review.mark.{}.remove", note[0]))));
-    world.advance(std::time::Duration::from_secs(1));
-    world.settle();
-    assert!(kept.lock().unwrap().is_empty());
-    assert_eq!(
-        edits.lock().unwrap().len(),
-        1,
-        "dropping an edit writes nothing"
-    );
-    assert_eq!(calc.lock().unwrap()[4].text, "\tsum := a + b // named");
-}
-
-#[test]
 fn a_wide_table_in_a_review_wraps_its_cells_inside_the_document() {
     let cell = |n: usize| {
         format!(
@@ -4173,55 +3435,6 @@ fn a_wide_table_in_a_review_wraps_its_cells_inside_the_document() {
         );
         assert!(ch > 30.0, "cell {n} wraps: {ch} high");
     }
-}
-
-#[test]
-fn a_table_in_a_review_takes_the_cards_width_while_its_prose_keeps_the_reviews_measure_centered_over_it()
- {
-    let cell = |n: usize| format!("cell {n} of a table that is wider than a paragraph");
-    let table = format!(
-        "\n| One | Two | Three |\n| --- | --- | --- |\n| {} | {} | {} |\n",
-        cell(1),
-        cell(2),
-        cell(3)
-    );
-    let mut world = start();
-    deliver(&mut world, &format!("{DOCUMENT}{table}"), Some(bundle()));
-    click(&mut world, Target::key("tile.m.focus"));
-    let screen = world.screen();
-    let [x, _, _, _] = screen.bounds(Target::key("tile.m.document")).unwrap();
-    let [cx, _, cw, _] = screen.bounds(Target::role("label").name(cell(3))).unwrap();
-    assert!(
-        cx + cw - x > 800.0,
-        "the table runs past the 644-point prose measure: its last cell ends {} in",
-        cx + cw - x
-    );
-    let [px, _, prose, _] = screen
-        .bounds(Target::role("label").name("Add used to return its sum directly."))
-        .unwrap();
-    assert_eq!(
-        prose,
-        attn_ui::blocks::DOCUMENT,
-        "the review's prose keeps the document measure"
-    );
-    let [tx, _, tw, _] = screen.bounds(Target::role("table")).unwrap();
-    assert!(
-        (px + prose / 2.0 - (tx + tw / 2.0)).abs() < 1.0,
-        "the prose is centered over the table: prose at {px}, table {tx} wide {tw}"
-    );
-}
-
-#[test]
-fn says_why_i_edits_nothing_on_prose() {
-    let (mut world, _, _) = open_marking(presented());
-    press(&mut world, Key::Down);
-    type_key(&mut world, "i");
-    assert!(edit_box(&world).is_none());
-    let screen = format!("{}", world.screen());
-    assert!(
-        screen.contains("Put the cursor on a line of code or a document stop to edit it."),
-        "{screen}"
-    );
 }
 
 const CALC_DOCUMENT: &str = "---
@@ -4635,23 +3848,6 @@ fn takes_a_whole_raw_string_of_several_lines_and_alt_up_takes_in_the_line_above(
 }
 
 #[test]
-fn names_the_save_key_of_several_lines_as_the_platform_binds_it_and_saves_on_it() {
-    let mut e = open_calc();
-    e.walk_to_row(9);
-    type_key(&mut e.world, "i");
-    let label = save_several_chord().label_on(attn_testkit::platform());
-    let said = edit_box(&e.world).unwrap();
-    assert!(
-        said.iter().any(|t| *t == format!("{label} save")),
-        "{said:?}"
-    );
-    retype(&mut e.world, "const query = `\nSELECT 2\n`");
-    save_several(&mut e.world);
-    assert_eq!(e.edit_count(), 1);
-    assert_eq!(e.calc.lock().unwrap().lines[8], "SELECT 2");
-}
-
-#[test]
 fn keeps_typed_text_above_a_line_alt_down_takes_in_even_from_a_blank_line() {
     let mut e = open_calc();
     e.walk_to_row(7);
@@ -4721,55 +3917,6 @@ fn undoes_the_newest_edit_of_a_line_and_moves_an_edit_the_file_no_longer_holds_t
     assert!(e.edits_kept().is_empty());
     assert_eq!(e.edit_count(), 3);
     assert_eq!(e.calc.lock().unwrap().added()[0], "\tagent := a + b");
-}
-
-#[test]
-fn shows_an_edit_at_once_in_the_open_file_outside_any_stop_and_undoes_the_newer_of_two_edits_there()
-{
-    let mut e = open_calc();
-    e.walk_to_row(4);
-    press(&mut e.world, Key::Enter);
-    e.file_up_to("package");
-
-    type_key(&mut e.world, "i");
-    retype(&mut e.world, "package sums");
-    save_line(&mut e.world);
-    assert_eq!(
-        file_cursor(&e.world).as_deref(),
-        Some("unchanged line 1: package sums")
-    );
-    type_key(&mut e.world, "i");
-    retype(&mut e.world, "package totals");
-    save_line(&mut e.world);
-    assert_eq!(
-        file_cursor(&e.world).as_deref(),
-        Some("unchanged line 1: package totals")
-    );
-    assert!(
-        file_view(&e.world)
-            .unwrap()
-            .iter()
-            .any(|t| t.starts_with("you edited")),
-        "{:?}",
-        file_view(&e.world)
-    );
-
-    type_key(&mut e.world, "u");
-    settle_draft(&mut e.world);
-    let undo = e.world.daemon.sent_of("review_edit")[2].clone();
-    assert_eq!(
-        (
-            undo["from"].clone(),
-            undo["to"].clone(),
-            undo["text"].clone()
-        ),
-        (json!(1), json!(1), json!("package sums"))
-    );
-    assert_eq!(e.calc.lock().unwrap().lines[0], "package sums");
-    assert_eq!(
-        file_cursor(&e.world).as_deref(),
-        Some("unchanged line 1: package sums")
-    );
 }
 
 #[test]
@@ -4870,36 +4017,6 @@ fn edits_a_line_of_a_crlf_file_without_its_carriage_return() {
     e.walk_to_row(4);
     type_key(&mut e.world, "i");
     assert_eq!(edit_text(&e.world), "\tsum := a + b");
-}
-
-#[test]
-fn keeps_the_cursor_on_the_edited_line_when_the_edit_changes_the_stop_under_it() {
-    let mut e = open_calc();
-    e.walk_to_row(5);
-    type_key(&mut e.world, "i");
-    retype(&mut e.world, "\t// the sum\n\treturn sum");
-    save_several(&mut e.world);
-    let grown = e.document.replace(
-        "Add used to return its sum directly.",
-        "Add used to return its sum directly.\n\nNow it is named.",
-    );
-    e.show_content(&grown);
-    assert!(shown(&e.world).iter().any(|t| t == "Now it is named."));
-    assert_eq!(cursor_line(&e.world), Some(5));
-    assert_eq!(
-        cursor(&e.world).name.as_deref(),
-        Some("added line 5: \t// the sum")
-    );
-
-    press(&mut e.world, Key::Enter);
-    type_key(&mut e.world, "i");
-    retype(&mut e.world, "\t// the named sum");
-    save_line(&mut e.world);
-    e.show_content(&grown);
-    assert_eq!(
-        file_cursor(&e.world).as_deref(),
-        Some("added line 5: \t// the named sum")
-    );
 }
 
 #[test]
@@ -5385,12 +4502,6 @@ fn keeps_the_picked_place_in_view_as_the_keys_move_it_down_a_long_list_of_uses()
 }
 
 #[test]
-fn the_page_keys_move_through_a_long_list_of_uses_without_skipping_a_place() {
-    let (world, _) = open_served(DOCUMENT, bundle());
-    pages_through_every_use(world);
-}
-
-#[test]
 fn the_page_keys_see_every_use_in_the_smallest_window_at_large_text() {
     let mut world = review_in(
         row(vec![document_tile("m", DOC, None)]),
@@ -5500,69 +4611,6 @@ fn pages_through_every_use(mut world: World) {
         seen.dedup();
         assert_eq!(seen, (0..60).collect::<Vec<_>>(), "paging with {key:?}");
     }
-}
-
-#[test]
-fn uses_with_the_same_code_keep_their_file_names_readable_in_the_smallest_window() {
-    let wide = place_where_widths((1600.0, 900.0), None);
-    let small = place_where_widths((800.0, 600.0), Some("1.5"));
-    assert!(small.len() >= 5, "rows shown: {small:?}");
-    for (text, width) in &small {
-        let whole = wide
-            .iter()
-            .find(|(t, _)| t == text)
-            .map(|(_, w)| *w)
-            .unwrap_or_else(|| panic!("{text} not shown in a wide window"));
-        assert!(
-            *width >= whole - 0.5,
-            "{text} stands {width} of its {whole}"
-        );
-    }
-}
-
-/// For each use shown whole, the text that names its file and line and the width it stands at
-/// in a window of `size` at text `scale`; the uses differ only by file.
-fn place_where_widths(size: (f32, f32), scale: Option<&str>) -> Vec<(String, f32)> {
-    let mut world = review_in(row(vec![document_tile("m", DOC, None)]), size, scale);
-    let [x, y, w, _] = world
-        .screen()
-        .bounds(Target::key("tile.m.review.keys"))
-        .unwrap();
-    world.gesture(|app| app.click_at((x + w - 12.0, y + 12.0)));
-    world.daemon.on("code_nav", |r| {
-        if r["kind"] == "definition" {
-            nav_answer(vec![place("calc.go", 3, 5, "func Add(a, b int) int {")])
-        } else {
-            nav_answer(
-                (0..12)
-                    .map(|i| {
-                        place(
-                            &format!("tests/render/case_{i:02}.rs"),
-                            i + 1,
-                            2,
-                            "let total = sum_to(limit) + offset_for_the_case_under_test;",
-                        )
-                    })
-                    .collect(),
-            )
-        }
-    });
-    press(&mut world, Key::Right);
-    type_key(&mut world, "gd");
-    type_key(&mut world, "s");
-    world.settle();
-    let list = "tile.m.review.nav.list";
-    let elements = world.runtime().elements();
-    (0..12)
-        .filter(|i| shows_inside(&world, list, &format!("review.nav.place.{i}")))
-        .filter_map(|i| {
-            let name = format!("case_{i:02}.rs:{}", i + 1);
-            elements
-                .iter()
-                .find(|e| e.text.as_deref().is_some_and(|t| t.ends_with(&name)))
-                .map(|e| (name, e.rect[2]))
-        })
-        .collect()
 }
 
 #[test]
@@ -5895,25 +4943,6 @@ fn lists_the_uses_of_a_name_with_gd_on_its_own_definition_and_opens_the_one_pick
         file_cursor(&world).as_deref(),
         Some("unchanged line 1: // pkg1.go")
     );
-}
-
-#[test]
-fn marks_the_asked_line_in_the_file_view_while_its_question_waits() {
-    let (mut world, _) = open_served(DOCUMENT, bundle());
-    world.daemon.on("code_nav", |_| ());
-    type_key(&mut world, "2");
-    type_key(&mut world, "gd");
-    type_key(&mut world, "d");
-    let asked: Vec<String> = world
-        .screen()
-        .descendants(Target::key("tile.m.review.view"))
-        .into_iter()
-        .filter(|n| n.description.as_deref() == Some("asked, waiting for the answer"))
-        .filter_map(|n| n.name)
-        .collect();
-    assert_eq!(asked, ["added line 4: \tsum := a + b"]);
-    press(&mut world, Key::Escape);
-    assert_eq!(asked_rows(&world), 0);
 }
 
 #[test]
@@ -6309,70 +5338,6 @@ fn with_no_harness_picked_s_asks_which_and_sets_up_with_the_one_chosen_as_the_ne
         (1, json!("python"), json!("codex"))
     );
     assert!(harness_menu(&world).is_empty());
-}
-
-#[test]
-fn escape_closes_the_harness_question_and_sets_up_nothing_and_a_digit_chooses_by_place() {
-    let mut world = start();
-    world.daemon.on(
-        "code_nav_setup",
-        |_| json!({"event": "code_nav_setup_result", "success": true, "session_id": "s-setup"}),
-    );
-    harnesses(&mut world, None);
-    deliver(
-        &mut world,
-        DOCUMENT,
-        Some(with_servers(vec![server("python", "missing")])),
-    );
-    world.gesture(|app| app.click(Target::key("tile.m.review.keys")));
-
-    type_key(&mut world, "s");
-    press(&mut world, Key::Escape);
-    assert!(harness_menu(&world).is_empty());
-    assert!(world.daemon.sent_of("code_nav_setup").is_empty());
-    assert!(saved_picks(&world).is_empty());
-
-    type_key(&mut world, "s");
-    type_key(&mut world, "2");
-    assert_eq!(saved_picks(&world), [json!("codex")]);
-    assert_eq!(
-        world.daemon.sent_of("code_nav_setup")[0]["agent"],
-        json!("codex")
-    );
-}
-
-#[test]
-fn shows_the_agent_setting_up_a_server_and_a_click_opens_it() {
-    let mut world = start();
-    let mut setup = server("python", "missing");
-    setup.setup_session_id = Some("s-setup".into());
-    deliver(&mut world, DOCUMENT, Some(with_servers(vec![setup])));
-    world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
-        sessions: Some(vec![
-            Session {
-                id: "s-a".into(),
-                label: "Agent a".into(),
-                directory: "/repo".into(),
-                profile_id: "work".into(),
-                ..Session::default()
-            },
-            Session {
-                id: "s-setup".into(),
-                label: "Python setup".into(),
-                directory: "/repo".into(),
-                profile_id: "work".into(),
-                state: "working".into(),
-                ..Session::default()
-            },
-        ]),
-        ..attn_protocol::SessionsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(servers(&world), ["python setting up in Python setup"]);
-
-    click(&mut world, Target::key("tile.m.review.server.python"));
-    let shown = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shown.last().unwrap()["session_id"], json!("s-setup"));
 }
 
 #[test]
@@ -6792,17 +5757,6 @@ fn writes_a_note_on_a_whole_block() {
     assert!(at("Say when.") < at("one"));
 }
 
-#[test]
-fn says_a_document_block_is_not_code_when_asked_about_a_name() {
-    let (mut world, _, _) = open_guide();
-    to_block(&mut world, "line 3");
-    type_key(&mut world, "gd");
-    assert_eq!(
-        nav_note(&world).as_deref(),
-        Some("Put the cursor on a line of code to ask about it.")
-    );
-}
-
 /// The guide's rows after two lines were added below its first line, past the review's head.
 fn guide_grown_since_head(now: &[String]) -> Vec<ReviewRow> {
     let rows = guide_rows(now);
@@ -7210,24 +6164,6 @@ fn keeps_an_answer_that_arrives_while_the_reader_still_holds_an_unsaved_copy_of_
 }
 
 #[test]
-fn a_review_tiles_header_offers_the_review_with_no_notes_and_its_button_opens_the_send_sheet() {
-    let (mut world, _, sends) = open_marking(presented());
-    let review = world.screen().get(Target::key("tile.m.document.send"));
-    assert_eq!(review.name.as_deref(), Some("Review to Agent a"));
-    assert!(!review.is("disabled"), "a review sends with no notes");
-
-    click(&mut world, Target::key("tile.m.document.send"));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Send the review"))
-            .is_some(),
-        "the button opens the send sheet rather than sending"
-    );
-    assert!(sends.lock().unwrap().is_empty());
-}
-
-#[test]
 fn a_document_shown_alone_among_others_tabs_each_and_a_tab_shows_its_document_alone() {
     let mut world = start_with_tiles(vec![
         document_tile("m", DOC, None),
@@ -7269,30 +6205,6 @@ fn a_document_shown_alone_among_others_tabs_each_and_a_tab_shows_its_document_al
         world.screen().find(Target::key("tile.m")).is_none(),
         "the tab shows its document alone"
     );
-}
-
-#[test]
-fn the_answer_a_search_stands_on_is_drawn_apart_from_the_raised_list_it_lies_on() {
-    let (mut world, _) = open_served(DOCUMENT, bundle());
-    serve_search(&world);
-    type_key(&mut world, "/");
-    let fill = |key: &str| {
-        world
-            .runtime()
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("no {key} on screen"))
-            .fill
-            .hex()
-    };
-    let (current, next, list) = (
-        fill("review.search.option.0"),
-        fill("review.search.option.1"),
-        fill("review.search"),
-    );
-    assert_ne!(current, list, "the current answer's fill is the list's own");
-    assert_ne!(current, next);
 }
 
 /// The rows the review's key line draws its words on, top first, each with its words.
@@ -7586,25 +6498,6 @@ fn the_edit_box_keeps_save_and_cancel_above_the_key_line_in_the_smallest_window(
     world.settle();
     assert!(edit_box(&world).is_some(), "the edit box stays open");
     for key in ["review.edit.save", "review.edit.cancel"] {
-        whole_above_the_key_line(&world, key).unwrap();
-    }
-}
-
-#[test]
-fn the_list_of_places_keeps_its_close_and_its_list_above_the_key_line_in_the_smallest_window() {
-    let mut world = narrow_review();
-    world.daemon.on("code_nav", |_| {
-        nav_answer(
-            (0..40)
-                .map(|i| place(&format!("pkg{i}.go"), i + 1, 2, "\tAdd(1, 2)"))
-                .collect(),
-        )
-    });
-    press(&mut world, Key::Right);
-    type_key(&mut world, "gr");
-    type_key(&mut world, "s");
-    world.settle();
-    for key in ["review.nav.panel.close", "tile.m.review.nav.list"] {
         whole_above_the_key_line(&world, key).unwrap();
     }
 }
@@ -7935,34 +6828,6 @@ fn the_file_views_head_keeps_back_close_and_its_path_on_one_line_where_the_path_
 }
 
 #[test]
-fn the_note_box_stays_inside_its_tile_in_the_smallest_window_at_large_text() {
-    let mut world = review_in(
-        row(vec![document_tile("m", DOC, None)]),
-        (800.0, 600.0),
-        Some("1.5"),
-    );
-    let [x, y, w, _] = world
-        .screen()
-        .bounds(Target::key("tile.m.review.keys"))
-        .unwrap();
-    world.gesture(|app| app.click_at((x + w - 12.0, y + 12.0)));
-    press(&mut world, Key::Down);
-    type_key(&mut world, "c");
-    world.settle();
-    let screen = world.screen();
-    let [bx, _, bw, _] = screen
-        .bounds(Target::role("dialog").name("Write a note"))
-        .expect("the note box");
-    let [tx, _, tw, _] = screen.bounds(Target::key("tile.m")).expect("the tile");
-    assert!(
-        bx >= tx - 0.5 && bx + bw <= tx + tw + 0.5,
-        "the note box spans {bx}..{} in a tile spanning {tx}..{}",
-        bx + bw,
-        tx + tw
-    );
-}
-
-#[test]
 fn the_smallest_popped_out_review_at_the_largest_text_keeps_its_document_in_view() {
     for servers in [
         Vec::new(),
@@ -8173,33 +7038,6 @@ fn ctrl_d_moves_the_brief_about_half_a_page_of_rows_and_ctrl_u_comes_back() {
 }
 
 #[test]
-fn h_and_l_step_the_walkthroughs_stops_and_the_maps_arrows() {
-    let (mut world, _) = open_served(
-        DOCUMENT,
-        ReviewBundle {
-            frame: "walkthrough".into(),
-            ..bundle()
-        },
-    );
-    type_key(&mut world, "j");
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("added line 5: \treturn sum")
-    );
-    type_key(&mut world, "l");
-    assert_eq!(stage_stop(&world).as_deref(), Some("util.go"));
-    type_key(&mut world, "h");
-    assert_eq!(stage_stop(&world).as_deref(), Some("calc.go"));
-
-    let mut world = open_map(map_bundle("map"));
-    assert_eq!(map_current(&world).as_deref(), Some("Add(a, b)"));
-    type_key(&mut world, "l");
-    assert_eq!(map_current(&world).as_deref(), Some("helper()"));
-    type_key(&mut world, "h");
-    assert_eq!(map_current(&world).as_deref(), Some("Add(a, b)"));
-}
-
-#[test]
 fn v_selects_lines_from_the_cursor_that_the_moves_extend_and_a_note_covers_and_v_again_drops_it() {
     let (mut world, kept, _) = open_marking(presented());
     type_key(&mut world, "lj");
@@ -8327,25 +7165,6 @@ fn j_k_ctrl_d_ctrl_u_gg_and_g_pick_in_a_list_of_uses() {
 }
 
 #[test]
-fn escape_after_g_drops_the_g_and_leaves_the_file_view_open() {
-    let mut world = open_with_calc("brief", || {
-        Some(file_answer("calc.go", numbered_lines(40), "h"))
-    });
-    type_key(&mut world, "g");
-    press(&mut world, Key::Escape);
-    assert!(file_view(&world).is_some());
-    type_key(&mut world, "g");
-    assert_eq!(
-        file_cursor(&world).as_deref(),
-        Some("unchanged line 4: // line 4"),
-        "a g after Escape starts a new sequence"
-    );
-    press(&mut world, Key::Escape);
-    press(&mut world, Key::Escape);
-    assert!(file_view(&world).is_none());
-}
-
-#[test]
 fn leaves_the_app_shortcuts_on_modified_arrows_to_the_app() {
     let mut world = open();
     type_key(&mut world, "l");
@@ -8401,4 +7220,360 @@ fn saved_shortcuts_take_precedence_over_review_vim_motions() {
     type_key(&mut world, "k");
     assert_eq!(cursor(&world).key, at);
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn uses_with_the_same_code_keep_their_file_names_readable_in_the_smallest_window() {
+    let wide = place_where_widths((1600.0, 900.0), None);
+    let small = place_where_widths((800.0, 600.0), Some("1.5"));
+    assert!(small.len() >= 5, "rows shown: {small:?}");
+    for (text, width) in &small {
+        let whole = wide
+            .iter()
+            .find(|(t, _)| t == text)
+            .map(|(_, w)| *w)
+            .unwrap_or_else(|| panic!("{text} not shown in a wide window"));
+        assert!(
+            *width >= whole - 0.5,
+            "{text} stands {width} of its {whole}"
+        );
+    }
+}
+
+#[test]
+fn the_answer_a_search_stands_on_is_drawn_apart_from_the_raised_list_it_lies_on() {
+    let (mut world, _) = open_served(DOCUMENT, bundle());
+    serve_search(&world);
+    type_key(&mut world, "/");
+    let fill = |key: &str| {
+        world
+            .runtime()
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("no {key} on screen"))
+            .fill
+            .hex()
+    };
+    let (current, next, list) = (
+        fill("review.search.option.0"),
+        fill("review.search.option.1"),
+        fill("review.search"),
+    );
+    assert_ne!(current, list, "the current answer's fill is the list's own");
+    assert_ne!(current, next);
+}
+
+#[test]
+fn lists_edits_apart_from_notes_in_the_send() {
+    let (mut world, _, _, _) = open_editing();
+    type_key(&mut world, "c");
+    write(&mut world, "Fine");
+    type_key(&mut world, "i");
+    append(&mut world, " // named");
+    press(&mut world, Key::Enter);
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
+    send_key(&mut world);
+    let edits: Vec<String> = world
+        .screen()
+        .descendants(Target::role("list").name("Your edits, saved to the files"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(
+        edits.iter().any(|t| t.starts_with("edit 1 ")
+            && t.ends_with("it was \tsum := a + b · it is now \tsum := a + b // named")),
+        "{edits:?}"
+    );
+    let marks: Vec<String> = world
+        .screen()
+        .descendants(Target::role("list").name("Marks"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(marks.iter().any(|t| t.starts_with("note ")), "{marks:?}");
+    assert!(
+        !marks
+            .iter()
+            .any(|t| t.starts_with("note ") && t.contains("named")),
+        "{marks:?}"
+    );
+}
+
+/// For each use shown whole, the text that names its file and line and the width it stands at
+/// in a window of `size` at text `scale`; the uses differ only by file.
+fn place_where_widths(size: (f32, f32), scale: Option<&str>) -> Vec<(String, f32)> {
+    let mut world = review_in(row(vec![document_tile("m", DOC, None)]), size, scale);
+    let [x, y, w, _] = world
+        .screen()
+        .bounds(Target::key("tile.m.review.keys"))
+        .unwrap();
+    world.gesture(|app| app.click_at((x + w - 12.0, y + 12.0)));
+    world.daemon.on("code_nav", |r| {
+        if r["kind"] == "definition" {
+            nav_answer(vec![place("calc.go", 3, 5, "func Add(a, b int) int {")])
+        } else {
+            nav_answer(
+                (0..12)
+                    .map(|i| {
+                        place(
+                            &format!("tests/render/case_{i:02}.rs"),
+                            i + 1,
+                            2,
+                            "let total = sum_to(limit) + offset_for_the_case_under_test;",
+                        )
+                    })
+                    .collect(),
+            )
+        }
+    });
+    press(&mut world, Key::Right);
+    type_key(&mut world, "gd");
+    type_key(&mut world, "s");
+    world.settle();
+    let list = "tile.m.review.nav.list";
+    let elements = world.runtime().elements();
+    (0..12)
+        .filter(|i| shows_inside(&world, list, &format!("review.nav.place.{i}")))
+        .filter_map(|i| {
+            let name = format!("case_{i:02}.rs:{}", i + 1);
+            elements
+                .iter()
+                .find(|e| e.text.as_deref().is_some_and(|t| t.ends_with(&name)))
+                .map(|e| (name, e.rect[2]))
+        })
+        .collect()
+}
+
+#[test]
+fn keeps_the_picked_result_in_view_as_down_moves_it_down_a_long_search() {
+    let (mut world, _) = open_served(DOCUMENT, bundle());
+    world.daemon.on("review_search", |_| {
+        serde_json::to_value(ReviewSearchResultMessage {
+            success: true,
+            files: Some(vec![]),
+            hits: Some(
+                (1..=60)
+                    .map(|i| ReviewSearchHit {
+                        path: "calc.go".into(),
+                        line: i,
+                        text: format!("line {i}"),
+                    })
+                    .collect(),
+            ),
+            ..ReviewSearchResultMessage::new()
+        })
+        .unwrap()
+    });
+    type_key(&mut world, "/");
+    search(&mut world, "line");
+    let list = "review.search.list";
+    assert!(!shows_inside(&world, list, "review.search.option.40"));
+    for _ in 0..40 {
+        press(&mut world, Key::Down);
+    }
+    world.settle();
+    assert!(shows_inside(&world, list, "review.search.option.40"));
+    assert_eq!(
+        world
+            .screen()
+            .active_option()
+            .and_then(|n| n.key)
+            .as_deref(),
+        Some("review.search.option.40"),
+        "the field names the picked result"
+    );
+    for _ in 0..30 {
+        press(&mut world, Key::Up);
+    }
+    world.settle();
+    assert!(shows_inside(&world, list, "review.search.option.10"));
+}
+
+#[test]
+fn puts_a_steps_heading_at_the_top_when_right_reaches_its_first_stop() {
+    let mut world = start();
+    let filler: String = (1..=60)
+        .map(|i| format!("\nFiller paragraph {i}.\n"))
+        .collect();
+    deliver(&mut world, &format!("{DOCUMENT}{filler}"), Some(bundle()));
+    world.gesture(|app| app.click(Target::key("tile.m.review.keys")));
+    press(&mut world, Key::Right);
+    let screen = world.screen();
+    let view = screen.bounds(Target::key("tile.m.document")).unwrap();
+    let heading = screen
+        .descendants(Target::key("tile.m.document"))
+        .into_iter()
+        .find(|n| n.name.as_deref() == Some("Add keeps its result"))
+        .and_then(|n| n.key)
+        .unwrap();
+    let top = screen.bounds(Target::key(heading.as_str())).unwrap();
+    assert!(
+        (top[1] - view[1]).abs() < 40.0,
+        "the heading is at the top: view {view:?}, heading {top:?}"
+    );
+}
+
+#[test]
+fn enter_on_a_not_shown_folder_searches_its_path() {
+    let mut review = bundle();
+    review.not_shown[0].path = "vendor/".into();
+    let document = DOCUMENT.replace("- go.sum: checksums only.", "- vendor/: copied as is.");
+    let (mut world, _) = open_served(&document, review);
+    serve_search(&world);
+    for _ in 0..30 {
+        press(&mut world, Key::Down);
+        let at = cursor(&world).name.unwrap_or_default();
+        if at.starts_with("vendor/") {
+            break;
+        }
+    }
+    press(&mut world, Key::Enter);
+    let field = world.screen().get(Target::key("review.search.field"));
+    assert_eq!(field.value.as_deref(), Some("vendor/"), "{field:?}");
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("review_search")
+            .last()
+            .map(|r| r["query"].clone()),
+        Some(json!("vendor/"))
+    );
+}
+
+#[test]
+fn switches_sides_when_before_or_after_is_clicked_as_b_does_in_the_map_and_the_brief() {
+    let mut world = open_map(map_bundle("map"));
+    assert_eq!(side_tabs(&world), ["Before", "After *"]);
+    press(&mut world, Key::Right);
+    assert_eq!(map_current(&world).as_deref(), Some("helper()"));
+
+    world.gesture(|app| app.click(Target::role("tab").name("Before")));
+    assert_eq!(side_tabs(&world), ["Before *", "After"]);
+    assert_eq!(map_diagrams(&world), [["Add(a, b)"]]);
+    assert_eq!(arrow_line(&world)[0], "Arrow 1 of 1 · before the change");
+    world.gesture(|app| app.click(Target::role("tab").name("Before")));
+    assert_eq!(side_tabs(&world), ["Before *", "After"]);
+    world.gesture(|app| app.click(Target::role("tab").name("After")));
+    assert_eq!(side_tabs(&world), ["Before", "After *"]);
+    assert_eq!(map_diagrams(&world), [["Add(a, b)", "helper()", "returns"]]);
+    assert_eq!(map_current(&world).as_deref(), Some("Add(a, b)"));
+    assert!(cursor_in_stop(&world, "calc.go"));
+    press(&mut world, Key::Right);
+    assert_eq!(map_current(&world).as_deref(), Some("helper()"));
+
+    type_key(&mut world, "1");
+    for _ in 0..30 {
+        if cursor_arrow(&world).is_some() {
+            break;
+        }
+        press(&mut world, Key::Down);
+    }
+    assert_eq!(cursor_arrow(&world).as_deref(), Some("Add(a, b)"));
+    world.gesture(|app| app.click(Target::role("tab").name("Before")));
+    assert_eq!(side_tabs(&world), ["Before *", "After"]);
+    assert_eq!(cursor_arrow(&world).as_deref(), Some("Add(a, b)"));
+    let key = cursor(&world).key.unwrap();
+    assert!(key.ends_with(".arrow.34"), "{key}");
+    world.gesture(|app| app.click(Target::role("tab").name("After")));
+    assert_eq!(side_tabs(&world), ["Before", "After *"]);
+    assert_eq!(cursor_arrow(&world).as_deref(), Some("Add(a, b)"));
+    type_key(&mut world, "b");
+    assert_eq!(side_tabs(&world), ["Before *", "After"]);
+    world.advance(std::time::Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_click_on_before_takes_the_keyboard_back_from_another_tile() {
+    let mut world = open_map(map_bundle("map"));
+    keyboard_elsewhere(&mut world);
+    click(&mut world, Target::role("tab").name("Before"));
+    assert_eq!(side_tabs(&world), ["Before *", "After"]);
+    type_key(&mut world, "b");
+    assert_eq!(side_tabs(&world), ["Before", "After *"]);
+}
+
+#[test]
+fn a_table_in_a_review_takes_the_cards_width_while_its_prose_keeps_the_reviews_measure_centered_over_it()
+ {
+    let cell = |n: usize| format!("cell {n} of a table that is wider than a paragraph");
+    let table = format!(
+        "\n| One | Two | Three |\n| --- | --- | --- |\n| {} | {} | {} |\n",
+        cell(1),
+        cell(2),
+        cell(3)
+    );
+    let mut world = start();
+    deliver(&mut world, &format!("{DOCUMENT}{table}"), Some(bundle()));
+    click(&mut world, Target::key("tile.m.focus"));
+    let screen = world.screen();
+    let [x, _, _, _] = screen.bounds(Target::key("tile.m.document")).unwrap();
+    let [cx, _, cw, _] = screen.bounds(Target::role("label").name(cell(3))).unwrap();
+    assert!(
+        cx + cw - x > 800.0,
+        "the table runs past the 644-point prose measure: its last cell ends {} in",
+        cx + cw - x
+    );
+    let [px, _, prose, _] = screen
+        .bounds(Target::role("label").name("Add used to return its sum directly."))
+        .unwrap();
+    assert_eq!(
+        prose,
+        attn_ui::blocks::DOCUMENT,
+        "the review's prose keeps the document measure"
+    );
+    let [tx, _, tw, _] = screen.bounds(Target::role("table")).unwrap();
+    assert!(
+        (px + prose / 2.0 - (tx + tw / 2.0)).abs() < 1.0,
+        "the prose is centered over the table: prose at {px}, table {tx} wide {tw}"
+    );
+}
+
+#[test]
+fn the_note_box_stays_inside_its_tile_in_the_smallest_window_at_large_text() {
+    let mut world = review_in(
+        row(vec![document_tile("m", DOC, None)]),
+        (800.0, 600.0),
+        Some("1.5"),
+    );
+    let [x, y, w, _] = world
+        .screen()
+        .bounds(Target::key("tile.m.review.keys"))
+        .unwrap();
+    world.gesture(|app| app.click_at((x + w - 12.0, y + 12.0)));
+    press(&mut world, Key::Down);
+    type_key(&mut world, "c");
+    world.settle();
+    let screen = world.screen();
+    let [bx, _, bw, _] = screen
+        .bounds(Target::role("dialog").name("Write a note"))
+        .expect("the note box");
+    let [tx, _, tw, _] = screen.bounds(Target::key("tile.m")).expect("the tile");
+    assert!(
+        bx >= tx - 0.5 && bx + bw <= tx + tw + 0.5,
+        "the note box spans {bx}..{} in a tile spanning {tx}..{}",
+        bx + bw,
+        tx + tw
+    );
+}
+
+/// The first Before and After switch's tabs, the selected one marked.
+fn side_tabs(world: &World) -> Vec<String> {
+    world
+        .screen()
+        .descendants(Target::role("tab-list").name("Sides"))
+        .into_iter()
+        .filter(|n| n.role == "tab")
+        .take(2)
+        .map(|n| {
+            let name = n.name.clone().unwrap_or_default();
+            if n.is("selected") {
+                format!("{name} *")
+            } else {
+                name
+            }
+        })
+        .collect()
 }

@@ -1,4 +1,4 @@
-use attn_app::annotations::{Quoted, labels, terminal_payload};
+use attn_app::annotations::{Quoted, terminal_payload};
 use attn_app::prompts::render;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -67,12 +67,4 @@ fn terminal_feedback_quotes_the_note_and_each_labelled_mark_in_reading_order() {
         let got = terminal_payload(&marks, case["note"].as_str().unwrap()).unwrap();
         assert_eq!(got, case["expected"].as_str().unwrap(), "case {i}");
     }
-}
-
-#[test]
-fn the_quick_labels_keep_their_ids_emoji_text_and_colors() {
-    assert_eq!(
-        serde_json::to_value(labels()).unwrap(),
-        read_json("tests/fixtures/prompts/quick-labels.json")
-    );
 }

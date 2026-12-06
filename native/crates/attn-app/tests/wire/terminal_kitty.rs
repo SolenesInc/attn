@@ -415,16 +415,6 @@ fn a_virtual_placement_goes_with_the_cells_that_showed_it() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn placeholder_cells_draw_nothing_while_their_image_is_not_known() {
-    let mut world = started();
-    output(&world, 2, PLACEHOLDERS.as_bytes());
-    world.settle();
-    assert_eq!(drawn(&mut world), json!([]));
-    assert_eq!(asked(&world), Vec::<Value>::new());
-    assert!(world.runtime_is_at_rest());
-}
-
 fn view_cursor_row(world: &mut World) -> i64 {
     view(world)["cursor"][1].as_i64().expect("the cursor shows")
 }

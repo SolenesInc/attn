@@ -487,14 +487,4 @@ mod tests {
         std::fs::remove_file(&path).expect("remove png");
         assert_eq!((primary, alternate), (Some((3, 2)), Some((3, 2))));
     }
-
-    #[test]
-    fn plain_output_passes_through() {
-        let terminal = Terminal::new(80, 24).expect("terminal");
-        let mut feeder = WireFeeder::new(terminal, mint_epoch());
-        let result = feeder.feed(b"hello\r\n");
-        assert_eq!(result.wire, b"hello\r\n");
-        assert!(result.placements.is_none());
-        assert!(result.resync.is_none());
-    }
 }

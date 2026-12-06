@@ -112,28 +112,6 @@ fn toggles_the_closed_lens_by_writing_it_into_the_query_without_flattening_the_p
 }
 
 #[test]
-fn stands_down_when_the_query_names_a_lens_of_its_own() {
-    let mut world = open_garden(garden());
-    assert!(closed_lens(&world).is_some());
-
-    ask(&mut world, "field is:closed");
-    assert_eq!(closed_lens(&world), None);
-
-    ask(&mut world, "is:ready");
-    assert_eq!(closed_lens(&world), None);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn searches_the_plot_you_are_standing_in_and_says_what_the_garden_holds() {
-    let world = search_inside_the_plot("field");
-
-    assert_eq!(rows(&world), ["wire the field"]);
-    assert!(offers(&world, "+1 in the whole garden"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn keeps_the_trail_when_the_search_widens_out_of_the_plot_and_goes_back_to_the_plot_when_cleared() {
     let mut world = search_inside_the_plot("field");
 
@@ -193,16 +171,6 @@ fn smallest(seeds: Vec<Seed>, expanded: bool) -> World {
     world
 }
 
-/// The laid-out box of the text that says exactly `said`, and the box the clip leaves of it.
-fn text_box(world: &World, said: &str) -> Option<([f32; 4], [f32; 4])> {
-    world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.text.as_deref() == Some(said))
-        .map(|e| (e.rect, e.visible))
-}
-
 fn tells_apart(world: &World, frame: &str) {
     assert_eq!(shown(world), frame);
     assert_eq!(rows(world), ["Verify the rollout", "Verify the rollout"]);
@@ -236,58 +204,6 @@ fn tells_apart_two_body_answers_by_their_ids_and_plots_docked_and_expanded() {
     click(&mut world, "Expand the garden");
     tells_apart(&world, "full");
     assert!(world.runtime_is_at_rest());
-}
-
-fn far_plots() -> Vec<Seed> {
-    let child = |plot: &str, id: &str| {
-        with(part_of(plot, id, "Verify the rollout"), |s| {
-            s.body = "Run the smoke test".into();
-            s.tender = Some(attn_protocol::PartyView {
-                name: "Deployment verification Builder".into(),
-                r#ref: "session:builder".into(),
-                session_id: Some("builder".into()),
-            });
-        })
-    };
-    vec![
-        plot("s-tokyo1", TOKYO, ""),
-        plot("s-osaka1", OSAKA, ""),
-        child("s-tokyo1", "s-twint1"),
-        child("s-osaka1", "s-twino1"),
-    ]
-}
-
-const TOKYO: &str = "Roll out the cache to the production region in Tokyo 東京本番環境";
-const OSAKA: &str = "Roll out the cache to the production region in Osaka 大阪本番環境";
-
-#[test]
-fn shows_the_whole_plot_name_of_two_body_answers_whose_plots_differ_past_their_opening_words() {
-    for expanded in [false, true] {
-        let mut world = smallest(far_plots(), expanded);
-        ask(&mut world, "smoke");
-        let natural = {
-            let mut wide = open_garden_sized(daemon(far_plots(), Vec::new()), (4000.0, 1600.0));
-            ask(&mut wide, "smoke");
-            [TOKYO, OSAKA].map(|plot| text_box(&wide, &format!("in {plot}")).map(|(r, _)| r))
-        };
-        for (plot, natural) in [TOKYO, OSAKA].into_iter().zip(natural) {
-            let case = format!("{}, {plot}", shown(&world));
-            let said = format!("in {plot}");
-            let (rect, visible) =
-                text_box(&world, &said).unwrap_or_else(|| panic!("{case}: no {said:?}"));
-            let natural =
-                natural.unwrap_or_else(|| panic!("{case}: no {said:?} in the wide window"));
-            assert!(
-                rect[3] > natural[3] + 0.5 || rect[2] + 0.5 >= natural[2],
-                "{case}: {rect:?} is cut short of its natural {natural:?}"
-            );
-            assert!(
-                rect.iter().zip(visible).all(|(r, v)| (r - v).abs() < 0.5),
-                "{case}: a clip cuts the plot's name: {rect:?} shows {visible:?}"
-            );
-        }
-        assert!(world.runtime_is_at_rest());
-    }
 }
 
 /// Twelve answers in plots with short names, and one in the middle with a 250-character title

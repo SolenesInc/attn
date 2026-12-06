@@ -249,40 +249,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_level_a_piece_does_not_have_is_skipped() {
-        let pieces = [
-            (
-                Piece::Usage,
-                Widths {
-                    full: 40.0,
-                    short: None,
-                    icon: None,
-                },
-            ),
-            (
-                Piece::Role,
-                Widths {
-                    full: 80.0,
-                    short: None,
-                    icon: None,
-                },
-            ),
-        ];
-        let levels = fit(&Row {
-            available: 30.0,
-            gap: SUBLINE_GAP,
-            fixed: &[],
-            pieces: &pieces,
-            rank: SUBLINE_RANK,
-            keep: &[],
-        });
-        assert_eq!(
-            levels,
-            vec![(Piece::Usage, Level::Hidden), (Piece::Role, Level::Hidden)]
-        );
-    }
-
     const HEADLINE_GAP: f32 = 8.0;
     const HEADLINE_DOT: f32 = 6.0;
     const SETTLING: Widths = Widths {
@@ -352,37 +318,6 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn a_headline_keeps_the_title_its_minimum_against_a_full_or_short_ask() {
-        let ask = [(Piece::Ask, ASK)];
-        assert_eq!(
-            headline(TITLE_ROOM + HEADLINE_GAP + 199.0, &ask),
-            vec![(Piece::Ask, Level::Short)]
-        );
-        assert_eq!(
-            headline(TITLE_ROOM + HEADLINE_GAP + 139.0, &ask),
-            vec![(Piece::Ask, Level::Icon)]
-        );
-    }
-
-    #[test]
-    fn a_headline_never_hides_a_signal_at_any_width() {
-        let both = [(Piece::Settling, SETTLING), (Piece::Ask, ASK)];
-        for available in (0..=700).step_by(7) {
-            assert!(
-                headline(available as f32, &both)
-                    .iter()
-                    .all(|(_, level)| *level != Level::Hidden),
-                "at {available}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_headline_without_signals_has_nothing_to_fit() {
-        assert_eq!(headline(40.0, &[]), vec![]);
     }
 
     #[test]

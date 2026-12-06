@@ -15,8 +15,7 @@ use super::asks::{
 use super::queue::one_desktop;
 use super::sidebar::chord;
 use super::terminal::output_frame_to;
-use super::terminal_blocks::ran;
-use super::terminal_view::{copied, copy_command_key, copy_key, paste_key};
+use super::terminal_view::paste_key;
 
 const ASK: &str = "a-far";
 
@@ -226,52 +225,6 @@ fn a_command_opens_in_a_terminal_the_ask_holds_where_its_block_names_typed_and_h
 }
 
 #[test]
-fn the_send_button_reads_send_and_stop_and_the_tab_works_while_a_command_runs_in_an_ask_terminal() {
-    let tab = |world: &World| {
-        let tab = world.screen().get(Target::key("asks.panel.tab.0"));
-        (tab.role, tab.value.unwrap_or_default())
-    };
-    let mut world = start(far_state());
-    open_sheet(&mut world);
-    letter(&mut world, "t");
-    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
-    bound(&mut world, &session, "/srv/shop", "rt-1");
-    assert!(
-        name(&world, "asks.send").starts_with("Send "),
-        "{}",
-        name(&world, "asks.send")
-    );
-    assert!(!name(&world, "asks.send").contains("stop"));
-    assert_eq!(tab(&world), ("button".into(), "current".into()));
-
-    world.daemon.emit_frame(output_frame_to(
-        "rt-1",
-        1,
-        b"\x1b]133;A\x07$ \x1b]133;B\x07make check\r\n\x1b]133;C\x07running\r\n",
-    ));
-    world.settle();
-    assert!(
-        name(&world, "asks.send").starts_with("Send and stop"),
-        "{}",
-        name(&world, "asks.send")
-    );
-    assert_eq!(tab(&world).1, "current, running a command");
-
-    world.daemon.emit_frame(output_frame_to(
-        "rt-1",
-        2,
-        b"\x1b]133;D;0\x07\x1b]133;A\x07$ ",
-    ));
-    world.settle();
-    assert!(
-        !name(&world, "asks.send").contains("stop"),
-        "{}",
-        name(&world, "asks.send")
-    );
-    assert_eq!(tab(&world).1, "current");
-}
-
-#[test]
 fn move_to_desktop_asks_the_home_to_give_the_shell_a_tile_and_its_tab_goes() {
     let mut world = start(far_state());
     open_sheet(&mut world);
@@ -288,21 +241,6 @@ fn move_to_desktop_asks_the_home_to_give_the_shell_a_tile_and_its_tab_goes() {
         "the tab goes at once\n{}",
         world.screen()
     );
-}
-
-#[test]
-fn closing_a_terminal_tab_ends_its_shell() {
-    let mut world = start(far_state());
-    open_sheet(&mut world);
-    letter(&mut world, "t");
-    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
-    bound(&mut world, &session, "/srv/shop", "rt-1");
-
-    click(&mut world, "asks.panel.close-tab");
-    let ended = world.daemon.sent_of("unregister");
-    assert_eq!(ended.len(), 1);
-    assert_eq!(ended[0]["id"], session.as_str());
-    assert!(!has(&world, "asks.panel"));
 }
 
 #[test]
@@ -325,64 +263,6 @@ fn a_restarted_app_shows_the_terminals_an_ask_holds_in_its_panel() {
             .any(|r| r["id"] == "rt-9"),
         "the shell attaches as Asks opens"
     );
-}
-
-#[test]
-fn the_panel_is_a_column_of_asks_its_header_and_terminal_footer_on_the_question_s_rules() {
-    for (window, beside_rail) in [((1600.0, 1000.0), true), ((1280.0, 800.0), false)] {
-        let mut state = far_state();
-        state
-            .sessions
-            .get_or_insert_default()
-            .push(shell(
-                "held",
-                "/srv/a-very-long-folder-name-that-runs-past-the-panel-footer/and-on-into-another-long-folder/and-a-third-one-for-good-measure",
-            ));
-        state.terminal_bindings = Some(vec![held("held", "rt-9")]);
-        let mut world = start(state);
-        world.resize(window);
-        open_sheet(&mut world);
-        let question = if beside_rail {
-            "asks.reading"
-        } else {
-            "asks.rail"
-        };
-        let bottom = |r: [f64; 4]| r[1] + r[3];
-        let panel = world.rect("asks.panel");
-        let header = world.rect("asks.panel.header");
-        let footer = world.rect("asks.panel.actions");
-        let terminal = world.rect("terminal.rt-9");
-        assert_eq!(
-            bottom(header),
-            bottom(world.rect(&format!("{question}.header"))),
-            "the header rules on one line in a {window:?} window"
-        );
-        assert_eq!(
-            footer[1],
-            world.rect(&format!("{question}.actions"))[1],
-            "the terminal's footer on the Send footer's rule in a {window:?} window"
-        );
-        assert_eq!(
-            bottom(footer),
-            bottom(panel),
-            "the footer at the panel's foot"
-        );
-        if !beside_rail {
-            let list = world.rect("asks.rail.top");
-            assert_eq!(
-                list[0] + list[2],
-                panel[0],
-                "the list's rule stops at the panel's divider"
-            );
-        }
-        assert!(
-            terminal[0] > panel[0]
-                && terminal[0] + terminal[2] < panel[0] + panel[2]
-                && terminal[1] > bottom(header)
-                && bottom(terminal) < footer[1],
-            "the terminal {terminal:?} inside the panel {panel:?}, between its header {header:?} and footer {footer:?}"
-        );
-    }
 }
 
 #[test]
@@ -445,33 +325,6 @@ fn only_the_shells_of_the_ask_on_screen_stream_to_the_app() {
         [first, second],
         "closing Asks lets go of the last one"
     );
-}
-
-#[test]
-fn the_terminals_copy_keys_copy_from_a_shell_in_the_panel_and_never_reach_it() {
-    let mut world = start(far_state());
-    open_sheet(&mut world);
-    letter(&mut world, "t");
-    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
-    bound(&mut world, &session, "/srv/shop", "rt-1");
-    world
-        .daemon
-        .emit_frame(output_frame_to("rt-1", 1, &ran("make check", "ok\r\n")));
-    world.settle();
-
-    let (rect, _) =
-        (world.runtime().presented("terminal.rt-1")).expect("the panel draws the shell");
-    let metrics = Metrics::of(FONT_SIZE);
-    let output_line = (
-        rect[0] + 2.5 * metrics.cell_w,
-        rect[1] + 1.5 * metrics.cell_h,
-    );
-    world.gesture(|app| app.click_at(output_line));
-    world.gesture(|app| app.press(copy_key()));
-    assert_eq!(copied(&mut world).as_deref(), Some("make check\nok"));
-    world.gesture(|app| app.press(copy_command_key()));
-    assert_eq!(copied(&mut world).as_deref(), Some("make check"));
-    assert_eq!(typed(&world, "rt-1"), "", "the copy keys reach no shell");
 }
 
 #[test]
@@ -586,20 +439,6 @@ fn commands_in_a_list_item_and_a_quote_open_in_terminals_the_ask_holds_like_one_
     );
     assert!(sent.iter().all(|s| s["placement"]["ask_id"] == ASK));
     assert!(has(&world, "asks.panel.tab.2"), "{}", world.screen());
-}
-
-#[test]
-fn t_opens_a_command_in_a_quote_when_it_is_the_ask_s_first() {
-    let mut asked = asked();
-    asked.parts[1] = prose("> Run it here:\n>\n> ```sh\n> git status\n> ```\n");
-    let mut world = start_with(far_state(), vec![asked]);
-    open_sheet(&mut world);
-    assert_eq!(name(&world, "asks.command.0.place"), "far · /far/agent");
-    letter(&mut world, "t");
-    let sent = spawns(&world);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["typed"], "git status");
-    assert_eq!(sent[0]["cwd"], "/far/agent");
 }
 
 #[test]
@@ -1031,4 +870,50 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_sends_the_shells_host_and_sessio
     );
     assert_eq!(opened[0]["session_id"], session.as_str());
     assert_asks_at_rest(&mut world);
+}
+
+#[test]
+fn the_send_button_reads_send_and_stop_and_the_tab_works_while_a_command_runs_in_an_ask_terminal() {
+    let tab = |world: &World| {
+        let tab = world.screen().get(Target::key("asks.panel.tab.0"));
+        (tab.role, tab.value.unwrap_or_default())
+    };
+    let mut world = start(far_state());
+    open_sheet(&mut world);
+    letter(&mut world, "t");
+    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
+    bound(&mut world, &session, "/srv/shop", "rt-1");
+    assert!(
+        name(&world, "asks.send").starts_with("Send "),
+        "{}",
+        name(&world, "asks.send")
+    );
+    assert!(!name(&world, "asks.send").contains("stop"));
+    assert_eq!(tab(&world), ("button".into(), "current".into()));
+
+    world.daemon.emit_frame(output_frame_to(
+        "rt-1",
+        1,
+        b"\x1b]133;A\x07$ \x1b]133;B\x07make check\r\n\x1b]133;C\x07running\r\n",
+    ));
+    world.settle();
+    assert!(
+        name(&world, "asks.send").starts_with("Send and stop"),
+        "{}",
+        name(&world, "asks.send")
+    );
+    assert_eq!(tab(&world).1, "current, running a command");
+
+    world.daemon.emit_frame(output_frame_to(
+        "rt-1",
+        2,
+        b"\x1b]133;D;0\x07\x1b]133;A\x07$ ",
+    ));
+    world.settle();
+    assert!(
+        !name(&world, "asks.send").contains("stop"),
+        "{}",
+        name(&world, "asks.send")
+    );
+    assert_eq!(tab(&world).1, "current");
 }

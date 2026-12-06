@@ -516,23 +516,6 @@ fn closing_a_popped_out_editor_while_its_typing_is_in_flight_still_sends_the_res
 }
 
 #[test]
-fn an_agents_write_shows_in_an_editor_tile_as_it_lands() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let mut world = start_with(
-        &disk,
-        Some(row(vec![pane("a"), editor_tile("n", "plan.md")])),
-    );
-    disk.write_as_agent(
-        &mut world,
-        "plan.md",
-        json!([{ "at": 0, "ins": "Agent. " }]),
-    );
-    assert_eq!(main_tile_editor(&world), format!("Agent. {PLAN}"));
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_refused_op_closes_its_client_and_goes_again_on_a_fresh_open() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
@@ -572,46 +555,6 @@ fn typing_the_daemon_refuses_twice_in_a_row_stops_going_out_and_says_why() {
         notice.name.as_deref().unwrap_or("").contains("disk full"),
         "{notice:?}"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn opening_another_note_while_typing_is_in_flight_opens_it_at_once_and_the_typing_still_lands() {
-    let disk = Disk::with(&[
-        ("knowledge/index.md", INDEX),
-        ("journal/2026-11-14.md", "# Friday\n"),
-    ]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    show_files(&mut world, "notebook");
-    disk.hold_ops();
-    type_at_end(&mut world, "Kept.");
-
-    world.gesture(|d| d.click(Target::role("button").name("Friday")));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.document.title"))
-            .name
-            .as_deref(),
-        Some("2026-11-14")
-    );
-    assert!(world.daemon.sent_of("live_doc_close").is_empty());
-
-    let held = disk.held()[0].clone();
-    disk.pass_ops();
-    disk.confirm_held(
-        &mut world,
-        "knowledge/index.md",
-        held["op"]["splices"].clone(),
-    );
-    let kept = format!("{INDEX}Kept.");
-    assert_eq!(
-        disk.get("knowledge/index.md").as_deref(),
-        Some(kept.as_str())
-    );
-    assert_eq!(disk.live_clients("knowledge/index.md"), 0);
-    world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
 }
 

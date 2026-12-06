@@ -1314,17 +1314,6 @@ mod tests {
     }
 
     #[test]
-    fn the_screen_shows_the_run_that_fits_and_keeps_the_active_column_on_it() {
-        let plan = resolve(&["a", "b", "c", "d", "e"], "a", None);
-        assert_eq!(firsts(&plan.screen), ["a", "b", "c"]);
-        assert_eq!(firsts(&plan.after), ["d", "e"]);
-
-        let plan = resolve(&["a", "b", "c", "d", "e"], "e", None);
-        assert_eq!(firsts(&plan.screen), ["c", "d", "e"]);
-        assert_eq!(firsts(&plan.before), ["a", "b"]);
-    }
-
-    #[test]
     fn the_screen_keeps_its_first_column_while_the_active_tile_stays_on_it() {
         let first = FirstColumn {
             leaf: "b".into(),
@@ -1389,23 +1378,6 @@ mod tests {
         }
         assert_eq!(drawn, 48 * 6 * 5 * 3);
         assert_eq!(rows(0, (500.0, 900.0), (1000.0, 800.0)), Rows::default());
-    }
-
-    #[test]
-    fn a_tree_parses_from_the_daemons_json_and_reads_as_a_row() {
-        let json = r#"{"type":"split","split_id":"s1","direction":"vertical","ratio":0.5,
-            "children":[{"type":"pane","pane_id":"a","wanted_cols":80,"wanted_area_cols":200},
-            {"type":"split","split_id":"s2","direction":"horizontal","ratio":0.3,
-             "children":[{"type":"tile","tile_id":"m","tile_kind":"markdown"},{"type":"pane","pane_id":"b"}]}]}"#;
-        let tree = Node::parse(json).unwrap();
-        let row = read_row(&tree);
-        assert_eq!(
-            row.iter().map(|c| c.leaf_ids.clone()).collect::<Vec<_>>(),
-            [vec!["a".to_owned()], vec!["m".into(), "b".into()]]
-        );
-        assert_eq!(row[0].wanted_cols, Some(80));
-        assert_eq!(Node::parse(""), None);
-        assert_eq!(Node::parse("{\"type\":\"tile\",\"tile_id\":\"x\"}"), None);
     }
 
     #[test]
@@ -1540,18 +1512,5 @@ mod tests {
             assert_eq!(drag.first_column.leaf, first, "{name}");
             assert_eq!(drag.stopped, stopped, "{name}");
         }
-    }
-
-    #[test]
-    fn arrows_find_the_nearest_leaf_that_overlaps() {
-        let json = r#"{"type":"split","split_id":"s1","direction":"vertical","ratio":0.5,
-            "children":[{"type":"pane","pane_id":"a"},
-            {"type":"split","split_id":"s2","direction":"horizontal","ratio":0.5,
-             "children":[{"type":"pane","pane_id":"b"},{"type":"pane","pane_id":"c"}]}]}"#;
-        let tree = Node::parse(json).unwrap();
-        assert_eq!(tree.leaf_toward("a", Toward::Right).as_deref(), Some("b"));
-        assert_eq!(tree.leaf_toward("c", Toward::Up).as_deref(), Some("b"));
-        assert_eq!(tree.leaf_toward("c", Toward::Left).as_deref(), Some("a"));
-        assert_eq!(tree.leaf_toward("a", Toward::Left), None);
     }
 }

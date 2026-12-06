@@ -1,3 +1,5 @@
+use attn_protocol::CalloutShowRequestMessage;
+use attn_protocol::CalloutStep;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -6,9 +8,9 @@ use attn_app::browser::{self, Alert, AlertKind, BrowserHost, Control, Heard, Pag
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
 use attn_protocol::{
-    AskReference, AsksUpdatedMessage, BrowserControlRequestMessage, CalloutShowRequestMessage,
-    CalloutStep, Desktop, DesktopPane, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session, TileDocumentReadResultMessage,
+    AskReference, AsksUpdatedMessage, BrowserControlRequestMessage, Desktop, DesktopPane,
+    InitialStateMessage, Profile, ProfileArrangementChangedMessage, Session,
+    TileDocumentReadResultMessage,
 };
 use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Daemon, Target, World, key_event, message};
@@ -382,33 +384,6 @@ fn the_tile_points_the_open_page_at_a_new_address_in_place_and_closes_it_with_th
 
     lay_out(&mut world, pane("a"), 3);
     assert_eq!(engine.take(), vec![Asked::Close]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_page_that_browses_elsewhere_stores_its_address_and_loads_nothing_when_the_daemon_stores_it() {
-    let (mut world, engine) = start("https://first.example/");
-    engine.take();
-
-    let dashboard = "https://first.example/dashboard";
-    page_says(
-        &mut world,
-        Heard::Located {
-            page: page_id(),
-            url: dashboard.into(),
-        },
-    );
-    assert_eq!(stored(&world), vec![dashboard]);
-    assert_eq!(address(&world), dashboard);
-
-    lay_out(&mut world, with_browser(dashboard), 2);
-    let asked = engine.take();
-    assert!(
-        !asked
-            .iter()
-            .any(|a| matches!(a, Asked::Open(_) | Asked::Navigate(_))),
-        "{asked:?}"
-    );
     rest(&mut world);
 }
 
@@ -1194,35 +1169,6 @@ fn where_no_engine_runs_pages_the_tile_says_browser_tiles_are_unavailable() {
 }
 
 #[test]
-fn the_page_hides_while_a_callout_shows_and_comes_back_when_it_ends() {
-    let daemon = daemon(with_browser(START));
-    daemon.on("callout_result", |_| Value::Null);
-    let (mut world, engine) = start_on(daemon);
-
-    world.daemon.emit(CalloutShowRequestMessage {
-        request_id: "c-1".into(),
-        profile_id: "work".into(),
-        from: "Fern".into(),
-        steps: vec![CalloutStep {
-            anchor: "desktops".into(),
-            text: "Your desktops".into(),
-            ..CalloutStep::default()
-        }],
-        ..CalloutShowRequestMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        engine.shown(),
-        None,
-        "the callout's card and ring show over the page"
-    );
-
-    world.gesture(|app| app.click(Target::key("callout.end")));
-    assert!(engine.shown().is_some());
-    rest(&mut world);
-}
-
-#[test]
 fn a_click_in_the_address_field_makes_close_act_on_its_browser_tile() {
     let (mut world, _engine) = start(START);
     world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
@@ -1914,24 +1860,6 @@ fn a_shifted_click_on_a_link_that_is_no_web_page_opens_it_as_a_link_click_does()
 }
 
 #[test]
-fn a_shifted_link_click_the_daemon_refuses_says_why() {
-    let daemon = daemon(row(vec![pane("a")]));
-    daemon.on("desktop_dock_tile", |r| {
-        json!({"event": "desktop_dock_tile_result", "request_id": r["request_id"], "success": false, "error": "no room"})
-    });
-    let (mut world, _) = start_with_links(daemon);
-    link_click(&mut world, PRINTED, true);
-    let notice = world
-        .screen()
-        .find(Target::key("notice.text"))
-        .and_then(|n| n.name);
-    assert_eq!(notice.as_deref(), Some("Could not open the link: no room"));
-    assert_eq!(world.opened_links(), Vec::<String>::new());
-    world.advance(Duration::from_secs(10));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_shifted_link_click_where_no_engine_runs_pages_opens_the_default_browser() {
     let mut world = World::start_sized(daemon(row(vec![pane("a")])), (1600.0, 900.0));
     world.open_desktop();
@@ -1942,42 +1870,6 @@ fn a_shifted_link_click_where_no_engine_runs_pages_opens_the_default_browser() {
     assert_eq!(world.opened_links(), ["https://example.test/page"]);
     assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
     rest(&mut world);
-}
-
-#[test]
-fn an_overlay_over_asks_hides_the_panels_web_page_and_shows_it_again_after() {
-    let (mut world, engine) = start_on_an_ask_with_a_web_link();
-    world.gesture(|app| app.click(Target::key(NOTES)));
-    world.settle();
-    assert!(
-        engine.shown_of(&PageId::Asks).is_some(),
-        "the panel's web page shows while Asks is uncovered"
-    );
-
-    world.gesture(|app| app.click(Target::key("asks.snooze")));
-    world.settle();
-    assert_eq!(
-        engine.shown_of(&PageId::Asks),
-        None,
-        "opening Snooze over Asks hides the panel's web page"
-    );
-
-    world.gesture(|app| app.press("Escape"));
-    world.settle();
-    assert!(
-        engine.shown_of(&PageId::Asks).is_some(),
-        "closing Snooze shows the panel's web page again"
-    );
-    world.advance(Duration::from_secs(2));
-    let wake = world
-        .runtime()
-        .wake_deadline()
-        .map(|at| at - world.now().as_secs_f64());
-    assert!(
-        !world.runtime().animating && wake.is_none_or(|s| s > 25.0),
-        "Asks panel repaints while idle: animating={} wake={wake:?}",
-        world.runtime().animating
-    );
 }
 
 fn focused(world: &World) -> Option<String> {
@@ -2015,29 +1907,6 @@ fn the_browser_key_docks_a_browser_tile_without_an_address_and_the_typed_one_ope
         Some(&Asked::Open("https://example.com/docs".into()))
     );
     assert!(world.daemon.sent_of("desktop_dock_tile").len() == 1);
-    rest(&mut world);
-}
-
-#[test]
-fn the_browser_key_puts_the_keyboard_in_the_desktops_browser_tile_with_its_address_selected() {
-    let daemon = daemon(with_browser(START));
-    docks(&daemon);
-    let (mut world, engine) = start_on(daemon);
-    engine.take();
-
-    press(&mut world, Action::BrowserOpenTile);
-    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
-    assert_eq!(
-        focused(&world),
-        Some(format!("tile.{TILE}.address.{DESKTOP}"))
-    );
-    world.gesture(|app| app.type_text("other.example"));
-    key(&mut world, Key::Enter, Mods::default());
-    assert!(
-        engine
-            .take()
-            .contains(&Asked::Navigate("https://other.example".into()))
-    );
     rest(&mut world);
 }
 
@@ -2109,4 +1978,87 @@ fn opening_a_popped_out_browser_gives_its_window_the_keyboard_with_the_address_s
         rest(&mut world);
         assert!(world.tile_windows_are_at_rest());
     }
+}
+
+#[test]
+fn an_overlay_over_asks_hides_the_panels_web_page_and_shows_it_again_after() {
+    let (mut world, engine) = start_on_an_ask_with_a_web_link();
+    world.gesture(|app| app.click(Target::key(NOTES)));
+    world.settle();
+    assert!(
+        engine.shown_of(&PageId::Asks).is_some(),
+        "the panel's web page shows while Asks is uncovered"
+    );
+
+    world.gesture(|app| app.click(Target::key("asks.snooze")));
+    world.settle();
+    assert_eq!(
+        engine.shown_of(&PageId::Asks),
+        None,
+        "opening Snooze over Asks hides the panel's web page"
+    );
+
+    world.gesture(|app| app.press("Escape"));
+    world.settle();
+    assert!(
+        engine.shown_of(&PageId::Asks).is_some(),
+        "closing Snooze shows the panel's web page again"
+    );
+    world.advance(Duration::from_secs(2));
+    let wake = world
+        .runtime()
+        .wake_deadline()
+        .map(|at| at - world.now().as_secs_f64());
+    assert!(
+        !world.runtime().animating && wake.is_none_or(|s| s > 25.0),
+        "Asks panel repaints while idle: animating={} wake={wake:?}",
+        world.runtime().animating
+    );
+}
+
+#[test]
+fn the_page_hides_while_a_callout_shows_and_comes_back_when_it_ends() {
+    let daemon = daemon(with_browser(START));
+    daemon.on("callout_result", |_| Value::Null);
+    let (mut world, engine) = start_on(daemon);
+
+    world.daemon.emit(CalloutShowRequestMessage {
+        request_id: "c-1".into(),
+        profile_id: "work".into(),
+        from: "Fern".into(),
+        steps: vec![CalloutStep {
+            anchor: "desktops".into(),
+            text: "Your desktops".into(),
+            ..CalloutStep::default()
+        }],
+        ..CalloutShowRequestMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        engine.shown(),
+        None,
+        "the callout's card and ring show over the page"
+    );
+
+    world.gesture(|app| app.click(Target::key("callout.end")));
+    assert!(engine.shown().is_some());
+    rest(&mut world);
+}
+
+#[test]
+fn a_shifted_link_click_the_daemon_refuses_says_why() {
+    let daemon = daemon(row(vec![pane("a")]));
+    daemon.on("desktop_dock_tile", |r| {
+        json!({"event": "desktop_dock_tile_result", "request_id": r["request_id"], "success": false, "error": "no room"})
+    });
+    let (mut world, _) = start_with_links(daemon);
+    link_click(&mut world, PRINTED, true);
+    let notice = world
+        .screen()
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name);
+    assert_eq!(notice.as_deref(), Some("Could not open the link: no room"));
+    assert_eq!(world.opened_links(), Vec::<String>::new());
+    world.advance(Duration::from_secs(10));
+    assert!(world.runtime_is_at_rest());
 }

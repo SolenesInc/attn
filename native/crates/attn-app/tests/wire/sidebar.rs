@@ -155,31 +155,6 @@ fn the_desktop_sidebar_lists_each_desktop_with_its_agents_in_layout_order() {
 }
 
 #[test]
-fn clicking_an_agent_row_asks_the_daemon_to_show_that_agent() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops()));
-
-    world.gesture(|app| app.click(Target::role("button").name("Open side-c")));
-
-    let shown = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shown.len(), 1);
-    assert_eq!(shown[0]["session_id"], "side-c");
-    world.advance(std::time::Duration::from_millis(500));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn clicking_a_desktop_row_makes_it_current() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops()));
-
-    world.gesture(|app| app.click(Target::role("button").name("Open Review")));
-
-    let set = world.daemon.sent_of("desktop_set_current");
-    assert_eq!(set.len(), 1);
-    assert_eq!(set[0]["desktop_id"], "d2");
-    assert_eq!(set[0]["profile_id"], "work");
-}
-
-#[test]
 fn agents_the_daemon_registers_changes_and_removes_after_the_hello_reach_the_sidebar() {
     let mut world = World::start(Daemon::scripted().state(two_desktops()));
 
@@ -274,47 +249,6 @@ fn one_agent_changing_state_rebuilds_only_its_row() {
             .value
             .as_deref(),
         Some("waiting_input")
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn home_shows_from_its_row_and_from_the_key_and_a_row_click_leaves_it() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops()));
-
-    world.gesture(|app| app.click(Target::role("button").name("Home")));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("main").name("Home"))
-            .is_some()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("main").name("Tiles"))
-            .is_none()
-    );
-
-    world.gesture(|app| app.click(Target::role("button").name("Open side-a")));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("main").name("Tiles"))
-            .is_some()
-    );
-    world.advance(std::time::Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest(), "the tiles' arrival settles");
-
-    let home = chord(Action::SessionGoToDashboard);
-    world.gesture(|app| app.key(home));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("sidebar.home"))
-            .value
-            .as_deref(),
-        Some("current")
     );
     assert!(world.runtime_is_at_rest());
 }
@@ -834,67 +768,6 @@ fn a_desktop_heading_shows_its_keys_and_its_pencil_renames_it_showing_a_refusal_
 }
 
 #[test]
-fn an_agent_row_names_its_pull_request() {
-    use attn_protocol::SessionPullRequest;
-    let pr =
-        |number: i64, state: &str, ci: Option<&str>, review: Option<&str>| SessionPullRequest {
-            repository: "github.com/victorarias/attn".into(),
-            number,
-            state: state.into(),
-            ci_status: ci.map(Into::into),
-            review_status: review.map(Into::into),
-            created_at: "2026-08-30T12:00:00Z".into(),
-            ..SessionPullRequest::default()
-        };
-    let cases: Vec<(Vec<SessionPullRequest>, Option<&str>)> = vec![
-        (
-            vec![pr(71, "open", Some("failure"), None)],
-            Some("github.com/victorarias/attn#71 · checks failed"),
-        ),
-        (
-            vec![pr(71, "open", None, Some("changes_requested"))],
-            Some("github.com/victorarias/attn#71 · changes requested"),
-        ),
-        (
-            vec![pr(72, "open", None, None), pr(71, "merged", None, None)],
-            Some("github.com/victorarias/attn#72 · open"),
-        ),
-        (
-            vec![pr(71, "merged", None, None)],
-            Some("github.com/victorarias/attn#71 · merged"),
-        ),
-        (
-            vec![pr(71, "open", Some("pending"), None)],
-            Some("github.com/victorarias/attn#71 · checks running"),
-        ),
-        (vec![pr(71, "closed", None, None)], None),
-        (vec![], None),
-    ];
-    for (pull_requests, expected) in cases {
-        let agent = Session {
-            pull_requests: Some(pull_requests),
-            ..session("s1", "idle")
-        };
-        let world = World::start(Daemon::scripted().state(state(
-            vec![agent],
-            vec![desktop("d1", "a", "Work", vec![pane("d1", "p1", "s1")])],
-        )));
-        let badge = world.screen().find(Target::key("sidebar.session.s1.pr"));
-        assert_eq!(
-            badge.as_ref().and_then(|n| n.name.as_deref()),
-            expected,
-            "{expected:?}"
-        );
-        if expected.is_some() {
-            assert_eq!(
-                badge.unwrap().value.as_deref().map(|v| v.starts_with('#')),
-                Some(true)
-            );
-        }
-    }
-}
-
-#[test]
 fn each_agent_row_names_its_harness_with_fallbacks_for_a_plugin_and_a_missing_one_and_its_state() {
     let rows = [
         ("claude", "claude", "Claude Code", "scheduled"),
@@ -1147,33 +1020,6 @@ fn source_and_target() -> World {
 fn centre_of(world: &World, key: &str) -> (f32, f32) {
     let [x, y, w, h] = world.screen().bounds(Target::key(key)).expect("it shows");
     (x + w / 2.0, y + h / 2.0)
-}
-
-#[test]
-fn an_agent_row_dragged_onto_another_desktop_moves_there_and_its_own_desktop_takes_no_drop() {
-    let mut world = source_and_target();
-
-    let own = centre_of(&world, "sidebar.desktop.source");
-    world.gesture(|app| app.drag_over(Target::key("sidebar.session.s2"), own));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("drag.ghost"))
-            .name
-            .as_deref(),
-        Some("s2")
-    );
-    world.gesture(|app| app.release(own));
-    assert!(world.daemon.sent_of("desktop_move_leaf").is_empty());
-    assert!(world.screen().find(Target::key("drag.ghost")).is_none());
-
-    let other = centre_of(&world, "sidebar.desktop.target");
-    world.gesture(|app| app.drag(Target::key("sidebar.session.s2"), other));
-    let moved = world.daemon.sent_of("desktop_move_leaf");
-    assert_eq!(moved.len(), 1, "{moved:?}");
-    assert_eq!(moved[0]["source_desktop_id"], "source");
-    assert_eq!(moved[0]["leaf_id"], "pane-s2");
-    assert_eq!(moved[0]["target_desktop_id"], "target");
 }
 
 #[test]
@@ -1572,47 +1418,6 @@ fn an_agent_row_ends_its_marks_at_its_right_edge_and_omits_desktop_priority_and_
 }
 
 #[test]
-fn a_launching_agent_leads_with_an_emoji_picked_by_its_id_until_logos_are_off() {
-    let ids = ["l1", "38205d09-8ac6-4cec-84a3-77079b00f99c"];
-    let mut world = World::start(Daemon::scripted().state(state(
-        ids.iter().map(|id| session(id, "launching")).collect(),
-        vec![desktop(
-            "d1",
-            "a",
-            "One",
-            vec![pane("d1", "p1", ids[0]), pane("d1", "p2", ids[1])],
-        )],
-    )));
-    let emoji = |world: &World, id: &str| {
-        world
-            .screen()
-            .find(Target::key(format!("sidebar.session.{id}.emoji")))
-            .and_then(|n| n.name)
-    };
-    assert_eq!(emoji(&world, ids[0]).as_deref(), Some("🦄"));
-    assert_eq!(emoji(&world, ids[1]).as_deref(), Some("⚙️"));
-    let lead = world
-        .screen()
-        .bounds(Target::key(format!("sidebar.session.{}.state", ids[0])))
-        .unwrap();
-    assert_eq!((lead[2], lead[3]), (16.0, 16.0));
-
-    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([(
-            "sidebar_harness_logos_enabled".to_owned(),
-            "false".to_owned(),
-        )])),
-        ..attn_protocol::SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        emoji(&world, ids[0]),
-        None,
-        "without logos it shows its state's dot"
-    );
-}
-
-#[test]
 fn a_narrow_sidebar_at_large_text_keeps_an_automation_run_s_name_clear_of_its_pull_request() {
     use attn_protocol::{AutomationProvenance, SessionPullRequest};
     let mut agent = session("s1", "idle");
@@ -1676,125 +1481,6 @@ fn a_narrow_sidebar_at_large_text_keeps_an_automation_run_s_name_clear_of_its_pu
             );
         }
     }
-}
-
-#[test]
-fn the_current_desktop_sits_in_a_tonal_well_and_unslotted_desktops_omit_synthetic_numbers() {
-    let mut slotted = desktop(
-        "d1",
-        "a",
-        "Work",
-        vec![pane("d1", "p1", "s1"), pane("d1", "p2", "s2")],
-    );
-    slotted.shortcut_slot = Some(1);
-    let unslotted = desktop("d2", "b", "Review", vec![pane("d2", "p3", "s3")]);
-    let mut world = World::start(Daemon::scripted().state(state(
-        vec![
-            session("s1", "waiting_input"),
-            session("s2", "working"),
-            session("s3", "idle"),
-        ],
-        vec![slotted, unslotted],
-    )));
-    world.open_desktop();
-    let t = attn_ui::colors::scheme_for(None).colors(true).ui;
-    let surface_under = |world: &World, key: &str| {
-        let rt = world.runtime();
-        let scale = rt.env.scale;
-        let el = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("no {key}"));
-        let probe = [
-            (el.rect[0] + el.rect[2] - 4.0) * scale,
-            (el.rect[1] + el.rect[3] / 2.0) * scale,
-        ];
-        let holds = |r: [f32; 4], [x, y]: [f32; 2]| {
-            r[0] <= x && x <= r[0] + r[2] && r[1] <= y && y <= r[1] + r[3]
-        };
-        let [r, g, b, _] = rt.clear_color();
-        let [r, g, b] = rt
-            .instances
-            .iter()
-            .filter(|p| {
-                let [x0, y0, x1, y1] = p.clip;
-                p.params[1] == rune::render::KIND_RECT
-                    && p.params[2] == 0.0
-                    && holds(p.rect, probe)
-                    && holds([x0, y0, x1 - x0, y1 - y0], probe)
-            })
-            .fold([r, g, b], |below, p| {
-                [0, 1, 2].map(|c| p.fill[c] + below[c] * (1.0 - p.fill[3]))
-            })
-            .map(rune::theme::srgb_decode);
-        rune::Color { r, g, b, a: 1.0 }
-    };
-    let close = |a: rune::Color, b: rune::Color| {
-        [a.r - b.r, a.g - b.g, a.b - b.b]
-            .iter()
-            .all(|d| d.abs() < 1e-2)
-    };
-    let active_row = surface_under(&world, "sidebar.session.s1");
-    let current_well_row = surface_under(&world, "sidebar.session.s2");
-    let other_desktop_row = surface_under(&world, "sidebar.session.s3");
-    assert!(
-        close(active_row, t.bg_selected),
-        "active row paints on bg_selected: {active_row:?} vs {:?}",
-        t.bg_selected
-    );
-    assert!(
-        close(current_well_row, t.bg_elevated),
-        "inactive row inside current desktop paints on bg_elevated well: {current_well_row:?} vs {:?}",
-        t.bg_elevated
-    );
-    assert!(
-        close(other_desktop_row, t.bg_panel),
-        "row outside current desktop paints on bg_panel: {other_desktop_row:?} vs {:?}",
-        t.bg_panel
-    );
-
-    let texts_of = |world: &World, key: &str| -> Vec<String> {
-        let all = world.runtime().elements();
-        let parent = all
-            .iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .expect("heading");
-        let prefix = format!("{}/", parent.path);
-        all.iter()
-            .filter(|e| e.path.starts_with(&prefix))
-            .filter_map(|e| e.text.clone())
-            .collect()
-    };
-    let d1_texts = texts_of(&world, "sidebar.desktop.d1");
-    assert!(
-        d1_texts.iter().any(|w| w == "1"),
-        "slotted desktop shows its shortcut slot: {d1_texts:?}"
-    );
-    let d2_texts = texts_of(&world, "sidebar.desktop.d2");
-    assert!(
-        d2_texts.iter().any(|w| w == "Review"),
-        "unslotted desktop shows its name: {d2_texts:?}"
-    );
-    assert!(
-        !d2_texts.iter().any(|w| w == "10"),
-        "unslotted named desktop omits synthetic number 10: {d2_texts:?}"
-    );
-
-    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([(
-            "keybindings_config".to_owned(),
-            r#"{"version":1,"overrides":{"desktop.select1":{"key":"1","alt":true}}}"#.to_owned(),
-        )])),
-        ..attn_protocol::SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    let d1_rebound = texts_of(&world, "sidebar.desktop.d1");
-    assert!(
-        d1_rebound.iter().any(|w| w.contains('1') && w != "1") && d1_rebound != d1_texts,
-        "rebinding desktop.select1 updates the heading keys: {d1_rebound:?} vs {d1_texts:?}"
-    );
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

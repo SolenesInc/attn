@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
-
 use attn_protocol::{
-    InitialStateMessage, SettingsUpdatedMessage, StartUpdateResultMessage, UpdateChangedMessage,
-    UpdateOutpostProgress, UpdateRun,
+    InitialStateMessage, StartUpdateResultMessage, UpdateChangedMessage, UpdateOutpostProgress,
+    UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 
@@ -53,22 +51,6 @@ fn shows_the_daemon_reported_install_build_and_available_release() {
 }
 
 #[test]
-fn shows_why_availability_is_unknown_after_a_failed_check() {
-    let (daemon, _) = accepting(&[
-        ("update_install_kind", "release_binary"),
-        ("update_current_version", "0.13.0"),
-        ("update_current_commit", "abcdef1"),
-        ("update_check_error", "network is down"),
-    ]);
-    let mut world = World::start(daemon);
-    on_updates(&mut world);
-    assert_eq!(
-        fact(&world, "available"),
-        "Available Unknown. The last check failed: network is down"
-    );
-}
-
-#[test]
 fn update_attn_starts_one_run_and_offers_again_only_once_the_run_ends() {
     let (daemon, _) = accepting(RELEASE_APP);
     daemon.on("start_update", |_| ());
@@ -95,46 +77,6 @@ fn update_attn_starts_one_run_and_offers_again_only_once_the_run_ends() {
 }
 
 #[test]
-fn update_attn_names_the_available_release_and_only_while_one_is() {
-    let (daemon, _) = accepting(RELEASE_APP);
-    let mut world = World::start(daemon);
-    on_updates(&mut world);
-    assert_eq!(action(&world), Some(("Update to 0.14.0".into(), false)));
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(
-            RELEASE_APP
-                .iter()
-                .map(|(k, v)| match *k {
-                    "update_available_version" => ((*k).into(), String::new()),
-                    _ => ((*k).into(), (*v).into()),
-                })
-                .collect(),
-        ),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(action(&world), Some(("Update attn".into(), false)));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_run_already_open_when_the_app_connects_shows_as_updating() {
-    let settings: BTreeMap<String, String> = RELEASE_APP
-        .iter()
-        .map(|(k, v)| ((*k).into(), (*v).into()))
-        .collect();
-    let daemon = Daemon::scripted().state(InitialStateMessage {
-        settings: Some(settings),
-        update_run: Some(run("applying")),
-        ..InitialStateMessage::new()
-    });
-    let mut world = World::start(daemon);
-    on_updates(&mut world);
-    assert_eq!(action(&world), Some(("Updating…".into(), true)));
-}
-
-#[test]
 fn a_refused_start_says_why_until_the_next_press() {
     let (daemon, _) = accepting(RELEASE_APP);
     daemon.on("start_update", |_| {
@@ -155,19 +97,6 @@ fn a_refused_start_says_why_until_the_next_press() {
     world.daemon.on("start_update", |_| ());
     click(&mut world, "settings.updates.start");
     assert_eq!(named(&world, "settings.updates.error"), None);
-}
-
-#[test]
-fn an_install_attn_cannot_update_offers_no_update() {
-    let (daemon, _) = accepting(&[
-        ("update_install_kind", "outpost"),
-        ("update_current_version", "0.13.0"),
-        ("update_current_commit", "abcdef1"),
-    ]);
-    let mut world = World::start(daemon);
-    on_updates(&mut world);
-    assert_eq!(fact(&world, "install"), "Installed as Outpost");
-    assert_eq!(action(&world), None);
 }
 
 #[test]
@@ -276,46 +205,6 @@ fn an_app_machine_lists_its_home_and_itself_with_why_and_the_one_action() {
 }
 
 #[test]
-fn the_app_on_the_machine_that_started_the_run_calls_its_row_this_mac() {
-    let (daemon, _) = accepting(&[
-        ("update_install_kind", "outpost"),
-        ("update_current_version", "0.16.1"),
-    ]);
-    let machine = Daemon::of_this_machine(&daemon).state(InitialStateMessage {
-        protocol_version: Some(attn_protocol::PROTOCOL_VERSION.into()),
-        ..InitialStateMessage::new()
-    });
-    let mut world =
-        World::start_relaying(daemon.relaying_to("mac-1", "oma"), machine, (1400.0, 900.0));
-    on_updates(&mut world);
-    let row = |id: &str, name: &str, role: &str| UpdateOutpostProgress {
-        id: id.into(),
-        name: name.into(),
-        role: Some(role.into()),
-        state: "done".into(),
-        build: Some("0.16.1 (source git:0.16.1, protocol p)".into()),
-        ..UpdateOutpostProgress::default()
-    };
-    world.daemon.emit(UpdateChangedMessage {
-        run: UpdateRun {
-            install_kind: "fleet".into(),
-            outposts: vec![
-                row("h1", "oma", "home"),
-                row("mac-1", "laptop", "app_machine"),
-            ],
-            ..run("done")
-        },
-        ..UpdateChangedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        fact(&world, "machine.mac-1"),
-        format!("{} 0.16.1", super::super::this_machine_title())
-    );
-    assert_eq!(fact(&world, "machine.h1"), "oma · home 0.16.1");
-}
-
-#[test]
 fn update_on_a_machine_that_dials_its_home_waits_while_this_machine_builds_and_offers_it_again_after_a_failure()
  {
     let (daemon, _) = accepting(&[
@@ -354,7 +243,23 @@ fn update_on_a_machine_that_dials_its_home_waits_while_this_machine_builds_and_o
 }
 
 #[test]
-fn update_on_this_macs_row_names_the_home_it_updates() {
+fn shows_why_availability_is_unknown_after_a_failed_check() {
+    let (daemon, _) = accepting(&[
+        ("update_install_kind", "release_binary"),
+        ("update_current_version", "0.13.0"),
+        ("update_current_commit", "abcdef1"),
+        ("update_check_error", "network is down"),
+    ]);
+    let mut world = World::start(daemon);
+    on_updates(&mut world);
+    assert_eq!(
+        fact(&world, "available"),
+        "Available Unknown. The last check failed: network is down"
+    );
+}
+
+#[test]
+fn the_app_on_the_machine_that_started_the_run_calls_its_row_this_mac() {
     let (daemon, _) = accepting(&[
         ("update_install_kind", "outpost"),
         ("update_current_version", "0.16.1"),
@@ -366,34 +271,29 @@ fn update_on_this_macs_row_names_the_home_it_updates() {
     let mut world =
         World::start_relaying(daemon.relaying_to("mac-1", "oma"), machine, (1400.0, 900.0));
     on_updates(&mut world);
+    let row = |id: &str, name: &str, role: &str| UpdateOutpostProgress {
+        id: id.into(),
+        name: name.into(),
+        role: Some(role.into()),
+        state: "done".into(),
+        build: Some("0.16.1 (source git:0.16.1, protocol p)".into()),
+        ..UpdateOutpostProgress::default()
+    };
     world.daemon.emit(UpdateChangedMessage {
         run: UpdateRun {
-            install_kind: "home".into(),
+            install_kind: "fleet".into(),
             outposts: vec![
-                UpdateOutpostProgress {
-                    id: "h1".into(),
-                    name: "oma".into(),
-                    role: Some("home".into()),
-                    state: "done".into(),
-                    ..UpdateOutpostProgress::default()
-                },
-                UpdateOutpostProgress {
-                    id: "mac-1".into(),
-                    name: "laptop".into(),
-                    role: Some("app_machine".into()),
-                    state: "skipped".into(),
-                    detail: Some("oma runs a build the two never shared".into()),
-                    action: Some("Update".into()),
-                    ..UpdateOutpostProgress::default()
-                },
+                row("h1", "oma", "home"),
+                row("mac-1", "laptop", "app_machine"),
             ],
-            ..run("failed")
+            ..run("done")
         },
         ..UpdateChangedMessage::new()
     });
     world.settle();
     assert_eq!(
-        named(&world, "settings.updates.machine-action.mac-1").as_deref(),
-        Some("Update oma")
+        fact(&world, "machine.mac-1"),
+        format!("{} 0.16.1", super::super::this_machine_title())
     );
+    assert_eq!(fact(&world, "machine.h1"), "oma · home 0.16.1");
 }

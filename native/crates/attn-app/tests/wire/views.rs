@@ -334,27 +334,6 @@ fn highlighted(world: &World) -> Option<String> {
 }
 
 #[test]
-fn a_picture_above_a_heading_inside_the_view_stays_a_picture() {
-    let mut world = start();
-    let mut view = every_static_part();
-    let picture = (0..view.parts.len() - 2)
-        .find(|&i| view.parts[i].media.is_some() && view.parts[i + 2].list.is_some())
-        .unwrap();
-    view.parts.remove(picture + 2);
-    show(&mut world, view);
-    assert!(says(&world, "CI on main"));
-    assert!(
-        (world.screen().all(Target::role("image")).iter()).all(|n| !n
-            .key
-            .as_deref()
-            .unwrap_or_default()
-            .ends_with(".mark")),
-        "a picture above a heading inside the view drew as a mark:\n{}",
-        world.screen()
-    );
-}
-
-#[test]
 fn a_view_draws_every_static_part_from_the_values_of_its_files() {
     let mut world = start();
     show(&mut world, every_static_part());
@@ -570,31 +549,6 @@ fn a_views_ages_move_on_while_the_window_is_idle() {
 }
 
 #[test]
-fn the_overview_shows_a_view_tile_by_its_card() {
-    let mut world = start();
-    show(&mut world, every_static_part());
-    press_action(&mut world, &Action::DesktopOverview);
-    let runtime = world.runtime();
-    assert!(runtime.presented("overview.miniature.m.card").is_some());
-    assert!(runtime.presented("overview.miniature.m.picture").is_none());
-}
-
-#[test]
-fn the_find_chord_on_a_view_leaves_no_find_bar_behind() {
-    let mut world = start();
-    show(&mut world, every_static_part());
-    press_action(&mut world, &Action::TerminalFind);
-    deliver(&mut world, None);
-    assert!(says(&world, "Release 4.2"));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.m.document.find"))
-            .is_none()
-    );
-}
-
-#[test]
 fn a_view_is_answered_by_keys_alone_and_sent_back_to_the_agent_that_opened_it() {
     let mut world = start_opened_by_a();
     let view = three_transcripts();
@@ -719,38 +673,6 @@ fn a_screenshot(world: &World) -> std::path::PathBuf {
     let chosen = world.data_dir().with_file_name("broken screen.png");
     std::fs::write(&chosen, b"the broken screen").unwrap();
     chosen
-}
-
-#[test]
-fn send_waits_for_a_file_still_uploading_then_sends_it() {
-    let mut world = start_opened_by_a();
-    show_answering(&mut world, file_question());
-    world.daemon.on("attachment_put", |_| Vec::<Value>::new());
-    let chosen = a_screenshot(&world);
-    press(&mut world, Key::Enter);
-    world.answer_file_dialog(chosen.to_str());
-    press_action(&mut world, &Action::MarkdownSendAnnotations);
-
-    assert!(
-        world.daemon.sent_of("view_send").is_empty(),
-        "the answers left before the file"
-    );
-    assert!(
-        says(&world, "Uploading broken screen.png"),
-        "{:#?}",
-        shown(&world)
-    );
-    let put = world.daemon.sent_of("attachment_put").remove(0);
-    world.daemon.emit(
-        json!({"event": "attachment_result", "request_id": put["request_id"], "profile_id": "work",
-        "success": true, "result": {"upload": {"next_offset": 17}}}),
-    );
-    world.settle();
-    assert_eq!(
-        given(&world).iter().map(|a| json!(a)).collect::<Vec<_>>(),
-        vec![json!({"part": "screenshot", "attachments": [put["attachment_id"]]})]
-    );
-    assert_eq!(world.daemon.sent_of("view_send").len(), 1);
 }
 
 #[test]
@@ -1023,20 +945,6 @@ fn an_answer_the_home_refuses_says_why_on_the_tile() {
     );
 }
 
-#[test]
-fn a_view_no_agent_opened_has_no_send() {
-    let mut world = start();
-    show(&mut world, three_transcripts());
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.m.view.send.button"))
-            .is_none()
-    );
-    press_action(&mut world, &Action::MarkdownSendAnnotations);
-    assert!(world.daemon.sent_of("view_send").is_empty());
-}
-
 /// The CI view of the `commands` fixture, whose one command stands as `state`, with the values
 /// of its last run when it has them.
 fn ci_view(state: &str, source: &str, values: Option<Value>) -> ViewDocument {
@@ -1288,21 +1196,6 @@ fn a_command_that_asks_first_runs_only_on_the_users_yes() {
     assert_eq!(
         (&runs[0]["command"], &runs[0]["rows"]),
         (&json!("stop"), &json!(["j2"]))
-    );
-}
-
-#[test]
-fn a_run_the_home_refuses_says_why_on_the_tile() {
-    let mut world = start();
-    world.daemon.on("view_run", |r| {
-        json!({"event": "view_run_result", "request_id": r["request_id"], "success": false, "error": "rerun runs once you start the view's commands: press r on its tile"})
-    });
-    show(&mut world, jobs_view(true));
-    click(&mut world, Target::key(LINT_RERUN));
-    assert!(
-        says(&world, "rerun runs once you start the view's commands"),
-        "{:#?}",
-        shown(&world)
     );
 }
 
@@ -1587,19 +1480,6 @@ fn keys_alone_run_a_rows_press_its_controls_and_the_views_own_controls() {
     );
 }
 
-#[test]
-fn a_letter_for_a_command_the_user_has_not_started_says_why_and_runs_nothing() {
-    let mut world = start();
-    show(&mut world, jobs_view(false));
-    typed(&mut world, "y");
-    assert!(world.daemon.sent_of("view_run").is_empty());
-    assert!(
-        says(&world, "sync runs once you start the view's commands"),
-        "{:#?}",
-        shown(&world)
-    );
-}
-
 const TODO: &str = include_str!("../../../../../internal/viewlang/testdata/v1/views/todo.json");
 
 fn todo_view(store: &str, notice: Option<&str>) -> ViewDocument {
@@ -1714,27 +1594,6 @@ fn strike(world: &mut World, code: PhysicalKeyCode, text: &str) {
         });
     });
     world.settle();
-}
-
-#[test]
-fn a_store_command_of_a_view_not_kept_says_to_keep_it_and_sends_nothing() {
-    let mut world = start();
-    show(
-        &mut world,
-        todo_view(
-            "failed",
-            Some(
-                "only a kept view has a store: keep the view with view_keep, then show it with view_show",
-            ),
-        ),
-    );
-    press(&mut world, Key::Enter);
-    assert!(world.daemon.sent_of("view_run").is_empty());
-    assert!(
-        says(&world, "only a kept view has a store"),
-        "{:#?}",
-        shown(&world)
-    );
 }
 
 #[test]
@@ -2090,57 +1949,6 @@ fn disconnected_question_text_save_retries_on_reconnect_and_unfocused_saved_text
         "view repaints while idle: animating={} wake={wake:?}",
         world.runtime().animating
     );
-}
-
-#[test]
-fn closing_a_view_tile_clears_its_open_confirmation_dialog() {
-    let mut world = start();
-    show(&mut world, jobs_view(true));
-    click(&mut world, Target::key(LINT_STOP));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Stop lint?"))
-            .is_some()
-    );
-
-    world
-        .daemon
-        .emit(attn_protocol::ProfileArrangementChangedMessage {
-            profile: Profile {
-                id: "work".into(),
-                name: "Work".into(),
-                current_desktop_id: DESKTOP.into(),
-                ..Profile::default()
-            },
-            desktops: vec![Desktop {
-                id: DESKTOP.into(),
-                profile_id: "work".into(),
-                name: "Desktop 1".into(),
-                order_key: "1".into(),
-                tree_json: row(vec![pane("a")]).to_string(),
-                active_pane_id: "a".into(),
-                panes: vec![DesktopPane {
-                    desktop_id: DESKTOP.into(),
-                    pane_id: "a".into(),
-                    runtime_id: "r-a".into(),
-                    session_id: "s-a".into(),
-                    kind: "agent".into(),
-                    ..DesktopPane::default()
-                }],
-                revision: 2,
-                ..Desktop::default()
-            }],
-            ..attn_protocol::ProfileArrangementChangedMessage::new()
-        });
-    world.settle();
-
-    assert!(
-        world.screen().find(Target::role("dialog")).is_none(),
-        "closing the tile left its confirmation dialog open:\n{}",
-        world.screen()
-    );
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

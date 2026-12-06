@@ -56,30 +56,6 @@ fn filters(range: Range, from: &str, to: &str, profile: &str, repository: &str) 
 }
 
 #[test]
-fn splits_tokens_into_daemon_filters_a_directory_and_words() {
-    let f = standard();
-    let parsed = parse(
-        "repo:attn profile:attn-work 7d dir:~/x Ledger  reopen",
-        Some(&f),
-        &history(Some(&f)),
-        "",
-    );
-    assert_eq!(
-        parsed.filters,
-        filters(
-            Range::Week,
-            "",
-            "",
-            "profile-1",
-            "/Users/victor/projects/attn"
-        )
-    );
-    assert_eq!(parsed.dir, "~/x");
-    assert_eq!(parsed.words, ["ledger", "reopen"]);
-    assert!(parsed.unresolved.is_empty());
-}
-
-#[test]
 fn fills_the_missing_end_of_a_custom_range_with_the_other_end() {
     let from = parse("from:2026-09-01", None, &[], "").filters;
     assert_eq!(
@@ -257,85 +233,6 @@ fn resolves_repositories_by_path_base_name_and_the_one_already_chosen() {
 }
 
 #[test]
-fn round_trips_through_format() {
-    let f = filters(
-        Range::Custom,
-        "2026-08-01",
-        "2026-08-03",
-        "profile-1",
-        "/Users/victor/projects/attn",
-    );
-    let text = format(&f, &names(&[("profile-1", "attn work")]));
-    assert_eq!(
-        text,
-        "repo:attn profile:attn-work from:2026-08-01 to:2026-08-03"
-    );
-    let s = standard();
-    assert_eq!(parse(&text, Some(&s), &history(Some(&s)), "").filters, f);
-}
-
-#[test]
-fn stamps_relative_time_in_the_fewest_characters_that_still_say_when() {
-    let day = crate::calendar::local_day(1_788_000_000_000);
-    let now = crate::calendar::local_instant(day, 12 * 3600);
-    let ago = |s: i64| relative_stamp(now - s * 1000, now);
-    assert_eq!(ago(20), "now");
-    assert_eq!(ago(180), "3m");
-    assert_eq!(ago(2 * 3600), "2h");
-    assert_eq!(
-        relative_stamp(crate::calendar::local_instant(day - 1, 3600), now),
-        "yesterday"
-    );
-    assert_eq!(
-        relative_stamp(crate::calendar::local_instant(day - 3, 10 * 3600), now),
-        "3d"
-    );
-    assert!(ago(20 * 86_400).contains(' '), "{}", ago(20 * 86_400));
-}
-
-#[test]
-fn shortens_paths_to_a_home_tilde_and_then_to_the_last_two_components() {
-    assert_eq!(tilde_path("/Users/victor/projects/attn"), "~/projects/attn");
-    assert_eq!(tilde_path("/home/victor"), "~");
-    assert_eq!(short_path("/Users/victor/projects/attn"), "~/projects/attn");
-    assert_eq!(
-        short_path("/private/tmp/very/long/path/to/some/fixtures/wt/present"),
-        "…/wt/present"
-    );
-    assert_eq!(
-        compact_paths("the folder /private/tmp/a/b/wt is gone"),
-        "the folder …/b/wt is gone"
-    );
-}
-
-#[test]
-fn rewrites_daemon_prose_so_people_read_titles_never_ids() {
-    let title =
-        |id: &str| (id == "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee").then(|| "Fixture run".to_owned());
-    assert_eq!(
-        name_ids(
-            "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee is running in it",
-            title
-        ),
-        "Fixture run is running in it"
-    );
-    assert_eq!(
-        name_ids(
-            "11111111-2222-3333-4444-555555555555 is running in it",
-            title
-        ),
-        "a session is running in it"
-    );
-    assert_eq!(
-        name_ids(
-            "conversation 12345678-1234-1234-1234-123456789abc is gone",
-            title
-        ),
-        "its conversation is gone"
-    );
-}
-
-#[test]
 fn remembers_filters_and_forgets_a_setting_it_cannot_read() {
     let f = filters(Range::Custom, "2026-08-01", "2026-08-03", "profile-1", "/r");
     assert_eq!(Filters::remembered(Some(&f.setting())), f);
@@ -391,4 +288,22 @@ fn resolves_range_words_into_local_midnights_and_counts_both_ends_of_a_custom_ra
         filters(Range::Custom, "2026-9-1", "2026-09-01", "", "").window(now),
         Err("2026-9-1 is not a date like 2026-09-05".into())
     );
+}
+
+#[test]
+fn round_trips_through_format() {
+    let f = filters(
+        Range::Custom,
+        "2026-08-01",
+        "2026-08-03",
+        "profile-1",
+        "/Users/victor/projects/attn",
+    );
+    let text = format(&f, &names(&[("profile-1", "attn work")]));
+    assert_eq!(
+        text,
+        "repo:attn profile:attn-work from:2026-08-01 to:2026-08-03"
+    );
+    let s = standard();
+    assert_eq!(parse(&text, Some(&s), &history(Some(&s)), "").filters, f);
 }

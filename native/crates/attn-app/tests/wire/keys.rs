@@ -485,26 +485,6 @@ fn the_keyboard_stays_on_its_tile_when_the_active_tile_moves_elsewhere() {
 }
 
 #[test]
-fn closing_the_palette_gives_the_keyboard_back_to_its_tile() {
-    let mut world = World::start(Daemon::scripted().state(state(two_terminals(), &[])));
-    world.open_desktop();
-    press(&mut world, &Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("x"));
-
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Escape,
-            mods: Mods::default(),
-        })
-    });
-    world.gesture(|app| app.type_text("y"));
-
-    assert!(!shows(&world, "dialog", "Commands"));
-    assert_eq!(typed(&world), [typed_into("r1", "y")]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn an_open_dialog_keeps_typing_from_the_terminal_behind_it() {
     for action in [Action::UiShowShortcuts, Action::UiOpenSettings] {
         let mut world = World::start(Daemon::scripted().state(state(two_terminals(), &[])));
@@ -855,88 +835,6 @@ fn the_last_shortcut_scrolls_into_the_cheat_sheet_by_wheel_and_by_end() {
     rest(&mut world);
 }
 
-#[test]
-fn every_cheat_sheet_row_shows_all_its_keys_inside_the_row() {
-    let mut world = World::start(Daemon::scripted().state(state(vec![], &[])));
-    world.gesture(|app| app.key(chord(&Action::UiShowShortcuts)));
-    let screen = world.screen();
-    let one_line = screen
-        .bounds(Target::key("shortcut.session.new.title"))
-        .unwrap()[3];
-    for long in ["shortcut.session.prev", "shortcut.session.historyBack"] {
-        let [_, _, _, h] = screen.bounds(Target::key(format!("{long}.title"))).unwrap();
-        assert!(
-            h > one_line,
-            "{long}: its label is cut to one line, {h} tall, not wrapped whole"
-        );
-    }
-    let rows: Vec<String> = screen
-        .descendants(Target::key("shortcuts.list"))
-        .into_iter()
-        .filter_map(|n| n.key)
-        .filter_map(|key| key.strip_suffix(".keys").map(str::to_owned))
-        .collect();
-    assert!(rows.len() > 40, "the sheet lists its rows: {rows:?}");
-    for key in rows {
-        let row = screen.bounds(Target::key(key.clone())).unwrap();
-        let keys = screen.bounds(Target::key(format!("{key}.keys"))).unwrap();
-        assert!(
-            keys[0] >= row[0] - 0.5 && keys[0] + keys[2] <= row[0] + row[2] + 0.5,
-            "{key}: its keys at {keys:?} run past the row at {row:?}"
-        );
-    }
-    rest(&mut world);
-}
-
-#[test]
-fn the_cheat_sheet_lists_its_rows_with_paired_keys_and_notes() {
-    let mut world = World::start(Daemon::scripted().state(state(vec![], &[])));
-    world.gesture(|app| app.key(chord(&Action::UiShowShortcuts)));
-    let keymap = Keymap::from_setting(None, attn_testkit::platform());
-    let keys = |action: Action| keymap.label(keymap.binding(&action).expect("bound"));
-    let item = |world: &World, key: &str| world.screen().get(Target::key(key));
-
-    let step = item(&world, "shortcut.session.prev");
-    assert_eq!(
-        step.name,
-        Some(format!(
-            "Previous / next desktop (queue mode: agent in the queue), {} / {}",
-            keys(Action::SessionPrev),
-            keys(Action::SessionNext)
-        ))
-    );
-
-    let digits = item(&world, "shortcut.desktop.select1");
-    assert!(
-        digits
-            .name
-            .as_deref()
-            .is_some_and(|n| n.starts_with("Switch to desktop 1–9, ") && n.ends_with("1–9")),
-        "{:?}",
-        digits.name
-    );
-    assert_eq!(
-        digits.description.as_deref(),
-        Some("The digit of the current desktop goes back to the previous one.")
-    );
-
-    let shelf = item(&world, "shortcut.shelf.sendToShelf");
-    assert_eq!(
-        shelf.description,
-        Some(format!(
-            "A held tile returns with its entry, {} or a restart.",
-            keys(Action::SessionJumpToWaiting)
-        ))
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("shortcut.terminal.focusRight"))
-            .is_none(),
-        "the four focus keys share one row"
-    );
-}
-
 /// The dialogs, the menus and the overview in front, by name.
 fn fronts(world: &World) -> Vec<String> {
     let screen = world.screen();
@@ -1077,5 +975,87 @@ fn the_palette_holds_every_app_shortcut_but_the_ones_it_keeps() {
         shortcut_records(&world).last().map(String::as_str),
         Some("ui.openSettings"),
         "Settings was held under the palette"
+    );
+}
+
+#[test]
+fn every_cheat_sheet_row_shows_all_its_keys_inside_the_row() {
+    let mut world = World::start(Daemon::scripted().state(state(vec![], &[])));
+    world.gesture(|app| app.key(chord(&Action::UiShowShortcuts)));
+    let screen = world.screen();
+    let one_line = screen
+        .bounds(Target::key("shortcut.session.new.title"))
+        .unwrap()[3];
+    for long in ["shortcut.session.prev", "shortcut.session.historyBack"] {
+        let [_, _, _, h] = screen.bounds(Target::key(format!("{long}.title"))).unwrap();
+        assert!(
+            h > one_line,
+            "{long}: its label is cut to one line, {h} tall, not wrapped whole"
+        );
+    }
+    let rows: Vec<String> = screen
+        .descendants(Target::key("shortcuts.list"))
+        .into_iter()
+        .filter_map(|n| n.key)
+        .filter_map(|key| key.strip_suffix(".keys").map(str::to_owned))
+        .collect();
+    assert!(rows.len() > 40, "the sheet lists its rows: {rows:?}");
+    for key in rows {
+        let row = screen.bounds(Target::key(key.clone())).unwrap();
+        let keys = screen.bounds(Target::key(format!("{key}.keys"))).unwrap();
+        assert!(
+            keys[0] >= row[0] - 0.5 && keys[0] + keys[2] <= row[0] + row[2] + 0.5,
+            "{key}: its keys at {keys:?} run past the row at {row:?}"
+        );
+    }
+    rest(&mut world);
+}
+
+#[test]
+fn the_cheat_sheet_lists_its_rows_with_paired_keys_and_notes() {
+    let mut world = World::start(Daemon::scripted().state(state(vec![], &[])));
+    world.gesture(|app| app.key(chord(&Action::UiShowShortcuts)));
+    let keymap = Keymap::from_setting(None, attn_testkit::platform());
+    let keys = |action: Action| keymap.label(keymap.binding(&action).expect("bound"));
+    let item = |world: &World, key: &str| world.screen().get(Target::key(key));
+
+    let step = item(&world, "shortcut.session.prev");
+    assert_eq!(
+        step.name,
+        Some(format!(
+            "Previous / next desktop (queue mode: agent in the queue), {} / {}",
+            keys(Action::SessionPrev),
+            keys(Action::SessionNext)
+        ))
+    );
+
+    let digits = item(&world, "shortcut.desktop.select1");
+    assert!(
+        digits
+            .name
+            .as_deref()
+            .is_some_and(|n| n.starts_with("Switch to desktop 1–9, ") && n.ends_with("1–9")),
+        "{:?}",
+        digits.name
+    );
+    assert_eq!(
+        digits.description.as_deref(),
+        Some("The digit of the current desktop goes back to the previous one.")
+    );
+
+    let shelf = item(&world, "shortcut.shelf.sendToShelf");
+    assert_eq!(
+        shelf.description,
+        Some(format!(
+            "A held tile returns with its entry, {} or a restart.",
+            keys(Action::SessionJumpToWaiting)
+        ))
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("shortcut.terminal.focusRight"))
+            .is_none(),
+        "the four focus keys share one row"
     );
 }

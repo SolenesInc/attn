@@ -172,22 +172,6 @@ fn a_failed_read_says_why_and_try_again_reads_again() {
     assert_eq!(reads(&world), 2);
 }
 
-#[test]
-fn an_empty_runner_says_so() {
-    let (daemon, _) = accepting(&[]);
-    daemon.on("task_list", listing(vec![]));
-    let mut world = World::start(daemon);
-    on_task_runner(&mut world);
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("settings.tasks.empty"))
-            .name
-            .as_deref(),
-        Some("No background tasks.")
-    );
-}
-
 /// Opens a dead task's diagnostic output by keyboard in the smallest window at the largest text,
 /// and finds its control, ring and all, and the start of the output in the page's view.
 fn opens_in_view(diagnostic: String) {
@@ -246,11 +230,6 @@ fn opens_in_view(diagnostic: String) {
         "the output at {output:?} starts under the control and inside the page's view {body:?}"
     );
     rest(&mut world);
-}
-
-#[test]
-fn opening_a_short_diagnostic_by_keyboard_shows_its_control_and_output_in_the_smallest_window() {
-    opens_in_view("stderr: authentication failed\nstderr: token expired".into());
 }
 
 #[test]

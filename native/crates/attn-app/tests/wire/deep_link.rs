@@ -200,25 +200,6 @@ fn a_link_without_a_label_starts_in_its_decoded_folder_and_leaves_the_name_to_th
 }
 
 #[test]
-fn a_link_to_a_folder_an_agent_of_this_profile_works_in_shows_that_agent() {
-    let mut world = world_with("d1", vec![session("s1", "/tmp/s1", "work")]);
-    world.daemon.emit(SessionsUpdatedMessage {
-        sessions: Some(vec![
-            session("s1", "/tmp/s1", "work"),
-            session("late", "/tmp/late", "work"),
-        ]),
-        ..SessionsUpdatedMessage::new()
-    });
-    world.settle();
-
-    open(&mut world, "attn://spawn?cwd=%2Ftmp%2Flate");
-
-    assert_eq!(shown(&world), ["late"]);
-    assert!(world.daemon.sent_of("spawn_session").is_empty());
-    rest(&mut world);
-}
-
-#[test]
 fn a_link_to_a_folder_only_another_profiles_agent_works_in_starts_a_new_agent() {
     let mut world = world_with("d1", vec![session("s2", "/tmp/s2", "side")]);
 

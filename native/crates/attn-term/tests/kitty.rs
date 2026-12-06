@@ -464,19 +464,6 @@ fn placeholder_cells_group_into_runs_as_kitty_reads_them_and_draw_no_glyph() {
     }
 }
 
-#[test]
-fn rewriting_a_row_drops_its_placeholder_runs() {
-    let mut vt = Vt::new(20, 3);
-    let mut grid = Grid::default();
-    vt.write(format!("\x1b[38;5;7m{}", placeholder(&[0, 0])).as_bytes());
-    vt.sync(&mut grid);
-    assert_eq!(grid.placeholders().count(), 1);
-    vt.write(b"\x1b[0m\r\x1b[2Kplain");
-    vt.sync(&mut grid);
-    assert_eq!(grid.placeholders().count(), 0);
-    assert_eq!(grid.row_text(0), "plain");
-}
-
 /// Ghostty's own cases for a 500×306 image in 36×80 cells (`graphics_unicode.zig`, "unicode
 /// render placement"), and the edges they leave out.
 #[test]

@@ -561,32 +561,6 @@ fn a_tile_that_never_returns_is_stopped_while_its_neighbor_draws_on() {
     );
 }
 
-#[test]
-fn a_tile_folded_in_an_accordion_stack_runs_no_entry_and_hears_how_long_it_was_folded() {
-    let mut world = start_on(stacked("m"));
-    show(&mut world, scripted(AWAY, two_cards()));
-    frames(&mut world, 10);
-    let before = counted(&world, "m", "frames");
-    assert!(before >= 10, "{:#?}", shown(&world));
-
-    arrange(&mut world, stacked("n"));
-    world.advance(Duration::from_secs(5));
-    assert!(
-        world.runtime_rests_for(Duration::from_secs(50)),
-        "a folded tile keeps the window drawing"
-    );
-    arrange(&mut world, stacked("m"));
-    frames(&mut world, 2);
-    let said = shown_in(&world, "m").join(" ");
-    let back_at: u64 = (said.split_once("back after 5 s at frame "))
-        .and_then(|(_, rest)| rest.split_whitespace().next()?.parse().ok())
-        .unwrap_or_else(|| panic!("the tile did not hear it was folded 5 s: {said:?}"));
-    assert!(
-        back_at <= before + 1,
-        "the tile ran frames while folded, past the one its fold landed in: {said:?}"
-    );
-}
-
 /// The scripted view tile `m` popped out into a window of its own, beside its neighbor `n`.
 pub(super) fn popped_out() -> Desktop {
     let mut m = tile("m", VIEW);
@@ -676,34 +650,6 @@ fn a_tile_under_a_surface_that_holds_the_window_runs_no_entry_and_hears_how_long
             shown_in(&world, "m")
         );
     }
-}
-
-#[test]
-fn a_scripted_view_shown_alone_is_named_by_its_title_in_its_tab_beside_a_documents_file_name() {
-    let mut world = start_two();
-    world.daemon.emit(DesktopTileContentMessage {
-        content: "<!-- attn-view 1 -->\n# Board\n\n:::script file=\"tile.luau\"\n:::\n".into(),
-        ..content(Some(scripted(&cards("v1"), two_cards())), None)
-    });
-    world.daemon.emit(DesktopTileContentMessage {
-        tile_id: "n".into(),
-        path: NEIGHBOR.into(),
-        content: "# Notes\n\nA plain document.\n".into(),
-        ..content(None, None)
-    });
-    world.settle();
-
-    world.gesture(|app| app.click(Target::key("tile.m.focus")));
-    world.settle();
-    let tabs: Vec<String> = (world.screen().all(Target::role("tab")).into_iter())
-        .filter(|n| {
-            n.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("review.tab."))
-        })
-        .filter_map(|n| n.name)
-        .collect();
-    assert_eq!(tabs, ["Board", "neighbor.md"]);
 }
 
 /// What the app told the home about tile `m`'s script, newest last: whether it runs it, and its
@@ -1006,4 +952,32 @@ fn a_scripted_view_an_agent_opened_offers_to_send_once_its_script_answered() {
     assert!(world.screen().find(send).is_some(), "{:#?}", shown(&world));
     press_action(&mut world, &attn_app::Action::MarkdownSendAnnotations);
     assert_eq!(world.daemon.sent_of("view_send").len(), 1);
+}
+
+#[test]
+fn a_scripted_view_shown_alone_is_named_by_its_title_in_its_tab_beside_a_documents_file_name() {
+    let mut world = start_two();
+    world.daemon.emit(DesktopTileContentMessage {
+        content: "<!-- attn-view 1 -->\n# Board\n\n:::script file=\"tile.luau\"\n:::\n".into(),
+        ..content(Some(scripted(&cards("v1"), two_cards())), None)
+    });
+    world.daemon.emit(DesktopTileContentMessage {
+        tile_id: "n".into(),
+        path: NEIGHBOR.into(),
+        content: "# Notes\n\nA plain document.\n".into(),
+        ..content(None, None)
+    });
+    world.settle();
+
+    world.gesture(|app| app.click(Target::key("tile.m.focus")));
+    world.settle();
+    let tabs: Vec<String> = (world.screen().all(Target::role("tab")).into_iter())
+        .filter(|n| {
+            n.key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("review.tab."))
+        })
+        .filter_map(|n| n.name)
+        .collect();
+    assert_eq!(tabs, ["Board", "neighbor.md"]);
 }

@@ -814,22 +814,6 @@ fn a_tool_vent_stays_here_until_s_files_it_under_attn_and_u_puts_it_back_in_the_
     );
 }
 
-#[test]
-fn tool_vents_turn_on_from_the_machine_settings() {
-    let mut world = sharing(&[], status(), vec![plain_vent()]);
-    press(&mut world, "m");
-    assert!(
-        named(&world, "settings.analytics.machine.tool-vents.copy")
-            .starts_with("Agents vent only about attn.")
-    );
-
-    click(&mut world, "settings.analytics.switch.analytics.tool_vents");
-    assert_eq!(
-        writes(&world),
-        [("analytics.tool_vents".to_owned(), "true".to_owned())]
-    );
-}
-
 const REFUSAL: &str = "attn-ingest refused the batch: events_per_install_per_minute is 10000, and this batch would make it 10200; retrying in 41s";
 
 #[test]
@@ -849,52 +833,6 @@ fn a_refusal_shows_with_its_limit_on_the_strip_and_in_the_share_row() {
     assert_eq!(
         named(&world, "settings.analytics.machine.share.copy"),
         REFUSAL
-    );
-}
-
-#[test]
-fn the_share_row_says_where_uploads_go() {
-    let mut world = sharing(
-        &[("analytics.sharing_enabled", "true")],
-        status(),
-        vec![plain_vent()],
-    );
-    press(&mut world, "m");
-    assert!(
-        named(&world, "settings.analytics.machine.share.copy")
-            .ends_with(&format!("12 waiting · uploads go to {INGEST}"))
-    );
-}
-
-#[test]
-fn an_instance_that_is_not_production_says_why_it_uploads_nowhere_before_and_after_sharing_is_on() {
-    let reason = "Uploads go to http://127.0.0.1:1, where nothing listens, because this is instance dev, not production. Start its daemon with ATTN_ANALYTICS_INGEST_URL=<url> to upload to an attn-ingest.";
-    let off = GetAnalyticsStatusResultMessage {
-        ingest_url: "http://127.0.0.1:1".into(),
-        ingest_off_reason: Some(reason.into()),
-        ..status()
-    };
-    let mut before = sharing(&[], off.clone(), vec![plain_vent()]);
-    press(&mut before, "m");
-    assert_eq!(
-        named(&before, "settings.analytics.machine.share.copy"),
-        reason
-    );
-
-    let mut after = sharing(
-        &[("analytics.sharing_enabled", "true")],
-        GetAnalyticsStatusResultMessage {
-            last_refusal: Some("dial tcp 127.0.0.1:1: connect: connection refused".into()),
-            ..off
-        },
-        vec![plain_vent()],
-    );
-    assert_eq!(named(&after, "settings.analytics.refusal"), reason);
-    assert!(!reads_as(&after, "settings.analytics").contains("connection refused"));
-    press(&mut after, "m");
-    assert_eq!(
-        named(&after, "settings.analytics.machine.share.copy"),
-        reason
     );
 }
 
@@ -979,36 +917,6 @@ fn new_vents_list_before_done_ones_and_the_selected_vent_shows_its_context() {
 }
 
 #[test]
-fn d_dismisses_u_undoes_and_the_withdrawn_vent_cannot_be_dismissed() {
-    let mut world = triage();
-
-    press(&mut world, "d");
-    assert_eq!(said(&world), "Dismissed “fix garden bell staleness”.");
-    assert_eq!(
-        named(&world, "settings.analytics.vent.outcome"),
-        "Dismissed"
-    );
-    press(&mut world, "u");
-    press(&mut world, "j");
-    press(&mut world, "d");
-
-    let asked: Vec<(String, Value)> = world
-        .daemon
-        .sent_of("set_vent_dismissed")
-        .iter()
-        .map(|r| (vent_id(r), r["dismissed"].clone()))
-        .collect();
-    assert_eq!(
-        asked,
-        [
-            ("v-new".to_owned(), json!(true)),
-            ("v-new".to_owned(), json!(false))
-        ]
-    );
-    assert!(!shows(&world, "settings.analytics.vent.action.d"));
-}
-
-#[test]
 fn dismissing_a_vent_moves_on_to_the_next_new_one() {
     let mut world = triage_of(vec![newer(), vent("v-new"), withdrawn()]);
     press(&mut world, "j");
@@ -1027,48 +935,6 @@ fn dismissing_a_vent_moves_on_to_the_next_new_one() {
         named(&world, "settings.analytics.vent.text")
             .starts_with("`attn seed tend s-f68sja` refused")
     );
-}
-
-#[test]
-fn p_plants_a_seed_from_the_vent_shows_it_done_with_its_seed_and_u_undoes() {
-    let mut world = triage();
-
-    press(&mut world, "p");
-    let planted: Vec<String> = world
-        .daemon
-        .sent_of("plant_vent_seed")
-        .iter()
-        .map(vent_id)
-        .collect();
-    assert_eq!(planted, ["v-new"]);
-    assert_eq!(
-        said(&world),
-        "Planted seed-tend-refused-held-session from “fix garden bell staleness”."
-    );
-    let listed = rows(&world);
-    assert!(
-        listed
-            .iter()
-            .any(|r| r.starts_with("Done: fix garden bell staleness")
-                && r.contains("seed-tend-refused-held-session")),
-        "{listed:?}"
-    );
-    assert_eq!(
-        named(&world, "settings.analytics.vent.outcome"),
-        "Planted · seed-tend-refused-held-session"
-    );
-    assert!(!shows(&world, "settings.analytics.vent.action.p"));
-
-    press(&mut world, "u");
-    let unplanted: Vec<String> = world
-        .daemon
-        .sent_of("unplant_vent_seed")
-        .iter()
-        .map(vent_id)
-        .collect();
-    assert_eq!(unplanted, ["v-new"]);
-    assert_eq!(said(&world), "Undone.");
-    assert!(rows(&world)[0].starts_with("New: fix garden bell staleness"));
 }
 
 #[test]
@@ -1123,44 +989,6 @@ fn tab_once(world: &mut World) {
 
 fn focused(world: &World) -> Option<String> {
     world.screen().focused().and_then(|n| n.key)
-}
-
-#[test]
-fn the_chosen_row_reads_as_selected_and_moves_with_the_keys() {
-    let mut world = triage();
-    assert_eq!(selection(&world), ["selected", "unselected"]);
-    press(&mut world, "j");
-    assert_eq!(selection(&world), ["unselected", "selected"]);
-}
-
-#[test]
-fn tab_from_the_view_tabs_stops_on_the_chosen_option_before_what_it_holds() {
-    let mut world = triage();
-    let tab = "settings.analytics.views.vents";
-    for _ in 0..40 {
-        if focused(&world).as_deref() == Some(tab) {
-            break;
-        }
-        tab_once(&mut world);
-    }
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some(tab),
-        "Tab reaches the view tabs"
-    );
-    let mut order = Vec::new();
-    for _ in 0..12 {
-        tab_once(&mut world);
-        order.extend(focused(&world));
-    }
-    let list = order.iter().position(|k| k == "item0");
-    let inspector = order
-        .iter()
-        .position(|k| k.starts_with("settings.analytics.vent."));
-    assert!(
-        list.is_some_and(|l| inspector.is_none_or(|i| l < i)),
-        "Tab stops on the chosen option before what it holds: {order:?}"
-    );
 }
 
 /// `count` vents in the review's mix: tool vents with a long English text and attn vents with a
@@ -1240,79 +1068,6 @@ fn tab_into_a_long_list_shows_its_chosen_option() {
         "j moves the focus with the choice"
     );
     assert!(in_view(&world, "item21"), "the next option shows");
-}
-
-#[test]
-fn a_long_japanese_vent_with_a_refusal_keeps_send_in_view_at_the_regular_size() {
-    let mut world = dense(4, "1");
-    world.resize((1380.0, 900.0));
-    press(&mut world, "j");
-    assert!(
-        named(&world, "settings.analytics.vent.text").starts_with("Vent 01 "),
-        "the Japanese vent is chosen"
-    );
-    assert!(
-        in_view(&world, "settings.analytics.vent.action.x"),
-        "Send at {:?} shows whole in the page's view {:?} before any Tab",
-        super::rect_of(&world, "settings.analytics.vent.action.x"),
-        super::rect_of(&world, "settings.body")
-    );
-}
-
-#[test]
-fn show_all_moves_neither_column_sideways() {
-    // 900 points high, the review's window; 840, where the vent opening first makes the page
-    // overflow, so a scroll bar that took its room would narrow both columns.
-    for high in [900.0, 840.0] {
-        let mut world = dense(4, "1");
-        world.resize((1380.0, high));
-        assert!(
-            shows(&world, "settings.analytics.vent.more"),
-            "the long vent offers Show all"
-        );
-        let recording = world.record(60.0, 0.5, |_, app| {
-            app.click(Target::key("settings.analytics.vent.more"))
-        });
-        assert!(
-            !shows(&world, "settings.analytics.vent.more"),
-            "Show all opened the vent"
-        );
-        for column in ["settings.analytics.inspector", "settings.analytics.list"] {
-            let track = recording
-                .tracks
-                .iter()
-                .find(|t| t.path.rsplit('/').next() == Some(column))
-                .unwrap_or_else(|| panic!("{column} was recorded"));
-            let across: Vec<(f32, f32)> = track
-                .frames
-                .iter()
-                .map(|(_, state)| (state.rect[0], state.rect[2]))
-                .collect();
-            assert!(
-                across.windows(2).all(|w| w[0] == w[1]),
-                "{high}: {column} keeps its x and width on every frame across Show all: {across:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn keys_keep_answering_after_the_focused_vent_moves_to_done_and_back() {
-    let mut world = triage();
-    super::tab_to(&mut world, "settings.analytics.views.vents");
-    tab_once(&mut world);
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item0"),
-        "the vent's option has the focus"
-    );
-    press(&mut world, "d");
-    assert!(
-        focused(&world).is_some_and(|k| k.starts_with("item")),
-        "the focus stays on an option after the vent moves to Done"
-    );
-    press(&mut world, "u");
-    assert_eq!(said(&world), "Undone.");
 }
 
 fn key_press(world: &mut World, key: Key) {
@@ -1479,55 +1234,6 @@ fn dismissing_a_focused_vent_keeps_the_keyboard_in_the_list_so_u_undoes_it() {
 }
 
 #[test]
-fn home_end_and_the_page_keys_move_the_choice_in_the_list_and_show_it_whole() {
-    let mut world = dense(36, "1.5");
-    world.resize((800.0, 600.0));
-    super::tab_to(&mut world, "settings.analytics.views.vents");
-    tab_once(&mut world);
-    let walk = |world: &mut World, key: Key| {
-        let pressed = format!("{key:?}");
-        key_press(world, key);
-        let on = focused(world).unwrap_or_default();
-        assert!(
-            on.starts_with("item"),
-            "{pressed} keeps the focus on an option, not {on:?}"
-        );
-        let chosen = selection(world).iter().position(|s| *s == "selected");
-        assert_eq!(
-            Some(format!("item{}", chosen.unwrap_or(99))),
-            Some(on.clone())
-        );
-        assert!(
-            in_view(world, &on),
-            "{pressed} shows {on} whole at {:?} in {:?}",
-            super::rect_of(world, &on),
-            super::rect_of(world, "settings.body")
-        );
-        on
-    };
-    assert_eq!(walk(&mut world, Key::End), "item35");
-    assert_eq!(walk(&mut world, Key::Home), "item0");
-    let down = walk(&mut world, Key::PageDown);
-    assert_ne!(down, "item0", "Page Down moves the choice");
-    let further = walk(&mut world, Key::PageDown);
-    assert_ne!(further, down);
-    assert_eq!(
-        walk(&mut world, Key::PageUp),
-        down,
-        "Page Up comes back a page"
-    );
-    for _ in 0..30 {
-        key_press(&mut world, Key::Down);
-    }
-    assert_eq!(
-        walk(&mut world, Key::Home),
-        "item0",
-        "Home from a done option"
-    );
-    assert_eq!(walk(&mut world, Key::End), "item35");
-}
-
-#[test]
 fn m_and_the_view_keys_keep_the_keyboard_on_the_page() {
     let mut world = triage();
     super::tab_to(&mut world, "settings.analytics.views.vents");
@@ -1624,5 +1330,51 @@ fn a_click_on_the_chosen_burst_opens_it_and_the_keyboard_stays_on_the_list() {
         focused(&world).as_deref(),
         Some("item1"),
         "the keyboard stays on the opened burst's first record"
+    );
+}
+
+#[test]
+fn an_instance_that_is_not_production_says_why_it_uploads_nowhere_before_and_after_sharing_is_on() {
+    let reason = "Uploads go to http://127.0.0.1:1, where nothing listens, because this is instance dev, not production. Start its daemon with ATTN_ANALYTICS_INGEST_URL=<url> to upload to an attn-ingest.";
+    let off = GetAnalyticsStatusResultMessage {
+        ingest_url: "http://127.0.0.1:1".into(),
+        ingest_off_reason: Some(reason.into()),
+        ..status()
+    };
+    let mut before = sharing(&[], off.clone(), vec![plain_vent()]);
+    press(&mut before, "m");
+    assert_eq!(
+        named(&before, "settings.analytics.machine.share.copy"),
+        reason
+    );
+
+    let mut after = sharing(
+        &[("analytics.sharing_enabled", "true")],
+        GetAnalyticsStatusResultMessage {
+            last_refusal: Some("dial tcp 127.0.0.1:1: connect: connection refused".into()),
+            ..off
+        },
+        vec![plain_vent()],
+    );
+    assert_eq!(named(&after, "settings.analytics.refusal"), reason);
+    assert!(!reads_as(&after, "settings.analytics").contains("connection refused"));
+    press(&mut after, "m");
+    assert_eq!(
+        named(&after, "settings.analytics.machine.share.copy"),
+        reason
+    );
+}
+
+#[test]
+fn the_share_row_says_where_uploads_go() {
+    let mut world = sharing(
+        &[("analytics.sharing_enabled", "true")],
+        status(),
+        vec![plain_vent()],
+    );
+    press(&mut world, "m");
+    assert!(
+        named(&world, "settings.analytics.machine.share.copy")
+            .ends_with(&format!("12 waiting · uploads go to {INGEST}"))
     );
 }

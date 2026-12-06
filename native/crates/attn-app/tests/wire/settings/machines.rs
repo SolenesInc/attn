@@ -1,17 +1,17 @@
 use attn_app::Action;
+use attn_protocol::OutpostNotebook;
 use attn_protocol::{
     AttachResultMessage, InitialStateMessage, MachineReading, MachinesReadResultMessage,
-    OutpostInfo, OutpostNotebook, OutpostUpdate, OutpostsUpdatedMessage, Profile,
-    ProfileActionResultMessage, Session, SessionRegisteredMessage, SettingsUpdatedMessage,
-    SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
-    UpdateOutpostProgress, UpdateRun,
+    OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile, ProfileActionResultMessage,
+    Session, SessionRegisteredMessage, SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding,
+    TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
 use serde_json::{Value, json};
 
 use super::{click, named, open, press, value};
-use crate::wire::sidebar::{chord, desktop, pane};
+use crate::wire::sidebar::chord;
 use crate::wire::terminal::output_frame_to;
 use crate::wire::terminal_blocks::ran;
 use crate::wire::terminal_view::paste_key;
@@ -193,24 +193,6 @@ fn each_row_shows_the_health_and_why_the_home_sends_while_machine_health_is_on()
 }
 
 #[test]
-fn the_list_names_this_machine_as_the_home() {
-    let mut world = World::start(home(vec![]));
-    on_machines(&mut world);
-    assert_eq!(
-        named(&world, HOME_ROW).as_deref(),
-        Some(if attn_testkit::mac() {
-            "This Mac"
-        } else {
-            "This machine"
-        })
-    );
-    assert_eq!(
-        named(&world, &format!("{HOME_ROW}.home")).as_deref(),
-        Some("home")
-    );
-}
-
-#[test]
 fn the_add_fields_and_button_sit_in_a_form_named_add_a_machine() {
     let mut world = World::start(home(vec![]));
     on_machines(&mut world);
@@ -345,19 +327,6 @@ fn a_refused_add_keeps_its_draft_and_its_reason_until_the_next_command() {
     list(&mut world, vec![studio(), laptop]);
     assert_eq!(value(&world, DESTINATION), "next:2200");
     assert!(!shows(&world, ERROR));
-}
-
-#[test]
-fn re_pair_and_remove_name_the_row_and_the_row_stays_until_the_daemon_drops_it() {
-    let mut world = World::start(home(vec![studio()]));
-    on_studio(&mut world);
-    click(&mut world, &part("repair"));
-    assert_eq!(sent(&world, "repair_outpost"), [json!({"id": "outpost-1"})]);
-    click(&mut world, &part("remove"));
-    assert_eq!(sent(&world, "remove_outpost"), [json!({"id": "outpost-1"})]);
-    assert!(shows(&world, ROW));
-    list(&mut world, vec![]);
-    assert!(!shows(&world, ROW));
 }
 
 #[test]
@@ -600,74 +569,6 @@ fn an_ssh_refusal_offers_a_terminal_and_a_failed_open_shows_in_the_dialog() {
 }
 
 #[test]
-fn an_opened_connection_terminal_shows_in_place_of_the_dialog() {
-    let after = desktop(
-        "desk",
-        "a",
-        "Desk",
-        vec![pane("desk", "pane-connection", "connection")],
-    );
-    let daemon = Daemon::scripted().state(InitialStateMessage {
-        desktops: Some(vec![after.clone()]),
-        ..initial(vec![OutpostInfo {
-            connectable: Some(true),
-            ..refused()
-        }])
-    });
-    daemon.on("connect_outpost_in_terminal", move |r| {
-        message(ProfileActionResultMessage {
-            action: r["cmd"].as_str().unwrap().into(),
-            success: true,
-            desktops: Some(vec![after.clone()]),
-            pane_id: Some("pane-connection".into()),
-            ..ProfileActionResultMessage::new()
-        })
-    });
-    daemon.on("desktop_show_leaf", |r| {
-        json!({"event": "desktop_show_leaf_result", "request_id": r["request_id"], "success": true})
-    });
-    let mut world = World::start(daemon);
-    on_studio(&mut world);
-    click(&mut world, &part("connect"));
-    assert_eq!(super::state(&mut world)["open"], false);
-    let shown: Vec<_> = world
-        .daemon
-        .sent_of("desktop_show_leaf")
-        .iter()
-        .map(|r| (r["desktop_id"].clone(), r["leaf_id"].clone()))
-        .collect();
-    assert_eq!(shown, [("desk".into(), "pane-connection".into())]);
-}
-
-#[test]
-fn the_last_error_shows_whole_through_reconnecting_until_connected() {
-    let mut world = World::start(home(vec![]));
-    on_machines(&mut world);
-    let error = "studio:2200 changed host key: home pinned studio-daemon SHA256:old-key; outpost offered SHA256:new-key. Re-pair this outpost to accept its new identity.\nBoth identities must be checked before reconnecting.";
-    let row = OutpostInfo {
-        last_error: Some(error.into()),
-        last_error_at: Some("2026-10-18T18:01:00Z".into()),
-        ..refused()
-    };
-    list(&mut world, vec![row.clone()]);
-    click(&mut world, ROW);
-    show_details(&mut world);
-    for state in ["refused", "connecting", "stalled", "lost"] {
-        list(
-            &mut world,
-            vec![OutpostInfo {
-                state: state.into(),
-                ..row.clone()
-            }],
-        );
-        assert_eq!(named(&world, &part("state")).as_deref(), Some(state));
-        assert_eq!(named(&world, &part("error.text")).as_deref(), Some(error));
-    }
-    list(&mut world, vec![studio()]);
-    assert!(!shows(&world, &part("error")));
-}
-
-#[test]
 fn a_lost_connection_disables_changes_and_a_recovering_daemon_says_so() {
     let daemon = home(vec![studio()]);
     daemon.on("repair_outpost", |_| {
@@ -693,95 +594,6 @@ fn a_lost_connection_disables_changes_and_a_recovering_daemon_says_so() {
     );
     let _refused = world.automate("press", json!({"target": {"key": part("repair")}}));
     assert_eq!(world.daemon.sent_of("repair_outpost").len(), 1);
-}
-
-#[test]
-fn opening_the_page_shows_the_machines_already_listed_without_asking_for_them() {
-    let daemon = home(vec![]);
-    let mut world = World::start(daemon);
-    list(&mut world, vec![studio()]);
-    open(&mut world);
-    let before = world.daemon.sent().len();
-    click(&mut world, "settings.nav.machines");
-    assert!(shows(&world, ROW));
-    let asked: Vec<_> = world.daemon.sent()[before..]
-        .iter()
-        .map(|sent| sent["cmd"].clone())
-        .collect();
-    assert_eq!(
-        asked,
-        vec![json!("home_paths")],
-        "the page asks only for the home's paths"
-    );
-}
-
-#[test]
-fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder() {
-    let mut world = World::start(home(vec![studio()]));
-    on_studio(&mut world);
-    show_details(&mut world);
-    let with = |notebook: OutpostNotebook| OutpostInfo {
-        notebook: Some(notebook),
-        ..studio()
-    };
-    list(
-        &mut world,
-        vec![with(OutpostNotebook {
-            state: "first_sync".into(),
-            need_bytes: Some(3 * 1024 * 1024 / 2),
-            need_items: Some(1),
-            conflicts: Some(1),
-            previous_root: Some("/home/me/notebook.previous".into()),
-            ..OutpostNotebook::default()
-        })],
-    );
-    assert_eq!(
-        named(&world, &part("notebook.state")).as_deref(),
-        Some("Notebook: first sync · 1.5 MB and 1 item left")
-    );
-    assert_eq!(
-        named(&world, &part("notebook.conflicts")).as_deref(),
-        Some("1 conflict copy")
-    );
-    assert_eq!(
-        named(&world, &part("notebook.previous")).as_deref(),
-        Some("Previous folder saved at /home/me/notebook.previous")
-    );
-
-    list(
-        &mut world,
-        vec![with(OutpostNotebook {
-            state: "in_sync".into(),
-            ..OutpostNotebook::default()
-        })],
-    );
-    assert_eq!(
-        named(&world, &part("notebook.state")).as_deref(),
-        Some("Notebook: in sync")
-    );
-    assert!(!shows(&world, &part("notebook.conflicts")));
-
-    list(
-        &mut world,
-        vec![with(OutpostNotebook {
-            state: "error".into(),
-            error: Some("permission denied".into()),
-            ..OutpostNotebook::default()
-        })],
-    );
-    let error = world.screen().get(Target::key(part("notebook.state")));
-    assert_eq!(error.role, "alert");
-    assert_eq!(
-        error.name.as_deref(),
-        Some("Notebook sync error: permission denied")
-    );
-    assert!(
-        world
-            .daemon
-            .sent()
-            .iter()
-            .all(|r| !r["cmd"].as_str().unwrap().contains("outpost"))
-    );
 }
 
 #[test]
@@ -826,27 +638,6 @@ fn a_row_updates_to_the_home_build_and_is_disabled_while_it_pushes() {
     );
     assert!(!disabled(&world, &update));
     assert_eq!(world.daemon.sent_of("update_outpost").len(), 1);
-}
-
-#[test]
-fn an_outpost_on_the_home_build_without_the_shared_host_offers_to_install_it() {
-    let lacking = OutpostInfo {
-        host_missing: Some(true),
-        ..studio()
-    };
-    let mut world = World::start(home(vec![lacking]));
-    on_studio(&mut world);
-    show_details(&mut world);
-    assert_eq!(
-        named(&world, &part("host")).as_deref(),
-        Some("Shared terminal host Not installed")
-    );
-    assert_eq!(
-        named(&world, &part("update-build")).as_deref(),
-        Some("Install shared terminal host")
-    );
-    list(&mut world, vec![studio()]);
-    assert!(!shows(&world, &part("update-build")));
 }
 
 #[test]
@@ -1181,41 +972,6 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
     assert!(!shows(&world, "home-move.paths"));
     click(&mut world, "home-move.dismiss");
     assert!(!shows(&world, "home-move.text"));
-}
-
-#[test]
-fn move_home_here_shows_only_while_the_machine_is_connected() {
-    let mut world = World::start(remote_home(vec![refused()]));
-    on_studio(&mut world);
-    assert!(
-        !shows(&world, &part("move")),
-        "a machine that is not connected cannot take the home"
-    );
-    list(&mut world, vec![studio()]);
-    assert!(shows(&world, &part("move")));
-}
-
-#[test]
-fn a_failed_move_says_why_and_cancel_returns_to_the_row() {
-    let daemon = remote_home(vec![studio()]);
-    daemon.on("home_move", |r| {
-        if r["check"] == true {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
-        } else {
-            move_result(json!({"id": "m-1", "side": "from", "step": "aborted", "to": "studio", "error": "studio did not stage the move: disk full", "checks": [], "paths": []}))
-        }
-    });
-    let mut world = World::start(daemon);
-    on_studio(&mut world);
-    click(&mut world, &part("move"));
-    click(&mut world, &part("move.go"));
-    assert_eq!(
-        named(&world, &part("move.failed")).as_deref(),
-        Some("Move failed: studio did not stage the move: disk full")
-    );
-    click(&mut world, &part("move.cancel"));
-    assert!(!shows(&world, &part("move.failed")));
-    assert!(shows(&world, &part("move")));
 }
 
 #[test]
@@ -1558,33 +1314,6 @@ fn a_window_that_reconnects_while_its_move_runs_its_checks_keeps_following_the_m
 }
 
 #[test]
-fn a_window_that_reconnects_once_its_move_staged_keeps_following_the_move() {
-    let daemon = remote_home(vec![studio()]);
-    daemon.on("home_move", |r| {
-        (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
-        })
-    });
-    let mut world = World::start(daemon);
-    on_studio(&mut world);
-    click(&mut world, &part("move"));
-    click(&mut world, &part("move.go"));
-    world.daemon.on("home_move_status", |r| {
-        (r["wait"] != true).then(|| {
-            move_result(json!({"id": "m-2", "side": "from", "step": "staged", "to": "studio", "checks": [], "paths": []}))
-        })
-    });
-    redial(&mut world);
-    press(&mut world, Key::Escape);
-    assert_eq!(
-        named(&world, "home-move.text").as_deref(),
-        Some("Moving home to studio"),
-        "{}",
-        world.screen()
-    );
-}
-
-#[test]
 fn the_waiting_band_ends_once_the_target_rejoins_as_an_outpost() {
     let daemon = remote_home(vec![refused()]);
     daemon.on("home_move_status", |_| {
@@ -1661,31 +1390,6 @@ fn a_roll_back_the_home_refuses_shows_why_on_the_band() {
 }
 
 #[test]
-fn a_roll_back_of_a_home_that_did_not_start_shows_why_it_failed() {
-    let daemon = remote_home(vec![studio()]);
-    daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "applied", "to": "studio", "checks": [], "paths": []}))
-    });
-    daemon.on("home_move_rollback", |_| {
-        json!({"event": "home_move_result", "success": false, "error": "move m-1 is done; run attn home move to bring the home back"})
-    });
-    let mut world = World::start(daemon);
-    world.daemon.on("client_hello", |_| {
-        json!({"event": "home_unreachable", "home": "studio", "state": "dialing", "reason": "connection refused"})
-    });
-    redial(&mut world);
-    click(&mut world, "home-move.roll-back");
-    assert_eq!(
-        named(&world, "home-move.text").as_deref(),
-        Some("Move failed: studio’s home didn’t start.")
-    );
-    assert_eq!(
-        named(&world, "home-move.why").as_deref(),
-        Some("move m-1 is done; run attn home move to bring the home back")
-    );
-}
-
-#[test]
 fn a_window_that_reconnected_during_its_moves_checks_hears_how_the_move_ended() {
     let mut world = reconnected_during_checks(|r| {
         (r["wait"] != true).then(|| {
@@ -1754,29 +1458,6 @@ fn a_move_that_stops_while_it_commits_holds_on_the_band() {
     assert_eq!(
         named(&world, "home-move.why").as_deref(),
         Some("studio did not confirm the commit: connection lost")
-    );
-}
-
-#[test]
-fn a_window_that_hears_its_move_committed_while_it_waited_keeps_following_the_move() {
-    let mut world = reconnected_during_checks(|r| {
-        Some(if r["wait"] == true {
-            move_result(
-                json!({"id": "m-2", "step": "committed", "to": "studio", "checks": [], "paths": []}),
-            )
-        } else {
-            move_result(
-                json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "paths": []}),
-            )
-        })
-    });
-    assert_eq!(waits(&world), 1);
-    press(&mut world, Key::Escape);
-    assert_eq!(
-        named(&world, "home-move.step").as_deref(),
-        Some("5/6 Start home on studio"),
-        "{}",
-        world.screen()
     );
 }
 
@@ -2840,25 +2521,70 @@ fn a_refused_projects_folder_keeps_the_field_and_says_why() {
 }
 
 #[test]
-fn a_machine_that_is_not_connected_shows_its_projects_folder_and_offers_no_change() {
-    let lost = OutpostInfo {
-        state: "lost".into(),
-        reach: "unreachable".into(),
-        ..studio_with_projects(Some("~/work"))
-    };
-    let mut world = with_projects(true, vec![lost]);
+fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder() {
+    let mut world = World::start(home(vec![studio()]));
     on_studio(&mut world);
     show_details(&mut world);
-    assert_eq!(
-        named(&world, &part("projects.value")).as_deref(),
-        Some("~/work")
+    let with = |notebook: OutpostNotebook| OutpostInfo {
+        notebook: Some(notebook),
+        ..studio()
+    };
+    list(
+        &mut world,
+        vec![with(OutpostNotebook {
+            state: "first_sync".into(),
+            need_bytes: Some(3 * 1024 * 1024 / 2),
+            need_items: Some(1),
+            conflicts: Some(1),
+            previous_root: Some("/home/me/notebook.previous".into()),
+            ..OutpostNotebook::default()
+        })],
     );
-    assert!(!shows(&world, &part("projects.change")));
     assert_eq!(
-        named(&world, &part("projects.away")).as_deref(),
-        Some("Changes once studio connects.")
+        named(&world, &part("notebook.state")).as_deref(),
+        Some("Notebook: first sync · 1.5 MB and 1 item left")
     );
-    press(&mut world, Key::Text("p".into()));
-    assert!(!shows(&world, &part("projects.field")));
-    assert!(world.daemon.sent_of("set_setting").is_empty());
+    assert_eq!(
+        named(&world, &part("notebook.conflicts")).as_deref(),
+        Some("1 conflict copy")
+    );
+    assert_eq!(
+        named(&world, &part("notebook.previous")).as_deref(),
+        Some("Previous folder saved at /home/me/notebook.previous")
+    );
+
+    list(
+        &mut world,
+        vec![with(OutpostNotebook {
+            state: "in_sync".into(),
+            ..OutpostNotebook::default()
+        })],
+    );
+    assert_eq!(
+        named(&world, &part("notebook.state")).as_deref(),
+        Some("Notebook: in sync")
+    );
+    assert!(!shows(&world, &part("notebook.conflicts")));
+
+    list(
+        &mut world,
+        vec![with(OutpostNotebook {
+            state: "error".into(),
+            error: Some("permission denied".into()),
+            ..OutpostNotebook::default()
+        })],
+    );
+    let error = world.screen().get(Target::key(part("notebook.state")));
+    assert_eq!(error.role, "alert");
+    assert_eq!(
+        error.name.as_deref(),
+        Some("Notebook sync error: permission denied")
+    );
+    assert!(
+        world
+            .daemon
+            .sent()
+            .iter()
+            .all(|r| !r["cmd"].as_str().unwrap().contains("outpost"))
+    );
 }

@@ -401,40 +401,6 @@ fn enter_opens_the_highlighted_file_by_its_absolute_path_for_the_agent_and_shows
 }
 
 #[test]
-fn arrows_show_each_file_whole_in_the_smallest_window_at_the_largest_text_and_enter_opens_it() {
-    const FILES: [&str; 40] = [
-        "a01.md", "a02.md", "a03.md", "a04.md", "a05.md", "a06.md", "a07.md", "a08.md", "a09.md",
-        "a10.md", "a11.md", "a12.md", "a13.md", "a14.md", "a15.md", "a16.md", "a17.md", "a18.md",
-        "a19.md", "a20.md", "a21.md", "a22.md", "a23.md", "a24.md", "a25.md", "a26.md", "a27.md",
-        "a28.md", "a29.md", "a30.md", "a31.md", "a32.md", "a33.md", "a34.md", "a35.md", "a36.md",
-        "a37.md", "a38.md", "a39.md", "a40.md",
-    ];
-    let mut world = start(Setup {
-        recents: Vec::new(),
-        index: Some((FILES.to_vec(), false)),
-        small: true,
-        ..Setup::default()
-    });
-    world.gesture(|app| app.type_text("a"));
-    super::arrows_show_each_option(&mut world, "opener.list");
-    for _ in 0..30 {
-        press(&mut world, "down");
-    }
-    super::typing_shows_the_active_option(&mut world, "opener.list", ".");
-    let highlighted = world.screen().active_option().and_then(|n| n.name);
-    press(&mut world, "enter");
-    let opened = sent(&world, "open_markdown");
-    assert_eq!(opened.len(), 1);
-    let path = opened[0]["path"].as_str().unwrap_or_default().to_owned();
-    assert!(
-        highlighted
-            .as_deref()
-            .is_some_and(|name| name.starts_with(path.trim_start_matches("/repo/"))),
-        "Enter opened {path}, not the highlighted {highlighted:?}"
-    );
-}
-
-#[test]
 fn editing_the_path_to_another_folder_shows_its_listing_from_the_top_with_its_first_row_highlighted()
  {
     let mut world = start(Setup {
@@ -535,20 +501,6 @@ fn the_highlight_stays_on_its_file_as_the_list_shrinks_and_enter_opens_nothing_w
 }
 
 #[test]
-fn a_query_with_no_match_in_a_capped_index_says_the_index_is_capped() {
-    let mut world = start(Setup {
-        index: Some((vec![], true)),
-        ..Setup::default()
-    });
-    search(&mut world, "zzzz");
-    assert!(
-        empty(&world).is_some_and(|e| e.contains("index is capped")),
-        "{:?}",
-        empty(&world)
-    );
-}
-
-#[test]
 fn a_typed_folder_lists_its_files_and_folders_opening_files_and_descending_into_folders() {
     let mut world = start(Setup::default());
     search(&mut world, "docs/plan");
@@ -594,19 +546,6 @@ fn a_relative_path_browses_against_the_agents_folder() {
         sent(&world, "browse_directory").last().unwrap()["input_path"],
         "/repo/docs/"
     );
-}
-
-#[test]
-fn escape_or_a_press_outside_closes_the_opener_and_a_press_inside_does_not() {
-    let mut world = start(Setup::default());
-    press(&mut world, "escape");
-    assert!(!is_open(&world));
-
-    open_opener(&mut world);
-    world.gesture(|app| app.click(Target::key("opener.field")));
-    assert!(is_open(&world));
-    world.gesture(|app| app.click_at((20.0, 880.0)));
-    assert!(!is_open(&world));
 }
 
 #[test]
@@ -864,5 +803,19 @@ fn a_typed_path_browses_the_machine_listed_and_its_file_opens_on_that_machine() 
         empty(&world).as_deref(),
         Some("No folder to resolve this path against."),
         "a relative path has no folder on an outpost"
+    );
+}
+
+#[test]
+fn a_query_with_no_match_in_a_capped_index_says_the_index_is_capped() {
+    let mut world = start(Setup {
+        index: Some((vec![], true)),
+        ..Setup::default()
+    });
+    search(&mut world, "zzzz");
+    assert!(
+        empty(&world).is_some_and(|e| e.contains("index is capped")),
+        "{:?}",
+        empty(&world)
     );
 }

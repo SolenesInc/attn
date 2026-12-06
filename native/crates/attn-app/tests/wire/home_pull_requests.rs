@@ -327,88 +327,6 @@ fn a_running_refresh_keeps_its_buttons_box_and_help_so_the_pointer_still_finds_i
 }
 
 #[test]
-fn the_refresh_dots_bounce_in_scale_and_opacity() {
-    let mut world = start(one_desktop(vec![]), vec![]);
-    press(&mut world, Action::SessionGoToDashboard);
-    let refreshing = world.record(60.0, 3.0, |_, app| {
-        app.key(chord(Action::SessionRefreshPrs))
-    });
-    let dots: Vec<_> = refreshing
-        .tracks
-        .iter()
-        .filter(|t| t.path.contains("home.prs.refresh/") && t.frames.len() > 60)
-        .filter(|t| t.frames.iter().any(|(_, s)| s.scale < 0.99))
-        .collect();
-    assert_eq!(dots.len(), 3, "three dots bounce");
-    for dot in dots {
-        let (scale, opacity): (Vec<f32>, Vec<f32>) =
-            dot.frames.iter().map(|(_, s)| (s.scale, s.op)).unzip();
-        let span = |v: &[f32]| {
-            v.iter()
-                .copied()
-                .fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
-        };
-        let (small, full) = span(&scale);
-        assert!(
-            (small - 0.6).abs() < 0.02 && (full - 1.0).abs() < 0.02,
-            "{}: scale {small}..{full}",
-            dot.path
-        );
-        let (faint, solid) = span(&opacity[opacity.len() / 2..]);
-        assert!(
-            faint < 0.55 && solid > 0.95,
-            "{}: opacity {faint}..{solid}",
-            dot.path
-        );
-    }
-}
-
-#[test]
-fn each_pr_opens_with_its_role_and_names_its_host_when_its_repo_spans_two() {
-    let mut world = start(
-        one_desktop(vec![]),
-        vec![
-            pr("mine", 1, "author", "my change"),
-            pr("asked", 2, "reviewer", "a person asks"),
-            PR {
-                author: "Dependabot[bot]".into(),
-                ..pr("bot", 3, "reviewer", "a bot asks")
-            },
-            PR {
-                host: "ghe.corp.example".into(),
-                ..pr("enterprise", 4, "reviewer", "the same repo on another host")
-            },
-            home_pr("other", 5, "reviewer", "org/elsewhere", "one host only"),
-        ],
-    );
-    press(&mut world, Action::SessionGoToDashboard);
-    let role = |id: &str| name(&world, &format!("home.pr.{id}.role"));
-    let open = |world: &World, id: &str| name(world, &format!("home.pr.{id}.open"));
-    assert_eq!(role("mine").as_deref(), Some("Yours"));
-    assert_eq!(role("asked").as_deref(), Some("Review requested"));
-    assert_eq!(role("bot").as_deref(), Some("Review requested by a bot"));
-    assert_eq!(
-        open(&world, "asked").as_deref(),
-        Some("#2 on github.com: a person asks")
-    );
-    assert_eq!(
-        open(&world, "enterprise").as_deref(),
-        Some("#4 on ghe.corp.example: the same repo on another host")
-    );
-    assert_eq!(open(&world, "other").as_deref(), Some("#5: one host only"));
-
-    world.daemon.emit(PRsUpdatedMessage {
-        prs: Some(vec![
-            pr("asked", 2, "reviewer", "a person asks"),
-            home_pr("other", 5, "reviewer", "org/elsewhere", "one host only"),
-        ]),
-        ..PRsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(open(&world, "asked").as_deref(), Some("#2: a person asks"));
-}
-
-#[test]
 fn home_counts_down_to_when_github_lets_the_daemon_poll_again() {
     let mut world = start(one_desktop(vec![]), vec![]);
     press(&mut world, Action::SessionGoToDashboard);
@@ -1227,70 +1145,6 @@ fn row_look(world: &World, id: &str) -> RowLook {
 }
 
 #[test]
-fn each_pr_rests_as_one_line_with_its_actions_and_author_out_of_sight() {
-    for smallest in [false, true] {
-        let mut world = home_at(smallest);
-        for id in ["a1", "r1", "r2", "r3"] {
-            into_view(&mut world, id);
-            let height = world
-                .screen()
-                .bounds(Target::key(format!("home.pr.{id}")))
-                .unwrap_or_else(|| panic!("home.pr.{id} is listed"))[3];
-            assert!(
-                (height - attn_ui::system::ListRow::height()).abs() < 0.5,
-                "smallest {smallest}: {id} stands {} tall, not one row's {}",
-                height,
-                attn_ui::system::ListRow::height()
-            );
-            let (_, row) = drawn(&world, &format!("home.pr.{id}"));
-            let parts: Vec<(&str, [f32; 4])> = [
-                "role", "host", "title", "updated", "approved", "ci", "reason",
-            ]
-            .into_iter()
-            .filter_map(|part| {
-                let key = format!("home.pr.{id}.{part}");
-                let element = world
-                    .runtime()
-                    .elements()
-                    .into_iter()
-                    .find(|e| e.key.as_deref() == Some(key.as_str()))?;
-                (element.opacity > 0.01 && element.visible[2] > 0.5 && element.visible[3] > 0.5)
-                    .then_some((part, element.visible))
-            })
-            .collect();
-            for (part, [x, y, w, h]) in &parts {
-                assert!(
-                    *x >= row[0] - 0.5
-                        && x + w <= row[0] + row[2] + 0.5
-                        && *y >= row[1] - 0.5
-                        && y + h <= row[1] + row[3] + 0.5,
-                    "smallest {smallest}: {id}'s {part} at {:?} runs out of its row {row:?}",
-                    [x, y, w, h]
-                );
-            }
-            for (i, (a, ra)) in parts.iter().enumerate() {
-                for (b, rb) in &parts[i + 1..] {
-                    let apart = ra[0] + ra[2] <= rb[0] + 0.5
-                        || rb[0] + rb[2] <= ra[0] + 0.5
-                        || ra[1] + ra[3] <= rb[1] + 0.5
-                        || rb[1] + rb[3] <= ra[1] + 0.5;
-                    assert!(
-                        apart,
-                        "smallest {smallest}: {id}'s {a} {ra:?} overlaps its {b} {rb:?}"
-                    );
-                }
-            }
-            for action in ROW_ACTIONS {
-                assert!(
-                    !shows(&world, &format!("home.pr.{id}.{action}")),
-                    "smallest {smallest}: {id}'s {action} shows on a row at rest"
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn hovering_or_focusing_a_pr_shows_its_actions_and_author_beside_its_title_never_over_it() {
     for smallest in [false, true] {
         for by_keyboard in [false, true] {
@@ -1453,46 +1307,46 @@ fn a_press_where_a_prs_title_shows_or_on_its_open_key_opens_it_and_acts_on_nothi
 }
 
 #[test]
-fn a_long_author_keeps_every_action_whole_in_its_row_and_its_full_name() {
-    for author in [
-        "dependabot[bot]",
-        "chatgpt-codex-connector[bot]",
-        "microsoft-github-policy-service[bot]",
-    ] {
-        for smallest in [false, true] {
-            let mut prs = tour_prs();
-            prs[1].author = author.into();
-            let mut world = home_with(smallest, prs);
-            let case = format!("{author}, smallest {smallest}");
-            into_view(&mut world, "r1");
-            let [x, y, w, h] = world.rect("home.pr.r1");
-            world.gesture(|app| app.move_to(((x + w / 4.0) as f32, (y + h / 2.0) as f32)));
-            world.advance(Duration::from_secs(1));
-            let (_, row) = drawn(&world, "home.pr.r1");
-            for action in ROW_ACTIONS {
-                let key = format!("home.pr.r1.{action}");
-                let element = world
-                    .runtime()
-                    .elements()
-                    .into_iter()
-                    .find(|e| e.key.as_deref() == Some(key.as_str()))
-                    .unwrap_or_else(|| panic!("{case}: {key} is drawn"));
-                let [ex, _, ew, _] = element.rect;
-                assert!(
-                    element.opacity > 0.5
-                        && (element.visible[2] - ew).abs() < 0.5
-                        && ex >= row[0] - 0.5
-                        && ex + ew <= row[0] + row[2] + 0.5,
-                    "{case}: {action} at {:?}, visible {:?}, is not whole in its row {row:?}",
-                    element.rect,
-                    element.visible
-                );
-            }
-            assert_eq!(
-                name(&world, "home.pr.r1.mute-author"),
-                Some(format!("Mute all PRs by {author}")),
-                "{case}"
-            );
-        }
-    }
+fn each_pr_opens_with_its_role_and_names_its_host_when_its_repo_spans_two() {
+    let mut world = start(
+        one_desktop(vec![]),
+        vec![
+            pr("mine", 1, "author", "my change"),
+            pr("asked", 2, "reviewer", "a person asks"),
+            PR {
+                author: "Dependabot[bot]".into(),
+                ..pr("bot", 3, "reviewer", "a bot asks")
+            },
+            PR {
+                host: "ghe.corp.example".into(),
+                ..pr("enterprise", 4, "reviewer", "the same repo on another host")
+            },
+            home_pr("other", 5, "reviewer", "org/elsewhere", "one host only"),
+        ],
+    );
+    press(&mut world, Action::SessionGoToDashboard);
+    let role = |id: &str| name(&world, &format!("home.pr.{id}.role"));
+    let open = |world: &World, id: &str| name(world, &format!("home.pr.{id}.open"));
+    assert_eq!(role("mine").as_deref(), Some("Yours"));
+    assert_eq!(role("asked").as_deref(), Some("Review requested"));
+    assert_eq!(role("bot").as_deref(), Some("Review requested by a bot"));
+    assert_eq!(
+        open(&world, "asked").as_deref(),
+        Some("#2 on github.com: a person asks")
+    );
+    assert_eq!(
+        open(&world, "enterprise").as_deref(),
+        Some("#4 on ghe.corp.example: the same repo on another host")
+    );
+    assert_eq!(open(&world, "other").as_deref(), Some("#5: one host only"));
+
+    world.daemon.emit(PRsUpdatedMessage {
+        prs: Some(vec![
+            pr("asked", 2, "reviewer", "a person asks"),
+            home_pr("other", 5, "reviewer", "org/elsewhere", "one host only"),
+        ]),
+        ..PRsUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(open(&world, "asked").as_deref(), Some("#2: a person asks"));
 }

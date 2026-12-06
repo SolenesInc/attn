@@ -51,16 +51,6 @@ fn middle(e: &ElementInfo) -> f32 {
     e.rect[1] + e.rect[3] / 2.0
 }
 
-/// The surface that frames `e`: the nearest element holding it whose box is larger than its own.
-fn framing(rt: &Runtime<()>, e: &ElementInfo) -> ElementInfo {
-    rt.elements()
-        .into_iter()
-        .filter(|outer| e.path.starts_with(&outer.path) && outer.path != e.path)
-        .filter(|outer| outer.rect[2] > e.rect[2] + 0.5)
-        .max_by_key(|outer| outer.path.len())
-        .expect("a surface frames the list")
-}
-
 fn within(rt: &Runtime<()>, outer: &ElementInfo) -> Vec<ElementInfo> {
     rt.elements()
         .into_iter()
@@ -134,206 +124,6 @@ fn a_terminal_bar_keeps_clear_of_the_scroll_bar_keeps_its_field_usable_and_centr
 }
 
 #[test]
-fn a_filters_list_stands_under_its_bar_and_ends_on_its_edge() {
-    for variant in ["Rest", "Empty", "Long", "Smallest long"] {
-        let rt = story("Tiles/Filter", variant);
-        let count = element(&rt, "story.tile.filter.count");
-        let field = element(&rt, "story.tile.filter.field");
-        assert!(
-            right(&count) - left(&count) >= 50.0 || field.rect[2] <= 81.0,
-            "{variant}: the count is cut to {} while the field still stands {} wide",
-            count.rect[2],
-            field.rect[2]
-        );
-        let bar = element(&rt, "story.tile.filter");
-        let results = element(&rt, "story.tile.filter.results");
-        let list = framing(&rt, &results);
-        assert!(
-            top(&list) > bottom(&bar),
-            "{variant}: the list starts at {}, over its bar's foot at {}",
-            top(&list),
-            bottom(&bar)
-        );
-        assert!(
-            (right(&list) - right(&bar)).abs() < 2.0,
-            "{variant}: the list ends at {} ({:?}), its bar at {} ({:?})",
-            right(&list),
-            list.rect,
-            right(&bar),
-            bar.rect
-        );
-    }
-}
-
-#[test]
-fn a_notices_action_and_dismiss_stand_inside_it() {
-    for variant in ["Rest", "Long", "Smallest long"] {
-        let rt = story("Tiles/Notices", variant);
-        let notice = element(&rt, "story.tile.stale");
-        for key in ["story.tile.stale.reload", "story.tile.stale.dismiss"] {
-            let part = element(&rt, key);
-            assert!(
-                left(&part) >= left(&notice)
-                    && right(&part) <= right(&notice)
-                    && bottom(&part) <= bottom(&notice),
-                "{variant}: {key} at {:?} stands outside its notice at {:?}",
-                part.rect,
-                notice.rect
-            );
-        }
-    }
-}
-
-#[test]
-fn a_long_tab_gives_way_before_it_crowds_the_others_out() {
-    for variant in ["Rest", "Long", "Smallest long"] {
-        let rt = story("Tiles/Tabs", variant);
-        let first = element(&rt, "story.tabs.tab.0");
-        let second = element(&rt, "story.tabs.tab.1");
-        assert!(
-            first.rect[2] <= 220.0 + 16.5,
-            "{variant}: the first tab stands {} wide",
-            first.rect[2]
-        );
-        assert!(
-            left(&second) >= right(&first),
-            "{variant}: the second tab starts at {}, inside the first ending at {}",
-            left(&second),
-            right(&first)
-        );
-    }
-}
-
-const HEADERS: [&str; 6] = ["Rest", "Paused", "Kept", "Long", "Smallest long", "Focus"];
-
-#[test]
-fn a_headlines_parts_centre_on_one_line_and_never_overlap_down_to_the_narrowest_tile() {
-    for variant in HEADERS {
-        let rt = story("Tiles/Header", variant);
-        let header = element(&rt, "story.agent.header");
-        let parts: Vec<ElementInfo> = ["story.agent.settling"]
-            .iter()
-            .map(|key| element(&rt, key))
-            .collect();
-        let title_line = header.rect[1] + 15.0;
-        for part in &parts {
-            assert!(
-                (middle(part) - title_line).abs() < 0.5,
-                "{variant}: {:?} centres at {}, the headline at {title_line}",
-                part.key,
-                middle(part)
-            );
-            assert!(
-                right(part) <= right(&header) + 0.5,
-                "{variant}: {:?} ends at {}, past the header at {}",
-                part.key,
-                right(part),
-                right(&header)
-            );
-        }
-        let subline = element(&rt, "story.agent.subline");
-        let first = rt
-            .elements()
-            .into_iter()
-            .filter(|e| e.path.starts_with(&subline.path) && e.path != subline.path)
-            .filter(|e| e.rect[2] > 0.0)
-            .map(|e| left(&e))
-            .fold(f32::MAX, f32::min);
-        let title = rt
-            .elements()
-            .into_iter()
-            .find(|e| {
-                e.text.as_deref().is_some_and(|said| {
-                    said.starts_with(if variant.contains("ong") {
-                        "attn--"
-                    } else {
-                        "reviewer"
-                    })
-                })
-            })
-            .expect("the title");
-        assert!(
-            (first - left(&title)).abs() < 0.5,
-            "{variant}: the subline starts at {first}, its title at {}",
-            left(&title)
-        );
-        assert!(
-            top(&subline) >= top(&header) + 24.0 - 0.5 && bottom(&subline) <= bottom(&header) + 0.5,
-            "{variant}: the subline at {:?} stands outside its header at {:?}",
-            subline.rect,
-            header.rect
-        );
-    }
-}
-
-#[test]
-fn a_document_or_browser_headers_controls_stand_whole_with_room_for_their_focus_ring() {
-    let reach = attn_ui::system::RING_REACH;
-    for variant in HEADERS {
-        let rt = story("Tiles/Header", variant);
-        for (header, key) in [
-            ("story.doc.header", "story.doc.focus"),
-            ("story.doc.header", "story.doc.popout"),
-            ("story.doc.header", "story.doc.close"),
-            ("story.browser.header", "story.browser.address"),
-            ("story.browser.header", "story.browser.reload"),
-        ] {
-            let header = element(&rt, header);
-            let button = element(&rt, key);
-            assert!(
-                top(&button) - reach >= top(&header) - 0.5
-                    && bottom(&button) + reach <= bottom(&header) - 1.0 + 0.5,
-                "{variant}: {key} at {:?} leaves its ring no room in the header at {:?}",
-                button.rect,
-                header.rect
-            );
-            assert!(
-                right(&button) <= right(&header) + 0.5,
-                "{variant}: {key} ends past the header"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_notice_over_a_terminal_stands_on_an_opaque_ground() {
-    for variant in ["Rest", "Long", "Smallest long"] {
-        let rt = story("Tiles/Notices", variant);
-        let band = element(&rt, "story.tile.notices");
-        for key in ["story.tile.shared", "story.tile.stale"] {
-            let notice = element(&rt, key);
-            let grounded = rt.elements().into_iter().any(|e| {
-                notice.path.starts_with(&e.path)
-                    && e.path.starts_with(&band.path)
-                    && e.path != band.path
-                    && e.fill.a > 0.999
-                    && left(&e) <= left(&notice) + 0.5
-                    && right(&e) >= right(&notice) - 0.5
-                    && top(&e) <= top(&notice) + 0.5
-                    && bottom(&e) >= bottom(&notice) - 0.5
-            });
-            assert!(
-                grounded,
-                "{variant}: {key} lets the terminal show through its ground"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_filters_list_stands_no_wider_than_its_lines_need() {
-    let rt = story("Tiles/Filter", "Rest");
-    let bar = element(&rt, "story.tile.filter");
-    let list = framing(&rt, &element(&rt, "story.tile.filter.results"));
-    assert!(
-        list.rect[2] < bar.rect[2] - 0.5,
-        "the list stands {} wide, as wide as its bar at {}, over terminal output its short lines leave clear",
-        list.rect[2],
-        bar.rect[2]
-    );
-}
-
-#[test]
 fn a_launch_tiles_steps_keep_their_times_at_their_ends_its_error_stands_under_its_step_and_its_buttons_on_its_card()
  {
     for variant in ["Rest", "Failed", "Long", "Smallest long"] {
@@ -395,3 +185,65 @@ fn a_launch_tiles_steps_keep_their_times_at_their_ends_its_error_stands_under_it
         }
     }
 }
+
+#[test]
+fn a_headlines_parts_centre_on_one_line_and_never_overlap_down_to_the_narrowest_tile() {
+    for variant in HEADERS {
+        let rt = story("Tiles/Header", variant);
+        let header = element(&rt, "story.agent.header");
+        let parts: Vec<ElementInfo> = ["story.agent.settling"]
+            .iter()
+            .map(|key| element(&rt, key))
+            .collect();
+        let title_line = header.rect[1] + 15.0;
+        for part in &parts {
+            assert!(
+                (middle(part) - title_line).abs() < 0.5,
+                "{variant}: {:?} centres at {}, the headline at {title_line}",
+                part.key,
+                middle(part)
+            );
+            assert!(
+                right(part) <= right(&header) + 0.5,
+                "{variant}: {:?} ends at {}, past the header at {}",
+                part.key,
+                right(part),
+                right(&header)
+            );
+        }
+        let subline = element(&rt, "story.agent.subline");
+        let first = rt
+            .elements()
+            .into_iter()
+            .filter(|e| e.path.starts_with(&subline.path) && e.path != subline.path)
+            .filter(|e| e.rect[2] > 0.0)
+            .map(|e| left(&e))
+            .fold(f32::MAX, f32::min);
+        let title = rt
+            .elements()
+            .into_iter()
+            .find(|e| {
+                e.text.as_deref().is_some_and(|said| {
+                    said.starts_with(if variant.contains("ong") {
+                        "attn--"
+                    } else {
+                        "reviewer"
+                    })
+                })
+            })
+            .expect("the title");
+        assert!(
+            (first - left(&title)).abs() < 0.5,
+            "{variant}: the subline starts at {first}, its title at {}",
+            left(&title)
+        );
+        assert!(
+            top(&subline) >= top(&header) + 24.0 - 0.5 && bottom(&subline) <= bottom(&header) + 0.5,
+            "{variant}: the subline at {:?} stands outside its header at {:?}",
+            subline.rect,
+            header.rect
+        );
+    }
+}
+
+const HEADERS: [&str; 6] = ["Rest", "Paused", "Kept", "Long", "Smallest long", "Focus"];

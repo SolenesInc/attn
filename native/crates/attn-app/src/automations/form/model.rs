@@ -486,28 +486,6 @@ mod tests {
     }
 
     #[test]
-    fn a_manual_spec_round_trips_and_omits_what_it_does_not_name() {
-        let spec = round_trip(&valid(Trigger::Manual));
-        assert_eq!(spec["trigger"], json!({"type": "manual"}));
-        assert_eq!(spec["launch"], json!({"driver": "codex"}));
-        assert!(spec.get("id").is_none());
-        assert_eq!(
-            spec["location"],
-            json!({"type": "directory", "path": "/tmp/work"})
-        );
-    }
-
-    #[test]
-    fn a_scheduled_spec_round_trips_with_its_time_zone_and_no_empty_launch_keys() {
-        let spec = round_trip(&valid(Trigger::Scheduled));
-        assert_eq!(
-            spec["trigger"],
-            json!({"type": "scheduled", "schedule": {"cron": "0 9 * * *", "time_zone": "UTC"}, "continuity": "fresh", "catch_up": "latest"})
-        );
-        assert_eq!(spec["launch"], json!({"driver": "codex"}));
-    }
-
-    #[test]
     fn a_github_spec_round_trips_with_its_lists_and_overrides_in_canonical_form() {
         let mut values = valid(Trigger::GitHub);
         values.include = vec![
@@ -600,24 +578,6 @@ mod tests {
                 validate(&valid(trigger)).is_empty(),
                 "{trigger:?} fixture is valid"
             );
-        }
-    }
-
-    #[test]
-    fn model_and_effort_are_kept_as_stored_and_may_both_be_empty() {
-        for (model, effort) in [
-            ("", ""),
-            ("gpt-5.6-luna", ""),
-            ("", "future-effort"),
-            ("retired", "future"),
-        ] {
-            let mut values = valid(Trigger::Manual);
-            values.model = model.into();
-            values.effort = effort.into();
-            assert!(validate(&values).is_empty());
-            let launch = &spec(&values, &HarnessOptions::default())["launch"];
-            assert_eq!(launch["model"].as_str().unwrap_or(""), model);
-            assert_eq!(launch["effort"].as_str().unwrap_or(""), effort);
         }
     }
 

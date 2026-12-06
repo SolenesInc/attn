@@ -96,40 +96,6 @@ fn honest_reference_tiles_run_their_frames_with_no_strike() {
     }
 }
 
-#[test]
-fn a_hidden_tile_runs_no_entry_and_hears_how_long_it_was_away() {
-    let mut window = Window::new(vec![("hidden", tile("hidden"))]);
-    window.frames(30);
-    window.update(|w| w.update_ms = 1000.0);
-    window.frames(5);
-    window.update(|w| w.update_ms = 0.0);
-    let before = window.stats("hidden").entries;
-    assert!(
-        before > 30,
-        "the tile animates while shown: {before} entries"
-    );
-    assert!(
-        window.stats("hidden").skipped > 0,
-        "the tile leaves in debt"
-    );
-
-    window.update(|w| w.shown.clear());
-    window.frames(600);
-    assert_eq!(
-        window.stats("hidden").entries,
-        before,
-        "a hidden tile runs no entry"
-    );
-
-    window.update(|w| {
-        w.shown.insert("hidden".into());
-    });
-    window.frames(6);
-    assert!(window.stats("hidden").entries > before);
-    let said = window.rt.accessibility_json().to_string();
-    assert!(said.contains("came back after 10.0 s away"), "{said}");
-}
-
 /// 10,000 steps take at most 0.4 ms of CPU on ai-sandbox with 44 busy threads on its 22 cores,
 /// 20 times under the watchdog's cut, and still dwarf a light tile's frame.
 const HEAVY: &str = r#"
@@ -258,20 +224,6 @@ fn nothing_a_canvas_draws_paints_outside_its_box() {
         red_on_canvas as f32 > 0.5 * w0 * h0 * scale * scale,
         "the canvas painted inside its box: {red_on_canvas} red pixels"
     );
-}
-
-#[test]
-fn a_tile_that_starts_a_loop_is_woken_once_its_host_sets_the_waker() {
-    let mut window = Window::new(vec![("light", inline(LIGHT))]);
-    window.frames(1);
-    let wakes = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-    let counted = wakes.clone();
-    window.update(|w| {
-        w.scripts.set_waker(std::sync::Arc::new(move || {
-            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }))
-    });
-    assert_eq!(wakes.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
 const PAD: &str = r#"

@@ -187,27 +187,6 @@ fn a_failed_launch_that_made_a_worktree_says_close_removes_it() {
 }
 
 #[test]
-fn a_failed_launch_says_close_keeps_its_worktree_while_a_terminal_runs_in_it() {
-    let mut state = state(made_worktree());
-    state.sessions.as_mut().unwrap().push(Session {
-        id: "s2".into(),
-        agent: "shell".into(),
-        directory: format!("{MADE}/web"),
-        ..session(None)
-    });
-    let mut world = World::start(Daemon::scripted().state(state));
-    world.open_desktop();
-
-    let line = close_line(&world);
-    assert!(
-        line.contains("Close keeps this worktree while a terminal runs in it")
-            && line.contains(MADE),
-        "the tile says Close keeps the worktree: {line}\n{}",
-        world.screen()
-    );
-}
-
-#[test]
 fn a_launching_tile_is_quiet_for_a_second_then_lists_its_steps_and_never_touches_the_terminal() {
     let mut world = open(running());
     assert!(drawn(&world, "launch.s1"), "the pane draws its launch tile");

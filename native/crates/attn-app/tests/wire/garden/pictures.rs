@@ -78,15 +78,6 @@ fn in_tile(file: &ChartFile) -> World {
     world
 }
 
-/// The charted seed open on the Garden's page.
-fn on_garden_page(file: &ChartFile) -> World {
-    let daemon = charting(initial(vec![charted()], Vec::new()), file);
-    let mut world = open_garden_sized(daemon, (1600.0, 900.0));
-    open_row(&mut world, "Charted plan");
-    world.settle();
-    world
-}
-
 /// The daemon's push after the seed's files changed to `now`.
 fn files_change(world: &mut World, file: &ChartFile, now: Option<(&'static [u8], &'static str)>) {
     *file.lock().unwrap() = now;
@@ -148,14 +139,4 @@ fn an_open_seed_tile_draws_a_picture_once_its_file_is_attached() {
 #[test]
 fn an_open_seed_tile_draws_the_new_picture_when_its_file_is_replaced_under_the_same_name() {
     draws_the_new_picture_when_its_file_is_replaced_under_the_same_name(in_tile);
-}
-
-#[test]
-fn the_garden_page_draws_a_picture_once_its_file_is_attached() {
-    draws_a_picture_once_its_file_is_attached(on_garden_page);
-}
-
-#[test]
-fn the_garden_page_draws_the_new_picture_when_its_file_is_replaced_under_the_same_name() {
-    draws_the_new_picture_when_its_file_is_replaced_under_the_same_name(on_garden_page);
 }

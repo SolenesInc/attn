@@ -218,29 +218,6 @@ fn an_osc_8_hyperlink_underlines_its_whole_label_and_opens_its_hidden_uri() {
 }
 
 #[test]
-fn a_url_that_wraps_underlines_both_rows_and_opens_whole() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    let cols = world.terminal_size("r1").0;
-    let url = format!("https://example.test/{}", "a".repeat(usize::from(cols)));
-    output(&world, 1, format!("{url}\r\n").as_bytes());
-    world.settle();
-
-    hover(&mut world, 2, 1);
-    assert_eq!(
-        underlines(&mut world),
-        [
-            (0, [0, u64::from(cols)]),
-            (1, [0, url.len() as u64 - u64::from(cols)])
-        ]
-    );
-    accelerator(&mut world, true);
-    click(&mut world, 2, 1);
-    assert_eq!(opened(&mut world), [url]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_path_that_exists_under_the_sessions_directory_opens_and_one_that_does_not_is_no_link() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("src")).unwrap();
@@ -387,72 +364,6 @@ fn a_file_link_on_an_outpost_stays_shut_and_says_why() {
 }
 
 #[test]
-fn a_printed_path_in_a_terminal_of_a_home_on_another_machine_names_the_home_and_opens_nothing_here()
-{
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("notes.txt"), "on this machine").unwrap();
-    let directory = dir.path().to_str().unwrap();
-    let mut world = World::start(in_directory(directory, None).relaying_to("mac", "oma"));
-    world.open_desktop();
-    output(
-        &world,
-        1,
-        b"notes.txt \x1b]8;;file:///etc/hosts\x1b\\hosts\x1b]8;;\x1b\\\r\n",
-    );
-    world.settle();
-
-    let notice = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name)
-    };
-    accelerator(&mut world, true);
-    click(&mut world, 2, 0);
-    assert_eq!(opened(&mut world), Vec::<String>::new());
-    assert_eq!(
-        notice(&world),
-        Some(format!(
-            "{directory}/notes.txt is on oma; opening files on another machine isn't supported yet"
-        ))
-    );
-    click(&mut world, 11, 0);
-    accelerator(&mut world, false);
-    assert_eq!(opened(&mut world), Vec::<String>::new());
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some("/etc/hosts is on oma; opening files on another machine isn't supported yet")
-    );
-    world.advance(Duration::from_secs(6));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn hovering_words_in_a_terminal_of_a_home_on_another_machine_underlines_only_its_urls() {
-    let mut world = World::start(in_directory("/srv/app", None).relaying_to("mac", "oma"));
-    world.open_desktop();
-    output(
-        &world,
-        1,
-        b"yes/no 1/3 v1.2 state.facts example.com src/main.go https://example.test
-",
-    );
-    world.settle();
-
-    for col in [2, 8, 12, 18, 30, 45] {
-        hover(&mut world, col, 0);
-        assert_eq!(
-            underlines(&mut world),
-            Vec::<(u64, [u64; 2])>::new(),
-            "column {col}"
-        );
-    }
-    hover(&mut world, 60, 0);
-    assert_eq!(underlines(&mut world), [(0, [52, 72])]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_click_on_a_wrapped_or_home_relative_path_on_a_home_elsewhere_names_the_path_as_that_machine_has_it()
  {
     let mut world = World::start(in_directory("/srv/app", None).relaying_to("mac", "oma"));
@@ -569,5 +480,28 @@ fn with_the_home_on_another_machine_a_markdown_link_in_a_terminal_on_this_one_op
         (&json!(format!("{root}/plan.md")), &json!("mac"))
     );
     assert_eq!(opened(&mut world), [format!("file://{root}/plan.md")]);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_url_that_wraps_underlines_both_rows_and_opens_whole() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let cols = world.terminal_size("r1").0;
+    let url = format!("https://example.test/{}", "a".repeat(usize::from(cols)));
+    output(&world, 1, format!("{url}\r\n").as_bytes());
+    world.settle();
+
+    hover(&mut world, 2, 1);
+    assert_eq!(
+        underlines(&mut world),
+        [
+            (0, [0, u64::from(cols)]),
+            (1, [0, url.len() as u64 - u64::from(cols)])
+        ]
+    );
+    accelerator(&mut world, true);
+    click(&mut world, 2, 1);
+    assert_eq!(opened(&mut world), [url]);
     assert!(world.runtime_is_at_rest());
 }

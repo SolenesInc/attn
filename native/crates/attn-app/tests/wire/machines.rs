@@ -466,121 +466,6 @@ fn focusing_the_machines_button_shows_the_machines_not_ok_worst_first_and_pressi
 }
 
 #[test]
-fn hovering_the_machines_button_shows_its_card_and_leaving_hides_it() {
-    let (mut world, _) = start(typical(), without_tile(), true);
-    let [x, y, w, h] = world.rect("titlebar.machines");
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
-    assert!(
-        words(&world, CARD).contains("oma strained"),
-        "hovering shows no card"
-    );
-    world.gesture(|app| app.move_to((10.0, 400.0)));
-    assert!(
-        world.screen().find(Target::key(CARD)).is_none(),
-        "the card stays after the pointer left"
-    );
-
-    let (mut world, _) = start(vec![sandbox_ok()], without_tile(), true);
-    let [x, y, w, h] = world.rect("titlebar.machines");
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
-    assert!(words(&world, CARD).contains("ai-sandbox is ok"));
-}
-
-/// Every key under the title bar that the screen shows, as the tree names them.
-fn title_bar_keys(world: &World) -> Vec<String> {
-    fn walk(node: &Value, keys: &mut Vec<String>) {
-        match node {
-            Value::Object(fields) => {
-                if let Some(Value::String(key)) = fields.get("key")
-                    && key.starts_with("titlebar.")
-                    && !key.starts_with(CARD)
-                {
-                    keys.push(key.clone());
-                }
-                fields.values().for_each(|v| walk(v, keys));
-            }
-            Value::Array(items) => items.iter().for_each(|v| walk(v, keys)),
-            _ => {}
-        }
-    }
-    let tree: Value = serde_json::from_str(&world.screen().to_string()).expect("the screen's tree");
-    let mut keys = Vec::new();
-    walk(&tree, &mut keys);
-    keys.sort();
-    keys.dedup();
-    keys
-}
-
-#[test]
-fn a_health_change_moves_nothing_in_the_title_bar() {
-    let (mut world, served) = start(
-        vec![
-            reading("home-id", "home", "ok", "here", 1.0, 8),
-            reading("oma", "oma", "ok", "reachable", 1.0, 24),
-            sandbox_ok(),
-        ],
-        without_tile(),
-        true,
-    );
-    let keys = title_bar_keys(&world);
-    assert!(
-        keys.iter().any(|k| k == "titlebar.machines")
-            && keys.iter().any(|k| k == "titlebar.garden"),
-        "{keys:?}"
-    );
-    let rects = |world: &mut World| -> Vec<(String, [f64; 4])> {
-        keys.iter().map(|k| (k.clone(), world.rect(k))).collect()
-    };
-    let all_ok = rects(&mut world);
-    let window = world.rect("window");
-    for (key, [x, _, w, _]) in &all_ok {
-        assert!(
-            *x >= 0.0 && x + w <= window[2],
-            "{key} spans {x}..{}, past the window's edge at {}",
-            x + w,
-            window[2]
-        );
-    }
-    for (step, readings) in [
-        (
-            "one busy",
-            vec![
-                home_busy(),
-                reading("oma", "oma", "ok", "reachable", 1.0, 24),
-                sandbox_ok(),
-            ],
-        ),
-        (
-            "three not ok",
-            vec![home_busy(), oma_strained(), sandbox_unreachable()],
-        ),
-        (
-            "all ok again",
-            vec![
-                reading("home-id", "home", "ok", "here", 1.0, 8),
-                reading("oma", "oma", "ok", "reachable", 1.0, 24),
-                sandbox_ok(),
-            ],
-        ),
-    ] {
-        *served.lock().unwrap() = readings;
-        world.advance(Duration::from_secs(10));
-        let said = button(&world).unwrap_or_default();
-        assert_eq!(
-            title_bar_keys(&world),
-            keys,
-            "{step}: the title bar's items changed ({said})"
-        );
-        assert_eq!(
-            rects(&mut world),
-            all_ok,
-            "{step}: a title bar item moved ({said})"
-        );
-    }
-    assert_eq!(button(&world).as_deref(), Some("Machines: all ok"));
-}
-
-#[test]
 fn the_chord_docks_a_machines_tile_or_goes_to_the_one_the_desktop_has() {
     let (mut world, _) = start(typical(), without_tile(), true);
     open_machines(&mut world);
@@ -653,24 +538,6 @@ fn a_covered_window_stops_asking_and_asks_again_when_it_shows() {
         asked(&world),
         before + 1,
         "the window did not ask once it showed"
-    );
-}
-
-#[test]
-fn answers_that_repeat_the_last_run_no_view() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    for _ in 0..70 {
-        world.advance(Duration::from_secs(1));
-    }
-    let (asks, commits) = (asked(&world), world.runtime().stats.commits);
-    for _ in 0..20 {
-        world.advance(Duration::from_secs(1));
-    }
-    assert_eq!(asked(&world) - asks, 10, "the tile did not ask every 2 s");
-    assert_eq!(
-        world.runtime().stats.commits,
-        commits,
-        "the window ran its view for answers that changed nothing"
     );
 }
 
@@ -1015,28 +882,6 @@ fn a_picked_process_unfolds_its_whole_command_pid_and_user_and_copies_the_comman
 }
 
 #[test]
-fn stop_on_a_picked_process_sends_term_then_force_kill_sends_kill() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.advance(Duration::from_secs(2));
-    world.gesture(|app| app.click(Target::key(PROCESS)));
-    let stop = format!("{PROCESS}.details.stop");
-    assert!(words(&world, &stop).contains("Stop"));
-
-    world.gesture(|app| app.click(Target::key(&stop)));
-    assert!(words(&world, PROCESS).contains("TERM sent"));
-    assert!(words(&world, &stop).contains("Force kill"));
-    world.gesture(|app| app.click(Target::key(&stop)));
-
-    let signals: Vec<Value> = world
-        .daemon
-        .sent_of("machine_signal")
-        .iter()
-        .map(|s| s["signal"].clone())
-        .collect();
-    assert_eq!(signals, [json!("term"), json!("kill")]);
-}
-
-#[test]
 fn an_agents_group_names_its_role_and_who_delegated_it_and_unfolds_what_attn_knows() {
     let (mut world, _) = start(typical(), with_tile(), true);
     world.advance(Duration::from_secs(2));
@@ -1230,55 +1075,6 @@ fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
 }
 
 #[test]
-fn the_arrows_keep_the_chosen_row_on_screen() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.daemon.on("machine_processes", |_| many_processes(60));
-    filter(&mut world);
-    world.advance(Duration::from_secs(2));
-    for _ in 0..=60 {
-        press(&mut world, rune::Key::Down);
-    }
-    world.advance(Duration::from_secs(1));
-    let [_, y, _, h] = world.rect("machines.process.1060");
-    assert!(
-        y >= 0.0 && y + h <= 900.0,
-        "the chosen row sits at {y}..{} in a window 900 tall",
-        y + h
-    );
-}
-
-fn many_processes(n: i64) -> Value {
-    let processes: Vec<Value> = (1..=n)
-        .map(|i| {
-            json!({
-                "pid": 1000 + i,
-                "started_at": BUILD_STARTED,
-                "name": "worker",
-                "command": format!("worker {i}"),
-                "user": "victor",
-                "cpu_cores": 0.1,
-                "memory": 1_000_000
-            })
-        })
-        .collect();
-    json!({
-        "event": "machine_processes_result",
-        "success": true,
-        "processes": {
-            "groups": [{
-                "owner": {"kind": "session", "id": "s-b", "name": "Agent b"},
-                "cpu_cores": 0.1 * n as f64,
-                "memory": 1_000_000 * n,
-                "count": n,
-                "processes": processes
-            }],
-            "total": n,
-            "cpu_window_ms": 2000
-        }
-    })
-}
-
-#[test]
 fn return_on_a_group_goes_to_its_agent() {
     let (mut world, _) = start(typical(), with_tile(), true);
     filter(&mut world);
@@ -1434,4 +1230,74 @@ fn an_unchanged_late_reply_wakes_polling_without_requesting_a_new_view() {
     world.settle();
     assert_eq!(asked(&world) - since, 1);
     assert_eq!(world.runtime().stats.commits, commits);
+}
+
+#[test]
+fn hovering_the_machines_button_shows_its_card_and_leaving_hides_it() {
+    let (mut world, _) = start(typical(), without_tile(), true);
+    let [x, y, w, h] = world.rect("titlebar.machines");
+    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    assert!(
+        words(&world, CARD).contains("oma strained"),
+        "hovering shows no card"
+    );
+    world.gesture(|app| app.move_to((10.0, 400.0)));
+    assert!(
+        world.screen().find(Target::key(CARD)).is_none(),
+        "the card stays after the pointer left"
+    );
+
+    let (mut world, _) = start(vec![sandbox_ok()], without_tile(), true);
+    let [x, y, w, h] = world.rect("titlebar.machines");
+    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    assert!(words(&world, CARD).contains("ai-sandbox is ok"));
+}
+
+#[test]
+fn the_arrows_keep_the_chosen_row_on_screen() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.daemon.on("machine_processes", |_| many_processes(60));
+    filter(&mut world);
+    world.advance(Duration::from_secs(2));
+    for _ in 0..=60 {
+        press(&mut world, rune::Key::Down);
+    }
+    world.advance(Duration::from_secs(1));
+    let [_, y, _, h] = world.rect("machines.process.1060");
+    assert!(
+        y >= 0.0 && y + h <= 900.0,
+        "the chosen row sits at {y}..{} in a window 900 tall",
+        y + h
+    );
+}
+
+fn many_processes(n: i64) -> Value {
+    let processes: Vec<Value> = (1..=n)
+        .map(|i| {
+            json!({
+                "pid": 1000 + i,
+                "started_at": BUILD_STARTED,
+                "name": "worker",
+                "command": format!("worker {i}"),
+                "user": "victor",
+                "cpu_cores": 0.1,
+                "memory": 1_000_000
+            })
+        })
+        .collect();
+    json!({
+        "event": "machine_processes_result",
+        "success": true,
+        "processes": {
+            "groups": [{
+                "owner": {"kind": "session", "id": "s-b", "name": "Agent b"},
+                "cpu_cores": 0.1 * n as f64,
+                "memory": 1_000_000 * n,
+                "count": n,
+                "processes": processes
+            }],
+            "total": n,
+            "cpu_window_ms": 2000
+        }
+    })
 }

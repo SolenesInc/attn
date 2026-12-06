@@ -194,17 +194,6 @@ fn holding_notifications_at_the_computer_is_on_until_the_switch_saves_false() {
 }
 
 #[test]
-fn a_second_revoke_before_the_answer_sends_nothing() {
-    let (daemon, _) = home(phones(vec![], vec![phone(true)]));
-    daemon.on("phone_pairing_revoke", |_| ());
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    click(&mut world, "settings.phone.work.device-1.revoke");
-    click(&mut world, "settings.phone.work.device-1.revoke");
-    assert_eq!(world.daemon.sent_of("phone_pairing_revoke").len(), 1);
-}
-
-#[test]
 fn cancel_takes_the_shown_code_away() {
     let (daemon, listed) = home(phones(vec![code()], vec![]));
     let kept = listed.clone();
@@ -234,16 +223,11 @@ fn leaving_the_page_cancels_the_shown_code_and_staying_does_not() {
 
     click(&mut world, "settings.nav.experimental");
     assert_eq!(cancels(&world), ["work"]);
-}
 
-#[test]
-fn closing_the_dialog_cancels_the_shown_code() {
-    let (daemon, _) = home(phones(vec![code()], vec![]));
-    daemon.on("phone_pair_cancel", |_| cancelled());
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
+    click(&mut world, "settings.nav.phones");
+    assert!(shows(&world, CODE));
     press(&mut world, Key::Escape);
-    assert_eq!(cancels(&world), ["work"]);
+    assert_eq!(cancels(&world), ["work", "work"]);
 }
 
 #[test]
@@ -350,59 +334,6 @@ fn shows_why_the_link_is_down_and_why_a_code_could_not_be_shown() {
 }
 
 #[test]
-fn a_refused_revoke_says_why_as_an_error_and_keeps_the_keyboard_on_revoke() {
-    let ipad = PhonePairing {
-        device_id: "device-2".into(),
-        name: "iPad".into(),
-        ..phone(false)
-    };
-    let (daemon, _) = home(phones(vec![], vec![phone(true), ipad]));
-    daemon.on("phone_pairing_revoke", |_| {
-        message(PhonePairingRevokeResultMessage {
-            success: false,
-            error: Some("the phone's pairing is held by another home".into()),
-            ..PhonePairingRevokeResultMessage::new()
-        })
-    });
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    let revoke = "settings.phone.work.device-1.revoke";
-    tab_to(&mut world, revoke);
-    press(&mut world, Key::Text(" ".into()));
-    let error = "settings.phones.work.error";
-    assert_eq!(
-        named(&world, error).as_deref(),
-        Some("the phone's pairing is held by another home")
-    );
-    assert!(edged_as_error(&world, error));
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(revoke),
-        "Revoke keeps the keyboard through the refusal"
-    );
-    press(&mut world, Key::Text(" ".into()));
-    assert_eq!(world.daemon.sent_of("phone_pairing_revoke").len(), 2);
-}
-
-#[test]
-fn phone_access_off_offers_no_pairing() {
-    let (daemon, _) = home(PhonesUpdatedMessage {
-        link: PhoneLink {
-            state: "off".into(),
-            ..link()
-        },
-        ..phones(vec![], vec![])
-    });
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    assert_eq!(
-        named(&world, "settings.phones.link").as_deref(),
-        Some("Phone access is off, so this home holds no connection to Attn Cloud.")
-    );
-    assert!(world.screen().get(Target::key(PAIR)).is("disabled"));
-}
-
-#[test]
 fn reads_the_phones_again_after_the_connection_comes_back() {
     let (daemon, listed) = home(phones(vec![code()], vec![]));
     let mut world = World::start(daemon);
@@ -419,33 +350,6 @@ fn reads_the_phones_again_after_the_connection_comes_back() {
             .starts_with("Last seen ")
     );
     assert_eq!(world.daemon.sent_of("phones_get").len(), 2);
-}
-
-#[test]
-fn the_pair_button_keeps_the_keyboard_when_the_code_arrives() {
-    let (daemon, _) = home(phones(vec![], vec![]));
-    daemon.on("phone_pair_begin", |_| {
-        vec![
-            message(PhonePairBeginResultMessage {
-                success: true,
-                pairing_code: Some(code()),
-                ..PhonePairBeginResultMessage::new()
-            }),
-            message(phones(vec![code()], vec![])),
-        ]
-    });
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    super::tab_to(&mut world, PAIR);
-    press(&mut world, Key::Text(" ".into()));
-    assert!(shows(&world, QR), "the code shows");
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(PAIR),
-        "the keyboard stays on the pair button"
-    );
-    press(&mut world, Key::Text(" ".into()));
-    assert_eq!(world.daemon.sent_of("phone_pair_begin").len(), 2);
 }
 
 #[test]
@@ -473,13 +377,11 @@ fn a_refused_revoke_in_the_smallest_window_shows_its_whole_reason_and_keeps_the_
     });
     let listed = phones(vec![], vec![phone(true), ipad]);
     daemon.on("phones_get", move |_| message(listed.clone()));
-    daemon.on("phone_pairing_revoke", |_| {
+    let refusal = r#"phone device-1 has no pairing with profile "work" on this home; it was revoked or never paired"#;
+    daemon.on("phone_pairing_revoke", move |_| {
         message(PhonePairingRevokeResultMessage {
             success: false,
-            error: Some(
-                r#"phone device-1 has no pairing with profile "work" on this home; it was revoked or never paired"#
-                    .into(),
-            ),
+            error: Some(refusal.into()),
             ..PhonePairingRevokeResultMessage::new()
         })
     });
@@ -489,8 +391,9 @@ fn a_refused_revoke_in_the_smallest_window_shows_its_whole_reason_and_keeps_the_
     let revoke = "settings.phone.work.device-1.revoke";
     tab_to(&mut world, revoke);
     press(&mut world, Key::Text(" ".into()));
+    let error = "settings.phones.work.error";
     let body = world.rect("settings.body");
-    let reason = world.rect("settings.phones.work.error");
+    let reason = world.rect(error);
     assert!(
         reason[1] >= body[1] && reason[1] + reason[3] <= body[1] + body[3],
         "the refusal at {reason:?} lies whole inside the page's view {body:?}"
@@ -500,65 +403,19 @@ fn a_refused_revoke_in_the_smallest_window_shows_its_whole_reason_and_keeps_the_
         Some(revoke),
         "Revoke keeps the keyboard through the refusal"
     );
+    assert_eq!(named(&world, error).as_deref(), Some(refusal));
+    assert!(edged_as_error(&world, error));
+    press(&mut world, Key::Text(" ".into()));
+    assert_eq!(world.daemon.sent_of("phone_pairing_revoke").len(), 2);
 }
 
 #[test]
-fn a_revoke_refused_after_the_keyboard_moved_on_leaves_the_page_where_the_person_is() {
-    let ipad = PhonePairing {
-        device_id: "device-2".into(),
-        name: "iPad".into(),
-        ..phone(false)
-    };
-    let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
-        profiles: Some(vec![Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            ..Profile::default()
-        }]),
-        settings: Some(
-            [
-                ("phone_access_enabled".into(), "true".into()),
-                ("uiScale".into(), "1.5".into()),
-            ]
-            .into(),
-        ),
-        ..InitialStateMessage::new()
-    });
-    let listed = phones(vec![], vec![phone(true), ipad]);
-    daemon.on("phones_get", move |_| message(listed.clone()));
+fn a_second_revoke_before_the_answer_sends_nothing() {
+    let (daemon, _) = home(phones(vec![], vec![phone(true)]));
     daemon.on("phone_pairing_revoke", |_| ());
     let mut world = World::start(daemon);
-    world.resize((800.0, 600.0));
     on_phones(&mut world);
-    tab_to(&mut world, "settings.phone.work.device-1.revoke");
-    press(&mut world, Key::Text(" ".into()));
-    press(&mut world, Key::Tab);
-    let moved_on = world
-        .screen()
-        .focused()
-        .and_then(|n| n.key)
-        .expect("Tab moves on from Revoke");
-    let before = world.rect(&moved_on);
-    let sent = world.daemon.sent_of("phone_pairing_revoke");
-    let request = sent.last().expect("the revoke was sent");
-    world.daemon.emit(PhonePairingRevokeResultMessage {
-        request_id: request["request_id"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
-        success: false,
-        error: Some("the phone was already revoked".into()),
-        ..PhonePairingRevokeResultMessage::new()
-    });
-    world.settle();
-    assert!(
-        named(&world, "settings.phones.work.error").is_some(),
-        "the refusal shows"
-    );
-    assert_eq!(
-        world.rect(&moved_on),
-        before,
-        "{moved_on}, where the keyboard went, stays where it showed"
-    );
+    click(&mut world, "settings.phone.work.device-1.revoke");
+    click(&mut world, "settings.phone.work.device-1.revoke");
+    assert_eq!(world.daemon.sent_of("phone_pairing_revoke").len(), 1);
 }

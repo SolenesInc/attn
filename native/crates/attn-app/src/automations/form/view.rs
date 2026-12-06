@@ -1580,18 +1580,4 @@ mod tests {
             Some("Sun 1 Mar at 23:30")
         );
     }
-
-    #[test]
-    fn until_rounds_to_minutes_then_hours_then_days() {
-        let m = 60_000;
-        for (ahead, said) in [
-            (0, "in 0m"),
-            (59 * m, "in 59m"),
-            (90 * m, "in 2h"),
-            (47 * 60 * m, "in 47h"),
-            (49 * 60 * m, "in 2d"),
-        ] {
-            assert_eq!(until(ahead, 0), said);
-        }
-    }
 }

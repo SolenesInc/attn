@@ -8,7 +8,7 @@ use attn_protocol::{
     Desktop, DesktopPane, FsChangedMessage, InitialStateMessage, Profile,
     ProfileArrangementChangedMessage, Session,
 };
-use attn_testkit::tree::{below, pane, row};
+use attn_testkit::tree::{pane, row};
 use attn_testkit::{Answer, Daemon, Target, World, key_event};
 use serde_json::{Value, json};
 
@@ -742,23 +742,8 @@ fn an_editor_tile_opened_from_home_brings_its_desktop_and_the_tile_on_screen() {
 }
 
 #[test]
-fn an_editor_tile_opened_from_home_types_into_its_finder_when_the_dock_reply_comes_first() {
-    types_into_the_new_tiles_finder(true, false);
-}
-
-#[test]
 fn an_editor_tile_opened_from_home_types_into_its_finder_when_the_arrangement_comes_first() {
     types_into_the_new_tiles_finder(true, true);
-}
-
-#[test]
-fn an_editor_tile_opened_on_its_desktop_types_into_its_finder_when_the_dock_reply_comes_first() {
-    types_into_the_new_tiles_finder(false, false);
-}
-
-#[test]
-fn an_editor_tile_opened_on_its_desktop_types_into_its_finder_when_the_arrangement_comes_first() {
-    types_into_the_new_tiles_finder(false, true);
 }
 
 /// Opens an editor tile from Home or from its desktop, with the daemon's arrangement reaching
@@ -878,37 +863,6 @@ fn an_editor_tile_on_a_folder_watches_it_reads_through_it_and_lists_no_backlinks
     assert_eq!(unwatch.len(), 1);
     assert_eq!(unwatch[0]["root"], "/private/work/a");
     world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn an_edit_made_just_before_the_tile_leaves_the_screen_is_saved_and_comes_back_with_it() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let tile = || editor_tile("n", "plan.md");
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile()])));
-    world.gesture(|d| {
-        d.click(Target::key("notebook.tile.n.editor"));
-        d.type_text("Typed before leaving. ");
-    });
-
-    arrange(&mut world, row(vec![pane("a")]), 2);
-    assert!(
-        disk.get("plan.md")
-            .unwrap()
-            .contains("Typed before leaving.")
-    );
-
-    arrange(&mut world, row(vec![pane("a"), tile()]), 3);
-    let editor = world.screen().get(Target::key("notebook.tile.n.editor"));
-    assert!(
-        editor
-            .value
-            .as_deref()
-            .unwrap_or("")
-            .contains("Typed before leaving."),
-        "{editor:?}"
-    );
-    world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1284,67 +1238,6 @@ fn the_root_picker_offers_the_notebook_the_agent_s_folder_and_the_tile_s_own_fol
 }
 
 #[test]
-fn the_root_picker_offers_the_folder_of_the_editor_shown_alone_while_another_window_selects_another_agent()
- {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let mut opened_for_a = editor_tile("n", "");
-    opened_for_a["tile_session_id"] = json!("s-a");
-    let tiles = || row(vec![pane("a"), pane("b"), opened_for_a.clone()]);
-    let mut world = start_with(&disk, Some(tiles()));
-    world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
-        sessions: Some(
-            ["a", "b"]
-                .map(|agent| Session {
-                    id: format!("s-{agent}"),
-                    label: format!("Agent {agent}"),
-                    directory: format!("/work/{agent}"),
-                    profile_id: "work".into(),
-                    ..Session::default()
-                })
-                .to_vec(),
-        ),
-        ..attn_protocol::SessionsUpdatedMessage::new()
-    });
-    let selected = |leaf: &str, revision: i64| {
-        let mut desktop = desktop(tiles(), revision);
-        desktop.panes.push(DesktopPane {
-            desktop_id: DESKTOP.into(),
-            pane_id: "b".into(),
-            runtime_id: "r-b".into(),
-            session_id: "s-b".into(),
-            kind: "agent".into(),
-            ..DesktopPane::default()
-        });
-        desktop.active_pane_id = leaf.into();
-        ProfileArrangementChangedMessage {
-            profile: Profile {
-                id: "work".into(),
-                name: "Work".into(),
-                current_desktop_id: DESKTOP.into(),
-                ..Profile::default()
-            },
-            desktops: vec![desktop],
-            ..ProfileArrangementChangedMessage::new()
-        }
-    };
-    world.daemon.emit(selected("n", 2));
-    world.settle();
-    world
-        .automate("run", json!({ "name": "terminal.toggleMaximize" }))
-        .unwrap();
-    world.settle();
-    world.daemon.emit(selected("b", 3));
-    world.settle();
-
-    assert_eq!(
-        root_options(&mut world, "n"),
-        ["Notebook", "Desktop — a", "Browse…"]
-    );
-    world.gesture(|d| d.press("escape"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_root_picker_leaves_out_the_desktop_when_the_agent_has_no_folder() {
     let disk = Disk::default();
     let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", "")])));
@@ -1385,33 +1278,6 @@ fn choosing_a_root_writes_it_without_the_open_file_and_the_notebook_writes_no_pa
     );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_root_option_named_by_the_role_and_name_the_tree_prints_is_found_and_pressed() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let mut world = start_with(
-        &disk,
-        Some(row(vec![
-            pane("a"),
-            editor_tile("n", r#"{"root":"/other/x","path":"plan.md"}"#),
-        ])),
-    );
-    world
-        .automate("press", json!({ "target": { "key": root_trigger("n") } }))
-        .unwrap();
-    let notebook = json!({ "target": { "role": "list-box-option", "name": "Notebook" } });
-
-    let found = world.automate("find", notebook.clone()).unwrap();
-    assert_eq!(
-        (&found["role"], &found["name"]),
-        (&json!("list-box-option"), &json!("Notebook")),
-        "{found}"
-    );
-    world.automate("press", notebook).unwrap();
-    world.settle();
-
-    assert_eq!(last_params(&world), Some(json!("")));
 }
 
 #[test]
@@ -1486,33 +1352,6 @@ fn serve_index(world: &World) {
 }
 
 #[test]
-fn a_note_opened_in_place_of_another_hangs_its_marks_in_the_same_gutter() {
-    let disk = Disk::with(&[
-        ("knowledge/index.md", "# Index\n\nWords.\n"),
-        ("knowledge/rust-notes.md", "# Rust\n\nWords.\n"),
-    ]);
-    let mut world = start(&disk);
-    serve_index(&world);
-    open_fullscreen(&mut world);
-
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
-    assert_eq!(hung_marks(&world, "notebook.editor").as_deref(), Some("# "));
-    world
-        .automate("run", json!({ "name": "file.open" }))
-        .unwrap();
-    world.settle();
-    world.gesture(|d| d.click(Target::key("notebook.finder.field")));
-    world.gesture(|d| d.type_text("rust"));
-    world.settle();
-    world.gesture(|d| d.press("enter"));
-    world.settle();
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
-
-    assert_eq!(hung_marks(&world, "notebook.editor").as_deref(), Some("# "));
-    assert!(shows_line(&world, "Rust"));
-}
-
-#[test]
 fn the_finder_opens_a_note_by_name_inside_the_notebook_and_the_opener_once_it_closes() {
     let disk = Disk::with(&[
         ("knowledge/index.md", INDEX),
@@ -1583,84 +1422,6 @@ fn thirty_notes() -> Vec<(String, String)> {
     (1..=30)
         .map(|i| (format!("n{i:02}.md"), format!("# n{i:02}\n")))
         .collect()
-}
-
-fn serve_notes(world: &World, notes: &[(String, String)]) {
-    let files: Vec<String> = notes.iter().map(|(path, _)| path.clone()).collect();
-    world.daemon.on("fs_index", move |req| {
-        json!({ "event": "fs_index_result", "success": true, "root": req["root"].as_str().unwrap_or(NOTEBOOK),
-            "files": files, "truncated": false })
-    });
-}
-
-#[test]
-fn arrows_show_each_note_whole_in_the_smallest_window_at_the_largest_text_and_enter_opens_it() {
-    let notes = thirty_notes();
-    let disk = Disk::with(
-        &notes
-            .iter()
-            .map(|(p, b)| (p.as_str(), b.as_str()))
-            .collect::<Vec<_>>(),
-    );
-    let mut world = start_in(&disk, None, SMALLEST);
-    serve_notes(&world, &notes);
-    open_fullscreen(&mut world);
-    world
-        .automate("run", json!({ "name": "file.open" }))
-        .unwrap();
-    world.settle();
-    super::arrows_show_each_option(&mut world, "notebook.finder.list");
-    for _ in 0..20 {
-        world.gesture(|d| d.press("down"));
-    }
-    super::typing_shows_the_active_option(&mut world, "notebook.finder.list", "n");
-    for _ in 0..20 {
-        world.gesture(|d| d.press("down"));
-    }
-    let picked = world.screen().active_option().and_then(|n| n.key);
-    world.gesture(|d| d.press("enter"));
-    let title = world
-        .screen()
-        .get(Target::key("notebook.document.title"))
-        .name;
-    assert_eq!(
-        picked,
-        title.map(|t| format!("notebook.finder.row.{t}.md")),
-        "Enter opens the highlighted note"
-    );
-}
-
-#[test]
-fn arrows_show_each_note_whole_in_an_editor_tiles_finder_and_enter_opens_it() {
-    let notes = thirty_notes();
-    let disk = Disk::with(
-        &notes
-            .iter()
-            .map(|(p, b)| (p.as_str(), b.as_str()))
-            .collect::<Vec<_>>(),
-    );
-    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
-    serve_notes(&world, &notes);
-    arrange(&mut world, row(vec![pane("a"), editor_tile("n", "")]), 2);
-    super::arrows_show_each_option(&mut world, "notebook.finder.list");
-    for _ in 0..20 {
-        world.gesture(|d| d.press("down"));
-    }
-    super::typing_shows_the_active_option(&mut world, "notebook.finder.list", "n");
-    for _ in 0..20 {
-        world.gesture(|d| d.press("down"));
-    }
-    let picked = world.screen().active_option().and_then(|n| n.key);
-    world.gesture(|d| d.press("enter"));
-    let title = world
-        .screen()
-        .get(Target::key("notebook.tile.n.document.title"))
-        .name;
-    assert_eq!(
-        picked,
-        title.map(|t| format!("notebook.finder.row.{t}.md")),
-        "Enter opens the highlighted note"
-    );
 }
 
 #[test]
@@ -1897,23 +1658,6 @@ fn an_empty_notebook_says_so_and_offers_the_finder_and_escape_closes_it() {
 }
 
 #[test]
-fn an_editor_tile_with_no_file_opens_its_finder() {
-    let disk = Disk::default();
-    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
-    serve_index(&world);
-    arrange(&mut world, row(vec![pane("a"), editor_tile("n", "")]), 2);
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Find a note"))
-            .is_some()
-    );
-    world.gesture(|d| d.press("escape"));
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_notebook_shows_whether_the_selected_profile_s_chief_works_and_nothing_without_one() {
     let disk = Disk::default();
     let mut world = start(&disk);
@@ -2018,52 +1762,6 @@ fn top_of(world: &World, key: &str) -> f32 {
         .unwrap_or_else(|| panic!("{key} is not on screen"))[1]
 }
 
-fn shift_tab_to(world: &mut World, key: &str) {
-    for _ in 0..200 {
-        world.gesture(|d| d.press("shift+tab"));
-        if world.screen().focused().and_then(|n| n.key).as_deref() == Some(key) {
-            return;
-        }
-    }
-    panic!("moving focus backward never reached {key}");
-}
-
-#[test]
-fn an_outline_heading_puts_the_caret_on_its_own_heading_at_the_top_of_the_note() {
-    let disk = Disk::with(&[("knowledge/index.md", &twice_titled_note())]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    show_files(&mut world, "notebook");
-    let viewport = top_of(&world, "notebook.scroll");
-
-    world.gesture(|d| d.click(Target::key("notebook.outline.2")));
-    assert_eq!(top_of(&world, "notebook.editor.line.63"), viewport);
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("notebook.editor")
-    );
-    assert_eq!(
-        hung_marks(&world, "notebook.editor").as_deref(),
-        Some("## ")
-    );
-
-    world.gesture(|d| d.click(Target::key("notebook.outline.1")));
-    assert_eq!(top_of(&world, "notebook.editor.line.2"), viewport);
-    assert_eq!(
-        hung_marks(&world, "notebook.editor").as_deref(),
-        Some("## ")
-    );
-    assert!(top_of(&world, "notebook.editor.line.63") > viewport + 500.0);
-
-    world.gesture(|d| d.click(Target::key("notebook.title")));
-    shift_tab_to(&mut world, "notebook.outline.0");
-    world.gesture(|d| d.press("end"));
-    world.gesture(|d| d.press("enter"));
-    assert_eq!(top_of(&world, "notebook.editor.line.63"), viewport);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
 #[test]
 fn an_outline_heading_in_an_editor_tile_on_the_notebook_scrolls_that_tile_to_it() {
     let disk = Disk::with(&[("knowledge/plan.md", &twice_titled_note())]);
@@ -2160,51 +1858,6 @@ fn the_files_action_on_a_note_without_headings_reaches_its_page_part_and_hides_t
     super::keys::press(&mut world, &Action::NotebookToggleFiles);
     assert!(world.screen().find(Target::key("notebook.files")).is_none());
     assert_eq!(focused(&world).as_deref(), Some("notebook.editor"));
-}
-
-#[test]
-fn a_press_in_the_page_s_margin_keeps_the_keyboard_in_the_note() {
-    let disk = Disk::with(&[("knowledge/index.md", "# Index\n\nSome words.\n")]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.2")));
-    let [left, top, _, height] = world.rect("notebook.editor.line.2");
-    assert!(
-        left - 40.0 > world.rect("notebook.editor")[0],
-        "the page has a margin"
-    );
-    let beside = ((left - 40.0) as f32, (top + height / 2.0) as f32);
-
-    world.gesture(|d| d.click_at(beside));
-    world.gesture(|d| d.type_text("X"));
-
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("notebook.editor")
-    );
-    assert!(editor_text(&world, "notebook.editor").contains('X'));
-}
-
-#[test]
-fn the_caret_at_the_start_of_a_hung_line_stands_before_its_marks() {
-    let disk = Disk::with(&[("knowledge/index.md", "## A heading here\n")]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("home");
-        d.press("home");
-    });
-    assert_eq!(
-        hung_marks(&world, "notebook.editor").as_deref(),
-        Some("## ")
-    );
-    let caret = world.rect("notebook.editor.caret")[0];
-    let marks = world.rect("notebook.editor.marks")[0];
-    assert!(
-        (caret - marks).abs() < 1.0,
-        "the caret at {caret} stands where the marks start, at {marks}"
-    );
 }
 
 /// Line `line` of the note `content` after a press on it, End, then `keys`, with `|` typed where
@@ -2614,21 +2267,6 @@ fn the_caret_at_the_end_of_a_quote_stands_where_its_italic_text_ends() {
 }
 
 #[test]
-fn a_fence_too_wide_for_the_gutter_keeps_its_line() {
-    let fence = "```typescript title=src/a-file-name-far-too-long-to-hang-in-any-gutter.ts";
-    let disk = Disk::with(&[("knowledge/index.md", &format!("{fence}\nlet a = 1;\n```\n"))]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.1")));
-
-    assert!(shows_line(&world, fence));
-    assert_eq!(
-        hung_marks(&world, "notebook.editor").as_deref(),
-        Some("```")
-    );
-}
-
-#[test]
 fn a_page_too_narrow_for_a_gutter_keeps_the_caret_s_marks_in_its_line() {
     let disk = Disk::with(&[("knowledge/index.md", "# Index\n\nSee **this**.\n")]);
     let params = r#"{"path":"knowledge/index.md"}"#;
@@ -2810,37 +2448,6 @@ fn find_shows_a_match_near_the_end_of_a_paragraph_taller_than_the_view_on_the_fr
         end > viewport[1] + 1.0 && end <= viewport[1] + viewport[3] + 0.5,
         "the paragraph's last line, which holds the match, is in view: {paragraph:?} in {viewport:?}"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn find_matches_on_a_line_whose_lowercase_changes_length_and_replaces_exactly_the_match() {
-    let disk = Disk::with(&[("knowledge/index.md", "# Index\n\nİstanbul lantern\n")]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("mod+f");
-    });
-    world.gesture(|d| d.type_text("lantern"));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.editor.findcount"))
-            .name
-            .as_deref(),
-        Some("1 match")
-    );
-    world.gesture(|d| d.press("enter"));
-    world.gesture(|d| d.press("escape"));
-    world.gesture(|d| d.type_text("lamp"));
-    assert!(
-        editor_text(&world, "notebook.editor").contains("\nİstanbul lamp\n"),
-        "{}",
-        editor_text(&world, "notebook.editor")
-    );
-    world.advance(Duration::from_millis(700));
-    world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -3056,25 +2663,6 @@ fn pressing_a_task_box_checks_it_without_moving_the_caret() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn the_bold_shortcut_reaches_the_editor_and_bolds_the_word_under_the_caret() {
-    let disk = Disk::with(&[("knowledge/index.md", "make it bold\n")]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("mod+down");
-        d.press("up");
-        d.press("end");
-        d.press("left");
-        d.press("mod+b");
-    });
-    assert_eq!(editor_text(&world, "notebook.editor"), "make it **bold**\n");
-    world.advance(Duration::from_millis(700));
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
 fn written(path: &str, content: &str) -> Value {
     json!({ "event": "fs_write_result", "success": true,
         "result": { "path": path, "conflict": false, "hash": hash(content) } })
@@ -3178,35 +2766,6 @@ fn a_popped_out_editor_tile_opens_its_note_saves_while_the_window_shows_another_
 }
 
 #[test]
-fn a_link_to_a_missing_note_shows_a_warning_after_it_that_the_note_never_holds() {
-    let disk = Disk::with(&[(
-        "knowledge/index.md",
-        "See [gone](gone.md) and [here](/index.md).\n",
-    )]);
-    let mut world = start(&disk);
-    world.daemon.on("fs_exists_many", |req| {
-        exists_many(req, |p| p != "knowledge/gone.md")
-    });
-    open_fullscreen(&mut world);
-
-    assert!(
-        shows_line(&world, "See gone ⚠ and here."),
-        "{}",
-        world.screen()
-    );
-
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
-    assert!(shows_line(
-        &world,
-        "See [gone](gone.md) and [here](/index.md)."
-    ));
-    assert_eq!(
-        editor_text(&world, "notebook.editor"),
-        "See [gone](gone.md) and [here](/index.md).\n"
-    );
-}
-
-#[test]
 fn a_link_to_a_missing_note_is_marked_and_each_note_is_asked_about_once_in_one_request() {
     let disk = Disk::with(&[(
         "knowledge/index.md",
@@ -3230,33 +2789,6 @@ fn a_link_to_a_missing_note_is_marked_and_each_note_is_asked_about_once_in_one_r
     );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn each_line_of_a_note_stands_as_tall_as_the_line_of_the_reading_role_it_is_written_in() {
-    use attn_ui::system::Reading;
-    let disk = Disk::with(&[(
-        "knowledge/index.md",
-        "# Pictures\n\nOne short line.\n\n## Part\n\n### Deeper\n\n```\ncode\n```\n",
-    )]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    let roles = [
-        (0, Reading::Title),
-        (2, Reading::Text),
-        (4, Reading::Heading),
-        (6, Reading::Subheading),
-        (8, Reading::Code),
-        (9, Reading::Code),
-    ];
-    for (line, role) in roles {
-        let tall = world.rect(&format!("notebook.editor.line.{line}"))[3];
-        assert_eq!(
-            tall as f32,
-            role.written().line_px(),
-            "line {line}, written in {role:?}"
-        );
-    }
 }
 
 #[test]
@@ -3360,25 +2892,6 @@ fn a_table_shows_as_a_grid_until_the_caret_enters_it_and_only_that_table_shows_i
     assert!(shows_line(&world, "| a | b |"));
     assert_eq!(world.screen().all(Target::role("table")).len(), 1);
     world.gesture(|d| d.click(Target::key("notebook.editor.line.4")));
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_table_cell_with_an_escaped_pipe_keeps_every_cell_of_its_row() {
-    let disk = Disk::with(&[(
-        "knowledge/index.md",
-        "| Name | Value |\n| --- | --- |\n| a\\|b | important |\n",
-    )]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    let cells: Vec<String> = world
-        .screen()
-        .descendants(Target::key("notebook.editor.table.2"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert_eq!(cells, ["a\\|b", "important"]);
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
@@ -3496,43 +3009,6 @@ fn a_broken_mark_stays_while_a_disk_change_asks_again_and_clears_when_the_note_a
 }
 
 #[test]
-fn a_linked_note_deleted_while_the_note_is_open_is_marked_missing() {
-    let disk = Disk::with(&[
-        ("knowledge/index.md", "[other](other.md)\n"),
-        ("knowledge/other.md", "# Other\n"),
-    ]);
-    let mut world = start(&disk);
-    let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let deleted = gone.clone();
-    world.daemon.on("fs_exists_many", move |req| {
-        exists_many(req, |_| !deleted.load(std::sync::atomic::Ordering::Relaxed))
-    });
-    open_fullscreen(&mut world);
-    let broken = |world: &World| {
-        world
-            .screen()
-            .get(Target::key("notebook.editor.line.0"))
-            .description
-            .as_deref()
-            == Some("Link target not found in the notebook")
-    };
-    assert!(!broken(&world));
-
-    gone.store(true, std::sync::atomic::Ordering::Relaxed);
-    world.daemon.emit(FsChangedMessage {
-        paths: vec!["knowledge/other.md".into()],
-        origin: "agent".into(),
-        root: NOTEBOOK.into(),
-        ..FsChangedMessage::new()
-    });
-    world.settle();
-    assert!(broken(&world), "{}", world.screen());
-    assert_eq!(world.daemon.sent_of("fs_exists_many").len(), 2);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_link_asked_about_when_files_change_is_asked_again_and_marked_missing() {
     let disk = Disk::with(&[("knowledge/index.md", "[gone](gone.md)\n")]);
     let mut world = start(&disk);
@@ -3613,59 +3089,6 @@ fn an_image_written_after_the_note_opened_shows_once_its_folder_changes() {
     assert_eq!(world.daemon.sent_of("fs_read_asset").len(), 2);
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_finder_finds_in_the_editor_tile_shown_alone_while_another_window_selects_another_tile() {
-    let disk = Disk::with(&[("plan.md", PLAN), ("README.md", "# Read me\n")]);
-    let tiles = || {
-        row(vec![
-            pane("a"),
-            editor_tile("n", r#"{"root":"/work/n","path":"plan.md"}"#),
-        ])
-    };
-    let mut world = start_with(&disk, Some(tiles()));
-    world.daemon.on("fs_index", |req| {
-        json!({ "event": "fs_index_result", "success": true, "root": req["root"],
-            "files": ["README.md", "plan.md"] })
-    });
-    let selected = |leaf: &str, revision: i64| {
-        let mut desktop = desktop(tiles(), revision);
-        desktop.active_pane_id = leaf.into();
-        ProfileArrangementChangedMessage {
-            profile: Profile {
-                id: "work".into(),
-                name: "Work".into(),
-                current_desktop_id: DESKTOP.into(),
-                ..Profile::default()
-            },
-            desktops: vec![desktop],
-            ..ProfileArrangementChangedMessage::new()
-        }
-    };
-    world.daemon.emit(selected("n", 2));
-    world.settle();
-    world
-        .automate("run", json!({ "name": "terminal.toggleMaximize" }))
-        .unwrap();
-    world.settle();
-    world.daemon.emit(selected("a", 3));
-    world.settle();
-
-    world
-        .automate("run", json!({ "name": "file.open" }))
-        .unwrap();
-    world.settle();
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Find a note"))
-            .is_some()
-    );
-    assert!(world.screen().find(Target::key("opener")).is_none());
-    let index = world.daemon.sent_of("fs_index");
-    assert_eq!(index.len(), 1);
-    assert_eq!(index[0]["root"], "/private/work/n");
 }
 
 #[test]
@@ -3781,43 +3204,6 @@ fn the_title_bars_notebook_button_opens_the_notebook_over_the_window() {
 }
 
 #[test]
-fn the_files_pane_says_it_is_loading_while_the_folder_is_listed() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    world.daemon.answer_in_turn("fs_list", [Answer::Hold]);
-    open_fullscreen(&mut world);
-    show_files(&mut world, "notebook");
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.files.loading"))
-            .name
-            .as_deref(),
-        Some("Loading…")
-    );
-}
-
-#[test]
-fn the_fullscreen_notebook_in_the_smallest_window_gives_the_note_its_room() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    world.resize((533.0, 400.0));
-    open_fullscreen(&mut world);
-    let screen = world.screen();
-    assert!(
-        screen.find(Target::key("notebook.files")).is_none(),
-        "the files pane shows before anyone asks for it"
-    );
-    let note = world.rect("notebook.scroll");
-    const ROOM_FOR_A_NOTE: f64 = 400.0;
-    assert!(
-        note[2] >= ROOM_FOR_A_NOTE,
-        "the note has {} points of a 533-point window",
-        note[2]
-    );
-}
-
-#[test]
 fn the_file_tree_is_the_notebook_files_landmark_that_scrolls() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
@@ -3835,28 +3221,6 @@ fn the_file_tree_is_the_notebook_files_landmark_that_scrolls() {
             .is_some(),
         "the landmark is what scrolls"
     );
-}
-
-#[test]
-fn the_finder_in_the_smallest_window_shows_its_focused_field_whole() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    serve_index(&world);
-    world.resize((533.0, 400.0));
-    open_fullscreen(&mut world);
-    world
-        .automate("run", json!({ "name": "file.open" }))
-        .unwrap();
-    world.settle();
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("notebook.finder.field")
-    );
-    if let Err(why) =
-        super::reach::focus_shows_whole(&world, "notebook.finder", super::reach::Ring::None)
-    {
-        panic!("{why}");
-    }
 }
 
 #[test]

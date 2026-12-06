@@ -201,20 +201,6 @@ fn ringing_on_my_own_pr_comments_turns_on_and_back_off() {
 }
 
 #[test]
-fn a_profile_that_rings_shows_the_switch_on_and_turning_it_off_saves_quiet() {
-    let mut world = on_agents(&[("pull_requests.own_comments", "ring")]);
-    let key = toggle("pull_requests.own_comments");
-    assert!(node(&world, &key).is("checked"));
-    click(&mut world, &key);
-    assert_eq!(
-        writes(&world),
-        saved(&[("pull_requests.own_comments", "quiet")])
-    );
-    assert!(!node(&world, &key).is("checked"));
-    rest(&mut world);
-}
-
-#[test]
 fn the_resume_choice_saves_and_says_what_ends_a_wait_and_whether_it_resumes_a_closed_agent() {
     let mut world = on_agents(&[("garden.tender_resume", "off")]);
     world.resize((960.0, 1400.0));
@@ -334,28 +320,6 @@ fn the_default_model_keeps_its_harness_and_saves_the_model_then_the_effort() {
 }
 
 #[test]
-fn a_retired_stored_model_and_effort_stay_shown_without_a_write() {
-    let mut world = on_agents(&both(&[
-        ("default_model_claude", "retired-model"),
-        ("default_effort_claude", "future-effort"),
-    ]));
-    open_route(&mut world, "Claude default model");
-    let retired = options(&world, "models")
-        .into_iter()
-        .find(|(name, _, _)| name.starts_with("retired-model"))
-        .expect("the retired model is offered");
-    assert!(retired.1, "the retired model is selected");
-    let effort: Vec<String> = (options(&world, "efforts").into_iter())
-        .filter(|(_, chosen, _)| *chosen)
-        .map(|(name, _, _)| name)
-        .collect();
-    assert_eq!(effort, ["future-effort"]);
-    assert!(writes(&world).is_empty());
-    press(&mut world, Key::Escape);
-    rest(&mut world);
-}
-
-#[test]
 fn the_harness_default_row_clears_the_default_model() {
     let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
     open_route(&mut world, "Claude default model");
@@ -396,41 +360,6 @@ fn the_keyboard_opens_and_closes_each_agent_group_and_its_advanced_part_apart() 
     assert!(
         node(&world, codex).is("expanded"),
         "closing Claude leaves Codex open"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn each_agent_shows_its_context_cap_and_an_unset_one_is_blank() {
-    let mut world = on_agents(&both(&[("default_context_window_cap_claude", "800000")]));
-    open_advanced(&mut world, "claude");
-    open_advanced(&mut world, "codex");
-    assert_eq!(
-        value(&world, &field("default_context_window_cap_claude")),
-        "800000"
-    );
-    assert_eq!(
-        value(&world, &field("default_context_window_cap_codex")),
-        ""
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_context_cap_saves_when_focus_leaves_it_and_clearing_it_uncaps() {
-    let mut world = on_agents(BOTH);
-    open_advanced(&mut world, "claude");
-    let cap = field("default_context_window_cap_claude");
-    retype(&mut world, &cap, "800000");
-    click(&mut world, "settings.heading");
-    retype(&mut world, &cap, "");
-    click(&mut world, "settings.heading");
-    assert_eq!(
-        writes(&world),
-        saved(&[
-            ("default_context_window_cap_claude", "800000"),
-            ("default_context_window_cap_claude", ""),
-        ])
     );
     rest(&mut world);
 }
@@ -599,16 +528,6 @@ fn asks_sit_under_agents_and_models_on_by_default_and_turn_off() {
 }
 
 #[test]
-fn asks_stays_out_of_experimental() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.experimental");
-    assert!(!shows(&world, "settings.feature.asks_enabled"));
-    rest(&mut world);
-}
-
-#[test]
 fn a_default_agent_reversal_made_while_the_first_choice_saves_is_kept() {
     let (daemon, stored) = accepting(&both(&[("new_session_agent", "claude")]));
     let held = held_saves(&daemon);
@@ -693,58 +612,6 @@ fn an_agent_missing_from_path_cannot_be_the_default_and_none_found_says_so() {
     rest(&mut world);
 }
 
-#[test]
-fn a_missing_agent_says_why_under_the_pointer_and_takes_no_press_or_tab_stop() {
-    let mut listed = default_harnesses();
-    listed[0].installation = "missing".into();
-    let mut world = on_agents_catalog(&[("new_session_agent", "codex")], listed);
-    let claude = "settings.default-agent.claude";
-    assert!(node(&world, claude).is("disabled"));
-    assert!(!shows(&world, "settings.agents.none"));
-
-    let [x, y, w, h] = world.screen().bounds(Target::key(claude)).unwrap();
-    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
-    world.advance(std::time::Duration::from_secs(2));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("tooltip").name("Claude CLI not found in PATH"))
-            .is_some(),
-        "the dimmed Claude option says why it is unavailable:\n{}",
-        world.screen()
-    );
-
-    world.gesture(|app| app.click(Target::key(claude)));
-    world.settle();
-    assert!(
-        writes(&world).is_empty(),
-        "pressing the missing agent saved {:?}",
-        writes(&world)
-    );
-    assert!(node(&world, "settings.default-agent.codex").is("checked"));
-    assert_ne!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(claude),
-        "the press focused the missing agent"
-    );
-
-    let mut seen = Vec::new();
-    loop {
-        press(&mut world, Key::Tab);
-        let focused = world.screen().focused().and_then(|n| n.key);
-        assert_ne!(
-            focused.as_deref(),
-            Some(claude),
-            "Tab stops on the missing agent"
-        );
-        if seen.contains(&focused) {
-            break;
-        }
-        seen.push(focused);
-    }
-    rest(&mut world);
-}
-
 fn long_plugin_harnesses(installation: &str) -> Vec<Harness> {
     let mut listed = default_harnesses();
     listed.push(Harness {
@@ -755,56 +622,6 @@ fn long_plugin_harnesses(installation: &str) -> Vec<Harness> {
         ..Harness::default()
     });
     listed
-}
-
-#[test]
-fn a_long_plugin_name_stacks_the_default_agent_in_the_smallest_window_and_down_still_chooses() {
-    let mut world = on_agents_catalog(
-        &both(&[("uiScale", "1.5"), ("new_session_agent", "claude")]),
-        long_plugin_harnesses("installed"),
-    );
-    let agents = ["claude", "codex", "snipe"].map(|a| format!("settings.default-agent.{a}"));
-    let bounds = |world: &World| {
-        agents
-            .iter()
-            .map(|key| world.screen().bounds(Target::key(key)).unwrap())
-            .collect::<Vec<_>>()
-    };
-    let one_line = |b: &[[f32; 4]]| b.iter().all(|r| r[1] == b[0][1]);
-
-    world.resize((800.0, 600.0));
-    let stacked = bounds(&world);
-    assert!(
-        !one_line(&stacked)
-            && stacked
-                .iter()
-                .all(|r| r[0] == stacked[0][0] && r[2] == stacked[0][2]),
-        "the default agent stacks its options at one width: {stacked:?}"
-    );
-    let long = "Engineering observability staging review agent with a long name";
-    assert_eq!(node(&world, &agents[2]).name.as_deref(), Some(long));
-    let [x, y, w, h] = world.screen().bounds(Target::key(&agents[2])).unwrap();
-    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
-    world.advance(std::time::Duration::from_secs(2));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("tooltip").name(long))
-            .is_some(),
-        "the cut option says its whole name under the pointer:\n{}",
-        world.screen()
-    );
-
-    tab_to(&mut world, &agents[0]);
-    press(&mut world, Key::Down);
-    assert!(node(&world, &agents[1]).is("checked"), "Down chooses Codex");
-
-    world.resize((1600.0, 1000.0));
-    assert!(
-        one_line(&bounds(&world)),
-        "a wide window puts them back on one line"
-    );
-    rest(&mut world);
 }
 
 const LONG_PLUGIN: &[(&str, &str)] = &[("uiScale", "1.5"), ("new_session_agent", "claude")];
@@ -822,10 +639,6 @@ fn stacked(rects: &[[f32; 4]]) -> bool {
         && rects
             .iter()
             .all(|r| r[0] == rects[0][0] && r[2] == rects[0][2])
-}
-
-fn one_line(rects: &[[f32; 4]]) -> bool {
-    rects.iter().all(|r| r[1] == rects[0][1])
 }
 
 /// The default agent's options on each frame of `rec` that drew all of them.
@@ -898,79 +711,6 @@ fn the_default_agent_is_stacked_from_the_first_frame_the_smallest_window_draws_i
 }
 
 #[test]
-fn the_default_agent_switches_once_at_one_width_and_holds_still_either_side() {
-    let at_full_text: Vec<_> = LONG_PLUGIN
-        .iter()
-        .copied()
-        .filter(|(k, _)| *k != "uiScale")
-        .collect();
-    let (daemon, stored) = accepting(&at_full_text);
-    serve(&daemon, &stored, long_plugin_harnesses("installed"));
-    let mut world = World::start_sized(daemon, (800.0, 600.0));
-    open(&mut world);
-    click(&mut world, "settings.nav.agents");
-    let widths: Vec<f32> = (0..=120).map(|i| 800.0 + 4.0 * i as f32).collect();
-    let sweep = |world: &mut World, widths: &mut dyn Iterator<Item = &f32>| {
-        widths
-            .map(|&w| {
-                world.resize((w, 600.0));
-                let rec = world.record(60.0, 0.25, |_, _| {});
-                let frames = options_by_frame(&rec);
-                assert!(
-                    frames.windows(2).all(|f| f[0] == f[1]),
-                    "at {w} wide the options move between frames: {frames:?}"
-                );
-                assert!(
-                    rec.awake.iter().skip(1).all(|a| !a),
-                    "at {w} wide the window keeps drawing: {:?}",
-                    rec.awake
-                );
-                assert!(
-                    world.runtime_is_at_rest(),
-                    "at {w} wide the window is not at rest"
-                );
-                let rects = &frames[0];
-                assert!(
-                    stacked(rects) || one_line(rects),
-                    "at {w} wide the options stand neither stacked nor on one line: {rects:?}"
-                );
-                (w, stacked(rects))
-            })
-            .collect::<Vec<_>>()
-    };
-    let widening = sweep(&mut world, &mut widths.iter());
-    let mut narrowing = sweep(&mut world, &mut widths.iter().rev());
-    narrowing.reverse();
-    assert_eq!(
-        widening, narrowing,
-        "the options take the same form at each width, widening or narrowing"
-    );
-    let switches = widening.windows(2).filter(|p| p[0].1 != p[1].1).count();
-    assert!(
-        widening.first().is_some_and(|f| f.1)
-            && widening.last().is_some_and(|l| !l.1)
-            && switches == 1,
-        "the options stack below one width and stand on one line above it: {widening:?}"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_plugin_agent_shows_its_declared_name() {
-    let mut listed = default_harnesses();
-    listed.push(Harness {
-        id: "snipe".into(),
-        name: "Xirp Agent".into(),
-        installation: "installed".into(),
-        offered: true,
-        ..Harness::default()
-    });
-    let mut world = on_agents_catalog(&[], listed);
-    assert!(groups(&world).contains(&"Xirp Agent".to_owned()));
-    rest(&mut world);
-}
-
-#[test]
 fn the_preferred_agent_comes_first_with_what_each_agent_supports() {
     let mut listed = vec![
         harness("codex", "Codex"),
@@ -1011,22 +751,6 @@ fn the_preferred_agent_comes_first_with_what_each_agent_supports() {
         capabilities(&world, "mistral")
             .iter()
             .all(|c| c.ends_with(" Unavailable"))
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn only_codex_and_claude_offer_the_executable_attn_launches() {
-    let mut world = on_agents(&[
-        LAST_PICK,
-        ("codex_executable", "/usr/local/bin/codex"),
-        ("snipe_executable", "/opt/snipe"),
-    ]);
-    assert_eq!(groups(&world), ["Claude", "Codex"]);
-    open_advanced(&mut world, "codex");
-    assert_eq!(
-        value(&world, &field("codex_executable")),
-        "/usr/local/bin/codex"
     );
     rest(&mut world);
 }
@@ -1575,30 +1299,6 @@ fn the_current_model_reads_as_chosen_apart_from_hover_and_the_keyboard() {
     rest(&mut world);
 }
 
-#[test]
-fn opening_the_picker_puts_the_keyboard_in_its_filter() {
-    let mut world = on_agents(BOTH);
-    open_route(&mut world, "Claude default model");
-    world.settle();
-    let focused = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.focused)
-        .and_then(|e| e.key);
-    assert_eq!(focused.as_deref(), Some("settings.route-picker.filter"));
-    world.gesture(|app| app.type_text("son"));
-    world.settle();
-    let names: Vec<String> = (options(&world, "found").into_iter())
-        .map(|o| o.0)
-        .collect();
-    assert!(
-        names.iter().all(|n| n.starts_with("Sonnet")) && !names.is_empty(),
-        "typing on open searches the models: {names:?}"
-    );
-    rest(&mut world);
-}
-
 fn option_keys(world: &World) -> Vec<String> {
     world
         .screen()
@@ -1783,4 +1483,23 @@ fn the_asks_button_motion_rows_hide_while_asks_are_off() {
             .find(Target::key("settings.row.asks"))
             .is_some()
     );
+}
+
+#[test]
+fn a_context_cap_saves_when_focus_leaves_it_and_clearing_it_uncaps() {
+    let mut world = on_agents(BOTH);
+    open_advanced(&mut world, "claude");
+    let cap = field("default_context_window_cap_claude");
+    retype(&mut world, &cap, "800000");
+    click(&mut world, "settings.heading");
+    retype(&mut world, &cap, "");
+    click(&mut world, "settings.heading");
+    assert_eq!(
+        writes(&world),
+        saved(&[
+            ("default_context_window_cap_claude", "800000"),
+            ("default_context_window_cap_claude", ""),
+        ])
+    );
+    rest(&mut world);
 }

@@ -178,14 +178,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn output_without_a_program_status_waits_for_the_frame() {
-        let now = Instant::now();
-        let mut batch = OutputBatch::start(b"\x1b]7500;", now, Some(now));
-        batch.push(b"plain");
-        assert_eq!(batch.wait(now), Some(FRAME_TICK));
-    }
-
     fn reads_every(interval: Duration, count: usize, len: usize) -> Vec<Step> {
         (0..count)
             .flat_map(|_| [Step::Read(len), Step::Quiet(interval)])

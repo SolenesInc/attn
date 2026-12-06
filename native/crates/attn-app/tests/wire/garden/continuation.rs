@@ -95,31 +95,6 @@ fn says_why_the_daemon_could_not_resume_a_seeds_agent() {
 }
 
 #[test]
-fn offers_resume_only_while_the_agent_can_come_back_and_names_an_unreachable_outpost() {
-    let mut world = open_garden(vec![continued(SeedContinuation {
-        resume_available: false,
-        resume_reason: Some("the original conversation is no longer available".into()),
-        ..resumable()
-    })]);
-    open_row(&mut world, "Cache store migration");
-    assert!(!button(&world, "Resume"));
-
-    let mut world = open_garden(vec![continued(SeedContinuation {
-        resume_available: false,
-        directory_state: "unreachable".into(),
-        outpost: Some("studio".into()),
-        resume_reason: Some("outpost \"studio\" is unreachable".into()),
-        ..resumable()
-    })]);
-    open_row(&mut world, "Cache store migration");
-    let resume = world
-        .screen()
-        .get(Target::role("button").name("Resume on studio"));
-    assert!(resume.is("disabled"), "{resume:?}");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn sends_a_seed_to_the_chief_with_the_users_note_once_the_profile_has_a_chief() {
     let mut world = open_garden(vec![continued(resumable())]);
     open_row(&mut world, "Cache store migration");

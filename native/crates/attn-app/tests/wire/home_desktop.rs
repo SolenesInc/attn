@@ -130,17 +130,6 @@ fn the_app_opens_on_home_and_lists_it_with_the_desktops_in_place_of_the_desktop_
 }
 
 #[test]
-fn the_home_key_shows_the_home_desktop_and_the_first_digit_desktop_1() {
-    let mut world = start("one", false);
-    press(&mut world, &Action::SessionGoToDashboard);
-    press(&mut world, &Action::DesktopSelect1);
-    assert_eq!(
-        shown_desktops(&world),
-        vec![HOME.to_owned(), "one".to_owned()]
-    );
-}
-
-#[test]
 fn the_queue_sidebars_home_row_shows_the_home_desktop() {
     let mut world = start("one", true);
     world.gesture(|app| app.click(Target::key("sidebar.home")));

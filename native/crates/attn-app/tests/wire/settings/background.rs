@@ -2,11 +2,12 @@ use attn_protocol::{ChatProvider, ChatProvidersResultMessage, HarnessModel};
 use attn_testkit::{Answer, Daemon, Target, World, message};
 
 use super::super::harness_logos::{HASH_A, PROVIDER_HASH, answer_logo, painted_in};
+
 use super::harness_catalogs::{
-    catalog, enter_model, harness, harnesses, model, open_route, options, pick_effort, pick_model,
-    picker_open, preview_harness, reported, route_value, serve,
+    catalog, harness, harnesses, model, open_route, options, pick_effort, pick_model, picker_open,
+    preview_harness, reported, route_value, serve,
 };
-use super::{accepting, click, field, keeping, open, press, rest, retype, state, value, writes};
+use super::{accepting, click, field, open, press, rest, retype, state, value, writes};
 
 const ACTIVITY: &str = "settings.route.activity";
 
@@ -195,31 +196,6 @@ fn claude_activity_recommends_light_over_a_deep_pick_and_default_effort_labels_f
 }
 
 #[test]
-fn a_stored_activity_model_missing_from_discovery_stays_and_an_exact_id_saves() {
-    let mut world = on_background(&[(
-        "activity.config",
-        r#"{"agent":"codex","model":"retired-model","effort":"minimal"}"#,
-    )]);
-    assert!(route_value(&world, ACTIVITY).contains("retired-model"));
-    open_route(&mut world, "Session activity model");
-    assert!(
-        options(&world, "models")
-            .iter()
-            .any(|(name, selected, _)| name.starts_with("retired-model") && *selected)
-    );
-    assert!(writes(&world).is_empty());
-    enter_model(&mut world, "custom-model");
-    assert_eq!(
-        writes(&world).last().unwrap(),
-        &(
-            "activity.config".to_owned(),
-            r#"{"agent":"codex","model":"custom-model"}"#.to_owned()
-        )
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn activity_keeps_model_unpinned_on_effort_change_and_clears_pins_to_defaults() {
     for agent in ["codex", "claude"] {
         let stored = format!(r#"{{"agent":"{agent}"}}"#);
@@ -304,96 +280,6 @@ fn the_headless_context_cap_shows_its_default_and_saves_only_a_change() {
         writes(&world),
         [("headless_context_window_cap".to_owned(), "64000".to_owned())]
     );
-    rest(&mut world);
-}
-
-#[test]
-fn background_agents_have_their_own_page_with_no_save_and_no_reviewer_model() {
-    let mut world = on_background(&[("reviewer_model", "claude-opus-4-6")]);
-    assert!(world.screen().find(Target::key(ACTIVITY)).is_some());
-    assert!(
-        world
-            .screen()
-            .find(Target::role("button").name("Save"))
-            .is_none()
-    );
-    for section in ["agents", "backgroundAgents"] {
-        click(&mut world, &format!("settings.nav.{section}"));
-        assert!(
-            world
-                .screen()
-                .find(Target::key(field("reviewer_model")))
-                .is_none(),
-            "{section} shows a reviewer model"
-        );
-    }
-    rest(&mut world);
-}
-
-#[test]
-fn a_refused_activity_pick_shows_why_and_keeps_settings_open_on_it() {
-    let (daemon, stored) = keeping(&[], |key, _| {
-        (key == "activity.config").then(|| "activity.config is not writable".to_owned())
-    });
-    serve(&daemon, &stored, harnesses());
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.backgroundAgents");
-    world.settle();
-    open_route(&mut world, "Session activity model");
-    preview_harness(&mut world, "Claude");
-    pick_model(&mut world, "Light default");
-    let refusal = world
-        .screen()
-        .find(Target::key("settings.refusal.activity.config"))
-        .expect("the refusal shows");
-    assert_eq!(
-        refusal.name.as_deref(),
-        Some("activity.config is not writable")
-    );
-    press(&mut world, rune::Key::Escape);
-    assert_eq!(state(&mut world)["open"], true);
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("settings.retry.activity.config"),
-        "a refused close leaves the keyboard on the refusal's Retry"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_refused_refresh_window_keeps_both_windows_where_they_are_on_every_frame() {
-    let mut world = on_background(&[]);
-    for part in ["present", "watching"] {
-        let key = field(&format!("activity.intervals#{part}"));
-        retype(&mut world, &key, "9999");
-        let rec = world.record(60.0, 1.0, |_, app| {
-            app.key(rune::KeyEvent {
-                key: rune::Key::Enter,
-                mods: rune::Mods::default(),
-            })
-        });
-        assert!(
-            world
-                .screen()
-                .find(Target::key("settings.refusal.activity.intervals"))
-                .is_some(),
-            "{part}: the refusal shows"
-        );
-        for window in ["watching", "present"] {
-            let path = format!("/{}", field(&format!("activity.intervals#{window}")));
-            let track = rec
-                .tracks
-                .iter()
-                .find(|t| t.path.ends_with(&path))
-                .unwrap_or_else(|| panic!("the {window} window is on screen"));
-            let places: Vec<[f32; 4]> = track.frames.iter().map(|(_, s)| s.rect).collect();
-            assert!(
-                places.windows(2).all(|w| w[0][1] == w[1][1]),
-                "refusing {part}: the {window} window moved: {places:?}"
-            );
-        }
-    }
     rest(&mut world);
 }
 

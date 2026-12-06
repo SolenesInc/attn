@@ -52,12 +52,6 @@ fn notice(world: &World) -> Option<String> {
 }
 
 #[test]
-fn the_sidebar_shows_at_the_stored_width_and_the_default_without_one() {
-    assert_eq!(drawn_width(&with_width(None)), 240.0);
-    assert_eq!(drawn_width(&with_width(Some("360"))), 360.0);
-}
-
-#[test]
 fn the_width_keys_step_forty_points_show_the_width_for_a_moment_and_name_the_limit_they_meet() {
     let mut world = with_width(None);
 

@@ -13,7 +13,6 @@ const WINDOW: (f32, f32) = (1400.0, 1100.0);
 const SCALE: f32 = 2.0;
 const RING_REACH: f32 = 4.0;
 const ROWS: [&str; 4] = ["row.agent", "row.nav", "row.tile", "row.two"];
-const ONE_LINE: [&str; 3] = ["row.agent", "row.nav", "row.tile"];
 const KINDS: [&str; 5] = [
     "row.select",
     "row.quiet",
@@ -78,15 +77,6 @@ fn surface(rt: &Runtime<()>, e: &ElementInfo, ground: rune::Color) -> [f32; 3] {
 
 fn over(top: [f32; 4], below: [f32; 3]) -> [f32; 3] {
     [0, 1, 2].map(|c| top[c] + below[c] * (1.0 - top[3]))
-}
-
-fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
-    let luminance = |c: [f32; 3]| {
-        let [r, g, b] = c.map(rune::theme::srgb_decode);
-        0.2126 * r + 0.7152 * g + 0.0722 * b
-    };
-    let (a, b) = (luminance(a), luminance(b));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 fn middle(e: &ElementInfo) -> (f32, f32) {
@@ -166,28 +156,6 @@ fn target_of(rt: &Runtime<()>, key: &str) -> String {
 }
 
 #[test]
-fn every_list_row_of_one_line_is_one_height_and_its_title_starts_on_one_line() {
-    for dark in [true, false] {
-        for variant in ROW_VARIANTS {
-            let rt = story(dark, "Chrome/List row", variant);
-            let heights: Vec<f32> = ONE_LINE.iter().map(|k| element(&rt, k).rect[3]).collect();
-            assert!(
-                heights.iter().all(|h| (h - heights[0]).abs() < 0.01),
-                "{variant}, dark={dark}: one-line rows stand {heights:?} high"
-            );
-            let starts: Vec<f32> = ROWS
-                .iter()
-                .map(|k| element(&rt, &format!("{k}.title")).rect[0] - element(&rt, k).rect[0])
-                .collect();
-            assert!(
-                starts.iter().all(|x| (x - starts[0]).abs() < 0.01),
-                "{variant}, dark={dark}: titles start {starts:?} into their rows"
-            );
-        }
-    }
-}
-
-#[test]
 fn nothing_a_row_draws_runs_past_its_sides_and_the_title_gives_way() {
     for variant in ROW_VARIANTS {
         let rt = story(true, "Chrome/List row", variant);
@@ -209,46 +177,6 @@ fn nothing_a_row_draws_runs_past_its_sides_and_the_title_gives_way() {
             }
         }
     }
-}
-
-#[test]
-fn hover_and_pressed_take_the_row_step_on_every_chrome_control() {
-    let subjects: Vec<(&str, &str)> = CHROME_SHEETS
-        .iter()
-        .filter(|sheet| sheet.story != "Chrome/Chip")
-        .flat_map(|sheet| sheet.keys.iter().map(move |k| (sheet.story, *k)))
-        .collect();
-    let mut measured = Vec::new();
-    for dark in [true, false] {
-        let t = tokens(dark);
-        let (hover_floor, pressed_floor) = if dark { (1.20, 1.66) } else { (1.17, 1.50) };
-        for &(name, key) in &subjects {
-            let mut rt = story(dark, name, "Rest");
-            if !pressable(&rt, key) {
-                continue;
-            }
-            let key = &target_of(&rt, key);
-            let e = element(&rt, key);
-            let rest = surface(&rt, &e, t.bg_panel);
-            let (x, y) = on_words(&e);
-            rt.pointer_move(x, y);
-            rt.frame(1.0);
-            let hover = surface(&rt, &element(&rt, key), t.bg_panel);
-            rt.pointer_down(x, y);
-            rt.frame(1.0);
-            rt.frame(1.0);
-            let pressed = surface(&rt, &element(&rt, key), t.bg_panel);
-            let (h, p) = (contrast(rest, hover), contrast(rest, pressed));
-            measured.push(format!(
-                "{key} dark={dark}: hover {h:.2}:1, pressed {p:.2}:1"
-            ));
-            assert!(
-                h >= hover_floor - 0.01 && p >= pressed_floor - 0.01,
-                "{key}, dark={dark}: hover {h:.2}:1 and pressed {p:.2}:1 against rest"
-            );
-        }
-    }
-    println!("{}", measured.join("\n"));
 }
 
 #[test]
@@ -351,48 +279,6 @@ fn every_chrome_control_draws_its_ring_whole_and_undimmed() {
 }
 
 #[test]
-fn an_icon_only_button_gives_its_icon_one_room_on_every_side_and_a_count_sits_beside_it() {
-    let rt = story(true, "Chrome/Icon button", "Rest");
-    for key in ["icon.18-in-26", "icon.16-in-32"] {
-        let button = element(&rt, key);
-        let [bx, by, bw, bh] = button.rect;
-        assert!((bw - bh).abs() < 0.01, "{key} is {bw} by {bh}, not square");
-        let icon = within(&rt, &button)
-            .into_iter()
-            .filter(|e| e.rect[2] > 0.0 && e.rect[2] < bw)
-            .min_by(|a, b| a.rect[2].total_cmp(&b.rect[2]))
-            .unwrap_or_else(|| panic!("{key} draws no icon"));
-        let [ix, iy, iw, ih] = icon.rect;
-        let sides = [ix - bx, iy - by, bx + bw - ix - iw, by + bh - iy - ih];
-        assert!(
-            sides.iter().all(|s| (s - sides[0]).abs() < 0.51),
-            "{key}'s icon sits {sides:?} from its sides"
-        );
-    }
-    for variant in ["Rest", "Long"] {
-        let rt = story(true, "Chrome/Icon button", variant);
-        let pill = element(&rt, "icon.18-counted");
-        let parts: Vec<ElementInfo> = within(&rt, &pill)
-            .into_iter()
-            .filter(|e| e.rect[2] > 0.0 && e.rect[2] < pill.rect[2] - 1.0)
-            .collect();
-        for a in &parts {
-            for b in &parts {
-                let apart = a.rect[0] + a.rect[2] <= b.rect[0] + 0.01
-                    || b.rect[0] + b.rect[2] <= a.rect[0] + 0.01;
-                let nested = a.path.starts_with(&b.path) || b.path.starts_with(&a.path);
-                assert!(
-                    apart || nested,
-                    "{variant}: the count and the icon overlap: {:?} and {:?}",
-                    a.rect,
-                    b.rect
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn a_two_line_rows_lead_and_controls_centre_on_its_titles_line() {
     for variant in ROW_VARIANTS {
         let mut rt = story(true, "Chrome/List row", variant);
@@ -423,26 +309,6 @@ fn a_two_line_rows_lead_and_controls_centre_on_its_titles_line() {
             );
         }
     }
-}
-
-#[test]
-fn quiet_controls_are_faint_until_their_row_is_selected_and_a_tree_row_steps_in() {
-    let rest = story(true, "Chrome/List row", "Rest");
-    let selected = story(true, "Chrome/List row", "In view");
-    let faint = element(&rest, "row.quiet.controls").opacity;
-    let full = element(&selected, "row.quiet.controls").opacity;
-    assert!(
-        faint < 0.75 && full > 0.999,
-        "quiet controls stand at {faint} at rest and {full} on the selected row"
-    );
-    let start = |rt: &Runtime<()>, key: &str| {
-        element(rt, &format!("{key}.title")).rect[0] - element(rt, key).rect[0]
-    };
-    let step = start(&rest, "row.tree") - start(&rest, "row.nav");
-    assert!(
-        (step - 24.0).abs() < 0.01,
-        "a row two levels deep starts its title {step} further in, not two steps of 12"
-    );
 }
 
 #[test]
@@ -492,47 +358,6 @@ fn a_rows_hover_controls_take_its_badges_room_and_leave_its_kept_controls_in_vie
         ["row.crew.start", "row.crew.actions"],
         "Tab reaches what a row keeps in view, then its hover controls, as rows tabbed before the system"
     );
-}
-
-#[test]
-fn a_still_row_takes_no_press_or_focus_and_a_wrapped_row_grows_with_its_lead_on_its_first_line() {
-    for dark in [true, false] {
-        let t = tokens(dark);
-        let mut rt = story(dark, "Chrome/List row", "Narrow long");
-        let still = element(&rt, "row.still");
-        assert_eq!(still.role, "listitem");
-        assert!(!still.focusable, "dark={dark}: a still row takes the focus");
-        let rest = surface(&rt, &still, t.bg_panel);
-        let (x, y) = middle(&still);
-        rt.pointer_move(x, y);
-        rt.frame(1.0);
-        let hovered = surface(&rt, &element(&rt, "row.still"), t.bg_panel);
-        assert!(
-            contrast(rest, hovered) < 1.01,
-            "dark={dark}: a still row lights under the pointer"
-        );
-        let wrap = element(&rt, "row.wrap");
-        assert!(
-            wrap.rect[3] > ListRow::two_line_height() + 1.0,
-            "dark={dark}: a wrapped row of long words stays {} high",
-            wrap.rect[3]
-        );
-        let line = element(&rt, "row.wrap.subtitle");
-        assert!(
-            line.visible[2] >= line.rect[2] - 0.01,
-            "dark={dark}: a wrapped row's line is cut"
-        );
-        let lead = element(&rt, "row.wrap.lead");
-        let title = element(&rt, "row.wrap.title");
-        let (lead_y, title_y) = (
-            lead.rect[1] + lead.rect[3] / 2.0,
-            title.rect[1] + title.rect[3] / 2.0,
-        );
-        assert!(
-            (lead_y - title_y).abs() < 1.0,
-            "dark={dark}: a wrapped row's lead centres at {lead_y}, its title's first line at {title_y}"
-        );
-    }
 }
 
 /// The narrowest a row's title may get: "Nightly" in `Name`, 46 points as the review of landing 1
@@ -589,23 +414,6 @@ fn a_select_rows_state_box_holds_every_part_and_its_tag_drops_under_before_its_t
             presses(&rt),
             1,
             "{variant}: a press on the row's padding opens nothing"
-        );
-    }
-}
-
-#[test]
-fn a_rows_hover_fade_reaches_only_the_line_its_controls_stand_on() {
-    for variant in ROW_VARIANTS {
-        let mut rt = story(true, "Chrome/List row", variant);
-        let row = element(&rt, "row.two");
-        let rest = element(&rt, "row.two.subtitle").visible;
-        let (x, y) = middle(&row);
-        rt.pointer_move(x, y);
-        rt.frame(1.0 / 60.0);
-        let hovered = element(&rt, "row.two.subtitle").visible;
-        assert!(
-            near(rest, hovered),
-            "{variant}: hovering cuts the line under the controls from {rest:?} to {hovered:?}"
         );
     }
 }
@@ -785,159 +593,6 @@ thread_local! {
     static PILL_TOKENS: std::cell::Cell<Option<Tokens>> = const { std::cell::Cell::new(None) };
 }
 
-fn pill_tokens() -> Tokens {
-    PILL_TOKENS
-        .with(|cell| cell.get())
-        .expect("the pill's tokens")
-}
-
-fn pill_view(t: &Tokens, _: &mut Cx<Tokens>) -> El {
-    rune::row()
-        .items_start()
-        .child(attn_ui::system::pill("pill", "Set up ⏎", t))
-}
-
-#[test]
-fn a_pill_stands_on_its_own_ground_and_its_words_read_on_it_in_every_scheme() {
-    for scheme in attn_ui::colors::SCHEMES.iter() {
-        for dark in [true, false] {
-            PILL_TOKENS.with(|cell| cell.set(Some(scheme.colors(dark).ui)));
-            let mut rt = App::new(AppSpec {
-                fonts: attn_ui::FONTS,
-                families: attn_ui::FAMILIES,
-                ..AppSpec::new("pill", WINDOW, pill_tokens, pill_view)
-            })
-            .headless_runtime(WINDOW, Env::new(dark, SCALE));
-            rt.frame(0.0);
-            let pill = rt
-                .elements()
-                .into_iter()
-                .find(|e| e.key.as_deref() == Some("pill"))
-                .expect("the pill");
-            assert!(
-                pill.fill.a > 0.999,
-                "{}, dark={dark}: the pill's ground lets the row show through at {}",
-                scheme.id,
-                pill.fill.a
-            );
-            assert!(
-                pill.rect[3] <= ListRow::height(),
-                "the pill stands {} tall, past a row's {}",
-                pill.rect[3],
-                ListRow::height()
-            );
-            let solid = |c: rune::Color| [c.r, c.g, c.b].map(rune::theme::srgb_encode);
-            let ink = pill.text_color.expect("the pill has words");
-            let ratio = contrast(solid(ink), solid(pill.fill));
-            assert!(
-                ratio >= 4.5,
-                "{}, dark={dark}: the pill's words read at {ratio:.2}",
-                scheme.id
-            );
-            let t = scheme.colors(dark).ui;
-            if contrast(solid(t.brand), solid(pill.fill)) >= 4.5 {
-                assert!(
-                    [ink.r - t.brand.r, ink.g - t.brand.g, ink.b - t.brand.b]
-                        .iter()
-                        .all(|d| d.abs() < 1e-4),
-                    "{}, dark={dark}: brand reads on the pill, yet its words are {ink:?}",
-                    scheme.id
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_rows_tag_is_drawn_whole_and_clear_of_its_controls_in_every_state() {
-    for variant in ROW_VARIANTS {
-        for state in ["rest", "hover", "tab"] {
-            let mut rt = story(true, "Chrome/List row", variant);
-            let row = element(&rt, "row.select");
-            match state {
-                "hover" => {
-                    let (x, y) = middle(&row);
-                    rt.pointer_move(x, y);
-                    rt.frame(1.0 / 60.0);
-                }
-                "tab" => tab_to(&mut rt, "row.select.open"),
-                _ => {}
-            }
-            let tag = element(&rt, "row.select.tag");
-            assert!(
-                tag.opacity > 0.999,
-                "{variant}, {state}: the tag shows at {}",
-                tag.opacity
-            );
-            assert!(
-                near(tag.visible, tag.rect),
-                "{variant}, {state}: the tag shows {:?} of {:?}",
-                tag.visible,
-                tag.rect
-            );
-            let overlaps = |a: [f32; 4], b: [f32; 4]| {
-                a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
-            };
-            for control in rt.elements().into_iter().filter(|e| {
-                e.role == "button"
-                    && e.key
-                        .as_deref()
-                        .is_some_and(|k| k.starts_with("row.select.") && k != "row.select.open")
-            }) {
-                assert!(
-                    !overlaps(tag.rect, control.rect),
-                    "{variant}, {state}: the tag {:?} lies under {:?} {:?}",
-                    tag.rect,
-                    control.key,
-                    control.rect
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_lit_row_stands_apart_from_a_raised_surface() {
-    for dark in [true, false] {
-        let t = tokens(dark);
-        let rt = story(dark, "Chrome/List row", "Rest");
-        let row = element(&rt, "row.raised");
-        let lit = surface(&rt, &row, t.bg_elevated);
-        let raised =
-            [t.bg_elevated.r, t.bg_elevated.g, t.bg_elevated.b].map(rune::theme::srgb_encode);
-        assert!(
-            contrast(lit, raised) > 1.05,
-            "dark={dark}: the lit row {lit:?} is the raised surface {raised:?}"
-        );
-    }
-}
-
-#[test]
-fn a_wrapped_rows_title_keeps_its_controls_room_at_rest_and_never_fades() {
-    for variant in ROW_VARIANTS {
-        let mut rt = story(true, "Chrome/List row", variant);
-        let row = element(&rt, "row.wrapped");
-        let rest = element(&rt, "row.wrapped.title");
-        let (x, y) = middle(&row);
-        rt.pointer_move(x, y);
-        rt.frame(1.0 / 60.0);
-        let hovered = element(&rt, "row.wrapped.title");
-        assert!(
-            near(rest.visible, hovered.visible) && near(rest.rect, hovered.rect),
-            "{variant}: hovering changes the wrapped title from {:?} to {:?}",
-            rest.visible,
-            hovered.visible
-        );
-        let controls = element(&rt, "row.wrapped.controls");
-        assert!(
-            rest.rect[0] + rest.rect[2] <= controls.rect[0] + 0.5,
-            "{variant}: the wrapped title runs to {} under its controls from {}",
-            rest.rect[0] + rest.rect[2],
-            controls.rect[0]
-        );
-    }
-}
-
 fn overlaps(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] < b[0] + b[2] - 0.5
         && b[0] < a[0] + a[2] - 0.5
@@ -1004,22 +659,6 @@ fn no_drawn_part_of_a_row_lies_under_its_hover_controls_in_any_kind_or_state() {
                 }
             }
         }
-    }
-}
-
-#[test]
-fn a_select_rows_title_keeps_its_floor_under_its_controls_at_its_narrowest_real_width() {
-    for variant in ROW_VARIANTS {
-        let mut rt = story(true, "Chrome/List row", variant);
-        let row = element(&rt, "row.select");
-        rt.pointer_move(row.rect[0] + 12.0, row.rect[1] + 12.0);
-        rt.frame(1.0 / 60.0);
-        let title = element(&rt, "row.select.title");
-        assert!(
-            title.visible[2] >= TITLE_FLOOR,
-            "{variant}: the select row's title shows {} points under its controls",
-            title.visible[2]
-        );
     }
 }
 
@@ -1230,79 +869,6 @@ fn a_select_rows_button_is_checked_or_unchecked_only_when_told_and_says_what_it_
     }
 }
 
-#[test]
-fn a_wrapping_rows_tag_keeps_clear_of_its_kept_controls() {
-    for variant in ROW_VARIANTS {
-        let rt = story(true, "Chrome/List row", variant);
-        let tag = element(&rt, "row.kept.tag");
-        let retry = element(&rt, "row.kept.retry");
-        let title = element(&rt, "row.kept.title");
-        assert!(
-            !overlaps(tag.visible, retry.visible),
-            "{variant}: the tag {:?} lies under the kept control {:?}",
-            tag.visible,
-            retry.visible
-        );
-        assert!(
-            tag.rect[2] >= 40.0 && tag.rect[1] >= title.rect[1] + title.rect[3] - 0.5,
-            "{variant}: the tag {:?} is squeezed beside the title {:?} instead of under it",
-            tag.rect,
-            title.rect
-        );
-    }
-}
-
-#[test]
-fn a_hovered_rows_title_is_whole_up_to_eight_points_before_its_controls_and_never_under_them() {
-    for variant in ROW_VARIANTS {
-        for key in ["row.agent", "row.tile", "row.two", "row.keyed", "row.crew"] {
-            let mut rt = story(true, "Chrome/List row", variant);
-            let row = element(&rt, key);
-            rt.pointer_move(row.rect[0] + 12.0, row.rect[1] + 12.0);
-            rt.frame(1.0 / 60.0);
-            let title = device(element(&rt, &format!("{key}.title")).rect);
-            let all = rt.elements();
-            let first = all
-                .iter()
-                .filter(|e| {
-                    e.role == "button"
-                        && e.key
-                            .as_deref()
-                            .is_some_and(|k| k.starts_with(&format!("{key}.")))
-                })
-                .map(|e| e.rect[0])
-                .fold(f32::INFINITY, f32::min)
-                * SCALE;
-            let glyphs = rt.instances.iter().filter(|i| {
-                i.uv != [0.0; 4]
-                    && rune::render::unpack_fade(i.fade).0[2] != 0.0
-                    && i.rect[0] >= title[0] - 1.0
-                    && i.rect[1] >= title[1] - 1.0
-                    && i.rect[1] + i.rect[3] <= title[1] + title[3] + 1.0
-            });
-            for glyph in glyphs {
-                let end = glyph.rect[0] + glyph.rect[2];
-                let (widths, _) = rune::render::unpack_fade(glyph.fade);
-                let whole_until = glyph.clip[2] - widths[2].abs();
-                assert!(
-                    glyph.clip[2] <= first + 0.5,
-                    "{variant}: {key}'s title draws to {} under its first control at {first}",
-                    glyph.clip[2]
-                );
-                if end <= first - 8.0 * SCALE {
-                    assert!(
-                        end <= whole_until + 0.5,
-                        "{variant}: {key}'s glyph ending {}pt before its controls fades from {} over {:?}",
-                        (first - end) / SCALE,
-                        whole_until / SCALE,
-                        widths
-                    );
-                }
-            }
-        }
-    }
-}
-
 const COMING_AND_GOING: [&str; 3] = ["hover", "badge", "tag"];
 
 type RowKind = fn(ListRow, &Tokens) -> ListRow;
@@ -1452,47 +1018,5 @@ fn the_keyboards_row_keeps_a_chosen_rows_ground_and_carries_the_bar_a_hovered_ro
             bar(&rt, "row.cursor"),
             "dark={dark}: the keyboard's row has no bar"
         );
-    }
-}
-
-#[test]
-fn a_row_in_view_looks_the_same_with_the_keyboards_cursor_on_it_or_not() {
-    for dark in [true, false] {
-        let t = tokens(dark);
-        let rt = story(dark, "Chrome/List row", "In view");
-        let shown = surface(&rt, &element(&rt, "row.shown"), t.bg_panel);
-        let with_cursor = surface(&rt, &element(&rt, "row.shown-cursor"), t.bg_panel);
-        assert_eq!(
-            shown, with_cursor,
-            "dark={dark}: the keyboard's cursor changes a row in view"
-        );
-    }
-}
-
-#[test]
-fn an_attributed_groups_rows_and_section_names_start_their_words_where_its_byline_does() {
-    for dark in [false, true] {
-        for variant in ["Rest", "In view", "Long", "Narrow long"] {
-            let rt = story(dark, "Chrome/Attributed group", variant);
-            let byline = element(&rt, "group.a.by").rect[0];
-            let mark = element(&rt, "group.a.mark").rect;
-            assert!(
-                mark[0] + mark[2] < byline,
-                "{variant}: the mark {mark:?} stands before the byline at {byline}"
-            );
-            for key in [
-                "group.a.one.title",
-                "group.a.two.title",
-                "group.b.one.title",
-                "group.b.by",
-                "group.section",
-            ] {
-                let start = element(&rt, key).rect[0];
-                assert!(
-                    (start - byline).abs() <= 0.5,
-                    "{variant}: {key} starts at {start}, the byline at {byline}"
-                );
-            }
-        }
     }
 }

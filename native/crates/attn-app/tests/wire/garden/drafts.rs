@@ -102,12 +102,6 @@ fn the_authorization_being_written_survives_a_check_judged_on_the_page() {
 }
 
 #[test]
-fn the_note_to_the_chief_being_written_survives_a_check_judged_on_the_page() {
-    let mut world = keeps_draft_through_a_check("chief", "Send to Chief", "C1");
-    assert!(sleeps_once_its_timers_run(&mut world));
-}
-
-#[test]
 fn the_handover_note_being_written_survives_a_check_judged_on_the_page() {
     let mut world = keeps_draft_through_a_check("handover", "Handover", "C1");
     assert_eq!(

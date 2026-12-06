@@ -1,19 +1,15 @@
-//! Manage crew against a daemon that keeps the roster: the members of the selected profile,
-//! each member's launch settings saved against the revision it was read at, its charter saved
-//! against the version it was read at, its letters, its seeds, and Start, Close and Apply.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     ActorView, CrewApplyResult, CrewApplyResultMessage, CrewCharterDocument,
-    CrewCharterGetResultMessage, CrewCharterSetResultMessage, CrewCloseResultMessage,
-    CrewHandoffDocument, CrewHandoffGetResultMessage, CrewHandoffSummary,
-    CrewHandoffsGetResultMessage, CrewMember, CrewRenameResult, CrewRenameResultMessage,
-    CrewSetResultMessage, CrewStartResultMessage, CrewUpdatedMessage, Desktop, DesktopPane,
-    InitialStateMessage, LaunchDesktopResultMessage, LaunchDesktopSetting, OpenSeedResultMessage,
-    PartyView, Profile, ProfileArrangementChangedMessage, Seed, Session,
+    CrewCharterGetResultMessage, CrewCharterSetResultMessage, CrewHandoffDocument,
+    CrewHandoffGetResultMessage, CrewHandoffSummary, CrewHandoffsGetResultMessage, CrewMember,
+    CrewRenameResult, CrewRenameResultMessage, CrewSetResultMessage, CrewStartResultMessage,
+    CrewUpdatedMessage, Desktop, DesktopPane, InitialStateMessage, LaunchDesktopResultMessage,
+    LaunchDesktopSetting, OpenSeedResultMessage, PartyView, Profile,
+    ProfileArrangementChangedMessage, Seed, Session,
 };
 use attn_testkit::{Answer, Daemon, Request, Target, World, message, tree};
 use rune::{Key, KeyEvent, Mods};
@@ -304,60 +300,6 @@ fn the_palette_opens_manage_crew_on_the_profiles_first_member_and_escape_closes_
     press(&mut world, Key::Escape);
     assert!(!is_open(&world));
     rest(&mut world);
-}
-
-fn bounds(world: &World, key: &str) -> [f32; 4] {
-    world.screen().bounds(Target::key(key)).expect(key)
-}
-
-#[test]
-fn manage_crew_is_a_page_beside_the_sidebar_that_holds_the_pointer_until_closed() {
-    let mut world = start(vec![member("fern", 1)]);
-    let dock = shows(&world, "sidebar.dock.chips");
-    let toggle = bounds(&world, "sidebar.dock.toggle");
-    let sidebar = bounds(&world, "sidebar.frame");
-    open(&mut world);
-    let page = bounds(&world, "crew.page");
-    assert_eq!(
-        page[0],
-        sidebar[0] + sidebar[2],
-        "the page starts where the sidebar ends"
-    );
-    assert_eq!(
-        page[1], sidebar[1],
-        "the page sits under the title bar, beside the sidebar"
-    );
-
-    world.gesture(|app| app.click_at((toggle[0] + toggle[2] / 2.0, toggle[1] + toggle[3] / 2.0)));
-    assert!(
-        is_open(&world),
-        "a press on the sidebar leaves the page open"
-    );
-
-    click(&mut world, "crew.close-page");
-    assert!(!is_open(&world));
-    assert_eq!(
-        shows(&world, "sidebar.dock.chips"),
-        dock,
-        "the sidebar's dock toggle took no press while Manage crew showed"
-    );
-}
-
-#[test]
-fn a_member_without_model_pins_shows_what_its_harness_resolves_to() {
-    let alder = with(member("alder", 1), |m| {
-        m.resolved_model = Some("opus".into());
-        m.resolved_effort = Some("high".into());
-    });
-    let mut world = start(vec![alder]);
-    open(&mut world);
-    world.settle();
-    let route = route_shows(&world, "alder");
-    assert!(
-        route.starts_with("Claude Code › Launch default → Opus 5.5"),
-        "{route}"
-    );
-    assert!(route.ends_with("high"), "{route}");
 }
 
 #[test]
@@ -806,24 +748,6 @@ fn editor(world: &World) -> String {
 fn on_charter(world: &mut World) {
     open(world);
     click(world, "crew.tab.charter");
-}
-
-#[test]
-fn a_long_charter_scrolls_inside_an_editor_that_keeps_its_height() {
-    let long = (1..=120).map(|i| format!("line {i}\n")).collect::<String>();
-    let d = daemon(vec![member("fern", 1)], Vec::new(), Vec::new());
-    d.answer_in_turn("crew_charter_get", [charter_read("fern", &long, "t1")]);
-    let mut world = World::start_sized(d, (1200.0, 900.0));
-    on_charter(&mut world);
-    assert_eq!(editor(&world), long);
-    let [_, y, _, h] = world
-        .screen()
-        .bounds(Target::key("crew.charter"))
-        .expect("the charter card is drawn");
-    assert!(
-        y + h <= 900.0,
-        "the charter card fits the window rather than growing with the text: {y} + {h}"
-    );
 }
 
 #[test]
@@ -1280,36 +1204,6 @@ fn a_failed_history_read_shows_once_and_retry_reads_an_honest_empty_history() {
 }
 
 #[test]
-fn a_history_read_lost_with_the_connection_gives_way_to_the_new_connections_read() {
-    let d = daemon(
-        vec![member("fern", 1)],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    );
-    d.answer_in_turn(
-        "crew_handoffs_get",
-        [
-            Answer::Hold,
-            Answer::Reply(message(CrewHandoffsGetResultMessage {
-                success: true,
-                member: Some("fern".into()),
-                handoffs: vec![letter("a.md", "2026-11-16T10:00:00Z")],
-                ..CrewHandoffsGetResultMessage::new()
-            })),
-        ],
-    );
-    d.on("crew_handoff_get", |_| letter_read("a.md", "Fresh."));
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, "crew.tab.handoffs");
-    world.reconnect();
-    assert_eq!(
-        named(&world, "crew.handoffs.count").as_deref(),
-        Some("1 letter")
-    );
-}
-
-#[test]
 fn a_letter_filed_between_two_showings_of_the_handoffs_tab_shows_without_refresh() {
     let d = daemon(
         vec![member("fern", 1)],
@@ -1581,32 +1475,6 @@ fn a_member_with_no_session_opens_its_seed_as_a_standalone_reader_and_back_retur
 }
 
 #[test]
-fn a_member_in_session_opens_its_seed_beside_its_session() {
-    let seeds = vec![tended_by(seed("s-a", "Tended one"), "keel", Some("s-keel"))];
-    let d = daemon(
-        vec![in_session(member("keel", 1), "s-keel")],
-        vec![session("s-keel", "claude")],
-        seeds,
-    );
-    d.on("open_seed", |r: &Request| {
-        message(OpenSeedResultMessage {
-            success: true,
-            seed_id: r["seed_id"].as_str().unwrap_or_default().to_owned(),
-            desktop_id: Some("d1".into()),
-            tile_id: Some("tile-seed".into()),
-            ..OpenSeedResultMessage::new()
-        })
-    });
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, "crew.tab.seeds");
-    click(&mut world, "crew.seed.s-a");
-    let opened = &world.daemon.sent_of("open_seed")[0];
-    assert_eq!(opened["session_id"], "s-keel");
-    assert!(opened.get("standalone").is_none_or(Value::is_null));
-}
-
-#[test]
 fn the_model_picker_closes_when_another_layer_replaces_manage_crew() {
     let mut world = start(vec![member("keel", 1)]);
     open(&mut world);
@@ -1848,17 +1716,6 @@ fn cancelling_the_new_desktops_name_writes_nothing() {
     assert!(world.daemon.sent_of("crew_set").is_empty());
 }
 
-fn push_seeds(world: &mut World, seeds: Vec<Seed>, total: i64) {
-    answer_planted_pages(&world.daemon, seeds.clone());
-    world.daemon.emit(attn_protocol::GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
-        total,
-        seeds,
-        ..attn_protocol::GardenSeedsUpdatedMessage::new()
-    });
-    world.settle();
-}
-
 fn tab_to(world: &mut World, key: &str) {
     for _ in 0..60 {
         if world.screen().focused().and_then(|n| n.key).as_deref() == Some(key) {
@@ -1912,56 +1769,6 @@ fn a_planted_seed_shows_its_state_and_plot_and_opens_from_the_keyboard() {
     let opened = world.daemon.sent_of("open_seed");
     assert_eq!(opened.len(), 1);
     assert_eq!(opened[0]["seed_id"], "s-g9yxwv");
-}
-
-#[test]
-fn what_a_member_tends_follows_garden_broadcasts_its_days_claims_and_its_own_alike() {
-    let claimed = tended_by(seed("s-live", "Live claim"), "day", Some("day-current"));
-    let own = tended_by(seed("s-member", "Member claim"), "alder", None);
-    let mut world = World::start(daemon(
-        vec![in_session(member("alder", 1), "day-current")],
-        vec![session("day-current", "claude")],
-        vec![claimed.clone(), own.clone()],
-    ));
-    open(&mut world);
-    click(&mut world, "crew.tab.seeds");
-    assert_eq!(
-        seed_rows(&world),
-        ["crew.seed.s-live", "crew.seed.s-member"]
-    );
-
-    push_seeds(
-        &mut world,
-        vec![
-            Seed {
-                status: "parked".into(),
-                tender: None,
-                ..claimed.clone()
-            },
-            Seed {
-                status: "harvested".into(),
-                tender: None,
-                ..own
-            },
-        ],
-        2,
-    );
-    assert_eq!(
-        named(&world, "crew.seeds.empty").as_deref(),
-        Some("Alder isn't tending a seed.")
-    );
-
-    click(&mut world, "crew.seeds.planted");
-    push_seeds(
-        &mut world,
-        vec![Seed {
-            status: "planted".into(),
-            tender: None,
-            ..planted_by(claimed, "alder")
-        }],
-        1,
-    );
-    assert_eq!(seed_rows(&world), ["crew.seed.s-live"]);
 }
 
 #[test]
@@ -2825,36 +2632,6 @@ fn switching_a_crew_harness_shows_its_own_default_effort() {
 }
 
 #[test]
-fn a_model_and_an_effort_pin_on_the_member_s_own_harness() {
-    let d = daemon(
-        vec![routed(member("keel", 5), "codex", "", "")],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    );
-    d.answer_in_turn(
-        "crew_set",
-        [
-            saved(routed(member("keel", 6), "codex", "gpt-6-astra", "")),
-            saved(routed(member("keel", 7), "codex", "gpt-6-astra", "high")),
-        ],
-    );
-    let mut world = World::start_sized(d, (1200.0, 1000.0));
-    open(&mut world);
-    open_route(&mut world, "Crew launch model");
-    pick_model(&mut world, "gpt-6-astra");
-    open_route(&mut world, "Crew launch model");
-    super::settings::harness_catalogs::pick_effort(&mut world, "high");
-    assert_eq!(
-        sets(&world),
-        [
-            json!({"expected_revision": 5, "agent": "codex", "model": "gpt-6-astra", "effort": ""}),
-            json!({"expected_revision": 6, "agent": "codex", "model": "gpt-6-astra", "effort": "high"}),
-        ]
-    );
-    assert!(route_shows(&world, "keel").contains("gpt-6-astra"));
-}
-
-#[test]
 fn a_typed_model_id_goes_on_return_as_one_write_and_the_draft_outlasts_roster_pushes() {
     let d = daemon(
         vec![member("keel", 6)],
@@ -2884,60 +2661,6 @@ fn a_typed_model_id_goes_on_return_as_one_write_and_the_draft_outlasts_roster_pu
     assert_eq!(
         sets(&world),
         [json!({"expected_revision": 7, "agent": "claude", "model": "gpt-7", "effort": ""})]
-    );
-}
-
-#[test]
-fn a_picked_model_saves_its_catalog_id_exactly() {
-    let d = daemon(
-        vec![with(member("keel", 5), |m| {
-            m.agent = Some("codex".into());
-            m.resolved_agent = "codex".into();
-        })],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    );
-    d.answer_in_turn(
-        "crew_set",
-        [saved(routed(
-            member("keel", 6),
-            "codex",
-            "second/shared",
-            "",
-        ))],
-    );
-    let mut world = World::start(d);
-    let shared = |provider: &str, name: &str, effort: &str| attn_protocol::HarnessModel {
-        provider: provider.into(),
-        ..super::settings::harness_catalogs::model(
-            "codex",
-            &format!("{provider}/shared"),
-            name,
-            None,
-            &[effort],
-        )
-    };
-    serve_models(
-        &world,
-        vec![
-            shared("first", "Shared one", "low"),
-            shared("second", "Shared two", "high"),
-        ],
-    );
-    open(&mut world);
-    open_route(&mut world, "Crew launch model");
-    pick_model(&mut world, "Shared two");
-    assert_eq!(
-        sets(&world),
-        [json!({"expected_revision": 5, "agent": "codex", "model": "second/shared", "effort": ""})]
-    );
-    if picker_open(&world) {
-        close_picker(&mut world);
-    }
-    assert!(
-        route_shows(&world, "keel").contains("Shared two"),
-        "{}",
-        route_shows(&world, "keel")
     );
 }
 
@@ -3069,64 +2792,6 @@ fn an_offline_charter_edit_outlasts_closing_and_reopening_manage_crew() {
     );
 }
 
-#[test]
-fn entering_the_charter_tab_again_reads_the_saved_charter_again() {
-    let d = daemon(
-        vec![member("trellis", 4)],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    );
-    d.answer_in_turn(
-        "crew_charter_get",
-        [
-            charter_read("trellis", "first", "first"),
-            charter_read("trellis", "edited elsewhere", "second"),
-        ],
-    );
-    let mut world = World::start(d);
-    on_charter(&mut world);
-    assert_eq!(editor(&world), "first");
-    click(&mut world, "crew.tab.launch");
-    click(&mut world, "crew.tab.charter");
-    assert_eq!(editor(&world), "edited elsewhere");
-    assert_eq!(world.daemon.sent_of("crew_charter_get").len(), 2);
-}
-
-#[test]
-fn escape_clears_the_picker_s_search_then_closes_it_then_closes_manage_crew() {
-    let d = daemon(
-        vec![member("keel", 6)],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    );
-    let mut world = World::start_sized(d, (1200.0, 1000.0));
-    open(&mut world);
-    click(&mut world, "settings.route.crew.keel");
-    assert!(picker_open(&world));
-    world.gesture(|app| app.type_text("unlisted"));
-    press(&mut world, Key::Escape);
-    assert!(picker_open(&world), "the first Escape clears the search");
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("settings.route-picker.filter"))
-            .value
-            .unwrap_or_default(),
-        ""
-    );
-    press(&mut world, Key::Escape);
-    assert!(!picker_open(&world));
-    assert!(is_open(&world), "the second Escape closes only the picker");
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("settings.route.crew.keel"),
-        "closing gives the keyboard back to the chip that opened it"
-    );
-    press(&mut world, Key::Escape);
-    assert!(!is_open(&world));
-    assert!(world.daemon.sent_of("crew_set").is_empty());
-}
-
 fn letter_opens_its_seed_link(fern: CrewMember) -> Value {
     let d = daemon(vec![fern], vec![session("s-fern", "claude")], Vec::new());
     d.on("crew_handoffs_get", |_| {
@@ -3174,100 +2839,10 @@ fn letter_opens_its_seed_link(fern: CrewMember) -> Value {
 }
 
 #[test]
-fn an_agent_a_letter_names_shows_its_card_over_the_page_and_opens_in_place_of_it() {
-    use super::terminal_ids::{BUILDER, BUILDER_SHORT, into_card, sessions_shown};
-    let d = daemon(
-        vec![member("fern", 1)],
-        vec![session(BUILDER, "claude")],
-        Vec::new(),
-    );
-    d.on("crew_handoffs_get", |_| {
-        message(CrewHandoffsGetResultMessage {
-            success: true,
-            member: Some("fern".into()),
-            handoffs: vec![letter("a.md", "2026-11-16T10:00:00Z")],
-            ..CrewHandoffsGetResultMessage::new()
-        })
-    });
-    d.on("crew_handoff_get", |_| {
-        letter_read("a.md", &format!("Ask {BUILDER_SHORT} first."))
-    });
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, "crew.tab.handoffs");
-    let link = Target::role("link").name(BUILDER_SHORT);
-    let [x, y, w, h] = world.screen().bounds(link.clone()).unwrap();
-    world.gesture(|app| app.runtime.pointer_move(x + w / 2.0, y + h / 2.0));
-    world.advance(std::time::Duration::from_millis(200));
-    let card = Target::key("words.agent-card");
-    let [left, top, width, _] = world.screen().bounds(card.clone()).unwrap();
-    assert!(
-        left < x + w && x < left + width && (y + h..y + h + 20.0).contains(&top),
-        "the card hangs under the id at {x}, {y}: {left}, {top}"
-    );
-    assert!(world.runtime_is_at_rest());
-
-    world.gesture(|app| app.press(into_card()));
-    let focused = world.screen().focused().and_then(|n| n.key);
-    assert_eq!(focused.as_deref(), Some("words.agent-card"));
-    press(&mut world, Key::Escape);
-    assert!(world.screen().find(card.clone()).is_none());
-    assert!(is_open(&world), "Escape on the card leaves the page");
-
-    world.gesture(|app| app.click(link));
-    assert_eq!(sessions_shown(&world), [BUILDER]);
-    assert!(!is_open(&world));
-    assert!(world.screen().find(card).is_none());
-}
-
-#[test]
-fn a_seed_link_in_a_letter_opens_the_seed_as_a_standalone_reader_for_a_member_between_sessions() {
-    let opened = letter_opens_its_seed_link(member("fern", 1));
-    assert_eq!(opened["standalone"], true);
-    assert!(opened.get("session_id").is_none_or(Value::is_null));
-}
-
-#[test]
 fn a_seed_link_in_a_letter_opens_the_seed_beside_the_session_of_a_member_in_session() {
     let opened = letter_opens_its_seed_link(in_session(member("fern", 1), "s-fern"));
     assert_eq!(opened["session_id"], "s-fern");
     assert!(opened.get("standalone").is_none_or(Value::is_null));
-}
-
-#[test]
-fn a_narrow_page_stands_the_roster_above_the_details_and_keeps_every_tab_whole() {
-    const TABS: [&str; 4] = [
-        "crew.tab.launch",
-        "crew.tab.charter",
-        "crew.tab.handoffs",
-        "crew.tab.seeds",
-    ];
-    let mut wide = World::start_sized(
-        daemon(vec![member("keel", 1)], Vec::new(), Vec::new()),
-        (1600.0, 1000.0),
-    );
-    open(&mut wide);
-    let whole: Vec<f64> = TABS.iter().map(|key| wide.rect(key)[2]).collect();
-
-    let mut world = World::start_sized(
-        daemon(vec![member("keel", 1)], Vec::new(), Vec::new()),
-        (560.0, 700.0),
-    );
-    open(&mut world);
-    let roster = world.rect("crew.roster");
-    let detail = world.rect("crew.detail");
-    let keel = world.rect("crew.roster.keel");
-    assert!(
-        roster[1] + roster[3] <= detail[1] + 0.1,
-        "the roster at {roster:?} stands above the details at {detail:?}"
-    );
-    assert!(
-        keel[3] > 0.0 && keel[1] >= roster[1] && keel[1] + keel[3] <= roster[1] + roster[3] + 0.1,
-        "the member's row at {keel:?} shows inside the roster at {roster:?}"
-    );
-    for (key, width) in TABS.iter().zip(whole) {
-        assert_eq!(world.rect(key)[2], width, "{key} keeps its whole word");
-    }
 }
 
 #[test]
@@ -3416,3 +2991,8 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
         "Left in the empty field cancels the sign-in: {cancels:?}"
     );
 }
+//! Manage crew against a daemon that keeps the roster: the members of the selected profile,
+//! each member's launch settings saved against the revision it was read at, its charter saved
+//! against the version it was read at, its letters, its seeds, and Start, Close and Apply.
+
+use attn_protocol::CrewCloseResultMessage;

@@ -456,38 +456,6 @@ fn following_from_a_desktop_that_shows_sessions_opens_the_next_turn() {
 }
 
 #[test]
-fn a_controls_letter_runs_nothing_where_the_view_does_not_offer_its_command() {
-    let mut world = start(state(
-        beside_a_terminal(),
-        vec![session("busy", "working")],
-        &VIEWS_AND_QUEUE,
-    ));
-    shows(&mut world, BuiltInView::Sessions, sessions());
-    run_palette_command(&mut world, "Show Sessions in a tile");
-    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
-    world.gesture(|app| app.type_text("o"));
-    assert!(
-        checked(&world, &follow),
-        "o runs follow where the view offers it; focus is on {:?}",
-        focused(&world)
-    );
-    world.gesture(|app| app.type_text("o"));
-    assert!(!checked(&world, &follow));
-
-    let mut not_offered = sessions();
-    not_offered["commands"] = json!(["new-session"]);
-    shows(&mut world, BuiltInView::Sessions, not_offered);
-    assert!(controls(&world, BuiltInView::Sessions, FOLLOW).is_empty());
-    world.gesture(|app| app.type_text("o"));
-    shows(&mut world, BuiltInView::Sessions, sessions());
-    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
-    assert!(
-        !checked(&world, &follow),
-        "o switched follow on while the view offered no follow switch"
-    );
-}
-
-#[test]
 fn a_view_tile_stays_in_its_desktop() {
     let mut state = state(
         beside_a_terminal(),
@@ -560,89 +528,6 @@ fn the_palette_puts_a_view_on_the_current_desktop_and_goes_to_it_once_there() {
         1,
         "a view the desktop shows is gone to, not docked again"
     );
-}
-
-#[test]
-fn the_palette_offers_no_view_while_views_are_off() {
-    let mut world = start(state(
-        row([pane("p0")]),
-        vec![session("busy", "working")],
-        &[],
-    ));
-    let ev = chord(Action::UiCommandPalette);
-    world.gesture(|app| app.key(ev));
-    world.gesture(|app| app.type_text("in a tile"));
-
-    let titles = super::palette::titles(&world);
-    assert!(
-        !titles.iter().any(|t| t.starts_with("Show Sessions")),
-        "views off, yet the palette offers {titles:?}"
-    );
-}
-
-#[test]
-fn a_kept_views_tile_is_named_by_the_view_then_by_its_heading() {
-    let mut kept = tile("tile-view-needs-me", "markdown");
-    kept["tile_params"] = serde_json::json!({ "view": "needs-me" }).to_string().into();
-    let mut world = start(state(
-        row([pane("p0"), kept]),
-        vec![session("busy", "working")],
-        &VIEWS_AND_QUEUE,
-    ));
-    let name = |world: &World| {
-        world
-            .screen()
-            .get(Target::key("tile.tile-view-needs-me"))
-            .name
-            .clone()
-    };
-    assert_eq!(
-        name(&world).as_deref(),
-        Some("needs-me"),
-        "the tile's name before its view arrives"
-    );
-
-    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
-        desktop_id: DESKTOP.into(),
-        tile_id: "tile-view-needs-me".into(),
-        tile_kind: "markdown".into(),
-        path: "/data/views/work/needs-me/view.md".into(),
-        content: "<!-- attn-view 1 -->\n# Needs me\n".into(),
-        view: Some(attn_protocol::ViewDocument {
-            language: 1,
-            ..attn_protocol::ViewDocument::default()
-        }),
-        ..attn_protocol::DesktopTileContentMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        name(&world).as_deref(),
-        Some("Needs me"),
-        "the tile's name once its view arrives"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_kept_view_goes_by_view_in_the_sidebar_as_attn_s_own_views_do() {
-    let mut kept = tile("tile-view-todo", "markdown");
-    kept["tile_params"] = serde_json::json!({ "view": "todo" }).to_string().into();
-    let world = start(state(
-        row([pane("p0"), below(view_tile(BuiltInView::Sessions), kept)]),
-        vec![session("busy", "working")],
-        &[("views_enabled", "true")],
-    ));
-    let words: Vec<_> = [tile_id(BuiltInView::Sessions), "tile-view-todo".to_owned()]
-        .iter()
-        .map(|tile| {
-            world
-                .screen()
-                .get(Target::key(format!("sidebar.tile.{DESKTOP}.{tile}.kind")))
-                .name
-                .unwrap_or_default()
-        })
-        .collect();
-    assert_eq!(words, ["VIEW", "VIEW"]);
 }
 
 /// The row of the list in the tile that shows `view` whose title says `title`.

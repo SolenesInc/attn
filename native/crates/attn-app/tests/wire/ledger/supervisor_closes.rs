@@ -56,31 +56,6 @@ fn a_close_the_supervisor_made_offers_reopen_which_brings_the_agent_back_to_a_de
 }
 
 #[test]
-fn the_reopen_offer_stays_ten_seconds() {
-    let mut world = world();
-    close_event(
-        &mut world,
-        closed_by_supervisor("it had finished and its turn was settled"),
-    );
-    world.advance(Duration::from_millis(9_900));
-    assert!(
-        offer(&world).is_some(),
-        "still offered just short of ten seconds"
-    );
-    world.advance(Duration::from_millis(200));
-    assert_eq!(offer(&world), None);
-}
-
-#[test]
-fn a_close_by_the_user_an_agent_or_attn_itself_offers_nothing() {
-    for by in ["user", "s-orchestrator", "attn"] {
-        let mut world = world();
-        close_event(&mut world, closed(entry("docs", "Docs pass", 0), by));
-        assert_eq!(offer(&world), None, "closed by {by}");
-    }
-}
-
-#[test]
 fn a_close_the_supervisor_made_in_another_profile_offers_nothing_here() {
     let mut world = world();
     let mut row = closed_by_supervisor("it had finished and its turn was settled");

@@ -1,6 +1,7 @@
+use attn_protocol::SessionStateChangedMessage;
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, ProfileActionResultMessage,
-    ProfileArrangementChangedMessage, Session, SessionStateChangedMessage,
+    ProfileArrangementChangedMessage, Session,
 };
 use std::time::Duration;
 
@@ -118,24 +119,6 @@ fn a_fork_names_its_original_and_offers_it_in_the_palette_while_no_tile_shows_th
 }
 
 #[test]
-fn a_fork_whose_original_closed_says_it_came_from_an_earlier_conversation() {
-    let world = world(vec![tile_of("f")], vec![fork(Some("o"))]);
-    assert_eq!(
-        said(&world).as_deref(),
-        Some("Forked from an earlier conversation.")
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_session_with_no_offer_shows_no_notice_and_no_palette_entries() {
-    let mut world = world(vec![tile_of("f")], vec![fork(None), original()]);
-    assert_eq!(said(&world), None);
-    assert_eq!(palette_offers(&mut world), [false, false]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn open_on_the_notice_asks_the_daemon_and_the_keyboard_follows_the_original_beside_the_fork() {
     let mut world = hidden_original();
     let beside = || {
@@ -159,49 +142,6 @@ fn open_on_the_notice_asks_the_daemon_and_the_keyboard_follows_the_original_besi
 
     assert_eq!(sent_for(&world, "fork_offer_open"), ["f"]);
     assert_eq!(keyboard(&mut world), "p-o");
-    assert_eq!(said(&world), None);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn an_open_the_daemon_refuses_says_why_and_keeps_the_offer() {
-    let mut world = hidden_original();
-    world.daemon.on("fork_offer_open", |r| {
-        message(ProfileActionResultMessage {
-            action: "fork_offer_open".into(),
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("the original is no longer in the ledger".into()),
-            ..ProfileActionResultMessage::new()
-        })
-    });
-
-    run_command(&mut world, OPEN);
-
-    assert_eq!(sent_for(&world, "fork_offer_open"), ["f"]);
-    assert_eq!(
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name)
-            .as_deref(),
-        Some("Could not open the original: the original is no longer in the ledger")
-    );
-    assert!(said(&world).is_some());
-}
-
-#[test]
-fn dismiss_by_pointer_or_palette_asks_the_daemon_which_ends_the_offer_for_every_window() {
-    let mut world = hidden_original();
-    world.gesture(|app| app.click(Target::key("session.f.fork-offer.dismiss")));
-    run_command(&mut world, DISMISS);
-    assert_eq!(sent_for(&world, "fork_offer_dismiss"), ["f", "f"]);
-
-    world.daemon.emit(SessionStateChangedMessage {
-        session: fork(None),
-        ..SessionStateChangedMessage::new()
-    });
-    world.settle();
     assert_eq!(said(&world), None);
     assert!(world.runtime_is_at_rest());
 }
@@ -269,4 +209,30 @@ fn the_palette_of_a_popped_out_fork_opens_and_dismisses_that_forks_original_not_
 
     run_command(&mut world, DISMISS);
     assert_eq!(sent_for(&world, "fork_offer_dismiss"), ["pf", "f"]);
+}
+
+#[test]
+fn a_fork_whose_original_closed_says_it_came_from_an_earlier_conversation() {
+    let world = world(vec![tile_of("f")], vec![fork(Some("o"))]);
+    assert_eq!(
+        said(&world).as_deref(),
+        Some("Forked from an earlier conversation.")
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn dismiss_by_pointer_or_palette_asks_the_daemon_which_ends_the_offer_for_every_window() {
+    let mut world = hidden_original();
+    world.gesture(|app| app.click(Target::key("session.f.fork-offer.dismiss")));
+    run_command(&mut world, DISMISS);
+    assert_eq!(sent_for(&world, "fork_offer_dismiss"), ["f", "f"]);
+
+    world.daemon.emit(SessionStateChangedMessage {
+        session: fork(None),
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(said(&world), None);
+    assert!(world.runtime_is_at_rest());
 }

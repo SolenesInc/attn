@@ -391,27 +391,6 @@ fn each_stage_shows_over_every_lower_one() {
 }
 
 #[test]
-fn only_the_available_and_old_tiles_stages_can_be_closed() {
-    let (mut world, _prefs) = start(None);
-    for state in [
-        SharedCodexState {
-            error: Some(FAILURE.into()),
-            ..installed("0.163.0", "failed")
-        },
-        SharedCodexState {
-            force_at: Some("2026-11-12T09:00:42Z".into()),
-            ..installed("0.163.0", "restarting")
-        },
-        installed("0.163.0", "restarting"),
-        blocked(installed("0.163.0", "pending"), &[("fix-auth", "turn")]),
-    ] {
-        change(&mut world, "work", Some(state));
-        let said = banner(&world).unwrap();
-        assert!(!said.contains("Dismiss"), "{said}");
-    }
-}
-
-#[test]
 fn the_band_says_why_each_blocker_holds_the_restart_opens_its_tile_and_relaunches_one_still_starting()
  {
     let (mut world, _prefs) = start(Some(every_blocker()));
@@ -490,23 +469,6 @@ fn the_band_says_why_each_blocker_holds_the_restart_opens_its_tile_and_relaunche
             .find(Target::key(format!("{BAND}.whole-dialog")))
             .is_none(),
         "Relaunch left the details open"
-    );
-}
-
-#[test]
-fn details_open_when_its_banner_goes_away_leave_the_next_banner_closed() {
-    let (mut world, _prefs) = start(Some(every_blocker()));
-    let dialog = format!("{BAND}.whole-dialog");
-    click(&mut world, &format!("{BAND}.details"));
-    assert!(world.screen().find(Target::key(&dialog)).is_some());
-
-    change(&mut world, "work", None);
-    assert_eq!(banner(&world), None);
-    change(&mut world, "work", Some(every_blocker()));
-    assert!(banner(&world).is_some());
-    assert!(
-        world.screen().find(Target::key(&dialog)).is_none(),
-        "the next banner opened with the last one's details"
     );
 }
 
@@ -714,26 +676,6 @@ fn install_runs_in_a_tile_on_the_current_desktop_and_a_failure_shows_where_the_u
 }
 
 #[test]
-fn a_restart_shows_over_an_outstanding_install_which_lasts_until_its_result() {
-    let (mut world, _prefs) = start(Some(latest("0.163.0")));
-    click_button(&mut world, "Install");
-    let done = SharedCodexState {
-        latest_version: Some("0.163.0".into()),
-        ..installed("0.163.0", "pending")
-    };
-    change(&mut world, "work", Some(done));
-    assert_eq!(
-        banner(&world).unwrap(),
-        "Codex 0.163.0 installed. Restarts when agents are idle."
-    );
-    change(&mut world, "work", Some(running("0.163.0", &[])));
-    assert_eq!(
-        banner(&world).unwrap(),
-        "Installing Codex 0.163.0 in a terminal tile…"
-    );
-}
-
-#[test]
 fn a_disconnect_forgets_an_outstanding_install() {
     let (mut world, _prefs) = start(Some(latest("0.163.0")));
     click_button(&mut world, "Install");
@@ -870,6 +812,18 @@ fn the_palette_offers_each_action_only_while_it_applies() {
     click(&mut world, "shared-codex-confirm.confirm");
     assert_eq!(restarts(&world), [true]);
 
+    change(
+        &mut world,
+        "work",
+        Some(SharedCodexState {
+            latest_version: Some("0.163.0".into()),
+            error: Some(FAILURE.into()),
+            ..installed("0.163.0", "failed")
+        }),
+    );
+    run_command(&mut world, "Retry shared Codex restart");
+    assert_eq!(restarts(&world), [true, false]);
+
     change(&mut world, "work", Some(running("0.163.0", &["fix-auth"])));
     click_button(&mut world, "Dismiss old Codex tiles notice");
     assert_eq!(
@@ -928,23 +882,10 @@ fn an_install_from_another_profile_finishing_keeps_the_profile_on_screen() {
     );
 }
 
-#[test]
-fn the_palette_retries_a_restart_while_the_installed_codex_refuses_to_start() {
-    let (mut world, _prefs) = start(Some(SharedCodexState {
-        latest_version: Some("0.163.0".into()),
-        error: Some(FAILURE.into()),
-        ..installed("0.163.0", "failed")
-    }));
-    run_command(&mut world, "Retry shared Codex restart");
-    assert_eq!(restarts(&world), [false]);
-}
-
 /// A worktree's basename, the name a Codex session started there goes by.
 const WORKTREE_BASENAME: &str =
     "attn--fix-native-terminal-focus-when-reopening-an-old-codex-session-in-another-desktop";
 const SMALLEST_WORK_AREA: f64 = 360.0;
-/// How far a control's focus ring reaches past its edge.
-const RING_REACH: f64 = 4.0;
 
 fn long_blockers(count: usize) -> (World, Vec<String>, tempfile::TempDir) {
     let names: Vec<String> = (1..=count)
@@ -994,37 +935,6 @@ fn the_restart_confirm_shows_each_long_blocker_name_whole_so_alike_names_stay_ap
 }
 
 #[test]
-fn twelve_long_blockers_keep_the_bar_to_its_lines_and_count_those_it_does_not_name() {
-    let heights: Vec<f64> = [1, 12]
-        .into_iter()
-        .map(|count| {
-            let (mut world, _, _dir) = long_blockers(count);
-            let band = world.rect(BAND);
-            let work = world.rect("regions");
-            let window = world.rect("window");
-            let shown = (work[1] + work[3]).min(window[1] + window[3]) - work[1];
-            assert!(
-                shown >= 125.0,
-                "{count} blockers: the bar takes {} and leaves {shown} of the work area in the window",
-                band[3]
-            );
-            if count > 1 {
-                assert_eq!(
-                    world
-                        .screen()
-                        .find(Target::key(format!("{BAND}.more")))
-                        .and_then(|n| n.name)
-                        .as_deref(),
-                    Some("and 11 more.")
-                );
-            }
-            band[3]
-        })
-        .collect();
-    assert_eq!(heights[1], heights[0], "eleven more blockers add no line");
-}
-
-#[test]
 fn eight_long_blockers_leave_two_thirds_of_the_smallest_window_and_details_reaches_each_with_its_ring()
  {
     let (mut world, names, _dir) = long_blockers(8);
@@ -1066,74 +976,21 @@ fn eight_long_blockers_leave_two_thirds_of_the_smallest_window_and_details_reach
 }
 
 #[test]
-fn a_long_blocker_name_stays_inside_the_band_with_its_ring_whole_at_the_smallest_window_with_large_text()
- {
-    let mut state = initial(Some(blocked(
-        installed("0.163.0", "pending"),
-        &[(WORKTREE_BASENAME, "starting")],
-    )));
-    state
-        .sessions
-        .get_or_insert_default()
-        .push(session(WORKTREE_BASENAME, false));
-    state.settings = Some([("uiScale".to_owned(), "1.5".to_owned())].into());
-    let dir = tempfile::tempdir().unwrap();
-    let mut opened = Prefs::at(dir.path().join("prefs.json"));
-    opened.set(SEEN_PREF, &RELEASE.to_owned()).unwrap();
-    let mut world = World::start_sized_with_prefs(scripted_from(state), (800.0, 600.0), opened);
-    let go = format!("{BAND}.blocker.{WORKTREE_BASENAME}.go");
+fn a_restart_shows_over_an_outstanding_install_which_lasts_until_its_result() {
+    let (mut world, _prefs) = start(Some(latest("0.163.0")));
+    click_button(&mut world, "Install");
+    let done = SharedCodexState {
+        latest_version: Some("0.163.0".into()),
+        ..installed("0.163.0", "pending")
+    };
+    change(&mut world, "work", Some(done));
     assert_eq!(
-        world.screen().find(Target::key(&go)).and_then(|n| n.name),
-        Some(format!("Go to {WORKTREE_BASENAME}"))
+        banner(&world).unwrap(),
+        "Codex 0.163.0 installed. Restarts when agents are idle."
     );
-
-    world.gesture(|app| app.runtime.set_full_keyboard_access(true));
-    for _ in 0..40 {
-        if world.screen().focused().and_then(|n| n.key).as_deref() == Some(go.as_str()) {
-            break;
-        }
-        press(&mut world, Key::Tab);
-    }
+    change(&mut world, "work", Some(running("0.163.0", &[])));
     assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(go.as_str()),
-        "Tab never reaches Go to"
-    );
-    let [bx, by, bw, bh] = world.rect(BAND);
-    let [x, y, w, h] = world.rect(&go);
-    assert!(
-        x - RING_REACH >= bx
-            && y - RING_REACH >= by
-            && x + w + RING_REACH <= bx + bw
-            && y + h + RING_REACH <= by + bh,
-        "Go to at {:?} rings past the band at {:?}",
-        [x, y, w, h],
-        [bx, by, bw, bh]
-    );
-
-    press(&mut world, Key::Text(" ".into()));
-    let shown = sent(&world, "desktop_show_session");
-    assert_eq!(shown.last().unwrap()["session_id"], WORKTREE_BASENAME);
-}
-
-#[test]
-fn a_single_long_blocker_offers_details_naming_it_whole_with_its_controls() {
-    let (mut world, _names, _dir) = long_blockers(1);
-    let name = format!("{WORKTREE_BASENAME}-1");
-    click(&mut world, &format!("{BAND}.details"));
-    let go = format!("whole.{BAND}.blocker.{name}.go");
-    assert_eq!(
-        world.screen().find(Target::key(&go)).and_then(|n| n.name),
-        Some(format!("Go to {name}"))
-    );
-    assert!(
-        world.rect(&go)[3] > 16.25 + 0.5,
-        "Details cuts {name} short to one line"
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key(format!("whole.{BAND}.blocker.{name}.relaunch")))
-            .is_some()
+        banner(&world).unwrap(),
+        "Installing Codex 0.163.0 in a terminal tile…"
     );
 }

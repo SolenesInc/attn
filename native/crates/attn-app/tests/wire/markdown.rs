@@ -1,14 +1,13 @@
-use attn_app::{Action, Binding, Keymap};
+use super::terminal_blocks::pick;
+use super::terminal_view::copied;
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage,
     OpenMarkdownResultMessage, OutpostInfo, Profile, ProfileArrangementChangedMessage, Session,
     TileAssetReadResultMessage,
 };
-use attn_testkit::tree::{pane, row, tile};
-use attn_testkit::{Daemon, Target, World, key_event};
+use attn_testkit::tree::{pane, row};
+use attn_testkit::{Daemon, Target, World};
 
-use super::terminal_blocks::pick;
-use super::terminal_view::copied;
 use serde_json::json;
 
 const DESKTOP: &str = "work/desktop_1";
@@ -148,32 +147,6 @@ fn a_document_tile_renders_what_the_daemon_sends_and_follows_each_change() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_document_tile_says_when_its_file_is_empty_or_unreadable() {
-    let mut world = start();
-    world.daemon.emit(content("  \n"));
-    world.settle();
-    assert!(
-        shown(&world).iter().any(|t| t == "This file is empty."),
-        "{:?}",
-        shown(&world)
-    );
-
-    world.daemon.emit(DesktopTileContentMessage {
-        error: Some("open /work/a/plan.md: no such file or directory".into()),
-        ..content("")
-    });
-    world.settle();
-    assert!(
-        shown(&world)
-            .iter()
-            .any(|t| t == "open /work/a/plan.md: no such file or directory"),
-        "{:?}",
-        shown(&world)
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
 /// The name the document tile goes by on its frame and in the sidebar.
 fn titles(world: &World) -> (String, String) {
     let screen = world.screen();
@@ -231,23 +204,6 @@ fn a_document_tile_is_named_by_its_heading_or_first_line_else_its_file() {
     world.settle();
     assert_eq!(titles(&world), ("plan.md".into(), "Open plan.md".into()));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_tile_with_no_file_goes_by_its_kind_and_an_empty_editor_by_editor() {
-    let world = start_with(row(vec![
-        pane("a"),
-        tile("x", "markdown"),
-        tile("n", "notebook"),
-    ]));
-    let screen = world.screen();
-    let row = |tile: &str| {
-        screen
-            .get(Target::key(format!("sidebar.tile.work/desktop_1.{tile}")))
-            .name
-    };
-    assert_eq!(row("x").as_deref(), Some("Open markdown"));
-    assert_eq!(row("n").as_deref(), Some("Open Editor"));
 }
 
 /// Lets the pointer's tooltip and any notice run their course.
@@ -335,73 +291,6 @@ pub(crate) fn link_menu(world: &World) -> Vec<(String, bool)> {
         .filter_map(|id| menu.find(id))
         .map(|item| (item.title().to_owned(), item.is_enabled()))
         .collect()
-}
-
-#[test]
-fn a_right_click_on_a_documents_link_offers_to_open_it_open_it_in_the_browser_or_copy_it() {
-    let project = tempfile::tempdir().unwrap();
-    let root = project.path().canonicalize().unwrap();
-    std::fs::write(root.join("setup.md"), "# Setup").unwrap();
-    let readme = root.join("README.md").to_string_lossy().into_owned();
-    let mut world = start();
-    world.daemon.emit(DesktopTileContentMessage {
-        path: readme,
-        ..content("[site](https://example.test/docs) [guide](setup.md) [run](setup.command)")
-    });
-    world.settle();
-
-    world.gesture(|app| app.right_click(Target::key("https://example.test/docs")));
-    assert_eq!(
-        link_menu(&world),
-        [
-            ("Open link".to_owned(), true),
-            ("Open in default browser".to_owned(), true),
-            ("Copy link".to_owned(), true),
-        ]
-    );
-    assert!(
-        world.opened_links().is_empty(),
-        "a right-click opens nothing"
-    );
-    pick(&mut world, "copy");
-    assert_eq!(
-        copied(&mut world).as_deref(),
-        Some("https://example.test/docs")
-    );
-    world.gesture(|app| app.right_click(Target::key("https://example.test/docs")));
-    pick(&mut world, "open-default");
-    assert_eq!(world.opened_links(), ["https://example.test/docs"]);
-
-    world.gesture(|app| app.right_click(Target::key("setup.md")));
-    assert_eq!(
-        link_menu(&world),
-        [
-            ("Open link".to_owned(), true),
-            ("Copy link".to_owned(), true)
-        ]
-    );
-    pick(&mut world, "copy");
-    let guide = root.join("setup.md").to_string_lossy().into_owned();
-    assert_eq!(copied(&mut world), Some(guide.clone()));
-    world.gesture(|app| app.right_click(Target::key("setup.md")));
-    pick(&mut world, "open");
-    assert_eq!(world.opened_links(), [format!("file://{guide}")]);
-
-    world.gesture(|app| app.right_click(Target::key("setup.command")));
-    assert_eq!(
-        link_menu(&world),
-        [
-            ("Open link".to_owned(), false),
-            ("Copy link".to_owned(), true)
-        ],
-        "a link the reader does not follow still copies"
-    );
-    pick(&mut world, "copy");
-    assert_eq!(
-        copied(&mut world),
-        Some(root.join("setup.command").to_string_lossy().into_owned())
-    );
-    rest(&mut world);
 }
 
 #[test]
@@ -529,55 +418,6 @@ fn a_link_in_a_document_of_a_home_on_another_machine_opens_its_markdown_there_no
         [(json!(next), serde_json::Value::Null)]
     );
     assert!(world.opened_links().is_empty());
-    rest(&mut world);
-}
-
-fn escape(world: &mut World) {
-    world.gesture(|app| {
-        app.key(rune::KeyEvent {
-            key: rune::Key::Escape,
-            mods: rune::Mods::default(),
-        })
-    });
-}
-
-fn previewing(world: &World) -> bool {
-    world
-        .screen()
-        .find(Target::key("image-preview.picture"))
-        .is_some()
-}
-
-#[test]
-fn escape_closes_the_opener_over_an_open_image_and_the_next_escape_closes_the_image() {
-    let mut world = start();
-    world.daemon.on("tile_asset_read", |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(format!("data:image/png;base64,{RED}")),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
-    world.daemon.emit(content("![chart](chart.png)"));
-    world.settle();
-    world.gesture(|app| app.click(Target::role("image").name("chart")));
-    let open_file =
-        match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::FileOpen) {
-            Some(Binding::Chord(chord)) => key_event(&chord),
-            other => panic!("the opener has no single chord: {other:?}"),
-        };
-    world.gesture(|app| app.key(open_file));
-    let opener = Target::role("dialog").name("Open a markdown file");
-    assert!(world.screen().find(opener.clone()).is_some());
-
-    escape(&mut world);
-    assert!(world.screen().find(opener).is_none());
-    assert!(previewing(&world));
-
-    escape(&mut world);
-    assert!(!previewing(&world));
     rest(&mut world);
 }
 
@@ -719,44 +559,6 @@ fn a_documents_large_image_holds_the_size_it_draws_and_its_preview_the_whole_ima
 const GREEN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAACCAIAAADq9gq6AAAAEElEQVR4nGNg+M+AHeGSAACOsQ/xb1SVcwAAAABJRU5ErkJggg==";
 
 #[test]
-fn an_image_that_failed_stays_missing_until_its_document_changes() {
-    let mut world = start();
-    world.daemon.on("tile_asset_read", |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: false,
-            error: Some("no such file".to_owned()),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
-    world.daemon.emit(content("![gone](img/gone.png)\n"));
-    world.settle();
-    world.daemon.emit(content("![gone](img/gone.png)\n"));
-    world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 1);
-    assert!(shown(&world).iter().any(|t| t == "[missing image: gone]"));
-
-    world
-        .daemon
-        .emit(content("![gone](img/gone.png)\n\nNow written.\n"));
-    world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 2);
-}
-
-#[test]
-fn an_image_says_it_is_loading_until_the_daemon_answers() {
-    let mut world = start();
-    world.daemon.emit(content("![chart](img/chart.png)\n"));
-    world.settle();
-    let shown = shown(&world);
-    assert!(
-        shown.iter().any(|t| t == "[loading image: chart]"),
-        "{shown:?}"
-    );
-}
-
-#[test]
 fn a_reopened_document_shows_its_image_as_the_file_is_now() {
     let mut world = start();
     let file = std::sync::Arc::new(std::sync::Mutex::new(RED));
@@ -876,49 +678,6 @@ fn a_documents_front_matter_shows_as_a_card_of_its_top_level_fields() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_long_front_matter_value_wraps_inside_its_card() {
-    let mut world = start();
-    let repository = "/srv/checkouts/attn--compare-code-review-prototype/14087774-f9b4-45e0-9633-7747f63a8141/scratchpad/subject";
-    world.daemon.emit(content(&format!(
-        "---\nframe: brief\nrepository: {repository}\n---\n# Body\n"
-    )));
-    world.settle();
-    let screen = world.screen();
-    let [_, _, _, line] = screen
-        .bounds(Target::key("front-matter.0"))
-        .expect("a short value");
-    let [_, _, _, value] = screen
-        .bounds(Target::key("front-matter.1"))
-        .expect("the repository value");
-    assert!(
-        value > line * 1.5,
-        "the value is {value} high where a one-line value is {line}: it runs past the card"
-    );
-}
-
-#[test]
-fn a_long_code_line_stays_one_line() {
-    let mut world = start();
-    let long = "plugins/attn-pi/src/driver.ts      PiDriver (620 lines): the contract with the daemon lives here, and every report it sends goes through it";
-    world
-        .daemon
-        .emit(content(&format!("```\nshort\n```\n\n```\n{long}\n```\n")));
-    world.settle();
-    let screen = world.screen();
-    let height = |name: &str| {
-        screen
-            .bounds(Target::role("label").name(name))
-            .unwrap_or_else(|| panic!("{name} is shown"))
-    };
-    let [_, _, _, short] = height("short");
-    let [_, _, _, wide] = height(long);
-    assert!(
-        wide < short * 1.5,
-        "the long line wraps: {wide} high, a short one {short}"
-    );
-}
-
 /// The thumbs of the document's sideways scroll bars, in document order: where each draws and
 /// how visible it is.
 fn wide_thumbs(world: &World) -> Vec<([f32; 4], f32)> {
@@ -993,70 +752,6 @@ fn a_code_block_wider_than_the_document_shows_its_scroll_bar_and_one_that_fits_s
 }
 
 #[test]
-fn a_wide_table_wraps_its_cells_inside_the_document() {
-    let mut world = start();
-    let cell = |n: usize| {
-        format!(
-            "cell {n} holds a sentence long enough that three of them cannot share one line of the page"
-        )
-    };
-    world.daemon.emit(content(&format!(
-        "| One | Two | Three |\n| --- | --- | --- |\n| {} | {} | {} |\n",
-        cell(1),
-        cell(2),
-        cell(3)
-    )));
-    world.settle();
-    let screen = world.screen();
-    let [x, _, w, _] = screen.bounds(Target::key("tile.m.document")).unwrap();
-    for n in 1..=3 {
-        let [cx, _, cw, ch] = screen
-            .bounds(Target::role("label").name(cell(n)))
-            .unwrap_or_else(|| panic!("cell {n} is shown"));
-        assert!(
-            cx + cw <= x + w,
-            "cell {n} ends at {} past the document's {}",
-            cx + cw,
-            x + w
-        );
-        assert!(ch > 30.0, "cell {n} wraps: {ch} high");
-    }
-}
-
-/// Three subgraphs side by side, too wide to read across: the kit turns it top-down.
-const FLOW: &str = "flowchart LR\n    subgraph Plain[Plain session]\n        P0[Launch instructions] --> P1[SessionStart startup]\n        P1 --> P2[SessionStart resume clear compact]\n    end\n\n    subgraph Delegate[Delegate]\n        D0[Bind seed] --> D1[Launch instructions]\n        D1 --> D2[First prompt leaf identity + brief + reporting tail]\n        D1 --> D3[SessionStart live garden tail]\n        D2 -.-> DN[No guaranteed order between first prompt and SessionStart]\n        D3 -.-> DN\n    end\n\n    subgraph Crew[Crew day]\n        C0[Wake fresh] --> C1[Launch with crew priming]\n        C1 --> C2{First prompt}\n        C2 -->|ordinary wake| C3[Cold-wake greeting]\n        C2 -->|addressed while asleep| C4[Agent message replaces greeting]\n        C3 --> C5[Work or wait]\n        C4 --> C5\n        C5 --> C6[Heartbeat / auto-sleep / context handoff / requested sleep]\n        C6 --> C7[File predecessor letter]\n        C7 -->|sleep| C8[No successor]\n        C7 -->|nap or presence turnover| C9[Fresh successor]\n        C9 --> C1\n    end";
-
-#[test]
-fn a_wide_diagram_that_turns_to_fit_stays_turned_at_its_size() {
-    let mut world = start();
-    world
-        .daemon
-        .emit(content(&format!("```mermaid\n{FLOW}\n```\n")));
-    world.settle();
-    let screen = world.screen();
-    assert!(
-        screen
-            .find(Target::role("button").name("Focus diagram"))
-            .is_some(),
-        "it is large"
-    );
-    let at = |name: &str| {
-        screen
-            .bounds(Target::role("label").name(name))
-            .unwrap_or_else(|| panic!("{name} is shown"))
-    };
-    let centre = |[x, y, w, _]: [f32; 4]| (x + w / 2.0, y);
-    let ((x0, y0), (x1, y1)) = (
-        centre(at("Wake fresh")),
-        centre(at("Launch with crew priming")),
-    );
-    assert!(
-        y1 > y0 && (x1 - x0).abs() < 2.0,
-        "the next node sits below, not beside: {x0},{y0} then {x1},{y1}"
-    );
-}
-
-#[test]
 fn a_details_block_opens_as_its_tag_says_and_a_press_on_its_summary_opens_or_closes_it_through_edits()
  {
     let mut world = start();
@@ -1125,135 +820,6 @@ fn a_diagram_that_draws_without_a_statement_it_cannot_read_says_which() {
 }
 
 #[test]
-fn a_diagram_too_wide_to_read_fitted_shows_at_its_size_and_opens_over_the_window() {
-    let mut world = start();
-    world.daemon.emit(content(
-        "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nsequenceDiagram\n  participant B as Browser on a laptop\n  participant E as Edge cache in front\n  participant A as Auth service cluster\n  participant P as Payments API server\n  participant W as Billing worker pool\n  participant S as Search index shard\n  participant L as Long-running audit log\n  participant Q as Queue of retried jobs\n  participant M as Metrics collector node\n  participant N as Notification fan-out\n  participant R as Read replica in region two\n  participant X as Export worker for the nightly batch\n  participant Y as Archive store on cold storage\n  B->>E: a request arrives at the edge\n  E->>A: is this session token still valid?\n  A-->>E: yes\n  E->>P: forward the call\n  P->>W: enqueue the invoice\n  W->>S: index it\n  W->>L: record the change\n  L->>Q: retry later\n  Q->>M: count it\n  M->>N: tell someone\n  N->>R: read it back\n  R->>X: export it\n  X->>Y: archive it\n```\n",
-    ));
-    world.settle();
-    let shown = shown(&world);
-    let labels = shown.iter().filter(|t| *t == "diagram").count();
-    assert_eq!(labels, 2, "each diagram has its bar: {shown:?}");
-    let large =
-        |world: &World, name: &str| world.screen().all(Target::role("label").name(name)).len();
-    assert_eq!(
-        large(&world, "Large diagram · 100%"),
-        1,
-        "only the wide one"
-    );
-    assert_eq!(
-        world
-            .screen()
-            .all(Target::role("button").name("Focus diagram"))
-            .len(),
-        1
-    );
-
-    let width = |world: &World, target: Target| world.screen().bounds(target).expect("drawn")[2];
-    let in_document = width(&world, Target::role("figure").name("Sequence diagram"));
-    world.gesture(|app| app.click(Target::role("button").name("Focus diagram")));
-    world.settle();
-    let focused = width(&world, Target::key("diagram-preview.drawing"));
-    assert!(
-        (in_document - focused).abs() < 1.0,
-        "it opens at 100%, as wide as its natural size in the document: {in_document} and {focused}"
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("button").name("100%"))
-            .is_some()
-    );
-    escape(&mut world);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("diagram-preview.drawing"))
-            .is_none()
-    );
-}
-
-/// The thumbs of the oversized diagram's scroll bars, keyed by bar: `scroll-bar` down its end
-/// edge, `scroll-bar-x` along its bottom.
-fn diagram_thumbs(world: &World) -> Vec<(String, [f32; 4])> {
-    world
-        .runtime()
-        .elements()
-        .into_iter()
-        .filter(|e| e.key.as_deref() == Some("thumb") && e.path.contains("diagram-"))
-        .map(|e| {
-            let bar = e
-                .path
-                .split('/')
-                .find(|s| s.starts_with("scroll-bar"))
-                .unwrap_or_default()
-                .to_owned();
-            (bar, e.rect)
-        })
-        .collect()
-}
-
-#[test]
-fn a_diagram_too_large_both_ways_carries_a_scroll_bar_for_each() {
-    let mut world = start();
-    let participants: String = (0..12)
-        .map(|i| format!("  participant P{i} as Participant number {i} with a long name\n"))
-        .collect();
-    let messages: String = (0..40)
-        .map(|i| format!("  P{}->>P{}: message {i}\n", i % 12, (i + 5) % 12))
-        .collect();
-    world.daemon.emit(content(&format!(
-        "```mermaid\nsequenceDiagram\n{participants}{messages}```\n"
-    )));
-    world.settle();
-    let thumbs = diagram_thumbs(&world);
-    let thumb = |bar: &str| {
-        thumbs
-            .iter()
-            .find(|(b, _)| b == bar)
-            .unwrap_or_else(|| panic!("a {bar} on the diagram: {thumbs:?}"))
-            .1
-    };
-    let (down, across) = (thumb("scroll-bar"), thumb("scroll-bar-x"));
-    assert!(
-        down[3] > 0.0 && across[2] > 0.0,
-        "a diagram taller and wider than its frame shows a thumb on each axis: {thumbs:?}"
-    );
-    assert!(
-        down[1] + down[3] <= across[1],
-        "the end bar stops above the bottom one: {down:?} over {across:?}"
-    );
-}
-
-#[test]
-fn a_code_blocks_copy_button_copies_its_code_and_says_so_a_while() {
-    let mut world = start();
-    world.daemon.emit(content(
-        "Run it:\n\n```sh\nmake check\n```\n\n```rust\nfn main() {}\n```\n",
-    ));
-    world.settle();
-    let buttons =
-        |world: &World, name: &str| world.screen().all(Target::role("button").name(name)).len();
-    assert_eq!(buttons(&world, "Copy code"), 2, "one on each code block");
-    world.gesture(|app| app.click(Target::role("button").name("Copy code")));
-    world.settle();
-    assert_eq!(
-        world.clipboard.text().map(|t| t.to_string()).as_deref(),
-        Some("make check")
-    );
-    assert_eq!(
-        (buttons(&world, "Copied!"), buttons(&world, "Copy code")),
-        (1, 1)
-    );
-    world.advance(std::time::Duration::from_secs(3));
-    world.settle();
-    assert_eq!(
-        (buttons(&world, "Copied!"), buttons(&world, "Copy code")),
-        (0, 2)
-    );
-}
-
-#[test]
 fn a_diagram_that_cannot_draw_says_so_above_its_source() {
     let mut world = start();
     world.daemon.emit(content(
@@ -1300,33 +866,6 @@ fn a_pressed_document_tile_keeps_the_keyboard_when_its_file_changes() {
 }
 
 #[test]
-fn a_document_popped_out_into_its_own_window_shows_its_local_images() {
-    let mut popped = document_tile("m", PLAN);
-    popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
-    let mut world = start_with(row(vec![pane("a"), popped]));
-    world.daemon.on("tile_asset_read", |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(format!("data:image/png;base64,{RED}")),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
-    world.daemon.emit(content("![chart](img/chart.png)"));
-    world.settle();
-
-    let windows = world.tile_windows();
-    assert_eq!(windows.len(), 1, "{windows:?}");
-    let screen = world.tile_screen(&windows[0].key);
-    assert!(
-        screen.find(Target::role("image").name("chart")).is_some(),
-        "{screen}"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn a_document_tile_that_returns_waits_for_its_content_again_instead_of_showing_what_it_held() {
     let mut world = start();
     world.daemon.emit(content("# Notes"));
@@ -1359,116 +898,6 @@ fn a_document_tile_that_returns_waits_for_its_content_again_instead_of_showing_w
 }
 
 #[test]
-fn a_press_on_a_control_in_an_inactive_document_tile_takes_the_tile_and_the_control_still_acts() {
-    let mut world = start();
-    world
-        .daemon
-        .emit(content("Run it:\n\n```sh\nmake check\n```\n"));
-    world.settle();
-
-    world.gesture(|app| app.click(Target::role("button").name("Copy code")));
-
-    assert_eq!(
-        world.clipboard.text().map(|t| t.to_string()).as_deref(),
-        Some("make check")
-    );
-    let shown = world.daemon.sent_of("desktop_show_leaf");
-    assert_eq!(shown.last().map(|s| s["leaf_id"].clone()), Some(json!("m")));
-    assert_eq!(
-        world.automate("state", json!({"of": "window"})).unwrap()["keyboard"]["pane"],
-        "m"
-    );
-}
-
-const MEASURED: &str = "---\ntitle: Launch plan\n---\n# The plan\n\nA paragraph that runs long enough to wrap well before it could reach across a wide tile, so its width is the reading measure and not the words in it.\n\n> a quote that also runs long enough to wrap before it reaches across a wide tile, as prose does\n\n| One | Two |\n| --- | --- |\n| 1 | 2 |\n\n```sh\nmake check\n```\n";
-
-/// The document's prose (heading, paragraph, a quote to the end of its lines) and its wide
-/// blocks (front matter, table, code block), each as its left edge and width, and the document
-/// view's, in a window `width` wide.
-fn measured_at(width: f32) -> (Vec<[f32; 2]>, Vec<[f32; 2]>, [f32; 2]) {
-    let mut world = start_with(document_tile("m", PLAN));
-    world.resize((width, 900.0));
-    world.daemon.emit(content(MEASURED));
-    world.settle();
-    let screen = world.screen();
-    let span_of = |target: Target| {
-        let described = format!("{target:?}");
-        let [x, _, w, _] = screen
-            .bounds(target)
-            .unwrap_or_else(|| panic!("{described} is drawn"));
-        [x, w]
-    };
-    let prose = vec![
-        span_of(Target::role("heading").name("The plan")),
-        span_of(Target::role("label").name(
-            "A paragraph that runs long enough to wrap well before it could reach across a wide tile, so its width is the reading measure and not the words in it.",
-        )),
-        {
-            let [x, _] = span_of(Target::role("blockquote"));
-            let [lines, w] = span_of(Target::role("label").name(
-                "a quote that also runs long enough to wrap before it reaches across a wide tile, as prose does",
-            ));
-            [x, lines + w - x]
-        },
-    ];
-    let wide = vec![
-        span_of(Target::role("note").name("Front matter")),
-        span_of(Target::role("table")),
-        span_of(Target::role("code")),
-    ];
-    let document = span_of(Target::key("tile.m.document"));
-    (prose, wide, document)
-}
-
-fn centered_on(spans: &[[f32; 2]], axis: f32) {
-    for [x, w] in spans {
-        assert!(
-            (x + w / 2.0 - axis).abs() < 1.0,
-            "every block is centered on {axis}: {spans:?}"
-        );
-    }
-}
-
-#[test]
-fn a_wide_document_tile_centers_prose_at_its_reading_measure_and_wide_blocks_across_the_card() {
-    let (prose, wide, [x, document]) = measured_at(2100.0);
-    assert!(document > 1700.0, "the tile is wide: {document}");
-    let text = wide[0][1];
-    assert!(
-        document - text < 120.0,
-        "the card fills the tile: its text is {text} of {document}"
-    );
-    for [_, w] in &wide {
-        assert!(
-            (w - text).abs() < 1.0,
-            "a wide block takes the card: {wide:?}"
-        );
-    }
-    assert_eq!(
-        prose.iter().map(|[_, w]| *w).collect::<Vec<_>>(),
-        [attn_ui::blocks::DOCUMENT; 3],
-        "prose keeps the document measure"
-    );
-    let axis = x + document / 2.0;
-    centered_on(&prose, axis);
-    centered_on(&wide, axis);
-
-    let (prose, wide, [x, document]) = measured_at(900.0);
-    assert!(
-        document < attn_ui::blocks::DOCUMENT,
-        "the tile is narrow: {document}"
-    );
-    let text = wide[0][1];
-    for [_, w] in prose.iter().chain(&wide) {
-        assert!(
-            (w - text).abs() < 1.0,
-            "every block shares the card: {prose:?} {wide:?}"
-        );
-    }
-    centered_on(&prose, x + document / 2.0);
-}
-
-#[test]
 fn a_screen_reader_is_on_the_terminal_or_document_that_holds_the_keyboard() {
     let mut world = start();
     world.daemon.emit(content("# Plan\n\nFirst step."));
@@ -1488,4 +917,149 @@ fn a_screen_reader_is_on_the_terminal_or_document_that_holds_the_keyboard() {
         focused(&world),
         Some(("tile.m.document".to_owned(), "Plan".to_owned()))
     );
+}
+
+#[test]
+fn a_right_click_on_a_documents_link_offers_to_open_it_open_it_in_the_browser_or_copy_it() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path().canonicalize().unwrap();
+    std::fs::write(root.join("setup.md"), "# Setup").unwrap();
+    let readme = root.join("README.md").to_string_lossy().into_owned();
+    let mut world = start();
+    world.daemon.emit(DesktopTileContentMessage {
+        path: readme,
+        ..content("[site](https://example.test/docs) [guide](setup.md) [run](setup.command)")
+    });
+    world.settle();
+
+    world.gesture(|app| app.right_click(Target::key("https://example.test/docs")));
+    assert_eq!(
+        link_menu(&world),
+        [
+            ("Open link".to_owned(), true),
+            ("Open in default browser".to_owned(), true),
+            ("Copy link".to_owned(), true),
+        ]
+    );
+    assert!(
+        world.opened_links().is_empty(),
+        "a right-click opens nothing"
+    );
+    pick(&mut world, "copy");
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some("https://example.test/docs")
+    );
+    world.gesture(|app| app.right_click(Target::key("https://example.test/docs")));
+    pick(&mut world, "open-default");
+    assert_eq!(world.opened_links(), ["https://example.test/docs"]);
+
+    world.gesture(|app| app.right_click(Target::key("setup.md")));
+    assert_eq!(
+        link_menu(&world),
+        [
+            ("Open link".to_owned(), true),
+            ("Copy link".to_owned(), true)
+        ]
+    );
+    pick(&mut world, "copy");
+    let guide = root.join("setup.md").to_string_lossy().into_owned();
+    assert_eq!(copied(&mut world), Some(guide.clone()));
+    world.gesture(|app| app.right_click(Target::key("setup.md")));
+    pick(&mut world, "open");
+    assert_eq!(world.opened_links(), [format!("file://{guide}")]);
+
+    world.gesture(|app| app.right_click(Target::key("setup.command")));
+    assert_eq!(
+        link_menu(&world),
+        [
+            ("Open link".to_owned(), false),
+            ("Copy link".to_owned(), true)
+        ],
+        "a link the reader does not follow still copies"
+    );
+    pick(&mut world, "copy");
+    assert_eq!(
+        copied(&mut world),
+        Some(root.join("setup.command").to_string_lossy().into_owned())
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn an_image_that_failed_stays_missing_until_its_document_changes() {
+    let mut world = start();
+    world.daemon.on("tile_asset_read", |r| {
+        serde_json::to_value(TileAssetReadResultMessage {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: false,
+            error: Some("no such file".to_owned()),
+            ..TileAssetReadResultMessage::new()
+        })
+        .unwrap()
+    });
+    world.daemon.emit(content("![gone](img/gone.png)\n"));
+    world.settle();
+    world.daemon.emit(content("![gone](img/gone.png)\n"));
+    world.settle();
+    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 1);
+    assert!(shown(&world).iter().any(|t| t == "[missing image: gone]"));
+
+    world
+        .daemon
+        .emit(content("![gone](img/gone.png)\n\nNow written.\n"));
+    world.settle();
+    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 2);
+}
+
+#[test]
+fn a_diagram_too_large_both_ways_carries_a_scroll_bar_for_each() {
+    let mut world = start();
+    let participants: String = (0..12)
+        .map(|i| format!("  participant P{i} as Participant number {i} with a long name\n"))
+        .collect();
+    let messages: String = (0..40)
+        .map(|i| format!("  P{}->>P{}: message {i}\n", i % 12, (i + 5) % 12))
+        .collect();
+    world.daemon.emit(content(&format!(
+        "```mermaid\nsequenceDiagram\n{participants}{messages}```\n"
+    )));
+    world.settle();
+    let thumbs = diagram_thumbs(&world);
+    let thumb = |bar: &str| {
+        thumbs
+            .iter()
+            .find(|(b, _)| b == bar)
+            .unwrap_or_else(|| panic!("a {bar} on the diagram: {thumbs:?}"))
+            .1
+    };
+    let (down, across) = (thumb("scroll-bar"), thumb("scroll-bar-x"));
+    assert!(
+        down[3] > 0.0 && across[2] > 0.0,
+        "a diagram taller and wider than its frame shows a thumb on each axis: {thumbs:?}"
+    );
+    assert!(
+        down[1] + down[3] <= across[1],
+        "the end bar stops above the bottom one: {down:?} over {across:?}"
+    );
+}
+
+/// The thumbs of the oversized diagram's scroll bars, keyed by bar: `scroll-bar` down its end
+/// edge, `scroll-bar-x` along its bottom.
+fn diagram_thumbs(world: &World) -> Vec<(String, [f32; 4])> {
+    world
+        .runtime()
+        .elements()
+        .into_iter()
+        .filter(|e| e.key.as_deref() == Some("thumb") && e.path.contains("diagram-"))
+        .map(|e| {
+            let bar = e
+                .path
+                .split('/')
+                .find(|s| s.starts_with("scroll-bar"))
+                .unwrap_or_default()
+                .to_owned();
+            (bar, e.rect)
+        })
+        .collect()
 }

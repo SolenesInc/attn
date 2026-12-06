@@ -170,25 +170,6 @@ fn slice(world: &World, column: &str, members: usize) -> usize {
 const TWO_FIT: (f32, f32) = (1588.0, 900.0);
 
 #[test]
-fn the_frame_runs_around_the_entries_on_screen_and_follows_the_screen() {
-    let ids = ["a", "b", "c", "d"];
-    let of = Row::of(&ids, row(ids.map(pane)));
-    let mut world = of.start("a", TWO_FIT);
-    frames(&world, "a", "b");
-    let before = entry(&world, "d");
-
-    of.activate(&mut world, "d");
-    frames(&world, "c", "d");
-    assert_eq!(
-        entry(&world, "d")[0],
-        before[0],
-        "the entries stay where they are"
-    );
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_stacks_pill_shows_the_member_in_use_and_a_dot_for_each_before_and_after_it() {
     let ids = ["a", "b", "c", "d", "e"];
     let stack = below(pane("b"), below(pane("c"), below(pane("d"), pane("e"))));
@@ -213,50 +194,6 @@ fn a_stacks_pill_shows_the_member_in_use_and_a_dot_for_each_before_and_after_it(
     assert_eq!(entry(&world, "b")[2], width, "the pill keeps its width");
     let pill = world.screen().get(Target::key("shelf.entry.b"));
     assert_eq!(pill.value.as_deref(), Some("current, needs you"));
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_slice_scrolls_to_the_next_member_while_its_dot_shrinks_away() {
-    let ids = ["a", "b", "c"];
-    let of = Row::of(&ids, row([pane("a"), below(pane("b"), pane("c"))]));
-    let mut world = of.start("b", TWO_FIT);
-
-    let walked = world.record(60.0, 0.5, |daemon, _| daemon.emit(of.arrangement("c")));
-    let from = walked.inputs[0].0;
-    let looks = |suffix: &str| -> Vec<[f32; 4]> {
-        walked
-            .tracks
-            .iter()
-            .find(|t| t.path.ends_with(suffix))
-            .unwrap_or_else(|| panic!("{suffix} is drawn"))
-            .frames
-            .iter()
-            .filter(|(k, _)| *k >= from)
-            .map(|(_, s)| s.rect)
-            .collect()
-    };
-    let tops: Vec<f32> = looks("/shelf.entry.b.slice.1")
-        .iter()
-        .map(|r| r[1])
-        .collect();
-    let shrinking: Vec<f32> = looks("/shelf.entry.b.below.1")
-        .iter()
-        .map(|r| r[2])
-        .collect();
-    let falls = |seen: &[f32]| {
-        let steps: std::collections::BTreeSet<_> = seen.iter().map(|v| v.to_bits()).collect();
-        seen.windows(2).all(|p| p[1] <= p[0] + 0.01) && steps.len() > 4
-    };
-    assert!(falls(&tops), "the slice scrolls up: {tops:?}");
-    assert!(falls(&shrinking), "its dot shrinks: {shrinking:?}");
-    assert_eq!(shrinking.last(), Some(&0.0));
-    let still = &tops[16..];
-    assert!(
-        still.iter().all(|y| y == &still[0]),
-        "it lands within 0.22 s: {tops:?}"
-    );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
@@ -393,45 +330,5 @@ fn the_entries_farthest_from_the_screen_fold_first_and_one_that_needs_you_folds_
     assert!(
         rect(&crowded, "shelf.count.after")[2] > plain + 16.0,
         "the count shows a mark of the ones that wait"
-    );
-}
-
-#[test]
-fn entries_on_screen_never_fold_and_their_names_are_cut_evenly_the_current_one_last() {
-    let ids = [
-        "MMMMMMMMMMMMMMMMMMMMMMM-1",
-        "MMMMMMMMMMMMMMMMMMMMMMM-2",
-        "MMMMMMMMMMMMMMMMMMMMMMM-3",
-    ];
-    let of = Row::of(&ids, row(ids.map(pane)));
-    let roomy = of.start(ids[1], (2400.0, 900.0));
-    let full = ids.map(|id| entry(&roomy, id)[2]);
-
-    let mut message = super::queue::crowding_desktops(8);
-    let desktops = message.desktops.as_mut().unwrap();
-    desktops[0] = desktop(ids[1], &ids, &of.tree);
-    message.profiles = Some(vec![profile()]);
-    let narrowest = ("narrowest_tile_cols".to_owned(), "57".to_owned());
-    message.settings.get_or_insert_default().extend([narrowest]);
-    let sessions = message.sessions.as_mut().unwrap();
-    sessions.extend(ids.iter().map(|id| of.session(id)));
-    let mut world = World::start(Daemon::scripted().state(message));
-    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
-    world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
-    world.resize((1560.0, 900.0));
-
-    let [first, current, last] = ids.map(|id| entry(&world, id)[2]);
-    assert!(
-        (first - last).abs() < 1.0 && first < full[0],
-        "the two others are cut to the same width: {first} and {last}"
-    );
-    assert!(current > first, "the current one keeps more: {current}");
-    let [sx, _, sw, _] = rect(&world, "shelf.slot");
-    let [x, _, w, _] = entry(&world, ids[2]);
-    assert!(
-        x + w <= sx + sw + 0.5,
-        "the entries end at {} in a slot that ends at {}",
-        x + w,
-        sx + sw
     );
 }

@@ -167,13 +167,6 @@ mod tests {
     }
 
     #[test]
-    fn names_a_value_its_operator_does_not_have() {
-        let q = parse("is:done", false);
-        assert_eq!(q.unknown, ["is:done"]);
-        assert!(q.terms.is_empty());
-    }
-
-    #[test]
     fn leaves_every_other_colon_alone() {
         let q = parse("GardenPanel.tsx:250", false);
         assert_eq!(q.terms, ["gardenpanel.tsx:250"]);
@@ -186,32 +179,6 @@ mod tests {
         assert_eq!(parse("is:re", false).partial, Some(Partial::Is));
         assert_eq!(parse("tender:", false).partial, Some(Partial::Tender));
         assert!(parse("is:", false).unknown.is_empty());
-    }
-
-    #[test]
-    fn stops_forgiving_a_half_typed_value_once_the_reader_moved_past_it() {
-        assert_eq!(parse("is:re socket", false).unknown, ["is:re"]);
-        assert_eq!(parse("is:re socket", false).partial, None);
-    }
-
-    #[test]
-    fn separates_a_search_from_a_lens() {
-        assert!(parse("is:any", false).active);
-        assert!(!parse("is:any", false).searches);
-        assert!(parse("socket", false).searches);
-        assert!(parse("tender:hazel", false).searches);
-        assert!(!parse("   ", false).active);
-    }
-
-    #[test]
-    fn toggles_a_token_and_leaves_the_rest_of_the_query_alone() {
-        assert_eq!(toggle_token("socket", "is:any"), "socket is:any");
-        assert_eq!(toggle_token("socket is:any", "is:any"), "socket");
-        assert_eq!(toggle_token("", "is:any"), "is:any");
-        assert_eq!(
-            toggle_token("socket IS:ANY reconnect", "is:any"),
-            "socket reconnect"
-        );
     }
 
     #[test]

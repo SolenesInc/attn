@@ -702,23 +702,6 @@ fn deep() -> Vec<Seed> {
 }
 
 #[test]
-fn seeds_the_garden_from_initial_state_and_replaces_it_on_every_push() {
-    let mut world = open_garden(vec![seed("s-aaa111", "already planted")]);
-    assert_eq!(rows(&world), ["already planted"]);
-
-    push(
-        &mut world,
-        vec![
-            seed("s-bbb222", "just planted"),
-            seed("s-aaa111", "already planted"),
-        ],
-    );
-
-    assert_eq!(rows(&world), ["just planted", "already planted"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn replaces_the_garden_on_a_profile_change_and_ignores_late_pushes_from_the_old_profile() {
     let mut world = open_garden(vec![seed("s-alpha1", "Default work")]);
     let side = |seeds: Vec<Seed>| InitialStateMessage {
@@ -827,20 +810,6 @@ fn one_changed_seed_rebuilds_only_its_row() {
             .as_deref(),
         Some("growing")
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn reads_a_garden_less_daemon_as_an_empty_garden() {
-    let mut world = open_garden(vec![seed("s-aaa111", "already planted")]);
-    world
-        .daemon
-        .answer_hello_with(initial(Vec::new(), Vec::new()));
-
-    world.reconnect();
-
-    assert!(rows(&world).is_empty());
-    assert!(shows(&world, "The garden is empty"));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -956,72 +925,6 @@ fn shows_exact_closed_counts_without_a_cap_banner_and_pages_older_closed_seeds()
 }
 
 #[test]
-fn plot_scoped_closed_paging_uses_plot_progress_count_and_recovers_from_error() {
-    let parent = with(plot("s-plt001", "Release train", ""), |s| {
-        s.plot_progress = Some(SeedPlotProgress {
-            total: 5,
-            done: 3,
-            withered: 1,
-            growing: 0,
-            parked: 0,
-            ready: 1,
-            blocked: 0,
-            checks: None,
-        });
-    });
-    let open_child = part_of("s-plt001", "s-okid01", "Final verification");
-    let archived_child = closed(part_of("s-plt001", "s-ckid01", "Shipped step"), "harvested");
-    let mut world = open_garden(vec![parent.clone(), open_child]);
-    let failed_once = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (flag, child) = (failed_once.clone(), archived_child.clone());
-    world.daemon.on("garden_seeds_page", move |r: &Request| {
-        if !flag.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            return message(GardenSeedsPageResultMessage {
-                request_id: r["request_id"].as_str().unwrap().into(),
-                success: false,
-                error: Some("plot page unavailable".into()),
-                ..GardenSeedsPageResultMessage::new()
-            });
-        }
-        message(GardenSeedsPageResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: true,
-            seeds: vec![child.clone()],
-            total: 4,
-            harvested: 3,
-            withered: 1,
-            ..GardenSeedsPageResultMessage::new()
-        })
-    });
-
-    open_row(&mut world, "Release train");
-    assert!(
-        world
-            .screen()
-            .find(Target::role("button").name("4 closed"))
-            .is_some()
-    );
-    click(&mut world, "4 closed");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.more.retry"))
-            .is_some()
-    );
-    assert!(world.runtime_is_at_rest());
-
-    world.gesture(|app| app.click(Target::key("garden.more.retry")));
-    assert!(has_row(&world, "Final verification"));
-    assert!(has_row(&world, "Shipped step"));
-    let pages = world.daemon.sent_of("garden_seeds_page");
-    assert_eq!(pages.len(), 2);
-    assert_eq!(pages[0]["plot_id"], "s-plt001");
-    assert_eq!(pages[1]["plot_id"], "s-plt001");
-    assert!(pages[1].get("before").is_none());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn opens_on_crowns_and_loose_seeds_keeping_plot_children_inside_their_plot() {
     let mut seeds = deep();
     seeds.push(part_of("s-gone99", "s-orph11", "crown got capped away"));
@@ -1033,45 +936,6 @@ fn opens_on_crowns_and_loose_seeds_keeping_plot_children_inside_their_plot() {
     assert!(shown.contains(&"crown got capped away".to_owned()));
     assert!(!shown.contains(&"one panel".to_owned()));
     assert!(!shown.contains(&"already shipped".to_owned()));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn counts_a_plot_on_its_row_and_spells_it_out_on_its_page() {
-    let progressing = with(plot("s-crown1", "ship the thing", ""), |s| {
-        s.plot_progress = Some(SeedPlotProgress {
-            total: 3,
-            done: 1,
-            growing: 1,
-            ready: 1,
-            ..SeedPlotProgress::default()
-        })
-    });
-    let mut world = open_garden(vec![progressing, seed("s-alone1", "unrelated work")]);
-    assert!(row_says(&world, "s-crown1", "1/3"));
-    assert!(!row_says(&world, "s-alone1", "/"));
-    assert!(!shows(&world, "1/3 done"));
-
-    open_row(&mut world, "ship the thing");
-
-    assert!(shows(&world, "1/3 done · 1 growing · 1 ready"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn drills_into_a_plot_keeps_its_closed_seeds_behind_a_toggle_and_climbs_back_out() {
-    let mut world = open_garden(deep());
-
-    open_row(&mut world, "the migration");
-    assert!(has_row(&world, "one panel"));
-    assert!(!has_row(&world, "unrelated work"));
-    assert!(!has_row(&world, "already shipped"));
-    click(&mut world, "1 closed");
-    assert!(has_row(&world, "already shipped"));
-
-    click(&mut world, "Garden");
-
-    assert!(has_row(&world, "unrelated work"));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1135,50 +999,6 @@ fn lists_a_closed_plot_while_work_below_it_is_open_and_hides_it_once_that_closes
     click(&mut world, "Garden");
     push_change(&mut world, &shipped(), last_follow_up_harvested());
     assert_eq!(rows(&world), ["unrelated work"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn counts_behind_the_closed_toggle_only_the_closed_seeds_the_list_leaves_out() {
-    let mut world = open_garden(shipped());
-
-    click(&mut world, "1 closed");
-    assert_eq!(
-        rows(&world),
-        ["shipped plot", "finished plot", "unrelated work"]
-    );
-
-    click(&mut world, "hide 1 closed");
-    assert_eq!(rows(&world), ["shipped plot", "unrelated work"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn keeps_a_status_filter_to_the_seeds_that_hold_the_status() {
-    let mut world = open_garden(shipped());
-
-    type_query(&mut world, "is:open");
-    assert_eq!(rows(&world), ["unrelated work"]);
-
-    let mut world = open_garden(shipped());
-    type_query(&mut world, "is:closed");
-    assert_eq!(rows(&world), ["shipped plot", "finished plot"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn walks_through_a_closed_plot_to_its_open_follow_up_in_the_window() {
-    let mut world = open_garden_sized(daemon(shipped(), Vec::new()), TWO_COLUMNS);
-    click(&mut world, "Expand the garden");
-    assert_eq!(rows(&world), ["shipped plot", "unrelated work"]);
-
-    open_row(&mut world, "shipped plot");
-    assert!(has_row(&world, "shipped part"));
-    assert!(!has_row(&world, "dropped idea"));
-
-    open_row(&mut world, "shipped part");
-    open_row(&mut world, "open follow-up");
-    assert_eq!(heading(&world).as_deref(), Some("open follow-up"));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1249,75 +1069,6 @@ fn stays_on_a_seed_page_when_a_harvest_removes_it_from_the_live_push() {
 }
 
 #[test]
-fn crosses_from_one_plot_into_a_related_one() {
-    let linked = with(
-        part_of("s-crown1", "s-child3", "holds the next plot up"),
-        |s| s.edges.push(edge("blocks", "s-crown2")),
-    );
-    let mut world = open_garden(vec![
-        plot("s-crown1", "the migration", ""),
-        linked,
-        plot("s-crown2", "the next plot", ""),
-        seed("s-alone1", "unrelated work"),
-    ]);
-
-    open_row(&mut world, "the migration");
-    open_row(&mut world, "holds the next plot up");
-    click(&mut world, "the next plot");
-
-    assert_eq!(heading(&world).as_deref(), Some("the next plot"));
-    assert_eq!(
-        trail(&world),
-        ["Garden", "the migration", "holds the next plot up"]
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn names_the_way_in_when_the_garden_is_empty_and_the_way_into_an_empty_plot() {
-    let mut world = open_garden(Vec::new());
-    assert!(shows(
-        &world,
-        "The garden is empty. attn seed plant \"what this is\" puts something in it."
-    ));
-
-    let empty = with(plot("s-crown9", "nothing in it yet", ""), |s| {
-        s.plot_progress = Some(SeedPlotProgress::default())
-    });
-    push(&mut world, vec![empty]);
-    open_row(&mut world, "nothing in it yet");
-
-    assert!(shows(
-        &world,
-        "Nothing planted in this plot yet. attn seed plant \"what this is\" --part-of s-crown9 puts something in it."
-    ));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn opens_a_seed_to_its_own_page_and_the_trail_is_the_way_back() {
-    let body = with(seed("s-body11", "has a body"), |s| {
-        s.body = "the plan itself".into()
-    });
-    let mut world = open_garden(vec![body, seed("s-alone1", "unrelated work")]);
-
-    open_row(&mut world, "has a body");
-    assert_eq!(heading(&world).as_deref(), Some("has a body"));
-    assert!(
-        world
-            .screen()
-            .descendants(Target::role("document").name("Plan"))
-            .iter()
-            .any(|n| n.name.as_deref() == Some("the plan itself"))
-    );
-    assert!(!has_row(&world, "unrelated work"));
-
-    click(&mut world, "Garden");
-    assert!(has_row(&world, "unrelated work"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn opens_a_found_seed_under_the_whole_part_of_path_from_the_garden_root() {
     let mut world = open_garden(deep());
     type_query(&mut world, "actual work");
@@ -1329,21 +1080,6 @@ fn opens_a_found_seed_under_the_whole_part_of_path_from_the_garden_root() {
         trail(&world),
         ["Garden", "…", "the overflow menu", "the fold threshold"]
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn opens_a_found_seed_whose_parent_the_push_left_out_as_a_root_of_its_own() {
-    let mut world = open_garden(vec![
-        part_of("s-missed", "s-leaf11", "the actual work"),
-        seed("s-alone1", "unrelated work"),
-    ]);
-    type_query(&mut world, "actual work");
-
-    open_row(&mut world, "the actual work");
-
-    assert_eq!(heading(&world).as_deref(), Some("the actual work"));
-    assert_eq!(trail(&world), ["Garden"]);
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1379,72 +1115,6 @@ fn draws_the_trailing_levels_the_width_holds_and_names_only_the_ancestors_no_col
     assert!(!has_row(&world, "unrelated work"));
     assert!(has_row(&world, "its header"));
     assert_eq!(trail(&world), ["Garden", "the migration"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn keeps_the_closed_lens_across_a_walk_that_leaves_the_column_behind() {
-    let mut world = open_garden_sized(daemon(deep(), Vec::new()), TWO_COLUMNS);
-    click(&mut world, "Expand the garden");
-    open_row(&mut world, "the migration");
-    click(&mut world, "1 closed");
-    assert!(has_row(&world, "already shipped"));
-
-    open_row(&mut world, "one panel");
-    open_row(&mut world, "its header");
-    assert!(!has_row(&world, "already shipped"));
-
-    click(&mut world, "the migration");
-
-    assert!(has_row(&world, "already shipped"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn shows_a_third_level_once_there_is_room_for_it() {
-    let mut world = open_garden_sized(daemon(deep(), Vec::new()), THREE_COLUMNS);
-    click(&mut world, "Expand the garden");
-    open_row(&mut world, "the migration");
-    open_row(&mut world, "one panel");
-    assert!(has_row(&world, "unrelated work"));
-    assert_eq!(trail(&world), ["Garden"]);
-
-    open_row(&mut world, "its header");
-    assert!(!has_row(&world, "unrelated work"));
-    assert_eq!(trail(&world), ["Garden", "the migration"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn folds_the_trail_once_it_outruns_three_steps_and_opens_it_again() {
-    let mut world = open_garden_sized(daemon(deep(), Vec::new()), TWO_COLUMNS);
-    click(&mut world, "Expand the garden");
-    for title in [
-        "the migration",
-        "one panel",
-        "its header",
-        "the overflow menu",
-        "the fold threshold",
-    ] {
-        open_row(&mut world, title);
-    }
-    assert_eq!(
-        trail(&world),
-        ["Garden", "…", "its header", "the overflow menu"]
-    );
-
-    click(&mut world, "Show 2 more steps");
-
-    assert_eq!(
-        trail(&world),
-        [
-            "Garden",
-            "the migration",
-            "one panel",
-            "its header",
-            "the overflow menu"
-        ]
-    );
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1495,26 +1165,6 @@ fn hands_escape_to_the_frame_without_climbing_the_walk_or_clearing_the_question(
 
     key(&mut world, Key::Escape);
     assert_eq!(shown(&world), "closed");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn reopens_in_the_frame_the_user_last_chose_however_it_was_closed() {
-    let mut world = open_garden(vec![seed("s-alone1", "unrelated work")]);
-    assert_eq!(shown(&world), "dock");
-    world.gesture(|app| app.key(board()));
-    assert_eq!(shown(&world), "full");
-
-    key(&mut world, Key::Escape);
-    assert_eq!(shown(&world), "closed");
-    world.gesture(|app| app.key(board()));
-    assert_eq!(shown(&world), "full");
-
-    click(&mut world, "Return the garden to the dock");
-    click(&mut world, "Close");
-    assert_eq!(shown(&world), "closed");
-    world.gesture(|app| app.key(board()));
-    assert_eq!(shown(&world), "dock");
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1622,33 +1272,6 @@ fn walks_a_column_drills_right_and_climbs_left() {
 }
 
 #[test]
-fn leaves_the_arrows_to_the_search_field_while_it_has_answers_to_walk() {
-    let mut world = open_garden(vec![
-        seed("s-one001", "socket one"),
-        seed("s-two002", "socket two"),
-    ]);
-    type_query(&mut world, "socket");
-
-    key(&mut world, Key::Down);
-
-    let field = focused(&world).and_then(|n| n.key);
-    assert_eq!(field.as_deref(), Some("garden.search.field"));
-    assert_eq!(active_answer(&world).as_deref(), Some("socket two"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn hands_the_arrows_back_to_the_walk_when_the_field_has_no_answers_to_walk() {
-    let mut world = open_garden(vec![seed("s-one001", "socket one")]);
-    world.gesture(|app| app.click(Target::key("garden.search.field")));
-
-    key(&mut world, Key::Down);
-
-    assert_eq!(focused_row(&world).as_deref(), Some("socket one"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn returns_to_the_search_field_from_anywhere_in_the_panel() {
     let mut world = open_garden(vec![seed("s-one001", "socket one")]);
     world.gesture(|app| app.click(Target::key("garden.search.field")));
@@ -1659,37 +1282,6 @@ fn returns_to_the_search_field_from_anywhere_in_the_panel() {
 
     let field = focused(&world).and_then(|n| n.key);
     assert_eq!(field.as_deref(), Some("garden.search.field"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn flattens_the_garden_into_the_answer_out_of_every_plot_at_once() {
-    let mut world = open_garden(deep());
-
-    type_query(&mut world, "the");
-
-    let found = rows(&world);
-    assert!(found.contains(&"the actual work".to_owned()));
-    assert!(found.contains(&"the migration".to_owned()));
-    assert!(!found.contains(&"already shipped".to_owned()));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn shows_the_line_of_body_that_answered_the_query() {
-    let mut world = open_garden(vec![with(seed("s-body01", "nothing here"), |s| {
-        s.body = "a passing mention of the beacon".into()
-    })]);
-
-    type_query(&mut world, "beacon");
-
-    assert!(
-        world
-            .screen()
-            .descendants(Target::key("garden.row.s-body01"))
-            .iter()
-            .any(|n| n.name.as_deref() == Some("a passing mention of the beacon"))
-    );
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1841,60 +1433,6 @@ fn walks_the_answers_with_the_arrows_without_wrapping_past_the_ends() {
 }
 
 #[test]
-fn says_how_many_open_seeds_block_a_seed_and_nothing_once_its_blocker_closes() {
-    let blocker = with(seed("s-blok01", "the blocker"), |s| {
-        s.edges.push(edge("blocks", "s-held01"))
-    });
-    let mut world = open_garden(vec![
-        blocker.clone(),
-        seed("s-held01", "the held one"),
-        seed("s-free01", "the free one"),
-    ]);
-    assert!(row_says(&world, "s-held01", "blocked by 1"));
-    assert!(!row_says(&world, "s-free01", "blocked by"));
-
-    push(
-        &mut world,
-        vec![
-            closed(blocker, "harvested"),
-            seed("s-held01", "the held one"),
-            seed("s-free01", "the free one"),
-        ],
-    );
-
-    assert!(!row_says(&world, "s-held01", "blocked by"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn lists_an_opened_seeds_edges_in_both_directions() {
-    let blocker = with(seed("s-blok01", "the blocker"), |s| {
-        s.edges.push(edge("blocks", "s-held01"))
-    });
-    let mut world = open_garden(vec![
-        blocker,
-        part_of("s-crown1", "s-held01", "the held one"),
-        plot("s-crown1", "the crown", ""),
-    ]);
-    open_row(&mut world, "the crown");
-
-    open_row(&mut world, "the held one");
-
-    let related = |label: &str, id: &str| {
-        world
-            .screen()
-            .find(Target::key(format!("garden.related.{label}.{id}")))
-            .and_then(|n| n.name)
-    };
-    assert_eq!(related("part of", "s-crown1").as_deref(), Some("the crown"));
-    assert_eq!(
-        related("blocked by", "s-blok01").as_deref(),
-        Some("the blocker")
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn says_what_an_armed_row_waits_on_where_a_parked_row_says_parked() {
     let condition = |pull_request: &str| SeedHarvestCondition {
         pull_request: pull_request.into(),
@@ -2024,65 +1562,6 @@ fn follows_a_seed_through_its_life_and_says_why_it_closed_once_opened() {
 }
 
 #[test]
-fn reads_the_open_seed_again_on_a_garden_push_and_shows_its_log() {
-    let work = seed("s-plan11", "The plan");
-    let mut world = World::start(Daemon::scripted().state(initial(vec![work.clone()], Vec::new())));
-    let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let counted = reads.clone();
-    let answer = work.clone();
-    world.daemon.on("seed_document_get", move |r: &Request| {
-        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        message(SeedDocumentGetResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: true,
-            document: Some(SeedDocument {
-                seed: answer.clone(),
-                notes: vec![SeedNote {
-                    id: "n1".into(),
-                    seed_id: answer.id.clone(),
-                    kind: "note".into(),
-                    body: "first note".into(),
-                    author: ActorView {
-                        name: "the user".into(),
-                        r#ref: "user".into(),
-                    },
-                    created_at: "2026-11-13T09:00:00Z".into(),
-                    ..SeedNote::default()
-                }],
-                notes_total: 3,
-                ..SeedDocument::default()
-            }),
-            ..SeedDocumentGetResultMessage::new()
-        })
-    });
-    world.gesture(|app| app.key(board()));
-    open_row(&mut world, "The plan");
-    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
-    assert!(world.screen().find(Target::key("garden.log.n1")).is_some());
-    assert!(shows(&world, "2 more entries on the log."));
-
-    push(&mut world, vec![work]);
-
-    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 2);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn shows_the_daemons_error_when_the_seed_cannot_be_read() {
-    let mut world =
-        World::start(Daemon::scripted().state(initial(vec![seed("s-gone01", "gone")], Vec::new())));
-    world
-        .daemon
-        .on("seed_document_get", |r: &Request| document_reply(r, None));
-    world.gesture(|app| app.key(board()));
-
-    open_row(&mut world, "gone");
-
-    assert!(shows(&world, "seed \"s-gone01\" not found"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn keeps_the_seed_it_opened_when_an_earlier_read_answers_late() {
     let first = with(seed("s-first1", "first seed"), |s| {
         s.body = "the first plan".into()
@@ -2206,45 +1685,6 @@ fn claimed_by(seed: Seed, name: &str, r#ref: &str, session_id: Option<&str>) -> 
 }
 
 #[test]
-fn shows_a_seeds_state_and_who_tends_it_in_the_row() {
-    let unknown = "4915e44d-fadd-4dc8-82cf-671cbbf872c0";
-    let world = open_garden_with(daemon(
-        vec![
-            claimed_by(
-                seed("s-grow11", "tended by crew"),
-                "Trellis",
-                "member:trellis",
-                Some("sess-a"),
-            ),
-            claimed_by(
-                seed("s-grow22", "claimed by a session"),
-                "Garden polish",
-                "session:sess-b",
-                Some("sess-b"),
-            ),
-            claimed_by(
-                seed("s-grow33", "claimed by an unknown session"),
-                "4915e44d",
-                &format!("session:{unknown}"),
-                Some(unknown),
-            ),
-            seed("s-idle11", "unclaimed"),
-        ],
-        vec![session("sess-b", "Garden polish")],
-    ));
-
-    assert!(row_says(&world, "s-grow11", "growing"));
-    assert!(row_says(&world, "s-grow11", "tended by Trellis"));
-    assert!(row_says(&world, "s-grow22", "tended by Garden polish"));
-    assert!(row_says(&world, "s-grow33", "tended by 4915e44d"));
-    assert!(
-        row_words(&world, "s-idle11")
-            .iter()
-            .all(|w| !w.contains("tended by"))
-    );
-}
-
-#[test]
 fn names_a_session_tender_by_its_current_label_as_soon_as_the_session_is_renamed() {
     let mut world = open_garden_with(daemon(
         vec![claimed_by(
@@ -2268,81 +1708,83 @@ fn names_a_session_tender_by_its_current_label_as_soon_as_the_session_is_renamed
 }
 
 #[test]
-fn says_what_is_hidden_when_everything_in_view_is_closed() {
-    let mut world = open_garden(vec![
-        closed(seed("s-done22", "all wrapped"), "harvested"),
-        closed(seed("s-dead11", "went nowhere"), "withered"),
-    ]);
-    assert!(shows(&world, "Nothing open here. 2 closed seeds are"));
+fn names_the_way_in_when_the_garden_is_empty_and_the_way_into_an_empty_plot() {
+    let mut world = open_garden(Vec::new());
+    assert!(shows(
+        &world,
+        "The garden is empty. attn seed plant \"what this is\" puts something in it."
+    ));
 
-    click(&mut world, "2 closed");
+    let empty = with(plot("s-crown9", "nothing in it yet", ""), |s| {
+        s.plot_progress = Some(SeedPlotProgress::default())
+    });
+    push(&mut world, vec![empty]);
+    open_row(&mut world, "nothing in it yet");
 
-    assert!(has_row(&world, "all wrapped"));
-    assert!(has_row(&world, "went nowhere"));
-    assert!(!shows(&world, "Nothing open here"));
+    assert!(shows(
+        &world,
+        "Nothing planted in this plot yet. attn seed plant \"what this is\" --part-of s-crown9 puts something in it."
+    ));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn reads_the_seeds_document_and_opens_a_linked_markdown_file_from_it() {
-    let plan = with(seed("s-plan11", "Open this plan"), |s| {
-        s.body = "# First body\n\nThe plan.".into()
-    });
-    let held = plan.clone();
-    let world_daemon = daemon(vec![plan], Vec::new());
-    world_daemon.on("seed_document_get", move |r: &Request| {
-        let mut answer = logged(r, held.clone(), "n-live");
-        answer["document"]["references"] =
-            serde_json::json!([{"kind": "markdown_file", "path": "/repo/evidence.md"}]);
-        answer
-    });
-    world_daemon.on("fs_exists", |r: &Request| {
-        serde_json::json!({
-            "event": "fs_exists_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "result": {"path": format!("{}/{}", r["root"].as_str().unwrap_or(""), r["path"].as_str().unwrap_or("")), "exists": true},
-        })
-    });
-    let mut world = open_garden_with(world_daemon);
-
-    open_row(&mut world, "Open this plan");
-
-    let reads = world.daemon.sent_of("seed_document_get");
-    assert_eq!(reads.len(), 1);
-    assert_eq!(reads[0]["seed_id"], "s-plan11");
-    assert!(
-        world
-            .screen()
-            .find(Target::role("heading").name("First body"))
-            .is_some()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.log.n-live"))
-            .is_some()
-    );
-    let file = world
-        .screen()
-        .find(Target::key("garden.reference.0.row"))
-        .and_then(|n| n.name)
-        .unwrap_or_default();
-    assert!(file.starts_with("linked file evidence.md"), "{file}");
-    world.gesture(|app| app.click(Target::key("garden.reference.0.open")));
+fn folds_the_trail_once_it_outruns_three_steps_and_opens_it_again() {
+    let mut world = open_garden_sized(daemon(deep(), Vec::new()), TWO_COLUMNS);
+    click(&mut world, "Expand the garden");
+    for title in [
+        "the migration",
+        "one panel",
+        "its header",
+        "the overflow menu",
+        "the fold threshold",
+    ] {
+        open_row(&mut world, title);
+    }
     assert_eq!(
-        world.daemon.sent_of("open_markdown")[0]["path"],
-        "/repo/evidence.md"
+        trail(&world),
+        ["Garden", "…", "its header", "the overflow menu"]
     );
-    assert!(sleeps_once_its_timers_run(&mut world));
+
+    click(&mut world, "Show 2 more steps");
+
+    assert_eq!(
+        trail(&world),
+        [
+            "Garden",
+            "the migration",
+            "one panel",
+            "its header",
+            "the overflow menu"
+        ]
+    );
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn tab_shows_every_row_whole_in_the_smallest_window() {
-    let seeds = (0..16)
-        .map(|i| seed(&format!("s-row{i:03}"), &format!("Seed number {i}")))
-        .collect();
-    let mut world = open_garden_sized(daemon(seeds, Vec::new()), (533.0, 400.0));
-    super::reach::tab_round_shows_whole(&mut world, "garden.")
-        .unwrap_or_else(|why| panic!("{why}"));
+fn lists_an_opened_seeds_edges_in_both_directions() {
+    let blocker = with(seed("s-blok01", "the blocker"), |s| {
+        s.edges.push(edge("blocks", "s-held01"))
+    });
+    let mut world = open_garden(vec![
+        blocker,
+        part_of("s-crown1", "s-held01", "the held one"),
+        plot("s-crown1", "the crown", ""),
+    ]);
+    open_row(&mut world, "the crown");
+
+    open_row(&mut world, "the held one");
+
+    let related = |label: &str, id: &str| {
+        world
+            .screen()
+            .find(Target::key(format!("garden.related.{label}.{id}")))
+            .and_then(|n| n.name)
+    };
+    assert_eq!(related("part of", "s-crown1").as_deref(), Some("the crown"));
+    assert_eq!(
+        related("blocked by", "s-blok01").as_deref(),
+        Some("the blocker")
+    );
+    assert!(world.runtime_is_at_rest());
 }

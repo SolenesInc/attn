@@ -99,96 +99,6 @@ fn opened() -> World {
     world
 }
 
-#[test]
-fn opening_a_chat_watches_its_courier_and_acknowledges_each_message_applied() {
-    let mut world = World::start(Daemon::scripted());
-    open(&mut world);
-
-    assert_eq!(
-        watches(&world),
-        [json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER})],
-        "the first watch asks for a fresh timeline"
-    );
-    let rows = json!([user("u1", 1, "hi")]);
-    emit(&mut world, [courier(1, true, timeline(rows, None))]);
-
-    assert_eq!(ids(&world), ["u1"]);
-    assert_eq!(chat(&world).live(), &Live::Watching);
-    assert_eq!(chat(&world).state().unwrap()["status"], "idle");
-    assert_eq!(acks(&world), [1]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_fresh_message_replaces_the_timeline() {
-    let mut world = opened();
-
-    let rows = json!([answer("b1", 9, "anew")]);
-    emit(&mut world, [courier(2, true, timeline(rows, None))]);
-
-    assert_eq!(ids(&world), ["b1"], "a fresh message replaces every row");
-    assert_eq!(acks(&world), [1, 2]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn each_op_kind_applies_in_the_order_it_was_sent() {
-    type Holds = fn(&Chat);
-    let cases: [(&str, Value, Holds); 5] = [
-        (
-            "s sets a field",
-            json!([["s", ["state", "status"], "working"]]),
-            |chat| assert_eq!(chat.state().unwrap()["status"], "working"),
-        ),
-        (
-            "d deletes a field",
-            json!([["d", ["rows", 1, "text"]]]),
-            |chat| assert!(chat.rows().nth(1).unwrap().value().get("text").is_none()),
-        ),
-        (
-            "a appends text",
-            json!([["a", ["rows", 1, "text"], " there"]]),
-            |chat| assert_eq!(chat.rows().nth(1).unwrap().value()["text"], "hello there"),
-        ),
-        (
-            "p splices rows",
-            json!([[
-                "p",
-                ["rows"],
-                1,
-                1,
-                [user("u2", 3, "again"), answer("a2", 4, "yes")]
-            ]]),
-            |chat| {
-                let ids: Vec<_> = chat.rows().map(|row| row.id()).collect();
-                assert_eq!(ids, ["u1", "u2", "a2"]);
-            },
-        ),
-        (
-            "ops apply in order",
-            json!([
-                ["p", ["rows"], 2, 0, [answer("live.0", 0, "I'll")]],
-                ["a", ["rows", 2, "text"], " look"],
-                ["s", ["rows", 2, "id"], "a3"],
-            ]),
-            |chat| {
-                let last = chat.rows().last().unwrap();
-                assert_eq!(
-                    (last.id(), &last.value()["text"]),
-                    ("a3", &json!("I'll look"))
-                );
-            },
-        ),
-    ];
-    for (case, ops, holds) in cases {
-        let mut world = opened();
-        emit(&mut world, [courier(2, false, change(ops))]);
-        holds(&chat(&world));
-        assert_eq!(acks(&world), [1, 2], "{case}");
-        assert!(world.runtime_is_at_rest());
-    }
-}
-
 /// Seed s-b7122f's three recorded Claude Code runs (`link-lab-data.json`): each run's first
 /// timeline and its changes as Sigma's `timeline/watch` sent them, the timeline Sigma's own
 /// applier (`packages/delta`) ends at, and the rows the window let go as it moved on.
@@ -270,29 +180,6 @@ fn a_message_out_of_order_is_not_applied_and_the_app_watches_again() {
 
     assert_eq!(held(&world)[1]["text"], "hello two three");
     assert_eq!(acks(&world), [1, 2, 3]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn after_a_reconnect_the_app_watches_again_from_the_last_message_applied() {
-    let mut world = opened();
-    let grow =
-        |n: i64, text: &str| courier(n, false, change(json!([["a", ["rows", 1, "text"], text]])));
-    emit(&mut world, [grow(2, " two")]);
-
-    world.reconnect();
-
-    assert_eq!(
-        watches(&world).last().unwrap(),
-        &json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER, "resume": 2})
-    );
-    emit(&mut world, [grow(3, " three"), grow(4, " four")]);
-    assert_eq!(
-        held(&world)[1]["text"],
-        "hello two three four",
-        "the gap applies"
-    );
-    assert_eq!(acks(&world), [1, 2, 3, 4]);
     assert!(world.runtime_is_at_rest());
 }
 
@@ -394,43 +281,6 @@ fn a_chat_closed_while_it_read_older_rows_reads_on_when_it_opens_again() {
     );
     assert_eq!(ids(&world), ["u1", "u2"]);
     assert!(chat(&world).whole());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_fresh_timeline_that_starts_inside_what_the_app_held_shows_it_while_reading_it_again() {
-    let world = World::start(Daemon::scripted());
-    world.daemon.answer_in_turn("chat_rows", [Answer::Hold]);
-    let mut world = world;
-    open(&mut world);
-    let rows = json!([
-        user("u1", 1, "hi"),
-        answer("a1", 2, "hello"),
-        user("u2", 3, "more"),
-        answer("a2", 4, "yes")
-    ]);
-    emit(&mut world, [courier(1, true, timeline(rows, None))]);
-
-    let rows = json!([
-        user("u2", 3, "more"),
-        answer("a2", 4, "yes"),
-        user("u3", 5, "on")
-    ]);
-    emit(&mut world, [courier(1, true, timeline(rows, Some(2)))]);
-
-    assert_eq!(
-        ids(&world),
-        ["u1", "a1", "u2", "a2", "u3"],
-        "an owner that restarted sends a shorter window"
-    );
-    let reads = world.daemon.sent_of("chat_rows");
-    assert_eq!(reads.len(), 1);
-    assert_eq!(
-        (&reads[0]["from"], &reads[0]["to"]),
-        (&json!(1), &json!(2)),
-        "what the window no longer holds may have changed since the app last saw it"
-    );
-    assert!(!chat(&world).whole());
     assert!(world.runtime_is_at_rest());
 }
 

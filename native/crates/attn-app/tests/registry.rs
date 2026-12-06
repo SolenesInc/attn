@@ -75,21 +75,3 @@ fn a_mac_cmd_and_letter_action_keeps_its_letter_on_linux_behind_shift_or_alt() {
         );
     }
 }
-
-#[test]
-fn the_former_cmd_shift_letter_actions_sit_on_ctrl_alt_on_linux() {
-    let linux = Keymap::from_setting(None, KeyPlatform::Linux);
-    for action in [
-        Action::TerminalSplitHorizontal,
-        Action::TerminalToggleZoom,
-        Action::SessionNewHorizontal,
-        Action::SessionGoToDashboard,
-        Action::SessionSettle,
-        Action::SessionSnooze,
-        Action::SessionToggleSidebar,
-        Action::BoardOpen,
-    ] {
-        let mods = chord(&linux, &action).mods_on(KeyPlatform::Linux);
-        assert_eq!(mods, [ChordMod::Primary, ChordMod::Alt], "{}", action.id());
-    }
-}

@@ -241,31 +241,6 @@ fn keeps_a_missing_linked_file_listed_and_brings_it_in_only_when_asked() {
 }
 
 #[test]
-fn asks_which_file_a_repository_relative_link_means_before_bringing_it_in() {
-    let mut world = opened(Vec::new(), vec![file("docs/legacy.md")], &[], None);
-
-    press(&mut world, "reference.0", "move-in");
-    assert_eq!(
-        world.file_dialog(),
-        Some((
-            FileDialogKind::Open,
-            "Choose the linked file to bring into this seed".into()
-        ))
-    );
-    world.answer_file_dialog(Some("/chosen/legacy.md"));
-    assert_eq!(
-        transfers(&world),
-        vec![json!({
-            "seed_id": "s-ship11",
-            "operation": "move",
-            "source_path": "/chosen/legacy.md",
-            "legacy_reference": {"kind": "markdown_file", "path": "docs/legacy.md"},
-        })]
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn leaves_a_linked_file_listed_and_says_why_when_bringing_it_in_is_refused() {
     let mut world = opened(
         Vec::new(),

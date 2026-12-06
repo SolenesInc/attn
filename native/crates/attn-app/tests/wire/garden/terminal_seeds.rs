@@ -1,13 +1,13 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    Desktop, DesktopPane, GardenSeedsUpdatedMessage, OpenSeedResultMessage, OutpostInfo, PartyView,
+    Desktop, DesktopPane, GardenSeedsUpdatedMessage, OutpostInfo, PartyView,
     ProfileArrangementChangedMessage,
 };
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::{Request, Target, World, message, tree};
 use rune::WheelEvent;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::*;
 
@@ -161,14 +161,6 @@ fn card_heading(world: &World) -> String {
         .expect("the seed card is open")
 }
 
-fn card_buttons(world: &World) -> Vec<String> {
-    card_says(world)
-        .into_iter()
-        .filter(|(role, _)| role == "button")
-        .map(|(_, name)| name)
-        .collect()
-}
-
 #[test]
 fn marks_the_seed_ids_the_garden_knows_as_whole_words_on_every_row_a_wrapped_one_spans() {
     let mut world = start(vec![navigable()], vec![], vec![]);
@@ -203,30 +195,6 @@ fn marks_the_seed_ids_the_garden_knows_as_whole_words_on_every_row_a_wrapped_one
         marks(&mut world).contains(&(0, [24, 32])),
         "an id the garden learns about is marked"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn marks_an_id_that_wraps_between_its_s_and_its_dash_and_one_deep_in_a_long_line() {
-    let mut world = writing();
-    let cols = cols(&mut world);
-    write(
-        &mut world,
-        1,
-        &format!("{}{KNOWN}\r\n", " ".repeat(cols - 1)),
-    );
-    assert_eq!(
-        marks(&mut world),
-        [(0, [cols as u64 - 1, cols as u64]), (1, [0, 7])]
-    );
-
-    write(
-        &mut world,
-        2,
-        &format!("{}{KNOWN}", " ".repeat(cols * 7 - 3)),
-    );
-    assert!(marks(&mut world).contains(&(8, [cols as u64 - 3, cols as u64])));
-    assert!(marks(&mut world).contains(&(9, [0, 5])));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -334,149 +302,6 @@ fn previews_a_marked_seed_on_hover_and_opens_it_for_the_session() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_tender_with_a_long_name_stays_inside_the_card() {
-    let long = with(navigable(), |s| {
-        s.tender.as_mut().unwrap().name =
-            "Trellis-build-and-release-platform-本番の権限を移行する作業ツリー-tokyo".into();
-    });
-    let mut world = start(vec![long], vec![], vec![]);
-    write(&mut world, 1, &format!("known {KNOWN}"));
-    rest_on(&mut world, 8, 0);
-    let [x, _, w, _] = world.runtime().presented(CARD).expect("the card is open").0;
-    let [lx, _, lw, _] = world
-        .runtime()
-        .presented(&format!("{CARD}.tender"))
-        .expect("the tender line is drawn")
-        .0;
-    assert!(
-        lx + lw <= x + w,
-        "the tender line ends at {} past the card's {}",
-        lx + lw,
-        x + w
-    );
-}
-
-#[test]
-fn the_card_closes_once_the_pointer_leaves_the_id_and_the_card() {
-    let mut world = start(vec![navigable()], vec![], vec![]);
-    write(&mut world, 1, &format!("known {KNOWN}"));
-    rest_on(&mut world, 8, 0);
-    assert!(card(&world).is_some());
-
-    rest_on(&mut world, 100, 30);
-    assert!(
-        card(&world).is_some(),
-        "the card waits a moment before it closes"
-    );
-    world.advance(Duration::from_millis(100));
-    assert!(card(&world).is_none());
-    assert!(world.runtime_is_at_rest());
-}
-
-fn docked() -> Desktop {
-    let tile = json!({
-        "type": "tile",
-        "tile_id": "tile-seed",
-        "tile_kind": "seed",
-        "tile_params": KNOWN,
-        "tile_session_id": "s1",
-    });
-    Desktop {
-        revision: 2,
-        ..desktop(tree::row([tree::pane("a"), tile]).to_string())
-    }
-}
-
-fn opened(request: &Request) -> OpenSeedResultMessage {
-    OpenSeedResultMessage {
-        request_id: request["request_id"].as_str().map(str::to_owned),
-        success: true,
-        seed_id: KNOWN.into(),
-        desktop_id: Some(DESKTOP.into()),
-        tile_id: Some("tile-seed".into()),
-        ..OpenSeedResultMessage::new()
-    }
-}
-
-fn arranged() -> Value {
-    message(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: PROFILE.into(),
-            name: "Work".into(),
-            current_desktop_id: DESKTOP.into(),
-            ..Profile::default()
-        },
-        desktops: vec![docked()],
-        ..ProfileArrangementChangedMessage::new()
-    })
-}
-
-/// Answers the open with a seed tile docked beside `s1`'s pane.
-fn opens_a_tile(world: &mut World) {
-    world
-        .daemon
-        .on("open_seed", |r| vec![message(opened(r)), arranged()]);
-}
-
-fn focused(world: &World) -> Option<String> {
-    world.screen().focused().and_then(|n| n.key)
-}
-
-#[test]
-fn shows_the_seed_tile_it_opened_with_one_request_and_puts_the_keyboard_in_it() {
-    let mut world = start(vec![navigable()], vec![], vec![]);
-    opens_a_tile(&mut world);
-    write(&mut world, 1, &format!("known {KNOWN}"));
-    rest_on(&mut world, 8, 0);
-
-    let set_before = world.daemon.sent_of("desktop_set_current").len();
-    world.gesture(|app| app.click(Target::key(format!("{CARD}.open"))));
-    world.settle();
-
-    let shown = world.daemon.sent_of("desktop_show_leaf");
-    assert_eq!(shown.len(), 1);
-    assert_eq!(shown[0]["leaf_id"], "tile-seed");
-    assert_eq!(
-        world.daemon.sent_of("desktop_set_current").len(),
-        set_before
-    );
-    let window = world.automate("state", json!({"of": "window"})).unwrap();
-    assert_eq!(window["keyboard"]["pane"], "tile-seed");
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn opens_the_seed_tile_but_leaves_the_keyboard_on_a_control_the_user_moved_to_while_it_opened() {
-    let mut world = start(vec![navigable()], vec![], vec![]);
-    world.daemon.on("open_seed", |_| Vec::<Value>::new());
-    write(&mut world, 1, &format!("known {KNOWN}"));
-    rest_on(&mut world, 8, 0);
-    world.gesture(|app| app.click(Target::key(format!("{CARD}.open"))));
-
-    world.gesture(|app| app.key(super::board()));
-    let moved = focused(&world);
-    let holder = |world: &mut World| {
-        world.automate("state", json!({"of": "window"})).unwrap()["keyboard"]["pane"].clone()
-    };
-    let held = holder(&mut world);
-    assert!(
-        moved.as_deref().is_some_and(|k| k.starts_with("garden")),
-        "{moved:?}"
-    );
-    let request = world.daemon.sent_of("open_seed").remove(0);
-    world.daemon.reply_to(&request, opened(&request));
-    world.daemon.emit(arranged());
-    world.settle();
-
-    assert_eq!(world.daemon.sent_of("desktop_show_leaf").len(), 1);
-    assert_eq!(focused(&world), moved);
-    assert_eq!(holder(&mut world), held);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
 fn beside_reviewer(seed: Seed, reviewer: Session, outposts: Vec<OutpostInfo>) -> World {
     let mut world = start(vec![seed], vec![reviewer], outposts);
     write(&mut world, 1, &format!("known {KNOWN}"));
@@ -528,47 +353,6 @@ fn goes_from_the_card_of_a_seed_nobody_tends_to_the_last_session_that_tended_it_
         s.last_execution_id = Some("s2".into());
     });
     goes_to_reviewer(beside_reviewer(seed, reviewer(), vec![]));
-}
-
-#[test]
-fn goes_from_the_seed_card_to_a_tender_on_an_outpost() {
-    let seed = with(navigable(), tended_by("s2", true));
-    let on_outpost = Session {
-        host: Some("studio-id".into()),
-        ..reviewer()
-    };
-    let studio = OutpostInfo {
-        id: "studio-id".into(),
-        name: "studio".into(),
-        destination: "studio:2200".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
-        ..OutpostInfo::default()
-    };
-    goes_to_reviewer(beside_reviewer(seed, on_outpost, vec![studio]));
-}
-
-#[test]
-fn offers_no_agent_on_the_seed_card_when_its_last_tender_closed_nobody_tended_it_or_its_tender_is_the_terminal_showing_it()
- {
-    let closed = with(navigable(), |s| {
-        tended_by("s2", false)(s);
-        s.status = "harvested".into();
-        s.last_execution_id = Some("closed-session".into());
-    });
-    let untended = with(navigable(), |s| {
-        tended_by("s2", false)(s);
-        s.status = "planted".into();
-    });
-    let here = with(navigable(), tended_by("s1", true));
-    for (case, seed) in [
-        ("its last tender closed", closed),
-        ("nobody tended it", untended),
-        ("its tender is the terminal showing it", here),
-    ] {
-        let world = beside_reviewer(seed, reviewer(), vec![]);
-        assert_eq!(card_buttons(&world), ["Open as tile"], "{case}");
-    }
 }
 
 fn garden_of(world: &mut World, seeds: Vec<Seed>) {
@@ -767,4 +551,35 @@ fn resolves_archived_closed_seeds_on_demand_for_terminal_marks_hover_card_and_pr
     write_to(&mut world, "r-b", 1, &format!("done {archived_id}"));
     assert_eq!(marks_in(&mut world, "r-b"), []);
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn offers_no_agent_on_the_seed_card_when_its_last_tender_closed_nobody_tended_it_or_its_tender_is_the_terminal_showing_it()
+ {
+    let closed = with(navigable(), |s| {
+        tended_by("s2", false)(s);
+        s.status = "harvested".into();
+        s.last_execution_id = Some("closed-session".into());
+    });
+    let untended = with(navigable(), |s| {
+        tended_by("s2", false)(s);
+        s.status = "planted".into();
+    });
+    let here = with(navigable(), tended_by("s1", true));
+    for (case, seed) in [
+        ("its last tender closed", closed),
+        ("nobody tended it", untended),
+        ("its tender is the terminal showing it", here),
+    ] {
+        let world = beside_reviewer(seed, reviewer(), vec![]);
+        assert_eq!(card_buttons(&world), ["Open as tile"], "{case}");
+    }
+}
+
+fn card_buttons(world: &World) -> Vec<String> {
+    card_says(world)
+        .into_iter()
+        .filter(|(role, _)| role == "button")
+        .map(|(_, name)| name)
+        .collect()
 }

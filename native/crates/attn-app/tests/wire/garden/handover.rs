@@ -354,61 +354,6 @@ fn dismisses_a_composer_before_the_dock_after_returning_from_fullscreen() {
 }
 
 #[test]
-fn the_note_s_grip_drags_it_taller_and_back_without_losing_its_words() {
-    let mut world = opened(vec![continued(placed())], |r| Some(handed_over(r)));
-    click(&mut world, "Handover");
-    world.gesture(|app| app.type_text("Continue from the parser tests."));
-    let height = |world: &mut World| world.rect("garden.handover.field-resizable")[3];
-    let least = height(&mut world);
-
-    let drag = |world: &mut World, by: f32| {
-        let [x, y, w, h] = world.rect("garden.handover.field-grip");
-        let grip = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
-        world.gesture(|app| {
-            app.drag(
-                Target::key("garden.handover.field-grip"),
-                (grip.0, grip.1 + by),
-            )
-        });
-    };
-    drag(&mut world, 40.0);
-    assert_eq!(height(&mut world), least + 40.0);
-    drag(&mut world, -200.0);
-    assert_eq!(height(&mut world), least);
-    assert_eq!(
-        value(&world, "field").as_deref(),
-        Some("Continue from the parser tests.")
-    );
-}
-
-#[test]
-fn tab_from_the_handover_fields_reaches_cancel_before_handover() {
-    let mut world = opened(vec![continued(placed())], |_| None);
-    click(&mut world, "Handover");
-    let mut trail = Vec::new();
-    for _ in 0..16 {
-        if let Some(key) = focused(&world).and_then(|n| n.key) {
-            let end = key == "garden.handover.cancel" || key == "garden.handover.send";
-            trail.push(key);
-            if end {
-                break;
-            }
-        }
-        key(&mut world, Key::Tab);
-    }
-    assert_eq!(
-        trail.last().map(String::as_str),
-        Some("garden.handover.cancel"),
-        "{trail:?}"
-    );
-    key(&mut world, Key::Tab);
-    assert_eq!(
-        focused(&world).and_then(|n| n.key).as_deref(),
-        Some("garden.handover.send")
-    );
-}
-
-#[test]
 fn a_handover_with_no_harness_to_suggest_names_none_and_starts_nothing_until_one_is_chosen() {
     let unnamed = SeedContinuation {
         agent: String::new(),

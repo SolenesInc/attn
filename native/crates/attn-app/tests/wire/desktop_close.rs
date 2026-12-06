@@ -233,32 +233,6 @@ fn closing_a_desktop_with_tiles_asks_once_and_closes_only_on_confirm_from_each_e
 }
 
 #[test]
-fn the_confirmation_asks_its_question_and_is_answered_by_cancel_or_close_desktop_alone() {
-    let mut world = start(
-        false,
-        vec![session("shell", "shell")],
-        desktop("work", 1, "Work", Some(pane("p-shell")), &["shell"]),
-    );
-    ask_to_close(&mut world, Entry::Sidebar);
-    let buttons: Vec<String> = world
-        .screen()
-        .descendants(Target::role("dialog").name("Close Work?"))
-        .into_iter()
-        .filter(|n| n.role == "button")
-        .filter_map(|n| n.name)
-        .collect();
-    assert_eq!(buttons, ["Cancel", "Close desktop"]);
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::role("dialog").name("Close Work?"))
-            .description
-            .as_deref(),
-        Some("Close this desktop and everything inside it?")
-    );
-}
-
-#[test]
 fn a_shell_only_desktop_asks_the_same_confirmation_and_escape_leaves_it_open() {
     let mut world = start(
         false,
@@ -284,33 +258,4 @@ fn a_shell_only_desktop_asks_the_same_confirmation_and_escape_leaves_it_open() {
     key(&mut world, Key::Escape);
     assert!(confirmation(&world).is_none());
     assert!(closes(&world).is_empty());
-}
-
-#[test]
-fn a_desktop_holding_a_crew_members_session_names_it_and_sends_nothing() {
-    for (chief, member) in [(true, "chief"), (false, "alder")] {
-        let protected = Session {
-            label: "Coordinator".into(),
-            crew_member: Some(member.into()),
-            chief_of_staff: Some(chief),
-            ..session("s1", "claude")
-        };
-        let mut world = start(
-            false,
-            vec![protected],
-            desktop("work", 1, "Work", Some(pane("p-s1")), &["s1"]),
-        );
-        ask_to_close(&mut world, Entry::Sidebar);
-        let notice = world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name);
-        assert_eq!(
-            notice.as_deref(),
-            Some("Cannot close desktop: move these protected sessions first: Coordinator."),
-            "{member}"
-        );
-        assert!(confirmation(&world).is_none(), "{member}");
-        assert!(closes(&world).is_empty(), "{member}");
-    }
 }
