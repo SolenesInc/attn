@@ -26,9 +26,11 @@ func TestAShellIsWorkingOnlyWhileACommandRunsWhateverItsRuntimeClaims(t *testing
 
 	app.TypeLine(shell, "cat")
 	testworld.AwaitSession(app, shell, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	beforeEOF := app.EventCount()
 	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: "\x04"})
-	testworld.AwaitSession(app, shell, func(s protocol.Session) bool {
-		return s.State == protocol.SessionStateIdle && protocol.Deref(s.StateReason) == "at_prompt"
+	testworld.AwaitSince(app, beforeEOF, protocol.EventSessionStateChanged, func(change protocol.SessionStateChangedMessage) bool {
+		s := change.Session
+		return string(s.ID) == shell && s.State == protocol.SessionStateIdle && protocol.Deref(s.StateReason) == "at_prompt"
 	})
 
 	updates := sessionUpdatesOf(app, shell)
