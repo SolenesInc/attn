@@ -855,8 +855,8 @@ func TestWaitingSeedsListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "garden.tender_resume", "off")
-		watcher := w.Spawn(app, fakeagent.Codex, w.Path("watcher"))
-		tender := w.Spawn(app, fakeagent.Codex, w.Path("tender"))
+		watcher := w.Spawn(app, fakeagent.Claude, w.Path("watcher"))
+		tender := w.Spawn(app, fakeagent.Claude, w.Path("tender"))
 		waiting := plantSeedAs(t, cli, tender, "Merge the readiness check once approved")
 		moveDelegationSeed(t, cli, tender, waiting, "tend", "")
 		growing := plantSeedAs(t, cli, watcher, "Ship the readiness check")

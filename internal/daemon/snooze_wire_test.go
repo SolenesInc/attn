@@ -1,8 +1,6 @@
 package daemon_test
 
 import (
-	"fmt"
-	"os"
 	"slices"
 	"testing"
 	"time"
@@ -16,7 +14,7 @@ func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
-		id := w.Spawn(app, fakeagent.Codex, cwd)
+		id := w.Spawn(app, fakeagent.Claude, cwd, func(m *protocol.SpawnSessionMessage) { m.ResumePicker = protocol.Ptr(true) })
 		terminal := protocol.TerminalID(w.Terminal(id))
 		if err := cli.UpdateState(terminal, protocol.StateWaitingInput); err != nil {
 			t.Fatal(err)
@@ -25,12 +23,8 @@ func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
 		deadline := time.Now().Add(time.Minute)
 		snoozeUntil(app, id, deadline)
 		testworld.AwaitSession(app, id, func(s protocol.Session) bool { return snoozedUntil(s).Equal(deadline) })
-		path := w.Path("first-conversation.jsonl")
-		if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"type":"session_meta","payload":{"id":"first-conversation","cwd":%q,"source":"cli"}}
-`, cwd)), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := cli.ObserveAgentConversation(terminal, "first-conversation", path, ""); err != nil {
+		picked := fakeagent.WriteClaudeTranscript(t, cwd, "first-conversation")
+		if err := cli.ObserveAgentConversation(terminal, picked.ConversationID, picked.Path, ""); err != nil {
 			t.Fatal(err)
 		}
 		w.advance(time.Until(deadline))
@@ -44,14 +38,11 @@ func TestAClearedConversationsSnoozeStillWakes(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
-		first := w.Spawn(app, fakeagent.Codex, cwd)
+		first := w.Spawn(app, fakeagent.Claude, cwd)
 		terminal := protocol.TerminalID(w.Terminal(first))
-		for _, native := range []string{"before-clear", "after-clear"} {
-			path := w.Path(native + ".jsonl")
-			if err := os.WriteFile(path, []byte(fmt.Sprintf("{\"type\":\"session_meta\",\"payload\":{\"id\":%q,\"cwd\":%q,\"source\":\"cli\"}}\n", native, cwd)), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if err := cli.ObserveAgentConversation(terminal, native, path, ""); err != nil {
+		for _, native := range []string{string(w.terminal(first).Options.ID), "after-clear"} {
+			transcript := fakeagent.WriteClaudeTranscript(t, cwd, native)
+			if err := cli.ObserveAgentConversation(terminal, transcript.ConversationID, transcript.Path, ""); err != nil {
 				t.Fatal(err)
 			}
 		}
