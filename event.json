@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attn notebook edit with no --new deletes the passage instead of refusing",
+  "at": "2026-12-06T03:36:24.096Z",
+  "detail": "Review of fb2903bed..a51463f40. Reviewer s-r0310a, session 25a05bea. Confirmed by a fresh subagent; probed with a scratch stack test (deleted).\n\n97cbeeb72 (s-yb2a83), P1: attn notebook edit with no --new deletes the passage instead of refusing.\n\nWhere: internal/daemon/commands_notebook.go:73 (runNotebookEdit; Deref(a.New) at the agentEdit call). NotebookEditArgs.New is *string (internal/command/args_generated.go:783). The Rust CLI enforces \"required\" only for positionals (cli/attn/src/command/mod.rs:306-563), and the daemon handler checks only a.Old == \"\". The MCP tool path refuses a missing \"new\" (internal/mcpserver/schema.go:154), so the surfaces disagree.\n\nTrigger: an agent runs \"attn notebook edit <note> --old X\" and omits --new. It is treated as --new \"\" and deletes the passage.\n\nWhy it matters: a forgotten flag deletes the passage. It applies directly under apply_all or when the passage is only agent-written text, otherwise it is held as a suggestion. The CLI prints \"applied to ...\" or \"suggested in ...\", so nothing flags the deletion. --help shows --new as mandatory. Probe: the CLI with no --new answered \"suggested in a.md\" (exit 0); the tool refused with '\"new\" is required'.\n\nFix needs: return command.Usage(\"{new} is required\") when a.New == nil; an explicit --new \"\" keeps deleting. Add a stack-test step for the missing flag on the CLI.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/commands_notebook.go",
+    "line": 73
+  },
+  "culprit": "97cbeeb7235199615e8d5fe998d14ac7aaca713e"
+}
