@@ -97,6 +97,14 @@ func (d *Daemon) openAgentTile(location agentLocation, tile agentTile, focus boo
 }
 
 func (d *Daemon) openTileID(desktop profiles.Desktop, tile agentTile) string {
+	if tile.tileKind == string(layouttree.TileKindNotebook) {
+		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
+			if leaf.TileKind == tile.tileKind && leaf.TileParams == tile.params {
+				return leaf.TileID
+			}
+		}
+		return tile.tileID
+	}
 	if tile.tileKind != string(layouttree.TileKindMarkdown) {
 		return tile.tileID
 	}

@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
@@ -79,6 +81,25 @@ func (d *Daemon) wireTileParams(document tileDocument) string {
 
 func (d *Daemon) markdownTileID(document tileDocument) string {
 	return layouttree.MarkdownTileID(d.machineFor(document.host).ID(), document.path)
+}
+
+const notebookTileIDPrefix = "notebook-tile-"
+
+// notebookNoteOf is the path a .md note on the home has inside the profile's
+// Notebook, which the live editor opens in place of the read-only markdown tile.
+func (d *Daemon) notebookNoteOf(document tileDocument, profileID string) (string, bool) {
+	if document.host != "" || filepath.Ext(document.path) != ".md" {
+		return "", false
+	}
+	root, err := d.notebookRoot(profileID)
+	if err != nil {
+		return "", false
+	}
+	note, err := filepath.Rel(root, document.path)
+	if err != nil || note == "." || note == ".." || strings.HasPrefix(note, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return filepath.ToSlash(note), true
 }
 
 func seedTileIDForID(seedID string) string {
@@ -200,14 +221,20 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 		found.problems = openProblems(d.withUnkeptStoreProblem(opened.View, document, location.profileID))
 		found.commands = d.scopeViewCommands(opened.View, document, location.profileID).Commands
 	}
-	d.openTileMu.Lock()
-	defer d.openTileMu.Unlock()
-	desktop, tileID, err := d.openAgentTile(location, agentTile{
+	tile := agentTile{
 		tileID:    d.markdownTileID(document),
 		tileKind:  string(layouttree.TileKindMarkdown),
 		params:    d.storedTileParams(document),
 		sessionID: location.sessionID,
-	}, focus)
+	}
+	if note, ok := d.notebookNoteOf(document, location.profileID); ok && opened.Review == nil && opened.View == nil {
+		tile.tileID = notebookTileIDPrefix + uuid.NewString()
+		tile.tileKind = string(layouttree.TileKindNotebook)
+		tile.params = note
+	}
+	d.openTileMu.Lock()
+	defer d.openTileMu.Unlock()
+	desktop, tileID, err := d.openAgentTile(location, tile, focus)
 	if err != nil {
 		return "", "", found, err
 	}
