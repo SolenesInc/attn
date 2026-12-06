@@ -12,12 +12,18 @@ type PhonePairing struct {
 	Name          string
 	CreatedAt     time.Time
 	LastSeenAt    time.Time
+	PushKey       *PhonePushKey
+}
+
+type PhonePushKey struct {
+	ID  []byte
+	Key []byte
 }
 
 func (s *Store) PhonePairings() ([]PhonePairing, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at
+	rows, err := s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key
 		FROM phone_pairings ORDER BY created_at, device_id, profile_id`)
 	if err != nil {
 		return nil, err
@@ -27,8 +33,12 @@ func (s *Store) PhonePairings() ([]PhonePairing, error) {
 	for rows.Next() {
 		var p PhonePairing
 		var created, seen string
-		if err := rows.Scan(&p.PhoneID, &p.ProfileID, &p.PhoneSignPub, &p.PhoneNoisePub, &p.Name, &created, &seen); err != nil {
+		var pushKeyID, pushKey []byte
+		if err := rows.Scan(&p.PhoneID, &p.ProfileID, &p.PhoneSignPub, &p.PhoneNoisePub, &p.Name, &created, &seen, &pushKeyID, &pushKey); err != nil {
 			return nil, err
+		}
+		if pushKeyID != nil {
+			p.PushKey = &PhonePushKey{ID: pushKeyID, Key: pushKey}
 		}
 		p.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		p.LastSeenAt, _ = time.Parse(time.RFC3339Nano, seen)
@@ -44,9 +54,24 @@ func (s *Store) AddPhonePairing(p PhonePairing) error {
 	_, err := s.db.Exec(`INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(device_id, profile_id) DO UPDATE SET device_sign_pub = excluded.device_sign_pub,
-			device_noise_pub = excluded.device_noise_pub, name = excluded.name, created_at = excluded.created_at, last_seen_at = excluded.last_seen_at`,
+			device_noise_pub = excluded.device_noise_pub, name = excluded.name, created_at = excluded.created_at, last_seen_at = excluded.last_seen_at,
+			push_key_id = NULL, push_key = NULL`,
 		p.PhoneID, p.ProfileID, p.PhoneSignPub, p.PhoneNoisePub, p.Name, now, now)
 	return err
+}
+
+// PhonePushKey returns the pairing's push key, storing fresh first when the pairing has none. A pairing keeps its key
+// until it is paired again.
+func (s *Store) PhonePushKey(phoneID, profileID string, fresh PhonePushKey) (PhonePushKey, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.db.Exec(`UPDATE phone_pairings SET push_key_id = ?, push_key = ? WHERE device_id = ? AND profile_id = ? AND push_key_id IS NULL`,
+		fresh.ID, fresh.Key, phoneID, profileID); err != nil {
+		return PhonePushKey{}, err
+	}
+	var key PhonePushKey
+	err := s.db.QueryRow(`SELECT push_key_id, push_key FROM phone_pairings WHERE device_id = ? AND profile_id = ?`, phoneID, profileID).Scan(&key.ID, &key.Key)
+	return key, err
 }
 
 func (s *Store) TouchPhonePairing(phoneID, profileID string, seen time.Time, facts ...BusEvent) error {

@@ -452,6 +452,14 @@ type HomeGatewayProfile struct {
 	Name string `json:"name"`
 }
 
+type HomeGatewayPushKey struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Key corresponds to the JSON schema field "key".
+	Key string `json:"key"`
+}
+
 type HomeGatewayRefused struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
@@ -862,6 +870,9 @@ type HomeGatewayWelcome struct {
 
 	// Profile corresponds to the JSON schema field "profile".
 	Profile HomeGatewayProfile `json:"profile"`
+
+	// PushKey corresponds to the JSON schema field "push_key".
+	PushKey *HomeGatewayPushKey `json:"push_key,omitempty,omitzero"`
 }
 
 type SubmitPrompt struct {

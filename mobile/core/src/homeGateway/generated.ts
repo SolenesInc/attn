@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushKey, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayAsk = Convert.toHomeGatewayAsk(json);
 //   const homeGatewayAskAnswer = Convert.toHomeGatewayAskAnswer(json);
@@ -37,6 +37,7 @@
 //   const homeGatewayPlotProgress = Convert.toHomeGatewayPlotProgress(json);
 //   const homeGatewayPong = Convert.toHomeGatewayPong(json);
 //   const homeGatewayProfile = Convert.toHomeGatewayProfile(json);
+//   const homeGatewayPushKey = Convert.toHomeGatewayPushKey(json);
 //   const homeGatewayRefused = Convert.toHomeGatewayRefused(json);
 //   const homeGatewaySeed = Convert.toHomeGatewaySeed(json);
 //   const homeGatewaySeedChanged = Convert.toHomeGatewaySeedChanged(json);
@@ -620,6 +621,12 @@ export interface HomeGatewayProfile {
     [property: string]: any;
 }
 
+export interface HomeGatewayPushKey {
+    id:  string;
+    key: string;
+    [property: string]: any;
+}
+
 export interface HomeGatewayRefused {
     event:   HomeGatewayRefusedEvent;
     message: string;
@@ -926,6 +933,7 @@ export interface HomeGatewayWelcome {
     event:     HomeGatewayWelcomeEvent;
     home_name: string;
     profile:   Profile;
+    push_key?: PushKey;
     [property: string]: any;
 }
 
@@ -936,6 +944,12 @@ export enum HomeGatewayWelcomeEvent {
 export interface Profile {
     id:   string;
     name: string;
+    [property: string]: any;
+}
+
+export interface PushKey {
+    id:  string;
+    key: string;
     [property: string]: any;
 }
 
@@ -1358,6 +1372,14 @@ export class Convert {
 
     public static homeGatewayProfileToJson(value: HomeGatewayProfile): string {
         return JSON.stringify(uncast(value, r("HomeGatewayProfile")), null, 2);
+    }
+
+    public static toHomeGatewayPushKey(json: string): HomeGatewayPushKey {
+        return cast(JSON.parse(json), r("HomeGatewayPushKey"));
+    }
+
+    public static homeGatewayPushKeyToJson(value: HomeGatewayPushKey): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPushKey")), null, 2);
     }
 
     public static toHomeGatewayRefused(json: string): HomeGatewayRefused {
@@ -2153,6 +2175,10 @@ const typeMap: any = {
         { json: "id", js: "id", typ: "" },
         { json: "name", js: "name", typ: "" },
     ], "any"),
+    "HomeGatewayPushKey": o([
+        { json: "id", js: "id", typ: "" },
+        { json: "key", js: "key", typ: "" },
+    ], "any"),
     "HomeGatewayRefused": o([
         { json: "event", js: "event", typ: r("HomeGatewayRefusedEvent") },
         { json: "message", js: "message", typ: "" },
@@ -2332,10 +2358,15 @@ const typeMap: any = {
         { json: "event", js: "event", typ: r("HomeGatewayWelcomeEvent") },
         { json: "home_name", js: "home_name", typ: "" },
         { json: "profile", js: "profile", typ: r("Profile") },
+        { json: "push_key", js: "push_key", typ: u(undefined, r("PushKey")) },
     ], "any"),
     "Profile": o([
         { json: "id", js: "id", typ: "" },
         { json: "name", js: "name", typ: "" },
+    ], "any"),
+    "PushKey": o([
+        { json: "id", js: "id", typ: "" },
+        { json: "key", js: "key", typ: "" },
     ], "any"),
     "SubmitPrompt": o([
         { json: "cmd", js: "cmd", typ: r("SubmitPromptCmd") },

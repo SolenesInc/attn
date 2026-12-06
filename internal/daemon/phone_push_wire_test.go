@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -27,9 +28,11 @@ var phonePushFlows = []struct {
 }
 
 type pushedPhone struct {
-	t     *testing.T
-	cloud *testworld.Cloud
-	phone *testworld.Phone
+	t       *testing.T
+	cloud   *testworld.Cloud
+	phone   *testworld.Phone
+	qr      testworld.PhoneQR
+	welcome homegateway.HomeGatewayWelcome
 }
 
 func (p *pushedPhone) nextFrame() (testworld.Push, testworld.PushNote) {
@@ -60,7 +63,16 @@ func (p *pushedPhone) expect(kind, text string) {
 	}
 }
 
+type phonePairing func(*testworld.PhoneSocket, testworld.PhoneQR) error
+
+func pairHybrid(s *testworld.PhoneSocket, qr testworld.PhoneQR) error { return s.Pair(qr) }
+
 func phonePushWorld(t *testing.T, queue, quiet bool) (*world, *testworld.Peer, *client.Client, *pushedPhone) {
+	t.Helper()
+	return phonePushWorldPairing(t, queue, quiet, pairHybrid)
+}
+
+func phonePushWorldPairing(t *testing.T, queue, quiet bool, pair phonePairing) (*world, *testworld.Peer, *client.Client, *pushedPhone) {
 	t.Helper()
 	cloud := testworld.StartCloud(t)
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
@@ -78,24 +90,35 @@ func phonePushWorld(t *testing.T, queue, quiet bool) (*world, *testworld.Peer, *
 	testworld.Await(app, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
 		return m.Link.State == protocol.PhoneLinkStateConnected
 	})
-	pairingCode := testworld.Request(app, protocol.PhonePairBeginMessage{Cmd: protocol.CmdPhonePairBegin, RequestID: "pair", ProfileID: app.SelectedProfile()},
-		protocol.EventPhonePairBeginResult, func(m protocol.PhonePairBeginResultMessage) bool { return m.RequestID == "pair" })
+	phone := &pushedPhone{t: t, cloud: cloud, phone: testworld.NewPhone(t, cloud, "iPhone")}
+	phone.pair(app, pair).RegisterForPush()
+	registerSessions(t, w, cli, "reviewer")
+	return w, app, cli, phone
+}
+
+func phonePairingQR(t *testing.T, app *testworld.Peer) testworld.PhoneQR {
+	t.Helper()
+	requestID := fmt.Sprintf("pair-%d", time.Now().UnixNano())
+	pairingCode := testworld.Request(app, protocol.PhonePairBeginMessage{Cmd: protocol.CmdPhonePairBegin, RequestID: requestID, ProfileID: app.SelectedProfile()},
+		protocol.EventPhonePairBeginResult, func(m protocol.PhonePairBeginResultMessage) bool { return m.RequestID == requestID })
 	if !pairingCode.Success {
 		t.Fatalf("phone_pair_begin: %s", protocol.Deref(pairingCode.Error))
 	}
-	qr := testworld.ParsePhoneQR(t, pairingCode.PairingCode.Qr)
-	phone := testworld.NewPhone(t, cloud, "iPhone")
-	socket, err := phone.DialToPair(qr)
+	return testworld.ParsePhoneQR(t, pairingCode.PairingCode.Qr)
+}
+
+func (p *pushedPhone) pair(app *testworld.Peer, pair phonePairing) *testworld.PhoneSocket {
+	p.t.Helper()
+	p.qr = phonePairingQR(p.t, app)
+	socket, err := p.phone.DialToPair(p.qr)
 	if err != nil {
-		t.Fatal(err)
+		p.t.Fatal(err)
 	}
-	if err := socket.Pair(qr); err != nil {
-		t.Fatal(err)
+	if err := pair(socket, p.qr); err != nil {
+		p.t.Fatal(err)
 	}
-	socket.Hello()
-	socket.RegisterForPush()
-	registerSessions(t, w, cli, "reviewer")
-	return w, app, cli, &pushedPhone{t: t, cloud: cloud, phone: phone}
+	p.welcome = socket.Hello()
+	return socket
 }
 
 func notificationRunStops(t *testing.T, app *testworld.Peer, cli *client.Client, agent *fakeagent.Run, session string, before protocol.Session, body, reply string) protocol.Session {

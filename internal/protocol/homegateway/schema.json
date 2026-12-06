@@ -792,6 +792,21 @@
     ],
     "type": "object"
   },
+  "HomeGatewayPushKey": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "key": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "key"
+    ],
+    "type": "object"
+  },
   "HomeGatewayRefused": {
     "properties": {
       "event": {
@@ -1435,6 +1450,9 @@
       },
       "profile": {
         "$ref": "HomeGatewayProfile.json"
+      },
+      "push_key": {
+        "$ref": "HomeGatewayPushKey.json"
       }
     },
     "required": [
