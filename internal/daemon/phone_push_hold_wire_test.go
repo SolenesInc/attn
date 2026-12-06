@@ -85,6 +85,15 @@ func (h *holdWorld) stoppedAgent() (protocol.Session, *fakeagent.Run) {
 	return userRunStops(h.app, agent, settled, "anything to land?", "Should I land this? <!-- attn:state=waiting_input -->"), agent
 }
 
+func (h *holdWorld) answerTheStop(stopped protocol.Session, agent *fakeagent.Run) {
+	h.T.Helper()
+	h.app.TypeLine(string(stopped.ID), "yes")
+	agent.Prompted()
+	working := testworld.AwaitStateAfter(h.app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.Reply("Landed. <!-- attn:state=idle -->")
+	testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+}
+
 func (h *holdWorld) atWork() (string, *fakeagent.Run, protocol.Session) {
 	h.T.Helper()
 	session, agent, owed := owingIdleAgent(h.phone.t, h.world, h.app, h.cli)
@@ -166,11 +175,14 @@ func TestAHeldPushYouHandledAtTheComputerIsNeverSent(t *testing.T) {
 		{"a stop you answered", func(h *holdWorld) {
 			stopped, agent := h.stoppedAgent()
 			h.awaitHeld()
-			h.app.TypeLine(string(stopped.ID), "yes")
-			agent.Prompted()
-			working := testworld.AwaitStateAfter(h.app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-			agent.Reply("Landed. <!-- attn:state=idle -->")
-			testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+			h.answerTheStop(stopped, agent)
+		}},
+		{"a stop you answered while phone pushes were paused", func(h *holdWorld) {
+			stopped, agent := h.stoppedAgent()
+			h.awaitHeld()
+			setBusConsumerEnabled(h.phone.t, h.app, "phone_push", false)
+			h.answerTheStop(stopped, agent)
+			setBusConsumerEnabled(h.phone.t, h.app, "phone_push", true)
 		}},
 		{"an approval you answered", func(h *holdWorld) {
 			session, agent, working := h.atWork()
