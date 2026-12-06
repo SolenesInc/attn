@@ -10,7 +10,7 @@ import (
 
 func newSpawnCharacterizationDaemon(t *testing.T) (*Daemon, *fakeSpawnBackend, *wsClient, string) {
 	t.Helper()
-	return newSpawnCharacterizationDaemonOn(t, NewForTesting(filepath.Join(t.TempDir(), "test.sock")))
+	return newSpawnCharacterizationDaemonOn(t, NewForTesting(t, filepath.Join(t.TempDir(), "test.sock")))
 }
 
 func newSpawnCharacterizationDaemonOn(t *testing.T, d *Daemon) (*Daemon, *fakeSpawnBackend, *wsClient, string) {

@@ -8,7 +8,6 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -211,18 +210,11 @@ func TestARestartKeepsTheBackgroundTasksAndRunStarterOfAWaitingAgent(t *testing.
 			settleFromApp(app, booted)
 		}
 		sendAgentMessage(t, cli, "peer", claude.id, "deploy staging when you can")
-		w.advance(sessionmonitor.QuietWindow)
-		pasted := claude.term.Pasted()
-		if len(pasted) != 1 {
-			t.Fatalf("attn pasted %q, want one doorbell", pasted)
-		}
-		claude.take(pasted[0])
+		claude.tookDoorbells(1)
 		readInbox(t, cli, claude.id, 0)
 		claude.transcript.Answer("Deploying staging; I'll report when it ends. <!-- attn:state=idle -->")
 		deploy := protocol.BackgroundTask{ID: protocol.Ptr("bdeploy"), Kind: protocol.Ptr("shell"), Description: protocol.Ptr("Deploy staging"), Command: protocol.Ptr("./deploy.sh staging"), Wakes: protocol.Ptr(protocol.BackgroundTaskWakeExit)}
-		if err := cli.SendStop(protocol.TerminalID(claude.self), claude.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy}}); err != nil {
-			t.Fatal(err)
-		}
+		claude.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy}})
 		w.advance(10 * time.Minute)
 		waiting := func(phase string) {
 			t.Helper()

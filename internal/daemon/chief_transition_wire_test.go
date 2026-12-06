@@ -89,7 +89,7 @@ func awaitWokenChiefAnswer(t *testing.T, w *world) {
 		t.Fatal("the answer to today's Chief's ask did not wake the Chief member")
 	}
 	run := w.bootBubbleClaude(t, string(*chief.BindingSession))
-	synctest.Wait()
+	run.reply("Up. <!-- attn:state=idle -->")
 	if got := run.promptsContaining("Postgres"); got != 1 {
 		t.Fatalf("the woken Chief got the answer %d times, want once: %s", got, strings.Join(run.prompts(), "\n"))
 	}

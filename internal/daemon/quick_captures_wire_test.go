@@ -357,12 +357,16 @@ func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *t
 		capture := sendQuickCapture(t, app, mailbox, "look at the flaky test")
 
 		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
-		if got := day.promptsContaining(capture.Content); got != 1 || day.promptsContaining(inboxDoorbell) != 0 {
-			t.Fatalf("the member working on its wake was typed %q, want the quick capture alone", day.prompts())
+		if held := day.term.HeldByMod(); len(held) != 1 || !strings.Contains(held[0], capture.Content) || strings.Contains(held[0], inboxDoorbell) {
+			t.Fatalf("attn gave the member working on its wake %q, want the quick capture alone", held)
 		}
 		day.reply("Ready. <!-- attn:state=idle -->")
+		if got := day.promptsContaining(capture.Content); got != 1 || day.promptsContaining(inboxDoorbell) != 0 {
+			t.Fatalf("once its wake's turn ended the member took %q, want the quick capture alone", day.prompts())
+		}
+		day.reply("Looking. <!-- attn:state=idle -->")
 		if got := day.promptsContaining(inboxDoorbell); got != 1 {
-			t.Fatalf("the woken member's first prompt rang %d times, want the wake's doorbell once: %q", got, day.prompts())
+			t.Fatalf("the woken member's next prompt rang %d times, want the wake's doorbell once: %q", got, day.prompts())
 		}
 	})
 }

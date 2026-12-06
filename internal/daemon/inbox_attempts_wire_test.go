@@ -31,6 +31,7 @@ func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 			}
 			w.advance(time.Second)
 		}
+		recipient.reply("Later. <!-- attn:state=idle -->")
 		w.advance(2 * time.Hour)
 		if got := recipient.promptsContaining(inboxDoorbell); got != 3 {
 			t.Fatalf("one session's two mailboxes rang %d times, want inbox.MaxAttempts=3 in total", got)
@@ -53,10 +54,10 @@ func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		recipient := w.bubbleClaude(t, app, "shop")
+		recipient := w.typedAgent(t, app)
 		registerSessions(t, w, cli, "sender")
 
-		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(recipient.self), Data: "half a thought"})
+		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(w.Terminal(recipient.id)), Data: "half a thought"})
 		w.advance(10 * time.Second)
 		held := sendAgentMessage(t, cli, "sender", recipient.id, "the build is green")
 		if held.Status != protocol.AgentMsgStatusQueued || !strings.Contains(held.Detail, "typed") {
@@ -67,7 +68,7 @@ func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
 			t.Fatalf("attn pasted %q into a composer the user typed in %s ago", pasted, 29*time.Second)
 		}
 		w.advance(time.Second)
-		if pasted := recipient.term.Pasted(); len(pasted) != 1 || !strings.Contains(pasted[0], inboxDoorbell) {
+		if pasted := recipient.term.Pasted(); len(pasted) != 1 || !strings.Contains(pasted[0], cliInboxDoorbell) {
 			t.Fatalf("once the user was quiet for the window attn pasted %q, want the inbox doorbell", pasted)
 		}
 	})

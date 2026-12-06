@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -54,9 +55,13 @@ func (h adapterHost) Records() harness.ServerRecords           { return hostReco
 func (h adapterHost) Clock() harness.Clock                     { return hostClock(h) }
 func (h adapterHost) Notifications() harness.HostNotifications { return hostNotifications(h) }
 func (h adapterHost) Profiles() harness.HostProfiles           { return hostProfiles(h) }
-func (h adapterHost) AgentSockets() bool                       { return !h.d.noAgentSockets }
+func (h adapterHost) AgentServers() bool                       { return !h.d.noAgentServers }
 func (h adapterHost) DataDir() string                          { return h.d.dataRoot }
 func (h adapterHost) DaemonSocket() string                     { return h.d.socketPath }
+
+func (h adapterHost) ListenAgentSocket(path string) (net.Listener, error) {
+	return h.d.listenAgentSocket(path)
+}
 
 func (h adapterHost) Headless(task string, id harness.ID, session protocol.SessionID) (harness.OneShot, error) {
 	return h.d.headless(headless.Task(task), id, session)

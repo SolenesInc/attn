@@ -194,7 +194,7 @@ func (h codexHarness) Rename(session harness.SessionID, label string) {
 
 func (h codexHarness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 	lifetime := harness.InTerminal
-	if req.Lifetime == harness.InServer || req.Lifetime == "" && h.host.AgentSockets() {
+	if req.Lifetime == harness.InServer || req.Lifetime == "" && h.host.AgentServers() {
 		lifetime = harness.InServer
 	}
 	conversation := harness.ConversationCleared

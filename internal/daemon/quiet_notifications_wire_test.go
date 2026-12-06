@@ -11,7 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -280,35 +279,41 @@ func TestAQuickCaptureRungWithOtherItemsOpensItsTurn(t *testing.T) {
 					settleFromApp(app, booted)
 				}
 
-				app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(agent.self), Data: "half a thought"})
+				terminal := protocol.TerminalID(agent.self)
+				if err := cli.RecordNotification(terminal, protocol.HookTurnApproval, "Allow edit?"); err != nil {
+					t.Fatal(err)
+				}
 				synctest.Wait()
 				sendAgentMessage(t, cli, "peer", agent.id, "the review is in")
 				sendQuickCapture(t, app, sessionMailbox(agent.id), "what did the reviewer say?")
-				w.advance(sessionmonitor.QuietWindow)
-				pasted := agent.term.Pasted()
-				if len(pasted) != 1 || !strings.Contains(pasted[0], "what did the reviewer say?") || strings.Contains(pasted[0], inboxDoorbell) {
-					t.Fatalf("once the user was quiet attn pasted %q, want the capture in a ring of its own", pasted)
+				if err := cli.UpdateState(terminal, protocol.StateWaitingInput); err != nil {
+					t.Fatal(err)
 				}
+				synctest.Wait()
+				rung := agent.prompts()
+				if len(rung) != 1 || !strings.Contains(rung[0], "what did the reviewer say?") || strings.Contains(rung[0], inboxDoorbell) {
+					t.Fatalf("once the question was answered the agent took %q, want the capture in a ring of its own", rung)
+				}
+				w.advance(time.Minute)
 				agent.reply("They approved. <!-- attn:state=idle -->")
 				replied := queriedSession(t, cli, agent.id)
 				if !protocol.Deref(replied.TurnOwed) || replied.TurnOpenedAt == nil {
 					t.Fatalf("the capture's reply left no turn owed: %+v", replied)
 				}
 
-				pasted = agent.term.Pasted()
-				if len(pasted) != 2 || !strings.Contains(pasted[1], inboxDoorbell) || strings.Contains(pasted[1], "what did the reviewer say?") {
-					t.Fatalf("attn pasted %q, want the capture, then the doorbell alone", pasted)
+				rung = agent.prompts()
+				if len(rung) != 2 || !strings.Contains(rung[1], inboxDoorbell) || strings.Contains(rung[1], "what did the reviewer say?") {
+					t.Fatalf("the agent took %q, want the capture, then the doorbell alone", rung)
 				}
 				for doorbell := 1; doorbell <= 2; doorbell++ {
 					if doorbell == 2 {
 						sendAgentMessage(t, cli, "peer", agent.id, "a second review is in")
 						synctest.Wait()
-						pasted = agent.term.Pasted()
-						if len(pasted) != 3 || !strings.Contains(pasted[2], inboxDoorbell) {
-							t.Fatalf("attn pasted %q, want a second doorbell", pasted)
+						rung = agent.prompts()
+						if len(rung) != 3 || !strings.Contains(rung[2], inboxDoorbell) {
+							t.Fatalf("the agent took %q, want a second doorbell", rung)
 						}
 					}
-					agent.take(pasted[doorbell])
 					if batch := readInbox(t, cli, agent.id, 0); protocol.Deref(batch.QuietNotifications) {
 						t.Errorf("doorbell %d: the agent was told its run is quiet and it left the queue, while the user still owes the capture's reply", doorbell)
 					}

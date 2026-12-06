@@ -22,13 +22,15 @@ const (
 )
 
 type Terminals struct {
-	holds       *outsideHolds
-	mu          sync.Mutex
-	terminals   map[harness.TerminalID]*Terminal
-	onExit      func(ptybackend.ExitInfo)
-	onState     func(harness.TerminalID, pty.Observation)
-	onNextSpawn func(*Terminal)
-	refuseNext  error
+	holds          *outsideHolds
+	mu             sync.Mutex
+	terminals      map[harness.TerminalID]*Terminal
+	onExit         func(ptybackend.ExitInfo)
+	onState        func(harness.TerminalID, pty.Observation)
+	onNextSpawn    func(*Terminal)
+	refuseNext     error
+	modSocket      terminalModSocket
+	nextClaudeLate bool
 }
 
 type TerminalInput struct {
@@ -54,6 +56,7 @@ type Terminal struct {
 	stall     *terminalStall
 	removal   string
 	gone      bool
+	mod       *terminalMod
 
 	lastSignal *pty.Observation
 }
@@ -65,7 +68,15 @@ type terminalStall struct {
 }
 
 func NewTerminals(t testing.TB) *Terminals {
-	return &Terminals{holds: newOutsideHolds(t), terminals: map[harness.TerminalID]*Terminal{}}
+	b := &Terminals{holds: newOutsideHolds(t), terminals: map[harness.TerminalID]*Terminal{}, modSocket: terminalModSocket{reopened: make(chan struct{})}}
+	t.Cleanup(func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		for _, term := range b.terminals {
+			term.unloadModLocked()
+		}
+	})
+	return b
 }
 
 func (b *Terminals) Terminal(id string) *Terminal {
@@ -99,6 +110,11 @@ func (b *Terminals) Spawn(_ context.Context, opts ptybackend.SpawnOptions) error
 	}
 	term := &Terminal{owner: b, Options: opts, running: true, screen: []string{terminalComposer}}
 	b.terminals[opts.ID] = term
+	if b.nextClaudeLate && launchedWithClaudeMod(opts) {
+		b.nextClaudeLate = false
+	} else {
+		b.loadModLocked(term)
+	}
 	notify := b.onNextSpawn
 	b.onNextSpawn = nil
 	b.mu.Unlock()
@@ -249,6 +265,7 @@ func (b *Terminals) removeLocked(id harness.TerminalID, term *Terminal) error {
 	}
 	term.streams = nil
 	term.running = false
+	term.unloadModLocked()
 	hold := term.removal
 	if hold == "" {
 		delete(b.terminals, id)
@@ -519,6 +536,7 @@ func (t *Terminal) exit(code int, signal string) {
 		return
 	}
 	t.running = false
+	t.unloadModLocked()
 	report := t.owner.onExit
 	hold := t.exitHold
 	info := ptybackend.ExitInfo{ID: t.Options.ID, ExitCode: code, Signal: signal, LifecycleID: t.Options.LifecycleID}

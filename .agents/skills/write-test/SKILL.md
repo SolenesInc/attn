@@ -58,6 +58,16 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
 - **`inBubble` cannot run real agents or watch folders.** Use a stepped-clock
   world outside a bubble (`w.advance`, `w.awaitTimer(name)`), or
   `inBubbleWithAgents` for fake terminals.
+- **Reading keystrokes from a Claude in a bubble.** A fake terminal's Claude
+  runs with a fake mod, as every world's Claude does, so attn's own delivery
+  reaches it with no keystroke and adds nothing to `Pasted()` or `Inputs()`.
+  Read what the agent took with `bubbleClaude.prompts()`. The mod holds what
+  arrives during a turn until `reply` reports the Stop, so end the turn before
+  expecting the next prompt, and assert that attn gave the agent nothing with
+  `givenContaining`, which also counts what the mod holds. The mod runs from
+  the spawn: for the time before Claude Code has started, call
+  `w.terms.StartNextClaudeLate()` before the spawn. To test typing itself,
+  start `w.typedAgent`, a plugin agent attn types into.
 - **Stack tests need `scripts/test-go.sh`.** It supplies `ATTN_TEST_PTY_HOST`
   and `ATTN_NATIVE_APP_BIN` from the build store. A test calling
   `Stack.StartNativeApp` must be named `TestTheNativeApp*`.

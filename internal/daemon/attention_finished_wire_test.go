@@ -9,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
-	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -197,8 +196,7 @@ func TestAPendingFinishedCheckAndAFinishedMarkSurviveARestart(t *testing.T) {
 			settleFromApp(app, booted)
 		}
 		sendAgentMessage(t, cli, "peer", claude.id, "the review is in")
-		w.advance(sessionmonitor.QuietWindow)
-		claude.take(claude.term.Pasted()[0])
+		claude.tookDoorbells(1)
 		readInbox(t, cli, claude.id, 0)
 		claude.reply("The review found nothing to fix. <!-- attn:state=idle -->")
 		claude.term.OnSubmit(func(string) {})

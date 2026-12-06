@@ -15,16 +15,17 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func NewForTesting(socketPath string) *Daemon {
-	return newForTestingOn(socketPath, store.New())
+func NewForTesting(t testing.TB, socketPath string) *Daemon {
+	return newForTestingOn(t, socketPath, store.New())
 }
 
-func newForTestingOn(socketPath string, st *store.Store) *Daemon {
+func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 	dataRoot := filepath.Dir(socketPath)
 	pidPath := filepath.Join(dataRoot, "attn.pid")
 	d := &Daemon{
 		recentFileStat:      os.Stat,
-		noAgentSockets:      true,
+		noAgentServers:      true,
+		listenAgentSocket:   listenAgentSocketInMemory,
 		notebookSyncWatch:   true,
 		rootWatch:           openRootWatch,
 		clock:               stepclock.Process(),
@@ -57,12 +58,13 @@ func newForTestingOn(socketPath string, st *store.Store) *Daemon {
 	d.pluginStartEnded = make(chan struct{})
 	d.codeNav = d.newCodeNavigation()
 	d.adapt()
+	t.Cleanup(d.life.end)
 	return d
 }
 
 func newDaemonForTest(t *testing.T) *Daemon {
 	t.Helper()
-	return NewForTesting(filepath.Join(t.TempDir(), "test.sock"))
+	return NewForTesting(t, filepath.Join(t.TempDir(), "test.sock"))
 }
 
 func mdAnchor(startLine, endLine, start int, exact string) *protocol.MarkdownAnnotationAnchor {

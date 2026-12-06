@@ -84,14 +84,15 @@ func TestTheUsersWordsThatStartAMemberAreTypedOnlyOnceItsHarnessHasStarted(t *te
 				term := w.terminal(string(woken))
 				term.WorkerReportsItsProcessRunning()
 				synctest.Wait()
-				if inputs := term.Inputs(); len(inputs) != 0 {
-					t.Fatalf("attn typed into a harness that had not started: %+v", inputs)
+				if taken := append(term.Submitted(), term.HeldByMod()...); len(taken) != 0 {
+					t.Fatalf("attn gave input to a harness that had not started: %q", taken)
 				}
 				if booting := queriedSession(t, cli, string(woken)); booting.State != protocol.SessionStateLaunching {
 					t.Fatalf("a harness that has not started shows %s, want launching", booting.State)
 				}
 
 				agent := w.bootBubbleClaude(t, string(woken))
+				agent.reply("Up. <!-- attn:state=idle -->")
 				if got := agent.promptsContaining(item.words); got != 1 {
 					t.Fatalf("the started agent took %q, want %q once", agent.prompts(), item.words)
 				}

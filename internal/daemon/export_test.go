@@ -32,7 +32,7 @@ type WireDaemon struct {
 
 func (w *WireDaemon) Harnesses() []harness.Harness { return w.d.harnesses() }
 
-func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals ptybackend.Backend, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time, bridgeDialer func(context.Context, string, string) (net.Conn, error), outpostSSH func(string) OutpostRemote) (*WireDaemon, error) {
+func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals *testworld.Terminals, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time, bridgeDialer func(context.Context, string, string) (net.Conn, error), outpostSSH func(string) OutpostRemote) (*WireDaemon, error) {
 	d := New(socketPath)
 	d.outpost.listen = func(string, string) (net.Listener, error) { return memnet.Listen(), nil }
 	if outpostSSH != nil {
@@ -67,7 +67,11 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 		d.ptyBackend = testworld.NewInProcessPTY(pty.NewManagerWithClock(d.logf, clock))
 	}
 	if terminals != nil || !nativeWatch {
-		d.noAgentSockets = true
+		d.noAgentServers = true
+		d.listenAgentSocket = listenAgentSocketInMemory
+		if terminals != nil {
+			d.listenAgentSocket = terminals.ListenAgentSocket
+		}
 		d.rootWatch = func(*stepclock.Clock, string, func([]string)) (*notebook.Watcher, error) { return nil, nil }
 	}
 	d.listener = unix
@@ -85,6 +89,8 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 		return nil, errors.Join(err, d.store.Close())
 	}
 }
+
+func listenAgentSocketInMemory(string) (net.Listener, error) { return memnet.Listen(), nil }
 
 func (w *WireDaemon) Stop() error {
 	w.d.Stop()

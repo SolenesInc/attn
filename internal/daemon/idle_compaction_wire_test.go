@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -37,9 +38,7 @@ func (a *bubbleClaude) stopWithBackgroundWork(text string) {
 	a.t.Helper()
 	synctest.Wait()
 	a.transcript.Answer(text)
-	if err := a.cli.SendStop(protocol.TerminalID(a.self), a.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{{Kind: protocol.Ptr("background_session"), Description: protocol.Ptr("./deploy.sh staging")}}}); err != nil {
-		a.t.Fatalf("%s stops with background work: %v", a.id, err)
-	}
+	a.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{{Kind: protocol.Ptr("background_session"), Description: protocol.Ptr("./deploy.sh staging")}}})
 }
 
 func (a *bubbleClaude) compact(w *world, trigger string, statusFirst bool) {
@@ -293,8 +292,8 @@ func TestAnAgentAttnCannotReadGetsRings(t *testing.T) {
 		app.TypeLine(agent.id, "do the thing")
 		w.advance(time.Minute)
 		sendAgentMessage(t, cli, "sender", agent.id, "sent while it works")
-		if got := agent.promptsContaining(inboxDoorbell); got != 0 {
-			t.Fatalf("attn rang an agent that is working: %q", agent.prompts())
+		if got := agent.givenContaining(inboxDoorbell); got != 0 {
+			t.Fatalf("attn rang an agent that is working: it took %q and its mod holds %q", agent.prompts(), agent.term.HeldByMod())
 		}
 
 		stuck := testworld.AwaitSession(app, agent.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateUnknown })
@@ -302,8 +301,8 @@ func TestAnAgentAttnCannotReadGetsRings(t *testing.T) {
 			t.Fatalf("the silent agent is unknown (%s), want stuck", reason)
 		}
 		w.advance(0)
-		if got := agent.promptsContaining(inboxDoorbell); got != 1 {
-			t.Fatalf("an agent in unknown got %d rings, want 1: %q", got, agent.prompts())
+		if held := agent.term.HeldByMod(); len(held) != 1 || !strings.Contains(held[0], inboxDoorbell) {
+			t.Fatalf("attn gave the mod of an agent in unknown %q, want the doorbell once", held)
 		}
 	})
 }

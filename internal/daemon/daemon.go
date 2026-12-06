@@ -223,7 +223,8 @@ type Daemon struct {
 	commands                    *command.Layer
 	routes                      *Router
 	terminalState               *terminalRegistry
-	noAgentSockets              bool
+	noAgentServers              bool
+	listenAgentSocket           func(path string) (net.Listener, error)
 	tenderResumes               tenderResumeLedger
 	compactions                 compactionLedger
 	attention                   attentionCheckpoints
@@ -545,6 +546,7 @@ func New(socketPath string) *Daemon {
 		recentFileStat:      os.Stat,
 		notebookSyncWatch:   true,
 		rootWatch:           openRootWatch,
+		listenAgentSocket:   unixsock.ListenAtomically,
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),
 		processes:           machinevitals.NewProcesses(stepclock.Process()),

@@ -26,6 +26,34 @@ func inBubbleWithAgents(t *testing.T, script func(t *testing.T, w *world)) {
 	})
 }
 
+type typedAgent struct {
+	t      *testing.T
+	id     string
+	term   *testworld.Terminal
+	driver *driverPeer
+	run    driverLaunch
+	seq    uint64
+}
+
+// typedAgent starts an idle agent that attn types into: a plugin harness that reports its state and takes no input itself.
+func (w *world) typedAgent(t *testing.T, app *testworld.Peer) *typedAgent {
+	t.Helper()
+	driver := connectDriver(t, w, "typed-plugin", "typed", map[string]bool{"state_reporting": true})
+	id, run := spawnDriven(w, app, driver, w.Path("shop"))
+	agent := &typedAgent{t: t, id: id, term: w.terminal(id), driver: driver, run: run}
+	agent.reports(protocol.StateIdle)
+	return agent
+}
+
+func (a *typedAgent) reports(state string) {
+	a.t.Helper()
+	a.seq++
+	if err := a.driver.state(a.run, a.seq, state); err != nil {
+		a.t.Fatalf("%s reports %s: %v", a.id, state, err)
+	}
+	synctest.Wait()
+}
+
 type bubbleClaude struct {
 	t          *testing.T
 	id         string
@@ -66,6 +94,7 @@ func (w *world) bootBubbleClaude(t *testing.T, id string) *bubbleClaude {
 	}
 	agent := &bubbleClaude{t: t, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, cwd, conversation)}
 	term.OnSubmit(agent.take)
+	term.ClaudeStarted()
 	if err := agent.cli.ObserveAgentConversation(protocol.TerminalID(agent.self), agent.transcript.ConversationID, agent.transcript.Path, ""); err != nil {
 		t.Fatalf("session start of %s: %v", id, err)
 	}
@@ -82,6 +111,7 @@ func (w *world) bootBubbleClaude(t *testing.T, id string) *bubbleClaude {
 }
 
 func (a *bubbleClaude) take(prompt string) {
+	a.term.TurnStarted()
 	a.transcript.Prompt(prompt)
 	if err := a.cli.UpdateStateFromHookEvidence(protocol.TerminalID(a.self), protocol.StateWorking, "", "user_prompt_submit", prompt); err != nil {
 		a.t.Errorf("%s reports its prompt taken: %v", a.id, err)
@@ -92,10 +122,23 @@ func (a *bubbleClaude) reply(text string) {
 	a.t.Helper()
 	synctest.Wait()
 	a.transcript.Answer(text)
-	if err := a.cli.SendStop(protocol.TerminalID(a.self), a.transcript.Path, client.StopFacts{}); err != nil {
+	a.reportStop(client.StopFacts{})
+	synctest.Wait()
+	a.term.TurnEnded()
+	synctest.Wait()
+}
+
+func (a *bubbleClaude) stop(facts client.StopFacts) {
+	a.t.Helper()
+	a.reportStop(facts)
+	a.term.TurnEnded()
+}
+
+func (a *bubbleClaude) reportStop(facts client.StopFacts) {
+	a.t.Helper()
+	if err := a.cli.SendStop(protocol.TerminalID(a.self), a.transcript.Path, facts); err != nil {
 		a.t.Fatalf("%s stops: %v", a.id, err)
 	}
-	synctest.Wait()
 }
 
 func (a *bubbleClaude) keepWorkingFor(w *world, d time.Duration) {
@@ -108,8 +151,21 @@ func (a *bubbleClaude) keepWorkingFor(w *world, d time.Duration) {
 	}
 }
 
+func (a *bubbleClaude) tookDoorbells(want int) {
+	a.t.Helper()
+	synctest.Wait()
+	if got := a.promptsContaining(inboxDoorbell); got != want {
+		a.t.Fatalf("%s took the prompts %q, want %d of them the inbox doorbell", a.id, a.prompts(), want)
+	}
+}
+
 func (a *bubbleClaude) prompts() []string {
 	return a.term.Submitted()
+}
+
+func (a *bubbleClaude) givenContaining(text string) int {
+	given := append(a.prompts(), a.term.HeldByMod()...)
+	return len(slices.DeleteFunc(given, func(p string) bool { return !strings.Contains(p, text) }))
 }
 
 func (a *bubbleClaude) promptsContaining(text string) int {

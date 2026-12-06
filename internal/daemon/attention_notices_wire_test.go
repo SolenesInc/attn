@@ -13,7 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
-	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -71,9 +70,7 @@ func (a *waitingAgent) stopsWaiting(text string) {
 	synctest.Wait()
 	a.claude.cli = a.w.Client()
 	a.claude.transcript.Answer(text + " <!-- attn:state=idle -->")
-	if err := a.claude.cli.SendStop(protocol.TerminalID(a.claude.self), a.claude.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{a.deploy}}); err != nil {
-		a.t.Fatal(err)
-	}
+	a.claude.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{a.deploy}})
 	a.w.advance(0)
 }
 
@@ -289,9 +286,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 		synctest.Wait()
 		claude.transcript.Answer("Started the staging deploy in the background; I'll report when it ends.")
 		claude.term.Heartbeat("not_busy", "Claude Code")
-		if err := claude.cli.SendStop(protocol.TerminalID(claude.self), claude.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy}}); err != nil {
-			t.Fatal(err)
-		}
+		claude.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy}})
 		synctest.Wait()
 		if err := claude.cli.RecordNotification(protocol.TerminalID(claude.self), protocol.HookTurnPromptIdle, "Claude is waiting for your input"); err != nil {
 			t.Fatal(err)
@@ -314,9 +309,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 		synctest.Wait()
 		a.claude.transcript.Answer(text)
 		a.claude.term.Heartbeat("not_busy", "Claude Code")
-		if err := a.claude.cli.SendStop(protocol.TerminalID(a.claude.self), a.claude.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{a.deploy}}); err != nil {
-			a.t.Fatal(err)
-		}
+		a.claude.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{a.deploy}})
 		synctest.Wait()
 		if err := a.claude.cli.RecordNotification(protocol.TerminalID(a.claude.self), protocol.HookTurnPromptIdle, "Claude is waiting for your input"); err != nil {
 			a.t.Fatal(err)
@@ -675,12 +668,7 @@ func delegateStopsQuietlyInBubble(t *testing.T, w *world) *bubbleDelegation {
 		}
 	}
 	sendAgentMessage(t, cli, "reviewer", delegate.id, "the review is in")
-	w.advance(sessionmonitor.QuietWindow)
-	pasted := delegate.term.Pasted()
-	if len(pasted) != 1 {
-		t.Fatalf("attn pasted %q into the delegate, want one doorbell", pasted)
-	}
-	delegate.take(pasted[0])
+	delegate.tookDoorbells(1)
 	readInbox(t, cli, delegate.id, 0)
 	delegate.reply("The review found one bug, so I fixed it and landed it. <!-- attn:state=idle -->")
 	if quiet := queriedSession(t, cli, delegate.id); protocol.Deref(quiet.TurnOwed) {

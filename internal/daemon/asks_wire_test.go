@@ -108,7 +108,7 @@ func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *tes
 	}
 }
 
-func TestATypedAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing.T) {
+func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -119,19 +119,19 @@ func TestATypedAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *tes
 			t.Fatalf("ask: %v", err)
 		}
 
-		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(asker.self), Data: "half a thought"})
+		app.TypeLine(asker.id, "move the cache")
 		synctest.Wait()
 		sendAgentMessage(t, cli, "peer", asker.id, "the staging cache is already Postgres")
 		answerCacheAsk(t, app, asked.ID)
-		w.advance(sessionmonitor.QuietWindow)
+		asker.reply("Which store? <!-- attn:state=idle -->")
 
-		pasted := asker.term.Pasted()
-		if len(pasted) != 1 || !strings.Contains(pasted[0], "Answer: Postgres") || strings.Contains(pasted[0], inboxDoorbell) {
-			t.Fatalf("once the user was quiet attn pasted %q, want the answer in a ring of its own", pasted)
+		rung := asker.prompts()[1:]
+		if len(rung) != 1 || !strings.Contains(rung[0], "Answer: Postgres") || strings.Contains(rung[0], inboxDoorbell) {
+			t.Fatalf("once its turn ended the agent took %q, want the answer in a ring of its own", rung)
 		}
 		asker.reply("Postgres it is. <!-- attn:state=idle -->")
-		if pasted := asker.term.Pasted(); len(pasted) != 2 || !strings.HasSuffix(pasted[1], inboxDoorbell) {
-			t.Fatalf("after the answer's run attn pasted %q, want the doorbell for the peer message next", pasted)
+		if rung := asker.prompts()[1:]; len(rung) != 2 || !strings.HasSuffix(rung[1], inboxDoorbell) {
+			t.Fatalf("after the answer's run the agent took %q, want the doorbell for the peer message next", rung)
 		}
 		left := readInbox(t, cli, asker.id, 0).Items
 		if len(left) != 1 || left[0].Kind != "peer_message" {
@@ -204,16 +204,17 @@ func TestAnAnswerWaitsOutAnApprovalAndAnInboxRead(t *testing.T) {
 			t.Fatalf("the agent read %+v from its inbox, want only the peer message, with the answer left to be typed", read)
 		}
 		w.advance(15 * time.Minute)
-		if got := asker.promptsContaining("Answer: Postgres"); got != 0 {
-			t.Fatalf("the answer was typed over a pending approval: %q", asker.prompts())
+		if held := asker.term.HeldByMod(); asker.promptsContaining("Answer: Postgres") != 0 || len(held) != 1 || !strings.Contains(held[0], "Answer: Postgres") {
+			t.Fatalf("while its approval was pending the agent took %q and its mod held %q, want only the answer held", asker.prompts(), held)
 		}
 
 		if err := cli.UpdateStateFromHookEvidence(terminal, protocol.StateWorking, "", "", ""); err != nil {
 			t.Fatal(err)
 		}
 		w.advance(0)
+		asker.reply("Moved the cache. <!-- attn:state=idle -->")
 		if got := asker.promptsContaining("Answer: Postgres"); got != 1 {
-			t.Fatalf("the answer was typed %d times once the approval cleared, want once: %q", got, asker.prompts())
+			t.Fatalf("the agent took the answer %d times once the approval cleared and its turn ended, want once: %q", got, asker.prompts())
 		}
 	})
 }
@@ -240,9 +241,9 @@ func TestAnAnswerTypedIntoAWorkingAgentAfterARestartLeavesItsResultToTheUser(t *
 			t.Fatalf("after the restart the agent is %s, want still working", s.State)
 		}
 		answerCacheAsk(t, app, asked.ID)
-		synctest.Wait()
+		asker.reply("Looking at the cache. <!-- attn:state=idle -->")
 		if got := asker.promptsContaining("Answer: Postgres"); got != 1 {
-			t.Fatalf("the answer was typed %d times into the agent working across the restart, want once: %q", got, asker.prompts())
+			t.Fatalf("the agent working across the restart took the answer %d times once its turn ended, want once: %q", got, asker.prompts())
 		}
 
 		w.advance(time.Second)

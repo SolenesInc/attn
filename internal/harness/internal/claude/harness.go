@@ -97,9 +97,6 @@ func (claudeHarness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 }
 
 func (h claudeHarness) Start(context.Context) error {
-	if !h.host.AgentSockets() {
-		return nil
-	}
 	if err := h.mod.serve(); err != nil {
 		return fmt.Errorf("claude mod: live sessions are typed into: %w", err)
 	}

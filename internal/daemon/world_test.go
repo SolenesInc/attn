@@ -16,7 +16,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pausepoint"
-	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -124,10 +123,6 @@ func (w *world) start() {
 	w.T.Helper()
 	testworld.RemoveTempDirsAfterTheDaemon(w.T)
 	w.listen()
-	var terminals ptybackend.Backend
-	if w.terms != nil {
-		terminals = w.terms
-	}
 	if !w.bubbled && w.clock == nil {
 		w.clock = stepclock.New()
 		w.OnTranscriptWrite(w.readTranscripts)
@@ -139,7 +134,7 @@ func (w *world) start() {
 	if os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != "" && !w.bubbled && w.terms == nil {
 		w.T.Cleanup(func() { ptyhost.ReapDataDir(filepath.Dir(w.Socket)) })
 	}
-	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, terminals, !w.bubbled, w.clock, w.gardenClock, w.bridgeDialer, w.outpostSSH)
+	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, w.clock, w.gardenClock, w.bridgeDialer, w.outpostSSH)
 	if err != nil {
 		w.T.Fatalf("start daemon: %v", err)
 	}

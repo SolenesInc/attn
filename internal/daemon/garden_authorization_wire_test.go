@@ -66,6 +66,7 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 		if typed := typedAuthorizations(tender); len(typed) != 1 || typed[0] != want {
 			t.Fatalf("after the restart and the approval the tender was typed %q; want only the newer words:\n%s", typed, want)
 		}
+		tender.reply("Noted. <!-- attn:state=waiting_input -->")
 		shown, err := cli.SeedShow("", seed)
 		if err != nil {
 			t.Fatal(err)
@@ -245,6 +246,7 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 			authorize(app, seed, "Ask before releasing.")
 			w.advance(0)
 			judge(t, typedAuthorizations(day), true, "set")
+			day.reply("Noted. <!-- attn:state=idle -->")
 			authorize(app, seed, "")
 			w.advance(0)
 			judge(t, typedAuthorizations(day)[1:], true, "cleared")
@@ -286,7 +288,9 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 				t.Fatalf("the authorization woke %q, want a new session", woken)
 			}
 			w.terminal(string(woken)).WorkerReportsItsProcessRunning()
-			judge(t, typedAuthorizations(w.bootBubbleClaude(t, string(woken))), true, "set while asleep")
+			started := w.bootBubbleClaude(t, string(woken))
+			started.reply("Up. <!-- attn:state=idle -->")
+			judge(t, typedAuthorizations(started), true, "set while asleep")
 		})
 	})
 }

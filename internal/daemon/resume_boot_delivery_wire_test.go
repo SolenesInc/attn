@@ -72,8 +72,8 @@ func wantTypedOnlyOnceTheHarnessStarted(t *testing.T, w *world, session string) 
 	term := w.terminal(session)
 	term.WorkerReportsItsProcessRunning()
 	synctest.Wait()
-	if inputs := term.Inputs(); len(inputs) != 0 {
-		t.Fatalf("attn typed into a harness that had not started: %+v", inputs)
+	if taken := append(term.Submitted(), term.HeldByMod()...); len(taken) != 0 {
+		t.Fatalf("attn gave input to a harness that had not started: %q", taken)
 	}
 	started := w.bootBubbleClaude(t, session)
 	if got := started.promptsContaining(startedAnswer); got != 1 {
@@ -91,6 +91,7 @@ func TestAnAnswerDuringTheBootOfARestartedAgentIsTypedOnlyOnceItsHarnessHasStart
 					restart.stop(t, w, app, agent)
 					synctest.Wait()
 				}
+				w.terms.StartNextClaudeLate()
 				restart.bringBack(t, app, agent.id, seed)
 				synctest.Wait()
 				answer()
@@ -113,6 +114,7 @@ func TestAnAnswerWaitingForAStoppedAgentIsTypedAsSoonAsItsHarnessHasStarted(t *t
 				synctest.Wait()
 				answer()
 				synctest.Wait()
+				w.terms.StartNextClaudeLate()
 				restart.bringBack(t, app, agent.id, seed)
 				synctest.Wait()
 				wantTypedOnlyOnceTheHarnessStarted(t, w, agent.id)

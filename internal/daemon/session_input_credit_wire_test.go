@@ -19,9 +19,7 @@ func TestADoorbellArmsNoAutoSettleButTheUsersAnswerInTheSameRunDoes(t *testing.T
 
 		w.advance(time.Minute)
 		sendAgentMessage(t, day.cli, "sender", day.id, "the build is green")
-		if got := pastedContaining(day.term, inboxDoorbell); got != 1 {
-			t.Fatalf("want one doorbell, got %q", day.term.Pasted())
-		}
+		day.tookDoorbells(1)
 		w.advance(40 * time.Second)
 		if s := queriedSession(t, day.cli, day.id); s.State != protocol.SessionStateWorking || s.AutoSettleFiresAt != nil || !protocol.Deref(s.TurnOwed) {
 			t.Fatalf("a day rung by a doorbell is %s with countdown %q and owed %v, want working, no countdown, still owed",
@@ -43,13 +41,12 @@ func TestADoorbellArmsNoAutoSettleButTheUsersAnswerInTheSameRunDoes(t *testing.T
 	})
 }
 
-func TestAnApprovalKeypressEarnsNoCreditAndHoldsAttnsDoorbellForTheQuietWindow(t *testing.T) {
+func TestAnApprovalKeypressEarnsNoCredit(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
 		setSetting(t, app, "auto_settle_enabled", "true")
 		agent := w.bubbleClaude(t, app, "shop")
-		registerSessions(t, w, cli, "sender")
 		app.TypeLine(agent.id, "edit the config")
 		agent.reply("Which file? <!-- attn:state=waiting_input -->")
 		agent.term.OnSubmit(nil)
@@ -63,7 +60,6 @@ func TestAnApprovalKeypressEarnsNoCreditAndHoldsAttnsDoorbellForTheQuietWindow(t
 
 		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(agent.self), Data: "y"})
 		w.advance(0)
-		answered := time.Now()
 		if err := cli.UpdateStateFromHookEvidence(protocol.TerminalID(w.Terminal(agent.id)), protocol.StateWorking, "", "", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -72,16 +68,37 @@ func TestAnApprovalKeypressEarnsNoCreditAndHoldsAttnsDoorbellForTheQuietWindow(t
 		if s := queriedSession(t, cli, agent.id); s.AutoSettleFiresAt != nil {
 			t.Fatalf("an approval keypress armed a countdown to %s", protocol.Deref(s.AutoSettleFiresAt))
 		}
-		agent.term.OnSubmit(agent.take)
+	})
+}
+
+func TestAnApprovalKeypressHoldsAttnsDoorbellForTheQuietWindow(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "auto_approve_enabled", "false")
+		agent := w.typedAgent(t, app)
+		registerSessions(t, w, cli, "sender")
+		app.TypeLine(agent.id, "edit the config")
+		agent.reports(protocol.StateWorking)
+		agent.reports(protocol.StateWaitingInput)
+		agent.reports(protocol.StatePendingApproval)
+		if s := queriedSession(t, cli, agent.id); s.State != protocol.SessionStatePendingApproval {
+			t.Fatalf("the agent is %s, want pending_approval", s.State)
+		}
+
+		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(w.Terminal(agent.id)), Data: "y"})
+		w.advance(0)
+		answered := time.Now()
+		agent.reports(protocol.StateWorking)
+		agent.reports(protocol.StateIdle)
 		if sent := sendAgentMessage(t, cli, "sender", agent.id, "the build is green"); sent.Status != protocol.AgentMsgStatusQueued {
 			t.Fatalf("mail right after an approval keypress = %+v, want it queued behind the quiet window", sent)
 		}
 		w.advance(time.Until(answered.Add(30*time.Second)) - time.Nanosecond)
-		if got := pastedContaining(agent.term, inboxDoorbell); got != 0 {
+		if got := pastedContaining(agent.term, cliInboxDoorbell); got != 0 {
 			t.Fatalf("attn rang %v after the user's answer, inside the quiet window: %q", time.Since(answered), agent.term.Pasted())
 		}
 		w.advance(time.Nanosecond)
-		if got := pastedContaining(agent.term, inboxDoorbell); got != 1 {
+		if got := pastedContaining(agent.term, cliInboxDoorbell); got != 1 {
 			t.Fatalf("30 s after the user's answer attn pasted %q, want the doorbell once", agent.term.Pasted())
 		}
 	})

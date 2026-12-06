@@ -13,7 +13,6 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/sessionmonitor"
 )
 
 func TestAStateFactThatSettlesATurnSaysWhetherTheUserOrTheAgentSettledIt(t *testing.T) {
@@ -42,12 +41,7 @@ func TestAStateFactThatSettlesATurnSaysWhetherTheUserOrTheAgentSettledIt(t *test
 
 		owes("run the migration")
 		sendAgentMessage(t, cli, "reviewer", agent.id, "the review is in")
-		w.advance(sessionmonitor.QuietWindow)
-		pasted := agent.term.Pasted()
-		if len(pasted) != 1 {
-			t.Fatalf("attn pasted %q, want one doorbell", pasted)
-		}
-		agent.take(pasted[0])
+		agent.tookDoorbells(1)
 		readInbox(t, cli, agent.id, 0)
 		agent.reply("Noted. <!-- attn:state=idle -->")
 		w.advance(time.Second)

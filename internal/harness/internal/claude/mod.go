@@ -132,9 +132,6 @@ func newClaudeMod(host harness.Host) *claudeMod {
 }
 
 func (m *claudeMod) forLaunch(terminal harness.TerminalID) claudeModSpec {
-	if !m.host.AgentSockets() {
-		return claudeModSpec{}
-	}
 	m.awaitFirstPoll(terminal)
 	if err := m.serve(); err != nil {
 		m.host.Logf("claude mod: this session is typed into: %v", err)
@@ -227,7 +224,7 @@ func (m *claudeMod) listen() error {
 		return err
 	}
 	socket := claudemod.SocketPath(m.host.DataDir())
-	listener, err := unixsock.ListenAtomically(socket)
+	listener, err := m.host.ListenAgentSocket(socket)
 	if err != nil {
 		return err
 	}
@@ -365,9 +362,6 @@ func (m *claudeMod) connectLocked(terminal harness.TerminalID, instance string) 
 }
 
 func (m *claudeMod) expectModsToReconnect() {
-	if !m.host.AgentSockets() {
-		return
-	}
 	sessions := m.host.Sessions()
 	live := m.host.Terminals().Live(context.Background())
 	for _, session := range sessions.List() {

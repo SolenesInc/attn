@@ -64,9 +64,6 @@ func (d *Daemon) conversation(sessionID protocol.SessionID) harness.Conversation
 }
 
 func (d *Daemon) hasChannel(agent harness.ID) bool {
-	if d.noAgentSockets {
-		return false
-	}
 	_, ok := harness.As[harness.Channel](d.harnessOf(agent))
 	return ok
 }

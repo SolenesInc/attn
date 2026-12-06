@@ -12,7 +12,7 @@ import (
 
 func setupAgentDesktop(t *testing.T) (*Daemon, profiles.Desktop) {
 	t.Helper()
-	return setupAgentDesktopOn(t, NewForTesting(filepath.Join(t.TempDir(), "test.sock")))
+	return setupAgentDesktopOn(t, NewForTesting(t, filepath.Join(t.TempDir(), "test.sock")))
 }
 
 func setupAgentDesktopOn(t *testing.T, d *Daemon) (*Daemon, profiles.Desktop) {

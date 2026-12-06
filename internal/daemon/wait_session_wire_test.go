@@ -19,12 +19,9 @@ func TestWaitUntilAsksTheAgentToWaitOnItsSeedUntilThatTime(t *testing.T) {
 		w.advance(time.Second)
 		synctest.Wait()
 
-		typed := ""
-		for _, input := range claude.term.Inputs() {
-			typed += input.Data
-		}
-		if want := `seed_wait({seed: "<seed>", at: "` + until.Format(time.RFC3339) + `"`; !strings.Contains(typed, want) || !strings.HasSuffix(typed, "\r") {
-			t.Fatalf("attn typed %q into the session, want a submitted request to run %q", typed, want)
+		prompts := claude.prompts()
+		if want := `seed_wait({seed: "<seed>", at: "` + until.Format(time.RFC3339) + `"`; len(prompts) != 1 || !strings.Contains(prompts[0], want) {
+			t.Fatalf("the agent took %q, want one request to run %q", prompts, want)
 		}
 	})
 }

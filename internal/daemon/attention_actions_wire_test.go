@@ -16,7 +16,6 @@ import (
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -126,12 +125,7 @@ func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
 			settleFromApp(app, booted)
 		}
 		sendAgentMessage(t, cli, "peer", claude.id, "the review is in")
-		w.advance(sessionmonitor.QuietWindow)
-		pasted := claude.term.Pasted()
-		if len(pasted) != 1 {
-			t.Fatalf("attn pasted %q, want one doorbell", pasted)
-		}
-		claude.take(pasted[0])
+		claude.tookDoorbells(1)
 		readInbox(t, cli, claude.id, 0)
 		claude.reply("The review found one bug, so I fixed it and landed it. <!-- attn:state=idle -->")
 		if stopped := queriedSession(t, cli, claude.id); protocol.Deref(stopped.TurnOwed) {
@@ -354,8 +348,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 					settleFromApp(app, booted)
 				}
 				sendAgentMessage(t, cli, "peer", claude.id, "the review is in")
-				w.advance(sessionmonitor.QuietWindow)
-				claude.take(claude.term.Pasted()[0])
+				claude.tookDoorbells(1)
 				readInbox(t, cli, claude.id, 0)
 				claude.reply("The review found one bug, so I fixed it and landed it. <!-- attn:state=idle -->")
 				w.advance(attentionStopWait)
