@@ -58,12 +58,15 @@ export type Home = {
   readonly profileId: string
 }
 
+export type PushKey = { readonly id: string; readonly key: string }
+
 export type LinkEvent =
   | {
       readonly _tag: 'Welcomed'
       readonly api: number
       readonly homeName: string
       readonly profileName: string
+      readonly pushKey?: PushKey
     }
   | {
       readonly _tag: 'Sessions'
@@ -287,6 +290,7 @@ const openSocket = (
           api: event.api,
           homeName: event.home_name,
           profileName: event.profile.name,
+          ...(event.push_key ? { pushKey: { id: event.push_key.id, key: event.push_key.key } } : {}),
         })
       case 'terminal_screen':
         return onTerminal({ _tag: 'Screen', screen: event, ansi: fromBase64(event.ansi) })

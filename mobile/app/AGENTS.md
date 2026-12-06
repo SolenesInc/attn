@@ -13,9 +13,10 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   secret `firebase/attn-google-services-json`.
 - Push opens a sealed note without the app's JS: Android in FCM's messaging
   service, iOS in a NotificationService extension that
-  `plugins/withNotificationService.cjs` adds at prebuild. Both read the phone's
-  Noise secret from `attn-keychain`'s `device-keys` entry, which `src/Phone.ts`
-  writes; on iOS the extension claims the app's Keychain group to read it.
+  `plugins/withNotificationService.cjs` adds at prebuild. Both look up the key
+  whose id leads the note in `attn-keychain`'s `push-keys` entry, which
+  `src/Phone.ts` writes from each home's `welcome` and prunes when a pairing
+  goes; on iOS the extension claims the app's Keychain group to read it.
 - Expo's permissions manager is not set up in this app, so `attn-push` asks for
   `POST_NOTIFICATIONS` through React Native's `PermissionAwareActivity`.
 - The app installs Expo modules without Expo's JS (`installedModule` in

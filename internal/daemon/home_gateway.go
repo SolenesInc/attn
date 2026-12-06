@@ -3,12 +3,14 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
 
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/protocol"
@@ -21,6 +23,8 @@ import (
 type HomeGatewayPhone struct {
 	PhoneID   string
 	ProfileID string
+	// PushKey is the pairing's, which the welcome carries; nil over a session a later break of X25519 opens.
+	PushKey *cloudlink.PushKey
 }
 
 // HomeGatewayStream carries one phone's Home Gateway messages, one JSON message per frame. Close must unblock Recv.
@@ -255,12 +259,16 @@ func (d *Daemon) homeGatewayWelcome(conn *homeGatewayConn) error {
 		return d.homeGatewayRefuse(conn, fmt.Sprintf("profile %s is gone from this home; pair the phone again", conn.phone.ProfileID))
 	}
 	conn.api = min(hello.API, homegateway.APIVersion)
-	if err := homeGatewaySend(conn, homegateway.HomeGatewayWelcome{
+	welcome := homegateway.HomeGatewayWelcome{
 		Event:    "welcome",
 		API:      conn.api,
 		HomeName: homeDisplayName(),
 		Profile:  homegateway.HomeGatewayProfile{ID: profile.ID, Name: profile.Name},
-	}); err != nil {
+	}
+	if key := conn.phone.PushKey; key != nil {
+		welcome.PushKey = &homegateway.HomeGatewayPushKey{ID: base64.RawURLEncoding.EncodeToString(key.ID), Key: base64.RawURLEncoding.EncodeToString(key.Key)}
+	}
+	if err := homeGatewaySend(conn, welcome); err != nil {
 		return err
 	}
 	if err := d.homeGatewaySendState(conn); err != nil {

@@ -19,36 +19,37 @@ struct PushNote: Decodable {
   let ask_id: String?
 }
 
-enum PushKey {
-  static let info = Data("attn push v1".utf8)
-  static let suite = HPKE.Ciphersuite(kem: .Curve25519_HKDF_SHA256, kdf: .HKDF_SHA256, aead: .chaChaPoly)
+struct StoredPushKey: Decodable {
+  let key: String
+}
 
-  static func noiseSecret() -> Data? {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "AttnKeychainGroup") as? String else { return nil }
+enum SealedNote {
+  static let keyIDBytes = 8
+
+  static func pushKeys() -> [String: StoredPushKey] {
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "AttnKeychainGroup") as? String else { return [:] }
     let query: [CFString: Any] = [
       kSecClass: kSecClassGenericPassword,
       kSecAttrService: "codes.attn.mobile",
-      kSecAttrAccount: "device-keys",
+      kSecAttrAccount: "push-keys",
       kSecAttrAccessGroup: group,
       kSecReturnData: true,
       kSecMatchLimit: kSecMatchLimitOne,
     ]
     var found: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
-      let data = found as? Data,
-      let keys = try? JSONDecoder().decode([String: String].self, from: data),
-      let noise = keys["noise"]
-    else { return nil }
-    return Data(base64URL: noise)
+    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data,
+      let keys = try? JSONDecoder().decode([String: StoredPushKey].self, from: data)
+    else { return [:] }
+    return keys
   }
 
-  static func open(_ userInfo: [AnyHashable: Any]) -> PushNote? {
+  static func open(_ userInfo: [AnyHashable: Any], pushKeys: [String: StoredPushKey]) -> PushNote? {
     guard let encoded = userInfo["attn"] as? String,
-      let sealed = Data(base64URL: encoded), sealed.count > 32,
-      let secret = noiseSecret(),
-      let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: secret),
-      var recipient = try? HPKE.Recipient(privateKey: key, ciphersuite: suite, info: info, encapsulatedKey: sealed.prefix(32)),
-      let plaintext = try? recipient.open(sealed.dropFirst(32))
+      let sealed = Data(base64URL: encoded), sealed.count > keyIDBytes,
+      let stored = pushKeys[sealed.prefix(keyIDBytes).base64URLEncodedString()],
+      let key = Data(base64URL: stored.key),
+      let box = try? ChaChaPoly.SealedBox(combined: sealed.dropFirst(keyIDBytes)),
+      let plaintext = try? ChaChaPoly.open(box, using: SymmetricKey(data: key))
     else { return nil }
     return try? JSONDecoder().decode(PushNote.self, from: plaintext)
   }
@@ -56,7 +57,7 @@ enum PushKey {
 
 class NotificationService: UNNotificationServiceExtension {
   override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
-    guard let note = PushKey.open(request.content.userInfo),
+    guard let note = SealedNote.open(request.content.userInfo, pushKeys: SealedNote.pushKeys()),
       let content = request.content.mutableCopy() as? UNMutableNotificationContent
     else { return contentHandler(request.content) }
     content.title = note.title.isEmpty ? "attn" : note.title
@@ -94,5 +95,10 @@ extension Data {
     var base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
     base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
     self.init(base64Encoded: base64)
+  }
+
+  func base64URLEncodedString() -> String {
+    base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: "=", with: "")
   }
 }

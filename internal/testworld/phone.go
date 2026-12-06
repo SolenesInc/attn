@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/flynn/noise"
+	"golang.org/x/crypto/chacha20poly1305"
 	"nhooyr.io/websocket"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -31,6 +32,8 @@ type Phone struct {
 	name  string
 	sign  ed25519.PrivateKey
 	noise noise.DHKey
+	// pushKeys holds the push keys the home's welcomes carried, by base64url key id, as the phone app's keychain does.
+	pushKeys map[string][]byte
 }
 
 type PhoneQR struct {
@@ -60,7 +63,7 @@ func NewPhone(t *testing.T, cloud *Cloud, name string) *Phone {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Phone{t: t, cloud: cloud, name: name, sign: sign, noise: key}
+	return &Phone{t: t, cloud: cloud, name: name, sign: sign, noise: key, pushKeys: map[string][]byte{}}
 }
 
 func (p *Phone) PhoneID() string { return keyID(p.sign.Public().(ed25519.PublicKey)) }
@@ -335,6 +338,9 @@ func (s *PhoneSocket) Hello() homegateway.HomeGatewayWelcome {
 	if err := json.Unmarshal(raw, &welcome); err != nil || welcome.Event != "welcome" {
 		s.t.Fatalf("home answered hello with %s", raw)
 	}
+	if welcome.PushKey != nil {
+		s.phone.pushKeys[welcome.PushKey.ID] = mustUnb64(welcome.PushKey.Key)
+	}
 	return welcome
 }
 
@@ -389,24 +395,52 @@ func (s *PhoneSocket) RegisterForPush() {
 	}
 }
 
-// OpenPush decrypts a push addressed to this phone the way the phone app's extension does.
+// OpenPush decrypts a push addressed to this phone the way the phone app's extension does: with the push key its id
+// names once a welcome carried one, and with HPKE to the phone's Noise key, as the app before push keys did, until then.
 func (p *Phone) OpenPush(push Push) (PushNote, error) {
 	sealed, err := base64.RawURLEncoding.DecodeString(push.Ciphertext)
 	if err != nil {
 		return PushNote{}, err
 	}
-	private, err := ecdh.X25519().NewPrivateKey(p.noise.Private)
-	if err != nil {
-		return PushNote{}, err
+	var plaintext []byte
+	if len(p.pushKeys) > 0 {
+		plaintext, err = p.openWithPushKey(sealed)
+	} else {
+		plaintext, err = p.openWithHPKE(sealed)
 	}
-	key, err := hpke.NewDHKEMPrivateKey(private)
-	if err != nil {
-		return PushNote{}, err
-	}
-	plaintext, err := hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("attn push v1"), sealed)
 	if err != nil {
 		return PushNote{}, fmt.Errorf("opening the push: %w", err)
 	}
 	var note PushNote
 	return note, json.Unmarshal(plaintext, &note)
+}
+
+const pushKeyIDBytes = 8
+
+func (p *Phone) openWithPushKey(sealed []byte) ([]byte, error) {
+	if len(sealed) < pushKeyIDBytes+chacha20poly1305.NonceSize {
+		return nil, fmt.Errorf("%d bytes is too short for a note sealed with a push key", len(sealed))
+	}
+	key, ok := p.pushKeys[b64(sealed[:pushKeyIDBytes])]
+	if !ok {
+		return nil, fmt.Errorf("no push key has id %s", b64(sealed[:pushKeyIDBytes]))
+	}
+	aead, err := chacha20poly1305.New(key)
+	if err != nil {
+		return nil, err
+	}
+	nonce := sealed[pushKeyIDBytes : pushKeyIDBytes+chacha20poly1305.NonceSize]
+	return aead.Open(nil, nonce, sealed[pushKeyIDBytes+chacha20poly1305.NonceSize:], nil)
+}
+
+func (p *Phone) openWithHPKE(sealed []byte) ([]byte, error) {
+	private, err := ecdh.X25519().NewPrivateKey(p.noise.Private)
+	if err != nil {
+		return nil, err
+	}
+	key, err := hpke.NewDHKEMPrivateKey(private)
+	if err != nil {
+		return nil, err
+	}
+	return hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("attn push v1"), sealed)
 }

@@ -38,6 +38,7 @@ type Pairing struct {
 	PhoneSignPub  []byte
 	PhoneNoisePub []byte
 	Name          string
+	PushKey       *PushKey
 }
 
 type Phone struct {
@@ -54,7 +55,11 @@ type Stream interface {
 type Home interface {
 	Pairings() ([]Pairing, error)
 	AddPairing(Pairing) error
-	Serve(Phone, Stream)
+	// PushKey returns the pairing's push key, storing fresh first when the pairing has none.
+	PushKey(phone Phone, fresh PushKey) (PushKey, error)
+	// Serve answers the phone over stream. pushKey is the pairing's, for the phone to open its notes with; it is nil
+	// over a classical session, which a later break of X25519 opens.
+	Serve(phone Phone, stream Stream, pushKey *PushKey)
 	Changed()
 	Logf(format string, args ...any)
 }
@@ -764,10 +769,18 @@ func (d *phoneConn) acceptFirstMessage(ciphertext []byte) error {
 	if err := d.openStreamIfStillPaired(plaintext); err != nil {
 		return err
 	}
+	var pushKey *PushKey
+	if d.kind.hybrid() {
+		key, err := link.cfg.Home.PushKey(d.phone, NewPushKey())
+		if err != nil {
+			return fmt.Errorf("the pairing's push key: %w", err)
+		}
+		pushKey = &key
+	}
 	d.session.serving.Add(1)
 	go func() {
 		defer d.session.serving.Done()
-		link.cfg.Home.Serve(d.phone, d.stream)
+		link.cfg.Home.Serve(d.phone, d.stream, pushKey)
 	}()
 	return nil
 }

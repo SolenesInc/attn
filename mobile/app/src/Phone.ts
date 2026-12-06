@@ -7,6 +7,7 @@ import {
   type Link,
   type LinkEvent,
   type OpenTerminal,
+  type PushKey,
   type Reply,
   type TerminalRequest,
   type TerminalSink,
@@ -64,6 +65,9 @@ type Attachment = {
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
 const keysKey = 'device-keys'
+// Read by the notification services without the app: { [key id]: { key, pairing } }, both base64url.
+const pushKeysKey = 'push-keys'
+type StoredPushKeys = Record<string, { readonly key: string; readonly pairing: string }>
 
 export class Phone extends Context.Service<
   Phone,
@@ -126,6 +130,32 @@ export class Phone extends Context.Service<
           throw error
         }))
 
+      let pushKeysWritten = Promise.resolve()
+      const updatePushKeys = (update: (stored: StoredPushKeys) => StoredPushKeys) =>
+        (pushKeysWritten = pushKeysWritten
+          .catch(() => {})
+          .then(async () => {
+            const stored = await keychain.get(pushKeysKey)
+            const current: StoredPushKeys = stored === null ? {} : JSON.parse(stored)
+            const next = update(current)
+            if (JSON.stringify(next) !== JSON.stringify(current)) {
+              await keychain.set(pushKeysKey, JSON.stringify(next))
+            }
+          }))
+      const keepPushKey = (pairingId: string, pushKey: PushKey) =>
+        updatePushKeys((stored) => ({
+          ...Object.fromEntries(Object.entries(stored).filter(([, entry]) => entry.pairing !== pairingId)),
+          [pushKey.id]: { key: pushKey.key, pairing: pairingId },
+        }))
+      const forgetPushKeysOutside = (pairings: ReadonlyArray<Pairing>) =>
+        updatePushKeys((stored) =>
+          Object.fromEntries(
+            Object.entries(stored).filter(([, entry]) =>
+              pairings.some((pairing) => pairing.id === entry.pairing),
+            ),
+          ),
+        )
+
       const linked = (pairingId: string) =>
         Effect.suspend(() => {
           const link = links.get(pairingId)
@@ -136,9 +166,10 @@ export class Phone extends Context.Service<
 
       const savePairings = (pairings: ReadonlyArray<Pairing>) =>
         Effect.tryPromise({
-          try: () => {
+          try: async () => {
             const stored = JSON.stringify(pairings)
-            return keychain.setPairings ? keychain.setPairings(stored) : keychain.set(pairingsKey, stored)
+            await (keychain.setPairings ? keychain.setPairings(stored) : keychain.set(pairingsKey, stored))
+            await forgetPushKeysOutside(pairings)
           },
           catch: phoneError,
         })
@@ -198,7 +229,12 @@ export class Phone extends Context.Service<
             Effect.acquireRelease(
               Effect.tryPromise(phoneKeys).pipe(
                 Effect.map((keys) => {
-                  const link = runLink(noise, target, keys, (event) => Queue.offerUnsafe(queue, event))
+                  const link = runLink(noise, target, keys, (event) => {
+                    if (event._tag === 'Welcomed' && event.pushKey !== undefined) {
+                      void keepPushKey(target.id, event.pushKey)
+                    }
+                    Queue.offerUnsafe(queue, event)
+                  })
                   links.set(target.id, link)
                   for (const attachment of attachmentsOf(target.id)) attachOn(link, attachment)
                   return link

@@ -41,6 +41,20 @@ model HomeGatewayWelcome {
   api: int32;
   home_name: string;
   profile: HomeGatewayProfile;
+  // Only over a session whose handshake mixed in ML-KEM-768: the key the
+  // home seals this pairing's push notes with. It stays the same until the
+  // phone pairs again.
+  push_key?: HomeGatewayPushKey;
+}
+
+// The phone's notification service opens a push note, the base64url of
+// id ‖ 12-byte nonce ‖ ChaCha20-Poly1305 ciphertext and tag (no associated
+// data), with the key whose id leads it.
+model HomeGatewayPushKey {
+  // base64url of 8 bytes.
+  id: string;
+  // base64url of 32 bytes.
+  key: string;
 }
 
 model HomeGatewayProfile {

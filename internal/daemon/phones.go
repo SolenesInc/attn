@@ -118,7 +118,11 @@ func (h phoneHome) Pairings() ([]cloudlink.Pairing, error) {
 	}
 	pairings := make([]cloudlink.Pairing, 0, len(stored))
 	for _, p := range stored {
-		pairings = append(pairings, cloudlink.Pairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: p.Name})
+		pairing := cloudlink.Pairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: p.Name}
+		if p.PushKey != nil {
+			pairing.PushKey = &cloudlink.PushKey{ID: p.PushKey.ID, Key: p.PushKey.Key}
+		}
+		pairings = append(pairings, pairing)
 	}
 	return pairings, nil
 }
@@ -135,10 +139,15 @@ func (h phoneHome) AddPairing(p cloudlink.Pairing) error {
 	return nil
 }
 
-func (h phoneHome) Serve(phone cloudlink.Phone, stream cloudlink.Stream) {
+func (h phoneHome) PushKey(phone cloudlink.Phone, fresh cloudlink.PushKey) (cloudlink.PushKey, error) {
+	key, err := h.d.store.PhonePushKey(phone.ID, phone.ProfileID, store.PhonePushKey{ID: fresh.ID, Key: fresh.Key})
+	return cloudlink.PushKey{ID: key.ID, Key: key.Key}, err
+}
+
+func (h phoneHome) Serve(phone cloudlink.Phone, stream cloudlink.Stream, pushKey *cloudlink.PushKey) {
 	d := h.d
 	d.touchPhonePairing(phone)
-	err := d.ServeHomeGateway(HomeGatewayPhone{PhoneID: phone.ID, ProfileID: phone.ProfileID}, stream)
+	err := d.ServeHomeGateway(HomeGatewayPhone{PhoneID: phone.ID, ProfileID: phone.ProfileID, PushKey: pushKey}, stream)
 	d.touchPhonePairing(phone)
 	d.logf("phones: phone %s left profile %s: %v", phone.ID, phone.ProfileID, err)
 }
