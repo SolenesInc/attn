@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Accepting a refinement of a selection that ends in a newline joins the next line",
+  "at": "2026-12-06T02:53:54.647Z",
+  "detail": "Review of 8cfdf81b5..3d162a4f9. Reviewer s-gy29wz, session 8a409414. Reproduced in the app wire harness with its fake daemon (no real-app run), confirmed by a fresh Sonnet subagent. Probes are attached to s-gy29wz.\n\n959c52e0e (s-whv9bd), P1: Accepting a refinement of a selection that ends in a newline joins the next line.\n\nWhere: margin.rs:308-312, 454-466; live_docs.rs:338-352 (splice at livedoc_refine.go:237-238).\nTrigger: caret at a line start, Shift+Down, Mod+K, Tighten, Tab. \"…next week.\\nThen we rest.\" becomes \"We ship next week.Then we rest.\". Haiku with attn's prompt returned no trailing newline in 6/6 runs. Accepted edits start reviewed, so there is no Revert. A Diagram on the same selection also goes after the next line (livedoc_refine.go:239-243, from reading). The real daemon behavior here is from code.\nFix needs: end the refined range before the trailing newline(s), as last_line already assumes selections can have one.\n"
+}
