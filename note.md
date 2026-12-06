@@ -1,0 +1,1 @@
+If the daemon takes a follow-up but its acknowledgement arrives late, pressing Send again delivers the message and records its seed note once. You can still send the same words again as a new follow-up.
