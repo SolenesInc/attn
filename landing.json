@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8cfdf81b5fed82488523aff70c2b9993ab973312",
+  "head": "cee2d327ef8df3b18560f662e46cb3a0a043820b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 209.353,
+    "ranOn": "cee2d327ef8df3b18560f662e46cb3a0a043820b"
+  },
+  "acknowledgedFlake": {
+    "test": "TestAShellIsWorkingOnlyWhileACommandRunsWhateverItsRuntimeClaims",
+    "owner": "s-79cgnv"
+  },
+  "fixesBugs": [
+    "947de92"
+  ],
+  "noMediaReason": "daemon fix with a wire test",
+  "recordings": []
+}
