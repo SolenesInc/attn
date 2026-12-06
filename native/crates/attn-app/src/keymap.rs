@@ -722,7 +722,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::NotebookToggleFiles, "mod+shift+\\"),
     (Action::NotebookNextReview, "mod+alt+."),
     (Action::NotebookComment, "mod+alt+/"),
-    (Action::NotebookChooseAgent, "mod+alt+t"),
+    (Action::NotebookChooseAgent, "mod+alt+shift+t"),
     (Action::NoteNew, "mod+alt+w"),
     (Action::FileOpen, "mod+shift+p"),
     (Action::BoardOpen, "mod+alt+g"),

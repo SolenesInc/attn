@@ -70,6 +70,14 @@ fn note_beside(bound: Option<&str>) -> (Disk, World) {
     (disk, world)
 }
 
+fn choose_agent() -> &'static str {
+    if crate::wire::mac() {
+        "mod+alt+t"
+    } else {
+        "mod+alt+shift+t"
+    }
+}
+
 fn chip(world: &World) -> Option<String> {
     world
         .screen()
@@ -159,7 +167,7 @@ fn a_comment_on_a_selection_goes_to_the_agent_the_note_opened_beside_and_then_to
         .remove(0);
     assert_eq!(submit["path"], json!(format!("{NOTEBOOK}/{PATH}")));
 
-    world.gesture(|d| d.press("mod+alt+t"));
+    world.gesture(|d| d.press(choose_agent()));
     world.settle();
     world.gesture(|d| d.click(Target::key("notebook.tile.n.agent.session.s-b")));
     world.settle();

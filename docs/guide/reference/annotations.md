@@ -82,7 +82,7 @@ under the note names the agent your comments go to, as **→ name**. It is the
 agent the note opened beside, or the agent that ran `attn open` on it. In the
 Notebook, it is the agent the window shows.
 
-Click the name, or press Cmd+Option+T (Ctrl+Alt+T on Linux), to pick another
+Click the name, or press Cmd+Option+T (Ctrl+Alt+Shift+T on Linux), to pick another
 live agent of your profile. An editor tile stays with the agent you pick.
 
 To comment, select a passage and click **Comment** beside **Refine**, or press
