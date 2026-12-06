@@ -236,3 +236,39 @@ fn a_comment_held_while_the_agent_waits_on_an_approval_stays_in_the_bar_to_send_
     );
     assert_eq!(status(&world).as_deref(), Some("Sent ✓"));
 }
+
+#[test]
+fn the_fullscreen_notebook_names_the_agent_behind_it_and_sends_a_comment_there() {
+    let disk = Disk::with(&[("knowledge/index.md", NOTE)]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    serve_annotations(&world);
+    with_sessions(&mut world);
+    open_fullscreen(&mut world);
+    let chip = world
+        .screen()
+        .find(Target::key("notebook.agent"))
+        .and_then(|n| n.name);
+    assert_eq!(chip.as_deref(), Some("Agent: Agent a"));
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("shift+end");
+        d.press("mod+alt+/");
+    });
+    world.settle();
+    world.gesture(|d| {
+        d.type_text("Which launcher?");
+        d.press("enter");
+    });
+    world.settle();
+    let sent = sent_to(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0.as_deref(), Some("s-a"));
+    assert_eq!(
+        saved_comments(&world),
+        vec![("Which launcher?".to_owned(), PASSAGE.to_owned())]
+    );
+}

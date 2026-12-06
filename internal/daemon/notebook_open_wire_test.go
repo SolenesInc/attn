@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,7 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestOpeningANotebookNoteShowsItInTheLiveEditorBesideTheCallerAndOtherFilesInTheReader(t *testing.T) {
+func TestOpeningANotebookNoteShowsItInTheLiveEditorBesideTheCallerAndAReviewInTheReader(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	writer := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -19,10 +18,9 @@ func TestOpeningANotebookNoteShowsItInTheLiveEditorBesideTheCallerAndOtherFilesI
 		return agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	}
 	note := filepath.Join(fsNotebookRoot(t, w), "writing-inbox", "launch-post.md")
-	outside := filepath.Join(w.Path("shop"), "plan.md")
-	for _, path := range []string{note, outside} {
-		fsWriteFile(t, path, []byte("# A title\n"))
-	}
+	review := filepath.Join(fsNotebookRoot(t, w), "writing-inbox", "review.md")
+	fsWriteFile(t, note, []byte("# A title\n"))
+	fsWriteFile(t, review, []byte("---\nattn: review\n---\n# A change\n"))
 	open := func(session string, path string) {
 		t.Helper()
 		opened := narrowed[protocol.OpenResult](t, agent(session).mustCall(t, "open", map[string]any{"path": path}).StructuredContent)
@@ -49,17 +47,14 @@ func TestOpeningANotebookNoteShowsItInTheLiveEditorBesideTheCallerAndOtherFilesI
 		t.Errorf("after a second session opened the note the editor tiles are %+v, want the one tile, now bound to %s", got, other)
 	}
 
-	open(writer, outside)
+	open(writer, review)
 	readers := 0
 	for _, tile := range desktopTree(t, currentDesktop(t, w)).tiles() {
-		if tile.TileKind == "markdown" && strings.Contains(tile.TileParams, outside) {
+		if tile.TileKind == "markdown" && strings.Contains(tile.TileParams, "review.md") {
 			readers++
 		}
 	}
 	if readers != 1 || len(editors()) != 1 {
-		t.Errorf("after open of a file outside the Notebook there are %d markdown tiles for it and %d editor tiles, want 1 and 1", readers, len(editors()))
-	}
-	if _, err := os.Stat(note); err != nil {
-		t.Fatal(err)
+		t.Errorf("after open of a review document in the Notebook there are %d markdown tiles for it and %d editor tiles, want 1 and 1", readers, len(editors()))
 	}
 }
