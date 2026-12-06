@@ -110,7 +110,7 @@ func TestEveryCommandRefusesAnArgumentItDoesNotTakeSayingWhichItDoes(t *testing.
 	text, failed := agent.script(t, "attn_do", `const refused = {};
 for (const name of Object.keys(globalThis)) {
 	if (typeof globalThis[name] !== "function" || name === "Refusal") continue;
-	try { globalThis[name]({session: "someone-else"}) } catch (e) { refused[name] = {code: e.code, message: e.message, fix: e.fix} }
+	try { globalThis[name]({session: "someone-else"}) } catch (e) { refused[name] = {code: e.code, message: e.message, fix: e.fix?.split("\n").slice(0, 2).join("\n")} }
 }
 return refused`)
 	said, _ := scriptAnswer(t, text)
@@ -123,9 +123,13 @@ return refused`)
 			t.Errorf("%s with an argument it does not take was refused with %+v, want a usage refusal naming the argument, with a fix", tool, got)
 		}
 	}
-	for _, want := range []string{"seed_note({seed, text, handoff?: true, ring?: true})", "\n- seed: string. ", "\n- text: string. "} {
-		if !strings.Contains(refused["seed_note"].Fix, want) {
-			t.Errorf("seed_note's usage refusal lacks %q in its fix:\n%s", want, refused["seed_note"].Fix)
+	noteText, noteFailed := agent.script(t, "attn_do", "seed_note({id: 's-1', text: 'x'})")
+	if !noteFailed {
+		t.Errorf("seed_note with an argument it does not take answered %q, want a refusal", noteText)
+	}
+	for _, want := range []string{"\"id\"", "seed_note({seed, text, handoff?: true, ring?: true})", "\n- seed: string. ", "\n- text: string. "} {
+		if !strings.Contains(noteText, want) {
+			t.Errorf("seed_note's refusal of an argument it does not take lacks %q:\n%s", want, noteText)
 		}
 	}
 	for command, want := range map[string]string{"seed_note": "seed_note({seed, text, handoff?: true, ring?: true})", "seed note": "seed_note({", "seed_check": "seed_check_report({"} {
