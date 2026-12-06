@@ -348,6 +348,12 @@ fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it()
         }
     }
 
+    world.advance(std::time::Duration::from_secs(6));
+    assert!(
+        world.runtime_is_at_rest(),
+        "the open launcher draws nothing while idle"
+    );
+
     press(&mut world, Key::Enter);
 
     let sent = spawns(&world);
@@ -382,6 +388,11 @@ fn right_lists_auto_each_clone_under_its_machine_and_clone_here_and_typing_filte
         ]
     );
     assert_eq!(highlighted_place(&world).as_deref(), Some("Auto"));
+    world.advance(std::time::Duration::from_secs(6));
+    assert!(
+        world.runtime_is_at_rest(),
+        "the open places draw nothing while idle"
+    );
 
     type_text(&mut world, "sandbox");
     assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
@@ -519,17 +530,17 @@ fn owner_and_name_offer_a_clone_only_for_a_repository_no_known_one_starts_with()
     for _ in 0.."acme/at".len() {
         press(&mut world, Key::Backspace);
     }
-    type_text(&mut world, "acme/calc");
+    type_text(&mut world, "acme/Calc");
     let listed = rows(&world);
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert!(
-        listed[0].1.contains("acme/calc") && listed[0].1.contains("clone"),
+        listed[0].1.contains("acme/Calc") && listed[0].1.contains("clone"),
         "{listed:?}"
     );
 
     press(&mut world, Key::Enter);
     let sent = spawns(&world);
-    assert_eq!(sent[0]["repository"], "github.com/acme/calc");
+    assert_eq!(sent[0]["repository"], "github.com/acme/Calc", "as typed");
     assert!(sent[0]["host"].is_null());
 }
 
