@@ -2344,37 +2344,15 @@ fn launch(
         (None, Some(row)) => row.host.clone(),
         (None, None) => browsed.as_ref().and_then(|(_, host)| host.clone()),
     };
-    let agent = if terminal {
-        TERMINAL.to_owned()
-    } else {
-        launcher.agent(state)
-    };
-    if agent.is_empty() {
-        crate::picker::ask_for_harness(state, which, tx);
-        return;
-    }
-    if let Some(refused) = launcher.refusal(state, host.as_deref(), &agent) {
-        let launcher = state.window.launching.launcher_mut(which).expect("open");
-        launcher.problem = Some(refused);
-        return;
-    }
-    let start = Start {
-        which,
-        opening: launcher.opening,
-        yolo: agent != TERMINAL && launcher.choice.yolo_for(state, &agent),
-        agent,
-        host: host.clone(),
-        desktop: launcher.desktop.clone(),
-        anchor: launcher.anchor.clone(),
-        direction: launcher.direction,
-        replaces: launcher.replaces.clone(),
-    };
     let typed = match (&launcher.place, &row, browsed) {
         (None, None, Some((path, _))) => Some(paths::normalize(
             &path,
             &launcher.home(state, host.as_deref()),
         )),
         _ => None,
+    };
+    let Some(start) = prepare_start(state, which, host.clone(), terminal, tx) else {
+        return;
     };
     under_way(state, which, host.clone(), tx);
     let Some(typed) = typed else {
@@ -2411,6 +2389,42 @@ fn launch(
     );
 }
 
+/// The start the open launcher makes on `host`, once it has a harness and `host` can run it.
+fn prepare_start(
+    state: &mut State,
+    which: Which,
+    host: Option<String>,
+    terminal: bool,
+    tx: &mut Tx,
+) -> Option<Start> {
+    let launcher = state.window.launching.launcher(which)?;
+    let agent = if terminal {
+        TERMINAL.to_owned()
+    } else {
+        launcher.agent(state)
+    };
+    if agent.is_empty() {
+        crate::picker::ask_for_harness(state, which, tx);
+        return None;
+    }
+    if let Some(refused) = launcher.refusal(state, host.as_deref(), &agent) {
+        let launcher = state.window.launching.launcher_mut(which).expect("open");
+        launcher.problem = Some(refused);
+        return None;
+    }
+    Some(Start {
+        which,
+        opening: launcher.opening,
+        yolo: agent != TERMINAL && launcher.choice.yolo_for(state, &agent),
+        agent,
+        host,
+        desktop: launcher.desktop.clone(),
+        anchor: launcher.anchor.clone(),
+        direction: launcher.direction,
+        replaces: launcher.replaces.clone(),
+    })
+}
+
 /// The launcher takes no input while its start is on its way, and counts a stalled outpost's
 /// silence.
 fn under_way(state: &mut State, which: Which, host: Option<String>, tx: &mut Tx) {
@@ -2441,43 +2455,21 @@ fn launch_repository(
     terminal: bool,
     tx: &mut Tx,
 ) {
-    let Some(launcher) = state.window.launching.launcher(which) else {
-        return;
-    };
-    if launcher.busy {
-        return;
-    }
-    let agent = if terminal {
-        TERMINAL.to_owned()
-    } else {
-        launcher.agent(state)
-    };
-    if agent.is_empty() {
-        crate::picker::ask_for_harness(state, which, tx);
+    if state
+        .window
+        .launching
+        .launcher(which)
+        .is_none_or(|l| l.busy)
+    {
         return;
     }
     let on_outpost = host
         .clone()
         .filter(|h| outpost(outposts(state), h).is_some());
-    if let Some(refused) = on_outpost
-        .as_deref()
-        .and_then(|h| launcher.refusal(state, Some(h), &agent))
-    {
-        let launcher = state.window.launching.launcher_mut(which).expect("open");
-        launcher.problem = Some(refused);
+    let Some(start) = prepare_start(state, which, on_outpost.clone(), terminal, tx) else {
         return;
-    }
-    let start = Start {
-        which,
-        opening: launcher.opening,
-        yolo: agent != TERMINAL && launcher.choice.yolo_for(state, &agent),
-        agent,
-        host,
-        desktop: launcher.desktop.clone(),
-        anchor: launcher.anchor.clone(),
-        direction: launcher.direction,
-        replaces: launcher.replaces.clone(),
     };
+    let start = Start { host, ..start };
     under_way(state, which, on_outpost, tx);
     let spawn = Spawn {
         repository: Some(identity),
