@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A plugin MCP server name already in the Codex config can stop Codex",
+  "at": "2026-12-06T01:51:19.148Z",
+  "detail": "Commit 81f3259bc. P1: A plugin MCP server name already in the Codex config can stop Codex\n\n\n- **Location:** `internal/harness/internal/codex/hooks.go:65`.\n- **Trigger:** `config.toml` has `[mcp_servers.github]` with `command`, and a plugin declares an HTTP server `github`, or the reverse.\n- **Why it matters:** Codex merges the two entries and refuses to load: `url is not supported for stdio in mcp_servers.github`. No Codex session starts until the user disables the plugin or edits the config.\n- **Fix needs:** a plugin server must not merge into a server the user configured, by a name that cannot collide or by skipping the plugin's server. `shared.go` adds the same keys, so cover shared Codex too.\n- **Measured:** codex-cli 0.167.0 with an isolated `CODEX_HOME`: `codex exec`, the interactive TUI, and app-server `thread/start` all failed.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/codex/hooks.go",
+    "line": 65
+  },
+  "culprit": "81f3259bcb81085607f66168cb309ee0f961c22f"
+}
