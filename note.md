@@ -1,0 +1,1 @@
+`attn notebook edit <note> --old X` with no `--new` now refuses with "--new is required" and leaves the note alone; before, the daemon read the missing flag as an empty replacement and deleted the passage (bug 0b6ccd0). An explicit `--new ""` still deletes the passage, and the notebook_edit tool already required `new`.
