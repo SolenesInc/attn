@@ -36,8 +36,10 @@ type Scripts func(file string) ([]byte, error)
 // Folder is what Check sees of the view's folder. A caller that reads only the
 // parts passes the zero Folder.
 type Folder struct {
-	// Has says whether the folder holds a file at this path.
-	Has func(file string) bool
+	// Stranded says whether program, named without a slash, is a file in the
+	// folder that the machine running the view's commands does not find on its
+	// PATH, so the command cannot start. It is nil where that PATH is unknown.
+	Stranded func(program string) bool
 	// Scripts is nil while scripted tiles are off, and Check then refuses
 	// the script part.
 	Scripts Scripts
@@ -636,13 +638,13 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// programOnPath reports a program named without a slash that is also a file in
-// the view's folder: it runs from PATH, so the file beside the view never does.
-func (c *checker) programOnPath(line int, runner, program string) {
-	if strings.Contains(program, "/") || c.folder.Has == nil || !c.folder.Has(program) {
+// stranded reports a program named without a slash that PATH does not hold
+// and the view's folder does: the command looks only on PATH, so it cannot start.
+func (c *checker) stranded(line int, runner, program string) {
+	if strings.Contains(program, "/") || c.folder.Stranded == nil || !c.folder.Stranded(program) {
 		return
 	}
-	c.report(line, fmt.Sprintf("Write %q to run the file in the view's folder.", "./"+program), "%s runs %q from the programs installed on PATH, not the file of that name in the view's folder", runner, program)
+	c.report(line, fmt.Sprintf("Write %q to run the file in the view's folder.", "./"+program), "%s looks for %q on PATH, where there is none, and not in the view's folder", runner, program)
 }
 
 func (c *checker) inFolder(line int, file string) bool {
@@ -1148,7 +1150,7 @@ func (c *checker) source(line int, part catalog.Part, args map[string]string) st
 	if words := strings.Fields(args["run"]); len(words) > 0 && strings.Contains(words[0], "/") && !filepath.IsLocal(words[0]) {
 		c.report(line, "Run a program by its name, such as \"gh\", or put it in the view's folder and name it from there, such as \"scripts/status.sh\".", "run= runs %q, which is outside the view's folder", words[0])
 	} else if len(words) > 0 {
-		c.programOnPath(line, "run=", words[0])
+		c.stranded(line, "run=", words[0])
 	}
 	if every, ok := args["every"]; ok && len(given) == 1 && given[0] != "run" {
 		c.report(line, "Remove every=, or use run=.", "every= reruns a run= command, and this part has none")
@@ -1280,7 +1282,7 @@ func (c *checker) ownCommands(b document.Block) []out {
 			c.report(l.line, "Run a program by its name, such as \"gh\", or put it in the view's folder and name it from there, such as \"scripts/rerun.sh\".", "%q runs %q, which is outside the view's folder", name, program)
 			continue
 		}
-		c.programOnPath(l.line, strconv.Quote(name), program)
+		c.stranded(l.line, strconv.Quote(name), program)
 		args := []any{}
 		for _, t := range tokens[1:] {
 			args = append(args, c.template(l.line, t.word(), unknown))

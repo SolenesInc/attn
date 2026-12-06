@@ -42,22 +42,19 @@ func (f Files) size() int {
 }
 
 // folder is the files as the checker sees them, with their tile scripts while
-// scripted tiles are on.
+// scripted tiles are on. The machine that runs the view's commands is
+// elsewhere, so it cannot say which programs are on its PATH.
 func (f Files) folder(scripted bool) viewlang.Folder {
-	seen := viewlang.Folder{Has: func(file string) bool {
-		_, ok := f[file]
-		return ok
-	}}
-	if scripted {
-		seen.Scripts = func(file string) ([]byte, error) {
-			content, ok := f[file]
-			if !ok {
-				return nil, fs.ErrNotExist
-			}
-			return content, nil
-		}
+	if !scripted {
+		return viewlang.Folder{}
 	}
-	return seen
+	return viewlang.Folder{Scripts: func(file string) ([]byte, error) {
+		content, ok := f[file]
+		if !ok {
+			return nil, fs.ErrNotExist
+		}
+		return content, nil
+	}}
 }
 
 var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`) })

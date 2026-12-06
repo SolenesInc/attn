@@ -434,17 +434,18 @@ const bareNameView = `# queue
 
 :::commands
 drain: drain.sh
+ping: true
 :::
 `
 
-func TestViewReadSaysAProgramNamedWithoutASlashRunsFromPathNotTheViewsFolder(t *testing.T) {
+func TestViewReadSaysACommandNamingOnlyAFolderFileWithoutASlashCannotStart(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "views_enabled", "true")
 	folder := w.Path("queue")
 	view := filepath.Join(folder, "view.md")
-	writeViewFolder(t, folder, map[string]string{"view.md": bareNameView, "queue-depth.sh": "#!/bin/sh\necho '{\"depth\": 3}'\n", "drain.sh": "#!/bin/sh\n"})
+	writeViewFolder(t, folder, map[string]string{"view.md": bareNameView, "queue-depth.sh": "#!/bin/sh\necho '{\"depth\": 3}'\n", "drain.sh": "#!/bin/sh\n", "true": "#!/bin/sh\n"})
 
 	var read protocol.ViewReadResult
 	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{Path: view}, &read); err != nil {
@@ -455,7 +456,7 @@ func TestViewReadSaysAProgramNamedWithoutASlashRunsFromPathNotTheViewsFolder(t *
 		fixes[problem.Line] = problem.Fix
 	}
 	if !strings.Contains(fixes[3], `"./queue-depth.sh"`) || !strings.Contains(fixes[10], `"./drain.sh"`) || len(read.Problems) != 2 {
-		t.Fatalf("view read problems = %+v, want line 3 to say ./queue-depth.sh and line 10 to say ./drain.sh", read.Problems)
+		t.Fatalf("view read problems = %+v, want line 3 to say ./queue-depth.sh, line 10 to say ./drain.sh, and none for true, which PATH has", read.Problems)
 	}
 
 	writeViewFolder(t, folder, map[string]string{"view.md": strings.NewReplacer(`"queue-depth.sh"`, `"./queue-depth.sh"`, "drain: drain.sh", "drain: ./drain.sh").Replace(bareNameView)})

@@ -226,23 +226,13 @@ func readDeclaredViewFiles(pluginDir string, decl ViewDeclaration) (views.Files,
 	if !viewlang.IsView(string(viewContent)) {
 		return nil, fmt.Errorf("path %q is not a view: it opens no part of the view language", decl.Path)
 	}
-	inFiles := func(file string) ([]byte, bool) {
+	checked := viewlang.Check(string(viewContent), viewlang.Folder{Scripts: func(file string) ([]byte, error) {
 		content, ok := files[filepath.ToSlash(filepath.Clean(file))]
-		return content, ok
-	}
-	checked := viewlang.Check(string(viewContent), viewlang.Folder{
-		Has: func(file string) bool {
-			_, ok := inFiles(file)
-			return ok
-		},
-		Scripts: func(file string) ([]byte, error) {
-			content, ok := inFiles(file)
-			if !ok {
-				return nil, fs.ErrNotExist
-			}
-			return content, nil
-		},
-	})
+		if !ok {
+			return nil, fs.ErrNotExist
+		}
+		return content, nil
+	}})
 	if len(checked.Problems) > 0 {
 		first := checked.Problems[0]
 		return nil, fmt.Errorf("view has %d problem(s), first at line %d: %s %s", len(checked.Problems), first.Line, first.Text, first.Fix)

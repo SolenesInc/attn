@@ -63,13 +63,7 @@ func fixtures(t *testing.T, kind string) []string {
 }
 
 func folderOf(path string) viewlang.Folder {
-	return viewlang.Folder{
-		Has: func(file string) bool {
-			info, err := os.Stat(filepath.Join(filepath.Dir(path), file))
-			return err == nil && info.Mode().IsRegular()
-		},
-		Scripts: func(file string) ([]byte, error) { return os.ReadFile(filepath.Join(filepath.Dir(path), file)) },
-	}
+	return viewlang.Folder{Scripts: func(file string) ([]byte, error) { return os.ReadFile(filepath.Join(filepath.Dir(path), file)) }}
 }
 
 func read(t *testing.T, path string) string {

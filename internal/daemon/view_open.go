@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 
@@ -39,12 +40,16 @@ func viewFiles(path, content string, scripted bool) []string {
 	return viewDataFiles(folder, viewlang.Check(content, viewFolder(folder, scripted)))
 }
 
-// viewFolder is the view folder as the checker sees it, with its tile scripts
-// while scripted is on.
+// viewFolder is the view folder as the checker sees it on the machine that runs
+// the view's commands, with its tile scripts while scripted is on.
 func viewFolder(folder string, scripted bool) viewlang.Folder {
-	seen := viewlang.Folder{Has: func(file string) bool {
-		info, err := os.Stat(filepath.Join(folder, file))
-		return err == nil && info.Mode().IsRegular()
+	seen := viewlang.Folder{Stranded: func(program string) bool {
+		info, err := os.Stat(filepath.Join(folder, program))
+		if err != nil || !info.Mode().IsRegular() {
+			return false
+		}
+		_, err = exec.LookPath(program)
+		return err != nil
 	}}
 	if scripted {
 		seen.Scripts = func(file string) ([]byte, error) {
