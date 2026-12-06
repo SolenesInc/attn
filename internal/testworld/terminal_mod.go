@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -61,13 +62,16 @@ func (s *terminalModSocket) dial(ctx context.Context) (net.Conn, error) {
 }
 
 type terminalMod struct {
-	ctx      context.Context
-	unload   context.CancelFunc
-	client   *http.Client
-	terminal string
-	instance string
-	working  bool
-	held     []terminalModMessage
+	ctx       context.Context
+	unload    context.CancelFunc
+	client    *http.Client
+	terminal  string
+	instance  string
+	working   bool
+	turn      int
+	holdEnded bool
+	held      []terminalModMessage
+	back      []terminalModMessage
 }
 
 type terminalModMessage struct {
@@ -75,6 +79,7 @@ type terminalModMessage struct {
 	Kind      string          `json:"kind"`
 	Text      string          `json:"text"`
 	UserWords bool            `json:"user_words"`
+	Turn      string          `json:"turn,omitempty"`
 	Ring      json.RawMessage `json:"ring,omitempty"`
 }
 
@@ -120,9 +125,15 @@ func (t *Terminal) unloadModLocked() {
 }
 
 func (t *Terminal) pollAsMod(mod *terminalMod) {
-	next := "http://attn/claude/next?" + url.Values{"terminal": {mod.terminal}, "instance": {mod.instance}}.Encode()
 	for mod.ctx.Err() == nil {
-		request, err := http.NewRequestWithContext(mod.ctx, http.MethodGet, next, nil)
+		t.sendGivenBackAsMod(mod)
+		query := url.Values{"terminal": {mod.terminal}, "instance": {mod.instance}}
+		t.owner.mu.Lock()
+		if mod.working {
+			query.Set("turn", strconv.Itoa(mod.turn))
+		}
+		t.owner.mu.Unlock()
+		request, err := http.NewRequestWithContext(mod.ctx, http.MethodGet, "http://attn/claude/next?"+query.Encode(), nil)
 		if err != nil {
 			return
 		}
@@ -139,6 +150,8 @@ func (t *Terminal) pollAsMod(mod *terminalMod) {
 		case !given:
 		case message.Kind == "compact":
 			mod.post("/claude/compacted", map[string]any{"id": message.ID, "outcome": "compacted"})
+		case message.Kind == "end_hold":
+			t.endHoldAsMod(mod, message.Turn)
 		default:
 			t.takeAsMod(mod, message)
 		}
@@ -147,16 +160,56 @@ func (t *Terminal) pollAsMod(mod *terminalMod) {
 
 func (t *Terminal) takeAsMod(mod *terminalMod, message terminalModMessage) {
 	t.owner.mu.Lock()
-	working := mod.working
-	if working {
+	working, forTyping := mod.working, mod.working && mod.holdEnded && message.UserWords
+	if working && !forTyping {
 		mod.held = append(mod.held, message)
 	}
 	t.owner.mu.Unlock()
-	if working {
+	switch {
+	case forTyping:
+		mod.ack(message, "for_typing")
+	case working:
 		mod.ack(message, "held")
+	default:
+		t.submitAsMod(mod, message)
+	}
+}
+
+func (t *Terminal) endHoldAsMod(mod *terminalMod, turn string) {
+	t.owner.mu.Lock()
+	defer t.owner.mu.Unlock()
+	if !mod.working || turn != strconv.Itoa(mod.turn) {
 		return
 	}
-	t.submitAsMod(mod, message)
+	mod.holdEnded = true
+	var kept []terminalModMessage
+	for _, message := range mod.held {
+		if message.UserWords {
+			message.Turn = "steer"
+			mod.back = append(mod.back, message)
+		} else {
+			kept = append(kept, message)
+		}
+	}
+	mod.held = kept
+}
+
+func (t *Terminal) sendGivenBackAsMod(mod *terminalMod) {
+	t.owner.mu.Lock()
+	back := slices.Clone(mod.back)
+	t.owner.mu.Unlock()
+	if len(back) == 0 {
+		return
+	}
+	var answer struct {
+		Settled []string `json:"settled"`
+	}
+	if !mod.postFor("/claude/return", map[string]any{"returns": back}, &answer) {
+		return
+	}
+	t.owner.mu.Lock()
+	defer t.owner.mu.Unlock()
+	mod.back = slices.DeleteFunc(mod.back, func(message terminalModMessage) bool { return slices.Contains(answer.Settled, message.ID) })
 }
 
 func (t *Terminal) submitAsMod(mod *terminalMod, messages ...terminalModMessage) {
@@ -193,13 +246,20 @@ func (t *Terminal) HeldByMod() []string {
 }
 
 // TurnStarted tells the terminal's Claude mod that its Claude took a prompt. Until TurnEnded, the mod holds what the
-// daemon gives it, as the mod inside Claude Code holds input during a turn.
+// daemon gives it, as the mod inside Claude Code holds input during a turn, and gives the user's words back for typing
+// once the daemon tells it to end that hold. A prompt Claude takes during a turn joins that turn.
 func (t *Terminal) TurnStarted() {
 	t.owner.mu.Lock()
-	defer t.owner.mu.Unlock()
-	if t.mod != nil {
-		t.mod.working = true
+	mod := t.mod
+	if mod == nil || mod.working {
+		t.owner.mu.Unlock()
+		return
 	}
+	mod.working = true
+	mod.turn++
+	turn := mod.turn
+	t.owner.mu.Unlock()
+	mod.reportTurn(turn, true)
 }
 
 // ReportTurnEnd has the terminal's Claude mod report the end of its Claude's turn, as the mod inside Claude Code does at
@@ -234,8 +294,12 @@ func (t *Terminal) TurnEnded() {
 			rest = append(rest, message)
 		}
 	}
-	mod.held, mod.working = rest, false
+	turn, ended := mod.turn, mod.working
+	mod.held, mod.working, mod.holdEnded = rest, false, false
 	t.owner.mu.Unlock()
+	if ended {
+		mod.reportTurn(turn, false)
+	}
 	if len(prompt) > 0 {
 		t.submitAsMod(mod, prompt...)
 	}
@@ -245,18 +309,29 @@ func (mod *terminalMod) ack(message terminalModMessage, outcome string) {
 	mod.post("/claude/ack", map[string]any{"id": message.ID, "outcome": outcome, "ring": message.Ring})
 }
 
+func (mod *terminalMod) reportTurn(turn int, running bool) {
+	mod.post("/claude/turn", map[string]any{"turn": strconv.Itoa(turn), "running": running})
+}
+
 func (mod *terminalMod) post(path string, body map[string]any) {
+	mod.postFor(path, body, nil)
+}
+
+func (mod *terminalMod) postFor(path string, body map[string]any, answer any) bool {
 	body["terminal"], body["instance"] = mod.terminal, mod.instance
 	data, err := json.Marshal(body)
 	if err != nil {
-		return
+		return false
 	}
 	request, err := http.NewRequestWithContext(mod.ctx, http.MethodPost, "http://attn"+path, bytes.NewReader(data))
 	if err != nil {
-		return
+		return false
 	}
 	request.Header.Set("Content-Type", "application/json")
-	if response, err := mod.client.Do(request); err == nil {
-		response.Body.Close()
+	response, err := mod.client.Do(request)
+	if err != nil {
+		return false
 	}
+	defer response.Body.Close()
+	return answer == nil || json.NewDecoder(response.Body).Decode(answer) == nil
 }

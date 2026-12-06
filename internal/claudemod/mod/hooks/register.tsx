@@ -18,8 +18,10 @@ const BETWEEN_TURNS_ONLY = ['compacts between turns', 'a newer turn began']
 
 const persistedTurnRunning = atom({ plugin: 'attn', key: 'isTurnRunning' } as const, false)
 const persistedTurnId = atom({ plugin: 'attn', key: 'turnId' } as const, '')
-const persistedTurnKeptGoing = atom({ plugin: 'attn', key: 'turnKeptGoing' } as const, false)
+const persistedHoldEnded = atom({ plugin: 'attn', key: 'holdEnded' } as const, false)
 const heldLines = atom({ plugin: 'attn', key: 'heldLines' } as const, [] as string[])
+const usersWordsHeld = atom({ plugin: 'attn', key: 'usersWordsHeld' } as const, false)
+const graceMinutes = atom({ plugin: 'attn', key: 'graceMinutes' } as const, 0)
 const waitingLines = atom({ plugin: 'attn', key: 'waitingLines' } as const, [] as string[])
 const noStop: Stop = { turn: '', at: 0 }
 const persistedStop = atom({ plugin: 'attn', key: 'stop' } as const, noStop)
@@ -28,7 +30,7 @@ const stopHoldMinutes = atom({ plugin: 'attn', key: 'stopHoldMinutes' } as const
 const instance = crypto.randomUUID()
 let link: Link = { terminal: '', socketPath: '', reportsStops: false }
 let isTurnRunning = false
-let turnKeptGoing = false
+let holdEnded = false
 let stop = noStop
 let turnId = ''
 let ownAbort = false
@@ -75,10 +77,16 @@ function ackHeld($: EngineInterface, message: Message, outcome: Outcome): Promis
 }
 
 function sendGivenBack($: EngineInterface): Promise<void> {
-  return post($, '/claude/return', { returns: givenBack }, text => {
-    const { settled } = JSON.parse(text) as { settled: string[] | null }
-    givenBack = givenBack.filter(message => !settled?.includes(message.id))
+  lastRequest = lastRequest.then(() => {
+    if (givenBack.length === 0) {
+      return
+    }
+    return send($, '/claude/return', { returns: givenBack }, text => {
+      const { settled } = JSON.parse(text) as { settled: string[] | null }
+      givenBack = givenBack.filter(message => !settled?.includes(message.id))
+    })
   })
+  return lastRequest
 }
 
 function giveBack($: EngineInterface, messages: Message[]): Promise<void> {
@@ -104,17 +112,24 @@ function reportBetweenTurns($: EngineInterface): Promise<void> {
   return post($, '/claude/compacted', { outcome: 'ready' })
 }
 
-function setTurnKeptGoing($: EngineInterface, value: boolean): Promise<unknown> {
-  turnKeptGoing = value
-  return update($, persistedTurnKeptGoing, () => value)
+function setHoldEnded($: EngineInterface, value: boolean): Promise<unknown> {
+  holdEnded = value
+  return update($, persistedHoldEnded, () => value)
 }
 
-async function keepTurnGoing($: EngineInterface): Promise<void> {
+async function endHold($: EngineInterface): Promise<void> {
   const words = queued.filter(message => message.user_words === true)
-  await Promise.all([setTurnKeptGoing($, true), setQueued($, queued.filter(message => message.user_words !== true))])
+  await Promise.all([setHoldEnded($, true), setQueued($, queued.filter(message => message.user_words !== true))])
   if (words.length > 0) {
     void giveBack($, words.map(message => ({ ...message, turn: 'steer' as const })))
   }
+}
+
+function reportTurn($: EngineInterface, running: boolean): Promise<void> {
+  return post($, '/claude/turn', { turn: turnId, running }, text => {
+    const { grace_ms } = JSON.parse(text) as { grace_ms: number }
+    void update($, graceMinutes, () => Math.round(grace_ms / 60_000))
+  })
 }
 
 function reportTurnEnd($: EngineInterface, stop: StopReport): Promise<void> {
@@ -139,7 +154,10 @@ function stoppedThisTurn(): boolean {
 
 function setQueued($: EngineInterface, messages: Message[]): Promise<unknown> {
   queued = messages
-  return update($, heldLines, () => messages.map(message => firstLine(message.text)))
+  return Promise.all([
+    update($, heldLines, () => messages.map(message => firstLine(message.text))),
+    update($, usersWordsHeld, () => messages.some(message => message.user_words === true)),
+  ])
 }
 
 function listWaiting($: EngineInterface, messages: Message[]): Promise<unknown> {
@@ -186,8 +204,8 @@ async function place($: EngineInterface, message: Message): Promise<void> {
     await ack($, message.id, 'held')
     return abortOwnTurn($)
   }
-  if (isTurnRunning && turnKeptGoing && message.user_words === true) {
-    return ack($, message.id, 'for_typing', 'a Stop hook keeps the turn going')
+  if (isTurnRunning && holdEnded && message.user_words === true) {
+    return ack($, message.id, 'for_typing', "the hold on the user's words ended in this turn")
   }
   if (isTurnRunning) {
     await Promise.all([setQueued($, [...queued, message]), ack($, message.id, 'held')])
@@ -223,8 +241,9 @@ function compact($: EngineInterface, id: string): void {
 }
 
 async function pollForever($: EngineInterface): Promise<void> {
-  const query = `terminal=${encodeURIComponent(link.terminal)}&instance=${encodeURIComponent(instance)}`
+  const mod = `terminal=${encodeURIComponent(link.terminal)}&instance=${encodeURIComponent(instance)}`
   for (;;) {
+    const query = isTurnRunning ? `${mod}&turn=${encodeURIComponent(turnId)}` : mod
     if (givenBack.length > 0) {
       await sendGivenBack($)
     }
@@ -244,6 +263,10 @@ async function pollForever($: EngineInterface): Promise<void> {
       const request = JSON.parse(body) as Request
       if (request.kind === 'compact') {
         compact($, request.id)
+      } else if (request.kind === 'end_hold') {
+        if (isTurnRunning && request.turn === turnId) {
+          await endHold($)
+        }
       } else {
         await place($, request)
       }
@@ -332,7 +355,7 @@ export const register: Register = on => {
     }
     isTurnRunning = await read($, persistedTurnRunning)
     turnId = await read($, persistedTurnId)
-    turnKeptGoing = await read($, persistedTurnKeptGoing)
+    holdEnded = await read($, persistedHoldEnded)
     stop = await read($, persistedStop)
     await setQueued($, [])
     await awaitAttnTools($)
@@ -345,6 +368,7 @@ export const register: Register = on => {
       turnId = e.turnId
       await Promise.all([setTurnRunning($, true), update($, persistedTurnId, () => e.turnId)])
       await update($, waitingLines, () => [])
+      void reportTurn($, true)
     }
     return next(e)
   })
@@ -362,6 +386,7 @@ export const register: Register = on => {
     if (e.agentId !== undefined) {
       return result
     }
+    void reportTurn($, false)
     const interrupted = e.isAborted && ownAbort
     const stoppedByUser = e.isAborted && !ownAbort
     ownAbort = false
@@ -370,8 +395,8 @@ export const register: Register = on => {
     if (lastRefusedStop !== undefined && !e.isAborted) {
       await reportTurnEnd($, lastRefusedStop)
     }
-    if (turnKeptGoing) {
-      await setTurnKeptGoing($, false)
+    if (holdEnded) {
+      await setHoldEnded($, false)
     }
     const held = takeHeld()
     if (stoppedByUser) {
@@ -399,7 +424,7 @@ export const register: Register = on => {
     } else {
       refusedStop = e
       if (isTurnRunning) {
-        await keepTurnGoing($)
+        await endHold($)
       }
     }
     return result
@@ -409,6 +434,7 @@ export const register: Register = on => {
     const held = await read($, heldLines)
     const waiting = await read($, waitingLines)
     const holdMinutes = await read($, stopHoldMinutes)
+    const typedAfterMinutes = (await read($, usersWordsHeld)) ? await read($, graceMinutes) : 0
     if (e.props.hasSurvey || (held.length === 0 && waiting.length === 0)) {
       return next(e)
     }
@@ -420,7 +446,11 @@ export const register: Register = on => {
             ❯ {line}
           </Text>
         ))}
-        {held.length > 0 && <Text dimColor>attn sends this when the turn ends</Text>}
+        {held.length > 0 && (
+          <Text dimColor>
+            attn sends this when the turn ends{typedAfterMinutes > 0 ? `, or types your words once the turn has run ${typedAfterMinutes} min` : ''}
+          </Text>
+        )}
         {waiting.length > 0 && (
           <Text dimColor>
             Waiting in attn — sent after your next prompt{holdMinutes > 0 ? `, or ${holdMinutes} min after you stopped` : ''}

@@ -24,6 +24,7 @@ const (
 	ReachTimer     stepclock.Name = "claude-mod-reach"
 	AckTimer       stepclock.Name = "claude-mod-ack"
 	FirstPollTimer stepclock.Name = "claude-mod-first-poll"
+	GraceTimer     stepclock.Name = "claude-mod-grace"
 )
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "claude-mod") }

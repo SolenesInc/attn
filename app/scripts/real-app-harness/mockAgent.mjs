@@ -326,13 +326,30 @@ function claudeModLink(argv, env) {
 // Mirrors the fake mod in internal/testworld/terminal_mod.go; the two must not drift.
 function connectMockClaudeMod({ terminal, socketPath, reportsStops }, submit) {
   const instance = randomUUID();
-  const next = `/claude/next?${new URLSearchParams({ terminal, instance })}`;
   let turnRunning = false;
+  let turn = 0;
+  let holdEnded = false;
   let held = [];
+  let givenBack = [];
 
-  const post = (requestPath, body) => claudeModRequest(socketPath, 'POST', requestPath, { terminal, instance, ...body }).catch(() => {});
+  const post = (requestPath, body) => claudeModRequest(socketPath, 'POST', requestPath, { terminal, instance, ...body }).catch(() => ({ status: 0, text: '' }));
+  const sendGivenBack = async () => {
+    if (givenBack.length === 0) return;
+    const answer = await post('/claude/return', { returns: givenBack });
+    if (answer.status !== 200) return;
+    const { settled } = JSON.parse(answer.text);
+    givenBack = givenBack.filter((message) => !settled?.includes(message.id));
+  };
+  const endHold = (endedTurn) => {
+    if (!turnRunning || endedTurn !== String(turn)) return;
+    holdEnded = true;
+    givenBack.push(...held.filter((message) => message.user_words === true).map((message) => ({ ...message, turn: 'steer' })));
+    held = held.filter((message) => message.user_words !== true);
+  };
   const place = (message) => {
     if (message.kind === 'compact') return post('/claude/compacted', { id: message.id, outcome: 'compacted' });
+    if (message.kind === 'end_hold') return endHold(message.turn);
+    if (turnRunning && holdEnded && message.user_words === true) return post('/claude/ack', { id: message.id, outcome: 'for_typing' });
     if (turnRunning) {
       held.push(message);
       return post('/claude/ack', { id: message.id, outcome: 'held' });
@@ -342,7 +359,9 @@ function connectMockClaudeMod({ terminal, socketPath, reportsStops }, submit) {
   };
   const pollForever = async () => {
     for (;;) {
-      const answer = await claudeModRequest(socketPath, 'GET', next).catch(() => ({ status: 0, text: '' }));
+      await sendGivenBack();
+      const query = new URLSearchParams({ terminal, instance, ...(turnRunning ? { turn: String(turn) } : {}) });
+      const answer = await claudeModRequest(socketPath, 'GET', `/claude/next?${query}`).catch(() => ({ status: 0, text: '' }));
       if (answer.status === 409) return;
       if (answer.status === 200) await place(JSON.parse(answer.text));
       else if (answer.status !== 204) await delay(CLAUDE_MOD_POLL_RETRY_MS);
@@ -353,9 +372,16 @@ function connectMockClaudeMod({ terminal, socketPath, reportsStops }, submit) {
   return {
     reportsStops,
     reportTurnEnd(transcriptPath) { return post('/claude/stop', { transcript_path: transcriptPath }); },
-    turnStarted() { turnRunning = true; },
+    turnStarted() {
+      if (turnRunning) return;
+      turnRunning = true;
+      turn += 1;
+      post('/claude/turn', { turn: String(turn), running: true });
+    },
     turnEnded() {
+      if (turnRunning) post('/claude/turn', { turn: String(turn), running: false });
       turnRunning = false;
+      holdEnded = false;
       const asUser = held.some((message) => message.user_words === true);
       const inVoice = (message) => (message.user_words === true) === asUser;
       const prompt = held.filter(inVoice);

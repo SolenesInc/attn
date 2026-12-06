@@ -22,6 +22,10 @@ import (
 	"os/exec"
 )
 
+// Receipt: 26% of 6,927 Claude turns on oma were still running at 5 minutes (turn_duration in ~/.claude/projects,
+// 2026-12-06). The user chose 5 minutes for how long their own words may wait for a turn's end.
+const claudeUsersWordsGrace = 5 * time.Minute
+
 const (
 	claudeModPollHold           = 25 * time.Second
 	claudeModFirstPollTripwire  = 30 * time.Second
@@ -33,6 +37,8 @@ const (
 	claudeModReturnPath         = "/claude/return"
 	claudeModCompactedPath      = "/claude/compacted"
 	claudeModStopPath           = "/claude/stop"
+	claudeModTurnPath           = "/claude/turn"
+	claudeModKindEndHold        = "end_hold"
 	claudeModOutcomeHeld        = "held"
 	claudeModOutcomeAppended    = "appended"
 	claudeModOutcomeInterrupted = "interrupted"
@@ -75,6 +81,13 @@ type claudeModTerminal struct {
 	refusedCompact    protocol.SessionID
 	accepted          uint64
 	stop              claudeModStop
+	grace             claudeModGrace
+}
+
+type claudeModGrace struct {
+	turn        string
+	timer       stepclock.Timer
+	owesEndHold bool
 }
 
 type claudeModStop struct {
@@ -86,6 +99,12 @@ type claudeModPoll struct {
 	given    chan struct{}
 	replaced chan struct{}
 	delivery *claudeModDelivery
+	endHold  string
+}
+
+type claudeModEndHold struct {
+	Kind string `json:"kind"`
+	Turn string `json:"turn"`
 }
 
 type claudeModDelivery struct {
@@ -235,6 +254,7 @@ func (m *claudeMod) listen() error {
 	mux.HandleFunc("POST "+claudeModReturnPath, m.serveReturn)
 	mux.HandleFunc("POST "+claudeModCompactedPath, m.serveCompacted)
 	mux.HandleFunc("POST "+claudeModStopPath, m.serveStop)
+	mux.HandleFunc("POST "+claudeModTurnPath, m.serveTurn)
 	server := &http.Server{Handler: mux}
 	if !m.host.Life().Go("claudeModServer", func() { _ = server.Serve(listener) }) {
 		_ = listener.Close()
@@ -272,7 +292,7 @@ func (m *claudeMod) servePoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	poll := &claudeModPoll{given: make(chan struct{}), replaced: make(chan struct{})}
-	t := m.openPoll(terminal, instance, poll)
+	t := m.openPoll(terminal, instance, r.URL.Query().Get("turn"), poll)
 	if t == nil {
 		w.WriteHeader(http.StatusConflict)
 		return
@@ -288,16 +308,16 @@ func (m *claudeMod) servePoll(w http.ResponseWriter, r *http.Request) {
 	case <-r.Context().Done():
 	case <-m.host.Life().Context().Done():
 	}
-	delivery := m.closePoll(t, poll, r.Context().Err() != nil)
-	if delivery == nil {
+	answer := m.closePoll(t, poll, r.Context().Err() != nil)
+	if answer == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(delivery.wire())
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
-func (m *claudeMod) openPoll(terminal harness.TerminalID, instance string, poll *claudeModPoll) *claudeModTerminal {
+func (m *claudeMod) openPoll(terminal harness.TerminalID, instance, runningTurn string, poll *claudeModPoll) *claudeModTerminal {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if timer := m.firstPoll[terminal]; timer != nil {
@@ -315,6 +335,9 @@ func (m *claudeMod) openPoll(terminal harness.TerminalID, instance string, poll 
 	if t.reach != nil {
 		t.reach.Stop()
 		t.reach = nil
+	}
+	if runningTurn != "" {
+		m.countGraceLocked(t, runningTurn)
 	}
 	m.giveLocked(t)
 	return t
@@ -347,6 +370,7 @@ func (m *claudeMod) connectLocked(terminal harness.TerminalID, instance string) 
 				delivery.answer <- harness.Custody{Reason: "claude mod: reloaded before answering for input " + id}
 			}
 			m.returnHeldLocked(t, heldIDs(t), nil)
+			m.endGraceLocked(t)
 			m.failCompactingLocked(t, "the Claude mod reloaded before it reported the compact")
 			if session := t.refusedCompact; session != "" {
 				t.refusedCompact = ""
@@ -388,7 +412,7 @@ func (m *claudeMod) expectModToReconnect(terminal harness.TerminalID) {
 	}
 }
 
-func (m *claudeMod) closePoll(t *claudeModTerminal, poll *claudeModPoll, clientGone bool) *claudeModDelivery {
+func (m *claudeMod) closePoll(t *claudeModTerminal, poll *claudeModPoll, clientGone bool) any {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if t.poll == poll {
@@ -397,7 +421,15 @@ func (m *claudeMod) closePoll(t *claudeModTerminal, poll *claudeModPoll, clientG
 	}
 	delivery := poll.delivery
 	switch {
+	case poll.endHold != "" && clientGone:
+		if t.grace.turn == poll.endHold {
+			t.grace.owesEndHold = true
+		}
+		return nil
+	case poll.endHold != "":
+		return claudeModEndHold{Kind: claudeModKindEndHold, Turn: poll.endHold}
 	case delivery == nil:
+		return nil
 	case clientGone:
 		delete(t.handed, delivery.input.ID)
 		t.queued = append([]*claudeModDelivery{delivery}, t.queued...)
@@ -407,21 +439,90 @@ func (m *claudeMod) closePoll(t *claudeModTerminal, poll *claudeModPoll, clientG
 		t.compacting[delivery.input.ID] = delivery.session
 		delivery.answer <- harness.Custody{Outcome: harness.Taken, At: time.Now()}
 	}
-	return delivery
+	return delivery.wire()
 }
 
 func (m *claudeMod) giveLocked(t *claudeModTerminal) {
-	if t.poll == nil || len(t.queued) == 0 {
+	poll := t.poll
+	switch {
+	case poll == nil:
+		return
+	case t.grace.owesEndHold:
+		t.grace.owesEndHold = false
+		poll.endHold = t.grace.turn
+	case len(t.queued) > 0:
+		delivery := t.queued[0]
+		t.queued = t.queued[1:]
+		t.handed[delivery.input.ID] = delivery
+		poll.delivery = delivery
+	default:
 		return
 	}
-	delivery := t.queued[0]
-	t.queued = t.queued[1:]
-	t.handed[delivery.input.ID] = delivery
-	poll := t.poll
-	poll.delivery = delivery
 	t.poll = nil
 	close(poll.given)
 	m.armReachLocked(t)
+}
+
+func (m *claudeMod) countGraceLocked(t *claudeModTerminal, turn string) {
+	if t.grace.turn == turn {
+		return
+	}
+	m.endGraceLocked(t)
+	t.grace.turn = turn
+	t.grace.timer = m.host.Clock().AfterFunc(claudemod.GraceTimer, claudeUsersWordsGrace, func() { m.gracePassed(t, turn) })
+}
+
+func (m *claudeMod) endGraceLocked(t *claudeModTerminal) {
+	if t.grace.timer != nil {
+		t.grace.timer.Stop()
+	}
+	t.grace = claudeModGrace{}
+}
+
+func (m *claudeMod) gracePassed(t *claudeModTerminal, turn string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.terminals[t.id] != t || t.grace.turn != turn {
+		return
+	}
+	m.host.Logf("claude mod: users_words_grace=%s; the turn in terminal %s ran past it, so its mod ends the hold on the user's words and attn types them", claudeUsersWordsGrace, t.id)
+	t.grace.owesEndHold = true
+	m.giveLocked(t)
+}
+
+type claudeModTurn struct {
+	Terminal harness.TerminalID `json:"terminal"`
+	Instance string             `json:"instance"`
+	Turn     string             `json:"turn"`
+	Running  bool               `json:"running"`
+}
+
+func (m *claudeMod) serveTurn(w http.ResponseWriter, r *http.Request) {
+	var turn claudeModTurn
+	if err := json.NewDecoder(r.Body).Decode(&turn); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if turn.Turn == "" {
+		http.Error(w, "turn is required", http.StatusBadRequest)
+		return
+	}
+	m.mu.Lock()
+	if t := m.terminals[turn.Terminal]; t != nil && t.instance == turn.Instance {
+		switch {
+		case turn.Running:
+			m.countGraceLocked(t, turn.Turn)
+		case t.grace.turn == turn.Turn:
+			m.endGraceLocked(t)
+		}
+	}
+	m.mu.Unlock()
+	if !turn.Running {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]int64{"grace_ms": claudeUsersWordsGrace.Milliseconds()})
 }
 
 func (m *claudeMod) armReachLocked(t *claudeModTerminal) {
@@ -453,6 +554,7 @@ func (m *claudeMod) dropUnreachable(t *claudeModTerminal, timer *stepclock.Timer
 		return false
 	}
 	delete(m.terminals, t.id)
+	m.endGraceLocked(t)
 	if t.instance == "" {
 		m.host.Logf("claude mod: reach_window=%s; terminal %s did not reconnect after the daemon started, so its input waits for the mod", claudeModReachWindow, t.id)
 	}

@@ -104,11 +104,11 @@ Attn holds a batch in two cases. A held batch stays as it is, and the panel or t
 
 Attn sends the batch during an approval to:
 
-- Claude Code with the [Claude mod](using-claude-mod.md) connected, when Claude asked for approval during a turn. The mod takes the batch, so it leaves the panel or tile as sent. Claude reads it after the tool call you approve. If you refuse, the batch starts a new turn.
+- Claude Code with the [Claude mod](using-claude-mod.md) connected, when Claude asked for approval during a turn that has run less than 5 minutes and that no `/goal` keeps going. The mod takes the batch, so it leaves the panel or tile as sent. Claude reads it after the tool call you approve. If you refuse, the batch starts a new turn.
 - A [Sigma](using-sigma.md) session, always. The agent reads the batch after you answer, or at once when only a subagent waits on the approval.
 - A [harness plugin](writing-harness-plugins.md) that declares `safeDuringQuestion`, when the prompt came during a turn.
 
-Attn holds the batch for Claude Code when the prompt shows outside a turn, for Codex, and for other harness plugins. Typed into a terminal, the Enter that submits the batch would answer the prompt.
+Attn holds the batch for Codex and for other harness plugins. For Claude Code, Attn holds the batch when the prompt shows outside a turn, and in a turn that has run 5 minutes or that a `/goal` keeps going, because Attn [types your words](using-claude-mod.md#when-attn-still-types) into such a turn. Typed into a terminal, the Enter that submits the batch would answer the prompt.
 
 **A Claude Code session's Claude mod is not connected.** Attn sends Claude Code a batch only through the [Claude mod](using-claude-mod.md), and never types it while the mod is not connected. Send again once the mod has connected. [While the mod is not connected](using-claude-mod.md#while-the-mod-is-not-connected) says when that happens and what to do if it never connects.
 </details>

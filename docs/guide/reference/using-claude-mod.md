@@ -20,26 +20,33 @@ Code 2.1.337.
   starts the next turn as one prompt, and the band clears. A message from Attn
   itself that waited too goes after Claude finishes that turn. To reach Claude
   before its turn ends, type into the terminal.
+- **Claude's turn passes 5 minutes.** Your own words wait at most 5 minutes
+  for a turn to end. While the band holds words of yours, its line reads "attn
+  sends this when the turn ends, or types your words once the turn has run 5
+  min". When the turn has run 5 minutes, Attn types those words into the
+  terminal, and they leave the band. From then until the turn ends, Attn types
+  your words as soon as you send them. Claude takes typed words at its next
+  tool call, as if you had typed them. Attn ends what it types with Enter, so
+  text you had in Claude's prompt is sent along with your words. Messages from
+  Attn itself and from other agents keep waiting for the turn to end. If Claude
+  asks permission in that turn, nothing is typed until you answer. Words that
+  Attn took from the band are typed after your answer. A new ring waits, and a
+  new annotation stays unsent so you can send it again. The next turn holds
+  your words again, for its own first 5 minutes.
 - **Claude's turn passes 20 minutes.** Such a turn may not end soon, so Attn
-  calls it in overtime and stops holding what arrives for its end. From then
-  until the turn ends, the line that says the inbox has unread items reaches
-  Claude at its next tool call, as sent by the attn plugin. Attn types your own
-  words into the terminal, and Claude takes them at its next tool call, as if
-  you had typed them. What already waited in the band stays there until the
-  turn ends. If Claude asks permission in that turn, nothing is typed until you
-  answer: a ring waits, and an annotation stays unsent so you can send it again.
+  calls it in overtime and stops holding its own messages for the turn's end.
+  From then until the turn ends, the line that says the inbox has unread items
+  reaches Claude at its next tool call, as sent by the attn plugin. A message
+  from Attn that already waited in the band stays there until the turn ends.
 - **Claude works toward a `/goal`.** A goal can keep one turn going for hours:
   each time Claude tries to stop before the goal is met, the same turn goes on,
-  and Attn shows the session as working until that turn ends. From the first
-  time that happens until the turn ends, Attn types your own words into the
-  terminal instead of holding them, and Claude takes them at its next tool
-  call, as if you had typed them. Words that waited in the band go out
-  then too. Messages from Attn itself and from other agents keep waiting for the
-  turn to end until the turn passes 20 minutes, as the previous item describes,
-  unless an agent sends with `--steer`. If Claude asks permission in that turn,
-  nothing is typed until you answer: a ring waits, and an annotation stays
-  unsent so you can send it again. Any Stop hook of yours that keeps Claude
-  going counts the same as a goal.
+  and Attn shows the session as working until that turn ends. The first time
+  that happens, Attn stops holding your own words without waiting for the 5
+  minutes: it types the ones in the band, and types new ones as soon as you
+  send them, as the item on 5 minutes describes. Messages from Attn itself and
+  from other agents keep waiting for the turn to end until the turn passes 20
+  minutes, unless an agent sends with `--steer`. Any Stop hook of yours that
+  keeps Claude going counts the same as a goal.
 - **Another agent steers or interrupts Claude.** An agent that sends with
   `attn agent msg --steer` reaches the running turn at Claude's next tool call,
   and the turn goes on. One that sends with `--interrupt` stops the turn, and
@@ -58,12 +65,15 @@ Code 2.1.337.
   and phone prompts, are typed into the terminal, which counts as your next
   prompt. If the mod was holding your words when you pressed Esc, Attn
   types and submits them, along with anything already in the prompt.
-- **Claude asks permission during a turn.** The mod takes the message. Claude
-  draws no band while the question replaces the prompt, so nothing shows in the
-  terminal until you answer. If you approve, the message follows the rules for a
-  working Claude. If you refuse, with "No" or with Esc, the turn ends but the
-  session is not stopped, the same as in Claude itself: the message starts a new
-  turn, and so does any message that arrives later.
+- **Claude asks permission during a turn.** The mod takes Attn's messages. It
+  takes your words too while the turn has run less than 5 minutes and no goal
+  keeps it going. Claude draws no band while the question replaces the prompt,
+  so nothing shows in the terminal until you answer. If you approve, the message
+  follows the rules for a working Claude. If you refuse, with "No" or with Esc,
+  the turn ends but the session is not stopped, the same as in Claude itself:
+  the message starts a new turn, and so does any message that arrives later.
+  Once the turn has run 5 minutes or a goal keeps it going, the item on 5
+  minutes says what happens to your words.
 - **Claude shows a question outside a turn.** Nothing is delivered until you
   answer it. A ring waits, and an annotation stays unsent so you can send it
   again.
@@ -76,17 +86,18 @@ listed in the band until your next prompt.
 
 ## When Attn still types
 
-Attn types into the terminal only when the mod is connected and Claude would
-not take the input from it. That covers Attn's own messages that waited out the
-5 minutes after an Esc, your words after an Esc, and your words while a goal
-keeps Claude's turn going or once the turn has passed 20 minutes.
+Attn types into the terminal only while the mod is connected, and only three
+kinds of input: Attn's own messages that waited out the 5 minutes after an Esc,
+your words after an Esc, and your words once Claude's turn has run 5 minutes or
+a goal keeps the turn going. After an Esc, Claude takes nothing from the mod.
+In a long turn, the mod would hold your words until the turn ends.
 
 ## While the mod is not connected
 
 The mod is not connected while Claude is starting, while Claude waits for you
 to answer its trust question in a folder it has not trusted yet, or if the mod
 failed to load. Attn then types nothing into the session, during a goal or a
-turn past 20 minutes too. A ring waits for the mod's first connection and goes
+turn past 5 minutes too. A ring waits for the mod's first connection and goes
 through it. That covers Attn's own messages, a Quick Capture and an answer to
 an ask. `attn agent msg` tells its sender that the message waits for the mod.
 Words that Attn sends at once, such as an annotation or a prompt from your
@@ -135,7 +146,11 @@ running session reloads the mod, and the transcript shows `attn: reloaded`. Unti
 its mod has reloaded, a session takes no input from Attn, as
 [While the mod is not connected](#while-the-mod-is-not-connected) describes.
 
-A daemon restart loses nothing while Claude keeps running, on your home machine or
-on an outpost: the mod keeps a message that waits for the turn to end, and hands
-it back if you press Esc. If the restart comes with an upgrade that changes the
-mod, the reload drops that message, and you need to send it again.
+A daemon restart keeps a message that waits for the turn to end while Claude
+keeps running, on your home machine or on an outpost: the mod holds the message,
+and hands it back if you press Esc. A turn that runs through the restart counts
+its 5 minutes again from the moment the mod reconnects. A restart loses words
+of yours in two cases, and you need to send them again. In the first, the mod
+had handed them back and Attn had not typed them yet, as happens while Claude
+asks permission. In the second, the restart comes with an upgrade that changes
+the mod, and the reload drops the message the mod held.

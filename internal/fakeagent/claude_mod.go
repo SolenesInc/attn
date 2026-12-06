@@ -35,6 +35,8 @@ const (
 	fakeModTurnSteer     = "steer"
 	fakeModTurnInterrupt = "interrupt"
 	fakeModKindCompact   = "compact"
+	fakeModKindEndHold   = "end_hold"
+	fakeModForTyping     = "for_typing"
 	fakeModTurnRunning   = "a turn is running"
 	ModNewerTurnBegan    = "a newer turn began before the compaction could be applied"
 	fakeModPollRetry     = time.Second
@@ -117,17 +119,19 @@ type fakeMod struct {
 
 	returning sync.Mutex
 
-	mu       sync.Mutex
-	instance string
-	cancel   context.CancelFunc
-	working  bool
-	stopped  bool
-	turns    int
-	stop     fakeModStop
-	held     []fakeModMessage
-	steers   []fakeModMessage
-	aborts   []fakeModMessage
-	back     []fakeModMessage
+	mu        sync.Mutex
+	instance  string
+	cancel    context.CancelFunc
+	working   bool
+	turnOpen  bool
+	holdEnded bool
+	stopped   bool
+	turns     int
+	stop      fakeModStop
+	held      []fakeModMessage
+	steers    []fakeModMessage
+	aborts    []fakeModMessage
+	back      []fakeModMessage
 
 	nextCompact ModCompactReport
 	compactHold *fakeModHold
@@ -178,7 +182,6 @@ func (m *fakeMod) load() {
 }
 
 func (m *fakeMod) pollLoop(ctx context.Context, instance string) {
-	query := url.Values{"terminal": {m.terminal}, "instance": {instance}}.Encode()
 	for ctx.Err() == nil {
 		if paused := m.pausedUntil(); paused != nil {
 			select {
@@ -188,7 +191,11 @@ func (m *fakeMod) pollLoop(ctx context.Context, instance string) {
 			continue
 		}
 		m.sendGivenBack(instance)
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://attn/claude/next?"+query, nil)
+		query := url.Values{"terminal": {m.terminal}, "instance": {instance}}
+		if turn, running := m.runningTurn(); running {
+			query.Set("turn", turn)
+		}
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://attn/claude/next?"+query.Encode(), nil)
 		if err != nil {
 			return
 		}
@@ -214,11 +221,44 @@ func (m *fakeMod) pollLoop(ctx context.Context, instance string) {
 			case json.Unmarshal(body, &message) != nil || ctx.Err() != nil:
 			case message.Kind == fakeModKindCompact:
 				go m.compact(instance, message.ID)
+			case message.Kind == fakeModKindEndHold:
+				m.endHold(instance, message.Turn)
 			default:
 				m.place(instance, message)
 			}
 		}
 	}
+}
+
+func (m *fakeMod) runningTurn() (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return fmt.Sprint(m.turns), m.turnOpen
+}
+
+func (m *fakeMod) endHold(instance, turn string) {
+	m.mu.Lock()
+	if !m.turnOpen || turn != fmt.Sprint(m.turns) {
+		m.mu.Unlock()
+		return
+	}
+	m.holdEnded = true
+	var kept []fakeModMessage
+	for _, message := range m.held {
+		if message.UserWords {
+			message.Turn = fakeModTurnSteer
+			m.back = append(m.back, message)
+		} else {
+			kept = append(kept, message)
+		}
+	}
+	m.held = kept
+	m.mu.Unlock()
+	m.sendGivenBack(instance)
+}
+
+func (m *fakeMod) reportTurn(instance string, turn int, running bool) {
+	m.post("/claude/turn", map[string]any{"terminal": m.terminal, "instance": instance, "turn": fmt.Sprint(turn), "running": running})
 }
 
 func (m *fakeMod) pausedUntil() chan struct{} {
@@ -257,6 +297,9 @@ func (m *fakeMod) place(instance string, message fakeModMessage) {
 		m.mu.Unlock()
 		m.ack(instance, message.ID, ModEventHeld)
 		m.events <- ModEvent{Kind: ModEventHeld, Text: message.Text}
+	case m.working && m.holdEnded && message.UserWords:
+		m.mu.Unlock()
+		m.ack(instance, message.ID, fakeModForTyping)
 	case m.working:
 		m.held = append(m.held, message)
 		m.mu.Unlock()
@@ -396,9 +439,16 @@ func (m *fakeMod) turnStarted() {
 		return
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.working, m.stopped = true, false
-	m.turns++
+	opened := !m.turnOpen
+	m.working, m.stopped, m.turnOpen = true, false, true
+	if opened {
+		m.turns++
+	}
+	instance, turn := m.instance, m.turns
+	m.mu.Unlock()
+	if opened {
+		m.reportTurn(instance, turn, true)
+	}
 }
 
 func (m *fakeMod) turnCompleted(interrupted bool) {
@@ -412,7 +462,8 @@ func (m *fakeMod) turnCompleted(interrupted bool) {
 		return
 	}
 	m.working = false
-	instance := m.instance
+	instance, turn, ended := m.instance, m.turns, m.turnOpen
+	m.turnOpen, m.holdEnded = false, false
 	held := m.takeHeldLocked()
 	asUser := slices.ContainsFunc(held, func(message fakeModMessage) bool { return message.UserWords })
 	if len(held) > 0 && held[0].Turn == fakeModTurnInterrupt {
@@ -439,6 +490,9 @@ func (m *fakeMod) turnCompleted(interrupted bool) {
 		refused, m.refused, m.newerTurn = m.refused, false, false
 	}
 	m.mu.Unlock()
+	if ended {
+		m.reportTurn(instance, turn, false)
+	}
 	if refused {
 		m.reportBetweenTurns(instance)
 	}
@@ -701,11 +755,14 @@ func (m *fakeMod) reportCompact(instance, id, outcome, reason string) {
 
 func (m *fakeMod) esc() []string {
 	m.mu.Lock()
-	held, instance := m.takeHeldLocked(), m.instance
-	m.working, m.stopped = false, true
+	held, instance, turn, ended := m.takeHeldLocked(), m.instance, m.turns, m.turnOpen
+	m.working, m.stopped, m.turnOpen, m.holdEnded = false, true, false, false
 	m.stop = fakeModStop{turn: m.turns, at: time.Now()}
 	m.back = append(m.back, held...)
 	m.mu.Unlock()
+	if ended {
+		m.reportTurn(instance, turn, false)
+	}
 	texts := make([]string, 0, len(held))
 	for _, message := range held {
 		texts = append(texts, message.Text)
@@ -721,7 +778,7 @@ func (m *fakeMod) stopPolling() {
 		m.cancel()
 	}
 	m.takeHeldLocked()
-	m.back, m.working = nil, false
+	m.back, m.working, m.turnOpen, m.holdEnded = nil, false, false, false
 }
 
 func (m *fakeMod) reload() {

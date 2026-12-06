@@ -212,8 +212,10 @@ mock also plays attn's Claude Code mod. A ring and the other input the daemon
 hands the mod reach the mock through it, not as typing, and the mock reports
 the end of each turn through the mod too, as a real Claude Code does, and not
 through `attn _hook-stop`. The mock holds what arrives during a turn and
-submits it as the next prompt when the turn ends, the user's words first. Text
-typed through `wsctl input` still arrives as typing.
+submits it as the next prompt when the turn ends, the user's words first. When
+the daemon says a turn has run 5 minutes, the mock gives the user's words back,
+and the daemon types them. Text typed through `wsctl input` still arrives as
+typing.
 
 ```json
 {"version": 1, "turns": [

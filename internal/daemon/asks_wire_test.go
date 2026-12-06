@@ -204,8 +204,8 @@ func TestAnAnswerWaitsOutAnApprovalAndAnInboxRead(t *testing.T) {
 			t.Fatalf("the agent read %+v from its inbox, want only the peer message, with the answer left to be typed", read)
 		}
 		w.advance(15 * time.Minute)
-		if held := asker.term.HeldByMod(); asker.promptsContaining("Answer: Postgres") != 0 || len(held) != 1 || !strings.Contains(held[0], "Answer: Postgres") {
-			t.Fatalf("while its approval was pending the agent took %q and its mod held %q, want only the answer held", asker.prompts(), held)
+		if asker.promptsContaining("Answer: Postgres") != 0 {
+			t.Fatalf("while its approval was pending the agent took %q, want the answer to wait for the approval", asker.prompts())
 		}
 
 		if err := cli.UpdateStateFromHookEvidence(terminal, protocol.StateWorking, "", "", ""); err != nil {
