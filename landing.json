@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "cd4b803702c52f4368003fcb53068cf051036d3b",
+  "head": "2c90b005a4012843e54e02a9d9267c8ef0926942",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 131.916,
+    "ranOn": "2c90b005a4012843e54e02a9d9267c8ef0926942"
+  },
+  "noMediaReason": "daemon and CLI only; the app half (s-x750j3) lands with its own recording",
+  "recordings": []
+}
