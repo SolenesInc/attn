@@ -64,6 +64,9 @@ pub(crate) struct Doc {
     pub(crate) revision: u64,
     pub(crate) anchor: Pos,
     pub(crate) caret: Pos,
+    /// The x the caret keeps while Up and Down move it, in points: every other change of the
+    /// selection forgets it, as CodeMirror's goal column.
+    pub(crate) goal_x: Option<f32>,
     undo: Vec<Step>,
     redo: Vec<Step>,
     history_bytes: usize,
@@ -83,6 +86,7 @@ impl Doc {
             revision: 0,
             anchor: Pos::default(),
             caret: Pos::default(),
+            goal_x: None,
             undo: Vec::new(),
             redo: Vec::new(),
             history_bytes: 0,
@@ -152,6 +156,7 @@ impl Doc {
     pub(crate) fn select(&mut self, anchor: Pos, caret: Pos) {
         self.anchor = self.clamp(anchor);
         self.caret = self.clamp(caret);
+        self.goal_x = None;
     }
 
     /// The byte offset of `p` in the whole text.
@@ -250,8 +255,7 @@ impl Doc {
         let before = self.selection();
         let at = self.offset(a);
         let end = self.splice(a, b, text);
-        self.caret = end;
-        self.anchor = end;
+        self.select(end, end);
         self.outbox.push(Splice {
             at,
             del: removed.len(),
@@ -269,7 +273,9 @@ impl Doc {
         (self.offset(self.anchor), self.offset(self.caret))
     }
 
-    fn select_offsets(&mut self, (anchor, caret): (usize, usize)) {
+    /// Keeps the selection on its text, at `anchor` and `caret` after another writer's change:
+    /// the user did not move it, so the caret keeps its x.
+    fn carry_selection(&mut self, anchor: usize, caret: usize) {
         self.anchor = self.pos(anchor);
         self.caret = self.pos(caret);
     }
@@ -309,7 +315,7 @@ impl Doc {
         for s in splices {
             self.apply(s);
         }
-        self.select_offsets((map_offset(anchor, splices), map_offset(caret, splices)));
+        self.carry_selection(map_offset(anchor, splices), map_offset(caret, splices));
         rebase(&mut self.undo, splices);
         rebase(&mut self.redo, splices);
         self.history_bytes = self.undo.iter().chain(&self.redo).map(Step::bytes).sum();
@@ -408,7 +414,8 @@ impl Doc {
     /// Applies `step`'s splices and answers the step that puts them back.
     fn take_back(&mut self, step: Step) -> Step {
         let back = self.apply_own(&step.back);
-        self.select_offsets(step.then);
+        let (anchor, caret) = (self.pos(step.then.0), self.pos(step.then.1));
+        self.select(anchor, caret);
         Step {
             back,
             now: step.then,
@@ -440,8 +447,7 @@ impl Doc {
         );
         let (a, b) = (self.pos(from), self.pos(to));
         self.splice(a, b, &insert);
-        self.anchor = self.pos(anchor);
-        self.caret = self.pos(caret);
+        self.carry_selection(anchor, caret);
         self.undo.clear();
         self.redo.clear();
         self.history_bytes = 0;

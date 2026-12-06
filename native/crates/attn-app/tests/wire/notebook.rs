@@ -2347,6 +2347,26 @@ fn up_and_down_keep_the_caret_s_x_through_a_shorter_line() {
 }
 
 #[test]
+fn up_and_down_forget_the_kept_x_after_any_other_move_even_one_that_comes_back() {
+    let line = "aaaaaaaaaa";
+    let content = format!("{line}\naa\n{line}\n");
+    let disk = Disk::with(&[("knowledge/index.md", content.as_str())]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.0"));
+        for key in ["end", "down", "left", "right", "down"] {
+            d.press(key);
+        }
+        d.type_text("|");
+    });
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{line}\naa\naa|aaaaaaaa\n")
+    );
+}
+
+#[test]
 fn the_caret_at_the_end_of_a_quote_stands_where_its_italic_text_ends() {
     use attn_ui::system::Reading;
     use rune::text::{Span, layout};

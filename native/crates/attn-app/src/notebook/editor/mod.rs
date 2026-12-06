@@ -43,9 +43,6 @@ pub(crate) fn room_for_whole_lines(lines: f32) -> f32 {
 pub(crate) struct Editor {
     pub(crate) doc: Doc,
     pub(crate) focused: bool,
-    /// The x the caret keeps while it moves up and down, in points, with where that move left
-    /// the caret: once anything puts the caret elsewhere, the x is forgotten.
-    goal_x: Option<(f32, Pos)>,
     /// The width rows wrap at, in points, as the editor last laid out.
     pub(crate) width: f32,
     /// The room the page leaves before the lines, where the caret's block hangs its marks when
@@ -78,7 +75,6 @@ impl Editor {
         Editor {
             doc,
             focused: false,
-            goal_x: None,
             width: 600.0,
             gutter: 0.0,
             preedit: None,
@@ -373,10 +369,10 @@ impl Editor {
     pub(crate) fn vertical(&mut self, lines: isize, extend: bool) {
         let caret = self.doc.caret;
         let (selection, layout) = self.cursor(caret);
-        let x = match self.goal_x {
-            Some((x, at)) if at == caret => x,
-            _ => selection.focus().geometry(&layout, 1.0).x0 as f32,
-        };
+        let x = self
+            .doc
+            .goal_x
+            .unwrap_or_else(|| selection.focus().geometry(&layout, 1.0).x0 as f32);
         let moved = selection.move_lines(&layout, lines, false);
         let same_row = line_of(&layout, moved.focus()) != line_of(&layout, selection.focus());
         let target = if same_row {
@@ -401,7 +397,7 @@ impl Editor {
             }
         };
         self.move_to(target, extend);
-        self.goal_x = Some((x, self.doc.caret));
+        self.doc.goal_x = Some(x);
     }
 
     /// Moves the caret `along` its row, extending the selection when `extend`.
