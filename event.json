@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A card beside the end of a long note is cut off and cannot be scrolled to",
+  "at": "2026-12-06T02:54:12.685Z",
+  "detail": "Review of 8cfdf81b5..3d162a4f9. Reviewer s-gy29wz, session 8a409414. Reproduced in the app wire harness with its fake daemon (no real-app run), confirmed by a fresh Sonnet subagent. Probes are attached to s-gy29wz.\n\n959c52e0e (s-whv9bd), P1: A card beside the end of a long note is cut off and cannot be scrolled to.\n\nWhere: margin.rs:338-373.\nTrigger: refine the last line of a note longer than the window (1600x900). The viewport ends at y=861, the card spans 796-942; Accept, Dismiss and Retry at 874 and Change the ask at 908 cannot be scrolled to. A Diagram preview there would be mostly unseen.\nFix needs: the page's scroll height must include the margin column's lowest card.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/margin.rs",
+    "line": 338
+  },
+  "culprit": "959c52e0e38874fbcd04ec8d31c017c39529e401"
+}
