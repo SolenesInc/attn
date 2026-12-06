@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "475b2f1bb6387eb2486a50883231a0a642058495",
+  "head": "db11a27b24dfacd6246e41d306ff17a7ae3a4875",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 46.772,
+    "ranOn": "db11a27b24dfacd6246e41d306ff17a7ae3a4875"
+  },
+  "noMediaReason": "A bench covariate; its columns show in the control pass table on the seed",
+  "recordings": []
+}
