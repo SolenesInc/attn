@@ -419,6 +419,7 @@ func TestAMessageWaitingWhenTheModIsLostFailsLoudlyAndTheNextIsRefusedUntypedNam
 	nothingElsePrompted(t, app, run, session)
 
 	run.ModReload()
+	w.awaitTimer(claudemod.PollHoldTimer)
 	delivered(t, app, session, "check it once more")
 	if got := run.Prompted(); got != "check it once more" || !run.ThroughMod {
 		t.Fatalf("once the mod polled again the agent took %q (through the mod: %t), want the annotation through the mod", got, run.ThroughMod)
