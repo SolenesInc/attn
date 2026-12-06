@@ -37,12 +37,8 @@ func (w *profilesTestDaemon) start() {
 	if err != nil {
 		w.t.Fatalf("open store: %v", err)
 	}
-	w.d = newDaemonForTest(w.t)
+	w.d = newForTestingOn(filepath.Join(w.t.TempDir(), "test.sock"), persistent)
 	w.d.clientToken = "the-token"
-	if w.d.store != nil {
-		_ = w.d.store.Close()
-	}
-	w.d.store = persistent
 	w.t.Cleanup(func() { persistent.Close() })
 }
 

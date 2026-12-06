@@ -16,6 +16,10 @@ import (
 )
 
 func NewForTesting(socketPath string) *Daemon {
+	return newForTestingOn(socketPath, store.New())
+}
+
+func newForTestingOn(socketPath string, st *store.Store) *Daemon {
 	dataRoot := filepath.Dir(socketPath)
 	pidPath := filepath.Join(dataRoot, "attn.pid")
 	d := &Daemon{
@@ -29,7 +33,7 @@ func NewForTesting(socketPath string) *Daemon {
 		socketPath:          socketPath,
 		pidPath:             pidPath,
 		dataRoot:            dataRoot,
-		store:               store.New(),
+		store:               st,
 		wsHub:               newWSHub(),
 		startedAt:           time.Now(),
 		desktopTiles:        newDesktopTileDelivery(),

@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -111,8 +112,8 @@ type Bus struct {
 	compactable []string
 
 	publishMu sync.Mutex
-	marked    bool
-	announced int64
+	marked    atomic.Bool
+	announced atomic.Int64
 
 	mu        sync.Mutex
 	durables  []*durable
@@ -238,7 +239,7 @@ func (b *Bus) publishEvents(events []Event) ([]int64, error) {
 		return make([]int64, len(events)), nil
 	}
 
-	if !b.marked {
+	if !b.marked.Load() {
 		b.markHead()
 	}
 
@@ -288,19 +289,26 @@ func (b *Bus) Announce() {
 	b.wakeDurablesFor(names, wakeAll)
 }
 
+func (b *Bus) announcedUpTo(head int64) int64 {
+	if !b.marked.Load() {
+		return head
+	}
+	return min(head, b.announced.Load())
+}
+
 func (b *Bus) markHead() bool {
 	_, head, err := b.store.Bounds()
 	if err != nil {
 		b.log("bus: reading log bounds to place the announce mark: %v", err)
 		return false
 	}
-	b.announced = head
-	b.marked = true
+	b.announced.Store(head)
+	b.marked.Store(true)
 	return true
 }
 
 func (b *Bus) announceLocked(fallback []Event) ([]string, bool) {
-	if !b.marked {
+	if !b.marked.Load() {
 		b.markHead()
 		for _, ev := range fallback {
 			b.fanoutEphemeral(ev)
@@ -309,13 +317,13 @@ func (b *Bus) announceLocked(fallback []Event) ([]string, bool) {
 	}
 	var names []string
 	for {
-		events, err := b.store.Since(b.announced, b.batchSize)
+		events, err := b.store.Since(b.announced.Load(), b.batchSize)
 		if err != nil {
-			b.log("bus: reading the log forward from seq %d to announce: %v", b.announced, err)
+			b.log("bus: reading the log forward from seq %d to announce: %v", b.announced.Load(), err)
 			for _, ev := range fallback {
-				if ev.Seq > b.announced {
+				if ev.Seq > b.announced.Load() {
 					b.fanoutEphemeral(ev)
-					b.announced = ev.Seq
+					b.announced.Store(ev.Seq)
 				}
 			}
 			return nil, true
@@ -326,7 +334,7 @@ func (b *Bus) announceLocked(fallback []Event) ([]string, bool) {
 		for _, ev := range events {
 			b.fanoutEphemeral(ev)
 			names = appendDistinct(names, ev.Name)
-			b.announced = ev.Seq
+			b.announced.Store(ev.Seq)
 		}
 		if len(events) < b.batchSize {
 			return names, false
@@ -437,7 +445,7 @@ func (b *Bus) register(name string, filter Filter, pre PreDrain, h Handler) erro
 		d.cancel()
 		return fmt.Errorf("bus: reading log bounds to register %s: %w", name, err)
 	}
-	if err := b.initConsumer(d, head); err != nil {
+	if err := b.initConsumer(d, b.announcedUpTo(head)); err != nil {
 		d.cancel()
 		return err
 	}
