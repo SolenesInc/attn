@@ -33,6 +33,7 @@ const UNCLEAR = 'The queue moves you on.';
 const CLEAR = 'After each prompt, the queue takes you to the next agent.';
 const TYPED = ' Typing goes on.';
 const ORIGINAL = `# Plan\n\n${WORDY}\n\n${UNCLEAR}\n`;
+const NEXT = process.platform === 'darwin' ? 'alt+n' : 'mod+alt+.';
 const shot = (name) => driver.screenshot(path.join(runner.runDir, `native-notebook-refine-${name}.png`));
 const read = (file) => fs.readFileSync(file, 'utf8');
 
@@ -128,8 +129,13 @@ try {
     await shot('ready');
   });
 
+  await runner.step('the_next_review_key_gives_the_card_the_keyboard_and_its_words_show_in_the_passage', async () => {
+    await driver.pressKey(NEXT);
+    await driver.atRest();
+    await shot('word-diff');
+  });
+
   await runner.step('tab_on_the_focused_card_accepts_it', async () => {
-    await driver.click({ key: tightened });
     await driver.pressKey('tab');
     await driver.waitFor({ key: tightened }, { gone: true });
     await observer.waitFor(() => read(file).includes(TIGHT) && !read(file).includes(WORDY), 'the accepted alternative reaches the file', 10_000);

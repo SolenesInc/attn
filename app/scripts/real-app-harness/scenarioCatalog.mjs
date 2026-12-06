@@ -313,7 +313,7 @@ export const scenarioCatalog = [
   {
     id: 'native-notebook-refine',
     runnerId: 'NATIVE-NOTEBOOK-REFINE',
-    label: 'A selection refines through Mod+K into a working card while typing goes on; Tab accepts the focused card, Esc drops another, and a narrow editor tile puts the card under its passage',
+    label: 'A selection refines through Mod+K into a working card while typing goes on; the next-review key gives the card the keyboard and its word changes show in the passage, Tab accepts it, Esc drops another, and a narrow editor tile puts the card under its passage',
     command: ['node', 'scripts/real-app-harness/scenario-native-notebook-refine.mjs'],
   },
   {
