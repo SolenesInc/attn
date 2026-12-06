@@ -10,14 +10,14 @@ use std::ops::Range;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Stack, Standing};
-use attn_ui::system::{Button, Look, Size, Type, keycaps, words};
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
+use attn_ui::system::{Button, Look, Reading, Size, Type, keycaps, words, written_as};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, text};
 use rune_kit::{Menu, MenuItem, Placement, Spinner, TextInput};
 
 use super::markdown::Shown;
 use super::{Editor, Pos};
 use crate::State;
-use crate::notebook::live::{Suggestion, SuggestionMode, SuggestionState};
+use crate::notebook::live::{AuthorKind, Suggestion, SuggestionMode, SuggestionState};
 
 /// How wide a margin card stands, and how far right of the text the margin sits; a page with
 /// less room than both beside the text shows its cards under their lines.
@@ -231,6 +231,16 @@ fn chip_key(editor: &str) -> String {
 
 fn ask_key(editor: &str) -> String {
     format!("{editor}.refine.ask")
+}
+
+/// Whether element `focused` stands in the margin of the editor keyed `editor`: a card, a part
+/// of one, or the selection's chip. Their keys are theirs, never the note's.
+pub(crate) fn holds(editor: &str, focused: &str) -> bool {
+    focused.strip_prefix(editor).is_some_and(|rest| {
+        [".review", ".suggestion.", ".refine"]
+            .iter()
+            .any(|p| rest.starts_with(p))
+    })
 }
 
 /// Whether the editor's page leaves room for the margin beside the text.
@@ -564,6 +574,9 @@ fn drawn(source: &str, card: &str, t: &Tokens) -> El {
 
 /// What suggestion `s` asked for, as its card names it.
 fn asked_for(s: &Suggestion) -> String {
+    if s.author.kind != AuthorKind::Refine {
+        return super::attribution::author_name(&s.author);
+    }
     match Refinement::of(&s.action) {
         Some(Refinement::Ask) => format!("Ask: “{}”", s.ask),
         Some(how) => how.label().to_owned(),
@@ -603,7 +616,9 @@ fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
     let shown = s.alternatives.get(picked).map(|alt| {
         let body = match s.mode {
             SuggestionMode::InsertAfter => drawn(alt, &card, t),
-            SuggestionMode::Replace => words(alt.clone(), Type::Body, t.text_primary).wrap(),
+            SuggestionMode::Replace => written_as(text(alt.clone()), Reading::Text)
+                .color(t.text_primary)
+                .wrap(),
         };
         body.key(format!("{card}.alternative"))
     });
@@ -664,7 +679,7 @@ fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
         focused.then_some("Esc"),
         Act::Dismiss,
     ));
-    if s.state != SuggestionState::Pending {
+    if s.author.kind == AuthorKind::Refine && s.state != SuggestionState::Pending {
         actions = actions.child(act("Retry", "retry", None, Act::Retry(None)));
         let (editor, id) = (key.to_owned(), s.id.clone());
         actions = actions.child(
@@ -736,7 +751,11 @@ fn card_key_pressed(state: &mut State, key: &str, id: &str, ev: &KeyEvent, tx: &
     let ready = s.state == SuggestionState::Ready;
     let picked = editor.margin.picked(s);
     match &ev.key {
-        Key::Tab if plain && ready => act(state, key, id, Act::Accept(picked), tx),
+        Key::Tab if plain => {
+            if ready {
+                act(state, key, id, Act::Accept(picked), tx);
+            }
+        }
         Key::Escape if plain => act(state, key, id, Act::Dismiss, tx),
         Key::Left if plain => pick(state, key, id, -1),
         Key::Right if plain => pick(state, key, id, 1),

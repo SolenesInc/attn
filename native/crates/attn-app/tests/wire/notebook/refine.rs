@@ -284,6 +284,87 @@ fn the_next_review_key_gives_each_suggestion_card_the_keyboard_in_turn_and_tab_a
 }
 
 #[test]
+fn tab_on_a_card_still_working_neither_accepts_nor_reaches_the_note() {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let id = refine_passage(&mut world, "tighten");
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press(next_review());
+    });
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key),
+        Some(card(&id))
+    );
+    world.gesture(|d| {
+        d.press("tab");
+        d.press("enter");
+        d.press("backspace");
+    });
+    world.settle();
+    assert_eq!(editor_text(&world, "notebook.editor"), NOTE);
+    assert!(world.daemon.sent_of("live_doc_suggestion").is_empty());
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key),
+        Some(card(&id))
+    );
+    disk.answer(&mut world, PATH, &id, &["We ship next week."]);
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn an_agent_s_suggestion_card_names_the_agent_offers_no_retry_and_keeps_typed_keys_out_of_the_note()
+{
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let start = NOTE.find(PASSAGE).unwrap();
+    let suggestion = json!({ "id": "s-agent", "edit": "e-agent",
+        "author": { "kind": "agent", "session_id": "session-1", "harness": "claude", "name": "Plan writer" },
+        "start": start, "end": start + PASSAGE.len(), "asked": PASSAGE, "state": "ready",
+        "alternatives": ["We ship next week."], "mode": "replace" });
+    for ops in disk.suggest(PATH, suggestion) {
+        world.daemon.emit(ops);
+    }
+    world.settle();
+    let agents = card("s-agent");
+    assert_eq!(
+        world.screen().get(Target::key(&agents)).name.as_deref(),
+        Some("Suggestion: Plan writer")
+    );
+    assert!(!shows(&world, &format!("{agents}.retry")));
+    assert!(!shows(&world, &format!("{agents}.change")));
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press(next_review());
+    });
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key),
+        Some(agents.clone())
+    );
+    world.gesture(|d| d.type_text("zz"));
+    world.settle();
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        NOTE,
+        "keys typed on a card stay out of the note"
+    );
+    world.gesture(|d| d.press("tab"));
+    world.settle();
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        NOTE.replace(PASSAGE, "We ship next week.")
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn esc_on_a_focused_card_drops_it_and_its_outline_dot_and_a_refused_refinement_says_why_and_leaves_no_card()
  {
     let disk = Disk::with(&[(PATH, NOTE)]);

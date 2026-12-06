@@ -140,11 +140,10 @@ pub(crate) fn view(
             {
                 return true;
             }
-            let card = super::attribution::card_key(&key_for_keys);
-            if tx.focused().is_some_and(|f| {
-                f.strip_prefix(card.as_str())
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-            }) {
+            if tx
+                .focused()
+                .is_some_and(|f| super::margin::holds(&key_for_keys, f))
+            {
                 return false;
             }
             let now = tx.clock();
