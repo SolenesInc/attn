@@ -400,7 +400,8 @@ pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec
     let reach = el()
         .key(format!("{key}.margin.reach"))
         .w_full()
-        .h((lowest - text).max(0.0));
+        .h((lowest - text).max(0.0))
+        .inert();
     vec![column, reach]
 }
 
