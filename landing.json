@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "e97ebc717f2ca9f9011013d03ccd22ed1ed26537",
+  "head": "d285f3dc212a0f2882e58d178cea95d2a8465810",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 134.565,
+    "ranOn": "d285f3dc212a0f2882e58d178cea95d2a8465810"
+  },
+  "noMediaReason": "agent-facing text only: no app surface changes",
+  "recordings": []
+}
