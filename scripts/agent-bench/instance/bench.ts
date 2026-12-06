@@ -472,22 +472,36 @@ function plainCodexScript(place: Place, codex: string) {
   return `#!/bin/bash\n${place.ssh ? "" : homeExports()}\nexec '${codex}' -c allow_login_shell=false -c 'skills.config=[${off}]' "$@"\n`
 }
 
-/** A Claude Code that runs with code mode off, whatever the user's settings say: their `env` beats the process environment,
- * and only the settings attn passes on the command line beat it. */
-function plainClaudeScript(claude: string, exports = "") {
-  const env = '"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"0"}'
+/** Settings each Claude Code run gets beside attn's. A session must not publish a claude.ai page into the account the bench
+ * home is signed in to, so a hook refuses the artifact server's publish calls when they are made. The server and its tools
+ * stay in the session's sight, so what a brief's session can choose does not change. */
+const NO_PUBLISHING = {
+  PreToolUse: [
+    {
+      matcher: ["publish_files", "publish_version", "create_from_type"].map((tool) => `mcp__claude-artifacts__${tool}`).join("|"),
+      hooks: [{ type: "command", command: "echo 'Publishing pages is turned off on this machine.' >&2; exit 2" }],
+    },
+  ],
+}
+
+/** A Claude Code that gets `settings` merged into the settings attn passes on the command line, whose hooks it keeps. Only
+ * those settings beat the user's `env`, which beats the process environment. */
+function claudeScript(claude: string, exports: string, settings: object) {
   return `#!/bin/bash
 ${exports}
+add=$(cat <<'SETTINGS'
+${JSON.stringify(settings)}
+SETTINGS
+)
 args=("$@")
 found=
 for i in "\${!args[@]}"; do
   if [ "\${args[$i]}" = --settings ]; then
-    s="\${args[$((i + 1))]}"
-    args[$((i + 1))]='{${env},'"\${s#\\{}"
+    args[$((i + 1))]=$(jq -c --argjson add "$add" '. as $s | ($add * $s) | .hooks.PreToolUse = (($s.hooks.PreToolUse // []) + $add.hooks.PreToolUse)' <<<"\${args[$((i + 1))]}") || exit 1
     found=1
   fi
 done
-[ -n "$found" ] || args+=(--settings '{${env}}')
+[ -n "$found" ] || args+=(--settings "$add")
 exec '${claude}' "\${args[@]}"
 `
 }
@@ -509,8 +523,8 @@ function homeExports() {
 function writeHomeWrappers() {
   const found = (name: string) => spawnSync("bash", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim()
   writeFileSync(plainCodex, plainCodexScript({ name: "home" }, found("codex")), { mode: 0o755 })
-  writeFileSync(plainClaude, plainClaudeScript(found("claude"), homeExports()), { mode: 0o755 })
-  writeFileSync(homeClaude, `#!/bin/bash\n${homeExports()}\nexec '${found("claude")}' "$@"\n`, { mode: 0o755 })
+  writeFileSync(plainClaude, claudeScript(found("claude"), homeExports(), { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: NO_PUBLISHING }), { mode: 0o755 })
+  writeFileSync(homeClaude, claudeScript(found("claude"), homeExports(), { hooks: NO_PUBLISHING }), { mode: 0o755 })
 }
 
 function outpostShell(o: { name: string; ssh: string }, command: string, stdin?: string) {
@@ -525,7 +539,7 @@ function useOutpostToolHome(o: { name: string; ssh: string }, home: string) {
   const bin = `${home}/bench-bin`
   const env = { ATTN_INSTANCE: instance, ATTN_HEADLESS_TASKS: "off", ATTN_TOOL_HOME: home, CLAUDE_CONFIG_DIR: `${home}/.claude`, CODEX_HOME: `${home}/.codex`, SIGMA_HOME: `${home}/.sigma`, DISABLE_AUTOUPDATER: "1" }
   const attn = `env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join(" ")} ~/.local/share/attn-outpost-instances/${instance}/attn`
-  outpostShell(o, `mkdir -p '${bin}' && cat > '${bin}/claude' && chmod +x '${bin}/claude'`, plainClaudeScript(`${home}/bin/claude`))
+  outpostShell(o, `mkdir -p '${bin}' && cat > '${bin}/claude' && chmod +x '${bin}/claude'`, claudeScript(`${home}/bin/claude`, "", { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: NO_PUBLISHING }))
   outpostShell(o, `cat > '${bin}/codex' && chmod +x '${bin}/codex'`, plainCodexScript(o, `${home}/bin/codex`))
   outpostShell(o, `${attn} daemon stop && ${attn} daemon ensure && ${attn} settings set claude_executable '${bin}/claude' && ${attn} settings set codex_executable '${bin}/codex'`)
 }
