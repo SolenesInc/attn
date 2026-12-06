@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Phone is silent after the user prompts an agent in the automations queue",
+  "at": "2026-12-06T08:58:04.759Z",
+  "detail": "Commit 14070c842, follow-up to the fix b820f8ae8 (bug 324eeca). P1: the phone is silent when an agent in the automations queue stops after a prompt the user typed to it.\n\nTrigger: the user prompts the agent of a join_queue: false automation run (from the app or the phone). The agent works and stops with the turn owed. The phone gets nothing, because 14070c842 drops every waiting push of a session in the automations queue. b820f8ae8 restored only turns the agent opened with attn turn open.\n\nDecision (user, ask a-cwbkz0): the phone notifies after the user's own prompt. Routine stops of a run that nobody prompted stay silent.\n\nFix needs: let a stop that follows a user prompt pass both filters (immediate and held) in internal/daemon/phone_push.go, once per turn, with a wire test next to TestAnAutomationsQueueAgentThatOpensItsTurnReachesThePhoneAtOnceOrAfterAHold. Update docs/guide/reference/phone-app.md and the drive-attn phones.md if they state the rule.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/phone_push.go"
+  },
+  "culprit": "14070c842d76469878cf3f92518fb7b145db1e85"
+}
