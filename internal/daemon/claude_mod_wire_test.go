@@ -39,12 +39,24 @@ func moddedClaude(t *testing.T, w *world, app *testworld.Peer) (string, *fakeage
 	return session, run
 }
 
-func typedClaude(w *world, run *fakeagent.Run) {
+const (
+	claudeModNotConnected       = "the Claude Code mod is not connected"
+	claudeModNotConnectedDetail = "is not connected; lands once it connects"
+)
+
+func modLost(w *world, run *fakeagent.Run) {
 	w.T.Helper()
-	w.awaitTimer(claudemod.PollHoldTimer)
+	w.awaitArmed(claudemod.PollHoldTimer)
 	run.ModStopPolling()
 	w.awaitTimer(claudemod.ReachTimer)
 	w.advance(claudeModReachWindow)
+}
+
+// stoppedClaude leaves a Claude the user stopped with Esc, into which attn types the user's next words.
+func stoppedClaude(t *testing.T, app *testworld.Peer, run *fakeagent.Run, session string) {
+	t.Helper()
+	workingOn(t, app, run, session, "write the essay")
+	stoppedByEsc(t, app, run, session)
 }
 
 func workingOn(t *testing.T, app *testworld.Peer, run *fakeagent.Run, session, prompt string) protocol.Session {
@@ -284,15 +296,19 @@ func TestEscReturnsAHeldRingToUnreadAndTypesAHeldAnnotationOnce(t *testing.T) {
 
 func TestLosingTheModReturnsWhatItHeldInTheOrderItAcceptedIt(t *testing.T) {
 	tests := []struct {
-		name       string
-		lose       func(w *world, run *fakeagent.Run)
-		throughMod bool
+		name string
+		lose func(w *world, run *fakeagent.Run)
 	}{
-		{"a reload", func(w *world, run *fakeagent.Run) { run.ModReload() }, true},
-		{"a mod that stops polling", func(w *world, run *fakeagent.Run) {
+		{"a reload", func(w *world, run *fakeagent.Run) { run.ModReload() }},
+		{"a mod that stops polling until it reloads", func(w *world, run *fakeagent.Run) {
+			waits := w.PauseAt(pausepoint.ClaudeModReturnWaits)
 			run.ModStopPolling()
-			keepPassingTheReachWindow(w)
-		}, false},
+			w.awaitTimer(claudemod.ReachTimer)
+			w.advance(claudeModReachWindow)
+			waits.Await()
+			waits.Release()
+			run.ModReload()
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -312,15 +328,15 @@ func TestLosingTheModReturnsWhatItHeldInTheOrderItAcceptedIt(t *testing.T) {
 			tt.lose(w, run)
 
 			ring := run.Prompted()
-			if !strings.Contains(ring, cacheAnswerText) || run.ThroughMod != tt.throughMod {
-				t.Fatalf("the agent took %q (through the mod: %t), want the ask's answer (through the mod: %t)", ring, run.ThroughMod, tt.throughMod)
+			if !strings.Contains(ring, cacheAnswerText) || !run.ThroughMod {
+				t.Fatalf("the agent took %q (through the mod: %t), want the ask's answer through the mod", ring, run.ThroughMod)
 			}
 			var took []string
 			for len(took) < len(annotations) {
 				run.Reply("Done. <!-- attn:state=waiting_input -->")
 				took = append(took, strings.Split(run.Prompted(), "\n\n")...)
-				if run.ThroughMod != tt.throughMod {
-					t.Fatalf("the agent took %v (through the mod: %t), want the annotations (through the mod: %t)", took, run.ThroughMod, tt.throughMod)
+				if !run.ThroughMod {
+					t.Fatalf("the agent took %v typed, want the annotations through the mod", took)
 				}
 			}
 			if !slices.Equal(took, annotations) {
@@ -336,39 +352,28 @@ func TestAReturnedAnnotationIsSubmittedWithTheDraftInTheComposer(t *testing.T) {
 		"typed text":                 {"unsent draft"},
 		"Shift+Enter after the text": {"unsent draft", "\n"},
 	} {
-		for returnName, returnIt := range map[string]func(t *testing.T, w *world, app *testworld.Peer, run *fakeagent.Run, session string){
-			"when the mod is lost": func(t *testing.T, w *world, app *testworld.Peer, run *fakeagent.Run, session string) {
-				run.ModStopPolling()
-				keepPassingTheReachWindow(w)
-				run.Reply("Done. <!-- attn:state=waiting_input -->")
-			},
-			"at Esc": func(t *testing.T, w *world, app *testworld.Peer, run *fakeagent.Run, session string) {
-				stoppedByEsc(t, app, run, session)
-			},
-		} {
-			t.Run(draftName+" "+returnName, func(t *testing.T) {
-				w := newWorld(t, fakeagent.Claude)
-				app := w.App()
-				session, run := moddedClaude(t, w, app)
-				workingOn(t, app, run, session, "write the essay")
-				delivered(t, app, session, "check the rounding")
-				modEvent(t, run, fakeagent.ModEventHeld, "check the rounding")
+		t.Run(draftName, func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude)
+			app := w.App()
+			session, run := moddedClaude(t, w, app)
+			workingOn(t, app, run, session, "write the essay")
+			delivered(t, app, session, "check the rounding")
+			modEvent(t, run, fakeagent.ModEventHeld, "check the rounding")
 
-				terminal := app.Terminal(session)
-				app.Watch(session)
-				for _, key := range keys {
-					app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: key})
-				}
-				app.AwaitTerminalScreen(terminal, "unsent draft")
+			terminal := app.Terminal(session)
+			app.Watch(session)
+			for _, key := range keys {
+				app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: key})
+			}
+			app.AwaitTerminalScreen(terminal, "unsent draft")
 
-				returnIt(t, w, app, run, session)
+			stoppedByEsc(t, app, run, session)
 
-				got := run.Prompted()
-				if !strings.Contains(got, "unsent draft") || !strings.Contains(got, "check the rounding") {
-					t.Fatalf("the agent took %q, want the returned annotation submitted with the draft", got)
-				}
-			})
-		}
+			got := run.Prompted()
+			if !strings.Contains(got, "unsent draft") || !strings.Contains(got, "check the rounding") {
+				t.Fatalf("the agent took %q, want the returned annotation submitted with the draft", got)
+			}
+		})
 	}
 }
 
@@ -382,9 +387,7 @@ func TestAHeldAnnotationSurvivesClaudeExitingWhileItIsTyped(t *testing.T) {
 	modEvent(t, run, fakeagent.ModEventHeld, "check the rounding")
 
 	pasteGap := w.PauseAt(pausepoint.SessionInputPasteGap)
-	run.ModStopPolling()
-	keepPassingTheReachWindow(w)
-	run.Reply("Done. <!-- attn:state=waiting_input -->")
+	run.ModEsc()
 	pasteGap.Await()
 	run.Exit(1)
 	pasteGap.Release()
@@ -396,25 +399,7 @@ func TestAHeldAnnotationSurvivesClaudeExitingWhileItIsTyped(t *testing.T) {
 	}
 }
 
-func keepPassingTheReachWindow(w *world) {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			if _, armed := w.clock.AwaitTimer(ctx, claudemod.ReachTimer); !armed {
-				return
-			}
-			w.clock.Advance(claudeModReachWindow)
-		}
-	}()
-	w.T.Cleanup(func() {
-		cancel()
-		<-done
-	})
-}
-
-func TestAMessageWaitingWhenTheModIsLostFailsLoudlyAndTheNextIsTyped(t *testing.T) {
+func TestAMessageWaitingWhenTheModIsLostFailsLoudlyAndTheNextIsRefusedUntypedNamingTheMod(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	session, run := moddedClaude(t, w, app)
@@ -428,8 +413,16 @@ func TestAMessageWaitingWhenTheModIsLostFailsLoudlyAndTheNextIsTyped(t *testing.
 		t.Fatalf("the feedback was answered %+v, want a failure naming the reach window", result)
 	}
 
-	delivered(t, app, session, "check it again")
-	typedOnce(t, app, run, session, "check it again")
+	if got := submitSessionAnnotationFeedback(app, session, "check it again"); got.success || !strings.Contains(got.err, claudeModNotConnected) {
+		t.Fatalf("the annotation to a Claude whose mod is lost was answered %+v, want it refused for %q", got, claudeModNotConnected)
+	}
+	nothingElsePrompted(t, app, run, session)
+
+	run.ModReload()
+	delivered(t, app, session, "check it once more")
+	if got := run.Prompted(); got != "check it once more" || !run.ThroughMod {
+		t.Fatalf("once the mod polled again the agent took %q (through the mod: %t), want the annotation through the mod", got, run.ThroughMod)
+	}
 }
 
 type modSocket struct {
@@ -571,21 +564,6 @@ func permissionQuestion(t *testing.T, w *world, app *testworld.Peer, session str
 		t.Fatalf("ask for approval: %v", err)
 	}
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-}
-
-func TestAMessageDuringATurnsQuestionIsNotTypedWithoutTheMod(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session, run := moddedClaude(t, w, app)
-	workingOn(t, app, run, session, "write the essay")
-	run.ModStopPolling()
-	w.awaitTimer(claudemod.ReachTimer)
-	w.advance(claudeModReachWindow)
-	permissionQuestion(t, w, app, session)
-
-	if got := submitSessionAnnotationFeedback(app, session, "check the rounding"); got.status != "skipped_pending_approval" {
-		t.Fatalf("the annotation was answered %+v, want it kept for a retry, never typed into the question", got)
-	}
 }
 
 func TestAMenuKeyInAQuestionDoesNotHoldBackAReturnedAnnotation(t *testing.T) {

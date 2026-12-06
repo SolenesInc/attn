@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -204,28 +203,27 @@ func TestAHeldSteerOrInterruptGivenBackWaitsAsAQueuedMessage(t *testing.T) {
 	}
 }
 
-func TestASteerOrInterruptToAClaudeWithoutTheModQueuesAndIsNeverTyped(t *testing.T) {
+func TestASteerOrInterruptToAClaudeWhoseModIsNotConnectedWaitsForTheModAndIsNeverTyped(t *testing.T) {
 	for _, flag := range []string{"steer", "interrupt"} {
 		t.Run(flag, func(t *testing.T) {
 			w := newWorld(t, fakeagent.Claude)
 			app, cli := w.App(), w.Client()
 			registerSessions(t, w, cli, "lead")
 			session, run := moddedClaude(t, w, app)
-			run.ModStopPolling()
-			w.awaitTimer(claudemod.ReachTimer)
-			w.advance(claudeModReachWindow)
+			modLost(w, run)
 			workingOn(t, app, run, session, "refactor the cache")
 
 			sent := sendPeerMessage(t, cli, "lead", session, "Rename the flag to ttl_seconds.", flag)
-			if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "never types a steer or an interrupt") {
-				t.Fatalf("the %s to a Claude without the mod = %+v, want queued with the reason", flag, sent)
+			if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, claudeModNotConnectedDetail) {
+				t.Fatalf("the %s to a Claude whose mod is not connected = %+v, want queued for the mod", flag, sent)
 			}
 			run.Reply("Refactored. <!-- attn:state=waiting_input -->")
-			if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || run.ThroughMod {
-				t.Fatalf("at the turn's end the agent took %q (through the mod: %t), want the doorbell typed", got, run.ThroughMod)
-			}
-			if screen := settledScreen(t, app, session); strings.Contains(screen, "ttl_seconds") {
-				t.Fatalf("the %s was typed into the terminal:\n%s", flag, screen)
+			nothingElsePrompted(t, app, run, session)
+			run.Reply("Noted. <!-- attn:state=waiting_input -->")
+
+			run.ModReload()
+			if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || strings.Contains(got, "ttl_seconds") || !run.ThroughMod {
+				t.Fatalf("once the mod polled again the agent took %q (through the mod: %t), want the doorbell through the mod", got, run.ThroughMod)
 			}
 		})
 	}
@@ -348,29 +346,22 @@ func TestAnInterruptStopsAWorkingSharedCodexAndStartsItsNextTurnWithTheMessage(t
 func TestASteerOrInterruptToAnAgentThatIsNotWorkingRingsAtOnceAsAPlainMessage(t *testing.T) {
 	const words = "Use the TTL line only."
 	for _, flag := range []string{"steer", "interrupt"} {
-		for _, mod := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%s to Claude, mod %t", flag, mod), func(t *testing.T) {
-				w := newWorld(t, fakeagent.Claude)
-				app, cli := w.App(), w.Client()
-				registerSessions(t, w, cli, "lead")
-				session, run := moddedClaude(t, w, app)
-				if !mod {
-					run.ModStopPolling()
-					w.awaitTimer(claudemod.ReachTimer)
-					w.advance(claudeModReachWindow)
-				}
-				sent := sendPeerMessage(t, cli, "lead", session, words, flag)
-				if sent.Status != protocol.AgentMsgStatusNotified {
-					t.Fatalf("a %s to an idle agent = %+v, want it notified at once", flag, sent)
-				}
-				if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || strings.Contains(got, words) || run.ThroughMod != mod || mod && run.AsUser {
-					t.Fatalf("the idle agent took %q (through the mod: %t, as the user: %t), want the doorbell, in attn's voice through the mod", got, run.ThroughMod, run.AsUser)
-				}
-				if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
-					t.Fatalf("msg-status says a running turn took the message as %s, but no turn was running", *status.DeliveredAs)
-				}
-			})
-		}
+		t.Run(flag+" to Claude", func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude)
+			app, cli := w.App(), w.Client()
+			registerSessions(t, w, cli, "lead")
+			session, run := moddedClaude(t, w, app)
+			sent := sendPeerMessage(t, cli, "lead", session, words, flag)
+			if sent.Status != protocol.AgentMsgStatusNotified {
+				t.Fatalf("a %s to an idle agent = %+v, want it notified at once", flag, sent)
+			}
+			if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || strings.Contains(got, words) || !run.ThroughMod || run.AsUser {
+				t.Fatalf("the idle agent took %q (through the mod: %t, as the user: %t), want the doorbell, in attn's voice through the mod", got, run.ThroughMod, run.AsUser)
+			}
+			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
+				t.Fatalf("msg-status says a running turn took the message as %s, but no turn was running", *status.DeliveredAs)
+			}
+		})
 		t.Run(flag+" to an app server", func(t *testing.T) {
 			eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
 				w := newWorld(t, h)

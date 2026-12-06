@@ -98,7 +98,9 @@ the comment stays in its bar. Answer the prompt, then press Enter again.
 <details>
 <summary>Why wasn't my batch sent?</summary>
 
-The agent was waiting on an approval prompt. During an approval, Attn sends a batch only to an agent that takes it without answering the prompt, and holds it everywhere else. A held batch stays as it is, and the panel or tile header says why. Answer the prompt, then send again.
+Attn holds a batch in two cases. A held batch stays as it is, and the panel or tile header says why.
+
+**The agent waits on an approval prompt.** During an approval, Attn sends a batch only to an agent that takes it without answering the prompt, and holds it everywhere else. Answer the prompt, then send again.
 
 Attn sends the batch during an approval to:
 
@@ -106,7 +108,9 @@ Attn sends the batch during an approval to:
 - A [Sigma](using-sigma.md) session, always. The agent reads the batch after you answer, or at once when only a subagent waits on the approval.
 - A [harness plugin](writing-harness-plugins.md) that declares `safeDuringQuestion`, when the prompt came during a turn.
 
-Attn holds the batch for Claude Code when the prompt shows outside a turn or the mod is not connected, for Codex, and for other harness plugins. Typed into a terminal, the Enter that submits the batch would answer the prompt.
+Attn holds the batch for Claude Code when the prompt shows outside a turn, for Codex, and for other harness plugins. Typed into a terminal, the Enter that submits the batch would answer the prompt.
+
+**A Claude Code session's Claude mod is not connected.** Attn sends Claude Code a batch only through the [Claude mod](using-claude-mod.md), and never types it while the mod is not connected. Send again once the mod has connected. [While the mod is not connected](using-claude-mod.md#while-the-mod-is-not-connected) says when that happens and what to do if it never connects.
 </details>
 
 <details>

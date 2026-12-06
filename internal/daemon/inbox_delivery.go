@@ -461,10 +461,6 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 	}
 	opening := bell.opening
 	finishingStart := opening != nil
-	if finishingStart && opening.tenderResume != nil && opening.tenderResume.channel && !d.channelUp(session) {
-		receipt.Detail = fmt.Sprintf("queued: %s is reopening, and its mail waits for the Claude Code mod's first poll", sessionDisplayName(holder))
-		return receipt, nil
-	}
 	var bellHeldUntil time.Time
 	if !finishingStart {
 		if attempt.Live == 0 && attempt.Typed == 0 {
@@ -483,6 +479,13 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 	}
 	if !sessionReadsInboxDoorbells(holder) {
 		receipt.Detail = agentMessageQueuedDetail(errInboxNoPromptReader)
+		return receipt, nil
+	}
+	if d.hasChannel(holder.Agent) && !d.channelUp(session) {
+		receipt.Detail = fmt.Sprintf("queued (the Claude Code mod in %s is not connected; lands once it connects)", sessionDisplayName(holder))
+		if finishingStart && opening.memberID != "" {
+			receipt.Detail = d.memberStartQueuedDetail(opening.memberID, session)
+		}
 		return receipt, nil
 	}
 	if bell.pending != nil && (!d.pendingInboxTargetMatches(bell.pending, session) || finishingStart && !bell.pending.FinishingStart) {

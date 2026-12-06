@@ -30,7 +30,6 @@ func openCalcReview(t *testing.T) openReview {
 	app, cli := w.App(), w.Client()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := w.Launched(session)
-	typedClaude(w, agent)
 	awaitClaudeAtItsPrompt(app, session)
 	repo := reviewRepo(t)
 	document := w.Path("reviews", "calc.md")

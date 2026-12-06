@@ -197,7 +197,7 @@ func TestAResumedClaudeTenderWhoseModMissesItsFirstPollGetsNoTypedMail(t *testin
 	testworld.AwaitSince(app, beforeMiss, protocol.EventNotificationsUpdated, func(protocol.NotificationsUpdatedMessage) bool { return true })
 	reason := "the mod in Claude Code " + fakeagent.ClaudeVersion + " never polled"
 	resumeBlockedNotice(t, app, cli, seed, reason)
-	if later := sendAgentMessage(t, cli, "sender", seed, "and the checks passed"); later.Status != protocol.AgentMsgStatusQueued || !strings.Contains(later.Detail, "first poll") {
+	if later := sendAgentMessage(t, cli, "sender", seed, "and the checks passed"); later.Status != protocol.AgentMsgStatusQueued || !strings.Contains(later.Detail, claudeModNotConnectedDetail) {
 		t.Fatalf("mail after the mod missed its first poll = %+v, want it queued for the mod", later)
 	}
 
@@ -339,7 +339,7 @@ func TestAClaudeTenderWhoseModIsGoneWaitsAndItsResumeLoadsTheMod(t *testing.T) {
 	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
 	run := w.Launched(string(delegated.SessionID))
 	run.Prompted()
-	typedClaude(w, run)
+	modLost(w, run)
 
 	set, err := waitAs(t, cli, delegated, true)
 	if err != nil {

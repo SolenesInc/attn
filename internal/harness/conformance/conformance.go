@@ -77,7 +77,7 @@ func Run(t *testing.T, registered []harness.Harness, table []Row) {
 				t.Errorf("the adapter %q answers one-shot calls: %v, want %v", facts.ID, answers, row.OneShot)
 			}
 			unreached := h.Conversation(harness.SessionFacts{Harness: facts.ID})
-			if custody := unreached.Deliver(context.Background(), harness.Input{ID: "conformance"}); custody.Outcome != harness.NotMine {
+			if custody := unreached.Deliver(context.Background(), harness.Input{ID: "conformance"}); custody.Outcome == harness.Taken || custody.Outcome == harness.Held {
 				t.Errorf("the adapter %q takes input for a session it has no channel to: %+v", facts.ID, custody)
 			}
 			if err := unreached.CanCompact(); err == nil || err.Error() == "" {

@@ -348,7 +348,22 @@ func TestMailArrivingWhileAnOutpostModRedialsAfterARestartWaitsForTheMod(t *test
 	m.modEvent(t, fakeagent.ModEventHeld, "unread items in your attn inbox")
 }
 
-func TestAClaudeWhoseModNeverComesBackAfterARestartIsTypedInto(t *testing.T) {
+func (m *outpostMod) ringedThroughTheModOnceItRedials(t *testing.T) {
+	t.Helper()
+	const probe = "probe-before-the-mod-redials"
+	m.run.Input(probe)
+	if got := m.run.Prompted(); got != probe {
+		t.Fatalf("before the mod redialed the agent took %q, want only %q: its mail waits for the mod", got, probe)
+	}
+	m.run.Reply("Noted. <!-- attn:state=waiting_input -->")
+
+	m.run.ModReload()
+	if got := m.run.Prompted(); !m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
+		t.Fatalf("once the mod redialed the agent took %q (through the mod: %t), want the ring through the mod", got, m.run.ThroughMod)
+	}
+}
+
+func TestMailToAClaudeWhoseModHasNotRedialedAfterARestartWaitsAndReachesItThroughTheModOnceItRedials(t *testing.T) {
 	m, app := newHomeMod(t, func(*testworld.Stack) {})
 	m.workingOn(t, app, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
@@ -361,12 +376,10 @@ func TestAClaudeWhoseModNeverComesBackAfterARestartIsTypedInto(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.home.FirePending(claudemod.ReachTimer)
-	if got := m.run.Prompted(); m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
-		t.Fatalf("the agent took %q (through the mod: %t), want the ring typed", got, m.run.ThroughMod)
-	}
+	m.ringedThroughTheModOnceItRedials(t)
 }
 
-func TestARingCaughtWhileTheModDropsAfterARestartIsTypedInto(t *testing.T) {
+func TestARingCaughtWhileTheModDropsAfterARestartWaitsAndReachesClaudeThroughTheModOnceItRedials(t *testing.T) {
 	m, app := newHomeMod(t, func(*testworld.Stack) {})
 	m.workingOn(t, app, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
@@ -382,9 +395,7 @@ func TestARingCaughtWhileTheModDropsAfterARestartIsTypedInto(t *testing.T) {
 	enqueuing.Await()
 	m.home.FirePending(claudemod.ReachTimer)
 	enqueuing.Release()
-	if got := m.run.Prompted(); m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
-		t.Fatalf("the agent took %q (through the mod: %t), want the ring typed", got, m.run.ThroughMod)
-	}
+	m.ringedThroughTheModOnceItRedials(t)
 }
 
 func TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks(t *testing.T) {

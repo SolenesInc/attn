@@ -32,13 +32,16 @@ func (c claudeConversation) CanCompact() error {
 	if c.host.Sessions().ChannelUp(c.facts.Session) {
 		return nil
 	}
-	return protocol.Refuse(protocol.RefusalWrongState, "this Claude session does not run with attn's Claude mod, so attn has no way to compact it; reload the session so it loads the mod ({attn agent reload %s}), or close without --compact", claudeShortSession(c.facts.Session))
+	return protocol.Refuse(protocol.RefusalWrongState, "%s, so attn has no way to compact it; close without --compact, or try again once the mod has connected", claudeModNotConnected)
 }
 
 func (c claudeConversation) hand(ctx context.Context, in harness.Input, compact bool) harness.Custody {
 	mod, terminal := c.mod, c.facts.Terminal
+	if !mod.reachable(terminal) {
+		return notConnected(compact)
+	}
 	steersAsTheUser := in.Turn == harness.Steer && in.Voice == harness.VoiceUser
-	if !mod.reachable(terminal) || steersAsTheUser || (in.PendingApproval && (!in.AskedInTurn || in.Turn == harness.Interrupt)) {
+	if steersAsTheUser || (in.PendingApproval && (!in.AskedInTurn || in.Turn == harness.Interrupt)) {
 		return harness.Custody{Outcome: harness.NotMine}
 	}
 	delivery := &claudeModDelivery{session: c.facts.Session, input: in, compact: compact, answer: make(chan harness.Custody, 1)}
@@ -58,6 +61,13 @@ func (c claudeConversation) hand(ctx context.Context, in harness.Input, compact 
 		mod.forget(terminal, delivery)
 		return harness.Custody{Reason: fmt.Sprintf("claude mod: input %s: %v", in.ID, ctx.Err())}
 	}
+}
+
+func notConnected(compact bool) harness.Custody {
+	if compact {
+		return harness.Custody{Outcome: harness.Rejected, Reason: claudeModNotConnected + ", so attn has no way to compact it"}
+	}
+	return harness.Custody{Reason: claudeModNotConnected + ", and attn sends Claude input only through it; send it again once the mod has connected"}
 }
 
 func (m *claudeMod) enqueue(terminal harness.TerminalID, delivery *claudeModDelivery) bool {

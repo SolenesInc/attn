@@ -24,7 +24,10 @@ func (h claudeHarness) Launch(_ context.Context, req harness.LaunchRequest) (har
 		tools = &harness.AgentTools{URL: served.URL, Credential: served.Credential}
 	}
 	pluginMCP := h.host.PluginMCPServers()
-	mod := h.mod.forLaunch(req.Terminal)
+	mod, err := h.mod.forLaunch(req.Terminal)
+	if err != nil {
+		return harness.Command{}, fmt.Errorf("launch %s: %w", h.Facts().ID, err)
+	}
 	command, err := h.directCommand(req, executable, tools, pluginMCP, mod)
 	if err != nil {
 		return harness.Command{}, fmt.Errorf("prepare %s launch: %w", h.Facts().ID, err)

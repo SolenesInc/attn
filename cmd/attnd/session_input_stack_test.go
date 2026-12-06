@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -23,13 +23,11 @@ func TestWhatTheUserTypesWhileAttnRingsTheDoorbellStaysInTheirDraft(t *testing.T
 	recipient := s.Spawn(app, fakeagent.Claude, s.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("wait for the reviewer") })
 	claude := s.Launched(recipient)
 	claude.Prompted()
-	claude.Reply("Waiting. <!-- attn:state=idle -->")
+	testworld.AwaitSession(app, recipient, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
+	claude.ModEsc()
 	testworld.AwaitSession(app, recipient, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	claude.ModStoppedAgo(2 * harness.StopHold)
 	app.Watch(recipient)
-	s.AwaitTimer(claudemod.PollHoldTimer)
-	claude.ModStopPolling()
-	s.AwaitTimer(claudemod.ReachTimer)
-	s.FirePending(claudemod.ReachTimer)
 
 	sent := s.Launch(testworld.Invocation{Args: []string{"agent", "msg", recipient, "the build is green"}, Session: reviewer})
 	gap.Await()

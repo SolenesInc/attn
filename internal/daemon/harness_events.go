@@ -241,8 +241,8 @@ func (e harnessEvents) Reach(session protocol.SessionID, r harness.Reach) {
 		return
 	}
 	d.enqueueHomeReport(protocol.ClaudeModReachReportMessage{Cmd: protocol.CmdClaudeModReachReport, SessionID: session, Change: protocol.ClaudeModReachChangeChanged}, nil)
+	d.placeReturned(session)
 	if !r.Up {
-		d.placeReturned(session)
 		d.kickCompactingClose(session)
 	}
 }

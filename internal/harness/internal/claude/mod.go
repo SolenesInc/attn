@@ -45,6 +45,7 @@ const (
 	claudeModCompactReady       = "ready"
 	claudeModCompactFailed      = "failed"
 	claudeVersionUnknown        = "Claude Code of unknown version"
+	claudeModNotConnected       = "the Claude Code mod is not connected in this session"
 	claudeShortSessionLength    = 8
 )
 
@@ -131,13 +132,12 @@ func newClaudeMod(host harness.Host) *claudeMod {
 	}
 }
 
-func (m *claudeMod) forLaunch(terminal harness.TerminalID) claudeModSpec {
-	m.awaitFirstPoll(terminal)
+func (m *claudeMod) forLaunch(terminal harness.TerminalID) (claudeModSpec, error) {
 	if err := m.serve(); err != nil {
-		m.host.Logf("claude mod: this session is typed into: %v", err)
-		return claudeModSpec{}
+		return claudeModSpec{}, fmt.Errorf("the Claude Code mod, which carries attn's input to Claude, did not start: %w", err)
 	}
-	return claudeModSpec{Dir: claudemod.Dir(m.host.DataDir()), Socket: claudemod.SocketPath(m.host.DataDir())}
+	m.awaitFirstPoll(terminal)
+	return claudeModSpec{Dir: claudemod.Dir(m.host.DataDir()), Socket: claudemod.SocketPath(m.host.DataDir())}, nil
 }
 
 func (m *claudeMod) serve() error {
@@ -179,12 +179,12 @@ func (m *claudeMod) firstPollMissed(terminal harness.TerminalID, timer *stepcloc
 		m.host.Events().Reach(session, harness.Reach{Reason: claudeModMissedReason(session, claude)})
 	}
 	if _, live := m.host.Terminals().Live(context.Background())[terminal]; live {
-		m.host.Logf("claude mod: first_poll_tripwire=%s; %s in terminal %s launched with the mod but never polled, attn types into this session", claudeModFirstPollTripwire, claude, terminal)
+		m.host.Logf("claude mod: first_poll_tripwire=%s; %s in terminal %s launched with the mod but never polled, so its input waits for the mod", claudeModFirstPollTripwire, claude, terminal)
 	}
 }
 
 func claudeModMissedReason(session protocol.SessionID, claude string) string {
-	return fmt.Sprintf("attn resumed Claude session %s, but the mod in %s never polled within %s, so attn did not type the mail into it; the mail is delivered if the mod polls later. If this Claude Code version broke the mod, attn needs a fix for that version", claudeShortSession(session), claude, claudeModFirstPollTripwire)
+	return fmt.Sprintf("attn resumed Claude session %s, but the mod in %s never polled within %s, so its mail waits; the mail is delivered if the mod polls later. If this Claude Code version broke the mod, attn needs a fix for that version", claudeShortSession(session), claude, claudeModFirstPollTripwire)
 }
 
 func claudeShortSession(id protocol.SessionID) string {
@@ -452,7 +452,7 @@ func (m *claudeMod) dropUnreachable(t *claudeModTerminal, timer *stepclock.Timer
 	}
 	delete(m.terminals, t.id)
 	if t.instance == "" {
-		m.host.Logf("claude mod: reach_window=%s; terminal %s did not reconnect after the daemon started, attn types into it", claudeModReachWindow, t.id)
+		m.host.Logf("claude mod: reach_window=%s; terminal %s did not reconnect after the daemon started, so its input waits for the mod", claudeModReachWindow, t.id)
 	}
 	for _, delivery := range t.queued {
 		delivery.answer <- harness.Custody{Reason: "claude mod: reach_window=" + claudeModReachWindow.String() + "; the mod stopped polling before taking input " + delivery.input.ID + ", send it again"}

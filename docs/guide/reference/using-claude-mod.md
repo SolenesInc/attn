@@ -63,39 +63,54 @@ Code 2.1.337.
   working Claude. If you refuse, with "No" or with Esc, the turn ends but the
   session is not stopped, the same as in Claude itself: the message starts a new
   turn, and so does any message that arrives later.
-- **Claude shows a question outside a turn, or the mod is not connected.** Nothing
-  is delivered until you answer it. A ring waits, and an annotation stays unsent
-  so you can send it again.
+- **Claude shows a question outside a turn.** Nothing is delivered until you
+  answer it. A ring waits, and an annotation stays unsent so you can send it
+  again.
+- **The mod is not connected.** Attn types nothing. What it has for Claude
+  waits for the mod or stays unsent, as
+  [While the mod is not connected](#while-the-mod-is-not-connected) describes.
 
 The band shows the first line of each message. A ring you read elsewhere stays
 listed in the band until your next prompt.
 
 ## When Attn still types
 
-Attn types into the terminal in three cases: its own messages that waited out
-the 5 minutes after an Esc, your words while a goal keeps Claude's turn going
-or once the turn has passed 20 minutes, and everything whenever the mod is not
-connected. The mod is not connected while Claude is starting, while Claude
-waits for you to answer its trust question in a folder it has not trusted yet,
-or if the mod failed to load. A session whose mod has not connected 30 seconds
-after it launched gets a warning in the daemon log that names its Claude Code
-version, including when you take longer than that to answer the trust question.
-There is no setting that turns the mod off: if a Claude Code update breaks it,
-Attn says which version in that warning and needs a fix for it.
+Attn types into the terminal only when the mod is connected and Claude would
+not take the input from it. That covers Attn's own messages that waited out the
+5 minutes after an Esc, your words after an Esc, and your words while a goal
+keeps Claude's turn going or once the turn has passed 20 minutes.
+
+## While the mod is not connected
+
+The mod is not connected while Claude is starting, while Claude waits for you
+to answer its trust question in a folder it has not trusted yet, or if the mod
+failed to load. Attn then types nothing into the session, during a goal or a
+turn past 20 minutes too. A ring waits for the mod's first connection and goes
+through it. That covers Attn's own messages, a Quick Capture and an answer to
+an ask. `attn agent msg` tells its sender that the message waits for the mod.
+Words that Attn sends at once, such as an annotation or a prompt from your
+phone, stay unsent with a reason that names the Claude Code mod, so you can
+send them again. You can still type into the terminal yourself.
+
+A session whose mod has not connected 30 seconds after it launched gets a
+warning in the daemon log that names its Claude Code version, including when
+you take longer than that to answer the trust question. There is no setting
+that turns the mod off: if a Claude Code update breaks it, Attn says which
+version in that warning and needs a fix for it. Until that fix, the session
+takes no input from Attn.
 
 A session that was running when you upgraded to a version of Attn with the mod
-always on keeps being typed into until you reload it.
+always on has no mod, so it takes no input from Attn until you reload it.
 
-Attn never types the mail for a session it resumes because its seed's wait
-ended. Attn waits for the mod's first connection and delivers through it, as
-[Waits](delegation.md#waits) describes.
+If the daemon cannot open the socket the mod connects to, Attn refuses to
+launch a Claude Code session, and the launch error says so.
 
 ## Compacting before a close
 
 An agent can compact its conversation through the mod just before it closes
 itself, as [Waits](delegation.md#waits) describes. Claude
-compacts in its own way, as `/compact` does. A Claude session without the mod
-can't. Typing into the session while it compacts does not stop the close.
+compacts in its own way, as `/compact` does. A Claude session whose mod is not
+connected can't. Typing into the session while it compacts does not stop the close.
 
 ## Sessions on an outpost
 
@@ -108,8 +123,9 @@ link returns.
 
 Attn keeps the mod in a `claude-mod` folder in its data directory. When an Attn
 upgrade changes the mod, the daemon writes the new version as it starts, every
-running session reloads the mod, and the transcript shows `attn: reloaded`. Attn
-types into a session until its mod has reloaded.
+running session reloads the mod, and the transcript shows `attn: reloaded`. Until
+its mod has reloaded, a session takes no input from Attn, as
+[While the mod is not connected](#while-the-mod-is-not-connected) describes.
 
 A daemon restart loses nothing while Claude keeps running, on your home machine or
 on an outpost: the mod keeps a message that waits for the turn to end, and hands

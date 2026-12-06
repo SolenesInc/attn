@@ -112,12 +112,12 @@ func TestACompactingCloseWhoseModWasLostMidTurnClosesOnceTheTurnParksOnBackgroun
 	workingOn(t, app, run, session, "deploy to staging")
 
 	closeCompactingDuringTheTurn(t, cli, run, session)
-	typedClaude(w, run)
+	modLost(w, run)
 	stillOpen(t, cli, session, "after the mod was lost during the turn that asked to close")
 
 	parkOnBackgroundWork(t, w, cli, run, session)
 
-	compactDidNotRun(t, awaitClosed(app, session), "no link that compacts")
+	compactDidNotRun(t, awaitClosed(app, session), claudeModNotConnected)
 }
 
 func TestACompactingCloseWhoseTurnParksBeforeItsSilentModIsLostClosesOnceTheModIsLost(t *testing.T) {
@@ -135,7 +135,7 @@ func TestACompactingCloseWhoseTurnParksBeforeItsSilentModIsLostClosesOnceTheModI
 	stillOpen(t, cli, session, "while the compact waits for the silent mod")
 	w.advance(claudeModReachWindow)
 
-	compactDidNotRun(t, awaitClosed(app, session), "no link that compacts")
+	compactDidNotRun(t, awaitClosed(app, session), claudeModNotConnected)
 }
 
 func TestACompactThatFailsStillClosesTheModdedClaudeSessionSayingSo(t *testing.T) {
@@ -191,7 +191,7 @@ func TestAModReloadDuringTheCompactClosesTheClaudeSessionSayingTheCompactDidNotR
 	run.AwaitGone()
 }
 
-func TestACompactingCloseOfAClaudeSessionWithoutTheModIsRefusedAskingForAReload(t *testing.T) {
+func TestACompactingCloseOfAClaudeSessionWhoseModIsNotConnectedIsRefusedNamingTheMod(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	session, run := moddedClaude(t, w, app)
@@ -200,6 +200,6 @@ func TestACompactingCloseOfAClaudeSessionWithoutTheModIsRefusedAskingForAReload(
 	w.advance(claudeModReachWindow)
 
 	_, err := cli.AgentCloseCompacting(protocol.SessionID(session), compactReason)
-	agentCloseRefused(t, err, "compact_unavailable", "attn agent reload")
+	agentCloseRefused(t, err, "compact_unavailable", claudeModNotConnected)
 	stillOpen(t, cli, session, "after the refused compacting close")
 }

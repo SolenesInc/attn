@@ -80,6 +80,13 @@ func (w *world) bubbleClaude(t *testing.T, app *testworld.Peer, dir string) *bub
 
 func (w *world) bootBubbleClaude(t *testing.T, id string) *bubbleClaude {
 	t.Helper()
+	return w.bootBubbleClaudeWithItsMod(t, id, true)
+}
+
+// bootBubbleClaudeWithItsMod boots the Claude of a terminal spawned after StartNextClaudeLate. With polls false its mod
+// has not polled yet, as in the seconds after Claude Code draws its prompt.
+func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) *bubbleClaude {
+	t.Helper()
 	term := w.terminal(id)
 	if term == nil {
 		t.Fatalf("session %s has no terminal", id)
@@ -94,7 +101,9 @@ func (w *world) bootBubbleClaude(t *testing.T, id string) *bubbleClaude {
 	}
 	agent := &bubbleClaude{t: t, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, cwd, conversation)}
 	term.OnSubmit(agent.take)
-	term.ClaudeStarted()
+	if polls {
+		term.ClaudeStarted()
+	}
 	if err := agent.cli.ObserveAgentConversation(protocol.TerminalID(agent.self), agent.transcript.ConversationID, agent.transcript.Path, ""); err != nil {
 		t.Fatalf("session start of %s: %v", id, err)
 	}

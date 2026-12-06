@@ -27,7 +27,6 @@ func TestSubmittedAnnotationsReachTheAgentAfterWhatTheUserTyped(t *testing.T) {
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := w.Launched(session)
-	typedClaude(w, agent)
 	awaitClaudeAtItsPrompt(app, session)
 	plan := fileAnnotatedDocument("/notes/plan.md")
 	hello := []protocol.MarkdownAnnotation{{ID: "c1", Type: "comment", Text: protocol.Ptr("hi"), CreatedAt: 1,
@@ -61,6 +60,7 @@ func TestSubmittedAnnotationsReachTheAgentAfterWhatTheUserTyped(t *testing.T) {
 		}, "existing words" + planPayload("~line 3, moved"), protocol.Ptr(4)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			stoppedClaude(t, app, agent, session)
 			if tc.typed != "" {
 				probe := uuid.NewString()
 				testworld.Request(app, protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(app.Terminal(session)), Data: tc.typed, ProbeID: protocol.Ptr(probe)},
@@ -107,8 +107,8 @@ func TestASendLeavesWhatWasSavedWhileItWasBeingPlaced(t *testing.T) {
 			app := w.App()
 			session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 			agent := w.Launched(session)
-			typedClaude(w, agent)
 			awaitClaudeAtItsPrompt(app, session)
+			stoppedClaude(t, app, agent, session)
 			doc := fileAnnotatedDocument("/notes/plan.md")
 			saver := app
 			if tc.saver != nil {
@@ -298,8 +298,8 @@ func TestAnnotationsTheAgentsTerminalWillNotTakeKeepTheDraft(t *testing.T) {
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := w.Launched(session)
-	typedClaude(w, agent)
 	awaitClaudeAtItsPrompt(app, session)
+	stoppedClaude(t, app, agent, session)
 	plan := fileAnnotatedDocument("/notes/plan.md")
 	marks := []protocol.MarkdownAnnotation{{ID: "g1", Type: "global", Text: protocol.Ptr(strings.Repeat("tighten the intro ", 16<<10)), CreatedAt: 1}}
 	saveDocumentAnnotations(app, plan, marks)
