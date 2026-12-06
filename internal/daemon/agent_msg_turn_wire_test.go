@@ -82,6 +82,32 @@ func TestASteerReachesAWorkingModdedClaudeAtItsNextToolCallWithoutStoppingTheTur
 	nothingElsePrompted(t, w.App(), run, session)
 }
 
+func TestASteerOrInterruptAnotherMessagesRingPlacesReportsHowTheTurnTookIt(t *testing.T) {
+	for flag, want := range map[string]protocol.AgentMsgStatus{"steer": protocol.AgentMsgStatusSteered, "interrupt": protocol.AgentMsgStatusInterrupted} {
+		t.Run(flag, func(t *testing.T) {
+			w, _, cli, session, run := leadAndWorkingClaude(t)
+			registerSessions(t, w, cli, "reviewer")
+			saved := w.PauseAt(pausepoint.PeerMessageSaved)
+
+			result := make(chan *protocol.AgentMsgResult, 1)
+			go func() {
+				sent, err := peerMessage(cli, "lead", session, "Rename the flag to ttl_seconds.", flag)
+				if err != nil {
+					t.Errorf("lead's %s: %v", flag, err)
+				}
+				result <- sent
+			}()
+			saved.Await()
+			sendPeerMessage(t, cli, "reviewer", session, "The cache tests pass on my side.")
+			modEvent(t, run, fakeagent.ModEventHeld, "ttl_seconds")
+			saved.Release()
+			if sent := <-result; sent.Status != want {
+				t.Fatalf("the %s that the reviewer's message placed = %+v, want %s", flag, sent, want)
+			}
+		})
+	}
+}
+
 func TestAnInterruptStopsAWorkingModdedClaudeAndStartsItsNextTurn(t *testing.T) {
 	w, app, cli, session, run := leadAndWorkingClaude(t)
 	settled := w.PauseAt(pausepoint.InboxRingSettled)

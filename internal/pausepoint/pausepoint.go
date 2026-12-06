@@ -56,6 +56,7 @@ const (
 	ModelCallReportKept            = "model-call-report-kept"
 	NoticeRunReportKept            = "notice-run-report-kept"
 	RingPlacementAnswering         = "ring-placement-answering"
+	PeerMessageSaved               = "peer-message-saved"
 	InboxRingRecorded              = "inbox-ring-recorded"
 	InboxRingSettled               = "inbox-ring-settled"
 	TenderDirectoryInspecting      = "tender-directory-inspecting"

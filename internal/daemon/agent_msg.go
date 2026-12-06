@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/sessionref"
@@ -141,7 +141,9 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 	case a.Interrupt:
 		message.Turn = protocol.PeerTurnInterrupt
 	}
-	if err := d.store.PutPeerMessage(message, address); err != nil {
+	err = d.store.PutPeerMessage(message, address)
+	pausepoint.Done(pausepoint.PeerMessageSaved, err)
+	if err != nil {
 		return nil, err
 	}
 	receipt := d.deliverSavedInbox(address, message.ID, now)
@@ -171,16 +173,15 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 
 // peerTurnResult reads what became of a message's turn use from the message itself, whichever delivery placed or refused it.
 func (d *Daemon) peerTurnResult(message inbox.Message, receipt inbox.Receipt, holder *protocol.Session, asUser bool) (protocol.AgentMsgStatus, string, bool) {
-	if receipt.Turn != "" && slices.Contains(receipt.Typed, message.ID) {
-		status, detail := tookMidTurn(receipt.Turn, sessionDisplayName(holder), asUser)
-		return status, detail, true
-	}
 	record, err := d.store.PeerMessageRecord(message.ID)
 	switch {
 	case err != nil:
 		return "", "", false
 	case record.DeliveredAs != "":
 		status, detail := tookMidTurn(record.DeliveredAs, sessionDisplayName(holder), asUser)
+		return status, detail, true
+	case record.Held && record.Message.Turn != "":
+		status, detail := tookMidTurn(record.Message.Turn, sessionDisplayName(holder), asUser)
 		return status, detail, true
 	case record.Message.Turn != "":
 		return "", "", false

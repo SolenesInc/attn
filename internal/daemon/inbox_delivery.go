@@ -596,11 +596,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		}
 		receipt.Rang = true
 		receipt.Detail = "notified " + sessionDisplayName(holder)
-		switch {
-		case placement.Held && ring.Turn != nil:
-			receipt.Turn, receipt.Typed = *ring.Turn, ring.Typed
-		case placement.TakenAs != nil:
-			receipt.Turn, receipt.Typed = *placement.TakenAs, ring.Typed
+		if placement.TakenAs != nil {
 			if err := d.store.DeliverPeerAs(ring.Typed, *placement.TakenAs); err != nil {
 				return receipt, err
 			}
@@ -619,7 +615,6 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		if err := d.clearPendingDoorbell(session, bell); err != nil {
 			return receipt, err
 		}
-		receipt.Typed = ring.Typed
 		d.kickDoorbell(session)
 		return receipt, nil
 	}
