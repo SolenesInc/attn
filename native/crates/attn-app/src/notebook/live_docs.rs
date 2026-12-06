@@ -211,6 +211,7 @@ pub(crate) fn flush(state: &mut State, id: &SurfaceId) {
     let inside = editor.attribution.edited_inside(&splices);
     if let Some(slot) = notebook.live.slots.get_mut(&key) {
         slot.carry_asking(&splices);
+        editor.margin.carry(&splices);
         slot.client.typed(splices);
         editor.margin.follow(slot.suggestions());
     }
@@ -667,6 +668,7 @@ fn apply_remote(state: &mut State, key: u64, splices: &[Splice]) {
     }) = state.notebook.surface_mut(&id).and_then(Surface::open_mut)
     {
         editor.doc.apply_remote(splices);
+        editor.margin.carry(splices);
         editor.refresh();
     }
 }

@@ -11,13 +11,13 @@ use std::ops::Range;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Stack, Standing};
 use attn_ui::system::{Button, Look, Reading, Size, Type, keycaps, words, written_as};
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, text};
 use rune_kit::{Menu, MenuItem, Placement, Spinner, TextInput};
 
 use super::markdown::Shown;
 use super::{Editor, Pos};
 use crate::State;
-use crate::notebook::live::{AuthorKind, Suggestion, SuggestionMode, SuggestionState};
+use crate::notebook::live::{AuthorKind, Splice, Suggestion, SuggestionMode, SuggestionState};
 
 /// How wide a margin card stands, and how far right of the text the margin sits; a page with
 /// less room than both beside the text shows its cards under their lines.
@@ -144,6 +144,16 @@ impl Margin {
             .copied()
             .unwrap_or(0)
             .min(s.alternatives.len().saturating_sub(1))
+    }
+
+    /// Moves the passage of a typed ask over `splices`, changes to the editor's text, so the
+    /// ask goes for the words it was opened on.
+    pub(crate) fn carry(&mut self, splices: &[Splice]) {
+        if let Some(asking) = self.asking.as_mut() {
+            asking.range = splices
+                .iter()
+                .fold(asking.range.clone(), crate::notebook::live::range_through);
+        }
     }
 
     /// The focused suggestion, while its card holds the keyboard.
@@ -316,7 +326,10 @@ fn cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
 /// The selection, in bytes of the editor's text, when the note is live and something is
 /// selected.
 fn selection(editor: &Editor) -> Option<Range<usize>> {
-    let (a, b) = editor.doc.range();
+    let (a, mut b) = editor.doc.range();
+    while b.col == 0 && b.line > a.line {
+        b = Pos::new(b.line - 1, editor.doc.line(b.line - 1).len());
+    }
     let range = editor.doc.offset(a)..editor.doc.offset(b);
     (editor.margin.live && !range.is_empty()).then_some(range)
 }
@@ -344,14 +357,15 @@ fn stack(anchors: &[f32], heights: &[f32], focused: Option<usize>) -> Vec<f32> {
     tops
 }
 
-/// The margin column right of the text of the editor keyed `key`, when its page leaves room.
-pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Option<El> {
+/// The margin column right of the text of the editor keyed `key`, when its page leaves room,
+/// and after the text the room its lowest card reaches past it, so the page scrolls to that card.
+pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<El> {
     if !beside(editor) {
-        return None;
+        return Vec::new();
     }
     let placed = cards(editor, key, now_ms, t);
     if placed.is_empty() {
-        return None;
+        return Vec::new();
     }
     let top = rune::memo::layout_with(&format!("{key}.rows"), |r| r[1]).unwrap_or(0.0);
     let anchors: Vec<f32> = placed
@@ -367,18 +381,27 @@ pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Opt
         .map(|p| rune::memo::layout_size(&p.key).map_or(CARD_ESTIMATE, |[_, h]| h))
         .collect();
     let tops = stack(&anchors, &heights, placed.iter().position(|p| p.focused));
-    Some(
-        col()
-            .key(format!("{key}.margin"))
-            .absolute(editor.gutter + editor.width + CARD_GAP, 0.0)
-            .w(CARD_W)
-            .children(
-                placed
-                    .into_iter()
-                    .zip(tops)
-                    .map(|(p, top)| p.el.absolute(0.0, top).w(CARD_W)),
-            ),
-    )
+    let lowest = tops
+        .iter()
+        .zip(&heights)
+        .map(|(top, h)| top + h)
+        .fold(0.0, f32::max);
+    let text = rune::memo::layout_with(&format!("{key}.rows"), |r| r[3]).unwrap_or(0.0);
+    let column = col()
+        .key(format!("{key}.margin"))
+        .absolute(editor.gutter + editor.width + CARD_GAP, 0.0)
+        .w(CARD_W)
+        .children(
+            placed
+                .into_iter()
+                .zip(tops)
+                .map(|(p, top)| p.el.absolute(0.0, top).w(CARD_W)),
+        );
+    let reach = el()
+        .key(format!("{key}.margin.reach"))
+        .w_full()
+        .h((lowest - text).max(0.0));
+    vec![column, reach]
 }
 
 /// The cards that sit under line `line` of the editor keyed `key`, on a page too narrow for
@@ -797,6 +820,8 @@ fn act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
     state.notebook.revision += 1;
     if leaves {
         crate::notebook::back_to_the_note(state, key, tx);
+    } else {
+        tx.focus(card_key(key, id), false);
     }
 }
 

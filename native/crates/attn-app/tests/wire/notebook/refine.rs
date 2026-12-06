@@ -92,6 +92,16 @@ impl Disk {
                 return vec![json!({ "event": "live_doc_refused", "doc": doc_of(&path), "client": req["client"],
                     "suggestion": id, "error": format!("no suggestion {id}") })];
             };
+            if req["act"] == "retry" {
+                let mut again = s.clone();
+                again["state"] = json!("pending");
+                again["alternatives"] = json!([]);
+                if let Some(ask) = req["ask"].as_str() {
+                    again["action"] = json!("ask");
+                    again["ask"] = json!(ask);
+                }
+                return disk.suggest(&path, again);
+            }
             disk.1.lock().unwrap().suggestions.get_mut(&path).unwrap().remove(id);
             match req["act"].as_str() {
                 Some("accept") => {
@@ -479,4 +489,199 @@ fn in_a_tile_too_narrow_for_the_margin_the_card_sits_under_its_passage() {
     disk.answer(&mut world, PATH, &id, &["We ship next week."]);
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
+}
+
+const TWO_LINES: &str = "# Plan\n\nWe will probably ship it next week.\nThen we rest.\n";
+
+#[test]
+fn refining_whole_lines_keeps_the_line_break_after_them() {
+    let disk = Disk::with(&[(PATH, TWO_LINES)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("home");
+        d.press("shift+down");
+        d.press("mod+k");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.editor.refine.tighten")));
+    world.settle();
+    let sent = world.daemon.sent_of("live_doc_refine").pop().unwrap();
+    let (s, e) = (
+        sent["start"].as_u64().unwrap() as usize,
+        sent["end"].as_u64().unwrap() as usize,
+    );
+    assert_eq!(&TWO_LINES[s..e], PASSAGE);
+    let id = sent["suggestion"].as_str().unwrap().to_owned();
+    disk.answer(&mut world, PATH, &id, &["We ship next week."]);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press(next_review());
+    });
+    world.gesture(|d| d.press("tab"));
+    world.settle();
+    assert_eq!(
+        disk.get(PATH).as_deref(),
+        Some("# Plan\n\nWe ship next week.\nThen we rest.\n")
+    );
+}
+
+#[test]
+fn a_typed_ask_goes_for_the_words_it_was_opened_on_after_an_agent_writes_above_them() {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("home");
+        d.press("shift+end");
+        d.press("mod+k");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.editor.refine.ask-item")));
+    world.settle();
+    disk.write_as_agent(
+        &mut world,
+        PATH,
+        json!([{ "at": 0, "ins": "Agent line.\n\n" }]),
+    );
+    world.gesture(|d| {
+        d.type_text("shorter");
+        d.press("enter");
+    });
+    world.settle();
+    let sent = world
+        .daemon
+        .sent_of("live_doc_refine")
+        .pop()
+        .expect("the ask is sent");
+    let now = disk.get(PATH).unwrap();
+    let (s, e) = (
+        sent["start"].as_u64().unwrap() as usize,
+        sent["end"].as_u64().unwrap() as usize,
+    );
+    assert_eq!(now.get(s..e), Some(PASSAGE));
+}
+
+#[test]
+fn enter_on_a_changed_ask_keeps_the_keyboard_on_its_card() {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let id = refine_passage(&mut world, "tighten");
+    disk.answer(&mut world, PATH, &id, &["We ship next week."]);
+    world.gesture(|d| d.click(Target::key(format!("{}.change", card(&id)))));
+    world.gesture(|d| {
+        d.type_text("formal");
+        d.press("enter");
+    });
+    world.settle();
+    let retry = world.daemon.sent_of("live_doc_suggestion").pop().unwrap();
+    assert_eq!(retry["act"], "retry");
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key),
+        Some(card(&id))
+    );
+    world.gesture(|d| d.type_text("zz"));
+    world.settle();
+    assert_eq!(editor_text(&world, "notebook.editor"), NOTE);
+}
+
+#[test]
+fn the_page_scrolls_to_a_card_beside_the_last_line_of_a_long_note() {
+    let note = format!(
+        "# Plan\n\n{}{PASSAGE}",
+        "filler line of the note.\n\n".repeat(60)
+    );
+    let last = "notebook.editor.line.122";
+    let disk = Disk::with(&[(PATH, note.as_str())]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let wheel = |world: &mut World, dy: f32| {
+        let [x, y, w, h] = world
+            .screen()
+            .bounds(Target::key("notebook.scroll"))
+            .unwrap();
+        world.gesture(|app| {
+            app.runtime.wheel(x + w / 2.0, y + h / 2.0, dy);
+        });
+        world.settle();
+        world.advance(Duration::from_secs(1));
+    };
+    let mut to_the_end = -100_000.0;
+    wheel(&mut world, to_the_end);
+    if world.screen().find(Target::key(last)).is_none() {
+        to_the_end = -to_the_end;
+        wheel(&mut world, to_the_end);
+    }
+    world.gesture(|d| {
+        d.click(Target::key(last));
+        d.press("home");
+        d.press("shift+end");
+        d.press("mod+k");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.editor.refine.tighten")));
+    world.settle();
+    let id = world.daemon.sent_of("live_doc_refine").pop().unwrap()["suggestion"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    disk.answer(&mut world, PATH, &id, &["We ship next week.", "Short."]);
+    world.advance(Duration::from_secs(1));
+    wheel(&mut world, to_the_end);
+    let screen = world.screen();
+    let [_, top, _, height] = screen.bounds(Target::key("notebook.scroll")).unwrap();
+    let [_, y, _, h] = screen
+        .bounds(Target::key(format!("{}.change", card(&id))))
+        .expect("the card's last button shows");
+    assert!(
+        y + h <= top + height,
+        "the card's last button ends at {} inside a page ending at {}",
+        y + h,
+        top + height
+    );
+}
+
+#[test]
+fn the_next_review_key_reaches_each_of_two_cards_on_one_passage() {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let at = NOTE.find(PASSAGE).unwrap();
+    for (id, start) in [("g-a", at), ("g-b", at), ("g-c", at + 8)] {
+        let end = at + PASSAGE.len();
+        let suggestion = json!({ "id": id, "edit": format!("e-{id}"), "author": { "kind": "refine" },
+            "action": "tighten", "start": start, "end": end, "asked": &NOTE[start..end],
+            "state": "ready", "mode": "replace", "alternatives": ["X."] });
+        for ops in disk.suggest(PATH, suggestion) {
+            world.daemon.emit(ops);
+        }
+    }
+    world.settle();
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+up");
+    });
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        world.gesture(|d| d.press(next_review()));
+        world.settle();
+        seen.push(
+            world
+                .screen()
+                .focused()
+                .and_then(|n| n.key)
+                .unwrap_or_default(),
+        );
+    }
+    seen.sort();
+    assert_eq!(seen, vec![card("g-a"), card("g-b"), card("g-c")]);
 }

@@ -607,28 +607,35 @@ pub(crate) struct Suggestion {
     pub(crate) mode: SuggestionMode,
 }
 
+/// Where `range` of a text stands after splice `s`: text put in at its start goes before it,
+/// and text put in inside it or removed from it moves its end.
+pub(crate) fn range_through(range: std::ops::Range<usize>, s: &Splice) -> std::ops::Range<usize> {
+    let (mut start, mut end) = (range.start, range.end);
+    if s.del > 0 {
+        start = through_delete(start, s);
+        end = through_delete(end, s);
+    }
+    let n = s.ins.len();
+    if n > 0 {
+        if start >= s.at {
+            start += n;
+        }
+        if end > s.at {
+            end += n;
+        }
+    }
+    start..end.max(start)
+}
+
 impl Suggestion {
     pub(crate) fn through(mut self, s: &Splice) -> Suggestion {
-        if s.del > 0 {
-            if s.at < self.end && s.at + s.del > self.start {
-                self.go_stale();
-            }
-            self.start = through_delete(self.start, s);
-            self.end = through_delete(self.end, s);
+        let removes_inside = s.del > 0 && s.at < self.end && s.at + s.del > self.start;
+        let puts_inside = !s.ins.is_empty() && s.at > self.start && s.at < self.end;
+        if removes_inside || puts_inside {
+            self.go_stale();
         }
-        let n = s.ins.len();
-        if n > 0 {
-            if s.at > self.start && s.at < self.end {
-                self.go_stale();
-            }
-            if self.start >= s.at {
-                self.start += n;
-            }
-            if self.end > s.at {
-                self.end += n;
-            }
-            self.end = self.end.max(self.start);
-        }
+        let moved = range_through(self.start..self.end, s);
+        (self.start, self.end) = (moved.start, moved.end);
         self
     }
 

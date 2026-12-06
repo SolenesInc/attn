@@ -70,13 +70,14 @@ pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
         .collect();
     stops.sort_by_key(|(at, _)| *at);
     let from = editor.doc.caret;
-    let other = |stop: &Stop| current.as_ref() != Some(stop);
-    let next = stops
+    let next = match stops
         .iter()
-        .find(|(at, stop)| *at > from && other(stop))
-        .or_else(|| stops.iter().find(|(_, stop)| other(stop)))
-        .or(stops.first())
-        .cloned();
+        .position(|(_, stop)| current.as_ref() == Some(stop))
+    {
+        Some(i) => stops.get((i + 1) % stops.len()),
+        None => stops.iter().find(|(at, _)| *at >= from).or(stops.first()),
+    }
+    .cloned();
     let Some((at, stop)) = next else {
         return false;
     };
