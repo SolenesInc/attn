@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "After Esc on an edit card the next-review key reopens the same edit instead of moving on",
+  "at": "2026-12-06T03:46:31.723Z",
+  "detail": "Review of fb2903bed..a51463f40. Reviewer s-pmxr4z, session 8daaa5a8. Reproduced with a scratch wire test and confirmed by a fresh subagent.\n\n3b8f0fe00 (s-whv9bd), P1: After Esc on an edit card the next-review key reopens the same edit instead of moving on.\n\nWhere: native/crates/attn-app/src/notebook/review.rs:72-80 (next_in).\n\nTrigger: two edits wait for review. Next-review opens edit 1's card and moves the caret to its start. Esc closes the card (close_card -> back_to_text clears attribution.chosen; the caret stays at the edit's start), so current = None. Next-review again takes the None branch: stops.find(at >= from). Edit 1 sits at the caret, so it matches \">=\" and is picked again. Before the commit the search was \"> from\", which skipped it and went to edit 2. next_in also resets attribution.dismissed, so nothing blocks the reselect. The user can no longer skip an edit with Esc; only moving the caret, mark-reviewed or revert gets past it.\n\nReceipt: scratch wire test (two agent edits, click editor, mod+up, next_review, escape, next_review, r): reviews_sent=[[e-1]] at head, [[e-2]] with review.rs at 3b8f0fe00^. Suggestion cards are unaffected. The existing Esc test (esc_on_an_edit_s_card_closes_it_until_the_caret_moves) uses one edit so it passes either way.\n\nFix needs: when no card holds the keyboard but an edit was just closed with Esc, treat that edit as current (for example derive current from attribution.dismissed when dismissed.1 == caret, before next_in clears it), so the step is \"after current\" again; keep \">=\" only for the genuinely-no-current case. Add a two-edit Esc test to tests/wire/notebook/review.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/review.rs",
+    "line": 72
+  },
+  "culprit": "3b8f0fe004833d08a017f5675c99010d69248136"
+}
