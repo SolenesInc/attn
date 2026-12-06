@@ -208,11 +208,12 @@ The mock agent reads `.attn-mock-agent.json` from the session's folder at
 launch. Without the file, the mock agent stays silent. Each turn matches a prompt by `includes` and runs its
 actions: `attn` runs an attn verb as that session, `reply` prints text,
 `capture` keeps part of the prompt for `{{name}}`. Launched as `claude`, the
-mock also plays attn's Claude Code mod: a ring and the other input the daemon
-hands the mod reach the mock through it, not as typing. The mock holds what
-arrives during a turn and submits it as the next prompt when the turn ends, the
-user's words first. It reports the end of each turn through the mod too, as a
-real Claude Code does, and not through `attn _hook-stop`. Text typed through `wsctl input` still arrives as typing.
+mock also plays attn's Claude Code mod. A ring and the other input the daemon
+hands the mod reach the mock through it, not as typing, and the mock reports
+the end of each turn through the mod too, as a real Claude Code does, and not
+through `attn _hook-stop`. The mock holds what arrives during a turn and
+submits it as the next prompt when the turn ends, the user's words first. Text
+typed through `wsctl input` still arrives as typing.
 
 ```json
 {"version": 1, "turns": [

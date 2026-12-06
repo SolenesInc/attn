@@ -31,7 +31,7 @@ harness id or assume single-harness behavior.
   shared contract structs without explicit user approval.
 - **Approved single-implementer struct fields** (not enforced by `allow.txt`,
   checked by `.agents/skills/verify-harness`):
-  - `TurnEvent.Stop.{Left,Yielded}` (Claude stop hooks)
+  - `TurnEvent.Stop.{Left,Yielded}` (Claude's stops)
   - `Events.Named` (shared Codex rename)
   - `Outcome.{Held,Stopped}`, `Input.Ring`, `Events.{Settled,Returned,Reach}`
     (Claude mod)

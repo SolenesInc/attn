@@ -30,10 +30,10 @@ Code 2.1.337.
   answer: a ring waits, and an annotation stays unsent so you can send it again.
 - **Claude works toward a `/goal`.** A goal can keep one turn going for hours:
   each time Claude tries to stop before the goal is met, the same turn goes on,
-  and Attn shows the session as working until that turn ends.
-  From the first time that happens until the turn ends, Attn types your own
-  words into the terminal instead of holding them, and Claude takes them at its
-  next tool call, as if you had typed them. Words that waited in the band go out
+  and Attn shows the session as working until that turn ends. From the first
+  time that happens until the turn ends, Attn types your own words into the
+  terminal instead of holding them, and Claude takes them at its next tool
+  call, as if you had typed them. Words that waited in the band go out
   then too. Messages from Attn itself and from other agents keep waiting for the
   turn to end until the turn passes 20 minutes, as the previous item describes,
   unless an agent sends with `--steer`. If Claude asks permission in that turn,
@@ -98,7 +98,8 @@ warning in the daemon log that names its Claude Code version, including when
 you take longer than that to answer the trust question. There is no setting
 that turns the mod off: if a Claude Code update breaks it, Attn says which
 version in that warning and needs a fix for it. Until that fix, the session
-takes no input from Attn.
+takes no input from Attn, and Attn does not learn when its turns end, so the
+session can go on showing as working after Claude has stopped.
 
 A session that was running when you upgraded to a version of Attn with the mod
 always on has no mod, so it takes no input from Attn until you reload it.
