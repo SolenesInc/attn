@@ -1,0 +1,1 @@
+Overtime now has one cause, a run passing 20 minutes. The entry point for a refused stop (`Monitor.RecordStopRefused`) landed an hour ago with no caller; the plot's design changed, so it is removed until a slice needs it. Nothing a user sees changes.
