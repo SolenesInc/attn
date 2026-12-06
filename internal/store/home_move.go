@@ -69,6 +69,8 @@ type MovedHome struct {
 	Logf    func(string, ...any) `json:"-"`
 }
 
+var notTheListThatMovesWithThePlugins = "key != '" + setting.DisabledPlugins.Key + "'"
+
 // BuildMovedHome writes, at out, the new home's database for this machine, the target, from a snapshot of the
 // home's and this machine's own database at machineDB: the two machines' rows trade roles by id, this machine's own
 // tables, session runtime and machine settings replace the home's, its unsent analytics join the home's as forwarded
@@ -120,8 +122,8 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, 
 			`DELETE FROM main.session_runtime WHERE session_id IN (SELECT session_id FROM machine.session_runtime WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1))`,
 			`INSERT INTO main.session_runtime SELECT * FROM machine.session_runtime WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1)`,
 			`UPDATE main.session_runtime SET home_id = '' WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1)`,
-			`DELETE FROM main.settings WHERE NOT attn_home_setting(key)`,
-			`INSERT INTO main.settings SELECT * FROM machine.settings WHERE copied_from = '' AND NOT attn_home_setting(key)`,
+			`DELETE FROM main.settings WHERE NOT attn_home_setting(key) AND ` + notTheListThatMovesWithThePlugins,
+			`INSERT INTO main.settings SELECT * FROM machine.settings WHERE copied_from = '' AND NOT attn_home_setting(key) AND ` + notTheListThatMovesWithThePlugins,
 			`DELETE FROM main.outpost_outbox`,
 		} {
 			if _, err := tx.Exec(statement, m.Target); err != nil {
@@ -196,7 +198,7 @@ func BuildMovedOutpost(ctx context.Context, snapshot, out, homeID, machineID str
 			`INSERT INTO main.session_runtime SELECT * FROM home.session_runtime WHERE session_id IN (SELECT id FROM main.sessions)`,
 			`UPDATE main.session_runtime SET home_id = ?2`,
 			`DELETE FROM main.settings`,
-			`INSERT INTO main.settings SELECT * FROM home.settings WHERE copied_from = ''`,
+			`INSERT INTO main.settings SELECT * FROM home.settings WHERE copied_from = '' AND ` + notTheListThatMovesWithThePlugins,
 			`UPDATE main.settings SET copied_from = ?2 WHERE attn_home_setting(key)`,
 		} {
 			if _, err := tx.Exec(statement, machineID, homeID); err != nil {

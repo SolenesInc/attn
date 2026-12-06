@@ -15,6 +15,7 @@ The machine you move to must already run Attn as an outpost of this home. See
   says.
 - The Garden, profiles, settings, automations and unsent analytics move to the
   new home.
+- The plugins move to the new home, and a plugin you disabled stays disabled.
 - The new home keeps its own worktrees, machine settings, such as its projects
   folder `projects_directory`, and unsent analytics. The old home keeps its own
   machine settings too.

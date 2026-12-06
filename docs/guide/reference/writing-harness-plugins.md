@@ -253,6 +253,12 @@ its declared views, skills, and MCP servers. Disable refuses a plugin that owns
 an open server session or active driver run. Run `attn plugin enable <name>` to
 turn it back on.
 
+Both commands act on the plugin installed on the machine you run them on.
+Disabling it on an outpost withdraws its skills and MCP servers from agents
+there. Views and agent launches come from the home, so disabling it at the home
+also removes its views for outpost agents and stops outposts from starting its
+harness.
+
 Settings → Plugins offers them as buttons: Reload on a linked plugin, Update on
 a copied plugin whose source Attn recorded (which the card shows), and Disable
 or Enable on each installed plugin.
