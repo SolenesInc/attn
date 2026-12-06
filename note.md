@@ -1,0 +1,5 @@
+With `repository_resolver_enabled` on, the pull request picker (and any routed start) no longer refuses a fork's clone. A clone now holds a repository as its origin or as any other remote, origin first: the scan sends each clone's other remotes (`other_remotes` on `RepositoryCheckout`), and placement, the machine pick's clone tie-break, owner/name shorthand and `repositories_read` all read them through one function. Before, a clone whose origin was the user's fork and whose upstream was the pull request's repository was not found, and the start failed with "<folder> is taken: it holds a clone of …/me/shop.git; nothing was cloned".
+
+The owner/name shorthand also prefers the repository that is a clone's origin over a mirror remote of the same name on another host, so a clone with a mirror does not make `acme/shop` ambiguous.
+
+The worktree step still checks out `origin/<branch>`, as the picker always has: for the user's own pull request the branch is on the fork, which is origin. Checking out from the remote that matched (upstream) would break exactly this case.
