@@ -35,7 +35,8 @@ for dir in "$runner"/*/; do
   grep -qF "$dir/" <<<"$cwds" && continue
   (
     exec 6>>"$dir/operation.lock" 7>>"$dir.turn" || exit 0
-    flock -n 7 && flock -n 6 && [[ -d $dir ]] || exit 0
+    flock -n 7 || exit 0
+    flock -n 6 && [[ -d $dir ]] || { [[ -d $dir ]] || rm -f "$dir.turn"; exit 0; }
     trash="$runner/.evicting.$(basename "$dir").$BASHPID"
     mv "$dir" "$trash"
     rm -f "$dir.turn"
