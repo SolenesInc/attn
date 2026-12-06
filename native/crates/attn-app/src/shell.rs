@@ -311,6 +311,8 @@ impl Layer {
                     | Action::NotebookNextReview
                     | Action::NotebookComment
                     | Action::NotebookChooseAgent
+                    | Action::NoteNew
+                    | Action::SessionNew
             ) | (Layer::Overview, Action::DesktopOverview)
                 | (Layer::ProfileSwitcher, Action::ProfileSwitch)
                 | (Layer::Asks, Action::DockAsks)

@@ -427,6 +427,18 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
     }
     commands.push(
         Command::new(
+            "note-new",
+            "New note",
+            &[
+                "note", "new", "write", "create", "draft", "notebook", "inbox", "post",
+            ],
+            Action::NoteNew,
+        )
+        .describe("Names a note and opens it in the live editor beside the active session")
+        .shortcut(Some(Action::NoteNew)),
+    );
+    commands.push(
+        Command::new(
             "open-markdown-file",
             "Open a markdown file",
             &["open", "file", "markdown", "md", "recent", "doc", "find"],

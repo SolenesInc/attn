@@ -167,15 +167,34 @@ pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
         return;
     };
+    let beside = Beside {
+        desktop,
+        anchor: None,
+        session: None,
+    };
+    open_beside(state, params, beside, tx);
+}
+
+/// Where an editor tile docks: on `desktop`, beside its leaf `anchor`, bound to `session`.
+pub(crate) struct Beside {
+    pub(crate) desktop: String,
+    pub(crate) anchor: Option<String>,
+    pub(crate) session: Option<String>,
+}
+
+/// Docks an editor tile showing `params` where `beside` says, and shows it.
+pub(crate) fn open_beside(state: &mut State, params: Params, beside: Beside, tx: &mut Tx) {
     let tile_id = format!("notebook-tile-{}", uuid::Uuid::new_v4());
-    let docked = (desktop.clone(), tile_id.clone());
+    let docked = (beside.desktop.clone(), tile_id.clone());
     state.act(
         move |request_id| DesktopDockTileMessage {
             request_id,
-            desktop_id: desktop,
+            desktop_id: beside.desktop,
             tile_id,
             tile_kind: "notebook".into(),
             tile_params: (params.root.is_some() || params.path.is_some()).then(|| params.wire()),
+            tile_session_id: beside.session,
+            anchor_id: beside.anchor,
             edge: "right".into(),
             tile_share: Some(TILE_SHARE),
             ..DesktopDockTileMessage::new()
@@ -188,6 +207,49 @@ pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
         },
         tx,
     );
+}
+
+/// Shows the editor tile on screen that holds the Notebook's note `path`, if one does.
+pub(crate) fn show_note(state: &mut State, path: &str, tx: &mut Tx) -> bool {
+    let shown = shown_tiles(state)
+        .into_iter()
+        .find(|(_, params)| params.root.is_none() && params.path.as_deref() == Some(path));
+    let desktop = crate::desktop::drawn_leaves(state).map(|(desktop, _)| desktop.id.clone());
+    let (Some((tile, _)), Some(desktop)) = (shown, desktop) else {
+        return false;
+    };
+    crate::desktop::show_leaf(state, &desktop, &tile, tx);
+    true
+}
+
+/// Puts the caret at the start of 1-based line `line` of the Notebook's note `path` once an
+/// editor shows it.
+pub(crate) fn land_caret(state: &mut State, path: String, line: usize) {
+    state.notebook.landing.insert(path, line);
+}
+
+fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
+    if state.notebook.landing.is_empty() {
+        return false;
+    }
+    let landed: Vec<(String, String, usize)> = state
+        .notebook
+        .surfaces()
+        .filter_map(|(id, surface)| {
+            let open = surface.open()?;
+            let model::Draft::Note(editor) = &open.draft else {
+                return None;
+            };
+            let line = *state.notebook.landing.get(&open.path)?;
+            (matches!(open.home, model::Home::Notebook(_)) && line <= editor.doc.len())
+                .then(|| (open.path.clone(), view::key(&id, "editor"), line))
+        })
+        .collect();
+    for (path, key, line) in &landed {
+        state.notebook.landing.remove(path);
+        reveal_line(state, key, Some(*line), tx);
+    }
+    !landed.is_empty()
 }
 
 /// The folder of the local agent the window shows, unless it is the notebook.
@@ -250,6 +312,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed |= bring_forward(state, tx);
     changed |= follow_watches(state, tx);
     changed |= follow_notebook(state, tx);
+    changed |= land_carets(state, tx);
     let ids: Vec<SurfaceId> = state
         .notebook
         .fullscreen
@@ -744,6 +807,15 @@ pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> 
     let mut layers = editor::margin::menus(state, t);
     layers.extend(agent::menus(state, t));
     layers
+}
+
+/// Whether the keys act inside the Notebook: its fullscreen page, or an editor tile that holds
+/// the keyboard.
+pub(crate) fn in_notebook(state: &State, tx: &Tx) -> bool {
+    state.window.layer == Some(crate::shell::Layer::Notebook)
+        || tx
+            .focused()
+            .is_some_and(|f| f.starts_with("notebook.tile."))
 }
 
 /// Opens the comment bar on the selection of the editor keyed `key`.

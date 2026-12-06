@@ -182,8 +182,8 @@ pub(crate) fn harness_toggle(
             .disabled(!option.selectable)
             .missing(option.absent)
             .trailing(mark)
-            .on_press_tx(move |state: &mut State, _: &mut Tx| {
-                super::choose_agent(state, which, &picked)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::pick_segment(state, which, &picked, tx)
             });
         if let Some(title) = option.title {
             segment = segment.help(title);

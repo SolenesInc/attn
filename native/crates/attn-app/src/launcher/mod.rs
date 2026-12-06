@@ -4,6 +4,7 @@
 //! `<machine>:` in front of the text aims it at one.
 
 mod address;
+pub(crate) mod note;
 pub(crate) mod routed;
 mod view;
 
@@ -52,6 +53,8 @@ pub(crate) struct Launcher {
     anchor: Option<String>,
     direction: Direction,
     pub(crate) choice: Choice,
+    /// Set while the launcher names a note instead of a folder to start in.
+    pub(crate) note: Option<note::Note>,
     pub(crate) query: TextEdit,
     /// Whether this opening's recents have arrived; until then no row is highlighted.
     fresh: bool,
@@ -460,6 +463,7 @@ impl Launcher {
             anchor,
             direction,
             choice: Choice::new(agent, &state.facts.settings),
+            note: None,
             query: TextEdit::default(),
             fresh: false,
             highlight: None,
@@ -1645,6 +1649,9 @@ pub(crate) fn field_mut(state: &mut State, which: Which) -> &mut TextEdit {
 
 /// The user typed into the field.
 pub(crate) fn edited(state: &mut State, which: Which, tx: &mut Tx) {
+    if note::edited(state, which) {
+        return;
+    }
     let memory = match state
         .window
         .launching
@@ -1724,6 +1731,9 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     }
     if agent_key(state, which, ev, tx) {
         return true;
+    }
+    if let Some(taken) = note::on_key(state, which, ev, tx) {
+        return taken;
     }
     if toggles_tips(state.window.launching.launcher(which), &ev.key) {
         keep_tips(!tips_shown());

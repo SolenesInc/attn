@@ -17,7 +17,7 @@ pub(crate) use agents::{Agents, TERMINAL};
 pub(crate) use memory::{Memory, remember, remembered};
 pub(crate) use paths::display as display_path;
 pub(crate) use view::{
-    agent_options, desktop_label, dialog, harness_toggle, inline, yolo, yolo_control,
+    AgentOption, agent_options, desktop_label, dialog, harness_toggle, inline, yolo, yolo_control,
 };
 
 pub(crate) const SAVED_AGENT: &str = "new_session_agent";
@@ -125,6 +125,8 @@ pub struct Launching {
     /// Failed launches a start from Change… closes once its session is placed, by that session.
     replacing: std::collections::BTreeMap<String, String>,
     openings: u64,
+    /// The folder the Note kind last wrote in, as Tab left it.
+    pub(crate) note_folder: Option<String>,
 }
 
 impl Launching {
@@ -197,6 +199,22 @@ pub(crate) fn new_session(
         return;
     }
     open_dialog(state, direction, agent, tx);
+}
+
+/// The new-note key, and ⌘N inside the Notebook: the launcher on the Note kind, the empty
+/// desktop's when one shows, else the dialog.
+pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
+    let which = match state.window.launching.shown_inline() {
+        Some(launcher) if state.window.layer.is_none() => {
+            tx.focus(launcher.field_key(), false);
+            Which::Inline
+        }
+        _ => {
+            open_dialog(state, Direction::Vertical, None, tx);
+            Which::Dialog
+        }
+    };
+    crate::launcher::note::enter(state, which, tx);
 }
 
 /// Opens the new agent dialog with `path` in its field, for the user to choose the harness.
@@ -315,6 +333,11 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
         say_agent(state, which, tx);
         return true;
     }
+    if pressed("alt+n") {
+        crate::launcher::note::enter(state, which, tx);
+        tx.announce("Note", LiveRegion::Polite);
+        return true;
+    }
     let numbered = numbered(&agents, state.facts.harnesses_loaded);
     for (n, agent) in numbered.iter().enumerate().take(9) {
         if pressed(&format!("alt+{}", n + 1)) {
@@ -384,6 +407,17 @@ pub(crate) fn numbered(agents: &Agents, loaded: bool) -> Vec<String> {
         .collect()
 }
 
+/// The harness toggle's segment for the Note kind.
+pub(crate) const NOTE: &str = "note";
+
+/// A press on a segment of the harness toggle: a harness, or the Note kind.
+pub(crate) fn pick_segment(state: &mut State, which: Which, segment: &str, tx: &mut Tx) {
+    match segment {
+        NOTE => crate::launcher::note::enter(state, which, tx),
+        agent => choose_agent(state, which, agent),
+    }
+}
+
 pub(crate) fn choose_agent(state: &mut State, which: Which, agent: &str) {
     let Some(agents) = state
         .window
@@ -399,6 +433,7 @@ pub(crate) fn choose_agent(state: &mut State, which: Which, agent: &str) {
     let Some(picker) = state.window.launching.launcher_mut(which) else {
         return;
     };
+    picker.note = None;
     picker.choice.wanted = agent.to_owned();
     picker.choice.asked = false;
     if agent != TERMINAL {

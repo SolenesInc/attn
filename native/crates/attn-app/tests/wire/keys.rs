@@ -1005,6 +1005,9 @@ fn every_overlay_that_captures_navigation_holds_the_app_shortcuts_but_not_quit()
         Action::NotebookOpenFullscreen,
         Action::OpenCrew,
     ];
+    let new_note_in_the_notebook = |layer: &Action, action: &Action| {
+        (layer, action) == (&Action::NotebookOpenFullscreen, &Action::SessionNew)
+    };
     let mut world = counting();
     for layer in layers {
         open_layer(&mut world, &layer);
@@ -1013,7 +1016,9 @@ fn every_overlay_that_captures_navigation_holds_the_app_shortcuts_but_not_quit()
             Action::DesktopSelect1,
             Action::BoardOpen,
         ] {
-            held(&mut world, &layer, &action);
+            if !new_note_in_the_notebook(&layer, &action) {
+                held(&mut world, &layer, &action);
+            }
         }
         world.press_menu_key(chord(&Action::AppQuit));
         assert_eq!(

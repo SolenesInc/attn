@@ -189,7 +189,11 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
                 ..SetSettingMessage::new()
             });
         }
+        Action::SessionNew if crate::notebook::in_notebook(state, tx) => {
+            picker::new_note(state, tx)
+        }
         Action::SessionNew => picker::new_session(state, Direction::Vertical, None, tx),
+        Action::NoteNew => picker::new_note(state, tx),
         Action::SessionNewHorizontal => picker::new_session(state, Direction::Horizontal, None, tx),
         Action::SessionNewTerminal => {
             picker::new_session(state, Direction::Vertical, Some(picker::TERMINAL), tx)

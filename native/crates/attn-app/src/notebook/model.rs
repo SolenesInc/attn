@@ -35,6 +35,9 @@ pub struct Notebook {
     pub(crate) live: super::live_docs::LiveDocs,
     /// Each surface's agent, as the user left it.
     pub(crate) agents: BTreeMap<SurfaceId, super::agent::Agent>,
+    /// The line the caret lands on in each new note, by its Notebook path, until an editor
+    /// shows it.
+    pub(crate) landing: BTreeMap<String, usize>,
     next_write: u64,
 }
 
@@ -297,6 +300,18 @@ impl Notebook {
             SurfaceId::Fullscreen => self.fullscreen.as_ref(),
             SurfaceId::Tile(tile) => self.tiles.get(tile),
         }
+    }
+
+    /// Every surface the window holds, the fullscreen notebook first.
+    pub(crate) fn surfaces(&self) -> impl Iterator<Item = (SurfaceId, &Surface)> {
+        let tiles = self
+            .tiles
+            .iter()
+            .map(|(id, s)| (SurfaceId::Tile(id.clone()), s));
+        self.fullscreen
+            .iter()
+            .map(|s| (SurfaceId::Fullscreen, s))
+            .chain(tiles)
     }
 
     pub(crate) fn surface_mut(&mut self, id: &SurfaceId) -> Option<&mut Surface> {

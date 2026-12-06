@@ -404,6 +404,7 @@ actions! {
     NotebookNextReview = "notebook.nextReview", App, "Next edit or suggestion to review";
     NotebookComment = "notebook.comment", App, "Comment on the selection to the note's agent";
     NotebookChooseAgent = "notebook.chooseAgent", App, "Choose the note's agent";
+    NoteNew = "note.new", App, "New note";
     FileOpen = "file.open", App, "Open a markdown file";
     BoardOpen = "board.open", App, "Open the garden";
     SessionsOpen = "sessions.open", App, "Open the sessions list";
@@ -440,6 +441,7 @@ impl Action {
                     | Action::NotebookNextReview
                     | Action::NotebookComment
                     | Action::NotebookChooseAgent
+                    | Action::NoteNew
                     | Action::BoardOpen
                     | Action::MachinesOpen
             ),

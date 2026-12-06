@@ -510,6 +510,7 @@ fn with_no_harness_ever_picked_none_is_chosen_and_enter_starts_nothing_until_one
         agents(&world),
         [
             ("Terminal".into(), false, false),
+            ("Note".into(), false, false),
             ("Claude Code".into(), false, false),
             ("Codex".into(), false, false),
             ("Plug".into(), false, true),
@@ -549,6 +550,7 @@ fn offers_the_agents_the_daemon_advertises_and_chooses_none_when_the_last_pick_i
         agents(&world),
         [
             ("Terminal".into(), false, false),
+            ("Note".into(), false, false),
             ("Claude Code".into(), false, true),
             ("Codex".into(), false, false),
             ("Gemini Cli".into(), false, false),
@@ -633,7 +635,7 @@ fn many_harnesses_wrap_inside_a_760_wide_dialog() {
         .into_iter()
         .filter_map(|n| n.key.filter(|k| k.starts_with("new-session.agent.")))
         .collect();
-    assert_eq!(options.len(), 9, "{options:?}");
+    assert_eq!(options.len(), 10, "{options:?}");
     for key in options {
         let [x, _, w, _] = screen.bounds(Target::key(key.clone())).unwrap();
         assert!(
@@ -704,7 +706,7 @@ fn launches_an_available_interactive_plugin_offered_in_the_catalog() {
     open_dialog(&mut world);
     assert_eq!(
         agent_names(&world),
-        ["Terminal", "Claude Code", "Codex", "Interactive"]
+        ["Terminal", "Note", "Claude Code", "Codex", "Interactive"]
     );
 
     world.gesture(|app| app.press("alt+3"));
@@ -842,7 +844,7 @@ fn agent_shortcuts_wait_for_the_harness_order() {
             .as_deref(),
         Some("Loading harnesses…")
     );
-    assert_eq!(agent_names(&world), ["Terminal"]);
+    assert_eq!(agent_names(&world), ["Terminal", "Note"]);
     world.gesture(|app| app.press("alt+1"));
     assert_eq!(chosen(&world), "");
 
@@ -858,7 +860,7 @@ fn agent_shortcuts_wait_for_the_harness_order() {
 
     assert_eq!(
         agent_names(&world),
-        ["Terminal", "Plug", "Claude Code", "Codex"]
+        ["Terminal", "Note", "Plug", "Claude Code", "Codex"]
     );
     assert_eq!(chosen(&world), "Plug");
     rest(&mut world);

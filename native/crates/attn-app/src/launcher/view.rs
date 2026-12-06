@@ -9,6 +9,7 @@ use rune::{El, KeyPlatform, Span, Tx, col, row};
 use rune_kit::ScrollBar;
 use rune_kit::TextInput;
 
+use super::note::{Note, NoteRow};
 use super::routed::{self, PlaceRow};
 use super::{
     Address, Kind, Launcher, Listing, Memory, Row, Showing, WhereRow, address_of, completion,
@@ -17,7 +18,8 @@ use super::{
 };
 use crate::State;
 use crate::picker::{
-    TERMINAL, Which, agent_options, desktop_label, harness_toggle, paths, yolo, yolo_control,
+    AgentOption, NOTE, TERMINAL, Which, agent_options, desktop_label, harness_toggle, paths, yolo,
+    yolo_control,
 };
 
 fn keycaps(spec: &str) -> Vec<String> {
@@ -56,13 +58,20 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
     let terminal = launcher.agent(state) == TERMINAL;
-    let listed = (launcher.showing() == Showing::Locations)
+    let listed = (launcher.showing() == Showing::Locations && launcher.note.is_none())
         .then(|| (launcher.rows(state), launcher.address(state)));
     let listed_ref = listed.as_ref().map(|(rows, addr)| (rows.as_slice(), addr));
-    let body = match (&launcher.place, listed_ref) {
-        (Some(place), _) => where_list(state, launcher, place, t),
-        (None, Some((rows, address))) => locations(state, launcher, terminal, rows, address, t),
-        (None, None) => places_list(state, launcher, t),
+    let body = match (&launcher.note, &launcher.place, listed_ref) {
+        (Some(note), _, _) => note_list(launcher, note, t),
+        (None, Some(place), _) => where_list(state, launcher, place, t),
+        (None, None, Some((rows, address))) => {
+            locations(state, launcher, terminal, rows, address, t)
+        }
+        (None, None, None) => places_list(state, launcher, t),
+    };
+    let footer = match &launcher.note {
+        Some(_) => note_hints(launcher, t),
+        None => hints(state, launcher, terminal, listed_ref, t),
     };
     let mut notices = Vec::new();
     if let Some(problem) = &launcher.problem {
@@ -91,21 +100,33 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         .child(header(state, launcher, terminal, listed_ref, t))
         .child(body)
         .children((!notices.is_empty()).then(|| finder::notices(notices)))
-        .child(hints(state, launcher, terminal, listed_ref, t))
+        .child(footer)
 }
 
 /// The harness toggle, and YOLO on the same row.
 fn controls(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
     let which = launcher.which;
     let offer = launcher.offer(state);
-    let toggle = harness_toggle(
-        state,
-        which,
-        agent_options(state, &launcher.choice, &offer),
-        launcher.choice.asked,
-        t,
+    let noting = launcher.note.is_some();
+    let mut options = agent_options(state, &launcher.choice, &offer);
+    for option in &mut options {
+        option.chosen &= !noting;
+    }
+    options.insert(
+        1.min(options.len()),
+        AgentOption {
+            agent: NOTE.to_owned(),
+            label: "Note".to_owned(),
+            selectable: true,
+            chosen: noting,
+            key: Some("N".to_owned()),
+            checking: false,
+            absent: false,
+            title: Some("Write a note in the Notebook".to_owned()),
+        },
     );
-    let yolo = (!terminal).then(|| {
+    let toggle = harness_toggle(state, which, options, launcher.choice.asked && !noting, t);
+    let yolo = (!terminal && !noting).then(|| {
         yolo_control(
             which,
             &yolo(state, &launcher.choice, &offer),
@@ -318,6 +339,7 @@ fn header(
     let w = which.key();
     let outposts = outposts(state);
     let title = match (terminal, which) {
+        _ if launcher.note.is_some() => "New note".to_owned(),
         _ if let Some(chooser) = &launcher.choosing => format!(
             "{} on {}",
             chooser.purpose.title(),
@@ -331,6 +353,7 @@ fn header(
         ),
     };
     let (edit, placeholder) = match (&launcher.place, &launcher.places) {
+        _ if launcher.note.is_some() => (&launcher.query, "Title, or a note's name"),
         (Some(place), _) => (&place.branch, "name a new worktree, or pick below"),
         (None, Some(places)) => (&places.filter, "machine, clone or branch"),
         _ if launcher.choosing.is_some() => (&launcher.query, "Folder"),
@@ -339,12 +362,17 @@ fn header(
     };
     let ghost = listed.and_then(|(rows, address)| ghost(state, launcher, rows, address));
     let chipped = match (&launcher.place, &launcher.places) {
+        _ if let Some(note) = &launcher.note => Some(format!("{}/", note.folder)),
         (Some(place), _) => Some(paths::basename(&place.repo).to_owned()),
         (None, Some(places)) => Some(places.name.clone()),
         (None, None) => None,
     };
-    let chip = chipped.map(|name| finder::chip(t, format!("{w}.repo-chip"), format!("{name} ›")));
+    let chip = chipped.map(|name| match launcher.note {
+        Some(_) => finder::chip(t, format!("{w}.note-folder"), name),
+        None => finder::chip(t, format!("{w}.repo-chip"), format!("{name} ›")),
+    });
     let prefix = match launcher.showing() {
+        _ if launcher.note.is_some() => "",
         Showing::Where | Showing::Places => "",
         Showing::Locations => machine_prefix(&launcher.query.text, &offered(state, outposts)),
     };
@@ -354,9 +382,16 @@ fn header(
             .key(launcher.field_key())
             .plain()
             .width(None)
-            .label("Path")
+            .label(if launcher.note.is_some() {
+                "Note title"
+            } else {
+                "Path"
+            })
             .placeholder(placeholder)
-            .active_descendant(launcher.active_row_key(state, listed.map(|(rows, _)| rows)))
+            .active_descendant(match &launcher.note {
+                Some(note) => note_row_key(launcher, note),
+                None => launcher.active_row_key(state, listed.map(|(rows, _)| rows)),
+            })
             .on_edit(move |state: &mut State| super::field_mut(state, which))
             .on_change(move |state: &mut State, tx: &mut Tx| super::edited(state, which, tx))
             .on_key(move |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
@@ -550,6 +585,76 @@ fn locations(
     finder::grouped(launcher.list_key(), "Locations", children, LIST_H)
         .drawn_rect_into(&launcher.drawn.list)
         .scroll_bar_styled(attn_ui::scroll_bar(t))
+}
+
+/// The Note kind's list: the note the title creates, or the one of that name, then the
+/// Notebook's notes whose paths match the title.
+fn note_list(launcher: &Launcher, note: &Note, t: &Tokens) -> El {
+    let which = launcher.which;
+    let w = which.key();
+    let rows = note.rows(&launcher.query.text);
+    let highlighted = note.highlighted(&rows);
+    let mut children = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        let on = highlighted == Some(i);
+        let (name, detail, mark) = match row {
+            NoteRow::New { path, title } => (
+                format!("New note “{title}”"),
+                format!("creates {path}"),
+                &icon::PLUS,
+            ),
+            NoteRow::Existing { path } => (
+                paths::basename(path).to_owned(),
+                format!("opens {path}"),
+                &icon::NOTEBOOK,
+            ),
+        };
+        if i == 1 || (i == 0 && matches!(row, NoteRow::Existing { .. })) {
+            children.push(section(format!("{w}.note.section.{i}"), "Notes", t));
+        }
+        let picked = row.clone();
+        let line = list_row(format!("{w}.note.{i}"), &name, on)
+            .lead(glyph(mark, on, t))
+            .subtitle(Said::parts([Part::Code(detail.clone())]), t)
+            .build(t)
+            .description(detail)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::note::pick(state, which, picked.clone(), tx)
+            });
+        children.push(line);
+    }
+    if rows.is_empty() {
+        children.push(finder::empty(
+            t,
+            format!("{w}.empty"),
+            "Type a title. Enter creates the note, or opens the note of that name.",
+        ));
+    }
+    finder::grouped(format!("{w}.notes"), "Notes", children, LIST_H)
+        .drawn_rect_into(&launcher.drawn.list)
+        .scroll_bar_styled(attn_ui::scroll_bar(t))
+}
+
+/// The key of the Note kind's highlighted row.
+fn note_row_key(launcher: &Launcher, note: &Note) -> Option<String> {
+    let rows = note.rows(&launcher.query.text);
+    note.highlighted(&rows)
+        .map(|i| format!("{}.note.{i}", launcher.which.key()))
+}
+
+fn note_hints(launcher: &Launcher, t: &Tokens) -> El {
+    let mut hints = vec![
+        Hint::keys("", "↑↓", " move"),
+        Hint::keys("", "Enter", " open"),
+        Hint::keys("", "Tab", " folder"),
+    ];
+    if launcher.which == Which::Dialog {
+        hints.push(Hint::keys("", "Esc", " close").at_end());
+    }
+    let w = launcher.which.key();
+    finder::footer(t, w, hints)
+        .key(format!("{w}.hints"))
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
 }
 
 /// A machine's dot and name, keyed `key`, read as its name and how the home reaches it.

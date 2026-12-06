@@ -1,0 +1,169 @@
+use super::*;
+
+const INDEX: &str = "# Index\n";
+
+/// The Notebook's markdown files, as the daemon indexes them.
+fn serve_index(world: &World, disk: &Disk) {
+    let disk = disk.clone();
+    world.daemon.on("fs_index", move |r| {
+        let files: Vec<String> = disk
+            .0
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|p| p.ends_with(".md"))
+            .cloned()
+            .collect();
+        json!({ "event": "fs_index_result", "request_id": r["request_id"], "success": true,
+            "root": NOTEBOOK, "files": files, "truncated": false })
+    });
+}
+
+fn run(world: &mut World, action: &str) {
+    world.automate("run", json!({ "name": action })).unwrap();
+    world.settle();
+}
+
+fn folder_chip(world: &World) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key("new-session.note-folder"))
+        .and_then(|n| n.name)
+}
+
+/// Types `title` in the launcher's Note kind and presses Enter.
+fn name_note(world: &mut World, title: &str) {
+    world.gesture(|d| {
+        d.type_text(title);
+        d.press("enter");
+    });
+    world.settle();
+}
+
+/// The editor tile the app asked the daemon to dock, placed as the daemon places it.
+fn place_docked(world: &mut World, revision: i64) -> (String, Value) {
+    let docked = world
+        .daemon
+        .sent_of("desktop_dock_tile")
+        .pop()
+        .expect("a tile is docked");
+    let id = docked["tile_id"].as_str().unwrap().to_owned();
+    let mut tile = editor_tile(&id, docked["tile_params"].as_str().unwrap());
+    tile["tile_session_id"] = docked["tile_session_id"].clone();
+    arrange(world, row(vec![pane("a"), tile]), revision);
+    (id, docked)
+}
+
+#[test]
+fn a_note_named_in_the_launcher_is_written_to_the_inbox_and_opens_beside_the_session_with_the_caret_under_its_title()
+ {
+    let disk = Disk::with(&[
+        ("knowledge/index.md", INDEX),
+        ("journal/2026-12-05.md", "# Friday\n"),
+    ]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    serve_index(&world, &disk);
+
+    run(&mut world, "session.new");
+    world.gesture(|d| d.press("alt+n"));
+    world.settle();
+    assert_eq!(folder_chip(&world).as_deref(), Some("writing-inbox/"));
+    name_note(&mut world, "Launch post");
+
+    let written = world.daemon.sent_of("fs_write");
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0]["path"], json!("writing-inbox/launch-post.md"));
+    assert!(
+        written[0].get("base_hash").is_none(),
+        "a new note never overwrites"
+    );
+    assert_eq!(
+        disk.get("writing-inbox/launch-post.md").as_deref(),
+        Some("# Launch post\n\n")
+    );
+    assert!(world.screen().find(Target::key("new-session")).is_none());
+
+    let (tile, docked) = place_docked(&mut world, 2);
+    assert_eq!(docked["tile_session_id"], json!("s-a"));
+    assert_eq!(docked["anchor_id"], json!("a"));
+    let chip = world
+        .screen()
+        .find(Target::key(format!("notebook.tile.{tile}.agent")))
+        .and_then(|n| n.name);
+    assert_eq!(chip.as_deref(), Some("Agent: Agent a"));
+    world.gesture(|d| d.type_text("We ship next week."));
+    world.settle();
+    assert_eq!(
+        disk.get("writing-inbox/launch-post.md").as_deref(),
+        Some("# Launch post\nWe ship next week.\n")
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_title_that_names_an_existing_note_opens_it_without_writing_a_file() {
+    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    serve_index(&world, &disk);
+
+    run(&mut world, "note.new");
+    name_note(&mut world, "Index");
+    assert!(world.daemon.sent_of("fs_write").is_empty());
+    let (_, docked) = place_docked(&mut world, 2);
+    assert_eq!(
+        docked["tile_params"]
+            .as_str()
+            .map(|p| p.contains("knowledge/index.md")),
+        Some(true)
+    );
+
+    run(&mut world, "note.new");
+    name_note(&mut world, "index");
+    assert!(world.daemon.sent_of("fs_write").is_empty());
+    assert_eq!(
+        world.daemon.sent_of("desktop_dock_tile").len(),
+        1,
+        "the note already beside the session is shown, not docked twice"
+    );
+}
+
+#[test]
+fn tab_picks_another_folder_and_the_next_note_starts_there() {
+    let disk = Disk::with(&[
+        ("knowledge/index.md", INDEX),
+        ("journal/2026-12-05.md", "# Friday\n"),
+    ]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    serve_index(&world, &disk);
+
+    run(&mut world, "note.new");
+    world.gesture(|d| d.press("tab"));
+    world.settle();
+    assert_eq!(folder_chip(&world).as_deref(), Some("journal/"));
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+    assert!(world.screen().find(Target::key("new-session")).is_none());
+
+    run(&mut world, "note.new");
+    assert_eq!(folder_chip(&world).as_deref(), Some("journal/"));
+    name_note(&mut world, "Ideas");
+    assert_eq!(
+        world.daemon.sent_of("fs_write")[0]["path"],
+        json!("journal/ideas.md")
+    );
+}
+
+#[test]
+fn the_new_session_key_inside_the_notebook_opens_the_launcher_on_note() {
+    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    serve_index(&world, &disk);
+    open_fullscreen(&mut world);
+
+    run(&mut world, "session.new");
+    assert_eq!(folder_chip(&world).as_deref(), Some("writing-inbox/"));
+    world.gesture(|d| d.press("alt+t"));
+    world.settle();
+    assert_eq!(folder_chip(&world), None, "a harness leaves the Note kind");
+}
