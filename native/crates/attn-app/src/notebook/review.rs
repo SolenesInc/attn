@@ -44,16 +44,23 @@ enum Stop {
     Suggestion(String),
 }
 
-/// Moves the editor keyed `key` to the next edit waiting for review or suggestion after the
-/// caret, round to the first, and gives its card the keyboard. False when nothing waits.
+/// Moves the editor keyed `key` to the stop after the current one, or else to the first at or
+/// after the caret, round to the first, and gives its card the keyboard. The current stop is the
+/// card holding the keyboard, or the edit whose card Esc closed while the caret stays there.
+/// False when nothing waits.
 pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     let Some(editor) = editor_of_mut(state, key) else {
         return false;
     };
+    let from = editor.doc.caret;
+    let closed = match &editor.attribution.dismissed {
+        Some((id, at)) if *at == from => Some(Stop::Edit(id.clone())),
+        _ => None,
+    };
     let current = match (&editor.attribution.chosen, &editor.margin.focused) {
         (Some(id), _) => Some(Stop::Edit(id.clone())),
         (None, Some(id)) => Some(Stop::Suggestion(id.clone())),
-        (None, None) => None,
+        (None, None) => closed,
     };
     let mut stops: Vec<(Pos, Stop)> = editor
         .attribution
@@ -69,7 +76,6 @@ pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
         )
         .collect();
     stops.sort_by_key(|(at, _)| *at);
-    let from = editor.doc.caret;
     let next = match stops
         .iter()
         .position(|(_, stop)| current.as_ref() == Some(stop))

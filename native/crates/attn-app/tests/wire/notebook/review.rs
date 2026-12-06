@@ -140,6 +140,45 @@ fn esc_on_an_edit_s_card_closes_it_until_the_caret_moves() {
 }
 
 #[test]
+fn after_esc_on_an_edit_s_card_the_next_review_key_moves_on_unless_the_caret_moved() {
+    let disk = Disk::with(&[(NOTE_PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let first = NOTE.find("We ship").unwrap();
+    disk.write_as_agent(
+        &mut world,
+        NOTE_PATH,
+        json!([{ "at": first, "ins": "Agents say: " }]),
+    );
+    let second = NOTE.find("One step").unwrap() + "Agents say: ".len();
+    disk.write_as_agent(
+        &mut world,
+        NOTE_PATH,
+        json!([{ "at": second, "ins": "First. " }]),
+    );
+    assert_eq!(to_review(&world).as_deref(), Some("2 to review"));
+
+    world.gesture(|d| {
+        d.press(next_review());
+        d.press("escape");
+        d.press("mod+up");
+        d.press(next_review());
+        d.press("escape");
+        d.press(next_review());
+    });
+    assert_eq!(focused(&world).as_deref(), Some("notebook.editor.review"));
+    world.gesture(|d| d.press("r"));
+    assert_eq!(reviews_sent(&world), vec![json!(["e-2"])]);
+
+    world.gesture(|d| d.press(next_review()));
+    world.gesture(|d| d.press("r"));
+    assert_eq!(reviews_sent(&world), vec![json!(["e-2"]), json!(["e-1"])]);
+    assert_eq!(to_review(&world), None, "{}", world.screen());
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn revert_on_an_unreviewed_edit_that_removed_text_puts_the_text_back() {
     let disk = Disk::with(&[(NOTE_PATH, NOTE)]);
     let mut world = start(&disk);
