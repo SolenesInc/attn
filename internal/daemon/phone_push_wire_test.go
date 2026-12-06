@@ -503,9 +503,8 @@ func TestPhonePushUsesStableEnvelopeIDsAndCollapseIDsAcrossTurns(t *testing.T) {
 	}
 }
 
-func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *testing.T) {
-	w, app, cli, phone := phonePushWorld(t, true, true)
-	setSetting(t, app, "asks_enabled", "true")
+func automationsQueueRunAtWork(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) (string, *fakeagent.Run, protocol.Session, string) {
+	t.Helper()
 	dir := w.Path("shop")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -522,6 +521,46 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 	working := testworld.AwaitSession(app, session, func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateWorking && protocol.Deref(s.AutomationsQueue)
 	})
+	return session, agent, working, dir
+}
+
+func TestAnAutomationsQueueAgentThatOpensItsTurnReachesThePhoneAtOnceOrAfterAHold(t *testing.T) {
+	h := newHoldWorld(t)
+	session, agent, working, _ := automationsQueueRunAtWork(t, h.world, h.app, h.cli)
+	openTurn := func() {
+		t.Helper()
+		if opened, err := h.cli.AgentTurn(protocol.SessionID(session), protocol.AgentTurnActionOpen); err != nil || opened.Outcome != protocol.AgentTurnOutcomeOpensAtStop {
+			t.Fatalf("attn turn open while working = %+v, %v; want it to open at the stop", opened, err)
+		}
+	}
+	stops := func(working protocol.Session, reply string) protocol.Session {
+		t.Helper()
+		agent.Reply(reply + " <!-- attn:state=waiting_input -->")
+		return testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+	}
+
+	openTurn()
+	stopped := stops(working, "Triage needs your call.")
+	h.phone.expect("waiting", "Triage needs your call.")
+	stopped = userRunStops(h.app, agent, stopped, "go on", "Routine follow-up. <!-- attn:state=waiting_input -->")
+
+	stopped = notificationRunStops(t, h.app, h.cli, agent, session, stopped, "the review is in", "Noted. <!-- attn:state=waiting_input -->")
+	h.ask(session, "Still here?")
+	h.phone.expect("ask", "Still here?")
+
+	settled := settleFromApp(h.app, stopped)
+	h.typeAtTheComputer()
+	working, _ = notificationRunStarts(t, h.app, h.cli, agent, session, settled, "the build went red")
+	openTurn()
+	stops(working, "The build needs your call.")
+	h.awaitHeld()
+	h.releasesAtTheLimit("waiting", "The build needs your call.")
+}
+
+func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	session, agent, working, dir := automationsQueueRunAtWork(t, w, app, cli)
 
 	agent.Reply("Routine triage finished. <!-- attn:state=waiting_input -->")
 	stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool {

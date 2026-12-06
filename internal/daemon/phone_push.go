@@ -338,7 +338,7 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 	if session == nil || !ok {
 		return phonePushNote{}, false
 	}
-	if protocol.Deref(session.AutomationsQueue) && !phonePushIsAttention(h.Kind) {
+	if automationsQueueSilences(session, h.Kind, protocol.Deref(session.TurnByAgent)) {
 		return phonePushNote{}, false
 	}
 	if h.Kind == phonePushNeedsApproval {
@@ -464,19 +464,20 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 		agentTurn = protocol.Deref(session.TurnOpenedAt)
 	}
 	announced := agentTurn != "" && pushes.pushedAgentTurn[sessionID] == agentTurn
+	unannouncedAgentTurn := askedForUser && !announced
 	switch {
 	case session.State == protocol.SessionStateWaitingInput && attention.RunFailed(view.State.V.Reason):
 		kind = phonePushRunFailed
 	case session.State == protocol.SessionStateWaitingInput && !view.NotificationStop.V:
 		kind = phonePushWaiting
-	case (session.State == protocol.SessionStateWaitingInput || session.State == protocol.SessionStateIdle) && askedForUser && !announced:
+	case (session.State == protocol.SessionStateWaitingInput || session.State == protocol.SessionStateIdle) && unannouncedAgentTurn:
 		kind = phonePushWaiting
 	case session.State == protocol.SessionStatePendingApproval:
 		kind = phonePushNeedsApproval
 	default:
 		return phonePushNote{}, false
 	}
-	if protocol.Deref(session.AutomationsQueue) && !phonePushIsAttention(kind) {
+	if automationsQueueSilences(session, kind, unannouncedAgentTurn) {
 		return phonePushNote{}, false
 	}
 	episode, began := sessionEpisode(session)
@@ -496,6 +497,10 @@ func sessionEpisode(session *protocol.Session) (string, time.Time) {
 		began = opened
 	}
 	return string(session.State) + "@" + began, protocol.Timestamp(began).Time()
+}
+
+func automationsQueueSilences(session *protocol.Session, kind string, agentAsks bool) bool {
+	return protocol.Deref(session.AutomationsQueue) && !agentAsks && !phonePushIsAttention(kind)
 }
 
 func phonePushIsAttention(kind string) bool {
