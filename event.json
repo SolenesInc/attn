@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Change the ask then Enter throws keyboard focus to the files button",
+  "at": "2026-12-06T02:54:05.636Z",
+  "detail": "Review of 8cfdf81b5..3d162a4f9. Reviewer s-gy29wz, session 8a409414. Reproduced in the app wire harness with its fake daemon (no real-app run), confirmed by a fresh Sonnet subagent. Probes are attached to s-gy29wz.\n\n959c52e0e (s-whv9bd), P1: Change the ask then Enter throws keyboard focus to the files button.\n\nWhere: margin.rs:769-784, 834.\nTrigger: Change the ask, then Enter. Focus lands on the files button (notebook.fold.tree) and further typing goes nowhere. This is a separate focus path from the one 589bdbab4 corrected.\nFix needs: after Retry, give focus to the card or back to the note.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/margin.rs",
+    "line": 769
+  },
+  "culprit": "959c52e0e38874fbcd04ec8d31c017c39529e401"
+}
