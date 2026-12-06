@@ -5,7 +5,7 @@ const NOTE: &str = "# Launch post\n\nWe ship the new launcher next week.\n";
 const PASSAGE: &str = "We ship the new launcher next week.";
 
 /// The annotation drafts the daemon keeps: each save's marks, and each send's reply.
-fn serve_annotations(world: &World) {
+fn serve_annotations(world: &World) -> Arc<Mutex<Vec<Value>>> {
     let kept = Arc::new(Mutex::new(Vec::<Value>::new()));
     let draft = |marks: &[Value], r: &Value, event: &str| {
         json!({ "event": event, "request_id": r["request_id"], "document_uri": r["document_uri"],
@@ -18,12 +18,16 @@ fn serve_annotations(world: &World) {
     let written = kept.clone();
     world.daemon.on("markdown_annotations_save", move |r| {
         let mut marks = written.lock().unwrap();
+        for gone in r["removed_ids"].as_array().into_iter().flatten() {
+            marks.retain(|m| &m["id"] != gone);
+        }
         for upsert in r["upserts"].as_array().into_iter().flatten() {
             marks.retain(|m| m["id"] != upsert["id"]);
             marks.push(upsert.clone());
         }
         draft(&marks, r, "markdown_annotations_save_result")
     });
+    let marks = kept.clone();
     world.daemon.on("markdown_annotations_submit", move |r| {
         let mut marks = kept.lock().unwrap();
         if r["only_ids"].as_array().is_some_and(|ids| !ids.is_empty()) {
@@ -38,6 +42,7 @@ fn serve_annotations(world: &World) {
         reply["target_session_id"] = r["target_session_id"].clone();
         reply
     });
+    marks
 }
 
 fn with_sessions(world: &mut World) {
@@ -58,13 +63,17 @@ fn with_sessions(world: &mut World) {
     world.settle();
 }
 
-fn note_beside(bound: Option<&str>) -> (Disk, World) {
-    let disk = Disk::with(&[(PATH, NOTE)]);
+fn note_tile(bound: Option<&str>) -> Value {
     let mut tile = editor_tile("n", PATH);
     if let Some(session) = bound {
         tile["tile_session_id"] = json!(session);
     }
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
+    tile
+}
+
+fn note_beside(bound: Option<&str>) -> (Disk, World) {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), note_tile(bound)])));
     serve_annotations(&world);
     with_sessions(&mut world);
     (disk, world)
@@ -279,4 +288,76 @@ fn the_fullscreen_notebook_names_the_agent_behind_it_and_sends_a_comment_there()
         saved_comments(&world),
         vec![("Which launcher?".to_owned(), PASSAGE.to_owned())]
     );
+}
+
+/// Writes "First thought." on the sentence while its agent holds every send, leaves that bar
+/// with `leave`, then writes "Second thought." and answers what that send delivered.
+fn after_a_held_comment(leave: impl FnOnce(&mut World)) -> Vec<String> {
+    let (_disk, mut world) = note_beside(Some("s-a"));
+    let kept = serve_annotations(&world);
+    let draft = kept.clone();
+    world.daemon.on("markdown_annotations_submit", move |r| {
+        let marks = draft.lock().unwrap();
+        json!({ "event": "markdown_annotations_submit_result", "request_id": r["request_id"],
+            "document_uri": r["document_uri"], "source_kind": r["source_kind"],
+            "success": false, "status": "skipped_pending_approval", "annotations": *marks })
+    });
+    comment_on_the_sentence(&mut world, "First thought.");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.comment.field"))
+            .is_some()
+    );
+    leave(&mut world);
+
+    let delivered = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (draft, seen) = (kept.clone(), delivered.clone());
+    world.daemon.on("markdown_annotations_submit", move |r| {
+        let mut marks = draft.lock().unwrap();
+        *seen.lock().unwrap() = marks
+            .iter()
+            .filter_map(|m| m["text"].as_str().map(str::to_owned))
+            .collect();
+        marks.clear();
+        json!({ "event": "markdown_annotations_submit_result", "request_id": r["request_id"],
+            "document_uri": r["document_uri"], "source_kind": r["source_kind"],
+            "success": true, "status": "delivered", "annotations": [],
+            "target_session_id": r["target_session_id"] })
+    });
+    comment_on_the_sentence(&mut world, "Second thought.");
+    delivered.lock().unwrap().clone()
+}
+
+#[test]
+fn a_held_comment_dropped_with_escape_does_not_go_out_with_the_next_one() {
+    let delivered = after_a_held_comment(|world| {
+        world.gesture(|d| {
+            d.click(Target::key("notebook.tile.n.comment.field"));
+            d.press("escape");
+        });
+        world.settle();
+        assert!(
+            world
+                .screen()
+                .find(Target::key("notebook.tile.n.comment.field"))
+                .is_none()
+        );
+    });
+    assert_eq!(delivered, vec!["Second thought.".to_owned()]);
+}
+
+#[test]
+fn a_held_comment_replaced_by_a_new_one_does_not_go_out_with_it() {
+    let delivered = after_a_held_comment(|_| {});
+    assert_eq!(delivered, vec!["Second thought.".to_owned()]);
+}
+
+#[test]
+fn a_held_comment_whose_tile_left_the_desktop_does_not_go_out_with_the_next_one() {
+    let delivered = after_a_held_comment(|world| {
+        arrange(world, row(vec![pane("a")]), 2);
+        arrange(world, row(vec![pane("a"), note_tile(Some("s-a"))]), 3);
+    });
+    assert_eq!(delivered, vec!["Second thought.".to_owned()]);
 }

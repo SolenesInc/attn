@@ -327,6 +327,7 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
         return false;
     };
     let agent = state.notebook.agents.entry(id.clone()).or_default();
+    let held = agent.comment.take().and_then(|c| c.mark);
     agent.comment = Some(Comment {
         anchor,
         quote,
@@ -336,9 +337,35 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     });
     agent.menu = false;
     agent.sent = None;
+    drop_held(state, id, held, tx);
     state.notebook.revision += 1;
     tx.focus_when_shown(view::key(id, "comment.field"), false);
     true
+}
+
+/// Forgets the agent state of surface `id`, which is leaving, taking a held comment out of
+/// the note's draft with it.
+pub(crate) fn forget(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let held = state
+        .notebook
+        .agents
+        .remove(id)
+        .and_then(|agent| agent.comment)
+        .and_then(|c| c.mark);
+    drop_held(state, id, held, tx);
+}
+
+/// A comment held back from its agent leaves the note's draft with its bar, so it never goes
+/// out with a later comment.
+fn drop_held(state: &mut State, id: &SurfaceId, mark: Option<String>, tx: &mut Tx) {
+    let file = state
+        .notebook
+        .surface(id)
+        .and_then(|s| s.open())
+        .and_then(|open| file_of(state, open));
+    if let (Some(mark), Some(path)) = (mark, file) {
+        crate::markdown::drafts::drop_mark(state, Source::File { path, host: None }, mark, tx);
+    }
 }
 
 /// The passage as the bar quotes it: on one line, cut at about `QUOTE_CHARS`.
@@ -431,10 +458,11 @@ fn send(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
 }
 
 fn cancel(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    if let Some(agent) = state.notebook.agents.get_mut(id) {
-        agent.comment = None;
+    let held = state.notebook.agents.get_mut(id).and_then(|agent| {
         agent.menu = false;
-    }
+        agent.comment.take().and_then(|c| c.mark)
+    });
+    drop_held(state, id, held, tx);
     state.notebook.revision += 1;
     back_to_the_note(state, &view::key(id, "editor"), tx);
 }

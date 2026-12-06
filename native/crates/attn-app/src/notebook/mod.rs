@@ -355,7 +355,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
     let mut changed = !leaving.is_empty();
     for tile in leaving {
         live_docs::flush(state, &SurfaceId::Tile(tile.clone()));
-        state.notebook.agents.remove(&SurfaceId::Tile(tile.clone()));
+        agent::forget(state, &SurfaceId::Tile(tile.clone()), tx);
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
             continue;
         };

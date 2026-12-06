@@ -528,44 +528,68 @@ pub(crate) fn send_mark<F>(
     F: FnOnce(&mut State, Sent, &mut Tx) + 'static,
 {
     let uri = source.uri();
+    with_draft(
+        state,
+        source,
+        move |state, read, tx| {
+            let now = tx.clock();
+            if !read {
+                return done(
+                    state,
+                    Sent::Failed("Could not read the note's annotations — try again".into()),
+                    tx,
+                );
+            }
+            let Some(draft) = state.drafts.get_mut(&uri) else {
+                return done(
+                    state,
+                    Sent::Failed("The note's annotations went away".into()),
+                    tx,
+                );
+            };
+            draft.marks.retain(|kept| kept.id != mark.id);
+            draft.marks.push(mark);
+            draft.changed(now);
+            state.drafts.revision += 1;
+            submit_review(state, &uri, to, Review::default(), done, tx);
+        },
+        tx,
+    );
+}
+
+/// Takes mark `id` out of the draft of `source` and saves the draft at once: a document no
+/// tile shows has its draft read first.
+pub(crate) fn drop_mark(state: &mut State, source: Source, id: String, tx: &mut Tx) {
+    let uri = source.uri();
+    with_draft(
+        state,
+        source,
+        move |state, read, tx| {
+            if read && state.drafts.remove(&id, tx.clock()) {
+                save_now(state, &uri, tx);
+            }
+        },
+        tx,
+    );
+}
+
+/// Runs `act` once the draft of `source` is read, reading it first when no tile keeps it;
+/// `act` gets false when that read fails.
+fn with_draft<F>(state: &mut State, source: Source, act: F, tx: &mut Tx)
+where
+    F: FnOnce(&mut State, bool, &mut Tx) + 'static,
+{
+    let uri = source.uri();
     let hydrated = state
         .drafts
         .drafts
         .entry(uri.clone())
         .or_insert_with(|| Draft::new(source))
         .hydrated;
-    let asked = uri.clone();
-    let send = move |state: &mut State, done: F, tx: &mut Tx| {
-        let now = tx.clock();
-        let Some(draft) = state.drafts.get_mut(&uri) else {
-            return done(
-                state,
-                Sent::Failed("The note's annotations went away".into()),
-                tx,
-            );
-        };
-        draft.marks.retain(|kept| kept.id != mark.id);
-        draft.marks.push(mark);
-        draft.changed(now);
-        state.drafts.revision += 1;
-        submit_review(state, &uri, to, Review::default(), done, tx);
-    };
     if hydrated {
-        return send(state, done, tx);
+        return act(state, true, tx);
     }
-    fetch(
-        state,
-        &asked,
-        move |state, read, tx| match read {
-            true => send(state, done, tx),
-            false => done(
-                state,
-                Sent::Failed("Could not read the note's annotations — try again".into()),
-                tx,
-            ),
-        },
-        tx,
-    );
+    fetch(state, &uri, act, tx);
 }
 
 /// Sends document `uri`'s draft where `to` says, with what `review` adds, telling `done` how
