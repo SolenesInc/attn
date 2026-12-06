@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The app refuses a routed start when only an outpost has the harness",
+  "at": "2026-12-06T02:05:13.671Z",
+  "detail": "Commit 8cfdf81b5. P1: The app refuses a routed start when only an outpost has the harness\n\nBehind repository_resolver_enabled (experimental, off by default).\n\n\n- Where: native/crates/attn-app/src/launcher/mod.rs:2469 (prepare_start with no machine), :697 (refusal), :640 (installed_on(None) is the home).\n- Trigger: the harness is on an outpost and not on the home. The user picks it and presses Enter on a repository row or on Auto.\n- Measured with a throwaway app test: at head nothing is sent and the launcher says \"Claude Code is not installed on This Mac...\". With launcher/mod.rs from fe887e9a5 the start is sent.\n- Before this commit, launch_repository checked a harness only when it named an outpost. The commit message presents a deduplication.\n- A fix needs: no installed-harness refusal when the start names no machine. A start that names the home is still checked.\n- Fix 2 and 3 together. Fixing 3 alone lets the start reach a machine that may lack the harness.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/launcher/mod.rs",
+    "line": 2469
+  },
+  "culprit": "8cfdf81b5fed82488523aff70c2b9993ab973312"
+}
