@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: The scenario harness's mock Claude never connected the mod, so a ring to it waited forever (native-crew-management red)",
+  "at": "2026-12-06T22:28:08.017Z",
+  "fixesBug": "86b7ff37b559b40f6cccd2fd3ad01712d55b8ee9"
+}
