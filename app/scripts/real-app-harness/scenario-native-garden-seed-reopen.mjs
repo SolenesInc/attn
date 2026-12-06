@@ -69,7 +69,7 @@ try {
       resumable: true,
       name: 'reopen mock',
       turns: [{
-        includes: 'attn seed show',
+        includes: 'seed_show',
         actions: [
           { type: 'capture', from: 'prompt', pattern: '(s-[a-z0-9]{6})', name: 'seed' },
           { type: 'attn', args: ['seed', 'show', '{{seed}}'] },
