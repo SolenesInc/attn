@@ -66,12 +66,12 @@ type Call func(ctx context.Context, tool string, arguments, meta json.RawMessage
 type Server struct {
 	name         string
 	version      string
-	instructions string
+	instructions func() string
 	tools        []Tool
 	notServed    func(tool string) string
 }
 
-func New(name, version, instructions string, tools []Tool, notServed func(tool string) string) *Server {
+func New(name, version string, instructions func() string, tools []Tool, notServed func(tool string) string) *Server {
 	sorted := slices.Clone(tools)
 	slices.SortFunc(sorted, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
 	return &Server{name: name, version: version, instructions: instructions, tools: sorted, notServed: notServed}
@@ -153,7 +153,7 @@ func (s *Server) answer(ctx context.Context, req request, call Call) (any, *rpcE
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]string{"name": s.name, "version": s.version},
-			"instructions":    s.instructions,
+			"instructions":    s.instructions(),
 		}, nil
 	case "ping":
 		return struct{}{}, nil

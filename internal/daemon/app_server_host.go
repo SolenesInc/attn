@@ -166,7 +166,7 @@ func (h adapterHost) ServerTools(subject string) (harness.AgentTools, bool) {
 		return harness.AgentTools{}, false
 	}
 	catalog := agentToolsCatalog()
-	return harness.AgentTools{URL: tools.URL, Credential: tools.Credential, Name: catalog.Name, Description: catalog.Description, Instructions: catalog.Instructions}, true
+	return harness.AgentTools{URL: tools.URL, Credential: tools.Credential, Name: catalog.Name, Description: catalog.Description, Instructions: h.d.agentInstructions()}, true
 }
 
 func (h adapterHost) TerminalTools(t harness.TerminalID) (harness.AgentTools, bool) {
@@ -175,7 +175,7 @@ func (h adapterHost) TerminalTools(t harness.TerminalID) (harness.AgentTools, bo
 		return harness.AgentTools{}, false
 	}
 	catalog := agentToolsCatalog()
-	return harness.AgentTools{URL: tools.URL, Credential: tools.Credential, Name: catalog.Name, Description: catalog.Description, Instructions: catalog.Instructions}, true
+	return harness.AgentTools{URL: tools.URL, Credential: tools.Credential, Name: catalog.Name, Description: catalog.Description, Instructions: h.d.agentInstructions()}, true
 }
 
 func (h adapterHost) PluginMCPServers() []harness.MCPServer {

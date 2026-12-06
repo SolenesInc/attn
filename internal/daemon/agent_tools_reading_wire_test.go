@@ -2,6 +2,8 @@ package daemon_test
 
 import (
 	"context"
+	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -110,5 +112,51 @@ func TestTheViewGuideGivesTheViewLanguageWhileViewsAreOn(t *testing.T) {
 
 	if text, failed := agent.script(t, "attn_record", "return view_guide({part: \"nope\"})"); !failed || !strings.Contains(text, "the view language has no part nope") || !strings.Contains(text, "Fix: Name a part") {
 		t.Errorf("view_guide of an unknown part answered %s, want a refusal with a fix", text)
+	}
+}
+
+func TestAttnsInstructionsSendAnAgentToAViewCommandOnlyWhileViewsAreOn(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Sigma)
+	app := w.App()
+	setSetting(t, app, "sigma_enabled", "true")
+	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
+
+	text, failed := agent.script(t, "attn_record", "return search({family: \"view\", limit: 100}).items.map(item => item.name)")
+	said, _ := scriptAnswer(t, text)
+	var viewCommands []string
+	if err := json.Unmarshal([]byte(said), &viewCommands); failed || err != nil || !slices.Contains(viewCommands, "view_guide") {
+		t.Fatalf("search of the view family answered %s", text)
+	}
+	named := func(instructions string) []string {
+		var names []string
+		for _, name := range viewCommands {
+			if regexp.MustCompile(`\b` + name + `\b`).MatchString(instructions) {
+				names = append(names, name)
+			}
+		}
+		return names
+	}
+	instructions := func() map[string]string {
+		connected, err := agent.connect(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sigma := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
+		return map[string]string{
+			"attn's MCP server": connected.InitializeResult().Instructions,
+			"Sigma's start":     w.AppServer(fakeagent.Sigma).Started(sigma).Instructions,
+		}
+	}
+
+	for reader, text := range instructions() {
+		if names := named(text); len(names) > 0 {
+			t.Errorf("with views off, the instructions of %s name %v:\n%s", reader, names, text)
+		}
+	}
+	setSetting(t, app, "views_enabled", "true")
+	for reader, text := range instructions() {
+		if !slices.Contains(named(text), "view_guide") {
+			t.Errorf("with views on, the instructions of %s do not name view_guide:\n%s", reader, text)
+		}
 	}
 }

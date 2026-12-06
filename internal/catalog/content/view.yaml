@@ -4,6 +4,8 @@ groups:
     usage: "<command>"
     summary: "keep, change, duplicate, hide, or show a view"
     map:
+      setting: views_enabled
+      lead: "When the user wants to go through many items one at a time, explore data, or watch something change, show a view: call `view_guide()` in `attn_record` before you answer with text, an ask or a web page."
       rows:
         - {need: "Write a view, take its picture, or change one on Home", tools: [view_guide, view_shot, view_export, view_edit]}
     doc: |

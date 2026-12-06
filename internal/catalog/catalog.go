@@ -89,8 +89,10 @@ type Group struct {
 }
 
 type FamilyMap struct {
-	Rows  []MapRow `yaml:"rows"`
-	Notes string   `yaml:"notes"`
+	Setting string   `yaml:"setting"`
+	Lead    string   `yaml:"lead"`
+	Rows    []MapRow `yaml:"rows"`
+	Notes   string   `yaml:"notes"`
 }
 
 type MapRow struct {
@@ -366,7 +368,7 @@ func (c *Catalog) check() []string {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 
-	if n := utf8.RuneCountInString(c.Instructions()); n > MaxUpfrontChars {
+	if n := utf8.RuneCountInString(c.Instructions(func(string) bool { return true })); n > MaxUpfrontChars {
 		add("%s: server instructions are %d characters, over the limit of %d that Claude Code keeps; cut the intent map (%s)", ServerFile, n, MaxUpfrontChars, c.mapShares())
 	}
 	for _, upfront := range []struct{ name, text, cut string }{
@@ -625,7 +627,20 @@ func (t TopLevel) File() string {
 	return t.Command.File
 }
 
-func (c *Catalog) Instructions() string { return c.instructions(c.Server.Intro) }
+func (c *Catalog) Instructions(on func(setting string) bool) string {
+	return c.instructions(c.Server.Intro, on)
+}
+
+func (c *Catalog) InstructionSettings() []string {
+	var keys []string
+	for _, top := range c.TopLevel() {
+		if m := top.Map(); m != nil && m.Setting != "" && !slices.Contains(keys, m.Setting) {
+			keys = append(keys, m.Setting)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
 
 func (c *Catalog) DoDescription() string {
 	return c.scriptDescription(c.Server.Do.Text, func(e Effect) bool { return e == EffectAct })
@@ -649,12 +664,15 @@ func (c *Catalog) scriptDescription(text string, runs func(Effect) bool) string 
 	return strings.Join(parts, "\n")
 }
 
-func (c *Catalog) instructions(intro string) string {
-	var rows, notes []string
+func (c *Catalog) instructions(intro string, on func(setting string) bool) string {
+	var leads, rows, notes []string
 	for _, top := range c.TopLevel() {
 		m := top.Map()
-		if m == nil {
+		if m == nil || m.Setting != "" && !on(m.Setting) {
 			continue
+		}
+		if lead := strings.TrimSpace(m.Lead); lead != "" {
+			leads = append(leads, lead)
 		}
 		for _, row := range m.Rows {
 			line := "- " + strings.TrimSpace(row.Need) + ": " + strings.Join(row.Tools, ", ")
@@ -667,7 +685,7 @@ func (c *Catalog) instructions(intro string) string {
 			notes = append(notes, text)
 		}
 	}
-	parts := []string{strings.TrimSpace(intro)}
+	parts := []string{strings.Join(append(leads, strings.TrimSpace(intro)), " ")}
 	if len(rows) > 0 {
 		parts = append(parts, strings.Join(rows, "\n"))
 	}
@@ -681,7 +699,7 @@ func (c *Catalog) mapShares() string {
 		if m == nil {
 			continue
 		}
-		n := utf8.RuneCountInString(m.Notes)
+		n := utf8.RuneCountInString(m.Lead + m.Notes)
 		for _, row := range m.Rows {
 			n += utf8.RuneCountInString(row.Need + strings.Join(row.Tools, ", ") + row.reading())
 		}

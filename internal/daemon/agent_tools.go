@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/mcpserver"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/script"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 //go:embed agent_tools_generated.json
@@ -166,12 +167,13 @@ func (d *Daemon) sessionCaller(session protocol.SessionID) command.Caller {
 }
 
 type agentToolCatalog struct {
-	Name         string                `json:"name"`
-	Description  string                `json:"description"`
-	Instructions string                `json:"instructions"`
-	Do           scriptToolDefinition  `json:"do"`
-	Record       scriptToolDefinition  `json:"record"`
-	Tools        []agentToolDefinition `json:"tools"`
+	Name                string                `json:"name"`
+	Description         string                `json:"description"`
+	Instructions        map[string]string     `json:"instructions"`
+	InstructionSettings []string              `json:"instruction_settings"`
+	Do                  scriptToolDefinition  `json:"do"`
+	Record              scriptToolDefinition  `json:"record"`
+	Tools               []agentToolDefinition `json:"tools"`
 }
 
 var agentToolsCatalog = sync.OnceValue(func() agentToolCatalog {
@@ -205,9 +207,20 @@ func (d *Daemon) agentToolServer() *mcpserver.Server {
 			}
 		}
 		set.script = parsedSchema(recordToolName, tools[0].InputSchema)
-		set.server = mcpserver.New(offered.Name, buildinfo.Version, offered.Instructions, tools, set.notServed)
+		set.server = mcpserver.New(offered.Name, buildinfo.Version, d.agentInstructions, tools, set.notServed)
 	})
 	return set.server
+}
+
+func (d *Daemon) agentInstructions() string {
+	offered := agentToolsCatalog()
+	var on []string
+	for _, key := range offered.InstructionSettings {
+		if s, _ := setting.Lookup(key); d.on(s) {
+			on = append(on, key)
+		}
+	}
+	return offered.Instructions[strings.Join(on, ",")]
 }
 
 func (set *agentToolServers) notServed(tool string) string {

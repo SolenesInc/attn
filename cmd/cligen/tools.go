@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/catalog"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 type toolDefinition struct {
@@ -72,12 +73,14 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 		}
 		tools = append(tools, tool)
 	}
+	instructions := g.instructionsBySetting(c)
 	if err := g.fail(); err != nil {
 		return err
 	}
 	do, record := c.Server.Do, c.Server.Record
 	server, err := json.Marshal(map[string]any{
-		"name": c.Server.Name, "description": c.Server.Description, "instructions": c.Instructions(),
+		"name": c.Server.Name, "description": c.Server.Description,
+		"instructions": instructions, "instruction_settings": c.InstructionSettings(),
 		"do":     scriptTool{Title: do.Title, Description: c.DoDescription(), Script: do.Script},
 		"record": scriptTool{Title: record.Title, Description: c.RecordDescription(), Script: record.Script},
 	})
@@ -100,6 +103,26 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 	}
 	out.WriteString("]}\n")
 	return os.WriteFile(filepath.Join(goRoot, "daemon", "agent_tools_generated.json"), out.Bytes(), 0o644)
+}
+
+func (g *generator) instructionsBySetting(c *catalog.Catalog) map[string]string {
+	keys := c.InstructionSettings()
+	for _, key := range keys {
+		if s, ok := setting.Lookup(key); !ok || s.Stage == setting.NotAFeature {
+			g.problems = append(g.problems, fmt.Sprintf("a map names setting %q, which is not a feature setting", key))
+		}
+	}
+	texts := map[string]string{}
+	for mask := range 1 << len(keys) {
+		var on []string
+		for i, key := range keys {
+			if mask&(1<<i) != 0 {
+				on = append(on, key)
+			}
+		}
+		texts[strings.Join(on, ",")] = c.Instructions(func(key string) bool { return slices.Contains(on, key) })
+	}
+	return texts
 }
 
 func (g *generator) toolText(where, text string) string {
