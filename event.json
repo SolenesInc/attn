@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: plugin disable and enable on an outpost answer ok and change nothing",
+  "at": "2026-12-06T02:00:25.433Z",
+  "detail": "Commit 81f3259bc. P1: plugin disable/enable on an outpost answers ok and changes nothing\n\n- Location: internal/setting/settings.go:212; internal/daemon/plugin_declarative.go:61-79; internal/daemon/settings_registry.go:23-30.\n- Trigger: run `attn plugin disable <name>` on an outpost (plugins are installed per machine).\n- Cause: `disabled_plugins` is `Class: Home`. The outpost writes its local row but reads the home's copy.\n- Why it matters: the outpost's skills and MCP servers stay offered to its agents. The home refuses to disable a plugin it does not have, so only uninstall turns an outpost-only plugin off. A stopped process plugin starts again at the next daemon start. Disabling a same-named plugin at the home also marks the outpost's copy disabled, and `enable` on the outpost cannot undo that.\n- Fix needs: make `disabled_plugins` `Class: Machine`.\n- Evidence (measured, home + outpost stack probe):\n```\nboth linked            | home: disabled=nil   outpost: disabled=nil\noutpost disable -> ok  | home: disabled=nil   outpost: disabled=nil\nhome disable -> ok     | home: disabled=true  outpost: disabled=true\noutpost enable -> ok   | home: disabled=true  outpost: disabled=true\n```\n"
+}
