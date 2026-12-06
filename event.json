@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: native-crew-management after Claude input waits for its mod",
+  "at": "2026-12-06T22:29:13.222Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47705465135",
+  "repairs": "0d588a988"
+}
