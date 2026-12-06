@@ -464,7 +464,6 @@ func TestAnAutomationsQueueAgentThatOpensItsTurnReachesThePhoneAtOnceOrAfterAHol
 	openTurn()
 	stopped := stops(working, "Triage needs your call.")
 	h.phone.expect("waiting", "Triage needs your call.")
-	stopped = userRunStops(h.app, agent, stopped, "go on", "Routine follow-up. <!-- attn:state=waiting_input -->")
 
 	stopped = notificationRunStops(t, h.app, h.cli, agent, session, stopped, "the review is in", "Noted. <!-- attn:state=waiting_input -->")
 	h.ask(session, "Still here?")
@@ -477,6 +476,43 @@ func TestAnAutomationsQueueAgentThatOpensItsTurnReachesThePhoneAtOnceOrAfterAHol
 	stops(working, "The build needs your call.")
 	h.awaitHeld()
 	h.releasesAtTheLimit("waiting", "The build needs your call.")
+}
+
+func TestAnAutomationsQueueAgentThatStopsAfterThePromptReachesThePhoneAtOnceOrAfterAHold(t *testing.T) {
+	h := newHoldWorld(t)
+	session, agent, working, _ := automationsQueueRunAtWork(t, h.world, h.app, h.cli)
+	agent.AskApproval()
+	pending := testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	h.phone.expect("needs_approval", "")
+	h.app.AwaitScreen(session, "Allow the command to run?")
+	h.app.TypeLine(session, "1")
+	agent.Answered()
+	running := testworld.AwaitStateAfter(h.app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	agent.Reply("Routine triage finished. <!-- attn:state=waiting_input -->")
+	stopped := testworld.AwaitStateAfter(h.app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+
+	stopped = userRunStops(h.app, agent, stopped, "what did you find?", "Two stale branches. <!-- attn:state=waiting_input -->")
+	h.phone.expect("waiting", "Two stale branches.")
+
+	h.app.TypeLine(session, "delete them")
+	agent.Prompted()
+	working = testworld.AwaitStateAfter(h.app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.AskApproval()
+	pending = testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	h.phone.expect("needs_approval", "")
+	h.app.AwaitScreen(session, "Allow the command to run?")
+	h.app.TypeLine(session, "1")
+	agent.Answered()
+	running = testworld.AwaitStateAfter(h.app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	agent.Reply("Deleted. <!-- attn:state=waiting_input -->")
+	stopped = testworld.AwaitStateAfter(h.app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	h.phone.expect("waiting", "Deleted.")
+
+	settled := settleFromApp(h.app, stopped)
+	h.typeAtTheComputer()
+	userRunStops(h.app, agent, settled, "anything else?", "Nothing more. <!-- attn:state=waiting_input -->")
+	h.awaitHeld()
+	h.releasesAtTheLimit("waiting", "Nothing more.")
 }
 
 func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *testing.T) {
@@ -504,6 +540,9 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 	running := testworld.AwaitStateAfter(app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
 	agent.Reply("Applied. <!-- attn:state=waiting_input -->")
 	stopped = testworld.AwaitStateAfter(app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	if note := phone.next(); note.Kind != "waiting" || note.SessionID != session {
+		t.Fatalf("second push for automations_queue session = %+v, want the waiting stop of the run the user prompted", note)
+	}
 
 	app.TypeLine(session, "verify build")
 	agent.Prompted()
@@ -511,7 +550,7 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 	agent.ProgramStatus("state=error:app=claude-code")
 	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	if note := phone.next(); note.Kind != "run_failed" || note.SessionID != session {
-		t.Fatalf("second push for automations_queue session = %+v, want run_failed (second waiting must not push)", note)
+		t.Fatalf("third push for automations_queue session = %+v, want run_failed", note)
 	}
 
 	asked, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nApprove deploy?\n- [ ] Yes\n- [ ] No\n:::\n", "", dir)
@@ -519,7 +558,7 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 		t.Fatalf("ask: %v", err)
 	}
 	if note := phone.next(); note.Kind != "ask" || note.AskID != asked.ID {
-		t.Fatalf("third push for automations_queue session = %+v, want ask %s", note, asked.ID)
+		t.Fatalf("fourth push for automations_queue session = %+v, want ask %s", note, asked.ID)
 	}
 }
 

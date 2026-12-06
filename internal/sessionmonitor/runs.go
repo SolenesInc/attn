@@ -64,6 +64,7 @@ type trackedRun struct {
 	number         uint64
 	answersCapture bool
 	startKnown     bool
+	credited       bool
 	costAtStart    map[string]*sessioncost.Source
 	awaitsBaseline bool
 }
@@ -80,6 +81,7 @@ type runRecorder struct {
 	started           uint64
 	captureRun        uint64
 	captureNextPrompt bool
+	userStop          bool
 }
 
 func (r *runState) start() RunStart {
@@ -104,6 +106,7 @@ func (m *Monitor) observeRunLocked(previous protocol.SessionState, cause Cause, 
 	}
 	switch {
 	case phase == protocol.SessionStateWorking && open == nil:
+		m.runs.userStop = false
 		_, recovered := cause.(StartupRecovery)
 		if recovered || RunsIn(previous) || m.input.run == nil {
 			return nil
@@ -119,6 +122,7 @@ func (m *Monitor) observeRunLocked(previous protocol.SessionState, cause Cause, 
 	default:
 		open.EndedAt, open.Ended, open.OpenedTurn = now, RunEnd(phase), stop.openedTurn
 		open.QuietStop, open.TurnAfterStop = stop.quiet, m.turnAfterStopLocked(now)
+		m.runs.userStop = open.StartedBy == RunStartUser || open.credited
 		if open.answersCapture {
 			m.markCaptureReplyLocked()
 		}

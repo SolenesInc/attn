@@ -338,9 +338,6 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 	if session == nil || !ok {
 		return phonePushNote{}, false
 	}
-	if automationsQueueSilences(session, h.Kind, protocol.Deref(session.TurnByAgent)) {
-		return phonePushNote{}, false
-	}
 	if h.Kind == phonePushNeedsApproval {
 		if episode, _ := sessionEpisode(session); session.State != protocol.SessionStatePendingApproval || episode != h.Episode {
 			return phonePushNote{}, false
@@ -477,7 +474,7 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	default:
 		return phonePushNote{}, false
 	}
-	if automationsQueueSilences(session, kind, unannouncedAgentTurn) {
+	if automationsQueueSilences(session, kind, unannouncedAgentTurn || view.UserStop.V) {
 		return phonePushNote{}, false
 	}
 	episode, began := sessionEpisode(session)
@@ -499,8 +496,8 @@ func sessionEpisode(session *protocol.Session) (string, time.Time) {
 	return string(session.State) + "@" + began, protocol.Timestamp(began).Time()
 }
 
-func automationsQueueSilences(session *protocol.Session, kind string, agentAsks bool) bool {
-	return protocol.Deref(session.AutomationsQueue) && !agentAsks && !phonePushIsAttention(kind)
+func automationsQueueSilences(session *protocol.Session, kind string, userWaits bool) bool {
+	return protocol.Deref(session.AutomationsQueue) && !userWaits && !phonePushIsAttention(kind)
 }
 
 func phonePushIsAttention(kind string) bool {

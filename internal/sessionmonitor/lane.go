@@ -623,6 +623,9 @@ func (m *Monitor) LatestRun() uint64 {
 func (l *lane) creditLocked(run *runState) {
 	run.credited = true
 	l.lastUserRunAt = time.Now()
+	if open := l.monitor.runs.open; open != nil {
+		open.credited = true
+	}
 }
 
 func (l *lane) currentUserRunLocked() (runRef, bool) {
