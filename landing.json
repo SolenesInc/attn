@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b7a7b6097d8ddc1abb836a5272104a49f36f8aa0",
+  "head": "e34768fbf189e6756d691b5d6ae3d02eecbf7ba9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 113.843,
+    "ranOn": "e34768fbf189e6756d691b5d6ae3d02eecbf7ba9"
+  },
+  "noMediaReason": "A bench log-parsing fix; shown by a parse of the new and old log lines",
+  "recordings": []
+}
