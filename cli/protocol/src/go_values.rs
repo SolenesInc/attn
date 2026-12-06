@@ -126,6 +126,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "delegation_routing_enabled", machine: false, default_on: false },
     Setting { key: "views_enabled", machine: false, default_on: false },
     Setting { key: "scripted_tiles_enabled", machine: false, default_on: false },
+    Setting { key: "desktop_audio_enabled", machine: false, default_on: false },
     Setting { key: "notebook_sync_state", machine: true, default_on: false },
     Setting { key: "notebook_sync_last_error", machine: true, default_on: false },
     Setting { key: "outpost_state", machine: true, default_on: false },
@@ -164,6 +165,9 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "id_labels", machine: false, default_on: false },
     Setting { key: "asks_button_motion", machine: false, default_on: false },
     Setting { key: "asks_button_remind_seconds", machine: false, default_on: false },
+    Setting { key: "desktop_audio_volume", machine: false, default_on: false },
+    Setting { key: "desktop_audio_pack", machine: false, default_on: false },
+    Setting { key: "desktop_audio_channels", machine: false, default_on: false },
     Setting { key: "auto_approve_enabled", machine: false, default_on: true },
     Setting { key: "queue_mode_enabled", machine: false, default_on: false },
     Setting { key: "queue_crew_enabled", machine: false, default_on: false },
@@ -225,6 +229,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "delegation_routing_enabled", name: "Delegation routing", summary: "Send delegations to another machine, a group of machines or the least busy machine, for one call, one chain of agents or the whole home. Needs Repositories on every machine.", note: "", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "delegation routing machines outposts groups auto balance pool here" },
     Feature { key: "views_enabled", name: "Views", summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles sessions pull requests home dashboard" },
     Feature { key: "scripted_tiles_enabled", name: "Scripted tiles", summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Views.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles script luau games boards draw" },
+    Feature { key: "desktop_audio_enabled", name: "Desktop audio", summary: "Play focus-gated sound cues for approvals, errors, asks, owed turns and finished delegations. Configure channels, pack and volume in Settings → Attention queue.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system" },
 ];
 
 pub struct AttnStackLeaf {

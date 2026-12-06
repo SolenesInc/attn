@@ -7,12 +7,14 @@ use attn_protocol::{MuteAuthorMessage, MuteRepoMessage};
 use attn_ui::Tokens;
 use rune::El;
 
-use attn_ui::system::{Button, ListRow, Reveal, Size, Tone, tag};
+use attn_ui::system::{Button, ListRow, Reveal, Segment, Segmented, Size, Tone, stepper, tag};
 
-use attn_ui::blocks::{Block, List, Section, SettingRow};
+use attn_ui::blocks::{Block, Inline, List, Section, SettingRow};
 
-use super::controls::{SettingField, setting_switch};
+use super::autosave;
+use super::controls::{SettingField, segmented, setting_switch};
 use crate::action::Action;
+use crate::audio::{self, Channel, Gate, Pack};
 use crate::{State, setting};
 
 pub(super) const AUTO_SETTLE_ARM: &str = "auto_settle_arm_seconds";
@@ -153,6 +155,123 @@ fn shortcut(state: &State, action: &Action) -> String {
         .unwrap_or_default()
 }
 
+const VOLUME_STEP: f32 = 0.1;
+
+fn format_volume(volume: f32) -> String {
+    let rounded = (volume.clamp(0.0, 1.0) * 10.0).round() / 10.0;
+    if rounded.fract() == 0.0 {
+        format!("{}", rounded as i64)
+    } else {
+        format!("{rounded:.1}")
+    }
+}
+
+fn step_volume(state: &mut State, by: f32, tx: &mut rune::Tx) {
+    let current = audio::master_volume(&state.facts.settings);
+    let next = ((current + by) * 10.0).round() / 10.0;
+    let clamped = next.clamp(0.0, 1.0);
+    if (clamped - current).abs() < 0.001 {
+        return;
+    }
+    autosave::apply(state, audio::VOLUME, &format_volume(clamped), tx);
+}
+
+fn choose_pack(state: &mut State, value: &'static str, tx: &mut rune::Tx) {
+    if audio::pack(&state.facts.settings).id() == value {
+        return;
+    }
+    autosave::apply(state, audio::PACK, value, tx);
+}
+
+fn choose_channel_gate(state: &mut State, channel: Channel, gate: Gate, tx: &mut rune::Tx) {
+    if audio::channel_gate(&state.facts.settings, channel) == gate {
+        return;
+    }
+    let encoded = audio::with_channel_gate(&state.facts.settings, channel, gate);
+    autosave::apply(state, audio::CHANNELS, &encoded, tx);
+}
+
+fn sounds_section(state: &State, t: &Tokens) -> Option<Block> {
+    if !audio::enabled(&state.facts.settings) {
+        return None;
+    }
+    let settings = &state.facts.settings;
+    let current_pack = audio::pack(settings);
+    let volume = audio::master_volume(settings);
+    let mut section = Section::new("settings.block.sounds", "Sounds")
+        .description("Play sound cues when an agent needs your attention, gated by window focus.")
+        .push(
+            SettingRow::new(
+                "settings.row.desktop_audio_pack",
+                "Sound pack",
+                "Built-in chimes for every channel. System uses system alert sounds where available.",
+                segmented(
+                    audio::PACK,
+                    "Sound pack",
+                    &Pack::CHOICES,
+                    current_pack.id(),
+                    t,
+                    choose_pack,
+                ),
+            )
+            .build(t),
+        )
+        .push(
+            SettingRow::new(
+                "settings.row.desktop_audio_volume",
+                "Volume",
+                "Master volume for sound cues, from 0% to 100%.",
+                stepper(
+                    "settings.desktop-audio.volume",
+                    "sound volume",
+                    format!("{}%", (volume * 100.0).round() as i64),
+                    false,
+                    t,
+                    |state, tx| step_volume(state, -VOLUME_STEP, tx),
+                    |state, tx| step_volume(state, VOLUME_STEP, tx),
+                ),
+            )
+            .build(t),
+        );
+    for channel in Channel::ALL {
+        let current_gate = audio::channel_gate(settings, channel);
+        let picker = Segmented::new(
+            format!("settings.choice.desktop_audio_channel.{}", channel.id()),
+            channel.label(),
+        )
+        .options(Gate::CHOICES.iter().map(|&(value, name)| {
+            let gate = Gate::from_id(value).expect("valid gate choice");
+            Segment::new(
+                format!("settings.desktop-audio.channel.{}.{value}", channel.id()),
+                name,
+            )
+            .chosen(gate == current_gate)
+            .on_press_tx(move |state: &mut State, tx: &mut rune::Tx| {
+                choose_channel_gate(state, channel, gate, tx)
+            })
+        }))
+        .build(t);
+        let test_button = Button::new("Test")
+            .size(Size::Compact)
+            .on_press_tx(move |state: &mut State, _: &mut rune::Tx| audio::preview(state, channel))
+            .build(t)
+            .key(format!("settings.desktop-audio.test.{}", channel.id()))
+            .label(format!("Test {}", channel.label()));
+        section = section.push(
+            SettingRow::new(
+                format!("settings.row.desktop_audio_channel.{}", channel.id()),
+                channel.label(),
+                channel.description(),
+                Inline::loose()
+                    .child(El::from(picker))
+                    .child(El::from(test_button)),
+            )
+            .build(t),
+        );
+    }
+    Some(section.build(t))
+}
+
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let settle = shortcut(state, &Action::SessionSettle);
     let keep = shortcut(state, &Action::SessionCancelCountdown);
@@ -165,7 +284,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         )
         .build(t)
     };
-    vec![
+    let mut blocks = vec![
         Section::new("settings.block.auto-settle", "Auto-settle")
             .description("Closes a turn for you once you have steered the agent and walked away, so the queue does not fill up with turns you have already dealt with. Off by default.")
             .push(switch_row(
@@ -214,6 +333,11 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 "A crew member or the Chief that is owed a turn also waits in the queue. Its row stays in the Crew section.",
             ))
             .build(t),
+    ];
+    if let Some(sounds) = sounds_section(state, t) {
+        blocks.push(sounds);
+    }
+    blocks.extend([
         Section::new("settings.block.muted-repositories", "Muted Repositories")
             .description("Repositories hidden from the attention queue.")
             .push(muted_list(
@@ -236,7 +360,8 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 unmute_author,
             ))
             .build(t),
-    ]
+    ]);
+    blocks
 }
 
 /// Whether auto-settle is on, and how many repositories and authors are muted.

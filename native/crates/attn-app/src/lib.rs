@@ -3,6 +3,7 @@ mod action;
 pub mod annotations;
 mod app_actions;
 mod asks;
+pub mod audio;
 pub mod automation;
 mod automations;
 pub mod browser;
@@ -176,12 +177,27 @@ pub struct State {
     /// The window is off screen: minimized, hidden, or covered whole.
     hidden: bool,
     frame_cost: view::FrameCost,
+    pub(crate) audio: audio::Audio,
 }
 
 /// Sets the menu bar's items for a keymap.
 pub type Menus = Arc<dyn Fn(&Keymap) + Send + Sync>;
 
 impl State {
+    fn native() -> State {
+        let mut state = State::default();
+        state.audio.set_player(audio::native_player());
+        state
+    }
+
+    pub fn use_sound_player(&mut self, player: Arc<dyn audio::SoundPlayer>) {
+        self.audio.set_player(player);
+    }
+
+    pub fn use_system_probe(&mut self, system: attn_client::SystemProbe) {
+        self.audio.set_system_probe(system);
+    }
+
     /// Writes the terminals' input incidents and input samples into `debug_dir`, the app's
     /// debug folder, where `attn debug incidents` and `attn debug input` read them.
     pub fn log_input_to(&mut self, debug_dir: &std::path::Path) {
@@ -366,6 +382,7 @@ pub fn bind(
             ledger::follow(state, was, tx);
             ledger::follow_supervisor_closes(state, tx);
             notifications::follow(state, was, tx);
+            audio::follow(state, changed, home_closed);
             update_run::follow(state, tx);
             outpost_updates::follow(state, tx);
             harness::logo::follow(state, tx);
@@ -422,7 +439,11 @@ pub fn connect(
         terminals.sink(wake),
         reply_sink(move |update| replied(update)),
     );
-    let (instance, wall) = (config.instance.clone(), config.wall.clone());
+    let (instance, wall, system) = (
+        config.instance.clone(),
+        config.wall.clone(),
+        config.system.clone(),
+    );
     let machine = config.for_machine(
         terminals.machine_sink(),
         reply_sink(move |update| replied_here(update)),
@@ -431,6 +452,10 @@ pub fn connect(
         home: Link::start(config, store.clone()),
         machine: Link::start(machine, store.clone()),
     };
+    deliver(Box::new(move |state, _| {
+        state.use_system_probe(system);
+        false
+    }));
     let window = bind(
         store,
         links.commands(),
@@ -554,15 +579,14 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || launch_tiles
 }
 
-/// The app as every window runs it, and as `App::headless_runtime` runs it in tests.
-pub fn app() -> rune::App<State> {
+fn build_app(init: fn() -> State) -> rune::App<State> {
     rune::App::new(AppSpec {
         on_key: Some(keys::on_key),
         poll: Some(poll),
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
         min_size: Some((800.0, 600.0)),
-        ..AppSpec::new("attn", (1200.0, 800.0), State::default, shell::view)
+        ..AppSpec::new("attn", (1200.0, 800.0), init, shell::view)
     })
     .titlebar(
         Titlebar::new(shell::TITLE_BAR_HEIGHT)
@@ -572,8 +596,14 @@ pub fn app() -> rune::App<State> {
     .on_field_key(keys::on_field_key)
     .on_open_url(open_link)
     .on_modifiers(keys::on_modifiers)
+    .on_focus(shell::app_focused)
     .on_visibility(presence::visibility)
     .on_input(presence::input)
+}
+
+/// The app as every window runs it, and as `App::headless_runtime` runs it in tests.
+pub fn app() -> rune::App<State> {
+    build_app(State::default)
 }
 
 /// The app of a window that shows one popped-out tile, `size` points large;
@@ -643,7 +673,7 @@ fn main_reopened(state: &mut State, _: bool, _: &mut Tx) -> bool {
 /// The app with its window, reopened where it last closed in the prefs `bundle_id` names, and
 /// the items it adds to the macOS menu bar.
 pub fn native_app(bundle_id: &str) -> rune::App<State> {
-    let app = app()
+    let app = build_app(State::native)
         .compositor(screen::Screens::default())
         .playground(attn_ui::playground());
     let app = frame::restored(app, bundle_id)

@@ -110,6 +110,7 @@ native_macos:
   - '!native/Cargo.lock'
   - '!native/crates/attn-app/Cargo.toml'
   - '!native/crates/attn-app/examples/screenshot_tour.rs'
+  - '!native/crates/attn-app/src/audio/native.rs'
   - '!native/crates/attn-app/src/browser/**'
   - '!native/crates/attn-app/src/quick_capture/**'
   - '!native/crates/attn-app/src/calendar.rs'

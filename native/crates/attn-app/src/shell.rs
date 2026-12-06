@@ -1173,6 +1173,11 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     layers
 }
 
+/// The main window gained or lost OS focus, delivered immediately even while covered.
+pub(crate) fn app_focused(state: &mut State, focused: bool, _: &mut Tx) {
+    state.audio.set_main_focus(focused);
+}
+
 /// The window came to the front or went: a window left behind ends Arrange mode.
 fn window_focused(state: &mut State, focused: bool, tx: &mut Tx) {
     crate::terminal::window_focused(state, focused, tx);

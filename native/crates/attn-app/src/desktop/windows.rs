@@ -331,6 +331,7 @@ pub(crate) fn follow(state: &mut State) {
                 .collect::<Vec<_>>()
         })
         .collect();
+    let mut hidden_keys = Vec::new();
     for pooled in &mut pool.windows {
         let gone = pooled.held.as_ref().is_some_and(|held| {
             !wanted
@@ -341,6 +342,7 @@ pub(crate) fn follow(state: &mut State) {
             pooled.window.hide();
         }
         if gone {
+            hidden_keys.push(pooled.key.clone());
             pooled.window.update(changes(Box::new(|state, tx| {
                 if let Some(tile) = &mut state.window.tile {
                     tile.leaf.clear();
@@ -408,10 +410,14 @@ pub(crate) fn follow(state: &mut State) {
         pool.main_hidden = false;
         crate::frame::open_main();
     }
+    for key in hidden_keys {
+        state.audio.remove_tile_focus(&key);
+    }
 }
 
 /// The tile window `key` closed, which hid it: it waits for the daemon to bring its leaf back.
 fn forget(state: &mut State, key: &str) {
+    state.audio.remove_tile_focus(key);
     let pool = &mut state.window.desk.windows;
     if let Some(pooled) = pool.windows.iter_mut().find(|p| p.key == key) {
         pooled.closed = true;
@@ -568,10 +574,17 @@ pub(crate) fn follow_title(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The tile window lost focus: if the person moved or resized it, the daemon keeps where.
+/// The tile window gained or lost focus: notifies the main window's focus gate, and if it
+/// blurred after being moved or resized, sends its new frame to the daemon.
 pub(crate) fn on_focus(state: &mut State, focused: bool, _: &mut Tx) {
     if !focused {
         report_frame(state);
+    }
+    if let Some(tile) = &state.window.tile {
+        let key = tile.key.clone();
+        (tile.main)(Box::new(move |state: &mut State, _: &mut Tx| {
+            state.audio.set_tile_focus(&key, focused);
+        }));
     }
 }
 

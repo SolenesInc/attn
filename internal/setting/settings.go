@@ -124,6 +124,15 @@ var (
 		Since:   "2026-12-05",
 		Search:  "views tiles script luau games boards draw",
 	})
+	DesktopAudioEnabled = feature("desktop_audio_enabled", "Play focus-gated desktop audio cues when an agent needs approval, hits an error, opens an ask, owes a turn, or finishes a delegation: true or false. Experimental; off by default.", Info{
+		Name:    "Desktop audio",
+		Summary: "Play focus-gated sound cues for approvals, errors, asks, owed turns and finished delegations. Configure channels, pack and volume in Settings → Attention queue.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-06",
+		Search:  "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system",
+	})
 )
 
 var (
@@ -165,6 +174,9 @@ var (
 	IDLabels                     = add(&Setting{Key: "id_labels", Class: Home, Kind: Checked, Default: "lantern", Description: "How agent and seed ids on screen are labelled while you hold their shortcut (Cmd+L, Ctrl+Shift+L on Linux): lantern lights each id up and lists them all in a corner, name writes each name over its id. Lantern by default."})
 	AsksButtonMotion             = add(&Setting{Key: "asks_button_motion", Class: Home, Kind: Checked, Default: "remind", Description: "How the title bar asks button moves while asks are open: off, arrival (when a new ask arrives), or remind (on arrival and again every asks_button_remind_seconds). Remind by default."})
 	AsksButtonRemindSeconds      = add(&Setting{Key: "asks_button_remind_seconds", Class: Home, Kind: Checked, Default: "60", Description: "Seconds between asks button reminders while asks stay open: 30, 60, 120 or 300. 60 by default."})
+	DesktopAudioVolume           = add(&Setting{Key: "desktop_audio_volume", Class: Home, Kind: Checked, Default: "0.7", Description: "Master volume for desktop audio cues, from 0.0 to 1.0. 0.7 by default."})
+	DesktopAudioPack             = add(&Setting{Key: "desktop_audio_pack", Class: Home, Kind: Checked, Default: "subtle", Description: "Built-in sound pack for desktop audio cues: subtle, crisp or system. Subtle by default."})
+	DesktopAudioChannels         = add(&Setting{Key: "desktop_audio_channels", Class: Home, Kind: Checked, Description: "Per-channel overrides for desktop audio cues as JSON: {\"approval\":{\"when\":\"always\",\"sound\":\"...\",\"volume\":0.8}, ...}. Channels: approval, error, ask, turn_owed, delegate_done. Gates: off, blurred, focused, always. Empty uses defaults."})
 	AutoApproveEnabled           = add(&Setting{Key: "auto_approve_enabled", Class: Home, Kind: Bool, Default: On, Description: "Auto-approve supported agent requests: true or false."})
 	QueueModeEnabled             = add(&Setting{Key: "queue_mode_enabled", Class: Home, Kind: Bool, Description: "Use queue flow across all profiles: true or false."})
 	QueueCrewEnabled             = add(&Setting{Key: "queue_crew_enabled", Class: Home, Kind: Bool, Description: "Include crew sessions in the queue: true or false."})

@@ -71,6 +71,15 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 	setting.AsksButtonRemindSeconds: func(d *Daemon, key, value string) error {
 		return validateChoice("asks button remind seconds", value, "30", "60", "120", "300")
 	},
+	setting.DesktopAudioVolume: func(d *Daemon, key, value string) error {
+		return validateDesktopAudioVolume(value)
+	},
+	setting.DesktopAudioPack: func(d *Daemon, key, value string) error {
+		return validateDesktopAudioPack(value)
+	},
+	setting.DesktopAudioChannels: func(d *Daemon, key, value string) error {
+		return validateDesktopAudioChannels(value)
+	},
 	setting.ColorScheme: func(d *Daemon, key, value string) error {
 		return keyedError(key, colors.CheckScheme(value))
 	},

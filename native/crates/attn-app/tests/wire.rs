@@ -180,6 +180,7 @@ mod wire {
     mod ask_files;
     mod ask_terminals;
     mod asks;
+    mod audio;
     mod automation;
     mod automations;
     mod browser;

@@ -105,7 +105,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 Section::Hygiene,
                 "Attention queue",
                 "When a turn settles itself, which notifications stay out of the queue, whether hidden sessions, crew members and the Chief join it, and which repositories and authors never reach it.",
-                "muted repositories repos authors hide unmute hygiene auto-settle settle turn countdown sidebar attention queue quiet notifications show hidden sessions shared codex crew member chief put the crew in the queue",
+                "muted repositories repos authors hide unmute hygiene auto-settle settle turn countdown sidebar attention queue quiet notifications show hidden sessions shared codex crew member chief put the crew in the queue sound sounds audio chime cue volume pack subtle crisp system focus blurred approval error ask delegate",
             ),
         ],
     },

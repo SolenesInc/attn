@@ -110,6 +110,15 @@ pub struct World {
     /// The tile window that has the keyboard, by key; none while the main window has it.
     keyboard: Option<String>,
     focus_trail: Option<Vec<Option<String>>>,
+    played_sounds: Arc<Mutex<Vec<attn_app::audio::PlayRequest>>>,
+}
+
+struct RecordingPlayer(Arc<Mutex<Vec<attn_app::audio::PlayRequest>>>);
+
+impl attn_app::audio::SoundPlayer for RecordingPlayer {
+    fn play(&self, request: &attn_app::audio::PlayRequest) {
+        self.0.lock().unwrap().push(request.clone());
+    }
 }
 
 type OnKey = fn(&mut State, &KeyEvent, &mut Tx) -> bool;
@@ -504,12 +513,18 @@ impl World {
             &data_dir,
             wall_clock(&wall_ms),
         );
+        let played_sounds: Arc<Mutex<Vec<attn_app::audio::PlayRequest>>> = Arc::default();
         {
             let window: Arc<dyn attn_app::quick_capture::Window> = capture.window.clone();
             let data_dir = data_dir.clone();
+            let system = computer.probe();
+            let player: Arc<dyn attn_app::audio::SoundPlayer> =
+                Arc::new(RecordingPlayer(played_sounds.clone()));
             runtime.update(move |state, _| {
                 state.use_quick_capture(window, &data_dir);
                 state.quick_capture_runs();
+                state.use_system_probe(system);
+                state.use_sound_player(player);
                 state.cache_logos_in(data_dir.join("cache").join("harness-logos"));
                 state.log_input_to(&data_dir.join("debug"));
             });
@@ -541,6 +556,7 @@ impl World {
             capture,
             keyboard: None,
             focus_trail: None,
+            played_sounds,
         };
         world.settle();
         world
@@ -578,6 +594,23 @@ impl World {
     pub fn leave_window(&mut self) {
         self.runtime.window_focus(false);
         self.settle();
+    }
+
+    /// The OS gives or takes focus on the main window, then settles.
+    pub fn focus_window(&mut self, focused: bool) {
+        self.runtime.window_focus(focused);
+        self.settle();
+    }
+
+    /// The OS gives or takes focus on popped-out tile window `key`, then settles.
+    pub fn focus_tile_window(&mut self, key: &str, focused: bool) {
+        self.tile_mut(key).runtime.window_focus(focused);
+        self.settle();
+    }
+
+    /// Takes and clears the sound cues played on the main window so far.
+    pub fn take_played_sounds(&self) -> Vec<attn_app::audio::PlayRequest> {
+        std::mem::take(&mut *self.played_sounds.lock().unwrap())
     }
 
     /// Presses `ev` as macOS's menu bar hands the window the key of a standard item, such as
