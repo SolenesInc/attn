@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "ee877de69c01f5595ee3c37f7fe808ea5a1023ae",
+  "head": "7cbea1bb1b1b253362c3d37a609a1f5f152da720",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 129.262,
+    "ranOn": "7cbea1bb1b1b253362c3d37a609a1f5f152da720"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart",
+    "owner": "s-gskjgs"
+  },
+  "recordings": []
+}
