@@ -46,6 +46,7 @@ pub(crate) fn view(
     key: &str,
     label: &str,
     (read, access): (Read, Access),
+    now_ms: i64,
     t: &Tokens,
 ) -> El {
     let (row_key, build_key) = (key.to_owned(), key.to_owned());
@@ -79,11 +80,7 @@ pub(crate) fn view(
                         &tokens,
                     );
                     let now_ms = state.window.now_ms;
-                    let row = match super::attribution::card(editor, &build_key, i, now_ms, &tokens) {
-                        Some(card) => row.child(card),
-                        None => row,
-                    };
-                    match super::margin::under(editor, &build_key, i, &tokens) {
+                    match super::margin::under(editor, &build_key, i, now_ms, &tokens) {
                         Some(cards) => {
                             let line = format!("{build_key}.line.{}", editor.doc.id(i));
                             col()
@@ -175,7 +172,7 @@ pub(crate) fn view(
             handled
         })
         .child(rows)
-        .children(super::margin::column(editor, key, t));
+        .children(super::margin::column(editor, key, now_ms, t));
     row()
         .key(format!("{key}.page"))
         .w_full()
@@ -210,19 +207,6 @@ pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
         Some(LineKind::Table { lines, .. }) if !editor.touches(lines) => lines.start,
         _ => line,
     }
-}
-
-/// Whether row `line` draws a block of lines: a table or the front matter's card.
-pub(super) fn draws_block(editor: &Editor, line: usize) -> bool {
-    drawing_row(editor, line) == line
-        && match editor.kinds().get(line) {
-            Some(LineKind::FrontMatter {
-                card: true,
-                first: true,
-            }) => !editor.editing_front_matter(),
-            Some(LineKind::Table { first: true, lines }) => !editor.touches(lines),
-            _ => false,
-        }
 }
 
 /// A tick beside a row in the colour of an author whose edit in `lines` the row does not draw.

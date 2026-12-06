@@ -196,7 +196,7 @@ fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
     }
 }
 
-fn cards(editor: &Editor, key: &str, t: &Tokens) -> Vec<Placed> {
+fn cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
     let margin = &editor.margin;
     let mut placed: Vec<Placed> = margin
         .suggestions
@@ -227,6 +227,15 @@ fn cards(editor: &Editor, key: &str, t: &Tokens) -> Vec<Placed> {
             under: last_line(editor, &range),
             focused: true,
             el: chip(key, t),
+        });
+    }
+    if let Some((line, el)) = super::attribution::card(editor, key, now_ms, t) {
+        placed.push(Placed {
+            key: super::attribution::card_key(key),
+            anchor: line,
+            under: line,
+            focused: editor.attribution.chosen.is_some(),
+            el,
         });
     }
     placed.sort_by_key(|p| p.anchor);
@@ -265,11 +274,11 @@ fn stack(anchors: &[f32], heights: &[f32], focused: Option<usize>) -> Vec<f32> {
 }
 
 /// The margin column right of the text of the editor keyed `key`, when its page leaves room.
-pub(crate) fn column(editor: &Editor, key: &str, t: &Tokens) -> Option<El> {
+pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Option<El> {
     if !beside(editor) {
         return None;
     }
-    let placed = cards(editor, key, t);
+    let placed = cards(editor, key, now_ms, t);
     if placed.is_empty() {
         return None;
     }
@@ -303,11 +312,17 @@ pub(crate) fn column(editor: &Editor, key: &str, t: &Tokens) -> Option<El> {
 
 /// The cards that sit under line `line` of the editor keyed `key`, on a page too narrow for
 /// the margin.
-pub(crate) fn under(editor: &Editor, key: &str, line: usize, t: &Tokens) -> Option<El> {
+pub(crate) fn under(
+    editor: &Editor,
+    key: &str,
+    line: usize,
+    now_ms: i64,
+    t: &Tokens,
+) -> Option<El> {
     if beside(editor) {
         return None;
     }
-    let here: Vec<El> = cards(editor, key, t)
+    let here: Vec<El> = cards(editor, key, now_ms, t)
         .into_iter()
         .filter(|p| p.under == line)
         .map(|p| p.el.w_full().max_w(CARD_W * 1.5))

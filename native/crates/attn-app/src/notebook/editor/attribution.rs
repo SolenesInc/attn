@@ -19,13 +19,9 @@ use super::{Editor, Pos};
 use crate::State;
 use crate::notebook::live::{Author, AuthorKind, Document, Edit, Splice};
 
-/// How wide an edit's details card stands, and how far right of the text it sits when the page
-/// leaves room for it; on a narrower page it sits under its line.
-const CARD_W: f32 = 280.0;
-const CARD_GAP: f32 = 32.0;
 /// The widest an author's name stands in the card's head, so it stays on the dot's line: the
 /// card less its padding, the dot and the gap after it.
-const CARD_NAME_MAX_W: f32 = CARD_W - 48.0;
+const CARD_NAME_MAX_W: f32 = super::margin::CARD_W - 48.0;
 /// The widest an author's chip stands in the status line, its dot and about twenty characters
 /// of `Small`, so long session names leave the word count in place.
 const STATUS_NAME_MAX_W: f32 = 160.0;
@@ -439,17 +435,12 @@ pub(crate) fn card_key(editor: &str) -> String {
     format!("{editor}.review")
 }
 
-/// The details card line `line` of the editor keyed `key` carries, when the card's edit starts
-/// on it: in the margin right of the text when the page leaves room, else under the line.
-pub(crate) fn card(editor: &Editor, key: &str, line: usize, now_ms: i64, t: &Tokens) -> Option<El> {
+/// The details card of the edit the editor keyed `key` shows, with the row it stands beside:
+/// the row that draws the line the edit starts on.
+pub(crate) fn card(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Option<(usize, El)> {
     let attribution = &editor.attribution;
     let id = attribution.carded(editor)?;
-    let here = attribution.pieces_on(line).iter().any(|p| p.edit == id)
-        || attribution.removals_on(line).iter().any(|r| r.edit == id)
-        || super::view::draws_block(editor, line);
-    if !here || super::view::drawing_row(editor, attribution.anchor(id)?) != line {
-        return None;
-    }
+    let line = super::view::drawing_row(editor, attribution.anchor(id)?);
     let edit = attribution.edits.get(id)?;
     let ink = author_color(&edit.author, t);
     let name = author_name(&edit.author);
@@ -552,7 +543,6 @@ pub(crate) fn card(editor: &Editor, key: &str, line: usize, now_ms: i64, t: &Tok
         .role("group")
         .label(format!("Edit by {name}"))
         .focusable(true)
-        .w(CARD_W)
         .on_key(move |state: &mut State, ev, tx: &mut Tx| {
             let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt);
             match &ev.key {
@@ -567,11 +557,7 @@ pub(crate) fn card(editor: &Editor, key: &str, line: usize, now_ms: i64, t: &Tok
                 _ => false,
             }
         });
-    Some(if editor.gutter >= CARD_W + CARD_GAP {
-        built.absolute(editor.width + CARD_GAP, 0.0)
-    } else {
-        built
-    })
+    Some((line, built))
 }
 
 /// What the status line says of the note's authorship, when anyone else wrote in it: how many

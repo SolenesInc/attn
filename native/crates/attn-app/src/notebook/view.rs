@@ -57,6 +57,7 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
         Some(surface) => {
             let bar = Bar {
                 keys: super::Keys::of(&state.keymap),
+                now_ms: state.window.now_ms,
                 aside: pulse.into_iter().collect(),
                 close: Some(close.into()),
             };
@@ -96,6 +97,7 @@ pub(crate) fn tile_body(
     notebook: &super::Notebook,
     tile: &str,
     keys: &super::Keys,
+    now_ms: i64,
     t: &Tokens,
 ) -> El {
     let id = SurfaceId::Tile(tile.to_owned());
@@ -103,6 +105,7 @@ pub(crate) fn tile_body(
         Some(surface) => {
             let bar = Bar {
                 keys: keys.clone(),
+                now_ms,
                 aside: Vec::new(),
                 close: None,
             };
@@ -120,6 +123,7 @@ pub(crate) fn tile_body(
 /// fullscreen notebook's own controls.
 struct Bar {
     keys: super::Keys,
+    now_ms: i64,
     aside: Vec<El>,
     close: Option<El>,
 }
@@ -328,8 +332,8 @@ fn document(id: &SurfaceId, surface: &Surface, files_open: bool, bar: Bar, t: &T
         )),
         Doc::Loading {
             shown: Some(open), ..
-        } => page(sheet, id, open, surface, &bar.keys, t),
-        Doc::Open(open) => page(sheet, id, open, surface, &bar.keys, t),
+        } => page(sheet, id, open, surface, (&bar.keys, bar.now_ms), t),
+        Doc::Open(open) => page(sheet, id, open, surface, (&bar.keys, bar.now_ms), t),
     };
     col()
         .key(key(id, "document"))
@@ -476,7 +480,7 @@ fn page(
     id: &SurfaceId,
     open: &Open,
     surface: &Surface,
-    keys: &super::Keys,
+    (keys, now_ms): (&super::Keys, i64),
     t: &Tokens,
 ) -> Sheet {
     let (editor, find, words_written) = match &open.draft {
@@ -486,6 +490,7 @@ fn page(
                 &key(id, "editor"),
                 "Note",
                 (super::editor_of, super::editor_of_mut),
+                now_ms,
                 t,
             ),
             super::editor::find::bar(editor, &key(id, "editor"), super::editor_of_mut, t),

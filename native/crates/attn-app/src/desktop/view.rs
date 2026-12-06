@@ -1254,7 +1254,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             t,
         ),
         (LeafKind::Tile { kind, .. }, _) if kind == "notebook" => {
-            crate::notebook::tile_body(cx.notebook, &leaf.id, &cx.keys.notebook, t)
+            crate::notebook::tile_body(cx.notebook, &leaf.id, &cx.keys.notebook, cx.now_ms, t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::machines::KIND => {
             crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, cx.now_ms, t)
