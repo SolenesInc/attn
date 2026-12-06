@@ -294,7 +294,7 @@ type fakeHome struct {
 	allowed     []string
 	pairings    []fakePairing
 	nextConn    uint32
-	tokens      map[string]bool
+	tokens      map[string]string
 	listApplied chan struct{}
 }
 
@@ -381,7 +381,7 @@ func (r *fakeCloudRelay) register(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if r.homes[id] == nil {
-		r.homes[id] = &fakeHome{signPub: pub, devices: map[uint32]*fakeDevice{}, challenged: map[*websocket.Conn]string{}, tokens: map[string]bool{}, listApplied: make(chan struct{})}
+		r.homes[id] = &fakeHome{signPub: pub, devices: map[uint32]*fakeDevice{}, challenged: map[*websocket.Conn]string{}, tokens: map[string]string{}, listApplied: make(chan struct{})}
 	}
 	r.mu.Unlock()
 	json.NewEncoder(w).Encode(map[string]string{"home_id": id})
@@ -609,8 +609,17 @@ func (r *fakeCloudRelay) pushFromHome(ctx context.Context, h *fakeHome, payload 
 		writeCloudRelayError(ctx, h.home, "push_refused", "device "+push.Device+" is not on the home's allowlist")
 		return
 	}
-	if !h.tokens[push.Device] {
+	platform, ok := h.tokens[push.Device]
+	if !ok {
 		writeCloudRelayError(ctx, h.home, "push_no_token", "device "+push.Device+" has not registered a push token")
+		return
+	}
+	maxCiphertextChars := 3985 // APNs 4,096 B cap minus 111 B alert JSON wrapper (docs/internal/cloud-relay-contract.md)
+	if platform == "fcm" {
+		maxCiphertextChars = 4092 // FCM 4,096 B data cap minus 4 B "attn" key
+	}
+	if len(push.Ciphertext) > maxCiphertextChars {
+		writeCloudRelayError(ctx, h.home, "push_too_large", fmt.Sprintf("ciphertext is %d base64url chars; %s allows %d", len(push.Ciphertext), platform, maxCiphertextChars))
 		return
 	}
 	r.pushes <- push
@@ -660,7 +669,7 @@ func (r *fakeCloudRelay) registerPushToken(w http.ResponseWriter, req *http.Requ
 		cloudRefusal(w, 403, "device_not_allowed", "device "+body.DeviceSignPub+" is not on the home's allowlist")
 		return
 	}
-	h.tokens[body.DeviceSignPub] = true
+	h.tokens[body.DeviceSignPub] = body.Platform
 	w.Header().Set("content-type", "application/json")
 	w.Write([]byte("{}"))
 }

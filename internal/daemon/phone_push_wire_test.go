@@ -1,7 +1,10 @@
 package daemon_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +71,7 @@ type pushedPhone struct {
 	phone *testworld.Phone
 }
 
-func (p *pushedPhone) next() testworld.PushNote {
+func (p *pushedPhone) nextFrame() (testworld.Push, testworld.PushNote) {
 	p.t.Helper()
 	select {
 	case push := <-p.cloud.Pushes():
@@ -76,11 +79,17 @@ func (p *pushedPhone) next() testworld.PushNote {
 		if err != nil {
 			p.t.Fatalf("the phone could not open its push: %v", err)
 		}
-		return note
+		return push, note
 	case <-time.After(fakeagent.HangGuard):
 		p.t.Fatalf("no push reached the Cloud Relay within fakeagent.HangGuard=%s", fakeagent.HangGuard)
-		return testworld.PushNote{}
+		return testworld.Push{}, testworld.PushNote{}
 	}
+}
+
+func (p *pushedPhone) next() testworld.PushNote {
+	p.t.Helper()
+	_, note := p.nextFrame()
+	return note
 }
 
 func (p *pushedPhone) expect(kind, text string) {
@@ -431,4 +440,218 @@ func TestAnOvertakingAskDeliversTheCommittedPhonePush(t *testing.T) {
 			phone.expect("ask", "Ship the review?")
 		})
 	}
+}
+
+func TestPhonePushUsesStableEnvelopeIDsAndCollapseIDsAcrossTurns(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+	settled := settleFromApp(app, owed)
+	profileID := app.SelectedProfile()
+
+	wantCollapse := func(id string) string {
+		sum := sha256.Sum256([]byte(profileID + "\n" + id))
+		return hex.EncodeToString(sum[:16])
+	}
+
+	stopped := userRunStops(app, agent, settled, "first check?", "Ready to land. <!-- attn:state=waiting_input -->")
+	frame1, note1 := phone.nextFrame()
+	if note1.Type != "note" || note1.ID != "s:"+session || note1.Time <= 0 || note1.Truncated {
+		t.Fatalf("first waiting push = %+v, want type=note id=s:%s time>0 truncated=false", note1, session)
+	}
+	if frame1.CollapseID != wantCollapse("s:"+session) {
+		t.Fatalf("first collapse_id = %q, want %q", frame1.CollapseID, wantCollapse("s:"+session))
+	}
+
+	app.TypeLine(session, "run the migration")
+	agent.Prompted()
+	working := testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.AskApproval()
+	pending := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	frame2, note2 := phone.nextFrame()
+	if note2.Kind != "needs_approval" || note2.Type != "note" || note2.ID != "s:"+session || note2.Time < note1.Time {
+		t.Fatalf("approval push = %+v, want needs_approval for s:%s with time >= %d", note2, session, note1.Time)
+	}
+	if frame2.CollapseID != frame1.CollapseID {
+		t.Fatalf("approval collapse_id = %q, want same slot %q as prior turn", frame2.CollapseID, frame1.CollapseID)
+	}
+
+	app.AwaitScreen(session, "Allow the command to run?")
+	app.TypeLine(session, "1")
+	agent.Answered()
+	running := testworld.AwaitStateAfter(app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	agent.Reply("Migration complete. <!-- attn:state=waiting_input -->")
+	testworld.AwaitStateAfter(app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	frame3, note3 := phone.nextFrame()
+	if note3.Kind != "waiting" || note3.Text != "Migration complete." || note3.ID != "s:"+session || note3.Time < note2.Time {
+		t.Fatalf("second waiting push = %+v, want waiting for s:%s", note3, session)
+	}
+	if frame3.CollapseID != frame1.CollapseID {
+		t.Fatalf("second waiting collapse_id = %q, want same slot %q", frame3.CollapseID, frame1.CollapseID)
+	}
+
+	asked, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nShip the migration?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path(session))
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	askFrame, askNote := phone.nextFrame()
+	if askNote.Kind != "ask" || askNote.Type != "note" || askNote.ID != "a:"+asked.ID || askNote.AskID != asked.ID || askNote.Time < note3.Time {
+		t.Fatalf("ask push = %+v, want ask with id=a:%s", askNote, asked.ID)
+	}
+	if askFrame.CollapseID != wantCollapse("a:"+asked.ID) || askFrame.CollapseID == frame1.CollapseID {
+		t.Fatalf("ask collapse_id = %q, want %q distinct from session slot %q", askFrame.CollapseID, wantCollapse("a:"+asked.ID), frame1.CollapseID)
+	}
+}
+
+func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	dir := w.Path("shop")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := applyAutomation(t, cli, automationJoiningQueue("Triage", "join_queue: false\n", dir))
+	started := testworld.Request(app, protocol.AutomationRunMessage{Cmd: protocol.CmdAutomationRun, DefinitionID: def.ID, RequestID: "run-triage"},
+		protocol.EventAutomationRunResult, automationAnswer[protocol.AutomationRunResultMessage]("run-triage"))
+	if !started.Success || protocol.Deref(started.Run.SessionID) == "" {
+		t.Fatalf("running automation: %+v", started)
+	}
+	session := string(protocol.Deref(started.Run.SessionID))
+	agent := w.Launched(session)
+	agent.Prompted()
+	working := testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateWorking && protocol.Deref(s.AutomationsQueue)
+	})
+
+	agent.Reply("Routine triage finished. <!-- attn:state=waiting_input -->")
+	stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
+	})
+
+	app.TypeLine(session, "apply the fix")
+	agent.Prompted()
+	working = testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.AskApproval()
+	pending := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	if note := phone.next(); note.Kind != "needs_approval" || note.SessionID != session {
+		t.Fatalf("first push for automations_queue session = %+v, want needs_approval (routine waiting must not push)", note)
+	}
+
+	app.AwaitScreen(session, "Allow the command to run?")
+	app.TypeLine(session, "1")
+	agent.Answered()
+	running := testworld.AwaitStateAfter(app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	agent.Reply("Applied. <!-- attn:state=waiting_input -->")
+	stopped = testworld.AwaitStateAfter(app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+
+	app.TypeLine(session, "verify build")
+	agent.Prompted()
+	working = testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.ProgramStatus("state=error:app=claude-code")
+	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	if note := phone.next(); note.Kind != "run_failed" || note.SessionID != session {
+		t.Fatalf("second push for automations_queue session = %+v, want run_failed (second waiting must not push)", note)
+	}
+
+	asked, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nApprove deploy?\n- [ ] Yes\n- [ ] No\n:::\n", "", dir)
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if note := phone.next(); note.Kind != "ask" || note.AskID != asked.ID {
+		t.Fatalf("third push for automations_queue session = %+v, want ask %s", note, asked.ID)
+	}
+}
+
+func TestPhonePushTruncatesOversizedMultiBytePayloadsToFitAPNs(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+
+	apnsLen := func(ciphertext string) int {
+		return len(`{"aps":{"alert":{"title":"attn","body":"An agent is waiting"},"mutable-content":1,"sound":"default"},"attn":"` + ciphertext + `"}`)
+	}
+
+	t.Run("waiting soft excerpt under budget is not marked truncated", func(t *testing.T) {
+		session, agent, owed := owingIdleAgent(t, w, app, cli)
+		longReply := strings.Repeat("a", 500)
+		userRunStops(app, agent, settleFromApp(app, owed), "summarize", longReply+" <!-- attn:state=waiting_input -->")
+		frame, note := phone.nextFrame()
+		if got := apnsLen(frame.Ciphertext); got > 4096 {
+			t.Fatalf("APNs payload = %d bytes, want <= 4096", got)
+		}
+		if note.Truncated || note.ID != "s:"+session || note.SessionID != session {
+			t.Fatalf("soft-excerpted waiting push = %+v, want s:%s with truncated=false", note, session)
+		}
+		if !strings.HasPrefix(note.Text, "…") {
+			t.Fatalf("waiting text = %q, want soft-excerpted tail starting with ellipsis", note.Text)
+		}
+	})
+
+	t.Run("oversized waiting drops waiting text before touching title", func(t *testing.T) {
+		label := strings.Repeat("<", 300)
+		session := w.Spawn(app, fakeagent.Claude, w.Path("drop-waiting"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr(label) })
+		agent := w.Launched(session)
+		agent.Reply("Hi. <!-- attn:state=idle -->")
+		owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
+		})
+		longReply := strings.Repeat("<", 300)
+		userRunStops(app, agent, settleFromApp(app, owed), "check", longReply+" <!-- attn:state=waiting_input -->")
+		frame, note := phone.nextFrame()
+		if got := apnsLen(frame.Ciphertext); got > 4096 {
+			t.Fatalf("APNs payload = %d bytes, want <= 4096", got)
+		}
+		if !note.Truncated || note.Text != "" || note.Title != label || note.ID != "s:"+session {
+			t.Fatalf("oversized waiting push = %+v, want truncated=true, text empty, and title preserved", note)
+		}
+	})
+
+	t.Run("oversized ask trims text with ellipsis while preserving title", func(t *testing.T) {
+		label := strings.Repeat("<", 390)
+		session := w.Spawn(app, fakeagent.Claude, w.Path("trim-ask"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr(label) })
+		w.Launched(session)
+		subject := strings.Repeat("🔥<", 60)
+		asked, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nPick one?\n- [ ] Yes\n:::\n", subject, w.Path("trim-ask"))
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		frame, note := phone.nextFrame()
+		if got := apnsLen(frame.Ciphertext); got > 4096 {
+			t.Fatalf("APNs payload = %d bytes, want <= 4096", got)
+		}
+		if !note.Truncated {
+			t.Fatalf("oversized ask push had truncated=false: %+v", note)
+		}
+		if note.ID != "a:"+asked.ID || note.AskID != asked.ID || note.SessionID != session {
+			t.Fatalf("oversized ask push lost core ids: %+v", note)
+		}
+		if note.Title != label {
+			t.Fatalf("oversized ask trimmed title when trimming text was enough: got %d runes, want %d", len([]rune(note.Title)), len([]rune(label)))
+		}
+		if note.Text == "" || note.Text == "…" || !strings.HasSuffix(note.Text, "…") {
+			t.Fatalf("oversized ask text = %q, want non-bare prefix ending in ellipsis", note.Text)
+		}
+	})
+
+	t.Run("oversized title triggers hard fallback floor", func(t *testing.T) {
+		label := strings.Repeat("🔥<", 600)
+		session := w.Spawn(app, fakeagent.Claude, w.Path("floor-ask"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr(label) })
+		w.Launched(session)
+		asked, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nShip it?\n- [ ] Yes\n:::\n", "", w.Path("floor-ask"))
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		frame, note := phone.nextFrame()
+		if got := apnsLen(frame.Ciphertext); got > 4096 {
+			t.Fatalf("APNs payload = %d bytes, want <= 4096", got)
+		}
+		if !note.Truncated || note.Text != "" {
+			t.Fatalf("fallback floor push = %+v, want truncated=true and text cleared", note)
+		}
+		if note.ID != "a:"+asked.ID || note.AskID != asked.ID || note.SessionID != session {
+			t.Fatalf("fallback floor push lost core ids: %+v", note)
+		}
+		if note.Title == "" || note.Title == "…" || !strings.HasSuffix(note.Title, "…") || len(note.Title) > 64 {
+			t.Fatalf("fallback floor title = %q (len=%d), want capped non-bare title ending in ellipsis", note.Title, len(note.Title))
+		}
+	})
 }

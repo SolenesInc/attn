@@ -11,6 +11,12 @@ import (
 // PushInfo binds a push's HPKE context; the phone's Notification Service Extension opens it with the same string.
 const PushInfo = "attn push v1"
 
+// MaxPushPlaintextBytes is the largest JSON plaintext that fits both APNs and FCM after HPKE sealing:
+// APNs 4,096 B cap - 111 B alert JSON wrapper = 3,985 base64url chars = 2,988 B ciphertext - 48 B HPKE
+// overhead (32 B encapped X25519 key + 16 B ChaCha20-Poly1305 tag) = 2,940 B plaintext JSON (stricter
+// than FCM's 3,069 B ciphertext limit, so fitting APNs fits both).
+const MaxPushPlaintextBytes = 2940
+
 var ErrLinkDown = errors.New("the home is not connected to Attn Cloud")
 
 type pushFrame struct {

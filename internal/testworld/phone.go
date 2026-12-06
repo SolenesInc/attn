@@ -279,6 +279,9 @@ func (s *PhoneSocket) Hello() homegateway.HomeGatewayWelcome {
 // PushNote is what a phone's Notification Service Extension reads after it opens a push.
 type PushNote struct {
 	V           int    `json:"v"`
+	Type        string `json:"type"`
+	ID          string `json:"id"`
+	Time        int64  `json:"time"`
 	HomeID      string `json:"home_id"`
 	HomeName    string `json:"home_name"`
 	ProfileID   string `json:"profile_id"`
@@ -288,6 +291,7 @@ type PushNote struct {
 	Kind        string `json:"kind"`
 	Text        string `json:"text"`
 	AskID       string `json:"ask_id"`
+	Truncated   bool   `json:"truncated"`
 }
 
 func (p *Phone) SignPub() string { return b64(p.sign.Public().(ed25519.PublicKey)) }

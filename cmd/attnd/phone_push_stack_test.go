@@ -111,8 +111,8 @@ func TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly(t *testing.T) 
 	got := make([]openedPush, len(opened))
 	for i, p := range opened {
 		got[i] = openedPush{phone: p.phone, note: testworld.PushNote{SessionID: p.note.SessionID, ProfileID: p.note.ProfileID, Title: p.note.Title, Kind: p.note.Kind, Text: p.note.Text}}
-		if p.note.V != 1 || p.note.HomeID == "" || p.note.HomeName == "" || p.note.ProfileName == "" {
-			t.Errorf("push %d names no home or profile: %+v", i, p.note)
+		if p.note.V != 1 || p.note.Type != "note" || p.note.ID != "s:"+p.note.SessionID || p.note.Time <= 0 || p.note.HomeID == "" || p.note.HomeName == "" || p.note.ProfileName == "" {
+			t.Errorf("push %d missing envelope fields: %+v", i, p.note)
 		}
 	}
 	slices.SortStableFunc(got[:len(got)-1], func(a, b openedPush) int { return cmpPhone(phones, a.phone, b.phone) })
@@ -128,7 +128,7 @@ func TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly(t *testing.T) 
 	seen := 0
 	asks := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { seen++; return seen == 2 })
 	for _, p := range asks {
-		if wantAsk := (testworld.PushNote{V: 1, HomeID: p.note.HomeID, HomeName: p.note.HomeName, ProfileID: home, ProfileName: p.note.ProfileName, SessionID: builder, Title: "builder", Kind: "ask", Text: "Which store keeps the cache?", AskID: askID[1]}); p.note != wantAsk || p.phone == phones[2].PhoneID() {
+		if wantAsk := (testworld.PushNote{V: 1, Type: "note", ID: "a:" + askID[1], Time: p.note.Time, HomeID: p.note.HomeID, HomeName: p.note.HomeName, ProfileID: home, ProfileName: p.note.ProfileName, SessionID: builder, Title: "builder", Kind: "ask", Text: "Which store keeps the cache?", AskID: askID[1]}); p.note != wantAsk || p.note.Time <= 0 || p.phone == phones[2].PhoneID() {
 			t.Errorf("ask push to %s = %+v, want %+v to a phone of the asking session's profile", p.phone, p.note, wantAsk)
 		}
 	}

@@ -4,6 +4,10 @@ import Security
 import UserNotifications
 
 struct PushNote: Decodable {
+  let type: String?
+  let id: String?
+  let time: Int64?
+  let truncated: Bool?
   let home_id: String
   let home_name: String
   let profile_id: String
@@ -55,16 +59,21 @@ class NotificationService: UNNotificationServiceExtension {
     guard let note = PushKey.open(request.content.userInfo),
       let content = request.content.mutableCopy() as? UNMutableNotificationContent
     else { return contentHandler(request.content) }
-    content.title = note.title
-    content.subtitle = note.home_name + " · " + note.profile_name
+    content.title = note.title.isEmpty ? "attn" : note.title
+    content.subtitle = [note.home_name, note.profile_name].filter { !$0.isEmpty }.joined(separator: " · ")
     content.body = Self.body(note)
     content.threadIdentifier = note.home_id + "/" + note.profile_id
-    content.userInfo = [
+    var userInfo: [AnyHashable: Any] = [
       "home_id": note.home_id,
       "profile_id": note.profile_id,
       "session_id": note.session_id,
       "ask_id": note.ask_id ?? "",
+      "truncated": note.truncated ?? false,
     ]
+    if let type = note.type, !type.isEmpty { userInfo["type"] = type }
+    if let id = note.id, !id.isEmpty { userInfo["id"] = id }
+    if let time = note.time { userInfo["time"] = time }
+    content.userInfo = userInfo
     contentHandler(content)
   }
 

@@ -6,8 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/attention"
@@ -34,13 +37,18 @@ const (
 // it, under the same collapse id, so the phone replaces the first notification (s-h6j4pq).
 const phonePushFreshFor = 2 * time.Minute
 
-// APNs caps a notification at 4096 bytes. At these caps the sealed, base64url-encoded note stays near 2.6 KB.
+// phonePushWaitingTextRunes is the soft display excerpt for waiting text; the hard wire budget is
+// cloudlink.MaxPushPlaintextBytes, enforced by fitPhonePushNote.
+// phonePushFallbackNameBytes caps title, home_name, and profile_name in the hard fallback floor (3 * 64 = 192 B
+// of JSON string content, leaving >2.5 KB for core IDs and envelope fields).
 const (
-	phonePushTitleRunes = 100
-	phonePushTextRunes  = 300
+	phonePushWaitingTextRunes  = 300
+	phonePushFallbackNameBytes = 64
 )
 
 const (
+	phonePushTypeNote = "note"
+
 	phonePushWaiting       = "waiting"
 	phonePushRunFailed     = "run_failed"
 	phonePushNeedsApproval = "needs_approval"
@@ -49,6 +57,9 @@ const (
 
 type phonePushNote struct {
 	V           int    `json:"v"`
+	Type        string `json:"type"`
+	ID          string `json:"id"`
+	Time        int64  `json:"time"`
 	HomeID      string `json:"home_id"`
 	HomeName    string `json:"home_name"`
 	ProfileID   string `json:"profile_id"`
@@ -58,8 +69,8 @@ type phonePushNote struct {
 	Kind        string `json:"kind"`
 	Text        string `json:"text"`
 	AskID       string `json:"ask_id,omitempty"`
+	Truncated   bool   `json:"truncated,omitempty"`
 
-	collapseID   string
 	freshUntil   time.Time
 	episode      string
 	agentTurn    string
@@ -327,6 +338,9 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 	if session == nil || !ok {
 		return phonePushNote{}, false
 	}
+	if protocol.Deref(session.AutomationsQueue) && !phonePushIsAttention(h.Kind) {
+		return phonePushNote{}, false
+	}
 	if h.Kind == phonePushNeedsApproval {
 		if episode, _ := sessionEpisode(session); session.State != protocol.SessionStatePendingApproval || episode != h.Episode {
 			return phonePushNote{}, false
@@ -382,20 +396,22 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 		d.logf("phone push: reading pairings: %v", err)
 		return nil
 	}
-	note.V, note.HomeID, note.HomeName = 1, link.Status().HomeID, link.HomeName()
+	note.V, note.Type, note.Time = 1, phonePushTypeNote, d.clock.Now().UnixMilli()
+	note.HomeID, note.HomeName = link.Status().HomeID, link.HomeName()
 	if profile, err := d.store.GetProfile(note.ProfileID); err == nil {
 		note.ProfileName = profile.Name
 	}
-	plaintext, err := json.Marshal(note)
+	plaintext, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
 	if err != nil {
 		d.logf("phone push: encoding the note: %v", err)
 		return nil
 	}
+	collapseID := phonePushCollapseID(note.ProfileID, note.ID)
 	for _, pairing := range pairings {
 		if pairing.ProfileID != note.ProfileID || reached[pairing.PhoneID] {
 			continue
 		}
-		err := link.Push(pairing, plaintext, note.collapseID)
+		err := link.Push(pairing, plaintext, collapseID)
 		switch {
 		case errors.Is(err, cloudlink.ErrLinkDown):
 			return err
@@ -421,7 +437,17 @@ func (d *Daemon) phonePushSession(id protocol.SessionID) (*protocol.Session, ses
 		store.ApplyTurnStamps(session, storeTurnStamps(view.Turn.V))
 	}
 	d.decorateSessionWithTurn(session)
+	session.AutomationsQueue = automationsQueueField(d.inAutomationsQueue(id))
 	return session, view, ok
+}
+
+func (d *Daemon) inAutomationsQueue(id protocol.SessionID) bool {
+	if root := dispatchRoot(id, d.gardenDispatchersBySession()); root != id {
+		_, inQueue := d.automationProvenanceForSession(root)
+		return inQueue
+	}
+	_, inQueue := d.automationProvenanceForSession(id)
+	return inQueue
 }
 
 func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID protocol.SessionID) (phonePushNote, bool) {
@@ -450,6 +476,9 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	default:
 		return phonePushNote{}, false
 	}
+	if protocol.Deref(session.AutomationsQueue) && !phonePushIsAttention(kind) {
+		return phonePushNote{}, false
+	}
 	episode, began := sessionEpisode(session)
 	if pushes.pushedEpisode[sessionID] == episode {
 		return phonePushNote{}, false
@@ -469,20 +498,33 @@ func sessionEpisode(session *protocol.Session) (string, time.Time) {
 	return string(session.State) + "@" + began, protocol.Timestamp(began).Time()
 }
 
+func phonePushIsAttention(kind string) bool {
+	switch kind {
+	case phonePushNeedsApproval, phonePushAsk, phonePushRunFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+func phonePushCollapseID(profileID, id string) string {
+	sum := sha256.Sum256([]byte(profileID + "\n" + id))
+	return hex.EncodeToString(sum[:16])
+}
+
 func (d *Daemon) sessionNote(ctx context.Context, session *protocol.Session, kind, episode string) phonePushNote {
 	var text string
 	if kind == phonePushWaiting {
-		text = lastParagraphTail(d.lastAssistantMessage(ctx, session.ID), phonePushTextRunes)
+		text = lastParagraphTail(d.lastAssistantMessage(ctx, session.ID), phonePushWaitingTextRunes)
 	}
-	sum := sha256.Sum256([]byte(string(session.ID) + "\n" + episode))
 	return phonePushNote{
-		ProfileID:  session.ProfileID,
-		SessionID:  string(session.ID),
-		Title:      clipRunes(d.phoneSessionTitle(session), phonePushTitleRunes),
-		Kind:       kind,
-		Text:       text,
-		collapseID: hex.EncodeToString(sum[:16]),
-		episode:    episode,
+		ID:        "s:" + string(session.ID),
+		ProfileID: session.ProfileID,
+		SessionID: string(session.ID),
+		Title:     strings.TrimSpace(d.phoneSessionTitle(session)),
+		Kind:      kind,
+		Text:      text,
+		episode:   episode,
 	}
 }
 
@@ -508,13 +550,13 @@ func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
 		title = d.phoneSessionTitle(session)
 	}
 	return phonePushNote{
+		ID:         "a:" + askID,
 		ProfileID:  shown.profileID,
 		SessionID:  string(stored.SessionID),
-		Title:      clipRunes(title, phonePushTitleRunes),
+		Title:      strings.TrimSpace(title),
 		Kind:       phonePushAsk,
-		Text:       clipRunes(ask.Plain(stored.Subject), phonePushTextRunes),
+		Text:       strings.TrimSpace(ask.Plain(stored.Subject)),
 		AskID:      askID,
-		collapseID: "ask-" + askID,
 		freshUntil: created.Add(phonePushFreshFor),
 	}, true
 }
@@ -547,10 +589,118 @@ func lastParagraphTail(text string, limit int) string {
 	return "…" + strings.TrimSpace(string(runes[len(runes)-limit+1:]))
 }
 
-func clipRunes(text string, limit int) string {
-	runes := []rune(strings.TrimSpace(text))
-	if len(runes) <= limit {
-		return string(runes)
+func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
+	raw, err := json.Marshal(note)
+	if err != nil || len(raw) <= maxBytes {
+		return raw, err
 	}
-	return strings.TrimSpace(string(runes[:limit-1])) + "…"
+
+	if note.Kind == phonePushWaiting && note.Text != "" {
+		note.Text = ""
+		note.Truncated = true
+		raw, err = json.Marshal(note)
+		if err != nil || len(raw) <= maxBytes {
+			return raw, err
+		}
+	}
+
+	if note.Kind != phonePushWaiting && note.Text != "" {
+		originalText := note.Text
+		note.Text = ""
+		note.Truncated = true
+		base, err := json.Marshal(note)
+		if err != nil {
+			return nil, err
+		}
+		if avail := maxBytes - len(base); avail > 0 {
+			note.Text = clipToJSONBytes(originalText, avail)
+		}
+		raw, err = json.Marshal(note)
+		if err != nil || len(raw) <= maxBytes {
+			return raw, err
+		}
+	}
+
+	note.Text = ""
+	note.Truncated = true
+	note.Title = clipToJSONBytes(note.Title, phonePushFallbackNameBytes)
+	note.HomeName = clipToJSONBytes(note.HomeName, phonePushFallbackNameBytes)
+	note.ProfileName = clipToJSONBytes(note.ProfileName, phonePushFallbackNameBytes)
+	raw, err = json.Marshal(note)
+	if err != nil || len(raw) <= maxBytes {
+		return raw, err
+	}
+
+	for _, field := range []*string{&note.ProfileName, &note.HomeName, &note.Title} {
+		if *field == "" {
+			continue
+		}
+		original := *field
+		*field = ""
+		base, err := json.Marshal(note)
+		if err != nil {
+			return nil, err
+		}
+		if avail := maxBytes - len(base); avail > 0 {
+			*field = clipToJSONBytes(original, avail)
+		}
+		raw, err = json.Marshal(note)
+		if err != nil || len(raw) <= maxBytes {
+			return raw, err
+		}
+	}
+
+	return nil, fmt.Errorf("note core fields take %d bytes, over the %d-byte push limit", len(raw), maxBytes)
+}
+
+func clipToJSONBytes(s string, maxJSONBytes int) string {
+	if jsonStringBytes(s) <= maxJSONBytes {
+		return s
+	}
+	const ellipsis = "…"
+	if maxJSONBytes <= len(ellipsis) {
+		return ""
+	}
+	used, end := 0, 0
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		cost := jsonRuneBytes(r, size)
+		if used+cost+len(ellipsis) > maxJSONBytes {
+			break
+		}
+		used += cost
+		i += size
+		end = i
+	}
+	prefix := strings.TrimRightFunc(s[:end], unicode.IsSpace)
+	if prefix == "" {
+		return ""
+	}
+	return prefix + ellipsis
+}
+
+func jsonStringBytes(s string) int {
+	total := 0
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		total += jsonRuneBytes(r, size)
+		i += size
+	}
+	return total
+}
+
+func jsonRuneBytes(r rune, size int) int {
+	if r == utf8.RuneError && size == 1 {
+		return 6
+	}
+	switch r {
+	case '\\', '"', '\n', '\r', '\t':
+		return 2
+	case '<', '>', '&', '\u2028', '\u2029':
+		return 6
+	}
+	if r < 0x20 {
+		return 6
+	}
+	return size
 }
