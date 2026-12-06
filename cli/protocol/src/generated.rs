@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fb95fd2503fb";
+pub const PROTOCOL_VERSION: &str = "d88a5f3bdd71";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -10714,6 +10714,8 @@ pub struct RepositoryCheckout {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_repo: Option<String>,
     pub origin: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_remotes: Option<Vec<String>>,
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

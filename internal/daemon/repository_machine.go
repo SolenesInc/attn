@@ -27,7 +27,7 @@ func (d *Daemon) scanRepositoriesHere(_ context.Context, msg protocol.Repository
 	scan := protocol.RepositoryScan{ProjectsDirectory: projects, Checkouts: []protocol.RepositoryCheckout{}}
 	for _, checkout := range d.repositoryIndex.Scan(roots) {
 		scan.Checkouts = append(scan.Checkouts, protocol.RepositoryCheckout{
-			Path: checkout.Path, MainRepo: nonEmptyText(checkout.MainRepo), Origin: checkout.Origin, Branch: checkout.Branch,
+			Path: checkout.Path, MainRepo: nonEmptyText(checkout.MainRepo), Origin: checkout.Origin, OtherRemotes: checkout.OtherRemotes, Branch: checkout.Branch,
 		})
 	}
 	return scan, nil

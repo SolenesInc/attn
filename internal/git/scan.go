@@ -15,7 +15,9 @@ type Checkout struct {
 	Path     string
 	MainRepo string
 	Origin   string
-	Branch   string
+	// OtherRemotes are the URLs of the remotes besides origin, in config order.
+	OtherRemotes []string
+	Branch       string
 }
 
 type ScanRoot struct {
@@ -159,8 +161,9 @@ func (x *rootIndex) load(dir string) {
 	if !ok {
 		return
 	}
+	origin, others := readRemoteURLs(files.config)
 	x.checkouts[dir] = checkoutState{
-		checkout: Checkout{Path: dir, MainRepo: files.mainRepo, Origin: readOriginURL(files.config), Branch: readHeadBranch(files.head)},
+		checkout: Checkout{Path: dir, MainRepo: files.mainRepo, Origin: origin, OtherRemotes: others, Branch: readHeadBranch(files.head)},
 		config:   modifiedAt(files.config),
 		head:     modifiedAt(files.head),
 	}
@@ -213,24 +216,42 @@ func ReadOriginURL(dir string) string {
 }
 
 func readOriginURL(config string) string {
+	origin, _ := readRemoteURLs(config)
+	return origin
+}
+
+// readRemoteURLs reads each remote's first url from a git config: origin's, and the others' in the order the config
+// lists them.
+func readRemoteURLs(config string) (string, []string) {
 	file, err := os.Open(config)
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	defer file.Close()
-	inOrigin := false
+	var origin string
+	var others []string
+	remote, seen := "", false
 	lines := bufio.NewScanner(file)
 	for lines.Scan() {
 		line := strings.TrimSpace(lines.Text())
 		if strings.HasPrefix(line, "[") {
-			inOrigin = line == `[remote "origin"]`
+			name, isRemote := strings.CutPrefix(line, "[remote \"")
+			remote, seen = "", false
+			if name, closed := strings.CutSuffix(name, "\"]"); isRemote && closed {
+				remote = name
+			}
 			continue
 		}
-		if key, value, ok := strings.Cut(line, "="); inOrigin && ok && strings.TrimSpace(key) == "url" {
-			return strings.TrimSpace(value)
+		if key, value, ok := strings.Cut(line, "="); remote != "" && !seen && ok && strings.TrimSpace(key) == "url" {
+			seen = true
+			if remote == "origin" {
+				origin = strings.TrimSpace(value)
+			} else {
+				others = append(others, strings.TrimSpace(value))
+			}
 		}
 	}
-	return ""
+	return origin, others
 }
 
 func readHeadBranch(head string) string {

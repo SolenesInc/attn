@@ -94,6 +94,34 @@ func TestARepositoryThatCannotBeNamedOrPlacedIsRefusedByName(t *testing.T) {
 	}
 }
 
+func TestAnOwnerAndNameNamesTheOriginOfACloneThatAlsoHasAMirrorRemote(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	setSetting(t, app, "repository_resolver_enabled", "true")
+	shop := cloneAt(t, filepath.Join(projectsFolder(t, app), "shop"), "git@forge.test:acme/shop.git")
+	runGit(t, shop, "remote", "add", "mirror", "https://mirror.test/acme/shop.git")
+
+	result := resolveRepository(t, app, "acme/shop")
+	if !result.Success || protocol.Deref(result.Identity) != "forge.test/acme/shop" || result.Placement == nil || result.Placement.Path != shop {
+		t.Errorf("resolving acme/shop, held as origin forge.test and as a mirror remote = %+v, %q (%s); want forge.test/acme/shop in %s", result.Placement, protocol.Deref(result.Identity), protocol.Deref(result.Error), shop)
+	}
+}
+
+func TestACloneWhoseOriginIsTheRepositoryIsUsedBeforeAForkCloneThatHoldsItAsUpstream(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	setSetting(t, app, "repository_resolver_enabled", "true")
+	projects := projectsFolder(t, app)
+	fork := cloneAt(t, filepath.Join(projects, "fork"), "git@forge.test:me/shop.git")
+	runGit(t, fork, "remote", "add", "upstream", "git@forge.test:acme/shop.git")
+	own := cloneAt(t, filepath.Join(projects, "work", "shop"), "git@forge.test:acme/shop.git")
+
+	result := resolveRepository(t, app, "forge.test/acme/shop")
+	if !result.Success || result.Placement == nil || result.Placement.Path != own || !reflect.DeepEqual(result.Placement.Others, []string{fork}) {
+		t.Errorf("resolving forge.test/acme/shop, the origin of %s and the upstream of the shorter %s = %+v (%s); want %s, others %s", own, fork, result.Placement, protocol.Deref(result.Error), own, fork)
+	}
+}
+
 func TestADelegationByRepositoryLandsInTheCloneItsMachineUses(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()

@@ -59,6 +59,7 @@ fn checkout(path: &str, branch: &str, main_repo: Option<&str>) -> RepositoryChec
         branch: branch.into(),
         main_repo: main_repo.map(str::to_owned),
         origin: format!("git@github.com:acme/{}.git", "attn"),
+        other_remotes: None,
     }
 }
 

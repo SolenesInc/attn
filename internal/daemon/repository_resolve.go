@@ -101,13 +101,23 @@ func (d *Daemon) identifyRepository(ctx context.Context, text string, hosts []st
 		found.Identity = arg.Identity
 		return found, nil
 	}
-	matches := map[git.Identity][]string{}
+	named := func(id git.Identity) bool { return id.Owner == arg.Short.Owner && id.Name == arg.Short.Name }
+	matches, remoteMatches := map[git.Identity][]string{}, map[git.Identity][]string{}
 	for host, scan := range found.Scans {
 		for _, checkout := range scan.Checkouts {
-			if id, ok := git.ParseRemote(checkout.Origin); ok && id.Owner == arg.Short.Owner && id.Name == arg.Short.Name {
-				matches[id] = appendOnce(matches[id], d.repositoryMachineName(host))
+			for _, id := range identitiesOf(checkout) {
+				switch {
+				case !named(id):
+				case holdsAsOrigin(checkout, id):
+					matches[id] = appendOnce(matches[id], d.repositoryMachineName(host))
+				default:
+					remoteMatches[id] = appendOnce(remoteMatches[id], d.repositoryMachineName(host))
+				}
 			}
 		}
+	}
+	if len(matches) == 0 {
+		matches = remoteMatches
 	}
 	switch len(matches) {
 	case 0:
@@ -148,8 +158,10 @@ func (d *Daemon) bareNameRefusal(found foundRepository, bare *git.BareNameError)
 	places := map[string][]string{}
 	for _, host := range sortedKeys(found.Scans) {
 		for _, checkout := range found.Scans[host].Checkouts {
-			if id, ok := git.ParseRemote(checkout.Origin); ok && id.Name == bare.Name && checkout.MainRepo == nil {
-				places[id.String()] = append(places[id.String()], d.repositoryMachineName(host)+":"+checkout.Path)
+			for _, id := range identitiesOf(checkout) {
+				if id.Name == bare.Name && checkout.MainRepo == nil {
+					places[id.String()] = append(places[id.String()], d.repositoryMachineName(host)+":"+checkout.Path)
+				}
 			}
 		}
 	}
@@ -218,10 +230,22 @@ func (d *Daemon) placeRepository(ctx context.Context, found foundRepository, hos
 		return placement, nil
 	}
 	if len(clones) > 0 {
-		placement.Path = mostUsed(clones)
+		ownClones := slices.DeleteFunc(slices.Clone(clones), func(path string) bool {
+			return !slices.ContainsFunc(checkouts, func(checkout protocol.RepositoryCheckout) bool {
+				return checkout.Path == path && holdsAsOrigin(checkout, id)
+			})
+		})
+		candidates := ownClones
+		if len(candidates) == 0 {
+			candidates = clones
+		}
+		placement.Path = mostUsed(candidates)
 		placement.Rule = "the only clone"
-		if len(clones) > 1 {
-			placement.Rule = fmt.Sprintf("the most used of %d clones", len(clones))
+		if len(candidates) > 1 {
+			placement.Rule = fmt.Sprintf("the most used of %d clones", len(candidates))
+		}
+		if len(ownClones) == 0 {
+			placement.Rule = "its remote names " + id.String()
 		}
 		placement.Others = others(placement.Path)
 		return placement, nil
@@ -248,10 +272,12 @@ func (d *Daemon) placeRepository(ctx context.Context, found foundRepository, hos
 	return placement, nil
 }
 
+// clonesOf lists the clones and checkouts that hold id, as their origin or as another remote, such as the upstream of a
+// fork's clone.
 func clonesOf(scan protocol.RepositoryScan, id git.Identity) ([]string, []protocol.RepositoryCheckout) {
 	clones, checkouts := []string{}, []protocol.RepositoryCheckout{}
 	for _, checkout := range scan.Checkouts {
-		if found, ok := git.ParseRemote(checkout.Origin); ok && found == id {
+		if slices.Contains(identitiesOf(checkout), id) {
 			checkouts = append(checkouts, checkout)
 			if checkout.MainRepo == nil {
 				clones = append(clones, checkout.Path)
@@ -259,6 +285,22 @@ func clonesOf(scan protocol.RepositoryScan, id git.Identity) ([]string, []protoc
 		}
 	}
 	return clones, checkouts
+}
+
+// identitiesOf are the repositories a checkout holds: its origin's, then its other remotes'.
+func identitiesOf(checkout protocol.RepositoryCheckout) []git.Identity {
+	held := []git.Identity{}
+	for _, remote := range append([]string{checkout.Origin}, checkout.OtherRemotes...) {
+		if id, ok := git.ParseRemote(remote); ok && !slices.Contains(held, id) {
+			held = append(held, id)
+		}
+	}
+	return held
+}
+
+func holdsAsOrigin(checkout protocol.RepositoryCheckout, id git.Identity) bool {
+	found, ok := git.ParseRemote(checkout.Origin)
+	return ok && found == id
 }
 
 func landingFolder(scan protocol.RepositoryScan, id git.Identity) (string, string) {

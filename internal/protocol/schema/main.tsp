@@ -4163,6 +4163,7 @@ model RepositoryCheckout {
   path: string;
   main_repo?: string; // Set for a worktree: the clone it belongs to
   origin: string; // Empty when the checkout has no origin remote
+  other_remotes?: string[]; // The urls of its other remotes, in config order
   branch: string; // Empty when HEAD is detached
 }
 model RepositoryScan {

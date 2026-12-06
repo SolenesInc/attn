@@ -3987,6 +3987,7 @@ fn launcher_routed(dark: bool, step: Routed) {
                 branch: branch.into(),
                 main_repo: main_repo.map(str::to_owned),
                 origin: "git@github.com:acme/shop.git".into(),
+                other_remotes: None,
             };
             let place = |machine: &str, name: &str, reach: &str, checkouts| RepositoryPlace {
                 machine: machine.into(),

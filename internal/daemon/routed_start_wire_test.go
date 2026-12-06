@@ -446,6 +446,41 @@ func TestAPinAndADefaultCloneAreKeptUntilClearedOrTheirMachineIsForgotten(t *tes
 	})
 }
 
+func TestARoutedStartWithAWorktreeUsesAndListsTheForkCloneThatHoldsTheRepositoryAsUpstream(t *testing.T) {
+	forge := t.TempDir()
+	for _, bare := range []string{"acme/shop.git", "me/shop.git"} {
+		runGit(t, "", "init", "-q", "--bare", "-b", "main", filepath.Join(forge, filepath.FromSlash(bare)))
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url.file://"+forge+"/.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "https://forge.test/")
+	w := newWorld(t)
+	app := w.App()
+	projects := resolverOn(t, app)
+	fork := cloneAt(t, filepath.Join(projects, "shop"), "https://forge.test/me/shop.git")
+	runGit(t, fork, "remote", "add", "upstream", "https://forge.test/acme/shop.git")
+	runGit(t, fork, "push", "-q", "origin", "main")
+	feature := commitFile(t, fork, "feature.txt", "feature\n")
+	runGit(t, fork, "push", "-q", "origin", "HEAD:feature")
+	runGit(t, fork, "reset", "-q", "--hard", "HEAD~1")
+
+	msg := routedStart(app, routedRepository, "")
+	msg.Worktree = &protocol.LaunchWorktree{Branch: "origin/feature", Existing: protocol.Ptr(true)}
+	app.Send(msg)
+	if result := awaitSpawnResult(app, string(msg.ID)); !result.Success {
+		t.Fatalf("starting %s on its pull request's branch, in the clone of its fork that holds it as upstream = success %v, %q; want the fork's clone used", routedRepository, result.Success, protocol.Deref(result.Error))
+	}
+	if got := strings.TrimSpace(runGit(t, filepath.Join(projects, "shop--feature"), "rev-parse", "HEAD")); got != feature {
+		t.Errorf("the worktree is at %s; want origin/feature's %s", got, feature)
+	}
+	upstream := repositoryNamed(t, readRepositories(t, app), routedRepository)
+	if !slices.ContainsFunc(upstream.Places, func(p protocol.RepositoryPlace) bool {
+		return slices.ContainsFunc(p.Checkouts, func(c protocol.RepositoryCheckout) bool { return c.Path == fork })
+	}) {
+		t.Errorf("repositories_read lists %+v for %s; want the fork's clone %s among its checkouts", upstream.Places, routedRepository, fork)
+	}
+}
+
 func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBranchFetchingItFirst(t *testing.T) {
 	forge := t.TempDir()
 	origin := filepath.Join(forge, "acme", "shop.git")

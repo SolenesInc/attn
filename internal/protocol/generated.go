@@ -11831,6 +11831,9 @@ type RepositoryCheckout struct {
 	// Origin corresponds to the JSON schema field "origin".
 	Origin string `json:"origin"`
 
+	// OtherRemotes corresponds to the JSON schema field "other_remotes".
+	OtherRemotes []string `json:"other_remotes,omitempty,omitzero"`
+
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 }

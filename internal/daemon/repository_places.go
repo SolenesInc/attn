@@ -209,16 +209,14 @@ func (d *Daemon) readRepositories(ctx context.Context) ([]protocol.Repository, e
 	}
 	for host, scan := range scans {
 		for _, checkout := range scan.Checkouts {
-			id, ok := git.ParseRemote(checkout.Origin)
-			if !ok {
-				continue
-			}
-			r := repository(id)
-			if p := place(r, host); p != nil {
-				p.Checkouts = append(p.Checkouts, checkout)
-			}
-			if used := lastUsed[host+"\x00"+checkout.Path]; used > protocol.Deref(r.LastUsed) {
-				r.LastUsed = protocol.Ptr(used)
+			for _, id := range identitiesOf(checkout) {
+				r := repository(id)
+				if p := place(r, host); p != nil {
+					p.Checkouts = append(p.Checkouts, checkout)
+				}
+				if used := lastUsed[host+"\x00"+checkout.Path]; used > protocol.Deref(r.LastUsed) {
+					r.LastUsed = protocol.Ptr(used)
+				}
 			}
 		}
 	}
