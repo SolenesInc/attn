@@ -243,6 +243,7 @@ func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 			case bridge.StateStalled:
 				d.updateOutpostListenerState(run, conn, "bridged", nil)
 			case bridge.StateLost:
+				pausepoint.At(pausepoint.OutpostBridgeLost)
 				d.updateOutpostListenerState(run, conn, d.homeLostState(), conn.Err())
 				d.forgetHomeTileDocuments(run, conn)
 			}

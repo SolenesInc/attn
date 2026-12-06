@@ -119,6 +119,7 @@ const (
 	MachineVitalsDisksReading      = "machine-vitals-disks-reading"
 	RepositoryCloneStarting        = "repository-clone-starting"
 	OutpostBridgeAccept            = "outpost-bridge-accept"
+	OutpostBridgeLost              = "outpost-bridge-lost"
 	HomeMoveFinished               = "home-move-finished"
 	HomeMoveChecking               = "home-move-checking"
 	HomeMoveTargetInstallingUnit   = "home-move-target-installing-unit"

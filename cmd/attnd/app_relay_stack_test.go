@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/diag"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -162,18 +163,21 @@ func TestAnAppTheHomeDropsIsClosedOnTheMachineThatRelaysIt(t *testing.T) {
 }
 
 func TestAnAppWhoseHomeIsUnreachableIsToldWhyAndConnectsWhenItReturns(t *testing.T) {
-	w := newReverseWorld(t)
+	var lossHeld *testworld.Pause
+	w := newReverseWorldWith(t, func(w *reverseWorld) { lossHeld = w.laptop.PauseAt(pausepoint.OutpostBridgeLost) })
 	w.join()
 	w.laptop.App()
 	w.home.Stop()
 	w.laptop.AwaitTimer(bridge.RetryTimer)
+	lossHeld.Await()
 
 	away := awaitHomeDial(t, w.laptop, "dialing")
 	told := lastHomeUnreachable(t, away)
 	if told.Home != w.homeName || protocol.Deref(told.Reason) == "" {
-		t.Fatalf("home_unreachable while the home is down: %+v, want home %s, state dialing and a reason", told, w.homeName)
+		t.Fatalf("home_unreachable while the home is down, with the bridge's own report of the loss held: %+v, want home %s, state dialing and a reason", told, w.homeName)
 	}
 	t.Logf("with the home down the laptop answers its app: %+v (%s)", told, protocol.Deref(told.Reason))
+	lossHeld.Release()
 	away.Send(protocol.RetryHomeMessage{Cmd: protocol.CmdRetryHome})
 	if closed := away.Closed(); closed.Code != websocket.StatusTryAgainLater {
 		t.Fatalf("retry_home closed the connection with %v, want %v", closed, websocket.StatusTryAgainLater)
