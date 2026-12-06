@@ -1,0 +1,3 @@
+A plugin that has not connected 60 s after it starts is now stopped, logged and restarted, so a plugin that hangs before connecting still reaches parking and the "Plugin stopped" notification. Before ddb51ad00 that limit was 5 s, which killed every slow start on a busy machine; ddb51ad00 removed it, and this puts a 60 s tripwire back, as the user chose.
+
+Proof: on a drive-attn instance, a plugin that never connects was killed exactly 60 s after install, daemon.log said `went 1m0s without a connection; stopping it`, and the plugin restarted. A `bun` that waits 6 s still passes the stack test (`paired-slow-plugin-start.sh` on seed s-zf0fn8).
