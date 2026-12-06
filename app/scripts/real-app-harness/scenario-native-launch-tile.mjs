@@ -105,6 +105,8 @@ try {
   const [ready] = await once(outpost.stdio[3], 'data');
   runner.assert(ready.toString().includes('ready'), 'outpost reported readiness', ready.toString());
   await ssh.route(destination, outpostEnv, binary);
+  const freezeOutpost = () => { ssh.pause(destination); outpost.kill('SIGSTOP'); };
+  const thawOutpost = () => { outpost.kill('SIGCONT'); ssh.resume(destination); };
   await client.quitApp();
   await run(binary, ['daemon', 'stop']);
   await launchFreshAppAndConnect(client, observer);
@@ -113,7 +115,7 @@ try {
   await run(binary, ['settings', 'set', 'queue_mode_enabled', 'false']);
   await removeOutpost();
   runner.registerCleanup('remove_outpost', removeOutpost);
-  runner.registerCleanup('continue_outpost', () => outpost.kill('SIGCONT'));
+  runner.registerCleanup('continue_outpost', thawOutpost);
   const connected = receive((row) => row?.state === 'connected' && row.notebook?.state === 'in_sync');
   observer.send({ cmd: 'add_outpost', name: 'Studio', destination });
   await connected;
@@ -131,7 +133,7 @@ try {
   const closeCreated = async () => {
     const open = created.filter((id) => observer.getSession(id));
     if (open.length === 0) return;
-    outpost.kill('SIGCONT');
+    thawOutpost();
     for (const id of open) observer.send({ cmd: 'unregister', id });
     await observer.waitFor(() => open.every((id) => !observer.getSession(id)), 'the scenario\'s sessions closed', 30_000);
   };
@@ -140,7 +142,7 @@ try {
   await runner.step('a_held_launch_lists_its_steps_then_its_terminal_replaces_the_tile', async () => {
     const cwd = path.join(fs.realpathSync(root), 'held');
     fs.mkdirSync(cwd);
-    outpost.kill('SIGSTOP');
+    freezeOutpost();
     const tile = await launch({ agent: 'shell', host: 'Studio', cwd, label: 'Held shell' }, desktopId);
     await driver.waitFor({ key: `launch.${tile.id}` });
     await driver.waitFor(step(tile, 1));
@@ -155,7 +157,7 @@ try {
     const warning = await driver.waitFor({ key: `launch.${tile.id}.step.1.warning` });
     runner.assert(warning.name === 'Studio not responding', 'the stalled outpost shows on the running step', warning);
     await shot('02-held-stalled');
-    outpost.kill('SIGCONT');
+    thawOutpost();
     const started = await tile.result;
     runner.assert(started.success, 'the held shell starts once the outpost answers', started);
     const runtime = await runtimeOf(tile);

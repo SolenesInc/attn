@@ -173,6 +173,8 @@ try {
   await ssh.route(address, outpostEnv, binary);
   ssh.requireConfirmation(address);
   await ssh.route('scenario-outpost-alias', outpostEnv, binary);
+  const freezeOutpost = () => { ssh.pause(address); outpost.kill('SIGSTOP'); };
+  const thawOutpost = () => { outpost.kill('SIGCONT'); ssh.resume(address); };
   await client.quitApp();
   await run(binary, ['daemon', 'stop']);
   await launchFreshAppAndConnect(client, observer);
@@ -185,7 +187,7 @@ try {
     await run(binary, ['settings', 'set', key, value]);
   }
   runner.registerCleanup('close_created_sessions', async () => {
-    outpost.kill('SIGCONT');
+    thawOutpost();
     for (const id of created.toReversed()) {
       if (observer.getSession(id)) observer.send({ cmd: 'unregister', id });
     }
@@ -338,7 +340,7 @@ try {
   await runner.step('stalled_agent_notice_and_recovery', async () => {
     await focusTile(agent);
     const stalled = receive((rows) => rows.some((item) => item.name === 'Studio' && item.state === 'stalled'));
-    outpost.kill('SIGSTOP');
+    freezeOutpost();
     await homeClock.advance('3s');
     await stalled;
     await driver.state('outposts', { expect: { $some: { name: 'Studio', state: 'stalled' } } });
@@ -346,7 +348,7 @@ try {
     runner.assert(!(await offline(agent)), 'a stalled agent is not offline');
     await shot('03-stalled-agent');
     const recovered = receive((rows) => rows.some((item) => item.name === 'Studio' && item.state === 'connected'));
-    outpost.kill('SIGCONT');
+    thawOutpost();
     await recovered;
     await driver.waitFor({ key: `tile.${agent.runtime}.reach` }, { gone: true });
     await shot('03-stalled-agent-recovered');
@@ -361,7 +363,7 @@ try {
     const before = await text(split);
     const stalled = receive((rows) => rows.some((item) => item.name === 'Studio' && item.state === 'stalled'));
     const lost = receive((rows) => rows.some((item) => item.name === 'Studio' && item.state === 'lost'));
-    outpost.kill('SIGSTOP');
+    freezeOutpost();
     await homeClock.advance('3s');
     await stalled;
     await driver.state('outposts', { expect: { $some: { name: 'Studio', state: 'stalled' } } });
@@ -410,7 +412,7 @@ try {
     await driver.pressKey('Enter');
     await fs.promises.writeFile(fifo, 'C13_SCREEN_CURRENT\n');
     const recovered = receive((rows) => rows.some((item) => item.name === 'Studio' && item.state === 'connected' && !item.last_error));
-    outpost.kill('SIGCONT');
+    thawOutpost();
     await homeClock.advance('2s');
     await recovered;
     await driver.waitFor({ key: `tile.${split.runtime}.reach` }, { gone: true });

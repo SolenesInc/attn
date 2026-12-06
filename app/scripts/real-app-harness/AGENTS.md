@@ -136,7 +136,11 @@ repository root.
     passes the heartbeat interval, and answers each one it receives at once.
     Advancing the home past `bridge-stall` while the outpost is stopped
     stalls the bridge. The outpost answers that step's heartbeat when it
-    continues, which clears the stall.
+    continues, which clears the stall. Stop an outpost with
+    `ssh.pause(destination)` and then SIGSTOP, and continue it with SIGCONT
+    and then `ssh.resume(destination)`: `kill()` returns before the process
+    stops, and an outpost still running answers the stall's own heartbeat
+    within a millisecond.
   - Schedule ticks follow the Go wire tests: `awaitIdle`, `advance('1m')`,
     `awaitIdle`, then read the result. `awaitIdle` returns once the daemon's
     job runner has finished what the tick started.

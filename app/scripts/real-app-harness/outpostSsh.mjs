@@ -13,7 +13,7 @@ export async function outpostSsh(root) {
   const binary = path.join(bin, 'ssh');
   await exec('go', ['build', '-o', binary, './scripts/testssh'], { cwd: repo });
   const routesFile = path.join(root, 'ssh-routes.json');
-  const routes = {}, servers = [], children = new Set(), connections = new Set(), heldRequests = new Map();
+  const routes = {}, servers = [], children = new Set(), connections = new Set(), heldRequests = new Map(), links = new Set();
   const controlRoot = path.join(root, 'masters');
   fs.mkdirSync(controlRoot);
   const env = { PATH: `${bin}:${process.env.PATH}`, ATTN_TESTWORLD_SSH_ROUTES: routesFile, ATTN_TESTWORLD_SSH_CONTROL_ROOT: controlRoot };
@@ -57,6 +57,12 @@ export async function outpostSsh(root) {
             child.stderr.on('data', data => { stderr += data.toString(); });
             child.once('close', code => { fs.writeFileSync(resultFile, JSON.stringify({Code: code ?? 255, Stderr: stderr})); conn.end(); });
             child.stdin.on('error', () => {}); conn.on('error', () => {});
+            const link = {
+              destination, paused: false,
+              hold() { link.paused = true; child.stdout.unpipe(conn); conn.unpipe(child.stdin); child.stdout.pause(); conn.pause(); },
+              flow() { link.paused = false; child.stdout.pipe(conn, {end: false}); conn.pipe(child.stdin); },
+            };
+            links.add(link); child.once('exit', () => links.delete(link));
             child.stdout.pipe(conn, {end: false});
             if (pending.length > end + 1) child.stdin.write(pending.subarray(end + 1));
             conn.pipe(child.stdin);
@@ -82,6 +88,12 @@ export async function outpostSsh(root) {
         heldRequests.delete(destination);
         for (const execute of held.splice(0)) execute();
       };
+    },
+    pause(destination) {
+      for (const link of links) if (link.destination === destination && !link.paused) link.hold();
+    },
+    resume(destination) {
+      for (const link of links) if (link.destination === destination && link.paused) link.flow();
     },
     requireConfirmation(destination) {
       routes[destination] = `prompt:${routes[destination]}`; save();
