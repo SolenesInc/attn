@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const MOCK_AGENT_CONFIG = '.attn-mock-agent.json';
+export const MOCK_MODEL_CALLS = 'mock-model-calls.json';
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const executablePath = fileURLToPath(import.meta.url);
@@ -689,6 +690,43 @@ function mockCodexDoctorReport() {
 function isStreamJsonDiscovery(args) {
   return args.includes('--print') && args.includes('--input-format') && args.includes('stream-json');
 }
+function isHeadlessPrint(args) {
+  return args.includes('--print') && !args.includes('--input-format');
+}
+async function untilExists(file) {
+  if (fs.existsSync(file)) return;
+  await new Promise((resolve) => {
+    const watcher = fs.watch(path.dirname(file), () => {
+      if (!fs.existsSync(file)) return;
+      watcher.close();
+      resolve();
+    });
+    if (fs.existsSync(file)) {
+      watcher.close();
+      resolve();
+    }
+  });
+}
+// `claude --print` as internal/harness/internal/claude/cli.go runs a headless task: the prompt on
+// stdin, one JSON result on stdout, the structured output beside the text under --json-schema.
+async function answerModelCall(args) {
+  const flag = (name) => args[args.indexOf(name) + 1];
+  const system = args.includes('--system-prompt-file') ? fs.readFileSync(flag('--system-prompt-file'), 'utf8') : '';
+  const prompt = `${system}\n${fs.readFileSync(0, 'utf8')}`;
+  const dir = (process.env.ATTN_AGENT_TRIPWIRE || '').split('|')[0];
+  const fixture = dir ? path.join(dir, MOCK_MODEL_CALLS) : '';
+  const calls = fixture && fs.existsSync(fixture) ? JSON.parse(fs.readFileSync(fixture, 'utf8')).calls : [];
+  const call = calls.find((c) => prompt.includes(c.includes));
+  const result = { type: 'result', num_turns: 1, total_cost_usd: 0, session_id: randomUUID() };
+  if (!call) {
+    process.stdout.write(`${JSON.stringify({ ...result, subtype: 'error_during_execution', is_error: true, result: `no call in ${fixture || MOCK_MODEL_CALLS} matches this prompt` })}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  if (call.release) await untilExists(call.release);
+  const structured = args.includes('--json-schema') ? { structured_output: JSON.parse(call.answer) } : {};
+  process.stdout.write(`${JSON.stringify({ ...result, subtype: 'success', is_error: false, result: call.answer, ...structured })}\n`);
+}
 function runLineServer(answerLine) {
   let buffer = '';
   process.stdin.setEncoding('utf8');
@@ -715,6 +753,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === executablePath) {
   else if (process.argv[2] === 'update' && process.argv.length === 3) mockCodexUpdate();
   else if (process.argv[2] === 'doctor' && process.argv.includes('--json')) console.log(JSON.stringify(mockCodexDoctorReport()));
   else if (isStreamJsonDiscovery(process.argv.slice(2))) runLineServer(answerStreamJsonLine);
+  else if (isHeadlessPrint(process.argv.slice(2))) answerModelCall(process.argv.slice(2)).catch((error) => {
+    console.error(`mock model call failed: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  });
   else runMockAgent().catch((error) => {
     console.error(`mock agent failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

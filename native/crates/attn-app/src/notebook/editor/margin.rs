@@ -159,6 +159,82 @@ impl Margin {
     }
 }
 
+/// One difference between a passage and an alternative, at a byte offset of the passage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Change {
+    Removed(Range<usize>),
+    Added(usize, String),
+}
+
+/// The most words times words a diff compares before it calls the whole passage replaced: two
+/// long paragraphs of about 450 words each.
+const DIFF_TRIPWIRE: usize = 200_000;
+
+/// How `alternative` changes `asked`, word by word: the runs of words and spaces it removes and
+/// adds, in order, by where they fall in `asked`.
+pub(crate) fn changes(asked: &str, alternative: &str) -> Vec<Change> {
+    let (a, b) = (tokens(asked), tokens(alternative));
+    if a.len() * b.len() > DIFF_TRIPWIRE {
+        return vec![
+            Change::Removed(0..asked.len()),
+            Change::Added(asked.len(), alternative.to_owned()),
+        ];
+    }
+    let (n, m) = (a.len(), b.len());
+    let mut kept = vec![vec![0u32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            kept[i][j] = if a[i].1 == b[j].1 {
+                kept[i + 1][j + 1] + 1
+            } else {
+                kept[i + 1][j].max(kept[i][j + 1])
+            };
+        }
+    }
+    let mut out: Vec<Change> = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        if i < n && j < m && a[i].1 == b[j].1 {
+            i += 1;
+            j += 1;
+        } else if j < m && (i == n || kept[i][j + 1] >= kept[i + 1][j]) {
+            let at = a.get(i).map_or(asked.len(), |t| t.0);
+            match out.last_mut() {
+                Some(Change::Added(last, words)) if *last == at => words.push_str(b[j].1),
+                _ => out.push(Change::Added(at, b[j].1.to_owned())),
+            }
+            j += 1;
+        } else {
+            let range = a[i].0..a[i].0 + a[i].1.len();
+            match out.last_mut() {
+                Some(Change::Removed(last)) if last.end == range.start => last.end = range.end,
+                _ => out.push(Change::Removed(range)),
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `text` cut into runs of word characters and runs of anything else, each with its offset.
+fn tokens(text: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut word = None;
+    for (at, c) in text.char_indices() {
+        let is_word = c.is_alphanumeric() || c == '\'' || c == '’';
+        if word.is_some_and(|w| w != is_word) {
+            out.push((start, &text[start..at]));
+            start = at;
+        }
+        word = Some(is_word);
+    }
+    if start < text.len() {
+        out.push((start, &text[start..]));
+    }
+    out
+}
+
 /// The key of suggestion `id`'s card in the editor keyed `editor`.
 pub(crate) fn card_key(editor: &str, id: &str) -> String {
     format!("{editor}.suggestion.{id}")
@@ -726,6 +802,64 @@ fn ask_card(key: &str, of: Option<&str>, asking: &Asking, t: &Tokens) -> El {
         .push(field)
         .push(words("⏎ refine · esc cancel", Type::Small, t.text_tertiary).a11y_hidden())
         .build(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn apply(asked: &str, changes: &[Change]) -> String {
+        let mut out = String::new();
+        let mut at = 0;
+        for change in changes {
+            match change {
+                Change::Removed(r) => {
+                    out.push_str(&asked[at..r.start]);
+                    at = r.end;
+                }
+                Change::Added(to, words) => {
+                    out.push_str(&asked[at..*to]);
+                    at = *to;
+                    out.push_str(words);
+                }
+            }
+        }
+        out.push_str(&asked[at..]);
+        out
+    }
+
+    /// The changes rebuild the alternative from the passage, keep the words the two share, and
+    /// stay in passage order, for any pair of short texts.
+    #[test]
+    fn the_word_changes_turn_the_passage_into_the_alternative_and_keep_what_they_share() {
+        assert_eq!(
+            changes("We will probably ship it.", "We ship it."),
+            vec![Change::Removed(3..17)]
+        );
+        let words = [
+            "we", "ship", "it", "next", "week", "é", ",", ".", " ", "\n", "  ",
+        ];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for _ in 0..3000 {
+            let mut text = |len: usize| -> String {
+                (0..next(len)).map(|_| words[next(words.len())]).collect()
+            };
+            let (a, b) = (text(14), text(14));
+            let got = changes(&a, &b);
+            assert_eq!(apply(&a, &got), b, "{a:?} -> {b:?}: {got:?}");
+            let at = |c: &Change| match c {
+                Change::Removed(r) => r.start,
+                Change::Added(to, _) => *to,
+            };
+            assert!(got.windows(2).all(|w| at(&w[0]) <= at(&w[1])), "{got:?}");
+        }
+    }
 }
 
 fn ask_key_pressed(

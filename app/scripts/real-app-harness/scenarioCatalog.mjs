@@ -311,6 +311,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-notebook-link-nav.mjs'],
   },
   {
+    id: 'native-notebook-refine',
+    runnerId: 'NATIVE-NOTEBOOK-REFINE',
+    label: 'A selection refines through Mod+K into a working card while typing goes on; Tab accepts the focused card, Esc drops another, and a narrow editor tile puts the card under its passage',
+    command: ['node', 'scripts/real-app-harness/scenario-native-notebook-refine.mjs'],
+  },
+  {
     id: 'native-notebook-tile-close',
     runnerId: 'NATIVE-NOTEBOOK-TILE-CLOSE',
     label: 'The close key with an editor tile active closes the tile and keeps the shell beside it',

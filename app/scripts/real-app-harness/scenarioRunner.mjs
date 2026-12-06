@@ -241,6 +241,7 @@ export function createScenarioRunner(options, {
   metadata = {},
   preflightLaunchEnv = null,
   allowRealAgents,
+  mockModelCalls = false,
 } = {}, {
   assertBuildMatches = assertPackagedAppBuildMatchesCurrentSource,
   armTripwire = armAgentTripwire,
@@ -275,13 +276,14 @@ export function createScenarioRunner(options, {
     removeDirIfPresent(sessionDir);
     throw error;
   }
-  const tripwire = armTripwire({ scenarioId, runDir, allowRealAgents: declaredAllowRealAgents });
+  const tripwire = armTripwire({ scenarioId, runDir, allowRealAgents: declaredAllowRealAgents, mockModelCalls });
   const mockGitHub = ensureMockGitHub({ appPath: options?.appPath });
   try {
     ensureDaemonArmed({
       scenarioId,
       marker: tripwire.marker,
       armed: tripwire.armed,
+      headlessTasks: tripwire.headlessTasks,
       mockGitHubURL: mockGitHub?.url ?? null,
       appPath: options?.appPath,
     });
@@ -557,11 +559,12 @@ export function createScenarioRunner(options, {
         process.stdout.write(`${digest}\n`);
         failure = new Error(digest);
       }
-      if (!failure && tripwire.armed && !(receipt?.headlessTasks === 'off' && receipt?.carriesMarker)) {
+      if (!failure && tripwire.armed && !(receipt?.headlessTasks === tripwire.headlessTasks && receipt?.carriesMarker)) {
         const digest = formatReceiptFailure({
           scenarioId,
           receipt,
           marker: tripwire.marker,
+          headlessTasks: tripwire.headlessTasks,
           pidPath: tripwire.pidPath,
         });
         process.stdout.write(`${digest}\n`);

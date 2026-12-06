@@ -102,6 +102,20 @@ describe('how the tripwire reaches the app, the daemon and the CLI', () => {
     assert.equal(env[TRIPWIRE_MARKER_VAR], tripwireMarker({ dir, binaries: ['claude', 'codex'] }));
   });
 
+  it('mocks model calls only with every agent mocked, turning headless tasks on for the mock to answer', () => {
+    const env = freshEnv();
+    const tripwire = armAgentTripwire({ scenarioId: 'TR-402', runDir, env, mockModelCalls: true, log: () => {} });
+
+    assert.equal(env[HEADLESS_TASKS_VAR], 'on');
+    assert.equal(tripwire.headlessTasks, 'on');
+    assert.equal(env.ATTN_CLAUDE_EXECUTABLE, MOCK_AGENT_EXECUTABLE);
+    assert.notEqual(tripwire.marker, tripwireMarker({ dir: tripwireDir(), binaries: TRIPWIRE_BINARIES }));
+    assert.throws(
+      () => armAgentTripwire({ scenarioId: 'TR-403', runDir, env: freshEnv(), allowRealAgents: ['codex'], mockModelCalls: true, log: () => {} }),
+      /cannot also allow a real agent/,
+    );
+  });
+
   it('hands the app launch the PATH and pins the daemon must inherit', () => {
     const env = freshEnv();
     const tripwire = armAgentTripwire({ scenarioId: 'TR-401', runDir, env, log: () => {} });

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { harnessArtifactsRoot } from './common.mjs';
-import { MOCK_AGENT_AGENTS, MOCK_AGENT_EXECUTABLE } from './mockAgent.mjs';
+import { MOCK_AGENT_AGENTS, MOCK_AGENT_EXECUTABLE, MOCK_MODEL_CALLS } from './mockAgent.mjs';
 import { MOCK_SIGMA_EXECUTABLE } from './mockSigma.mjs';
 import { appCliInTree } from './platform.mjs';
 import { assertFreshWorldTargetSafe } from './freshWorld.mjs';
@@ -73,8 +73,17 @@ export function armedBinaries(allowRealAgents) {
   return TRIPWIRE_BINARIES.filter((name) => !allowRealAgents.includes(name));
 }
 
-export function tripwireMarker({ dir, binaries }) {
-  return `${dir}|${[...binaries].sort().join(',')}`;
+export function tripwireMarker({ dir, binaries, mockModelCalls = false }) {
+  return `${dir}|${[...binaries].sort().join(',')}${mockModelCalls ? '|model-calls' : ''}`;
+}
+
+// The mock agent answers each headless `claude --print` from the first call whose `includes` its
+// prompt holds, once the file `release` names exists when the call gives one.
+export function writeMockModelCalls(calls, env = process.env) {
+  const file = path.join(tripwireDir(env), MOCK_MODEL_CALLS);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ calls }, null, 2)}\n`, 'utf8');
+  return file;
 }
 
 export function shimSource(name) {
@@ -118,11 +127,13 @@ function headlessTasksOff(binaries) {
   return binaries.length > 0;
 }
 
-export function applyTripwireEnv(env, { dir, binaries }) {
+export function applyTripwireEnv(env, { dir, binaries, mockModelCalls = false }) {
   const entries = (env.PATH || '').split(path.delimiter).filter((entry) => entry && entry !== dir);
   env.PATH = [dir, ...entries].join(path.delimiter);
-  env[TRIPWIRE_MARKER_VAR] = tripwireMarker({ dir, binaries });
-  if (headlessTasksOff(binaries)) {
+  env[TRIPWIRE_MARKER_VAR] = tripwireMarker({ dir, binaries, mockModelCalls });
+  if (mockModelCalls) {
+    env[HEADLESS_TASKS_VAR] = 'on';
+  } else if (headlessTasksOff(binaries)) {
     env[HEADLESS_TASKS_VAR] = 'off';
   } else {
     delete env[HEADLESS_TASKS_VAR];
@@ -179,10 +190,10 @@ const RECEIPT_DIAGNOSIS = {
   unreadable: 'the daemon environment could not be read, so nothing proves what it was carrying',
 };
 
-export function formatReceiptFailure({ scenarioId, receipt, marker, pidPath = null }) {
+export function formatReceiptFailure({ scenarioId, receipt, marker, headlessTasks = 'off', pidPath = null }) {
   const mode = receipt?.headlessTasks ?? null;
   const faults = [
-    ...(mode === 'off' ? [] : [`${HEADLESS_TASKS_VAR} reads ${JSON.stringify(mode)} — ${RECEIPT_DIAGNOSIS[mode] || 'the harness never read a daemon'}`]),
+    ...(mode === headlessTasks ? [] : mode === 'off' ? [`${HEADLESS_TASKS_VAR} reads "off" — the daemon refused the headless tasks the mock was to answer`] : [`${HEADLESS_TASKS_VAR} reads ${JSON.stringify(mode)} — ${RECEIPT_DIAGNOSIS[mode] || 'the harness never read a daemon'}`]),
     ...(receipt?.carriesMarker ? [] : [`${TRIPWIRE_MARKER_VAR} is not ${marker} — the daemon was armed by another run, or not at all`]),
   ];
   return [
@@ -205,6 +216,7 @@ export function armAgentTripwire({
   scenarioId,
   runDir,
   allowRealAgents,
+  mockModelCalls = false,
   env = process.env,
   instance = currentHarnessInstance(),
   readReceipt = readDaemonTripwireReceipt,
@@ -212,15 +224,19 @@ export function armAgentTripwire({
 }) {
   const dir = tripwireDir(env);
   const binaries = armedBinaries(allowRealAgents);
+  if (mockModelCalls && binaries.length !== TRIPWIRE_BINARIES.length) {
+    throw new Error(`agent tripwire: ${scenarioId} mocks model calls, so it cannot also allow a real agent: headless tasks on would reach it`);
+  }
   const armed = headlessTasksOff(binaries);
+  const headlessTasks = mockModelCalls ? 'on' : 'off';
   const ledgerPath = path.join(runDir, TRIPWIRE_LEDGER_NAME);
   const pidPath = daemonPidFilePathForInstance(instance);
-  const marker = tripwireMarker({ dir, binaries });
+  const marker = tripwireMarker({ dir, binaries, mockModelCalls });
 
   writeTripwireShims({ dir, binaries });
   fs.writeFileSync(ledgerPath, '', 'utf8');
   fs.writeFileSync(path.join(dir, POINTER_FILE), `${scenarioId}\n${ledgerPath}\n`, 'utf8');
-  applyTripwireEnv(env, { dir, binaries });
+  applyTripwireEnv(env, { dir, binaries, mockModelCalls });
 
   const allowed = TRIPWIRE_BINARIES.filter((name) => !binaries.includes(name));
   if (allowed.length > 0) {
@@ -231,7 +247,9 @@ export function armAgentTripwire({
     const mock = mockExecutable(name);
     if (mock) log(`${name} runs a mock for ${scenarioId}: ${mock}`);
   }
-  if (armed) {
+  if (mockModelCalls) {
+    log(`${HEADLESS_TASKS_VAR}=on for ${scenarioId}: headless tasks run on the mock, which answers them from ${MOCK_MODEL_CALLS}.`);
+  } else if (armed) {
     log(`${HEADLESS_TASKS_VAR}=off for ${scenarioId}: the daemon refuses narration, classification and every other headless task.`);
   }
 
@@ -242,6 +260,7 @@ export function armAgentTripwire({
     allowed,
     ledgerPath,
     armed,
+    headlessTasks,
     pidPath,
     marker,
     read: () => readTripwireLedger(ledgerPath),
@@ -337,6 +356,7 @@ export function ensureDaemonCarriesTripwire({
   scenarioId = 'this scenario',
   marker,
   armed = false,
+  headlessTasks = 'off',
   mockGitHubURL = null,
   instance = currentHarnessInstance(),
   appPath = defaultAppPathForInstance(instance),
@@ -364,7 +384,7 @@ export function ensureDaemonCarriesTripwire({
     return { restarted: false, reason: 'daemon environment unreadable' };
   }
   const carriesMarker = environment.includes(`${TRIPWIRE_MARKER_VAR}=${marker}`);
-  const carriesSwitch = !armed || environment.includes(`${HEADLESS_TASKS_VAR}=off`);
+  const carriesSwitch = !armed || environment.includes(`${HEADLESS_TASKS_VAR}=${headlessTasks}`);
   const carriesMock = !mockGitHubURL || environment.includes(`${MOCK_GITHUB_URL_VAR}=${mockGitHubURL}`);
   if (carriesMarker && carriesSwitch && carriesMock) {
     return { restarted: false, reason: 'daemon already armed' };
