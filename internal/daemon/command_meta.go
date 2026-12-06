@@ -50,6 +50,8 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdRepositoriesRead:           commandMetadata(false, false),
 	protocol.CmdRepositoryPin:              commandMetadata(false, true),
 	protocol.CmdRepositoryDefaultClone:     commandMetadata(false, true),
+	protocol.CmdSetSessionRouting:          commandMetadata(false, true),
+	protocol.CmdSetMachineGroups:           commandMetadata(false, true),
 	protocol.CmdMachineProcesses:           commandMetadata(false, false),
 	protocol.CmdMachineSignal:              commandMetadata(false, true),
 	protocol.CmdUnregister:                 commandMetadata(true, true),

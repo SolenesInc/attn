@@ -147,6 +147,9 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 		return message
 	}
 	message.HomeName = protocol.Ptr(self.Name)
+	if len(self.Groups) > 0 {
+		message.HomeGroups = self.Groups
+	}
 	rows, err := d.store.ListOutposts()
 	if err != nil {
 		d.logf("outposts snapshot: %v", err)
@@ -163,6 +166,9 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 		}
 		if row.ProjectsDirectory != "" {
 			info.ProjectsDirectory = protocol.Ptr(row.ProjectsDirectory)
+		}
+		if len(row.Groups) > 0 {
+			info.Groups = row.Groups
 		}
 		if row.Reverse() {
 			info.DialsHome = protocol.Ptr(true)

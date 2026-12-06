@@ -9,7 +9,7 @@ groups:
       rows:
         - {need: "Read past sessions; rename, snooze or unsnooze one", tools: [session_list, session_transcript, session_rename, session_snooze, session_unsnooze], references: [converse-and-observe]}
     doc: |
-      Read the session ledger, a session's transcript or what it was told; rename, mark, snooze or reopen a session.
+      Read the session ledger, a session's transcript or what it was told; rename, mark, snooze, route or reopen a session.
 
 commands:
   - name: session instructions
@@ -152,6 +152,22 @@ commands:
     errors:
       - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
       - {code: no_session, usage: true, fix: "Pass {target}, or run it inside an attn session."}
+
+  - name: session routing
+    summary: choose where the delegations of a session and of the agents below it go
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Sets where the delegations of a session, and of every agent below it in its delegation chain, go: `here` (the machine of the agent that delegates), `auto` (the least busy machine), a machine or a group of machines, by name. A delegation's `host`, and a routing set on an agent lower in the chain, win over it. `clear` removes it, so the chain above or the setting delegation.routing decides. Needs delegation_routing_enabled.
+    args:
+      - {name: target, type: text, required: true, cli: pos, placeholder: "<session>", doc: "the name, short id, full id or unique prefix of the live session"}
+      - {name: routing, type: text, cli: pos, placeholder: "<routing>", doc: "here, auto, a machine or a group"}
+      - {name: clear, type: bool, cli: "--clear", doc: "remove the session's routing"}
+    errors:
+      - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
+      - {code: no_routing, usage: true, fix: "Pass a routing, or {clear} to remove the session's routing."}
 
   - name: session reopen
     summary: bring a closed or stopped session back under its own id

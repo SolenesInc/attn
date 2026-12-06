@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -21,6 +22,7 @@ type Machine struct {
 	Platform          string
 	AddedAt           string
 	ProjectsDirectory string
+	Groups            []string
 }
 
 // MachineID is this database's own machine row: on an enrolled outpost, the id its home knows it by (AdoptMachineID).
@@ -82,12 +84,17 @@ func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string) (Machine, 
 // SelfMachine is this database's own machine row.
 func (s *Store) SelfMachine() (Machine, error) {
 	var row Machine
-	err := s.db.QueryRow(`SELECT id,name,transport,added_at FROM machines WHERE transport = 'self'`).Scan(&row.ID, &row.Name, &row.Transport, &row.AddedAt)
+	var groups string
+	err := s.db.QueryRow(`SELECT id,name,transport,added_at,groups FROM machines WHERE transport = 'self'`).Scan(&row.ID, &row.Name, &row.Transport, &row.AddedAt, &groups)
+	if err != nil {
+		return row, err
+	}
+	row.Groups, err = readGroups(groups)
 	return row, err
 }
 
 func (s *Store) ListOutposts() ([]Machine, error) {
-	rows, err := s.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),COALESCE(platform,''),added_at,projects_directory FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
+	rows, err := s.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),COALESCE(platform,''),added_at,projects_directory,groups FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -95,12 +102,34 @@ func (s *Store) ListOutposts() ([]Machine, error) {
 	out := []Machine{}
 	for rows.Next() {
 		var row Machine
-		if err := rows.Scan(&row.ID, &row.Name, &row.Transport, &row.Destination, &row.HostKey, &row.DaemonID, &row.Home, &row.Platform, &row.AddedAt, &row.ProjectsDirectory); err != nil {
+		var groups string
+		if err := rows.Scan(&row.ID, &row.Name, &row.Transport, &row.Destination, &row.HostKey, &row.DaemonID, &row.Home, &row.Platform, &row.AddedAt, &row.ProjectsDirectory, &groups); err != nil {
+			return nil, err
+		}
+		if row.Groups, err = readGroups(groups); err != nil {
 			return nil, err
 		}
 		out = append(out, row)
 	}
 	return out, rows.Err()
+}
+
+// SetMachineGroups replaces the groups of the machine id, the home's own or an outpost.
+func (s *Store) SetMachineGroups(id string, groups []string) error {
+	encoded, err := json.Marshal(groups)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.Exec(`UPDATE machines SET groups=? WHERE id=?`, string(encoded), id)
+	return outpostWriteResult(id, result, err)
+}
+
+func readGroups(text string) ([]string, error) {
+	groups := []string{}
+	if err := json.Unmarshal([]byte(text), &groups); err != nil {
+		return nil, fmt.Errorf("read machine groups %q: %w", text, err)
+	}
+	return groups, nil
 }
 
 func (s *Store) PinOutpost(id, hostKey, daemonID string) error {

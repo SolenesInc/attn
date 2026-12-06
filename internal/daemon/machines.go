@@ -187,14 +187,14 @@ func (d *Daemon) machineReadings() ([]protocol.MachineReading, error) {
 		}
 		return protocol.MachineAgents{}
 	}
-	readings := []protocol.MachineReading{{ID: self.ID, Name: self.Name, Reach: protocol.MachineReachHere, Agents: agentsOn(self.ID)}}
+	readings := []protocol.MachineReading{{ID: self.ID, Name: self.Name, Reach: protocol.MachineReachHere, Agents: agentsOn(self.ID), Groups: self.Groups}}
 	home := d.enrollmentStatus().IsHome()
 	r := &d.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, row := range rows {
 		_, reach := outpostReach(home, r.dialers[row.ID])
-		readings = append(readings, protocol.MachineReading{ID: row.ID, Name: row.Name, Reach: protocol.MachineReach(reach), Agents: agentsOn(row.ID)})
+		readings = append(readings, protocol.MachineReading{ID: row.ID, Name: row.Name, Reach: protocol.MachineReach(reach), Agents: agentsOn(row.ID), Groups: row.Groups})
 	}
 	return readings, nil
 }

@@ -981,6 +981,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleRepositoryPin(client, msg.(*protocol.RepositoryPinMessage))
 	case protocol.CmdRepositoryDefaultClone:
 		d.handleRepositoryDefaultClone(client, msg.(*protocol.RepositoryDefaultCloneMessage))
+	case protocol.CmdSetSessionRouting:
+		d.handleSetSessionRouting(client, msg.(*protocol.SetSessionRoutingMessage))
+	case protocol.CmdSetMachineGroups:
+		d.handleSetMachineGroups(client, msg.(*protocol.SetMachineGroupsMessage))
 	case protocol.CmdMachineProcesses:
 		d.life.Go("handleMachineProcesses", func() { d.handleMachineProcesses(client, msg.(*protocol.MachineProcessesMessage)) })
 	case protocol.CmdMachineSignal:

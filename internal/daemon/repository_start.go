@@ -41,12 +41,13 @@ func (d *Daemon) routeRepositoryStart(ctx context.Context, msg *protocol.SpawnSe
 	if policy.resumesLaunch || strings.TrimSpace(protocol.Deref(msg.Host)) != "" {
 		return &found, nil
 	}
-	host, found, err := d.routeRepository(ctx, arg.Identity, d.agentOffer(msg))
+	picked, err := d.routeRepository(ctx, arg.Identity, d.agentOffer(msg), d.launcherPool(), d.here().ID())
 	if err != nil {
 		return refused(err)
 	}
-	msg.Host = d.wireHost(host)
-	return &found, nil
+	picked.reservation.release()
+	msg.Host = d.wireHost(picked.host)
+	return &picked.found, nil
 }
 
 // agentOffer says whether the machine at host can start msg's agent, as the launch's harness step will find; nil for a

@@ -202,9 +202,11 @@ var Placements = map[string][]Placement{
 	"session_pull_request_save":      {Placement{LocatorHome, ""}},
 	"session_reopen":                 {Placement{LocatorHome, ""}},
 	"session_show":                   {Placement{LocatorHome, ""}},
+	"set_machine_groups":             {Placement{LocatorHome, ""}},
 	"set_session_context_window_cap": {Placement{LocatorHome, ""}},
 	"set_session_priority":           {Placement{LocatorHome, ""}},
 	"set_session_resume_id":          {Placement{LocatorHere, ""}},
+	"set_session_routing":            {Placement{LocatorHome, ""}},
 	"set_setting":                    {Placement{LocatorSetting, "key"}},
 	"snooze_turn":                    {Placement{LocatorHome, ""}},
 	"stage_fleet":                    {Placement{LocatorHere, ""}},
@@ -2454,6 +2456,18 @@ func (m SessionShowMessage) Locate() string {
 	return ""
 }
 
+func (SetMachineGroupsMessage) CommandName() string {
+	return "set_machine_groups"
+}
+
+func (m SetMachineGroupsMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SetMachineGroupsMessage) Locate() string {
+	return ""
+}
+
 func (SetSessionContextWindowCapMessage) CommandName() string {
 	return "set_session_context_window_cap"
 }
@@ -2487,6 +2501,18 @@ func (m SetSessionResumeIDMessage) Placement() Placement {
 }
 
 func (m SetSessionResumeIDMessage) Locate() string {
+	return ""
+}
+
+func (SetSessionRoutingMessage) CommandName() string {
+	return "set_session_routing"
+}
+
+func (m SetSessionRoutingMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SetSessionRoutingMessage) Locate() string {
 	return ""
 }
 

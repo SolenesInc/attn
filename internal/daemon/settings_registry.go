@@ -78,7 +78,14 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 		return keyedError(key, colors.CheckOverrides(value))
 	},
 	setting.NarrowestTileCols: func(d *Daemon, key, value string) error { return validateNarrowestTileCols(value) },
-	setting.SidebarWidth:      func(d *Daemon, key, value string) error { return validateSidebarWidth(value) },
+	setting.DelegationRouting: func(d *Daemon, key, value string) error {
+		if strings.TrimSpace(value) == "" {
+			return nil
+		}
+		_, err := d.readRouting(value)
+		return keyedError(key, err)
+	},
+	setting.SidebarWidth: func(d *Daemon, key, value string) error { return validateSidebarWidth(value) },
 	setting.AutoSettleArmSeconds: func(d *Daemon, key, value string) error {
 		return validateAutoSettleSeconds("auto-settle delay", value, autoSettleArmMinSeconds, autoSettleArmMaxSeconds)
 	},

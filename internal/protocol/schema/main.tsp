@@ -264,6 +264,7 @@ model Session {
   activity?: string;            // One short present-tense line saying what the agent is doing right now, generated from its transcript by a headless agent. Display only — it never feeds attention, the queue, or state classification. Absent when the feature is off or nothing has been generated for this session yet.
   activity_at?: string;         // ISO timestamp the activity line was generated. Present whenever activity is, so a client can age out a line the generator has stopped refreshing rather than showing it as current.
   usage?: SessionUsage;         // Primary native conversation plus native subagents. Visible attn delegations remain separate sessions.
+  delegates_to?: SessionDelegatesTo; // Where this session's delegations go when the session or a dispatcher above it set a routing. Derived at broadcast from the stored routings and the chain of dispatchers; absent when delegation.routing decides.
   automation?: AutomationProvenance; // Present when this session was launched by an automation; latest run wins for a continuity thread.
   automations_queue?: boolean; // True when this agent is in the automations queue: a run of an automation whose join_queue is false, or an agent delegated from one down the dispatcher chain. Derived at broadcast; never stored.
   pull_requests?: SessionPullRequest[]; // Pull requests this session's agent opened, newest first. Joined at broadcast from the session_pull_requests table, never stored on the session row.
@@ -278,6 +279,12 @@ model Session {
   attention?: SessionAttention; // The attention supervisor's verdict while attn acts on it: an open verdict while the turn it opened is owed. Absent otherwise; attn state explain prints every session's latest verdict.
   launch?: SessionLaunch;       // The daemon's run of this session's start, from placement until its terminal starts. Present from placement; absent once the terminal runs. A client does not attach to a session that has a launch.
   last_seen: string;            // ISO timestamp, always set
+}
+
+// A routing set on a session or on a dispatcher above it.
+model SessionDelegatesTo {
+  routing: string;     // here, auto, a machine or a group
+  set_on: SessionID;   // The session it was set on: this session, or a dispatcher above it
 }
 
 // A session's start: its steps in run order, and what its spawn asked for, so a
@@ -516,6 +523,7 @@ model OutpostInfo {
   host_missing?: boolean; // The outpost runs the home's build without attn-pty-host; update_outpost installs it
   home?: string; // The outpost's home directory, which ~ stands for there; absent until it has connected once
   projects_directory?: string; // The outpost's own projects_directory as it last told the home; absent while unset there or before it has connected once
+  groups?: string[]; // The groups the person put this machine in, for delegation routing; absent when none
   update?: OutpostUpdate;
   notebook?: OutpostNotebook;
   last_error?: string;
@@ -4137,6 +4145,7 @@ model CheckoutInspectMessage {
 model CheckoutRef {
   ref: string;
   commit: string;
+  remote?: boolean; // The ref is a remote-tracking branch, so another clone of the repository can fetch it
 }
 model CheckoutDirectory {
   path: string;
@@ -4257,6 +4266,33 @@ model RepositoryDefaultCloneMessage {
   path?: string;
 }
 
+// Sets where the delegations of a session and of the agents it dispatches go: here, auto, a machine or a group. No
+// routing clears it, so the chain above or delegation.routing decides. Needs delegation_routing_enabled.
+@extension("x-on", #{ home: true })
+model SetSessionRoutingMessage {
+  cmd: "set_session_routing";
+  request_id: string;
+  session_id: SessionID;
+  routing?: string;
+}
+
+// Replaces the groups of a machine, by its name or id. A group shares the namespace of machine names, and here, auto
+// and home are reserved. Needs delegation_routing_enabled.
+@extension("x-on", #{ home: true })
+model SetMachineGroupsMessage {
+  cmd: "set_machine_groups";
+  request_id: string;
+  machine: string;
+  groups: string[];
+}
+
+model RoutingResultMessage {
+  event: "routing_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
 model RepositoryChoiceResultMessage {
   event: "repository_choice_result";
   request_id: string;
@@ -4275,6 +4311,7 @@ model CheckoutInspection {
   refs: CheckoutRef[];
   worktree_path: string;
   directories: CheckoutDirectory[];
+  identity?: string; // The repository's identity, host/owner/name, read from its origin; absent outside Git or when the origin names none
 }
 
 // What a machine has.
@@ -4354,6 +4391,7 @@ model MachineReading {
   reach: MachineReach;
   agents: MachineAgents;
   vitals?: MachineVitals; // Absent when the machine did not answer
+  groups: string[]; // The groups the person put this machine in, for delegation routing
 }
 
 model MachinesResult {
@@ -6637,7 +6675,7 @@ model GitHubHostsUpdatedMessage {
 }
 
 // home_name is the name of the home's own machine, which an address names it by as well as home.
-model OutpostsUpdatedMessage { event: "outposts_updated"; outposts: OutpostInfo[]; home_name?: string; }
+model OutpostsUpdatedMessage { event: "outposts_updated"; outposts: OutpostInfo[]; home_name?: string; home_groups?: string[]; }
 
 // What an outpost answers an app's client_hello with, instead of relaying the app to its home, while it cannot reach
 // the home. home is the home's name; state is this machine's dial: dialing, refused or off when the home dials it.
@@ -9965,6 +10003,22 @@ model DelegateResult {
   // and where to look. Absent when first_turn_at is set.
   first_turn_unconfirmed?: string;
   repository?: RepositoryPlacement; // Where repo resolved
+  routing?: DelegationRoute; // Where the delegation's routing sent it, and why; absent while delegation_routing_enabled is off
+}
+
+// The machine a delegation's routing chose and why, such as "auto: 2 agents on 16 cores. oma is strained: 1.1 GB
+// memory available".
+model DelegationRoute {
+  routing: string; // here, auto, a machine or a group, as the walk found it
+  from: DelegationRouteSource;
+  machine: string; // The machine's name
+  reason: string;
+}
+
+enum DelegationRouteSource {
+  call,    // the call's host
+  chain,   // a session in the caller's chain of dispatchers, or the caller itself
+  setting, // delegation.routing
 }
 
 model DelegationFailure {

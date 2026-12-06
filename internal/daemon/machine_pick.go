@@ -22,20 +22,27 @@ const routedPickWithin = time.Second
 const routedPickTimer stepclock.Name = "routed-pick"
 
 // routeRepository is the machine a start that names id and no machine goes to: the repository's pin, or the least
-// busy of every machine that can start the agent (D19, D20, D27). offers says whether a machine can start the agent,
-// and is nil for a terminal, which every machine can. The scans the pick read come back in found, for the placement
-// there.
-func (d *Daemon) routeRepository(ctx context.Context, id git.Identity, offers func(ctx context.Context, host string) error) (string, foundRepository, error) {
+// busy machine of pool that can start the agent (D19, D20, D27). pool holds machine ids, and nil means every machine.
+// offers says whether a machine can start the agent, and is nil for a terminal, which every machine can. A tie after
+// clones goes to tieTo. The scans the pick read come back in found, for the placement there, with the pick's reason
+// and the reservation that counts the start on its machine until it is released.
+func (d *Daemon) routeRepository(ctx context.Context, id git.Identity, offers func(ctx context.Context, host string) error, pool []string, tieTo string) (routedPick, error) {
 	found := foundRepository{Identity: id, Scans: map[string]protocol.RepositoryScan{}}
 	if pin, err := d.repositoryPin(id); err != nil || pin != "" {
-		return pin, found, err
+		return routedPick{host: pin, found: found, reason: "the repository is pinned there"}, err
 	}
 	readings, err := d.machineReadings()
 	if err != nil {
-		return "", found, err
+		return routedPick{found: found}, err
 	}
-	if len(readings) == 1 {
-		return readings[0].ID, found, nil
+	if pool != nil {
+		readings = slices.DeleteFunc(readings, func(r protocol.MachineReading) bool { return !slices.Contains(pool, r.ID) })
+	}
+	switch len(readings) {
+	case 0:
+		return routedPick{found: found}, errors.New("the pool holds no machine")
+	case 1:
+		return routedPick{host: readings[0].ID, found: found, reason: "the only machine of its pool"}, nil
 	}
 	ctx, stop := d.answeringWithin(ctx, routedPickTimer, routedPickWithin)
 	defer stop()
@@ -52,8 +59,33 @@ func (d *Daemon) routeRepository(ctx context.Context, id git.Identity, offers fu
 			found.Scans[host] = scan.value
 		}
 	}
-	host, err := pickMachine(readings, found, offers != nil, offering(), d.here().ID())
-	return host, found, err
+	offered := offering()
+	d.routingMu.Lock()
+	defer d.routingMu.Unlock()
+	inFlight := d.startsInFlightLocked()
+	for i := range readings {
+		readings[i].Agents.Live += inFlight[readings[i].ID]
+	}
+	host, reason, err := pickMachine(readings, found, offers != nil, offered, tieTo)
+	if err != nil {
+		return routedPick{found: found}, err
+	}
+	return routedPick{host: host, found: found, reason: reason, reservation: d.reserveStartLocked(host)}, nil
+}
+
+func agentsPerCores(reading protocol.MachineReading) string {
+	agents := "agents"
+	if reading.Agents.Live == 1 {
+		agents = "agent"
+	}
+	return fmt.Sprintf("%d %s on %d cores", reading.Agents.Live, agents, reading.Vitals.Capacity.Cores)
+}
+
+type routedPick struct {
+	host        string
+	found       foundRepository
+	reason      string
+	reservation *startReservation
 }
 
 type machineAnswer[T any] struct {
@@ -118,8 +150,9 @@ func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineR
 
 // pickMachine is the machine of readings a routed start of found goes to: of those whose vitals and clones both
 // answered, that are not strained and, when filtered, that offer the start's agent, the one with the fewest agents per
-// core, then one that holds a clone, then the home, then the one with the most memory available.
-func pickMachine(readings []protocol.MachineReading, found foundRepository, filtered bool, offering map[string]machineAnswer[struct{}], home string) (string, error) {
+// core, then one that holds a clone, then tieTo, then the one with the most memory available. The reason names the
+// pick's agents and cores and why each other machine was left out.
+func pickMachine(readings []protocol.MachineReading, found foundRepository, filtered bool, offering map[string]machineAnswer[struct{}], tieTo string) (string, string, error) {
 	type candidate struct {
 		reading protocol.MachineReading
 		load    float64
@@ -146,7 +179,7 @@ func pickMachine(readings []protocol.MachineReading, found foundRepository, filt
 		candidates = append(candidates, candidate{reading: reading, load: load, clone: len(clones) > 0})
 	}
 	if len(candidates) == 0 {
-		return "", fmt.Errorf("no machine can start %s: %s", found.Identity, strings.Join(dropped, "; "))
+		return "", "", fmt.Errorf("no machine can start %s: %s", found.Identity, strings.Join(dropped, "; "))
 	}
 	first := func(a, b bool) int {
 		switch {
@@ -161,9 +194,18 @@ func pickMachine(readings []protocol.MachineReading, found foundRepository, filt
 		return cmp.Or(
 			cmp.Compare(a.load, b.load),
 			first(a.clone, b.clone),
-			first(a.reading.ID == home, b.reading.ID == home),
+			first(a.reading.ID == tieTo, b.reading.ID == tieTo),
 			cmp.Compare(b.reading.Vitals.MemoryAvailable, a.reading.Vitals.MemoryAvailable),
 		)
 	})
-	return picked.reading.ID, nil
+	reason := agentsPerCores(picked.reading)
+	for _, other := range candidates {
+		if other.reading.ID != picked.reading.ID {
+			reason += fmt.Sprintf(". %s has %s", other.reading.Name, agentsPerCores(other.reading))
+		}
+	}
+	for _, why := range dropped {
+		reason += ". " + why
+	}
+	return picked.reading.ID, reason, nil
 }

@@ -25,8 +25,9 @@ func (d *Daemon) sessionCommands() map[string]command.Handler {
 		"session unsnooze": command.Typed(func(ctx context.Context, c command.Caller, a command.SessionUnsnoozeArgs) (any, error) {
 			return d.snoozeEach(c, a.Ids, nil), nil
 		}),
-		"session rename": command.Typed(d.runSessionRename),
-		"session reopen": command.Typed(d.runSessionReopen),
+		"session rename":  command.Typed(d.runSessionRename),
+		"session routing": command.Typed(d.runSessionRouting),
+		"session reopen":  command.Typed(d.runSessionReopen),
 	}
 }
 
@@ -244,6 +245,25 @@ func (d *Daemon) runSessionRename(ctx context.Context, c command.Caller, a comma
 		return nil, err
 	}
 	return fmt.Sprintf("%s renamed to %s", shortSessionID(id), strconv.Quote(name)), nil
+}
+
+func (d *Daemon) runSessionRouting(ctx context.Context, c command.Caller, a command.SessionRoutingArgs) (any, error) {
+	routing := strings.TrimSpace(a.Routing)
+	if a.Clear == (routing != "") {
+		return nil, command.Refuse(command.CodeNoRouting, "pass a routing, or {clear} to remove the session's routing")
+	}
+	id, err := d.liveSessionInScope(c, protocol.SessionID(a.Target))
+	if err != nil {
+		return nil, err
+	}
+	stored, err := d.setSessionRouting(id, routing)
+	if err != nil {
+		return nil, err
+	}
+	if stored == "" {
+		return fmt.Sprintf("%s routing cleared; the chain above or delegation.routing decides", shortSessionID(id)), nil
+	}
+	return fmt.Sprintf("%s delegates to %s", shortSessionID(id), stored), nil
 }
 
 func (d *Daemon) runSessionSnooze(ctx context.Context, c command.Caller, a command.SessionSnoozeArgs) (any, error) {

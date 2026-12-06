@@ -68,9 +68,19 @@ func (d *Daemon) refuseMachineNameTaken(name string) error {
 	if strings.EqualFold(strings.TrimSpace(name), machinename.HomeName) {
 		return protocol.Refuse(protocol.RefusalInvalidInput, "machine name %q is reserved for the home", name)
 	}
+	if reservedRoutingName(name) {
+		return protocol.Refuse(protocol.RefusalInvalidInput, "machine name %q is reserved for delegation routing", name)
+	}
 	machines, err := d.machineNames()
 	if err != nil {
 		return err
+	}
+	groups, err := d.machineGroups()
+	if err != nil {
+		return err
+	}
+	if group, ok := groups[strings.ToLower(strings.TrimSpace(name))]; ok {
+		return protocol.Refuse(protocol.RefusalInvalidInput, "%q names a group of machines", group.text)
 	}
 	for _, m := range machines {
 		if strings.EqualFold(m.Name, strings.TrimSpace(name)) {

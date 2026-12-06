@@ -45,6 +45,8 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdRepositoriesRead:           decodeInto[RepositoriesReadMessage],
 	CmdRepositoryPin:              decodeInto[RepositoryPinMessage],
 	CmdRepositoryDefaultClone:     decodeInto[RepositoryDefaultCloneMessage],
+	CmdSetSessionRouting:          decodeInto[SetSessionRoutingMessage],
+	CmdSetMachineGroups:           decodeInto[SetMachineGroupsMessage],
 	CmdMachineProcesses:           decodeInto[MachineProcessesMessage],
 	CmdMachineSignal:              decodeInto[MachineSignalMessage],
 	CmdDelegateStatus:             decodeInto[DelegateStatusMessage],

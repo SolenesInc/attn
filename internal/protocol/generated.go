@@ -2977,6 +2977,9 @@ type CheckoutInspection struct {
 	// Exists corresponds to the JSON schema field "exists".
 	Exists bool `json:"exists"`
 
+	// Identity corresponds to the JSON schema field "identity".
+	Identity *string `json:"identity,omitempty,omitzero"`
+
 	// IsDirectory corresponds to the JSON schema field "is_directory".
 	IsDirectory bool `json:"is_directory"`
 
@@ -3002,6 +3005,9 @@ type CheckoutRef struct {
 
 	// Ref corresponds to the JSON schema field "ref".
 	Ref string `json:"ref"`
+
+	// Remote corresponds to the JSON schema field "remote".
+	Remote *bool `json:"remote,omitempty,omitzero"`
 }
 
 type ClaudeModReachChange string
@@ -4564,6 +4570,9 @@ type DelegateResult struct {
 	// Role corresponds to the JSON schema field "role".
 	Role *string `json:"role,omitempty,omitzero"`
 
+	// Routing corresponds to the JSON schema field "routing".
+	Routing *DelegationRoute `json:"routing,omitempty,omitzero"`
+
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID string `json:"seed_id"`
 
@@ -4942,6 +4951,26 @@ type DelegationRolesResult struct {
 	// Roles corresponds to the JSON schema field "roles".
 	Roles []DelegationRole `json:"roles"`
 }
+
+type DelegationRoute struct {
+	// From corresponds to the JSON schema field "from".
+	From DelegationRouteSource `json:"from"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason string `json:"reason"`
+
+	// Routing corresponds to the JSON schema field "routing".
+	Routing string `json:"routing"`
+}
+
+type DelegationRouteSource string
+
+const DelegationRouteSourceCall DelegationRouteSource = "call"
+const DelegationRouteSourceChain DelegationRouteSource = "chain"
+const DelegationRouteSourceSetting DelegationRouteSource = "setting"
 
 type DelegationSelection struct {
 	// Effort corresponds to the JSON schema field "effort".
@@ -9064,6 +9093,9 @@ type MachineReading struct {
 	// Agents corresponds to the JSON schema field "agents".
 	Agents MachineAgents `json:"agents"`
 
+	// Groups corresponds to the JSON schema field "groups".
+	Groups []string `json:"groups"`
+
 	// Health corresponds to the JSON schema field "health".
 	Health MachineHealth `json:"health"`
 
@@ -10216,6 +10248,9 @@ type OutpostInfo struct {
 	// DialsHome corresponds to the JSON schema field "dials_home".
 	DialsHome *bool `json:"dials_home,omitempty,omitzero"`
 
+	// Groups corresponds to the JSON schema field "groups".
+	Groups []string `json:"groups,omitempty,omitzero"`
+
 	// Home corresponds to the JSON schema field "home".
 	Home *string `json:"home,omitempty,omitzero"`
 
@@ -10322,6 +10357,9 @@ const OutpostUpdatePhaseVerifying OutpostUpdatePhase = "verifying"
 type OutpostsUpdatedMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// HomeGroups corresponds to the JSON schema field "home_groups".
+	HomeGroups []string `json:"home_groups,omitempty,omitzero"`
 
 	// HomeName corresponds to the JSON schema field "home_name".
 	HomeName *string `json:"home_name,omitempty,omitzero"`
@@ -12728,6 +12766,20 @@ type ReviewStop struct {
 	To int `json:"to"`
 }
 
+type RoutingResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type RunCommandMessage struct {
 	// Args corresponds to the JSON schema field "args".
 	Args json.RawMessage `json:"args,omitempty,omitzero"`
@@ -14888,6 +14940,9 @@ type Session struct {
 	// DelegatedFromChief corresponds to the JSON schema field "delegated_from_chief".
 	DelegatedFromChief *bool `json:"delegated_from_chief,omitempty,omitzero"`
 
+	// DelegatesTo corresponds to the JSON schema field "delegates_to".
+	DelegatesTo *SessionDelegatesTo `json:"delegates_to,omitempty,omitzero"`
+
 	// DelegationRole corresponds to the JSON schema field "delegation_role".
 	DelegationRole *SessionDelegationRole `json:"delegation_role,omitempty,omitzero"`
 
@@ -15227,6 +15282,14 @@ type SessionContextWindowCapResultMessage struct {
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
+}
+
+type SessionDelegatesTo struct {
+	// Routing corresponds to the JSON schema field "routing".
+	Routing string `json:"routing"`
+
+	// SetOn corresponds to the JSON schema field "set_on".
+	SetOn SessionID `json:"set_on"`
 }
 
 type SessionDelegationRole struct {
@@ -16090,6 +16153,20 @@ type SetClientPresenceMessage struct {
 	Visible bool `json:"visible"`
 }
 
+type SetMachineGroupsMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Groups corresponds to the JSON schema field "groups".
+	Groups []string `json:"groups"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type SetPluginEnabledMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -16152,6 +16229,20 @@ type SetSessionResumeIDMessage struct {
 
 	// TranscriptPath corresponds to the JSON schema field "transcript_path".
 	TranscriptPath *string `json:"transcript_path,omitempty,omitzero"`
+}
+
+type SetSessionRoutingMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Routing corresponds to the JSON schema field "routing".
+	Routing *string `json:"routing,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
 }
 
 type SetSettingMessage struct {

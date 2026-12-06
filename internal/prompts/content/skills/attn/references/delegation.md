@@ -78,6 +78,18 @@ machines share is refused, and the refusal lists their ids. An unknown or
 unreachable host fails before acceptance. A retry or home restart keeps the accepted machine and
 path.
 
+With the experimental setting `delegation_routing_enabled`, a delegation
+without `--host` follows a routing: the one set on the nearest agent up your
+delegation chain with `attn session routing`, or else the setting
+`delegation.routing`. A routing is `here` (the delegating agent's machine),
+`auto` (the least busy machine that can start the agent), a machine, or a
+group of machines. `--host` takes the same values, and its routing also
+applies to the delegate's own delegations. A routing other than `here` moves
+only a delegation that names a repository: `--repo`, or `--cwd` with
+`--new-worktree --from` a remote-tracking ref such as `origin/main`. Any
+other delegation stays on your machine. The reply's `routing` names the
+routing, where it came from, the machine, and why that machine.
+
 Every delegation, including handover, names its folder with `--cwd` or its repository with `--repo`. Attn does not infer either from the source session. Outside Git, the folder is enough. Inside Git, explicitly choose one mode and its branch arguments:
 
 ```sh

@@ -28,10 +28,10 @@ func (d *Daemon) repositoryPin(id git.Identity) (string, error) {
 // machine, or the machine the repository is pinned to when the delegation names no machine (D26). A full identity
 // follows its own pin. A short owner/name resolves to one identity first, over the caller's machine and the machines
 // pinned for identities with that owner and name, and only that identity's pin is followed.
-func (d *Daemon) delegationRepository(ctx context.Context, msg *protocol.DelegateMessage, host string) (string, string, bool, error) {
+func (d *Daemon) delegationRepository(ctx context.Context, msg *protocol.DelegateMessage, host string, explicit bool) (string, string, bool, error) {
 	text := protocol.Deref(msg.Repo)
 	arg, err := git.ParseRepoArg(text)
-	if err != nil || strings.TrimSpace(protocol.Deref(msg.Host)) != "" {
+	if err != nil || explicit {
 		found, err := d.identifyRepository(ctx, text, []string{host})
 		return found.Identity.String(), host, false, err
 	}
@@ -52,7 +52,7 @@ func (d *Daemon) delegationRepository(ctx context.Context, msg *protocol.Delegat
 		return "", "", false, err
 	}
 	if pin != "" {
-		if host, err = d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), &pin); err != nil {
+		if host, err = d.resolveCallerHost("", &pin); err != nil {
 			return "", "", false, err
 		}
 	}

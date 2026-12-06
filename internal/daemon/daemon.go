@@ -194,6 +194,8 @@ type Daemon struct {
 	harnessModelCatalogs        sync.Map
 	delegationMu                sync.Mutex
 	delegationRunning           map[string]bool
+	routingMu                   sync.Mutex
+	routingPicks                map[string]int
 	delegationCheckoutMu        sync.Mutex
 	delegationWaitsForFirstTurn bool
 	launchWatchMu               sync.Mutex
@@ -3479,6 +3481,7 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 		d.crewMembersBySession(),
 		d.gardenDispatchSeedsBySession(),
 		dispatchers,
+		d.sessionRoutings(),
 		parties,
 	)
 	if decorated != nil {
@@ -3505,6 +3508,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	crewBySession map[protocol.SessionID]crew.Member,
 	seedBySession map[protocol.SessionID]string,
 	dispatcherBySession map[protocol.SessionID]who.Actor,
+	routings map[protocol.SessionID]string,
 	parties parties,
 ) *protocol.Session {
 	clone := cloneSession(session)
@@ -3521,6 +3525,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	d.decorateCrewMember(clone, crewBySession)
 	d.decorateSessionSeed(clone, seedBySession)
 	d.decorateSessionDispatcher(clone, dispatcherBySession, parties)
+	d.decorateSessionRouting(clone, routings, dispatcherBySession)
 	if seedBySession[clone.ID] != "" && clone.SeedID == nil {
 		clone.Dispatcher, clone.DispatcherSessionID, clone.ClosedDispatchers = nil, nil, nil
 		clone.DelegatedFromChief = nil
@@ -3548,6 +3553,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	if len(dispatcherBySession) > 0 {
 		parties = d.partiesNow()
 	}
+	routings := d.sessionRoutings()
 	rolesBySession := d.sessionDelegationRoles()
 	bySession, inAutomationsQueue := d.latestAutomationProvenance()
 	pullRequestWatchesByPR := d.pullRequestWatchesByPR()
@@ -3560,7 +3566,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	launches := d.store.SessionLaunches()
 	out := make([]protocol.Session, 0, len(sessions))
 	for _, session := range sessions {
-		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, seedBySession, dispatcherBySession, parties); decorated != nil {
+		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
 			decorated.DelegationRole = rolesBySession[decorated.ID]
 			decorated.Automation = bySession[decorated.ID]
 			decorated.AutomationsQueue = automationsQueueField(inAutomationsQueue[dispatchRoot(decorated.ID, dispatcherBySession)])

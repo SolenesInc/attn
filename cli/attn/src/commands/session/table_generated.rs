@@ -97,6 +97,17 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "routing",
+        result: false,
+        runs_without_daemon: false,
+        usage: &["no_routing"],
+        args: &[
+            Arg { name: "target", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "routing", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "clear", cli: Cli::Flag("clear"), value: Value::Bool, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "reopen",
         result: true,
         runs_without_daemon: false,

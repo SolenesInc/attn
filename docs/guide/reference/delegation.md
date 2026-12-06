@@ -48,6 +48,11 @@ The flags you'll reach for most:
   found. Attn refuses a bare name and a clone URL. Experimental: turn on
   **Repositories on every machine** in **Settings → Experimental**
   (`repository_resolver_enabled`).
+- `--host MACHINE` runs the delegate on another machine. With **Delegation
+  routing** on in **Settings → Experimental** (`delegation_routing_enabled`),
+  it also takes `here` or `auto`, and a delegation
+  without it follows its chain's routing or `delegation.routing`. See
+  [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost).
 - Inside a Git repository, also pick a checkout: `--reuse-checkout --branch NAME`
   works in the checkout that's already on that branch, `--new-worktree --branch
   NAME --from REF` makes a new branch and worktree, and `--new-worktree

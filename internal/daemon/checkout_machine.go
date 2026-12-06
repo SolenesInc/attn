@@ -76,9 +76,16 @@ func (d *Daemon) inspectCheckout(ctx context.Context, msg protocol.CheckoutInspe
 		}
 		branch, _ := client.Output(ctx, git.OpMetadata, result.Cwd, "symbolic-ref", "--short", "HEAD")
 		result.Branch = strings.TrimSpace(string(branch))
+		if id, err := client.OriginIdentity(ctx, result.MainRepo); err == nil && id.Name != "" {
+			result.Identity = protocol.Ptr(id.String())
+		}
 		for _, ref := range msg.Refs {
 			commit, _ := client.Output(ctx, git.OpMetadata, result.MainRepo, "rev-parse", "--verify", ref+"^{commit}")
-			result.Refs = append(result.Refs, protocol.CheckoutRef{Ref: ref, Commit: strings.TrimSpace(string(commit))})
+			resolved := protocol.CheckoutRef{Ref: ref, Commit: strings.TrimSpace(string(commit))}
+			if full, _ := client.Output(ctx, git.OpMetadata, result.MainRepo, "rev-parse", "--symbolic-full-name", ref); strings.HasPrefix(strings.TrimSpace(string(full)), "refs/remotes/") {
+				resolved.Remote = protocol.Ptr(true)
+			}
+			result.Refs = append(result.Refs, resolved)
 		}
 		for _, directory := range msg.Directories {
 			root, _ := client.GetRepoRoot(ctx, directory)

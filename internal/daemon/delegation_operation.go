@@ -28,11 +28,12 @@ type acceptedDelegationRequest struct {
 }
 
 type delegationTarget struct {
-	Host       string    `json:"resolved_host"`
-	Cwd        string    `json:"resolved_cwd"`
-	Repository string    `json:"resolved_repository,omitempty"`
-	Pinned     bool      `json:"pinned,omitempty"`
-	By         who.Actor `json:"resolved_by"`
+	Host       string                    `json:"resolved_host"`
+	Cwd        string                    `json:"resolved_cwd"`
+	Repository string                    `json:"resolved_repository,omitempty"`
+	Pinned     bool                      `json:"pinned,omitempty"`
+	Route      *protocol.DelegationRoute `json:"route,omitempty"`
+	By         who.Actor                 `json:"resolved_by"`
 }
 
 func (d *Daemon) startDelegation(ctx context.Context, msg *protocol.DelegateMessage, by who.Actor) (*protocol.DelegationOperation, error) {
@@ -117,16 +118,12 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			}
 		}
 	}
-	host, err := d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), msg.Host)
+	place, err := d.placeDelegation(ctx, msg)
 	if err != nil {
 		return nil, err
 	}
-	repository, pinned := "", false
-	if repo := protocol.Deref(msg.Repo); repo != "" {
-		if repository, host, pinned, err = d.delegationRepository(ctx, msg, host); err != nil {
-			return nil, err
-		}
-	}
+	defer place.reservation.release()
+	host, repository, pinned := place.host, place.repository, place.pinned
 	resolved, err := d.resolveDelegationPreferences(msg, host)
 	if err != nil {
 		return nil, err
@@ -166,7 +163,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			parentSeedID, _ = d.gardenDispatchCrown(sourceID)
 		}
 	}
-	target := delegationTarget{Host: host, By: by, Pinned: pinned}
+	target := delegationTarget{Host: host, By: by, Pinned: pinned, Route: place.route}
 	var inspection protocol.CheckoutInspection
 	if repository != "" {
 		target.Repository = repository
@@ -199,6 +196,11 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 	record, claimed, err := d.store.ClaimDelegationOperationWithHandoverSnapshot(requestID, "op-"+uuid.NewString(), protocol.SessionID(uuid.NewString()), chiefSessionID, seedID, string(encoded), resolvedJSON, baseCommit, parentSeedID, handoverSnapshot, time.Now())
 	if err != nil {
 		return nil, err
+	}
+	if claimed && place.cascade != "" {
+		if err := d.store.SetSessionRouting(record.Operation.SessionID, place.cascade); err != nil {
+			return nil, err
+		}
 	}
 	if claimed || record.Operation.State == protocol.DelegationOperationStateAccepted || record.Operation.State == protocol.DelegationOperationStatePreparing {
 		operationID := record.Operation.OperationID
@@ -390,6 +392,7 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		return
 	}
 	result.Repository = placement
+	result.Routing = target.Route
 	d.persistDelegationTerminal(id, protocol.DelegationOperationStateCompleted,
 		"delegation ready", protocol.Deref(result.ProfileID), "", result, nil)
 }

@@ -371,6 +371,25 @@ With **Repositories on every machine** on in **Settings → Experimental**
 outpost finds its clone of the repository, or clones it into its projects
 folder.
 
+With **Delegation routing** also on (`delegation_routing_enabled`), a
+delegation without `--host` follows a routing. The routing is the one set
+on the nearest agent up its delegation chain, or else the setting
+`delegation.routing`. A routing is `here`, the delegating agent's machine,
+which is the default; `auto`, the machine with the fewest agents per core
+that is reachable, not strained and offers the agent's harness; or a machine.
+`--host` takes the same values, and applies to the delegate's own
+delegations too. `attn session routing <session> <routing>` sets a routing
+on one agent and on every agent it delegates to, and `--clear` removes it.
+Routing moves a delegation that names a repository: `--repo`, or `--cwd`
+with `--new-worktree --from` a remote-tracking ref such as `origin/main`.
+Any other delegation stays on the delegating agent's machine, and a
+repository pinned to a machine runs there. The delegation's result names the
+machine and why:
+
+```text
+delegation.routing auto: 0 agents on 4 cores. oma has 1 agent on 4 cores. south is strained: memory pressure 31
+```
+
 On the Mac, you can settle, snooze and unsnooze the agent's turn, read the
 agent's assistant messages and transcript, and reload the agent's current
 conversation. Harness commands such as `/clear`, `/new` and `/resume` keep the

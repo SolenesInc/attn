@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "71648bdb015a";
+pub const PROTOCOL_VERSION: &str = "986db50666d5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2585,6 +2585,8 @@ pub struct CheckoutInspection {
     #[serde(deserialize_with = "null_as_default")]
     pub directories: Vec<CheckoutDirectory>,
     pub exists: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     pub is_directory: bool,
     pub main_repo: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -2597,6 +2599,8 @@ pub struct CheckoutInspection {
 pub struct CheckoutRef {
     pub commit: String,
     pub r#ref: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<bool>,
 }
 pub type ClaudeModReachChange = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3978,6 +3982,8 @@ pub struct DelegateResult {
     pub repository: Option<RepositoryPlacement>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<DelegationRoute>,
     pub seed_id: String,
     pub session_id: SessionID,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4273,6 +4279,14 @@ pub struct DelegationRolesResult {
     #[serde(deserialize_with = "null_as_default")]
     pub roles: Vec<DelegationRole>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DelegationRoute {
+    pub from: DelegationRouteSource,
+    pub machine: String,
+    pub reason: String,
+    pub routing: String,
+}
+pub type DelegationRouteSource = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DelegationSelection {
     pub effort: String,
@@ -8152,6 +8166,8 @@ pub type MachineReach = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineReading {
     pub agents: MachineAgents,
+    #[serde(deserialize_with = "null_as_default")]
+    pub groups: Vec<String>,
     pub health: MachineHealth,
     pub id: String,
     pub name: String,
@@ -9196,6 +9212,8 @@ pub struct OutpostInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dials_home: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_key_fingerprint: Option<String>,
@@ -9246,6 +9264,8 @@ pub type OutpostUpdatePhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OutpostsUpdatedMessage {
     pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_groups: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_name: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
@@ -11457,6 +11477,24 @@ pub struct ReviewStop {
     pub to: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RoutingResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl RoutingResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "routing_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RunCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
@@ -13083,6 +13121,8 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegated_from_chief: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegates_to: Option<SessionDelegatesTo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation_role: Option<SessionDelegationRole>,
     pub directory: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13377,6 +13417,11 @@ impl SessionContextWindowCapResultMessage {
             ..Self::default()
         }
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionDelegatesTo {
+    pub routing: String,
+    pub set_on: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SessionDelegationRole {
@@ -14052,6 +14097,24 @@ impl SetClientPresenceMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SetMachineGroupsMessage {
+    pub cmd: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub groups: Vec<String>,
+    pub machine: String,
+    pub request_id: String,
+}
+
+impl SetMachineGroupsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "set_machine_groups".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SetPluginEnabledMessage {
     pub cmd: String,
     pub enabled: bool,
@@ -14133,6 +14196,24 @@ impl SetSessionResumeIDMessage {
     pub fn new() -> Self {
         Self {
             cmd: "set_session_resume_id".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SetSessionRoutingMessage {
+    pub cmd: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<String>,
+    pub session_id: SessionID,
+}
+
+impl SetSessionRoutingMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "set_session_routing".to_string(),
             ..Self::default()
         }
     }
