@@ -274,6 +274,7 @@ func (m *Monitor) Begin(launch Launch) {
 	m.mu.Lock()
 	m.directory, m.branch, m.startedAt = launch.Directory, launch.Branch, launch.StartedAt
 	m.state = StateView{Quiet: true, Sequence: m.state.Sequence + 1, State: launch.State, Since: launch.StateSince, Updated: launch.StateUpdated}
+	m.followStateForOvertimeLocked()
 	m.unseenRun = sessionstate.Resolution{}
 	if !launch.LastModelRequestAt.IsZero() {
 		m.lastModelRequestAt = launch.LastModelRequestAt

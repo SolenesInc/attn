@@ -136,6 +136,7 @@ type View struct {
 	NotificationRun     Value[bool]                                `fact:"-"`
 	NotificationStop    Value[bool]                                `fact:"-"`
 	UserStop            Value[bool]                                `fact:"-"`
+	Overtime            Value[Overtime]                            `fact:"-"`
 	FirstReportAt       Value[time.Time]                           `fact:"-"`
 	AwaitingHarness     Value[bool]                                `fact:"-"`
 	InitialPromptOwed   Value[bool]                                `fact:"-"`
@@ -214,6 +215,7 @@ func (m *Monitor) snapshotLocked() View {
 		NotificationRun:     Value[bool]{m.quietNotificationRunLocked()},
 		NotificationStop:    Value[bool]{m.notificationStopLocked()},
 		UserStop:            Value[bool]{m.runs.userStop},
+		Overtime:            Value[Overtime]{m.runs.overtime},
 		Branch:              Value[attngit.BranchInfo]{m.branch},
 		PullRequests:        KeyedSet[string, PullRequest]{Entries: m.pullRequests},
 		SentFiles:           KeyedSet[string, FileReport]{Entries: m.sentFiles},

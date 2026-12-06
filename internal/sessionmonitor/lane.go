@@ -129,6 +129,13 @@ func ReturnedUserInput(key string, text string, joinsTurn bool) Delivery {
 	return delivery
 }
 
+func (delivery Delivery) voice() harness.Voice {
+	if delivery.UserWords {
+		return harness.VoiceUser
+	}
+	return delivery.origin.voice()
+}
+
 func (delivery Delivery) speaksForUser() bool {
 	return delivery.origin.kind == originUserConversation || delivery.carriesCapture()
 }
@@ -145,13 +152,14 @@ func (r runRef) valid() bool { return r.epoch > 0 }
 
 // Custody is a delivery's only result: never confirm afterwards that the harness used it.
 type Attempt struct {
-	Uncertain bool
-	Stage     Stage
-	At        time.Time
-	Err       error
-	Held      bool
-	TakenAs   *protocol.PeerTurn
-	steered   bool
+	Uncertain             bool
+	Stage                 Stage
+	At                    time.Time
+	Err                   error
+	Held                  bool
+	TakenAs               *protocol.PeerTurn
+	steered               bool
+	harnessRefusedTurnUse bool
 }
 
 type runState struct {
@@ -320,9 +328,32 @@ func (m *Monitor) notificationPlaced(capture bool) {
 func (m *Monitor) place(ctx context.Context, delivery Delivery) (Attempt, runRef) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.awaitPlacementLocked()
+	if steer, waits := m.overtimeSteerLocked(delivery); waits {
+		if attempt, credited := m.placeLocked(ctx, steer); !attempt.harnessRefusedTurnUse {
+			return attempt, credited
+		}
+	}
+	return m.placeLocked(ctx, delivery)
+}
+
+func (m *Monitor) awaitPlacementLocked() {
 	for m.input.placing {
 		m.input.placementEnded.Wait()
 	}
+}
+
+func (m *Monitor) overtimeSteerLocked(delivery Delivery) (Delivery, bool) {
+	waitsForTurnEnd := delivery.Turn == harness.Queue && !delivery.Compact && !PromptReady(m.state.State, m.reason)
+	if !waitsForTurnEnd || !m.runs.overtime.Began() {
+		return delivery, false
+	}
+	delivery.Turn, delivery.Placement = harness.Steer, WhenWorkingOrPromptReady
+	return delivery, true
+}
+
+func (m *Monitor) placeLocked(ctx context.Context, delivery Delivery) (Attempt, runRef) {
+	m.awaitPlacementLocked()
 	l := m.input
 	if placed, ok := l.placed[delivery.ID.String()]; ok {
 		return placed, runRef{}
@@ -363,8 +394,9 @@ func (m *Monitor) place(ctx context.Context, delivery Delivery) (Attempt, runRef
 	if !handled && duringQuestion {
 		return deferred(ErrBlockedByApproval)
 	}
-	if !handled && delivery.Turn != harness.Queue {
-		return Attempt{Stage: Failed, Err: ErrTurnUseNotTyped}, runRef{}
+	typedAsTheUsers := delivery.Turn == harness.Queue || (delivery.Turn == harness.Steer && delivery.voice() == harness.VoiceUser)
+	if !handled && !typedAsTheUsers {
+		return Attempt{Stage: Failed, Err: ErrTurnUseNotTyped, harnessRefusedTurnUse: true}, runRef{}
 	}
 	if !handled && delivery.Compact {
 		return Attempt{Stage: Failed, Err: errors.New("the session has no link that compacts its conversation")}, runRef{}
@@ -439,11 +471,7 @@ func (l *lane) unlockedWhilePlacing(work func()) {
 }
 
 func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Delivery, duringQuestion bool) (Attempt, bool) {
-	voice := delivery.origin.voice()
-	if delivery.UserWords {
-		voice = harness.VoiceUser
-	}
-	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Voice: voice, Ring: delivery.Ring, Turn: delivery.Turn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
+	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Voice: delivery.voice(), Ring: delivery.Ring, Turn: delivery.Turn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
 	facts := l.monitor.sessionFactsLocked()
 	var custody harness.Custody
 	l.unlockedWhilePlacing(func() {
@@ -464,7 +492,7 @@ func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Deliver
 		}
 		return Attempt{Stage: Deferred, Err: &stoppedError{retryAfter: custody.At.Add(harness.StopHold).Sub(l.monitor.registry.host.Clock().Now())}}, true
 	case harness.Rejected:
-		return Attempt{Stage: Failed, Err: errors.New(custody.Reason)}, true
+		return Attempt{Stage: Failed, Err: errors.New(custody.Reason), harnessRefusedTurnUse: delivery.Turn != harness.Queue}, true
 	case harness.Deferred:
 		return Attempt{Stage: Deferred, Err: errors.New(custody.Reason), Uncertain: custody.Uncertain}, true
 	}

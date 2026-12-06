@@ -68,8 +68,10 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 		d.kickCompactingClose(session)
 	}
 	broadcast := view.RunRecord.V.Path != previous.RunRecord.V.Path
-	if stateChanged && !state.Quiet {
+	if (stateChanged && !state.Quiet) || overtimeBegan(previous, view) {
 		d.kickSessionInbox(session, string(state.State))
+	}
+	if stateChanged && !state.Quiet {
 		broadcast = broadcast || state.Broadcast
 	}
 	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) {
@@ -138,6 +140,10 @@ func sameAppliedExit(a, b *sessionmonitor.Exit) bool {
 
 func returnedInputMayPlace(previous, view sessionmonitor.View) bool {
 	return view.State.V.Sequence != previous.State.V.Sequence || becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || initialPromptTaken(previous, view)
+}
+
+func overtimeBegan(previous, view sessionmonitor.View) bool {
+	return !previous.Overtime.V.Began() && view.Overtime.V.Began()
 }
 
 func initialPromptTaken(previous, view sessionmonitor.View) bool {

@@ -160,6 +160,9 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 	if key, member := address.Member(); receipt.Rang && member {
 		result.Detail = "notified " + d.crewMemberName(key.String())
 	}
+	if receipt.Rang && holder != nil {
+		result.Detail += d.overtimeNote(holder.ID)
+	}
 	if a.AsUser {
 		result.AsUser = protocol.Ptr(true)
 	}
@@ -249,6 +252,14 @@ func agentMessageQueuedDetail(err error) string {
 }
 
 const turnLapsedSuffix = "; the message waits for the turn to end)"
+
+func (d *Daemon) overtimeNote(recipient protocol.SessionID) string {
+	view, ok := d.committedSessionView(recipient)
+	if !ok || !view.Overtime.V.Began() || sessionmonitor.PromptReady(view.State.V.State, view.State.V.Reason) {
+		return ""
+	}
+	return "; it takes the message at its next step, because its run is in overtime"
+}
 
 const queuedNotTakingInput = "queued (target is not taking input right now — lands when it is running again; don't wait for a reply)"
 

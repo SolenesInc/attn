@@ -341,6 +341,7 @@ func (m *Monitor) initializeLocked(start Start) Launch {
 	m.branch = launch.Branch
 	m.harnessTitle = launch.HarnessTitle
 	m.state = StateView{State: launch.State, Since: launch.StateSince, Updated: launch.StateUpdated}
+	m.followStateForOvertimeLocked()
 	m.lastModelRequestAt = launch.LastModelRequestAt
 	m.turn = launch.Turn
 	m.runRecord = launch.RunRecord
@@ -416,6 +417,7 @@ func (m *Monitor) Stop() {
 		m.wakeTimer = nil
 	}
 	m.stopFolderTrustReadLocked()
+	m.endOvertimeLocked()
 	m.resolvePending = false
 	m.stopped = true
 	m.stopSaveRetryLocked()

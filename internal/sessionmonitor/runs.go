@@ -7,8 +7,29 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/statemarker"
+	"github.com/victorarias/attn/internal/statetrace"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/transcript"
 )
+
+// 11% of 4,234 Claude turns on oma ran past 20 minutes, 2026-11-14 to 2026-12-06 (turn_duration in ~/.claude/projects).
+const OvertimeAfter = 20 * time.Minute
+
+const OvertimeTimer stepclock.Name = "run-overtime"
+
+type OvertimeCause string
+
+const (
+	OvertimeRefusedStop OvertimeCause = "refused_stop"
+	OvertimeRanLong     OvertimeCause = "ran_long"
+)
+
+type Overtime struct {
+	Since time.Time
+	Cause OvertimeCause
+}
+
+func (o Overtime) Began() bool { return !o.Since.IsZero() }
 
 type RunStart string
 
@@ -82,6 +103,8 @@ type runRecorder struct {
 	captureRun        uint64
 	captureNextPrompt bool
 	userStop          bool
+	overtime          Overtime
+	overtimeTimer     stepclock.Timer
 }
 
 func (r *runState) start() RunStart {
@@ -104,6 +127,7 @@ func (m *Monitor) observeRunLocked(previous protocol.SessionState, cause Cause, 
 	if RunsIn(previous) && !RunsIn(phase) {
 		m.runs.unreadStop = now
 	}
+	m.followStateForOvertimeLocked()
 	switch {
 	case phase == protocol.SessionStateWorking && open == nil:
 		m.runs.userStop = false
@@ -137,6 +161,50 @@ func (m *Monitor) observeRunLocked(previous protocol.SessionState, cause Cause, 
 
 func RunsIn(state protocol.SessionState) bool {
 	return state == protocol.SessionStateWorking || state == protocol.SessionStatePendingApproval
+}
+
+func (m *Monitor) followStateForOvertimeLocked() {
+	switch {
+	case !RunsIn(m.state.State):
+		m.endOvertimeLocked()
+	case m.runs.overtimeTimer == nil && !m.runs.overtime.Began():
+		m.armOvertimeLocked()
+	}
+}
+
+func (m *Monitor) armOvertimeLocked() {
+	host := m.registry.host
+	m.runs.overtimeTimer = host.Clock().AfterFunc(OvertimeTimer, OvertimeAfter, func() {
+		host.Do(string(OvertimeTimer), func() { m.enterOvertime(OvertimeRanLong, "the run passed "+OvertimeAfter.String()) })
+	})
+}
+
+func (m *Monitor) endOvertimeLocked() {
+	if m.runs.overtimeTimer != nil {
+		m.runs.overtimeTimer.Stop()
+		m.runs.overtimeTimer = nil
+	}
+	m.runs.overtime = Overtime{}
+}
+
+func (m *Monitor) RecordStopRefused(reason string) {
+	if m == nil {
+		return
+	}
+	m.enterOvertime(OvertimeRefusedStop, reason)
+}
+
+func (m *Monitor) enterOvertime(cause OvertimeCause, detail string) {
+	m.mu.Lock()
+	if m.stopped || !RunsIn(m.state.State) || m.runs.overtime.Began() {
+		m.mu.Unlock()
+		return
+	}
+	m.runs.overtime = Overtime{Since: m.registry.host.Clock().Now(), Cause: cause}
+	view := m.viewLocked()
+	m.mu.Unlock()
+	m.Trace(statetrace.Observation{Source: "run", Claim: "overtime", Cause: string(cause), Detail: detail, Outcome: statetrace.OutcomeObserved})
+	m.publish(view)
 }
 
 func (m *Monitor) runStartInFlightLocked() bool {
