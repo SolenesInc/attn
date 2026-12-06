@@ -1,5 +1,6 @@
 //! The margin beside a live note (D4): a card for each suggestion on the note, at the line its
-//! passage starts on, and the selection's chip that opens the refinements menu. A card holds
+//! passage starts on, the details card of an edit to review, and the selection's chip that opens
+//! the refinements menu. A suggestion's card holds
 //! the keyboard when the user moves to it; while it does, its word diff shows in the text, Tab
 //! accepts it and Esc drops it. On a page too narrow for the margin the cards sit under the
 //! line their passage ends on.
@@ -13,7 +14,8 @@ use attn_ui::system::{Button, Look, Size, Type, keycaps, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 use rune_kit::{Menu, MenuItem, Placement, Spinner, TextInput};
 
-use super::Editor;
+use super::markdown::Shown;
+use super::{Editor, Pos};
 use crate::State;
 use crate::notebook::live::{Suggestion, SuggestionMode, SuggestionState};
 
@@ -157,6 +159,65 @@ impl Margin {
         (s.state == SuggestionState::Ready && s.mode == SuggestionMode::Replace)
             .then_some((s, alternative.as_str()))
     }
+}
+
+/// One word change of the alternative the focused card shows, where the editor's text stands:
+/// the words it removes, `from..to`, and the words it puts in after them.
+struct WordChange {
+    from: Pos,
+    to: Pos,
+    put: String,
+}
+
+/// The word changes of the alternative the focused card shows, when its passage reaches line
+/// `line`.
+fn previewed_on(editor: &Editor, line: usize) -> Vec<WordChange> {
+    let Some((s, alternative)) = editor.margin.previewed() else {
+        return Vec::new();
+    };
+    let (start, end) = (s.start, s.end.max(s.start));
+    let (from, to) = (editor.doc.pos(start), editor.doc.pos(end));
+    if line < from.line || to.line < line {
+        return Vec::new();
+    }
+    crate::notebook::live::changes(&editor.doc.slice(from, to), alternative)
+        .into_iter()
+        .map(|c| WordChange {
+            from: editor.doc.pos(start + c.at),
+            to: editor.doc.pos(start + c.at + c.del),
+            put: c.ins,
+        })
+        .collect()
+}
+
+/// Puts the words the focused card's alternative adds into line `line` as `shown` draws it,
+/// after the words they replace, a line break drawn as ↵.
+pub(crate) fn put_added(editor: &Editor, line: usize, shown: &mut Shown) {
+    for c in previewed_on(editor, line) {
+        if c.to.line == line && !c.put.is_empty() {
+            let at = shown.to_display(c.to.col);
+            let added = shown.put_in(at, &c.put.replace('\n', " ↵ "));
+            shown.added.push(added);
+        }
+    }
+}
+
+/// Where line `line`, drawn as `shown`, holds words the focused card's alternative removes.
+pub(crate) fn removed(editor: &Editor, line: usize, shown: &Shown) -> Vec<Range<usize>> {
+    previewed_on(editor, line)
+        .into_iter()
+        .filter(|c| c.from.line <= line && line <= c.to.line)
+        .map(|c| {
+            let start = if c.from.line == line { c.from.col } else { 0 };
+            let end = if c.to.line == line {
+                c.to.col
+            } else {
+                editor.doc.line(line).len()
+            };
+            shown.to_display(start)..shown.to_display(end)
+        })
+        .filter(|r| !r.is_empty())
+        .collect()
 }
 
 /// The key of suggestion `id`'s card in the editor keyed `editor`.

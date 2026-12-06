@@ -190,6 +190,8 @@ pub(crate) struct Shown {
     pub(crate) broken: Vec<(Range<usize>, Range<usize>)>,
     /// Where an edit not yet reviewed removed text, each the pill put there and its edit's id.
     pub(crate) removals: Vec<(Range<usize>, String)>,
+    /// Where the words the focused suggestion card's alternative adds show.
+    pub(crate) added: Vec<Range<usize>>,
     pub(crate) heading: Option<u8>,
     pub(crate) quote: bool,
     /// The block's marks hung before the line rather than drawn in it.
@@ -320,6 +322,7 @@ impl Shown {
             shift(mark);
         }
         self.removals.iter_mut().for_each(|(r, _)| shift(r));
+        self.added.iter_mut().for_each(shift);
         if let Some(r) = self.task_glyph.as_mut() {
             shift(r);
         }

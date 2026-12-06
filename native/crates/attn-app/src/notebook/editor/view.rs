@@ -415,6 +415,18 @@ fn text_row(
     }
     let (marks, tints) = editor.attribution.decorate(i, shown, t);
     highlights.extend(tints);
+    let removed = super::margin::removed(editor, i, shown);
+    highlights.extend(
+        removed
+            .iter()
+            .map(|r| TextHighlight::new(r.clone(), t.error.alpha(0.12))),
+    );
+    highlights.extend(
+        shown
+            .added
+            .iter()
+            .map(|r| TextHighlight::new(r.clone(), t.success.alpha(0.16)).color(t.success)),
+    );
     let spans: Vec<Span> = spans.into_iter().chain(marks).collect();
     let (display, spans) = match (&editor.preedit, caret_here) {
         (Some(preedit), true) => {
@@ -444,7 +456,8 @@ fn text_row(
         .color(color)
         .wrap()
         .w_full()
-        .text_highlights(highlights);
+        .text_highlights(highlights)
+        .strikes(removed.into_iter().map(|r| (r.start, r.end, Some(t.error))));
     let mut line = col().w_full().child(body).with_press(key, i, access);
     if let Some(hanging) = editor.hung_mark(i) {
         let (marks, [x, y]) = (hanging.source, hanging.at);

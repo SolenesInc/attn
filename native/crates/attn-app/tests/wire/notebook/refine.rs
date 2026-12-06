@@ -151,6 +151,14 @@ fn shows(world: &World, key: &str) -> bool {
     world.screen().find(Target::key(key)).is_some()
 }
 
+fn shows_text(world: &World, said: &str) -> bool {
+    world
+        .screen()
+        .descendants(Target::key("notebook.editor"))
+        .iter()
+        .any(|n| n.name.as_deref() == Some(said))
+}
+
 #[test]
 fn a_refinement_works_in_its_card_while_typing_goes_on_and_tab_on_the_focused_card_accepts_it() {
     let disk = Disk::with(&[(PATH, NOTE)]);
@@ -199,6 +207,11 @@ fn a_refinement_works_in_its_card_while_typing_goes_on_and_tab_on_the_focused_ca
             .name
             .as_deref(),
         Some("Next week, we ship.")
+    );
+    assert!(
+        shows_text(&world, "WeNext willweek, probablywe ship it next week."),
+        "the focused card's words show in its passage, each after those it replaces: {}",
+        world.screen()
     );
     world.gesture(|d| d.press("tab"));
     world.settle();
@@ -252,6 +265,11 @@ fn esc_on_a_focused_card_drops_it_and_a_refused_refinement_says_why_and_leaves_n
     assert_eq!(dropped["act"], "dismiss");
     assert!(!shows(&world, &card(&id)));
     assert_eq!(editor_text(&world, "notebook.editor"), NOTE);
+    assert!(
+        shows_text(&world, PASSAGE),
+        "a dropped card's words leave the passage: {}",
+        world.screen()
+    );
 
     disk.refuse_refines(1);
     let refused = refine_passage(&mut world, "list");

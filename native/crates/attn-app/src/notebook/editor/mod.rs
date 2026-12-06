@@ -166,6 +166,7 @@ impl Editor {
                 }
             }
             self.attribution.put_pills(i, &mut shown);
+            margin::put_added(self, i, &mut shown);
         }
         shown
     }
