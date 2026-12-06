@@ -1,0 +1,7 @@
+Settings → Background agents' Session activity model now offers **None and providers** (Claude, ChatGPT, and Sigma's other accounts), not programs. A provider runs on Sigma while Sigma is on and signed in to it, otherwise on the installed Claude Code or Codex that answers through it; Sigma's setup shows in the picker for a provider nothing serves yet. Light default writes no model for a CLI and pins the provider's light one-shot model on Sigma, so a Sigma route never picks across providers. Claude Code and Codex now state the provider they answer through (`Facts.Provider`, optional `Harness.provider` on the wire), so the app keeps no table of ids.
+
+| | Light | Dark |
+|---|---|---|
+| None | ![](https://land-feed.caketroll.cloud/m/SolenesInc/attn/b15ecabae40a5e12f09575b22f165c4589082c08f0b6cab2b6ebc07889f4c80a.png) | ![](https://land-feed.caketroll.cloud/m/SolenesInc/attn/1630cf57720a57e2ec45738fde6d4f4458e7d18304651c0ce09209f02de675fd.png) |
+| Ready provider | ![](https://land-feed.caketroll.cloud/m/SolenesInc/attn/68bdc436ee0c464ee06dd2b5bb1e8842a290523ac942039fe896e4a8cc949adb.png) | ![](https://land-feed.caketroll.cloud/m/SolenesInc/attn/6518ce6ed003f11e84833b2d11522c2294e1b175ff4ec9a1f78a66a048801b62.png) |
+| Provider in setup | ![](https://land-feed.caketroll.cloud/m/SolenesInc/attn/c26f2970f7b3e1fd2ac9502b9054486c2363b5f26df9b763870389298208996f.png) | ![](https://land-feed.caketroll.cloud/m/SolenesInc/attn/07c224855dd6079e450ba4291bc4a9bf7176d837a3e0e5afd50aff8209b79de1.png) |
