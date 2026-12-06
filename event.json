@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "view restore --original deletes the user's own view when a plugin view shares its name",
+  "at": "2026-12-06T01:51:03.401Z",
+  "detail": "Commit 81f3259bc. P0: view restore --original deletes the user's own view when a plugin view shares its name\n\n\n- **Location:** `internal/daemon/commands_view.go:361`.\n- **Trigger:** `views_enabled` is on. The profile keeps its own view, such as `status`. An enabled plugin declares a view with the same name. A user or agent runs `attn view restore status --original`.\n- **Why it matters:** `namedView` marks the view as the plugin's by name alone, so `restoreOriginal` deletes the user's view, every version, and its stores. Before the plugin install, attn refuses the same command. After it, `view list` shows the user's view as plugin `kit`, version 1, which looks like an edit of the plugin's view. After the plugin is uninstalled, the profile keeps no view `status`.\n- **Fix needs:** tell an override of a plugin view apart from the user's own view, and refuse `--original` on the latter. `view keep` and `view fork` also accept a plugin view's name today, so cover both orders.\n- **Measured:** wire probe by the reviewer and by the verifier. The verifier also saw a store collection deleted.\n",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/commands_view.go",
+    "line": 361
+  },
+  "culprit": "81f3259bcb81085607f66168cb309ee0f961c22f"
+}
