@@ -215,6 +215,17 @@ func (r *Run) ModHoldTurnEndSubmit() (release func()) {
 	}
 }
 
+// ModHoldTurnEnd keeps the mod's turn running after the agent's turn ends, until release, as when Claude reports the
+// stop before the mod sees its turn end: input the mod takes in between is held for that turn end.
+func (r *Run) ModHoldTurnEnd() (release func()) {
+	r.t.Helper()
+	r.call(methodModTurnEndHold, struct{}{}, nil)
+	return func() {
+		r.t.Helper()
+		r.call(methodModTurnEndRelease, struct{}{}, nil)
+	}
+}
+
 func (r *Run) ModHoldNextAck() (arrived, release func()) {
 	r.t.Helper()
 	r.call(methodModAckHold, struct{}{}, nil)

@@ -721,7 +721,12 @@ func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod
 		t.Fatalf("first prompt to freshly started member was %q, want its startup prompt before tender resume or ask answer", startup)
 	}
 	w.awaitTimer(claudemod.PollHoldTimer)
+	endTurn := woken.ModHoldTurnEnd()
 	woken.Reply("Charter loaded. <!-- attn:state=idle -->")
+	if held := woken.ModNext(); held.Kind != fakeagent.ModEventHeld || !strings.Contains(held.Text, waitNote) {
+		t.Fatalf("the mod took %+v while the startup turn was ending, want the wait note held for its end", held)
+	}
+	endTurn()
 
 	resumePrompt := woken.Prompted()
 	if !woken.ThroughMod || !strings.Contains(resumePrompt, waitNote) {

@@ -57,6 +57,8 @@ const (
 	methodModTool           = "mod_tool_boundary"
 	methodModAbortLands     = "mod_abort_lands"
 	methodModStoppedAgo     = "mod_stopped_ago"
+	methodModTurnEndHold    = "mod_turn_end_hold"
+	methodModTurnEndRelease = "mod_turn_end_release"
 )
 
 const (
@@ -75,6 +77,11 @@ type ModCompactReport struct {
 type fakeModStop struct {
 	turn int
 	at   time.Time
+}
+
+type fakeModTurnEnd struct {
+	owed        bool
+	interrupted bool
 }
 
 type fakeModHold struct {
@@ -125,6 +132,7 @@ type fakeMod struct {
 	compactHold *fakeModHold
 	ackHold     *fakeModHold
 	submitHold  *fakeModHold
+	turnEndHold *fakeModTurnEnd
 	refused     bool
 	turnsEnded  int
 	newerTurn   bool
@@ -384,6 +392,11 @@ func (m *fakeMod) turnCompleted(interrupted bool) {
 		return
 	}
 	m.mu.Lock()
+	if hold := m.turnEndHold; hold != nil {
+		hold.owed, hold.interrupted = true, interrupted
+		m.mu.Unlock()
+		return
+	}
 	m.working = false
 	instance := m.instance
 	held := m.takeHeldLocked()
@@ -456,6 +469,25 @@ func (m *fakeMod) handle(a *agent, method string, params json.RawMessage) (any, 
 		return struct{}{}, nil
 	case methodModStop:
 		m.stopPolling()
+		return struct{}{}, nil
+	case methodModTurnEndHold:
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.turnEndHold = &fakeModTurnEnd{}
+		return struct{}{}, nil
+	case methodModTurnEndRelease:
+		a.turn.Lock()
+		defer a.turn.Unlock()
+		m.mu.Lock()
+		hold := m.turnEndHold
+		m.turnEndHold = nil
+		m.mu.Unlock()
+		if hold == nil {
+			return nil, errors.New("the mod holds no turn end")
+		}
+		if hold.owed {
+			m.turnCompleted(hold.interrupted)
+		}
 		return struct{}{}, nil
 	case methodModPause:
 		m.mu.Lock()
