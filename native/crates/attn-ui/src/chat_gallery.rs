@@ -244,7 +244,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             ),
         ],
         vec![
-            ("chat.model".to_owned(), "claude-opus-5-5 · high".to_owned()),
+            ("chat.model".to_owned(), "Opus 5.5 · high".to_owned()),
             ("chat.tokens".to_owned(), "48.2k tokens".to_owned()),
         ],
         &t,

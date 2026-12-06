@@ -186,6 +186,14 @@ fn says(world: &World, words: &str) -> bool {
         })
 }
 
+/// What the chat's strip names its model, and what its model chip reads.
+fn strip_and_chip(world: &World) -> (String, String) {
+    let screen = world.screen();
+    let strip = screen.get(Target::key("tile.c.chat.model")).name;
+    let chip = (screen.get(Target::key(format!("settings.route.chat.{SESSION}")))).value;
+    (strip.unwrap_or_default(), chip.unwrap_or_default())
+}
+
 /// A chat on a shown desktop with its rows held and nothing streaming.
 fn opened(daemon: Daemon) -> World {
     let mut world = start(daemon);
@@ -863,6 +871,11 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
         .value
         .unwrap_or_default();
     assert_eq!(chip, "Claude › default");
+    assert_eq!(
+        strip_and_chip(&world),
+        ("default".into(), "Claude › default".into()),
+        "the strip names an unlisted model by the server's own name, as the chip does"
+    );
     press_chord(&mut world, "mod+shift+m");
     let selected: Vec<String> = (options(&world, "sources").into_iter())
         .filter(|(_, selected, _)| *selected)
@@ -969,6 +982,11 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
         chip, "OpenAI › GPT-5.5",
         "the chip names the provider and the catalog's name for the model"
     );
+    assert_eq!(
+        strip_and_chip(&world).0,
+        "GPT-5.5",
+        "the strip names the model as the chip does, without the provider"
+    );
     press_chord(&mut world, "mod+shift+m");
     assert_eq!(names(&world, "sources"), ["OpenAI", "Claude"]);
     assert!(
@@ -1038,6 +1056,17 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
         sent(&world, "chat_model"),
         [json!({"cmd": "chat_model", "session_id": SESSION, "model": "", "effort": "high"})],
         "an effort picked alone keeps the model the chat runs on"
+    );
+    emit(
+        &mut world,
+        2,
+        false,
+        json!([{"_tag": "change", "ops": [["s", ["state", "model", "effort"], "high"]]}]),
+    );
+    assert_eq!(
+        strip_and_chip(&world),
+        ("GPT-5.5 · high".into(), "OpenAI › GPT-5.5 · high".into()),
+        "the strip and the chip name the effort the chat runs at"
     );
 
     press_chord(&mut world, "mod+shift+m");
@@ -1115,5 +1144,20 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
     assert_eq!(
         sent(&world, "chat_model"),
         [json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5"})]
+    );
+    emit(
+        &mut world,
+        2,
+        false,
+        json!([{"_tag": "change", "ops": [["s", ["state", "model"], {"provider": "openai", "model": "gpt-5.5"}]]}]),
+    );
+    let (strip, chip) = strip_and_chip(&world);
+    assert_eq!(
+        strip, "Studio GPT-5.5",
+        "the strip names the model by the outpost's catalog"
+    );
+    assert!(
+        chip.ends_with(&format!("› {strip}")),
+        "the chip names the same model: {chip}"
     );
 }

@@ -1336,13 +1336,21 @@ impl ChipSaid {
             said.push_str(&format!(" · {}", setup.said()));
             return said;
         }
-        if let Some(model) = &self.model {
-            said.push_str(&format!(" › {model}"));
-        }
-        if let Some(effort) = &self.effort {
-            said.push_str(&format!(" · {effort}"));
+        match (self.model_and_effort(), &self.effort) {
+            (Some(model), _) => said.push_str(&format!(" › {model}")),
+            (None, Some(effort)) => said.push_str(&format!(" · {effort}")),
+            (None, None) => {}
         }
         said
+    }
+
+    /// The model and its effort, as the chip says them after the source's name.
+    pub(crate) fn model_and_effort(&self) -> Option<String> {
+        let model = self.model.as_ref()?;
+        Some(match &self.effort {
+            Some(effort) => format!("{model} · {effort}"),
+            None => model.clone(),
+        })
     }
 }
 

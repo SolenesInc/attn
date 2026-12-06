@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url';
 export const MOCK_SIGMA_CONFIG = '.attn-mock-sigma.json';
 export const MOCK_SIGMA_EXECUTABLE = fileURLToPath(import.meta.url);
 export const MOCK_SIGMA_PID = 'mock-sigma.pid';
-export const MOCK_SIGMA_MODEL = { provider: 'anthropic', id: 'claude-opus-5-5', efforts: ['low', 'medium', 'high'] };
-export const MOCK_SIGMA_OTHER_MODEL = { provider: 'anthropic', id: 'claude-fable-5-2', efforts: ['low', 'medium', 'high'] };
+export const MOCK_SIGMA_MODEL = { provider: 'anthropic', id: 'claude-opus-5-5', name: 'Claude Opus 5.5', efforts: ['low', 'medium', 'high'] };
+export const MOCK_SIGMA_OTHER_MODEL = { provider: 'anthropic', id: 'claude-fable-5-2', name: 'Claude Fable 5.2', efforts: ['low', 'medium', 'high'] };
 export const MOCK_SIGMA_ANSWERS = '.attn-mock-sigma.answers.jsonl';
 export const MOCK_SIGMA_ACCOUNTS = '.attn-mock-sigma.accounts.json';
 // The code a mock provider's terminal sign-in takes, as a provider's page would show it.
@@ -356,8 +356,8 @@ class Server {
         return { version: 'mock', protocol: 6 };
       case 'models/list':
         return this.providers.map((p) => ({ provider: p.id, models: [
-          { id: MOCK_SIGMA_MODEL.id, name: 'Claude Opus 5.5', description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts },
-          { id: MOCK_SIGMA_OTHER_MODEL.id, name: 'Claude Fable 5.2', description: 'The mock Sigma model to switch to', efforts: MOCK_SIGMA_OTHER_MODEL.efforts },
+          { id: MOCK_SIGMA_MODEL.id, name: MOCK_SIGMA_MODEL.name, description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts },
+          { id: MOCK_SIGMA_OTHER_MODEL.id, name: MOCK_SIGMA_OTHER_MODEL.name, description: 'The mock Sigma model to switch to', efforts: MOCK_SIGMA_OTHER_MODEL.efforts },
         ] }));
       case 'providers/list':
         return this.providers.map((p) => ({

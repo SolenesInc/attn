@@ -7,8 +7,15 @@ use rune::El;
 use serde_json::Value;
 
 use crate::State;
+use crate::settings::route::ChipWords;
 
-pub(super) fn build(pane: &str, chat: &Chat, facts: &Facts, now_ms: i64, t: &Tokens) -> El {
+pub(super) fn build(
+    pane: &str,
+    chat: &Chat,
+    (facts, chip): (&Facts, Option<&ChipWords>),
+    now_ms: i64,
+    t: &Tokens,
+) -> El {
     let state = chat.state().cloned().unwrap_or_default();
     let key = |part: &str| format!("tile.{pane}.chat.{part}");
     let mut said = Vec::new();
@@ -84,7 +91,8 @@ pub(super) fn build(pane: &str, chat: &Chat, facts: &Facts, now_ms: i64, t: &Tok
         said.push((key("jobs"), jobs, t.text_secondary));
     }
     let mut aside = Vec::new();
-    if let Some(model) = model(&state) {
+    let model = chip.and_then(|chip| chip.said().model_and_effort());
+    if let Some(model) = model.or_else(|| model_id(&state)) {
         aside.push((key("model"), model));
     }
     if let Some(tokens) = state.get("tokens").and_then(Value::as_f64) {
@@ -96,12 +104,13 @@ pub(super) fn build(pane: &str, chat: &Chat, facts: &Facts, now_ms: i64, t: &Tok
     attn_ui::blocks::chat_state(key("state"), said, aside, t)
 }
 
-/// What the chat runs on, as its strip and its model chip say it.
-pub(super) fn model_words(chat: &Chat) -> Option<String> {
-    model(chat.state()?)
+/// Whether the chat says which model it runs on.
+pub(super) fn names_a_model(chat: &Chat) -> bool {
+    chat.state().and_then(model_id).is_some()
 }
 
-fn model(state: &Value) -> Option<String> {
+/// The model as the chat names it, for a strip whose chip can't name it yet.
+fn model_id(state: &Value) -> Option<String> {
     let model = state.get("model")?;
     let provider = model.get("provider").and_then(Value::as_str)?;
     let named = model

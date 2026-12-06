@@ -343,7 +343,7 @@ pub(crate) fn body(
         .min_h(0.0)
         .fill(t.bg_tile)
         .child(rows)
-        .child(state_line::build(pane, chat, facts, now_ms, t))
+        .child(state_line::build(pane, chat, (facts, chip), now_ms, t))
         .child(talk::dock((pane, session), chat, talk, chip, t))
 }
 

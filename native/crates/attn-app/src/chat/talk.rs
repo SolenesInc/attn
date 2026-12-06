@@ -555,7 +555,7 @@ pub(super) fn chords(state: &mut State, session: &str, ev: &KeyEvent, tx: &mut T
     let Some(chat) = state.facts.chats.get(session) else {
         return false;
     };
-    if chord(MODEL_CHORD).matches(ev) && super::state_line::model_words(chat).is_some() {
+    if chord(MODEL_CHORD).matches(ev) && super::state_line::names_a_model(chat) {
         crate::settings::open_route_picker(state, model_target(session), tx);
         return true;
     }

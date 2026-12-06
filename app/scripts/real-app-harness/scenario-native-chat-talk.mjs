@@ -215,14 +215,14 @@ try {
     runner.assert(focusedKey(await driver.tree()) === FILTER, 'the picker opens with the keyboard in its filter', focusedKey(await driver.tree()));
     await driver.typeInto(null, 'fable');
     await driver.pressKey('Enter');
-    await driver.waitFor({ key: pane('model'), name: MOCK_SIGMA_OTHER_MODEL.id });
+    await driver.waitFor({ key: pane('model'), name: MOCK_SIGMA_OTHER_MODEL.name });
     await driver.waitFor({ key: FILTER }, { gone: true });
     await driver.pressKey('mod+shift+m');
     await driver.waitFor({ key: FILTER });
     await driver.pressKey('Right');
     for (const _ of MOCK_SIGMA_OTHER_MODEL.efforts) await driver.pressKey('Down');
     await driver.pressKey('Enter');
-    await driver.waitFor({ key: pane('model'), name: `${MOCK_SIGMA_OTHER_MODEL.id} · high` });
+    await driver.waitFor({ key: pane('model'), name: `${MOCK_SIGMA_OTHER_MODEL.name} · high` });
     await driver.waitFor({ key: FILTER }, { gone: true });
     await driver.atRest();
   });
