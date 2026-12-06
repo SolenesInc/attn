@@ -284,13 +284,24 @@ fn the_next_review_key_gives_each_suggestion_card_the_keyboard_in_turn_and_tab_a
 }
 
 #[test]
-fn esc_on_a_focused_card_drops_it_and_a_refused_refinement_says_why_and_leaves_no_card() {
+fn esc_on_a_focused_card_drops_it_and_its_outline_dot_and_a_refused_refinement_says_why_and_leaves_no_card()
+ {
     let disk = Disk::with(&[(PATH, NOTE)]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
 
+    show_files(&mut world, "notebook");
+    let outline_says = |world: &World| {
+        world
+            .screen()
+            .get(Target::key("notebook.outline.0"))
+            .description
+    };
+    assert_eq!(outline_says(&world), None);
+
     let id = refine_passage(&mut world, "clarify");
     disk.answer(&mut world, PATH, &id, &["Clearer.", "Plainer."]);
+    assert_eq!(outline_says(&world).as_deref(), Some("Holds a suggestion"));
     world.gesture(|d| d.click(Target::key(&card(&id))));
     world.settle();
     assert_eq!(
@@ -318,6 +329,7 @@ fn esc_on_a_focused_card_drops_it_and_a_refused_refinement_says_why_and_leaves_n
         "a dropped card's words leave the passage: {}",
         world.screen()
     );
+    assert_eq!(outline_says(&world), None);
 
     disk.refuse_refines(1);
     let refused = refine_passage(&mut world, "list");

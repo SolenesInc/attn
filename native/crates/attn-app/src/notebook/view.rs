@@ -645,22 +645,32 @@ fn draft_of<'a>(state: &'a mut State, id: &SurfaceId) -> &'a mut rune::TextEdit 
 }
 
 /// The open note's headings, each moving the caret to its heading, by keyboard too: arrows
-/// walk them and Return picks one.
+/// walk them and Return picks one. A dot marks a section holding an edit to review, in its
+/// author's colour, or else a suggestion.
 fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> Block {
     let headings = outline(&open.draft.text());
     let count = headings.len();
-    let waiting = match &open.draft {
-        Draft::Note(editor) => editor.attribution.waiting_lines(),
-        Draft::Field(_) => Vec::new(),
+    let (waiting, suggested) = match &open.draft {
+        Draft::Note(editor) => (
+            editor.attribution.waiting_lines(),
+            editor
+                .margin
+                .suggestions
+                .iter()
+                .map(|s| editor.doc.pos(s.start).line)
+                .collect(),
+        ),
+        Draft::Field(_) => (Vec::new(), Vec::new()),
     };
     let starts: Vec<usize> = headings.iter().map(|h| h.line - 1).collect();
     let rows = headings.into_iter().enumerate().map(|(i, h)| {
         let id = id.clone();
         let section = starts[i]..starts.get(i + 1).copied().unwrap_or(usize::MAX);
-        let waits = waiting
+        let review = waiting
             .iter()
             .find(|(line, _)| section.contains(line))
             .map(|(_, author)| super::editor::attribution::author_color(author, t));
+        let suggestion = suggested.iter().any(|line| section.contains(line));
         let row = ListRow::new(key(&id, &format!("outline.{i}")), h.text.clone())
             .depth(h.level.saturating_sub(1).min(3) as u8);
         let row = if h.level == 1 {
@@ -668,14 +678,17 @@ fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> B
         } else {
             row.quiet_title(h.text)
         };
-        let row = match waits {
-            Some(ink) => row.aside(dot(ink, DotShape::Filled, DotSize::Small)),
-            None => row,
+        let row = match (review, suggestion) {
+            (Some(ink), _) => row.aside(dot(ink, DotShape::Filled, DotSize::Small)),
+            (None, true) => row.aside(dot(t.accent, DotShape::Hollow, DotSize::Small)),
+            (None, false) => row,
         };
         let row = row.build(t);
-        let row = match waits {
-            Some(_) => row.description("Holds an edit to review"),
-            None => row,
+        let row = match (review.is_some(), suggestion) {
+            (true, true) => row.description("Holds an edit to review and a suggestion"),
+            (true, false) => row.description("Holds an edit to review"),
+            (false, true) => row.description("Holds a suggestion"),
+            (false, false) => row,
         };
         row.on_press_tx(move |state: &mut State, tx: &mut Tx| {
             super::reveal_heading(state, &id, i, tx)
