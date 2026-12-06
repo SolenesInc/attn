@@ -132,15 +132,19 @@ plan or a letter, write it in the Notebook so you both work in one file:
 3. Propose each change with `attn notebook edit`, as above, so the user sees
    it as yours.
 
+The live editor is at the home. On an outpost, `attn open` shows the note in
+a markdown tile instead.
+
 The user types in the note while you work, and may start the note from the
 launcher instead. A comment the user sends from the note reaches you as a
 "Markdown Annotations" message with the note's path, the quoted passage and
 the comment.
 
 `writing-inbox/` holds plain markdown: no frontmatter and no `sources:`. When
-it is clear where a note belongs, such as a project's folder under
-`knowledge/projects/`, move it there with `mv`. The note keeps its marks of
-who wrote what, and an open editor follows the move.
+a document becomes durable knowledge, such as a project's plan, move it into
+its folder under `knowledge/` with `mv`, then give it the frontmatter and
+`sources:` the rules below ask for. The note keeps its marks of who wrote
+what, and an open editor follows the move.
 
 ## Rules that keep the knowledge base trustworthy
 

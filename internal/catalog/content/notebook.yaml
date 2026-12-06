@@ -6,7 +6,7 @@ groups:
     summary: "edit a note in the Notebook"
     map:
       rows:
-        - {need: "Edit a Notebook note", tools: [notebook_edit], references: [notebook]}
+        - {need: "Write a post with the user, or edit a note", tools: [notebook_edit], references: [notebook]}
     doc: |
       The Notebook is the folder of notes of the calling session's profile. `attn skill --reference notebook` says how to read and change it.
     flags:

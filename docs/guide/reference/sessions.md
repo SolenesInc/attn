@@ -61,21 +61,24 @@ covers machine paths and what happens when a machine is unreachable.
 ### Start a note
 
 The launcher also starts a note in your profile's Notebook. Option+N (Alt+N on
-Linux) in the launcher, or **Note** in its harness row, switches it to Note.
-Cmd+Option+W (Ctrl+Alt+W on Linux) and **New note** in the command palette
-open it there, and so does Cmd+N inside the Notebook.
+Linux), or **Note** in the launcher's harness row, switches it to Note, and
+picking a harness switches it back. Cmd+Option+W (Ctrl+Alt+W on Linux) and
+**New note** in the command palette open the launcher on Note, and so does
+Cmd+N (Ctrl+Shift+N on Linux) inside the Notebook.
 
-Type a title and press Enter. Attn writes `writing-inbox/<title>.md`, with the
-title as its heading, and opens it in an editor tile beside the agent you were
-on. The caret waits under the heading, and the editor sends your comments to
-that agent ([In a Notebook note](annotations.md#in-a-notebook-note)).
+Type a title and press Enter. Attn writes a note named after the title, such
+as `writing-inbox/launch-post.md` for "Launch post", with the title as its
+heading. It opens the note in an editor tile beside the agent you were on. The
+caret waits under the heading, and the editor sends your comments to that
+agent ([In a Notebook note](annotations.md#in-a-notebook-note)).
 
+- The chip before the field shows the folder the note goes in,
+  `writing-inbox/` at first. Tab and Shift+Tab move to the next Notebook
+  folder, and the launcher starts in the last folder you chose.
 - When a note with that name exists in any folder, Enter opens it instead of
   writing a second one.
-- The list also offers notes whose paths match the title. ↑ and ↓ move through
-  it.
-- Tab and Shift+Tab move to the next Notebook folder. The launcher starts in
-  the last folder you chose.
+- The list also offers notes whose paths match the title. ↑ and ↓ move
+  through it.
 
 ## Worktrees
 

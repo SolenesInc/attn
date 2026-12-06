@@ -1,8 +1,8 @@
 # Markdown
 
-To show the user a markdown document, open it in a tile next to the current session. Edit the file instead of opening it again. To open the tile next to another session, add `--session <id>`.
+To show the user a markdown document, open it in a tile next to the current session. Edit the file instead of opening it again. To open the tile next to another session, add `--session <id>`. Outside attn, a seed id needs `--profile <name|id>` when several profiles exist.
 
-A file inside your profile's Notebook opens in a live editor instead, where the user edits it with you. To write a document with the user, read `attn skill --reference notebook`. Outside attn, a seed id needs `--profile <name|id>` when several profiles exist.
+A `.md` file inside your profile's Notebook opens in a live editor instead, where the user edits it with you. To write a document with the user, read `attn skill --reference notebook`.
 
 `attn skill --reference showing` says what the tile renders and how to write a document a reader understands on the first read.
 
