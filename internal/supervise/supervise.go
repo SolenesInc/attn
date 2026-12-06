@@ -40,6 +40,9 @@ var RestartBackoff = []time.Duration{
 	30 * time.Second,
 }
 
+// Plugin starts take 20–30 ms on an idle machine. On a loaded desktop, four starts in a row passed 5 s and were killed before they connected.
+const StartDeadline = 60 * time.Second
+
 const DisconnectGrace = 5 * time.Second
 
 const StableConnection = 60 * time.Second
@@ -432,7 +435,7 @@ func (s *Supervisor) NoteDisconnected(name string, generation uint64) {
 	capturedProcess := c.process
 	capturedGeneration := c.generation
 	c.disconnectTimer = s.clock.AfterFunc(DisconnectGrace, func() {
-		s.disconnectExpired(name, capturedGeneration, capturedProcess)
+		s.connectionOverdue(name, capturedGeneration, capturedProcess, DisconnectGrace)
 	})
 	s.mu.Unlock()
 	s.notify(name)
@@ -494,6 +497,10 @@ func (s *Supervisor) spawnLocked(c *child) error {
 	c.process = process
 	c.startedAt = s.clock.Now()
 	name := c.name
+	stopTimer(&c.disconnectTimer)
+	c.disconnectTimer = s.clock.AfterFunc(StartDeadline, func() {
+		s.connectionOverdue(name, generation, process, StartDeadline)
+	})
 	exited := make(chan struct{})
 	c.exited = exited
 	go func(name string, generation uint64, process Process) {
@@ -613,7 +620,7 @@ func (s *Supervisor) markStable(name string, generation uint64) {
 	s.notify(name)
 }
 
-func (s *Supervisor) disconnectExpired(name string, generation uint64, process Process) {
+func (s *Supervisor) connectionOverdue(name string, generation uint64, process Process, waited time.Duration) {
 	s.mu.Lock()
 	c := s.children[name]
 	if c == nil || generation != c.generation || c.process != process || c.phase == PhaseConnected || c.desired != DesiredRunning {
@@ -622,7 +629,7 @@ func (s *Supervisor) disconnectExpired(name string, generation uint64, process P
 	}
 	c.disconnectTimer = nil
 	s.mu.Unlock()
-	s.logf("supervise: %q generation %d stayed disconnected for %s; stopping it", name, generation, DisconnectGrace)
+	s.logf("supervise: %q generation %d went %s without a connection; stopping it", name, generation, waited)
 	_ = process.Kill()
 }
 

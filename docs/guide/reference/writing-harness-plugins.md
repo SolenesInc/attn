@@ -224,18 +224,13 @@ the reports for you.
 
 ## When the plugin restarts
 
-Attn restarts a plugin that exits, crashes or loses its connection for more
-than five seconds. The harness keeps running in its terminal. On every
-connection `client.connect()` gives `recover` the launches Attn still holds for
-the plugin. Rebuild what you keep in memory before `recover` returns. The SDK
-then registers the driver, and Attn can deliver input again. The sample keeps
-nothing in memory: its socket path comes from the `run_id`, and the harness
-deduplicates input by ID.
-
-The five seconds count only from a lost connection. A plugin that has not
-connected yet keeps running, however long its start takes, and Attn restarts it
-only if it exits. A replacement, update or reload waits 15 seconds for the first
-connection, as [Replace, reload and update](#replace-reload-and-update) says.
+Attn restarts a plugin that exits, crashes, loses its connection for more than
+five seconds or has not connected 60 seconds after it started. The harness keeps
+running in its terminal. On every connection `client.connect()` gives `recover`
+the launches Attn still holds for the plugin. Rebuild what you keep in memory
+before `recover` returns. The SDK then registers the driver, and Attn can
+deliver input again. The sample keeps nothing in memory: its socket path comes
+from the `run_id`, and the harness deduplicates input by ID.
 
 ## Replace, reload and update
 
@@ -273,7 +268,8 @@ connected; a first install answers once the plugin is installed and started. A
 replacement or update that exits or does not connect within 15 seconds is taken
 back: Attn restores the previous copy, restarts it, and the command fails with
 the reason. A reload has no previous copy to restore, so it fails. Attn keeps
-the reloaded plugin running and restarts it if it exits, as after a crash.
+the reloaded plugin running, and restarts it if it exits or has still not
+connected 60 seconds after it started.
 
 The restart reaches only the plugin's own process. Code the harness loaded from
 the plugin's folder, such as an extension a TUI agent runs in its own process,

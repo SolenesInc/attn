@@ -136,23 +136,49 @@ func TestDisconnectGraceReconnectAndKill(t *testing.T) {
 	})
 }
 
-func TestAStartThatHasNotConnectedYetKeepsRunningUntilItConnects(t *testing.T) {
+func TestAStartHasUntilTheStartDeadlineToConnect(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clock := newFakeClock()
 		launcher := &fakeLauncher{}
 		supervisor := New(Options{Clock: clock})
 		t.Cleanup(supervisor.Shutdown)
-		_ = supervisor.Ensure("fixture", launcher.start)
-		started, _ := supervisor.Snapshot("fixture")
+		_ = supervisor.Ensure("slow", launcher.start)
+		_ = supervisor.Ensure("hung", launcher.start)
+		slow, _ := supervisor.Snapshot("slow")
 
-		clock.Advance(time.Hour)
+		clock.Advance(StartDeadline - time.Millisecond)
+		synctest.Wait()
+		if kills := launcher.handle(0).killCount() + launcher.handle(1).killCount(); kills != 0 {
+			t.Fatalf("kills just before the start deadline=%d, want 0", kills)
+		}
+		if !supervisor.NoteConnected("slow", slow.Generation) {
+			t.Fatal("a start that connected just before the deadline was rejected")
+		}
+
+		clock.Advance(time.Millisecond)
 		synctest.Wait()
 		if kills := launcher.handle(0).killCount(); kills != 0 {
-			t.Fatalf("an hour into a start that has not connected: kills=%d, want the process left running", kills)
+			t.Fatalf("kills of the start that connected in time=%d, want 0", kills)
 		}
-		if !supervisor.NoteConnected("fixture", started.Generation) {
-			t.Fatal("the slow start could not connect")
+		if kills := launcher.handle(1).killCount(); kills != 1 {
+			t.Fatalf("kills of the start that never connected=%d, want 1", kills)
 		}
+		waitFor(t, func() bool {
+			hung, _ := supervisor.Snapshot("hung")
+			return hung.Phase == PhaseBackoff && hung.RestartAttempt == 1
+		})
+		clock.Advance(RestartBackoff[0])
+		waitFor(t, func() bool { return launcher.count() == 3 })
+
+		clock.Advance(StartDeadline)
+		synctest.Wait()
+		if kills := launcher.handle(2).killCount(); kills != 1 {
+			t.Fatalf("kills of the restarted start that never connected=%d, want 1", kills)
+		}
+		waitFor(t, func() bool {
+			hung, _ := supervisor.Snapshot("hung")
+			return hung.Phase == PhaseBackoff && hung.RestartAttempt == 2
+		})
 	})
 }
 

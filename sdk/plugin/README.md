@@ -90,9 +90,10 @@ attributed input and compaction wait for it. Reports sent while `spawn` or
 `resume` is still running are queued, except `run.pullRequest`, which attn
 refuses until the launch is up.
 
-Attn supervises installed plugin processes. A clean exit, crash, or connection
-loss longer than five seconds triggers a restart with bounded backoff. Rebuild
-in-memory state from durable sources in `recover` before it returns. A harness
+Attn supervises installed plugin processes. A clean exit, a crash, a connection
+loss longer than five seconds, or no connection 60 seconds after the plugin
+started triggers a restart with bounded backoff. Rebuild in-memory state from
+durable sources in `recover` before it returns. A harness
 started by a driver keeps running while its plugin restarts, and attn holds
 direct input until recovery finishes.
 
