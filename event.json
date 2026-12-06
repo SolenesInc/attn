@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Installed plugin skill scripts lose the execute bit",
+  "at": "2026-12-06T01:51:29.660Z",
+  "detail": "Commit 81f3259bc. P1: Installed plugin skill scripts lose the execute bit\n\n\n- **Location:** `internal/attnskill/plugin_skills.go:258`.\n- **Trigger:** a plugin skill bundles an executable, such as `scripts/do.sh`.\n- **Why it matters:** attn writes it as `0644`, so a skill that runs the file directly gets \"permission denied\". An agent can work around it with `bash do.sh` or `chmod`, so this is the weakest finding.\n- **Fix needs:** carry the source's execute bit into the installed file, on first write and on update.\n- **Measured:** source `-rwxr-xr-x`, installed `-rw-r--r--` under `.claude/skills`.\n"
+}
