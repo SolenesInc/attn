@@ -8,11 +8,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Base64
 import androidx.core.app.NotificationCompat
-import codes.attn.crypto.Hpke
+import codes.attn.crypto.PushSeal
 import codes.attn.keychain.SealedFiles
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import java.security.GeneralSecurityException
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -99,21 +98,22 @@ class PushNote(json: JSONObject) {
   }
 
   companion object {
-    private val info = "attn push v1".toByteArray()
-
     fun open(context: Context, ciphertext: String): PushNote? = try {
-      val keys = SealedFiles(context).read("device-keys")?.let { JSONObject(it.toString(Charsets.UTF_8)) }
-      keys?.let { Hpke.open(base64Url(it.getString("noise")), info, base64Url(ciphertext)) }
-        ?.let { PushNote(JSONObject(it.toString(Charsets.UTF_8))) }
-    } catch (error: GeneralSecurityException) {
-      null
+      val sealed = fromBase64Url(ciphertext)
+      val pushKeys = SealedFiles(context).read("push-keys")?.let { JSONObject(it.toString(Charsets.UTF_8)) }
+      val key = PushSeal.keyId(sealed)?.let { pushKeys?.optJSONObject(toBase64Url(it)) }?.let { fromBase64Url(it.getString("key")) }
+      key?.let { PushSeal.open(it, sealed) }?.let { PushNote(JSONObject(it.toString(Charsets.UTF_8))) }
     } catch (error: JSONException) {
       null
     } catch (error: IllegalArgumentException) {
       null
     }
 
-    private fun base64Url(text: String) = Base64.decode(text, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    private const val base64UrlFlags = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+
+    private fun fromBase64Url(text: String) = Base64.decode(text, base64UrlFlags)
+
+    private fun toBase64Url(bytes: ByteArray) = Base64.encodeToString(bytes, base64UrlFlags)
   }
 }
 

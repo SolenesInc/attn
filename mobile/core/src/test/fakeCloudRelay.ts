@@ -102,8 +102,8 @@ export const frame = (type: number, connId: number, payload: Uint8Array = new Ui
 const imageChunkBytes = 40 << 10
 
 type Listener = {
-  onmessage?: (event: { data: ArrayBuffer | string }) => void
-  onclose?: (event: { code: number }) => void
+  onmessage?: ((event: { data: ArrayBuffer | string }) => void) | undefined
+  onclose?: ((event: { code: number }) => void) | undefined
 }
 
 export class FakeCloudRelay {
@@ -113,6 +113,7 @@ export class FakeCloudRelay {
   handshake: 'answers' | 'refuses' | 'predates hybrid handshakes' = 'answers'
   homePings = 0
   welcomeApi: number | undefined
+  pushKey: { readonly id: string; readonly key: string } | undefined
   readonly images = new Map<string, { mimeType: string; bytes: Uint8Array }>()
   readonly heldImageRequests: Array<() => void> = []
   holdImageReplies = false
@@ -200,6 +201,7 @@ export class FakeSocket implements Listener {
         api: this.cloudRelay.welcomeApi ?? message.api,
         home_name: 'Mac',
         profile: { id: 'p', name: 'personal' },
+        ...(this.cloudRelay.pushKey ? { push_key: this.cloudRelay.pushKey } : {}),
       })
       this.cloudRelay.sessions(this, [])
     }

@@ -296,7 +296,7 @@ Non-fatal. The socket stays open. `code` values:
 
 ## Push notifications
 
-The home sends a paired phone a notification while the app is closed, such as "an agent is waiting". The home encrypts the content to the device's key; the Cloud Relay forwards the ciphertext to the device's push service, the Apple Push Notification service (APNs) for an iPhone or Firebase Cloud Messaging (FCM) for Android, and the phone decrypts it. The Cloud Relay never sees the content, and the home does not know which push service a device uses.
+The home sends a paired phone a notification while the app is closed, such as "an agent is waiting". The home encrypts the content with a key only it and the device hold; the Cloud Relay forwards the ciphertext to the device's push service, the Apple Push Notification service (APNs) for an iPhone or Firebase Cloud Messaging (FCM) for Android, and the phone decrypts it. The Cloud Relay never sees the content, and the home does not know which push service a device uses.
 
 ### Registering a push token
 
