@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Sheet test C7 assumed the has_charter stub hides a fragment row; first-day became a tools-or-CLI choice",
+  "at": "2026-12-06T06:11:29.476Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "cmd/prompt-editor/test/sheet.mjs",
+    "line": 157
+  },
+  "culprit": "f6756502b0b9f4ea4b97bb7dd0a33fbc6557f99d"
+}
