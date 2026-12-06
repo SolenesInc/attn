@@ -136,24 +136,23 @@ func TestDisconnectGraceReconnectAndKill(t *testing.T) {
 	})
 }
 
-func TestRestartsProcessThatNeverConnects(t *testing.T) {
+func TestAStartThatHasNotConnectedYetKeepsRunningUntilItConnects(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clock := newFakeClock()
 		launcher := &fakeLauncher{}
 		supervisor := New(Options{Clock: clock})
 		t.Cleanup(supervisor.Shutdown)
 		_ = supervisor.Ensure("fixture", launcher.start)
+		started, _ := supervisor.Snapshot("fixture")
 
-		clock.Advance(DisconnectGrace)
-		if got := launcher.handle(0).killCount(); got != 1 {
-			t.Fatalf("kills after startup grace=%d, want 1", got)
+		clock.Advance(time.Hour)
+		synctest.Wait()
+		if kills := launcher.handle(0).killCount(); kills != 0 {
+			t.Fatalf("an hour into a start that has not connected: kills=%d, want the process left running", kills)
 		}
-		waitFor(t, func() bool {
-			snapshot, _ := supervisor.Snapshot("fixture")
-			return snapshot.Phase == PhaseBackoff && snapshot.RestartAttempt == 1
-		})
-		clock.Advance(RestartBackoff[0])
-		waitFor(t, func() bool { return launcher.count() == 2 })
+		if !supervisor.NoteConnected("fixture", started.Generation) {
+			t.Fatal("the slow start could not connect")
+		}
 	})
 }
 
