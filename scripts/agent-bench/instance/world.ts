@@ -276,7 +276,7 @@ const HELP = (word: string) => word === "--help" || word === "-h"
 
 /** One line of the daemon's log for a tool call this session made, in order. */
 export type ToolOutcome = { at: number; command: string; refused?: string }
-const TOOL_LOG = /agent tools: (\w+) by .* \(session ([^)]+)\): (?:ok|refused ([\s\S]*))$/
+const TOOL_LOG = /agent tools: (\w+)(?: .*)? by .* \(session ([^)]+)\): (?:ok|refused ([\s\S]*))$/
 export const toolOutcomes = (log: string, session: string): ToolOutcome[] =>
   log.split("\n").flatMap((line) => {
     const m = line.match(TOOL_LOG)
