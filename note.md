@@ -1,0 +1,5 @@
+Delegation routing in the app, behind **Delegation routing** in Settings → Experimental (with `repository_resolver_enabled`), shown once the home has an outpost. The Machines tile gets a **New delegations →** strip for `delegation.routing` (⌥R from the tile's filter; Ctrl+Alt+Shift+R on Linux) and a line naming agents that route elsewhere; the palette's **Route <agent>'s delegations…** sets or clears one agent's routing; the agent's header reads `delegates → X` when it isn't `here`, and the chain popover says whether that was set on the agent, inherited, or the global choice. Settings → Machines shows and edits each machine's groups, which then work as a routing.
+
+Recorded live on Linux (Xvfb), instance with one unreachable outpost: strip → auto, groups → gpu, palette → gpu, header and chain (set / inherited), clear back to global, strip → here, groups cleared.
+
+![C52 recording](https://land-feed.caketroll.cloud/m/SolenesInc/attn/596d7b8ba9191d46960f2bad663e9c70ea6ab7da005142ba380efd708efb8b02.mp4)
