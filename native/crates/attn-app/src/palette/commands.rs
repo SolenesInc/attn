@@ -382,13 +382,14 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         commands.push(
             Command::new(
                 "notebook-next-review",
-                "Next edit to review",
+                "Next edit or suggestion to review",
                 &[
                     "review", "edit", "agent", "changes", "next", "author", "notebook",
+                    "suggestion", "refine",
                 ],
                 Action::NotebookNextReview,
             )
-            .describe("Moves to the next edit someone else made in the note that waits for you")
+            .describe("Moves to the next edit someone else made, or suggestion, that waits for you in the note")
             .shortcut(Some(Action::NotebookNextReview)),
         );
     }
