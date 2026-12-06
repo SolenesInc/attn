@@ -181,8 +181,10 @@ binding says. attn's courier carries the watch (`internal/courier`,
 - **Tool results `[2ebc9c6, de98c78]`:** the model reads the text and image
   blocks, and the JSON of `structuredContent` only when there is no content. On
   Sigma's own loop an image goes as an `input_image` (pi-mcp 1.5.2), and on the
-  Claude path Sigma passes the result to Claude Code unchanged. Text is cut at
-  20 KiB (pi-mcp) and 50 KB (the harness); images pass whole. Code-mode
+  Claude path Sigma passes the result to Claude Code unchanged. pi-mcp cuts
+  text past 20 KiB to its first and last 10 KiB around `…N chars truncated…`,
+  under a `Warning: truncated output` header, and saves nothing (pi-mcp 1.5.2,
+  read from the source); images pass whole. Code-mode
   programs read only a result's text, or `structuredContent` when the tool has
   an `outputSchema`, never its images.
 - HTTP 401/errors surface up to 500 chars of the server body in

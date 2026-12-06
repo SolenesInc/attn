@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -442,14 +443,14 @@ func TestWhatAScriptCanMakeTheDaemonKeepIsBoundedAndSaysWhatItDropped(t *testing
 		},
 		{
 			name:     "more logged and returned than fits",
-			source:   "for (let i = 0; i < 4; i++) console.log('x'.repeat(39999));\nreturn 'y'.repeat(100005)",
+			source:   fmt.Sprintf("for (let i = 0; i < 4; i++) console.log('x'.repeat(%d));\nreturn 'y'.repeat(%d)", script.ResultText*2/5-1, script.ResultText+5),
 			logged:   script.ResultText,
 			returned: script.ResultText,
-			dropped:  60_000 + 5,
+			dropped:  script.ResultText*3/5 + 5,
 		},
 		{
 			name:     "exactly what fits",
-			source:   "console.log('é'.repeat(99999));\nreturn 'é'.repeat(100000)",
+			source:   fmt.Sprintf("console.log('é'.repeat(%d));\nreturn 'é'.repeat(%d)", script.ResultText-1, script.ResultText),
 			logged:   script.ResultText - 1,
 			returned: script.ResultText,
 		},

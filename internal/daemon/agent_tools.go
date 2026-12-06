@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/mcpserver"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/script"
 )
 
 //go:embed agent_tools_generated.json
@@ -232,7 +233,7 @@ func (def agentToolDefinition) parsedInput() *mcpserver.Schema {
 	return parsedSchema(def.Name, def.InputSchema)
 }
 
-var inEveryRequest = map[string]any{"anthropic/alwaysLoad": true}
+var claudeCodeMeta = map[string]any{"anthropic/alwaysLoad": true, "anthropic/maxResultSizeChars": script.ResultText}
 
 func (def scriptToolDefinition) offered(name string) mcpserver.Tool {
 	input, err := json.Marshal(map[string]any{
@@ -245,14 +246,14 @@ func (def scriptToolDefinition) offered(name string) mcpserver.Tool {
 		panic(fmt.Sprintf("%s: input schema: %v", name, err))
 	}
 	return mcpserver.Tool{
-		Name: name, Title: def.Title, Description: def.Description, InputSchema: input, Meta: inEveryRequest,
+		Name: name, Title: def.Title, Description: def.Description, InputSchema: input, Meta: claudeCodeMeta,
 		Annotations: &mcpserver.Annotations{Title: def.Title},
 	}
 }
 
 func (def agentToolDefinition) offered() mcpserver.Tool {
 	return mcpserver.Tool{
-		Name: def.Name, Title: def.Title, Description: def.Description, InputSchema: def.InputSchema, Meta: inEveryRequest,
+		Name: def.Name, Title: def.Title, Description: def.Description, InputSchema: def.InputSchema, Meta: claudeCodeMeta,
 		Annotations: &mcpserver.Annotations{Title: def.Title, ReadOnlyHint: def.Effect == catalog.EffectRead},
 	}
 }

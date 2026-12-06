@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/script"
 )
 
 func TestTheSkillAndGuideToolsPrintTheMapReferencesAndPages(t *testing.T) {
@@ -80,6 +81,16 @@ func TestTheViewGuideGivesTheViewLanguageWhileViewsAreOn(t *testing.T) {
 			}
 		}
 	}
+
+	pages := "return [view_guide({part: \"script\"}), view_guide({part: \"data\"})]"
+	if text, failed := agent.script(t, "attn_record", pages); failed || !strings.Contains(text, "#### Reference tiles") || !strings.Contains(text, "## data") || strings.Contains(text, "attn left out") || len([]rune(text)) > script.ResultText {
+		t.Errorf("%s answered %d characters, want both pages whole within the %d attn's tools tell Claude Code they answer:\n%.300s", pages, len([]rune(text)), script.ResultText, text)
+	}
+	every := "const guide = view_guide({}); return [guide, ...[...guide.matchAll(/^\\| ([a-z-]+) \\| `/gm)].map(row => view_guide({part: row[1]}))]"
+	if text, _ := agent.script(t, "attn_record", every); !strings.Contains(text, "attn left out ") || len([]rune(text)) > script.ResultText {
+		t.Errorf("the whole guide in one call answered %d characters, want it cut to %d with attn's notice", len([]rune(text)), script.ResultText)
+	}
+
 	if text, failed := agent.script(t, "attn_record", "return view_guide({part: \"nope\"})"); !failed || !strings.Contains(text, "the view language has no part nope") || !strings.Contains(text, "Fix: Name a part") {
 		t.Errorf("view_guide of an unknown part answered %s, want a refusal with a fix", text)
 	}

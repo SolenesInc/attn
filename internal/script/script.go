@@ -42,7 +42,7 @@ var DefaultLimits = Limits{
 }
 
 const (
-	ResultText = 100_000 // Claude Code 2.1.330 saves a longer MCP result to a file, so what a script logs or returns past this never reaches its model.
+	ResultText = 55_000  // attn's tools tell Claude Code 2.1.337 they answer up to this, past the 50,000 it would otherwise save to a file. It also cuts a result past 25,000 tokens: the guide's densest text, the script page's Luau, took 8,831 tokens for 20,000 characters, so 55,000 such characters are 24,230. The script page with one more page is 51,047.
 	failedText = 20_000  // The daemon's result cuts an error at 25,000; the longest command's rules, which a refusal carries, take 2,900.
 	Arguments  = 8 << 20 // All calls of one script. Of 1,000 seeds the longest body is 113 KB and the largest plot's bodies together 430 KB; a seed's body may be 1 MB.
 

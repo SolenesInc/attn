@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/script"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -437,6 +438,9 @@ func TestTheServerOffersExactlyFourToolsEachWholeInTheFirstRequest(t *testing.T)
 		names = append(names, tool.Name)
 		if tool.Meta["anthropic/alwaysLoad"] != true {
 			t.Errorf("%s is not marked to be in every request", tool.Name)
+		}
+		if size := tool.Meta["anthropic/maxResultSizeChars"]; size != float64(script.ResultText) {
+			t.Errorf("%s tells Claude Code it answers up to %v characters, want %d", tool.Name, size, script.ResultText)
 		}
 		if length := len([]rune(tool.Description)); length == 0 || length > claudeCodeKeeps {
 			t.Errorf("the description of %s is %d characters; Claude Code keeps %d", tool.Name, length, claudeCodeKeeps)

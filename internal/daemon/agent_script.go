@@ -33,7 +33,7 @@ const (
 )
 
 const (
-	scriptLedgerChars  = 58_000 // 192 notes of 190 characters, each after a read, took 41,294. attn's lines take their room before the script's text, so the ledger, with one more line of at most ledgerArgsChars and ledgerReceiptChars, stays within script.ResultText.
+	scriptLedgerChars  = 30_000 // attn's lines take their room before the script's text, so the ledger, with one more line of at most ledgerArgsChars and ledgerReceiptChars, stays within script.ResultText. 192 notes of 190 characters, each after a read, took 41,294: a call now makes about 140 of them.
 	ledgerStringChars  = 120    // The notes a script cut out of other text wrongly were 44 to 60.
 	ledgerArgsChars    = 1_000  // The longest of 131 changing calls in the stored bench runs, a plot, wrote 719.
 	ledgerReceiptChars = 20_000 // A plot of 96 children answered 12,940.

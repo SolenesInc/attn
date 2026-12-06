@@ -194,10 +194,12 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   blocks and with its other blocks. Behind gates (`mcp_content_over_structured`,
   only in claude.ai chat sessions) the content reaches it instead. Each `image`
   block reaches the model as an image block, scaled to fit 2,000 by 2,000 and
-  re-encoded as JPEG when over 512,000 bytes. A text-only result over 50,000
-  characters, or over the tool's `_meta["anthropic/maxResultSizeChars"]` up to
-  500,000 when the tool sets it, is saved to a file and the model gets a
-  2,000-byte preview. A
+  re-encoded as JPEG when over 512,000 bytes. A text-only result is saved to a
+  file, and the model gets a 2,000-byte preview, when it is over the tool's
+  `_meta["anthropic/maxResultSizeChars"]` (at most 500,000, and 50,000 when the
+  tool sets none) or over 25,000 tokens: Claude Code passes a result it
+  estimates at 12,500 tokens or fewer, at 4 characters a token, and has the API
+  count the rest. attn's tools set it to `script.ResultText`. A
   result that holds an image is never saved: past 25,000 tokens
   (`MAX_MCP_OUTPUT_TOKENS`), counting each image as 1,600, it is cut in place,
   and an image that does not fit is shrunk or replaced by `[Image left out: it

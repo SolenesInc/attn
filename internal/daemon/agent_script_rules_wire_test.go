@@ -222,8 +222,8 @@ func TestAScriptsAnswerIsWhatItReturnedOrLoggedAndThenItsChanges(t *testing.T) {
 	}
 
 	text, _ = s.agent.script(t, "attn_record", "return 'y'.repeat(150000)")
-	if length := len([]rune(text)); length > 100_000 || !strings.Contains(text, "of 150000 characters") {
-		t.Errorf("a script that returns 150000 characters answered %d of them, ending %q; want at most 100000 and what was left out", length, text[len(text)-200:])
+	if length := len([]rune(text)); length > script.ResultText || !strings.Contains(text, "of 150000 characters") {
+		t.Errorf("a script that returns 150000 characters answered %d of them, ending %q; want at most %d and what was left out", length, text[len(text)-200:], script.ResultText)
 	}
 }
 
@@ -345,7 +345,7 @@ func TestMailAScriptReturnsIsInItsAnswerOnce(t *testing.T) {
 	if _, failed := sender.script(t, "attn_do", fmt.Sprintf("agent_msg({target: %q, text: %q})", s.session, mail)); failed {
 		t.Fatal("the message was not sent")
 	}
-	if text, _ := s.agent.script(t, "attn_record", "console.log('y'.repeat(60000));\nreturn 'z'.repeat(45000) + JSON.stringify(agent_inbox())"); !strings.Contains(text, mail) || len([]rune(text)) > 100_000 {
+	if text, _ := s.agent.script(t, "attn_record", "console.log('y'.repeat(60000));\nreturn 'z'.repeat(45000) + JSON.stringify(agent_inbox())"); !strings.Contains(text, mail) || len([]rune(text)) > script.ResultText {
 		t.Errorf("a script whose answer attn cuts before the mail it returned answered %d characters, ending %q; want the mail in them", len([]rune(text)), text[max(0, len(text)-300):])
 	}
 }
@@ -526,7 +526,7 @@ func TestEveryChangeACallMadeIsInItsLedger(t *testing.T) {
 	if lines := strings.Count(attn, "\nseed_note {"); !failed || !strings.HasPrefix(said, "change_limit\n") || said != fmt.Sprintf("change_limit\n%d", made) || lines != made || made == 0 {
 		t.Errorf("a script that notes until attn refuses made %d notes and answered %d ledger lines, failed=%v:\n%.300s", made, lines, failed, text)
 	}
-	if len([]rune(text)) > 100_000 {
+	if len([]rune(text)) > script.ResultText {
 		t.Errorf("the answer holds %d characters, past what a tool answer holds", len([]rune(text)))
 	}
 }

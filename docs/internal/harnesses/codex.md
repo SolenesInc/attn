@@ -121,6 +121,15 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
   `structuredContent`, and the model reads what the script prints:
   `text(r.content)` prints `[]` when the server sends no content, and `text(r)`
   prints both fields, so it shows a result twice.
+- **Large tool results `[0.164.0, read from the source]`:** a direct call's
+  text is cut to the model's `truncation_policy`, 10,000 tokens with a 1.2
+  allowance (about 48,000 bytes) for every bundled gpt-5.5, gpt-5.6 and gpt-6
+  model, keeping its head and tail around `…N tokens truncated…`; nothing is
+  saved. A code-mode script gets the whole result, and what it prints is cut at
+  10,000 tokens (about 40,000 bytes) under a `Warning: truncated output`
+  header, unless the script's first line is
+  `// @exec: {"max_output_tokens": N}`. A server cannot raise either; a user's
+  config can set a tool's `output_token_limit`.
 - **Images in tool results `[0.167.0, read from the source]`:** a direct
   call's `image` block reaches the model as an input image (high detail, scaled
   to fit 2,048 a side), when the model takes image input; otherwise the model
