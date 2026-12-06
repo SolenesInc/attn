@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A typed Ask… refines the wrong text if the note changes while the ask is typed",
+  "at": "2026-12-06T02:53:58.577Z",
+  "detail": "Review of 8cfdf81b5..3d162a4f9. Reviewer s-gy29wz, session 8a409414. Reproduced in the app wire harness with its fake daemon (no real-app run), confirmed by a fresh Sonnet subagent. Probes are attached to s-gy29wz.\n\n959c52e0e (s-whv9bd), P1: A typed Ask… refines the wrong text if the note changes while the ask is typed.\n\nWhere: margin.rs:122-130, 459.\nTrigger: open Ask…, an agent writes above the passage (or the user types in the note and returns), Enter. The app asked about \"ne.\\n\\n# Plan\\n\\nWe will probably ship \" instead of the selected sentence; accepting would replace that.\nFix needs: move Asking.range through the editor's splices (as carry_asking does), or ask for nothing when the passage changed.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/margin.rs",
+    "line": 122
+  },
+  "culprit": "959c52e0e38874fbcd04ec8d31c017c39529e401"
+}
