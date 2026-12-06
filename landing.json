@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "e1614c059c98bfe51d8c60c705f0b9b77f3a636f",
+  "head": "69aa707f41f976275322fefdee6e93d7d38151eb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 500.514,
+    "ranOn": "d509b34fc30fe4d6269c7ea394b9f31310f9af28"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt",
+    "owner": "s-7bbec1"
+  },
+  "recordings": []
+}
