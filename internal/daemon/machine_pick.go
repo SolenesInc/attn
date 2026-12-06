@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,8 +22,10 @@ const routedPickWithin = time.Second
 const routedPickTimer stepclock.Name = "routed-pick"
 
 // routeRepository is the machine a start that names id and no machine goes to: the repository's pin, or the least
-// busy of every machine (D19, D20, D27). The scans the pick read come back in found, for the placement there.
-func (d *Daemon) routeRepository(ctx context.Context, id git.Identity) (string, foundRepository, error) {
+// busy of every machine that can start the agent (D19, D20, D27). offers says whether a machine can start the agent,
+// and is nil for a terminal, which every machine can. The scans the pick read come back in found, for the placement
+// there.
+func (d *Daemon) routeRepository(ctx context.Context, id git.Identity, offers func(ctx context.Context, host string) error) (string, foundRepository, error) {
 	found := foundRepository{Identity: id, Scans: map[string]protocol.RepositoryScan{}}
 	if pin, err := d.repositoryPin(id); err != nil || pin != "" {
 		return pin, found, err
@@ -36,51 +39,77 @@ func (d *Daemon) routeRepository(ctx context.Context, id git.Identity) (string, 
 	}
 	ctx, stop := d.answeringWithin(ctx, routedPickTimer, routedPickWithin)
 	defer stop()
-	scanned := d.scanAnswering(ctx, readings)
+	scanned := askMachines(d, ctx, readings, "repositoryScan", d.scanMachine)
+	offering := func() map[string]machineAnswer[struct{}] { return nil }
+	if offers != nil {
+		offering = askMachines(d, ctx, readings, "agentOffer", func(ctx context.Context, host string) (struct{}, error) {
+			return struct{}{}, offers(ctx, host)
+		})
+	}
 	d.answerVitals(ctx, readings, true)
-	found.Scans = scanned()
-	host, err := pickMachine(readings, found, d.here().ID())
+	for host, scan := range scanned() {
+		if scan.err == nil {
+			found.Scans[host] = scan.value
+		}
+	}
+	host, err := pickMachine(readings, found, offers != nil, offering(), d.here().ID())
 	return host, found, err
 }
 
-type machineScan struct {
-	host string
-	scan protocol.RepositoryScan
-	err  error
+type machineAnswer[T any] struct {
+	value T
+	err   error
 }
 
-// scanAnswering asks every machine of readings that can answer for its clones at once. Its result waits for the
-// scans and holds each one that answered before ctx ended.
-func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineReading) func() map[string]protocol.RepositoryScan {
-	answers := make(chan machineScan, len(readings))
+// askMachines asks every machine of readings that can answer, all at once. Its result waits for the answers and holds
+// each one that came before ctx ended.
+func askMachines[T any](d *Daemon, ctx context.Context, readings []protocol.MachineReading, name string, ask func(ctx context.Context, host string) (T, error)) func() map[string]machineAnswer[T] {
+	type reply struct {
+		host   string
+		answer machineAnswer[T]
+	}
+	replies := make(chan reply, len(readings))
 	pending := 0
 	for _, reading := range readings {
 		if reading.Reach != protocol.MachineReachHere && reading.Reach != protocol.MachineReachReachable {
 			continue
 		}
 		host := reading.ID
-		if d.life.Go("repositoryScan", func() {
-			scan, err := d.scanMachine(ctx, host)
-			answers <- machineScan{host: host, scan: scan, err: err}
+		if d.life.Go(name, func() {
+			value, err := ask(ctx, host)
+			replies <- reply{host: host, answer: machineAnswer[T]{value: value, err: err}}
 		}) {
 			pending++
 		}
 	}
-	return func() map[string]protocol.RepositoryScan {
-		scans := map[string]protocol.RepositoryScan{}
+	return func() map[string]machineAnswer[T] {
+		answers := map[string]machineAnswer[T]{}
 		for range pending {
-			var answer machineScan
+			var got reply
 			select {
-			case answer = <-answers:
+			case got = <-replies:
 			case <-ctx.Done():
 				select {
-				case answer = <-answers:
+				case got = <-replies:
 				default:
-					return scans
+					return answers
 				}
 			}
-			if answer.err == nil {
-				scans[answer.host] = answer.scan
+			answers[got.host] = got.answer
+		}
+		return answers
+	}
+}
+
+// scanAnswering asks every machine of readings that can answer for its clones at once. Its result waits for the
+// scans and holds each one that answered before ctx ended.
+func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineReading) func() map[string]protocol.RepositoryScan {
+	asked := askMachines(d, ctx, readings, "repositoryScan", d.scanMachine)
+	return func() map[string]protocol.RepositoryScan {
+		scans := map[string]protocol.RepositoryScan{}
+		for host, scan := range asked() {
+			if scan.err == nil {
+				scans[host] = scan.value
 			}
 		}
 		return scans
@@ -88,9 +117,9 @@ func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineR
 }
 
 // pickMachine is the machine of readings a routed start of found goes to: of those whose vitals and clones both
-// answered and that are not strained, the one with the fewest agents per core, then one that holds a clone, then the home, then the one with the
-// most memory available.
-func pickMachine(readings []protocol.MachineReading, found foundRepository, home string) (string, error) {
+// answered, that are not strained and, when filtered, that offer the start's agent, the one with the fewest agents per
+// core, then one that holds a clone, then the home, then the one with the most memory available.
+func pickMachine(readings []protocol.MachineReading, found foundRepository, filtered bool, offering map[string]machineAnswer[struct{}], home string) (string, error) {
 	type candidate struct {
 		reading protocol.MachineReading
 		load    float64
@@ -106,6 +135,10 @@ func pickMachine(readings []protocol.MachineReading, found foundRepository, home
 		scan, scanned := found.Scans[reading.ID]
 		if !scanned {
 			dropped = append(dropped, reading.Name+" did not list its clones")
+			continue
+		}
+		if offer, answered := offering[reading.ID]; filtered && (!answered || offer.err != nil) {
+			dropped = append(dropped, fmt.Sprintf("%s cannot start the agent: %v", reading.Name, cmp.Or(offer.err, errors.New("it did not answer"))))
 			continue
 		}
 		clones, _ := clonesOf(scan, found.Identity)

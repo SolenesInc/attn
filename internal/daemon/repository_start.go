@@ -41,12 +41,33 @@ func (d *Daemon) routeRepositoryStart(ctx context.Context, msg *protocol.SpawnSe
 	if policy.resumesLaunch || strings.TrimSpace(protocol.Deref(msg.Host)) != "" {
 		return &found, nil
 	}
-	host, found, err := d.routeRepository(ctx, arg.Identity)
+	host, found, err := d.routeRepository(ctx, arg.Identity, d.agentOffer(msg))
 	if err != nil {
 		return refused(err)
 	}
 	msg.Host = d.wireHost(host)
 	return &found, nil
+}
+
+// agentOffer says whether the machine at host can start msg's agent, as the launch's harness step will find; nil for a
+// terminal, which every machine starts, and for no agent, which the spawn refuses itself.
+func (d *Daemon) agentOffer(msg *protocol.SpawnSessionMessage) func(ctx context.Context, host string) error {
+	agent := harnessID(msg.Agent)
+	if agent == protocol.AgentShellValue || agent == "" {
+		return nil
+	}
+	explicit := strings.TrimSpace(protocol.Deref(msg.Executable))
+	driver, hasDriver := d.ensurePluginRegistry().driver(agent)
+	if hasDriver {
+		agent = driver.Agent
+	}
+	return func(ctx context.Context, host string) error {
+		wire := protocol.Deref(d.wireHost(host))
+		if hasDriver && wire == "" {
+			return nil
+		}
+		return d.requireCatalogAgent(ctx, wire, agent, explicit, true)
+	}
 }
 
 // repositoryLaunchStep finds the repository's clone on the session's machine, or clones it there, and starts the

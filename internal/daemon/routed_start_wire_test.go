@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -25,13 +26,14 @@ const routedRepository = "forge.test/acme/shop"
 // routedOutpost is an outpost machine as the home sees it over the bridge: the vitals it reports and the clones its
 // scan lists.
 type routedOutpost struct {
-	far      *farOutpost
-	id       string
-	cores    atomic.Int32
-	strained atomic.Bool
-	stalled  atomic.Bool
-	scanLate atomic.Bool
-	clones   atomic.Pointer[[]protocol.RepositoryCheckout]
+	far       *farOutpost
+	id        string
+	cores     atomic.Int32
+	strained  atomic.Bool
+	stalled   atomic.Bool
+	scanLate  atomic.Bool
+	hasClaude atomic.Bool
+	clones    atomic.Pointer[[]protocol.RepositoryCheckout]
 }
 
 func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable bool) *routedOutpost {
@@ -62,6 +64,12 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 						Pressure:        protocol.MachinePressure{Memory: protocol.Ptr(memory), Io: protocol.Ptr(0.0)},
 						Disks:           []protocol.MachineDisk{},
 					}, nil
+				case protocol.CmdAgentCatalog:
+					harnesses := []protocol.Harness{}
+					if o.hasClaude.Load() {
+						harnesses = append(harnesses, protocol.Harness{ID: "claude", Name: "Claude Code", Offered: true, Installation: protocol.HarnessInstallationInstalled})
+					}
+					return protocol.AgentCatalogResult{Machine: "far", Harnesses: harnesses}, nil
 				case protocol.CmdRepositoryScan:
 					if o.scanLate.Load() {
 						<-ctx.Done()
@@ -103,7 +111,11 @@ func routedStart(app *testworld.Peer, repository string, host string) protocol.S
 // on: "home" or the outpost's id.
 func startedOn(t *testing.T, app *testworld.Peer, repository string) string {
 	t.Helper()
-	msg := routedStart(app, repository, "")
+	return startedOnWith(t, app, routedStart(app, repository, ""))
+}
+
+func startedOnWith(t *testing.T, app *testworld.Peer, msg protocol.SpawnSessionMessage) string {
+	t.Helper()
 	app.Send(msg)
 	session := testworld.AwaitSession(app, string(msg.ID), func(protocol.Session) bool { return true })
 	if host := protocol.Deref(session.Host); host != "" {
@@ -173,6 +185,36 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 				}
 				if got != c.want {
 					t.Errorf("a start of %s with no machine went to %s; want %s", routedRepository, got, c.want)
+				}
+			})
+		})
+	}
+}
+
+func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		farHas bool
+		want   string
+	}{
+		{name: "the machine that holds a clone is left out when it lacks the agent", want: "home"},
+		{name: "the machine that holds a clone keeps the tie-break when it has the agent", farHas: true, want: "far"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inPreparedBubble(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
+				app := w.App()
+				resolverOn(t, app)
+				o := startRoutedOutpost(t, w, app, true)
+				o.holds("/far/projects/shop")
+				o.hasClaude.Store(c.farHas)
+				msg := routedStart(app, routedRepository, "")
+				msg.Agent = string(fakeagent.Claude)
+				got := startedOnWith(t, app, msg)
+				if got == o.id {
+					got = "far"
+				}
+				if got != c.want {
+					t.Errorf("a start of claude in %s with no machine went to %s; want %s", routedRepository, got, c.want)
 				}
 			})
 		})

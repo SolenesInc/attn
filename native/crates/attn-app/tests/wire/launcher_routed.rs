@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex};
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    Desktop, DesktopPane, GetRepoInfoResultMessage, InitialStateMessage, OutpostInfo, Profile,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
-    Repository, RepositoryCheckout, RepositoryChoiceResultMessage, RepositoryPlace,
-    SpawnResultMessage,
+    AgentCatalogResult, AgentCatalogResultMessage, Desktop, DesktopPane, GetRepoInfoResultMessage,
+    Harness, InitialStateMessage, OutpostInfo, Profile, RecentLocation,
+    RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage, Repository,
+    RepositoryCheckout, RepositoryChoiceResultMessage, RepositoryPlace, SpawnResultMessage,
 };
 use attn_testkit::{Answer, Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -146,6 +146,12 @@ fn world(routed: bool) -> World {
 /// The world, opening the launcher; with `answers_read` false, its repositories_read waits for
 /// `reply_to`.
 fn world_reading(routed: bool, answers_read: bool) -> World {
+    world_having(routed, answers_read, None)
+}
+
+/// The world with `here` as this machine's harnesses, when given: then each outpost answers its
+/// catalog with only Claude installed.
+fn world_having(routed: bool, answers_read: bool, here: Option<Vec<Harness>>) -> World {
     let mut settings: BTreeMap<String, String> =
         BTreeMap::from([("new_session_agent".into(), "claude".into())]);
     if routed {
@@ -185,6 +191,27 @@ fn world_reading(routed: bool, answers_read: bool) -> World {
     let choices = Arc::new(Mutex::new(Choices::default()));
     let (read, pin, default) = (choices.clone(), choices.clone(), choices);
     let daemon = Daemon::scripted().state(state);
+    if let Some(here) = here {
+        daemon.set_harnesses(here);
+        daemon.on("agent_catalog", |r| {
+            let machine = r["host"].as_str().unwrap_or_default().to_owned();
+            message(AgentCatalogResultMessage {
+                success: true,
+                host: machine.clone(),
+                catalog: Some(AgentCatalogResult {
+                    machine,
+                    harnesses: vec![Harness {
+                        id: "claude".into(),
+                        name: "Claude Code".into(),
+                        installation: "installed".into(),
+                        ..Harness::default()
+                    }],
+                    ..AgentCatalogResult::default()
+                }),
+                ..AgentCatalogResultMessage::new()
+            })
+        });
+    }
     daemon
         .on("get_recent_locations", |_| {
             message(RecentLocationsResultMessage {
@@ -399,6 +426,26 @@ fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it()
         sent[0]["host"]
     );
     assert_eq!(sent[0]["cwd"], "");
+}
+
+#[test]
+fn a_routed_start_of_a_harness_this_machine_lacks_is_sent_for_the_home_to_place() {
+    let mut here = attn_testkit::built_in_harnesses();
+    for harness in here.iter_mut().filter(|h| h.id == "claude") {
+        harness.installation = "missing".into();
+    }
+    let mut world = world_having(true, true, Some(here));
+
+    let claude = world.screen().get(Target::key("new-session.agent.claude"));
+    assert_eq!(
+        claude.description, None,
+        "a start the home places marks no harness as missing here"
+    );
+    press(&mut world, Key::Enter);
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1, "the routed start is sent: {sent:?}");
+    assert_eq!(sent[0]["repository"], IDENTITY);
+    assert!(sent[0]["host"].is_null());
 }
 
 #[test]

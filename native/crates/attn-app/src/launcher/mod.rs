@@ -673,12 +673,37 @@ impl Launcher {
         }
     }
 
+    /// Whether the start would name no machine, leaving the home to pick one that has the harness.
+    fn routes(&self, state: &State) -> bool {
+        if self.place.is_some() {
+            return false;
+        }
+        if let Some(places) = &self.places {
+            return places.machine.is_none()
+                && self.place_highlighted(state) == Some(PlaceRow::Auto);
+        }
+        let rows = self.rows(state);
+        let Some(row) = self.selected(&rows).and_then(|i| rows.get(i)) else {
+            return false;
+        };
+        row.kind == Kind::Repository
+            && row.identity.is_some()
+            && !matches!(
+                self.address(state),
+                Address::Search {
+                    machine: Some(_),
+                    ..
+                }
+            )
+    }
+
     /// The harness controls for the machine a start would go to.
     pub(crate) fn offer(&self, state: &State) -> Offer {
         let agents = self.agents(state);
         let target = self.target(state);
         let missing = self
             .installed_on(state, target.as_deref())
+            .filter(|_| !self.routes(state))
             .map(|installed| {
                 let lacking = agents
                     .ids()
@@ -2368,7 +2393,7 @@ fn launch(
         )),
         _ => None,
     };
-    let Some(start) = prepare_start(state, which, host.clone(), terminal, tx) else {
+    let Some(start) = prepare_start(state, which, host.clone(), false, terminal, tx) else {
         return;
     };
     under_way(state, which, host.clone(), tx);
@@ -2406,11 +2431,13 @@ fn launch(
     );
 }
 
-/// The start the open launcher makes on `host`, once it has a harness and `host` can run it.
+/// The start the open launcher makes on `host`, once it has a harness and `host` can run it. A start
+/// that `routed` leaves the machine to the home, which picks one that has the harness.
 fn prepare_start(
     state: &mut State,
     which: Which,
     host: Option<String>,
+    routed: bool,
     terminal: bool,
     tx: &mut Tx,
 ) -> Option<Start> {
@@ -2424,7 +2451,10 @@ fn prepare_start(
         crate::picker::ask_for_harness(state, which, tx);
         return None;
     }
-    if let Some(refused) = launcher.refusal(state, host.as_deref(), &agent) {
+    if let Some(refused) = launcher
+        .refusal(state, host.as_deref(), &agent)
+        .filter(|_| !routed)
+    {
         let launcher = state.window.launching.launcher_mut(which).expect("open");
         launcher.problem = Some(refused);
         return None;
@@ -2511,7 +2541,14 @@ fn launch_repository(
     let on_outpost = host
         .clone()
         .filter(|h| outpost(outposts(state), h).is_some());
-    let Some(start) = prepare_start(state, which, on_outpost.clone(), terminal, tx) else {
+    let Some(start) = prepare_start(
+        state,
+        which,
+        on_outpost.clone(),
+        host.is_none(),
+        terminal,
+        tx,
+    ) else {
         return;
     };
     let start = Start { host, ..start };
