@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "1df96476946c26cd9a6f423466577d3dd7feb9c9",
+  "head": "1694c374b750a3a5a22151c1fbf010141ce3127f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 116.976,
+    "ranOn": "1694c374b750a3a5a22151c1fbf010141ce3127f"
+  },
+  "noMediaReason": "gallery sample text only; state_sheets panics on an unrelated banner subject before the chat sheets",
+  "recordings": []
+}
