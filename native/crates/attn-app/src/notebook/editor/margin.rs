@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Card, Inline, Standing};
+use attn_ui::blocks::{Card, Inline, Stack, Standing};
 use attn_ui::system::{Button, Look, Size, Type, keycaps, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 use rune_kit::{Menu, MenuItem, Placement, Spinner, TextInput};
@@ -389,10 +389,9 @@ pub(crate) fn under(
         .map(|p| p.el.w_full().max_w(CARD_W * 1.5))
         .collect();
     (!here.is_empty()).then(|| {
-        col()
+        Stack::loose()
             .key(format!("{key}.under.{line}"))
             .w_full()
-            .gap(8.0)
             .children(here)
     })
 }
@@ -702,7 +701,7 @@ fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
         .push(head)
         .push_all(shown)
         .push_all(error)
-        .push_all(switch.map(El::from))
+        .push_all(switch)
         .push_all(changing)
         .push(actions)
         .build(t)
@@ -798,7 +797,7 @@ fn ask_card(key: &str, of: Option<&str>, asking: &Asking, t: &Tokens) -> El {
         .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             ask_key_pressed(state, &keys_key, of.as_deref(), ev, tx)
         });
-    let field = El::from(field.build(attn_ui::kit(t)));
+    let field = field.build(attn_ui::kit(t));
     if asking.of.is_some() {
         return field;
     }

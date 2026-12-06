@@ -133,7 +133,7 @@ fn refine_passage(world: &mut World, item: &str) -> String {
         "{}",
         world.screen()
     );
-    world.gesture(|d| d.click(Target::key(&format!("notebook.editor.refine.{item}"))));
+    world.gesture(|d| d.click(Target::key(format!("notebook.editor.refine.{item}"))));
     world.settle();
     let sent = world
         .daemon
@@ -192,18 +192,18 @@ fn a_refinement_works_in_its_card_while_typing_goes_on_and_tab_on_the_focused_ca
     assert_eq!(
         world
             .screen()
-            .get(Target::key(&format!("{}.alternative", card(&id))))
+            .get(Target::key(format!("{}.alternative", card(&id))))
             .name
             .as_deref(),
         Some("We ship next week.")
     );
 
-    world.gesture(|d| d.click(Target::key(&format!("{}.alternative", card(&id)))));
+    world.gesture(|d| d.click(Target::key(format!("{}.alternative", card(&id)))));
     world.gesture(|d| d.press("right"));
     assert_eq!(
         world
             .screen()
-            .get(Target::key(&format!("{}.alternative", card(&id))))
+            .get(Target::key(format!("{}.alternative", card(&id))))
             .name
             .as_deref(),
         Some("Next week, we ship.")
@@ -222,7 +222,7 @@ fn a_refinement_works_in_its_card_while_typing_goes_on_and_tab_on_the_focused_ca
         .expect("the card accepts");
     assert_eq!(accept["act"], "accept");
     assert_eq!(accept["alternative"], 1);
-    let edited = format!("# Plan\n\nNext week, we ship.\nThen we rest.");
+    let edited = "# Plan\n\nNext week, we ship.\nThen we rest.".to_string();
     assert_eq!(editor_text(&world, "notebook.editor"), edited);
     assert_eq!(disk.get(PATH).as_deref(), Some(edited.as_str()));
     assert!(!shows(&world, &card(&id)));
@@ -302,7 +302,7 @@ fn esc_on_a_focused_card_drops_it_and_its_outline_dot_and_a_refused_refinement_s
     let id = refine_passage(&mut world, "clarify");
     disk.answer(&mut world, PATH, &id, &["Clearer.", "Plainer."]);
     assert_eq!(outline_says(&world).as_deref(), Some("Holds a suggestion"));
-    world.gesture(|d| d.click(Target::key(&card(&id))));
+    world.gesture(|d| d.click(Target::key(card(&id))));
     world.settle();
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
