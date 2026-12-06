@@ -2546,6 +2546,50 @@ fn a_right_to_left_line_hangs_its_marks_after_its_start_clear_of_its_text() {
 }
 
 #[test]
+fn a_word_deletion_takes_one_word_in_the_text_where_the_direction_changes() {
+    let cases = [
+        ("abc אבג", None, "backspace", "abc "),
+        ("אבג abc", None, "backspace", "אבג "),
+        ("abc def אבג", None, "backspace", "abc def "),
+        ("- [ ] אבג דהו abc", None, "backspace", "- [ ] אבג דהו "),
+        ("abc אבג def", Some(7), "backspace", "abc  def"),
+        ("abc אבג", Some(0), "delete", " אבג"),
+        ("אבג abc", Some(0), "delete", " abc"),
+        ("abc אבג def", Some(4), "delete", "abc  def"),
+        ("- [ ] אבג abc", Some(6), "delete", "- [ ]  abc"),
+        ("- [ ] אבג abc", Some(10), "delete", "- [ ] אבג "),
+    ];
+    let text: String = cases.iter().map(|c| format!("{}\n", c.0)).collect();
+    let want: String = cases.iter().map(|c| format!("{}\n", c.3)).collect();
+    let disk = Disk::with(&[("knowledge/index.md", &text)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    for (i, (_, chars_in, key, _)) in cases.iter().enumerate() {
+        world.gesture(|d| {
+            d.click(Target::key(format!("notebook.editor.line.{i}")));
+            match chars_in {
+                Some(n) => {
+                    d.press("home");
+                    for _ in 0..*n {
+                        d.press("right");
+                    }
+                }
+                None => d.press("end"),
+            }
+            d.press(&word(key));
+        });
+    }
+    assert_eq!(editor_text(&world, "notebook.editor"), want);
+    world.advance(Duration::from_millis(700));
+    assert_eq!(
+        disk.get("knowledge/index.md").as_deref(),
+        Some(want.as_str())
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn the_caret_at_the_end_of_a_quote_stands_where_its_italic_text_ends() {
     use attn_ui::system::Reading;
     use rune::text::{Span, layout};

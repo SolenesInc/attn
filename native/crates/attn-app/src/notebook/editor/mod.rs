@@ -14,7 +14,7 @@ mod view;
 use attn_ui::system::Reading;
 use rune::text::Span;
 use rune::text::parley::editing::{Cursor, Selection};
-use rune::text::parley::layout::Affinity;
+use rune::text::parley::layout::{Affinity, Cluster};
 
 pub(crate) use doc::{Doc, Kind, Pos};
 pub(crate) use keys::{on_key, paste};
@@ -488,10 +488,11 @@ impl Editor {
     }
 
     /// Where a `word` move from the caret takes it within its row; the caret itself when the row
-    /// holds no further word that way. Parley moves over the row as drawn, and a move it ends
-    /// where the caret does not draw further that way goes nowhere: a source column stands for
-    /// both sides of a break between directions, and the start of a hung line's text for both
-    /// sides of its marks.
+    /// holds no further word that way. Parley moves `Left` and `Right` over the row as drawn,
+    /// and such a move it ends where the caret does not draw further that way goes nowhere: a
+    /// source column stands for both sides of a break between directions, and the start of a hung
+    /// line's text for both sides of its marks. `Back` and `Forward` move over the text, to the
+    /// start of the word behind the caret or the end of the word ahead of it.
     pub(crate) fn word_from_caret(&self, word: Word) -> Pos {
         let caret = self.doc.caret;
         let at = |col: usize| Pos::new(caret.line, col);
@@ -510,16 +511,22 @@ impl Editor {
         }
         let from =
             Cursor::from_byte_index(&layout, shown.to_display(caret.col), Affinity::Downstream);
-        let moved = match left {
-            true => from.previous_visual_word(&layout),
-            false => from.next_visual_word(&layout),
-        };
-        let to = at(shown.to_source(moved.index()));
+        let to = |index: usize| at(shown.to_source(index));
         match word {
-            Word::Back => to.min(caret),
-            Word::Forward => to.max(caret),
-            Word::Left | Word::Right if self.draws_beyond(caret, to, left) => to,
-            Word::Left | Word::Right => caret,
+            Word::Back => to(start_of_word_behind(&layout, from.index())),
+            Word::Forward => to(end_of_word_ahead(&layout, from.index())),
+            Word::Left | Word::Right => {
+                let moved = match left {
+                    true => from.previous_visual_word(&layout),
+                    false => from.next_visual_word(&layout),
+                };
+                let to = to(moved.index());
+                if self.draws_beyond(caret, to, left) {
+                    to
+                } else {
+                    caret
+                }
+            }
         }
     }
 
@@ -659,6 +666,40 @@ impl Editor {
         }
         paths.into_iter().collect()
     }
+}
+
+/// Where the word behind `index` in `layout`'s text starts, past any space after it.
+fn start_of_word_behind(
+    layout: &rune::text::parley::Layout<rune::text::Ink>,
+    index: usize,
+) -> usize {
+    let mut cluster = index
+        .checked_sub(1)
+        .and_then(|i| Cluster::from_byte_index(layout, i));
+    while let Some(space) = cluster.filter(|c| c.is_space_or_nbsp()) {
+        cluster = space.previous_logical();
+    }
+    let Some(mut cluster) = cluster else {
+        return 0;
+    };
+    while !cluster.is_word_boundary() {
+        let Some(before) = cluster.previous_logical() else {
+            break;
+        };
+        cluster = before;
+    }
+    cluster.text_range().start
+}
+
+/// Where the word ahead of `index` in `layout`'s text ends, past any space before it.
+fn end_of_word_ahead(layout: &rune::text::parley::Layout<rune::text::Ink>, index: usize) -> usize {
+    let mut cluster = Cluster::from_byte_index(layout, index);
+    while let Some(space) = cluster.filter(|c| c.is_space_or_nbsp()) {
+        cluster = space.next_logical();
+    }
+    cluster
+        .and_then(|c| c.next_logical_word())
+        .map_or(layout.text_len(), |c| c.text_range().start)
 }
 
 fn line_of(layout: &rune::text::parley::Layout<rune::text::Ink>, cursor: Cursor) -> usize {
