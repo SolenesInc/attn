@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b820f8ae8d70c03737580275ed1a7679b92aa327",
+  "head": "589bdbab4410da05eb261ce1047701ed224f969f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 274.289,
+    "ranOn": "cf4b473d99102c940f5a5a104485226ca9b36ae4"
+  },
+  "noMediaReason": "Suggestion cards keep their keys, name an agent's suggestion, read in the note's face",
+  "recordings": []
+}
