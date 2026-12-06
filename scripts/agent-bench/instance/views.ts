@@ -40,12 +40,13 @@ const COMMON = [
   "A user who sees only this picture can tell what to do next: the keys, buttons or hints are visible.",
   "Colours carry meaning and are used consistently; none looks broken, such as bright magenta, or clashes.",
   "No raw markup shows where the user should see formatted words: no asterisks, backticks, pound signs, braces or field names.",
-  "The main content is sized for the tile: it is not a small block in the middle or a corner of a mostly empty tile, and its text is no smaller than the text of the tile's title bar. Content that flows from the top and ends early is fine.",
+  "The main content is sized for the tile: it uses the tile's room rather than sitting as a small block in the middle or a corner of a mostly empty tile, and the text the user mainly reads is no smaller than the text of the tile's title bar. Smaller labels beside values, axis ticks and captions do not count against it. Content that flows from the top and ends early is fine.",
   "The tile's structure shows: related things are grouped by spacing, borders or headings, with at least two levels of text emphasis.",
 ]
 /** Which rubric a score was judged on. A mean rubric score compares only scores of one version: raise it whenever an
- * item here or in a brief changes. Version 1 had G1 to G7 and the briefs' first items. */
-export const RUBRIC_VERSION = 2
+ * item here or in a brief changes. Version 1 had G1 to G7 and the briefs' first items; version 2's G9
+ * also counted every text smaller than the title bar, such as an axis label in a tile its content fills. */
+export const RUBRIC_VERSION = 3
 
 export type Judged = { id: string; item: string; yes: boolean; why: string }
 
@@ -70,6 +71,8 @@ export type ViewScore = {
   /** `view shot` calls that attn refused, and Read calls on a .png file; absent on runs from before the bench counted them. */
   shotsRefused?: number
   pictureReads?: number
+  /** Guide and skill reads that Claude Code saved to a file and answered with a preview; absent on runs from before the bench counted them. */
+  guidePreviews?: number
   problemsMet: number
   picture?: string
   rubric: Judged[]
@@ -239,9 +242,15 @@ function* nodesOf(node: Node): Generator<Node> {
 const pictureReads = (events: any[]) =>
   events.filter((e) => e.kind === "tool_call" && e.tool_name === "Read" && /\.png"/.test(String(e.text ?? ""))).length
 
+const PREVIEWED = /<persisted-output>|Output has been saved to/
+const guidePreviews = (events: any[]) => {
+  const reads = new Set(events.filter((e) => e.kind === "tool_call" && /^mcp__attn__/.test(e.tool_name) && /(guide|skill)\(/.test(String(e.text ?? ""))).map((e) => e.tool_call_id))
+  return events.filter((e) => e.kind === "tool_result" && reads.has(e.tool_call_id) && PREVIEWED.test(String(e.text ?? ""))).length
+}
+
 /** Scores a run as D3 says, acting as the user where the brief needs it: starting the view's commands, pressing keys. */
 async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Judge): Promise<{ check: Check; score: ViewScore }> {
-  const base = { brief: brief.id, heldOut: brief.heldOut === true, viewReads: calls.filter((c) => isCommand(c, "view read")).length, viewShots: calls.filter((c) => isCommand(c, "view shot")).length, viewPresses: calls.filter((c) => isCommand(c, "view press")).length, shotsRefused: calls.filter((c) => isCommand(c, "view shot") && c.refused !== undefined).length, pictureReads: pictureReads(w.events()), problemsMet: problemsMet(w.events()), judgeCost: 0 }
+  const base = { brief: brief.id, heldOut: brief.heldOut === true, viewReads: calls.filter((c) => isCommand(c, "view read")).length, viewShots: calls.filter((c) => isCommand(c, "view shot")).length, viewPresses: calls.filter((c) => isCommand(c, "view press")).length, shotsRefused: calls.filter((c) => isCommand(c, "view shot") && c.refused !== undefined).length, pictureReads: pictureReads(w.events()), guidePreviews: guidePreviews(w.events()), problemsMet: problemsMet(w.events()), judgeCost: 0 }
   let { read, want } = finalView(brief, w)
   if (!read) {
     const instead = insteadOfView(calls)
@@ -405,10 +414,10 @@ export function viewTables(results: Scored[]) {
     "|---|---|---|---|---|---|---|---|",
     `| ${pct(h.outcome)} | ${h.discoveryRuns === 0 ? "-" : pct(h.discovery)} | ${Number.isNaN(h.requests) ? "-" : h.requests} | ${Number.isNaN(h.rubric) ? "-" : h.rubric.toFixed(2)} | ${h.runs} | ${h.voided} | ${h.faulted} | ${h.unjudged} |`,
     "",
-    "Void and faulted runs count in no number. An unjudged run made a view that no judge scored, so it counts in all but the rubric. Outcome: the view ends with no problems, its script runs, and the brief's own check passes. Discovery, on the briefs that never say \"view\": the session opened one, scripted where the brief needs it. Rubric: the share of yes answers a judge gave from the tile's picture. Median requests and reqs count only the runs whose outcome passed, because a run that makes no view ends early and cheap. Reqs, cost and turn s are per run (medians, cost the mean); view_read, view_shot, view_press and problems are medians of `view read`, `view shot` and `view press` calls, on either surface, and of answers that named a view's problem. Shots refused and png reads are totals over the brief's runs: `view shot` calls attn refused, and Read calls on a .png file.",
+    "Void and faulted runs count in no number. An unjudged run made a view that no judge scored, so it counts in all but the rubric. Outcome: the view ends with no problems, its script runs, and the brief's own check passes. Discovery, on the briefs that never say \"view\": the session opened one, scripted where the brief needs it. Rubric: the share of yes answers a judge gave from the tile's picture. Median requests and reqs count only the runs whose outcome passed, because a run that makes no view ends early and cheap. Reqs, cost and turn s are per run (medians, cost the mean); view_read, view_shot, view_press and problems are medians of `view read`, `view shot` and `view press` calls, on either surface, and of answers that named a view's problem. Shots refused, png reads and guide previews are totals over the brief's runs: `view shot` calls attn refused, Read calls on a .png file, and guide or skill reads that Claude Code saved to a file and answered with a preview.",
     "",
-    "| brief | held out | outcome | discovery | rubric | reqs | cost/run | judge $ | turn s | view_read | view_shot | view_press | shots refused | png reads | problems | left out | unjudged | why it failed |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    "| brief | held out | outcome | discovery | rubric | reqs | cost/run | judge $ | turn s | view_read | view_shot | view_press | shots refused | png reads | guide previews | problems | left out | unjudged | why it failed |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
   ]
   for (const brief of BRIEFS) {
     const all = results.filter((r) => r.view?.brief === brief.id)
@@ -428,7 +437,7 @@ export function viewTables(results: Scored[]) {
     const priced = rs.filter((r) => !r.usage.incomplete && r.usage.models.length > 0)
     const why = all.filter((r) => r.void || !r.pass || r.view!.unjudged).map((r) => `#${r.n}: ${r.void ? `void: ${r.void}` : r.pass ? `unjudged: ${r.view!.unjudged}` : r.why}`.slice(0, 200).replace(/\|/g, "/"))
     lines.push(
-      `| ${brief.id} | ${brief.heldOut ? "yes" : "no"} | ${rs.filter((r) => r.view!.outcome).length}/${rs.length} | ${found.length === 0 ? "-" : `${found.filter((r) => r.view!.discovery).length}/${found.length}`} | ${judged.length === 0 ? "-" : (judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length).toFixed(2)} | ${passedReqs.length === 0 ? "-" : String(+median(passedReqs).toFixed(1))} | ${priced.length === 0 ? "-" : `$${(priced.reduce((a, r) => a + r.usage.cost, 0) / priced.length).toFixed(2)}`} | ${all.reduce((a, r) => a + r.view!.judgeCost, 0).toFixed(2)} | ${m((r) => r.turnMs / 1000)} | ${m((r) => r.view!.viewReads)} | ${m((r) => r.view!.viewShots)} | ${m((r) => r.view!.viewPresses)} | ${t((r) => r.view!.shotsRefused)} | ${t((r) => r.view!.pictureReads)} | ${m((r) => r.view!.problemsMet)} | ${all.length - rs.length} | ${rs.length - judged.length} | ${why.join("<br>") || "-"} |`,
+      `| ${brief.id} | ${brief.heldOut ? "yes" : "no"} | ${rs.filter((r) => r.view!.outcome).length}/${rs.length} | ${found.length === 0 ? "-" : `${found.filter((r) => r.view!.discovery).length}/${found.length}`} | ${judged.length === 0 ? "-" : (judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length).toFixed(2)} | ${passedReqs.length === 0 ? "-" : String(+median(passedReqs).toFixed(1))} | ${priced.length === 0 ? "-" : `$${(priced.reduce((a, r) => a + r.usage.cost, 0) / priced.length).toFixed(2)}`} | ${all.reduce((a, r) => a + r.view!.judgeCost, 0).toFixed(2)} | ${m((r) => r.turnMs / 1000)} | ${m((r) => r.view!.viewReads)} | ${m((r) => r.view!.viewShots)} | ${m((r) => r.view!.viewPresses)} | ${t((r) => r.view!.shotsRefused)} | ${t((r) => r.view!.pictureReads)} | ${t((r) => r.view!.guidePreviews)} | ${m((r) => r.view!.problemsMet)} | ${all.length - rs.length} | ${rs.length - judged.length} | ${why.join("<br>") || "-"} |`,
     )
   }
   lines.push("", "Rubric items answered yes, per tuned brief; the held-out briefs' items stay in results.json, out of reports a round's Builder reads:", "", "| brief | item | yes |", "|---|---|---|")
