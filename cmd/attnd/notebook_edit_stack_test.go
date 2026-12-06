@@ -111,7 +111,32 @@ func TestAnAgentsNotebookEditIsAppliedOrSuggestedAsThePolicySaysThroughTheCLIAnd
 					t.Logf("%s refused %q: %s", surface.name, old, strings.TrimSpace(refusal))
 				}
 			}
+
+			requireStdout(t, s.Attn("settings", "set", "notebook.agent_edits", "apply_all"), "apply_all")
+			if edited, refusal := surface.edit(path, " jumps", ""); refusal != "" || edited.Outcome != protocol.NotebookEditOutcomeApplied {
+				t.Fatalf("an empty new answered %+v %s, want the passage deleted", edited, refusal)
+			}
+			next()
+			if file, err := os.ReadFile(path); err != nil || strings.Contains(string(file), "jumps") {
+				t.Fatalf("an empty new left the file %q (%v), want the passage deleted", file, err)
+			} else {
+				t.Logf("%s deleted \" jumps\" with an empty new: %q", surface.name, file)
+			}
 			app.Send(protocol.LiveDocCloseMessage{Cmd: protocol.CmdLiveDocClose, Doc: protocol.Deref(opened.Doc), Client: protocol.Deref(opened.Client)})
 		})
 	}
+
+	t.Run("cli without new", func(t *testing.T) {
+		path := filepath.Join(root, "without-new.md")
+		before := []byte("The quick brown fox jumps over the lazy dog.\n")
+		writeFile(t, path, string(before), 0o644)
+		got := s.Run(testworld.Invocation{Session: session, Args: []string{"notebook", "edit", path, "--old", "fox", "--json"}})
+		if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+			t.Fatalf("an edit without --new changed the note from %q to %q (%v)", before, after, err)
+		}
+		if got.Code == 0 || !strings.Contains(got.Stderr, "--new is required") {
+			t.Fatalf("an edit without --new exited %d with %q %q, want a refusal saying --new is required", got.Code, got.Stdout, got.Stderr)
+		}
+		t.Logf("cli refused a missing --new: %s", strings.TrimSpace(got.Stderr))
+	})
 }

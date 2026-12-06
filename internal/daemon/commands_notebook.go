@@ -66,6 +66,9 @@ func (d *Daemon) runNotebookEdit(_ context.Context, c command.Caller, a command.
 	if a.Old == "" {
 		return nil, command.Usage("{old} is required")
 	}
+	if a.New == nil {
+		return nil, command.Usage("{new} is required")
+	}
 	fail := func(err error) error { return errors.New("notebook edit: " + err.Error()) }
 	profileID, err := d.sessionNotebookProfile(c.Session)
 	if err != nil {
