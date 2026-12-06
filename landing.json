@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "dbc1236e8d93970af320ff1c148e7a66dd52b955",
+  "head": "7f87b683b0e800ca64eb059174631a3b27f4d9a4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 433.181,
+    "ranOn": "aa2ad87db79f59bebb6bc7eba7ec064a3a3a89fe"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAfterEscAttnsMailWaitsOutTheStopHoldAndIsThenTypedOnce",
+    "owner": "s-79cgnv"
+  },
+  "fixesBugs": [
+    "22adebf",
+    "de67647",
+    "3df3025"
+  ],
+  "recordings": []
+}
