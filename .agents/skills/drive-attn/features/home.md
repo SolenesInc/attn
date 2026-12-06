@@ -97,16 +97,15 @@ Preconditions:
 - **Linux**: `session.goToDashboard` is Ctrl+Alt+H (`native/crates/attn-app/src/keymap.rs`).
 - **Outposts**: an agent whose outpost is offline is marked offline on home, never sits under "Your turn", and has no unsnooze button.
 - **Profiles**: home lists the selected profile's sessions and asks. A notification about something a profile owns shows only in that profile: a failure for a session shows in the profile that owns it, and a Notebook conflict in the profiles that use its folder. Notifications about the daemon itself, such as a stopped plugin, show in every profile. The unread count follows the selected profile.
-- **Performance and idle cost**: home re-reads the clock for turn ages every 30 seconds, and the GitHub rate-limit banner ticks every second only while one shows, on home or in a Pull Requests tile. `native-waiting-section` measures the app's CPU over 20 s with Home's Sessions view showing a wait. When a change touches home's rendering, check it for repaints with `docs/internal/perf-testing.md`.
+- **Performance and idle cost**: home re-reads the clock for turn ages every 30 seconds, and the GitHub rate-limit banner ticks every second only while one shows, on home or in a Pull Requests tile. When a change touches home's rendering, check it for repaints with `docs/internal/perf-testing.md`.
 - **Keyboard and native input**: ⌘⇧H reaches home from anywhere, a text field included. The intro takes ←, →, Enter and Escape. → stops on the last step, and only Enter or Got it there closes the tour. The tour draws each step's scene as it rests after the change, without motion.
 - **Flow**: in desktop flow, the Sessions card groups by state. Queue flow puts "Your turn" first and the rest under "Settled", and shows "All settled" when no agent is owed a turn. The snoozed group shows in both.
 
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/home_desktop.rs`, `internal/daemon/home_desktop_wire_test.go`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/notifications.rs`, `native/crates/attn-app/tests/wire/whats_new.rs`, `native/crates/attn-app/tests/wire/view_tiles.rs`, `internal/daemon/notifications_wire_test.go`, `internal/daemon/view_tiles_wire_test.go`, `internal/daemon/view_commands_wire_test.go` (Wake now and Cancel on a Waiting row).
-- Scenario: `native-agent-queue` (All settled and wake), `native-home-desktop` (the Home key, a digit, moving Home, putting it back, and a restart onto Home), `native-waiting-section` (a delegate closed into a wait under Waiting, the app idle with it shown, and Wake now resuming it, its row leaving Waiting).
+- Scenario: `native-agent-queue` (All settled and wake).
 - Migration: `internal/store/home_desktop_migration_test.go`.
-- Kernel: `internal/store/notifications_test.go`, `internal/daemon/notifications_render_test.go`.
 
 ## Gotchas
 

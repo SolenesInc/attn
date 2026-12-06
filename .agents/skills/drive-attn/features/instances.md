@@ -77,7 +77,7 @@ Preconditions:
 ## Tests
 
 - Stack: `cmd/attnd/daemon_ensure_stack_test.go`, `cmd/attnd/daemon_stop_stack_test.go`, `cmd/attnd/daemon_stack_test.go`, `cmd/attnd/daemon_startup_stack_test.go`, `cmd/attnd/daemon_socket_stack_test.go`, `cmd/attnd/pidlock_stack_test.go`, `cmd/attnd/instance_env_stack_test.go`, `cmd/attnd/version_stack_test.go`.
-- Kernel: `cmd/attnd/instance_test.go`, `cmd/attnd/instance_origin_test.go`, `cmd/attnd/instance_pty_host_test.go`, `cmd/attnd/instance_app_stop_test.go`, `internal/daemonctl/*_test.go`, `internal/desktopentry/*_test.go`.
+- Kernel: `cmd/attnd/instance_test.go`, `cmd/attnd/instance_pty_host_test.go`, `cmd/attnd/instance_app_stop_test.go`, `internal/daemonctl/*_test.go`, `internal/desktopentry/*_test.go`.
 - Wire: `native/crates/attn-app/tests/wire/connection.rs` (a daemon of another instance is refused).
 
 ## Gotchas

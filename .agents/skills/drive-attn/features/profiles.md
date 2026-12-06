@@ -54,7 +54,7 @@ Preconditions:
 - **Delete the empty profile.** Run `./attn seed wither <seed> -m "profile drive done" --profile "Drive C"`: the output starts with `<seed> (profile-drive) is withered`. Run `wsctl rm-session --id drive-b-shell`. Open the switcher, press `Backspace`, then `Enter`: `state` of `profiles` no longer lists `<drive>` and selects the profile used before it, and `./attn seed ls` answers without `--profile` again.
 - **The last profile stays.** With one profile left and the switcher still open, press `Backspace`: `profile-switcher.refusal` reads `Default is the last profile, and attn always keeps one.`.
 - **An unfinished migration finishes at start.** Quit the app with `./attn instance stop-app` and stop the daemon with `./attn daemon stop`. Run `sqlite3 <data-dir>/attn.db "update profile_migration set phase='launch_required', launch_review_complete=0"`, then `./attn daemon ensure`. `sqlite3 <data-dir>/attn.db "select phase, launch_review_complete from profile_migration"` prints `complete|1`, and `sqlite3 <data-dir>/attn.db "select kind, item_id, desktop_id from launch_desktops"` gives `crew|chief` a desktop. Launch: `home` answers.
-- **Proof.** In `$P`, keep `bridge state '{"of":"profiles"}'` after each create, switch, rename and delete, each `./attn` command's output with its exit code, `bridge find` of each refusal, and `bridge shot '{"path":"<P>/profile-switcher.png"}'` with the switcher open on two profiles, `<P>` written out. The `native-profile-lifecycle` scenario runs the switcher steps, except the unfinished migration. For it, keep each `sqlite3` output and `bridge find '{"target":{"key":"home"}}'`. Name each file for its way in, such as `profiles-palette-state.json`.
+- **Proof.** In `$P`, keep `bridge state '{"of":"profiles"}'` after each create, switch, rename and delete, each `./attn` command's output with its exit code, `bridge find` of each refusal, and `bridge shot '{"path":"<P>/profile-switcher.png"}'` with the switcher open on two profiles, `<P>` written out. For the unfinished migration, keep each `sqlite3` output and `bridge find '{"target":{"key":"home"}}'`. Name each file for its way in, such as `profiles-palette-state.json`.
 
 ## Contexts
 
@@ -72,7 +72,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/profile.rs` (the switcher), `internal/daemon/profiles_protocol_test.go`, `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/garden_profile*_wire_test.go`, `internal/daemon/profile_migration_wire_test.go` and `internal/daemon/launch_desktop_wire_test.go` (an upgraded home opens finished).
 - Stack: `cmd/attnd/automation_profile_stack_test.go`.
-- Scenario: `native-profile-lifecycle`.
 - Kernel: `internal/profilemigration/*_test.go`, `internal/store/profile*_test.go`.
 
 ## Gotchas

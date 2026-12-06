@@ -58,7 +58,7 @@ Preconditions:
 - **Rename, priority, reload and unsnooze for the agent on screen.** With `pal-b` on screen, press `mod+k` and type `>rename`, then `enter`: the tree shows `session.rename.field` holding `pal-b`. Type 49 `x` and press `enter`: `bridge find '{"target":{"key":"session.rename.refused"}}'` names the 48-character limit. Press `mod+a`, type `pal-b2` and press `enter`: `./attn agent list` shows `pal-b2`. Run `>priority` the same way: `wsctl list` shows `"priority": true` on it, and again clears it. `>reload` restarts it in place, as [agent-launch.md](agent-launch.md) checks.
 - **Act on an agent without leaving the palette.** With `queue_mode_enabled` true, press `mod+k` and type `pal-a`. `bridge tree` lists footer hints `palette.hint.<n>` that include ` settle` and ` snooze` and end with `esc closes`. Press `mod+shift+i`: `wsctl list` shows `"priority": true` on `pal-a`, and the palette stays open; press it again to clear it. Press `mod+shift+e`: `./attn agent list` shows `-` for `pal-a`. Get `pal-a` owed again, then press `mod+shift+s`: the palette is named `Snooze pal-a`. Press `enter`: `./attn session list --tree` shows `pal-a` snoozed half an hour ahead, and the palette is back on agents with `pal-a` marked `selected` and its `.status` reading `snoozed`. Open `pal-a`, press `mod+shift+k`, type `unsnooze` and press `enter`: the snooze clears. Press `escape` and run `./attn settings set queue_mode_enabled false`.
 - **Setting toggles.** Press `mod+shift+k` and type `auto-settle`, then `enter`: `./attn settings get auto_settle_enabled` flips; run it again to put it back. An experimental feature's toggle shows only for a search that names it.
-- **Proof.** In `$P`, keep `bridge tree` after each search, `bridge state '{"of":"window"}'` after each jump, the command order before and after the relaunch, and `wsctl list`, `./attn agent list` and `./attn session list --tree` after the palette's actions. Capture `bridge shot '{"path":"<P>/agent-palette.png"}'` with the agent palette open and `<P>/command-palette.png` with the learned order, with `<P>` written out. Name each file for its way in, such as `palette-agents-key-tree.json`. The `native-palette-order` scenario runs the search, the learned order, `>`, priority and rename.
+- **Proof.** In `$P`, keep `bridge tree` after each search, `bridge state '{"of":"window"}'` after each jump, the command order before and after the relaunch, and `wsctl list`, `./attn agent list` and `./attn session list --tree` after the palette's actions. Capture `bridge shot '{"path":"<P>/agent-palette.png"}'` with the agent palette open and `<P>/command-palette.png` with the learned order, with `<P>` written out. Name each file for its way in, such as `palette-agents-key-tree.json`.
 
 ## Contexts
 
@@ -75,7 +75,6 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/palette.rs`, `internal/daemon/command_usage_wire_test.go`.
-- Scenario: `native-palette-order`.
 
 ## Gotchas
 

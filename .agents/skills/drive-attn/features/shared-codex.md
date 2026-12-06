@@ -97,7 +97,7 @@ bridge --launch ping
 - **Install from the palette.** Run `echo 1.0.5 > $X/version` and `echo 1.1.0 > $X/latest`, then start another shared terminal: `./attn codex status` prints `installed  1.0.5` and the band offers 1.1.0. Run the palette's `install-codex-update`, "Install Codex update": `./attn codex status` reaches `installed  1.1.0` and `server  1.1.0`. Press `codex-updates.dismiss-old-tiles`, then `titlebar.notifications`: `notifications.panel` lists `Codex 1.1.0 is available`. Press `notifications.close`.
 - **Last tile closes into the ledger.** With the shared tile on screen, press `mod+w`. The session the tile showed closes, `./attn session list --closed` lists it, `mod+shift+l` shows it closed in the ledger, and the session's Codex conversation stays archived until someone resumes it from the ledger.
 - **The app-server stops.** Close every other shared session, hidden ones included (`wsctl rm-session --id <session>` for each in `./attn session list`): `./attn codex status` prints `server     not running; the next shared Codex terminal starts it`.
-- **Proof.** In `$P`, keep each `./attn codex` command with its output and exit code, `./attn session show shared-one` after the switch, `./attn agent peek shared-one` during the approval, `bridge find '{"target":{"key":"codex-updates.text"}}'` at each band stage, and `bridge shot '{"path":"<P>/codex-band.png"}'` with the band showing. Name each file for its way in, such as `codex-band-install.txt`. The `native-codex-shared` and `native-codex-update` scenarios run the switch and the band.
+- **Proof.** In `$P`, keep each `./attn codex` command with its output and exit code, `./attn session show shared-one` after the switch, `./attn agent peek shared-one` during the approval, `bridge find '{"target":{"key":"codex-updates.text"}}'` at each band stage, and `bridge shot '{"path":"<P>/codex-band.png"}'` with the band showing. Name each file for its way in, such as `codex-band-install.txt`. The `native-codex-shared` scenario runs the switch.
 
 ## Contexts
 
@@ -113,7 +113,7 @@ bridge --launch ping
 
 - Wire: `native/crates/attn-app/tests/wire/shared_codex.rs` and the hidden-agent tests in `native/crates/attn-app/tests/wire/queue.rs`, `internal/daemon/codex_*_wire_test.go`, `internal/daemon/slow_launch_wire_test.go`.
 - Stack: `cmd/attnd/codex_shared_stack_test.go`.
-- Scenario: `native-codex-shared`, `native-codex-update`, `native-fork-offer`.
+- Scenario: `native-codex-shared`.
 
 ## Gotchas
 

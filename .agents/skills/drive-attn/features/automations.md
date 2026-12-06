@@ -159,7 +159,7 @@ EOF
   - Write `blue`. The next check launches with `guard_output` of `blue`.
   - Change the guard to `echo broken >&2; exit 17` and apply it with the same `id`. The next check reads `failed` with `exit 17: broken` and adds no run.
   - Change the guard to `sleep 120`. After that check, `show` reads `guard timed out after 60s`, and `list` agrees. Disable the automation when done.
-- **Read the guard in the drawer.** Open the drawer with `titlebar.automations` or the palette. After each check, `automations.guard.<guard-id>` reads `Guard: ` with `launched`, `unchanged`, `empty` or `failed`, when it was checked, and its count of checks since the last run. A failed check also shows `automations.failure.<guard-id>`, named "Failed", and its reason in `automations.guard-error.<guard-id>`. The `native-automation-form` scenario shows a guarded schedule's checks in the drawer.
+- **Read the guard in the drawer.** Open the drawer with `titlebar.automations` or the palette. After each check, `automations.guard.<guard-id>` reads `Guard: ` with `launched`, `unchanged`, `empty` or `failed`, when it was checked, and its count of checks since the last run. A failed check also shows `automations.failure.<guard-id>`, named "Failed", and its reason in `automations.guard-error.<guard-id>`.
 - **A review request.** Make a local repository that the mock GitHub's `owner/repo` points at, holding the fixture so the review run's agent has something to say:
 
 ```bash
@@ -227,7 +227,7 @@ EOF
 
 - Wire: `native/crates/attn-app/tests/wire/automations.rs`, `native/crates/attn-app/tests/wire/automations/form.rs`, `native/crates/attn-app/tests/wire/automations/runs.rs`, `internal/daemon/automation_*_wire_test.go`, `internal/daemon/automations_queue_wire_test.go` (`automations_queue` on runs and delegates, and the Sessions data set's turns), `internal/daemon/agent_tools_automation_wire_test.go` (each `automation_<verb>` tool, a second profile's caller, a tool run delivered after its answer, an id below 1), `internal/daemon/automation_wire_test.go`, `internal/daemon/automations_test.go`, `internal/daemon/garden_profile_automations_wire_test.go`, `internal/daemon/sigma_wire_test.go` (a Sigma run).
 - Stack: `cmd/attnd/automation_profile_stack_test.go`, `internal/daemon/automation_codex_launch_stack_test.go`.
-- Scenario: `native-automation-form`, `native-automation-surface`.
+- Scenario: `native-automation-surface`.
 - Kernel: `internal/automation/automation_test.go`, `internal/automation/schedule_test.go`, `internal/store/automations_test.go`.
 
 ## Gotchas

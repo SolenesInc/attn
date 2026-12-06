@@ -78,7 +78,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/callouts.rs`, `internal/daemon/callouts_wire_test.go`, `internal/daemon/agent_tools_callout_wire_test.go` (the tools).
 - Stack: `cmd/attnd/callout_stack_test.go`.
-- Scenario: `native-callouts`.
 
 ## Gotchas
 

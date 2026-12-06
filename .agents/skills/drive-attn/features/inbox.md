@@ -99,12 +99,11 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/agent_msg_wire_test.go`, `internal/daemon/agent_mailbox_wire_test.go`, `internal/daemon/inbox_attempts_wire_test.go`, `internal/daemon/inbox_doorbell_wire_test.go` (one doorbell per session), `internal/daemon/garden_nudges_wire_test.go`, `internal/daemon/garden_bells_wire_test.go`, `internal/daemon/automation_bells_wire_test.go`, `internal/daemon/chief_nudge_quiet_wire_test.go`, `internal/daemon/plugin_inbox_wire_test.go`.
+- Wire: `internal/daemon/agent_msg_wire_test.go`, `internal/daemon/agent_mailbox_wire_test.go`, `internal/daemon/inbox_attempts_wire_test.go`, `internal/daemon/inbox_doorbell_wire_test.go` (one doorbell per session), `internal/daemon/garden_nudges_wire_test.go`, `internal/daemon/garden_bells_wire_test.go`, `internal/daemon/automation_bells_wire_test.go`, `internal/daemon/plugin_inbox_wire_test.go`.
 - Wire, with a fake mod: `internal/daemon/claude_mod_wire_test.go`, `internal/daemon/agent_msg_turn_wire_test.go` (steer, interrupt and as-user).
 - Stack: `cmd/attnd/agent_stack_test.go`, `cmd/attnd/mailbox_restart_stack_test.go`, `internal/daemon/conversation_drop_delivery_stack_test.go`.
 - Stack, with the real mod in the real `claude` against a mock model API: `cmd/attnd/claude_mod_stack_test.go`, on the home and on an outpost. It skips when `claude` is not on `PATH`.
 - Stack, with a fake mod on an outpost: `cmd/attnd/claude_mod_outpost_stack_test.go`.
-- Kernel: `internal/store/agent_mailbox_test.go`.
 
 ## Gotchas
 

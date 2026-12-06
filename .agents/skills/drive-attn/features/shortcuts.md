@@ -59,7 +59,7 @@ Preconditions:
 - **The dock.** With an empty filter, `shortcut-editor.dock.list` lists the docked shortcuts, `shortcut-editor.dock.terminal.splitVertical` first. Press `shortcut-editor.dock.down.terminal.splitVertical`: `keybindings_config`'s `dock.items` holds `terminal.splitVertical` second. Press `shortcut-editor.dock.up.terminal.splitVertical`: it is first again. Press `shortcut-editor.dock.remove.session.toggleSidebar`: it leaves `dock.items` and the sidebar's `sidebar.dock.chip.session.toggleSidebar` goes. Press `shortcut-editor.dock-pin.session.toggleSidebar`, the row's star, named "Add to dock": the chip is back, last, and the star reads "Remove from dock". Close the editor. Press `sidebar.dock.toggle`, named "Hide dock": it reads "Show dock" and `keybindings_config` holds `"collapsed":true`. Press it again to show the dock.
 - **Restore Defaults.** Rebind any row, then press `shortcut-editor.restore`: no `.badge.<id>.customized` is left, `keybindings_config` holds empty `overrides`, and `dock.items` is the default dock again. Send `ctrl+shift+slash`: the cheat sheet opens.
 - **Restore from the shell.** `./attn settings set keybindings_config ""` prints `keybindings_config = ` and the default keys work again.
-- **Proof.** In `$P`, keep `./attn settings get keybindings_config` after each change, with its exit code, `bridge find` of the cheat sheet row before and after the rebind, the pending text and the refusal, and `bridge shot '{"path":"<P>/shortcut-editor.png"}'` with the editor open on the customized row, `<P>` written out. Name each file for its way in, such as `shortcuts-palette-editor.png`. The `native-shortcut-editor` scenario runs these steps on Linux.
+- **Proof.** In `$P`, keep `./attn settings get keybindings_config` after each change, with its exit code, `bridge find` of the cheat sheet row before and after the rebind, the pending text and the refusal, and `bridge shot '{"path":"<P>/shortcut-editor.png"}'` with the editor open on the customized row, `<P>` written out. Name each file for its way in, such as `shortcuts-palette-editor.png`.
 
 ## Contexts
 
@@ -75,7 +75,6 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/keys.rs`, `native/crates/attn-app/tests/wire/shortcut_editor.rs`.
-- Scenario: `native-shortcut-editor` (Linux only).
 
 ## Gotchas
 

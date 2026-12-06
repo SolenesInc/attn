@@ -134,7 +134,7 @@ Preconditions:
 - **Linux**: `attn delegate` works the same where the daemon and CLI run on Linux. `session.orchestrator` is Ctrl+Alt+O there (`LINUX` in `native/crates/attn-app/src/keymap.rs`).
 - **Outposts**: a delegation starts on the dispatcher's machine unless `--host` names an outpost, or `home`. attn checks paths on the target machine. attn refuses a delegation to an unknown or unreachable host before it accepts the delegation. After a home restart, an accepted operation waits for its outpost, and its status names the host. attn judges checkout sharing per machine.
 - **Profiles**: the delegate, its seed and its desktop belong to the dispatcher's profile. `--desktop` takes only desktops of that profile. Outside attn, `--profile` picks the profile when there are several.
-- **Performance and idle cost**: an open delegation chain card must not repaint while idle. The `native-delegation-chain` scenario drives the card.
+- **Performance and idle cost**: an open delegation chain card must not repaint while idle.
 - **Harnesses**: any harness delegates to any harness. `--agent` picks the delegate's harness, `--model` takes a model id exactly as the harness lists it, such as `openai/gpt-5.5`, and a role's choice pins harness, model and effort. Without a role, `--model` is required. `default` asks for the harness's own model.
 - **Keyboard and native input**: ⌘⇧↑, ⌘I and the palette reach the chain with no pointer. A pinned card takes the arrows, Home, End, Enter, Tab, S, P, A and Escape, and R and L on a closed agent's card. Under a resting pointer the same keys are the user typing, so they reach the terminal. A focused text field or web page keeps ⌘I ([shortcuts.md](shortcuts.md)). A placed delegate does not take the keyboard: the dispatcher keeps focus.
 - **Compatibility across versions**: retired flags answer with their replacement: `--ticket`, `--confirm`, `--plot`, `--worktree`, `--repo`, `--no-worktree`, `--preferences-revision` and the two flags that once chose a desktop. A delegate keeps the role it launched with when the role is later changed or deleted.
@@ -144,8 +144,7 @@ Preconditions:
 ## Tests
 
 - Wire: `internal/daemon/delegate*_wire_test.go`, `internal/daemon/agent_tools_delegate_wire_test.go`, `internal/daemon/delegation*_wire_test.go`, `internal/daemon/garden_authorization_wire_test.go`, `internal/daemon/session_delegation_roles_wire_test.go`, `internal/daemon/seed_handover_wire_test.go`, `internal/daemon/garden_profile_delegation_delete_wire_test.go`, `internal/daemon/attn_stack_wire_test.go`, `native/crates/attn-app/tests/wire/settings/delegation.rs`, `native/crates/attn-app/tests/wire/settings/attn_stack.rs` and the chain tests in `native/crates/attn-app/tests/wire/tile_header.rs`.
-- Stack: `cmd/attnd/delegate_stack_test.go`, `cmd/attnd/seed_authorization_stack_test.go`, `cmd/attnd/delegate_restart_stack_test.go`, `cmd/attnd/delegate_outpost_stack_test.go`, `cmd/attnd/agent_tools_delegate_outpost_stack_test.go`, `cmd/attnd/attn_stack_outpost_stack_test.go`, `cmd/attnd/session_tree_stack_test.go`, `scripts/verify-delegation-placement.sh`.
-- Scenario: `native-delegation-chain`, `native-delegation-preferences`.
+- Stack: `cmd/attnd/delegate_stack_test.go`, `cmd/attnd/delegate_restart_stack_test.go`, `cmd/attnd/delegate_outpost_stack_test.go`, `cmd/attnd/agent_tools_delegate_outpost_stack_test.go`, `cmd/attnd/attn_stack_outpost_stack_test.go`, `cmd/attnd/session_tree_stack_test.go`, `scripts/verify-delegation-placement.sh`.
 - Kernel: `internal/prompts/delegation_preferences_test.go`, `internal/prompts/skill_links_test.go` (every link in an installed skill resolves, and each Attn Stack skill starts only when the user types it).
 
 ## Gotchas
