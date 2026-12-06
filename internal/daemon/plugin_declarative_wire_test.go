@@ -242,6 +242,47 @@ url = "https://mcp.acme.example/v1"
 	}
 }
 
+func TestRestoreOriginalKeepsAKeptViewThatSharesAPluginViewName(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "views_enabled", "true")
+
+	own := w.Path("own-status")
+	writeViewFolder(t, own, map[string]string{"view.md": "# My Status\n\n:::facts\nOwner | Me\n:::\n"})
+	if err := cli.RunCommand("view keep", "s1", command.ViewKeepArgs{Name: "acme-status", Path: own}, &protocol.ViewKeepResult{}); err != nil {
+		t.Fatalf("view keep acme-status: %v", err)
+	}
+	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "acme-kit"), `name = "acme-kit"
+version = "0.1.0"
+attn_api_version = 7
+
+[[views]]
+name = "acme-status"
+path = "views/status"
+`, map[string]string{
+		"views/status/view.md":     declarativeViewV1,
+		"views/status/status.json": `{"env":"staging"}`,
+	})
+	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-kit")
+	pluginsListed(app, "acme-kit loaded", func(plugins []protocol.PluginInfo) bool {
+		p, ok := pluginsNamed(plugins, "acme-kit")
+		return ok && p.RuntimeState == "loaded"
+	})
+
+	err := cli.RunCommand("view restore", "s1", command.ViewRestoreArgs{View: "acme-status", Original: true}, &protocol.ViewRestoreResult{})
+	if err == nil || !strings.Contains(err.Error(), "has no original") {
+		t.Fatalf("view restore --original on the profile's own view = %v, want a refusal", err)
+	}
+	var read protocol.ViewReadResult
+	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &read); err != nil {
+		t.Fatalf("view read after the refusal: %v", err)
+	}
+	if !strings.Contains(read.Text, "# My Status") || protocol.Deref(read.Version) != 1 {
+		t.Fatalf("view read after the refusal = version %d text %q, want the kept view untouched", protocol.Deref(read.Version), read.Text)
+	}
+}
+
 func TestDeclarativePluginSkillsSyncWithProvenanceAndPreserveUserSkills(t *testing.T) {
 	t.Setenv("ATTN_INSTANCE", "")
 	prepared := prepareWorld(t, fakeagent.Claude, fakeagent.Codex)

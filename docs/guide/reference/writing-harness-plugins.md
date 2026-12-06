@@ -320,10 +320,14 @@ time.
   shadow Attn's built-in views) and a relative `path` to a `.md` view file or a
   folder containing `view.md`, checked with the view language when the manifest
   loads. Enabled plugin views appear in `attn view list` and open with
-  `attn view show`, `read`, `export`, `edit`, `fork`, and `restore --original`.
-  A kept user or agent edit overrides the plugin's copy and stays in the
-  profile if the plugin is later disabled or uninstalled. An unmodified plugin
-  view is removed cleanly when the plugin is disabled or uninstalled.
+  `attn view show`, `read`, `export`, `edit`, and `fork`. A kept user or agent
+  edit overrides the plugin's copy. While that plugin provides the name,
+  `attn view restore <name> --original` drops the edit. If you disable or
+  uninstall the plugin, the edit stays in the profile, and you cannot restore
+  the original until the plugin provides the view again. A view you kept or
+  forked under the same name also hides the plugin's copy, but it is your own
+  view, so it has no original. An unmodified plugin view is removed cleanly when
+  the plugin is disabled or uninstalled.
 - **Skills (`skills`)**: a list of relative directories inside the plugin, each
   holding `<skill>/SKILL.md` subdirectories without symlinks (they cannot shadow
   `attn` or Attn's bundled workflow skills). Attn syncs enabled plugin skills

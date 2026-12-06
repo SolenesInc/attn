@@ -154,7 +154,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Saves the edited export in `from` (with its first-line stamp intact) as the view's next version, with `note` describing what changed. The first edit of a built-in view saves what attn shipped as version 1 and your edit as version 2. After that, the view stops following attn's updates until you call `view_restore` with `original`. attn refuses stale exports from older versions (export again into another folder and reapply your change) and views with problems (listing each problem and its line). Nothing is saved on refusal. A version that adds a view's first command runs on the machine you edit from, and a version that removes all commands hands the view to the home. Otherwise, commands stay on their existing machine. Built-in views are always held by the home.
+      Saves the edited export in `from` (with its first-line stamp intact) as the view's next version, with `note` describing what changed. The first edit of a built-in view or a plugin's view saves what attn or the plugin shipped as version 1 and your edit as version 2. After that, the view stops following shipped updates until you call `view_restore` with `original`. attn refuses stale exports from older versions (export again into another folder and reapply your change) and views with problems (listing each problem and its line). Nothing is saved on refusal. A version that adds a view's first command runs on the machine you edit from, and a version that removes all commands hands the view to the home. Otherwise, commands stay on their existing machine. Built-in views are always held by the home.
     args:
       - {name: view, type: name, required: true, cli: pos}
       - {name: from, type: path, required: true, cli: "--from", placeholder: "<dir>", doc: "the folder holding the edited export, or its view file"}
@@ -176,16 +176,16 @@ commands:
     grant: full
     effect: act
     doc: |
-      Saves `version` of a view (the previous version by default) as a new version. Because a restore creates a new version, it can be undone, and exports taken before it become stale. Its commands run where `view_edit` would run them, as if you saved it from your machine. With `original`, a built-in view drops all its versions and follows what attn ships again.
+      Saves `version` of a view (the previous version by default) as a new version. Because a restore creates a new version, it can be undone, and exports taken before it become stale. Its commands run where `view_edit` would run them, as if you saved it from your machine. With `original`, a built-in view or an enabled plugin's view that you edited drops all its versions and follows what attn or the plugin ships again. A view you kept or forked has no original.
     args:
       - {name: view, type: name, required: true, cli: pos}
       - {name: version, type: version, cli: pos, doc: "the version to restore (view_list with the view's name lists versions)"}
-      - {name: original, type: bool, cli: "--original", doc: "drop edits to a built-in view and follow what attn ships again"}
+      - {name: original, type: bool, cli: "--original", doc: "drop edits to a built-in or plugin view and follow what is shipped again"}
     result: ViewRestoreResult
     receipt: [view, version, restored_from, original]
     errors:
       - {code: not_found, fix: "Name a view and version listed by view_list."}
-      - {code: not_built_in, fix: "Restore one of the view's versions. Only built-in views have an original."}
+      - {code: not_built_in, fix: "Restore one of the view's versions. Only a built-in view and an edit of an enabled plugin's view have an original."}
       - {code: stale_export, fix: "The view changed while restoring. Call view_restore again."}
 
   - name: view fork

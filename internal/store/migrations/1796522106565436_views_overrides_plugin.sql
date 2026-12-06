@@ -1,0 +1,1 @@
+ALTER TABLE views ADD COLUMN overrides_plugin TEXT NOT NULL DEFAULT '';

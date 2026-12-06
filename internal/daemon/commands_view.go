@@ -293,7 +293,7 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 		}
 		shipped := savedVersion(c, note)
 		shipped.SavedBy = ""
-		version, err = 2, d.store.OverrideView(profile.ID, view.name, machineID, shipped, kept, savedVersion(c, a.Note), files)
+		version, err = 2, d.store.OverrideView(profile.ID, view.name, machineID, view.plugin, shipped, kept, savedVersion(c, a.Note), files)
 	} else {
 		version, err = d.store.SaveViewVersion(profile.ID, view.name, view.version(), view.machine(files, saver), savedVersion(c, a.Note), files)
 	}
@@ -355,11 +355,14 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 	return protocol.ViewRestoreResult{View: view.name, Version: protocol.Ptr(version), RestoredFrom: protocol.Ptr(restore)}, nil
 }
 
-// restoreOriginal drops the override of one of attn's views, so the view
-// shows what attn ships again and follows attn's changes.
+// restoreOriginal drops the override of a view attn or a plugin ships, so the
+// view shows what is shipped again and follows its changes.
 func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int64) (any, error) {
 	if !view.builtIn && view.plugin == "" {
 		return nil, command.Refuse(command.CodeNotBuiltIn, "%s is not one of attn's own views, so it has no original; restore one of its versions", view.name)
+	}
+	if !view.builtIn && !view.shipped() && view.kept.OverridesPlugin != view.plugin {
+		return nil, command.Refuse(command.CodeNotBuiltIn, "%s is a view this profile keeps, not an edit of plugin %s's view, so it has no original; restore one of its versions", view.name, view.plugin)
 	}
 	if version != nil {
 		return nil, command.Refuse(command.CodeUsage, "pass a version or original, not both")

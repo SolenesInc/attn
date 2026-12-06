@@ -27,6 +27,8 @@ type KeptView struct {
 	MachineID     string
 	Folder        string
 	FolderVersion int
+	// OverridesPlugin is the plugin whose view this one is an edit of.
+	OverridesPlugin string
 }
 
 const viewFileName = "view.md"
@@ -69,9 +71,9 @@ func (s *Store) KeepView(profileID, name, machineID string, version ViewVersion,
 	return tx.Commit()
 }
 
-// OverrideView keeps an override of one of attn's views as two versions: what
-// attn shipped as version 1 and the edit as version 2.
-func (s *Store) OverrideView(profileID, name, machineID string, shipped ViewVersion, shippedFiles map[string][]byte, edited ViewVersion, editedFiles map[string][]byte) error {
+// OverrideView keeps an override of a view attn or a plugin ships as two
+// versions: what was shipped as version 1 and the edit as version 2.
+func (s *Store) OverrideView(profileID, name, machineID, plugin string, shipped ViewVersion, shippedFiles map[string][]byte, edited ViewVersion, editedFiles map[string][]byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -79,7 +81,7 @@ func (s *Store) OverrideView(profileID, name, machineID string, shipped ViewVers
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec(`INSERT INTO views (profile_id, name, version, machine_id) VALUES (?, ?, 2, ?) ON CONFLICT DO NOTHING`, profileID, name, machineID)
+	result, err := tx.Exec(`INSERT INTO views (profile_id, name, version, machine_id, overrides_plugin) VALUES (?, ?, 2, ?, ?) ON CONFLICT DO NOTHING`, profileID, name, machineID, plugin)
 	if err != nil {
 		return err
 	}
@@ -144,8 +146,8 @@ func (s *Store) KeptView(profileID, name string) (KeptView, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	view := KeptView{ProfileID: profileID, Name: name}
-	err := s.db.QueryRow(`SELECT version, machine_id, folder, folder_version FROM views WHERE profile_id = ? AND name = ?`, profileID, name).
-		Scan(&view.Version, &view.MachineID, &view.Folder, &view.FolderVersion)
+	err := s.db.QueryRow(`SELECT version, machine_id, folder, folder_version, overrides_plugin FROM views WHERE profile_id = ? AND name = ?`, profileID, name).
+		Scan(&view.Version, &view.MachineID, &view.Folder, &view.FolderVersion, &view.OverridesPlugin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return view, false, nil
 	}
@@ -162,8 +164,8 @@ func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool,
 	for _, id := range machineIDs {
 		args = append(args, id)
 	}
-	err := s.db.QueryRow(`SELECT profile_id, name, version, machine_id, folder_version FROM views WHERE folder = ? AND folder != '' AND machine_id IN (?`+strings.Repeat(", ?", len(machineIDs)-1)+`)`, args...).
-		Scan(&view.ProfileID, &view.Name, &view.Version, &view.MachineID, &view.FolderVersion)
+	err := s.db.QueryRow(`SELECT profile_id, name, version, machine_id, folder_version, overrides_plugin FROM views WHERE folder = ? AND folder != '' AND machine_id IN (?`+strings.Repeat(", ?", len(machineIDs)-1)+`)`, args...).
+		Scan(&view.ProfileID, &view.Name, &view.Version, &view.MachineID, &view.FolderVersion, &view.OverridesPlugin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return view, false, nil
 	}
@@ -174,7 +176,7 @@ func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool,
 func (s *Store) KeptViews(profileID string) ([]KeptView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT name, version, machine_id, folder, folder_version FROM views WHERE profile_id = ? ORDER BY name`, profileID)
+	rows, err := s.db.Query(`SELECT name, version, machine_id, folder, folder_version, overrides_plugin FROM views WHERE profile_id = ? ORDER BY name`, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +184,7 @@ func (s *Store) KeptViews(profileID string) ([]KeptView, error) {
 	var views []KeptView
 	for rows.Next() {
 		view := KeptView{ProfileID: profileID}
-		if err := rows.Scan(&view.Name, &view.Version, &view.MachineID, &view.Folder, &view.FolderVersion); err != nil {
+		if err := rows.Scan(&view.Name, &view.Version, &view.MachineID, &view.Folder, &view.FolderVersion, &view.OverridesPlugin); err != nil {
 			return nil, err
 		}
 		views = append(views, view)
