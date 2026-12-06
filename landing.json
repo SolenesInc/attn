@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "93c9f5027a0f2b97b9c8025daa91ce63a77a7bd1",
+  "head": "03ec2077ae6e3e367063407ebdda6dd958a2d091",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 176.315,
+    "ranOn": "7b5a1601e9ac9b9b1a59d344715fe47e2dfd0a15"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAFactRedeliveredAfterACrashIsOneOutboxRow",
+    "owner": "s-79cgnv"
+  },
+  "recordings": [
+    {
+      "sha256": "da5cc0a04295323c19a8002e1449e2dec360a624785009005e63bef4e0dbcd92",
+      "ext": "png",
+      "bytes": 308072
+    }
+  ]
+}
