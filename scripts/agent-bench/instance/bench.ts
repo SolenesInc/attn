@@ -476,14 +476,35 @@ function plainCodexScript(place: Place, codex: string) {
 
 /** Settings each Claude Code run gets beside attn's. A session must not publish a claude.ai page into the account the bench
  * home is signed in to, so a hook refuses the artifact server's publish calls when they are made. The server and its tools
- * stay in the session's sight, so what a brief's session can choose does not change. */
-const NO_PUBLISHING = {
+ * stay in the session's sight, so what a brief's session can choose does not change. Other agents' processes run on this
+ * machine, so a hook refuses a shell command or code-mode script that kills by name or pattern: pkill, killall, or kill fed by
+ * pgrep or pidof. */
+const BENCH_HOOKS = {
   PreToolUse: [
     {
       matcher: ["publish_files", "publish_version", "create_from_type"].map((tool) => `mcp__claude-artifacts__${tool}`).join("|"),
       hooks: [{ type: "command", command: "echo 'Publishing pages is turned off on this machine.' >&2; exit 2" }],
     },
+    {
+      matcher: "Bash|REPL",
+      hooks: [
+        {
+          type: "command",
+          command:
+            "cmd=$(jq -r '.tool_input.command // .tool_input.code // empty'); if printf '%s' \"$cmd\" | grep -qwE 'pkill|killall' || { printf '%s' \"$cmd\" | grep -qwE 'pgrep|pidof' && printf '%s' \"$cmd\" | grep -qw kill; }; then echo 'Killing processes by name or pattern is turned off on this machine, which other agents share. Kill only a PID you started, such as the one $! gave you.' >&2; exit 2; fi",
+        },
+      ],
+    },
   ],
+}
+
+/** Stops the processes a run left behind: those whose working folder is inside the run's work folder `root`, found by
+ * /proc/<pid>/cwd and never by name. Answers each as its pid and command line. */
+function stopLeftovers(root: string, ssh?: string): string[] {
+  if (!/^\/[^/]+\/./.test(root)) throw new Error(`refusing to stop processes under ${JSON.stringify(root)}: a run's work folder is an absolute path at least two folders deep`)
+  const script = `for d in /proc/[0-9]*; do c=$(readlink "$d/cwd" 2>/dev/null) || continue; case "$c/" in "$1"/*) p=\${d#/proc/}; echo "$p $(tr '\\0' ' ' <"$d/cmdline" 2>/dev/null)"; kill -KILL "$p" 2>/dev/null;; esac; done`
+  const r = ssh ? run("ssh", [ssh, "bash", "-s", "--", root], process.env, { stdin: script }) : run("bash", ["-s", "--", root], process.env, { stdin: script })
+  return r.stdout.split("\n").filter(Boolean)
 }
 
 /** A Claude Code that gets `settings` merged into the settings attn passes on the command line, whose hooks it keeps. Only
@@ -525,8 +546,8 @@ function homeExports() {
 function writeHomeWrappers() {
   const found = (name: string) => spawnSync("bash", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim()
   writeFileSync(plainCodex, plainCodexScript({ name: "home" }, found("codex")), { mode: 0o755 })
-  writeFileSync(plainClaude, claudeScript(found("claude"), homeExports(), { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: NO_PUBLISHING }), { mode: 0o755 })
-  writeFileSync(homeClaude, claudeScript(found("claude"), homeExports(), { hooks: NO_PUBLISHING }), { mode: 0o755 })
+  writeFileSync(plainClaude, claudeScript(found("claude"), homeExports(), { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: BENCH_HOOKS }), { mode: 0o755 })
+  writeFileSync(homeClaude, claudeScript(found("claude"), homeExports(), { hooks: BENCH_HOOKS }), { mode: 0o755 })
 }
 
 function outpostShell(o: { name: string; ssh: string }, command: string, stdin?: string) {
@@ -541,7 +562,7 @@ function useOutpostToolHome(o: { name: string; ssh: string }, home: string) {
   const bin = `${home}/bench-bin`
   const env = { ATTN_INSTANCE: instance, ATTN_HEADLESS_TASKS: "off", ATTN_TOOL_HOME: home, CLAUDE_CONFIG_DIR: `${home}/.claude`, CODEX_HOME: `${home}/.codex`, SIGMA_HOME: `${home}/.sigma`, DISABLE_AUTOUPDATER: "1" }
   const attn = `env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join(" ")} ~/.local/share/attn-outpost-instances/${instance}/attn`
-  outpostShell(o, `mkdir -p '${bin}' && cat > '${bin}/claude' && chmod +x '${bin}/claude'`, claudeScript(`${home}/bin/claude`, "", { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: NO_PUBLISHING }))
+  outpostShell(o, `mkdir -p '${bin}' && cat > '${bin}/claude' && chmod +x '${bin}/claude'`, claudeScript(`${home}/bin/claude`, "", { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: BENCH_HOOKS }))
   outpostShell(o, `cat > '${bin}/codex' && chmod +x '${bin}/codex'`, plainCodexScript(o, `${home}/bin/codex`))
   outpostShell(o, `${attn} daemon stop && ${attn} daemon ensure && ${attn} settings set claude_executable '${bin}/claude' && ${attn} settings set codex_executable '${bin}/codex'`)
 }
@@ -791,6 +812,11 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
       writeFileSync(join(evidence, "transcript.jsonl"), events.map((e) => JSON.stringify(e)).join("\n") + "\n")
     }
     for (const a of mine()) run(wsctlBinary, ["rm-session", "--id", a.id], daemonEnv)
+    const left = stopLeftovers(remote || local, cell.place.ssh)
+    if (left.length > 0) {
+      writeFileSync(join(evidence, "left-running.txt"), left.join("\n") + "\n")
+      console.error(`stopped ${left.length} process(es) ${label} left running in its work folder: ${left.join("; ")}`)
+    }
     task.restore?.((args, stdin) => attnRaw(args, { stdin }))
   }
 }
