@@ -127,7 +127,7 @@ write_ssh_config() {
     cat >"$ssh_config" <<EOF
 Host attn-win attn-wsl
   User attn
-  IdentityFile $dir/id_ed25519
+  IdentityFile $dir/id_ecdsa
   IdentitiesOnly yes
   StrictHostKeyChecking no
   UserKnownHostsFile /dev/null
@@ -157,7 +157,7 @@ cmd_create() {
         curl -fL --progress-bar -o "$iso.part" "$iso_url"
         mv "$iso.part" "$iso"
     fi
-    [ -f "$dir/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C attn-windows-vm -f "$dir/id_ed25519"
+    [ -f "$dir/id_ecdsa" ] || ssh-keygen -q -t ecdsa -b 384 -N '' -C attn-windows-vm -f "$dir/id_ecdsa"
     [ -f "$dir/password" ] || (umask 077; head -c 12 /dev/urandom | base64 | tr -d '/+=' >"$dir/password")
     write_ssh_config
 
@@ -181,7 +181,7 @@ install_windows() {
     mkdir -p "$media"
     sed "s/@PASSWORD@/$(cat "$dir/password")/g" "$assets/autounattend.xml" >"$media/autounattend.xml"
     cp "$assets/setup.ps1" "$media/setup.ps1"
-    cp "$dir/id_ed25519.pub" "$media/authorized_keys"
+    cp "$dir/id_ecdsa.pub" "$media/authorized_keys"
     xorriso -as mkisofs -quiet -J -r -V UNATTEND -o "$dir/unattend.iso" "$media"
     rm -rf "$media"
 
@@ -203,8 +203,8 @@ answer_press_any_key_to_boot_from_cd() {
 install_wsl() {
     echo ">>> Installing WSL and the $distro distro"
     win 'mkdir C:\attn-wsl 2>nul & exit 0'
-    scp -q -F "$ssh_config" "$assets/install-wsl.ps1" "$assets/setup-distro.sh" "$dir/id_ed25519.pub" attn-win:C:/attn-wsl/
-    win 'move /y C:\attn-wsl\id_ed25519.pub C:\attn-wsl\authorized_keys >nul'
+    scp -q -F "$ssh_config" "$assets/install-wsl.ps1" "$assets/setup-distro.sh" "$dir/id_ecdsa.pub" attn-win:C:/attn-wsl/
+    win 'move /y C:\attn-wsl\id_ecdsa.pub C:\attn-wsl\authorized_keys >nul'
     win "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\attn-wsl\\install-wsl.ps1 -Distro $distro -Memory $wsl_memory_gib -Processors $cpus"
     wait_for "WSL (SSH into $distro)" "$boot_limit_seconds" wsl true
 }

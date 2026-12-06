@@ -415,7 +415,7 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 	}
 	var buildRefusal *bridge.Refusal
 	canPin := err == nil || errors.As(err, &buildRefusal) && buildRefusal.Reason == "build"
-	if canPin && pin == nil && seen != nil {
+	if canPin && seen != nil && (pin == nil || seen.HostKey != pin.HostKey) {
 		pinError := d.store.PinOutpost(row.ID, seen.HostKey, seen.DaemonID)
 		if pinError != nil {
 			err = pinError

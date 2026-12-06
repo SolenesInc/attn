@@ -26,7 +26,7 @@ type ServerConfig struct {
 
 func Serve(ctx context.Context, listener net.Listener, cfg ServerConfig, onConn func(*Conn)) error {
 	defer listener.Close()
-	key, err := hostKey(cfg.HostKeyPath)
+	keys, err := hostKeys(cfg.HostKeyPath)
 	if err != nil {
 		return err
 	}
@@ -49,7 +49,7 @@ func Serve(ctx context.Context, listener net.Listener, cfg ServerConfig, onConn 
 			defer raw.Close()
 			stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 			defer stop()
-			if err := serveConn(ctx, raw, key, cfg, onConn); err != nil && ctx.Err() == nil && cfg.OnError != nil {
+			if err := serveConn(ctx, raw, keys, cfg, onConn); err != nil && ctx.Err() == nil && cfg.OnError != nil {
 				cfg.OnError(err)
 			}
 		})
@@ -59,21 +59,23 @@ func Serve(ctx context.Context, listener net.Listener, cfg ServerConfig, onConn 
 // ServeConn serves one bridge on raw, a connection this side dialed, until the bridge ends.
 func ServeConn(ctx context.Context, raw net.Conn, cfg ServerConfig, onConn func(*Conn)) error {
 	defer raw.Close()
-	key, err := hostKey(cfg.HostKeyPath)
+	keys, err := hostKeys(cfg.HostKeyPath)
 	if err != nil {
 		return err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 	defer stop()
-	return serveConn(ctx, raw, key, cfg, onConn)
+	return serveConn(ctx, raw, keys, cfg, onConn)
 }
 
-func serveConn(ctx context.Context, raw net.Conn, key ssh.Signer, cfg ServerConfig, onConn func(*Conn)) error {
+func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg ServerConfig, onConn func(*Conn)) error {
 	if err := raw.SetDeadline(time.Now().Add(AnswerWithin)); err != nil {
 		return err
 	}
 	sshConfig := &ssh.ServerConfig{NoClientAuth: true}
-	sshConfig.AddHostKey(key)
+	for _, key := range keys.signers() {
+		sshConfig.AddHostKey(key)
+	}
 	transport, channels, requests, err := ssh.NewServerConn(raw, sshConfig)
 	if err != nil {
 		return fmt.Errorf("bridge SSH authentication: %w", err)
@@ -123,6 +125,7 @@ func serveConn(ctx context.Context, raw net.Conn, key ssh.Signer, cfg ServerConf
 		refused = buildRefusal(self, home.Identity)
 	}
 	answer := greeting(self)
+	answer.HostKey = authorizedKey(keys.mldsa.PublicKey())
 	answer.Refused = refused
 	if answer.Refused != nil && answer.Refused.Peer == nil {
 		answer.Refused.Peer = &home.Identity

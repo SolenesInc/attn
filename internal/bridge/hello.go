@@ -50,6 +50,7 @@ func (r *Refusal) Unwrap() error { return r.Err }
 type hello struct {
 	Bridge int `json:"bridge"`
 	Identity
+	HostKey string   `json:"host_key,omitempty"`
 	Refused *Refusal `json:"refused,omitempty"`
 }
 

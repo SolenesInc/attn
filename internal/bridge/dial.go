@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"strings"
 	"time"
 
 	"github.com/victorarias/attn/internal/stepclock"
@@ -37,6 +36,9 @@ type DialConfig struct {
 	// Recognize, for a peer that dialed in, picks the pin, the peer's machine id and the handlers by the host key the
 	// peer presents. Its refusal reaches the peer in this side's hello.
 	Recognize func(hostKey string) (Recognized, *Refusal)
+	// Claimed, for a peer that dialed in, is the host key pinned for the machine the peer claims to be. It picks which
+	// of the peer's host keys the peer proves; Recognize still decides on the key it proves.
+	Claimed string
 }
 
 type Recognized struct {
@@ -85,8 +87,12 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	defer stopRaw()
 	seen := &Pin{}
 	var pinErr, unrecognized *Refusal
-	sshConfig := &ssh.ClientConfig{User: "attn", HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		seen.HostKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	pinned := cfg.Claimed
+	if cfg.Pin != nil {
+		pinned = cfg.Pin.HostKey
+	}
+	sshConfig := &ssh.ClientConfig{User: "attn", HostKeyAlgorithms: hostKeyAlgorithms(pinned), HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+		seen.HostKey = authorizedKey(key)
 		if cfg.Recognize != nil {
 			var recognized Recognized
 			if recognized, unrecognized = cfg.Recognize(seen.HostKey); unrecognized == nil {
@@ -147,6 +153,9 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	}
 	if err == nil {
 		seen.DaemonID = answer.DaemonID
+		if handedOver, ok := handedOverKey(seen.HostKey, answer.HostKey); ok {
+			seen.HostKey = handedOver
+		}
 		if cfg.Pin != nil && cfg.Pin.DaemonID != seen.DaemonID {
 			err = &Refusal{Reason: "identity", Detail: fmt.Sprintf("outpost at %s changed daemon id: pinned %s, received %s; if you expect that, re-pair it in Settings → Machines", cfg.Conn.RemoteAddr().String(), cfg.Pin.DaemonID, seen.DaemonID)}
 		} else if answer.Refused != nil {

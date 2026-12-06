@@ -34,7 +34,8 @@ const maxHomeRedialDelay = 30 * time.Second
 const maxReverseHeader = 4 << 10
 
 type reverseHeader struct {
-	Join string `json:"join,omitempty"`
+	Join     string `json:"join,omitempty"`
+	DaemonID string `json:"daemon_id,omitempty"`
 }
 
 type reverseArrival struct {
@@ -87,7 +88,7 @@ func (d *Daemon) acceptReverseBridge(raw net.Conn) {
 	var joined bridge.Handlers
 	known := false
 	recorded := make(chan struct{})
-	conn, seen, err := bridge.Dial(d.life.Context(), bridge.DialConfig{Conn: raw, Self: d.bridgeIdentity(), HandlersAfter: recorded, Recognize: func(hostKey string) (bridge.Recognized, *bridge.Refusal) {
+	conn, seen, err := bridge.Dial(d.life.Context(), bridge.DialConfig{Conn: raw, Self: d.bridgeIdentity(), HandlersAfter: recorded, Claimed: d.pinnedHostKey(header.DaemonID), Recognize: func(hostKey string) (bridge.Recognized, *bridge.Refusal) {
 		found, refusal := d.recognizeReverseMachine(hostKey, header.Join)
 		switch {
 		case refusal != nil:
@@ -125,6 +126,19 @@ func (d *Daemon) joiningHomeHandlers() bridge.Handlers {
 		joined[kind] = func(conn *bridge.Conn, incoming ssh.NewChannel) { forPeer(conn)[kind](conn, incoming) }
 	}
 	return joined
+}
+
+func (d *Daemon) pinnedHostKey(daemonID string) string {
+	rows, err := d.store.ListOutposts()
+	if daemonID == "" || err != nil {
+		return ""
+	}
+	for _, row := range rows {
+		if row.DaemonID == daemonID {
+			return row.HostKey
+		}
+	}
+	return ""
 }
 
 func joiningPeer(conn *bridge.Conn, err error) (bridge.Identity, bool) {
@@ -274,12 +288,12 @@ func (d *Daemon) awaitReverseOutpost(ctx context.Context, row store.Machine, run
 	r.mu.Lock()
 	arrivals := r.arrivalsLocked(row.ID)
 	r.mu.Unlock()
-	pin := &bridge.Pin{HostKey: row.HostKey, DaemonID: row.DaemonID}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case arrival := <-arrivals:
+			pin := &bridge.Pin{HostKey: row.HostKey, DaemonID: row.DaemonID}
 			if _, _, stop := d.outpostDialed(ctx, &row, run, nil, pin, arrival.conn, arrival.seen, arrival.err, arrival.recorded); stop {
 				return
 			}
@@ -456,7 +470,7 @@ func (d *Daemon) dialHomeOnce(ctx context.Context, dial *homeDial, run *outpostL
 	if err != nil {
 		return err
 	}
-	header := reverseHeader{}
+	header := reverseHeader{DaemonID: d.bridgeIdentity().DaemonID}
 	if dial.joining {
 		header.Join = dial.name
 	}

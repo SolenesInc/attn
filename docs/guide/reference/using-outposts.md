@@ -48,7 +48,10 @@ names the setting. No systemd service or root access is needed.
 Adding an outpost finishes when the two daemons pair for the first time. After ssh authentication succeeds, Attn finishes the installation on the next connection attempt. If a home restart interrupts the Add, the Add continues when the home starts again. If the installation fails, the row shows the reason, and Attn waits for you to choose **Update** or **Re-pair** on the outpost's row before it tries another install.
 
 The first connection pairs the daemons. The home remembers the outpost's
-identity, and the outpost accepts only that home until you release it.
+identity, and the outpost accepts only that home until you release it. The
+outpost proves its identity with a post-quantum ML-DSA-65 key. A machine
+paired by an older build moves to that key on its next connection once both
+run a build that has it, without re-pairing.
 
 ## Join a home from the outpost
 
