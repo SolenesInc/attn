@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "fcc9f3461748de9b7f2cc29e0976bad53fe7085b",
+  "head": "14070c842d76469878cf3f92518fb7b145db1e85",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 661.404,
+    "ranOn": "27b9aa9fc50821a9523889f31e4529e4aa996bcc"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAnInstalledServerPluginKeepsConversationOwnershipThroughRegistrationAndRestarts",
+    "owner": "s-zf0fn8"
+  },
+  "recordings": []
+}
