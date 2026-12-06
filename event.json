@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Change… on a failed routed start retries the old repository",
+  "at": "2026-12-06T02:09:01.843Z",
+  "detail": "Commit 441109239. P1: Change… on a failed routed start retries the old repository\n\nBehind repository_resolver_enabled (experimental, off by default).\n\nTrigger: a repository start fails; the user presses Change… and picks another repository on the same machine. The app sends retry_launch for the old launch and no spawn_session.\n\nCause: a repository start has path \"\" and records launch.cwd \"\", so machine plus folder cannot tell two repositories apart.\n\nFix needs: continue only when the same repository is named. Tracked as item 1 of s-v66ph5.\n\nProbe: /home/victor/attn-notebook-attn-3518f01e/seeds/s-ct4m4z/change-after-failed-routed-start.rs\n"
+}
