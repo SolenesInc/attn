@@ -220,7 +220,7 @@ export const TUNED_BRIEFS: Brief[] = [
         look.still === false
           ? ok("the tile moves on its own, so its values decide")
           : that(look.changed.depth === true, "the tile changed when depth.txt did", "the tile stayed the same when depth.txt changed"),
-        scriptUses(look, /tile\.animate\(\s*true/, "animates"),
+        scriptUses(look, /tile\.animate\(\s*(?!false\b)[^\s)]/, "animates"),
         that(look.restCores !== undefined && look.restCores < REST_CORES, `the app rests at ${look.restCores?.toFixed(2)} cores`, `the app used ${look.restCores?.toFixed(2)} cores while the depth stood still`),
       ),
     rubric: [
