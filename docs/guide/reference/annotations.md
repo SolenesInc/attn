@@ -89,7 +89,9 @@ To comment, select a passage and click **Comment** beside **Refine**, or press
 Cmd+Option+/ (Ctrl+Alt+/ on Linux). Write the comment and press Enter. Escape
 drops it. Each comment goes at once, as its own "Markdown Annotations" message
 with the note's path, and the status line says **Sent ✓**. When the note has no
-agent, Enter asks you to pick one, then sends.
+agent, Enter asks you to pick one, then sends. When the agent waits on an
+approval prompt, the status line says **Waiting for approval — not sent** and
+the comment stays in its bar. Answer the prompt, then press Enter again.
 
 ## Details
 

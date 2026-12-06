@@ -179,3 +179,31 @@ fn a_note_with_no_agent_asks_for_one_on_its_first_comment_and_sends_it_there() {
     );
     assert_eq!(chip(&world).as_deref(), Some("Agent: Agent a"));
 }
+
+#[test]
+fn a_comment_held_while_the_agent_waits_on_an_approval_stays_in_the_bar_to_send_again() {
+    let (_disk, mut world) = note_beside(Some("s-a"));
+    world.daemon.on("markdown_annotations_submit", |r| {
+        json!({ "event": "markdown_annotations_submit_result", "request_id": r["request_id"],
+            "document_uri": r["document_uri"], "source_kind": r["source_kind"],
+            "success": false, "status": "skipped_pending_approval" })
+    });
+
+    comment_on_the_sentence(&mut world, "Say which launcher.");
+    assert_eq!(sent_to(&world).len(), 1);
+    let screen = world.screen();
+    let field = screen
+        .find(Target::key("notebook.tile.n.comment.field"))
+        .unwrap_or_else(|| panic!("the comment bar stays: {screen}"));
+    assert_eq!(field.value.as_deref(), Some("Say which launcher."));
+
+    serve_annotations(&world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.comment.field"));
+        d.press("enter");
+    });
+    world.settle();
+    let sent = sent_to(&world);
+    assert_eq!(sent.len(), 2, "the same comment goes again");
+    assert_eq!(sent[1].0.as_deref(), Some("s-a"));
+}

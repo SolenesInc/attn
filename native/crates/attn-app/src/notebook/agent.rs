@@ -406,7 +406,7 @@ fn send(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
             let Some(agent) = state.notebook.agents.get_mut(&answered) else {
                 return;
             };
-            if matches!(sent, Sent::Failed(_)) && agent.comment.is_none() {
+            if matches!(sent, Sent::Failed(_) | Sent::Skipped) && agent.comment.is_none() {
                 agent.comment = Some(Comment {
                     waiting: false,
                     ..kept
