@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Dana",
+    "plan": "team",
+    "seats": 12
+  },
+  {
+    "name": "Omar",
+    "plan": "solo",
+    "seats": 1
+  },
+  {
+    "name": "Priya",
+    "plan": "team",
+    "seats": 8
+  },
+  {
+    "name": "Leo",
+    "plan": "enterprise",
+    "seats": 140
+  }
+]

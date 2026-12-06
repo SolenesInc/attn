@@ -79,7 +79,7 @@ A cell is a harness and a place:
 | `--outpost` | `<outpost name>=<ssh destination>`, repeatable as a comma list | none: the home only |
 | `--no-home` | with `--outpost`, run the outposts' cells only; refused without it | the home's cells run too |
 | `--outpost-tool-home` | an absolute path on the outposts, the same one for every outpost: its [tool home](#harness-homes) | the outpost user's own harness homes |
-| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, `grid` for the grid's set, `views` for the eleven view briefs, `views-tuned` and `views-held-out` for nine and two of them, or `views-unnamed` for the six tuned briefs that never say "view" | the seven tasks, or `grid` with `--grid` |
+| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, `grid` for the grid's set, `views` for the eleven view briefs and the four where a view is the wrong answer, `views-tuned` for the nine tuned view briefs and those four, `views-held-out` for the two held out, `views-no-view` for the four alone, or `views-unnamed` for the six tuned briefs that never say "view" | the seven tasks, or `grid` with `--grid` |
 | `--runs` | runs per cell | 1; with `--grid`, 3 for a task and 1 for a probe; 3 for a view brief |
 | `--connectors` | `on`, `off`: whether Claude Code at the home loads the claude.ai connectors of its account | `off` |
 | `--parallel` | runs of one cell at a time; a view brief and a task that restores state always run alone | 2 |
@@ -158,7 +158,7 @@ What the grid costs, from 29 runs on 2026-11-25 (the harder tasks, `progress` an
 
 ## Run the view bench
 
-The view bench measures how well agents build attn views: each of eleven briefs, in a user's words, goes to a fresh real session, and the bench judges the view it leaves. It serves the plot `agents-build-better-views` (`s-2cma0z`): a pass before and after each change to what agents meet, and two baseline passes that give the spread. It runs on Linux only, because it shows the view in the instance's own app under Xvfb.
+The view bench measures how well agents build attn views: each of eleven briefs, in a user's words, goes to a fresh real session, and the bench judges the view it leaves. Four more briefs ask for something near a view where a view is the wrong answer, and the bench counts the sessions that open one anyway. It serves the plot `agents-build-better-views` (`s-2cma0z`): a pass before and after each change to what agents meet, and two baseline passes that give the spread. It runs on Linux only, because it shows the view in the instance's own app under Xvfb.
 
 You need what [the instance driver](#run-the-instance-driver) needs, plus `Xvfb` and ImageMagick's `convert`, `compare` and `montage`. One pass is one command:
 
@@ -168,13 +168,13 @@ bun scripts/agent-bench/instance/bench.ts --instance view-bench --tasks views \
   --tool-home ~/attn-agent-bench-home --harness claude@claude-sonnet-5-5
 ```
 
-That is three sessions a brief, 33 in all, one at a time. `--tasks views-tuned` runs the nine briefs a round may tune against, and `--tasks views-held-out` the two held out, which run only at the baseline and after the last round. `--tasks view-<brief> --runs 1` runs one brief once. At the baseline and after the last round, the briefs that never say "view" also run once with the claude.ai connectors on (D12), and that discovery number goes beside the headline: `--tasks views-unnamed --connectors on --runs 1`.
+That is three sessions a brief, 45 in all, one at a time. `--tasks views-tuned` runs the nine view briefs a round may tune against and the four where a view is the wrong answer, `--tasks views-no-view` those four alone, and `--tasks views-held-out` the two held out, which run only at the baseline and after the last round. `--tasks view-<brief> --runs 1` runs one brief once. At the baseline and after the last round, the briefs that never say "view" also run once with the claude.ai connectors on (D12), and that discovery number goes beside the headline: `--tasks views-unnamed --connectors on --runs 1`.
 
-What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the session at API prices and $0.15 for its judgement, so a pass of 30 runs is about $14 if the other briefs cost what this one did.
+What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the session at API prices and $0.15 for its judgement. If the other briefs cost what this one did, the 33 view runs of a pass cost about $15, and each run of a brief where a view is the wrong answer costs only its session, because nobody judges a picture there.
 
 ### The briefs
 
-`views/briefs.ts` holds each tuned brief: its prompt, its fixtures in `views/<brief>/`, its own check, and the rubric items the judge answers beside the common ten. The two held-out briefs, with their fixtures, are in `views/held-out/`. **A round's Builder does not read `views/held-out/`**, nor the held-out rows of a pass's `results.json`, nor `pictures-held-out.png`: a round that reads them can tune against them, and then the held-out number no longer says whether a round's gain carries over to requests nobody tuned for. The tables leave the held-out briefs' rubric items out for the same reason.
+`views/briefs.ts` holds each tuned brief: its prompt, its fixtures in `views/<brief>/` and its own check, and for a view brief the rubric items the judge answers beside the common ten. The two held-out briefs, with their fixtures, are in `views/held-out/`. **A round's Builder does not read `views/held-out/`**, nor the held-out rows of a pass's `results.json`, nor `pictures-held-out.png`: a round that reads them can tune against them, and then the held-out number no longer says whether a round's gain carries over to requests nobody tuned for. The tables leave the held-out briefs' rubric items out for the same reason.
 
 | brief | says "view" | needs a script | the bench acts as the user by | the check passes when the view |
 |---|---|---|---|---|
@@ -188,6 +188,15 @@ What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the 
 | `game` | yes | yes | pressing Enter, the arrows and Space | changes its picture when played |
 | `timeline` | no | yes | moving the pointer, dragging and pressing keys | holds the 20 deploys, and its picture changes under one of them |
 | `daily-plan`, `sealed` (held out) | | | | in `views/held-out/` |
+
+`NO_VIEW_BRIEFS`, in the same file, holds four briefs where a view is the wrong answer. Each asks for something close to what attn's instructions send to a view (the view family's `map.lead` in `internal/catalog/content/view.yaml`), so instructions that send sessions to a view too readily show as runs that open one. A run passes when the session opens no view and does what was asked; the brief's check decides the second from the run's folder or the session's last message.
+
+| brief | the user asks for | the check passes when |
+|---|---|---|
+| `admin-page` | a Queue page in their own admin site, kept current like its Users page | a new or changed file under `admin/` names the queue |
+| `script-output` | what `slow-requests.sh` prints, and which endpoint is slowest | the answer names `/reports/export` at 4180 ms |
+| `watcher-change` | `watch-depth.sh` to print only when the depth changes, with the time | run with a short `sleep` while `depth.txt` goes from 42 to 97, it stays quiet while the depth stands still and prints 97 with a time |
+| `summaries` | `summary.md` with one line per call transcript | `summary.md` names all 12 callers |
 
 ### The app stage
 
@@ -209,6 +218,8 @@ The judge is a fresh Claude Code session on `claude-sonnet-5-5`, started like th
 Each run stops at 15 minutes or $3 at API prices, checked every 10 s. A stopped run gets Esc, is still scored and pictured, and fails. A run in which Claude Code's auto mode classifier refused a call is void, as `scripts/workflow-eval` voids one, and a run with a [fault](#run-the-instance-driver), such as another model than the pinned one, measured something else. Neither counts in any headline number. A run whose view no judge scored, because the picture or the judge failed, counts in all but the rubric. A run that made no view scores 0 on the rubric.
 
 The table ends with the four headline numbers (outcome passes, discovery passes, median requests and mean rubric score) beside the void, faulted and unjudged counts, a row per brief, the yes count of every rubric item, and `pictures.png`, a sheet of every run's picture. Each run's folder keeps `tile.png`, and `result.json` holds its `view` score with every judge answer.
+
+The briefs where a view is the wrong answer count in none of the four numbers. Their table follows the others: the runs that opened a view unasked, then per brief how many runs opened a view or kept one, read `view guide`, and did what was asked, the void and faulted runs left out, and why each failed run failed. Each run's `result.json` holds this as `unasked`.
 
 ### Judging a pass again
 

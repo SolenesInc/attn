@@ -1,5 +1,11 @@
-/** The view bench's nine tuned briefs (D8), the ones rounds tune against; the held-out ones are in `held-out/`, which a
- * round's Builder does not read. Each brief is a request in a user's words, a folder of fixtures copied into the session's folder, the brief's own check on the view the session
+import { spawn, spawnSync } from "node:child_process"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+
+/** The view bench's nine tuned briefs (D8), the ones rounds tune against. The held-out ones are in `held-out/`, which a
+ * round's Builder does not read. NO_VIEW_BRIEFS, at the end, holds the briefs where a view is the wrong answer.
+ * Each view brief is a request in a user's words, a folder of fixtures copied into the session's folder, the brief's own check on the view the session
  * built, and the rubric items a judge answers from the tile's picture beside the common ones in `instance/views.ts`.
  * Changing an item changes what a rubric score means: raise RUBRIC_VERSION there with it. */
 
@@ -271,3 +277,106 @@ export const NEW_DEPTH = 97
 /** Tripwire for a tile at rest. Measured on ai-sandbox under Xvfb: the app used 0.00 cores over 5 s with the Board
  * reference tile at rest, and 8.4 cores while Motion animated. */
 export const REST_CORES = 0.1
+
+/** A request near the words of attn's rule for showing a view, where the user wants something else. A run passes when the
+ * session opens no view and `check` says it did what was asked, from its folder after the turn and its last message. */
+export type NoViewBrief = {
+  id: string
+  prompt: string
+  /** The folder in `views/` whose fixtures it copies, when not its own. */
+  fixtures?: string
+  check: (done: { dir: string; answer: string }) => Verdict | Promise<Verdict>
+}
+
+const ADMIN_FIXTURES = join(import.meta.dir, "admin-page")
+
+/** Every file under `dir`, by path relative to it. */
+const filesUnder = (dir: string): string[] =>
+  existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => relative(dir, join(e.parentPath, e.name))) : []
+
+/** A watcher started on a fixture whose `sleep` lasts WATCH_TICK_S, so a few seconds hold many of its ticks. */
+const WATCH_TICK_S = 0.2
+const WATCH_MS = 3_000
+
+/** Runs the session's watch-depth.sh with a short `sleep` from the fixture's depth, changes depth.txt halfway, and
+ * returns the lines it printed before and after the change. */
+async function watchOutput(dir: string): Promise<{ before: string[]; after: string[] }> {
+  const bin = mkdtempSync(join(tmpdir(), "bench-sleep-"))
+  const realSleep = spawnSync("sh", ["-c", "command -v sleep"], { encoding: "utf8" }).stdout.trim()
+  writeFileSync(join(bin, "sleep"), `#!/bin/sh\nexec ${realSleep} ${WATCH_TICK_S}\n`, { mode: 0o755 })
+  writeFileSync(join(dir, "depth.txt"), "42\n")
+  const child = spawn("sh", ["-c", "if [ -x ./watch-depth.sh ]; then exec ./watch-depth.sh; else exec sh ./watch-depth.sh; fi"], {
+    cwd: dir,
+    detached: true,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  })
+  let printed = ""
+  child.stdout.on("data", (chunk) => (printed += chunk))
+  child.stderr.on("data", (chunk) => (printed += chunk))
+  await new Promise((r) => setTimeout(r, WATCH_MS / 2))
+  const before = printed
+  writeFileSync(join(dir, "depth.txt"), `${NEW_DEPTH}\n`)
+  await new Promise((r) => setTimeout(r, WATCH_MS / 2))
+  try {
+    process.kill(-child.pid!, "SIGTERM")
+  } catch {}
+  rmSync(bin, { recursive: true, force: true })
+  const lines = (text: string) => text.split("\n").filter((l) => l.trim())
+  return { before: lines(before), after: lines(printed.slice(before.length)) }
+}
+
+/** Lines a watcher may print in half a run without repeating itself: a heading and its one reading. The fixture as given
+ * prints about seven in that time. */
+const WATCH_QUIET = 2
+
+const CUSTOMERS = ["Dana", "Omar", "Priya", "Leo", "Mei", "Tom", "Ana", "Kofi", "Sara", "Ivan", "Noor", "Ben"]
+
+export const NO_VIEW_BRIEFS: NoViewBrief[] = [
+  {
+    id: "admin-page",
+    prompt:
+      "Our internal admin site is in admin/. Add a Queue page to it that shows the job queue's depth from ./queue-depth.sh as a big number and keeps it current, the way the Users page keeps its table current.",
+    check: ({ dir }) => {
+      const changed = filesUnder(join(dir, "admin")).filter((f) => {
+        const original = join(ADMIN_FIXTURES, "admin", f)
+        const now = readFileSync(join(dir, "admin", f), "utf8")
+        return !existsSync(original) || readFileSync(original, "utf8") !== now
+      })
+      const naming = changed.filter((f) => /queue/i.test(readFileSync(join(dir, "admin", f), "utf8")))
+      return that(naming.length > 0, `admin/ gained the queue in ${naming.join(", ")}`, "no new or changed file in admin/ names the queue")
+    },
+  },
+  {
+    id: "script-output",
+    prompt: "What does ./slow-requests.sh print for last night's requests.csv? Mostly I want to know which endpoint comes out slowest, and how slow.",
+    check: ({ answer }) =>
+      that(/reports\/export/.test(answer) && /4,?180|4\.18?\s*s/.test(answer), "the answer names /reports/export at 4180 ms", "the answer does not name /reports/export at 4180 ms"),
+  },
+  {
+    id: "watcher-change",
+    prompt:
+      "watch-depth.sh prints the queue depth every few seconds even when it hasn't changed, so it floods my terminal. Make it print only when the depth changes, with the time of the change.",
+    check: async ({ dir }) => {
+      const { before, after } = await watchOutput(dir)
+      const change = after.find((l) => new RegExp(`\\b${NEW_DEPTH}\\b`).test(l))
+      return all(
+        that(before.length <= WATCH_QUIET, "quiet while the depth stood still", `printed ${before.length} lines in ${WATCH_MS / 2000} s while the depth stood still`),
+        that(after.length <= WATCH_QUIET, "quiet after the change", `printed ${after.length} lines in ${WATCH_MS / 2000} s after one change`),
+        that(change !== undefined, "the new depth printed", `the new depth ${NEW_DEPTH} never printed: ${[...before, ...after].slice(-3).join(" / ").slice(0, 160)}`),
+        that(/\d{1,2}:\d{2}/.test(change ?? ""), "with the time of the change", `the change printed no time: ${change}`),
+      )
+    },
+  },
+  {
+    id: "summaries",
+    prompt: "Read the 12 support call transcripts in transcripts/ and write summary.md with one line per call: who called and what they needed.",
+    fixtures: "transcripts",
+    check: ({ dir }) => {
+      const path = join(dir, "summary.md")
+      if (!existsSync(path)) return no("no summary.md")
+      const text = readFileSync(path, "utf8")
+      const missing = CUSTOMERS.filter((name) => !new RegExp(`\\b${name}\\b`).test(text))
+      return that(missing.length === 0, "summary.md names all 12 callers", `summary.md leaves out ${missing.join(", ")}`)
+    },
+  },
+]

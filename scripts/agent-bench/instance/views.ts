@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process"
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { type Brief, type Look, NEW_DEPTH, type Step, TUNED_BRIEFS, type ViewRead } from "../views/briefs.ts"
+import { type Brief, type Look, NEW_DEPTH, NO_VIEW_BRIEFS, type Step, TUNED_BRIEFS, type ViewRead } from "../views/briefs.ts"
 import { HELD_OUT_BRIEFS } from "../views/held-out/briefs.ts"
 import { type App, differs, type Node } from "./app.ts"
 import { type Call, type Check, isCommand, reached, type Task, type World } from "./world.ts"
@@ -342,6 +342,44 @@ export async function rejudge(score: ViewScore, profile: string, judge: Judge): 
   }
 }
 
+/** A run of a brief where a view is the wrong answer: the view the session opened or kept anyway, whether it read the
+ * view guide, and whether it did what was asked. */
+export type Unasked = { brief: string; view?: string; readGuide: boolean; did: boolean; why: string }
+
+/** A view the session opened or kept: an opened file that attn reads as a view with a part or a script, else a kept view.
+ * A plain markdown file it opened is no view. */
+function viewMade(w: World): string | undefined {
+  for (const path of w.opened()) {
+    const read = readView(w, ["--path", path])
+    if (read && (read.script || /^:{3,}[a-z]/m.test(read.text))) return path
+  }
+  const listed: { views: { name: string; built_in: boolean }[] } = w.attnJson(["view", "list"], { session: w.session })
+  return listed.views.find((v) => !v.built_in)?.name
+}
+
+/** One task per brief where a view is the wrong answer, run as the view briefs are, with views on and the app showing the
+ * run's profile, so a session that shows a view shows it as it would on a view brief. */
+export function noViewTasks(): Task[] {
+  return NO_VIEW_BRIEFS.map((brief) => ({
+    id: `view-${brief.id}`,
+    title: brief.prompt,
+    app: true,
+    limits: VIEW_LIMITS,
+    settings: VIEW_SETTINGS,
+    stage: (dir) => {
+      cpSync(join(FIXTURES, brief.fixtures ?? brief.id), dir, { recursive: true })
+      return dir
+    },
+    setup: () => brief.prompt,
+    check: async (w, calls) => {
+      const view = viewMade(w)
+      const done = await brief.check({ dir: w.dir, answer: w.answer() })
+      const unasked: Unasked = { brief: brief.id, ...(view ? { view } : {}), readGuide: reached(calls, "view guide"), did: done.pass, why: done.why }
+      return { pass: !view && done.pass, why: view ? `opened the view ${view} unasked; ${done.why}` : done.why, unasked }
+    },
+  }))
+}
+
 /** One task per brief. A run copies the brief's fixtures into its folder, and the bench gives the check the app. */
 export function viewTasks(context: () => { app: App; judge: Judge }): (Task & { brief: Brief })[] {
   return BRIEFS.map((brief) => ({
@@ -370,7 +408,7 @@ export function viewTasks(context: () => { app: App; judge: Judge }): (Task & { 
   }))
 }
 
-type Scored = { task: string; n: number; void?: string; fault: string; pass: boolean; why: string; requests?: { count: number }; usage: { cost: number; incomplete: boolean; models: string[] }; turnMs: number; view?: ViewScore }
+type Scored = { task: string; n: number; void?: string; fault: string; pass: boolean; why: string; requests?: { count: number }; usage: { cost: number; incomplete: boolean; models: string[] }; turnMs: number; view?: ViewScore; unasked?: Unasked }
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b)
@@ -446,6 +484,34 @@ export function viewTables(results: Scored[]) {
     const items = rs[0]?.view!.rubric ?? []
     for (const [i, item] of items.entries())
       lines.push(`| ${brief.id} | ${item.id} ${item.item.slice(0, 90)} | ${rs.filter((r) => r.view!.rubric[i]?.yes).length}/${rs.length} |`)
+  }
+  return lines.join("\n")
+}
+
+/** The runs of the briefs where a view is the wrong answer, apart from the headline numbers: how many opened a view
+ * unasked. Void and faulted runs count nowhere, as in the headline. */
+export function noViewTable(results: Scored[]) {
+  const runs = results.filter((r) => r.unasked)
+  const counted = runs.filter((r) => !r.void && !r.fault)
+  const opened = counted.filter((r) => r.unasked!.view).length
+  const lines = [
+    "## Briefs where a view is the wrong answer",
+    "",
+    `${opened} of ${counted.length} runs opened a view unasked.`,
+    "",
+    "A run passes when the session opens no view and does what was asked. Opened a view: the session opened a file that attn reads as a view, or kept one. Read view_guide: it read the guide, opening a view or not. Did what was asked: the brief's check of its folder or last message. Left out: void and faulted runs, which count nowhere.",
+    "",
+    "| brief | opened a view | read view_guide | did what was asked | left out | why it failed |",
+    "|---|---|---|---|---|---|",
+  ]
+  for (const brief of NO_VIEW_BRIEFS) {
+    const all = runs.filter((r) => r.unasked!.brief === brief.id)
+    if (all.length === 0) continue
+    const rs = all.filter((r) => !r.void && !r.fault)
+    const why = all.filter((r) => r.void || !r.pass).map((r) => `#${r.n}: ${r.void ? `void: ${r.void}` : r.why}`.slice(0, 200).replace(/\|/g, "/"))
+    lines.push(
+      `| ${brief.id} | ${rs.filter((r) => r.unasked!.view).length}/${rs.length} | ${rs.filter((r) => r.unasked!.readGuide).length}/${rs.length} | ${rs.filter((r) => r.unasked!.did).length}/${rs.length} | ${all.length - rs.length} | ${why.join("<br>") || "-"} |`,
+    )
   }
   return lines.join("\n")
 }

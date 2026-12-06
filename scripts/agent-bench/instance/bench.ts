@@ -7,7 +7,7 @@ import { App } from "./app.ts"
 import { ASK_TASKS, OUTPOST_ASK_TASKS } from "./asks.ts"
 import { GRID_PROBES, PROBES } from "./probes.ts"
 import { HARDER_TASKS, SCRIPT_TASKS, UNGROUPED_TASKS, TASKS } from "./tasks.ts"
-import { BRIEFS, JUDGE_LIMITS, rejudge, RUBRIC_VERSION, JUDGE_MODEL, type Judge, viewTables, viewTasks, type ViewScore } from "./views.ts"
+import { BRIEFS, JUDGE_LIMITS, noViewTable, noViewTasks, rejudge, RUBRIC_VERSION, JUDGE_MODEL, type Judge, type Unasked, viewTables, viewTasks, type ViewScore } from "./views.ts"
 import { attnCalls, blockedRuns, type Call, type Check, claudeLatch, claudeNotSent, claudeRequests, claudeThinking, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
 
 const repository = resolve(import.meta.dir, "../../..")
@@ -66,7 +66,8 @@ const MOCK_AGENT = join(repository, "app/scripts/real-app-harness/mockAgent.mjs"
 
 let app: App | undefined
 const VIEW_TASKS = viewTasks(() => ({ app: app!, judge: askJudge }))
-const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...PROBES, ...VIEW_TASKS]
+const NO_VIEW_TASKS = noViewTasks()
+const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...PROBES, ...VIEW_TASKS, ...NO_VIEW_TASKS]
 const byId = (ids: string[]) => ids.map((id) => ALL.find((t) => t.id === id)!)
 /** The thirteen tasks of c6-final.md on the plot s-ct56cj, which the four tools are proven on. */
 const C6_FINAL = byId(["progress", "ask", "msg-delegate", "coding", "seed-lifecycle", "plot-order", "open-ask-refusal", "coding-tests", "read-agent", "close-self", "add-crew", "chief-journal", "present-change"])
@@ -77,8 +78,9 @@ const groups: Record<string, Task[]> = {
   scripts: SCRIPT_TASKS,
   "c6-final": C6_FINAL,
   grid: [...TASKS, ...HARDER_TASKS, ...ASK_TASKS, ...GRID_PROBES],
-  views: VIEW_TASKS,
-  "views-tuned": VIEW_TASKS.filter((t) => !t.brief.heldOut),
+  views: [...VIEW_TASKS, ...NO_VIEW_TASKS],
+  "views-tuned": [...VIEW_TASKS.filter((t) => !t.brief.heldOut), ...NO_VIEW_TASKS],
+  "views-no-view": NO_VIEW_TASKS,
   "views-held-out": VIEW_TASKS.filter((t) => t.brief.heldOut),
   "views-unnamed": VIEW_TASKS.filter((t) => !t.brief.saysView && !t.brief.heldOut),
 }
@@ -560,7 +562,7 @@ let profiles = 0
 /** `fault` says why a run measures something other than its cell, such as another model; such a run fails and stays out
  * of the comparisons. `launchMs` is from the run's start to the prompt being typed; `turnMs` from its Enter to settled, and
  * `retryMs` is how long Codex waited in it for the provider to take a request again. */
-type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; void?: string; view?: ViewScore; ended: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number; rerun?: Rerun; latch?: string; thinking?: number }
+type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; void?: string; view?: ViewScore; unasked?: Unasked; ended: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number; rerun?: Rerun; latch?: string; thinking?: number }
 /** A run whose prompt never reached the agent runs once more in its place; `rerun` keeps the first try's reason and cost. */
 type Rerun = { why: string; cost: number }
 const NEVER_REACHED = "the prompt never reached the agent"
@@ -573,8 +575,8 @@ async function judged(task: Task, w: World, calls: Call[], ended: string): Promi
   }
 }
 
-/** A view run stopped at a limit still has its picture judged, and fails. */
-const stoppedView = (v: Check, stopped: string): Check => ({ pass: false, why: stopped, ...(v.fault ? { fault: v.fault } : {}), ...(v.view ? { view: { ...v.view, outcome: false, outcomeWhy: stopped } } : {}) })
+/** A run with the app stopped at a limit is still scored, a view's picture judged, and fails. */
+const stoppedView = (v: Check, stopped: string): Check => ({ pass: false, why: stopped, ...(v.fault ? { fault: v.fault } : {}), ...(v.view ? { view: { ...v.view, outcome: false, outcomeWhy: stopped } } : {}), ...(v.unasked ? { unasked: v.unasked } : {}) })
 
 /** Points new sessions of `cell`'s harness at its model, effort and executable. */
 function harnessSettings(cell: Cell) {
@@ -772,7 +774,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
           ? "the session ran an attn the bench did not record"
           : faultOf(cell, held, used, events) || (verdict.fault ?? "")
     const result: RunResult = {
-      task: task.id, cell: cell.id, n, pass: verdict.pass && !fault, why: fault ? `bench: ${fault}; ${verdict.why}` : verdict.why, fault, ended, ...(voided ? { void: voided } : {}), ...(verdict.view ? { view: verdict.view } : {}),
+      task: task.id, cell: cell.id, n, pass: verdict.pass && !fault, why: fault ? `bench: ${fault}; ${verdict.why}` : verdict.why, fault, ended, ...(voided ? { void: voided } : {}), ...(verdict.view ? { view: verdict.view } : {}), ...(verdict.unasked ? { unasked: verdict.unasked } : {}),
       toolsHeld: held, missed, metrics: metrics(events, calls, blockedRuns(records), notSent), requests, usage: used, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs, ...latched,
     }
     writeFileSync(join(evidence, "calls.json"), JSON.stringify(calls, null, 1))
@@ -997,7 +999,7 @@ try {
 
 function writeResults() {
   writeFileSync(join(out, "results.json"), JSON.stringify({ instance, cells: cells.map((c) => c.id), results }, null, 1))
-  const report = `${table(results)}\n${cells.some((c) => c.harness.agent === "sigma") ? `\n${judgeD22(results)}\n` : ""}${results.some((r) => r.view) ? `\n${viewTables(results)}\n${pictures(results)}\n` : ""}`
+  const report = `${table(results)}\n${cells.some((c) => c.harness.agent === "sigma") ? `\n${judgeD22(results)}\n` : ""}${results.some((r) => r.view) ? `\n${viewTables(results)}\n${pictures(results)}\n` : ""}${results.some((r) => r.unasked) ? `\n${noViewTable(results)}\n` : ""}`
   writeFileSync(join(out, "table.md"), report)
   console.log(report)
 }
