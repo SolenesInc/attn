@@ -81,7 +81,7 @@ func readBounded(path string, limit int) ([]byte, error) {
 // those its sources read and its commands run, and the pictures and clips it
 // names, inside folder.
 func keptViewFiles(folder, content string, scripted bool) []string {
-	files := viewDataFiles(folder, viewlang.Check(content, scriptsIn(folder, scripted)))
+	files := viewDataFiles(folder, viewlang.Check(content, viewFolder(folder, scripted)))
 	for _, match := range namedFilePattern().FindAllStringSubmatch(content, -1) {
 		if filepath.IsLocal(match[1]) {
 			files = append(files, filepath.Join(folder, match[1]))
@@ -173,7 +173,7 @@ func viewPrograms(encoded string) ([]string, error) {
 		return nil, err
 	}
 	var programs []string
-	for _, command := range viewCommands(viewlang.Check(string(content), nil).Parts) {
+	for _, command := range viewCommands(viewlang.Check(string(content), viewlang.Folder{}).Parts) {
 		if words := command.words(); len(words) > 0 && filepath.IsLocal(words[0]) {
 			programs = append(programs, filepath.Clean(words[0]))
 		}

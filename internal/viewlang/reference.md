@@ -293,7 +293,7 @@ Names one source of the view's values. It draws nothing.
 Arguments:
 
 - `attn=<data set>`: one of attn's data sets.
-- `run=<program and arguments>`: a program and its arguments that prints one JSON object. attn runs it in the view's folder without a shell. Give a command name such as `gh` or a path in the view's folder such as `scripts/status.sh`. attn detects changes to any files in the view's folder named on this line.
+- `run=<program and arguments>`: a program and its arguments that prints one JSON object. attn runs it in the view's folder without a shell. Give a command name such as `gh`, or a file in the view's folder by a path with a slash, such as `./status.sh` or `scripts/status.sh`. attn detects changes to any files in the view's folder named on this line.
 - `every=<duration>`: how often attn reruns `run`, such as 30s or 10m (at most once a second). Without it, attn runs the command once each time the view is shown.
 - `file=<file>`: a JSON or JSON Lines file in the view's folder.
 - `store=<store>`: the name of a store owned by a kept view (lowercase letters, digits, and dashes). Its body lists fields as `name: type`, one per line, using lowercase letters, digits, and _. Do not declare `id`, `created_at`, or `updated_at`, which every item already has. Values appear under the store's name, and a view can own one store. `store="view/set"` reads another kept view's store. It takes no body, and only the view that owns the store changes its items.

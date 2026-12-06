@@ -30,10 +30,18 @@ type Checked struct {
 	Script string
 }
 
-// Scripts reads a tile script by its path in the view's folder. Check
-// refuses the script part when Scripts is nil, as attn does while scripted
-// tiles are off.
+// Scripts reads a tile script by its path in the view's folder.
 type Scripts func(file string) ([]byte, error)
+
+// Folder is what Check sees of the view's folder. A caller that reads only the
+// parts passes the zero Folder.
+type Folder struct {
+	// Has says whether the folder holds a file at this path.
+	Has func(file string) bool
+	// Scripts is nil while scripted tiles are off, and Check then refuses
+	// the script part.
+	Scripts Scripts
+}
 
 // MaxScriptBytes bounds a tile script, which reaches the app inside the view's
 // document. Measured 2026-12-05 on ai-sandbox: the prototype's largest tile
@@ -74,8 +82,8 @@ func IsView(markdown string) bool {
 	return false
 }
 
-func Check(markdown string, scripts Scripts) Checked {
-	c := &checker{prepared: map[int]out{}, storeFields: map[string]string{}, scripts: scripts}
+func Check(markdown string, folder Folder) Checked {
+	c := &checker{prepared: map[int]out{}, storeFields: map[string]string{}, folder: folder}
 	lines := strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n")
 	language, versioned := c.language(lines[0])
 	if language > catalog.Language {
@@ -107,7 +115,7 @@ type checker struct {
 	storeFields map[string]string
 	own         map[string]int
 	hasStore    bool
-	scripts     Scripts
+	folder      Folder
 	scriptLine  int
 	scriptFile  string
 }
@@ -264,7 +272,7 @@ func (c *checker) part(b document.Block, line int, sc *shape, top bool, answers 
 	mark := len(c.problems)
 	part, ok := catalog.FindPart(o.name)
 	switch {
-	case ok && part.Body == catalog.ScriptBody && c.scripts == nil:
+	case ok && part.Body == catalog.ScriptBody && c.folder.Scripts == nil:
 		c.report(line, "Draw it with the parts a view has, such as \":::list\" or \":::chart\".", "%q is reserved for programs that draw, which are not available", o.name)
 	case !ok:
 		c.report(line, didYouMean(o.name, partNames(), "Use one of the parts: "+strings.Join(partNames(), ", ")+"."), "%q is not a part", o.name)
@@ -344,7 +352,7 @@ func (c *checker) script(line int, payload out) {
 		return
 	}
 	c.scriptLine, c.scriptFile = line, file
-	source, err := c.scripts(file)
+	source, err := c.folder.Scripts(file)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		c.report(line, "Put the script in the view's folder, or name the file that holds it.", "%q is not in the view's folder", file)
@@ -626,6 +634,15 @@ func count(n int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// programOnPath reports a program named without a slash that is also a file in
+// the view's folder: it runs from PATH, so the file beside the view never does.
+func (c *checker) programOnPath(line int, runner, program string) {
+	if strings.Contains(program, "/") || c.folder.Has == nil || !c.folder.Has(program) {
+		return
+	}
+	c.report(line, fmt.Sprintf("Write %q to run the file in the view's folder.", "./"+program), "%s runs %q from the programs installed on PATH, not the file of that name in the view's folder", runner, program)
 }
 
 func (c *checker) inFolder(line int, file string) bool {
@@ -1130,6 +1147,8 @@ func (c *checker) source(line int, part catalog.Part, args map[string]string) st
 	}
 	if words := strings.Fields(args["run"]); len(words) > 0 && strings.Contains(words[0], "/") && !filepath.IsLocal(words[0]) {
 		c.report(line, "Run a program by its name, such as \"gh\", or put it in the view's folder and name it from there, such as \"scripts/status.sh\".", "run= runs %q, which is outside the view's folder", words[0])
+	} else if len(words) > 0 {
+		c.programOnPath(line, "run=", words[0])
 	}
 	if every, ok := args["every"]; ok && len(given) == 1 && given[0] != "run" {
 		c.report(line, "Remove every=, or use run=.", "every= reruns a run= command, and this part has none")
@@ -1261,6 +1280,7 @@ func (c *checker) ownCommands(b document.Block) []out {
 			c.report(l.line, "Run a program by its name, such as \"gh\", or put it in the view's folder and name it from there, such as \"scripts/rerun.sh\".", "%q runs %q, which is outside the view's folder", name, program)
 			continue
 		}
+		c.programOnPath(l.line, strconv.Quote(name), program)
 		args := []any{}
 		for _, t := range tokens[1:] {
 			args = append(args, c.template(l.line, t.word(), unknown))

@@ -248,7 +248,7 @@ func removeOrphanViewValues() {
 			continue
 		}
 		current := map[string]bool{viewValuesOwner: true}
-		for _, command := range viewCommands(viewlang.Check(content, nil).Parts) {
+		for _, command := range viewCommands(viewlang.Check(content, viewlang.Folder{}).Parts) {
 			current[filepath.Base(viewValuesFile(path, command.line))] = true
 		}
 		files, _ := os.ReadDir(dir)
@@ -338,7 +338,7 @@ func (d *Daemon) readViewCommands(path string) []viewCommandRead {
 	}
 	folder := filepath.Dir(path)
 	var read []viewCommandRead
-	for _, command := range viewCommands(viewlang.Check(content, nil).Parts) {
+	for _, command := range viewCommands(viewlang.Check(content, viewlang.Folder{}).Parts) {
 		files := viewScriptFiles(folder, command.words())
 		read = append(read, viewCommandRead{command: command, files: files, script: viewScript(folder, files)})
 	}

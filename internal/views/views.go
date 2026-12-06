@@ -41,18 +41,23 @@ func (f Files) size() int {
 	return size
 }
 
-// scripts reads the folder's tile scripts while scripted tiles are on.
-func (f Files) scripts(scripted bool) viewlang.Scripts {
-	if !scripted {
-		return nil
-	}
-	return func(file string) ([]byte, error) {
-		content, ok := f[file]
-		if !ok {
-			return nil, fs.ErrNotExist
+// folder is the files as the checker sees them, with their tile scripts while
+// scripted tiles are on.
+func (f Files) folder(scripted bool) viewlang.Folder {
+	seen := viewlang.Folder{Has: func(file string) bool {
+		_, ok := f[file]
+		return ok
+	}}
+	if scripted {
+		seen.Scripts = func(file string) ([]byte, error) {
+			content, ok := f[file]
+			if !ok {
+				return nil, fs.ErrNotExist
+			}
+			return content, nil
 		}
-		return content, nil
 	}
+	return seen
 }
 
 var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`) })
@@ -103,7 +108,7 @@ func Kept(folder Files, scripted bool) (Files, error) {
 	if !ok {
 		return nil, refuse(CodeHasProblems, "the folder has no view.md; name its view file view.md")
 	}
-	checked := viewlang.Check(string(view), folder.scripts(scripted))
+	checked := viewlang.Check(string(view), folder.folder(scripted))
 	if len(checked.Problems) > 0 {
 		return nil, problems(checked.Problems)
 	}
@@ -136,7 +141,7 @@ func Edited(name string, current int, kept, folder Files, missing []string, scri
 	case stamp.Version != current:
 		return nil, refuse(CodeStale, "the folder was exported from version %d of %s, and its newest version is %d", stamp.Version, name, current)
 	}
-	checked := viewlang.Check(string(view), folder.scripts(scripted))
+	checked := viewlang.Check(string(view), folder.folder(scripted))
 	if len(checked.Problems) > 0 {
 		return nil, problems(checked.Problems)
 	}

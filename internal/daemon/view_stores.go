@@ -173,7 +173,7 @@ func (d *Daemon) viewStoreFields(s viewStore) ([]protocol.ViewStoreField, error)
 			return nil, err
 		}
 		parsed := map[string][]protocol.ViewStoreField{}
-		eachViewPart(viewlang.Check(string(text), nil).Parts, func(part protocol.ViewPart) {
+		eachViewPart(viewlang.Check(string(text), viewlang.Folder{}).Parts, func(part protocol.ViewPart) {
 			if data := part.Data; data != nil && data.Fields != nil && data.Store != nil {
 				parsed[*data.Store] = data.Fields
 			}

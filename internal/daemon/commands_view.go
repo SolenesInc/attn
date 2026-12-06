@@ -191,7 +191,7 @@ func callerHost(ctx context.Context) string {
 // commands already run on, or the machine of whoever saves the first version
 // with commands.
 func viewMachine(files views.Files, runsOn, saver string) string {
-	if len(viewCommands(viewlang.Check(string(files[views.ViewFile]), nil).Parts)) == 0 {
+	if len(viewCommands(viewlang.Check(string(files[views.ViewFile]), viewlang.Folder{}).Parts)) == 0 {
 		return ""
 	}
 	if runsOn != "" {
