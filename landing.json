@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "12464592479a1865fa1d51f1edb40db2950091a6",
+  "head": "6f43018c96d2c0d621ad7521461c7c59e2c1d61e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 155.251,
+    "ranOn": "61422199345d1c3cd6facee2d753fc8130445fdb"
+  },
+  "noMediaReason": "A bench rubric change; its re-judged tables and sheets are on the seed",
+  "recordings": []
+}
