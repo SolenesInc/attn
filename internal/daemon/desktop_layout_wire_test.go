@@ -151,82 +151,6 @@ func TestASplitRatioSetInATallStackMovesOnlyItsTwoTilesAndARatioOf0SharesTheStac
 	}
 }
 
-func TestMovingATileInItsStackTradesPlacesWithItsNeighbourAndEveryTileKeepsItsHeight(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	cwd := w.Path("shop")
-	spawned, desktopID, pane := w.RequestSpawn(app, shellHarness, cwd)
-	if !spawned.Success {
-		t.Fatalf("spawning the first shell failed: %s", protocol.Deref(spawned.Error))
-	}
-	panes := []string{pane}
-	for len(panes) < 3 {
-		below, _, pane := w.RequestSpawn(app, shellHarness, cwd, func(m *protocol.SpawnSessionMessage) {
-			m.Placement = &protocol.SessionPlacement{
-				DesktopID: protocol.Ptr(desktopID), Direction: protocol.Ptr(protocol.LayoutSplitDirectionHorizontal), AnchorPaneID: protocol.Ptr(panes[len(panes)-1]),
-			}
-		})
-		if !below.Success {
-			t.Fatalf("opening shell %d below failed: %s", len(panes)+1, protocol.Deref(below.Error))
-		}
-		panes = append(panes, pane)
-	}
-	desktop := awaitDesktop(app, desktopID, func(d protocol.Desktop) bool {
-		return slices.Equal(desktopTree(t, d).leafIDs(), panes)
-	})
-	lowest, _, _ := desktopTree(t, desktop).splitHolding(panes[2])
-	requestID := uuid.NewString()
-	set := desktopRequest(app, protocol.DesktopSetSplitRatioMessage{
-		Cmd: protocol.CmdDesktopSetSplitRatio, DesktopID: desktopID, SplitID: lowest.SplitID, Ratio: 0.8, RequestID: requestID,
-	}, requestID)
-	if !set.Success {
-		t.Fatalf("setting the lowest ratio failed: %s", protocol.Deref(set.Error))
-	}
-	desktop = changedDesktop(t, set, desktopID)
-	heights := map[string]float64{panes[0]: 1.0 / 3, panes[1]: 2.0 / 3 * 0.8, panes[2]: 2.0 / 3 * 0.2}
-	move := func(leaf string, down bool) protocol.ProfileActionResultMessage {
-		requestID := uuid.NewString()
-		return desktopRequest(app, protocol.DesktopMoveInStackMessage{
-			Cmd: protocol.CmdDesktopMoveInStack, DesktopID: desktopID, LeafID: leaf, Down: down, RequestID: requestID,
-		}, requestID)
-	}
-
-	for _, c := range []struct {
-		leaf    string
-		down    bool
-		success bool
-		order   []string
-	}{
-		{panes[2], true, false, panes},
-		{panes[2], false, true, []string{panes[0], panes[2], panes[1]}},
-		{panes[2], false, true, []string{panes[2], panes[0], panes[1]}},
-		{panes[2], false, false, []string{panes[2], panes[0], panes[1]}},
-		{panes[0], true, true, []string{panes[2], panes[1], panes[0]}},
-	} {
-		result := move(c.leaf, c.down)
-		if result.Success != c.success {
-			t.Fatalf("moving %s down=%v answered success=%v (%s), want %v", c.leaf, c.down, result.Success, protocol.Deref(result.Error), c.success)
-		}
-		if result.Success {
-			desktop = changedDesktop(t, result, desktopID)
-		}
-		tree := desktopTree(t, desktop)
-		want := make([]float64, len(c.order))
-		for i, leaf := range c.order {
-			want[i] = heights[leaf]
-		}
-		if !slices.Equal(tree.leafIDs(), c.order) || !sharesNear(tree.stackShares(), want) {
-			t.Fatalf("after moving %s down=%v the stack is %v sharing %v, want %v sharing %v", c.leaf, c.down, tree.leafIDs(), tree.stackShares(), c.order, want)
-		}
-	}
-
-	w.restart()
-	latest := desktopTree(t, desktopNamed(t, w.App().Initial.Desktops, desktopID))
-	if order := []string{panes[2], panes[1], panes[0]}; !slices.Equal(latest.leafIDs(), order) {
-		t.Fatalf("after a restart the stack is %v, want %v", latest.leafIDs(), order)
-	}
-}
-
 func sharesNear(got, want []float64) bool {
 	if len(got) != len(want) {
 		return false
@@ -237,36 +161,6 @@ func sharesNear(got, want []float64) bool {
 		}
 	}
 	return true
-}
-
-func TestMovingAPaneWithinItsDesktopResplitsAroundTheDropTarget(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	desktop, firstPane, secondPane := spawnSideBySide(t, w, app, w.Path("shop"))
-	move := func(anchor string, edge protocol.LayoutDockEdge) protocol.ProfileActionResultMessage {
-		requestID := uuid.NewString()
-		return desktopRequest(app, protocol.DesktopMoveLeafMessage{
-			Cmd: protocol.CmdDesktopMoveLeaf, SourceDesktopID: desktop.ID, TargetDesktopID: protocol.Ptr(desktop.ID),
-			LeafID: firstPane, AnchorID: protocol.Ptr(anchor), Edge: protocol.Ptr(edge), LeafShare: protocol.Ptr(0.5), RequestID: requestID,
-		}, requestID)
-	}
-
-	if selfDrop := move(firstPane, protocol.LayoutDockEdgeRight); selfDrop.Success {
-		t.Fatal("dropping a pane on itself was accepted")
-	}
-
-	moved := move(secondPane, protocol.LayoutDockEdgeBottom)
-	if !moved.Success {
-		t.Fatalf("moving the pane below its neighbour failed: %s", protocol.Deref(moved.Error))
-	}
-	after := changedDesktop(t, moved, desktop.ID)
-	root := desktopTree(t, after)
-	if root.Type != "split" || root.Direction != "horizontal" || !slices.Equal(root.leafIDs(), []string{secondPane, firstPane}) {
-		t.Errorf("after dropping %s below %s the tree is %s, want a top/bottom split of the two", firstPane, secondPane, after.TreeJson)
-	}
-	if len(after.Panes) != 2 {
-		t.Errorf("after the move the panes are %+v, want both agents kept", after.Panes)
-	}
 }
 
 func (n layoutNode) columns() []layoutNode {

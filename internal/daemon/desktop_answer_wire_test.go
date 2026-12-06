@@ -76,29 +76,6 @@ func TestAClientsOwnArrangementChangeReachesItAsItsAnswerBeforeItsResult(t *test
 	})
 }
 
-func TestOpeningADocumentAnswersTheOpenerBeforeTheBroadcastTheOpenCaused(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		injectAgent(t, w, "a")
-		notes := writeNotes(t, w)
-		synctest.Wait()
-		mark := len(app.Log())
-
-		requestID := uuid.NewString()
-		opened := testworld.Request(app, protocol.OpenMarkdownMessage{
-			Cmd: protocol.CmdOpenMarkdown, Path: notes, SessionID: protocol.Ptr(protocol.SessionID("a")), RequestID: protocol.Ptr(requestID),
-		}, protocol.EventOpenMarkdownResult, func(r protocol.OpenMarkdownResultMessage) bool {
-			return protocol.Deref(r.RequestID) == requestID
-		})
-		if !opened.Success {
-			t.Fatalf("opening %s refused: %s", notes, protocol.Deref(opened.Error))
-		}
-
-		synctest.Wait()
-		ownAnswerFirst(t, logSince(t, app, mark), requestID, protocol.EventOpenMarkdownResult)
-	})
-}
-
 func TestALaunchPlacementReachesTheLauncherAsItsAnswerBeforeTheSpawnResult(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

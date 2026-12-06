@@ -82,71 +82,6 @@ func TestAScheduleWithoutRunsPreviewsTheTimesTheSchedulerWouldUse(t *testing.T) 
 	})
 }
 
-func TestAutomationSummariesNameTheNextRunOnlyWhileAScheduleIsEnabled(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		next := func(name string) string {
-			t.Helper()
-			result, err := cli.AutomationDefinitions()
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, definition := range result.Definitions {
-				if definition.Name == name {
-					return protocol.Deref(definition.NextRunAt)
-				}
-			}
-			t.Fatalf("no automation named %s in %+v", name, result.Definitions)
-			return ""
-		}
-		spec := func(name, cron string) string {
-			return fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
-name: %s
-trigger: {type: scheduled, schedule: {cron: %q, time_zone: UTC}, continuity: fresh, catch_up: latest}
-prompt: Check.
-launch: {driver: codex}
-location: {type: directory, path: %q}
-`, name, cron, w.Path("gone"))
-		}
-		var hourly protocol.AutomationDefinitionSummary
-		var interval int
-		automationUnreachableFolder(t, w, "gone", func() {
-			hourly = applyAutomation(t, cli, spec("hourly", "0 * * * *"))
-			interval = applyAutomation(t, cli, spec("interval", "@every 90m")).ID
-		})
-		if got := protocol.Deref(hourly.NextRunAt); got != "2000-01-01T01:00:00Z" {
-			t.Errorf("apply reported next run %q, want 01:00", got)
-		}
-		manual := applyAutomation(t, cli, manualAutomation(w, "Check locally."))
-		if protocol.Deref(manual.LocationType) != "directory" {
-			t.Errorf("a manual automation's location type = %q, want directory", protocol.Deref(manual.LocationType))
-		}
-
-		w.advance(30 * time.Minute)
-
-		predicted := next("interval")
-		if got := next("hourly"); got != "2000-01-01T01:00:00Z" {
-			t.Errorf("hourly next run = %q, want 01:00", got)
-		}
-		w.advance(time.Hour + 2*time.Minute)
-		if got := automationOccurrenceKeys(automationRuns(t, cli, interval)); !slices.Equal(got, []string{"scheduled:" + predicted}) {
-			t.Errorf("@every fired %v, but its next run read %s an hour earlier", got, predicted)
-		}
-		if got := next("Manual check"); got != "" {
-			t.Errorf("a manual automation has next run %q", got)
-		}
-		if disabled := setAutomationEnabled(t, cli, hourly.ID, false); disabled.NextRunAt != nil {
-			t.Errorf("a disabled schedule has next run %q", *disabled.NextRunAt)
-		}
-		if got := next("hourly"); got != "" {
-			t.Errorf("a disabled schedule lists next run %q", got)
-		}
-	})
-}
-
 func automationHasDuplicate(values []string) bool {
 	seen := map[string]bool{}
 	for _, value := range values {
@@ -266,4 +201,69 @@ prompt: Sweep.
 launch: {driver: claude}
 location: {type: directory, path: %q}
 `, name, catchUp, w.Path(dir))
+}
+
+func TestAutomationSummariesNameTheNextRunOnlyWhileAScheduleIsEnabled(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		next := func(name string) string {
+			t.Helper()
+			result, err := cli.AutomationDefinitions()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, definition := range result.Definitions {
+				if definition.Name == name {
+					return protocol.Deref(definition.NextRunAt)
+				}
+			}
+			t.Fatalf("no automation named %s in %+v", name, result.Definitions)
+			return ""
+		}
+		spec := func(name, cron string) string {
+			return fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
+name: %s
+trigger: {type: scheduled, schedule: {cron: %q, time_zone: UTC}, continuity: fresh, catch_up: latest}
+prompt: Check.
+launch: {driver: codex}
+location: {type: directory, path: %q}
+`, name, cron, w.Path("gone"))
+		}
+		var hourly protocol.AutomationDefinitionSummary
+		var interval int
+		automationUnreachableFolder(t, w, "gone", func() {
+			hourly = applyAutomation(t, cli, spec("hourly", "0 * * * *"))
+			interval = applyAutomation(t, cli, spec("interval", "@every 90m")).ID
+		})
+		if got := protocol.Deref(hourly.NextRunAt); got != "2000-01-01T01:00:00Z" {
+			t.Errorf("apply reported next run %q, want 01:00", got)
+		}
+		manual := applyAutomation(t, cli, manualAutomation(w, "Check locally."))
+		if protocol.Deref(manual.LocationType) != "directory" {
+			t.Errorf("a manual automation's location type = %q, want directory", protocol.Deref(manual.LocationType))
+		}
+
+		w.advance(30 * time.Minute)
+
+		predicted := next("interval")
+		if got := next("hourly"); got != "2000-01-01T01:00:00Z" {
+			t.Errorf("hourly next run = %q, want 01:00", got)
+		}
+		w.advance(time.Hour + 2*time.Minute)
+		if got := automationOccurrenceKeys(automationRuns(t, cli, interval)); !slices.Equal(got, []string{"scheduled:" + predicted}) {
+			t.Errorf("@every fired %v, but its next run read %s an hour earlier", got, predicted)
+		}
+		if got := next("Manual check"); got != "" {
+			t.Errorf("a manual automation has next run %q", got)
+		}
+		if disabled := setAutomationEnabled(t, cli, hourly.ID, false); disabled.NextRunAt != nil {
+			t.Errorf("a disabled schedule has next run %q", *disabled.NextRunAt)
+		}
+		if got := next("hourly"); got != "" {
+			t.Errorf("a disabled schedule lists next run %q", got)
+		}
+	})
 }

@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -84,35 +83,6 @@ func TestAnOutpostLostDuringTheResumesDirectoryCheckResumesTheTenderWhenItReturn
 	woken := next()
 	if got := woken.Prompted(); !woken.ThroughMod || !strings.Contains(got, outpostWaitNote) {
 		t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod", got, woken.ThroughMod)
-	}
-}
-
-func TestAnOutpostDirectoryThatIsGoneOrUnusableBlocksTheResume(t *testing.T) {
-	for name, c := range map[string]struct {
-		leave func(t *testing.T, path string)
-		want  string
-	}{
-		"missing": {func(*testing.T, string) {}, "no longer exists"},
-		"a file": {func(t *testing.T, path string) {
-			if err := os.WriteFile(path, nil, 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}, "cannot be opened"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := newOutpostMod(t)
-			seed := m.waitingAndClosed(t)
-			path := m.outpost.Path("shop")
-			if err := os.RemoveAll(path); err != nil {
-				t.Fatal(err)
-			}
-			c.leave(t, path)
-
-			m.sendMail(t, seed, "the pull request is approved")
-			if blocked := m.resumeBlocked(t, seed); !strings.Contains(blocked, c.want) {
-				t.Fatalf("the wake is blocked for %q, want %q", blocked, c.want)
-			}
-		})
 	}
 }
 

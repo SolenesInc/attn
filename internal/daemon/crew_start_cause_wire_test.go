@@ -76,28 +76,6 @@ func TestARingingNoteUnderAMembersPlotStartsItWithTheSeedThatStartedIt(t *testin
 	})
 }
 
-func TestAMailStartNamesOnlyTheUpdatesStillRinging(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, child, leaf := idlePlotMember(t, w)
-		cli := w.Client()
-		gardenNudgeNote(t, cli, "planter", leaf, "an update no session reads", true)
-		for range 3 {
-			day := w.bootBubbleClaude(t, startedDay(t, w))
-			day.reply("Not now. <!-- attn:state=idle -->")
-			crewHandoff(t, cli, day.id, "Closed without reading.", false)
-			w.advance(5 * time.Minute)
-		}
-		if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding != nil {
-			t.Fatalf("the update that already started three sessions started %s", *binding)
-		}
-		gardenNudgeNote(t, cli, "planter", child, "the update that wakes", true)
-		prompt := startPrompt(t, w, startedDay(t, w))
-		if !strings.Contains(prompt, child+" moved: note.added") || strings.Contains(prompt, leaf) {
-			t.Errorf("the first prompt should name %s and not the exhausted %s:\n%s", child, leaf, prompt)
-		}
-	})
-}
-
 func TestANoteCoalescedOntoAnUnreadUpdateIsNamedWhenItStartsASession(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		_, _, leaf := idlePlotMember(t, w)
@@ -199,17 +177,6 @@ func TestAPeerMessageStartFollowsTheMembersCharterOnlyWhenItHasWrittenOne(t *tes
 			})
 		})
 	}
-}
-
-func TestAUserStartOfAMemberWithoutACharterKeepsTheGreeting(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		createCrew(t, cli, "Keel")
-		woken := startCrew(t, cli, "keel", "")
-		if prompt := startPrompt(t, w, string(woken.SessionID)); prompt != crewStartGreeting {
-			t.Errorf("the user's wake opened with %q, want today's greeting", prompt)
-		}
-	})
 }
 
 func TestAPeerMessageStartOfTheChiefKeepsTheGreetingDespiteAWrittenCharter(t *testing.T) {

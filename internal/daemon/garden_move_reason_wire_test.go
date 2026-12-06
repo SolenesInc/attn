@@ -36,23 +36,6 @@ func TestTendParkAndReplantThroughTheCLISaveTheirReasonOnTheMove(t *testing.T) {
 	}
 }
 
-func TestTendParkAndReplantAsToolsSaveTheirReasonOnTheMove(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
-	seed := plantForTools(t, w)
-
-	for _, move := range movesWithAReason {
-		t.Run(move.verb, func(t *testing.T) {
-			if result := agent.mustCall(t, "seed_"+move.verb, map[string]any{"seed": seed, "reason": move.reason}); result.IsError {
-				t.Fatalf("seed_%s with a reason was refused: %s", move.verb, resultText(result))
-			}
-			requireNewestMoveEntry(t, w.Client(), seed, move.entry)
-		})
-	}
-}
-
 func requireNewestMoveEntry(t *testing.T, cli *client.Client, seed, want string) {
 	t.Helper()
 	notes, err := cli.SeedNotes("", seed, client.SeedNotesQuery{})

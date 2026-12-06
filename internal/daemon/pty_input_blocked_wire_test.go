@@ -64,30 +64,6 @@ func TestAPasteAProgramIsNotReadingLeavesOtherPanesResponsiveAndArrivesWhole(t *
 	app.AwaitScreen(stuck, fmt.Sprintf("lines=%d bad=0", lines))
 }
 
-func TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	stuck := w.Spawn(app, shellHarness, w.Path("stuck"))
-	spawnProgramNotReadingInput(t, w, app, stuck)
-	terminal := app.Terminal(stuck)
-
-	frame := strings.Repeat(strings.Repeat("x", 1023)+"\n", (protocol.MaxSocketFrameBytes-64*1024)/1024)
-	for attempt := range 2 {
-		if result := pasteInto(app, terminal, fmt.Sprintf("fits-%d", attempt), frame); !result.Success {
-			t.Fatalf("paste %d of the largest frame into an idle queue was refused: %s", attempt, protocol.Deref(result.Error))
-		}
-	}
-	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: frame, Source: protocol.Ptr("user")})
-	refused := testworld.Await(app, protocol.EventCommandError, func(e protocol.CommandErrorMessage) bool {
-		return protocol.Deref(e.TerminalID) == terminal && protocol.Deref(e.Cmd) == protocol.CmdPtyInput
-	})
-	for _, want := range []string{"not reading its input", "at most 16777216 bytes"} {
-		if !strings.Contains(refused.Error, want) {
-			t.Fatalf("the app was told %q, want it to say %q", refused.Error, want)
-		}
-	}
-}
-
 func TestADeliveryAProgramIsNotReadingFailsAndNeverArrivesLater(t *testing.T) {
 	daemon.ShortenInputPlacementWindow(t)
 	w := newWorld(t)
@@ -164,4 +140,28 @@ func TestEmptyInputLeavesTheTerminalTakingInput(t *testing.T) {
 	}
 	app.TypeLine(session, "echo still-taking-input")
 	app.AwaitScreen(session, "still-taking-input")
+}
+
+func TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	stuck := w.Spawn(app, shellHarness, w.Path("stuck"))
+	spawnProgramNotReadingInput(t, w, app, stuck)
+	terminal := app.Terminal(stuck)
+
+	frame := strings.Repeat(strings.Repeat("x", 1023)+"\n", (protocol.MaxSocketFrameBytes-64*1024)/1024)
+	for attempt := range 2 {
+		if result := pasteInto(app, terminal, fmt.Sprintf("fits-%d", attempt), frame); !result.Success {
+			t.Fatalf("paste %d of the largest frame into an idle queue was refused: %s", attempt, protocol.Deref(result.Error))
+		}
+	}
+	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: frame, Source: protocol.Ptr("user")})
+	refused := testworld.Await(app, protocol.EventCommandError, func(e protocol.CommandErrorMessage) bool {
+		return protocol.Deref(e.TerminalID) == terminal && protocol.Deref(e.Cmd) == protocol.CmdPtyInput
+	})
+	for _, want := range []string{"not reading its input", "at most 16777216 bytes"} {
+		if !strings.Contains(refused.Error, want) {
+			t.Fatalf("the app was told %q, want it to say %q", refused.Error, want)
+		}
+	}
 }

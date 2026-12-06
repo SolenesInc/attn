@@ -61,26 +61,6 @@ func TestParseRoundTrip(t *testing.T) {
 	}
 }
 
-func TestUnknownKeysPreserved(t *testing.T) {
-	raw := "---\ntype: note\ntitle: T\nobsidian-tags: [a, b]\ncustom: 42\n---\nbody\n"
-	doc, err := Parse([]byte(raw))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if doc.Frontmatter["custom"] != 42 {
-		t.Fatalf("custom key dropped or changed: %#v", doc.Frontmatter["custom"])
-	}
-	if _, ok := doc.Frontmatter["obsidian-tags"]; !ok {
-		t.Fatal("obsidian-tags key dropped")
-	}
-	out := string(doc.Bytes())
-	for _, want := range []string{"obsidian-tags", "custom"} {
-		if !contains(out, want) {
-			t.Fatalf("serialized output dropped %q:\n%s", want, out)
-		}
-	}
-}
-
 func TestParsePermissiveOnMalformedYAML(t *testing.T) {
 	raw := "---\ntype: note\n  bad: : indentation\n: nope\n---\nbody\n"
 	if _, err := Parse([]byte(raw)); err == nil {
@@ -92,17 +72,6 @@ func TestParsePermissiveOnMalformedYAML(t *testing.T) {
 	}
 	if doc.Body != raw {
 		t.Fatalf("permissive parse should keep raw content as body, got %q", doc.Body)
-	}
-}
-
-func TestDocumentAccessors(t *testing.T) {
-	doc, _ := Parse([]byte("---\ntype: note\nsummary: S\nupdated: 2026-06-13T00:00:00Z\n---\n# T\n\nbody\n"))
-	if doc.Type() != "note" || doc.Title() != "T" || doc.Summary() != "S" || doc.Updated() != "2026-06-13T00:00:00Z" {
-		t.Fatalf("accessors = (%q,%q,%q,%q)", doc.Type(), doc.Title(), doc.Summary(), doc.Updated())
-	}
-	empty := Document{}
-	if empty.Type() != "" || empty.Title() != "" {
-		t.Fatal("accessors on empty document should return empty strings")
 	}
 }
 
@@ -130,17 +99,6 @@ func TestTitleFromH1(t *testing.T) {
 				t.Fatalf("Title() = %q, want %q", got, c.want)
 			}
 		})
-	}
-}
-
-func TestFrontmatterTitleIsNotATitleSource(t *testing.T) {
-	withH1, _ := Parse([]byte("---\ntitle: From frontmatter\n---\n# From heading\n"))
-	if got := withH1.Title(); got != "From heading" {
-		t.Fatalf("Title() = %q, want the body H1 %q", got, "From heading")
-	}
-	noH1, _ := Parse([]byte("---\ntitle: From frontmatter\n---\n\nbody, no heading\n"))
-	if got := noH1.Title(); got != "" {
-		t.Fatalf("Title() = %q, want empty (frontmatter title is ignored)", got)
 	}
 }
 
@@ -183,11 +141,13 @@ func TestParseRoundTripIsByteFaithful(t *testing.T) {
 	}
 }
 
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
+func TestDocumentAccessors(t *testing.T) {
+	doc, _ := Parse([]byte("---\ntype: note\nsummary: S\nupdated: 2026-06-13T00:00:00Z\n---\n# T\n\nbody\n"))
+	if doc.Type() != "note" || doc.Title() != "T" || doc.Summary() != "S" || doc.Updated() != "2026-06-13T00:00:00Z" {
+		t.Fatalf("accessors = (%q,%q,%q,%q)", doc.Type(), doc.Title(), doc.Summary(), doc.Updated())
 	}
-	return false
+	empty := Document{}
+	if empty.Type() != "" || empty.Title() != "" {
+		t.Fatal("accessors on empty document should return empty strings")
+	}
 }

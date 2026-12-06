@@ -4,10 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/victorarias/attn/internal/docstore"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/victorarias/attn/internal/docstore"
 )
 
 // Migration fixtures run serially; restore the production migration list before returning.
@@ -104,16 +104,6 @@ func newStoreAtVersion(path string, version int) (s *Store, err error) {
 		return e
 	})
 	return
-}
-
-func migrationFixtureStore(t *testing.T, version int) *Store {
-	t.Helper()
-	s, err := newStoreAtVersion(filepath.Join(t.TempDir(), "migration.db"), version)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	return s
 }
 
 func migrateDBThrough(db *sql.DB, path string, version int) error {

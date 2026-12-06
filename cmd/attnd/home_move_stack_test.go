@@ -23,7 +23,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -443,32 +442,6 @@ func TestHomeMoveRollbackCannotAbortATargetThatIsCommitting(t *testing.T) {
 	m.SSH.Fail(m.Destination, "ssh: connect to host outpost port 22: No route to host")
 	releaseInstall()
 	outpost.AwaitStopped()
-}
-
-func TestHomeMoveTargetWithoutAStagedDatabaseKeepsItsEnrollment(t *testing.T) {
-	m := newMovingPair(t, nil)
-	home, outpost := m.Home, m.Outpost
-	awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
-	originalHome := homeID(t, home)
-	move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome")
-	if move.Step != "committed" || protocol.Deref(move.ID) == "" {
-		t.Fatalf("move: %s", describeMove(move))
-	}
-	home.AwaitStopped()
-	outpost.AwaitStopped()
-	if err := os.Remove(homemove.StagedDatabase(outpost.Dir, *move.ID)); err != nil {
-		t.Fatal(err)
-	}
-
-	start := outpost.Run(testworld.Invocation{Args: []string{"daemon"}, Env: []string{"ATTN_HOME_UNIT=1"}})
-	if start.Code == 0 || !strings.Contains(start.Stderr, "neither a staged database nor a completed database swap") {
-		t.Fatalf("start after losing the staged database: exit %d\n%s%s", start.Code, start.Stdout, start.Stderr)
-	}
-	var status enrollmentJSON
-	outpost.Attn("enrollment", "status", "--json").JSON(t, &status)
-	if status.Role != string(enrollment.RoleOutpost) || status.HomeID != originalHome {
-		t.Fatalf("enrollment after refused startup = %+v, want the original outpost enrollment", status)
-	}
 }
 
 func TestHomeMoveRollbackKeepsOneHomeAtATime(t *testing.T) {

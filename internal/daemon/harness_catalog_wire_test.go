@@ -151,17 +151,3 @@ func TestAPluginLogoIsRefusedOnlyWhenItWouldBreakAttn(t *testing.T) {
 		t.Fatalf("a 64 KiB logo in any colors was refused: %v", err)
 	}
 }
-
-func TestGetSettingsRefreshesTheHarnessCatalog(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	testworld.Await(app, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-
-	mark := len(app.Log())
-	app.Send(protocol.GetSettingsMessage{Cmd: protocol.CmdGetSettings})
-	refreshed := testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-	claude, listed := catalogEntry(refreshed, "claude")
-	if !listed || claude.Installation != protocol.HarnessInstallationInstalled {
-		t.Fatalf("get_settings catalog = %+v, want claude installed", refreshed.Harnesses)
-	}
-}

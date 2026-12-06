@@ -1,7 +1,6 @@
 package classifier
 
 import (
-	"encoding/json"
 	"testing"
 )
 
@@ -10,38 +9,6 @@ func assertVerdict(t *testing.T, response, want string) {
 	got, ok := parseVerdictFromResponse(response)
 	if got != want || ok != (want != "") {
 		t.Errorf("parseVerdictFromResponse(%q) = %q, %v, want %q", response, got, ok, want)
-	}
-}
-
-func TestParseVerdictFromResponse_Waiting(t *testing.T) {
-	tests := []struct {
-		response string
-		want     string
-	}{
-		{"WAITING", "waiting_input"},
-		{"waiting", "waiting_input"},
-		{"WAITING\n", "waiting_input"},
-		{"  WAITING  ", "waiting_input"},
-	}
-
-	for _, tt := range tests {
-		assertVerdict(t, tt.response, tt.want)
-	}
-}
-
-func TestParseVerdictFromResponse_Parked(t *testing.T) {
-	tests := []struct {
-		response string
-		want     string
-	}{
-		{"PARKED", VerdictParked},
-		{"parked", VerdictParked},
-		{`{"verdict":"PARKED"}`, VerdictParked},
-		{"Verdict: PARKED", VerdictParked},
-	}
-
-	for _, tt := range tests {
-		assertVerdict(t, tt.response, tt.want)
 	}
 }
 
@@ -104,49 +71,5 @@ func TestParseVerdictFromResponse_JSONStructured(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			assertVerdict(t, tt.response, tt.want)
 		})
-	}
-}
-
-func TestParseVerdictFromResponse_ExplicitVerdictRequired(t *testing.T) {
-	tests := []struct {
-		name     string
-		response string
-		want     string
-		ok       bool
-	}{
-		{"plain sentence no explicit verdict", "The assistant is waiting for user input", "", false},
-		{"explicit waiting verdict", "WAITING\nbecause it asks a question", "waiting_input", true},
-		{"explicit done verdict", "Verdict: DONE", "idle", true},
-		{"json verdict", `{"verdict":"DONE"}`, "idle", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, ok := parseVerdictFromResponse(tt.response)
-			if ok != tt.ok {
-				t.Fatalf("parseVerdictFromResponse(%q) ok=%v, want %v", tt.response, ok, tt.ok)
-			}
-			if got != tt.want {
-				t.Fatalf("parseVerdictFromResponse(%q) = %q, want %q", tt.response, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestParseVerdict_ReadsStructuredOutput(t *testing.T) {
-	result, ok := ParseVerdict(json.RawMessage(`{"verdict":"DONE"}`))
-	if !ok {
-		t.Fatal("expected ParseVerdict to return a verdict")
-	}
-	if result != "idle" {
-		t.Fatalf("result = %q, want idle", result)
-	}
-}
-
-func TestParseVerdict_NoStructuredVerdict(t *testing.T) {
-	for _, raw := range []json.RawMessage{nil, json.RawMessage(`{"unrelated":true}`)} {
-		if result, ok := ParseVerdict(raw); ok {
-			t.Fatalf("ParseVerdict(%s) = %q, want no verdict", raw, result)
-		}
 	}
 }

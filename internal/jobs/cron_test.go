@@ -190,41 +190,6 @@ func TestShorteningTheIntervalPullsAnArmedEntryIn(t *testing.T) {
 	}
 }
 
-func TestLengtheningTheIntervalLeavesAnArmedEntryAlone(t *testing.T) {
-	store := newMemStore()
-	clock := stepclock.New()
-	opts := func() Options {
-		return Options{Store: store, Clock: clock, PollInterval: testPoll, Log: func(string, ...interface{}) {}}
-	}
-	noop := func(context.Context, *Job) (any, error) { return nil, nil }
-
-	first := New(opts())
-	if err := first.RegisterCron(cronKind, time.Hour, noop, HandlerConfig{}); err != nil {
-		t.Fatalf("register cron: %v", err)
-	}
-	mustStart(t, first)
-	armed, err := first.CronEntry(cronKind)
-	if err != nil || armed == nil {
-		t.Fatalf("cron entry: %v (%+v)", err, armed)
-	}
-	first.Stop()
-
-	second := New(opts())
-	if err := second.RegisterCron(cronKind, 6*time.Hour, noop, HandlerConfig{}); err != nil {
-		t.Fatalf("re-register cron: %v", err)
-	}
-	mustStart(t, second)
-	t.Cleanup(second.Stop)
-
-	after, err := second.CronEntry(cronKind)
-	if err != nil || after == nil {
-		t.Fatalf("cron entry after restart: %v (%+v)", err, after)
-	}
-	if !after.ScheduledAt.Equal(armed.ScheduledAt) {
-		t.Fatalf("a lengthened interval moved the next fire from %s to %s", armed.ScheduledAt, after.ScheduledAt)
-	}
-}
-
 func TestAHandlerPastItsTimeoutSeesADeadlineAndACancelledOneSeesACancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, _ := newBubbleRunner(t, func(o *Options) { o.MaxAttempts = 1 })

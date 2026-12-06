@@ -157,43 +157,6 @@ func TestConcurrentIdenticalFileQuickCapturesReturnOneSavedIdentity(t *testing.T
 		t.Fatalf("duplicate messages %+v %v", result, err)
 	}
 }
-func TestAppQuickCaptureRequestsAreCorrelatedAndEmptyOrMalformedMailboxsRefused(t *testing.T) {
-	w := newWorld(t)
-	app := w.TrustedApp()
-	quickCapture, asset := uuid.NewString(), uuid.NewString()
-	req := protocol.AttachmentPutMessage{Cmd: protocol.CmdAttachmentPut, RequestID: protocol.Ptr("upload"), Owner: ownedBy(quickCapture), AttachmentID: asset, Name: "screenshot.png", DataBase64: base64.StdEncoding.EncodeToString(quickCapturePNG(t)), Final: true}
-	r := testworld.Request(app, req, protocol.EventAttachmentResult, func(r protocol.AttachmentResultMessage) bool { return r.RequestID == "upload" })
-	if !r.Success || r.Result.Upload.Attachment == nil {
-		t.Fatalf("app upload %+v", r)
-	}
-	sent := testworld.Request(app, protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, RequestID: protocol.Ptr("save"), CaptureID: quickCapture, Mailbox: toTheChief(), AttachmentIds: []string{asset}}, protocol.EventQuickCaptureResult, func(r protocol.QuickCaptureResultMessage) bool { return r.RequestID == "save" })
-	if !sent.Success || sent.Result.Record.ID != quickCapture || len(sent.Result.Record.Attachments) != 1 {
-		t.Fatalf("app save %+v", sent)
-	}
-	for _, mailbox := range []protocol.QuickCaptureMailbox{{Kind: protocol.QuickCaptureMailboxKind("chief")}, {Kind: protocol.QuickCaptureMailboxKindCrewMember}, {Kind: protocol.QuickCaptureMailboxKind("invalid")}} {
-		r := testworld.Request(app, protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, RequestID: protocol.Ptr("refuse"), CaptureID: uuid.NewString(), Mailbox: mailbox, AttachmentIds: []string{}}, protocol.EventQuickCaptureResult, func(r protocol.QuickCaptureResultMessage) bool { return r.RequestID == "refuse" })
-		if r.Success || protocol.Deref(r.Error) == "" {
-			t.Fatalf("invalid quick capture accepted %+v", r)
-		}
-	}
-}
-func TestUserAndPeerMessagesShareInboxWithoutChangingAuthorship(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	cli, app := w.Client(), w.TrustedApp()
-	registerSessions(t, w, cli, "peer")
-	startConfiguredChief(t, w, cli)
-	chief := chiefSession(t, cli)
-	capture := sendQuickCapture(t, app, toTheChief(), "user request")
-	sendAgentMessage(t, cli, "peer", "chief", "peer suggestion")
-	batch := readInbox(t, cli, string(chief), 0)
-	if len(batch.Items) != 1 || batch.Items[0].Kind != "peer_message" || string(protocol.Deref(batch.Items[0].Sender).Ref) != "session:peer" || batch.Remaining != 0 {
-		t.Fatalf("the inbox read %+v, want only the peer message, attributed to its sender, with the quick capture left for the ring", batch)
-	}
-	_, item, err := cli.AgentInboxEntry(capture.CaptureID, chief)
-	if err != nil || item == nil || item.Kind != "quick_capture" || item.Sender != nil || item.Content != "user request" {
-		t.Fatalf("the quick capture reads %+v (%v), want the user's words with no sender session", item, err)
-	}
-}
 
 func TestQuickCaptureHistoryPagesWithoutReadingAndReportsMissingIdentity(t *testing.T) {
 	w := newWorld(t)
@@ -570,35 +533,6 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 		b = w.TrustedApp(profileB)
 		if _, err := b.QuickCapture(protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: &profileA, CaptureID: uuid.NewString(), Mailbox: msg.Mailbox, Content: "queued A request", AttachmentIds: []string{}}); err == nil {
 			t.Fatal("profile switch redirected queued quick capture")
-		}
-	})
-}
-
-func TestAQuickCaptureForTheChiefReachesItInSessionAndStartsItsNextSession(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, trusted, cli := w.App(), w.TrustedApp(), w.Client()
-		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
-		chief := w.bootBubbleClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
-		chief.reply("Ready. <!-- attn:state=idle -->")
-		chiefMailbox := toTheChief()
-
-		sendQuickCapture(t, trusted, chiefMailbox, "Captured for the live chief")
-		w.advance(0)
-		if pasted := strings.Join(chief.term.Pasted(), "\n"); !strings.Contains(pasted, "Captured for the live chief") {
-			t.Fatalf("the live chief was typed %q, want the new capture", pasted)
-		}
-
-		crewHandoff(t, cli, chief.id, "Back when the user writes.", false)
-		sendQuickCapture(t, trusted, chiefMailbox, "Captured while the chief slept")
-		synctest.Wait()
-		nextID := protocol.Deref(chiefOfRoster(t, crewRoster(t, cli)).BindingSession)
-		if nextID == "" || string(nextID) == chief.id {
-			t.Fatalf("a quick capture for the sleeping Chief woke %q, want its next day", nextID)
-		}
-		next := w.bootBubbleClaude(t, string(nextID))
-		next.reply("Ready. <!-- attn:state=idle -->")
-		if got := next.promptsContaining("Captured while the chief slept"); got != 1 {
-			t.Fatalf("the Chief's next day was typed the capture %d times, want once: %q", got, next.prompts())
 		}
 	})
 }

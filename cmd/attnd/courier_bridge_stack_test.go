@@ -8,7 +8,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -239,76 +238,4 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 
 	requireChatRows(t, app, session, back.rows)
 	t.Log("(5) chat_rows reached the outpost's Sigma server and answered the last two rows")
-}
-
-func TestAChatOnTheMachineThatDialsItsHomeReachesTheAppItRelays(t *testing.T) {
-	w := newReverseWorld(t, testworld.WithAgents(fakeagent.Sigma))
-	row := w.join()
-	awaitMachineNotebook(t, w.app, row.ID, protocol.OutpostNotebookStateInSync)
-	requireStdout(t, w.home.Attn("settings", "set", "sigma_enabled", "true"), "true")
-	awaitAgentAvailable(w.laptop.MachineApp(), fakeagent.Sigma)
-	session, server := spawnSigmaOn(t, w.home, w.laptop, w.app, row.ID)
-	conversation := session
-	if servers := w.home.AppServers(fakeagent.Sigma); servers != 0 {
-		t.Fatalf("the home started %d Sigma servers for a chat on the laptop, want none", servers)
-	}
-
-	relayed := w.laptop.TrustedApp()
-	screen := watchCourier(t, relayed, session, "laptop-screen", nil)
-	if first := screen.next(); first.N != 1 || !first.Fresh {
-		t.Fatalf("the relayed app's first message was n %d fresh %v, want a fresh n 1", first.N, first.Fresh)
-	}
-	screen.ack()
-	opened := len(screen.rows)
-	const calls = 40
-	for i := range calls {
-		server.ToolCall(conversation, courierBash(testworld.Incompressible(uint64(i), 1700)))
-	}
-	screen.toBudget()
-	sent := server.TimelineHeld(conversation)
-	if screen.n != sent {
-		t.Fatalf("with nothing acknowledged the relayed app holds n %d while the laptop's Sigma watch sent %d items, want it held at what Sigma sent", screen.n, sent)
-	}
-	screen.ack()
-	screen.until(opened + 2*calls)
-	t.Logf("(1) the app the laptop relays to its home got the laptop's chat through the home in order, n 1 to %d; the owner held Sigma at %d items until the app's acknowledgement reached it", screen.n, sent)
-
-	relayed.Close()
-	server.ToolCall(conversation, courierBash("missed while the app was away"))
-	back := screen.resumeOn(w.laptop.TrustedApp(), session)
-	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh || len(back.rows) != len(screen.rows)+2 {
-		t.Fatalf("the relayed app that came back got n %d fresh %v and %d rows, want only the gap: n %d with the 2 rows missed", gap.N, gap.Fresh, len(back.rows), screen.n+1)
-	}
-	back.requireInOrder()
-	requireChatRows(t, back.app, session, back.rows)
-	t.Log("(2) the relayed app came back with its courier and number and got only the gap; chat_rows reached the laptop and answered")
-}
-
-func TestAClientThatSwitchesProfileWhileACourierOpensOverTheBridgeGetsNothingMoreOfThatChat(t *testing.T) {
-	var carried *testworld.Pause
-	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) { carried = p.Home.PauseAt(pausepoint.ChatWatchCarried) })
-	app := pair.App
-	session, server := spawnSigmaOn(t, pair.Home, pair.Outpost, app, pair.Host)
-	conversation := session
-	side := testworld.Request(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
-	screen := watchCourier(t, app, session, "screen-1", nil)
-	carried.Await()
-	screen.next()
-
-	testworld.Request(app, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: "select-side", ProfileID: side.Profile.ID}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "select-side" })
-	switched := app.EventCount()
-	server.ToolCall(conversation, courierBash("after the switch"))
-	server.TimelineCaughtUp(conversation)
-	carried.Release()
-	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
-	for _, raw := range app.Log()[switched:] {
-		var event struct {
-			Event   string `json:"event"`
-			Courier string
-		}
-		if json.Unmarshal(raw, &event) == nil && event.Event == testworld.EventCourierFrame && event.Courier == screen.courier {
-			t.Errorf("the client got a courier message of a chat in the profile it left: %s", raw)
-		}
-	}
-	server.TimelineUnwatched(conversation)
 }

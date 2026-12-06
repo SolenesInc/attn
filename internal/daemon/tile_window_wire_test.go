@@ -119,38 +119,6 @@ func TestAPoppedTileKeepsItsPlaceAndItsFrameUntilItIsBroughtBack(t *testing.T) {
 	})
 }
 
-func TestAPopOutWithoutRoomOrALeafIsRefusedAndChangesNothing(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		profileID := app.SelectedProfile()
-		injectAgent(t, w, "a")
-		desktop, paneA := viewProfile(t, w, profileID).paneOf(t, "a")
-		counter := countArrangements(app)
-
-		for _, tc := range []struct {
-			name   string
-			result protocol.ProfileActionResultMessage
-			code   protocol.ProfileErrorCode
-			names  string
-		}{
-			{"a frame with no width", popOut(app, desktop.ID, paneA, protocol.TileWindowFrame{Width: 0, Height: 300}), protocol.ProfileErrorCodeInvalid, "0x300"},
-			{"a frame with a negative height", popOut(app, desktop.ID, paneA, protocol.TileWindowFrame{Width: 400, Height: -1}), protocol.ProfileErrorCodeInvalid, "400x-1"},
-			{"a leaf of no desktop", popOut(app, desktop.ID, "pane-missing", protocol.TileWindowFrame{Width: 400, Height: 300}), protocol.ProfileErrorCodeNotFound, "pane-missing"},
-			{"bringing back a leaf of no desktop", bringBack(app, desktop.ID, "pane-missing"), protocol.ProfileErrorCodeNotFound, "pane-missing"},
-		} {
-			code, message := protocol.Deref(tc.result.ErrorCode), protocol.Deref(tc.result.Error)
-			if tc.result.Success || code != tc.code || !strings.Contains(message, tc.names) {
-				t.Errorf("%s: success=%v code=%q error=%q, want %s naming %q", tc.name, tc.result.Success, code, message, tc.code, tc.names)
-			}
-		}
-		counter.want(t, "refused pop outs", 0)
-		after := viewProfile(t, w, profileID).desktops[desktop.ID]
-		if after.Revision != desktop.Revision || leafWindow(t, after, paneA) != nil {
-			t.Fatalf("refused pop outs changed desktop %s: revision %d -> %d, tree %s", desktop.ID, desktop.Revision, after.Revision, after.TreeJson)
-		}
-	})
-}
-
 func TestShowingAPoppedTileLeavesMainOnItsDesktop(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
@@ -225,6 +193,38 @@ func TestClosingATileInMainActivatesATileStillInMain(t *testing.T) {
 		shown, _ := desktopIn(change.Desktops, desktop.ID)
 		if shown.ActivePaneID != paneA {
 			t.Fatalf("closing %s between %s and popped %s made %q active, want %s", paneB, paneA, paneC, shown.ActivePaneID, paneA)
+		}
+	})
+}
+
+func TestAPopOutWithoutRoomOrALeafIsRefusedAndChangesNothing(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		profileID := app.SelectedProfile()
+		injectAgent(t, w, "a")
+		desktop, paneA := viewProfile(t, w, profileID).paneOf(t, "a")
+		counter := countArrangements(app)
+
+		for _, tc := range []struct {
+			name   string
+			result protocol.ProfileActionResultMessage
+			code   protocol.ProfileErrorCode
+			names  string
+		}{
+			{"a frame with no width", popOut(app, desktop.ID, paneA, protocol.TileWindowFrame{Width: 0, Height: 300}), protocol.ProfileErrorCodeInvalid, "0x300"},
+			{"a frame with a negative height", popOut(app, desktop.ID, paneA, protocol.TileWindowFrame{Width: 400, Height: -1}), protocol.ProfileErrorCodeInvalid, "400x-1"},
+			{"a leaf of no desktop", popOut(app, desktop.ID, "pane-missing", protocol.TileWindowFrame{Width: 400, Height: 300}), protocol.ProfileErrorCodeNotFound, "pane-missing"},
+			{"bringing back a leaf of no desktop", bringBack(app, desktop.ID, "pane-missing"), protocol.ProfileErrorCodeNotFound, "pane-missing"},
+		} {
+			code, message := protocol.Deref(tc.result.ErrorCode), protocol.Deref(tc.result.Error)
+			if tc.result.Success || code != tc.code || !strings.Contains(message, tc.names) {
+				t.Errorf("%s: success=%v code=%q error=%q, want %s naming %q", tc.name, tc.result.Success, code, message, tc.code, tc.names)
+			}
+		}
+		counter.want(t, "refused pop outs", 0)
+		after := viewProfile(t, w, profileID).desktops[desktop.ID]
+		if after.Revision != desktop.Revision || leafWindow(t, after, paneA) != nil {
+			t.Fatalf("refused pop outs changed desktop %s: revision %d -> %d, tree %s", desktop.ID, desktop.Revision, after.Revision, after.TreeJson)
 		}
 	})
 }

@@ -170,33 +170,6 @@ func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
 	})
 }
 
-func TestATurnOwedByTheTimeTheVerdictArrivesRefusesTheSurface(t *testing.T) {
-	var opensFirst func()
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
-		opensFirst()
-		task.Answer(openAnswer)
-	})
-	opensFirst = func() {}
-	session, agent, settled := settledAgent(t, w, app)
-	opensFirst = func() {
-		if outcome, err := w.Client().AgentTurn(protocol.SessionID(session), protocol.AgentTurnActionOpen); err != nil || outcome.Outcome != protocol.AgentTurnOutcomeOpened {
-			t.Errorf("attn turn open while the supervisor judged: %+v, %v", outcome, err)
-		}
-	}
-	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
-
-	owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-	if owed.Attention != nil {
-		t.Errorf("the agent's own turn carries the supervisor's verdict: %+v", owed.Attention)
-	}
-	if n := surfacedTurns(t, w, session); n != 0 {
-		t.Errorf("the decision log holds %d surfaced turns, want the surface refused", n)
-	}
-}
-
 func TestWithTheSupervisorOffNoModelDecidesAndNothingOpens(t *testing.T) {
 	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	setSetting(t, app, "attention_supervisor", "false")
@@ -268,38 +241,6 @@ func TestASlowVerdictForOneSessionDoesNotBlockAnotherSession(t *testing.T) {
 	owed1 := testworld.AwaitSession(app, s1, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 	if got := attentionLine(*owed1.Attention); got != openLine {
 		t.Errorf("session one opened with %q, want %q", got, openLine)
-	}
-}
-
-func TestClosingASessionDuringJudgingRecordsNoVerdict(t *testing.T) {
-	var onJudge func()
-	done := make(chan struct{})
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
-		onJudge()
-		task.Answer(openAnswer)
-		close(done)
-	})
-	onJudge = func() {}
-	session, agent, settled := settledAgent(t, w, app)
-	onJudge = func() {
-		closeSession(t, w.Client(), session, "done with this session")
-		awaitClosed(app, session)
-	}
-	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
-	<-done
-
-	w.advance(attentionFollowUpWindow)
-	if logged := decisionLog(t, w, session); len(logged) != 0 {
-		t.Errorf("a session closed during judging logged %+v, want none", logged)
-	}
-	if n := surfacedTurns(t, w, session); n != 0 {
-		t.Errorf("a session closed during judging surfaced %d turns, want 0", n)
-	}
-	if verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session); len(verdicts) != 0 {
-		t.Errorf("a session closed during judging emitted follow-up verdicts %q, want none", verdicts)
 	}
 }
 
@@ -465,5 +406,64 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestATurnOwedByTheTimeTheVerdictArrivesRefusesTheSurface(t *testing.T) {
+	var opensFirst func()
+	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
+		opensFirst()
+		task.Answer(openAnswer)
+	})
+	opensFirst = func() {}
+	session, agent, settled := settledAgent(t, w, app)
+	opensFirst = func() {
+		if outcome, err := w.Client().AgentTurn(protocol.SessionID(session), protocol.AgentTurnActionOpen); err != nil || outcome.Outcome != protocol.AgentTurnOutcomeOpened {
+			t.Errorf("attn turn open while the supervisor judged: %+v, %v", outcome, err)
+		}
+	}
+	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
+	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	w.advance(attentionStopWait)
+
+	owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+	if owed.Attention != nil {
+		t.Errorf("the agent's own turn carries the supervisor's verdict: %+v", owed.Attention)
+	}
+	if n := surfacedTurns(t, w, session); n != 0 {
+		t.Errorf("the decision log holds %d surfaced turns, want the surface refused", n)
+	}
+}
+
+func TestClosingASessionDuringJudgingRecordsNoVerdict(t *testing.T) {
+	var onJudge func()
+	done := make(chan struct{})
+	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
+		onJudge()
+		task.Answer(openAnswer)
+		close(done)
+	})
+	onJudge = func() {}
+	session, agent, settled := settledAgent(t, w, app)
+	onJudge = func() {
+		closeSession(t, w.Client(), session, "done with this session")
+		awaitClosed(app, session)
+	}
+	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
+	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	w.advance(attentionStopWait)
+	<-done
+
+	w.advance(attentionFollowUpWindow)
+	if logged := decisionLog(t, w, session); len(logged) != 0 {
+		t.Errorf("a session closed during judging logged %+v, want none", logged)
+	}
+	if n := surfacedTurns(t, w, session); n != 0 {
+		t.Errorf("a session closed during judging surfaced %d turns, want 0", n)
+	}
+	if verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session); len(verdicts) != 0 {
+		t.Errorf("a session closed during judging emitted follow-up verdicts %q, want none", verdicts)
 	}
 }

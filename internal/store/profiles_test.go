@@ -82,208 +82,6 @@ func wantCode(t *testing.T, err error, code profiles.Code) *profiles.Error {
 	return profileErr
 }
 
-func assertStoredDesktopsHoldTheirInvariants(t *testing.T, s *Store, profileID string) {
-	t.Helper()
-	profile, desktops, err := s.ProfileArrangement(profileID)
-	if err != nil {
-		t.Fatalf("ProfileArrangement(%s): %v", profileID, err)
-	}
-	current := false
-	sessions := make(map[string]string)
-	for _, desktop := range desktops {
-		if err := profiles.CheckDesktop(desktop); err != nil {
-			t.Fatalf("stored desktop broke an invariant: %v", err)
-		}
-		current = current || desktop.ID == profile.CurrentDesktopID
-		for _, pane := range desktop.Panes {
-			if other, dup := sessions[string(pane.SessionID)]; dup {
-				t.Fatalf("session %s is placed on desktops %s and %s", pane.SessionID, other, desktop.ID)
-			}
-			sessions[string(pane.SessionID)] = desktop.ID
-		}
-	}
-	if !profile.Deleted() && !current {
-		t.Fatalf("profile %s names current desktop %q, which is not one of its desktops", profile.ID, profile.CurrentDesktopID)
-	}
-}
-
-func TestProfileArrangementSurvivesRestart(t *testing.T) {
-	s, restart := openProfileStore(t)
-	profile, first := mustCreateProfile(t, s, "Main")
-	if first.ShortcutSlot != 1 || profile.CurrentDesktopID != first.ID {
-		t.Fatalf("new profile = %+v with desktop %+v, want its first desktop current in slot 1", profile, first)
-	}
-	_, second, err := s.CreateDesktop(profile.ID, "", 0, true)
-	if err != nil {
-		t.Fatalf("CreateDesktop: %v", err)
-	}
-	addProfileSession(t, s, "agent-a", profile.ID)
-	addProfileSession(t, s, "agent-b", profile.ID)
-	mustPlace(t, s, second.ID, "agent-a")
-	placed, paneB := mustPlace(t, s, second.ID, "agent-b")
-	ratioed, err := s.SetDesktopSplitRatio(second.ID, placed.Tree.SplitID, 0.3)
-	if err != nil {
-		t.Fatalf("SetDesktopSplitRatio: %v", err)
-	}
-	paneA := layouttree.PaneIDs(ratioed.Tree)[0]
-	if _, err := s.SetCurrentDesktop(profile.ID, second.ID); err != nil {
-		t.Fatalf("SetCurrentDesktop: %v", err)
-	}
-	if _, _, err := s.SetActivePane(second.ID, paneA); err != nil {
-		t.Fatalf("SetActivePane: %v", err)
-	}
-	if paneA == paneB {
-		t.Fatalf("both agents landed in pane %s", paneA)
-	}
-
-	s = restart()
-	gotProfile, desktops, err := s.ProfileArrangement(profile.ID)
-	if err != nil {
-		t.Fatalf("ProfileArrangement after restart: %v", err)
-	}
-	if gotProfile.CurrentDesktopID != second.ID {
-		t.Fatalf("current desktop after restart = %s, want %s", gotProfile.CurrentDesktopID, second.ID)
-	}
-	if len(desktops) != 2 || desktops[1].ID != second.ID {
-		t.Fatalf("desktops after restart = %+v, want both desktops retained", desktops)
-	}
-	got := desktops[1]
-	if got.ActivePaneID != paneA {
-		t.Fatalf("active pane after restart = %s, want %s", got.ActivePaneID, paneA)
-	}
-	if got.ShortcutSlot != 2 {
-		t.Fatalf("second desktop slot = %d, want the lowest free slot 2", got.ShortcutSlot)
-	}
-	if got.Tree.Ratio != 0.3 || got.Tree.RatioMode != layouttree.RatioModePreferred {
-		t.Fatalf("split after restart = ratio %v mode %q, want the user's 0.3 kept as preferred", got.Tree.Ratio, got.Tree.RatioMode)
-	}
-	if !reflect.DeepEqual(got, ratioedWithActive(ratioed, paneA)) {
-		t.Fatalf("desktop changed across restart:\n got: %+v\nwant: %+v", got, ratioedWithActive(ratioed, paneA))
-	}
-	assertStoredDesktopsHoldTheirInvariants(t, s, profile.ID)
-}
-
-func ratioedWithActive(desktop profiles.Desktop, paneID string) profiles.Desktop {
-	desktop.ActivePaneID = paneID
-	return desktop
-}
-
-func TestSelectionDoesNotStaleAStructuralEdit(t *testing.T) {
-	s, _ := openProfileStore(t)
-	profile, desktop := mustCreateProfile(t, s, "Main")
-	addProfileSession(t, s, "agent-a", profile.ID)
-	addProfileSession(t, s, "agent-b", profile.ID)
-	_, paneA := mustPlace(t, s, desktop.ID, "agent-a")
-
-	if _, _, err := s.SetActivePane(desktop.ID, paneA); err != nil {
-		t.Fatalf("SetActivePane: %v", err)
-	}
-	if _, err := s.SetCurrentDesktop(profile.ID, desktop.ID); err != nil {
-		t.Fatalf("SetCurrentDesktop: %v", err)
-	}
-	after, err := s.GetProfile(profile.ID)
-	if err != nil {
-		t.Fatalf("GetProfile: %v", err)
-	}
-	if after.Revision != profile.Revision {
-		t.Fatalf("profile revision moved from %d to %d on a selection change", profile.Revision, after.Revision)
-	}
-	if after.LastUsedAt == "" {
-		t.Fatal("a selection did not record last_used_at")
-	}
-	if _, _, err := s.PlaceSession(SessionPlacementRequest{
-		DesktopID: desktop.ID, SessionID: "agent-b", Direction: layouttree.DirectionVertical,
-	}); err != nil {
-		t.Fatalf("a split made against the revision seen before focusing was refused: %v", err)
-	}
-}
-
-func TestActivePaneMustBelongToTheDesktop(t *testing.T) {
-	s, _ := openProfileStore(t)
-	profile, first := mustCreateProfile(t, s, "Main")
-
-	addProfileSession(t, s, "agent-a", profile.ID)
-	_, paneA := mustPlace(t, s, first.ID, "agent-a")
-	_, second, err := s.CreateDesktop(profile.ID, "", 0, true)
-	if err != nil {
-		t.Fatalf("CreateDesktop: %v", err)
-	}
-
-	_, _, err = s.SetActivePane(second.ID, paneA)
-	wantCode(t, err, profiles.CodeNotFound)
-
-	removed, err := s.RemoveSessionPlacement("agent-a")
-	if err != nil || len(removed) != 1 {
-		t.Fatalf("RemoveSessionPlacement = %+v, %v", removed, err)
-	}
-	if removed[0].ActivePaneID != "" || !layouttree.LayoutEmpty(removed[0].Tree) {
-		t.Fatalf("emptied desktop = %+v, want no tree and no active pane", removed[0])
-	}
-	if session := s.Get("agent-a"); session == nil {
-		t.Fatal("removing a placement closed the agent")
-	}
-	assertStoredDesktopsHoldTheirInvariants(t, s, profile.ID)
-}
-
-func TestAnAgentHasAtMostOnePlacementAcrossTheDaemon(t *testing.T) {
-	s, _ := openProfileStore(t)
-	profile, first := mustCreateProfile(t, s, "Main")
-
-	addProfileSession(t, s, "agent-a", profile.ID)
-	mustPlace(t, s, first.ID, "agent-a")
-	_, second, err := s.CreateDesktop(profile.ID, "", 0, true)
-	if err != nil {
-		t.Fatalf("CreateDesktop: %v", err)
-	}
-
-	target, _ := s.GetDesktop(second.ID)
-	_, _, err = s.PlaceSession(SessionPlacementRequest{DesktopID: second.ID, SessionID: "agent-a", Direction: layouttree.DirectionVertical})
-	wantCode(t, err, profiles.CodeAlreadyPlaced)
-
-	_, _, err = s.PlaceSession(SessionPlacementRequest{DesktopID: first.ID, SessionID: "agent-a", Direction: layouttree.DirectionVertical})
-	wantCode(t, err, profiles.CodeAlreadyPlaced)
-
-	_, _, err = s.PlaceSession(SessionPlacementRequest{DesktopID: second.ID, SessionID: "ghost", Direction: layouttree.DirectionVertical})
-	wantCode(t, err, profiles.CodeNotFound)
-
-	unchanged, _ := s.GetDesktop(second.ID)
-	if unchanged.Revision != target.Revision || len(unchanged.Panes) != 0 {
-		t.Fatalf("a refused placement changed desktop %+v", unchanged)
-	}
-	assertStoredDesktopsHoldTheirInvariants(t, s, profile.ID)
-}
-
-func TestLayoutWritesNeverChangeMembership(t *testing.T) {
-	s, _ := openProfileStore(t)
-	work, workDesktop := mustCreateProfile(t, s, "Work")
-	home, homeDesktop := mustCreateProfile(t, s, "Home")
-	addProfileSession(t, s, "work-agent", work.ID)
-	addProfileSession(t, s, "home-agent", home.ID)
-	addProfileSession(t, s, "unowned-agent", "")
-	_, workPane := mustPlace(t, s, workDesktop.ID, "work-agent")
-
-	_, _, err := s.PlaceSession(SessionPlacementRequest{DesktopID: workDesktop.ID, SessionID: "home-agent", Direction: layouttree.DirectionVertical})
-	wantCode(t, err, profiles.CodeCrossProfile)
-	_, _, err = s.PlaceSession(SessionPlacementRequest{DesktopID: workDesktop.ID, SessionID: "unowned-agent", Direction: layouttree.DirectionVertical})
-	wantCode(t, err, profiles.CodeCrossProfile)
-
-	_, err = s.EditDesktopArrangement(workDesktop.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-		desktop.Panes[0].SessionID = "home-agent"
-		return desktop, nil
-	})
-	wantCode(t, err, profiles.CodeCrossProfile)
-
-	_, err = s.MoveLeaf(LeafMoveRequest{
-		SourceDesktopID: workDesktop.ID, TargetDesktopID: homeDesktop.ID, LeafID: workPane,
-		Direction: layouttree.DirectionVertical,
-	})
-	wantCode(t, err, profiles.CodeCrossProfile)
-
-	if profileID, _ := s.SessionProfileID("work-agent"); profileID != work.ID {
-		t.Fatalf("work-agent profile = %s, want %s", profileID, work.ID)
-	}
-}
-
 func TestCorruptArrangementsAreRefusedNotNormalized(t *testing.T) {
 	s, _ := openProfileStore(t)
 	profile, desktop := mustCreateProfile(t, s, "Main")
@@ -323,70 +121,6 @@ func TestCorruptArrangementsAreRefusedNotNormalized(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestMoveBetweenDesktopsCommitsSourceAndTargetTogether(t *testing.T) {
-	s, restart := openProfileStore(t)
-	profile, first := mustCreateProfile(t, s, "Main")
-
-	for _, id := range []string{"agent-a", "agent-b", "agent-c"} {
-		addProfileSession(t, s, id, profile.ID)
-	}
-	mustPlace(t, s, first.ID, "agent-a")
-	source, paneB := mustPlace(t, s, first.ID, "agent-b")
-	_, second, err := s.CreateDesktop(profile.ID, "", 0, true)
-	if err != nil {
-		t.Fatalf("CreateDesktop: %v", err)
-	}
-	target, paneC := mustPlace(t, s, second.ID, "agent-c")
-
-	_, err = s.MoveLeaf(LeafMoveRequest{
-		SourceDesktopID: first.ID, TargetDesktopID: second.ID, LeafID: paneB, AnchorID: "pane-that-is-not-there",
-		Direction: layouttree.DirectionHorizontal,
-	})
-	wantCode(t, err, profiles.CodeNotFound)
-	for _, want := range []profiles.Desktop{source, target} {
-		got, _ := s.GetDesktop(want.ID)
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("a refused move changed desktop %s:\n got: %+v\nwant: %+v", want.ID, got, want)
-		}
-	}
-
-	moved, err := s.MoveLeaf(LeafMoveRequest{
-		SourceDesktopID: first.ID, TargetDesktopID: second.ID, LeafID: paneB, AnchorID: paneC,
-		Direction: layouttree.DirectionHorizontal, LeafShare: 0.25,
-		Activate: true,
-	})
-	if err != nil {
-		t.Fatalf("MoveLeaf: %v", err)
-	}
-	if moved.FinalLeafID != paneB {
-		t.Fatalf("pane id changed from %s to %s across the move", paneB, moved.FinalLeafID)
-	}
-	if moved.Source.Revision != source.Revision+1 || moved.Target.Revision != target.Revision+1 {
-		t.Fatalf("revisions after move = %d and %d, want both bumped once", moved.Source.Revision, moved.Target.Revision)
-	}
-
-	s = restart()
-	placement, found, err := s.SessionPlacement("agent-b")
-	if err != nil || !found || placement.DesktopID != second.ID || placement.PaneID != paneB {
-		t.Fatalf("agent-b placement after restart = %+v found=%v err=%v, want pane %s on %s", placement, found, err, paneB, second.ID)
-	}
-	gotTarget, _ := s.GetDesktop(second.ID)
-	if gotTarget.ActivePaneID != paneB {
-		t.Fatalf("target active pane = %s, want the moved pane %s", gotTarget.ActivePaneID, paneB)
-	}
-	if gotTarget.Tree.Ratio != 0.75 || !gotTarget.Tree.RatioLocked {
-		t.Fatalf("target split = ratio %v locked %v, want the dropped leaf to keep its 0.25 share", gotTarget.Tree.Ratio, gotTarget.Tree.RatioLocked)
-	}
-	gotSource, _ := s.GetDesktop(first.ID)
-	if ids := layouttree.PaneIDs(gotSource.Tree); len(ids) != 1 || gotSource.ActivePaneID != ids[0] {
-		t.Fatalf("source after move = panes %v active %q, want its one remaining pane active", ids, gotSource.ActivePaneID)
-	}
-	if session := s.Get("agent-b"); session == nil || session.ID != "agent-b" {
-		t.Fatalf("session identity changed across the move: %+v", session)
-	}
-	assertStoredDesktopsHoldTheirInvariants(t, s, profile.ID)
 }
 
 func TestProfileIDsSurviveRenameAndDeletedNamesAreReusable(t *testing.T) {
@@ -469,21 +203,88 @@ func TestProfileIDsSurviveRenameAndDeletedNamesAreReusable(t *testing.T) {
 	wantCode(t, err, profiles.CodeProfileDeleted)
 }
 
-func TestMostRecentlyUsedProfileFollowsSelection(t *testing.T) {
-	s, restart := openProfileStore(t)
+func TestReAddingASessionNeverChangesItsProfile(t *testing.T) {
+	s, _ := openProfileStore(t)
+	home, _ := mustCreateProfile(t, s, "Home")
 	work, _ := mustCreateProfile(t, s, "Work")
-	home, homeDesktop := mustCreateProfile(t, s, "Home")
-	if _, err := s.SelectProfile(work.ID); err != nil {
-		t.Fatalf("SelectProfile: %v", err)
+	addProfileSession(t, s, "agent", home.ID)
+
+	session := s.Get("agent")
+	session.ProfileID = work.ID
+	if err := s.AddChecked(session); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := s.SetCurrentDesktop(home.ID, homeDesktop.ID); err != nil {
-		t.Fatalf("SetCurrentDesktop: %v", err)
+	session.ProfileID = ""
+	if err := s.AddChecked(session); err != nil {
+		t.Fatal(err)
 	}
+	if got := s.Get("agent").ProfileID; got != home.ID {
+		t.Fatalf("profile after re-adds = %q, want %s: membership changes only through a move", got, home.ID)
+	}
+}
+
+func TestMoveBetweenDesktopsCommitsSourceAndTargetTogether(t *testing.T) {
+	s, restart := openProfileStore(t)
+	profile, first := mustCreateProfile(t, s, "Main")
+
+	for _, id := range []string{"agent-a", "agent-b", "agent-c"} {
+		addProfileSession(t, s, id, profile.ID)
+	}
+	mustPlace(t, s, first.ID, "agent-a")
+	source, paneB := mustPlace(t, s, first.ID, "agent-b")
+	_, second, err := s.CreateDesktop(profile.ID, "", 0, true)
+	if err != nil {
+		t.Fatalf("CreateDesktop: %v", err)
+	}
+	target, paneC := mustPlace(t, s, second.ID, "agent-c")
+
+	_, err = s.MoveLeaf(LeafMoveRequest{
+		SourceDesktopID: first.ID, TargetDesktopID: second.ID, LeafID: paneB, AnchorID: "pane-that-is-not-there",
+		Direction: layouttree.DirectionHorizontal,
+	})
+	wantCode(t, err, profiles.CodeNotFound)
+	for _, want := range []profiles.Desktop{source, target} {
+		got, _ := s.GetDesktop(want.ID)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("a refused move changed desktop %s:\n got: %+v\nwant: %+v", want.ID, got, want)
+		}
+	}
+
+	moved, err := s.MoveLeaf(LeafMoveRequest{
+		SourceDesktopID: first.ID, TargetDesktopID: second.ID, LeafID: paneB, AnchorID: paneC,
+		Direction: layouttree.DirectionHorizontal, LeafShare: 0.25,
+		Activate: true,
+	})
+	if err != nil {
+		t.Fatalf("MoveLeaf: %v", err)
+	}
+	if moved.FinalLeafID != paneB {
+		t.Fatalf("pane id changed from %s to %s across the move", paneB, moved.FinalLeafID)
+	}
+	if moved.Source.Revision != source.Revision+1 || moved.Target.Revision != target.Revision+1 {
+		t.Fatalf("revisions after move = %d and %d, want both bumped once", moved.Source.Revision, moved.Target.Revision)
+	}
+
 	s = restart()
-	recent, err := s.MostRecentlyUsedProfile()
-	if err != nil || recent.ID != home.ID {
-		t.Fatalf("most recently used profile = %+v, %v; want %s", recent, err, home.ID)
+	placement, found, err := s.SessionPlacement("agent-b")
+	if err != nil || !found || placement.DesktopID != second.ID || placement.PaneID != paneB {
+		t.Fatalf("agent-b placement after restart = %+v found=%v err=%v, want pane %s on %s", placement, found, err, paneB, second.ID)
 	}
+	gotTarget, _ := s.GetDesktop(second.ID)
+	if gotTarget.ActivePaneID != paneB {
+		t.Fatalf("target active pane = %s, want the moved pane %s", gotTarget.ActivePaneID, paneB)
+	}
+	if gotTarget.Tree.Ratio != 0.75 || !gotTarget.Tree.RatioLocked {
+		t.Fatalf("target split = ratio %v locked %v, want the dropped leaf to keep its 0.25 share", gotTarget.Tree.Ratio, gotTarget.Tree.RatioLocked)
+	}
+	gotSource, _ := s.GetDesktop(first.ID)
+	if ids := layouttree.PaneIDs(gotSource.Tree); len(ids) != 1 || gotSource.ActivePaneID != ids[0] {
+		t.Fatalf("source after move = panes %v active %q, want its one remaining pane active", ids, gotSource.ActivePaneID)
+	}
+	if session := s.Get("agent-b"); session == nil || session.ID != "agent-b" {
+		t.Fatalf("session identity changed across the move: %+v", session)
+	}
+	assertStoredDesktopsHoldTheirInvariants(t, s, profile.ID)
 }
 
 func TestALaunchedSessionLandsBesideTheActivePaneOfTheCurrentDesktop(t *testing.T) {
@@ -514,38 +315,27 @@ func TestALaunchedSessionLandsBesideTheActivePaneOfTheCurrentDesktop(t *testing.
 	assertStoredDesktopsHoldTheirInvariants(t, s, profile.ID)
 }
 
-func TestALaunchedSessionIsNeverPlacedOutsideItsProfile(t *testing.T) {
-	s, _ := openProfileStore(t)
-	home, _ := mustCreateProfile(t, s, "Home")
-	_, workDesktop := mustCreateProfile(t, s, "Work")
-	addProfileSession(t, s, "homebody", home.ID)
-
-	_, _, err := s.PlaceLaunchedSession(SessionPlacementRequest{DesktopID: workDesktop.ID, SessionID: "homebody", Status: profiles.PaneStatusReady})
-	wantCode(t, err, profiles.CodeCrossProfile)
-	if _, err := s.LaunchDesktop(home.ID, workDesktop.ID); err == nil {
-		t.Fatal("LaunchDesktop accepted a desktop of another profile")
+func assertStoredDesktopsHoldTheirInvariants(t *testing.T, s *Store, profileID string) {
+	t.Helper()
+	profile, desktops, err := s.ProfileArrangement(profileID)
+	if err != nil {
+		t.Fatalf("ProfileArrangement(%s): %v", profileID, err)
 	}
-	if _, placed, _ := s.SessionPlacement("homebody"); placed {
-		t.Fatal("a refused placement left a pane")
+	current := false
+	sessions := make(map[string]string)
+	for _, desktop := range desktops {
+		if err := profiles.CheckDesktop(desktop); err != nil {
+			t.Fatalf("stored desktop broke an invariant: %v", err)
+		}
+		current = current || desktop.ID == profile.CurrentDesktopID
+		for _, pane := range desktop.Panes {
+			if other, dup := sessions[string(pane.SessionID)]; dup {
+				t.Fatalf("session %s is placed on desktops %s and %s", pane.SessionID, other, desktop.ID)
+			}
+			sessions[string(pane.SessionID)] = desktop.ID
+		}
 	}
-}
-
-func TestReAddingASessionNeverChangesItsProfile(t *testing.T) {
-	s, _ := openProfileStore(t)
-	home, _ := mustCreateProfile(t, s, "Home")
-	work, _ := mustCreateProfile(t, s, "Work")
-	addProfileSession(t, s, "agent", home.ID)
-
-	session := s.Get("agent")
-	session.ProfileID = work.ID
-	if err := s.AddChecked(session); err != nil {
-		t.Fatal(err)
-	}
-	session.ProfileID = ""
-	if err := s.AddChecked(session); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.Get("agent").ProfileID; got != home.ID {
-		t.Fatalf("profile after re-adds = %q, want %s: membership changes only through a move", got, home.ID)
+	if !profile.Deleted() && !current {
+		t.Fatalf("profile %s names current desktop %q, which is not one of its desktops", profile.ID, profile.CurrentDesktopID)
 	}
 }

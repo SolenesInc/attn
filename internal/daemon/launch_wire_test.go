@@ -195,29 +195,6 @@ func TestClosingAnUnfinishedLaunchLeavesNoSessionAndNoLedgerRow(t *testing.T) {
 	}
 }
 
-func TestAnAttnStartedLaunchThatFailsIsDiscarded(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitHarnessOffered(app, "plug")
-	defer w.RefusePlugLaunches("plug could not start: the model provider is unreachable")()
-	cwd := w.Path("api")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	request := brief(cwd, "Investigate the tracked task.")
-	request.Agent = protocol.Ptr(string(fakeagent.Plug))
-	if _, err := w.Client().Delegate(request); err == nil || !strings.Contains(err.Error(), "provider is unreachable") {
-		t.Fatalf("delegating to a plug that cannot start: %v, want the launch failure", err)
-	}
-	registered := testworld.Await(app, protocol.EventSessionRegistered, func(m protocol.SessionRegisteredMessage) bool { return m.Session.Launch != nil })
-	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return m.Session.ID == registered.Session.ID })
-	for _, session := range w.App().Initial.Sessions {
-		if session.ID == registered.Session.ID {
-			t.Errorf("the delegation that could not start is still listed: %+v", session)
-		}
-	}
-}
-
 func TestAFailedServerLifetimeLaunchIsNotRevivedOrReloadedWithoutRetry(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()

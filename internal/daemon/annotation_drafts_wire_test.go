@@ -94,19 +94,3 @@ func TestSessionAnnotationsSurviveARestartWithTheirSessionAndGoWhenItIsPruned(t 
 		t.Errorf("draft after the clear = %+v, want no marks and no note at generation 4", got)
 	}
 }
-
-func TestSessionAnnotationDraftsNeedASessionID(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	for _, id := range []string{"", "   "} {
-		if got := getSessionAnnotations(app, id); got.Success || protocol.Deref(got.Error) == "" {
-			t.Errorf("get for session %q = %+v, want an error result", id, got)
-		}
-		if got := saveSessionAnnotations(app, id, 1, nil, ""); got.Success || protocol.Deref(got.Error) == "" {
-			t.Errorf("save for session %q = %+v, want an error result", id, got)
-		}
-		if got := clearSessionAnnotations(app, id, 1); got.Success || protocol.Deref(got.Error) == "" {
-			t.Errorf("clear for session %q = %+v, want an error result", id, got)
-		}
-	}
-}

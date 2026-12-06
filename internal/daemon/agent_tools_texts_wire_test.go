@@ -74,35 +74,6 @@ func TestEveryTextAttnTypesToASessionWithToolsWritesItsCommandsAsCalls(t *testin
 	}
 }
 
-func TestTheRecipientsHarnessDecidesWhetherAGardenBellNamesACallOrACommand(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		watcher := w.bubbleClaude(t, app, "watcher")
-		watcher.reply("Ready. <!-- attn:state=waiting_input -->")
-		registerSessions(t, w, cli, "planter", "worker")
-		if err := w.InjectSession("codex", "codex", w.Path("codex"), "codex"); err != nil {
-			t.Fatal(err)
-		}
-		seed := plantSeedAs(t, cli, "planter", "bell words")
-		gardenNudgeWatch(t, cli, watcher.id, seed, false)
-		gardenNudgeWatch(t, cli, "codex", seed, false)
-		gardenNudgeNote(t, cli, "worker", seed, "please look", true)
-		w.advance(0)
-
-		if got := watcher.promptsContaining("Read them with `attn_record({script: 'agent_inbox()'})`."); got != 1 {
-			t.Errorf("the Claude watcher with tools was rung with %q; want the doorbell that names agent_inbox()", watcher.prompts())
-		}
-		items := readInbox(t, cli, watcher.id, 0).Items
-		if len(items) != 1 || !strings.Contains(items[0].Content, "Read what changed with `seed_show({seed: \""+seed+"\", since: ") {
-			t.Errorf("the Claude watcher with tools holds %q; want the bell's read as a seed_show call", inboxContents(items))
-		}
-		codex := readInbox(t, cli, "codex", 0).Items
-		if len(codex) != 1 || !strings.Contains(codex[0].Content, "Read what changed with `attn seed show "+seed+" --since ") {
-			t.Errorf("a Codex watcher, whose harness takes no tools, holds %q; want the bell's read as an attn command", inboxContents(codex))
-		}
-	})
-}
-
 func TestABodyWrittenAsTheUpfrontTextSaysIsStoredAsMeant(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

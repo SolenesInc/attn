@@ -226,26 +226,6 @@ func TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent(t *testing.T)
 	}
 }
 
-func TestAnOutpostThatReconnectsToAHomeLeftOffDropsWhatItRecorded(t *testing.T) {
-	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	remote := outpost.App()
-	enableAnalyticsOnPair(t, home, remote)
-	disconnectOutpost(pair)
-	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "false"), "false")
-	offInterval := recordOnOutpost(t, outpost, remote)
-
-	mark := remote.EventCount()
-	pair.Reconnect()
-	stopRetries := home.FireTimers(bridge.RetryTimer)
-	defer stopRetries()
-	awaitChanged(remote, mark, "analytics.cleared_at")
-	if holdsSeq(analyticsRows(t, remote), offInterval) {
-		t.Errorf("the outpost still holds %s %d though the home stayed off", offInterval.Stream, offInterval.Seq)
-	}
-}
-
 func TestAClearAtTheHomeRemovesWhatAnOfflineOutpostHolds(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

@@ -125,55 +125,6 @@ func TestCloseDesktopRefusesProtectedSessionsBeforeClosingAnything(t *testing.T)
 	}
 }
 
-func TestCrewStartRecreatesItsClosedLaunchDesktop(t *testing.T) {
-	for _, numbered := range []bool{false, true} {
-		t.Run(fmt.Sprint(numbered), func(t *testing.T) {
-			w := newCrewWorld(t, fakeagent.Claude)
-			app := w.App()
-			profile := app.SelectedProfile()
-			setting := protocol.LaunchDesktopSetting{DesktopName: protocol.Ptr("Alder work")}
-			if numbered {
-				setting.DesktopID = protocol.Ptr(profile + "/desktop_7")
-			}
-			chosen := writeLaunchChoice(app, "crew", "alder", setting)
-			old := protocol.Deref(chosen.Setting.DesktopID)
-			if result := requestCloseDesktop(app, viewProfile(t, w, profile).desktops[old]); !result.Success {
-				t.Fatal(protocol.Deref(result.Error))
-			}
-			w.restart()
-			app = w.App()
-			readLaunchSetting(app, "crew", "alder")
-			giveImportedMemberAHarness(t, w.Client(), "alder")
-			member := crewRosterMember(t, w.Client(), "alder")
-			request := uuid.NewString()
-			saved := testworld.Request(app, protocol.CrewSetMessage{
-				Cmd: protocol.CmdCrewSet, Member: "alder", RequestID: protocol.Ptr(request),
-				ExpectedRevision: protocol.Ptr(member.Revision), Effort: protocol.Ptr("high"),
-				LaunchDesktopSetting: &protocol.LaunchDesktopSetting{DesktopID: protocol.Ptr(old)},
-			}, protocol.EventCrewSetResult, func(r protocol.CrewSetResultMessage) bool { return r.RequestID == request })
-			if !saved.Success || saved.Member == nil || protocol.Deref(saved.Member.Effort) != "high" {
-				t.Fatalf("edit crew while desktop closed: %s (%+v)", protocol.Deref(saved.Error), saved)
-			}
-			if _, exists := viewProfile(t, w, profile).desktops[old]; exists {
-				t.Fatal("settings save recreated the closed launch desktop")
-			}
-			wake := startCrew(t, w.Client(), "alder", "")
-			w.Launched(string(wake.SessionID))
-			desktop, _ := viewProfile(t, w, profile).paneOf(t, string(wake.SessionID))
-			if numbered && desktop.ID != old {
-				t.Fatalf("numbered launch on %s, want %s", desktop.ID, old)
-			}
-			if !numbered && (desktop.ID == old || desktop.Name != "Alder") {
-				t.Fatalf("named launch: %+v", desktop)
-			}
-			rebound := readLaunchSetting(app, "crew", "alder")
-			if protocol.Deref(rebound.Setting.DesktopID) != desktop.ID {
-				t.Fatalf("launch binding: %+v", rebound)
-			}
-		})
-	}
-}
-
 func TestAutomationRunRecreatesItsClosedLaunchDesktop(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app := w.App()

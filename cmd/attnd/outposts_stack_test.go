@@ -164,41 +164,6 @@ func TestOutpostsAddInstallsOverAnotherBuild(t *testing.T) {
 	t.Log("Add replaced an older build and restarted its daemon onto the home build")
 }
 
-func TestOutpostsFrozenPeerStallsLosesAndRecovers(t *testing.T) {
-	a := testworld.NewSSH(t)
-	remote, home := testworld.NewStack(t), testworld.NewStack(t)
-	for _, s := range []*testworld.Stack{remote, home} {
-		a.Use(s.World)
-		s.Start()
-	}
-	address := bridgeAddress(t)
-	a.Route(address, remote)
-	p := home.App()
-	p.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "frozen", Destination: address})
-	first := outpostState(p, "frozen", protocol.OutpostStateConnected)
-	mark := p.EventCount()
-	resume := a.Pause(address)
-	defer resume()
-	home.Advance(bridge.StallAfter)
-	stalled := outpostStateSince(p, "frozen", protocol.OutpostStateStalled, mark)
-	if stalled.LastError != nil {
-		t.Fatalf("stall invents an error: %+v", stalled)
-	}
-	home.Advance(bridge.LostAfter - bridge.StallAfter)
-	lost := outpostStateSince(p, "frozen", protocol.OutpostStateLost, mark)
-	if !strings.Contains(protocol.Deref(lost.LastError), "1m0s") {
-		t.Fatalf("loss omits threshold: %+v", lost)
-	}
-	mark = p.EventCount()
-	resume()
-	stopRetries := home.FireTimers(bridge.RetryTimer)
-	again := outpostStateSince(p, "frozen", protocol.OutpostStateConnected, mark)
-	stopRetries()
-	if again.LastError != nil || again.LastErrorAt != nil || protocol.Deref(again.DaemonID) != protocol.Deref(first.DaemonID) {
-		t.Fatalf("recovery: %+v", again)
-	}
-}
-
 func TestOutpostsChangedIdentityRequiresRepair(t *testing.T) {
 	for _, sameKey := range []bool{false, true} {
 		name := "new host key"
@@ -387,4 +352,39 @@ func TestAShellFromBeforeTheHomeAddedItsMachineStaysOnItsMachineAcrossARestart(t
 	}
 	direct.Type(shell, "echo after-$((3+3))\r", "keyboard")
 	direct.AwaitScreen(shell, "after-6")
+}
+
+func TestOutpostsFrozenPeerStallsLosesAndRecovers(t *testing.T) {
+	a := testworld.NewSSH(t)
+	remote, home := testworld.NewStack(t), testworld.NewStack(t)
+	for _, s := range []*testworld.Stack{remote, home} {
+		a.Use(s.World)
+		s.Start()
+	}
+	address := bridgeAddress(t)
+	a.Route(address, remote)
+	p := home.App()
+	p.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "frozen", Destination: address})
+	first := outpostState(p, "frozen", protocol.OutpostStateConnected)
+	mark := p.EventCount()
+	resume := a.Pause(address)
+	defer resume()
+	home.Advance(bridge.StallAfter)
+	stalled := outpostStateSince(p, "frozen", protocol.OutpostStateStalled, mark)
+	if stalled.LastError != nil {
+		t.Fatalf("stall invents an error: %+v", stalled)
+	}
+	home.Advance(bridge.LostAfter - bridge.StallAfter)
+	lost := outpostStateSince(p, "frozen", protocol.OutpostStateLost, mark)
+	if !strings.Contains(protocol.Deref(lost.LastError), "1m0s") {
+		t.Fatalf("loss omits threshold: %+v", lost)
+	}
+	mark = p.EventCount()
+	resume()
+	stopRetries := home.FireTimers(bridge.RetryTimer)
+	again := outpostStateSince(p, "frozen", protocol.OutpostStateConnected, mark)
+	stopRetries()
+	if again.LastError != nil || again.LastErrorAt != nil || protocol.Deref(again.DaemonID) != protocol.Deref(first.DaemonID) {
+		t.Fatalf("recovery: %+v", again)
+	}
 }

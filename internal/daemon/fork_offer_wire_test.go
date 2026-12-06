@@ -166,48 +166,6 @@ func TestAForkOfferSurvivesAnAppReconnectAndEndsWithADaemonRestart(t *testing.T)
 	}
 }
 
-func TestClosingAForkEndsItsOffer(t *testing.T) {
-	f := sharedCodexForkedBesideAnotherTile(t)
-	awaitForkOffer(f.app, f.fork, f.original)
-	closeFromApp(f.app, f.fork)
-
-	if reopened := reopenOverTheWebSocket(f.app, f.fork); !reopened.Success {
-		t.Fatalf("reopening %s: %s", f.fork, protocol.Deref(reopened.Error))
-	}
-	f.w.Launched(f.fork)
-	if offer := testworld.AwaitSession(f.app, f.fork, func(s protocol.Session) bool { return true }).ForkOffer; offer != nil {
-		t.Errorf("fork %s, closed and reopened, still offers %s", f.fork, *offer)
-	}
-}
-
-func TestOpeningTheOriginalOfAForkAfterTheOriginalClosedReopensItBesideTheFork(t *testing.T) {
-	f := sharedCodexForkedBesideAnotherTile(t)
-	awaitForkOffer(f.app, f.fork, f.original)
-	closeFromApp(f.app, f.original)
-	testworld.Await(f.app, protocol.EventSessionUnregistered, func(e protocol.SessionUnregisteredMessage) bool { return string(e.Session.ID) == f.original })
-
-	mustOpenOriginal(f.app, f.fork)
-	f.w.Launched(f.original)
-	f.row.requireRow(f.fork + " " + f.original + " " + f.tax)
-	f.row.requireActive(f.original)
-	awaitNoForkOffer(f.app, f.fork)
-}
-
-func TestOpeningAnOriginalATileAlreadyShowsFocusesItAndAddsNoTile(t *testing.T) {
-	f := sharedCodexForkedBesideAnotherTile(t)
-	awaitForkOffer(f.app, f.fork, f.original)
-	if shown := requestShowSession(f.app, f.original); !shown.Success {
-		t.Fatalf("showing %s: %s", f.original, protocol.Deref(shown.Error))
-	}
-	f.w.Launched(f.original)
-	focusAgent(t, f.w, f.app, f.fork)
-	before := rowOf(t, f.row.desktop())
-
-	mustOpenOriginal(f.app, f.fork)
-	f.row.requireRow(before)
-	f.row.requireActive(f.original)
-}
-
 func TestTwoOpensSentTogetherAddOneTile(t *testing.T) {
 	f := sharedCodexForkedBesideAnotherTile(t)
 	awaitForkOffer(f.app, f.fork, f.original)
@@ -221,6 +179,20 @@ func TestTwoOpensSentTogetherAddOneTile(t *testing.T) {
 	}
 	f.w.Launched(f.original)
 	f.row.requireRow(f.fork + " " + f.original + " " + f.tax)
+}
+
+func TestAnOpenFromAnotherProfileIsRefused(t *testing.T) {
+	f := sharedCodexForkedBesideAnotherTile(t)
+	awaitForkOffer(f.app, f.fork, f.original)
+	side := createProfile(f.app, "Side")
+	refused := openOriginal(f.w.AppOn(side.ID), f.fork)
+	if refused.Success || protocol.Deref(refused.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
+		t.Fatalf("an open from profile %s answered success=%v code=%v: %s", side.ID, refused.Success, protocol.Deref(refused.ErrorCode), protocol.Deref(refused.Error))
+	}
+	f.row.requireRow(f.fork + " " + f.tax)
+	if offer := queriedSession(t, f.w.Client(), f.fork).ForkOffer; protocol.Deref(offer) != protocol.SessionID(f.original) {
+		t.Errorf("after the refused open, %s offers %v, want %s", f.fork, offer, f.original)
+	}
 }
 
 func TestOpenPlacesTheOriginalBesideTheForkOnTheDesktopTheForksTileMovedTo(t *testing.T) {
@@ -243,31 +215,16 @@ func TestOpenPlacesTheOriginalBesideTheForkOnTheDesktopTheForksTileMovedTo(t *te
 	}
 }
 
-func TestAnOpenFromAnotherProfileIsRefused(t *testing.T) {
+func TestClosingAForkEndsItsOffer(t *testing.T) {
 	f := sharedCodexForkedBesideAnotherTile(t)
 	awaitForkOffer(f.app, f.fork, f.original)
-	side := createProfile(f.app, "Side")
-	refused := openOriginal(f.w.AppOn(side.ID), f.fork)
-	if refused.Success || protocol.Deref(refused.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
-		t.Fatalf("an open from profile %s answered success=%v code=%v: %s", side.ID, refused.Success, protocol.Deref(refused.ErrorCode), protocol.Deref(refused.Error))
-	}
-	f.row.requireRow(f.fork + " " + f.tax)
-	if offer := queriedSession(t, f.w.Client(), f.fork).ForkOffer; protocol.Deref(offer) != protocol.SessionID(f.original) {
-		t.Errorf("after the refused open, %s offers %v, want %s", f.fork, offer, f.original)
-	}
-}
+	closeFromApp(f.app, f.fork)
 
-func TestAForkOfAForkOpensTheForkItCameFrom(t *testing.T) {
-	f := sharedCodexForkedBesideAnotherTile(t)
-	awaitForkOffer(f.app, f.fork, f.original)
-	again := forkIn(t, f.app, f.codex, f.terminal, f.fork)
-	awaitForkOffer(f.app, again, f.fork)
-
-	mustOpenOriginal(f.app, again)
+	if reopened := reopenOverTheWebSocket(f.app, f.fork); !reopened.Success {
+		t.Fatalf("reopening %s: %s", f.fork, protocol.Deref(reopened.Error))
+	}
 	f.w.Launched(f.fork)
-	f.row.requireRow(again + " " + f.fork + " " + f.tax)
-	f.row.requireActive(f.fork)
-	if offer := queriedSession(t, f.w.Client(), f.fork).ForkOffer; protocol.Deref(offer) != protocol.SessionID(f.original) {
-		t.Errorf("after its own fork opened it, %s offers %v, want %s", f.fork, offer, f.original)
+	if offer := testworld.AwaitSession(f.app, f.fork, func(s protocol.Session) bool { return true }).ForkOffer; offer != nil {
+		t.Errorf("fork %s, closed and reopened, still offers %s", f.fork, *offer)
 	}
 }

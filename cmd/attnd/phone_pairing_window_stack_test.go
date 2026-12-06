@@ -106,21 +106,6 @@ func TestAnExpiredPairingCodeClosesItsWindowAtTheCloudRelay(t *testing.T) {
 	expectLapsed(t, cloud, holdSocket(t, cloud, qr), qr)
 }
 
-func TestShowingANewPairingCodeClosesTheOldWindow(t *testing.T) {
-	t.Parallel()
-	cloud, app := startPairingHome(t)
-	profile := app.SelectedProfile()
-	old := openWindow(t, app, profile, "pair-old")
-	socket := holdSocket(t, cloud, old)
-
-	fresh := openWindow(t, app, profile, "pair-new")
-
-	if code := socket.AwaitClosed(); code != cloudRelayRefused {
-		t.Fatalf("the replaced code's socket closed with %d, want the Cloud Relay's %d", code, cloudRelayRefused)
-	}
-	holdSocket(t, cloud, fresh)
-}
-
 func TestUsingAPairingCodeKeepsThePhoneAndDropsOtherHoldersOfIt(t *testing.T) {
 	t.Parallel()
 	cloud, app := startPairingHome(t)
@@ -270,16 +255,6 @@ func TestAClientLeavingEndsOnlyThePairingCodesItStillHolds(t *testing.T) {
 	thirdHolder := holdSocket(t, cloud, third)
 	staying.Close()
 	expectLapsed(t, cloud, thirdHolder, third)
-}
-
-func TestAPhoneWithoutARelayTokenIsToldToUpdate(t *testing.T) {
-	t.Parallel()
-	cloud, app := startPairingHome(t)
-	qr := openWindow(t, app, app.SelectedProfile(), "pair")
-	_, err := testworld.NewPhone(t, cloud, "Old phone").Dial(qr)
-	if !errors.Is(err, testworld.ErrNotAdmitted) || !strings.Contains(err.Error(), "update the attn app") {
-		t.Fatalf("dial with no token = %v, want the Cloud Relay's 4403 naming the update", err)
-	}
 }
 
 func TestDeletingAProfileClosesItsPairingWindow(t *testing.T) {

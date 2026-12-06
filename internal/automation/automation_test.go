@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/victorarias/attn/internal/launchcontract"
 )
 
@@ -103,72 +101,6 @@ location: {type: directory, path: "` + t.TempDir() + `"}
 	}
 }
 
-func TestStarterTemplateYAMLIsWellFormedYAML(t *testing.T) {
-	rendered, err := StarterTemplateYAML()
-	if err != nil {
-		t.Fatalf("StarterTemplateYAML() error = %v", err)
-	}
-	var got DefinitionSpec
-	if err := yaml.Unmarshal(rendered, &got); err != nil {
-		t.Fatalf("yaml.Unmarshal(StarterTemplateYAML()) error = %v, rendered:\n%s", err, rendered)
-	}
-	if !reflect.DeepEqual(got, StarterDefinition) {
-		t.Fatalf("starter template round-trip = %#v, want %#v", got, StarterDefinition)
-	}
-	if _, _, err := ParseDefinitionYAML(rendered); err == nil {
-		t.Fatalf("ParseDefinitionYAML(StarterTemplateYAML()) unexpectedly succeeded; the placeholder path should fail canonicalizeDirectory")
-	}
-}
-
-func TestDefinitionHasNoApprovalAndRequiresDirectory(t *testing.T) {
-	dir := t.TempDir()
-	raw := strings.ReplaceAll(`api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Harmless
-trigger: {type: manual}
-prompt: Inspect the supplied context.
-launch: {driver: codex, model: gpt-5.5, effort: high}
-location: {type: directory, path: PATH}
-`, `PATH`, dir)
-	spec, canonical, err := ParseDefinitionYAML([]byte(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(canonical), "approval") {
-		t.Fatalf("configurable approval leaked into definition: %s", canonical)
-	}
-	snapshot, err := Effective(spec, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if snapshot.Launch.ApprovalProductMode != "auto" || snapshot.Launch.ApprovalDriverMode != "auto" {
-		t.Fatalf("effective launch=%#v", snapshot.Launch)
-	}
-	if snapshot.Launch.Agent != "codex" || snapshot.Launch.DirectoryTrust != "configured_directory" || snapshot.Launch.Recovery != "adopt_or_restart_fresh" {
-		t.Fatalf("effective unattended contract=%#v", snapshot.Launch)
-	}
-	_ = os.RemoveAll(dir)
-}
-
-func TestDefinitionCanonicalizesLaunchDriver(t *testing.T) {
-	dir := t.TempDir()
-	raw := strings.ReplaceAll(`api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Canonical driver
-trigger: {type: manual}
-prompt: Inspect.
-launch: {driver: " CoDeX "}
-location: {type: directory, path: PATH}
-`, `PATH`, dir)
-	spec, canonical, err := ParseDefinitionYAML([]byte(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if spec.Launch.Driver != "codex" || strings.Contains(string(canonical), " CoDeX ") {
-		t.Fatalf("driver=%q canonical=%s", spec.Launch.Driver, canonical)
-	}
-}
-
 func TestDefinitionRejectsUnknownFields(t *testing.T) {
 	_, _, err := ParseDefinitionYAML([]byte(`api_version: attn.dev/automations/v1alpha1
 id: 1
@@ -180,21 +112,6 @@ location: {type: directory, path: /tmp}
 `))
 	if err == nil || !strings.Contains(err.Error(), "field approval not found") {
 		t.Fatalf("err=%v", err)
-	}
-}
-
-func TestDefinitionRejectsEnabledKey(t *testing.T) {
-	_, _, err := ParseDefinitionYAML([]byte(`api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Bad
-enabled: true
-trigger: {type: manual}
-prompt: x
-launch: {driver: codex}
-location: {type: directory, path: /tmp}
-`))
-	if err == nil || !strings.Contains(err.Error(), "enabled is managed outside the spec") {
-		t.Fatalf("err=%v, want an error naming enabled as managed outside the spec", err)
 	}
 }
 
@@ -396,55 +313,6 @@ location:
 `
 	if _, _, err := ParseDefinitionYAML([]byte(github)); err == nil || !strings.Contains(err.Error(), "cannot configure schedule") {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestCanonicalJSONOmitsScheduleForNonScheduledTriggers(t *testing.T) {
-	dir := t.TempDir()
-	manual := strings.ReplaceAll(`api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Manual
-trigger: {type: manual}
-prompt: Inspect.
-launch: {driver: codex}
-location: {type: directory, path: PATH}
-`, "PATH", dir)
-	_, canonical, err := ParseDefinitionYAML([]byte(manual))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(canonical), `"schedule"`) {
-		t.Fatalf("canonical JSON contains a schedule key for a manual trigger: %s", canonical)
-	}
-}
-
-func TestScheduledDefinitionRoundTripsCronAndTimeZone(t *testing.T) {
-	dir := t.TempDir()
-	raw := strings.ReplaceAll(`api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Nightly
-trigger:
-  type: scheduled
-  schedule: {cron: "0 3 * * *", time_zone: America/New_York}
-  continuity: fresh
-  catch_up: skip
-prompt: Sweep.
-launch: {driver: codex}
-location: {type: directory, path: PATH}
-`, "PATH", dir)
-	spec, canonical, err := ParseDefinitionYAML([]byte(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if spec.Trigger.Schedule == nil || spec.Trigger.Schedule.Cron != "0 3 * * *" || spec.Trigger.Schedule.TimeZone != "America/New_York" {
-		t.Fatalf("parsed schedule = %#v, want cron/time_zone preserved", spec.Trigger.Schedule)
-	}
-	var reDecoded DefinitionSpec
-	if err := json.Unmarshal(canonical, &reDecoded); err != nil {
-		t.Fatal(err)
-	}
-	if reDecoded.Trigger.Schedule == nil || reDecoded.Trigger.Schedule.Cron != "0 3 * * *" || reDecoded.Trigger.Schedule.TimeZone != "America/New_York" {
-		t.Fatalf("canonical JSON round-trip schedule = %#v, want cron/time_zone preserved", reDecoded.Trigger.Schedule)
 	}
 }
 

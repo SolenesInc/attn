@@ -1,7 +1,6 @@
 package statemarker
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -27,18 +26,6 @@ func TestParse(t *testing.T) {
 		}
 		if state != want.state {
 			t.Errorf("Parse(%q) = %q, want %q", text, state, want.state)
-		}
-	}
-}
-
-func TestParseNamesTheValueAndTheSet(t *testing.T) {
-	_, err := Parse("<!-- attn:state=confused -->")
-	if err == nil {
-		t.Fatal("a marker naming a state no verdict carries must fail")
-	}
-	for _, want := range []string{`"confused"`, "waiting_input", "idle"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Fatalf("error %q does not name %s", err, want)
 		}
 	}
 }

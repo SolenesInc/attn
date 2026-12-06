@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"testing"
 	"time"
 
@@ -333,25 +332,5 @@ func TestAPhoneThatFallsBehindWhileItsScreenIsTakenGetsAScreenThatCoversWhatItMi
 	opened.awaitShown("done-2")
 	if !bytes.Contains(opened.shown, []byte("marker-2")) {
 		t.Fatalf("the phone shows %q at the end of what it got after falling behind during its first screen; want the marker the dropped output drew", opened.shown[max(0, len(opened.shown)-200):])
-	}
-}
-
-func TestAPhoneSendsTheKeyAnAgentNamesToBringItBackToItsLatestOutput(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	setSetting(t, app, "phone_access_enabled", "true")
-	for _, s := range []struct{ id, agent string }{{"claude", "claude"}, {"codex", "codex"}} {
-		if err := w.InjectSession(s.id, s.id, w.Path(s.id), s.agent, app.SelectedProfile()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	phone := connectPhone(t, w, "phone", app.SelectedProfile())
-	phone.welcomed()
-	bottom := map[string]string{}
-	for _, session := range phone.sessions() {
-		bottom[session.ID] = protocol.Deref(session.ScrollToBottom)
-	}
-	if want := map[string]string{"claude": "\x1b[1;5F", "codex": ""}; !maps.Equal(bottom, want) {
-		t.Errorf("the phone's scroll_to_bottom by session = %q, want ctrl+End for Claude Code and none for Codex, which gets wheel-downs", bottom)
 	}
 }

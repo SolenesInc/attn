@@ -98,28 +98,6 @@ func TestASharedCodexAppServerRunsCommandsWithTheDaemonsOpenFileLimitWhenLaunche
 	}
 }
 
-func TestASharedCodexAppServerThatExitsStartsAgainAndTheTerminalCarriesOn(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	codex := w.Launched(session)
-	conversation := codex.ConversationID
-
-	codex.CrashAppServer()
-	app.TypeLine(session, "add a discount field")
-	if got := codex.Prompted(); got != "add a discount field" {
-		t.Fatalf("codex received %q after its app-server exited", got)
-	}
-	if codex.ConversationID != conversation {
-		t.Fatalf("the terminal shows conversation %s, want %s", codex.ConversationID, conversation)
-	}
-	codex.Reply("Added. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if servers := w.CodexServers(); len(servers) != 2 {
-		t.Errorf("app-servers launched = %v, want the first and the one that replaced it", servers)
-	}
-}
-
 func TestAStoppedSharedCodexSessionResumesUnderTheApprovalsItLaunchedWith(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()

@@ -1,10 +1,2 @@
-# Recorded terminal output, byte-exact. Trailing spaces and CRs are the padding
-# a real VT emitted and are part of the fixture, so exempt these from the
-# whitespace check — otherwise they bury real whitespace defects elsewhere in
-# `git diff --check`.
-internal/pty/testdata/corpus/*.bytes -whitespace
-# Also binary: `git grep -I` and diff skip them instead of spraying escape codes.
-internal/pty/testdata/corpus/* binary
-
 # Prompt sources retain the trailing newlines emitted by the original builders.
 internal/prompts/content/** whitespace=-blank-at-eof

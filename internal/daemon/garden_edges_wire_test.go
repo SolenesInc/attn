@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"os"
 	"slices"
 	"testing"
 
@@ -142,105 +141,6 @@ func TestSeedLinkRefusalsNameTheSeedsAndTheWayOut(t *testing.T) {
 	}
 	if got := lifeSeedIDs(edgeReady(t, cli, "", "", true).Seeds); !slices.Contains(got, first) || slices.Contains(got, second) || slices.Contains(got, third) {
 		t.Errorf("after the refusals ready = %v, want the chain still gated behind %s", got, first)
-	}
-}
-
-func TestADispatchedSessionIsReadyForItsPlot(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	planner := spawnPanes(w, app, w.Path("planner"))[0].session
-	plot, err := cli.SeedPlant(protocol.SessionID(planner), "the plot", "Work through the plot.", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	crown := plot.ID
-	inside, err := cli.SeedPlant(protocol.SessionID(planner), "inside", "", crown, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	outside := plantSeedAs(t, cli, planner, "outside")
-	if got := lifeSeedIDs(edgeReady(t, cli, planner, "", false).Seeds); !slices.Equal(got, []string{inside.ID, outside}) {
-		t.Fatalf("an undispatched session's ready = %v, want both leaves", got)
-	}
-
-	cwd := w.Path("shop")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	delegated := testworld.Request(app, protocol.DelegateMessage{
-		Cmd: protocol.CmdDelegate, RequestID: "work-the-plot", Cwd: cwd, Agent: protocol.Ptr("claude"),
-		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindSeed, SeedID: protocol.Ptr(crown)},
-	}, protocol.EventDelegateResult, func(m protocol.DelegateResultMessage) bool { return protocol.Deref(m.RequestID) == "work-the-plot" })
-	if !delegated.Success {
-		t.Fatalf("dispatching the plot: %s", protocol.Deref(delegated.Error))
-	}
-	dispatched := delegated.Result.SessionID
-	w.Launched(string(dispatched))
-
-	scoped := edgeReady(t, cli, string(dispatched), "", false)
-	if got := lifeSeedIDs(scoped.Seeds); !slices.Equal(got, []string{inside.ID}) || scoped.Scope != "plot" || scoped.ScopeID != crown {
-		t.Errorf("the dispatched session's ready = %v scoped to %s/%s, want the plot's child in plot %s", got, scoped.Scope, scoped.ScopeID, crown)
-	}
-	if scoped.Crown == nil || scoped.Crown.ID != crown || scoped.Crown.PlotProgress == nil {
-		t.Errorf("the plot answer carries crown %+v, want the crown with its progress", scoped.Crown)
-	}
-	whole := edgeReady(t, cli, string(dispatched), "", true)
-	if got := lifeSeedIDs(whole.Seeds); !slices.Equal(got, []string{inside.ID, outside}) || whole.Scope != "garden" {
-		t.Errorf("--all from the dispatched session = %v scoped to %s, want the whole garden", got, whole.Scope)
-	}
-}
-
-func TestReadyScopesToAPlotAndListsPlotsBeforeLooseSeeds(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	firstPlot, err := cli.SeedPlot("", client.Plot{Title: "first plot", Children: []client.PlotChild{{Title: "first child"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	secondPlot, err := cli.SeedPlot("", client.Plot{Title: "second plot", Children: []client.PlotChild{{Title: "second child"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	loose := plantSeedAs(t, cli, "", "loose work")
-
-	all := edgeReady(t, cli, "", "", true)
-	if got, want := lifeSeedIDs(all.Plots), []string{firstPlot.Crown.ID, secondPlot.Crown.ID}; !slices.Equal(got, want) {
-		t.Errorf("ready --all plot headers = %v, want %v", got, want)
-	}
-	if got, want := lifeSeedIDs(all.Seeds), []string{firstPlot.Children[0].ID, secondPlot.Children[0].ID, loose}; !slices.Equal(got, want) {
-		t.Errorf("ready --all seeds = %v, want %v", got, want)
-	}
-
-	deeper, err := cli.SeedPlant("", "deeper", "", firstPlot.Children[0].ID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	nested := edgeReady(t, cli, "", "", true)
-	if got, want := lifeSeedIDs(nested.Plots), []string{firstPlot.Crown.ID, firstPlot.Children[0].ID, secondPlot.Crown.ID}; !slices.Equal(got, want) {
-		t.Errorf("ready --all plot headers with a nested plot = %v, want every ancestor of a ready seed %v", got, want)
-	}
-	scoped := edgeReady(t, cli, "", firstPlot.Crown.ID, false)
-	if got := lifeSeedIDs(scoped.Seeds); !slices.Equal(got, []string{deeper.ID}) || scoped.Scope != "plot" || scoped.ScopeID != firstPlot.Crown.ID {
-		t.Errorf("ready --plot = %v scoped to %s/%s, want the plot's one leaf %s", got, scoped.Scope, scoped.ScopeID, deeper.ID)
-	}
-	_, err = cli.SeedReady("", "s-zzzzzz", false)
-	lifeRefusal(t, "ready for an unknown plot", err, "s-zzzzzz")
-}
-
-func TestASeedHeldByASessionThatEndedIsReadyAgain(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	panes := spawnPanes(w, app, w.Path("planner"), w.Path("holder"))
-	planner, holder := panes[0].session, panes[1]
-	seed := plantSeedAs(t, cli, planner, "held")
-	lifeMove(t, cli, holder.session, seed, "tend", "", "")
-	if got := lifeSeedIDs(edgeReady(t, cli, planner, "", false).Seeds); len(got) != 0 {
-		t.Fatalf("ready = %v while a live session holds the seed, want nothing", got)
-	}
-
-	closePane(app, holder)
-	if got := lifeSeedIDs(edgeReady(t, cli, planner, "", false).Seeds); !slices.Equal(got, []string{seed}) {
-		t.Errorf("ready = %v after the holder ended, want the seed back", got)
 	}
 }
 

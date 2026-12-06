@@ -31,41 +31,6 @@ func retireCrew(t *testing.T, cli *client.Client, member string) *protocol.CrewR
 	return retired
 }
 
-func TestCreatingAMemberGivesItAHomeWithAnEmptyCharter(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	cli := w.Client()
-	keel := createCrew(t, cli, "Keel")
-	if keel.ID != "keel" || keel.Name != "Keel" || keel.Retired || keel.BindingSession != nil {
-		t.Fatalf("created = %+v", keel)
-	}
-	if charter, err := os.ReadFile(keel.CharterPath); err != nil || len(charter) != 0 {
-		t.Fatalf("charter = %q %v, want an empty file", charter, err)
-	}
-	if got := crewRosterMember(t, cli, "keel"); got.HomeDir != keel.HomeDir {
-		t.Fatalf("roster = %+v", got)
-	}
-	_, err := cli.CrewCreate("keel", "claude")
-	crewErrorContains(t, err, "Keel already exists")
-	_, err = cli.CrewCreate("chief", "claude")
-	crewErrorContains(t, err, `"chief" is reserved`)
-
-	wake := startCrew(t, cli, "Keel", "")
-	run := w.Launched(string(wake.SessionID))
-	if instructions := crewLaunchFlag(run.Argv, "--append-system-prompt"); !strings.Contains(instructions, "this is your first session") {
-		t.Fatalf("first wake instructions = %q", instructions)
-	}
-	run.Prompted()
-	if err := os.WriteFile(keel.CharterPath, []byte("# Keel\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	retireCrew(t, cli, "Keel")
-	if err := os.RemoveAll(keel.HomeDir); err != nil {
-		t.Fatal(err)
-	}
-	_, err = cli.CrewCreate("Keel", "claude")
-	crewErrorContains(t, err, "Keel is retired", "attn crew restore Keel")
-}
-
 func TestANewMembersKeyStaysClearOfAnotherMembersHome(t *testing.T) {
 	w := newWorld(t)
 	writeCrewHomeFile(t, w, "fern", crew.CharterFileName, "")
@@ -314,4 +279,39 @@ func TestRetiringAMemberClosesItsAsksRefusesNewOnesAndRestoringKeepsThemClosed(t
 	if shown := w.App().Initial.Asks; len(shown) != 0 {
 		t.Fatalf("after restore the app shows %+v, want no asks", shown)
 	}
+}
+
+func TestCreatingAMemberGivesItAHomeWithAnEmptyCharter(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	cli := w.Client()
+	keel := createCrew(t, cli, "Keel")
+	if keel.ID != "keel" || keel.Name != "Keel" || keel.Retired || keel.BindingSession != nil {
+		t.Fatalf("created = %+v", keel)
+	}
+	if charter, err := os.ReadFile(keel.CharterPath); err != nil || len(charter) != 0 {
+		t.Fatalf("charter = %q %v, want an empty file", charter, err)
+	}
+	if got := crewRosterMember(t, cli, "keel"); got.HomeDir != keel.HomeDir {
+		t.Fatalf("roster = %+v", got)
+	}
+	_, err := cli.CrewCreate("keel", "claude")
+	crewErrorContains(t, err, "Keel already exists")
+	_, err = cli.CrewCreate("chief", "claude")
+	crewErrorContains(t, err, `"chief" is reserved`)
+
+	wake := startCrew(t, cli, "Keel", "")
+	run := w.Launched(string(wake.SessionID))
+	if instructions := crewLaunchFlag(run.Argv, "--append-system-prompt"); !strings.Contains(instructions, "this is your first session") {
+		t.Fatalf("first wake instructions = %q", instructions)
+	}
+	run.Prompted()
+	if err := os.WriteFile(keel.CharterPath, []byte("# Keel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	retireCrew(t, cli, "Keel")
+	if err := os.RemoveAll(keel.HomeDir); err != nil {
+		t.Fatal(err)
+	}
+	_, err = cli.CrewCreate("Keel", "claude")
+	crewErrorContains(t, err, "Keel is retired", "attn crew restore Keel")
 }

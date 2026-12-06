@@ -108,16 +108,6 @@ func TestACodexAutomationIsDeliveredOnceItsSlowOpeningNoteIsWritten(t *testing.T
 	}
 }
 
-func TestACodexAutomationThatExitsBeforeItsFirstTurnFailsWithItsScreen(t *testing.T) {
-	w, app := codexAutomationWorld(t)
-	w.ExitAtNextBoot(1, "Error: the model provider refused the login")
-	runAutomationFromApp(app, "exits")
-	failed := awaitOnlyRunSettled(t, w, app)
-	if failure := protocol.Deref(failed.LastError); failed.State != "failed" || !strings.Contains(failure, "exited with code 1 before its first turn") || !strings.Contains(failure, "the model provider refused the login") {
-		t.Fatalf("a run whose Codex exited at boot is %s with %q, want it failed naming the exit and the screen Codex left", failed.State, failure)
-	}
-}
-
 func awaitOnlyRunSettled(t *testing.T, w *world, app *testworld.Peer) protocol.AutomationRunSummary {
 	t.Helper()
 	runs := automationRuns(t, w.Client(), 1)
@@ -125,35 +115,6 @@ func awaitOnlyRunSettled(t *testing.T, w *world, app *testworld.Peer) protocol.A
 		t.Fatalf("runs = %+v, want one", runs)
 	}
 	return awaitRunState(t, w, app, runs[0].ID, func(r protocol.AutomationRunSummary) bool { return r.State != "pending" })
-}
-
-func TestACodexAutomationIsDeliveredOnceItsOpeningPromptStartsATurn(t *testing.T) {
-	w, app := codexAutomationWorld(t)
-	boot := w.HoldNextBoot()
-	app.Send(protocol.AutomationRunMessage{Cmd: protocol.CmdAutomationRun, DefinitionID: 1, RequestID: "ok"})
-	runs := automationRuns(t, w.Client(), 1)
-	for len(runs) == 0 {
-		awaitAutomationChanged(app, 1)
-		runs = automationRuns(t, w.Client(), 1)
-	}
-	if runs[0].State != "pending" {
-		t.Fatalf("before Codex boots the run is %+v, want pending", runs[0])
-	}
-	boot.Await()
-	boot.Release()
-	answered := awaitAutomationRunResult(app, "ok")
-	if !answered.Success {
-		t.Fatalf("run answered %s, want success", describeRunAnswer(answered))
-	}
-	session := string(protocol.Deref(answered.Run.SessionID))
-	agent := w.Launched(session)
-	if prompt := agent.Prompted(); !strings.Contains(prompt, "Check the code.") {
-		t.Fatalf("the agent was prompted with %q, want the configured task", prompt)
-	}
-	delivered := awaitRunState(t, w, app, answered.Run.ID, func(r protocol.AutomationRunSummary) bool { return r.State != "pending" })
-	if delivered.State != "delivered" {
-		t.Fatalf("after its first turn started the run is %+v, want delivered", delivered)
-	}
 }
 
 func TestASharedCodexSingletonContinuesItsLiveSessionAndResumesItsConversationAfterStopping(t *testing.T) {

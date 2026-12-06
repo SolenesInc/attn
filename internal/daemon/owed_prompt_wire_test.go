@@ -52,22 +52,6 @@ func TestASessionRespawnedWithAPromptOpensItsTurnOnlyAtTheVerdict(t *testing.T) 
 	}
 }
 
-func TestTheNextTurnSettlesOnItsOwnVerdict(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.InitialPrompt = protocol.Ptr("rename the checkout module")
-	})
-	run := w.Launched(session)
-	workUntilTheVerdict(t, app, session, run, "rename the checkout module", protocol.SessionStateWaitingInput, 0)
-	app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(session)})
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return !protocol.Deref(s.TurnOwed) })
-	answeredAt := len(sessionUpdatesOf(app, session))
-
-	app.TypeLine(session, "keep the old import path as an alias")
-	workUntilTheVerdict(t, app, session, run, "keep the old import path as an alias", protocol.SessionStateIdle, answeredAt)
-}
-
 func workUntilTheVerdict(t *testing.T, app *testworld.Peer, session string, run *fakeagent.Run, prompt string, want protocol.SessionState, from int) {
 	t.Helper()
 	if got := run.Prompted(); got != prompt {

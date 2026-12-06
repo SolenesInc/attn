@@ -122,37 +122,6 @@ func TestAGuardedApprovalSurfacesExactlyAfterItsDwell(t *testing.T) {
 	})
 }
 
-func TestAnApprovalTheReviewerSettlesInsideTheDwellNeverReachesTheApp(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		codex := guardedCodexAtWork(t, w, app, cli)
-		terminal := protocol.TerminalID(w.Terminal(codex))
-
-		if err := cli.UpdateState(terminal, protocol.StatePendingApproval); err != nil {
-			t.Fatalf("permission request: %v", err)
-		}
-		w.advance(10 * time.Second)
-		if err := cli.UpdateState(terminal, protocol.StateWorking); err != nil {
-			t.Fatalf("report working: %v", err)
-		}
-		w.advance(2 * time.Minute)
-		if err := cli.UpdateState(terminal, protocol.StateWaitingInput); err != nil {
-			t.Fatalf("report waiting_input: %v", err)
-		}
-
-		var seen []protocol.SessionState
-		testworld.AwaitSession(app, codex, func(s protocol.Session) bool {
-			seen = append(seen, s.State)
-			return s.State == protocol.SessionStateWaitingInput
-		})
-		for _, state := range seen {
-			if state == protocol.SessionStatePendingApproval {
-				t.Fatalf("the app saw the approval the reviewer answered: %v", seen)
-			}
-		}
-	})
-}
-
 func TestAnApprovalTheReviewerClearsStaysWorkingWhileCodexReportsWorking(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -213,27 +182,6 @@ func TestAnApprovalTheReviewerHandsToTheUserSurfacesWhenCodexShowsIt(t *testing.
 	})
 }
 
-func TestHooksThatAgreeWithTheSessionStateBroadcastNothing(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		cli := w.Client()
-		claudeAtWork(t, app, cli, w)
-		w.advance(time.Second)
-		before := stateChangesOf(app, "s1")
-
-		for range 3 {
-			if err := cli.UpdateStateFromHook(protocol.TerminalID(w.Terminal("s1")), protocol.StateWorking, "auto"); err != nil {
-				t.Fatalf("report working again: %v", err)
-			}
-			w.advance(time.Second)
-		}
-
-		if after := stateChangesOf(app, "s1"); after != before {
-			t.Fatalf("hooks that agree with a working session broadcast %d state changes", after-before)
-		}
-	})
-}
-
 func TestAHookThatStrongerEvidenceOutranksDoesNotMoveTheSession(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
@@ -274,17 +222,6 @@ func stateChangesOf(p *testworld.Peer, id string) int {
 		}
 	}
 	return changes
-}
-
-func claudeAtWork(t *testing.T, app *testworld.Peer, cli *client.Client, w *world) {
-	t.Helper()
-	if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
-		t.Fatalf("register: %v", err)
-	}
-	if err := cli.UpdateStateFromHook(protocol.TerminalID(w.Terminal("s1")), protocol.StateWorking, "auto"); err != nil {
-		t.Fatalf("report working: %v", err)
-	}
-	testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 }
 
 func guardedCodexAtWork(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) string {

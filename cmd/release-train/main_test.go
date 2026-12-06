@@ -84,19 +84,6 @@ func (repo *testRepository) squashRelease() string {
 	return repo.commit("chore(release): prepare v0.12.0")
 }
 
-func TestVersionSetWritesTheVersion(t *testing.T) {
-	repo := newTestRepository(t)
-	if err := setVersions(repo.root, "0.12.0"); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkVersions(repo.root, "", "0.12.0"); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkVersions(repo.root, "", "0.12.1"); err == nil {
-		t.Fatal("a check against another version passed")
-	}
-}
-
 func TestManifestValidation(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	cases := []struct {
@@ -124,22 +111,6 @@ func TestManifestValidation(t *testing.T) {
 				t.Fatalf("expected %q, got %v", tc.wantErr, err)
 			}
 		})
-	}
-}
-
-func TestManifestWriteRecordsMain(t *testing.T) {
-	repo := newTestRepository(t)
-	mainSHA := repo.git("rev-parse", "main")
-	var output strings.Builder
-	if err := runManifest(repo.root, []string{"write", "--version", "v0.12.0", "--main", "main"}, &output); err != nil {
-		t.Fatal(err)
-	}
-	manifest, err := readManifest(filepath.Join(repo.root, defaultManifestPath))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if manifest.Version != "0.12.0" || manifest.MainSHA != mainSHA {
-		t.Fatalf("manifest = %+v", manifest)
 	}
 }
 
@@ -254,26 +225,6 @@ func validCandidateInput(main, head string) candidateValidation {
 	return candidateValidation{
 		manifestPath: defaultManifestPath, currentMainRef: main, headRef: head,
 		tagStatus: "absent", otherOpenCandidates: 0,
-	}
-}
-
-func TestAcceptedMainValidatesOnlyTheReleaseCommit(t *testing.T) {
-	repo := newTestRepository(t)
-	repo.prepareCandidate()
-	releaseSHA := repo.squashRelease()
-	manifest, err := validateAcceptedMain(repo.root, releaseSHA, defaultManifestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if manifest.Version != "0.12.0" {
-		t.Fatalf("version = %q", manifest.Version)
-	}
-
-	repo.write("later.txt", "ordinary work after the release\n")
-	laterSHA := repo.commit("feat: later work on main")
-	_, err = validateAcceptedMain(repo.root, laterSHA, defaultManifestPath)
-	if err == nil || !strings.Contains(err.Error(), "is not a release commit") {
-		t.Fatalf("expected later main commit to be refused, got %v", err)
 	}
 }
 

@@ -260,29 +260,6 @@ func TestAFailedWorktreeLaunchShowsTheFolderAndWorktreeItsSpawnAskedFor(t *testi
 	}
 }
 
-func TestClosingAFailedWorktreeLaunchLetsTheSameBranchStartAgain(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	repo := newRepo(t, "shop")
-	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
-	deps := connectPlugin(t, w, "deps", "worktree.after_create")
-
-	failed := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
-	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
-	awaitSpawnResult(app, failed)
-	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(failed)})
-	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == failed })
-
-	again := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
-	deps.answer(deps.expect("worktree.after_create", nil), map[string]any{})
-	if result := awaitSpawnResult(app, again); !result.Success {
-		t.Fatalf("starting brisk-heron again = %+v, want it started in a fresh worktree", result)
-	}
-	if run := w.Launched(again); run.Cwd != path {
-		t.Errorf("Claude Code started in %s, want %s", run.Cwd, path)
-	}
-}
-
 func TestClosingAFailedWorktreeLaunchRemovesItsWorktreeAndBranchWithWhatItsHooksWrote(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

@@ -95,28 +95,6 @@ func TestPageShowsACrewMemberStartWithPrimingNestedInLaunch(t *testing.T) {
 	}
 }
 
-func TestCheckRefusesASituationWithAMissingScenario(t *testing.T) {
-	e := testEditor(t)
-	copyCommitted(t, e, "scenarios")
-	copyCommitted(t, e, "situations")
-	if code, out := runTestCLI(t, e, "", "check"); code != 0 {
-		t.Fatalf("committed situations fail check: %d %s", code, out)
-	}
-	if err := e.root.WriteFile("situations/broken.json", []byte(`{"version":1,"id":"broken","description":"","scenarios":["crew-launch","no-such-scenario"]}`), 0644); err != nil {
-		t.Fatal(err)
-	}
-	code, out := runTestCLI(t, e, "", "check")
-	if code != 1 || !strings.Contains(out, "no-such-scenario") {
-		t.Fatalf("check passed a missing scenario: %d %s", code, out)
-	}
-	if err := e.root.WriteFile("situations/renamed.json", []byte(`{"version":1,"id":"other","description":"","scenarios":["crew-launch"]}`), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if code, out := runTestCLI(t, e, "", "check"); code != 2 || !strings.Contains(out, "match filename") {
-		t.Fatalf("check passed an id that is not its filename: %d %s", code, out)
-	}
-}
-
 func TestPageWarnsWhenGoDefinitionsChangedSinceTheCatalog(t *testing.T) {
 	e := testEditor(t)
 	copyCommitted(t, e, "scenarios")

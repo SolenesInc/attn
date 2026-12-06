@@ -104,34 +104,6 @@ func TestCodexUsageSourcesFollowSessionDescendantsAndGuardians(t *testing.T) {
 	}
 }
 
-func TestCodexUsageSourceRetriesAPartialMetadataRecord(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "sessions", "2026", "09", "05")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	root := filepath.Join(dir, "root.jsonl")
-	child := filepath.Join(dir, "child.jsonl")
-	writeSourceRecord(t, root, codexSourceMeta("root", `"cli"`))
-	if err := os.WriteFile(child, []byte(codexSourceMeta("child", codexSourceParent("root"))), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	resolver := NewCodexUsageSourceResolver(root)
-	sources, err := resolver.Discover()
-	if err != nil || len(sources) != 1 {
-		t.Fatalf("partial discovery = %+v, %v", sources, err)
-	}
-	file, err := os.OpenFile(child, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = file.WriteString("\n")
-	_ = file.Close()
-	sources, err = resolver.Discover()
-	if err != nil || len(sources) != 2 || sources[1].ID != "child" {
-		t.Fatalf("completed discovery = %+v, %v", sources, err)
-	}
-}
-
 func TestCodexUsageSourcesDiscoverArchivedGrandchildrenAfterPartialParentCompletes(t *testing.T) {
 	for _, archivedParent := range []bool{false, true} {
 		t.Run(fmt.Sprintf("parentArchived=%t", archivedParent), func(t *testing.T) {

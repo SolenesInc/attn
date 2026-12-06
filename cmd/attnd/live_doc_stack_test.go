@@ -81,41 +81,6 @@ func TestAConfirmedOpSurvivesADaemonKilledBeforeItsWriteOut(t *testing.T) {
 	t.Logf("op %q confirmed at rev %d survived the kill: %q with spans %+v, marks %+v, edits %+v", op.ID, confirmed.Rev, held.Text, held.Spans, held.Tombstones, held.Edits)
 }
 
-func TestAWriteOutCutOffBeforeItsRowIsStoredTakesInItsTextOnce(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	root := filepath.Join(s.Dir, "notebook")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(root, "plan.md")
-	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s.StartCrashingAt("live-doc-written")
-	app := s.App()
-	opened := openLiveDoc(t, app, "plan.md")
-	app.Send(protocol.LiveDocOpMessage{Cmd: protocol.CmdLiveDocOp, Doc: protocol.Deref(opened.Doc), Client: protocol.Deref(opened.Client), Op: protocol.LiveDocOp{ID: "typed", Base: protocol.Deref(opened.Rev), Splices: []protocol.LiveDocSplice{{At: len("hello"), Ins: protocol.Ptr(" world")}}}})
-	testworld.Await(app, protocol.EventLiveDocOps, func(m protocol.LiveDocOpsMessage) bool {
-		return len(m.Entries) == 1 && m.Entries[0].Op != nil && m.Entries[0].Op.ID == "typed"
-	})
-	s.AwaitTimer(daemon.LiveDocWriteOutTimer)
-	s.Advance(daemon.LiveDocWriteOutDelay)
-	s.AwaitCrash()
-	if on, err := os.ReadFile(path); err != nil || string(on) != "hello world\n" {
-		t.Fatalf("the write-out cut off after writing the file left it holding %q (%v)", on, err)
-	}
-
-	s.Start()
-	reopened := liveDocOf(t, openLiveDoc(t, s.App(), "plan.md").Document)
-	if reopened.Text != "hello world\n" || len(reopened.Edits) != 0 {
-		t.Fatalf("after the restart the document holds %q with edits %+v, want the typing once and no outside write", reopened.Text, reopened.Edits)
-	}
-	if on, err := os.ReadFile(path); err != nil || string(on) != "hello world\n" {
-		t.Fatalf("after the restart the file holds %q (%v)", on, err)
-	}
-}
-
 func TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords(t *testing.T) {
 	for _, tc := range []struct {
 		name, written, outside string

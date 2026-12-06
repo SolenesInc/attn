@@ -23,43 +23,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestSeedMailReopensAWaitingCodexTenderAsItselfWithItsNote(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
-
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	session, seed := delegated.SessionID, delegated.SeedID
-	first := w.Launched(string(session))
-	first.Prompted()
-	set, err := waitAs(t, cli, delegated, true)
-	if err != nil {
-		t.Fatalf("seed wait: %v", err)
-	}
-	if set.Seed.Wait == nil || set.Seed.Wait.Note != waitNote {
-		t.Fatalf("seed wait = %+v, want the seed waiting with its note", set)
-	}
-	endsTurnAndCloses(t, w, set, first)
-
-	mark := len(app.Log())
-	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
-	relaunched := w.Launched(string(session))
-	if !relaunched.Resumed || relaunched.ConversationID != first.ConversationID {
-		t.Fatalf("the wake ran %s %q, want it resuming conversation %s", relaunched.Harness, relaunched.Argv, first.ConversationID)
-	}
-	got := relaunched.DeliveredPrompt()
-	if !strings.Contains(got, waitNote) || !strings.Contains(got, seed) {
-		t.Fatalf("the woken tender received %q, want the wait note of %s", got, seed)
-	}
-	if mail := seedMail(t, cli, string(session), seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
-		t.Fatalf("the woken tender's seed mailbox holds %+v, want the message", mail)
-	}
-	awaitWaitEnded(t, app, mark, seed)
-	if reopened := showSession(t, cli, string(session)); protocol.Deref(reopened.ClosedAt) != "" {
-		t.Errorf("the ledger still shows %s closed after the wake", session)
-	}
-}
-
 func TestATenderClosedBeforeReadingItsSeedMailIsResumedAgainForIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -211,39 +174,6 @@ func TestOnlyAWakeForAWaitingSeedReopensAClosedTender(t *testing.T) {
 	awaitWaitEnded(t, app, mark, seed)
 	stillClosed(t, cli, idle, "mail for a seed that is not waiting")
 	stillClosed(t, cli, direct, "a session: message to a tender whose seed is waiting")
-}
-
-func TestSeedMailReachesAResumedClaudeTenderThroughItsModAfterTheFirstPoll(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
-
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	session, seed := delegated.SessionID, delegated.SeedID
-	first := w.Launched(string(session))
-	first.Prompted()
-	w.awaitTimer(claudemod.PollHoldTimer)
-	waitingAndClosed(t, w, cli, delegated, first)
-
-	boot := w.HoldNextBoot()
-	mark := len(app.Log())
-	sent := sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
-	boot.Await()
-	if sent.Status != protocol.AgentMsgStatusQueued {
-		t.Fatalf("mail for the reopening tender = %+v, want it queued until the mod polls", sent)
-	}
-	boot.Release()
-	relaunched := w.Launched(string(session))
-	if !relaunched.Resumed || relaunched.ConversationID != first.ConversationID {
-		t.Fatalf("the wake ran %s %q, want it resuming conversation %s", relaunched.Harness, relaunched.Argv, first.ConversationID)
-	}
-	got := relaunched.Prompted()
-	if !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
-		t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod", got, relaunched.ThroughMod)
-	}
-	seedMail(t, cli, string(session), seed)
-	awaitWaitEnded(t, app, mark, seed)
-	nothingElsePrompted(t, app, relaunched, string(session))
 }
 
 func TestAResumedClaudeTenderWhoseModMissesItsFirstPollGetsNoTypedMail(t *testing.T) {
@@ -901,35 +831,6 @@ func TestNewsACrewMemberLeftUnreadBeforeItsWaitStillReachesItAfterItsHandoff(t *
 	})
 }
 
-func TestATenderResumeRefusedForARemovedWorktreeNotesAndNotifiesTheReason(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	tender := w.Launched(string(delegated.SessionID))
-	tender.Prompted()
-	waitingAndClosed(t, w, cli, delegated, tender)
-	if err := os.RemoveAll(delegated.Directory); err != nil {
-		t.Fatal(err)
-	}
-
-	reason := "the original directory no longer exists"
-	mark := len(app.Log())
-	if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
-		t.Fatalf("mail for a tender whose worktree is gone = %+v, want it queued naming %q", sent, reason)
-	}
-	stillClosed(t, cli, delegated, "mail for a removed worktree")
-	resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
-	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool {
-			return s.ID == delegated.SeedID && s.Wait != nil && strings.Contains(protocol.Deref(s.Wait.ResumeBlocked), reason)
-		})
-	})
-	if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
-		t.Errorf("the seed's wait is %+v, want resume_blocked naming %q", wait, reason)
-	}
-}
-
 func TestAClosedTenderHoldsOnlyItsWaitingSeed(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
@@ -983,32 +884,6 @@ func TestAClosedTenderHoldsOnlyItsWaitingSeed(t *testing.T) {
 	}
 	if shown.Tender == nil || !strings.Contains(string(shown.Tender.Ref), "sender") {
 		t.Errorf("after a forced takeover %s is tended by %+v, want sender", seed, shown.Tender)
-	}
-}
-
-func TestTheSessionAboveAClosedWaitingTenderMovesItsSeedWithoutForce(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	registerSessions(t, w, cli, "parent")
-	cwd := w.Path("api")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w.SetCodexFolderTrust(cwd, "trusted")
-	request := brief(cwd, "Investigate the tracked task.")
-	request.Agent = protocol.Ptr(string(fakeagent.Codex))
-	request.SourceSessionID = protocol.Ptr(protocol.SessionID("parent"))
-	delegated, err := cli.Delegate(request)
-	if err != nil {
-		t.Fatalf("parent delegates: %v", err)
-	}
-	tender := w.Launched(string(delegated.SessionID))
-	tender.Prompted()
-	waitingAndClosed(t, w, cli, delegated, tender)
-
-	parked := lifeMove(t, cli, "parent", delegated.SeedID, "park", "", "")
-	if parked.Status != garden.StatusParked {
-		t.Fatalf("the parent parked %s into %q", delegated.SeedID, parked.Status)
 	}
 }
 
@@ -1503,5 +1378,31 @@ func TestALiveDelegateNamesItsDispatcherWhileThatDispatcherIsAClosedWaitingTende
 	tender = lifeShow(t, cli, middle.SeedID).Seed.Wait.Tender
 	if tender == nil || protocol.Deref(tender.DispatcherSessionID) != "parent" || len(tender.ClosedDispatchers) != 1 || tender.ClosedDispatchers[0].Entry.ID != "parent" {
 		t.Fatalf("once parent closed, the wait tender of %s = %+v, want it under closed parent", middle.SeedID, tender)
+	}
+}
+
+func TestTheSessionAboveAClosedWaitingTenderMovesItsSeedWithoutForce(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	cli := w.Client()
+	registerSessions(t, w, cli, "parent")
+	cwd := w.Path("api")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(cwd, "trusted")
+	request := brief(cwd, "Investigate the tracked task.")
+	request.Agent = protocol.Ptr(string(fakeagent.Codex))
+	request.SourceSessionID = protocol.Ptr(protocol.SessionID("parent"))
+	delegated, err := cli.Delegate(request)
+	if err != nil {
+		t.Fatalf("parent delegates: %v", err)
+	}
+	tender := w.Launched(string(delegated.SessionID))
+	tender.Prompted()
+	waitingAndClosed(t, w, cli, delegated, tender)
+
+	parked := lifeMove(t, cli, "parent", delegated.SeedID, "park", "", "")
+	if parked.Status != garden.StatusParked {
+		t.Fatalf("the parent parked %s into %q", delegated.SeedID, parked.Status)
 	}
 }

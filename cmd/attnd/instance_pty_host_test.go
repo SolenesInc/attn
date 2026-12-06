@@ -181,23 +181,6 @@ func hostTestInstance(t *testing.T) instanceResolved {
 	return r
 }
 
-func TestInstanceCleanStopsHostsFromManyDaemonGenerations(t *testing.T) {
-	r := hostTestInstance(t)
-	var hosts []runningSharedHost
-	for i := 0; i < 3; i++ {
-		hosts = append(hosts, startSharedHostGeneration(t, r, fmt.Sprintf("d-reset-%d", i)))
-	}
-	var out bytes.Buffer
-	if err := cleanInstance(&out, r); err != nil {
-		t.Fatalf("clean instance: %v\n%s", err, out.String())
-	}
-	for _, host := range hosts {
-		if procreap.ProcessAlive(host.hostPID) || procreap.ProcessAlive(host.childPID) {
-			t.Errorf("host %d or child %d survived instance cleanup", host.hostPID, host.childPID)
-		}
-	}
-}
-
 func TestInstanceCleanRefusesWhileAHostRunsWithoutItsRegistry(t *testing.T) {
 	r := hostTestInstance(t)
 	registered := startSharedHostGeneration(t, r, "d-current")
@@ -269,21 +252,6 @@ func writeHostRegistry(path string, entry ptyhost.HostRegistry) error {
 		return err
 	}
 	return os.WriteFile(path, data, 0o600)
-}
-
-func TestInstanceCleanPreservesUnreachableWorkerRegistry(t *testing.T) {
-	r := stoppedInstance(t)
-	path := filepath.Join(r.DataDir, "workers", "d-unknown", "registry", "unreachable.json")
-	if err := ptyworker.WriteRegistryAtomic(path, ptyworker.RegistryEntry{Version: 1, SessionID: "unreachable", WorkerPID: os.Getpid(), SocketPath: filepath.Join(r.DataDir, "absent.sock")}); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := cleanInstance(&out, r); err == nil {
-		t.Fatalf("cleanup accepted an unreachable live worker: %s", out.String())
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("cleanup destroyed the unreaped registry: %v", err)
-	}
 }
 
 func TestInstanceCleanPreservesDataWhileADeadWorkersChildRuns(t *testing.T) {

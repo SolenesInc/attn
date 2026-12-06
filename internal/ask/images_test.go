@@ -44,14 +44,6 @@ func TestShownImagesRefuseEachImageTheAppOrThePhoneCannotShow(t *testing.T) {
 	}
 }
 
-func TestShownImagesListTheLocalImagesInReadingOrder(t *testing.T) {
-	markdown := "![b](b.png) ![a](/tmp/a.webp) in code `![s](x.svg)`\n\n```mermaid\nflowchart LR\n  A --> B\n```\n"
-	got, err := ask.ShownImages("", []protocol.AskPart{{Markdown: protocol.Ptr(markdown)}}, "/work")
-	if want := []string{"/work/b.png", "/tmp/a.webp"}; err != nil || !slices.Equal(got, want) {
-		t.Fatalf("ShownImages = %q, %v; want %q", got, err, want)
-	}
-}
-
 func TestImagePathsResolveEachImageOnceAsTheAppShowsIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		markdown string

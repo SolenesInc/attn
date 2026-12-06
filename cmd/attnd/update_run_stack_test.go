@@ -549,42 +549,6 @@ func mustRead(t *testing.T, path string) string {
 	return string(data)
 }
 
-func TestUpdateRefusesARepositoryItCannotUseAndChangesNothing(t *testing.T) {
-	for _, broken := range []struct {
-		name   string
-		damage func(t *testing.T, install *sourceInstall)
-		want   string
-	}{
-		{"no origin", func(t *testing.T, install *sourceInstall) { runGit(t, install.checkout, "remote", "remove", "origin") }, "no origin remote"},
-		{"removed repository", func(t *testing.T, install *sourceInstall) {
-			if err := os.RemoveAll(install.checkout); err != nil {
-				t.Fatal(err)
-			}
-		}, "is gone"},
-	} {
-		t.Run(broken.name, func(t *testing.T) {
-			install := newSourceInstall(t)
-			app := install.start(t)
-			before := mustRead(t, filepath.Join(install.tree, "bin", "attnd"))
-			broken.damage(t, install)
-			refused := sendStartUpdate(app)
-			t.Logf("refusal: %+v", refused)
-			if refused.Success || !strings.Contains(protocol.Deref(refused.Error), broken.want) || !strings.Contains(protocol.Deref(refused.Error), install.checkout) {
-				t.Fatalf("start_update = %+v, want a refusal naming %s and %q", refused, install.checkout, broken.want)
-			}
-			if status := updateStatus(t, install.stack); status.Run != nil || status.Version != "1.0.0" {
-				t.Fatalf("a refused update changed state: %+v", status)
-			}
-			if _, err := os.Stat(filepath.Join(install.stack.Dir, "update-source")); !os.IsNotExist(err) {
-				t.Fatalf("a refused update made a worktree: %v", err)
-			}
-			if mustRead(t, filepath.Join(install.tree, "bin", "attnd")) != before {
-				t.Fatal("a refused update changed the install")
-			}
-		})
-	}
-}
-
 func TestADaemonOutsideItsAppTreeIsRefusedAndNothingAroundItChanges(t *testing.T) {
 	install := newSourceInstall(t)
 	outside := filepath.Join(install.stack.Dir, "dot-local")

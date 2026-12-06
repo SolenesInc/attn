@@ -102,67 +102,6 @@ func TestANewDesktopChoiceExistsAtOnceAndItemsChoosingItShareIt(t *testing.T) {
 	})
 }
 
-func TestADesktopAnItemStartsOnIsNeverRemovedWhileItDoes(t *testing.T) {
-	inCrewBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		profile := app.SelectedProfile()
-		tied := createDesktop(app, profile)
-		writeLaunchChoice(app, "crew", "alder", protocol.LaunchDesktopSetting{DesktopID: protocol.Ptr(tied.ID)})
-		other := createDesktop(app, profile)
-		w.advance(time.Hour)
-		if _, exists := viewProfile(t, w, profile).desktops[tied.ID]; !exists {
-			t.Fatal("an empty desktop a crew member starts on was removed")
-		}
-		writeLaunchChoice(app, "crew", "alder", protocol.LaunchDesktopSetting{DesktopID: protocol.Ptr(other.ID)})
-		w.advance(29 * time.Second)
-		if _, exists := viewProfile(t, w, profile).desktops[tied.ID]; !exists {
-			t.Fatal("a desktop untied 29s ago was removed")
-		}
-		w.advance(time.Second)
-		awaitDesktopRemoved(t, w, profile, tied.ID)
-	})
-}
-
-func TestANewAutomationStartsOnItsOwnNamedDesktopWithoutTakingFocus(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	profile := app.SelectedProfile()
-	caller := w.Spawn(app, fakeagent.Claude, w.Path("anchor"))
-	w.Launched(caller)
-	focusAgent(t, w, app, caller)
-	before := viewProfile(t, w, profile)
-	current, active := before.profile.CurrentDesktopID, before.desktops[before.profile.CurrentDesktopID].ActivePaneID
-	dir := w.Path("check")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	spec := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Nightly check\ntrigger: {type: manual}\nprompt: Check locally.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", dir)
-	defined := applyAutomation(t, cli, spec)
-	own := protocol.Deref(defined.LaunchDesktop.DesktopID)
-	if own == "" || protocol.Deref(defined.LaunchDesktop.Label) != "Nightly check (no ⌘ number)" {
-		t.Fatalf("default launch desktop setting = %+v, want lazy own desktop label", defined.LaunchDesktop)
-	}
-	if _, exists := viewProfile(t, w, profile).desktops[own]; exists {
-		t.Fatalf("creating an automation eagerly created an empty desktop %s", own)
-	}
-	run, err := cli.AutomationRun(defined.ID, "first", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := protocol.Deref(run.SessionID)
-	w.Launched(string(session))
-	after := viewProfile(t, w, profile)
-	created, _ := after.paneOf(t, string(session))
-	if created.Name != "Nightly check" || created.ShortcutSlot != nil {
-		t.Fatalf("lazily created automation desktop = %+v, want unslotted Nightly check", created)
-	}
-	assertBackgroundPlacement(t, w, profile, string(session), created.ID, current, active)
-	rebound := readLaunchSetting(app, "automation", fmt.Sprint(defined.ID))
-	if protocol.Deref(rebound.Setting.DesktopID) != created.ID || protocol.Deref(rebound.Setting.Label) != "Nightly check (no ⌘ number)" {
-		t.Fatalf("launch setting after first run = %+v, want rebound to %s", rebound, created.ID)
-	}
-}
-
 func TestUpgradingAnInstallWithOnlyAutomationsGivesEachItsDesktopAndPlacesExistingAgents(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
 	dir := w.Path("check")
@@ -482,5 +421,26 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 		if chiefDesktop2.Name != "Chief" || chiefDesktop2.ShortcutSlot != nil || chiefDesktop2.ID == chiefDesktop1.ID || !protocol.Deref(chiefDesktop2.Ephemeral) {
 			t.Fatalf("recreated chief desktop = %+v (previous %s)", chiefDesktop2, chiefDesktop1.ID)
 		}
+	})
+}
+
+func TestADesktopAnItemStartsOnIsNeverRemovedWhileItDoes(t *testing.T) {
+	inCrewBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		profile := app.SelectedProfile()
+		tied := createDesktop(app, profile)
+		writeLaunchChoice(app, "crew", "alder", protocol.LaunchDesktopSetting{DesktopID: protocol.Ptr(tied.ID)})
+		other := createDesktop(app, profile)
+		w.advance(time.Hour)
+		if _, exists := viewProfile(t, w, profile).desktops[tied.ID]; !exists {
+			t.Fatal("an empty desktop a crew member starts on was removed")
+		}
+		writeLaunchChoice(app, "crew", "alder", protocol.LaunchDesktopSetting{DesktopID: protocol.Ptr(other.ID)})
+		w.advance(29 * time.Second)
+		if _, exists := viewProfile(t, w, profile).desktops[tied.ID]; !exists {
+			t.Fatal("a desktop untied 29s ago was removed")
+		}
+		w.advance(time.Second)
+		awaitDesktopRemoved(t, w, profile, tied.ID)
 	})
 }

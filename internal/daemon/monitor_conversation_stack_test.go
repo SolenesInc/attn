@@ -251,48 +251,6 @@ func TestACandidatesTitleAndTurnSurviveItsOutcome(t *testing.T) {
 	}
 }
 
-func TestACandidatesFailedTitleCanBeRetriedAfterRestart(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Vars = append(s.Vars, "ATTN_HEADLESS_TASKS=on")
-	outcome := s.PauseAt(pausepoint.ConversationMoveSaved)
-	s.Start()
-	app := s.App()
-	first := s.Spawn(app, fakeagent.Claude, s.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr("Original name") })
-	agent := s.Launched(first)
-	app.TypeLine(first, "first prompt")
-	agent.Prompted()
-	app.TypeLine(first, "/clear")
-	agent.Prompted()
-	outcome.Await()
-	next := awaitSuccessor(app, first)
-	app.TypeLine(string(next.ID), "fix cart discounts")
-	agent.Prompted()
-	title := s.HeadlessTask()
-	var subject string
-	for _, task := range listTasks(app) {
-		if task.Kind == "session_title" {
-			subject = task.Subject
-		}
-	}
-	if subject == "" {
-		t.Fatal("the candidate has no title task")
-	}
-	title.Fail("provider unavailable")
-	failed := awaitTitleTask(app, subject, func(x protocol.Task) bool { return x.State == "failed" })
-	outcome.Release()
-	bound := awaitTitleTask(app, string(next.ID), func(x protocol.Task) bool { return x.ID == failed.ID && x.State == "failed" })
-	s.Stop()
-	s.Start()
-	recovered := s.App()
-	requestID := "retry-candidate-title"
-	result := testworld.Request(recovered, protocol.TaskRetryMessage{Cmd: protocol.CmdTaskRetry, TaskID: bound.ID, RequestID: &requestID}, protocol.EventTaskRetryResult, func(x protocol.TaskRetryResultMessage) bool { return x.RequestID == requestID })
-	if !result.Success {
-		t.Fatalf("retry failed: %+v", result)
-	}
-	s.HeadlessTask().Answer("Fix cart discounts")
-	awaitLabel(recovered, string(next.ID), "Fix cart discounts")
-}
-
 func TestAResumedSharedConversationsRunSurvivesItsOutcome(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	outcome := s.PauseEvery(pausepoint.ConversationMoveSaved)

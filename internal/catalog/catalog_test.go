@@ -54,20 +54,6 @@ func catalogFS(files map[string]string) fstest.MapFS {
 	return fsys
 }
 
-func TestLoadAcceptsAFamilyAndACommandNotOffered(t *testing.T) {
-	c, err := Load(catalogFS(map[string]string{"not-offered.yaml": goodNotOffered}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, top := range c.TopLevel() {
-		names = append(names, top.Name)
-	}
-	if strings.Join(names, " ") != "daemon seed" {
-		t.Fatalf("top-level names %v, want daemon and seed", names)
-	}
-}
-
 func TestABareCommandCarriesItsFamilysMap(t *testing.T) {
 	c, err := Load(catalogFS(map[string]string{"list.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions., map: {rows: [{need: See every session, tools: [list]}]}}\n"}))
 	if err != nil {

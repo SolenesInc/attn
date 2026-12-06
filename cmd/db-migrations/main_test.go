@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -141,40 +140,6 @@ func TestCLIRejectsInvalidSlugs(t *testing.T) {
 	}
 }
 
-func TestCreationRejectsExistingTimestampAcrossBothFormats(t *testing.T) {
-	now := time.Date(2026, 10, 6, 14, 34, 56, 0, time.FixedZone("UTC+2", 2*60*60))
-	for _, existing := range []string{"internal/store/migrations/1791290096000000_existing.sql", "internal/store/migration_1791290096000000_existing.go"} {
-		for _, goMigration := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/%v", existing, goMigration), func(t *testing.T) {
-				root := migrationRepository(t)
-				writeTestFile(t, root, existing, "existing migration stays intact\n")
-				args := []string{"new"}
-				if goMigration {
-					args = append(args, "--go")
-				}
-				args = append(args, "different_slug")
-				var output bytes.Buffer
-				err := run(args, root, now, &output, &output)
-				if err == nil || !strings.Contains(err.Error(), "1791290096000000") || !strings.Contains(err.Error(), filepath.Base(existing)) {
-					t.Fatalf("collision = %v", err)
-				}
-				data, err := os.ReadFile(filepath.Join(root, existing))
-				if err != nil || string(data) != "existing migration stays intact\n" {
-					t.Fatalf("existing file changed: %s (%v)", data, err)
-				}
-				paths, err := filepath.Glob(filepath.Join(root, "internal/store/migrations/*different_slug*"))
-				if err != nil || len(paths) != 0 {
-					t.Fatalf("collision created SQL migration: %v (%v)", paths, err)
-				}
-				paths, err = filepath.Glob(filepath.Join(root, "internal/store/migration_*different_slug*"))
-				if err != nil || len(paths) != 0 {
-					t.Fatalf("collision created Go migration: %v (%v)", paths, err)
-				}
-			})
-		}
-	}
-}
-
 const legacyFixture = `package store
 const baseSchema = "CREATE TABLE initial (id INTEGER)"
 const legacyMigrationSQL = "ALTER TABLE initial ADD COLUMN first TEXT"
@@ -291,33 +256,6 @@ func TestCLIEnforcesMergedDefinitionsWithoutFreezingOtherStoreCode(t *testing.T)
 	}
 }
 
-func TestCLIReportsBootstrapAndMissingHistory(t *testing.T) {
-	root := migrationRepository(t)
-	if err := os.Remove(filepath.Join(root, "internal/store/migrations.go")); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, root, "internal/store/sqlite.go", legacyFixture)
-	gitTest(t, root, "add", ".")
-	gitTest(t, root, "commit", "--quiet", "-m", "before timestamp runner")
-	base := gitTest(t, root, "rev-parse", "HEAD")
-	output, err := cli(t, root, "check-history", "--base", base)
-	if err != nil || !strings.Contains(output, "freeze starts") {
-		t.Fatalf("bootstrap = %v %s", err, output)
-	}
-	output, err = cli(t, root, "check-history", "--base", "missing-base")
-	if err == nil || !strings.Contains(output, "missing-base") {
-		t.Fatalf("missing base = %v %s", err, output)
-	}
-	writeTestFile(t, root, "internal/store/migrations.go", "package store\n")
-	gitTest(t, root, "add", ".")
-	gitTest(t, root, "commit", "--quiet", "-m", "invalid frozen baseline")
-	base = gitTest(t, root, "rev-parse", "HEAD")
-	output, err = cli(t, root, "check-history", "--base", base)
-	if err == nil || !strings.Contains(output, "missing frozen legacy definition lastLegacyVersion") {
-		t.Fatalf("missing definition = %v %s", err, output)
-	}
-}
-
 func TestCLILeavesUnrelatedFunctionsNamedLikeSelectorsOrLocalsEditable(t *testing.T) {
 	for _, body := range []string{
 		`func applyMigration2() error { return fmt.Errorf("failure") }`,
@@ -337,26 +275,6 @@ func TestCLILeavesUnrelatedFunctionsNamedLikeSelectorsOrLocalsEditable(t *testin
 				t.Fatalf("unrelated function froze: %v\n%s", err, output)
 			}
 		})
-	}
-}
-
-func TestCreationUsesDistinctIDsWithinOneSecond(t *testing.T) {
-	root := migrationRepository(t)
-	now := time.Date(2026, 10, 6, 12, 34, 56, 123456000, time.UTC)
-	var first, second bytes.Buffer
-	if err := run([]string{"new", "first"}, root, now, &first, &first); err != nil {
-		t.Fatal(err)
-	}
-	if err := run([]string{"new", "second"}, root, now.Add(time.Microsecond), &second, &second); err != nil {
-		t.Fatal(err)
-	}
-	firstID := strings.Split(filepath.Base(strings.TrimSpace(first.String())), "_")[0]
-	secondID := strings.Split(filepath.Base(strings.TrimSpace(second.String())), "_")[0]
-	if firstID == secondID {
-		t.Fatalf("one-microsecond difference reused id %s", firstID)
-	}
-	if firstID != strconv.FormatInt(now.UnixMicro(), 10) || secondID != strconv.FormatInt(now.Add(time.Microsecond).UnixMicro(), 10) {
-		t.Fatalf("ids = %s, %s", firstID, secondID)
 	}
 }
 

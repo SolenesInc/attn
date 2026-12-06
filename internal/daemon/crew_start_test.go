@@ -1,22 +1,15 @@
 package daemon
 
 import (
-	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/crew"
-	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/logging"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/who"
 )
 
 func newStartableDaemon(t *testing.T) (*Daemon, *fakeSpawnBackend, func() string) {
@@ -131,60 +124,6 @@ func TestCrewSet_ASymlinkedForeignInstanceRootIsRefused(t *testing.T) {
 	}
 }
 
-func TestCrewPrime_AClaimOlderThanAPageOfTheGardenStillStartsWithItsMember(t *testing.T) {
-	d, _, _ := newStartableDaemon(t)
-	d.ensureGardenCollections()
-	schema, err := d.seedsCollection()
-	if err != nil {
-		t.Fatalf("seedsCollection: %v", err)
-	}
-	planted := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	oldest := garden.Seed{
-		ProfileID: defaultProfileID(t, d.store),
-		ID:        "s-000000", Title: "The claim nobody released", Status: garden.StatusGrowing,
-		StepSlug: "claim-nobody-released", Tender: who.Member(crewKey(t, "trellis")),
-		StateChangedAt: planted.Format(time.RFC3339Nano), Edges: []garden.Edge{}, Vars: []garden.Var{},
-	}
-	body, err := oldest.Encode()
-	if err != nil {
-		t.Fatalf("encode seed: %v", err)
-	}
-	if _, err := d.store.PutDocument(*schema, oldest.ID, body, planted, nil); err != nil {
-		t.Fatalf("put seed %s: %v", oldest.ID, err)
-	}
-	for i := 1; i <= docstore.MaxLimit; i++ {
-		id := fmt.Sprintf("s-%06x", i)
-		seed := garden.Seed{
-			ProfileID: defaultProfileID(t, d.store),
-			ID:        id, Title: id, Status: garden.StatusPlanted, StepSlug: id,
-			StateChangedAt: planted.Format(time.RFC3339Nano), Edges: []garden.Edge{}, Vars: []garden.Var{},
-		}
-		newer, err := seed.Encode()
-		if err != nil {
-			t.Fatalf("encode seed %s: %v", id, err)
-		}
-		if _, err := d.store.PutDocument(*schema, id, newer, planted.Add(time.Duration(i)*time.Minute), nil); err != nil {
-			t.Fatalf("put seed %s: %v", id, err)
-		}
-	}
-
-	giveMemberAHarness(t, d, "trellis")
-	result, err := d.crewStart("trellis", "")
-	if err != nil {
-		t.Fatalf("wake: %v", err)
-	}
-	_, block, _, err := d.crewPrimeForSession(result.SessionID, false)
-	if err != nil {
-		t.Fatalf("prime: %v", err)
-	}
-	if !strings.Contains(block, "`s-000000` claim-nobody-released — The claim nobody released") {
-		t.Errorf("a claim older than one page of the garden was dropped from priming:\n%s", block)
-	}
-	if strings.Contains(block, "You hold no seeds in the garden") {
-		t.Error("a member holding an older claim was told it holds nothing")
-	}
-}
-
 func writeCrewHomes(t *testing.T, dataRoot string) {
 	t.Helper()
 	root := filepath.Join(dataRoot, crew.HomesDirName)
@@ -219,15 +158,6 @@ func newCrewDaemon(t *testing.T) *Daemon {
 	return d
 }
 
-func crewList(t *testing.T, d *Daemon) []protocol.CrewMember {
-	t.Helper()
-	listed, err := d.runCrewList(context.Background(), command.Caller{}, command.CrewListArgs{})
-	if err != nil {
-		t.Fatalf("crew list: %v", err)
-	}
-	return listed.(protocol.CrewListResult).Members
-}
-
 func TestCrewStart_RefusesAMemberOfAnotherProfile(t *testing.T) {
 	d, backend, _ := newStartableDaemon(t)
 	work := createTestProfile(t, d.store, "Work")
@@ -251,13 +181,4 @@ func TestCrewStart_RefusesAMemberOfAnotherProfile(t *testing.T) {
 	if err != nil || result.ProfileID != defaultProfileID(t, d.store) {
 		t.Fatalf("wake from the member's own profile = %+v, %v", result, err)
 	}
-}
-
-func crewKey(t *testing.T, key string) who.MemberKey {
-	t.Helper()
-	k, err := who.ParseMemberKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k
 }

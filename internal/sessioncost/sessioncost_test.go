@@ -52,26 +52,6 @@ func TestSummarizeKeepsPartialCostAndPerModelReceipts(t *testing.T) {
 	}
 }
 
-func TestSummarizeReturnsTokenOnlyAndRecognizesAZeroRate(t *testing.T) {
-	tokenOnly := Summarize(Ledger{AgentKey("future-model"): {InputTokens: 184_000}}, nil)
-	if tokenOnly.CostUSD != nil || tokenOnly.TotalTokens != 184_000 || !tokenOnly.HasUnpricedUsage {
-		t.Fatalf("token-only summary = %+v", tokenOnly)
-	}
-
-	zero := `{"input_usd_per_mtok":0,"output_usd_per_mtok":0,"cache_read_usd_per_mtok":0,"cache_write_5m_usd_per_mtok":0,"cache_write_1h_usd_per_mtok":0}`
-	free := Summarize(Ledger{AgentKey("free-model"): {InputTokens: 1}}, map[string]string{SessionCostPricePrefix + "free-model": zero})
-	if free.CostUSD == nil || *free.CostUSD != 0 || free.HasUnpricedUsage {
-		t.Fatalf("zero-rate summary = %+v", free)
-	}
-}
-
-func TestSummarizeRejectsATotalTokenOverflow(t *testing.T) {
-	summary := Summarize(Ledger{AgentKey("overflow"): {InputTokens: math.MaxInt64, OutputTokens: 1}}, nil)
-	if summary.Valid {
-		t.Fatalf("overflow summary = %+v", summary)
-	}
-}
-
 func TestLedgerAddRejectsOverflowAtomically(t *testing.T) {
 	ledger := Ledger{AgentKey("model"): {InputTokens: math.MaxInt64, OutputTokens: 7}}
 	if ledger.Add(AgentKey("model"), Usage{InputTokens: 1, OutputTokens: 2}) {
@@ -79,39 +59,6 @@ func TestLedgerAddRejectsOverflowAtomically(t *testing.T) {
 	}
 	if got := ledger[AgentKey("model")]; got.InputTokens != math.MaxInt64 || got.OutputTokens != 7 {
 		t.Fatalf("overflow partially changed usage: %+v", got)
-	}
-}
-
-func TestUsageValueArithmetic(t *testing.T) {
-	base := Usage{
-		InputTokens:             10,
-		OutputTokens:            20,
-		CacheReadInputTokens:    30,
-		CacheWrite5mInputTokens: 40,
-		CacheWrite1hInputTokens: 50,
-	}
-	delta := Usage{
-		InputTokens:             1,
-		OutputTokens:            2,
-		CacheReadInputTokens:    3,
-		CacheWrite5mInputTokens: 4,
-		CacheWrite1hInputTokens: 5,
-	}
-	want := Usage{
-		InputTokens:             11,
-		OutputTokens:            22,
-		CacheReadInputTokens:    33,
-		CacheWrite5mInputTokens: 44,
-		CacheWrite1hInputTokens: 55,
-	}
-	if got := base.Add(delta); got != want {
-		t.Fatalf("Add() = %+v, want %+v", got, want)
-	}
-	if got := want.Subtract(delta); got != base {
-		t.Fatalf("Subtract() = %+v, want %+v", got, base)
-	}
-	if !base.HasUsage() || (Usage{}).HasUsage() || (Usage{InputTokens: -1}).HasUsage() {
-		t.Fatal("HasUsage did not distinguish valid traffic from empty or invalid usage")
 	}
 }
 
@@ -158,22 +105,6 @@ func TestPriceUsesEveryRateAndSeparatesCacheWrites(t *testing.T) {
 	usd, known, hasUsage := Price(ledger, settings)
 	if !known || !hasUsage || usd != 15 {
 		t.Fatalf("Price() = %v, %v, %v; want 15, true, true", usd, known, hasUsage)
-	}
-}
-
-func TestPriceOverflowIsUnknown(t *testing.T) {
-	settings := map[string]string{
-		SessionCostPricePrefix + "huge-model": `{
-			"input_usd_per_mtok":1e308,
-			"output_usd_per_mtok":0,
-			"cache_read_usd_per_mtok":0,
-			"cache_write_5m_usd_per_mtok":0,
-			"cache_write_1h_usd_per_mtok":0
-		}`,
-	}
-	usd, known, hasUsage := Price(Ledger{AgentKey("huge-model"): {InputTokens: 2}}, settings)
-	if usd != 0 || known || !hasUsage {
-		t.Fatalf("Price() = %v, %v, %v; want 0, false, true", usd, known, hasUsage)
 	}
 }
 

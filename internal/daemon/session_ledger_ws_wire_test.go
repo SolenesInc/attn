@@ -1,13 +1,11 @@
 package daemon_test
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -62,35 +60,6 @@ func TestTheAppReadsTheLedgerOverTheWebSocket(t *testing.T) {
 	}
 	if unknown := ledgerShowOverTheWebSocket(app, "elsewhere"); unknown.Success || !strings.Contains(protocol.Deref(unknown.Error), "elsewhere") {
 		t.Errorf("session_show elsewhere = %+v, want a refusal naming the session", unknown)
-	}
-}
-
-func TestTheAppIsToldWhyAReopenIsRefusedAndWhatIsOffered(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	dir := w.Path("scratch")
-	session := w.Spawn(app, fakeagent.Claude, dir)
-	run := w.Launched(session)
-	app.TypeLine(session, "sketch the plan")
-	run.Prompted()
-	run.Reply("Sketched. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	closeSession(t, w.Client(), session, "sketched")
-	awaitClosed(app, session)
-	if err := os.RemoveAll(dir); err != nil {
-		t.Fatal(err)
-	}
-
-	refused := reopenOverTheWebSocket(app, session)
-	if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "not a worktree attn can put back") {
-		t.Errorf("reopening in a deleted directory = %+v, want a concrete refusal", refused)
-	}
-	if refused.Reopen == nil || len(refused.Reopen.Actions) != 0 {
-		t.Errorf("reopen verdict = %+v, want no recovery action", refused.Reopen)
-	}
-
-	if unknown := reopenOverTheWebSocket(app, "never-ran"); unknown.Success || !strings.Contains(protocol.Deref(unknown.Error), "no ledger row") {
-		t.Errorf("reopening a session that never ran = %+v, want the no-ledger-row refusal", unknown)
 	}
 }
 

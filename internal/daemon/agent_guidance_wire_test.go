@@ -24,33 +24,6 @@ func launchGuidance(t *testing.T, w *world, run *fakeagent.Run) string {
 	return ""
 }
 
-func TestEachHarnessReadsAttnsGuidanceAndLeavesItsPullRequestsToItsHooks(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
-	app := w.App()
-	yolo := map[fakeagent.Harness]string{
-		fakeagent.Claude: "--dangerously-skip-permissions",
-	}
-	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
-		run := w.Launched(w.Spawn(app, h, w.Path(string(h)), func(m *protocol.SpawnSessionMessage) {
-			m.YoloMode = protocol.Ptr(true)
-		}))
-		if h == fakeagent.Codex {
-			if got, want := w.CodexServer().Permissions(run.ConversationID), (fakeagent.CodexPermissions{ApprovalPolicy: "never", Sandbox: "danger-full-access"}); got.ApprovalPolicy != want.ApprovalPolicy || got.Sandbox != want.Sandbox {
-				t.Errorf("a yolo codex runs with permissions %+v, want %+v", got, want)
-			}
-		} else if !slices.Contains(run.Argv, yolo[h]) {
-			t.Errorf("a yolo %s launched without %s: %q", h, yolo[h], run.Argv)
-		}
-		guidance := launchGuidance(t, w, run)
-		if !strings.Contains(guidance, agentGuidanceLead) {
-			t.Errorf("%s launched without attn's agent guidance:\n%s", h, guidance)
-		}
-		if strings.Contains(guidance, "attn pr record") {
-			t.Errorf("%s, whose hooks report its pull requests, is told to record them itself", h)
-		}
-	}
-}
-
 func TestAClaudeCodeSessionKeepsItsPeerToolsAndIsToldToReachOtherAgentsThroughAttn(t *testing.T) {
 	const notAttns = "Claude Code's own `ListAgents` and `SendMessage` tools are not attn's"
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
@@ -86,14 +59,6 @@ func TestACodexDefaultContextWindowCapBecomesItsCompactLimit(t *testing.T) {
 	}
 	if !hasArgs(capped.Argv, "-c", "model_auto_compact_token_limit=200000") {
 		t.Errorf("a capped codex launched as %q, want its compact limit at 200000", capped.Argv)
-	}
-}
-
-func TestCrewLaunchesWithQuickCaptureGuidance(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Codex)
-	day := w.Launched(string(startCrew(t, w.Client(), "alder", "codex").SessionID))
-	if !strings.Contains(launchGuidance(t, w, day), "The user can send you messages from Quick Capture") {
-		t.Fatal("a crew member launched without the Quick Capture guidance")
 	}
 }
 

@@ -119,49 +119,6 @@ func TestAnAppOnAMachineThatDialsItsHomeWorksAgainstTheHome(t *testing.T) {
 	t.Log("(3) /health, the CLI and /mcp on the laptop are answered by the laptop: the home's agent credential does not verify there")
 }
 
-func TestAnAppTheHomeDropsIsClosedOnTheMachineThatRelaysIt(t *testing.T) {
-	w := newReverseWorld(t)
-	w.join()
-	noisy := w.home.Spawn(w.app, fakeagent.Harness(protocol.SessionAgentShell), w.home.Path("noisy"))
-	terminal := protocol.TerminalID(w.app.Terminal(noisy))
-
-	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
-	defer cancel()
-	stalled, _, err := websocket.Dial(ctx, "ws://"+w.laptop.WSAddr+"/ws", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stalled.CloseNow()
-	token, err := os.ReadFile(filepath.Join(w.laptop.Dir, "client-token"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, message := range []any{
-		protocol.ClientHelloMessage{Cmd: protocol.CmdClientHello, ClientKind: protocol.ClientKindNativeApp, Version: "protocol-" + protocol.ProtocolVersion, Capabilities: []string{protocol.CapabilityBinaryPtyOutput}, ClientToken: protocol.Ptr(strings.TrimSpace(string(token)))},
-		protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: terminal},
-	} {
-		payload, _ := json.Marshal(message)
-		if err := stalled.Write(ctx, websocket.MessageText, payload); err != nil {
-			t.Fatal(err)
-		}
-	}
-	w.app.TypeLine(noisy, "yes relayed-flood-0123456789-0123456789-0123456789-0123456789")
-	for {
-		if err := stalled.Write(ctx, websocket.MessageText, []byte(`{"cmd":"ping"}`)); err != nil {
-			if ctx.Err() != nil {
-				t.Fatal("the laptop kept the connection of an app that stopped reading open after the home dropped it")
-			}
-			t.Logf("the laptop closed the stalled app's connection after the home dropped it: %v", err)
-			break
-		}
-	}
-	w.app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "\x03"})
-	again := w.laptop.App()
-	again.TypeLine(noisy, "echo still-$((3+3))")
-	again.AwaitScreen(noisy, "still-6")
-	t.Log("(4) a new app through the laptop works after the home dropped the stalled one")
-}
-
 func TestAnAppWhoseHomeIsUnreachableIsToldWhyAndConnectsWhenItReturns(t *testing.T) {
 	var lossHeld *testworld.Pause
 	w := newReverseWorldWith(t, func(w *reverseWorld) { lossHeld = w.laptop.PauseAt(pausepoint.OutpostBridgeLost) })
@@ -320,4 +277,47 @@ func TestTheMachineThatDialsItsHomeKeepsItsOwnEditorAndCaptureShortcut(t *testin
 	if got := ours(home); got != [2]any{"sh -c home", "Control+Alt+KeyH"} {
 		t.Fatalf("the home keeps %q after the laptop set its own, want the home's values", got)
 	}
+}
+
+func TestAnAppTheHomeDropsIsClosedOnTheMachineThatRelaysIt(t *testing.T) {
+	w := newReverseWorld(t)
+	w.join()
+	noisy := w.home.Spawn(w.app, fakeagent.Harness(protocol.SessionAgentShell), w.home.Path("noisy"))
+	terminal := protocol.TerminalID(w.app.Terminal(noisy))
+
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	stalled, _, err := websocket.Dial(ctx, "ws://"+w.laptop.WSAddr+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stalled.CloseNow()
+	token, err := os.ReadFile(filepath.Join(w.laptop.Dir, "client-token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []any{
+		protocol.ClientHelloMessage{Cmd: protocol.CmdClientHello, ClientKind: protocol.ClientKindNativeApp, Version: "protocol-" + protocol.ProtocolVersion, Capabilities: []string{protocol.CapabilityBinaryPtyOutput}, ClientToken: protocol.Ptr(strings.TrimSpace(string(token)))},
+		protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: terminal},
+	} {
+		payload, _ := json.Marshal(message)
+		if err := stalled.Write(ctx, websocket.MessageText, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.app.TypeLine(noisy, "yes relayed-flood-0123456789-0123456789-0123456789-0123456789")
+	for {
+		if err := stalled.Write(ctx, websocket.MessageText, []byte(`{"cmd":"ping"}`)); err != nil {
+			if ctx.Err() != nil {
+				t.Fatal("the laptop kept the connection of an app that stopped reading open after the home dropped it")
+			}
+			t.Logf("the laptop closed the stalled app's connection after the home dropped it: %v", err)
+			break
+		}
+	}
+	w.app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "\x03"})
+	again := w.laptop.App()
+	again.TypeLine(noisy, "echo still-$((3+3))")
+	again.AwaitScreen(noisy, "still-6")
+	t.Log("(4) a new app through the laptop works after the home dropped the stalled one")
 }

@@ -54,22 +54,6 @@ func resolveRepository(t *testing.T, app *testworld.Peer, repo string) protocol.
 		protocol.EventRepositoryResolveResult, func(m protocol.RepositoryResolveResultMessage) bool { return protocol.Deref(m.RequestID) == id })
 }
 
-func TestADelegationNamesItsRepositoryOnlyWithTheResolverOn(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	projects := projectsFolder(t, app)
-	shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
-	w.SetCodexFolderTrust(shop, "trusted")
-
-	if result, err := cli.Delegate(delegateRepository("forge.test/acme/shop", reuseMain())); err == nil || !strings.Contains(err.Error(), "repository_resolver_enabled") {
-		t.Errorf("delegating by repository with the resolver off = %+v, %v; want a refusal naming repository_resolver_enabled", result, err)
-	}
-	result, err := cli.Delegate(delegateCheckoutAt(shop, reuseMain()))
-	if err != nil || result.Directory != shop || result.Repository != nil {
-		t.Errorf("delegating into a folder with the resolver off = %+v, %v; want the delegate in %s and no repository", result, err, shop)
-	}
-}
-
 func TestARepositoryThatCannotBeNamedOrPlacedIsRefusedByName(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -180,4 +164,20 @@ func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotL
 			}
 		}
 	})
+}
+
+func TestADelegationNamesItsRepositoryOnlyWithTheResolverOn(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	projects := projectsFolder(t, app)
+	shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+	w.SetCodexFolderTrust(shop, "trusted")
+
+	if result, err := cli.Delegate(delegateRepository("forge.test/acme/shop", reuseMain())); err == nil || !strings.Contains(err.Error(), "repository_resolver_enabled") {
+		t.Errorf("delegating by repository with the resolver off = %+v, %v; want a refusal naming repository_resolver_enabled", result, err)
+	}
+	result, err := cli.Delegate(delegateCheckoutAt(shop, reuseMain()))
+	if err != nil || result.Directory != shop || result.Repository != nil {
+		t.Errorf("delegating into a folder with the resolver off = %+v, %v; want the delegate in %s and no repository", result, err, shop)
+	}
 }

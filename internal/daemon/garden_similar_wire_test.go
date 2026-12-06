@@ -1,11 +1,11 @@
 package daemon_test
 
 import (
-	"github.com/victorarias/attn/internal/client"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 )

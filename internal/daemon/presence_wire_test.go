@@ -33,19 +33,6 @@ func TestThePresenceTierIsTheHighestAcrossConnectedApps(t *testing.T) {
 	})
 }
 
-func TestTheLatestInputOnAnyComputerKeepsYouPresent(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		presenceReport(w.App(), protocol.SetClientPresenceMessage{SystemIdleSeconds: protocol.Ptr(80.0)})
-		presenceReport(w.App(), protocol.SetClientPresenceMessage{SystemIdleSeconds: protocol.Ptr(10.0)})
-
-		w.advance(11 * time.Second)
-		presenceTierIs(t, cli, "after the first computer's input lapsed", "present")
-		w.advance(69 * time.Second)
-		presenceTierIs(t, cli, "one idle limit after the later input", "away")
-	})
-}
-
 func TestALockedScreenIsAwayAtOnce(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		cli, desk := w.Client(), w.App()

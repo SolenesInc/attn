@@ -113,56 +113,6 @@ func followLines(t *testing.T, fifo string) *lineLog {
 	return l
 }
 
-func (l *lineLog) await(t *testing.T, contains string) string {
-	t.Helper()
-	guard := time.NewTimer(fakeagent.HangGuard)
-	defer guard.Stop()
-	for read := 0; ; {
-		l.mu.Lock()
-		seen, changed := l.lines, l.changed
-		unread := seen[read:]
-		read = len(seen)
-		l.mu.Unlock()
-		for _, line := range unread {
-			if strings.Contains(line, contains) {
-				return line
-			}
-		}
-		select {
-		case <-changed:
-		case <-guard.C:
-			t.Fatalf("no line with %q within %s; lines:\n%s", contains, fakeagent.HangGuard, strings.Join(seen, "\n"))
-		}
-	}
-}
-
-func TestRealClaudesDebugLogSaysWhyASessionStartedWithoutAttnsTools(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		answer http.HandlerFunc
-		want   string
-	}{
-		{"a server that never answers", func(_ http.ResponseWriter, r *http.Request) {
-			_, _ = io.Copy(io.Discard, r.Body)
-			<-r.Context().Done()
-		}, "attn's tools had not connected after 8000 ms"},
-		{"a server that refuses the credential", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }, "attn's tools did not connect (failed): "},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			c := newClaudeBehindToolsProxy(t)
-			c.answerWith(tc.answer)
-			app := c.stack.App()
-			const brief = "write the migration guide"
-			c.stack.Spawn(app, fakeagent.Claude, c.work, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr(brief) })
-			t.Log(c.debugLog.await(t, tc.want))
-			if offered := c.model.AwaitToolsOffered(t, brief); slices.Contains(offered, "mcp__attn__attn_do") {
-				t.Errorf("the first request offered %q, want it without attn's tools", offered)
-			}
-		})
-	}
-}
-
 // Receipt (2.1.332): Claude asks server/discover, then initialize, before it gives up one connect.
 const requestsOfOneConnect = 2
 
@@ -210,5 +160,55 @@ func TestMailThatResumesARealClaudeWaitsForAttnsToolsWhenTheirServerComesUpLate(
 	}
 	if offered := model.AwaitToolsOfferedSince(t, mark, note); !slices.Contains(offered, "mcp__attn__attn_do") {
 		t.Errorf("the request of the turn the mail woke offered %q, want attn's tools among them", offered)
+	}
+}
+
+func TestRealClaudesDebugLogSaysWhyASessionStartedWithoutAttnsTools(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		answer http.HandlerFunc
+		want   string
+	}{
+		{"a server that never answers", func(_ http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+		}, "attn's tools had not connected after 8000 ms"},
+		{"a server that refuses the credential", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }, "attn's tools did not connect (failed): "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := newClaudeBehindToolsProxy(t)
+			c.answerWith(tc.answer)
+			app := c.stack.App()
+			const brief = "write the migration guide"
+			c.stack.Spawn(app, fakeagent.Claude, c.work, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr(brief) })
+			t.Log(c.debugLog.await(t, tc.want))
+			if offered := c.model.AwaitToolsOffered(t, brief); slices.Contains(offered, "mcp__attn__attn_do") {
+				t.Errorf("the first request offered %q, want it without attn's tools", offered)
+			}
+		})
+	}
+}
+
+func (l *lineLog) await(t *testing.T, contains string) string {
+	t.Helper()
+	guard := time.NewTimer(fakeagent.HangGuard)
+	defer guard.Stop()
+	for read := 0; ; {
+		l.mu.Lock()
+		seen, changed := l.lines, l.changed
+		unread := seen[read:]
+		read = len(seen)
+		l.mu.Unlock()
+		for _, line := range unread {
+			if strings.Contains(line, contains) {
+				return line
+			}
+		}
+		select {
+		case <-changed:
+		case <-guard.C:
+			t.Fatalf("no line with %q within %s; lines:\n%s", contains, fakeagent.HangGuard, strings.Join(seen, "\n"))
+		}
 	}
 }

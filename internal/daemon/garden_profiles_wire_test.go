@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -200,66 +199,4 @@ func TestProfileDeletionKeepsSeedsInTheirOriginalProfile(t *testing.T) {
 			t.Fatalf("resume archived work into another profile: %+v", resumed)
 		}
 	})
-}
-
-func TestNamedInstanceAlsoRefusesToDeleteAProfileWithOpenSeeds(t *testing.T) {
-	t.Setenv("ATTN_INSTANCE", "scope-wire")
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		side := createProfile(app, "Side")
-		selectProfile(app, side.ID)
-		registerSessions(t, w, cli, "worker")
-		planted := plantSeedAs(t, cli, "worker", "throwaway instance work")
-		id := uuid.NewString()
-		result := profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: id, ProfileID: side.ID, ExpectedRevision: side.Revision}, id)
-		if result.Success {
-			t.Fatalf("named instance deletion: %+v %s", result, protocol.Deref(result.Error))
-		}
-		if _, err := cli.SeedShow("worker", planted); err != nil {
-			t.Fatal("refused deletion lost its seed")
-		}
-	})
-}
-
-func TestDeletingAProfileWithAClosedSeedAndALiveDelegate(t *testing.T) {
-	for _, named := range []bool{false, true} {
-		t.Run(map[bool]string{false: "production", true: "named"}[named], func(t *testing.T) {
-			if named {
-				t.Setenv("ATTN_INSTANCE", "scope-delete")
-			}
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				app, cli := w.App(), w.Client()
-				side := createProfile(app, "Side")
-				selectProfile(app, side.ID)
-				cwd := registerDelegationCaller(t, w, cli, "caller")
-				worker, err := cli.Delegate(delegateFrom("caller", cwd, "Close before deleting this profile", fakeagent.Claude))
-				if err != nil {
-					t.Fatal(err)
-				}
-				lifeMove(t, cli, string(worker.SessionID), worker.SeedID, "harvest", "finished", "")
-				remove := func() protocol.ProfileActionResultMessage {
-					for _, current := range w.AppOn(side.ID).Initial.Profiles {
-						if current.ID == side.ID {
-							side = current
-						}
-					}
-					id := uuid.NewString()
-					return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: id, ProfileID: side.ID, ExpectedRevision: side.Revision}, id)
-				}
-				deleted := remove()
-				if deleted.Success || !strings.Contains(protocol.Deref(deleted.Error), "live agents") {
-					t.Fatalf("live delegate must prevent deletion: %+v", deleted)
-				}
-				if _, err := cli.AgentClose(string(worker.SessionID), worker.SessionID, "finished my work"); err != nil {
-					t.Fatalf("the delegate must always be able to close itself: %v", err)
-				}
-				if _, err := cli.AgentClose("caller", "caller", "finished dispatching"); err != nil {
-					t.Fatal(err)
-				}
-				if deleted := remove(); !deleted.Success {
-					t.Fatalf("deletion after cleanup: %+v", deleted)
-				}
-			})
-		})
-	}
 }

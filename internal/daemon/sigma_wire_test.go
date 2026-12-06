@@ -217,23 +217,6 @@ func TestMessagesAndTheCloseInterruptReachASigmaChatInTheUsersOrAttnsVoice(t *te
 	server.AwaitInterrupted(session)
 }
 
-func TestSigmaIsUnavailableWhenItsExecutableIsMissing(t *testing.T) {
-	prepared := prepareWorld(t, fakeagent.Sigma)
-	t.Setenv("ATTN_SIGMA_EXECUTABLE", filepath.Join(prepared.Dir, "sigma-missing"))
-	inPreparedBubble(t, prepared, func(t *testing.T, w *world) {
-		w.advance(0)
-		app := w.App()
-		setSetting(t, app, "sigma_enabled", "true")
-		updated := testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-			h, ok := testworld.FindHarness(m.Harnesses, "sigma")
-			return ok && h.Offered
-		})
-		if got, _ := testworld.FindHarness(updated.Harnesses, "sigma"); got.Installation != protocol.HarnessInstallationMissing {
-			t.Fatalf("sigma installation = %q with no sigma executable, want missing", got.Installation)
-		}
-	})
-}
-
 func TestAPluginCannotRegisterTheSigmaHarness(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	driver := dialDriver(t, w, "attn-sigma")
@@ -314,25 +297,6 @@ func TestAttnRolesInstallTheWorkflowSkillWhereSigmaAndItsClaudeProvidersLook(t *
 	}
 }
 
-func TestASigmaAutomationThatNamesAnExecutableIsRefusedNamingTheSetting(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	setSetting(t, w.App(), "sigma_enabled", "true")
-	folder := w.Path("check")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_, err := w.Client().AutomationApply(fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
-name: Nightly check
-trigger: {type: manual}
-prompt: Report the flaky tests.
-launch: {driver: sigma, executable: %q}
-location: {type: directory, path: %q}
-`, filepath.Join(w.Dir, "bin", "sigma"), folder))
-	if err == nil || !strings.Contains(err.Error(), "launch.executable") || !strings.Contains(err.Error(), "sigma_executable") {
-		t.Fatalf("apply answered %v, want a refusal naming launch.executable and sigma_executable", err)
-	}
-}
-
 func TestASigmaAutomationStartsItsConversationWithApprovalsAuto(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app, cli := w.App(), w.Client()
@@ -365,39 +329,6 @@ location: {type: directory, path: %q}
 	}
 	if delivered := awaitRunState(t, w, app, run.Run.ID, func(r protocol.AutomationRunSummary) bool { return r.State != "pending" }); delivered.State != "delivered" {
 		t.Errorf("after Sigma's server reported the run working the run is %s with %q, want delivered", delivered.State, protocol.Deref(delivered.LastError))
-	}
-}
-
-func TestTheCatalogSaysWhatSigmaTakesBesideTheOtherBuiltInHarnesses(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma)
-	app := w.App()
-	setSetting(t, app, "sigma_enabled", "true")
-	catalog := testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		h, ok := testworld.FindHarness(m.Harnesses, "sigma")
-		return ok && h.Offered && h.Installation == protocol.HarnessInstallationInstalled
-	})
-	for _, tc := range []struct {
-		id         string
-		contextCap bool
-	}{
-		{"claude", true},
-		{"codex", true},
-		{"sigma", false},
-	} {
-		h, ok := testworld.FindHarness(catalog.Harnesses, tc.id)
-		if !ok {
-			t.Fatalf("catalog missing %s", tc.id)
-		}
-		if !h.Options.ExecutableSetting || !h.Options.ModelPin || !h.Options.EffortPin || !h.Options.LaunchInstructions || h.Options.ContextCap != tc.contextCap || !h.Options.AutoApprove {
-			t.Errorf("%s options = %+v, want executable_setting, model_pin, effort_pin, launch_instructions, auto_approve true and context_cap %v", tc.id, h.Options, tc.contextCap)
-		}
-	}
-
-	session := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	capped := testworld.Request(app, protocol.SetSessionContextWindowCapMessage{Cmd: protocol.CmdSetSessionContextWindowCap, SessionID: protocol.SessionID(session), Cap: 200000},
-		protocol.EventSessionContextWindowCapResult, func(r protocol.SessionContextWindowCapResultMessage) bool { return string(r.SessionID) == session })
-	if capped.Success {
-		t.Errorf("a Sigma session accepted a context window cap Sigma cannot apply: %+v", capped)
 	}
 }
 

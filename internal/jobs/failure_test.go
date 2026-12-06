@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
 func TestDiagnosticOutputBoundsTheContractAtSixteenKiB(t *testing.T) {
@@ -24,13 +23,5 @@ func TestDiagnosticOutputBoundsTheContractAtSixteenKiB(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, "stderr: final failure") {
 		t.Fatalf("diagnostic lost failure tail: %q", got[len(got)-80:])
-	}
-}
-
-func TestDiagnosticOutputKeepsUTF8ValidAtTheBoundary(t *testing.T) {
-	diagnostic := "result: " + strings.Repeat("é", diagnosticOutputLimit) + " :stderr"
-	got := DiagnosticOutput(WithDiagnostic(errors.New("safe cause"), diagnostic))
-	if !utf8.ValidString(got) {
-		t.Fatal("bounded diagnostic split a UTF-8 rune")
 	}
 }

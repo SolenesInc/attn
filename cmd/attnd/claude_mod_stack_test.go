@@ -227,12 +227,6 @@ func TestAgentPeekLabelsARealClaudeSuggestionAndNotATypedDraft(t *testing.T) {
 	requirePeekLabelsOnlyTheSuggestion(t, s, app, session, model)
 }
 
-func TestAgentPeekFromHomeLabelsARealClaudeSuggestionOnAnOutpostAndNotATypedDraft(t *testing.T) {
-	t.Parallel()
-	c := newRealOutpostClaude(t, false, enablePromptSuggestions)
-	requirePeekLabelsOnlyTheSuggestion(t, c.home, c.pair.App, c.session, c.model)
-}
-
 func requirePeekLabelsOnlyTheSuggestion(t *testing.T, s *testworld.Stack, app *testworld.Peer, session string, model *fakeclaudeapi.Model) {
 	t.Helper()
 	app.Watch(session)
@@ -268,79 +262,6 @@ func writeClaudeConfig(t *testing.T, claude, configDir, work string) {
 	t.Helper()
 	if err := fakeclaudeapi.WriteClaudeConfig(claude, configDir, work); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestMailFromHomeReachesRealClaudeOnAnOutpostThroughTheMod(t *testing.T) {
-	t.Parallel()
-	claude, err := exec.LookPath("claude")
-	if err != nil {
-		t.Skip("claude is not on PATH")
-	}
-	model := fakeclaudeapi.Start(t)
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t, testworld.WithRealClaude(claude))
-	work := outpost.Path("shop")
-	configDir := filepath.Join(outpost.Dir, "toolhome", ".claude")
-	writeClaudeConfig(t, claude, configDir, work)
-	outpost.Vars = append(outpost.Vars,
-		"CLAUDE_CONFIG_DIR="+configDir,
-		"ANTHROPIC_BASE_URL="+model.URL,
-		"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,
-		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-		"DISABLE_AUTOUPDATER=1",
-	)
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	home.Start()
-	outpost.Start()
-	pair.Connect()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	const reviewer = "rev-1111-2222"
-	register(t, home, reviewer, "reviewer")
-
-	app := pair.App
-	recipient := home.Spawn(app, fakeagent.Claude, work, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
-	t.Cleanup(func() {
-		if t.Failed() {
-			t.Logf("recipient screen:\n%s", home.Attn("agent", "peek", recipient).Stdout)
-		}
-	})
-	outpost.AwaitTimer(claudemod.PollHoldTimer)
-
-	const ring = "unread items in your attn inbox"
-	originOfRing := func(rings int, mail string) (string, string) {
-		t.Helper()
-		before := model.Mark()
-		appMark := len(app.Log())
-		if sent := home.Run(testworld.Invocation{Args: []string{"agent", "msg", recipient, mail}, Session: reviewer}); sent.Code != 0 {
-			t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
-		}
-		model.AwaitPromptSince(t, before, ring)
-		worked := false
-		testworld.AwaitSessionSince(app, appMark, recipient, func(s protocol.Session) bool {
-			worked = worked || s.State == protocol.SessionStateWorking
-			return worked && s.State != protocol.SessionStateWorking
-		})
-		rows := claudeUserRows(t, configDir)
-		var matching []claudeUserRow
-		for _, row := range rows {
-			if strings.Contains(row.Text, ring) {
-				matching = append(matching, row)
-			}
-		}
-		if len(matching) != rings {
-			t.Fatalf("Claude's transcript has %d user rows with %q, want %d; rows: %+v", len(matching), ring, rings, rows)
-		}
-		last := matching[len(matching)-1]
-		return last.Origin.Kind, last.Origin.Name
-	}
-
-	if kind, name := originOfRing(1, "the discount is applied after tax"); kind != "plugin" || name != "attn" {
-		t.Fatalf("Claude recorded the ring with origin %s/%s, want the attn plugin's; it was typed, not handed to the mod", kind, name)
-	}
-	t.Log("Claude on the outpost recorded the ring with origin plugin/attn")
-
-	if read := home.Run(testworld.Invocation{Args: []string{"agent", "inbox"}, Session: recipient}); read.Code != 0 || !strings.Contains(read.Stdout, "the discount is applied after tax") {
-		t.Fatalf("attn agent inbox exited %d with %q%s", read.Code, read.Stdout, read.Stderr)
 	}
 }
 

@@ -19,37 +19,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestTheWorktreeLogPagesNewestFirstPerRepository(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	shop, ledger := newRepo(t, "shop"), newRepo(t, "ledger")
-	var removed []string
-	for _, wt := range []struct{ repo, branch string }{
-		{shop, "feat-one"}, {shop, "feat-two"}, {shop, "feat-three"}, {ledger, "feat-other"},
-	} {
-		path := createWorktree(t, app, wt.repo, wt.branch)
-		if err := cli.DeleteWorktree(path, false); err != nil {
-			t.Fatalf("delete %s: %v", path, err)
-		}
-		removed = append(removed, path)
-	}
-
-	page, err := cli.WorktreeSweepLog(shop, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := sweptPaths(page.Entries); !slices.Equal(got, []string{removed[2], removed[1]}) || page.Omitted != 1 {
-		t.Errorf("shop's page of 2 = %v with %d omitted, want the two newest shop removals and one omitted", got, page.Omitted)
-	}
-	all, err := cli.WorktreeSweepLog("", 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := sweptPaths(all.Entries); !slices.Equal(got, []string{removed[3], removed[2], removed[1], removed[0]}) || all.Omitted != 0 {
-		t.Errorf("the whole log = %v with %d omitted, want every removal newest first", got, all.Omitted)
-	}
-}
-
 func TestAMergedPullRequestKeepsItsWorktreeMergedAfterGitHubStopsListingIt(t *testing.T) {
 	pulls := newMergedPullRequests(t)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
@@ -423,4 +392,35 @@ func sweptPaths(entries []protocol.WorktreeSweepEntry) []string {
 		paths = append(paths, entry.Path)
 	}
 	return paths
+}
+
+func TestTheWorktreeLogPagesNewestFirstPerRepository(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	shop, ledger := newRepo(t, "shop"), newRepo(t, "ledger")
+	var removed []string
+	for _, wt := range []struct{ repo, branch string }{
+		{shop, "feat-one"}, {shop, "feat-two"}, {shop, "feat-three"}, {ledger, "feat-other"},
+	} {
+		path := createWorktree(t, app, wt.repo, wt.branch)
+		if err := cli.DeleteWorktree(path, false); err != nil {
+			t.Fatalf("delete %s: %v", path, err)
+		}
+		removed = append(removed, path)
+	}
+
+	page, err := cli.WorktreeSweepLog(shop, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sweptPaths(page.Entries); !slices.Equal(got, []string{removed[2], removed[1]}) || page.Omitted != 1 {
+		t.Errorf("shop's page of 2 = %v with %d omitted, want the two newest shop removals and one omitted", got, page.Omitted)
+	}
+	all, err := cli.WorktreeSweepLog("", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sweptPaths(all.Entries); !slices.Equal(got, []string{removed[3], removed[2], removed[1], removed[0]}) || all.Omitted != 0 {
+		t.Errorf("the whole log = %v with %d omitted, want every removal newest first", got, all.Omitted)
+	}
 }

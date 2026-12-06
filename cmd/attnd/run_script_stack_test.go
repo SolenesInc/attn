@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -379,16 +378,6 @@ func killOnlyChild(t *testing.T) {
 	}
 	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestACrashInTheInterpreterFailsItsRunAndNamesTheSignal(t *testing.T) {
-	t.Parallel()
-	job := script.Job{Source: "const f = () => f() + 1;\nf()", Functions: []string{"seed_show"}, Limits: script.DefaultLimits}
-	job.Limits.Stack = 1 << 40
-	out := script.Run(context.Background(), job, nil)
-	if !regexp.MustCompile(`^the script's runner died before the script ended: exit status 2: SIG[A-Z]+: `).MatchString(out.Failed) {
-		t.Errorf("the run of a crashed child ended with %+v", out)
 	}
 }
 

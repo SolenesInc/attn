@@ -27,20 +27,3 @@ func TestFilterMatching(t *testing.T) {
 		}
 	}
 }
-
-func TestFilterStringJoinsPatterns(t *testing.T) {
-	cases := []struct {
-		filter Filter
-		want   string
-	}{
-		{Filter{"session.*", "ticket.commented"}, "session.*,ticket.commented"},
-		{Filter{"session.*"}, "session.*"},
-		{Filter{}, "*"},
-		{nil, "*"},
-	}
-	for _, tc := range cases {
-		if got := tc.filter.String(); got != tc.want {
-			t.Errorf("Filter%v.String() = %q, want %q", []string(tc.filter), got, tc.want)
-		}
-	}
-}

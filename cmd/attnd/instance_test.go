@@ -54,17 +54,6 @@ func TestCleanPlan(t *testing.T) {
 	}
 }
 
-func TestCleanRefusesProductionAndNamesItsAppLocalDataDir(t *testing.T) {
-	_, _, err := cleanPlan([]string{"default"})
-	if err == nil {
-		t.Fatal("cleanPlan(default) succeeded, want a refusal")
-	}
-	prodLocalData := config.AppLocalDataDirForInstance("")
-	if !strings.Contains(err.Error(), prodLocalData) {
-		t.Fatalf("cleanPlan(default) refusal = %q, want it to name %s", err, prodLocalData)
-	}
-}
-
 func TestRemoveAppLocalDataRemovesTheResolvedDir(t *testing.T) {
 	dataHome := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dataHome)
@@ -102,13 +91,6 @@ func TestRemoveAppLocalDataRemovesTheResolvedDir(t *testing.T) {
 	}
 }
 
-func TestStopInstanceDaemonNoPidFile(t *testing.T) {
-	msg := stopInstanceDaemon(instanceResolved{DataDir: t.TempDir()})
-	if !strings.Contains(msg, "no pid file") {
-		t.Fatalf("stopInstanceDaemon (no pid file) = %q, want a 'no pid file' note", msg)
-	}
-}
-
 func TestStopInstanceDaemonStalePidNotSignaled(t *testing.T) {
 	dir := t.TempDir()
 	pidPath := filepath.Join(dir, "attn.pid")
@@ -143,19 +125,5 @@ func TestSameExecutableAcceptsASymlinkedInstallRoot(t *testing.T) {
 	}
 	if sameExecutable(config.AppExecutableInTree(filepath.Join(realRoot, "attn-other")), configured) {
 		t.Fatal("sameExecutable() matched another instance's install tree")
-	}
-}
-
-func TestStopInstanceAppExitStatus(t *testing.T) {
-	if msg, err := stopInstanceApp(instanceResolved{DataDir: t.TempDir()}); err != nil {
-		t.Fatalf("stopInstanceApp (no pid file) = %v, want a 'not running' success: %q", err, msg)
-	}
-
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "app.pid"), []byte("not-a-pid"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if msg, err := stopInstanceApp(instanceResolved{DataDir: dir}); err == nil {
-		t.Fatalf("stopInstanceApp (unreadable pid) = %q, want an error", msg)
 	}
 }

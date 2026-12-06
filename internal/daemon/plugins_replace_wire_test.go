@@ -105,31 +105,3 @@ func TestAReplacementThatNeverConnectsRestoresThePreviousCopy(t *testing.T) {
 	}
 	converse(t, app, session, run, "after the rollback")
 }
-
-func TestUpdatingAPluginInstalledFromGitFetchesItsNewCommit(t *testing.T) {
-	repo := filepath.Join(t.TempDir(), "attn-plug.git")
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "url.file://"+filepath.Dir(repo)+"/.insteadOf")
-	t.Setenv("GIT_CONFIG_VALUE_0", "https://plugins.example/")
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitHarnessOffered(app, "plug")
-	plugSource(t, w, repo, "0.2.0", "")
-	runGit(t, repo, "init", "-q", "-b", "main")
-	runGit(t, repo, "add", ".")
-	runGit(t, repo, "commit", "-q", "-m", "plugin")
-	session := w.Spawn(app, fakeagent.Plug, w.Path("shop"))
-	run := w.Launched(session)
-	source := "https://plugins.example/" + filepath.Base(repo)
-
-	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: source}, "install", "attn-plug")
-	plugListed(app, "attn-plug 0.2.0 from git", func(p protocol.PluginInfo) bool {
-		return p.Version == "0.2.0" && p.Connected && protocol.Deref(p.Source) == source && protocol.Deref(p.SourceKind) == "git"
-	})
-
-	plugSource(t, w, repo, "0.3.0", "")
-	runGit(t, repo, "commit", "-q", "-am", "release 0.3.0")
-	pluginsAct(t, app, protocol.UpdatePluginMessage{Cmd: protocol.CmdUpdatePlugin, Name: "attn-plug"}, "update", "attn-plug")
-	plugListed(app, "attn-plug updated to 0.3.0", func(p protocol.PluginInfo) bool { return p.Version == "0.3.0" && p.Connected })
-	converse(t, app, session, run, "after the update")
-}

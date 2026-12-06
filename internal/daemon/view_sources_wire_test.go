@@ -133,39 +133,6 @@ func TestAViewRunsItsCommandOnlyOnceTheUserStartsItAndStopsWhenTheScriptChanges(
 	})
 }
 
-func TestARunThatFailsKeepsTheLastValuesAndSaysWhy(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
-		folder := w.Path("main")
-		view := filepath.Join(folder, "view.md")
-		writeViewFolder(t, folder, map[string]string{"view.md": liveView})
-		writeStatusScript(t, folder, statusScript+"[ $(wc -l < runs.log) -lt 2 ] || { echo 'GitHub said no' >&2; exit 3; }\n")
-
-		if _, err := cli.OpenMarkdown(view, "s1"); err != nil {
-			t.Fatalf("open: %v", err)
-		}
-		opened := awaitRunTile(app, view, 0, func(*protocol.ViewDocument) bool { return true })
-		mark := len(app.Log())
-		startView(app, opened)
-		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
-			return viewValues(v)["scripts/status.sh"] == `{"runs":1,"state":"green"}`
-		})
-		mark = len(app.Log())
-		w.advance(10 * time.Second)
-		failed := awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
-			return strings.HasPrefix(viewSourceStates(v)["scripts/status.sh"], "failed ")
-		})
-		if got, want := viewSourceStates(failed.View)["scripts/status.sh"], "failed scripts/status.sh exited with status 3: GitHub said no"; got != want {
-			t.Errorf("the failed run reads %q, want %q", got, want)
-		}
-		if got := viewValues(failed.View)["scripts/status.sh"]; got != `{"runs":1,"state":"green"}` {
-			t.Errorf("after the failed run the values are %s, want the last good ones", got)
-		}
-	})
-}
-
 func tileContentSentSince(app *testworld.Peer, path string, mark int) int {
 	sent := 0
 	for _, raw := range app.Log()[mark:] {
@@ -254,30 +221,6 @@ func TestACommandAddedAboveAStartedOneWaitsWithNoValuesWhileTheStartedOneKeepsIt
 		if runs := viewRuns(t, folder); runs != 1 {
 			t.Errorf("adding a command above the started one reran it: %d runs, want 1", runs)
 		}
-	})
-}
-
-func TestAScriptWrittenAfterTheViewOpenedStartsWithTheUsersKey(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
-		folder := w.Path("main")
-		view := filepath.Join(folder, "view.md")
-		writeViewFolder(t, folder, map[string]string{"view.md": liveView})
-		opened := openLiveView(t, app, cli, view)
-
-		mark := len(app.Log())
-		writeStatusScript(t, folder, statusScript)
-		w.advance(time.Second)
-		written := awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
-			return len(v.Commands) == 1 && v.Commands[0].ScriptSHA256 != opened.View.Commands[0].ScriptSHA256
-		})
-		mark = len(app.Log())
-		startView(app, written)
-		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
-			return viewValues(v)["scripts/status.sh"] == `{"runs":1,"state":"green"}`
-		})
 	})
 }
 

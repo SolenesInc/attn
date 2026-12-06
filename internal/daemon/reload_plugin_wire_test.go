@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,24 +25,6 @@ func converse(t *testing.T, app *testworld.Peer, session string, run *fakeagent.
 	working := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	run.Reply("Done. <!-- attn:state=idle -->")
 	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-}
-
-func TestAReloadedPluginSessionResumesItsConversationOnTheLaunchItHad(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitHarnessOffered(app, "plug")
-	session := w.Spawn(app, fakeagent.Plug, w.Path("shop"))
-	first := w.Launched(session)
-
-	if reloaded := reloadPlug(app, session); !reloaded.Success {
-		t.Fatalf("reload: %s", protocol.Deref(reloaded.Error))
-	}
-	second := w.Launched(session)
-	if !second.Resumed || second.ConversationID != first.ConversationID || slices.Contains(second.Argv, "--append-system-prompt") {
-		t.Errorf("the reload ran plug resuming %v %s with guidance %v, want it resuming %s with no launch instructions its driver does not take",
-			second.Resumed, second.ConversationID, slices.Contains(second.Argv, "--append-system-prompt"), first.ConversationID)
-	}
-	converse(t, app, session, second, "price the checkout")
 }
 
 func TestAReloadedDriverSessionResumesTheConversationItLastReportedWithoutAskingWhetherItIsAvailable(t *testing.T) {

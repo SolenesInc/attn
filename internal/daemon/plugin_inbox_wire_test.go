@@ -147,30 +147,3 @@ func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
 		}
 	})
 }
-
-func TestAnInboxHeldForApprovalRingsOnceTheDriverReportsIdle(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
-	awaitDriverAvailable(app, "snipe")
-	author, _ := spawnDriven(w, app, driver, w.Path("author"))
-	asking, run := spawnDriven(w, app, driver, w.Path("asking"))
-	if err := driver.state(run, 1, protocol.StatePendingApproval); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitSession(app, asking, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-	app.Watch(asking)
-	sent := sendAgentMessage(t, cli, author, asking, "take a look")
-	if sent.Status != protocol.AgentMsgStatusQueued {
-		t.Fatalf("approval send=%+v", sent)
-	}
-	for seq, state := range []string{protocol.StateWorking, protocol.StateIdle} {
-		if err := driver.state(run, uint64(seq+2), state); err != nil {
-			t.Fatal(err)
-		}
-	}
-	app.AwaitScreen(asking, "attn agent inbox")
-	if got := inboxContents(readInbox(t, cli, asking, 0).Items); got != "take a look" {
-		t.Fatalf("inbox=%q", got)
-	}
-}

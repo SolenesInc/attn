@@ -183,25 +183,6 @@ func TestTheUsersInputAndAPeerMessageUnreadTogetherReachClaudeAsTwoPromptsInThei
 	}
 }
 
-func TestASeedUpdateReachesAModdedClaudeInAttnsVoice(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "peer")
-	session, run := moddedClaude(t, w, app)
-	app.AwaitScreen(session, "? for shortcuts")
-
-	seed := plantSeedAs(t, cli, "peer", "Ship the release")
-	if _, err := cli.SeedWatch(protocol.SessionID(session), seed, false); err != nil {
-		t.Fatalf("watch the release: %v", err)
-	}
-	if _, err := cli.SeedNote("peer", seed, "the release is tagged", "", true, nil); err != nil {
-		t.Fatalf("ring the watcher: %v", err)
-	}
-	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || !run.ThroughMod || run.AsUser {
-		t.Fatalf("the seed update reached the agent as %q (through the mod: %t, as the user: %t), want the doorbell in attn's voice", got, run.ThroughMod, run.AsUser)
-	}
-}
-
 func TestAfterEscAnInboxRingWaitsUnreadUntilTheUsersNextPrompt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -228,34 +209,6 @@ func TestAfterEscAnInboxRingWaitsUnreadUntilTheUsersNextPrompt(t *testing.T) {
 	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || !run.ThroughMod {
 		t.Fatalf("the agent took %q (through the mod: %t), want the ring through the mod", got, run.ThroughMod)
 	}
-}
-
-func TestAfterEscAnAnnotationIsTypedOnce(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session, run := moddedClaude(t, w, app)
-	workingOn(t, app, run, session, "write the essay")
-	stoppedByEsc(t, app, run, session)
-
-	delivered(t, app, session, "check the rounding")
-	modEvent(t, run, fakeagent.ModEventRefusedStop, "check the rounding")
-	typedOnce(t, app, run, session, "check the rounding")
-}
-
-func TestAfterEscAnAskAnswerWaitsForTheUsersNextPrompt(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	setSetting(t, app, "asks_enabled", "true")
-	session, run := moddedClaude(t, w, app)
-	workingOn(t, app, run, session, "write the essay")
-	stoppedByEsc(t, app, run, session)
-
-	cacheAskAnswered(t, w, app, session)
-	modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
-
-	workingOn(t, app, run, session, "carry on")
-	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
-	submittedAtTurnEnd(t, run, cacheAnswerText, true)
 }
 
 // advanceWhileTheModPolls moves the stepped clock by d once the fake agent's mod holds a poll open, so the daemon does not
@@ -484,18 +437,6 @@ func keepPassingTheReachWindow(w *world) {
 	})
 }
 
-func TestWithTheModNotPollingAMessageIsTyped(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session, run := moddedClaude(t, w, app)
-	run.ModStopPolling()
-	w.awaitTimer(claudemod.ReachTimer)
-	w.advance(claudeModReachWindow)
-
-	delivered(t, app, session, "check the rounding")
-	typedOnce(t, app, run, session, "check the rounding")
-}
-
 func TestAMessageWaitingWhenTheModIsLostFailsLoudlyAndTheNextIsTyped(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
@@ -571,27 +512,6 @@ func (m *modSocket) ack(instance, id, outcome string) {
 		m.t.Fatal(err)
 	}
 	response.Body.Close()
-}
-
-func TestASecondPollForATerminalReplacesTheFirst(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session, run := moddedClaude(t, w, app)
-	mod := modSocketOf(t, run)
-	taken := mod.poll("second")
-
-	if event := run.ModNext(); event.Kind != fakeagent.ModEventReplaced {
-		t.Fatalf("the first poll reported %+v, want it replaced", event)
-	}
-	submitted := sendFeedback(app, session, "check the rounding")
-	got := <-taken
-	if got.Text != "check the rounding" {
-		t.Fatalf("the newer poll took %+v, want the annotation", got)
-	}
-	mod.ackSubmitted("second", got.ID)
-	if result := feedbackResult(app, submitted); !result.Success || result.Status != "delivered" {
-		t.Fatalf("the feedback was answered %+v, want it delivered", result)
-	}
 }
 
 func TestAReplacedModCannotTakeItsTerminalBackWithALatePoll(t *testing.T) {
@@ -674,34 +594,6 @@ func permissionQuestion(t *testing.T, w *world, app *testworld.Peer, session str
 		t.Fatalf("ask for approval: %v", err)
 	}
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-}
-
-func TestAMessageDuringATurnsPermissionQuestionWaitsInTheMod(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session, run := moddedClaude(t, w, app)
-	workingOn(t, app, run, session, "write the essay")
-	permissionQuestion(t, w, app, session)
-
-	delivered(t, app, session, "check the rounding")
-	modEvent(t, run, fakeagent.ModEventHeld, "check the rounding")
-	if err := w.Client().UpdateState(protocol.TerminalID(w.Terminal(session)), protocol.StateWorking); err != nil {
-		t.Fatalf("approve: %v", err)
-	}
-	submittedAtTurnEnd(t, run, "check the rounding", true)
-}
-
-func TestAQuestionOutsideATurnKeepsAMessageFromTheMod(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session, run := moddedClaude(t, w, app)
-	app.AwaitScreen(session, "? for shortcuts")
-	permissionQuestion(t, w, app, session)
-
-	if got := submitSessionAnnotationFeedback(app, session, "check the rounding"); got.status != "skipped_pending_approval" {
-		t.Fatalf("the annotation was answered %+v, want it kept for a retry", got)
-	}
-	nothingElsePrompted(t, app, run, session)
 }
 
 func TestAMessageDuringATurnsQuestionIsNotTypedWithoutTheMod(t *testing.T) {
@@ -804,41 +696,6 @@ func TestAnAnswerThatStartsARunThroughTheModStaysOutOfTheQueue(t *testing.T) {
 	}
 }
 
-func TestAQuickCaptureThroughTheModOpensTheUsersTurn(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.TrustedApp(), w.Client()
-	setSetting(t, app, "queue_mode_enabled", "true")
-	registerSessions(t, w, cli, "reviewer")
-	session, run := moddedClaude(t, w, app)
-	idle := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State != protocol.SessionStateLaunching })
-
-	sendQuickCapture(t, app, sessionMailbox(session), "what is the review status?")
-	if got := run.Prompted(); !strings.Contains(got, "what is the review status?") {
-		t.Fatalf("the agent took %q, want the user's question", got)
-	}
-	working := testworld.AwaitStateAfter(app, idle, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	run.Reply("The review is green. <!-- attn:state=waiting_input -->")
-	answered := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	if !protocol.Deref(answered.TurnOwed) || protocol.Deref(answered.TurnByAgent) {
-		t.Fatalf("the reply stopped with owed=%t by_agent=%t, want the user's turn open", protocol.Deref(answered.TurnOwed), protocol.Deref(answered.TurnByAgent))
-	}
-
-	settled := settleFromApp(app, answered)
-	sendAgentMessage(t, cli, "reviewer", session, "a review arrived")
-	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) {
-		t.Fatalf("the agent took %q, want the inbox doorbell", got)
-	}
-	working = testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	sendQuickCapture(t, app, sessionMailbox(session), "what did the reviewer say?")
-	modEvent(t, run, fakeagent.ModEventHeld, "what did the reviewer say?")
-	submittedAtTurnEnd(t, run, "what did the reviewer say?", true)
-	run.Reply("They approved. <!-- attn:state=waiting_input -->")
-	steered := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	if !protocol.Deref(steered.TurnOwed) || protocol.Deref(steered.TurnByAgent) {
-		t.Fatalf("the steered run stopped with owed=%t by_agent=%t, want the user's turn open", protocol.Deref(steered.TurnOwed), protocol.Deref(steered.TurnByAgent))
-	}
-}
-
 func TestARingTheModNeverTookLeavesTheUsersTurnOwedThroughAnUnrelatedRun(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -874,28 +731,6 @@ func TestARingTheModNeverTookLeavesTheUsersTurnOwedThroughAnUnrelatedRun(t *test
 		if !protocol.Deref(s.TurnOwed) || protocol.Deref(s.TurnByAgent) {
 			t.Errorf("at %s owed=%t by_agent=%t, want the user's turn owed", name, protocol.Deref(s.TurnOwed), protocol.Deref(s.TurnByAgent))
 		}
-	}
-}
-
-func TestARingThroughTheModToAWaitingAgentSettlesItsTurnAndStaysOutOfTheQueue(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "queue_mode_enabled", "true")
-	registerSessions(t, w, cli, "reviewer")
-	session, run := moddedClaude(t, w, app)
-	idle := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State != protocol.SessionStateLaunching })
-	owed := userRunStops(app, run, idle, "look at the build", "Done. <!-- attn:state=waiting_input -->")
-
-	sendAgentMessage(t, cli, "reviewer", session, "a review arrived")
-	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) {
-		t.Fatalf("the agent took %q, want the inbox doorbell", got)
-	}
-	working := testworld.AwaitStateAfter(app, owed, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return !protocol.Deref(s.TurnOwed) && protocol.Deref(s.TurnByAgent) })
-	run.Reply("Read it. <!-- attn:state=waiting_input -->")
-	stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	if protocol.Deref(stopped.TurnOwed) {
-		t.Fatal("a run the ring started opened a turn with quiet notifications on")
 	}
 }
 

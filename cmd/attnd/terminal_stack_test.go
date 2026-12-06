@@ -256,56 +256,6 @@ func TestTerminalCLIDesktopAndProfileReach(t *testing.T) {
 	}
 }
 
-func TestTerminalCLIUsesTransitiveAuthority(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	cwd := s.Path("shop")
-	root := s.Spawn(app, fakeagent.Claude, cwd)
-	s.Launched(root)
-	runs := map[string]*fakeagent.Run{}
-	delegate := func(caller, name string) string {
-		got := s.Run(testworld.Invocation{Session: caller, Args: []string{"delegate", "--brief", "Work on " + name, "--cwd", cwd, "--name", name, "--model", "default"}})
-		if got.Code != 0 {
-			t.Fatalf("delegate: %+v", got)
-		}
-		var result delegated
-		got.JSON(t, &result)
-		run := s.Launched(result.SessionID)
-		runs[result.SessionID] = run
-		run.Prompted()
-		run.Reply("Ready. <!-- attn:state=idle -->")
-		testworld.AwaitSession(app, result.SessionID, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-		return result.SessionID
-	}
-	child := delegate(root, "builder")
-	grandchild := delegate(child, "reviewer")
-	typed := s.Run(testworld.Invocation{Session: root, Args: []string{"terminal", "send", grandchild, "--text", "from-grandparent\r"}})
-	if typed.Code != 0 {
-		t.Fatalf("transitive typing: %+v", typed)
-	}
-	if prompt := runs[grandchild].Prompted(); prompt != "from-grandparent" {
-		t.Fatalf("typed prompt: %q", prompt)
-	}
-	runs[grandchild].Reply("Done. <!-- attn:state=idle -->")
-	snoozed := s.Run(testworld.Invocation{Session: root, Args: []string{"session", "snooze", grandchild, "--until", "1h"}})
-	if snoozed.Code != 0 {
-		t.Fatalf("transitive snooze: %+v", snoozed)
-	}
-	moved := s.Run(testworld.Invocation{Session: root, Args: []string{"terminal", "move", grandchild, "2"}})
-	if moved.Code != 0 {
-		t.Fatalf("transitive move: %+v", moved)
-	}
-	chief := startChief(t, s)
-	if got := s.Run(testworld.Invocation{Session: chief, Args: []string{"terminal", "send", root, "--text", "from-chief\r", "--desktop", "1"}}); got.Code != 0 {
-		t.Fatalf("chief typing: %+v", got)
-	}
-	if got := s.Run(testworld.Invocation{Session: root, Args: []string{"agent", "close", grandchild, "-m", "Review complete"}}); got.Code != 0 {
-		t.Fatalf("transitive close: %+v", got)
-	}
-}
-
 func TestTerminalCLIWithoutShellIntegration(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))

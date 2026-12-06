@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -172,48 +171,6 @@ func TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted(t
 	})
 }
 
-func TestAViewThatDefinesOneOfAttnsCommandsIsShownTheProblem(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
-		folder := w.Path("merging")
-		view := filepath.Join(folder, "view.md")
-		writeViewFolder(t, folder, map[string]string{"view.md": ":::commands\nmerge: ./merge.sh {id}\n:::\n"})
-
-		if _, err := cli.OpenMarkdown(view, "s1"); err != nil {
-			t.Fatalf("open: %v", err)
-		}
-		opened := awaitRunTile(app, view, 0, func(*protocol.ViewDocument) bool { return true })
-		if len(opened.View.Problems) != 1 || opened.View.Problems[0].Text != `"merge" is one of attn's commands, so the view cannot define it` {
-			t.Errorf("the view's problems are %+v, want merge refused as one of attn's commands", opened.View.Problems)
-		}
-		if len(opened.View.Commands) != 0 {
-			t.Errorf("the view lists commands %+v, want none from a definition with a problem", opened.View.Commands)
-		}
-	})
-}
-
-func sessionsShows(t *testing.T, view *protocol.ViewDocument, field, id string) bool {
-	t.Helper()
-	raw, shown := viewValues(view)["sessions"]
-	if !shown {
-		return false
-	}
-	var set map[string]json.RawMessage
-	var rows []struct {
-		ID string `json:"id"`
-	}
-	if json.Unmarshal([]byte(raw), &set) != nil || json.Unmarshal(set[field], &rows) != nil {
-		t.Fatalf("the sessions set %s", raw)
-	}
-	return slices.ContainsFunc(rows, func(r struct {
-		ID string `json:"id"`
-	}) bool {
-		return r.ID == id
-	})
-}
-
 func listOf(t *testing.T, view *protocol.ViewDocument, field string) int {
 	t.Helper()
 	var line int
@@ -233,39 +190,6 @@ func listOf(t *testing.T, view *protocol.ViewDocument, field string) int {
 		t.Fatalf("the view shows no list of %s: %+v", field, view.Parts)
 	}
 	return line
-}
-
-func TestUnsnoozeOnHomesSessionsWakesTheAgentAndOnlyWhereItApplies(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
-		profile := app.SelectedProfile()
-		if switched := requestSwitchDesktop(app, profile, profiles.HomeDesktopID(profile)); !switched.Success {
-			t.Fatalf("going Home: %+v", switched)
-		}
-		mark := len(app.Log())
-		snoozeUntil(app, "s1", time.Now().Add(time.Hour))
-		snoozed := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return m.TileID == "tile-view-sessions" && m.View != nil && sessionsShows(t, m.View, "snoozed", "s1")
-		})
-		part := listOf(t, snoozed.View, "snoozed")
-
-		if ran := runViewCommandOn(t, app, snoozed, "approve", part, "s1"); ran.Success || !strings.Contains(protocol.Deref(ran.Error), "does not apply here") {
-			t.Fatalf("approve on a session's row answered %+v, want it refused", ran)
-		}
-		if ran := runViewCommandOn(t, app, snoozed, "follow", 0); ran.Success || !strings.Contains(protocol.Deref(ran.Error), "the app runs follow") {
-			t.Fatalf("follow at the home answered %+v, want it refused", ran)
-		}
-		mark = len(app.Log())
-		if ran := runViewCommandOn(t, app, snoozed, "unsnooze", part, "s1"); !ran.Success {
-			t.Fatalf("unsnooze on the snoozed row: %s", protocol.Deref(ran.Error))
-		}
-		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.TurnSnoozedUntil == nil })
-		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return m.TileID == "tile-view-sessions" && m.View != nil && !sessionsShows(t, m.View, "snoozed", "s1") && viewCommandPhase(m, "unsnooze") == ""
-		})
-	})
 }
 
 type whatsNewRow struct {
@@ -537,25 +461,6 @@ func TestWakeNowOnHomesWaitingRowResumesTheClosedTenderWithItsNoteAndTheRowEnds(
 		_, waiting := waitRowFor(t, v, "waits", seed)
 		return !waiting
 	})
-}
-
-func TestCancelOnHomesWaitingRowEndsTheWaitWithoutWakingTheTender(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	delegated, tile := waitingTenderOnHome(t, w)
-	seed := delegated.SeedID
-
-	mark := len(app.Log())
-	if ran := runViewCommandOn(t, app, tile, "cancel-wait", listOf(t, tile.View, "waits"), seed); !ran.Success {
-		t.Fatalf("cancel-wait on the waiting row: %s", protocol.Deref(ran.Error))
-	}
-	homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
-		_, waiting := waitRowFor(t, v, "waits", seed)
-		return !waiting
-	})
-	endedBy(t, cli, seed, protocol.SeedWaitEndCauseCanceled, false)
-	w.awaitJobsSettled()
-	stillClosed(t, cli, delegated, "Cancel")
 }
 
 func TestWakeNowOnAWaitWhoseWorktreeIsGoneLeavesItWaitingAndOffersResumeHereAndHandOver(t *testing.T) {

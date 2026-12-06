@@ -273,17 +273,6 @@ func TestAHeldPushDueWhileTheLinkIsDownGoesOutWhenItReturns(t *testing.T) {
 	h.phone.expect("ask", "Ship it?")
 }
 
-func TestAShorterIdleLimitReleasesAHeldPushThatIsAlreadyDue(t *testing.T) {
-	h := newHoldWorld(t)
-	h.typeAtTheComputer()
-	h.ask("reviewer", "Ship it?")
-	h.awaitHeld()
-	h.advance(70 * time.Second)
-	h.expectNothing()
-	setSetting(t, h.app, "activity.presence_idle_seconds", "60")
-	h.phone.expect("ask", "Ship it?")
-}
-
 func TestTurningPhoneAccessOffDropsWhatIsHeld(t *testing.T) {
 	h := newHoldWorld(t)
 	h.typeAtTheComputer()
@@ -299,11 +288,24 @@ func TestTurningPhoneAccessOffDropsWhatIsHeld(t *testing.T) {
 	h.phone.expect("ask", "After?")
 }
 
-func TestLockingTheScreenReleasesAHeldPushAtOnce(t *testing.T) {
+func TestAShorterIdleLimitReleasesAHeldPushThatIsAlreadyDue(t *testing.T) {
 	h := newHoldWorld(t)
 	h.typeAtTheComputer()
 	h.ask("reviewer", "Ship it?")
 	h.awaitHeld()
-	h.report(protocol.SetClientPresenceMessage{Visible: true, SystemIdleSeconds: protocol.Ptr(0.0), ScreenLocked: protocol.Ptr(true)})
+	h.advance(70 * time.Second)
+	h.expectNothing()
+	setSetting(t, h.app, "activity.presence_idle_seconds", "60")
 	h.phone.expect("ask", "Ship it?")
+}
+
+func setBusConsumerEnabled(t *testing.T, app *testworld.Peer, consumer string, enabled bool) {
+	t.Helper()
+	requestID := consumer + time.Now().String()
+	result := testworld.Request(app, protocol.BusSetConsumerEnabledMessage{
+		Cmd: protocol.CmdBusSetConsumerEnabled, RequestID: requestID, Consumer: consumer, Enabled: enabled,
+	}, protocol.EventBusSetConsumerEnabledResult, func(m protocol.BusSetConsumerEnabledResultMessage) bool { return m.RequestID == requestID })
+	if !result.Success {
+		t.Fatalf("set %s enabled=%t: %s", consumer, enabled, protocol.Deref(result.Error))
+	}
 }

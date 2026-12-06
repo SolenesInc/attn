@@ -78,47 +78,6 @@ func TestTheLedgerWindowIsHalfOpenOverEachRowsInstant(t *testing.T) {
 	}
 }
 
-func TestTheLedgerFiltersByWorkspaceAndRepositoryAndCountsEveryChoice(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	cli := w.Client()
-	attn := newRepo(t, "attn")
-	other := newRepo(t, "other")
-	panes := spawnPanes(w, app, attn, filepath.Join(attn, "app"), other)
-	attnOne, attnTwo, elsewhere := panes[0], panes[1], panes[2]
-
-	byRepository := ledger(t, cli, client.SessionListOptions{Repository: attn})
-	want := []string{attnOne.session, attnTwo.session}
-	slices.Sort(want)
-	if got := sortedLedgerIDs(byRepository); !slices.Equal(got, want) {
-		t.Errorf("repository %s = %v, want both sessions in it %v", attn, got, want)
-	}
-	profile := app.SelectedProfile()
-	all := []string{attnOne.session, attnTwo.session, elsewhere.session}
-	slices.Sort(all)
-	if got := sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{ProfileID: profile})); !slices.Equal(got, all) {
-		t.Errorf("profile %s = %v, want every session in it %v", profile, got, all)
-	}
-	if got := sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{ProfileID: profile, Repository: attn})); !slices.Equal(got, want) {
-		t.Errorf("profile %s in repository %s = %v, want the sessions matching both %v", profile, attn, got, want)
-	}
-
-	requestID := "facets"
-	faceted := testworld.Request(app, protocol.SessionListMessage{
-		Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr(requestID), Repository: protocol.Ptr(attn),
-	}, protocol.EventSessionListResult, func(r protocol.SessionListResultMessage) bool { return r.RequestID == requestID })
-	if !faceted.Success || faceted.Result == nil || faceted.Result.Facets == nil {
-		t.Fatalf("faceted list = %+v, want a page with its facets", faceted)
-	}
-	facets := faceted.Result.Facets
-	if len(facets.Profiles) != 1 || facets.Profiles[0].ProfileID != profile || facets.Profiles[0].Count != 3 {
-		t.Errorf("profile facets = %+v, want the one profile counted with the sessions the repository filter hides too", facets.Profiles)
-	}
-	if got := facetCounts(facets.Repositories); !maps.Equal(got, map[string]int{attn: 2, other: 1}) {
-		t.Errorf("repository facets = %v, want every repository the filter hides too", got)
-	}
-}
-
 func TestAClosedShellLeavesEveryLedgerListingAndTheAgentItWasOpenedBesideStays(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
@@ -217,14 +176,6 @@ func sortedLedgerIDs(page *protocol.SessionListResult) []string {
 	return ids
 }
 
-func facetCounts(facets []protocol.SessionLedgerFacet) map[string]int {
-	counts := make(map[string]int, len(facets))
-	for _, facet := range facets {
-		counts[facet.Value] = facet.Count
-	}
-	return counts
-}
-
 func ledgerIDs(page *protocol.SessionListResult) []string {
 	ids := make([]string, 0, len(page.Entries))
 	for _, entry := range page.Entries {
@@ -284,4 +235,53 @@ func TestASessionClosedRightAfterItsLastReplyIsRecordedWithThatReplysUsage(t *te
 	if shown := showSession(t, w.Client(), session); shown.Usage == nil || shown.Usage.TotalTokens != want {
 		t.Errorf("session show after a restart reports usage %+v, want %d tokens", shown.Usage, want)
 	}
+}
+
+func TestTheLedgerFiltersByWorkspaceAndRepositoryAndCountsEveryChoice(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	cli := w.Client()
+	attn := newRepo(t, "attn")
+	other := newRepo(t, "other")
+	panes := spawnPanes(w, app, attn, filepath.Join(attn, "app"), other)
+	attnOne, attnTwo, elsewhere := panes[0], panes[1], panes[2]
+
+	byRepository := ledger(t, cli, client.SessionListOptions{Repository: attn})
+	want := []string{attnOne.session, attnTwo.session}
+	slices.Sort(want)
+	if got := sortedLedgerIDs(byRepository); !slices.Equal(got, want) {
+		t.Errorf("repository %s = %v, want both sessions in it %v", attn, got, want)
+	}
+	profile := app.SelectedProfile()
+	all := []string{attnOne.session, attnTwo.session, elsewhere.session}
+	slices.Sort(all)
+	if got := sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{ProfileID: profile})); !slices.Equal(got, all) {
+		t.Errorf("profile %s = %v, want every session in it %v", profile, got, all)
+	}
+	if got := sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{ProfileID: profile, Repository: attn})); !slices.Equal(got, want) {
+		t.Errorf("profile %s in repository %s = %v, want the sessions matching both %v", profile, attn, got, want)
+	}
+
+	requestID := "facets"
+	faceted := testworld.Request(app, protocol.SessionListMessage{
+		Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr(requestID), Repository: protocol.Ptr(attn),
+	}, protocol.EventSessionListResult, func(r protocol.SessionListResultMessage) bool { return r.RequestID == requestID })
+	if !faceted.Success || faceted.Result == nil || faceted.Result.Facets == nil {
+		t.Fatalf("faceted list = %+v, want a page with its facets", faceted)
+	}
+	facets := faceted.Result.Facets
+	if len(facets.Profiles) != 1 || facets.Profiles[0].ProfileID != profile || facets.Profiles[0].Count != 3 {
+		t.Errorf("profile facets = %+v, want the one profile counted with the sessions the repository filter hides too", facets.Profiles)
+	}
+	if got := facetCounts(facets.Repositories); !maps.Equal(got, map[string]int{attn: 2, other: 1}) {
+		t.Errorf("repository facets = %v, want every repository the filter hides too", got)
+	}
+}
+
+func facetCounts(facets []protocol.SessionLedgerFacet) map[string]int {
+	counts := make(map[string]int, len(facets))
+	for _, facet := range facets {
+		counts[facet.Value] = facet.Count
+	}
+	return counts
 }

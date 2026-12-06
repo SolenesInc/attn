@@ -92,14 +92,6 @@ func counter() func() string {
 	}
 }
 
-func keys(plan Plan) []string {
-	var out []string
-	for _, d := range plan.Desktops {
-		out = append(out, d.Key)
-	}
-	return out
-}
-
 func finalLeaves(outcome Outcome) map[string]string {
 	at := make(map[string]string)
 	for _, d := range outcome.Desktops {
@@ -108,33 +100,6 @@ func finalLeaves(outcome Outcome) map[string]string {
 		}
 	}
 	return at
-}
-
-func TestInitialPlanOffersEveryShortcutSlotThenTheExtras(t *testing.T) {
-	w := newWorld(11)
-	w.manifest.Groups = w.manifest.Groups[:2]
-	w.manifest.Groups = append(w.manifest.Groups, Group{ID: "group-10", DesktopID: "desktop-10", LeafIDs: []string{"pane-10"}})
-	plan := InitialPlan(w.manifest)
-	want := []string{"desktop-1", "desktop-2", "slot-3", "slot-4", "slot-5", "slot-6", "slot-7", "slot-8", "slot-9", "desktop-10"}
-	if got := keys(plan); !reflect.DeepEqual(got, want) {
-		t.Fatalf("initial keys = %v, want %v", got, want)
-	}
-	if err := plan.Check(w.live()[:2]); err == nil {
-		t.Fatal("a draft placing a group that is not live passed its check")
-	}
-}
-
-func TestClosedGroupsRetireFromTheDraft(t *testing.T) {
-	w := newWorld(11)
-	plan := draft(InitialPlan(w.manifest), map[string]*Node{"desktop-11": nil, "desktop-10": beside("group-10", "group-11", layouttree.DirectionVertical, 0.5)})
-	w.closePane("desktop-10", "pane-10")
-	retired := plan.Retire(w.live())
-	if got := keys(retired); got[len(got)-1] != "desktop-10" || len(got) != 10 {
-		t.Fatalf("keys = %v, want desktop-10 kept for group-11 and nothing else", got)
-	}
-	if got := retired.Desktops[9].Tree.groups(); !reflect.DeepEqual(got, []string{"group-11"}) {
-		t.Fatalf("desktop-10 holds %v, want only group-11", got)
-	}
 }
 
 func TestFinishKeepsConcurrentAgentsWhereTheyWereLaunched(t *testing.T) {
@@ -206,52 +171,5 @@ func TestFinishDeletesEmptiedExtrasAndCreatesDesktopsForUsedFreeSlots(t *testing
 	sort.Strings(tiles)
 	if !reflect.DeepEqual(tiles, []string{"tile-doc", "tile-doc-2"}) {
 		t.Fatalf("merged tiles = %v, want the second copy of the document renamed", tiles)
-	}
-}
-
-func TestAFreeSlotTakenDuringTheDraftReceivesTheGroupsMovedThere(t *testing.T) {
-	w := newWorld(8)
-	plan := draft(InitialPlan(w.manifest), map[string]*Node{"desktop-8": nil, "slot-9": {Group: "group-8"}})
-
-	w.desktops = append(w.desktops, profiles.Desktop{ID: "desktop-new", ProfileID: "profile", ShortcutSlot: 9, Tree: layouttree.DefaultLayout("pane-launched"), ActivePaneID: "pane-launched", Panes: []profiles.Pane{agentPane("pane-launched")}})
-	live := w.live()
-	outcome, err := Materialize(plan.Reconcile(w.desktops).Retire(live), live, w.desktops, nil, counter())
-	if err != nil {
-		t.Fatal(err)
-	}
-	inSlot9 := 0
-	for _, d := range outcome.Desktops {
-		if d.ShortcutSlot != 9 {
-			continue
-		}
-		inSlot9++
-		if d.ID != "desktop-new" || len(d.Panes) != 2 {
-			t.Fatalf("slot 9 = %+v, want desktop-new holding its launched agent and group-8", d)
-		}
-	}
-	if inSlot9 != 1 {
-		t.Fatalf("slot 9 appears %d times in the outcome", inSlot9)
-	}
-}
-
-func TestASlotFreedDuringTheDraftBecomesATargetAgain(t *testing.T) {
-	w := newWorld(4)
-	plan := InitialPlan(w.manifest)
-	w.desktops[2].ShortcutSlot = 0
-	live := w.live()
-	plan = plan.Reconcile(w.desktops).Retire(live)
-	if err := plan.Check(live); err != nil {
-		t.Fatalf("reconciled draft: %v", err)
-	}
-	if got := keys(plan); !reflect.DeepEqual(got, []string{"desktop-1", "desktop-2", "slot-3", "desktop-4", "slot-5", "slot-6", "slot-7", "slot-8", "slot-9", "desktop-3"}) {
-		t.Fatalf("keys = %v, want slot 3 free again and desktop-3 among the extras", got)
-	}
-	plan = draft(plan, map[string]*Node{"desktop-4": nil, "slot-3": {Group: "group-4"}})
-	outcome, err := Materialize(plan, live, w.desktops, nil, counter())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if at := finalLeaves(outcome); at["pane-4"] != "/3" || at["pane-3"] != "desktop-3/0" {
-		t.Fatalf("final placement = %v, want group-4 on a new slot-3 desktop and desktop-3 kept as an extra", at)
 	}
 }

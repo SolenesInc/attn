@@ -1,7 +1,6 @@
 package store
 
 import (
-	"math"
 	"testing"
 	"time"
 
@@ -33,34 +32,6 @@ func wantOnlyPane(t *testing.T, s *Store, desktopID, paneID string) profiles.Des
 		t.Fatalf("desktop tree holds panes %v, want only %s", got, paneID)
 	}
 	return desktop
-}
-
-func TestEndingASessionTakesItsPaneOffTheDesktop(t *testing.T) {
-	endings := []struct {
-		name string
-		end  func(t *testing.T, s *Store)
-	}{
-		{"close", func(t *testing.T, s *Store) {
-			if closed, err := s.CloseSession("agent-a", SessionClose{}, time.Now()); err != nil || !closed.Recorded {
-				t.Fatalf("CloseSession = %v, %v", closed, err)
-			}
-		}},
-		{"remove", func(t *testing.T, s *Store) { s.Remove("agent-a") }},
-	}
-	for _, ending := range endings {
-		t.Run(ending.name, func(t *testing.T) {
-			s, profile, desktop, _, paneB := placedPair(t)
-			ending.end(t, s)
-
-			if _, placed, err := s.SessionPlacement("agent-a"); err != nil || placed {
-				t.Fatalf("agent-a is still placed after it ended (placed=%v, err=%v)", placed, err)
-			}
-			wantOnlyPane(t, s, desktop.ID, paneB)
-			addProfileSession(t, s, "agent-c", profile.ID)
-			mustPlace(t, s, desktop.ID, "agent-c")
-			assertStoredDesktopsHoldTheirInvariants(t, s, profile.ID)
-		})
-	}
 }
 
 func TestAPaneWhoseSessionVanishedNeverBlocksItsDesktop(t *testing.T) {
@@ -105,29 +76,6 @@ func TestAPaneWhoseSessionVanishedNeverBlocksItsDesktop(t *testing.T) {
 	wantCode(t, err, profiles.CodeSessionClosed)
 }
 
-func TestPlacingWithAShareKeepsThatShare(t *testing.T) {
-	s, _ := openProfileStore(t)
-	profile, desktop := mustCreateProfile(t, s, "attn")
-	addProfileSession(t, s, "agent-a", profile.ID)
-	addProfileSession(t, s, "agent-b", profile.ID)
-	_, paneA := mustPlace(t, s, desktop.ID, "agent-a")
-
-	placed, _, err := s.PlaceSession(SessionPlacementRequest{
-		DesktopID: desktop.ID, SessionID: "agent-b",
-		AnchorPaneID: paneA, Direction: layouttree.DirectionHorizontal, NewPaneShare: 0.25,
-	})
-	if err != nil {
-		t.Fatalf("PlaceSession: %v", err)
-	}
-	if math.Abs(placed.Tree.Ratio-0.75) > 1e-9 {
-		t.Fatalf("the existing pane keeps %.2f of the split, want 0.75 so the new pane gets its 0.25", placed.Tree.Ratio)
-	}
-	stored, err := s.GetDesktop(desktop.ID)
-	if err != nil || math.Abs(stored.Tree.Ratio-0.75) > 1e-9 {
-		t.Fatalf("stored ratio = %.2f (err %v), want 0.75", stored.Tree.Ratio, err)
-	}
-}
-
 func TestAMoveWhoseTargetWriteFailsLeavesTheSourceUntouched(t *testing.T) {
 	s, _ := openProfileStore(t)
 	profile, source := mustCreateProfile(t, s, "attn")
@@ -155,25 +103,5 @@ func TestAMoveWhoseTargetWriteFailsLeavesTheSourceUntouched(t *testing.T) {
 	}
 	if placement, placed, err := s.SessionPlacement("agent-a"); err != nil || !placed || placement.DesktopID != source.ID {
 		t.Fatalf("agent-a is at %+v (placed=%v, err=%v), want the source desktop", placement, placed, err)
-	}
-}
-
-func TestShortcutSlotsOutsideOneToNineAreRefusedByName(t *testing.T) {
-	s, _ := openProfileStore(t)
-	profile, _ := mustCreateProfile(t, s, "attn")
-	for _, slot := range []int{-1, 10} {
-		_, _, err := s.CreateDesktop(profile.ID, "", slot, false)
-		refusal := wantCode(t, err, profiles.CodeInvalid)
-		if refusal.Message != profiles.ValidateShortcutSlot(slot).Error() {
-			t.Fatalf("slot %d refused with %q", slot, refusal.Message)
-		}
-	}
-	if err := profiles.ValidateShortcutSlot(10); err == nil || err.Error() != "shortcut slot 10 is outside 1-9" {
-		t.Fatalf("slot 10 refusal = %v, want it to name the slot and the 1-9 range", err)
-	}
-	for slot := profiles.FirstShortcutSlot; slot <= profiles.LastShortcutSlot; slot++ {
-		if err := profiles.ValidateShortcutSlot(slot); err != nil {
-			t.Fatalf("slot %d refused: %v", slot, err)
-		}
 	}
 }

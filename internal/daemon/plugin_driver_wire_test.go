@@ -23,33 +23,6 @@ func awaitHarnessOffered(app *testworld.Peer, agent string) protocol.Harness {
 	return found
 }
 
-func TestAPluginDriverPublishesItsCapabilitiesAndIsRefusedLaunchesBeyondThem(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	plug := awaitHarnessOffered(app, "plug")
-	if !plug.Options.InitialPrompt || !plug.Options.Resume || plug.Options.ModelPin || plug.Options.EffortPin {
-		t.Errorf("the app sees plug options %+v, want initial_prompt and resume without model or effort pins", plug.Options)
-	}
-
-	for _, row := range []struct {
-		name    string
-		launch  func(*protocol.SpawnSessionMessage)
-		refusal []string
-	}{
-		{name: "pinned-model", launch: func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("gpt-5") },
-			refusal: []string{"does not support model pins"}},
-		{name: "pinned-effort", launch: func(m *protocol.SpawnSessionMessage) { m.Effort = protocol.Ptr("low") },
-			refusal: []string{"does not support effort pins"}},
-	} {
-		refused := refuseSpawnLikeTheApp(w, app, fakeagent.Plug, w.Path(row.name), row.launch)
-		for _, want := range row.refusal {
-			if !strings.Contains(protocol.Deref(refused.Error), want) {
-				t.Errorf("%s: the spawn was refused with %q, want it to say %q", row.name, protocol.Deref(refused.Error), want)
-			}
-		}
-	}
-}
-
 func TestAPluginDriverWithoutResumeIsRefusedANamedConversation(t *testing.T) {
 	t.Setenv(fakeagent.PlugWithoutResumeEnv, "1")
 	w := newWorld(t, fakeagent.Plug)
@@ -108,4 +81,31 @@ func TestAPluginSessionFollowsItsDriversReportsAndResumesItsConversationAfterItE
 	testworld.AwaitSession(relaunchedBy, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	second.Reply("Priced at 39 euros. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(relaunchedBy, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+}
+
+func TestAPluginDriverPublishesItsCapabilitiesAndIsRefusedLaunchesBeyondThem(t *testing.T) {
+	w := newWorld(t, fakeagent.Plug)
+	app := w.App()
+	plug := awaitHarnessOffered(app, "plug")
+	if !plug.Options.InitialPrompt || !plug.Options.Resume || plug.Options.ModelPin || plug.Options.EffortPin {
+		t.Errorf("the app sees plug options %+v, want initial_prompt and resume without model or effort pins", plug.Options)
+	}
+
+	for _, row := range []struct {
+		name    string
+		launch  func(*protocol.SpawnSessionMessage)
+		refusal []string
+	}{
+		{name: "pinned-model", launch: func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("gpt-5") },
+			refusal: []string{"does not support model pins"}},
+		{name: "pinned-effort", launch: func(m *protocol.SpawnSessionMessage) { m.Effort = protocol.Ptr("low") },
+			refusal: []string{"does not support effort pins"}},
+	} {
+		refused := refuseSpawnLikeTheApp(w, app, fakeagent.Plug, w.Path(row.name), row.launch)
+		for _, want := range row.refusal {
+			if !strings.Contains(protocol.Deref(refused.Error), want) {
+				t.Errorf("%s: the spawn was refused with %q, want it to say %q", row.name, protocol.Deref(refused.Error), want)
+			}
+		}
+	}
 }

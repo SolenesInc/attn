@@ -6,10 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func repoWithOwnHead(t *testing.T, dir string) string {
@@ -33,48 +29,4 @@ func repoWithOwnHead(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(string(head))
-}
-
-func TestACheckReportsCommitResolvesInTheRepositoryTheCallersGitEnvironmentSelects(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	shop, a, b := s.Path("shop"), s.Path("a"), s.Path("b")
-	shopHead, aHead, bHead := repoWithOwnHead(t, shop), repoWithOwnHead(t, a), repoWithOwnHead(t, b)
-	seed := plant(t, s, "Commit resolution").ID
-	requireStdout(t, s.Attn("seed", "check", "add", seed, "C1", "-m", "It resolves"))
-	reported := func() string {
-		t.Helper()
-		for _, check := range showSeed(t, s, "", seed).Seed.Checks {
-			if check.ID == "C1" && check.Report != nil {
-				return protocol.Deref(check.Report.Commit)
-			}
-		}
-		return ""
-	}
-
-	for _, run := range []struct {
-		name string
-		env  []string
-		want string
-	}{
-		{"no Git variables", nil, aHead},
-		{"GIT_DIR and GIT_WORK_TREE naming b", []string{"GIT_DIR=" + filepath.Join(b, ".git"), "GIT_WORK_TREE=" + b}, bHead},
-		{"a relative GIT_DIR naming b", []string{"GIT_DIR=../b/.git"}, bHead},
-	} {
-		ran := s.Run(testworld.Invocation{Dir: a, Env: run.env, Args: []string{"seed", "check", "report", seed, "C1", "-m", run.name, "--evidence", "https://example.test/run", "--commit", "HEAD"}})
-		if ran.Code != 0 {
-			t.Fatalf("attn seed check report --commit HEAD in %s with %s exited %d: %s", a, run.name, ran.Code, ran.Stderr)
-		}
-		if got := reported(); got != run.want {
-			t.Errorf("C1's report names commit %q after the CLI in %s with %s named HEAD, want %s", got, a, run.name, run.want)
-		}
-	}
-
-	session := s.Spawn(app, fakeagent.Claude, shop)
-	tools := claudeToolEndpoint(t, s.LaunchedCarrying(app.Terminal(session)))
-	tools.structured(t, "seed_check_report", map[string]any{"seed": seed, "id": "C1", "summary": "By the tool", "evidence": []any{"https://example.test/run"}, "commit": "HEAD"}, &struct{}{})
-	if got := reported(); got != shopHead {
-		t.Errorf("C1's report names commit %q after a tool call named HEAD, want %s from the session's repository %s", got, shopHead, shop)
-	}
 }

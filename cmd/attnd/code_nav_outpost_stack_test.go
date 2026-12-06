@@ -162,6 +162,37 @@ func showOnOutpost(home *testworld.Stack, pair *testworld.OutpostPair, dir, docu
 	pair.App.AwaitScreen(shell, "__opened_yes")
 }
 
+func TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne(t *testing.T) {
+	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t)
+	repo := filepath.Join(outpost.Path("work"), "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "Calc.java"), []byte("class Calc {\n  int twice(int a) {\n    return a + a;\n  }\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://example.test/acme/calc.git"}, {"add", "Calc.java"}, {"-c", "user.name=attn", "-c", "user.email=attn@example.invalid", "commit", "-qm", "base"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	document := filepath.Join(outpost.Path("work"), "review.md")
+	if err := os.WriteFile(document, []byte("---\nattn: review\nrepository: "+repo+"\nbase: main\nhead: main\n---\n# Twice\n\n### Calc.java:2-4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	home.Start()
+	outpost.Start()
+	pair.Connect()
+
+	showOnOutpost(home, pair, outpost.Path("shell"), document)
+	awaitOutpostNavigation(pair.App, pair.Host, document, "java", inState("missing"))
+	fake := fakeagent.InstallLanguageServer(t, testworld.FakeAgentBinary(t), outpost.Path("installed"))
+	requireStdout(t, home.Run(testworld.Invocation{Args: []string{"nav", "set", "java", `{"command": ["` + fake + `"], "extensions": [".java"]}`}, Dir: repo}), "java")
+	awaitOutpostNavigation(pair.App, pair.Host, document, "java", inState("ready"))
+}
+
 func TestSetupFromAnOutpostsReviewRunsItsAgentOnTheOutpostAndAPassingNavCheckThereMakesTheReviewReady(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	repo := filepath.Join(outpost.Path("work"), "repo")
@@ -198,35 +229,4 @@ func TestSetupFromAnOutpostsReviewRunsItsAgentOnTheOutpostAndAPassingNavCheckThe
 	requireStdout(t, outpost.Attn("nav", "link", fake), "linked")
 	requireStdout(t, outpost.Run(testworld.Invocation{Args: []string{"nav", "check", "calc.go:8"}, Dir: repo}), "gopls: Add -> calc.go:3")
 	awaitOutpostNavigation(pair.App, pair.Host, document, "go", inState("ready"))
-}
-
-func TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne(t *testing.T) {
-	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t)
-	repo := filepath.Join(outpost.Path("work"), "repo")
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, "Calc.java"), []byte("class Calc {\n  int twice(int a) {\n    return a + a;\n  }\n}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://example.test/acme/calc.git"}, {"add", "Calc.java"}, {"-c", "user.name=attn", "-c", "user.email=attn@example.invalid", "commit", "-qm", "base"}} {
-		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-	}
-	document := filepath.Join(outpost.Path("work"), "review.md")
-	if err := os.WriteFile(document, []byte("---\nattn: review\nrepository: "+repo+"\nbase: main\nhead: main\n---\n# Twice\n\n### Calc.java:2-4\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	home.Start()
-	outpost.Start()
-	pair.Connect()
-
-	showOnOutpost(home, pair, outpost.Path("shell"), document)
-	awaitOutpostNavigation(pair.App, pair.Host, document, "java", inState("missing"))
-	fake := fakeagent.InstallLanguageServer(t, testworld.FakeAgentBinary(t), outpost.Path("installed"))
-	requireStdout(t, home.Run(testworld.Invocation{Args: []string{"nav", "set", "java", `{"command": ["` + fake + `"], "extensions": [".java"]}`}, Dir: repo}), "java")
-	awaitOutpostNavigation(pair.App, pair.Host, document, "java", inState("ready"))
 }

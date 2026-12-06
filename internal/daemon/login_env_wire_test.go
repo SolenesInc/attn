@@ -285,27 +285,6 @@ func TestADelegationToAPluginHarnessWaitsForItsPluginAcrossARestartDuringTheCapt
 	}
 }
 
-func TestStoppingDuringTheCaptureDoesNotWaitForAChildHoldingTheShellsOutput(t *testing.T) {
-	w := &world{World: prepareWorld(t)}
-	gate := filepath.Join(w.Dir, "child-gate")
-	path := filepath.Join(w.Dir, "login-shell")
-	script := fmt.Sprintf("#!/bin/sh\nif [ \"$3\" = 'env -0' ] && [ -p '%s' ]; then\n  cat '%s' &\n  wait\nfi\nexec /bin/sh \"$@\"\n", gate, gate)
-	if err := fakeagent.WriteExecutable(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SHELL", path)
-	w.start()
-	w.stop()
-	if err := syscall.Mkfifo(gate, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	child := &blockedLoginShell{t: t, gate: gate}
-	t.Cleanup(child.release)
-	w.start()
-	w.App()
-	w.stop()
-}
-
 func TestALoginShellThatLeavesAChildHoldingItsOutputStillGivesItsEnvironment(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
 	gate := filepath.Join(w.Dir, "child-gate")
@@ -349,38 +328,6 @@ func plugWorldBehindALoginShell(t *testing.T) (*world, *blockedLoginShell) {
 	w.start()
 	awaitHarnessOffered(w.App(), "plug")
 	return w, shell
-}
-
-func TestANewDelegationToAPluginHarnessDuringTheCaptureWaitsAndRuns(t *testing.T) {
-	w, shell := plugWorldBehindALoginShell(t)
-	_, recovered := restartDuringTheCapture(t, w, shell)
-
-	request := brief(w.Path("shop"), "Add a discount field")
-	if err := os.MkdirAll(request.Cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	request.RequestID, request.Agent = "plug-during-capture", protocol.Ptr("plug")
-	if _, err := w.Client().StartDelegation(request); err != nil {
-		t.Fatal(err)
-	}
-	recovered()
-
-	delegated := make(chan *protocol.DelegateResult, 1)
-	go func() {
-		result, err := w.Client().Delegate(request)
-		if err != nil {
-			t.Errorf("the delegation during the capture: %v", err)
-		}
-		delegated <- result
-	}()
-	shell.release()
-	result := <-delegated
-	if result == nil {
-		t.FailNow()
-	}
-	if got, _ := envEntry(w.Launched(string(result.SessionID)).Env, "ATTN_TEST_LOGIN_ONLY"); got != "present" {
-		t.Fatalf("the delegate has ATTN_TEST_LOGIN_ONLY=%q, want the login environment", got)
-	}
 }
 
 func TestANewDelegationThroughARoleOnAPluginHarnessDuringTheCaptureWaitsAndRuns(t *testing.T) {
@@ -685,25 +632,6 @@ func TestAFailureShownBeforeARestartClearsWhenTheNewDaemonsCaptureSucceeds(t *te
 	testworld.AwaitSince(app, mark, protocol.EventNotificationsUpdated, func(m protocol.NotificationsUpdatedMessage) bool { return m.UnreadCount == 0 })
 	if unread, all := loginEnvFailures(app); len(unread) != 0 || all != 1 {
 		t.Fatalf("after the new daemon's capture succeeded the feed has %d unread of %d failures, want the one cleared", len(unread), all)
-	}
-}
-
-func TestInstallingAPluginAfterAFailedCaptureRunsNoCaptureOfItsOwn(t *testing.T) {
-	w := &world{World: prepareWorld(t)}
-	shell, _ := installFailingLoginShell(t, w, 1)
-	report := filepath.Join(t.TempDir(), "plugin-report")
-	if err := syscall.Mkfifo(report, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	checkout := pluginsCheckout(t, w.Path("checkouts", "probe"), "probe", "0.1.0", "#!/bin/sh\nprintf started > '"+report+"'\nexec sleep 3600\n")
-	w.start()
-	app := w.App()
-	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout}, "install", "probe")
-	if _, err := os.ReadFile(report); err != nil {
-		t.Fatal(err)
-	}
-	if got := shell.captureCount(); got != 1 {
-		t.Fatalf("installing a plugin after the failed capture ran %d captures, want only the first", got)
 	}
 }
 

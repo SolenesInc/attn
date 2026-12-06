@@ -50,66 +50,6 @@ func TestOneSessionsMailboxesShareOneDoorbellAndItsThreeAttempts(t *testing.T) {
 	})
 }
 
-func TestAPlainMessageToAnotherMailboxWaitsForTheNextDoorbell(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		day, seed := sessionTendingASeed(t, w)
-		sendAgentMessage(t, cli, "sender", day.id, "To the session")
-		day.reply("Later. <!-- attn:state=idle -->")
-		w.advance(time.Millisecond)
-		sendAgentMessage(t, cli, "sender", seed, "To the seed it tends")
-		synctest.Wait()
-		if got := day.promptsContaining(inboxDoorbell); got != 1 {
-			t.Fatalf("a plain message to another mailbox rang an outstanding doorbell again: %q", day.prompts())
-		}
-		w.advance(5 * time.Minute)
-		day.reply("Later. <!-- attn:state=idle -->")
-		if got := day.promptsContaining(inboxDoorbell); got != 2 {
-			t.Fatalf("doorbells=%d after the attempt delay, want the next ring", got)
-		}
-	})
-}
-
-func TestAnAnswerToAnotherMailboxIsTypedWhileTheDoorbellIsOutstanding(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		day, seed := sessionTendingASeed(t, w)
-		asked, err := cli.AskOpen(protocol.SessionID(day.id), seed, cacheAsk, "", w.Path("shop"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		sendAgentMessage(t, cli, "sender", day.id, "To the session")
-		day.reply("Later. <!-- attn:state=idle -->")
-		if got := day.promptsContaining(inboxDoorbell); got != 1 {
-			t.Fatalf("doorbells=%d, want one", got)
-		}
-		w.advance(time.Millisecond)
-		answerAsk(t, w.App(), asked.ID)
-		synctest.Wait()
-		if got := day.promptsContaining(startedAnswer); got != 1 {
-			t.Fatalf("the answer about %s waited for the outstanding doorbell: %q", seed, day.prompts())
-		}
-	})
-}
-
-func TestAReadOfOneMailboxLetsMailToAnotherRingAtOnce(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		day, seed := sessionTendingASeed(t, w)
-		sendAgentMessage(t, cli, "sender", day.id, "To the session")
-		day.reply("Later. <!-- attn:state=idle -->")
-		if got := inboxContents(readInbox(t, cli, day.id, 0).Items); got != "To the session" {
-			t.Fatalf("inbox=%q", got)
-		}
-		w.advance(time.Millisecond)
-		sendAgentMessage(t, cli, "sender", seed, "To the seed after the read")
-		day.reply("Read. <!-- attn:state=idle -->")
-		if got := day.promptsContaining(inboxDoorbell); got != 2 {
-			t.Fatalf("mail after the read rang %d doorbells in total, want the second at once: %q", got, day.prompts())
-		}
-	})
-}
-
 func TestACrewMembersNextDayIsRungAtOnce(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")

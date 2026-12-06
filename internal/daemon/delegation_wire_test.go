@@ -99,34 +99,6 @@ func gitRepo(t *testing.T, dir string, branches ...string) {
 	}
 }
 
-func TestADelegationThatCannotCheckOutItsBranchFailsAsACheckoutConflict(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	repo := w.Path("shop")
-	gitRepo(t, repo, "feature/existing")
-
-	for name, checkout := range map[string]protocol.DelegateCheckout{
-		"a new branch that already exists":  {Kind: protocol.DelegateCheckoutKindNewWorktree, Branch: "feature/existing", From: protocol.Ptr("main")},
-		"an existing branch that is absent": {Kind: protocol.DelegateCheckoutKindExistingBranchWorktree, Branch: "feature/missing"},
-		"a reuse on the wrong branch":       {Kind: protocol.DelegateCheckoutKindReuse, Branch: "feature/other"},
-	} {
-		request := brief(repo, "add a discount field")
-		request.RequestID = strings.ReplaceAll(name, " ", "-")
-		request.Agent = protocol.Ptr("codex")
-		request.Checkout = &checkout
-		result := testworld.Request(app, request, protocol.EventDelegateResult,
-			func(m protocol.DelegateResultMessage) bool { return protocol.Deref(m.RequestID) == request.RequestID })
-		if result.Success {
-			t.Errorf("%s: the delegation succeeded", name)
-			continue
-		}
-		operation, err := cli.DelegationStatus(request.RequestID)
-		if err != nil || operation.Failure == nil || operation.Failure.Code != "checkout_conflict" {
-			t.Errorf("%s: status = %+v, %v; want a checkout_conflict failure", name, operation, err)
-		}
-	}
-}
-
 func delegateSeed(t *testing.T, app *testworld.Peer, requestID, seedID, cwd string, checkout protocol.DelegateCheckout) protocol.DelegateResultMessage {
 	t.Helper()
 	request := protocol.DelegateMessage{

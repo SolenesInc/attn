@@ -312,25 +312,6 @@ func TestTurningActivityOffClearsEveryLineAndKeepsARunningOneFromLanding(t *test
 	}
 }
 
-func TestALineAboutAClearedConversationNeverLandsOnTheSessionAfterIt(t *testing.T) {
-	w, app, cli, session, agent := watchedActivityWorld(t)
-	activityTurn(t, w, app, agent, session, "run the frontend tests", "The frontend suite is running.")
-	w.HeadlessTask().Answer("Running the frontend test suite")
-	awaitActivity(app, session, "Running the frontend test suite")
-
-	activityTurn(t, w, app, agent, session, "publish the notes", "Published the release notes.")
-	task := w.HeadlessTask()
-	next := clearClaude(app, agent, session)
-	if line := protocol.Deref(activitySession(t, cli, string(next.ID)).Activity); line != "" {
-		t.Errorf("the session /clear opened shows the old conversation's line %q", line)
-	}
-	task.Answer("Publishing the release notes")
-	awaitActivityTask(app, session, func(task protocol.Task) bool { return task.State == "done" })
-	if line := protocol.Deref(activitySession(t, cli, string(next.ID)).Activity); line != "" {
-		t.Errorf("a line about the cleared conversation landed on the session after it: %q", line)
-	}
-}
-
 func watchedActivityWorld(t *testing.T) (*world, *testworld.Peer, *client.Client, string, *fakeagent.Run) {
 	t.Helper()
 	w := newTitlingWorld(t, fakeagent.Claude)

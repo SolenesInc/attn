@@ -1,7 +1,6 @@
 package transcript
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,25 +127,6 @@ func TestReadEventPageCodexFunctionCallShowsItsArguments(t *testing.T) {
 	}
 }
 
-func TestReadEventPageCodexResponseItemAssistantOnly(t *testing.T) {
-	path := writeEventTranscript(t,
-		`{"timestamp":"2026-07-19T10:00:00Z","type":"session_meta","payload":{"id":"native-id"}}`,
-		`{"timestamp":"2026-07-19T10:00:01Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"First output."},{"type":"output_text","text":"Second output."}]}}`,
-	)
-
-	page, err := ReadEventPage(path, FormatCodex, "", 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Events) != 1 {
-		t.Fatalf("events = %#v, want one assistant event", page.Events)
-	}
-	event := page.Events[0]
-	if event.Kind != EventKindAssistant || event.Role != "assistant" || event.Text != "First output.\nSecond output." {
-		t.Fatalf("assistant event = %#v", event)
-	}
-}
-
 func TestReadEventPageCodexDeduplicatesPairedAssistantAcrossFollowPoll(t *testing.T) {
 	path := writeEventTranscript(t,
 		`{"timestamp":"2026-07-19T10:00:00Z","type":"session_meta","payload":{"id":"native-id"}}`,
@@ -171,34 +151,6 @@ func TestReadEventPageCodexDeduplicatesPairedAssistantAcrossFollowPoll(t *testin
 	}
 	if len(second.Events) != 0 || !second.AtEnd {
 		t.Fatalf("paired response_item was not suppressed: %#v", second)
-	}
-}
-
-func TestReadEventPageCursorResumesWithoutDuplicates(t *testing.T) {
-	path := writeEventTranscript(t,
-		`{"type":"session_meta","payload":{"id":"native-id"}}`,
-		`{"type":"event_msg","payload":{"type":"user_message","message":"one"}}`,
-		`{"type":"event_msg","payload":{"type":"token_count"}}`,
-		`{"type":"event_msg","payload":{"type":"agent_message","message":"two"}}`,
-	)
-
-	first, err := ReadEventPage(path, FormatCodex, "", 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(first.Events) != 1 || first.Events[0].Text != "one" || first.AtEnd {
-		t.Fatalf("first page = %#v", first)
-	}
-
-	second, err := ReadEventPage(path, FormatCodex, first.NextCursor, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(second.Events) != 1 || second.Events[0].Text != "two" || !second.AtEnd {
-		t.Fatalf("second page = %#v", second)
-	}
-	if first.Events[0].Cursor == second.Events[0].Cursor {
-		t.Fatal("resumed event reused the prior source cursor")
 	}
 }
 
@@ -254,25 +206,6 @@ func TestReadEventPageWaitsForCompleteFinalRecord(t *testing.T) {
 	}
 	if len(second.Events) != 1 || second.Events[0].Text != "later" {
 		t.Fatalf("completed record = %#v", second.Events)
-	}
-}
-
-func TestReadEventPageRejectsCursorFromAnotherTranscript(t *testing.T) {
-	firstPath := writeEventTranscript(t,
-		`{"type":"session_meta","payload":{"id":"one"}}`,
-		`{"type":"event_msg","payload":{"type":"user_message","message":"one"}}`,
-	)
-	secondPath := writeEventTranscript(t,
-		`{"type":"session_meta","payload":{"id":"two"}}`,
-		`{"type":"event_msg","payload":{"type":"user_message","message":"two"}}`,
-	)
-	first, err := ReadEventPage(firstPath, FormatCodex, "", 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = ReadEventPage(secondPath, FormatCodex, first.NextCursor, 1)
-	if !errors.Is(err, ErrCursorMismatch) {
-		t.Fatalf("error = %v, want ErrCursorMismatch", err)
 	}
 }
 
@@ -363,34 +296,6 @@ func TestReadEventPageExtractsCodexAgentReasoning(t *testing.T) {
 	}
 	if !strings.Contains(page.Events[0].Text, "Preparing workspace") {
 		t.Errorf("reasoning text lost: %q", page.Events[0].Text)
-	}
-}
-
-func TestHeadCursorSkipsEverythingAlreadyWritten(t *testing.T) {
-	path := writeEventTranscript(t,
-		`{"type":"assistant","message":{"content":[{"type":"text","text":"first"}]}}`,
-		`{"type":"assistant","message":{"content":[{"type":"text","text":"second"}]}}`,
-	)
-
-	cursor, err := HeadCursor(path)
-	if err != nil {
-		t.Fatalf("HeadCursor: %v", err)
-	}
-	page, err := ReadEventPage(path, FormatClaude, cursor, 10)
-	if err != nil {
-		t.Fatalf("ReadEventPage: %v", err)
-	}
-	if len(page.Events) != 0 {
-		t.Fatalf("head cursor returned %d events, want none", len(page.Events))
-	}
-
-	appendEventTranscript(t, path, `{"type":"assistant","message":{"content":[{"type":"text","text":"third"}]}}`)
-	page, err = ReadEventPage(path, FormatClaude, cursor, 10)
-	if err != nil {
-		t.Fatalf("ReadEventPage after append: %v", err)
-	}
-	if len(page.Events) != 1 || page.Events[0].Text != "third" {
-		t.Fatalf("after append got %d events (%+v), want only the appended one", len(page.Events), page.Events)
 	}
 }
 

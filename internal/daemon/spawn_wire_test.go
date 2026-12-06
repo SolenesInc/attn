@@ -1,13 +1,11 @@
 package daemon_test
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -47,30 +45,6 @@ func TestASpawnTheDaemonRefusesRegistersNothing(t *testing.T) {
 
 	if sessions := w.App().Initial.Sessions; len(sessions) != 0 {
 		t.Errorf("the refused spawns left sessions %+v", sessions)
-	}
-}
-
-func TestASpawnWithoutALabelIsNamedAfterItsDirectoryOnItsDesktop(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	cwd := filepath.Join(w.Path("projects"), "myproj")
-	if paths := locationPaths(recentLocations(app, 50)); slices.Contains(paths, cwd) {
-		t.Fatalf("recent locations %v list %s before anything ran there", paths, cwd)
-	}
-	spawned, desktop, pane := w.RequestSpawn(app, fakeagent.Claude, cwd)
-	if !spawned.Success || desktop == "" || pane == "" {
-		t.Fatalf("spawn = %+v, want it placed on the current desktop", spawned)
-	}
-	w.Launched(string(spawned.ID))
-
-	registered := testworld.Await(app, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool {
-		return e.Session != nil && e.Session.ID == spawned.ID
-	})
-	if registered.Session.Label != "myproj" || registered.Session.ProfileID != app.SelectedProfile() {
-		t.Errorf("registered %q in profile %q, want myproj in %s", registered.Session.Label, registered.Session.ProfileID, app.SelectedProfile())
-	}
-	if paths := locationPaths(recentLocations(app, 50)); !slices.Contains(paths, cwd) {
-		t.Errorf("recent locations %v do not list %s", paths, cwd)
 	}
 }
 

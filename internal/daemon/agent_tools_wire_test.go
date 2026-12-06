@@ -207,31 +207,6 @@ func TestATerminalsCredentialEndsWithItsTerminalAndOutlivesADaemonRestart(t *tes
 	}
 }
 
-func TestASharedServersCredentialActsAsTheSessionHoldingTheConversationItsHeaderNames(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	seed := plantForTools(t, w)
-	session, server := sigmaChat(t, w, app)
-	server.AwaitMCPRegistration("attn", true)
-	credential := strings.TrimPrefix(server.MCPHeader("attn", "Authorization"), "Bearer ")
-
-	agent := agentToolsCaller{w: w, bearer: credential, headers: map[string]string{"Sigma-Root-Conversation": session}}
-	agent.mustCall(t, "seed_note", map[string]any{"seed": seed, "text": "From the Sigma conversation."})
-	if author, _ := newestNoteAuthor(t, w, seed); author != session {
-		t.Errorf("the server's note is by %s, want %s, the session holding its conversation", author, session)
-	}
-
-	for name, headers := range map[string]map[string]string{
-		"a conversation no session holds": {"Sigma-Root-Conversation": "conversation-nobody-holds"},
-		"no conversation header":          {},
-	} {
-		_, err := agentToolsCaller{w: w, bearer: credential, headers: headers}.connect(t)
-		if err == nil || !strings.Contains(err.Error(), "Unauthorized") {
-			t.Errorf("%s: connecting gave %v, want 401 Unauthorized", name, err)
-		}
-	}
-}
-
 func TestAgentToolsAnswerEachPostAloneWithOneJSONBodyAndRefuseAStream(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

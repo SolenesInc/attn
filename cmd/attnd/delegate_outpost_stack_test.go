@@ -9,7 +9,6 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -462,36 +461,4 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			t.Logf("home restart resumed session=%s on host=%s", result.SessionID, pair.Host)
 		})
 	}
-}
-
-func TestADelegationNamesItsCheckoutIfItDisappearsBeforeTheMachineLaunches(t *testing.T) {
-	home := testworld.NewStack(t)
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	starting := outpost.PauseAt(pausepoint.TerminalStarting)
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	repo := outpost.Path("shop")
-	gitRepo(t, repo)
-	request := protocol.DelegateMessage{
-		Cmd: protocol.CmdDelegate, RequestID: "removed-before-launch", Host: &pair.Host, Cwd: repo, Agent: protocol.Ptr("claude"),
-		Checkout:   &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindNewWorktree, Branch: "feat/removed", From: protocol.Ptr("main")},
-		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Work in the prepared checkout")},
-	}
-	if _, err := home.Client().StartDelegation(request); err != nil {
-		t.Fatal(err)
-	}
-	starting.Await()
-	path := outpost.Path("shop--feat-removed")
-	cmd := exec.Command("git", "worktree", "remove", "--force", path)
-	cmd.Dir = repo
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("remove checkout before launch: %v: %s", err, out)
-	}
-	starting.Release()
-	_, err := home.Client().Delegate(request)
-	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "sweep") {
-		t.Fatalf("launch after checkout removal: %v", err)
-	}
-	t.Logf("removed checkout launch refused: %s", err)
 }

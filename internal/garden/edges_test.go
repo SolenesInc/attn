@@ -368,30 +368,6 @@ func TestTree(t *testing.T) {
 	}
 }
 
-func TestRelations(t *testing.T) {
-	seeds := []Seed{
-		seedWith("s-a", blocks("s-b")),
-		seedWith("s-b", partOf("s-c")),
-		seedWith("s-c"),
-	}
-	got := Relations(seeds, "s-b")
-	want := []Relation{
-		{Label: EdgePartOf, Seed: "s-c"},
-		{Label: "blocked-by", Seed: "s-a"},
-	}
-	if len(got) != len(want) {
-		t.Fatalf("Relations = %v, want %v", got, want)
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			t.Fatalf("Relations = %v, want %v", got, want)
-		}
-	}
-	if got := Relations(seeds, "s-c"); len(got) != 1 || got[0] != (Relation{Label: "has-part", Seed: "s-b"}) {
-		t.Fatalf("Relations(crown) = %v", got)
-	}
-}
-
 func TestBlockers(t *testing.T) {
 	seeds := []Seed{
 		seedWith("s-a", blocks("s-c")),

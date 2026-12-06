@@ -134,53 +134,6 @@ func TestEditsToAMarkdownFileReachItsTileAndStopWhenTheTileLeaves(t *testing.T) 
 	})
 }
 
-func TestRedockingATileKeepsTheSizeTheUserGaveIt(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	readme := markdownFile(t, w, "README.md")
-	_, anchor := placedPane(t, w, "s1")
-	for _, edge := range []struct {
-		edge  protocol.LayoutDockEdge
-		share *float64
-	}{
-		{protocol.LayoutDockEdgeBottom, protocol.Ptr(0.41)},
-		{protocol.LayoutDockEdgeTop, nil},
-	} {
-		if docked := dockOnDesktop(app, currentDesktop(t, w), protocol.DesktopDockTileMessage{
-			AnchorID: protocol.Ptr(anchor), Edge: edge.edge, TileID: "tile-readme", TileKind: "markdown", TileParams: protocol.Ptr(readme), TileShare: edge.share,
-		}); !docked.Success {
-			t.Fatalf("docking at the %s edge failed: %s", edge.edge, protocol.Deref(docked.Error))
-		}
-	}
-	split, index, ok := desktopTree(t, currentDesktop(t, w)).splitHolding("tile-readme")
-	fraction := split.Ratio
-	if index == 1 {
-		fraction = 1 - split.Ratio
-	}
-	if !ok || split.Direction != "horizontal" || math.Abs(fraction-0.41) > 1e-9 {
-		t.Errorf("after moving the tile to the top it takes %v of a %s split (found=%v), want the 0.41 it was given", fraction, split.Direction, ok)
-	}
-}
-
-func TestABareMarkdownOpenLandsBesideTheFocusedAgent(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1", "s2")
-	file := markdownFile(t, w, "focused.md")
-
-	focusAgent(t, w, app, "s1")
-	if _, err := cli.OpenMarkdown(file, ""); err != nil {
-		t.Fatalf("opening a file beside the focused agent: %v", err)
-	}
-	tiles := desktopTree(t, currentDesktop(t, w)).tiles()
-	if len(tiles) != 1 || !slices.ContainsFunc(slices.Collect(maps.Values(tiles)), func(n layoutNode) bool {
-		return n.TileKind == "markdown" && n.TileParams == file && n.TileSessionID == "s1"
-	}) {
-		t.Errorf("the focused agent's desktop has tiles %+v, want one markdown tile for %s bound to s1", tiles, file)
-	}
-}
-
 func TestEachMarkdownFileGetsOneTileThatFollowsItsLatestOpener(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
@@ -312,26 +265,6 @@ func TestFilesAnAgentSendsOpenAsMarkdownTilesUnlessTurnedOff(t *testing.T) {
 	}
 }
 
-func TestFilesSentByTerminalOpenBesideTheSessionItShows(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "sender")
-	path := markdownFile(t, w, "sent.md")
-	if err := cli.OpenSentFilesFromTerminal(protocol.TerminalID(w.Terminal("sender")), []string{path}); err != nil {
-		t.Fatal(err)
-	}
-	for _, tile := range desktopTree(t, currentDesktop(t, w)).tiles() {
-		if tile.TileParams == path && tile.TileKind == "markdown" && tile.TileSessionID == "sender" {
-			files := recentFiles(app, 0)
-			if len(files) != 1 || files[0].Path != path || protocol.Deref(files[0].SessionID) != "sender" {
-				t.Fatalf("sent file activity = %+v", files)
-			}
-			return
-		}
-	}
-	t.Fatalf("sent file %s has no markdown tile bound to sender", path)
-}
-
 func currentDesktop(t *testing.T, w *world) protocol.Desktop {
 	t.Helper()
 	view := w.App().Initial
@@ -424,4 +357,51 @@ func (n layoutNode) rebound(tileID, sessionID string) layoutNode {
 		n.Children = children
 	}
 	return n
+}
+
+func TestABareMarkdownOpenLandsBesideTheFocusedAgent(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1", "s2")
+	file := markdownFile(t, w, "focused.md")
+
+	focusAgent(t, w, app, "s1")
+	if _, err := cli.OpenMarkdown(file, ""); err != nil {
+		t.Fatalf("opening a file beside the focused agent: %v", err)
+	}
+	tiles := desktopTree(t, currentDesktop(t, w)).tiles()
+	if len(tiles) != 1 || !slices.ContainsFunc(slices.Collect(maps.Values(tiles)), func(n layoutNode) bool {
+		return n.TileKind == "markdown" && n.TileParams == file && n.TileSessionID == "s1"
+	}) {
+		t.Errorf("the focused agent's desktop has tiles %+v, want one markdown tile for %s bound to s1", tiles, file)
+	}
+}
+
+func TestRedockingATileKeepsTheSizeTheUserGaveIt(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	readme := markdownFile(t, w, "README.md")
+	_, anchor := placedPane(t, w, "s1")
+	for _, edge := range []struct {
+		edge  protocol.LayoutDockEdge
+		share *float64
+	}{
+		{protocol.LayoutDockEdgeBottom, protocol.Ptr(0.41)},
+		{protocol.LayoutDockEdgeTop, nil},
+	} {
+		if docked := dockOnDesktop(app, currentDesktop(t, w), protocol.DesktopDockTileMessage{
+			AnchorID: protocol.Ptr(anchor), Edge: edge.edge, TileID: "tile-readme", TileKind: "markdown", TileParams: protocol.Ptr(readme), TileShare: edge.share,
+		}); !docked.Success {
+			t.Fatalf("docking at the %s edge failed: %s", edge.edge, protocol.Deref(docked.Error))
+		}
+	}
+	split, index, ok := desktopTree(t, currentDesktop(t, w)).splitHolding("tile-readme")
+	fraction := split.Ratio
+	if index == 1 {
+		fraction = 1 - split.Ratio
+	}
+	if !ok || split.Direction != "horizontal" || math.Abs(fraction-0.41) > 1e-9 {
+		t.Errorf("after moving the tile to the top it takes %v of a %s split (found=%v), want the 0.41 it was given", fraction, split.Direction, ok)
+	}
 }

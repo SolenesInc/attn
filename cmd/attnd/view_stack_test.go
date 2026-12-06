@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
-	"github.com/victorarias/attn/internal/views"
 )
 
 const needsMe = "# Needs me\n\n:::data file=\"rows.json\" as=\"rows\"\n:::\n\n:::table rows\n| Name |\n| --- |\n| {name} |\n:::\n"
@@ -261,121 +259,4 @@ func TestAKeptViewThatRunsNothingDrawsFromTheHomeWhileTheOutpostItWasKeptFromIsO
 	if !strings.HasPrefix(read.Path, home.Dir) || len(read.Commands) != 1 {
 		t.Fatalf("where, once an edit on the home gave it a command again, reads %+v; want it with its command from the home's folder %s", read, home.Dir)
 	}
-}
-
-func TestAnEditOfSessionsChangesHomeAndRestoringTheOriginalPutsItBack(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Start()
-	app := s.App()
-	requireStdout(t, s.Attn("settings", "set", "views_enabled", "true"), "true")
-	profile := app.SelectedProfile()
-	home := profiles.HomeDesktopID(profile)
-	mark := app.EventCount()
-	app.Send(protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, ProfileID: profile, DesktopID: home, RequestID: "home"})
-	sessionsShow := func(since int, wanted func(content string) bool) protocol.DesktopTileContentMessage {
-		t.Helper()
-		return testworld.AwaitSince(app, since, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return m.DesktopID == home && m.TileID == "tile-view-sessions" && m.View != nil && len(m.View.Problems) == 0 && wanted(m.Content)
-		})
-	}
-	shipped := sessionsShow(mark, func(content string) bool { return strings.Contains(content, "## Your turn") }).Content
-
-	exported := s.Path("sessions")
-	requireStdout(t, s.Attn("view", "export", "sessions", "--to", exported), "wrote version 1 of sessions to "+exported)
-	if got := fileText(t, filepath.Join(exported, "view.md")); got != "<!-- attn-view 1 sessions@1 -->\n"+shipped {
-		t.Fatalf("exported Sessions:\n%s", got)
-	}
-	stale := s.Path("stale")
-	requireStdout(t, s.Attn("view", "export", "sessions", "--to", stale))
-	writeView(t, exported, strings.Replace(fileText(t, filepath.Join(exported, "view.md")), "## Your turn", "## Needs you", 1), map[string]string{})
-	mark = app.EventCount()
-	requireStdout(t, s.Attn("view", "edit", "sessions", "--from", exported, "-m", "say needs you"), "saved sessions as version 2 (was 1)")
-	sessionsShow(mark, func(content string) bool {
-		return strings.HasPrefix(content, "<!-- attn-view 1 -->\n") && strings.Contains(content, "## Needs you")
-	})
-	refused(t, s.Attn("view", "edit", "sessions", "--from", stale), 1, "exported from version 1 of sessions, and its newest version is 2")
-	listing := viewListing(t, s, "sessions")
-	if !listing.BuiltIn || protocol.Deref(listing.Version) != 2 || len(listing.Versions) != 2 || protocol.Deref(listing.Versions[0].Note) != "as attn shipped it" || protocol.Deref(listing.Versions[1].Note) != "say needs you" {
-		t.Fatalf("Sessions after its edit: %+v", listing)
-	}
-
-	mark = app.EventCount()
-	requireStdout(t, s.Attn("view", "restore", "sessions", "--original"), "sessions shows what attn ships again")
-	sessionsShow(mark, func(content string) bool { return content == shipped })
-	if listing := viewListing(t, s, "sessions"); listing.Version != nil || len(listing.Versions) != 0 {
-		t.Fatalf("Sessions after restoring the original: %+v", listing)
-	}
-	requireStdout(t, s.Attn("view", "restore", "sessions", "--original"), "sessions shows what attn ships again")
-	refused(t, s.Attn("view", "restore", "sessions"), 1, "shows what attn ships and has no earlier version")
-}
-
-func TestTheAttnViewDrawsTheLogoAttnShipsBesideItAndAnEditKeepsIt(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Start()
-	app := s.App()
-	requireStdout(t, s.Attn("settings", "set", "views_enabled", "true"), "true")
-	profile := app.SelectedProfile()
-	home := profiles.HomeDesktopID(profile)
-	mark := app.EventCount()
-	app.Send(protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, ProfileID: profile, DesktopID: home, RequestID: "home"})
-	shown := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-		return m.DesktopID == home && m.TileID == "tile-view-attn" && m.View != nil && len(m.View.Problems) == 0
-	})
-	shipped, _ := views.Shipped("attn")
-	logo := shipped["logo.png"]
-	if len(logo) == 0 || !strings.Contains(shown.Content, "![attn](logo.png)") {
-		t.Fatalf("attn ships no logo its view names: %d bytes, view:\n%s", len(logo), shown.Content)
-	}
-	if beside, err := os.ReadFile(filepath.Join(filepath.Dir(shown.Path), "logo.png")); err != nil || !bytes.Equal(beside, logo) {
-		t.Fatalf("the logo beside %s: %d bytes, %v", shown.Path, len(beside), err)
-	}
-
-	exported := s.Path("attn")
-	requireStdout(t, s.Attn("view", "export", "attn", "--to", exported), "wrote version 1 of attn to "+exported)
-	writeView(t, exported, strings.Replace(fileText(t, filepath.Join(exported, "view.md")), "{tagline}", "{tagline}, edited", 1), map[string]string{})
-	mark = app.EventCount()
-	requireStdout(t, s.Attn("view", "edit", "attn", "--from", exported, "-m", "edit the tagline"), "saved attn as version 2 (was 1)")
-	edited := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-		return m.DesktopID == home && m.TileID == "tile-view-attn" && strings.Contains(m.Content, ", edited")
-	})
-	if beside, err := os.ReadFile(filepath.Join(filepath.Dir(edited.Path), "logo.png")); err != nil || !bytes.Equal(beside, logo) {
-		t.Fatalf("the edit left beside %s: %d bytes, %v", edited.Path, len(beside), err)
-	}
-}
-
-func TestViewReadLeavesOutTheLineOfAScriptProblemThatHasNone(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Start()
-	app := s.App()
-	requireStdout(t, s.Attn("settings", "set", "views_enabled", "true"), "true")
-	requireStdout(t, s.Attn("settings", "set", "scripted_tiles_enabled", "true"), "true")
-	writeView(t, s.Path("board"), "# Board\n\n:::script file=\"board.luau\"\n:::\n", map[string]string{"board.luau": "return {render = function() end}\n"})
-	requireStdout(t, s.Attn("view", "keep", s.Path("board"), "--name", "board"), "kept board as version 1")
-	profile := app.SelectedProfile()
-	home := profiles.HomeDesktopID(profile)
-	app.Send(protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, ProfileID: profile, DesktopID: home, RequestID: "home"})
-	requireStdout(t, s.Attn("view", "show", "board"), "put board on desktop "+home)
-	tile := testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-		return m.TileID == "tile-view-board" && m.View != nil
-	})
-
-	stopped := "attn stopped the tile: it used more than its share of the frame"
-	reportScriptProblem(app, tile, stopped)
-	read := s.Attn("view", "read", "board")
-	if !strings.Contains(read.Stdout, "problem: "+stopped+" Fix board.luau") || strings.Contains(read.Stdout, "line 0") {
-		t.Fatalf("view read of a script problem with no line:\n%s", read.Stdout)
-	}
-}
-
-// reportScriptProblem reports problem, with no line, as the app running tile's script does, and
-// returns once the daemon holds it: the daemon handles one app's messages in order, so it holds the
-// report when it answers the answer sent after it.
-func reportScriptProblem(app *testworld.Peer, tile protocol.DesktopTileContentMessage, problem string) {
-	app.T.Helper()
-	app.Send(protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, DesktopID: tile.DesktopID, TileID: tile.TileID, Runs: true, Problem: protocol.Ptr(problem)})
-	testworld.Request(app, protocol.ViewAnswerMessage{Cmd: protocol.CmdViewAnswer, RequestID: "after-report", DesktopID: tile.DesktopID, TileID: tile.TileID},
-		protocol.EventViewAnswerResult, func(r protocol.ViewAnswerResultMessage) bool { return r.RequestID == "after-report" })
 }

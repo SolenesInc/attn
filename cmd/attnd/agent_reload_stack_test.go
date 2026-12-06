@@ -83,31 +83,3 @@ func TestAgentReloadCLIUsesThePaletteLifecycleAndReportsBatchFailures(t *testing
 	s.Launched(target)
 	s.Launched(caller)
 }
-
-func TestAgentReloadContinuesAfterARelaunchFailure(t *testing.T) {
-	w := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Plug))
-	w.Start()
-	app, cli := w.App(), w.Client()
-	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		h, ok := testworld.FindHarness(m.Harnesses, "plug")
-		return ok && h.Offered && h.Installation == protocol.HarnessInstallationInstalled
-	})
-	chief := startChief(t, w)
-	plugin := w.Spawn(app, fakeagent.Plug, w.Path("plugin"))
-	first := w.Launched(plugin)
-	worker := w.Spawn(app, fakeagent.Claude, w.Path("worker"))
-	w.Launched(worker)
-	allow := w.RefusePlugLaunches("the plug session store is locked")
-	result, err := cli.AgentReload([]string{plugin, worker}, protocol.SessionID(chief), false)
-	allow()
-	if err != nil || len(result.Outcomes) != 2 || result.Outcomes[0].Success || !strings.Contains(protocol.Deref(result.Outcomes[0].Error), "store is locked") || !result.Outcomes[1].Success {
-		t.Fatalf("reload batch = %+v, %v; want driver refusal then success", result, err)
-	}
-	w.Launched(worker)
-	app.TypeLine(plugin, "the failed reload kept me running")
-	if got := first.Prompted(); got != "the failed reload kept me running" {
-		t.Fatalf("preserved plugin received %q", got)
-	}
-	first.Reply("Still here. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, worker, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-}

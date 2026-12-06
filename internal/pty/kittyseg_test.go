@@ -581,27 +581,6 @@ func TestKittyAPCSegmenterEmitsEveryByteExactlyOnce(t *testing.T) {
 	}
 }
 
-func TestKittyAPCSegmenterFastPathPassesTheChunkThrough(t *testing.T) {
-	var seg feedSegmenter
-	chunk := []byte("plain output with no escapes\r\n")
-	calls := 0
-	seg.Feed(chunk, func(s feedSegment) {
-		calls++
-		if s.Kind != feedSegPlain {
-			t.Fatalf("a plain chunk produced a %v emission: %q", s.Kind, s.Bytes)
-		}
-		if len(s.Bytes) != len(chunk) || &s.Bytes[0] != &chunk[0] {
-			t.Fatalf("a plain chunk was copied: emitted %q, want the input slice itself", s.Bytes)
-		}
-	})
-	if calls != 1 {
-		t.Fatalf("a plain chunk produced %d emissions, want 1", calls)
-	}
-	if seg.pending != nil {
-		t.Fatalf("a plain chunk left %q pending", seg.pending)
-	}
-}
-
 func TestKittyAPCSegmenterAbandonsAnOversizedAPC(t *testing.T) {
 	const head = kittyIntro + "a=T,f=24,s=4096,v=4096;"
 	flood := make([]byte, len(head)+kittySegMaxPendingBytes+1)

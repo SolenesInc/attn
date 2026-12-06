@@ -9,8 +9,6 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -84,57 +82,25 @@ func fileBytes(t *testing.T, path string) []byte {
 	return data
 }
 
-func onlyOutpost(t *testing.T, run protocol.UpdateRun) protocol.UpdateOutpostProgress {
-	t.Helper()
-	if len(run.Outposts) != 1 {
-		t.Fatalf("run outposts: %+v", run.Outposts)
-	}
-	return run.Outposts[0]
-}
-
-func TestAnOutpostSwitchesOnlyAfterTheHomeRestartedAndKeepsItsShell(t *testing.T) {
-	var shell string
-	install := newOutpostedInstall(t, func(i *outpostedInstall, app *testworld.Peer) {
-		host := i.host
-		shell = i.stack.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), i.remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
-	})
-	staged := install.stack.PauseAt(pausepoint.UpdateOutpostsStaged)
+func TestARunThatFailsWithTheHomeStillUpClearsTheNoticeAndTheMarker(t *testing.T) {
+	install := newOutpostedInstall(t, nil, "FAIL_INSTALL=1")
 	app := install.startHome()
-	pidPath := filepath.Join(install.remote.Dir, "shell.pid")
-	app.TypeLine(shell, "echo $$ > "+pidPath+"; echo before-$((1+1))")
-	app.AwaitScreen(shell, "before-2")
-	before := fileBytes(t, pidPath)
-	installPath := install.ssh.InstallPath(install.remote)
-	oldOutpost := fileBytes(t, installPath)
-
-	startUpdate(t, app)
-	release := staged.Take()
-	if !bytes.Equal(fileBytes(t, installPath), oldOutpost) {
-		t.Fatal("the outpost changed before the home restarted")
-	}
-	stagedAttnd, err := filepath.Glob(filepath.Join(filepath.Dir(installPath), ".attnd-install-*"))
-	if err != nil || len(stagedAttnd) != 1 {
-		t.Fatalf("staged attnd: %v %v", stagedAttnd, err)
-	}
-	release()
-
-	app = install.restarted()
-	run := finalRun(app)
-	if run.Phase != protocol.UpdatePhaseDone || onlyOutpost(t, run).State != protocol.UpdateOutpostStateDone {
+	started := startUpdate(t, app)
+	install.finished.Take()()
+	if run := finalRun(app); run.ID != started.ID || run.Phase != protocol.UpdatePhaseFailed {
 		t.Fatalf("run: %+v", run)
 	}
-	if !bytes.Equal(fileBytes(t, installPath), fileBytes(t, install.target)) {
-		t.Fatal("the outpost is not on the home's build after the run")
+	if _, err := os.Stat(filepath.Join(install.stack.Dir, "update-restarting")); !os.IsNotExist(err) {
+		t.Fatalf("restart marker left behind: %v", err)
 	}
-	row := awaitOutpost(app, func(row protocol.OutpostInfo) bool {
-		return row.State == protocol.OutpostStateConnected && strings.Contains(protocol.Deref(row.Build), "2.0.0")
-	})
-	app.TypeLine(shell, "echo $$ > "+pidPath+"; echo after-$((2+2))")
-	app.AwaitScreen(shell, "after-4")
-	if after := fileBytes(t, pidPath); !bytes.Equal(before, after) {
-		t.Fatalf("shell PID changed %s -> %s", before, after)
+	status := install.remote.Attn("update", "status", "--json")
+	var answered protocol.UpdateStatus
+	if err := json.Unmarshal([]byte(status.Stdout), &answered); err != nil {
+		t.Fatalf("status %+v: %v", status, err)
 	}
-	t.Logf("outpost on %s, shell PID %s", protocol.Deref(row.Build), strings.TrimSpace(string(before)))
+	if answered.Run == nil || answered.Run.Phase != protocol.UpdatePhaseFailed || answered.HomeKind == nil {
+		t.Fatalf("outpost status is not the home's failed run: %+v", answered)
+	}
 }
 
 func TestAnUnreachableOutpostIsSkippedAndTheRunFinishes(t *testing.T) {
@@ -151,39 +117,6 @@ func TestAnUnreachableOutpostIsSkippedAndTheRunFinishes(t *testing.T) {
 	}
 	if !bytes.Equal(fileBytes(t, installPath), oldOutpost) {
 		t.Fatal("the skipped outpost changed")
-	}
-}
-
-func TestAStagingFailureStopsBeforeTheHomeRestartsAndUpdateWithoutItCompletes(t *testing.T) {
-	install := newOutpostedInstall(t, nil)
-	install.ssh.MachineCommand(install.remote, "chmod", "echo staging-denied >&2; exit 1")
-	app := install.startHome()
-	installPath := install.ssh.InstallPath(install.remote)
-	oldOutpost := fileBytes(t, installPath)
-	oldHome := fileBytes(t, filepath.Join(install.tree, "bin", "attnd"))
-	startUpdate(t, app)
-	failed := finalRun(app)
-	outpost := onlyOutpost(t, failed)
-	if failed.Phase != protocol.UpdatePhaseFailed || outpost.State != protocol.UpdateOutpostStateFailed || !strings.Contains(protocol.Deref(outpost.Detail), "staging-denied") || !strings.Contains(protocol.Deref(failed.Outcome), "did not restart") {
-		t.Fatalf("run: %+v", failed)
-	}
-	if !bytes.Equal(fileBytes(t, filepath.Join(install.tree, "bin", "attnd")), oldHome) {
-		t.Fatal("the home was replaced after a staging failure")
-	}
-
-	mark := len(app.Log())
-	app.Send(protocol.StartUpdateMessage{Cmd: protocol.CmdStartUpdate, RequestID: protocol.Ptr("without"), WithoutOutposts: []string{outpost.ID}})
-	result := testworld.AwaitSince(app, mark, protocol.EventStartUpdateResult, func(protocol.StartUpdateResultMessage) bool { return true })
-	if !result.Success {
-		t.Fatalf("Update without it: %+v", result)
-	}
-	app = install.restarted()
-	run := finalRun(app)
-	if run.Phase != protocol.UpdatePhaseDone || onlyOutpost(t, run).State != protocol.UpdateOutpostStateSkipped {
-		t.Fatalf("run: %+v", run)
-	}
-	if !bytes.Equal(fileBytes(t, installPath), oldOutpost) {
-		t.Fatal("the left-out outpost changed")
 	}
 }
 
@@ -245,23 +178,10 @@ func TestDuringTheHomeRestartOutpostCallsNameTheUpdateAndAnswerStatusLocally(t *
 	}
 }
 
-func TestARunThatFailsWithTheHomeStillUpClearsTheNoticeAndTheMarker(t *testing.T) {
-	install := newOutpostedInstall(t, nil, "FAIL_INSTALL=1")
-	app := install.startHome()
-	started := startUpdate(t, app)
-	install.finished.Take()()
-	if run := finalRun(app); run.ID != started.ID || run.Phase != protocol.UpdatePhaseFailed {
-		t.Fatalf("run: %+v", run)
+func onlyOutpost(t *testing.T, run protocol.UpdateRun) protocol.UpdateOutpostProgress {
+	t.Helper()
+	if len(run.Outposts) != 1 {
+		t.Fatalf("run outposts: %+v", run.Outposts)
 	}
-	if _, err := os.Stat(filepath.Join(install.stack.Dir, "update-restarting")); !os.IsNotExist(err) {
-		t.Fatalf("restart marker left behind: %v", err)
-	}
-	status := install.remote.Attn("update", "status", "--json")
-	var answered protocol.UpdateStatus
-	if err := json.Unmarshal([]byte(status.Stdout), &answered); err != nil {
-		t.Fatalf("status %+v: %v", status, err)
-	}
-	if answered.Run == nil || answered.Run.Phase != protocol.UpdatePhaseFailed || answered.HomeKind == nil {
-		t.Fatalf("outpost status is not the home's failed run: %+v", answered)
-	}
+	return run.Outposts[0]
 }

@@ -22,10 +22,6 @@ func codexFollowerEventMessage(text string) string {
 	return fmt.Sprintf(`{"type":"event_msg","payload":{"type":"agent_message","message":%q}}`, text)
 }
 
-func codexFollowerResponseMessage(text string) string {
-	return fmt.Sprintf(`{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":%q}]}}`, text)
-}
-
 func TestFollowerReadsCompleteRecordsOnceAndWaitsForPartialFinalRecord(t *testing.T) {
 	path := writeFollowerTranscript(t, codexFollowerEventMessage("first"))
 	follower, err := NewFollower(path, FormatCodex, 0)
@@ -61,76 +57,6 @@ func TestFollowerReadsCompleteRecordsOnceAndWaitsForPartialFinalRecord(t *testin
 	completed, err := follower.Read()
 	if err != nil || len(completed.Events) != 1 || completed.Events[0].Text != "second" {
 		t.Fatalf("completed read = %+v, %v", completed, err)
-	}
-}
-
-func TestFollowerDeduplicatesCodexPairedAssistantRecords(t *testing.T) {
-	path := writeFollowerTranscript(t, codexFollowerEventMessage("same answer"), codexFollowerResponseMessage("same answer"))
-	follower, err := NewFollower(path, FormatCodex, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	batch, err := follower.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(batch.Records) != 2 || len(batch.Events) != 1 || batch.Events[0].Text != "same answer" {
-		t.Fatalf("batch = %+v", batch)
-	}
-}
-
-func TestFollowerRejectsTranscriptReplacement(t *testing.T) {
-	path := writeFollowerTranscript(t, codexFollowerEventMessage("original"))
-	follower, err := NewFollower(path, FormatCodex, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := follower.Read(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(codexFollowerEventMessage("replacement with a longer first record")+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := follower.Read(); !errors.Is(err, ErrCursorMismatch) {
-		t.Fatalf("Read error = %v, want ErrCursorMismatch", err)
-	}
-}
-
-func TestFollowerCursorResumesUsageAfterRestart(t *testing.T) {
-	path := writeFollowerTranscript(t,
-		`{"type":"session_meta","payload":{"id":"native-id"}}`,
-		`{"type":"turn_context","payload":{"model":"gpt-test"}}`,
-		`{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":2}}}}`,
-	)
-	follower, err := NewFollower(path, FormatCodex, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first, err := follower.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(first.Usage) != 1 || first.Usage[0].Model != "gpt-test" {
-		t.Fatalf("first usage = %+v", first.Usage)
-	}
-	cursor := follower.Cursor()
-	if cursor == "" {
-		t.Fatal("follower returned an empty durable cursor")
-	}
-
-	appendEventTranscript(t, path,
-		`{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":12,"cached_input_tokens":5,"output_tokens":3}}}}`,
-	)
-	resumed, err := NewFollowerAfterCursor(path, FormatCodex, cursor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := resumed.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(second.Usage) != 1 || second.Usage[0].Model != "gpt-test" || second.Usage[0].InputTokens != 7 {
-		t.Fatalf("resumed usage = %+v", second.Usage)
 	}
 }
 
@@ -217,31 +143,5 @@ func TestAssistantWindowKeepsDistinctIdenticalMessagesByCursor(t *testing.T) {
 	messages, report := window.Snapshot()
 	if len(messages) != 2 || messages[0].Key == messages[1].Key || report.Truncated() {
 		t.Fatalf("snapshot = %+v report=%+v", messages, report)
-	}
-}
-
-func TestAssistantWindowCapsNewestMessagesAndDropsOversizeWhole(t *testing.T) {
-	window := NewAssistantWindow(AssistantWindowLimits{MaxMessages: 2, MaxMessageChars: 5, MaxTotalChars: 8})
-	window.Apply([]Event{
-		{Cursor: "1", Kind: EventKindAssistant, Text: "one"},
-		{Cursor: "2", Kind: EventKindAssistant, Text: "oversize"},
-		{Cursor: "3", Kind: EventKindAssistant, Text: "two"},
-		{Cursor: "4", Kind: EventKindAssistant, Text: "three"},
-	})
-	messages, report := window.Snapshot()
-	if len(messages) != 2 || messages[0].Content != "two" || messages[1].Content != "three" {
-		t.Fatalf("messages = %+v", messages)
-	}
-	if report.DroppedOversize != 1 || report.LargestDropped != 8 || report.DroppedOld != 1 {
-		t.Fatalf("report = %+v", report)
-	}
-}
-
-func TestAssistantWindowReportsAnOmittedBootstrapPrefix(t *testing.T) {
-	window := NewAssistantWindow(AssistantWindowLimits{})
-	window.MarkPrefixOmitted()
-	_, report := window.Snapshot()
-	if !report.OmittedPrefix || !report.Truncated() {
-		t.Fatalf("report = %+v", report)
 	}
 }

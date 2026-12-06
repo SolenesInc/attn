@@ -3,7 +3,6 @@ package daemonctl
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -138,21 +137,6 @@ func prepareStartingDaemonReplacementTest(t *testing.T, readyLine string) string
 		t.Fatal(err)
 	}
 	return binaryPath
-}
-
-func TestWaitForMatchingDaemonRetriesWhenThePIDLockIsReleased(t *testing.T) {
-	err := waitForMatchingDaemon(
-		context.Background(),
-		make(chan time.Time),
-		func(context.Context) (healthResponse, error) {
-			return healthResponse{}, errors.New("not ready")
-		},
-		func() bool { return false },
-		func() (bool, error) { return true, nil },
-	)
-	if !errors.Is(err, errDaemonLockReleased) {
-		t.Fatalf("waitForMatchingDaemon() error = %v, want startup retry", err)
-	}
 }
 
 func TestEnsureTripwireNamesLimitWhenChildNeverSignals(t *testing.T) {

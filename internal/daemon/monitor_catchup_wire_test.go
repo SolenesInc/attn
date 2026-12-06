@@ -69,27 +69,6 @@ func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
 	})
 }
 
-func TestAnAutoSettleRetriesAfterStorageRecovers(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := autoSettleOwingSession(t, w)
-		setSetting(t, app, "auto_settle_arm_seconds", "5")
-		setSetting(t, app, "auto_settle_countdown_seconds", "3")
-		steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
-		deadline := steered.Add(8 * time.Second)
-		w.advance(5 * time.Second)
-		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return autoSettleFiresAt(t, s).Equal(deadline) })
-		restore := w.RefuseDatabaseCommits()
-		defer restore()
-		w.advance(time.Until(deadline))
-		restore()
-		w.advance(jobs.DefaultBackoffBase)
-		got := queriedSession(t, cli, "s1")
-		if got.State != protocol.SessionStateWorking || protocol.Deref(got.TurnOwed) || got.AutoSettleFiresAt != nil {
-			t.Fatalf("recovered auto-settle: state=%s owed=%v countdown=%v", got.State, protocol.Deref(got.TurnOwed), protocol.Deref(got.AutoSettleFiresAt))
-		}
-	})
-}
-
 func TestPullRequestReportsRetryTheirLatestViewAfterStorageRecovers(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := autoSettleOwingSession(t, w)

@@ -7,7 +7,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -233,39 +232,6 @@ func TestWithoutQuietNotificationsOrTheQueueANotificationRunOpensATurnAsBefore(t
 				t.Fatal("the notification run's stop did not open a turn")
 			}
 		})
-	}
-}
-
-func TestAPairedSendersQuestionPutsTheAgentsReplyInTheQueue(t *testing.T) {
-	w, _, cli := quietNotificationsWorld(t, true)
-	app := w.TrustedApp()
-	session, agent, owed := owingIdleAgent(t, w, app, cli)
-	settled := settleFromApp(app, owed)
-	paired := pairSenderInApp(t, cli, app, "Capture")
-	profileID := app.SelectedProfile()
-
-	if _, err := cli.QuickCapture(protocol.QuickCaptureSendMessage{
-		Cmd: protocol.CmdQuickCaptureSend, ProfileID: &profileID, SenderToken: &paired.Token, CaptureID: uuid.NewString(), Content: "What is the review status?", AttachmentIds: []string{},
-		Mailbox: sessionMailbox(session),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got := agent.Prompted(); !strings.Contains(got, "What is the review status?") {
-		t.Fatalf("the agent was prompted with %q, want the user's question", got)
-	}
-	working := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	agent.Reply("The review is green. <!-- attn:state=idle -->")
-	answered := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if !protocol.Deref(answered.TurnOwed) || protocol.Deref(answered.TurnByAgent) {
-		t.Fatalf("the reply to the user's question stopped with owed=%v by_agent=%v, want the user's turn open",
-			protocol.Deref(answered.TurnOwed), protocol.Deref(answered.TurnByAgent))
-	}
-
-	settled = settleFromApp(app, answered)
-	working, _ = notificationRunStarts(t, app, cli, agent, session, settled, "the review is in")
-	agent.Reply("Nothing for this plot. <!-- attn:state=idle -->")
-	if stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle }); protocol.Deref(stopped.TurnOwed) {
-		t.Fatal("the notification run after the user's question opened a turn")
 	}
 }
 

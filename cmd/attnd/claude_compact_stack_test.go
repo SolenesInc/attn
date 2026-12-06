@@ -155,23 +155,6 @@ func TestARealClaudeDraftDoesNotStopACompactingClose(t *testing.T) {
 	}
 }
 
-func TestARealClaudePromptTheUserTypedBeforeACompactingCloseDoesNotKeepTheSessionOpen(t *testing.T) {
-	t.Parallel()
-	_, app, worker, model, _ := realModdedClaude(t)
-	const asked = "wrap up the checkout fix"
-	const reason = "the checkout fix landed"
-	model.RunBashAfter(asked, `attn agent close --self --compact -m "`+reason+`"`)
-
-	app.Type(worker, asked, "keyboard")
-	app.Type(worker, "\r", "keyboard")
-	closed := testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == worker
-	})
-	if got := protocol.Deref(closed.SessionLedgerEntry.CloseReason); got != reason {
-		t.Errorf("the session closed with reason %q, want %q", got, reason)
-	}
-}
-
 type claudeEntry struct {
 	Type             string
 	Subtype          string

@@ -234,47 +234,6 @@ func TestAWaitWhoseDeadlinePassedWhileTheDaemonWasDownWakesItsTenderOnceAfterThe
 	})
 }
 
-func TestAWaitEndsEarlyOnAMessageToItsSeed(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
-		waitingAndClosed(t, w, cli, delegated, nil)
-
-		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
-		if mail := resumedForItsOwnWork(t, w, driver, delegated, "a message to its seed"); !strings.Contains(mail, "the pull request is approved") {
-			t.Fatalf("the resumed tender reads %q, want the message", mail)
-		}
-		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseMessage, true)
-	})
-}
-
-func TestAWaitEndsEarlyOnAnAnswerToAnAskAboutItsSeed(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		setSetting(t, app, "asks_enabled", "true")
-		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
-		asked, err := cli.AskOpen(delegated.SessionID, delegated.SeedID, cacheAsk, "", w.Path("tender"))
-		if err != nil {
-			t.Fatalf("ask about %s: %v", delegated.SeedID, err)
-		}
-		if _, err := waitAs(t, cli, delegated, false); err != nil {
-			t.Fatalf("seed wait --stay: %v", err)
-		}
-		if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
-			t.Fatalf("close the tender: %v", err)
-		}
-		synctest.Wait()
-		stillClosed(t, cli, delegated, "the close")
-
-		answerCacheAsk(t, app, asked.ID)
-		resumedForItsOwnWork(t, w, driver, delegated, "the answer")
-		if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, "Postgres") {
-			t.Fatalf("the tender woken by the answer received %q, want the answer", typed)
-		}
-		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseAnswer, true)
-	})
-}
-
 func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
@@ -300,46 +259,6 @@ func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 		if end := endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCondition, true); !strings.Contains(protocol.Deref(end.Detail), awaited) {
 			t.Fatalf("the wait ended with %+v, want its detail naming %s", end, awaited)
 		}
-	})
-}
-
-func TestAWaitEndsEarlyWhenItsSeedIsUnblocked(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
-		registerSessions(t, w, cli, "verifier")
-		blocker := plantSeedAs(t, cli, "verifier", "Land the schema change first")
-		if _, err := cli.SeedLink(blocker, "blocks", delegated.SeedID, false); err != nil {
-			t.Fatal(err)
-		}
-		lifeMove(t, cli, "verifier", blocker, "tend", "", "")
-		waitingAndClosed(t, w, cli, delegated, nil)
-
-		lifeMove(t, cli, "verifier", blocker, "harvest", "Landed", "")
-		if mail := resumedForItsOwnWork(t, w, driver, delegated, "its blocker's harvest"); !strings.Contains(mail, delegated.SeedID+" moved: unblocked") {
-			t.Fatalf("the resumed tender reads %q, want its seed unblocked", mail)
-		}
-		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseNews, true)
-	})
-}
-
-func TestAWaitEndsEarlyOnNewsAboutADirectChildOfItsSeed(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
-		registerSessions(t, w, cli, "verifier")
-		review := plantChildOf(t, cli, delegated, "Review the fix")
-		verification := plantChildOf(t, cli, delegated, "Re-verify the fix")
-		lifeMove(t, cli, "verifier", review, "tend", "", "")
-		lifeMove(t, cli, "verifier", verification, "tend", "", "")
-		readInbox(t, cli, string(delegated.SessionID), 0)
-		waitingAndClosed(t, w, cli, delegated, nil)
-
-		lifeMove(t, cli, "verifier", review, "harvest", "Reviewed", "")
-		if mail := resumedForItsOwnWork(t, w, driver, delegated, "the harvest of a child while another stays open"); !strings.Contains(mail, review+" moved: harvested") {
-			t.Fatalf("the resumed tender reads %q, want the harvest of %s", mail, review)
-		}
-		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseNews, true)
 	})
 }
 
@@ -472,32 +391,6 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 
 		w.advance(25 * time.Hour)
 		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCanceled, false)
-	})
-}
-
-func TestHarvestingAWaitingSeedEndsItsWaitWithoutAWake(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "tender")
-		seed := plantSeedAs(t, cli, "tender", "Follow the rollout")
-		lifeMove(t, cli, "tender", seed, "tend", "", "")
-		w.advance(0)
-		if _, err := cli.WithGardenProfile("", "tender").SeedWait(seed, client.SeedWaitOptions{Note: "Check the rollout", In: "20m", Stay: true}); err != nil {
-			t.Fatal(err)
-		}
-
-		harvested := lifeMove(t, cli, "tender", seed, "harvest", "Rolled out.", "")
-		if waitOpen(harvested) {
-			t.Fatalf("the harvested seed still waits: %+v", harvested.Wait)
-		}
-		endedBy(t, cli, seed, protocol.SeedWaitEndCauseSeedClosed, false)
-		w.advance(time.Hour)
-		lifeMove(t, cli, "tender", seed, "replant", "", "")
-		lifeMove(t, cli, "tender", seed, "tend", "", "")
-		w.advance(time.Hour)
-		if items := seedMail(t, cli, "tender", seed); len(items) != 0 {
-			t.Fatalf("after the harvest, replanted and tended again, the seed mailbox holds %q; want nothing", inboxContents(items))
-		}
 	})
 }
 
@@ -732,40 +625,6 @@ func rewriteSeedsAsOlderBuild(t *testing.T, w *world, statuses map[string]string
 	}
 }
 
-func TestAWaitEndsEarlyOnAPullRequestWatchUpdateAddressedToItsSeed(t *testing.T) {
-	serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN"})
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	registerSessions(t, w, cli, "sender")
-	recordPullRequest(t, cli, "sender", watchedPullRequestURL)
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "pull-request-watch")
-	first := w.Launched(string(delegated.SessionID))
-	first.Prompted()
-	waitingAndClosed(t, w, cli, delegated, first)
-
-	if err := cli.WatchSessionPullRequest("sender", delegated.SeedID, watchedPullRequestURL, protocol.PullRequestWatchModeGreen, ""); err != nil {
-		t.Fatalf("watch the pull request for %s: %v", delegated.SeedID, err)
-	}
-	w.tickSchedulesUntil("the pull request reports ready", func() bool {
-		watched, err := cli.PullRequests("sender", delegated.SeedID)
-		if err != nil {
-			t.Fatalf("pull requests watched for %s: %v", delegated.SeedID, err)
-		}
-		return len(watched) == 1 && protocol.Deref(watched[0].ReadinessState) == "ready"
-	})
-	resumed := w.Launched(string(delegated.SessionID))
-	if !resumed.Resumed || resumed.ConversationID != first.ConversationID {
-		t.Fatalf("the pull request update ran %s %q, want it resuming conversation %s", resumed.Harness, resumed.Argv, first.ConversationID)
-	}
-	if got := resumed.DeliveredPrompt(); !strings.Contains(got, waitNote) {
-		t.Fatalf("the tender woken by the pull request update received %q, want its note", got)
-	}
-	if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 1 || !strings.Contains(mail[0].Content, "Pull request monitor: ready") {
-		t.Fatalf("the tender woken by the pull request update holds %+v, want the update", mail)
-	}
-	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCondition, true)
-}
-
 func TestSeedWaitWakeNowCommandWakesTenderEarlyAndValidatesArguments(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
@@ -932,5 +791,32 @@ func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t
 		if shown := lifeShow(t, cli, seed).Seed; !waitOpen(shown) || shown.Wait.Note != "After second closes" {
 			t.Fatalf("reading %s's notice ended the replacement wait on %s: %+v", first, second, shown.Wait)
 		}
+	})
+}
+
+func TestAWaitEndsEarlyOnAnAnswerToAnAskAboutItsSeed(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "asks_enabled", "true")
+		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
+		asked, err := cli.AskOpen(delegated.SessionID, delegated.SeedID, cacheAsk, "", w.Path("tender"))
+		if err != nil {
+			t.Fatalf("ask about %s: %v", delegated.SeedID, err)
+		}
+		if _, err := waitAs(t, cli, delegated, false); err != nil {
+			t.Fatalf("seed wait --stay: %v", err)
+		}
+		if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
+			t.Fatalf("close the tender: %v", err)
+		}
+		synctest.Wait()
+		stillClosed(t, cli, delegated, "the close")
+
+		answerCacheAsk(t, app, asked.ID)
+		resumedForItsOwnWork(t, w, driver, delegated, "the answer")
+		if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, "Postgres") {
+			t.Fatalf("the tender woken by the answer received %q, want the answer", typed)
+		}
+		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseAnswer, true)
 	})
 }

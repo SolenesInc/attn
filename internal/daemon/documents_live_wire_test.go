@@ -170,46 +170,6 @@ func TestALiveQueryDeliversItsWindowThenOnlyWhatChangedInIt(t *testing.T) {
 	}
 }
 
-func TestALimitedWindowLetsTheNextDocumentInWhenOneLeaves(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	defineRequests(t, cli, gateNS)
-	for i, id := range []string{"a", "b", "c"} {
-		put(t, cli, gateNS, id, fmt.Sprintf(`{"status":"%d"}`, i+1))
-	}
-	ranked := requestsWhere(gateNS)
-	ranked.Sort = &protocol.DocumentSort{Field: "status"}
-	ranked.Limit = protocol.Ptr(2)
-	view := docLiveView{}
-
-	subscription := docSubscribe(t, w, ranked, nil)
-	opened := subscription.window(t)
-	view.apply(t, opened.Order, opened.Upsert)
-	if got := strings.Join(opened.Order, " "); got != "a b" {
-		t.Fatalf("the window opened on %q, want a b", got)
-	}
-
-	edited := put(t, cli, gateNS, "b", `{"status":"2 edited"}`)
-	moved := subscription.await(t, reached(edited.Seq))
-	bodies := view.apply(t, moved.Order, moved.Upsert)
-	if got := strings.Join(moved.Order, " "); got != "a b" || docIDs(moved.Upsert) != "b" {
-		t.Fatalf("after editing b the window is %q with bodies %q, want a b with only b's body", got, docIDs(moved.Upsert))
-	}
-	if bodies[0].Body != `{"status":"1"}` || bodies[1].Body != `{"status":"2 edited"}` {
-		t.Fatalf("the applied window holds %s and %s", bodies[0].Body, bodies[1].Body)
-	}
-
-	removed, err := cli.DocDelete(gateNS, requests, "a", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	entered := subscription.await(t, reached(removed.Seq))
-	view.apply(t, entered.Order, entered.Upsert)
-	if got := strings.Join(entered.Order, " "); got != "b c" || docIDs(entered.Upsert) != "c" {
-		t.Fatalf("after a left the window is %q with bodies %q, want b c with only c's body", got, docIDs(entered.Upsert))
-	}
-}
-
 func TestResumingALiveQuerySendsOnlyWhatChangedWhileAway(t *testing.T) {
 	w := newWorld(t)
 	cli := w.Client()

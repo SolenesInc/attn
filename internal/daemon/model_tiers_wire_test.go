@@ -21,19 +21,6 @@ func harnessCatalog(app *testworld.Peer, harness string, refresh bool) protocol.
 		protocol.EventHarnessModelsResult, func(result protocol.HarnessModelsResultMessage) bool { return result.RequestID == id })
 }
 
-func TestCodexModelsCarryTheDefaultEffortCodexReports(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	codex := harnessCatalog(w.App(), "codex", false)
-	if !codex.Success || len(codex.Models) == 0 {
-		t.Fatalf("Codex catalog = %+v, want its models", codex)
-	}
-	for _, m := range codex.Models {
-		if protocol.Deref(m.DefaultEffort) != fakeagent.CodexDefaultEffort {
-			t.Errorf("Codex model %s has default effort %q, want %q as model/list reports it", m.ID, protocol.Deref(m.DefaultEffort), fakeagent.CodexDefaultEffort)
-		}
-	}
-}
-
 func TestModelTiersAndDefaultsFollowReportedOrderAndOverridesWithoutRediscovery(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
@@ -210,5 +197,18 @@ func tierCallAfterTheExecutableReturns(t *testing.T, configured bool) {
 	checkCatalog()
 	if model := call(); model != chosen {
 		t.Errorf("after another Settings refresh, model = %q, want %q", model, chosen)
+	}
+}
+
+func TestCodexModelsCarryTheDefaultEffortCodexReports(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	codex := harnessCatalog(w.App(), "codex", false)
+	if !codex.Success || len(codex.Models) == 0 {
+		t.Fatalf("Codex catalog = %+v, want its models", codex)
+	}
+	for _, m := range codex.Models {
+		if protocol.Deref(m.DefaultEffort) != fakeagent.CodexDefaultEffort {
+			t.Errorf("Codex model %s has default effort %q, want %q as model/list reports it", m.ID, protocol.Deref(m.DefaultEffort), fakeagent.CodexDefaultEffort)
+		}
 	}
 }

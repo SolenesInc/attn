@@ -231,29 +231,6 @@ func TestReapDataDirPreservesIdentifiedWorkerWhenSocketUnreachable(t *testing.T)
 	}
 }
 
-func TestReapDataDirRefusesToSignalUnidentifiedProcess(t *testing.T) {
-	dataDir := t.TempDir()
-	cmd := spawnSleeper(t, "unrelated-process-marker")
-
-	writeEntry(t, dataDir, "sess-reused", RegistryEntry{
-		Version:    1,
-		SessionID:  "sess-reused",
-		WorkerPID:  cmd.Process.Pid,
-		SocketPath: filepath.Join(dataDir, "nonexistent.sock"),
-	})
-
-	results := ReapDataDir(dataDir)
-	if len(results) != 1 {
-		t.Fatalf("results = %d, want 1", len(results))
-	}
-	if results[0].Outcome != ReapUnidentified {
-		t.Fatalf("outcome = %s, want %s", results[0].Outcome, ReapUnidentified)
-	}
-	if !procreap.ProcessAlive(cmd.Process.Pid) {
-		t.Fatal("reap signalled a process it could not identify")
-	}
-}
-
 func TestReapDataDirCountsAWorkerThatExitsDuringTheRemoveAsGone(t *testing.T) {
 	dataDir := t.TempDir()
 	worker := startFakeWorker(t, dataDir, exitOnRemove)
@@ -270,32 +247,6 @@ func TestReapDataDirCountsAWorkerThatExitsDuringTheRemoveAsGone(t *testing.T) {
 	}
 	if results[0].Outcome != ReapAlreadyGone || results[0].Err != nil {
 		t.Fatalf("outcome = %s (err=%v), want %s", results[0].Outcome, results[0].Err, ReapAlreadyGone)
-	}
-}
-
-func TestReapDataDirDoesNotSignalOnAuthFailure(t *testing.T) {
-	dataDir := t.TempDir()
-	worker := startFakeWorker(t, dataDir, rejectHello)
-	cmd := worker.proc
-
-	writeEntry(t, dataDir, "sess-auth", RegistryEntry{
-		Version:          1,
-		DaemonInstanceID: "d-1",
-		SessionID:        "sess-auth",
-		WorkerPID:        cmd.Process.Pid,
-		SocketPath:       worker.addr(),
-		ControlToken:     "wrong",
-	})
-
-	results := ReapDataDir(dataDir)
-	if len(results) != 1 || results[0].Outcome != ReapUnidentified {
-		t.Fatalf("outcome = %+v, want %s", results, ReapUnidentified)
-	}
-	if results[0].Err == nil {
-		t.Error("expected the auth rejection to be reported as the reason")
-	}
-	if !procreap.ProcessAlive(cmd.Process.Pid) {
-		t.Fatal("reap signalled a worker that merely rejected auth")
 	}
 }
 

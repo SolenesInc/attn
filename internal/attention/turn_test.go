@@ -7,28 +7,6 @@ import (
 	"github.com/victorarias/attn/internal/sessionstate"
 )
 
-func TestOpensTurn(t *testing.T) {
-	tests := []struct {
-		state protocol.SessionState
-		want  bool
-	}{
-		{protocol.SessionStateWaitingInput, true},
-		{protocol.SessionStatePendingApproval, true},
-		{protocol.SessionStateUnknown, true},
-		{protocol.SessionStateLaunching, false},
-		{protocol.SessionStateWorking, false},
-		{protocol.SessionStateScheduled, false},
-		{protocol.SessionStateRecoverable, false},
-		{protocol.SessionStateIdle, true},
-	}
-
-	for _, tt := range tests {
-		if got := OpensTurn(tt.state); got != tt.want {
-			t.Errorf("OpensTurn(%q) = %v, want %v", tt.state, got, tt.want)
-		}
-	}
-}
-
 func TestBreaksSnooze(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -58,5 +36,27 @@ func TestBreaksSnooze(t *testing.T) {
 				t.Errorf("BreaksSnooze(%q, %q) = %v, want %v", tt.state, tt.reason, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestOpensTurn(t *testing.T) {
+	tests := []struct {
+		state protocol.SessionState
+		want  bool
+	}{
+		{protocol.SessionStateWaitingInput, true},
+		{protocol.SessionStatePendingApproval, true},
+		{protocol.SessionStateUnknown, true},
+		{protocol.SessionStateLaunching, false},
+		{protocol.SessionStateWorking, false},
+		{protocol.SessionStateScheduled, false},
+		{protocol.SessionStateRecoverable, false},
+		{protocol.SessionStateIdle, true},
+	}
+
+	for _, tt := range tests {
+		if got := OpensTurn(tt.state); got != tt.want {
+			t.Errorf("OpensTurn(%q) = %v, want %v", tt.state, got, tt.want)
+		}
 	}
 }

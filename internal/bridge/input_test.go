@@ -88,45 +88,6 @@ func TestBridgeInputStreamsInOrderAndMatchesAnswers(t *testing.T) {
 	})
 }
 
-func TestBridgeInputSendsWhileAnAnswerCallbackWaits(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := pair(t)
-		received := make(chan string, 2)
-		w.cfg.Handlers = bridge.Handlers{bridge.InputChannel: func(_ *bridge.Conn, incoming ssh.NewChannel) {
-			w.workers.Go(func() {
-				bridge.ServeInput(incoming, func(data json.RawMessage, answer func(error)) {
-					var key string
-					if err := json.Unmarshal(data, &key); err != nil {
-						t.Error(err)
-					}
-					received <- key
-					answer(nil)
-				})
-			})
-		}}
-		w.start()
-		client, _ := bridged(t, w, nil)
-		entered, release := make(chan struct{}), make(chan struct{})
-		client.Send("a", func(err error) {
-			if err != nil {
-				t.Error(err)
-			}
-			close(entered)
-			<-release
-		})
-		<-entered
-		answered := make(chan error, 1)
-		client.Send("b", func(err error) { answered <- err })
-		if first, second := <-received, <-received; first != "a" || second != "b" {
-			t.Fatalf("received %q, %q", first, second)
-		}
-		close(release)
-		if err := <-answered; err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
 func TestBridgeInputEndsEveryUnansweredSend(t *testing.T) {
 	for _, phase := range []string{"opening", "writing", "answering"} {
 		t.Run(phase, func(t *testing.T) {

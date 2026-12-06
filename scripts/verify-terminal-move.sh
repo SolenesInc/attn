@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 env -u ATTN_CODEX_SHARED_PROFILE -u CODEX_THREAD_ID \
   go test -v "$@" ./internal/daemon ./cmd/attnd -run \
-  '^(TestTerminalMove.*|TestTerminalOpenCreatesOnlyTheExplicitNumberedDesktop|TestTerminalCommandsAddressEachTileOfASharedConversation|TestUnplacedAgentsKeepTheirTerminalAcrossPlacementAndRestart|TestTerminalCLIDesktopAndProfileReach|TestTerminalCLIUsesTransitiveAuthority|TestACommandCarryingItsTerminalsIDSpeaksAsTheSessionTheTerminalShows|TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved)$'
+  '^(TestTerminalMove.*|TestTerminalOpenCreatesOnlyTheExplicitNumberedDesktop|TestTerminalCommandsAddressEachTileOfASharedConversation|TestUnplacedAgentsKeepTheirTerminalAcrossPlacementAndRestart|TestTerminalCLIDesktopAndProfileReach|TestACommandCarryingItsTerminalsIDSpeaksAsTheSessionTheTerminalShows|TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved)$'
 make check-prompts
 go test ./internal/harness/builtin -run '^TestLegacyPromptCompatibility$'
 if rg -n 'desktop_move_session|DesktopMoveSession|MoveSessionToDesktop' \

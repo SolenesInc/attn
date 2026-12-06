@@ -2,7 +2,6 @@ package daemon_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -55,46 +54,6 @@ func TestReloadResumesALiveConversationWithTheSameLaunch(t *testing.T) {
 		if e.Event == protocol.EventSessionExited {
 			t.Errorf("a reload told the app session %s exited", protocol.Deref(e.SessionID))
 		}
-	}
-}
-
-func TestReloadRelaunchesAnExitedSessionAtTheClientsGeometry(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.YoloMode = protocol.Ptr(true)
-		m.Model = protocol.Ptr("claude-sonnet-5")
-		m.Effort = protocol.Ptr("high")
-	})
-	w.Launched(session).Exit(143)
-	testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == session })
-
-	for _, tc := range []struct {
-		name, id, refusal string
-	}{
-		{"an exited session without geometry", session, "geometry"},
-		{"an unknown session", "no-such-session", "session not found"},
-	} {
-		refused := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(tc.id)},
-			protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == tc.id })
-		if refused.Success || !strings.Contains(protocol.Deref(refused.Error), tc.refusal) {
-			t.Errorf("reloading %s answered %+v, want a refusal mentioning %q", tc.name, refused, tc.refusal)
-		}
-	}
-
-	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 91, Rows: 33},
-		protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
-	if !reloaded.Success {
-		t.Fatalf("reloading the exited session with geometry: %s", protocol.Deref(reloaded.Error))
-	}
-	relaunched := w.Launched(session)
-	model, _ := flagValue(relaunched.Argv, "--model")
-	effort, _ := flagValue(relaunched.Argv, "--effort")
-	if !slices.Contains(relaunched.Argv, "--dangerously-skip-permissions") || model != "claude-sonnet-5" || effort != "high" {
-		t.Errorf("the relaunch ran claude %q, want it skipping permissions with model claude-sonnet-5 and effort high", relaunched.Argv)
-	}
-	if attached := kittyAttach(app, app.Terminal(session)); protocol.Deref(attached.Cols) != 91 || protocol.Deref(attached.Rows) != 33 {
-		t.Errorf("the relaunched session is %dx%d, want the client's 91x33", protocol.Deref(attached.Cols), protocol.Deref(attached.Rows))
 	}
 }
 

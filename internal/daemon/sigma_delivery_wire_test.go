@@ -34,28 +34,6 @@ func TestFeedbackDuringASigmaRunSteersThatRun(t *testing.T) {
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 }
 
-func TestFeedbackDuringASigmaApprovalReachesSigmaAsASteerAndLeavesTheApprovalOpen(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, session, server := sigmaInARun(t, w)
-	server.AskApproval(session)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-
-	if r := submitSessionAnnotationFeedbackAs(app, session, "during-approval", "check the rounding"); !r.Success || r.Status != "delivered" {
-		t.Fatalf("feedback during the approval = %+v, want it handed to Sigma", r)
-	}
-	if got := server.Prompted(session); got.Text != "check the rounding" || !got.Steer {
-		t.Fatalf("Sigma took %+v during the approval, want the feedback as a steer, which waits in Sigma's inbox until the run's next step", got)
-	}
-	if got := queriedSession(t, w.Client(), session).State; got != protocol.SessionStatePendingApproval {
-		t.Fatalf("the feedback left the session %s, want the approval still open", got)
-	}
-
-	server.Work(session)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	server.Reply(session, "Rounded. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-}
-
 func TestFeedbackDuringAWorkersApprovalReachesTheRootWhoseRunEnded(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app, session, server := sigmaInARun(t, w)

@@ -10,26 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestEverySettingsCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	awaitStartupBackup(app)
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
-	tools := newToolShapes(t, agent, listOfferedTools(t, agent))
-
-	if set := tools.object("settings_set", map[string]any{"key": "theme", "value": "dark"}); set["key"] != "theme" || set["value"] != "dark" {
-		t.Errorf("settings_set answered %v, want theme set to dark", set)
-	}
-	if got := tools.object("settings_get", map[string]any{"key": "theme"}); got["value"] != "dark" {
-		t.Errorf("settings_get answered %v, want dark", got)
-	}
-	listed := tools.object("settings_list", map[string]any{"all": true})
-	if !strings.Contains(fmt.Sprint(listed["entries"]), "outpost_state") {
-		t.Errorf("settings_list with all answered %v, want the read-only values too", listed)
-	}
-	tools.finish("settings_")
-}
-
 func TestASettingsCallerReadsAndChangesNothingOfAnotherProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

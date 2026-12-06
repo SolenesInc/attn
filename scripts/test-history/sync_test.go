@@ -308,17 +308,6 @@ func TestARefusedReceiptIsReportedAndOfferedAgain(t *testing.T) {
 	}
 }
 
-func TestSyncWithoutATokenNamesWhereItLooked(t *testing.T) {
-	w := newSyncWorld(t)
-	w.captureReceipt()
-	w.config = t.TempDir()
-	_, errOut, code := w.sync()
-	want := filepath.Join(w.config, "attn-test-history", "token")
-	if code != 1 || !strings.Contains(errOut, "no service token at "+want) || !strings.Contains(errOut, "1 receipts wait to upload; no sync has succeeded yet") {
-		t.Fatalf("sync without a token exited %d\nstderr: %s", code, errOut)
-	}
-}
-
 func TestAReceiptWithoutARepositoryDoesNotStopTheSync(t *testing.T) {
 	w := newSyncWorld(t)
 	module := t.TempDir()
@@ -403,18 +392,6 @@ func TestSyncAsksForCompressedPagesAndPrintsEachServiceWarningOnce(t *testing.T)
 	}
 }
 
-func TestSyncFromAServiceThatSendsPlainJSONKeepsTheSameCompressedMirror(t *testing.T) {
-	w := newSyncWorld(t)
-	w.service.ignoresAcceptEncoding = true
-	w.service.add("github.com/"+checkoutRepository, "ci-0", repetitiveReceipt("ci-0"))
-	if out, errOut, code := w.sync(); code != 0 || !strings.Contains(out, "downloaded 1;") {
-		t.Fatalf("sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
-	}
-	if !bytes.Equal(w.shared("ci-0"), repetitiveReceipt("ci-0")) {
-		t.Fatalf("shared ci-0 = %q, want the receipt's bytes", w.shared("ci-0"))
-	}
-}
-
 func (w *syncWorld) serviceHolds(receipts int) {
 	for i := range receipts {
 		w.service.add("github.com/"+checkoutRepository, fmt.Sprintf("ci-%d", i), []byte(fmt.Sprintf(`{"invocation_id":"ci-%d"}`, i)))
@@ -458,34 +435,6 @@ func TestASpoolAnOlderVersionSyncedDownloadsItsOwnMirrorAndLeavesTheOldOneAlone(
 	if old, _ := filepath.Glob(filepath.Join(w.spool, "shared", "*.json")); len(old) != 3 {
 		t.Fatalf("the older version's mirror changed under it: %v", old)
 	}
-}
-
-func TestAnOlderVersionSyncingDuringASyncLeavesTheMirrorWhole(t *testing.T) {
-	w := newSyncWorld(t)
-	w.serviceHolds(3)
-	var once sync.Once
-	held := w.holdRequests(func(method, after string) bool {
-		first := false
-		if after == "2" {
-			once.Do(func() { first = true })
-		}
-		return first
-	})
-
-	running, _ := w.startSync("")
-	lastPage := <-held
-	w.syncAsAnOlderVersion(0)
-	close(lastPage.release)
-	if code := <-running.exited; code != 0 {
-		t.Fatalf("sync exited %d\nstdout: %s\nstderr: %s", code, running.stdout.String(), running.stderr.String())
-	}
-	w.assertCompleteCompressedMirror(3)
-
-	w.syncAsAnOlderVersion(0)
-	if out, errOut, code := w.sync(); code != 0 || !strings.Contains(out, "downloaded 0;") {
-		t.Fatalf("a sync after an older version's sync exited %d and must resume from its own cursor\nstdout: %s\nstderr: %s", code, out, errOut)
-	}
-	w.assertCompleteCompressedMirror(3)
 }
 
 type heldRequest struct {

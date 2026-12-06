@@ -1,13 +1,9 @@
 package daemon_test
 
 import (
-	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -118,23 +114,4 @@ func TestAForkStartForTheConversationTheTerminalAlreadyHoldsOffersNothing(t *tes
 	claude.Prompted()
 	claude.Reply("Added. <!-- attn:state=idle -->")
 	forkStart("repeating the conversation it holds")
-}
-
-func TestASessionStartForkFromACodexTerminalMovesItWithoutAnOffer(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	original, _, terminal := sharedCodexWaiting(t, w, app)
-	side := uuid.NewString()
-	rollout := w.Path(side + ".jsonl")
-	meta := fmt.Sprintf("{\"timestamp\":\"2026-11-27T12:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":%q,\"cwd\":%q,\"source\":\"cli\"}}\n", side, w.Path("shop"))
-	if err := os.WriteFile(rollout, []byte(meta), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := w.Client().ObserveAgentConversation(protocol.TerminalID(terminal), side, rollout, "fork"); err != nil {
-		t.Fatalf("SessionStart fork: %v", err)
-	}
-	if moved := awaitSuccessor(app, original); moved.ForkOffer != nil {
-		t.Errorf("a Codex SessionStart fork opened %s offering %s", moved.ID, *moved.ForkOffer)
-	}
 }

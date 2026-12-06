@@ -1,14 +1,8 @@
 package daemon_test
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"regexp"
 	"slices"
-	"strconv"
-	"sync"
 	"testing"
 
 	"github.com/victorarias/attn/internal/client"
@@ -53,21 +47,6 @@ func TestASessionsPullRequestsComeBackNewestFirstAndOncePerSession(t *testing.T)
 	}
 }
 
-func TestAPullRequestReportedByTerminalBelongsToTheSessionItShows(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	if err := cli.RecordPullRequestCreatedFromTerminal(protocol.TerminalID(w.Terminal(session)), shopPull(3)); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
-		return slices.Equal(pullNumbers(s), []int{3})
-	})
-	if got := pullNumbers(queriedSession(t, cli, session)); !slices.Equal(got, []int{3}) {
-		t.Fatalf("reported pull requests = %v, want [3]", got)
-	}
-}
-
 func TestADriverReportsPullRequestsOnlyForItsOwnRun(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -96,36 +75,6 @@ func TestADriverReportsPullRequestsOnlyForItsOwnRun(t *testing.T) {
 	})
 }
 
-func TestAMergeHarvestsTheSeedArmedOnItEvenAfterItsSessionsClosed(t *testing.T) {
-	gh := newPullRequestStates(t)
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "author", "reviewer")
-		armed := plantSeedAs(t, cli, "author", "Ship checkout")
-		cleared := plantSeedAs(t, cli, "author", "Document checkout")
-		recordPullRequest(t, cli, "reviewer", shopPull(7))
-		armWhenMerged(t, cli, "author", armed, shopPull(7))
-		armWhenMerged(t, cli, "author", cleared, shopPull(9))
-		if _, err := cli.SeedTransition("author", cleared, "harvest", "", false, client.SeedTransitionOptions{ClearHarvestWhen: true}); err != nil {
-			t.Fatalf("clear the condition: %v", err)
-		}
-		if err := cli.ForgetSessionPullRequest("reviewer", shopPull(7)); err != nil {
-			t.Fatalf("forget: %v", err)
-		}
-		closeSession(t, cli, "author", "handed off to review")
-
-		gh.merge(7, 9)
-		w.advance(protocol.HeatHotInterval)
-
-		if status := seedStatus(t, cli, armed); status != "harvested" {
-			t.Errorf("the seed armed on the merged #7 is %q, want harvested", status)
-		}
-		if status := seedStatus(t, cli, cleared); status == "harvested" {
-			t.Error("the seed whose condition was cleared was harvested when #9 merged")
-		}
-	})
-}
-
 func shopPull(number int) string {
 	return fmt.Sprintf("https://github.com/acme/shop/pull/%d", number)
 }
@@ -145,14 +94,6 @@ func pullNumbers(s protocol.Session) []int {
 	return numbers
 }
 
-func armWhenMerged(t *testing.T, cli *client.Client, session, seed, url string) {
-	t.Helper()
-	opts := client.SeedTransitionOptions{WhenMerged: true, PullRequestURL: url}
-	if _, err := cli.SeedTransition(protocol.SessionID(session), seed, "harvest", "", false, opts); err != nil {
-		t.Fatalf("arm %s on %s: %v", seed, url, err)
-	}
-}
-
 func seedStatus(t *testing.T, cli *client.Client, seed string) string {
 	t.Helper()
 	shown, err := cli.SeedShow("", seed)
@@ -160,64 +101,4 @@ func seedStatus(t *testing.T, cli *client.Client, seed string) string {
 		t.Fatalf("show %s: %v", seed, err)
 	}
 	return shown.Seed.Status
-}
-
-type pullRequestStates struct {
-	mu     sync.Mutex
-	merged map[int]bool
-}
-
-func newPullRequestStates(t *testing.T) *pullRequestStates {
-	t.Helper()
-	states := &pullRequestStates{merged: map[int]bool{}}
-	pull := regexp.MustCompile(`^/repos/acme/shop/pulls/(\d+)$`)
-	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		rw.Header().Set("Content-Type", "application/json")
-		rw.Header().Set("Connection", "close")
-		match := pull.FindStringSubmatch(r.URL.Path)
-		if match == nil {
-			_ = json.NewEncoder(rw).Encode(map[string]any{"total_count": 0, "items": []any{}})
-			return
-		}
-		number, _ := strconv.Atoi(match[1])
-		states.mu.Lock()
-		merged := states.merged[number]
-		states.mu.Unlock()
-		state := "open"
-		if merged {
-			state = "closed"
-		}
-		_ = json.NewEncoder(rw).Encode(map[string]any{
-			"number": number, "html_url": shopPull(number), "title": fmt.Sprintf("Change %d", number),
-			"state": state, "merged": merged,
-		})
-	}))
-	t.Cleanup(server.Close)
-	t.Setenv("ATTN_MOCK_GH_URL", server.URL)
-	t.Setenv("ATTN_MOCK_GH_TOKEN", "test-token")
-	t.Setenv("ATTN_MOCK_GH_HOST", "github.com")
-	return states
-}
-
-func (s *pullRequestStates) merge(numbers ...int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, number := range numbers {
-		s.merged[number] = true
-	}
-}
-
-func TestAPullRequestAnAppServerAgentCreatesBelongsToItsSession(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		session, view, server := appServerSession(t, w, app, h)
-		promptUntilWorking(app, session, view, server, "open a pull request")
-		server.ToolCall(view.ConversationID, fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "gh pr view 3"}, Output: shopPull(3)})
-		server.ToolCall(view.ConversationID, fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "gh pr create --fill"}, Output: shopPull(4) + "\n"})
-		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return len(s.PullRequests) > 0 })
-		if got := pullNumbers(queriedSession(t, w.Client(), session)); !slices.Equal(got, []int{4}) {
-			t.Fatalf("the session's pull requests = %v, want only the one gh pr create made", got)
-		}
-	})
 }

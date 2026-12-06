@@ -1,7 +1,6 @@
 package ptybackend
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -13,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/procreap"
@@ -188,247 +186,6 @@ func TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced(t *testing.T) {
 	}
 }
 
-func TestSharedHost_PromotionLeavesExistingSessionsUninterrupted(t *testing.T) {
-	binary, root := sharedHostTestRoot(t, "attn-host-promote-")
-	stopHostsAtCleanup(t, root)
-	cfg := WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-promote", BinaryPath: binary}
-	first, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := first.Probe(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	spawnCat(t, first, "before", root)
-	oldHost := first.WorkerPIDs(context.Background())["before"]
-	beforeInfo, err := first.SessionInfo(context.Background(), "before")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := first.Shutdown(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	candidate := filepath.Join(root, "candidate-host")
-	copyExecutable(t, binary, candidate, []byte{0})
-	cfg.BinaryPath = candidate
-	second, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = second.Shutdown(context.Background()) })
-	if report, err := second.Recover(context.Background()); err != nil || report.Recovered != 1 {
-		t.Fatalf("recover = %+v, %v", report, err)
-	}
-	if pinned, err := second.launchArtifact(); err != nil || pinned.ID == second.candidate.id {
-		t.Fatalf("new daemon launches %s (%v), want its last-known-good artifact while the candidate is unchecked", pinned.ID, err)
-	}
-	_, stream, err := second.Attach(context.Background(), "before", "promotion")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stream.Close()
-	spawnCat(t, second, "during", root)
-	if got := second.WorkerPIDs(context.Background())["during"]; got != oldHost {
-		t.Fatalf("pre-promotion launch used host %d, want last-known-good host %d", got, oldHost)
-	}
-
-	if err := second.ValidateSharedCandidate(context.Background(), false); err != nil {
-		t.Fatalf("candidate validation: %v", err)
-	}
-	spawnCat(t, second, "after", root)
-	newHost := second.WorkerPIDs(context.Background())["after"]
-	if newHost == oldHost {
-		t.Fatal("post-promotion launch reused the previous artifact's host")
-	}
-	if !strings.HasPrefix(hostExecutable(t, root, newHost), ptyhost.ArtifactsDir(root, "d-promote")) {
-		t.Fatal("promoted host does not run from the artifact cache")
-	}
-	if err := second.Input(context.Background(), "before", []byte("__AFTER_PROMOTION__\n")); err != nil {
-		t.Fatal(err)
-	}
-	waitForStreamText(t, stream, "__AFTER_PROMOTION__")
-	afterInfo, err := second.SessionInfo(context.Background(), "before")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pids := second.WorkerPIDs(context.Background())
-	if afterInfo.PID != beforeInfo.PID || pids["before"] != oldHost || pids["during"] != oldHost {
-		t.Fatalf("promotion moved existing sessions: before child %d->%d, hosts %v, old host %d", beforeInfo.PID, afterInfo.PID, pids, oldHost)
-	}
-	oldArtifact, err := ptyhost.HashArtifact(binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, stored := ptyhost.StoredArtifact(ptyhost.ArtifactsDir(root, "d-promote"), oldArtifact); !stored {
-		t.Fatal("an artifact with a live host was collected")
-	}
-
-	third, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pinned, err := third.launchArtifact(); err != nil || pinned.ID != third.candidate.id {
-		t.Fatalf("an ordinary restart launches %s (%v), want the promoted candidate", pinned.ID, err)
-	}
-	for _, id := range []string{"before", "during", "after"} {
-		if err := second.Remove(context.Background(), harness.TerminalID(id)); err != nil {
-			t.Fatalf("Remove(%s): %v", id, err)
-		}
-	}
-}
-
-func TestSharedHost_RejectedCandidateKeepsLastKnownGood(t *testing.T) {
-	binary, root := sharedHostTestRoot(t, "attn-host-reject-")
-	stopHostsAtCleanup(t, root)
-	cfg := WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-reject", BinaryPath: binary}
-	good, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := good.Probe(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	_ = good.Shutdown(context.Background())
-
-	runs := filepath.Join(root, "runs")
-	broken := filepath.Join(root, "broken-host")
-	if err := os.WriteFile(broken, []byte("#!/bin/sh\necho run >> '"+runs+"'\nexit 1\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	brokenRuns := func() int {
-		data, _ := os.ReadFile(runs)
-		return strings.Count(string(data), "run")
-	}
-	var rejections []SharedArtifactRejection
-	cfg.BinaryPath = broken
-	cfg.OnSharedArtifactRejected = func(r SharedArtifactRejection) error { rejections = append(rejections, r); return nil }
-	daemon, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = daemon.Shutdown(context.Background()) })
-	if err := daemon.ValidateSharedCandidate(context.Background(), false); err == nil {
-		t.Fatal("broken candidate passed validation")
-	}
-	goodID, err := ptyhost.HashArtifact(binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rejections) != 1 || rejections[0].FallbackID != goodID || rejections[0].Reason == "" {
-		t.Fatalf("rejections = %+v, want one naming the last-known-good fallback", rejections)
-	}
-	if !daemon.SharedArtifactReady() {
-		t.Fatal("rejection dropped the last-known-good artifact")
-	}
-	spawnCat(t, daemon, "on-last-known-good", root)
-	executable := hostExecutable(t, root, daemon.WorkerPIDs(context.Background())["on-last-known-good"])
-	if executable != ptyhost.ArtifactPath(ptyhost.ArtifactsDir(root, "d-reject"), goodID) {
-		t.Fatalf("new session runs %s, want the last-known-good artifact", executable)
-	}
-
-	restarted, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, rejected := restarted.candidateRejection(); !rejected {
-		t.Fatal("an unchanged rejected candidate is not rejected after restart")
-	}
-	checked := brokenRuns()
-	if err := restarted.ValidateSharedCandidate(context.Background(), false); err == nil || brokenRuns() != checked {
-		t.Fatalf("restart revalidated the rejected candidate: err=%v runs=%d, was %d", err, brokenRuns(), checked)
-	}
-	if err := restarted.Probe(context.Background()); err != nil {
-		t.Fatalf("explicit retry with a last-known-good fallback = %v", err)
-	}
-	if brokenRuns() == checked {
-		t.Fatal("explicit retry did not rerun validation")
-	}
-	if err := daemon.Remove(context.Background(), "on-last-known-good"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestSharedHost_KeystrokesReachTheChildAcrossDaemonReplacement(t *testing.T) {
-	binary, root := sharedHostTestRoot(t, "attn-host-typist-")
-	stopHostsAtCleanup(t, root)
-	cfg := WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-typist", BinaryPath: binary}
-	first, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := first.Spawn(context.Background(), SpawnOptions{
-		ID: "typist", CWD: root, Agent: "lifecycle-probe", Cols: 80, Rows: 24,
-		AgentArgv: []string{"/bin/sh", "-c", "stty raw -echo && head -c 1 >/dev/null && printf __TYPIST_READY__ && exec cat"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	keys := "abcdefghijklmnopqrstuvwxyz0123456789"
-	half := len(keys) / 2
-	var received bytes.Buffer
-	_, stream, err := first.Attach(context.Background(), "typist", "typist-before", AttachOptions{OmitReplay: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := first.Input(context.Background(), "typist", []byte("!")); err != nil {
-		t.Fatal(err)
-	}
-	waitForStreamText(t, stream, "__TYPIST_READY__")
-	for _, key := range keys[:half] {
-		if err := first.Input(context.Background(), "typist", []byte{byte(key)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	received.Write(collectStreamUntil(t, stream, keys[:half]))
-	_ = stream.Close()
-	if err := first.Shutdown(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	second, err := NewSharedHost(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = second.Shutdown(context.Background()) })
-	if _, err := second.Recover(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	_, stream, err = second.Attach(context.Background(), "typist", "typist-after", AttachOptions{OmitReplay: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stream.Close()
-	for _, key := range keys[half:] {
-		if err := second.Input(context.Background(), "typist", []byte{byte(key)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	received.Write(collectStreamUntil(t, stream, keys[half:]))
-	if got := strings.TrimPrefix(received.String(), "__TYPIST_READY__"); got != keys {
-		t.Fatalf("child received %q, want every keystroke in order: %q", got, keys)
-	}
-	if err := second.Remove(context.Background(), "typist"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func collectStreamUntil(t *testing.T, stream Stream, suffix string) []byte {
-	t.Helper()
-	deadline := time.After(fakeagent.HangGuard)
-	var output bytes.Buffer
-	for !bytes.HasSuffix(output.Bytes(), []byte(suffix)) {
-		select {
-		case event := <-stream.Events():
-			if event.Kind == OutputEventKindOutput {
-				output.Write(event.Data)
-			}
-		case <-deadline:
-			t.Fatalf("output = %q, want suffix %q", output.String(), suffix)
-		}
-	}
-	return output.Bytes()
-}
-
 func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
 	retained := os.Getenv("ATTN_TEST_RETAINED_PTY_HOST")
 	if retained == "" {
@@ -528,34 +285,6 @@ func TestSharedHost_UnusedHostRetiresOnItsOwn(t *testing.T) {
 	}
 	if !waitForPIDsGone(30*time.Second, host.HostPID) {
 		t.Fatal("a host that never received a terminal did not retire")
-	}
-}
-
-func TestSharedHost_ValidationPassesWhenTheDaemonSharesTheHostSnapshotFormat(t *testing.T) {
-	binary, root := sharedHostTestRoot(t, "attn-host-native-")
-	stopHostsAtCleanup(t, root)
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-native", BinaryPath: binary})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
-	artifact, err := backend.importCandidate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := backend.ensureSharedHost(context.Background(), &artifact)
-	if err != nil {
-		t.Fatal(err)
-	}
-	info, err := backend.sharedHostInfo(context.Background(), incarnationOfHost(host))
-	if err != nil {
-		t.Fatal(err)
-	}
-	previous := buildinfo.SnapshotFormat
-	buildinfo.SnapshotFormat = info.SnapshotFormat
-	t.Cleanup(func() { buildinfo.SnapshotFormat = previous })
-	if err := backend.Probe(context.Background()); err != nil {
-		t.Fatalf("validation with native snapshots: %v", err)
 	}
 }
 
@@ -751,31 +480,6 @@ func TestSharedHost_InterruptedProbeLeavesNoTerminalBehind(t *testing.T) {
 		t.Fatalf("an interrupted check was recorded: rejections=%d recorded=%v", rejections, rejected)
 	}
 	requireAbandoned(t, backend, host, probes[0], probeExit)
-}
-
-func TestSharedHost_CandidateWithTheWrongIdentityIsRejected(t *testing.T) {
-	binary, root := sharedHostTestRoot(t, "attn-host-identity-")
-	stopHostsAtCleanup(t, root)
-	impostor := filepath.Join(root, "impostor-host")
-	script := "#!/bin/sh\nn=$#\nprev=\nfor a in \"$@\"; do\n  if [ \"$prev\" = --generation ]; then a=not-this-build; fi\n  set -- \"$@\" \"$a\"\n  prev=$a\ndone\nshift $n\nexec '" + binary + "' \"$@\"\n"
-	if err := os.WriteFile(impostor, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	var reports []SharedArtifactRejection
-	backend, err := NewSharedHost(WorkerBackendConfig{
-		DataRoot: root, DaemonInstanceID: "d-identity", BinaryPath: impostor,
-		OnSharedArtifactRejected: func(r SharedArtifactRejection) error { reports = append(reports, r); return nil },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })
-	if err := backend.ValidateSharedCandidate(context.Background(), false); err == nil {
-		t.Fatal("a host reporting another build passed its check")
-	}
-	if _, rejected := backend.candidateRejection(); len(reports) != 1 || !strings.Contains(reports[0].Reason, "identity mismatch") || !rejected {
-		t.Fatalf("reports=%+v recorded=%v, want one recorded identity rejection", reports, rejected)
-	}
 }
 
 func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testing.T) {

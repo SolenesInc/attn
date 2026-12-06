@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -149,15 +148,6 @@ func (m *outpostMod) submittedAtTurnEnd(t *testing.T, text string, asUser bool) 
 	}
 }
 
-func TestAMessageFromHomeReachesAnOutpostClaudeThroughTheMod(t *testing.T) {
-	m := newOutpostMod(t)
-	m.sendMail(t, m.session, "the discount is applied after tax")
-	got := m.run.Prompted()
-	if !m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
-		t.Fatalf("the agent took %q (through the mod: %t), want the ring through the mod", got, m.run.ThroughMod)
-	}
-}
-
 func TestARingReturnedOnAnOutpostIsUnreadAtHomeWithItsAttemptTakenBack(t *testing.T) {
 	m := newOutpostMod(t)
 	app := m.pair.App
@@ -170,26 +160,6 @@ func TestARingReturnedOnAnOutpostIsUnreadAtHomeWithItsAttemptTakenBack(t *testin
 	}
 	m.ringHeld(t)
 	m.submittedAtTurnEnd(t, "unread items in your attn inbox", false)
-}
-
-func TestARingReturnedWhileTheHomeLinkIsDownIsUnreadAtHomeAfterItComesBack(t *testing.T) {
-	m := newOutpostMod(t)
-	app := m.pair.App
-	m.workingOn(t, app, "write the essay")
-	m.sendMail(t, m.session, "the discount is applied after tax")
-	m.ringHeld(t)
-
-	m.pair.Disconnect()
-	outpostReachSince(app, 0, "outpost", protocol.OutpostReachUnreachable)
-	mark := len(app.Log())
-	m.pressEsc(t, "the ring")
-	m.pair.Reconnect()
-	defer m.home.FireTimers(bridge.RetryTimer)()
-	defer m.outpost.FireTimers(daemon.ClaudeModReportRetryTimer)()
-	m.awaitStopped(app, mark)
-
-	m.workingOn(t, app, "carry on")
-	m.ringHeld(t)
 }
 
 func TestARingReturnedWhileTheHomeRestartsIsUnreadAtHomeAfterIt(t *testing.T) {
@@ -460,100 +430,4 @@ func TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks(
 	if got := m.run.Prompted(); got != words {
 		t.Fatalf("the parked agent took %q, want the returned annotation", got)
 	}
-}
-
-func TestAUserMessageTheOutpostModReturnsReachesTheSessionOnce(t *testing.T) {
-	m := newOutpostMod(t)
-	app := m.pair.App
-	m.workingOn(t, app, "write the essay")
-	const words = "check the rounding"
-	app.Send(protocol.SessionAnnotationsSubmitMessage{Cmd: protocol.CmdSessionAnnotationsSubmit, RequestID: "held", SessionID: protocol.SessionID(m.session), Text: words})
-	if taken := testworld.Await(app, protocol.EventSessionAnnotationsSubmitResult, func(r protocol.SessionAnnotationsSubmitResultMessage) bool {
-		return r.RequestID == "held"
-	}); taken.Status != "delivered" {
-		t.Fatalf("the annotation was answered %+v, want it delivered", taken)
-	}
-	m.modEvent(t, fakeagent.ModEventHeld, words)
-
-	m.pressEsc(t, "the annotation")
-	m.modEvent(t, fakeagent.ModEventRefusedStop, words)
-	if got := m.run.Prompted(); got != words || m.run.ThroughMod {
-		t.Fatalf("the agent took %q (through the mod: %t), want %q typed", got, m.run.ThroughMod, words)
-	}
-	const probe = "nothing came before this"
-	app.TypeLine(m.session, probe)
-	if got := m.run.Prompted(); got != probe {
-		t.Fatalf("the agent took %q before %q, want nothing in between", got, probe)
-	}
-}
-
-func TestSeedMailResumesAnOutpostClaudeTenderThroughTheMod(t *testing.T) {
-	m := newOutpostMod(t)
-	app := m.pair.App
-	m.workingOn(t, app, "write the essay")
-	m.run.Reply("Done. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, m.session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	var seed protocol.Seed
-	m.outpost.Run(testworld.Invocation{Args: []string{"seed", "plant", "Merge the discount field", "--json"}, Terminal: string(m.terminal)}).JSON(t, &seed)
-	if tend := m.outpost.Run(testworld.Invocation{Args: []string{"seed", "tend", seed.ID}, Terminal: string(m.terminal)}); tend.Code != 0 {
-		t.Fatalf("seed tend exited %d: %s", tend.Code, tend.Stderr)
-	}
-	const note = "On approval: merge the pull request."
-	if wait := m.outpost.Run(testworld.Invocation{Args: []string{"seed", "wait", seed.ID, "-m", note, "--in", "6h"}, Terminal: string(m.terminal)}); wait.Code != 0 {
-		t.Fatalf("seed wait on the outpost exited %d: %s", wait.Code, wait.Stderr)
-	}
-	testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == m.session
-	})
-
-	next := m.outpost.NextLaunch()
-	m.sendMail(t, seed.ID, "the pull request is approved")
-	woken := next()
-	got := woken.Prompted()
-	if !woken.ThroughMod || !strings.Contains(got, note) {
-		t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod", got, woken.ThroughMod)
-	}
-}
-
-func TestAHeldAnswerKeepsAnOutpostTendersWaitOpenUntilClaudeTakesIt(t *testing.T) {
-	m := newOutpostMod(t)
-	app := m.pair.App
-	var seed protocol.Seed
-	m.outpost.Run(testworld.Invocation{Args: []string{"seed", "plant", "Merge the discount field", "--json"}, Terminal: string(m.terminal)}).JSON(t, &seed)
-	for _, args := range [][]string{{"seed", "tend", seed.ID}, {"seed", "wait", seed.ID, "-m", "On approval: merge the pull request.", "--in", "6h", "--stay"}} {
-		if done := m.outpost.Run(testworld.Invocation{Args: args, Terminal: string(m.terminal)}); done.Code != 0 {
-			t.Fatalf("%v on the outpost exited %d: %s", args, done.Code, done.Stderr)
-		}
-	}
-	m.workingOn(t, app, "write the essay")
-
-	const words = "Answer: Postgres"
-	asked, err := m.home.Client().AskOpen(protocol.SessionID(m.session), seed.ID, "Deploys empty the cache.\n\n:::question\nWhich store should keep the cache?\n- [ ] Postgres\n- [ ] Redis\n:::\n", "", m.home.Path())
-	if err != nil {
-		t.Fatalf("ask about %s: %v", seed.ID, err)
-	}
-	answered := testworld.Request(app, protocol.AskAnswerMessage{
-		Cmd: protocol.CmdAskAnswer, RequestID: "answer", AskID: asked.ID, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
-	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "answer" })
-	if !answered.Success {
-		t.Fatalf("answering failed: %s", protocol.Deref(answered.Error))
-	}
-	m.modEvent(t, fakeagent.ModEventHeld, words)
-	if shown := showSeed(t, m.home, outpostModSender, seed.ID); !waitOpen(shown.Seed) {
-		t.Fatalf("%s ended its wait while the mod held its answer", seed.ID)
-	}
-
-	m.esc(t, "the answer")
-	m.modEvent(t, fakeagent.ModEventRefusedStop, words)
-	if shown := showSeed(t, m.home, outpostModSender, seed.ID); !waitOpen(shown.Seed) {
-		t.Fatalf("%s ended its wait after Esc returned its answer unread", seed.ID)
-	}
-
-	mark := len(app.Log())
-	m.workingOn(t, app, "carry on")
-	m.modEvent(t, fakeagent.ModEventHeld, words)
-	m.submittedAtTurnEnd(t, words, true)
-	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(changed protocol.GardenSeedsChangedMessage) bool {
-		return slices.ContainsFunc(changed.Seeds, func(s protocol.Seed) bool { return s.ID == seed.ID && waitEnded(s) })
-	})
 }

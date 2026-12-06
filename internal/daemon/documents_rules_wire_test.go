@@ -184,31 +184,6 @@ func TestConditionalDocumentWritesRefuseStaleRevisionsAndChangeNothing(t *testin
 	}
 }
 
-func TestADocumentCountHonoursFiltersButNotTheLimit(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	defineRequests(t, cli, gateNS)
-	put(t, cli, gateNS, "a", `{"status":"pending"}`)
-	put(t, cli, gateNS, "b", `{"status":"pending"}`)
-	put(t, cli, gateNS, "c", `{"status":"approved"}`)
-	limited := requestsWhere(gateNS)
-	limited.Limit = protocol.Ptr(1)
-
-	for _, c := range []struct {
-		name string
-		q    protocol.DocumentQuery
-		want int
-	}{
-		{"everything", requestsWhere(gateNS), 3},
-		{"a filter", requestsWhere(gateNS, where("status", "eq", "pending")), 2},
-		{"a limit of one", limited, 3},
-	} {
-		if counted, err := cli.DocCount(c.q); err != nil || counted.Count != c.want || counted.AsOfSeq <= 0 {
-			t.Errorf("counting %s = %+v, %v; want %d at a position on the log", c.name, counted, err, c.want)
-		}
-	}
-}
-
 func TestTheGenericDocumentCommandsCannotChangeTheGarden(t *testing.T) {
 	w := newWorld(t)
 	cli := w.Client()

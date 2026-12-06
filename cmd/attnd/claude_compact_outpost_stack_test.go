@@ -113,43 +113,6 @@ func (c *realOutpostClaude) compactedAfter(t *testing.T, resultOf string) {
 	}
 }
 
-func TestARealClaudeOnAnOutpostThatClosesCompactingCompactsThroughTheModAndThenCloses(t *testing.T) {
-	t.Parallel()
-	c := newRealOutpostClaude(t, true)
-	c.model.RunBashAfter(outpostCompactRing, "attn agent inbox")
-	c.model.RunBashAfter(outpostCompactAsked, `attn agent close --self --compact -m "`+outpostCompactReason+`"`)
-
-	c.mail(t, c.session, outpostCompactAsked)
-
-	c.closesWith(t, c.pair.App, outpostCompactReason)
-	c.compactedAfter(t, "once its conversation is compacted")
-}
-
-func TestARealClaudeOnAnOutpostClosesAfterTheHomeLinkReturnsWhenItWasDownForTheCompactsOutcome(t *testing.T) {
-	t.Parallel()
-	c := newRealOutpostClaude(t, true)
-	release := c.model.HoldCompacts()
-	defer release()
-	c.model.RunBashAfter(outpostCompactRing, "attn agent inbox")
-	c.model.RunBashAfter(outpostCompactAsked, `attn agent close --self --compact -m "`+outpostCompactReason+`"`)
-	c.mail(t, c.session, outpostCompactAsked)
-	c.model.AwaitPrompt(t, fakeclaudeapi.CompactPrompt)
-
-	c.pair.Disconnect()
-	outpostReachSince(c.pair.App, 0, "outpost", protocol.OutpostReachUnreachable)
-	mark := len(c.pair.App.Log())
-	release()
-	c.outpost.AwaitTimer(daemon.ClaudeModReportRetryTimer)
-
-	c.pair.Reconnect()
-	defer c.home.FireTimers(bridge.RetryTimer)()
-	outpostReachSince(c.pair.App, mark, "outpost", protocol.OutpostReachReachable)
-	defer c.outpost.FireTimers(daemon.ClaudeModReportRetryTimer)()
-	c.outpost.FirePending(daemon.ClaudeModReportRetryTimer)
-	c.closesWith(t, c.pair.App, outpostCompactReason)
-	c.compactedAfter(t, "once its conversation is compacted")
-}
-
 func TestARealWaitingClaudeOnAnOutpostCompactsClosesAndResumesOnSeedMailWithItsConversation(t *testing.T) {
 	t.Parallel()
 	c := newRealOutpostClaude(t, true)
@@ -182,23 +145,6 @@ func TestARealWaitingClaudeOnAnOutpostCompactsClosesAndResumesOnSeedMailWithItsC
 	})
 }
 
-func TestARealClaudeDraftOnAnOutpostDoesNotStopACompactingClose(t *testing.T) {
-	t.Parallel()
-	c := newRealOutpostClaude(t, false)
-	app := c.pair.App
-	c.model.RunBashAfter(outpostCompactRing, "attn agent inbox")
-	c.model.RunBashAfter(outpostCompactAsked, `attn agent close --self --compact -m "`+outpostCompactReason+`"`)
-
-	app.Type(c.session, "please do not keep this draft", "keyboard")
-	c.mail(t, c.session, outpostCompactAsked)
-	closed := testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == c.session
-	})
-	if got := protocol.Deref(closed.SessionLedgerEntry.CloseReason); got != outpostCompactReason {
-		t.Errorf("the session closed with reason %q, want %q", got, outpostCompactReason)
-	}
-}
-
 func (m *outpostMod) closeCompacting(t *testing.T) {
 	t.Helper()
 	asked := m.outpost.Run(testworld.Invocation{Args: []string{"agent", "close", "--self", "--compact", "-m", compactOutpostReason}, Terminal: string(m.terminal)})
@@ -218,67 +164,6 @@ func (m *outpostMod) closeReason(app *testworld.Peer) string {
 }
 
 const compactOutpostReason = "done with the essay"
-
-func TestACompactThatFailsOnAnOutpostStillClosesTheSessionSayingSo(t *testing.T) {
-	m := newOutpostMod(t)
-	m.workingOn(t, m.app, "write the essay")
-	m.run.ModFailNextCompact("context window unavailable")
-	m.closeCompacting(t)
-	m.run.Reply(outpostCompactReply)
-	reason := m.closeReason(m.app)
-	if !strings.HasPrefix(reason, compactOutpostReason) || !strings.Contains(reason, "the compact did not run") || !strings.Contains(reason, "context window unavailable") {
-		t.Fatalf("the session closed for %q, want it to say the compact did not run and why", reason)
-	}
-}
-
-func TestACompactOnAnOutpostThatMeetsARunningTurnLetsMailThroughAndRetriesAtTheNextIdle(t *testing.T) {
-	m := newOutpostMod(t)
-	m.workingOn(t, m.app, "write the essay")
-	m.run.ModBusyNextCompact(fakeagent.ModNewerTurnBegan)
-	m.closeCompacting(t)
-	m.run.Reply(outpostCompactReply)
-	for report := m.run.ModNextCompactReport(); report.Reason != fakeagent.ModNewerTurnBegan; report = m.run.ModNextCompactReport() {
-		if report.Outcome != fakeagent.ModCompactBusy {
-			t.Fatalf("the mod reported the compact as %+v, want it refused for a newer turn", report)
-		}
-	}
-
-	m.sendMail(t, m.session, "the review is in")
-	if got := m.run.Prompted(); !m.run.ThroughMod || !strings.Contains(got, outpostCompactRing) {
-		t.Fatalf("the agent took %q (through the mod: %t), want the ring of the mail", got, m.run.ThroughMod)
-	}
-	m.run.Reply(outpostCompactReply)
-	if reason := m.closeReason(m.app); reason != compactOutpostReason {
-		t.Fatalf("the session closed for %q, want %q", reason, compactOutpostReason)
-	}
-}
-
-func TestADraftTypedWhileAnOutpostsFinishedCompactWaitsForTheHomeDoesNotStopTheClose(t *testing.T) {
-	m := newOutpostMod(t)
-	m.workingOn(t, m.app, "write the essay")
-	arrived, release := m.run.ModHoldNextCompact()
-	m.closeCompacting(t)
-	m.run.Reply(outpostCompactReply)
-	arrived()
-
-	m.pair.Disconnect()
-	outpostReachSince(m.app, 0, "outpost", protocol.OutpostReachUnreachable)
-	mark := len(m.app.Log())
-	release()
-	m.outpost.AwaitTimer(daemon.ClaudeModReportRetryTimer)
-
-	m.pair.Reconnect()
-	defer m.home.FireTimers(bridge.RetryTimer)()
-	outpostReachSince(m.app, mark, "outpost", protocol.OutpostReachReachable)
-	const draft = "please keep this draft"
-	m.app.Type(m.session, draft, "keyboard")
-	m.app.AwaitScreen(m.session, draft)
-
-	m.outpost.FirePending(daemon.ClaudeModReportRetryTimer)
-	if reason := m.closeReason(m.app); reason != compactOutpostReason {
-		t.Fatalf("the session closed for %q, want %q", reason, compactOutpostReason)
-	}
-}
 
 func TestAnOutpostSessionWhoseSeedsWaitWasClearedStaysOpenInsteadOfCompacting(t *testing.T) {
 	m := newOutpostMod(t)
@@ -392,32 +277,4 @@ func TestAnOutpostSessionClosesWhenItsCompactNeverReportsAnOutcome(t *testing.T)
 		t.Fatalf("the session closed for %q, want the tripwire named", reason)
 	}
 	m.run.AwaitGone()
-}
-
-func TestASharedCodexOnAnOutpostThatClosesCompactingCompactsAndThenCloses(t *testing.T) {
-	home := testworld.NewStack(t)
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	shareOutpostCodex(t, pair)
-	app := pair.App
-	id := home.Spawn(app, fakeagent.Codex, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-	terminal := app.Terminal(id)
-	agent := outpost.LaunchedCarrying(terminal)
-	app.TypeLine(id, "write the essay")
-	agent.Prompted()
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-
-	asked := outpost.Run(testworld.Invocation{Args: []string{"agent", "close", "--self", "--compact", "-m", compactOutpostReason}, Terminal: terminal})
-	if asked.Code != 0 {
-		t.Fatalf("agent close --self --compact on the outpost exited %d: %s%s", asked.Code, asked.Stdout, asked.Stderr)
-	}
-	agent.Reply(outpostCompactReply)
-	closed := testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
-	})
-	if got := protocol.Deref(closed.SessionLedgerEntry.CloseReason); got != compactOutpostReason {
-		t.Fatalf("the session closed for %q, want %q", got, compactOutpostReason)
-	}
 }

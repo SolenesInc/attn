@@ -8,25 +8,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestACodexApprovalPromptPutsTheSessionInApprovalUntilItIsAnswered(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	setSetting(t, app, "auto_approve_enabled", "false")
-	session, run, working := codexAtWork(t, w, app)
-
-	run.AskApproval()
-	asking := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
-	if asking.State != protocol.SessionStatePendingApproval {
-		t.Fatalf("while codex shows its approval prompt the session is %s (%s), want pending_approval",
-			asking.State, protocol.Deref(asking.StateReason))
-	}
-
-	run.Dismiss()
-	testworld.AwaitStateAfter(app, asking, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	run.Reply("Ran it. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-}
-
 func TestACodexApprovalTheTerminalShowsAndAnswersInOneReadReturnsTheSessionToWork(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()

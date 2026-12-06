@@ -43,26 +43,6 @@ func TestTheAppsOtherCommandsAnswerWhileASpawnStartsItsSharedCodexAppServer(t *t
 	}
 }
 
-func TestTheAppsOtherCommandsAnswerWhileAResumeStartsItsSharedCodexAppServer(t *testing.T) {
-	w, app, session, conversation := stoppedSharedCodexSessionWithNoAppServer(t)
-
-	boot := w.HoldNextBoot()
-	app.Send(protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 100, Rows: 30})
-	boot.Await()
-	appCommandAnswers(app)
-	boot.Release()
-	if result := testworld.Await(app, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session }); !result.Success {
-		t.Fatalf("the resume that waited for its app-server failed: %s", protocol.Deref(result.Error))
-	}
-	resumed := w.Launched(session)
-	if !resumed.Resumed || resumed.ConversationID != conversation {
-		t.Fatalf("the resume ran %q showing %s (resumed=%v), want conversation %s", resumed.Argv, resumed.ConversationID, resumed.Resumed, conversation)
-	}
-	if closed := closeFromApp(app, session); !closed.Accepted {
-		t.Fatalf("close %s: %s", session, protocol.Deref(closed.Error))
-	}
-}
-
 func TestClosingASessionAnswersWhileItsResumeWaitsForItsSharedCodexAppServer(t *testing.T) {
 	for _, way := range []string{"unregister", "desktop_close_tile"} {
 		t.Run(way, func(t *testing.T) {

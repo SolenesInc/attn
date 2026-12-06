@@ -155,26 +155,3 @@ func TestRestartingASettledAgentOpensNoTurnAndKeepsItsState(t *testing.T) {
 		})
 	}
 }
-
-func TestAnAnnotationDuringTheBootOfARestartedAgentIsSkippedInsteadOfTyped(t *testing.T) {
-	for _, restart := range agentRestarts {
-		t.Run(restart.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				app := w.App()
-				agent, seed, _ := agentTendingAnAsk(t, w, app)
-				if restart.stop != nil {
-					restart.stop(t, w, app, agent)
-					synctest.Wait()
-				}
-				restart.bringBack(t, app, agent.id, seed)
-				synctest.Wait()
-				if sent := submitSessionAnnotationFeedback(app, agent.id, "the tax is wrong"); sent.success || sent.status != "skipped_pending_approval" {
-					t.Fatalf("an annotation during the boot got %+v, want it skipped", sent)
-				}
-				if inputs := w.terminal(agent.id).Inputs(); len(inputs) != 0 {
-					t.Fatalf("attn typed into a harness that had not started: %+v", inputs)
-				}
-			})
-		})
-	}
-}

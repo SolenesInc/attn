@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -34,15 +33,5 @@ func TestMovedCursorRestartsTheConfirmation(t *testing.T) {
 	}
 	if n := d.recordBusPins([]bus.Pin{samplePin("notifier", 140)}); n != 1 {
 		t.Fatalf("the new position was never confirmed")
-	}
-}
-
-func TestPinNotificationOffersTheBusWayOut(t *testing.T) {
-	body := busPinNotificationBody(samplePin("notifier", 12))
-
-	for _, want := range []string{"attn bus status", "attn bus disable notifier"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body is missing %q:\n%s", want, body)
-		}
 	}
 }

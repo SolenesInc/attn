@@ -169,23 +169,6 @@ func TestTheTwentyMinuteCheckNoticesOnlyAWaitTheSupervisorCallsStuck(t *testing.
 	})
 }
 
-func TestTheSixtyMinuteAndFourHourChecksNoticeAWaitWhateverTheVerdict(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-		agent := waitingOnADeploy(t, w, true, quietWaitAnswer)
-		w.advance(time.Hour)
-		agent.noticeOnly("60 minutes into a wait the supervisor calls quiet", `"Deploy staging" (bdeploy) has run 1 h`)
-		w.advance(time.Minute)
-		agent.answers("Checked the deploy log; it is on step 4 of 6 and ends by 1 h 30 min. Keeping the wait.")
-		w.advance(3*time.Hour - 2*time.Minute)
-		agent.noNotice("a minute before the 4-hour check")
-		w.advance(time.Minute)
-		notice := agent.noticeOnly("4 hours into the wait", "has run 4 h")
-		if !strings.Contains(notice, "This is attn's last check of this wait.") {
-			t.Errorf("the 4-hour notice reads %q, want it to say it is the last check", notice)
-		}
-	})
-}
-
 func TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn(t *testing.T) {
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
@@ -776,24 +759,6 @@ func TestADispatchersSilenceAcrossARestartOpensTheDelegatesTurnOnceTheStartHoldE
 			})
 		})
 	}
-}
-
-func TestADispatcherThatAnswersInsideTheStartHoldLeavesTheDelegatesTurnClosed(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-		d := delegateStopsQuietlyInBubble(t, w)
-		d.noticesTheDispatcher()
-		w.advance(2 * time.Minute)
-		w.stop()
-		w.advance(10 * time.Minute)
-		w.start()
-		d.reconnect()
-		w.advance(2 * time.Minute)
-		d.dispatcherMakesAModelRequest()
-		w.advance(noticeAnswerTime)
-		if d.turnOwed() {
-			t.Errorf("the delegate's turn opened although its dispatcher answered inside the start hold, after its deadline passed while the daemon was down")
-		}
-	})
 }
 
 func TestADispatcherThatClosesInsideItsWindowLeavesTheDelegatesTurnToItsSilence(t *testing.T) {

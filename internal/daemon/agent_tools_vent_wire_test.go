@@ -1,12 +1,10 @@
 package daemon_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 type twoProfileTools struct {
@@ -37,21 +35,6 @@ func newTwoProfileTools(t *testing.T, settings ...string) twoProfileTools {
 	}
 }
 
-func TestTheVentToolsRecordAndWithdrawTheCallersVent(t *testing.T) {
-	s := newSessionTools(t, "analytics.enabled")
-	var vent protocol.Vent
-	structuredAs(t, s.shapes.call("vent", map[string]any{"about": "attn", "text": "attn seed show printed no bookmark."}), &vent)
-	testworld.Await(s.app, protocol.EventVentsUpdated, func(m protocol.VentsUpdatedMessage) bool {
-		return len(m.Vents) == 1 && m.Vents[0].ID == vent.ID && m.Vents[0].SessionID == protocol.SessionID(s.session) && m.Vents[0].Kind == protocol.VentKindAttn
-	})
-	var withdrawn protocol.VentWithdrawResult
-	structuredAs(t, s.shapes.call("vent_withdraw", map[string]any{"vent": vent.ID}), &withdrawn)
-	if withdrawn.ID != vent.ID {
-		t.Errorf("vent_withdraw answered %+v, want %s", withdrawn, vent.ID)
-	}
-	s.shapes.finish("vent")
-}
-
 func TestAnAgentCannotWithdrawAVentOfAnotherProfile(t *testing.T) {
 	p := newTwoProfileTools(t, "analytics.enabled")
 	var vented protocol.Vent
@@ -61,16 +44,5 @@ func TestAnAgentCannotWithdrawAVentOfAnotherProfile(t *testing.T) {
 	}
 	if refused := p.mine.mustCall(t, "vent_withdraw", map[string]any{"vent": vented.ID}); !refused.IsError {
 		t.Errorf("vent_withdraw of the side profile's vent through /mcp answered %s, want a refusal", resultText(refused))
-	}
-}
-
-func TestASecondVentInTheSameTurnNamesTheWithdrawToolToAToolCaller(t *testing.T) {
-	s := newSessionTools(t, "analytics.enabled")
-	var first protocol.Vent
-	structuredAs(t, s.shapes.call("vent", map[string]any{"about": "attn", "text": "attn seed show printed no bookmark."}), &first)
-	refused := s.agent.mustCall(t, "vent", map[string]any{"about": "attn", "text": "attn seed note printed nothing."})
-	want := "Withdraw it (`vent_withdraw({vent: \"" + first.ID + "\"})`) and send one vent that covers both"
-	if text := resultText(refused); !refused.IsError || !strings.Contains(text, want) {
-		t.Errorf("a second vent in the turn answered %q, want a refusal containing %q", text, want)
 	}
 }

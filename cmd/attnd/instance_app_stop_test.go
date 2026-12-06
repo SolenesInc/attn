@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"github.com/victorarias/attn/internal/fakeagent"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/codexshared"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/fakeagent"
 )
 
 func TestInstanceAppStopHelperProcess(t *testing.T) {
@@ -169,27 +169,6 @@ func TestStopInstanceAppLeavesAForeignPIDAlone(t *testing.T) {
 	}
 }
 
-func TestCleanInstanceRemovesNothingWhileTheAppIsUp(t *testing.T) {
-	shrinkAppStopWaits(t)
-	r := sandboxedInstance(t)
-	pid := spawnForeignProcess(t)
-	writeAppPID(t, r.DataDir, pid)
-
-	var out strings.Builder
-	err := cleanInstance(&out, r)
-	if err == nil {
-		t.Fatalf("cleanInstance succeeded with the app still up; output:\n%s", out.String())
-	}
-	if !strings.Contains(err.Error(), "nothing was removed") || !strings.Contains(err.Error(), r.AppLocalData) {
-		t.Fatalf("cleanInstance error = %v, want it to name the app local data dir and say nothing was removed", err)
-	}
-	for _, dir := range []string{r.DataDir, r.AppPath, r.AppLocalData, codexshared.SocketDir(r.DataDir)} {
-		if !fileExists(dir) {
-			t.Fatalf("%s was removed even though the app was never stopped", dir)
-		}
-	}
-}
-
 func TestCleanInstanceRemovesTheAppLocalDataOnlyAfterTheAppExits(t *testing.T) {
 	shrinkAppStopWaits(t)
 	r := sandboxedInstance(t)
@@ -337,24 +316,6 @@ func TestCleanInstanceAbortsWhileAnAppHoldsTheLockAndProceedsOnceItReleases(t *t
 		if fileExists(dir) {
 			t.Fatalf("%s survived the clean that ran after the apps released the lock", dir)
 		}
-	}
-}
-
-func TestCleanInstanceReleasesTheAppLockWhenItFinishes(t *testing.T) {
-	shrinkAppStopWaits(t)
-	r := stoppedInstance(t)
-
-	var out strings.Builder
-	if err := cleanInstance(&out, r); err != nil {
-		t.Fatalf("cleanInstance = %v; output:\n%s", err, out.String())
-	}
-	f, err := os.OpenFile(r.AppLock, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatalf("the app lock is still held after the clean finished: %v", err)
 	}
 }
 

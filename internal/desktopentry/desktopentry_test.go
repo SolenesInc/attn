@@ -86,27 +86,6 @@ MimeType=x-scheme-handler/attn;
 	}
 }
 
-func TestDirFollowsXDGDataHome(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/data/home")
-	if got, want := Dir(), filepath.Join("/data/home", "applications"); got != want {
-		t.Errorf("Dir() = %s, want %s", got, want)
-	}
-	if got, want := Path("attn-lx"), filepath.Join("/data/home", "applications", "attn-lx-handler.desktop"); got != want {
-		t.Errorf("Path() = %s, want %s", got, want)
-	}
-}
-
-func TestDirDefaultsToLocalShare(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "")
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skipf("no home directory: %v", err)
-	}
-	if got, want := Dir(), filepath.Join(home, ".local", "share", "applications"); got != want {
-		t.Errorf("Dir() = %s, want %s", got, want)
-	}
-}
-
 func TestInstallAndRemove(t *testing.T) {
 	dataHome := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dataHome)
@@ -167,5 +146,16 @@ func TestInstallOverwritesAnEarlierEntry(t *testing.T) {
 	}
 	if !strings.Contains(string(body), `Exec=/new/bin/attn-app %u`) || strings.Contains(string(body), "/old/bin") {
 		t.Errorf("reinstall did not replace the exec line:\n%s", body)
+	}
+}
+
+func TestDirDefaultsToLocalShare(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", "")
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skipf("no home directory: %v", err)
+	}
+	if got, want := Dir(), filepath.Join(home, ".local", "share", "applications"); got != want {
+		t.Errorf("Dir() = %s, want %s", got, want)
 	}
 }

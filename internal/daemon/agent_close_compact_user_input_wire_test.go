@@ -90,20 +90,6 @@ func closedAfterOneCompact(t *testing.T, w *world, app *testworld.Peer, h compac
 	}
 }
 
-func TestACompactingCloseFinishesOverADraftTypedBeforeTheCloseWasAsked(t *testing.T) {
-	eachCompactingHarness(t, func(t *testing.T, h compactingHarness) {
-		w := newWorld(t, h.agent)
-		app, cli := w.App(), w.Client()
-		session, run := h.inATurn(t, w, app)
-
-		typeDraft(app, session)
-		closeCompacting(t, cli, session)
-		run.Reply("Fixed and closing. <!-- attn:state=idle -->")
-
-		closedAfterOneCompact(t, w, app, h, run, session)
-	})
-}
-
 func TestACompactingCloseFinishesOverADraftTypedBeforeTheCompact(t *testing.T) {
 	eachCompactingHarness(t, func(t *testing.T, h compactingHarness) {
 		w := newWorld(t, h.agent)

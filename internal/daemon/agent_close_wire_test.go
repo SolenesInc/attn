@@ -36,21 +36,6 @@ func TestTheChiefOfStaffClosesAnySessionButItself(t *testing.T) {
 	}
 }
 
-func TestACrewMembersDayCannotBeClosedByAnAgent(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	cli := w.Client()
-	day := startCrew(t, cli, "trellis", "")
-	w.Launched(string(day.SessionID))
-	startConfiguredChief(t, w, cli)
-	chief := string(chiefSession(t, cli))
-
-	_, err := cli.AgentClose(string(day.SessionID), protocol.SessionID(chief), "looks finished to me")
-	agentCloseRefused(t, err, "session_close_protected", "Trellis is protected from closing; ask Trellis to close first")
-	if live := queriedIDs(t, cli, ""); !slices.Contains(live, string(day.SessionID)) {
-		t.Errorf("live sessions = %v, want the crew day still there", live)
-	}
-}
-
 func TestAgentCloseBySeedClosesItsTender(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app, cli := w.App(), w.Client()

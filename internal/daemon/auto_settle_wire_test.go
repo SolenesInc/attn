@@ -276,20 +276,6 @@ func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 	})
 }
 
-func TestACancelOnAShellArmsNoDismissal(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "auto_settle_enabled", "true")
-	shell := w.Spawn(app, "shell", w.Path("api"))
-
-	app.Send(protocol.CancelCountdownMessage{Cmd: protocol.CmdCancelCountdown, SessionID: protocol.SessionID(shell)})
-	autoSettleAfterAppCommandsLand(app)
-
-	if armed := queriedSession(t, cli, shell).AutoSettleDismissArmed; armed != nil {
-		t.Fatal("a cancel armed a dismissal on a shell, which never auto-settles")
-	}
-}
-
 func TestACancelForASessionNoTerminalRunsLeavesTheDaemonAnswering(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
@@ -561,4 +547,18 @@ func autoSettleFiresAt(t *testing.T, s protocol.Session) time.Time {
 		t.Fatalf("auto_settle_fires_at %q: %v", *s.AutoSettleFiresAt, err)
 	}
 	return at
+}
+
+func TestACancelOnAShellArmsNoDismissal(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "auto_settle_enabled", "true")
+	shell := w.Spawn(app, "shell", w.Path("api"))
+
+	app.Send(protocol.CancelCountdownMessage{Cmd: protocol.CmdCancelCountdown, SessionID: protocol.SessionID(shell)})
+	autoSettleAfterAppCommandsLand(app)
+
+	if armed := queriedSession(t, cli, shell).AutoSettleDismissArmed; armed != nil {
+		t.Fatal("a cancel armed a dismissal on a shell, which never auto-settles")
+	}
 }

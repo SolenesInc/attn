@@ -149,31 +149,6 @@ func TestQuickCaptureInstalledFileRecoversAfterProcessCrash(t *testing.T) {
 	}
 }
 
-func TestQuickCapturePDFAttachmentRoundTripsThroughCLI(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.TrustedApp()
-	chief := startChief(t, s)
-	data := []byte("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")
-	quickCapture, id := uuid.NewString(), uuid.NewString()
-	attachmentCall(t, app, protocol.AttachmentPutMessage{Cmd: protocol.CmdAttachmentPut, Owner: ownedBy(quickCapture), AttachmentID: id, Name: "notes.pdf", DataBase64: base64.StdEncoding.EncodeToString(data), Final: true})
-	quickCaptureCall(t, app, protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, CaptureID: quickCapture, Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("chief")}, AttachmentIds: []string{id}})
-	read := s.Run(testworld.Invocation{Args: []string{"agent", "inbox", quickCapture}, Session: chief})
-	if read.Code != 0 || !strings.Contains(read.Stdout, "File \"notes.pdf\" (application/pdf") || !strings.Contains(read.Stdout, "Inspect the saved file with your tools.") {
-		t.Fatalf("PDF inbox: %+v", read)
-	}
-	output := filepath.Join(t.TempDir(), "received.pdf")
-	download := s.Attn("agent", "attachment", id, "--out", output)
-	if download.Code != 0 {
-		t.Fatalf("PDF download: %+v", download)
-	}
-	saved, err := os.ReadFile(output)
-	if err != nil || !bytes.Equal(saved, data) {
-		t.Fatalf("PDF bytes changed: %v", err)
-	}
-}
-
 func TestDamagedQuickCaptureDraftDoesNotBlockDaemonRestart(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)

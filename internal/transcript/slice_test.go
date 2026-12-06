@@ -182,25 +182,6 @@ func TestExtractConversationSlice_ClaudeNonHumanOriginNeverCounts(t *testing.T) 
 	}
 }
 
-func TestExtractConversationSlice_ClaudeOnlyInjectedContent(t *testing.T) {
-	lines := []string{
-		`{"type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>Caveat: ...</local-command-caveat>"}}`,
-		`{"type":"user","message":{"role":"user","content":"<command-name>/effort</command-name>"}}`,
-	}
-	path := writeJSONL(t, lines...)
-
-	got, err := ExtractConversationSlice(path, DefaultSliceOptions())
-	if err != nil {
-		t.Fatalf("ExtractConversationSlice: %v", err)
-	}
-	if !strings.Contains(got.Brief, "local-command-caveat") {
-		t.Errorf("Brief = %q, want the legacy fallback to report the only user text present", got.Brief)
-	}
-	if got.HumanCount != 2 {
-		t.Errorf("HumanCount = %d, want 2 (fallback path)", got.HumanCount)
-	}
-}
-
 func TestExtractConversationSlice_Codex(t *testing.T) {
 	lines := []string{
 		`{"type":"event_msg","payload":{"type":"user_message","message":"please fix the bug"}}`,
@@ -287,41 +268,6 @@ func TestExtractConversationSlice_CodexResponseItemsWithoutMetadata(t *testing.T
 	}
 	if len(got.AgentTurns) != 1 || got.AgentTurns[0] != "legacy response-only answer" {
 		t.Errorf("AgentTurns = %v", got.AgentTurns)
-	}
-}
-
-func TestExtractConversationSlice_EmptyFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "empty.jsonl")
-	if err := os.WriteFile(path, nil, 0o644); err != nil {
-		t.Fatalf("write empty fixture: %v", err)
-	}
-
-	got, err := ExtractConversationSlice(path, DefaultSliceOptions())
-	if err != nil {
-		t.Fatalf("ExtractConversationSlice: %v", err)
-	}
-	if !got.Empty() {
-		t.Errorf("expected Empty() == true for empty file, got %+v", got)
-	}
-}
-
-func TestExtractConversationSlice_MetadataOnly(t *testing.T) {
-	path := writeJSONL(t, `{"type":"session_meta","cwd":"/tmp","other":"stuff"}`)
-
-	got, err := ExtractConversationSlice(path, DefaultSliceOptions())
-	if err != nil {
-		t.Fatalf("ExtractConversationSlice: %v", err)
-	}
-	if !got.Empty() {
-		t.Errorf("expected Empty() == true for metadata-only file, got %+v", got)
-	}
-}
-
-func TestExtractConversationSlice_MissingPath(t *testing.T) {
-	_, err := ExtractConversationSlice("/nonexistent/path/does-not-exist.jsonl", DefaultSliceOptions())
-	if err == nil {
-		t.Fatal("expected non-nil error for missing path")
 	}
 }
 

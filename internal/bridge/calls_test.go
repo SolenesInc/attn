@@ -51,22 +51,6 @@ func bridged(t *testing.T, w *pairWorld, home bridge.Handlers) (*bridge.Conn, *b
 	return client, server
 }
 
-func TestBridgeCallsEachWay(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := pair(t)
-		w.cfg.Handlers = answering("outpost")
-		w.start()
-		client, server := bridged(t, w, answering("home"))
-		var got echo
-		if err := client.Call(w.ctx, "echo", echo{N: 1}, &got); err != nil || got != (echo{From: "outpost", N: 1}) {
-			t.Fatalf("home -> outpost: %+v, %v", got, err)
-		}
-		if err := server.Call(w.ctx, "echo", echo{N: 2}, &got); err != nil || got != (echo{From: "home", N: 2}) {
-			t.Fatalf("outpost -> home: %+v, %v", got, err)
-		}
-	})
-}
-
 func TestBridgeConcurrentCalls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := pair(t)

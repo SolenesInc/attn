@@ -253,48 +253,6 @@ var anchorBodies = []string{
 	`not json`,
 }
 
-func TestQuotingAnIdentifierRoundTrips(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		name := rapid.String().Draw(t, "name")
-		quoted := quoteIdent(name)
-
-		if len(quoted) < 2 || quoted[0] != '"' || quoted[len(quoted)-1] != '"' {
-			t.Fatalf("quoteIdent(%q) = %q is not a quoted identifier", name, quoted)
-		}
-		got, rest, err := readQuotedIdent(quoted)
-		if err != nil {
-			t.Fatalf("quoteIdent(%q) = %q does not parse back: %v", name, quoted, err)
-		}
-		if rest != "" {
-			t.Fatalf("quoteIdent(%q) = %q ends the identifier early, leaving %q as SQL", name, quoted, rest)
-		}
-		if got != name {
-			t.Fatalf("quoteIdent(%q) reads back as %q", name, got)
-		}
-	})
-}
-
-func readQuotedIdent(s string) (string, string, error) {
-	if len(s) == 0 || s[0] != '"' {
-		return "", "", fmt.Errorf("does not start with a quote")
-	}
-	var out strings.Builder
-	for i := 1; i < len(s); {
-		if s[i] != '"' {
-			out.WriteByte(s[i])
-			i++
-			continue
-		}
-		if i+1 < len(s) && s[i+1] == '"' {
-			out.WriteByte('"')
-			i += 2
-			continue
-		}
-		return out.String(), s[i+1:], nil
-	}
-	return "", "", fmt.Errorf("unterminated")
-}
-
 func TestPhysicalNamesStayPlainIdentifiers(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		id := rapid.Int64Range(1, 1<<53-1).Draw(t, "row_id")

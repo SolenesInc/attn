@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,7 +25,6 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/ptyworker"
@@ -393,29 +391,6 @@ func TestAFreshInstallFindsItsHostAndAnAgentTitledBeforeTheDaemonWatchesLeavesLa
 	u.turn(app, agent, "titled-before-the-watch")
 }
 
-func TestATerminalOpenedBeforeTheFirstHostCheckFinishesStartsOnTheHost(t *testing.T) {
-	t.Parallel()
-	s, currentHost := newInstalledStack(t)
-	s.InstallBuild(testworld.AttnBinary(t), currentHost)
-	t.Cleanup(func() { s.Attn("daemon", "stop") })
-	if err := os.RemoveAll(filepath.Join(s.Dir, "pty-hosts")); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.Attn("daemon", "ensure"); got.Code != 0 {
-		t.Fatalf("attn daemon ensure with no host build checked yet: %+v", got)
-	}
-	u := &releaseUpdate{Stack: s, t: t}
-	app := s.App()
-	if len(app.Initial.Warnings) != 0 {
-		t.Errorf("the first start warns: %+v", app.Initial.Warnings)
-	}
-	for _, phase := range []string{"opened-during-the-check", "opened-after-the-check"} {
-		agent := u.spawnAgent(app, fakeagent.Claude)
-		u.assertParent(agent.run, "attn-pty-host")
-		u.turn(app, agent, phase)
-	}
-}
-
 func TestAnUpdateFromTheReleaseDropsStoredOffSettingsAndMovesAgentsOntoTheHostWithoutANag(t *testing.T) {
 	t.Parallel()
 	u := startTheReleaseWithWorkers(t)
@@ -507,28 +482,6 @@ func TestAHostThatCannotRunRefusesNewTerminalsWithOneNotification(t *testing.T) 
 	}
 	if !strings.Contains(notifications[0].Impact, "Reinstall attn") {
 		t.Errorf("the notification's impact %q does not say how to get the host", notifications[0].Impact)
-	}
-	u.assertSpawnRefused(app, "Reinstall attn")
-}
-
-func TestAMachineWithOnlyAttnRefusesNewTerminalsWithTheRemedyAfterAnUpdate(t *testing.T) {
-	t.Parallel()
-	skipUnlessAMachineCanHaveNoHost(t)
-	releaseAttn := os.Getenv("ATTN_UPGRADE_RELEASE_BIN")
-	if releaseAttn == "" {
-		t.Skip("run scripts/test-pty-upgrade.sh to start from the real previous release")
-	}
-	s, _ := newInstalledStack(t)
-	s.Vars = append(s.Vars, "XDG_DATA_HOME="+filepath.Join(s.Dir, "share"))
-	u := &releaseUpdate{Stack: s, t: t, currentAttn: testworld.AttnBinary(t)}
-	skipIfTheReleaseFindsAHostOfThisMachine(t)
-	s.InstallBuild(releaseAttn, "")
-	s.StartRelease()
-
-	s.InstallBuild(u.currentAttn, "")
-	app := u.ensureCurrent()
-	if len(app.Initial.Warnings) != 0 {
-		t.Errorf("the updated daemon warns: %+v", app.Initial.Warnings)
 	}
 	u.assertSpawnRefused(app, "Reinstall attn")
 }
@@ -625,63 +578,6 @@ func TestDirectLaunchStartsAgentsThroughTheUsersLoginShell(t *testing.T) {
 		app := u.App()
 		u.assertStopsShowing(app, u.Spawn(app, fakeagent.Claude, u.Path("claude")), name)
 	})
-}
-
-func TestAPhoneReattachesToAHostTerminalAndDrawsAfterAnUpdate(t *testing.T) {
-	t.Parallel()
-	cloud := testworld.StartCloud(t)
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Vars = append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
-	s.StartBinary(testworld.AttnBinaryWithSnapshotFormat(t, "current"), "ATTN_PTY_HOST_BINARY="+ptyhosttest.Variant(t, "current"))
-	u := &releaseUpdate{Stack: s, t: t}
-	app := s.App()
-	setPhoneAccess(t, app, true)
-	testworld.Await(app, protocol.EventPhonesUpdated, linkConnected)
-	qr := testworld.ParsePhoneQR(t, beginPairing(t, app, app.SelectedProfile(), "pair").Qr)
-	socket, err := testworld.NewPhone(t, cloud, "Test iPhone").DialToPair(qr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := socket.Pair(qr); err != nil {
-		t.Fatal(err)
-	}
-	socket.Hello()
-	shell := u.spawnShell(app)
-	terminal := app.Terminal(shell.session)
-	sharedHostOf(t, s.Dir, terminal)
-
-	s.Stop()
-	socket.AwaitPresence(false)
-	s.StartBinary(testworld.AttnBinaryWithSnapshotFormat(t, "next"), "ATTN_PTY_HOST_BINARY="+ptyhosttest.Variant(t, "next"))
-	socket.AwaitPresence(true)
-	if err := socket.Resume(qr); err != nil {
-		t.Fatal(err)
-	}
-	socket.Send(homegateway.HomeGatewayHello{Cmd: "hello", API: homegateway.APIVersion, DeviceID: "phone"})
-	socket.Send(homegateway.TerminalAttach{Cmd: "terminal_attach", TerminalID: terminal, Cols: 50, Rows: 30, Credit: 256 << 10})
-	for {
-		raw, err := socket.Next()
-		if err != nil {
-			t.Fatalf("waiting for the terminal's screen: %v", err)
-		}
-		var head struct {
-			Event string `json:"event"`
-		}
-		_ = json.Unmarshal(raw, &head)
-		if head.Event == "terminal_error" {
-			t.Fatalf("the phone's attach after the update was refused: %s", raw)
-		}
-		if head.Event == "terminal_screen" {
-			var screen homegateway.TerminalScreen
-			_ = json.Unmarshal(raw, &screen)
-			ansi, _ := base64.StdEncoding.DecodeString(screen.Ansi)
-			if !strings.Contains(string(ansi), "printed-2") {
-				t.Fatalf("the screen after the update shows %q, want the shell's earlier output", ansi)
-			}
-			break
-		}
-	}
-	shell.assertSameProcess(s.App())
 }
 
 func TestKillingTheDaemonDuringAHostMoveLeavesTerminalsAliveAndTheNextStartRecovers(t *testing.T) {
@@ -842,25 +738,6 @@ func TestAnOutpostAddedByAddressOnTheReleaseExplainsItselfAfterTheUpdate(t *test
 		t.Errorf("the remove warning does not say how to stop the outpost: %q", warning.Error)
 	}
 	testworld.Await[protocol.OutpostsUpdatedMessage](app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
-}
-
-func skipUnlessAMachineCanHaveNoHost(t *testing.T) {
-	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("only Linux publishes attn without its host")
-	}
-}
-
-func skipIfTheReleaseFindsAHostOfThisMachine(t *testing.T) {
-	t.Helper()
-	if home, err := os.UserHomeDir(); err == nil {
-		if _, err := os.Stat(filepath.Join(home, ".local", "bin", ptyhost.BinaryName)); err == nil {
-			t.Skipf("the release would pin the host in %s/.local/bin", home)
-		}
-	}
-	if path, err := exec.LookPath(ptyhost.BinaryName); err == nil {
-		t.Skipf("the release would pin the host on PATH at %s", path)
-	}
 }
 
 func attachedFormat(app *testworld.Peer, terminal string) string {

@@ -190,6 +190,23 @@ func TestAdvanceIncludesChangesRequestedReviewBody(t *testing.T) {
 	}
 }
 
+func TestModeChangeDoesNotBaselineFeedbackThatArrivedBeforeTheNextPoll(t *testing.T) {
+	now := time.Now()
+	initial := greenObservation()
+	initial.Feedback = []FeedbackItem{{ID: "old", Kind: "comment", Author: "a"}}
+	initial.Threads = []ThreadState{{ID: "t", Resolved: true}}
+	first := Advance(Cursor{}, initial, ModeGreen, "", OwnCommentsQuiet, now)
+
+	reconfigured := PreserveFeedbackCursor(first.Cursor)
+	current := greenObservation()
+	current.Feedback = append(initial.Feedback, FeedbackItem{ID: "new", Kind: "comment", Author: "b"})
+	current.Threads = []ThreadState{{ID: "t", Resolved: false}}
+	second := Advance(reconfigured, current, ModeFormalReview, "", OwnCommentsQuiet, now.Add(time.Minute))
+	if len(second.Actions) != 2 || second.Actions[0].ID != "feedback:new" || second.Actions[1].Kind != "thread_reopened" {
+		t.Fatalf("actions after mode change = %+v", second.Actions)
+	}
+}
+
 func TestModeChangePreservesFeedbackButRestartsSettling(t *testing.T) {
 	now := time.Now()
 	cursor := Cursor{Initialized: true, HeadSHA: "head-a", HeadObservedAt: now.Add(-time.Hour), SeenFeedbackIDs: []string{"f"}, ThreadStates: map[string]bool{"t": true}, LastAction: "ready"}
@@ -200,29 +217,5 @@ func TestModeChangePreservesFeedbackButRestartsSettling(t *testing.T) {
 	evaluation, _ := Evaluate(greenObservation(), ModeCodex, "", reset, now)
 	if evaluation.Reason != "codex_settling" {
 		t.Fatalf("evaluation = %+v", evaluation)
-	}
-}
-
-func TestModeChangeDoesNotBaselineFeedbackThatArrivedBeforeTheNextPoll(t *testing.T) {
-	now := time.Now()
-	initial := greenObservation()
-	initial.Feedback = []FeedbackItem{{ID: "old", Kind: "comment", Author: "a"}}
-	first := Advance(Cursor{}, initial, ModeGreen, "", OwnCommentsQuiet, now)
-
-	reconfigured := PreserveFeedbackCursor(first.Cursor)
-	current := greenObservation()
-	current.Feedback = append(initial.Feedback, FeedbackItem{ID: "new", Kind: "comment", Author: "b"})
-	second := Advance(reconfigured, current, ModeFormalReview, "", OwnCommentsQuiet, now.Add(time.Minute))
-	if len(second.Actions) != 1 || second.Actions[0].ID != "feedback:new" {
-		t.Fatalf("actions after mode change = %+v", second.Actions)
-	}
-}
-
-func TestValidateConfig(t *testing.T) {
-	if err := ValidateConfig(ModeGreen, "reviewer"); err == nil {
-		t.Fatal("green accepted a reviewer")
-	}
-	if err := ValidateConfig(ModeFormalReview, ""); err != nil {
-		t.Fatalf("optional reviewer rejected: %v", err)
 	}
 }

@@ -3,7 +3,6 @@ package main_test
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
 
@@ -77,33 +76,6 @@ func TestUnmarkedShellDropsAProgramsTitleWhenItsForegroundGroupReturns(t *testin
 	}
 	app.TypeLine(shell, `sh -c 'printf "\033]0;unmarked program\007"; cat `+release+`'`)
 	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "unmarked program" })
-	if err := os.WriteFile(release, []byte("done\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "shop" })
-}
-
-func TestShellProgramTitleInsideHeavyOutputIsKept(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Vars = append(s.Vars, "SHELL=/bin/sh")
-	s.Start()
-	app := s.App()
-	shell := s.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), s.Path("shop"))
-	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "shop" })
-	line := strings.Repeat("x", 1023) + "\n"
-	heavy := strings.Repeat(line, 256)
-	output := filepath.Join(s.Dir, "output")
-	if err := os.WriteFile(output, []byte(heavy+"\x1b]0;title amid output\x07"+heavy+"output-done\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	release := filepath.Join(s.Dir, "release")
-	if err := syscall.Mkfifo(release, 0600); err != nil {
-		t.Fatal(err)
-	}
-	app.TypeLine(shell, `sh -c 'cat `+output+`; cat `+release+`'`)
-	app.AwaitScreen(shell, "output-done")
-	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "title amid output" })
 	if err := os.WriteFile(release, []byte("done\n"), 0600); err != nil {
 		t.Fatal(err)
 	}

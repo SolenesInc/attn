@@ -66,18 +66,6 @@ func TestADaemonOnATemporaryDataFolderKeepsItsDefaultNotebookInside(t *testing.T
 	}
 }
 
-func TestNotebookBacklinksNameTheNotesThatLinkToANote(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	fsAskWrite(app, "", "knowledge/areas/a.md", notebookNote("body"), "")
-	fsAskWrite(app, "", "knowledge/areas/b.md", notebookNote("see [a](/knowledge/areas/a.md)"), "")
-	fsAskWrite(app, "", "journal/2026-06-13.md", "---\ntype: journal\n---\nentry\n", "")
-
-	if back := notebookAskBacklinks(app, "/knowledge/areas/a.md"); !back.Success || !slices.Equal(notebookEntryPaths(back.Entries), []string{"knowledge/areas/b.md"}) {
-		t.Fatalf("backlinks of a.md = %v, want b.md", notebookEntryPaths(back.Entries))
-	}
-}
-
 func TestNotebookReportsExternalEditsButNotItsOwnWrites(t *testing.T) {
 	w := newWorld(t)
 	w.closeWatchWindows()

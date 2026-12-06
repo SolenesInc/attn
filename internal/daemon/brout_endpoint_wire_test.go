@@ -124,6 +124,20 @@ func TestTheBroutEndpointClosesWhenTheRoutingListEmptiesOrBroutListenGoes(t *tes
 	})
 }
 
+func TestBroutListenRefusesAnAddressOffLoopback(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	for _, address := range []string{"0.0.0.0:7979", "192.168.1.20:7979", ":7979", "[::]:7979", "127.0.0.1", "example.com:7979"} {
+		refused := trySetSetting(app, "brout.listen", address)
+		if protocol.Deref(refused.Success) || !strings.Contains(protocol.Deref(refused.Error), "brout.listen must be a loopback address and port") {
+			t.Errorf("setting brout.listen to %q answered success=%v error=%q, want it refused", address, protocol.Deref(refused.Success), protocol.Deref(refused.Error))
+		}
+	}
+	for _, address := range []string{"127.0.0.1:7980", "[::1]:7979", "localhost:7979", "off", ""} {
+		setSetting(t, app, "brout.listen", address)
+	}
+}
+
 func TestABroutListenPortAlreadyBoundShowsItsErrorInBroutState(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
@@ -136,19 +150,5 @@ func TestABroutListenPortAlreadyBoundShowsItsErrorInBroutState(t *testing.T) {
 	setSetting(t, app, "brout.listen", held.Addr().String())
 	if state := broutState(w); !strings.HasPrefix(state, "off: listen tcp "+held.Addr().String()) || !strings.Contains(state, "address already in use") {
 		t.Errorf("with brout.listen on a bound port, brout.state is %q, want the bind error", state)
-	}
-}
-
-func TestBroutListenRefusesAnAddressOffLoopback(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	for _, address := range []string{"0.0.0.0:7979", "192.168.1.20:7979", ":7979", "[::]:7979", "127.0.0.1", "example.com:7979"} {
-		refused := trySetSetting(app, "brout.listen", address)
-		if protocol.Deref(refused.Success) || !strings.Contains(protocol.Deref(refused.Error), "brout.listen must be a loopback address and port") {
-			t.Errorf("setting brout.listen to %q answered success=%v error=%q, want it refused", address, protocol.Deref(refused.Success), protocol.Deref(refused.Error))
-		}
-	}
-	for _, address := range []string{"127.0.0.1:7980", "[::1]:7979", "localhost:7979", "off", ""} {
-		setSetting(t, app, "brout.listen", address)
 	}
 }

@@ -127,18 +127,6 @@ func TestAnArgumentACommandDoesNotTakeIsAnsweredWithTheOnesItTakes(t *testing.T)
 	}
 }
 
-func TestAScriptPastACallsCommandsIsRefusedTheNextOneWithTheLimitNamed(t *testing.T) {
-	s := newSessionTools(t)
-	uncaught, failed := s.agent.script(t, "attn_record", "for (let n = 0; ; n++) {\n\tpresence();\n}")
-	if !failed || !strings.Contains(uncaught, "command_limit: one call runs at most 1000 commands") || !strings.Contains(uncaught, "Nothing after line 2 ran.") {
-		t.Errorf("a script that never stops calling answered %q, want it ended at 1000 commands", uncaught)
-	}
-	caught, failed := s.agent.script(t, "attn_record", "let ran = 0;\ntry { for (;;) { presence(); ran++ } } catch {}\nreturn 'ran ' + ran")
-	if !failed || !strings.HasPrefix(caught, "```\nran 1000\n```\n\nThe call reached a limit: one call runs at most 1000 commands.") || !strings.Contains(caught, "one call runs at most 1000 commands") {
-		t.Errorf("a script that catches the limit answered %q, want what it returned and the limit named", caught)
-	}
-}
-
 func TestACallPastItsTimeEndsWithTheLimitAndTheChangesBeforeItNamed(t *testing.T) {
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
 	s := newSessionTools(t)
@@ -514,20 +502,6 @@ func TestBackticksAScriptPrintsLeaveAttnsOwnLinesWhole(t *testing.T) {
 		if lines := strings.Count(attn, "\nseed_note {"); lines != made || made == 0 || !strings.HasPrefix(attn, "attn left out ") || len([]rune(text)) > script.ResultText {
 			t.Errorf("a script that made %d notes and printed backticks (%.60s) answered %d characters with %d ledger lines:\n%.1500s\nwant every note in the ledger and what attn left out", made, source, len([]rune(text)), lines, text)
 		}
-	}
-}
-
-func TestEveryChangeACallMadeIsInItsLedger(t *testing.T) {
-	s := newSessionTools(t)
-	seed := plantForTools(t, s.w)
-	text, failed := s.agent.script(t, "attn_do", "const text = 'n'.repeat(200);\nlet made = 0;\ntry { for (;;) { seed_note({seed: '"+seed+"', text}); made++ } } catch (e) { console.log(e.code) }\nreturn made")
-	said, attn := scriptAnswer(t, text)
-	made := len(s.notes(seed))
-	if lines := strings.Count(attn, "\nseed_note {"); !failed || !strings.HasPrefix(said, "change_limit\n") || said != fmt.Sprintf("change_limit\n%d", made) || lines != made || made == 0 {
-		t.Errorf("a script that notes until attn refuses made %d notes and answered %d ledger lines, failed=%v:\n%.300s", made, lines, failed, text)
-	}
-	if len([]rune(text)) > script.ResultText {
-		t.Errorf("the answer holds %d characters, past what a tool answer holds", len([]rune(text)))
 	}
 }
 

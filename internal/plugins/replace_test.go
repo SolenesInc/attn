@@ -50,14 +50,6 @@ func (w *pluginWorld) install(source string) error {
 	return swap.Commit()
 }
 
-func (w *pluginWorld) link(source string) error {
-	_, swap, err := ReplaceLinkPath(source, w.pluginDir, w.opts)
-	if err != nil {
-		return err
-	}
-	return swap.Commit()
-}
-
 func commitSwap(swap *SwapHandle) error {
 	if err := swap.Commit(); err != nil {
 		return err
@@ -112,17 +104,6 @@ func (w *pluginWorld) leftovers() []string {
 		}
 	}
 	return hidden
-}
-
-func (w *pluginWorld) bunRuns() int {
-	body, err := os.ReadFile(w.bunLog)
-	if os.IsNotExist(err) {
-		return 0
-	}
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return strings.Count(string(body), "\n")
 }
 
 func TestReplacingAPluginSwapsInTheNewCopyAndRollbackRestoresThePreviousOne(t *testing.T) {
@@ -470,6 +451,14 @@ func TestUpdateRefusesPluginsItCannotFetchAgain(t *testing.T) {
 	}
 }
 
+func (w *pluginWorld) link(source string) error {
+	_, swap, err := ReplaceLinkPath(source, w.pluginDir, w.opts)
+	if err != nil {
+		return err
+	}
+	return swap.Commit()
+}
+
 func TestPrepareReloadValidatesThePluginAndRefreshesDependenciesUnlessSkipped(t *testing.T) {
 	w := newPluginWorld(t)
 	checkout := w.checkout("linked", "sample", "0.1.0")
@@ -496,4 +485,15 @@ func TestPrepareReloadValidatesThePluginAndRefreshesDependenciesUnlessSkipped(t 
 	if _, err := PrepareReload("sample", w.pluginDir, ReloadOptions{Env: w.opts.Env}); err == nil || !strings.Contains(err.Error(), "plugin.path") {
 		t.Fatalf("reloading a broken manifest = %v, want its validation error", err)
 	}
+}
+
+func (w *pluginWorld) bunRuns() int {
+	body, err := os.ReadFile(w.bunLog)
+	if os.IsNotExist(err) {
+		return 0
+	}
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return strings.Count(string(body), "\n")
 }

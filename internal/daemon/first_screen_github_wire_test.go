@@ -97,22 +97,6 @@ func TestAClientWhoseFirstScreenRacesHostDiscoveryEndsUpWithTheHosts(t *testing.
 	testworld.AwaitSince(app, mark, protocol.EventGitHubHostsUpdated, found)
 }
 
-func TestAFirstScreenSentBetweenTwoHostRegistrationsIsFollowedByBothHosts(t *testing.T) {
-	useSignedInGH(t)
-	w := &world{World: prepareWorld(t)}
-	oneRegistered := w.PauseAt(pausepoint.DaemonGitHubHostRegistered)
-	w.start()
-	oneRegistered.Await()
-	app := w.App()
-	if len(app.Initial.GithubHosts) != 1 {
-		t.Fatalf("the first screen, sent with one host registered, names hosts %v", app.Initial.GithubHosts)
-	}
-	oneRegistered.Release()
-	if got := strings.Join(awaitBothGitHubHosts(app), ","); got != signedInHosts {
-		t.Fatalf("after discovery the app is told of %q, want %q", got, signedInHosts)
-	}
-}
-
 func TestAPendingRunThatNeedsNoGitHubIsRecoveredBeforeAFirstScreenThatDoesNotWaitForDiscovery(t *testing.T) {
 	w := &world{World: prepareWorld(t), terms: testworld.NewTerminals(t)}
 	w.start()

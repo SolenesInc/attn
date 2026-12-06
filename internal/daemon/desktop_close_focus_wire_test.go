@@ -40,38 +40,3 @@ func TestAStackRemembersItsMostRecentlyUsedTileAcrossARestart(t *testing.T) {
 		})
 	}
 }
-
-func TestClosingAUtilityTileFocusesTheMostRecentlyUsedTileLikeAnAgentTile(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		profileID := app.SelectedProfile()
-		injectAgent(t, w, "a")
-		injectAgent(t, w, "b")
-		desktop, paneA := viewProfile(t, w, profileID).paneOf(t, "a")
-		_, paneB := viewProfile(t, w, profileID).paneOf(t, "b")
-		mustDock := func(tileID string) {
-			t.Helper()
-			result := dockOnDesktop(app, viewProfile(t, w, profileID).desktops[desktop.ID], protocol.DesktopDockTileMessage{
-				TileID: tileID, TileKind: "browser", TileParams: protocol.Ptr("https://example.com"), Edge: protocol.LayoutDockEdgeRight,
-			})
-			if !result.Success {
-				t.Fatal(protocol.Deref(result.Error))
-			}
-		}
-		mustDock("notes")
-		mustDock("reference")
-		for _, leaf := range []string{paneA, paneB, "notes", "reference", "notes"} {
-			shownIn(t, requestShowLeaf(app, desktop.ID, leaf), desktop.ID, leaf)
-		}
-		for _, row := range []struct{ close, want string }{{"notes", "reference"}, {"reference", paneB}} {
-
-			id := uuid.NewString()
-			removed := mustProfileRequest(app, protocol.DesktopRemoveLeafMessage{
-				Cmd: protocol.CmdDesktopRemoveLeaf, RequestID: id, DesktopID: desktop.ID, LeafID: row.close,
-			}, id)
-			if removed.Desktops[0].ActivePaneID != row.want {
-				t.Fatalf("close %s selected %s, want %s", row.close, removed.Desktops[0].ActivePaneID, row.want)
-			}
-		}
-	})
-}

@@ -150,48 +150,6 @@ func setPluginVersion(t *testing.T, dir, version string) {
 	}
 }
 
-func TestPluginCommandsReplaceReloadAndUpdateAHarnessWhileItsSessionTakesInput(t *testing.T) {
-	t.Parallel()
-	harnessID := "live_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
-	plugin := authorsPlugin(t, harnessID, packSDK(t))
-	s := testworld.NewStack(t)
-	s.Start()
-	app := s.App()
-	s.Attn("plugin", "install", plugin).JSON(t, &pluginResult{})
-	if p := listedPlugin(t, s, "sample-harness"); p.Version != "0.1.0" || protocol.Deref(p.Source) != plugin || protocol.Deref(p.SourceKind) != "path" {
-		t.Fatalf("after installing %s the daemon lists %+v, want 0.1.0 from that directory", plugin, p)
-	}
-	agent := fakeagent.Harness(harnessID)
-	awaitAgentAvailable(app, agent)
-	session := s.Spawn(app, agent, s.Path("shop"))
-	app.AwaitScreen(session, "sample harness started conversation")
-
-	setPluginVersion(t, plugin, "0.2.0")
-	var updated pluginResult
-	s.Attn("plugin", "update", "sample-harness").JSON(t, &updated)
-	if p := listedPlugin(t, s, "sample-harness"); !updated.OK || p.Version != "0.2.0" || !p.Connected {
-		t.Fatalf("after update the daemon lists %+v, want 0.2.0 connected", p)
-	}
-	if got := submitDirectInput(app, session, "after the update"); !got.Success {
-		t.Fatalf("after the update direct input was refused: %+v", got)
-	}
-	app.AwaitScreen(session, "[user] after the update")
-
-	var linked pluginResult
-	s.Attn("plugin", "link", "--path", plugin).JSON(t, &linked)
-	if p := listedPlugin(t, s, "sample-harness"); linked.LinkTarget != plugin || protocol.Deref(p.LinkTarget) != plugin || p.Source != nil {
-		t.Fatalf("after linking the daemon lists %+v, want it linked to %s", p, plugin)
-	}
-	setPluginVersion(t, plugin, "0.3.0")
-	s.Attn("plugin", "reload", "sample-harness").JSON(t, &pluginResult{})
-	setPluginVersion(t, plugin, "0.4.0")
-	s.Attn("plugin", "reload", "sample-harness", "--no-install").JSON(t, &pluginResult{})
-	if p := listedPlugin(t, s, "sample-harness"); p.Version != "0.4.0" || !p.Connected {
-		t.Fatalf("after reloading the daemon lists %+v, want 0.4.0 connected", p)
-	}
-	requireFailure(t, s.Attn("plugin", "update", "sample-harness"), "plugin update: ", "plugin \"sample-harness\" is linked to "+plugin+"; use reload to pick up its changes")
-}
-
 func TestDaemonRestartRestoresThePreviousPluginWhenReplacementHasNotConnected(t *testing.T) {
 	t.Parallel()
 	const name = "sample-harness"
@@ -238,4 +196,46 @@ func TestDaemonRestartRestoresThePreviousPluginWhenReplacementHasNotConnected(t 
 		t.Fatalf("the original session refused input: %s", protocol.Deref(result.Error))
 	}
 	app.AwaitScreen(session, "[user] after daemon restart")
+}
+
+func TestPluginCommandsReplaceReloadAndUpdateAHarnessWhileItsSessionTakesInput(t *testing.T) {
+	t.Parallel()
+	harnessID := "live_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
+	plugin := authorsPlugin(t, harnessID, packSDK(t))
+	s := testworld.NewStack(t)
+	s.Start()
+	app := s.App()
+	s.Attn("plugin", "install", plugin).JSON(t, &pluginResult{})
+	if p := listedPlugin(t, s, "sample-harness"); p.Version != "0.1.0" || protocol.Deref(p.Source) != plugin || protocol.Deref(p.SourceKind) != "path" {
+		t.Fatalf("after installing %s the daemon lists %+v, want 0.1.0 from that directory", plugin, p)
+	}
+	agent := fakeagent.Harness(harnessID)
+	awaitAgentAvailable(app, agent)
+	session := s.Spawn(app, agent, s.Path("shop"))
+	app.AwaitScreen(session, "sample harness started conversation")
+
+	setPluginVersion(t, plugin, "0.2.0")
+	var updated pluginResult
+	s.Attn("plugin", "update", "sample-harness").JSON(t, &updated)
+	if p := listedPlugin(t, s, "sample-harness"); !updated.OK || p.Version != "0.2.0" || !p.Connected {
+		t.Fatalf("after update the daemon lists %+v, want 0.2.0 connected", p)
+	}
+	if got := submitDirectInput(app, session, "after the update"); !got.Success {
+		t.Fatalf("after the update direct input was refused: %+v", got)
+	}
+	app.AwaitScreen(session, "[user] after the update")
+
+	var linked pluginResult
+	s.Attn("plugin", "link", "--path", plugin).JSON(t, &linked)
+	if p := listedPlugin(t, s, "sample-harness"); linked.LinkTarget != plugin || protocol.Deref(p.LinkTarget) != plugin || p.Source != nil {
+		t.Fatalf("after linking the daemon lists %+v, want it linked to %s", p, plugin)
+	}
+	setPluginVersion(t, plugin, "0.3.0")
+	s.Attn("plugin", "reload", "sample-harness").JSON(t, &pluginResult{})
+	setPluginVersion(t, plugin, "0.4.0")
+	s.Attn("plugin", "reload", "sample-harness", "--no-install").JSON(t, &pluginResult{})
+	if p := listedPlugin(t, s, "sample-harness"); p.Version != "0.4.0" || !p.Connected {
+		t.Fatalf("after reloading the daemon lists %+v, want 0.4.0 connected", p)
+	}
+	requireFailure(t, s.Attn("plugin", "update", "sample-harness"), "plugin update: ", "plugin \"sample-harness\" is linked to "+plugin+"; use reload to pick up its changes")
 }

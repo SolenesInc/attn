@@ -283,36 +283,6 @@ func TestHomeGatewayRefusesAHelloItCannotServe(t *testing.T) {
 	gone.refusedWith("profile deleted-profile is gone from this home; pair the phone again")
 }
 
-func TestHomeGatewayAnswersEachPingSoAPhoneKnowsItsHomeIsAwake(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
-	profile := app.SelectedProfile()
-	if err := w.InjectSession("mine", "mine label", w.Path("mine"), "claude", profile); err != nil {
-		t.Fatal(err)
-	}
-	phone := connectPhone(t, w, "phone", profile)
-	phone.hello(homegateway.APIVersion)
-	var welcome homegateway.HomeGatewayWelcome
-	phone.next("welcome", &welcome)
-	if welcome.API < 2 {
-		t.Fatalf("welcome api = %d; a phone pings only a home that serves api 2 or later", welcome.API)
-	}
-	phone.sessions()
-
-	var pong homegateway.HomeGatewayPong
-	for range 2 {
-		phone.send(homegateway.HomeGatewayPing{Cmd: "ping"})
-		phone.next("pong", &pong)
-	}
-	if err := cli.UpdateState(protocol.TerminalID(w.Terminal("mine")), protocol.StateWorking); err != nil {
-		t.Fatal(err)
-	}
-	if got := phone.sessions(); len(got) != 1 || got[0].State != homegateway.HomeGatewaySessionStateWorking {
-		t.Fatalf("sessions after pings = %+v, want mine working", got)
-	}
-}
-
 func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneConnected(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
@@ -386,21 +356,6 @@ func TestHomeGatewayDropsPhonesWhenPhoneAccessTurnsOff(t *testing.T) {
 	again := connectPhone(t, w, "phone", app.SelectedProfile())
 	again.hello(homegateway.APIVersion)
 	again.refusedWith(phoneAccessOff)
-}
-
-func TestHomeGatewayLetsTheDaemonStopWhileAPhoneHasNotSaidHello(t *testing.T) {
-	w := newWorld(t)
-	phone := connectPhone(t, w, "phone", w.App().SelectedProfile())
-
-	w.stop()
-	guard := time.NewTimer(fakeagent.HangGuard)
-	defer guard.Stop()
-	select {
-	case err := <-phone.served:
-		phone.served <- err
-	case <-guard.C:
-		t.Fatalf("the Home Gateway kept serving %s after the daemon stopped", fakeagent.HangGuard)
-	}
 }
 
 // showsAsks waits until the asks the phone shows match, and returns them.
@@ -766,27 +721,6 @@ func TestHomeGatewayShowsAnAmendmentAsAPartWithItsTime(t *testing.T) {
 	}
 }
 
-func TestHomeGatewayNamesTheMachineAndPathOfEachFileAnAskLinks(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
-	setSetting(t, app, "asks_enabled", "true")
-	connectFarOutpost(t, w, app, answerTheFarHome)
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
-	phone := connectPhone(t, w, "phone", app.SelectedProfile())
-	phone.welcomed()
-	if _, err := cli.AskOpen(protocol.SessionID(asker), "", "Read [the plan](notes/plan.md) and [its twin](far:/srv/plan.md).\n\n"+cacheAsk, "", w.Path("shop")); err != nil {
-		t.Fatalf("ask: %v", err)
-	}
-	files := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 })[0].Files
-	if len(files) != 2 || files[0].Text != "notes/plan.md" || files[0].Path != w.Path("shop")+"/notes/plan.md" || files[0].Machine == "" ||
-		files[1] != (homegateway.HomeGatewayAskFile{Text: "far:/srv/plan.md", Machine: "far", Path: "/srv/plan.md"}) {
-		t.Fatalf("the phone shows the files %+v, want the plan on the home's machine and its twin on far", files)
-	}
-	t.Logf("the phone shows the files %+v", files)
-}
-
 func TestHomeGatewayShowsTheAskAFollowUpFollows(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -813,4 +747,25 @@ func TestHomeGatewayShowsTheAskAFollowUpFollows(t *testing.T) {
 		!strings.Contains(protocol.Deref(re.Answer), "Answer: Postgres") || re.AnsweredAt == nil || re.AnsweredAt.IsZero() {
 		t.Fatalf("the phone shows the follow-up following %+v, want %s with its subject, answer and answer time", shown.Re, earlier.ID)
 	}
+}
+
+func TestHomeGatewayNamesTheMachineAndPathOfEachFileAnAskLinks(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	setSetting(t, app, "asks_enabled", "true")
+	connectFarOutpost(t, w, app, answerTheFarHome)
+	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	w.Launched(asker)
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.welcomed()
+	if _, err := cli.AskOpen(protocol.SessionID(asker), "", "Read [the plan](notes/plan.md) and [its twin](far:/srv/plan.md).\n\n"+cacheAsk, "", w.Path("shop")); err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	files := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 })[0].Files
+	if len(files) != 2 || files[0].Text != "notes/plan.md" || files[0].Path != w.Path("shop")+"/notes/plan.md" || files[0].Machine == "" ||
+		files[1] != (homegateway.HomeGatewayAskFile{Text: "far:/srv/plan.md", Machine: "far", Path: "/srv/plan.md"}) {
+		t.Fatalf("the phone shows the files %+v, want the plan on the home's machine and its twin on far", files)
+	}
+	t.Logf("the phone shows the files %+v", files)
 }

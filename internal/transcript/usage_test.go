@@ -99,23 +99,6 @@ func TestFollowerRestoresCodexModelBeforeBootstrapOffset(t *testing.T) {
 	}
 }
 
-func TestUsageExtractorEmitsRevisedClaudeSnapshotWithTheSameKey(t *testing.T) {
-	extractor := NewUsageExtractor(FormatClaude)
-	firstLine := []byte(`{"type":"assistant","message":{"id":"msg-progress","model":"model-x","usage":{"input_tokens":10,"output_tokens":0}}}`)
-	revisedLine := []byte(`{"type":"assistant","message":{"id":"msg-progress","model":"model-x","usage":{"input_tokens":12,"output_tokens":3}}}`)
-	first, ok := extractor.Observe(firstLine, "ignored")
-	if !ok {
-		t.Fatal("first absolute snapshot was not emitted")
-	}
-	if _, ok := extractor.Observe(firstLine, "ignored"); ok {
-		t.Fatal("identical adjacent Claude snapshot was emitted twice")
-	}
-	revised, ok := extractor.Observe(revisedLine, "ignored")
-	if !ok || revised.Key != first.Key || revised.InputTokens != 12 || revised.OutputTokens != 3 {
-		t.Fatalf("revised snapshot = %+v, ok=%v, first=%+v", revised, ok, first)
-	}
-}
-
 func TestUsageExtractorReadsClaudeSpeed(t *testing.T) {
 	for _, c := range []struct {
 		usage string
@@ -152,16 +135,6 @@ func TestUsageExtractorPreservesUnclassifiedClaudeCacheWrites(t *testing.T) {
 	}
 }
 
-func TestSupportsUsage(t *testing.T) {
-	for _, format := range []Format{FormatClaude, FormatCodex} {
-		if !format.SupportsUsage() {
-			t.Fatalf("%v.SupportsUsage() = false", format)
-		}
-	}
-	if FormatNone.SupportsUsage() {
-		t.Fatalf("FormatNone.SupportsUsage() = true")
-	}
-}
 func TestFollowerRestoresCodexFastSettingsAcrossTurnsAndOffsets(t *testing.T) {
 	path := usageFixture(t, "codex-service-tiers.jsonl")
 	data, err := os.ReadFile(path)

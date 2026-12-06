@@ -7,18 +7,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestChangingAMembersHarnessClearsItsModelAndEffortPins(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Codex)
-	cli := w.Client()
-	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("claude-sonnet-fake"), Effort: protocol.Ptr("high")})
-
-	switched := setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("codex")})
-	if protocol.Deref(switched.Agent) != "codex" || switched.Model != nil || switched.Effort != nil {
-		t.Fatalf("switching harness left agent %q model %q effort %q, want codex with both pins cleared", protocol.Deref(switched.Agent), protocol.Deref(switched.Model), protocol.Deref(switched.Effort))
-	}
-
-}
-
 func TestAMembersCustomModelSurvivesDiscoveryAndAnEffortTheModelLacksIsRefused(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	cli := w.Client()
@@ -32,4 +20,16 @@ func TestAMembersCustomModelSurvivesDiscoveryAndAnEffortTheModelLacksIsRefused(t
 	if after := crewRosterMember(t, cli, "alder"); after.Revision != custom.Revision || protocol.Deref(after.Model) != "private-model" || protocol.Deref(after.Effort) != "high" {
 		t.Fatalf("a refused model and effort changed alder: %+v", after)
 	}
+}
+
+func TestChangingAMembersHarnessClearsItsModelAndEffortPins(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Codex)
+	cli := w.Client()
+	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("claude-sonnet-fake"), Effort: protocol.Ptr("high")})
+
+	switched := setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("codex")})
+	if protocol.Deref(switched.Agent) != "codex" || switched.Model != nil || switched.Effort != nil {
+		t.Fatalf("switching harness left agent %q model %q effort %q, want codex with both pins cleared", protocol.Deref(switched.Agent), protocol.Deref(switched.Model), protocol.Deref(switched.Effort))
+	}
+
 }

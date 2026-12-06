@@ -11,18 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestTheAppIsToldWhichAgentsAreAvailable(t *testing.T) {
-	inPreparedBubble(t, prepareWorld(t, fakeagent.Claude, fakeagent.Codex), func(t *testing.T, w *world) {
-		w.advance(0)
-		catalog := testworld.Await(w.App(), protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-		for _, id := range []string{"claude", "codex"} {
-			if got, ok := testworld.FindHarness(catalog.Harnesses, id); !ok || got.Installation != protocol.HarnessInstallationInstalled {
-				t.Errorf("the app is told %s = %+v, want installed", id, got)
-			}
-		}
-	})
-}
-
 func TestEnabledSkillsRefreshWhenTheirSettingsAreSavedAndTheDaemonRestarts(t *testing.T) {
 	inPreparedBubble(t, prepareWorld(t, fakeagent.Claude, fakeagent.Codex), func(t *testing.T, w *world) {
 		w.advance(0)

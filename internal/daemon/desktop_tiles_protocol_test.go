@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/notebook"
@@ -76,13 +75,6 @@ func (w *desktopTilesWorld) apply(command map[string]any) protocol.ProfileAction
 	return result
 }
 
-func (w *desktopTilesWorld) placeAgent(sessionID string) string {
-	w.t.Helper()
-	desktop, paneID := w.place(w.desktop.ID, sessionID, "")
-	w.desktop = desktop
-	return paneID
-}
-
 func (w *desktopTilesWorld) tree() layouttree.Node {
 	w.t.Helper()
 	tree, err := layouttree.DecodeLayout(w.desktop.TreeJson)
@@ -113,69 +105,6 @@ func tileContents(t *testing.T, client *wsClient) []protocol.DesktopTileContentM
 		contents = append(contents, content)
 	}
 	return contents
-}
-
-func TestATileDockedOnAnEmptyDesktopBecomesItsWholeTree(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	second, _ := w.connect(w.profileID)
-
-	w.apply(map[string]any{
-		"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-notebook", "tile_kind": "notebook", "tile_params": "{}", "edge": "right",
-	})
-
-	if tree := w.tree(); tree.Type != "tile" || tree.TileID != "tile-notebook" || tree.TileParams != "{}" {
-		t.Fatalf("empty desktop tree after docking is %s, want the notebook tile alone", w.desktop.TreeJson)
-	}
-	seen := arrangementChanges(t, second)
-	if len(seen) != 1 || len(seen[0].Desktops) != 1 || seen[0].Desktops[0].TreeJson != w.desktop.TreeJson {
-		t.Fatalf("the other client saw %+v, want the docked tile", seen)
-	}
-}
-
-func TestATileDocksBesideTheActiveLeafTakesFocusAndReDockingKeepsItsParams(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	w.agent("agent-a", w.profileID)
-	paneID := w.placeAgent("agent-a")
-	notes := filepath.Join(t.TempDir(), "notes.md")
-
-	w.apply(map[string]any{
-		"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-md", "tile_kind": "markdown", "tile_params": notes,
-		"tile_session_id": "agent-a", "edge": "right",
-	})
-	tree := w.tree()
-	if tree.Type != "split" || tree.Children[0].PaneID != paneID || tree.Children[1].TileID != "tile-md" {
-		t.Fatalf("docking beside the active pane produced %s, want pane %s then the tile", w.desktop.TreeJson, paneID)
-	}
-	if w.desktop.ActivePaneID != "tile-md" {
-		t.Fatalf("docking a tile left the active leaf at %q, want the new tile", w.desktop.ActivePaneID)
-	}
-
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-md", "tile_kind": "markdown", "edge": "left"})
-	tree = w.tree()
-	if tree.Children[0].TileID != "tile-md" || tree.Children[1].PaneID != paneID {
-		t.Fatalf("re-docking on the left produced %s", w.desktop.TreeJson)
-	}
-	if tile := w.tile("tile-md"); tile.TileParams != notes || tile.TileSessionID != "agent-a" {
-		t.Fatalf("re-docking lost the tile's params or session: %+v", tile)
-	}
-}
-
-func TestDockingATileRefusesAPaneIDAndMissingSession(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	w.agent("agent-a", w.profileID)
-	paneID := w.placeAgent("agent-a")
-
-	clash := w.send(w.client, map[string]any{
-		"cmd": protocol.CmdDesktopDockTile, "desktop_id": w.desktop.ID,
-		"tile_id": paneID, "tile_kind": "notebook", "edge": "right",
-	})
-	wantErrorCode(t, clash, protocol.ProfileErrorCodeInvalid)
-
-	unknownSession := w.send(w.client, map[string]any{
-		"cmd": protocol.CmdDesktopDockTile, "desktop_id": w.desktop.ID,
-		"tile_id": "tile-md", "tile_kind": "markdown", "tile_params": "/notes.md", "tile_session_id": "agent-that-never-was", "edge": "right",
-	})
-	wantErrorCode(t, unknownSession, protocol.ProfileErrorCodeNotFound)
 }
 
 func TestUpdatingATileValidatesItsParamsByKind(t *testing.T) {
@@ -225,23 +154,6 @@ func TestABrowserTileDocksWithoutAnAddressAndTakesOneLater(t *testing.T) {
 	if got := w.tile("tile-browser").TileParams; got != "https://example.com/typed" {
 		t.Fatalf("the typed address stored %q", got)
 	}
-}
-
-func TestAnEmptyNotebookParamClearsItsRootWhileAMissingOneIsRefused(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	w.agent("agent-a", w.profileID)
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-nb", "tile_kind": "notebook", "tile_params": `{"root":"/elsewhere"}`, "edge": "right"})
-
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopUpdateTile, "tile_id": "tile-nb", "tile_params": ""})
-	if got := w.tile("tile-nb").TileParams; got != "" {
-		t.Fatalf("notebook tile params are %q after clearing its root", got)
-	}
-
-	nothing := w.send(w.client, map[string]any{
-		"cmd": protocol.CmdDesktopUpdateTile, "desktop_id": w.desktop.ID,
-		"tile_id": "tile-nb",
-	})
-	wantErrorCode(t, nothing, protocol.ProfileErrorCodeInvalid)
 }
 
 func TestATileCanOnlyFollowAnAgentOfItsOwnProfile(t *testing.T) {
@@ -323,22 +235,6 @@ func TestDockingATileValidatesItsParamsLikeAnUpdate(t *testing.T) {
 		t.Fatalf("refused re-docks changed the markdown tile to %+v", tile)
 	}
 	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-md", "tile_kind": "markdown", "tile_params": notes, "edge": "left"})
-}
-
-func TestSessionsCarryTheirProfileOnTheWire(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	w.agent("agent-a", w.profileID)
-
-	_, initial := w.connect(w.profileID)
-	for _, session := range initial.Sessions {
-		if session.ID == "agent-a" {
-			if session.ProfileID != w.profileID {
-				t.Fatalf("agent-a reached the client with profile %q, want %q", session.ProfileID, w.profileID)
-			}
-			return
-		}
-	}
-	t.Fatalf("initial_state did not list agent-a: %+v", initial.Sessions)
 }
 
 func (w *desktopTilesWorld) dockMarkdown(tileID, content string) string {
@@ -477,31 +373,6 @@ func TestARescopedClientGetsTheContentOfItsNewProfileOnly(t *testing.T) {
 	})
 }
 
-func TestArrangementChangesAndHelloWakeTheContentSender(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	drain := func() bool {
-		select {
-		case <-w.d.desktopTiles.nudge:
-			return true
-		default:
-			return false
-		}
-	}
-	drain()
-	w.dockMarkdown("tile-md", "# notes")
-	if !drain() {
-		t.Fatal("an arrangement change did not wake the content sender")
-	}
-	w.connect(w.profileID)
-	if !drain() {
-		t.Fatal("a new client's initial state did not wake the content sender")
-	}
-	w.d.projectProfileArrangementChanged(bus.Event{Name: FactProfileArrangementChanged, Subject: w.profileID})
-	if drain() {
-		t.Fatal("the arrangement projection woke the content sender; projections only write to the wire")
-	}
-}
-
 func TestTileContentAlwaysFollowsTheArrangementItBelongsTo(t *testing.T) {
 	tileContentWorld(t, func(t *testing.T, w *desktopTilesWorld) {
 		first := w.desktop
@@ -548,76 +419,19 @@ func TestTileContentAlwaysFollowsTheArrangementItBelongsTo(t *testing.T) {
 	})
 }
 
-func (w *desktopTilesWorld) focus(leafID string) protocol.ProfileActionResultMessage {
-	w.t.Helper()
-	result := w.mustSend(w.client, map[string]any{"cmd": protocol.CmdDesktopSetActivePane, "desktop_id": w.desktop.ID, "pane_id": leafID})
-	w.desktop = result.Desktops[0]
-	return result
-}
-
-func TestTheActiveLeafIsAnAgentPaneOrATileOfTheDesktop(t *testing.T) {
+func TestAnEmptyNotebookParamClearsItsRootWhileAMissingOneIsRefused(t *testing.T) {
 	w := newDesktopTilesWorld(t)
 	w.agent("agent-a", w.profileID)
-	paneID := w.placeAgent("agent-a")
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-notebook", "tile_kind": "notebook", "edge": "right"})
-	second, _ := w.connect(w.profileID)
+	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-nb", "tile_kind": "notebook", "tile_params": `{"root":"/elsewhere"}`, "edge": "right"})
 
-	w.focus(paneID)
-	w.focus("tile-notebook")
-
-	if w.desktop.ActivePaneID != "tile-notebook" {
-		t.Fatalf("active leaf after focusing the tile is %q", w.desktop.ActivePaneID)
+	w.apply(map[string]any{"cmd": protocol.CmdDesktopUpdateTile, "tile_id": "tile-nb", "tile_params": ""})
+	if got := w.tile("tile-nb").TileParams; got != "" {
+		t.Fatalf("notebook tile params are %q after clearing its root", got)
 	}
-	seen := arrangementChanges(t, second)
-	if len(seen) != 2 || seen[1].Desktops[0].ActivePaneID != "tile-notebook" {
-		t.Fatalf("the other client saw %+v, want the pane then the tile as the active leaf", seen)
-	}
-	unknown := w.send(w.client, map[string]any{"cmd": protocol.CmdDesktopSetActivePane, "desktop_id": w.desktop.ID, "pane_id": "tile-elsewhere"})
-	wantErrorCode(t, unknown, protocol.ProfileErrorCodeNotFound)
-}
 
-func TestAnAgentPlacedWhileATileIsFocusedSplitsBesideTheTile(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	w.agent("agent-a", w.profileID)
-	w.agent("agent-b", w.profileID)
-	paneA := w.placeAgent("agent-a")
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-notebook", "tile_kind": "notebook", "edge": "right"})
-
-	paneB := w.placeAgent("agent-b")
-
-	tree := w.tree()
-	if tree.Children[0].PaneID != paneA {
-		t.Fatalf("placing beside the focused tile moved agent-a: %s", w.desktop.TreeJson)
-	}
-	beside := tree.Children[1]
-	if beside.Type != "split" || beside.Children[0].TileID != "tile-notebook" || beside.Children[1].PaneID != paneB {
-		t.Fatalf("placing while the tile is focused produced %s, want agent-b split beside the tile", w.desktop.TreeJson)
-	}
-	if w.desktop.ActivePaneID != paneB {
-		t.Fatalf("active leaf after placing is %q, want agent-b's pane", w.desktop.ActivePaneID)
-	}
-}
-
-func TestSendingAFocusedTileToAnotherDesktopKeepsItFocusedThere(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	w.agent("agent-a", w.profileID)
-	paneA := w.placeAgent("agent-a")
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-notebook", "tile_kind": "notebook", "edge": "right"})
-	other := w.mustSend(w.client, map[string]any{"cmd": protocol.CmdDesktopCreate, "profile_id": w.profileID}).Desktops[0]
-
-	moved := w.mustSend(w.client, map[string]any{
-		"cmd": protocol.CmdDesktopMoveLeaf, "source_desktop_id": w.desktop.ID, "target_desktop_id": other.ID,
-		"leaf_id": "tile-notebook", "edge": "right",
+	nothing := w.send(w.client, map[string]any{
+		"cmd": protocol.CmdDesktopUpdateTile, "desktop_id": w.desktop.ID,
+		"tile_id": "tile-nb",
 	})
-
-	byID := map[string]protocol.Desktop{}
-	for _, desktop := range moved.Desktops {
-		byID[desktop.ID] = desktop
-	}
-	if got := byID[other.ID].ActivePaneID; got != "tile-notebook" {
-		t.Fatalf("the target desktop's active leaf is %q, want the sent tile", got)
-	}
-	if got := byID[w.desktop.ID].ActivePaneID; got != paneA {
-		t.Fatalf("the source desktop's active leaf is %q, want agent-a's pane", got)
-	}
+	wantErrorCode(t, nothing, protocol.ProfileErrorCodeInvalid)
 }

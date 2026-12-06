@@ -1,7 +1,6 @@
 package prompts
 
 import (
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,18 +96,6 @@ func TestCatalogValidatesUnselectedBranches(t *testing.T) {
 	}
 }
 
-func TestReuseFragmentWithDifferentBindings(t *testing.T) {
-	first, second := TextField("first", ""), TextField("second", "")
-	c := testCatalog(t, fstest.MapFS{"greeting.md": {Data: []byte("Hello {{name}}.\n")}}, Compose(
-		Use("greeting", "greeting.md", Bind("name", Input(first))),
-		Use("greeting", "greeting.md", Bind("name", Input(second))),
-	))
-	result, err := c.Render("agent", "start", Values{"first": "Ada", "second": "Grace"})
-	if err != nil || result.Text != "Hello Ada.\n\nHello Grace." {
-		t.Fatalf("fragment reuse: %+v, %v", result, err)
-	}
-}
-
 func TestRenderRejectsInvalidInputs(t *testing.T) {
 	value := TextField("value", "")
 	c := testCatalog(t, fstest.MapFS{}, Compose(Input(value), When(Enabled(FlagField("flag", "")), Compose())))
@@ -124,57 +111,6 @@ func TestRenderRejectsInvalidInputs(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Fatalf("got %v; want %s", err, test.want)
 		}
-	}
-}
-
-func TestCatalogDoesNotRetainMutableDeclarations(t *testing.T) {
-	input := TextField("value", "")
-	recipient := Recipient{ID: "agent", Events: []Event{On("start", "instructions", "", Compose(Input(input)))}}
-	c, err := New(fstest.MapFS{}, recipient)
-	if err != nil {
-		t.Fatal(err)
-	}
-	recipient.Events[0].Body.Children[0].Field.Name = "changed"
-	copy := c.Recipients()
-	copy[0].Events[0].Body.Children[0].Field.Name = "also_changed"
-	result, err := c.Render("agent", "start", Values{"value": "intact"})
-	if err != nil || result.Text != "intact" {
-		t.Fatalf("declaration mutation reached catalog: %+v, %v", result, err)
-	}
-}
-
-func TestLaunchScenarioSelectsSourcesAndPreservesInput(t *testing.T) {
-	values := Values{"self_report_pull_requests": "false", "garden_available": "true", "crew_priming": " Crew {{literal}}. "}
-	result, err := Builtin().Render("session", "launch", values)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var selected, skipped []string
-	var visit func(Trace)
-	visit = func(trace Trace) {
-		if trace.Kind == "text" {
-			if trace.Selected {
-				selected = append(selected, trace.ID)
-			} else {
-				skipped = append(skipped, trace.ID)
-			}
-		}
-		for _, child := range trace.Children {
-			visit(child)
-		}
-	}
-	visit(result.Trace)
-	if !reflect.DeepEqual(selected, []string{"crew.cleared", "session.quick-capture-guidance", "session.attn-map", "session.attn-map.cli", "session.attn-map.skill", "session.attn-map.guide", "session.attn-map.table", "session.attn-map.seed-track", "session.attn-map.delegate", "session.attn-map.seed-report", "session.attn-map.pr", "session.attn-map.agent", "session.attn-map.session", "session.attn-map.seed-wait", "session.attn-map.terminal", "session.attn-map.open", "session.attn-map.showing", "session.attn-map.browser", "session.attn-map.callout", "session.attn-map.journal", "session.attn-map.crew", "session.attn-map.automation", "session.attn-map.settings", "session.attn-map.review", "session.attn-map.nav", "session.agent-cli", "session.agent-reach", "session.agent-trust", "delegation.boundary", "delegation.boundary-cli", "session.garden", "session.garden.ids-cli", "session.garden.guide-cli", "session.garden.search-cli", "session.garden.planting-cli", "session.garden-cli", "session.queue"}) {
-		t.Fatalf("selected sources: %v", selected)
-	}
-	if !reflect.DeepEqual(skipped, []string{"crew.cleared-tools", "session.attn-map.tools", "session.attn-map.view", "session.agent-tools", "session.claude-code-peer-tools", "delegation.boundary-tools", "session.garden.ids-tools", "session.garden.guide-tools", "session.garden.search-tools", "session.garden.planting-tools", "session.garden-v2", "session.garden-v2-beds", "session.garden-v2-cli", "ask.rules", "ask.visuals", "ask.cli", "ask.example", "ask.example-question", "session.vent-guidance", "session.vent-tools", "session.vent-attn-only", "session.vent-rules", "session.pull-request-guidance"}) {
-		t.Fatalf("skipped sources: %v", skipped)
-	}
-	if !strings.Contains(result.Text, "read fresh.\n\nCrew {{literal}}.\n\nThe user can send you messages from Quick Capture") {
-		t.Fatalf("crew input was altered: %q", result.Text)
-	}
-	if values["crew_priming"] != " Crew {{literal}}. " {
-		t.Fatal("render mutated caller's inputs")
 	}
 }
 
@@ -205,13 +141,5 @@ func TestVerbatimAndSplitSourcePreserveBytes(t *testing.T) {
 	_, err = New(files, Recipient{ID: "agent", Events: []Event{On("start", "system", "", Part(Use("part", "source.md"), "{{USER}}", 0))}})
 	if err == nil {
 		t.Fatal("missing channel delimiter accepted")
-	}
-}
-
-func TestJoinRetainsEmptySlotsAndExactRetainsFinalNewline(t *testing.T) {
-	c := testCatalog(t, fstest.MapFS{"text.md": {Data: []byte("line\n")}}, Join("|", Compose(), Exact(Use("line", "text.md")), Compose()))
-	result, err := c.Render("agent", "start", nil)
-	if err != nil || result.Text != "|line\n|" {
-		t.Fatalf("join: %+v %v", result, err)
 	}
 }

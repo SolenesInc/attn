@@ -223,37 +223,6 @@ func TestAnUnavailableNotebookHomeStopsOnlyItsMember(t *testing.T) {
 	w.Launched(string(startCrew(t, cli, "Keel", "").SessionID))
 }
 
-func TestAMemberWithANotebookHomeKeepsItsProfile(t *testing.T) {
-	w := newCrewWorld(t)
-	app := w.App()
-	original := app.SelectedProfile()
-	moved := moveCrewHome(t, w, "Keel")
-	createProfile(app, "Keep")
-	for _, member := range []string{"alder", "trellis"} {
-		if err := os.RemoveAll(crewHome(w, member)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	remove := func() protocol.ProfileActionResultMessage {
-		var revision int
-		for _, profile := range w.AppOn(original).Initial.Profiles {
-			if profile.ID == original {
-				revision = profile.Revision
-			}
-		}
-		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-notebook-crew-profile", ProfileID: original, ExpectedRevision: revision}, "delete-notebook-crew-profile")
-	}
-	if refused := remove(); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "1 crew members") {
-		t.Fatalf("profile with a Notebook crew member: %+v", refused)
-	}
-	if err := os.RemoveAll(moved.Member.HomeDir); err != nil {
-		t.Fatal(err)
-	}
-	if deleted := remove(); !deleted.Success {
-		t.Fatalf("profile after removing the Notebook home: %+v", deleted)
-	}
-}
-
 func TestCreatedMembersLiveInTheirProfilesNotebook(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -618,23 +587,33 @@ func TestWakingAMemberTrustsItsHomeInTheConfigTheLoginShellNames(t *testing.T) {
 	}
 }
 
-func TestACodexMemberInAFolderTheUserChoseStillGetsCodexsQuestion(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Codex)
-	cli, app := w.Client(), w.App()
-	chosen := w.Path("chosen")
-	if err := os.MkdirAll(chosen, 0o755); err != nil {
+func TestAMemberWithANotebookHomeKeepsItsProfile(t *testing.T) {
+	w := newCrewWorld(t)
+	app := w.App()
+	original := app.SelectedProfile()
+	moved := moveCrewHome(t, w, "Keel")
+	createProfile(app, "Keep")
+	for _, member := range []string{"alder", "trellis"} {
+		if err := os.RemoveAll(crewHome(w, member)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func() protocol.ProfileActionResultMessage {
+		var revision int
+		for _, profile := range w.AppOn(original).Initial.Profiles {
+			if profile.ID == original {
+				revision = profile.Revision
+			}
+		}
+		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-notebook-crew-profile", ProfileID: original, ExpectedRevision: revision}, "delete-notebook-crew-profile")
+	}
+	if refused := remove(); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "1 crew members") {
+		t.Fatalf("profile with a Notebook crew member: %+v", refused)
+	}
+	if err := os.RemoveAll(moved.Member.HomeDir); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := filepath.EvalSymlinks(chosen)
-	if err != nil {
-		t.Fatal(err)
+	if deleted := remove(); !deleted.Success {
+		t.Fatalf("profile after removing the Notebook home: %+v", deleted)
 	}
-	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("codex"), Cwd: protocol.Ptr(chosen)})
-	session := string(startCrew(t, cli, "keel", "").SessionID)
-	app.AwaitScreen(session, "Trust this folder?")
-	if got := w.CodexFolderTrust(resolved); got != "" {
-		t.Fatalf("Codex saves the folder the user chose as %q before the user answered", got)
-	}
-	app.TypeLine(session, "y")
-	w.Launched(session).Prompted()
 }

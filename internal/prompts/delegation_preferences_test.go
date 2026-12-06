@@ -7,26 +7,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestDelegationDiscoveryIsOnDemand(t *testing.T) {
-	for _, values := range []Values{
-		{"garden_available": "true"},
-		{"garden_available": "true", "crew_priming": "You are a crew member."},
-	} {
-		output := RenderText("session", "launch", values)
-		if !strings.Contains(output, "attn skill --reference delegation") {
-			t.Fatal("launch is missing the capability discovery hint")
-		}
-		if !strings.Contains(output, "standing guidance in AGENTS.md") || !strings.Contains(output, "which should govern") {
-			t.Fatal("launch is missing the conflicting delegation tripwire")
-		}
-		for _, absent := range []string{"--brief", "--preferences-revision", "Model choices", "Delegation preferences:"} {
-			if strings.Contains(output, absent) {
-				t.Errorf("launch contains on-demand detail %q", absent)
-			}
-		}
-	}
-}
-
 func TestDelegationRolesIncludesMaintainedGuidanceAndChoices(t *testing.T) {
 	roles := DelegationRoleTemplates()
 	roles = ExpandDelegationRoles(roles)

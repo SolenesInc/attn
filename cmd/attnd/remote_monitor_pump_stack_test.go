@@ -151,6 +151,57 @@ func TestRemoteMonitorCommandsLeaveTheAppPumpFree(t *testing.T) {
 	}
 }
 
+func TestShowingAHiddenRemoteSessionLeavesTheAppPumpAndArrangementsFree(t *testing.T) {
+	home := testworld.NewStack(t)
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	shareOutpostCodex(t, pair)
+	app := pair.App
+	outpost.SetCodexFolderTrust(outpost.Path("agent"), "trusted")
+	id := home.Spawn(app, fakeagent.Codex, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+	agent := outpost.LaunchedCarrying(app.Terminal(id))
+	app.TypeLine(id, "before hiding")
+	agent.Prompted()
+	agent.Reply("Ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+	app.TypeLine(id, "/new")
+	agent.Prompted()
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
+	otherApp := home.App()
+	desktop := otherApp.Initial.Desktops[0]
+	func() {
+		resume := pair.SSH.Pause(pair.Destination)
+		defer resume()
+		app.Send(protocol.DesktopShowSessionMessage{Cmd: protocol.CmdDesktopShowSession, RequestID: "show-hidden", SessionID: protocol.SessionID(id)})
+		setting := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "sidebar_harness_logos_enabled", Value: "true", RequestID: protocol.Ptr("local-setting")}, protocol.EventSettingsUpdated,
+			func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "local-setting" })
+		if !protocol.Deref(setting.Success) {
+			t.Fatalf("local setting during remote show: %s", protocol.Deref(setting.Error))
+		}
+		renamed := testworld.Request(otherApp, protocol.DesktopRenameMessage{Cmd: protocol.CmdDesktopRename, RequestID: "local-rename", DesktopID: desktop.ID, Name: "Local review"}, protocol.EventProfileActionResult,
+			func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "local-rename" })
+		if !renamed.Success {
+			t.Fatalf("rename local desktop: %+v", renamed)
+		}
+		testworld.Await(app, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
+			for _, updated := range m.Desktops {
+				if updated.ID == desktop.ID && updated.Name == "Local review" {
+					return true
+				}
+			}
+			return false
+		})
+		t.Log("outpost stopped; local setting answered and another app's desktop rename arrived while showing the hidden session waited")
+	}()
+	shown := testworld.Await(app, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == "show-hidden" })
+	if !shown.Success {
+		t.Fatalf("show hidden remote session: %s", protocol.Deref(shown.Error))
+	}
+	outpost.LaunchedCarrying(app.Terminal(id))
+}
+
 func TestRemoteDesktopClosesLeaveUnrelatedSnapshotsAndTypingFree(t *testing.T) {
 	for _, kind := range []string{"tile", "desktop"} {
 		t.Run(kind, func(t *testing.T) {
@@ -224,55 +275,4 @@ func TestRemoteDesktopClosesLeaveUnrelatedSnapshotsAndTypingFree(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestShowingAHiddenRemoteSessionLeavesTheAppPumpAndArrangementsFree(t *testing.T) {
-	home := testworld.NewStack(t)
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	shareOutpostCodex(t, pair)
-	app := pair.App
-	outpost.SetCodexFolderTrust(outpost.Path("agent"), "trusted")
-	id := home.Spawn(app, fakeagent.Codex, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
-	agent := outpost.LaunchedCarrying(app.Terminal(id))
-	app.TypeLine(id, "before hiding")
-	agent.Prompted()
-	agent.Reply("Ready. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-	app.TypeLine(id, "/new")
-	agent.Prompted()
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	otherApp := home.App()
-	desktop := otherApp.Initial.Desktops[0]
-	func() {
-		resume := pair.SSH.Pause(pair.Destination)
-		defer resume()
-		app.Send(protocol.DesktopShowSessionMessage{Cmd: protocol.CmdDesktopShowSession, RequestID: "show-hidden", SessionID: protocol.SessionID(id)})
-		setting := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "sidebar_harness_logos_enabled", Value: "true", RequestID: protocol.Ptr("local-setting")}, protocol.EventSettingsUpdated,
-			func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "local-setting" })
-		if !protocol.Deref(setting.Success) {
-			t.Fatalf("local setting during remote show: %s", protocol.Deref(setting.Error))
-		}
-		renamed := testworld.Request(otherApp, protocol.DesktopRenameMessage{Cmd: protocol.CmdDesktopRename, RequestID: "local-rename", DesktopID: desktop.ID, Name: "Local review"}, protocol.EventProfileActionResult,
-			func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "local-rename" })
-		if !renamed.Success {
-			t.Fatalf("rename local desktop: %+v", renamed)
-		}
-		testworld.Await(app, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-			for _, updated := range m.Desktops {
-				if updated.ID == desktop.ID && updated.Name == "Local review" {
-					return true
-				}
-			}
-			return false
-		})
-		t.Log("outpost stopped; local setting answered and another app's desktop rename arrived while showing the hidden session waited")
-	}()
-	shown := testworld.Await(app, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == "show-hidden" })
-	if !shown.Success {
-		t.Fatalf("show hidden remote session: %s", protocol.Deref(shown.Error))
-	}
-	outpost.LaunchedCarrying(app.Terminal(id))
 }

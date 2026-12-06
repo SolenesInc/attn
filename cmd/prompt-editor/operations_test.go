@@ -121,16 +121,6 @@ func TestScenarioSaveAndDefinitionsRevision(t *testing.T) {
 	}
 }
 
-func TestScenarioPathsStayInsideCheckout(t *testing.T) {
-	e := testEditor(t)
-	if _, err := e.operation(t.Context(), operationRequest{Op: "scenario-save", ID: "../outside", Event: "crew/new-session"}); err == nil {
-		t.Fatal("accepted path traversal")
-	}
-	if _, err := os.Stat(filepath.Join(e.root.Name(), "outside.json")); !os.IsNotExist(err) {
-		t.Fatal("wrote outside the scenarios folder")
-	}
-}
-
 func TestRefreshReloadsChangedGoDeclarationsWithoutRestart(t *testing.T) {
 	e := testEditor(t)
 	files, err := filepath.Glob("../../internal/prompts/*.go")

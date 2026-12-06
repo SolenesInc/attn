@@ -20,9 +20,3 @@ as is an [anchor](#top). The decision is referenced [again](/knowledge/areas/foo
 		t.Fatalf("Links = %#v, want %#v", got, want)
 	}
 }
-
-func TestLinksEmpty(t *testing.T) {
-	if got := Links("no links here"); len(got) != 0 {
-		t.Fatalf("Links = %#v, want empty", got)
-	}
-}

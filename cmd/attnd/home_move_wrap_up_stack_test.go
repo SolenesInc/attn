@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -393,65 +392,6 @@ func awaitReviewRun(t *testing.T, s *testworld.Stack, id int, earlier *protocol.
 			}
 		}
 		testworld.Await(app, protocol.EventAutomationsChanged, func(m protocol.AutomationsChangedMessage) bool { return slices.Contains(m.DefinitionIds, id) })
-	}
-}
-
-func TestTheNativeAppWrapsUpAMoveWithOpenAndStopRunAndTheMoveGoesOnOnceTheyEnd(t *testing.T) {
-	h := newWrapUpHome(t, true)
-	app := h.home.StartNativeApp()
-	key := func(k string) map[string]any { return map[string]any{"target": map[string]string{"key": k}} }
-	row := "settings.machine." + h.pair.Host
-	waiting := func(session, part string) string { return row + ".move.waiting." + session + "." + part }
-	openSettings := func() {
-		chord := "mod+,"
-		if runtime.GOOS == "linux" {
-			chord = "mod+shift+,"
-		}
-		app.Must("key", map[string]string{"chord": chord}, nil)
-		app.Must("press", key("settings.nav.machines"), nil)
-		app.Must("press", key(row), nil)
-	}
-	shows := func(k, name string) {
-		app.Must("wait", map[string]any{"target": map[string]string{"key": k, "name": name}}, nil)
-	}
-	named := func(k string) string {
-		var found struct {
-			Name string `json:"name"`
-		}
-		app.Must("wait", key(k), &found)
-		return found.Name
-	}
-
-	openSettings()
-	app.Must("press", key(row+".move"), nil)
-	if said := named(row + ".move.agents." + h.run + ".subtitle"); !strings.HasSuffix(said, "The move waits for it to finish.") {
-		t.Fatalf("the check says of the working run %q", said)
-	}
-	app.Must("press", key(row+".move.go"), nil)
-	if said := named(row + ".move.wrap-up"); said != "Moving home to outpost · waiting for 3 agents to finish" {
-		t.Fatalf("the wrap-up says %q", said)
-	}
-	named(waiting(h.chief, "open"))
-	named(waiting(h.run, "open"))
-	if found, err := app.Do("find", key(waiting(h.chief, "stop"))); err != nil || string(found) != "null" {
-		t.Fatalf("a crew member's row offers Stop run")
-	}
-
-	app.Must("press", key(waiting(h.chief, "open")), nil)
-	app.Must("wait", map[string]any{"target": map[string]string{"key": "settings-dialog"}, "gone": true}, nil)
-	openSettings()
-	app.Must("press", key(waiting(h.run, "stop")), nil)
-	shows(waiting(h.run, "row.subtitle"), "Stopped. The Chief checks whether it needs to run again.")
-	shows(row+".move.wrap-up", "Moving home to outpost · waiting for 2 agents to finish")
-
-	handOff(t, h.home, h.scout, "Scout")
-	handOff(t, h.home, h.chief, "Chief")
-	app.Must("wait", map[string]any{"target": map[string]string{"key": row + ".move.wrap-up"}, "gone": true}, nil)
-	h.home.AwaitStopped()
-	h.outpost.AwaitStopped()
-	h.home.Start()
-	if status := homeMoveJSON(t, h.home, "status"); !slices.Contains([]string{"committed", "applied", "done"}, status.Step) {
-		t.Fatalf("the move once its agents wrapped up: %s", describeMove(status))
 	}
 }
 

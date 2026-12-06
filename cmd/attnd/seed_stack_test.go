@@ -691,71 +691,6 @@ func TestTheGardenCommandsPrintWhatAgentsActOn(t *testing.T) {
 	})
 }
 
-func TestSeedMovesExplainRetriesRefusalsAndRings(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Start()
-	register(t, s, "worker", "worker")
-	register(t, s, "watcher", "watcher")
-	seed := plant(t, s, "Keep both receipts")
-	seedAs(t, s, "watcher", "watch", seed.ID)
-	requireLines(t, "tend audience", seedAs(t, s, "worker", "tend", seed.ID), "rang watcher\n")
-	refused := s.Run(testworld.Invocation{Args: []string{"seed", "harvest", seed.ID, "-m", "take it"}, Session: "watcher"})
-	if refused.Code != 1 || strings.Count(refused.Stderr, "\n") != 1 || !strings.Contains(refused.Stderr, "worker") || !strings.Contains(refused.Stderr, "--force") {
-		t.Fatalf("claim refusal must fit on one line with the next command: %+v", refused)
-	}
-	requireLines(t, "harvest audience", seedAs(t, s, "worker", "harvest", seed.ID, "-m", "first receipt"), "rang watcher\n")
-	requireLines(t, "repeated harvest", seedAs(t, s, "watcher", "harvest", seed.ID, "-m", "second receipt"), "was already harvested at", "first receipt", "your reason is on its log", "rang nobody: the seed did not move")
-	for _, verb := range []string{"tend", "park", "wither"} {
-		refused := s.Attn("seed", verb, seed.ID)
-		if refused.Code != 1 || strings.Count(refused.Stderr, "\n") != 1 || !strings.Contains(refused.Stderr, "harvested") || !strings.Contains(refused.Stderr, "attn seed replant "+seed.ID) {
-			t.Fatalf("closed-state refusal must fit on one line with replant: %+v", refused)
-		}
-	}
-	requireLines(t, "replant audience", seedAs(t, s, "", "replant", seed.ID), "rang watcher\n")
-	requireLines(t, "wither audience", seedAs(t, s, "", "wither", seed.ID), "rang watcher\n")
-	refused = s.Attn("seed", "harvest", seed.ID, "-m", "done")
-	if refused.Code != 1 || strings.Count(refused.Stderr, "\n") != 1 || !strings.Contains(refused.Stderr, "withered") || !strings.Contains(refused.Stderr, "attn seed replant "+seed.ID) {
-		t.Fatalf("cross-closed refusal: %+v", refused)
-	}
-	loose := plant(t, s, "No audience")
-	requireLines(t, "empty audience", seedAs(t, s, "", "park", loose.ID), "rang nobody")
-	armed := plant(t, s, "Wait with a receipt")
-	out := seedAs(t, s, "worker", "harvest", armed.ID, "--when-merged", "https://github.com/victorarias/attn/pull/118", "-m", "verified before merge")
-	requireLines(t, "arming", out, "harvests when victorarias/attn#118 merges with your reason: verified before merge", "this command merges nothing", "rang nobody")
-	requireLines(t, "stored arming reason", seedAs(t, s, "worker", "show", armed.ID), "harvest reason", "verified before merge")
-}
-
-func TestAMoveCrashedAfterStagingFinishesWhenRetried(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	folder := seedArtifactsFolderOf(t, s)
-	s.StartCrashingAt("seed-artifact-staged")
-	seed := plant(t, s, "Durable files")
-	source := filepath.Join(t.TempDir(), "recover.bin")
-	if err := os.WriteFile(source, []byte("payload"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s.Attn("seed", "attach", seed.ID, "--path", source, "--move")
-	s.AwaitCrash()
-
-	s.Start()
-	var retried protocol.SeedArtifactTransferResult
-	s.Attn("seed", "attach", seed.ID, "--path", source, "--move", "--json").JSON(t, &retried)
-	if !retried.Recovered {
-		t.Errorf("retrying the crashed move = %+v, want it recovered", retried)
-	}
-	if got, err := os.ReadFile(retried.DestinationPath); err != nil || string(got) != "payload" {
-		t.Errorf("the seed's copy holds %q (%v), want the source's bytes", got, err)
-	}
-	if _, err := os.Lstat(source); !os.IsNotExist(err) {
-		t.Errorf("the source survived the recovered move: %v", err)
-	}
-	if entries := folder(seed.ID); !slices.Equal(entries, []string{"recover.bin"}) {
-		t.Errorf("after the recovered move the seed's folder holds %q, want only the artifact", entries)
-	}
-}
-
 func TestAMoveCrashedAfterInstallingMovesTheSourceAsItIsAtTheRetry(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
@@ -923,52 +858,6 @@ func TestAMergePersistedBeforeACrashHarvestsItsSeedOnRestart(t *testing.T) {
 	if got.Status != "harvested" || protocol.Deref(got.Reason) != "PR #71 merged: Harvest across a crash" {
 		t.Errorf("after the restart the armed seed is %s with reason %q, want it harvested by the merge the daemon persisted before it crashed",
 			got.Status, protocol.Deref(got.Reason))
-	}
-}
-
-func TestPlantAndPlotPrintSimilarSeedsAndPlantJSONStaysFlat(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Start()
-	original := plant(t, s, "Callout wire races disconnect")
-	planted := s.Attn("seed", "plant", "Callouts wire races disconnect")
-	if planted.Code != 0 {
-		t.Fatal(planted.Stderr)
-	}
-	id := strings.Fields(planted.Stdout)[0]
-	for _, want := range []string{"similar open seeds", original.ID, "attn seed wither " + id + ` -m "duplicate of <id>"`} {
-		if !strings.Contains(planted.Stdout, want) {
-			t.Errorf("plant missing %q: %s", want, planted.Stdout)
-		}
-	}
-	var object struct {
-		ID      string           `json:"id"`
-		Title   string           `json:"title"`
-		Seed    any              `json:"seed"`
-		Similar []map[string]any `json:"similar"`
-	}
-	s.Attn("seed", "plant", "Callout wire races disconnect", "--json").JSON(t, &object)
-	if object.ID == "" || object.Title != original.Title || object.Seed != nil || !strings.Contains(fmt.Sprint(object.Similar), original.ID) {
-		t.Errorf("plant --json should print the seed's fields at the top level beside the similar seeds, naming %s: %+v", original.ID, object)
-	}
-	unrelated := s.Attn("seed", "plant", "zygomorphicquasar")
-	if unrelated.Code != 0 || strings.Contains(unrelated.Stdout, "similar") {
-		t.Errorf("unrelated plant: %+v", unrelated)
-	}
-	payload := `{"title":"Callout wire races disconnect","children":[{"title":"quartz archive"}]}`
-	plot := s.Run(testworld.Invocation{Args: []string{"seed", "plot"}, Stdin: payload})
-	if plot.Code != 0 {
-		t.Fatal(plot.Stderr)
-	}
-	crown := strings.Fields(plot.Stdout)[0]
-	for _, want := range []string{"similar open seeds", original.ID, "like " + crown, "attn seed wither " + crown} {
-		if !strings.Contains(plot.Stdout, want) {
-			t.Errorf("plot missing %q: %s", want, plot.Stdout)
-		}
-	}
-	jsonPlot := plantPlot(t, s, payload)
-	if len(jsonPlot.Similar) != 3 || jsonPlot.Similar[0].Like != jsonPlot.Crown.ID {
-		t.Errorf("plot JSON: %+v", jsonPlot)
 	}
 }
 

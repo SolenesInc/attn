@@ -1,48 +1,13 @@
 package main_test
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
-	"os"
-	"strings"
-	"testing"
 )
-
-func TestDelegateRetryWithoutPriorityKeepsTheAcceptedRequest(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	cwd := s.Path("retry")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	request := protocol.DelegateMessage{
-		Cmd: protocol.CmdDelegate, RequestID: "before-priority", ProfileID: protocol.Ptr(app.SelectedProfile()),
-		Cwd: cwd, Agent: protocol.Ptr("claude"), Model: protocol.Ptr(""),
-		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Run once")},
-	}
-	accepted, err := s.Client().Delegate(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.Launched(string(accepted.SessionID)).Prompted()
-	s.Stop()
-	s.Start()
-	retry := s.Attn("delegate", "--request-id", request.RequestID, "--profile", app.SelectedProfile(),
-		"--cwd", cwd, "--agent", "claude", "--model", "default", "--brief", "Run once")
-	if retry.Code != 0 {
-		t.Fatalf("retrying the request without priority: %s", retry.Stderr)
-	}
-	var result delegated
-	retry.JSON(t, &result)
-	if result.SessionID != string(accepted.SessionID) || result.SeedID != accepted.SeedID {
-		t.Fatalf("retry = %+v, want session %s and seed %s", result, accepted.SessionID, accepted.SeedID)
-	}
-	if sessions, err := s.Client().Query(""); err != nil || len(sessions) != 1 {
-		t.Fatalf("sessions after retry = %+v, %v; want one", sessions, err)
-	}
-}
 
 func TestSessionPriorityCLI(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))

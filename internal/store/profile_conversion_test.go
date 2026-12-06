@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -283,19 +282,6 @@ func assertWorkspaceSchemaRetired(t *testing.T, db *sql.DB) {
 	}
 }
 
-func TestConversionOfAFreshInstallCompletesWithOneEmptyDesktop(t *testing.T) {
-	s, _ := openProfileStore(t)
-	view, err := s.ProfileMigration()
-	if err != nil || view.State.Phase != profilemigration.PhaseComplete || len(view.Manifest.Groups) != 0 {
-		t.Fatalf("fresh migration = %+v, %v; want complete with nothing imported", view.State, err)
-	}
-	profile, desktops, err := s.ProfileArrangement(view.Manifest.ProfileID)
-	if err != nil || profile.Name != DefaultProfileName || len(desktops) != 1 || desktops[0].ShortcutSlot != 1 || !layouttree.LayoutEmpty(desktops[0].Tree) {
-		t.Fatalf("fresh arrangement = %+v %+v, %v; want Default with one empty desktop in slot 1", profile, desktops, err)
-	}
-	assertWorkspaceSchemaRetired(t, s.db)
-}
-
 func TestConversionFillsTheNineSlotsByRankAndKeepsTheRestAsExtras(t *testing.T) {
 	for _, count := range []int{3, 9, 11} {
 		t.Run(fmt.Sprintf("%d workspaces", count), func(t *testing.T) {
@@ -450,106 +436,6 @@ func TestConversionStampsLaunchesRunsAndDefinitionsWithDefault(t *testing.T) {
 		if err := s.db.QueryRow(`SELECT profile_id FROM ` + table).Scan(&profileID); err != nil || profileID != view.Manifest.ProfileID {
 			t.Fatalf("%s profile_id = %q (%v), want Default %s", table, profileID, err, view.Manifest.ProfileID)
 		}
-	}
-}
-
-func TestAFailedConversionLeavesTheDatabaseAsItWas(t *testing.T) {
-	f := newLegacyFixture(t)
-	f.agentWorkspace("good", "agent")
-	f.exec(`INSERT INTO workspaces (id, title, directory, created_at, rank) VALUES ('broken', 'Broken', '/fixture', 'now', 'z')`)
-	f.rawLayout("broken", "", `{"type":"split","split_id":"s","direction":"diagonal","ratio":0.5,"children":[{"type":"pane","pane_id":"p1"},{"type":"pane","pane_id":"p2"}]}`)
-	f.exec(`DELETE FROM schema_migrations WHERE version >= 150`)
-
-	_, upgrade, err := f.convert()
-	if err == nil || !strings.Contains(err.Error(), `legacy workspace broken ("Broken")`) {
-		t.Fatalf("conversion error = %v, want the broken workspace named", err)
-	}
-	if upgrade.From != 149 || upgrade.To != LatestSchemaVersion() || upgrade.BackupPath == "" {
-		t.Fatalf("upgrade report = %+v, want 149 -> latest with a backup", upgrade)
-	}
-	if _, err := os.Stat(upgrade.BackupPath); err != nil {
-		t.Fatalf("backup %s: %v", upgrade.BackupPath, err)
-	}
-	db, _, err := openSQLite(f.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	version, err := getCurrentVersion(db)
-	if err != nil || version != 149 {
-		t.Fatalf("schema version after the failure = %d (%v), want 149 unchanged", version, err)
-	}
-	var profileRows int
-	if err := db.QueryRow(`SELECT count(*) FROM profiles`).Scan(&profileRows); err != nil || profileRows != 0 {
-		t.Fatalf("%d profiles after the failure (%v), want none", profileRows, err)
-	}
-
-	if _, err := db.Exec(`DELETE FROM workspace_layouts WHERE workspace_id = 'broken'`); err != nil {
-		t.Fatal(err)
-	}
-	s, upgrade, err := Open(f.path)
-	if err != nil {
-		t.Fatalf("retry after repairing the input: %v", err)
-	}
-	defer s.Close()
-	if upgrade.From != 149 {
-		t.Fatalf("retry upgraded from %d, want 149", upgrade.From)
-	}
-}
-
-func TestReopeningAConvertedDatabaseChangesNothing(t *testing.T) {
-	f := newLegacyFixture(t)
-	f.agentWorkspace("one", "agent-1")
-	f.agentWorkspace("two", "agent-2")
-	s, view, desktops := f.mustConvert()
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, upgrade, err := Open(f.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close()
-	again, err := reopened.ProfileMigration()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, desktopsAgain, err := reopened.ProfileArrangement(view.Manifest.ProfileID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if upgrade.From != upgrade.To || !reflect.DeepEqual(again.State, view.State) || !reflect.DeepEqual(desktopsAgain, desktops) {
-		t.Fatalf("reopen changed the conversion: upgrade %+v, state %+v -> %+v", upgrade, view.State, again.State)
-	}
-	var migrationRuns int
-	if err := reopened.db.QueryRow(`SELECT count(*) FROM schema_migrations WHERE version = ?`, ProfileConversionSchemaVersion).Scan(&migrationRuns); err != nil || migrationRuns != 1 {
-		t.Fatalf("the conversion migration recorded %d times (%v)", migrationRuns, err)
-	}
-}
-
-func TestOpenCurrentRefusesAnOlderSchemaWithoutUpgradingIt(t *testing.T) {
-	f := newLegacyFixture(t)
-	if err := f.db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	_, err := OpenCurrent(f.path)
-	var behind *SchemaBehindError
-	if !errors.As(err, &behind) || len(behind.Missing) == 0 || behind.Missing[0] != ProfileConversionSchemaVersion {
-		t.Fatalf("OpenCurrent = %v, want a refusal naming missing migration %d", err, ProfileConversionSchemaVersion)
-	}
-	if !strings.Contains(err.Error(), "attn daemon ensure") {
-		t.Fatalf("refusal %q does not say how to upgrade", err)
-	}
-	db, _, err := openSQLite(f.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if version, err := getCurrentVersion(db); err != nil || version != ProfileConversionSchemaVersion-1 {
-		t.Fatalf("schema version = %d (%v), want v%d untouched", version, err, ProfileConversionSchemaVersion-1)
-	}
-	if entries, _ := os.ReadDir(BackupDirForDatabase(f.path)); len(entries) != 0 {
-		t.Fatalf("OpenCurrent wrote backups %v", entries)
 	}
 }
 

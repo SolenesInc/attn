@@ -101,32 +101,6 @@ func TestATileGetsAViewsScriptOnlyWhileScriptedTilesAreOnAndFollowsItsEdits(t *t
 	})
 }
 
-func TestViewReadNamesEachWayAScriptPartGoesWrong(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
-		setSetting(t, app, "scripted_tiles_enabled", "true")
-		oversized := strings.Repeat("-", viewlang.MaxScriptBytes+1)
-		for _, tc := range []struct {
-			name, view, want string
-		}{
-			{"a second script", ":::script file=\"board.luau\"\n:::\n\n:::script file=\"board.luau\"\n:::\n", "the view already runs the script of line 1, and a view runs one"},
-			{"a drawing part beside the script", "# Board\n\nDrag a card.\n\n:::script file=\"board.luau\"\n:::\n\n:::facts\nLead | Ana\n:::\n", "prose draws beside the script of line 5, and a view with a script draws nothing else Begin the view with one \"# Title\" line at most, and draw the rest from the script.\n\":::facts\" draws beside the script of line 5"},
-			{"a missing file", ":::script file=\"gone.luau\"\n:::\n", "\"gone.luau\" is not in the view's folder"},
-			{"an oversized file", ":::script file=\"big.luau\"\n:::\n", "\"big.luau\" holds more than the 262144 bytes a tile script may hold"},
-			{"a file that is not Luau", ":::script file=\"board.lua\"\n:::\n", "file=\"board.lua\" is not a Luau file"},
-		} {
-			folder := w.Path(strings.ReplaceAll(tc.name, " ", "-"))
-			writeViewFolder(t, folder, map[string]string{"view.md": tc.view, "board.luau": boardScript, "big.luau": oversized})
-			read := readViewAt(t, cli, command.ViewReadArgs{Path: filepath.Join(folder, "view.md")})
-			if got := problemTexts(read.Problems); !strings.Contains(got, tc.want) {
-				t.Errorf("%s: view read's problems are %q, want %q", tc.name, got, tc.want)
-			}
-		}
-	})
-}
-
 func TestAKeptViewKeepsItsScriptThroughKeepExportForkAndRestore(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -316,6 +290,32 @@ func TestAScriptsAnswerIsReadAndSentAsAQuestionsAnswerIs(t *testing.T) {
 		sent := sendView(t, app, tile)
 		if got := readResponses(t, sent.Responses)["answers"]; !reflect.DeepEqual(got, want) {
 			t.Errorf("the responses file holds the answers %#v, want %#v", got, want)
+		}
+	})
+}
+
+func TestViewReadNamesEachWayAScriptPartGoesWrong(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "scripted_tiles_enabled", "true")
+		oversized := strings.Repeat("-", viewlang.MaxScriptBytes+1)
+		for _, tc := range []struct {
+			name, view, want string
+		}{
+			{"a second script", ":::script file=\"board.luau\"\n:::\n\n:::script file=\"board.luau\"\n:::\n", "the view already runs the script of line 1, and a view runs one"},
+			{"a drawing part beside the script", "# Board\n\nDrag a card.\n\n:::script file=\"board.luau\"\n:::\n\n:::facts\nLead | Ana\n:::\n", "prose draws beside the script of line 5, and a view with a script draws nothing else Begin the view with one \"# Title\" line at most, and draw the rest from the script.\n\":::facts\" draws beside the script of line 5"},
+			{"a missing file", ":::script file=\"gone.luau\"\n:::\n", "\"gone.luau\" is not in the view's folder"},
+			{"an oversized file", ":::script file=\"big.luau\"\n:::\n", "\"big.luau\" holds more than the 262144 bytes a tile script may hold"},
+			{"a file that is not Luau", ":::script file=\"board.lua\"\n:::\n", "file=\"board.lua\" is not a Luau file"},
+		} {
+			folder := w.Path(strings.ReplaceAll(tc.name, " ", "-"))
+			writeViewFolder(t, folder, map[string]string{"view.md": tc.view, "board.luau": boardScript, "big.luau": oversized})
+			read := readViewAt(t, cli, command.ViewReadArgs{Path: filepath.Join(folder, "view.md")})
+			if got := problemTexts(read.Problems); !strings.Contains(got, tc.want) {
+				t.Errorf("%s: view read's problems are %q, want %q", tc.name, got, tc.want)
+			}
 		}
 	})
 }

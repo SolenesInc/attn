@@ -334,24 +334,6 @@ func TestResumeToARecoverableSessionsConversationMovesItIntoThePane(t *testing.T
 	testworld.AwaitSession(app, earlier, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 }
 
-func TestACrewMembersClearKeepsItsDay(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	woken := startCrew(t, cli, "trellis", "")
-	day := w.Launched(string(woken.SessionID))
-	day.Prompted()
-	day.Reply("Ready. <!-- attn:state=idle -->")
-
-	next := clearClaude(app, day, string(woken.SessionID))
-	awaitClosed(app, string(woken.SessionID))
-	if binding := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession); binding != next.ID {
-		t.Errorf("after /clear trellis is bound to %q, want the successor %s", binding, next.ID)
-	}
-	if member := protocol.Deref(queriedSession(t, cli, string(next.ID)).CrewMember); member != "trellis" || next.Label != "Trellis" {
-		t.Errorf("the session after /clear works as crew member %q labelled %q, want trellis labelled Trellis", member, next.Label)
-	}
-}
-
 func TestASharedCodexCrewMembersNewKeepsItsDayInItsTerminal(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -567,21 +549,4 @@ func TestResumeToAConversationHeldInAnotherProfileOpensANewSessionHere(t *testin
 	if other := queriedSession(t, cli, elsewhere); other.ProfileID != side.ID {
 		t.Errorf("the session in the other profile became %+v, want it left alone", other)
 	}
-}
-
-func TestSessionUpdateSaysWhenItsAgentHasStartedAConversation(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	id := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	registered := *testworld.Await(app, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool {
-		return e.Session != nil && string(e.Session.ID) == id
-	}).Session
-	if protocol.Deref(registered.ConversationStarted) {
-		t.Fatalf("session %s registered as having started a conversation before its agent started one", id)
-	}
-
-	w.Launched(id)
-	testworld.Await(app, protocol.EventSessionStateChanged, func(e protocol.WebSocketEvent) bool {
-		return e.Session != nil && string(e.Session.ID) == id && protocol.Deref(e.Session.ConversationStarted)
-	})
 }

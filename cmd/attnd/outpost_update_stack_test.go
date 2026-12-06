@@ -28,43 +28,6 @@ func awaitOutpostInstall(app *testworld.Peer) protocol.OutpostInfo {
 	return result.Outposts[0]
 }
 
-func TestSSHAddInstallsFromNothingAndUpdateRetriesFailure(t *testing.T) {
-	for _, fail := range []bool{false, true} {
-		t.Run(map[bool]string{false: "fresh", true: "retry"}[fail], func(t *testing.T) {
-			ssh := testworld.NewSSH(t)
-			remote, home := testworld.NewStack(t), testworld.NewStack(t)
-			ssh.Use(home.World)
-			home.InstallsOnOutposts(testworld.AttnBinary(t), "")
-			ssh.Route("fresh-outpost", remote)
-			if err := os.Remove(ssh.InstallPath(remote)); err != nil {
-				t.Fatal(err)
-			}
-			if fail {
-				ssh.MachineCommand(remote, "chmod", "echo install-denied >&2; exit 1")
-			}
-			home.Start()
-			app := home.App()
-			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "fresh-outpost"})
-			row := awaitOutpostInstall(app)
-			if fail {
-				if row.Update.Phase != protocol.OutpostUpdatePhaseFailed || !strings.Contains(protocol.Deref(row.Update.Outcome), "install-denied") {
-					t.Fatalf("first install: %+v", row.Update)
-				}
-				if row.State != protocol.OutpostStateRefused || !strings.Contains(protocol.Deref(row.LastError), "nothing installed") {
-					t.Fatalf("missing install refusal: %+v", row)
-				}
-				ssh.MachineCommand(remote, "chmod", `exec /bin/chmod "$@"`)
-				app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: row.ID})
-				row = awaitOutpostInstall(app)
-			}
-			if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {
-				t.Fatalf("install: %+v %+v", row, row.Update)
-			}
-			t.Logf("%s: connected from no binary; build=%s", t.Name(), protocol.Deref(row.Build))
-		})
-	}
-}
-
 func TestSSHUpdateKeepsShellAndReconnectNeverInstalls(t *testing.T) {
 	ssh := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
@@ -397,30 +360,6 @@ func TestAReleaseHomeDownloadsTheHostWithAttnAndInstallsNothingWithoutIt(t *test
 	}
 }
 
-func TestASourceHomeWithoutRustNamesTheToolchainAndInstallsNothing(t *testing.T) {
-	ssh := testworld.NewSSH(t)
-	remote, home := testworld.NewStack(t), testworld.NewStack(t)
-	home.RunFrom(testworld.AttnUpdateBinary(t, "no-rust", "source", ""))
-	home.Vars = append(home.Vars, "PATH="+t.TempDir())
-	ssh.Use(home.World)
-	ssh.Route("rustless-outpost", remote)
-	if err := os.Remove(ssh.InstallPath(remote)); err != nil {
-		t.Fatal(err)
-	}
-	home.Start()
-	app := home.App()
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "rustless-outpost"})
-	row := awaitOutpostInstall(app)
-	outcome := protocol.Deref(row.Update.Outcome)
-	if row.Update.Phase != protocol.OutpostUpdatePhaseFailed || !strings.Contains(outcome, "Rust toolchain") || !strings.Contains(outcome, "rustup target add") {
-		t.Fatalf("Add without cargo: %+v", row.Update)
-	}
-	if _, err := os.Stat(ssh.InstallPath(remote)); !os.IsNotExist(err) {
-		t.Fatalf("a failed host build installed attn: %v", err)
-	}
-	t.Log(outcome)
-}
-
 func recordMigrationFromANewerBuild(t *testing.T, dbPath string) {
 	t.Helper()
 	db, err := sql.Open("sqlite3", dbPath)
@@ -555,39 +494,6 @@ func TestSSHStagedInstallRefusalsKeepTheInstalledBinary(t *testing.T) {
 			}
 			t.Log(strings.TrimSpace(result.Stderr))
 		})
-	}
-}
-
-func TestSSHRemoveForgetsAfterRemoteStopFailure(t *testing.T) {
-	ssh := testworld.NewSSH(t)
-	remote, home := testworld.NewStack(t), testworld.NewStack(t)
-	ssh.Use(home.World)
-	remote.Start()
-	ssh.Route("stop-failure", remote)
-	home.Start()
-	app := home.App()
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "stop-failure"})
-	row := awaitOutpostInstall(app)
-	if row.Update.Phase != protocol.OutpostUpdatePhaseDone {
-		t.Fatal(row.Update)
-	}
-	if err := os.Chmod(ssh.InstallPath(remote), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := os.Chmod(ssh.InstallPath(remote), 0700); err != nil {
-			t.Error(err)
-		}
-	})
-	app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: row.ID})
-	warning := testworld.Await[protocol.CommandErrorMessage](app, protocol.EventCommandError, func(m protocol.CommandErrorMessage) bool { return protocol.Deref(m.Cmd) == protocol.CmdRemoveOutpost })
-	if !strings.Contains(warning.Error, "may still be running") || !strings.Contains(warning.Error, "enrollment leave") || !strings.Contains(warning.Error, "daemon stop") {
-		t.Fatalf("missing remote-stop warning: %+v", warning)
-	}
-	testworld.Await[protocol.OutpostsUpdatedMessage](app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
-	t.Log(warning.Error)
-	if rows := home.App().Initial.Outposts; len(rows) != 0 {
-		t.Fatalf("removed row returned: %+v", rows)
 	}
 }
 

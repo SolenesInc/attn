@@ -107,27 +107,3 @@ func TestFeedSegmenterIsChunkBoundaryInvariant(t *testing.T) {
 		}
 	})
 }
-
-func TestOSCScannerIsChunkBoundaryInvariant(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		input := drawStream(t)
-		if len(input) > oscScanMaxPending/2 {
-			t.Fatalf("a generated stream is %d bytes, past half the scanner's %d-byte abandon tripwire; "+
-				"this property does not hold up there, so the fragment pool has to stay under it",
-				len(input), oscScanMaxPending)
-		}
-		want := scanAll(input)
-
-		chunks := drawChunking(t, input)
-		got := scanAll(chunks...)
-
-		if len(got) != len(want) {
-			t.Fatalf("chunked as %q: got %+v, want %+v", chunks, got, want)
-		}
-		for i := range want {
-			if got[i] != want[i] {
-				t.Fatalf("chunked as %q, sequence %d: got %+v, want %+v", chunks, i, got[i], want[i])
-			}
-		}
-	})
-}

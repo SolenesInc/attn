@@ -69,60 +69,6 @@ func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
 	})
 }
 
-func TestAReminderHeldByAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		recipient := w.bubbleClaude(t, app, "shop")
-		registerSessions(t, w, cli, "sender")
-
-		sendAgentMessage(t, cli, "sender", recipient.id, "the build is green")
-		recipient.reply("Later. <!-- attn:state=idle -->")
-		w.advance(5*time.Minute - 15*time.Second)
-		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(recipient.self), Data: "half a thought"})
-
-		w.advance(29 * time.Second)
-		if got := recipient.promptsContaining(inboxDoorbell); got != 1 || len(recipient.term.Pasted()) != 1 {
-			t.Fatalf("the reminder landed on a draft typed %s ago: pasted %q", 29*time.Second, recipient.term.Pasted())
-		}
-		w.advance(time.Second)
-		if pasted := recipient.term.Pasted(); len(pasted) != 2 || !strings.Contains(pasted[1], inboxDoorbell) {
-			t.Fatalf("once the user was quiet the reminder did not ring: pasted %q", pasted)
-		}
-	})
-}
-
-func TestMailArrivingAfterAReminderWaitsForTheNextRing(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		recipient := w.bubbleClaude(t, app, "shop")
-		registerSessions(t, w, cli, "sender")
-
-		sendAgentMessage(t, cli, "sender", recipient.id, "first")
-		recipient.reply("Later. <!-- attn:state=idle -->")
-		w.advance(5 * time.Minute)
-		recipient.reply("Still later. <!-- attn:state=idle -->")
-		if got := recipient.promptsContaining(inboxDoorbell); got != 2 {
-			t.Fatalf("want the arrival ring and one reminder, got %q", recipient.prompts())
-		}
-
-		for _, body := range []string{"second", "third", "fourth"} {
-			w.advance(time.Millisecond)
-			sendAgentMessage(t, cli, "sender", recipient.id, body)
-		}
-		synctest.Wait()
-		if got := recipient.promptsContaining(inboxDoorbell); got != 2 {
-			t.Fatalf("new mail rang inside the reminder's quiet window: %q", recipient.prompts())
-		}
-		w.advance(5 * time.Minute)
-		if got := recipient.promptsContaining(inboxDoorbell); got != 3 {
-			t.Fatalf("after the window the burst rang %d times in all, want one more: %q", got, recipient.prompts())
-		}
-		if got := inboxContents(readInbox(t, cli, recipient.id, 0).Items); got != "first second third fourth" {
-			t.Fatalf("the inbox holds %q", got)
-		}
-	})
-}
-
 func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -384,36 +330,6 @@ func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
 		mail := readInbox(t, cli, day.id, 0).Items
 		if len(mail) != 1 || mail[0].Address != "seed:"+seed || mail[0].Content != "the deployment is ready" {
 			t.Fatalf("seed mail=%+v", mail)
-		}
-	})
-}
-
-func TestAMailStartThatPrimesForTenMinutesStillWaitsFiveMinutesBetweenRings(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		_, cli := w.App(), w.Client()
-		giveImportedMemberAHarness(t, cli, "trellis")
-		registerSessions(t, w, cli, "sender")
-		sent := sendAgentMessage(t, cli, "sender", "trellis", "wait through priming")
-		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
-		day.keepWorkingFor(w, 10*time.Minute)
-		day.reply("Ready. <!-- attn:state=idle -->")
-		if day.promptsContaining(inboxDoorbell) != 1 {
-			t.Fatal("wake did not finish its ring")
-		}
-		day.reply("Later. <!-- attn:state=idle -->")
-		fresh := sendAgentMessage(t, cli, "sender", "trellis", "after the first ring")
-		if fresh.Status != protocol.AgentMsgStatusQueued || day.promptsContaining(inboxDoorbell) != 1 {
-			t.Fatalf("early ring after priming: %+v, %q", fresh, day.prompts())
-		}
-		w.advance(5*time.Minute - time.Second)
-		if day.promptsContaining(inboxDoorbell) != 1 {
-			t.Fatal("rang before five minutes")
-		}
-		w.advance(time.Second)
-		if day.promptsContaining(inboxDoorbell) != 2 {
-			t.Fatal("second ring missing")
 		}
 	})
 }

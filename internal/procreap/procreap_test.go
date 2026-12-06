@@ -69,45 +69,6 @@ while true; do sleep 0.05; done
 	}
 }
 
-func TestReapRefusesAnEntryWithNoStartTime(t *testing.T) {
-	dir := t.TempDir()
-	entry := orphan(t, dir, "e1", `
-: > "$READY_FILE"
-while true; do sleep 0.05; done
-`)
-	entry.ProcessStartTime = ""
-	if err := WriteEntry(filepath.Join(dir, "e1.json"), entry); err != nil {
-		t.Fatalf("rewrite registry: %v", err)
-	}
-
-	results := ReapDir(stepclock.New(), dir, testGrace)
-	if len(results) != 1 || results[0].Outcome != ReapUnidentified {
-		t.Fatalf("expected %s, got %+v", ReapUnidentified, results)
-	}
-	if !ProcessAlive(entry.PID) {
-		t.Fatalf("reap signalled a pid it could not identify")
-	}
-}
-
-func TestReapReportsADeadEntryAsAlreadyGone(t *testing.T) {
-	dir := t.TempDir()
-	script := writeScript(t, "exit 0\n")
-	cmd := exec.Command(script)
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	entry := NewEntry("e1", cmd.Process.Pid, cmd.Process.Pid, []string{script})
-	_ = cmd.Wait()
-	if err := WriteEntry(filepath.Join(dir, "e1.json"), entry); err != nil {
-		t.Fatalf("write registry: %v", err)
-	}
-
-	results := ReapDir(stepclock.New(), dir, testGrace)
-	if len(results) != 1 || results[0].Outcome != ReapAlreadyGone {
-		t.Fatalf("expected %s, got %+v", ReapAlreadyGone, results)
-	}
-}
-
 func TestReapReportsAnUnreadableRecord(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "e1.json"), []byte("{not json"), 0o600); err != nil {

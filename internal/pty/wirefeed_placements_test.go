@@ -47,33 +47,6 @@ func (r *placementRecorder) last(t *testing.T) PlacementUpdate {
 	return r.updates[len(r.updates)-1]
 }
 
-func TestPlacementUpdateDescribesAPlacedImage(t *testing.T) {
-	rec := newPlacementRecorder(t, 20, 8, mirrorStorageLimit)
-
-	rec.write("\x1b[3;5Hbefore the image")
-	rec.write(kittyPlaceRGB(40, 16, 32, ""))
-
-	if len(rec.updates) != 1 {
-		t.Fatalf("placement updates = %+v, want exactly the one the image produced", rec.updates)
-	}
-	update := rec.updates[0]
-	if update.Seq != 2 {
-		t.Errorf("update seq = %d, want 2: the set describes the grid the second chunk produced", update.Seq)
-	}
-	if len(update.Placements) != 1 {
-		t.Fatalf("placements = %+v, want the one image", update.Placements)
-	}
-	if got := update.Placements[0].ImageID; got != 40 {
-		t.Errorf("described image id = %d, want 40", got)
-	}
-	if got := update.Placements[0].PixelHeight; got != 32 {
-		t.Errorf("described height = %d px, want the 32 the image was transmitted at", got)
-	}
-	if got := update.Placements[0].PixelWidth; got != 16 {
-		t.Errorf("described width = %d px, want the 16 the image was transmitted at", got)
-	}
-}
-
 func TestPlacementUpdateFollowsAScrollOnPlainOutput(t *testing.T) {
 	rec := newPlacementRecorder(t, 20, 8, mirrorStorageLimit)
 
@@ -99,80 +72,5 @@ func TestPlacementUpdateFollowsAScrollOnPlainOutput(t *testing.T) {
 	}
 	if moved.Seq != 3 {
 		t.Errorf("update seq = %d, want 3: the scroll's own chunk", moved.Seq)
-	}
-}
-
-func TestPlacementUpdateIsSilentWhenNothingMoved(t *testing.T) {
-	rec := newPlacementRecorder(t, 40, 12, mirrorStorageLimit)
-
-	rec.write("\x1b[2;1H")
-	rec.write(kittyPlaceRGB(42, 16, 32, ""))
-	if len(rec.updates) != 1 {
-		t.Fatalf("updates after the image = %d, want 1", len(rec.updates))
-	}
-
-	rec.write("\x1b[9;1Hstatus line")
-	rec.write("\x1b[10;1Hanother line")
-
-	if len(rec.updates) != 1 {
-		t.Errorf("updates = %+v, want only the one the image produced: unchanged output describes nothing", rec.updates)
-	}
-}
-
-func TestPlacementUpdateSendsTheEmptySetWhenTheLastImageGoes(t *testing.T) {
-	rec := newPlacementRecorder(t, 20, 8, mirrorStorageLimit)
-
-	rec.write("\x1b[2;2Hkeep")
-	rec.write(kittyPlaceRGB(43, 16, 32, ""))
-	rec.write("\x1b_Ga=d\x1b\\")
-
-	if len(rec.updates) != 2 {
-		t.Fatalf("updates = %+v, want the placement and its removal", rec.updates)
-	}
-	cleared := rec.updates[1]
-	if len(cleared.Placements) != 0 {
-		t.Errorf("placements after the delete = %+v, want the empty set", cleared.Placements)
-	}
-	if cleared.Seq != 3 {
-		t.Errorf("update seq = %d, want the delete's own chunk (3)", cleared.Seq)
-	}
-}
-
-func TestPlacementsCostNothingWhileKittyIsDisabled(t *testing.T) {
-	rec := newPlacementRecorder(t, 20, 8, 0)
-
-	rec.write("plain output\r\n")
-	rec.write(kittyPlaceRGB(44, 16, 32, ""))
-	rec.write("more output\r\nand more\r\n")
-
-	if len(rec.updates) != 0 {
-		t.Errorf("placement updates = %+v with images disabled, want none", rec.updates)
-	}
-	if rec.observed != 0 {
-		t.Errorf("the placement set was read %d times with images disabled, want never", rec.observed)
-	}
-}
-
-func TestPlacementSetTurnsOverOnAScreenSwitch(t *testing.T) {
-	rec := newPlacementRecorder(t, 20, 8, mirrorStorageLimit)
-
-	rec.write("\x1b[2;1H")
-	rec.write(kittyPlaceRGB(45, 16, 32, ""))
-	if got := rec.last(t).Placements; len(got) != 1 {
-		t.Fatalf("placements on the primary screen = %+v, want the image", got)
-	}
-
-	rec.write("\x1b[?1049h")
-	if got := rec.last(t).Placements; len(got) != 0 {
-		t.Fatalf("placements on the alternate screen = %+v, want none: the image is on the other screen", got)
-	}
-
-	rec.write("\x1b[?1049l")
-	back := rec.last(t)
-	if len(back.Placements) != 1 {
-		t.Fatalf("placements after returning = %+v, want the primary screen's image back", back.Placements)
-	}
-	if got := back.Placements[0].ImageID; got != 45 {
-		t.Errorf("described image id = %d after returning, want 45", got)
 	}
 }

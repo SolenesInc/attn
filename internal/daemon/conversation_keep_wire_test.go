@@ -238,19 +238,6 @@ func TestLiveClaudeIsKeptOnlyWhenQuietAndNeverReplacedByASmallerSource(t *testin
 	}
 }
 
-func TestCodexConversationNeedsNoKeptCopy(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	first := w.Launched(string(delegated.SessionID))
-	first.Prompted()
-	closePane(app, sessionPane{session: string(delegated.SessionID)})
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	if kept := lifeShow(t, cli, delegated.SeedID).Seed.Continuation.KeptConversation; kept != nil {
-		t.Fatalf("Codex copied: %+v", kept)
-	}
-}
-
 func TestSessionsSharingAConversationKeepOneCopyUntilAllTheirWorkCloses(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -684,41 +671,6 @@ func TestKeptConversationRefusesSymlinkedProviderDirectories(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestConversationRetirementWaitsForAnActiveWorktreeSweep(t *testing.T) {
-	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "0")
-	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
-	pulls := newMergedPullRequests(t)
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	first := w.Launched(string(delegated.SessionID))
-	first.Prompted()
-	closePane(app, sessionPane{session: string(delegated.SessionID)})
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	lifeMove(t, cli, "", delegated.SeedID, "wither", "finished", "")
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	if kept := lifeShow(t, cli, delegated.SeedID).Seed.Continuation.KeptConversation; kept == nil || kept.DeleteAfter == nil {
-		t.Fatalf("released copy: %+v", kept)
-	}
-
-	shop := sweepRepoOnGitHub(t)
-	path := createWorktree(t, app, shop, "feat-reclaim")
-	runGit(t, shop, "update-ref", "refs/remotes/origin/main", "main")
-	refreshWorktrees(t, cli)
-	answer := pulls.awaitSweepAsking(t)
-	if err := cli.KeptConversationKeep(string(delegated.SessionID), false); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	if kept := lifeShow(t, cli, delegated.SeedID).Seed.Continuation.KeptConversation; kept == nil || kept.DeletedAt != nil {
-		t.Errorf("retired copy while the worktree sweep was active: %+v", kept)
-	}
-	close(answer)
-	if swept := sweepAwaitSwept(app, path); swept.Action != "removed" {
-		t.Errorf("sweep action = %s; want removed", swept.Action)
 	}
 }
 

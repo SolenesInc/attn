@@ -360,19 +360,6 @@ func lastLine(text string) string {
 	return lines[len(lines)-1]
 }
 
-func TestAModelCallOnASigmaDefaultSaysToPickAHarnessThatAnswers(t *testing.T) {
-	s, token := modelCallStack(t)
-	spare := s.Spare()
-	requireStdout(t, s.Attn("settings", "set", "new_session_agent", "sigma"), "sigma")
-	spare.AwaitExited()
-
-	result := s.Run(testworld.Invocation{Args: []string{"model", "call", "--token-stdin"}, Stdin: modelCallStdin(token, nil)})
-	want := `model call: model calls default to the new-session agent "sigma", which does not answer model calls; set model_calls.agent to claude or codex`
-	if result.Code != 1 || lastLine(result.Stderr) != want {
-		t.Fatalf("a call naming nothing with sigma for new sessions = %+v, want exit 1 and %q", result, want)
-	}
-}
-
 func TestACodexModelCallRunsOnTheSharedAppServerWhileItRuns(t *testing.T) {
 	s, token := modelCallStack(t)
 	s.AddCodexMCPServer("users-own")

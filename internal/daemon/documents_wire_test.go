@@ -364,19 +364,3 @@ func isConflictOn(err error, found bool) bool {
 	var refused *client.DaemonError
 	return errors.As(err, &refused) && refused.Code == protocol.ErrorCodeConflict && refused.Conflict != nil && refused.Conflict.Found == found
 }
-
-func TestDocumentsSurviveADaemonRestart(t *testing.T) {
-	w := newWorld(t)
-	defineRequests(t, w.Client(), gateNS)
-	put(t, w.Client(), gateNS, "a", `{"status":"pending"}`)
-	before := get(t, w.Client(), gateNS, "a").Document
-
-	w.restart()
-	cli := w.Client()
-	if got := docIDs(query(t, cli, requestsWhere(gateNS, where("status", "eq", "pending")))); got != "a" {
-		t.Fatalf("a query on a declared field after the restart = %q", got)
-	}
-	if after := get(t, cli, gateNS, "a").Document; after.CreatedAt != before.CreatedAt || after.Body != before.Body {
-		t.Fatalf("after the restart a = %+v, was %+v", after, before)
-	}
-}

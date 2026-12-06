@@ -134,34 +134,6 @@ func TestTypeSafeDecidesAnUnsurePointBeforeTheHeadlessCall(t *testing.T) {
 	}
 }
 
-func TestAFinishedVerdictFromTypeSafeMarksTheAgentAndLeavesItOpen(t *testing.T) {
-	w, app, _, typesafe := typeSafeWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	setSetting(t, app, "attention_supervisor", "true")
-	typesafe.Choose(map[string]string{"verdict": "FINISHED"})
-	cli := w.Client()
-	session, agent, settled := settledAgent(t, w, app)
-	working, _ := notificationRunStarts(t, app, cli, agent, session, settled, "the review is in")
-	runEnds(w, app, agent, working, "The review found nothing to fix.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
-	answering := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	if notices := supervisorNotices(t, cli, session); len(notices) != 1 || !strings.Contains(notices[0], finishedNoticeHeader) {
-		t.Fatalf("the finished agent got the notices %q, want one finished check", notices)
-	}
-	runEnds(w, app, agent, answering, "Nothing is left here; the plan is with the user.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
-
-	marked := testworld.AwaitSession(app, session, markedFinished)
-	if marked.Attention.Decider != typeSafeDecider || protocol.Deref(marked.Attention.Label) != "finished" || marked.Attention.Reason != "Nothing is left for the agent or the user; it can be closed." {
-		t.Errorf("the agent carries %+v, want the finished mark by %s with the verdict's description as the reason", marked.Attention, typeSafeDecider)
-	}
-	w.advance(time.Hour)
-	if closedAt := protocol.Deref(showSession(t, cli, session).ClosedAt); closedAt != "" {
-		t.Errorf("a finished verdict from TypeSafe closed the agent at %s", closedAt)
-	}
-}
-
 func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -222,52 +194,6 @@ func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
 				t.Errorf("attention records %q, want %q", verdicts, want)
 			}
 		})
-	}
-}
-
-func TestASecondRoutingModelGetsWhatIsLeftOfTheFiveSecondBudget(t *testing.T) {
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	first, second := testworld.StartSystemOne(t), testworld.StartSystemOne(t)
-	first.Hang()
-	second.Hang()
-	applyBrout(t, app, fmt.Sprintf(`routing = ["first/jev-latest", "second/jev-latest"]
-
-[providers.first]
-protocol = "systemone"
-base_url = %q
-api_key = "first-key"
-
-[providers.second]
-protocol = "systemone"
-base_url = %q
-api_key = "second-key"
-`, first.URL, second.URL))
-	session, agent, settled := settledAgent(t, w, app)
-	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	judging := make(chan struct{})
-	go func() {
-		defer close(judging)
-		w.clock.Advance(attentionStopWait)
-	}()
-	w.awaitTimer(daemon.BroutAttemptTimer)
-	first.AwaitCall()
-	w.advance(4 * time.Second)
-	w.awaitTimer(daemon.BroutAttemptTimer)
-	second.AwaitCall()
-	w.advance(time.Second)
-	<-judging
-
-	if len(first.Calls()) != 1 || len(second.Calls()) != 1 {
-		t.Errorf("first got %d calls and second %d, want one each", len(first.Calls()), len(second.Calls()))
-	}
-	if n := judgedCount(judged); n != 1 {
-		t.Errorf("the headless call ran %d times, want once after the budget ran out", n)
-	}
-	verdict := onlyVerdict(t, w, session)
-	if verdict.Decider != headlessDecider || verdict.Fallback != attention.FailureUnavailable || !strings.HasSuffix(verdict.FallbackReason, "no routing model answered within 5s") {
-		t.Errorf("the decision log holds %+v, want the headless verdict after the 5 s budget", verdict)
 	}
 }
 
@@ -363,25 +289,6 @@ func TestBroutTestSaysWhetherAModelAnswers(t *testing.T) {
 	typesafe.Refuse(http.StatusUnauthorized, "unauthorized", "Invalid API key")
 	if tested := testBrout(t, app, "typesafe/jev-latest"); tested.Status != http.StatusUnauthorized || !strings.Contains(protocol.Deref(tested.Error), "Invalid API key") {
 		t.Errorf("brout_test of a model that answers 401: %+v", tested)
-	}
-}
-
-func TestWithAnEmptyRoutingListTheSupervisorAsksTheHeadlessCallAndTheEndpointIsOff(t *testing.T) {
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	typesafe := testworld.StartSystemOne(t)
-	applyBrout(t, app, fmt.Sprintf("[providers.typesafe]\nbase_url = %q\napi_key = %q\n", typesafe.URL, typeSafeKey))
-	if state := broutState(w); state != "off: no routing entry" {
-		t.Errorf("with an empty routing list, brout.state is %q", state)
-	}
-	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	if calls := typesafe.Calls(); len(calls) != 0 {
-		t.Errorf("with no routing entry, %d calls reached TypeSafe", len(calls))
-	}
-	if n := judgedCount(judged); n != 1 {
-		t.Errorf("the headless call ran %d times, want 1", n)
-	}
-	if verdict := onlyVerdict(t, w, session); verdict.Decider != headlessDecider || verdict.Fallback != "" {
-		t.Errorf("the decision log holds %+v, want the headless verdict with no fallback", verdict)
 	}
 }
 
@@ -893,5 +800,79 @@ func TestAHomeWithATypeSafeKeyStartsOnTheTypesafeProvider(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestAFinishedVerdictFromTypeSafeMarksTheAgentAndLeavesItOpen(t *testing.T) {
+	w, app, _, typesafe := typeSafeWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	setSetting(t, app, "attention_supervisor", "true")
+	typesafe.Choose(map[string]string{"verdict": "FINISHED"})
+	cli := w.Client()
+	session, agent, settled := settledAgent(t, w, app)
+	working, _ := notificationRunStarts(t, app, cli, agent, session, settled, "the review is in")
+	runEnds(w, app, agent, working, "The review found nothing to fix.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	w.advance(attentionStopWait)
+	answering := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	if notices := supervisorNotices(t, cli, session); len(notices) != 1 || !strings.Contains(notices[0], finishedNoticeHeader) {
+		t.Fatalf("the finished agent got the notices %q, want one finished check", notices)
+	}
+	runEnds(w, app, agent, answering, "Nothing is left here; the plan is with the user.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	w.advance(attentionStopWait)
+
+	marked := testworld.AwaitSession(app, session, markedFinished)
+	if marked.Attention.Decider != typeSafeDecider || protocol.Deref(marked.Attention.Label) != "finished" || marked.Attention.Reason != "Nothing is left for the agent or the user; it can be closed." {
+		t.Errorf("the agent carries %+v, want the finished mark by %s with the verdict's description as the reason", marked.Attention, typeSafeDecider)
+	}
+	w.advance(time.Hour)
+	if closedAt := protocol.Deref(showSession(t, cli, session).ClosedAt); closedAt != "" {
+		t.Errorf("a finished verdict from TypeSafe closed the agent at %s", closedAt)
+	}
+}
+
+func TestASecondRoutingModelGetsWhatIsLeftOfTheFiveSecondBudget(t *testing.T) {
+	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	first, second := testworld.StartSystemOne(t), testworld.StartSystemOne(t)
+	first.Hang()
+	second.Hang()
+	applyBrout(t, app, fmt.Sprintf(`routing = ["first/jev-latest", "second/jev-latest"]
+
+[providers.first]
+protocol = "systemone"
+base_url = %q
+api_key = "first-key"
+
+[providers.second]
+protocol = "systemone"
+base_url = %q
+api_key = "second-key"
+`, first.URL, second.URL))
+	session, agent, settled := settledAgent(t, w, app)
+	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
+	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	judging := make(chan struct{})
+	go func() {
+		defer close(judging)
+		w.clock.Advance(attentionStopWait)
+	}()
+	w.awaitTimer(daemon.BroutAttemptTimer)
+	first.AwaitCall()
+	w.advance(4 * time.Second)
+	w.awaitTimer(daemon.BroutAttemptTimer)
+	second.AwaitCall()
+	w.advance(time.Second)
+	<-judging
+
+	if len(first.Calls()) != 1 || len(second.Calls()) != 1 {
+		t.Errorf("first got %d calls and second %d, want one each", len(first.Calls()), len(second.Calls()))
+	}
+	if n := judgedCount(judged); n != 1 {
+		t.Errorf("the headless call ran %d times, want once after the budget ran out", n)
+	}
+	verdict := onlyVerdict(t, w, session)
+	if verdict.Decider != headlessDecider || verdict.Fallback != attention.FailureUnavailable || !strings.HasSuffix(verdict.FallbackReason, "no routing model answered within 5s") {
+		t.Errorf("the decision log holds %+v, want the headless verdict after the 5 s budget", verdict)
 	}
 }

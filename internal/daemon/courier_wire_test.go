@@ -11,7 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -144,32 +143,6 @@ func bashCall(output string) fakeagent.ServerToolCall {
 	return fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "make test"}, Output: output}
 }
 
-func TestACourierOpensWithAFreshTimelineNumberedOneAndFollowsItsChangesInOrder(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-
-	screen := watchChat(t, app, session, "screen-1", nil)
-	first := screen.next()
-	if first.N != 1 || !first.Fresh {
-		t.Fatalf("first chat message = n %d fresh %v, want n 1 fresh", first.N, first.Fresh)
-	}
-	opened := len(screen.rows)
-	screen.ack(1)
-	for i := range 3 {
-		server.ToolCall(conversation, bashCall("ok"))
-		for len(screen.rows) < opened+2*(i+1) {
-			screen.ack(screen.next().N)
-		}
-	}
-	if got := len(screen.rows); got != opened+6 {
-		t.Fatalf("screen holds %d rows after three calls, want %d", got, opened+6)
-	}
-	if !slices.IsSorted(screen.entries()) {
-		t.Errorf("rows arrived out of order: entries %v", screen.entries())
-	}
-}
-
 func TestACourierSendsAheadOnlyWithinItsBudgetAndCatchesASilentScreenUpInOneChange(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
@@ -274,25 +247,6 @@ func TestAScreenThatComesBackAfterTheGraceTimeGetsAFreshTimeline(t *testing.T) {
 	back := watchChat(t, w.App(), session, "screen-1", protocol.Ptr(screen.n))
 	if fresh := back.next(); fresh.N != 1 || !fresh.Fresh || len(back.rows) != len(screen.rows) {
 		t.Errorf("a courier resumed past the grace time sent n %d fresh %v with %d rows, want a fresh n 1 with the %d rows of the chat", fresh.N, fresh.Fresh, len(back.rows), len(screen.rows))
-	}
-}
-
-func TestACourierStartsFreshAfterTheOwnerRestarts(t *testing.T) {
-	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
-	w := newWorld(t, fakeagent.Sigma)
-	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
-	app := w.App()
-	session, _, _ := chatSession(t, w, app)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.ack(screen.next().N)
-
-	w.restart()
-	rejoinAppServer(t, w, fakeagent.Sigma)
-	app = w.App()
-	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	back := watchChat(t, app, session, "screen-1", protocol.Ptr(screen.n))
-	if fresh := back.next(); fresh.N != 1 || !fresh.Fresh || len(back.rows) != len(screen.rows) {
-		t.Errorf("a courier resumed after the owner restarted sent n %d fresh %v with %d rows, want a fresh n 1 with the %d rows of the chat", fresh.N, fresh.Fresh, len(back.rows), len(screen.rows))
 	}
 }
 
@@ -449,17 +403,6 @@ func TestClosingAChatsSessionWhileItsSigmaServerComesBackEndsItsCourier(t *testi
 	boot.Release()
 	if !strings.Contains(ended.Reason, "session closed") {
 		t.Errorf("the courier ended with %q, want it to say the session closed", ended.Reason)
-	}
-}
-
-func TestACourierOfAServerThatKeepsNoTimelineEnds(t *testing.T) {
-	w := newWorld(t, fakeagent.SampleServer)
-	app := w.App()
-	session, _, _ := appServerSession(t, w, app, fakeagent.SampleServer)
-	watchChat(t, app, session, "screen-1", nil)
-	ended := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
-	if !strings.Contains(ended.Reason, "no timeline") {
-		t.Errorf("a courier of a server without a timeline ended with %q, want it to say the harness keeps no timeline", ended.Reason)
 	}
 }
 

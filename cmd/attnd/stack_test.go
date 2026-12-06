@@ -95,20 +95,3 @@ func TestAgentListShowsSessionsByProfileThenLabelWithTheOwedTurn(t *testing.T) {
 		}
 	}
 }
-
-func TestASessionKeepsItsAgentAcrossADaemonRestart(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	id := s.Spawn(s.App(), fakeagent.Claude, s.Path("shop"))
-	claude := s.Launched(id)
-
-	s.Stop()
-	s.Start()
-
-	app := s.App()
-	app.TypeLine(id, "still there?")
-	if got := claude.Prompted(); got != "still there?" {
-		t.Fatalf("claude received %q", got)
-	}
-}

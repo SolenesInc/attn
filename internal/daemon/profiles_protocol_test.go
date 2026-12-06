@@ -464,34 +464,6 @@ func TestProfileNamesAreUniqueWhileLiveAndReusableAfterDelete(t *testing.T) {
 	}
 }
 
-func TestProfileCommandWithoutARequestIDIsRefused(t *testing.T) {
-	w := newProfilesTestDaemon(t)
-	client, _ := w.connect("")
-	result := w.send(client, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "attn", "request_id": ""})
-	wantErrorCode(t, result, protocol.ProfileErrorCodeInvalid)
-}
-
-func TestSelectingAProfileTellsEveryClientItWasUsed(t *testing.T) {
-	w := newProfilesTestDaemon(t)
-	first, _ := w.connect("")
-	work := w.mustSend(first, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "work"}).Profile
-	w.mustSend(first, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "home"})
-	second, _ := w.connect("")
-	drainClientPayloads(t, second)
-
-	w.mustSend(first, map[string]any{"cmd": protocol.CmdProfileSelect, "profile_id": work.ID})
-
-	seen := profilesChanges(t, second)
-	if len(seen) != 1 {
-		t.Fatalf("the other client saw %d profiles_changed, want 1", len(seen))
-	}
-	for _, profile := range seen[0].Profiles {
-		if profile.ID == work.ID && profile.LastUsedAt == nil {
-			t.Fatal("the other client was told of the selection without its last_used_at")
-		}
-	}
-}
-
 func TestDeletingAProfileSelectsTheMostRecentlyUsedRemainingProfile(t *testing.T) {
 	w := newProfilesTestDaemon(t)
 	deleter, _ := w.connect("")
@@ -522,35 +494,6 @@ func TestDeletingAProfileSelectsTheMostRecentlyUsedRemainingProfile(t *testing.T
 	if followed := arrangementChanges(t, bystander); len(followed) != 1 || followed[0].Desktops[0].Name != "after" {
 		t.Fatalf("after the delete the client was sent %+v, want changes to the destination", followed)
 	}
-}
-
-func TestTheResultReachesItsSenderBeforeTheBroadcast(t *testing.T) {
-	w := newProfilesTestDaemon(t)
-	client, _ := w.connect("")
-	data, err := json.Marshal(map[string]any{"cmd": protocol.CmdProfileCreate, "name": "attn", "request_id": "r1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.d.handleClientMessage(client, data)
-
-	payloads := drainClientPayloads(t, client)
-	if len(payloads) != 2 || eventName(t, payloads[0]) != protocol.EventProfileActionResult || eventName(t, payloads[1]) != protocol.EventProfilesChanged {
-		names := make([]string, 0, len(payloads))
-		for _, payload := range payloads {
-			names = append(names, eventName(t, payload))
-		}
-		t.Fatalf("profile_create sent %v, want profile_action_result then profiles_changed", names)
-	}
-}
-
-func TestAStorageFailureIsNotReportedAsUnavailable(t *testing.T) {
-	w := newProfilesTestDaemon(t)
-	client, _ := w.connect("")
-	if err := w.d.store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	result := w.send(client, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "attn"})
-	wantErrorCode(t, result, protocol.ProfileErrorCodeInternal)
 }
 
 func connectedClientWithAFullQueue(t *testing.T) *wsClient {

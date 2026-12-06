@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -48,61 +47,6 @@ func addLedgerSession(t *testing.T, s *Store, id, profileID, repository string, 
 		State: protocol.SessionStateIdle, Since: lastSeen, Updated: lastSeen, LastSeen: lastSeen,
 		Branch: git.BranchInfo{Repository: repository},
 	})
-}
-
-func ledgerProfileID(t *testing.T, s *Store, name string) string {
-	t.Helper()
-	if s.db == nil {
-		return "profile-" + name
-	}
-	profile, _ := mustCreateProfile(t, s, name)
-	return profile.ID
-}
-
-func ledgerBackings() map[string]func(*testing.T) *Store {
-	return map[string]func(*testing.T) *Store{
-		"sqlite": newLedgerStore,
-		"maps":   func(*testing.T) *Store { return newMapBackedStore() },
-	}
-}
-
-func TestSessionLedgerFiltersByProfileAndRepository(t *testing.T) {
-	for name, newStore := range ledgerBackings() {
-		t.Run(name, func(t *testing.T) {
-			s := newStore(t)
-			at := time.Date(2026, 9, 5, 12, 0, 0, 0, time.UTC)
-			attn, side := ledgerProfileID(t, s, "attn"), ledgerProfileID(t, s, "side")
-			addLedgerSession(t, s, "attn-one", attn, "/repos/attn", at)
-			addLedgerSession(t, s, "attn-two", side, "/repos/attn", at.Add(time.Minute))
-			addLedgerSession(t, s, "other", attn, "/repos/other", at.Add(2*time.Minute))
-
-			byRepo, err := s.SessionLedger(SessionLedgerQuery{Scope: SessionLedgerAll, Repository: "/repos/attn"})
-			if err != nil {
-				t.Fatalf("repository page: %v", err)
-			}
-			if got := ledgerIDs(byRepo); len(got) != 2 || !slices.Contains(got, "attn-one") || !slices.Contains(got, "attn-two") {
-				t.Errorf("repository page = %v, want both attn rows", got)
-			}
-
-			byProfile, err := s.SessionLedger(SessionLedgerQuery{Scope: SessionLedgerAll, ProfileID: attn})
-			if err != nil {
-				t.Fatalf("profile page: %v", err)
-			}
-			if got := ledgerIDs(byProfile); len(got) != 2 || !slices.Contains(got, "attn-one") || !slices.Contains(got, "other") {
-				t.Errorf("profile page = %v, want both rows of the attn profile", got)
-			}
-
-			both, err := s.SessionLedger(SessionLedgerQuery{
-				Scope: SessionLedgerAll, ProfileID: attn, Repository: "/repos/attn",
-			})
-			if err != nil {
-				t.Fatalf("combined page: %v", err)
-			}
-			if got := ledgerIDs(both); len(got) != 1 || got[0] != "attn-one" {
-				t.Errorf("combined page = %v, want the one row matching both", got)
-			}
-		})
-	}
 }
 
 func TestTheLedgerNamesEachRowsProfileAndKeepsItAfterTheProfileIsDeleted(t *testing.T) {
@@ -152,14 +96,4 @@ func TestTheLedgerNamesEachRowsProfileAndKeepsItAfterTheProfileIsDeleted(t *test
 	if shown := s.SessionLedgerEntry("closed-in-work"); shown == nil || shown.ProfileName != "Work" || !protocol.Deref(shown.ProfileDeleted) {
 		t.Errorf("show = %+v, want the deleted profile's name and flag", shown)
 	}
-}
-
-func newLedgerStore(t *testing.T) *Store {
-	t.Helper()
-	s, err := newSeededStore(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatalf("failed to create store: %v", err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
 }

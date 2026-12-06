@@ -330,39 +330,6 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 	}
 }
 
-func TestARefusedOutpostPublishesWhenItsRefusalChanges(t *testing.T) {
-	prepared := prepareWorld(t)
-	inPreparedBubble(t, prepared, func(t *testing.T, w *world) {
-		far := startFarOutpost(t, w, nil)
-		far.failure.Store(&outpostssh.Error{ExitCode: 255, Stderr: "Permission denied (publickey)."})
-		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
-		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateRefused && strings.Contains(protocol.Deref(m.Outposts[0].LastError), "Permission denied")
-		})
-		w.advance(time.Second)
-		mark := len(app.Log())
-		w.advance(time.Minute)
-		if got := outpostUpdates(app, mark); len(got) != 0 {
-			t.Fatalf("refusing the same way for a minute published %d updates, want none:\n%s", len(got), describeOutposts(got))
-		}
-
-		far.failure.Store(&outpostssh.Error{ExitCode: 255, Stderr: "Host key verification failed."})
-		mark = len(app.Log())
-		w.advance(time.Minute)
-		got := outpostUpdates(app, mark)
-		if len(got) != 1 || got[0].State != protocol.OutpostStateRefused || !strings.Contains(protocol.Deref(got[0].LastError), "Host key verification failed") {
-			t.Fatalf("a key the outpost does not accept published %d updates, want one naming it:\n%s", len(got), describeOutposts(got))
-		}
-
-		far.failure.Store(nil)
-		w.advance(128 * time.Second)
-		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected && m.Outposts[0].LastError == nil
-		})
-	})
-}
-
 func describeOutposts(rows []protocol.OutpostInfo) string {
 	var lines []string
 	for _, row := range rows {

@@ -118,26 +118,6 @@ func TestTheMessageWindowKeepsTheNewestAnswersWithinItsBudgetAndSaysItDroppedSom
 	}
 }
 
-func TestTheMessageWindowSaysWhenItIsStillLookingAndWhenThereIsNoTranscript(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	boot := w.HoldNextBoot()
-	booting := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	discovering := requestMessageWindow(app, booting, "booting")
-	boot.Await()
-	boot.Release()
-	w.Launched(booting)
-	if !discovering.Success || discovering.Status != protocol.SessionMessageWindowStatusDiscovering || len(discovering.Messages) != 0 || discovering.Truncated {
-		t.Errorf("a booting agent's window = %+v, want a successful, empty discovering window", discovering)
-	}
-
-	shell := w.Spawn(app, fakeagent.Harness(protocol.AgentShellValue), w.Path("shell"))
-	unavailable := requestMessageWindow(app, shell, "shell")
-	if !unavailable.Success || unavailable.Status != protocol.SessionMessageWindowStatusUnavailable || protocol.Deref(unavailable.Detail) == "" {
-		t.Errorf("a shell's window = %+v, want a successful unavailable window that says why", unavailable)
-	}
-}
-
 func requestMessageWindow(app *testworld.Peer, session, requestID string) protocol.SessionMessagesGetResultMessage {
 	app.T.Helper()
 	return testworld.Request(app, protocol.SessionMessagesGetMessage{
@@ -162,4 +142,24 @@ func messageMarkdowns(window protocol.SessionMessagesGetResultMessage) []string 
 		out = append(out, message.Markdown)
 	}
 	return out
+}
+
+func TestTheMessageWindowSaysWhenItIsStillLookingAndWhenThereIsNoTranscript(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	boot := w.HoldNextBoot()
+	booting := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+	discovering := requestMessageWindow(app, booting, "booting")
+	boot.Await()
+	boot.Release()
+	w.Launched(booting)
+	if !discovering.Success || discovering.Status != protocol.SessionMessageWindowStatusDiscovering || len(discovering.Messages) != 0 || discovering.Truncated {
+		t.Errorf("a booting agent's window = %+v, want a successful, empty discovering window", discovering)
+	}
+
+	shell := w.Spawn(app, fakeagent.Harness(protocol.AgentShellValue), w.Path("shell"))
+	unavailable := requestMessageWindow(app, shell, "shell")
+	if !unavailable.Success || unavailable.Status != protocol.SessionMessageWindowStatusUnavailable || protocol.Deref(unavailable.Detail) == "" {
+		t.Errorf("a shell's window = %+v, want a successful unavailable window that says why", unavailable)
+	}
 }

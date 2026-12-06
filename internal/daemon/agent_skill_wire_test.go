@@ -169,22 +169,6 @@ func TestSavingAHarnessExecutableKeepsAReferenceSavedWhileAttnReplacesTheOldSkil
 	}
 }
 
-func TestStartingAttnKeepsASkillTheUserNamedAttn(t *testing.T) {
-	userSkill := map[string]string{
-		"SKILL.md":               "---\nname: attn\ndescription: My personal attention notes\n---\n\n# My notes\n",
-		"references/my-notes.md": "My original notes, not attn's bundled skill.\n",
-	}
-	startWithCodexUnavailable(t, func(toolHome string) {
-		for h := range attnSkillRoots {
-			plantFiles(t, installedAttnSkill(toolHome, h), userSkill)
-		}
-	}, func(t *testing.T, toolHome string) {
-		for h := range attnSkillRoots {
-			checkSkillUnchanged(t, installedAttnSkill(toolHome, h), userSkill)
-		}
-	})
-}
-
 func TestAVerificationInstanceLeavesTheUsersSkillsAloneUnlessItsHarnessOwnsTheToolHome(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

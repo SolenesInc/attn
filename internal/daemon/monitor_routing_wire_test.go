@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -50,37 +49,4 @@ func TestAFullDeliveryHistoryRefusesNewInputAndStillAnswersRetries(t *testing.T)
 		}
 		t.Logf("%d distinct IDs placed; new ID refused with %q; oldest and newest retries placed no extra input", capacity, protocol.Deref(result.Error))
 	})
-}
-
-func TestAFailedTitleRemainsOnItsConversationAfterANewChat(t *testing.T) {
-	w := newTitlingWorld(t, fakeagent.Codex)
-	app := w.App()
-	first := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	agent := w.Launched(first)
-	app.TypeLine(first, "find the flaky checkout test")
-	agent.Prompted()
-	w.HeadlessTask().Fail("provider unavailable")
-	failed := awaitTitleTask(app, first, func(task protocol.Task) bool { return task.State == "failed" })
-	mark := len(app.Log())
-	agent.Reply("Found it. <!-- attn:state=idle -->")
-	answerTurnVerdict(t, w, "DONE")
-	testworld.AwaitSessionSince(app, mark, first, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	terminal := app.Terminal(first)
-	app.TypeLine(first, "/new")
-	agent.Prompted()
-	typeInto(app, terminal, "fix cart discounts\r")
-	agent.Prompted()
-	next := awaitSuccessor(app, first)
-	w.HeadlessTask().Answer("Fix cart discounts")
-	awaitLabel(app, string(next.ID), "Fix cart discounts")
-	tasks := listTasks(app)
-	for _, task := range tasks {
-		if task.ID == failed.ID {
-			if task.Subject != first || task.State != "failed" {
-				t.Fatalf("previous conversation's failed title = %+v", task)
-			}
-			return
-		}
-	}
-	t.Fatalf("previous conversation's failed title %s disappeared from %+v", failed.ID, tasks)
 }

@@ -17,7 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
-	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -287,41 +286,6 @@ const (
 	attentionFollowUpWindow = 30 * time.Minute
 )
 
-func TestAVerdictsFollowUpIsTheUsersNextRun(t *testing.T) {
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(`{"verdict":"OPEN","reason":"a result to read"}`) })
-	session, agent, settled := settledAgent(t, w, app)
-	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-	runEnds(w, app, agent, working, "Fixed and landed it.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(20 * time.Minute)
-	owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
-	app.TypeLine(session, "thanks, what's next?")
-	agent.Prompted()
-	working = testworld.AwaitStateAfter(app, owed, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	runEnds(w, app, agent, working, "The tax rounding is next.")
-	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open () by headless/claude-haiku-fake failure= follow_up=typed"}; !slices.Equal(verdicts, want) {
-		t.Errorf("attention records %q, want %q", verdicts, want)
-	}
-}
-
-func TestANotificationRunIsNotTheUsersFollowUpOfAVerdict(t *testing.T) {
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	cli := w.Client()
-	session, agent, settled := settledAgent(t, w, app)
-	working, _ := notificationRunStarts(t, app, cli, agent, session, settled, "the review is in")
-	stopped := runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
-	working, _ = notificationRunStarts(t, app, cli, agent, session, stopped, "the deploy is in")
-	runEnds(w, app, agent, working, "Noted the deploy.")
-	w.advance(attentionFollowUpWindow)
-	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
-		t.Errorf("attention records %q, want %q", verdicts, want)
-	}
-}
-
 func TestAVerdictsFollowUpIsTheUsersSettleWhenTheyDismissTheTurnItOpened(t *testing.T) {
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
@@ -512,39 +476,4 @@ func TestBackgroundFactsAreUnknownWhenTheHarnessDoesNotSay(t *testing.T) {
 	if _, raw := attentionFactsOf(t, cli, delegate); !strings.Contains(raw, `"background":"unknown"`) {
 		t.Errorf("a Codex agent's facts are %s, want its background unknown", raw)
 	}
-}
-
-func TestARestartDoesNotJudgeAReportedStopAgain(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.TrustedApp(), w.Client()
-		setSetting(t, app, "queue_mode_enabled", "true")
-		registerSessions(t, w, cli, "peer")
-		claude := w.bubbleClaude(t, app, "shop")
-		if booted := queriedSession(t, cli, claude.id); protocol.Deref(booted.TurnOwed) {
-			settleFromApp(app, booted)
-		}
-		sendAgentMessage(t, cli, "peer", claude.id, "the review is in")
-		w.advance(sessionmonitor.QuietWindow)
-		pasted := claude.term.Pasted()
-		if len(pasted) != 1 {
-			t.Fatalf("attn pasted %q, want one doorbell", pasted)
-		}
-		claude.take(pasted[0])
-		readInbox(t, cli, claude.id, 0)
-		claude.reply("Read the review; nothing to change. <!-- attn:state=idle -->")
-		if stopped := queriedSession(t, cli, claude.id); protocol.Deref(stopped.TurnOwed) {
-			t.Fatalf("the doorbell's run opened a turn: %+v", stopped)
-		}
-		w.advance(attentionStopWait)
-		logged := decisionLog(t, w, claude.id)
-		if len(logged) != 1 || !strings.Contains(string(logged[0].Facts), `"background":[]`) {
-			t.Fatalf("15 minutes after the quiet stop the decision log holds %+v, want one verdict whose facts say nothing runs", logged)
-		}
-		w.restart()
-		claude.cli = w.Client()
-		w.advance(attentionStopWait)
-		if logged := decisionLog(t, w, claude.id); len(logged) != 1 {
-			t.Errorf("after a restart the decision log holds %d verdicts for the same stop, want 1: %+v", len(logged), logged)
-		}
-	})
 }

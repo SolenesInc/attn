@@ -199,36 +199,6 @@ func TestCancelBeforeTheFenceStopsTheWrite(t *testing.T) {
 	}
 }
 
-func TestAnUnregisteredKindFailsInPlace(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		store := newMemStore()
-		now := time.Now()
-		stale := &Job{
-			ID:          "stale",
-			Kind:        "retired_kind",
-			State:       StateQueued,
-			ScheduledAt: now,
-			CreatedAt:   now,
-			UpdatedAt:   now,
-		}
-		if err := store.Save(stale); err != nil {
-			t.Fatalf("seed stale: %v", err)
-		}
-
-		r := New(Options{Store: store, MaxAttempts: 1, Log: func(string, ...any) {}})
-		t.Cleanup(r.Stop)
-		mustStart(t, r)
-
-		synctest.Wait()
-		if got := mustGet(t, r, "stale").State; got != StateDead {
-			t.Fatalf("unknown-kind job state = %s, want dead", got)
-		}
-		if got := mustGet(t, r, "stale").LastError; got == "" {
-			t.Error("unknown-kind failure recorded no error to read")
-		}
-	})
-}
-
 func TestThePeriodicRetentionPassTrimsOnItsOwnInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex

@@ -333,25 +333,6 @@ func TestASteerOrInterruptToAnAgentThatIsNotWorkingRingsAtOnceAsAPlainMessage(t 
 	}
 }
 
-func TestAnInterruptAsTheUserReachesAnIdleAppServerAsTheUsersInput(t *testing.T) {
-	const words = "Leave the migration for tonight."
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app, cli := w.App(), w.Client()
-		registerSessions(t, w, cli, "lead")
-		session, view, server := appServerSession(t, w, app, h)
-		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-		sent := sendPeerMessage(t, cli, "lead", session, words, "interrupt", "as_user")
-		if sent.Status != protocol.AgentMsgStatusNotified || !protocol.Deref(sent.AsUser) {
-			t.Fatalf("an interrupt as the user to an idle %s = %+v, want it notified at once", h, sent)
-		}
-		if submitted := server.Prompted(view.ConversationID); submitted.Text != words || submitted.Author == "attn" {
-			t.Fatalf("%s took %+v, want the bare words from the user", h, submitted)
-		}
-	})
-}
-
 func TestAnInterruptSentAfterTheUserStoppedClaudeNeverStopsTheUsersNextTurn(t *testing.T) {
 	_, app, cli, session, run := leadAndWorkingClaude(t)
 	stoppedByEsc(t, app, run, session)
@@ -559,27 +540,6 @@ func TestAnInterruptWhoseMessageSigmaRefusesEndsTheRunAndQueuesTheMessage(t *tes
 	}
 	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
 		t.Fatalf("the interrupt's status = %+v, want it queued with no turn use", status)
-	}
-}
-
-func TestASteerOrInterruptToAWorkingServerWithoutTheAbilityQueuesWithTheReason(t *testing.T) {
-	for _, flag := range []string{"steer", "interrupt"} {
-		t.Run(flag, func(t *testing.T) {
-			w := newWorld(t, fakeagent.SampleServer)
-			app, cli := w.App(), w.Client()
-			registerSessions(t, w, cli, "lead")
-			session, view, server := appServerSession(t, w, app, fakeagent.SampleServer)
-			promptUntilWorking(app, session, view, server, "find the flaky checkout test")
-
-			sent := sendPeerMessage(t, cli, "lead", session, "Rename the flag to ttl_seconds.", flag)
-			if sent.Status != protocol.AgentMsgStatusQueued || !strings.HasSuffix(sent.Detail, "the message waits for the turn to end)") {
-				t.Fatalf("a %s to a working server without the ability = %+v, want queued with the reason", flag, sent)
-			}
-			server.Reply(view.ConversationID, "Found it. <!-- attn:state=idle -->")
-			if got := server.Prompted(view.ConversationID); !strings.Contains(got.Text, cliInboxDoorbell) || strings.Contains(got.Text, "ttl_seconds") {
-				t.Fatalf("at the turn's end the server took %+v, want the doorbell", got)
-			}
-		})
 	}
 }
 

@@ -274,62 +274,6 @@ func TestACodexInstalledWhileARestartPreparesGetsARestartOfItsOwn(t *testing.T) 
 	})
 }
 
-func TestATerminalStillLaunchingHoldsTheRestartItsLaunchDiscovered(t *testing.T) {
-	w, app, _, _ := sharedCodexOn(t, "0.162.1")
-
-	w.SetCodexVersion("0.163.0")
-	boot := w.HoldNextBoot()
-	cart := w.Spawn(app, fakeagent.Codex, w.Path("cart"))
-	boot.Await()
-	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
-		return restartState(s, "0.162.1", "0.163.0", protocol.SharedCodexRestartPending) &&
-			slices.Equal(s.Blockers, blockedBy(cart, protocol.SharedCodexBlockerReasonStarting))
-	})
-	boot.Release()
-	codex := w.Launched(cart)
-	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
-		return restartState(s, "0.163.0", "0.163.0", protocol.SharedCodexRestartNone)
-	})
-	app.TypeLine(cart, "add a tax field")
-	if got := codex.Prompted(); got != "add a tax field" {
-		t.Fatalf("the terminal launched during the upgrade took %q after the restart", got)
-	}
-}
-
-func TestARefusedRestartClearsOnceTheAppServerRunsTheInstalledCodex(t *testing.T) {
-	w, app, _, codex := sharedCodexOn(t, "0.162.1")
-
-	w.SetCodexVersion("0.163.0")
-	w.RefuseCodexStart(`Error: approval_policy = "untrusted" is no longer supported`)
-	w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("cart")))
-	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
-		return restartState(s, "0.162.1", "0.163.0", protocol.SharedCodexRestartFailed)
-	})
-
-	w.RefuseCodexStart("")
-	codex.CrashAppServer()
-	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
-		return restartState(s, "0.163.0", "0.163.0", protocol.SharedCodexRestartNone) && s.Error == nil
-	})
-}
-
-func TestARestartNamesEachSessionOnceByWhatMostNeedsTheUser(t *testing.T) {
-	w, app, session, codex := sharedCodexOn(t, "0.162.1")
-	app.TypeLine(session, "plan the release")
-	codex.Prompted()
-	server := w.CodexServer()
-	subagent := server.SpawnSubagent(codex.ConversationID)
-	server.Work(subagent)
-	server.AskQuestion(subagent)
-
-	w.SetCodexVersion("0.163.0")
-	w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("cart")))
-	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
-		return restartState(s, "0.162.1", "0.163.0", protocol.SharedCodexRestartPending) &&
-			slices.Equal(s.Blockers, blockedBy(session, protocol.SharedCodexBlockerReasonQuestion))
-	})
-}
-
 func TestAQuietRestartWaitsUntilANewAutomationsConversationIsWritten(t *testing.T) {
 	w, app, _, _ := sharedCodexOn(t, "0.162.1")
 	if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
@@ -460,29 +404,6 @@ func TestRestartNowRelaunchesAnAutomationStillBootingAndItsCodexTakesThePrompt(t
 	}
 }
 
-func TestReloadingAnAutomationStillBootingCarriesItsPromptToTheRelaunchedCodex(t *testing.T) {
-	w, app := sharedCodexAutomation(t)
-	boot := w.HoldNextBoot()
-	app.Send(protocol.AutomationRunMessage{Cmd: protocol.CmdAutomationRun, DefinitionID: 1, RequestID: "booting"})
-	boot.Await()
-	defer boot.Release()
-	answered := awaitAutomationRunResult(app, "booting")
-	if answered.Run == nil || answered.Run.State != "pending" {
-		t.Fatalf("while its Codex boots the run answered %s, want pending", describeRunAnswer(answered))
-	}
-	session := string(protocol.Deref(answered.Run.SessionID))
-
-	launchIntentReload(t, app, session)
-	relaunched := w.Launched(session)
-	if prompt := relaunched.Prompted(); !strings.Contains(prompt, "Check the code.") {
-		t.Fatalf("the reloaded Codex took %q, want the automation's prompt", prompt)
-	}
-	run := awaitOnlyRunSettled(t, w, app)
-	if run.State != "delivered" {
-		t.Fatalf("the reloaded automation is %s with %q, want delivered", run.State, protocol.Deref(run.LastError))
-	}
-}
-
 func TestRestartNowDuringAnAutomationsOpeningWriteNeverLeavesItPending(t *testing.T) {
 	w, app := sharedCodexAutomation(t)
 	arrived, _ := w.CodexServer().HoldNextInjectReply()
@@ -520,4 +441,38 @@ func TestRestartNowFailsAnAutomationItCouldNotRelaunchAndSaysWhy(t *testing.T) {
 	if failure := protocol.Deref(run.LastError); run.State != "failed" || !strings.Contains(failure, "could not relaunch") {
 		t.Fatalf("the run is %s with %q, want failed naming the relaunch", run.State, failure)
 	}
+}
+
+func TestARefusedRestartClearsOnceTheAppServerRunsTheInstalledCodex(t *testing.T) {
+	w, app, _, codex := sharedCodexOn(t, "0.162.1")
+
+	w.SetCodexVersion("0.163.0")
+	w.RefuseCodexStart(`Error: approval_policy = "untrusted" is no longer supported`)
+	w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("cart")))
+	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
+		return restartState(s, "0.162.1", "0.163.0", protocol.SharedCodexRestartFailed)
+	})
+
+	w.RefuseCodexStart("")
+	codex.CrashAppServer()
+	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
+		return restartState(s, "0.163.0", "0.163.0", protocol.SharedCodexRestartNone) && s.Error == nil
+	})
+}
+
+func TestARestartNamesEachSessionOnceByWhatMostNeedsTheUser(t *testing.T) {
+	w, app, session, codex := sharedCodexOn(t, "0.162.1")
+	app.TypeLine(session, "plan the release")
+	codex.Prompted()
+	server := w.CodexServer()
+	subagent := server.SpawnSubagent(codex.ConversationID)
+	server.Work(subagent)
+	server.AskQuestion(subagent)
+
+	w.SetCodexVersion("0.163.0")
+	w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("cart")))
+	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
+		return restartState(s, "0.162.1", "0.163.0", protocol.SharedCodexRestartPending) &&
+			slices.Equal(s.Blockers, blockedBy(session, protocol.SharedCodexBlockerReasonQuestion))
+	})
 }

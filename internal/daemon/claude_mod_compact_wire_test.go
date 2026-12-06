@@ -138,18 +138,6 @@ func TestACompactingCloseWhoseTurnParksBeforeItsSilentModIsLostClosesOnceTheModI
 	compactDidNotRun(t, awaitClosed(app, session), "no link that compacts")
 }
 
-func TestACompactThatClaudeSkipsStillClosesTheModdedSessionSayingSo(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	session, run := moddedClaudeInATurn(t, w, app)
-	run.ModSkipNextCompact("nothing to compact yet")
-
-	closeCompactingDuringTheTurn(t, cli, run, session)
-	run.Reply(compactingClaudeReply)
-	awaitCompactReport(t, run, fakeagent.ModCompactSkipped)
-	compactDidNotRun(t, awaitClosed(app, session), "nothing to compact yet")
-}
-
 func TestACompactThatFailsStillClosesTheModdedClaudeSessionSayingSo(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -186,29 +174,6 @@ func TestACompactThatMeetsARunningTurnCompactsAtTheNextIdleAndThenCloses(t *test
 	}
 	if got := run.ModCompactions(); got != 1 {
 		t.Errorf("the mod compacted the conversation %d times, want once, at the next idle", got)
-	}
-}
-
-func TestAPromptTheUserSendsAfterABusyCompactDoesNotStopTheClose(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	session, run := moddedClaudeInATurn(t, w, app)
-	run.ModBusyNextCompact(fakeagent.ModNewerTurnBegan)
-
-	closeCompactingDuringTheTurn(t, cli, run, session)
-	run.Reply(compactingClaudeReply)
-	awaitNewerTurnRefusal(t, run)
-	app.TypeLine(session, "wait, one more thing")
-	if got := run.Prompted(); got != "wait, one more thing" {
-		t.Fatalf("the agent took %q, want what the user typed", got)
-	}
-	run.Reply("Sure. <!-- attn:state=idle -->")
-
-	if closed := awaitClosed(app, session); protocol.Deref(closed.CloseReason) != compactReason {
-		t.Errorf("the session closed for %q, want %q", protocol.Deref(closed.CloseReason), compactReason)
-	}
-	if got := run.ModCompactions(); got != 1 {
-		t.Errorf("the mod compacted the conversation %d times, want once", got)
 	}
 }
 

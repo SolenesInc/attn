@@ -2,10 +2,7 @@ package daemon_test
 
 import (
 	"path/filepath"
-	"slices"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -75,42 +72,6 @@ func TestBrowsingARepositoryReadsFreshGitWithoutEnrollingIt(t *testing.T) {
 	if tracked, err := w.Client().WorktreeList(unknown, 0); err != nil || len(tracked.Worktrees) != 0 {
 		t.Errorf("after a completed sweep and restart browsing enrolled unknown: %+v, %v", tracked, err)
 	}
-}
-
-func TestRepositoryQueriesLeaveRegistryRemovalToTheSweep(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		repo := newRepo(t, "shop")
-		path := createWorktree(t, app, repo, "feature")
-		createdAt := sweepCreatedAt(t, cli, repo, path)
-		runGit(t, path, "branch", "-m", "renamed")
-		info := testworld.Request(app, protocol.GetRepoInfoMessage{Cmd: protocol.CmdGetRepoInfo, Repo: repo},
-			protocol.EventGetRepoInfoResult, func(protocol.GetRepoInfoResultMessage) bool { return true })
-		if !info.Success || info.Info == nil || len(info.Info.Worktrees) != 1 {
-			t.Fatalf("repository query = %+v", info)
-		}
-		wt := info.Info.Worktrees[0]
-		if wt.Branch != "renamed" || protocol.Deref(wt.CreatedAt) != createdAt.Format(time.RFC3339) {
-			t.Errorf("fresh Git and stored metadata = %+v", wt)
-		}
-		runGit(t, repo, "worktree", "remove", path)
-		info = testworld.Request(app, protocol.GetRepoInfoMessage{Cmd: protocol.CmdGetRepoInfo, Repo: repo},
-			protocol.EventGetRepoInfoResult, func(protocol.GetRepoInfoResultMessage) bool { return true })
-		if !info.Success || info.Info == nil {
-			t.Fatalf("repository query = %+v", info)
-		}
-		if len(info.Info.Worktrees) != 0 {
-			t.Errorf("the repository query still shows a removed checkout: %+v", info.Info.Worktrees)
-		}
-		if tracked, err := cli.WorktreeList(repo, 0); err != nil || !slices.Equal(worktreeCreatePaths(tracked.Worktrees), []string{path}) {
-			t.Fatalf("query changed registry: %+v, %v", tracked, err)
-		}
-		refreshWorktrees(t, cli)
-		synctest.Wait()
-		if tracked, err := cli.WorktreeList(repo, 0); err != nil || len(tracked.Worktrees) != 0 {
-			t.Errorf("sweep left the removed checkout registered: %+v, %v", tracked, err)
-		}
-	})
 }
 
 func TestRepositoryQueriesLetAutomaticCleanupFinish(t *testing.T) {

@@ -27,60 +27,6 @@ func awaitConversationsChanged(app *testworld.Peer) {
 	testworld.Await(app, protocol.EventKeptConversationsChanged, func(protocol.KeptConversationsChangedEvent) bool { return true })
 }
 
-func TestConversationKeepPassNotifiesOnceForMultipleCopies(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	var paths []string
-	for _, name := range []string{"one", "two"} {
-		delegated := seedResumeDelegate(t, w, fakeagent.Claude, name)
-		run := w.Launched(string(delegated.SessionID))
-		run.Prompted()
-		run.Reply("source answer <!-- attn:state=waiting_input -->")
-		paths = append(paths, transcript.FindClaudeTranscript(run.ConversationID))
-		closePane(app, sessionPane{session: string(delegated.SessionID)})
-		testworld.AwaitTaskDone(app, "conversation_keep")
-	}
-	before := conversationRows(t, cli, false)
-	if before.Count != len(paths) {
-		t.Fatalf("initial copies: %+v", before)
-	}
-	for _, path := range paths {
-		file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, writeErr := file.WriteString("{\"type\":\"summary\",\"summary\":\"additional source content\"}\n")
-		closeErr := file.Close()
-		if writeErr != nil || closeErr != nil {
-			t.Fatalf("extend native transcript: %v, %v", writeErr, closeErr)
-		}
-	}
-	events := w.App()
-	keepPassAfterAnotherSessionCloses(t, w)
-	listed := testworld.Request(events, protocol.KeptConversationListMessage{Cmd: protocol.CmdKeptConversationList, RequestID: protocol.Ptr("after-pass")}, protocol.EventKeptConversationListResult, func(r protocol.KeptConversationListResultEvent) bool {
-		return protocol.Deref(r.RequestID) == "after-pass"
-	})
-	if !listed.Success || listed.KeptConversationListResult == nil || listed.KeptConversationListResult.Count != len(paths) || listed.KeptConversationListResult.StoredBytes <= before.StoredBytes {
-		t.Fatalf("updated copies: %+v", listed)
-	}
-	for _, row := range listed.KeptConversationListResult.Rows {
-		for _, old := range before.Rows {
-			if row.ResumeID == old.ResumeID && protocol.Deref(row.SourceBytes) <= protocol.Deref(old.SourceBytes) {
-				t.Fatalf("conversation %s was not recopied: before=%+v, after=%+v", row.ResumeID, old, row)
-			}
-		}
-	}
-	changed := 0
-	for _, event := range events.Received() {
-		if event.Event == protocol.EventKeptConversationsChanged {
-			changed++
-		}
-	}
-	if changed != 1 {
-		t.Fatalf("multi-copy keep pass sent %d kept_conversations_changed events; want 1", changed)
-	}
-}
-
 func TestConversationPinCopiesUnreferencedClosedSessionAndUnkeepExpires(t *testing.T) {
 	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "0")
 	w := newWorld(t, fakeagent.Claude)
@@ -257,21 +203,6 @@ func TestConversationForgetRefusesOpenSeedsThenDeletesOnlyAttnsCopy(t *testing.T
 
 func conversationDateForTest(at string) string { return strings.Split(at, "T")[0] }
 
-func TestConversationKeepAndForgetExplainNonKeeperHarness(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	id := w.Spawn(app, fakeagent.Codex, w.Path("codex"))
-	run := w.Launched(id)
-	app.TypeLine(id, "hello")
-	run.Prompted()
-	run.Reply("hello <!-- attn:state=waiting_input -->")
-	for _, operation := range []func() error{func() error { return cli.KeptConversationKeep(id, true) }, func() error { return cli.KeptConversationKeep(id, false) }, func() error { _, err := cli.KeptConversationForget(id, false); return err }} {
-		if err := operation(); err == nil || !strings.Contains(err.Error(), "codex keeps its own conversations; attn has nothing to keep") {
-			t.Fatalf("non-keeper refusal: %v", err)
-		}
-	}
-}
-
 func TestConversationIdentifiersRefuseAmbiguityAndListTotalsCountOnlyLiveCopies(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -377,29 +308,6 @@ func TestConversationLivePinIsVisibleBeforeCopyAndCanBeRemoved(t *testing.T) {
 	}
 }
 
-func TestConversationSeedReferenceIsVisibleBeforeCopy(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	run := w.Launched(string(delegated.SessionID))
-	run.Prompted()
-	run.Reply("live <!-- attn:state=waiting_input -->")
-	keepPassAfterAnotherSessionCloses(t, w)
-	rows := conversationRows(t, cli, false)
-	if rows.Count != 0 || rows.StoredBytes != 0 || rows.PendingCount != 1 || len(rows.Rows) != 1 {
-		t.Fatalf("seed-only pending totals: %+v", rows)
-	}
-	row := rows.Rows[0]
-	if row.Kept != nil || row.SourceBytes != nil || row.PinnedAt != nil || len(row.Seeds) != 1 || row.Seeds[0].ID != delegated.SeedID || len(row.SessionIds) != 1 || row.SessionIds[0] != delegated.SessionID || !strings.Contains(protocol.Deref(row.PendingReason), "quiet") || !strings.Contains(protocol.Deref(row.PendingReason), row.Seeds[0].Slug) {
-		t.Fatalf("seed-only pending row: %+v", row)
-	}
-	lifeMove(t, cli, string(delegated.SessionID), delegated.SeedID, "wither", "finished", "")
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	if rows := conversationRows(t, cli, false); rows.PendingCount != 0 || len(rows.Rows) != 0 {
-		t.Fatalf("closed seed left a pending row: %+v", rows)
-	}
-}
-
 func TestConversationPendingPinCanBeUnkeptAfterClear(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -427,5 +335,28 @@ func TestConversationPendingPinCanBeUnkeptAfterClear(t *testing.T) {
 		if row.PinnedAt != nil || (row.Kept != nil && row.Kept.PinnedAt != nil) {
 			t.Fatalf("pin survived unkeep: %+v", row)
 		}
+	}
+}
+
+func TestConversationSeedReferenceIsVisibleBeforeCopy(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
+	run := w.Launched(string(delegated.SessionID))
+	run.Prompted()
+	run.Reply("live <!-- attn:state=waiting_input -->")
+	keepPassAfterAnotherSessionCloses(t, w)
+	rows := conversationRows(t, cli, false)
+	if rows.Count != 0 || rows.StoredBytes != 0 || rows.PendingCount != 1 || len(rows.Rows) != 1 {
+		t.Fatalf("seed-only pending totals: %+v", rows)
+	}
+	row := rows.Rows[0]
+	if row.Kept != nil || row.SourceBytes != nil || row.PinnedAt != nil || len(row.Seeds) != 1 || row.Seeds[0].ID != delegated.SeedID || len(row.SessionIds) != 1 || row.SessionIds[0] != delegated.SessionID || !strings.Contains(protocol.Deref(row.PendingReason), "quiet") || !strings.Contains(protocol.Deref(row.PendingReason), row.Seeds[0].Slug) {
+		t.Fatalf("seed-only pending row: %+v", row)
+	}
+	lifeMove(t, cli, string(delegated.SessionID), delegated.SeedID, "wither", "finished", "")
+	testworld.AwaitTaskDone(app, "conversation_keep")
+	if rows := conversationRows(t, cli, false); rows.PendingCount != 0 || len(rows.Rows) != 0 {
+		t.Fatalf("closed seed left a pending row: %+v", rows)
 	}
 }

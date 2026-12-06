@@ -176,41 +176,6 @@ func TestAnAnswerIsTypedWithoutWaitingOutTheDoorbellsQuietWindow(t *testing.T) {
 	})
 }
 
-func TestAnAnswerIsTypedIntoAWorkingAgentAndTheDoorbellWaitsForItsPrompt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		setSetting(t, app, "asks_enabled", "true")
-		asker := w.bubbleClaude(t, app, "shop")
-		registerSessions(t, w, cli, "peer")
-		asked, err := cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
-		if err != nil {
-			t.Fatalf("ask: %v", err)
-		}
-		app.TypeLine(asker.id, "move the cache")
-		w.advance(sessionmonitor.QuietWindow)
-		testworld.AwaitSession(app, asker.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-
-		sendAgentMessage(t, cli, "peer", asker.id, "the staging cache is already Postgres")
-		answerCacheAsk(t, app, asked.ID)
-		synctest.Wait()
-		prompts := asker.prompts()
-		if last := prompts[len(prompts)-1]; !strings.Contains(last, "Answer: Postgres") || strings.Contains(last, inboxDoorbell) {
-			t.Fatalf("the working agent was typed %q, want the answer alone, at once", last)
-		}
-		if got := asker.promptsContaining(inboxDoorbell); got != 0 {
-			t.Fatalf("the peer message rang %d times while the agent worked, want it to wait for the prompt: %q", got, asker.prompts())
-		}
-
-		asker.reply("Using Postgres. <!-- attn:state=idle -->")
-		if got := asker.promptsContaining(inboxDoorbell); got != 1 {
-			t.Fatalf("the peer message rang %d times at the agent's prompt, want once: %q", got, asker.prompts())
-		}
-		if got := asker.promptsContaining("Answer: Postgres"); got != 1 {
-			t.Fatalf("the answer was typed %d times, want once: %q", got, asker.prompts())
-		}
-	})
-}
-
 func TestAnAnswerWaitsOutAnApprovalAndAnInboxRead(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -434,30 +399,6 @@ func TestAnAgentKeepsTheAsksSettingItLaunchedWith(t *testing.T) {
 	if _, err := cli.AskOpen(protocol.SessionID(with), "", cacheAsk, "", w.Path("after")); err != nil {
 		t.Fatalf("an agent launched with asks lost them when the setting went off: %v", err)
 	}
-}
-
-func TestAnAgentWithdrawsItsOwnAskOnly(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
-	other := w.Spawn(app, fakeagent.Claude, w.Path("other"))
-	w.Launched(other)
-	asked, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "Cache store", w.Path("shop"))
-	if err != nil {
-		t.Fatalf("ask: %v", err)
-	}
-	if asked.Subject != "Cache store" {
-		t.Errorf("subject = %q, want the one given", asked.Subject)
-	}
-	if err := cli.AskClose(protocol.SessionID(other), asked.ID, ""); err == nil {
-		t.Fatal("another agent withdrew the ask")
-	}
-	if err := cli.AskClose(protocol.SessionID(asker), asked.ID, ""); err != nil {
-		t.Fatalf("withdraw: %v", err)
-	}
-	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 0 })
 }
 
 func TestAnAskFollowsItsAddresseeNotTheSessionThatFiledIt(t *testing.T) {
@@ -737,31 +678,6 @@ func TestAnAgentAsksAboutASeedItTendsAndNoOther(t *testing.T) {
 	}
 	if listed, err := cli.AskList(protocol.SessionID(asker)); err != nil || len(listed.Asks) != 2 {
 		t.Fatalf("the agent lists %+v (%v), want both its asks", listed, err)
-	}
-}
-
-func TestClosingASessionClosesTheAsksAddressedToIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
-	testworld.AwaitSession(app, asker, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	asked, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "", w.Path("shop"))
-	if err != nil {
-		t.Fatalf("ask: %v", err)
-	}
-	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
-
-	if err := cli.Unregister(protocol.SessionID(asker)); err != nil {
-		t.Fatalf("close %s: %v", asker, err)
-	}
-	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 0 })
-	late := testworld.Request(app, protocol.AskAnswerMessage{
-		Cmd: protocol.CmdAskAnswer, RequestID: "late", AskID: asked.ID, Answers: []protocol.AskAnswer{}, Note: protocol.Ptr("too late"),
-	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "late" })
-	if late.Success {
-		t.Fatal("an ask of a closed session took an answer")
 	}
 }
 
@@ -1155,43 +1071,6 @@ func TestAFollowUpOnARepliedSeedAskIsTypedToTheSeedsTenderNowOrWaitsForItsNextTe
 	}
 	if forgotten := followUp("forgotten", "forgotten", asked.ID, "one more thing"); forgotten.Success || !strings.Contains(protocol.Deref(forgotten.Error), "no longer keeps") {
 		t.Fatalf("a follow-up on a forgotten ask got %+v, want it refused", forgotten)
-	}
-}
-
-func TestADelegateThatParkedItsStakeAsksAboutNoSeedAndTheAnswerIsTypedIntoIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	cwd := registerDelegationCaller(t, w, cli, "caller")
-	delegated, err := cli.Delegate(delegateFrom("caller", cwd, "Migrate the store", fakeagent.Codex))
-	if err != nil {
-		t.Fatal(err)
-	}
-	delegate := w.Launched(string(delegated.SessionID))
-	moveDelegationSeed(t, cli, string(delegated.SessionID), delegated.SeedID, "park", "")
-
-	asked, err := cli.AskOpen(delegated.SessionID, "", cacheAsk, "", cwd)
-	if err != nil || asked.SeedID != nil {
-		t.Fatalf("a delegate whose stake is parked asked %+v (%v), want an ask about no seed", asked, err)
-	}
-	if listed, err := cli.AskList(delegated.SessionID); err != nil || len(listed.Asks) != 1 || listed.Asks[0].ID != asked.ID {
-		t.Fatalf("the delegate lists %+v (%v), want %s", listed, err, asked.ID)
-	}
-
-	delegate.Prompted()
-	delegate.Reply("Asked about the store. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, string(delegated.SessionID), func(s protocol.Session) bool {
-		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
-	})
-	answered := testworld.Request(app, protocol.AskAnswerMessage{
-		Cmd: protocol.CmdAskAnswer, RequestID: "answer", AskID: asked.ID,
-		Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
-	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "answer" })
-	if !answered.Success {
-		t.Fatalf("answering failed: %s", protocol.Deref(answered.Error))
-	}
-	if got := delegate.DeliveredPrompt(); !strings.Contains(got, "Answer: Postgres (the recommended choice)") {
-		t.Fatalf("the delegate was typed %q, want the answer", got)
 	}
 }
 

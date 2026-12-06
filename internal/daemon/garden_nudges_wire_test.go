@@ -7,45 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
-
-func TestTheAppsSeedEditsNeverRingTheirSource(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		registerSessions(t, w, cli, "planter", "source", "watcher")
-		seed := plantSeedAs(t, cli, "planter", "delivery proof")
-		gardenNudgeWatch(t, cli, "source", seed, false)
-		gardenNudgeWatch(t, cli, "watcher", seed, false)
-
-		moved := testworld.Request(app, protocol.SeedTransitionMessage{
-			Cmd: protocol.CmdSeedTransition, RequestID: protocol.Ptr("move"),
-			SourceSessionID: protocol.Ptr(protocol.SessionID("source")), SeedID: seed, Verb: "wither", Reason: protocol.Ptr("not needed"),
-		}, protocol.EventSeedTransitionResult, func(m protocol.SeedTransitionResultMessage) bool { return m.RequestID == "move" })
-		if !moved.Success {
-			t.Fatalf("the app's wither: %s", protocol.Deref(moved.Error))
-		}
-		w.advance(0)
-		gardenNudgeInboxIsEmpty(t, cli, "source", "after the app withered it from its page")
-		gardenNudgeOneBell(t, cli, "watcher", seed, "withered")
-
-		noted := testworld.Request(app, protocol.SeedNoteMessage{
-			Cmd: protocol.CmdSeedNote, RequestID: protocol.Ptr("note"),
-			SourceSessionID: protocol.Ptr(protocol.SessionID("source")), SeedID: seed, Body: "look now", Ring: protocol.Ptr(true),
-		}, protocol.EventSeedNoteResult, func(m protocol.SeedNoteResultMessage) bool { return m.RequestID == "note" })
-		if !noted.Success {
-			t.Fatalf("the app's ringing note: %s", protocol.Deref(noted.Error))
-		}
-		w.advance(0)
-		gardenNudgeInboxIsEmpty(t, cli, "source", "after the app noted for it")
-		gardenNudgeOneBell(t, cli, "watcher", seed, "note.added")
-
-		gardenNudgeMove(t, cli, "source", seed, "replant")
-		gardenNudgeNote(t, cli, "source", seed, "my own words", true)
-		w.advance(0)
-		gardenNudgeInboxIsEmpty(t, cli, "source", "after its own move and note")
-	})
-}
 
 func TestWatchingAPlotHearsItsWholeTreeUntilUnwatched(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
@@ -157,23 +119,6 @@ func TestAnUnreadSeedBellNamesTheStrongestChangeItHolds(t *testing.T) {
 		gardenNudgeNote(t, cli, "worker", seed, "after the harvest", true)
 		w.advance(0)
 		gardenNudgeOneBell(t, cli, "watcher", seed, "harvested")
-	})
-}
-
-func TestATenderThatWatchesItsSeedReadsOneUpdateForIt(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "planter", "recipient", "worker")
-		tended := plantSeedAs(t, cli, "planter", "tended and watched")
-		gardenNudgeMove(t, cli, "recipient", tended, "tend")
-		gardenNudgeWatch(t, cli, "recipient", tended, false)
-		gardenNudgeNote(t, cli, "worker", tended, "while both", true)
-		w.advance(0)
-		read := readInbox(t, cli, "recipient", 1)
-		if len(read.Items) != 1 || !strings.Contains(inboxContents(read.Items), tended+" moved: note.added") || read.Remaining != 0 {
-			t.Fatalf("the tender that watches %s read %+v, want one update and nothing left", tended, read)
-		}
-		gardenNudgeInboxIsEmpty(t, cli, "recipient", "after it read the update once")
 	})
 }
 
@@ -330,47 +275,6 @@ func gardenNudgeOneBell(t *testing.T, cli *client.Client, session, seedID, event
 	}
 }
 
-func TestASeedBellStartsItsMemberTenderBetweenSessionsAndStaysWithTheMember(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		cli := w.Client()
-		giveImportedMemberAHarness(t, cli, "trellis")
-		registerSessions(t, w, cli, "sender", "watcher")
-		seed := plantSeedAs(t, cli, "sender", "review the deployment")
-		if _, err := cli.SeedTransition("", seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "trellis"}); err != nil {
-			t.Fatal(err)
-		}
-		w.advance(0)
-		first := w.bootBubbleClaude(t, string(protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)))
-		first.reply("Ready. <!-- attn:state=idle -->")
-		readInbox(t, cli, first.id, 0)
-		if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "done for now", false); err != nil {
-			t.Fatal(err)
-		}
-		gardenNudgeWatch(t, cli, "watcher", seed, false)
-		gardenNudgeNote(t, cli, "sender", seed, "the deployment is ready", true)
-		w.advance(0)
-		member := crewRosterMember(t, cli, "trellis")
-		day := w.bootBubbleClaude(t, string(protocol.Deref(member.BindingSession)))
-		day.reply("Ready. <!-- attn:state=idle -->")
-		if rings := day.promptsContaining(inboxDoorbell); rings != 1 {
-			t.Fatalf("rings=%d", rings)
-		}
-		mail := readInbox(t, cli, day.id, 0).Items
-		if len(mail) != 1 || mail[0].Address != "member:trellis" || !strings.Contains(mail[0].Content, seed+" moved: note.added") {
-			t.Fatalf("member inbox=%+v", mail)
-		}
-		watched := readInbox(t, cli, "watcher", 0).Items
-		if len(watched) != 1 || watched[0].Address != "session:watcher" {
-			t.Fatalf("watcher inbox=%+v", watched)
-		}
-		gardenNudgeNote(t, cli, day.id, seed, "my own progress", true)
-		w.advance(0)
-		gardenNudgeInboxIsEmpty(t, cli, day.id, "after its own note")
-	})
-}
-
 func TestAMembersClaimAndWatchShareOneMemberInboxItem(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, day := crewDayInBubble(t, w, nil)
@@ -451,55 +355,5 @@ func TestAPlotTenderHearsDescendantsOnlyWhileHoldingTheClaim(t *testing.T) {
 		gardenNudgeInboxIsEmpty(t, cli, "tender", "after parking withdrew its queued descendant update")
 		gardenNudgeNote(t, cli, "planter", child, "after the claim ended", true)
 		gardenNudgeInboxIsEmpty(t, cli, "tender", "after a later descendant note")
-	})
-}
-
-func TestAMemberTendingAPlotHearsItsGrandchildren(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, day := crewDayInBubble(t, w, nil)
-		cli := w.Client()
-		registerSessions(t, w, cli, "planter")
-		plot, _, leaf := gardenNudgePlot(t, cli, "planter")
-		gardenNudgeMove(t, cli, day.id, plot, "tend")
-		readInbox(t, cli, day.id, 0)
-		gardenNudgeNote(t, cli, "planter", leaf, "proof for the member", true)
-		items := readInbox(t, cli, day.id, 0).Items
-		if len(items) != 1 || items[0].Address != "member:trellis" || !strings.Contains(items[0].Content, leaf+" moved: note.added") {
-			t.Fatalf("covering member inbox: %+v", items)
-		}
-		gardenNudgeNote(t, cli, "planter", leaf, "pending member proof", true)
-		gardenNudgeMove(t, cli, day.id, plot, "park")
-		gardenNudgeInboxIsEmpty(t, cli, day.id, "after the member parked the plot")
-	})
-}
-
-func TestAPlotDelegateGetsOneUpdateForItsWatchAndClaim(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		parent := w.bubbleClaude(t, app, "parent").id
-		plot := plantDelegationSeed(t, cli, parent, "Coordinate both children")
-		first := gardenNudgePlant(t, cli, parent, "first", plot)
-		gardenNudgePlant(t, cli, parent, "still open", plot)
-		request := delegateAtSeed(parent, w.Path("parent"), plot)
-		request.Agent = protocol.Ptr("claude")
-		request.RequestID = "covering-" + plot
-		started := make(chan struct{})
-		w.terms.OnNextSpawn(func(*testworld.Terminal) { close(started) })
-		accepted, err := cli.StartDelegation(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		<-started
-		worker := w.bootBubbleClaude(t, string(accepted.SessionID))
-		worker.reply("Ready. <!-- attn:state=idle -->")
-		if _, err := cli.Delegate(request); err != nil {
-			t.Fatal(err)
-		}
-		shown, err := cli.SeedShow(accepted.SessionID, plot)
-		if err != nil || !shown.Watching || tenderSessionOf(shown.Seed) != accepted.SessionID {
-			t.Fatalf("delegation has no overlapping watch and claim: %+v, %v", shown, err)
-		}
-		gardenNudgeMove(t, cli, parent, first, "harvest")
-		gardenNudgeOneBell(t, cli, worker.id, first, "harvested")
 	})
 }

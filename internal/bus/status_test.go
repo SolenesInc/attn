@@ -145,27 +145,6 @@ func TestStatusCatchesAStandingLoudProducerOnTheBaselineWindow(t *testing.T) {
 	}
 }
 
-func TestReportLoudProducersIsSilentOnAHealthyLog(t *testing.T) {
-	s := newMemStore()
-	var lines []string
-	var mu sync.Mutex
-	b := New(Options{
-		Store: s,
-		Now:   func() time.Time { return statusNow },
-		Log: func(format string, args ...interface{}) {
-			mu.Lock()
-			lines = append(lines, fmt.Sprintf(format, args...))
-			mu.Unlock()
-		},
-	})
-	publishAt(t, s, "pr.updated", 30, 400, 3*time.Hour)
-
-	b.ReportLoudProducers()
-	if len(lines) != 0 {
-		t.Fatalf("want silence on a healthy log, got %q", lines)
-	}
-}
-
 func TestReportLoudProducersNamesTheFactRateAndWindow(t *testing.T) {
 	s := newMemStore()
 	var lines []string

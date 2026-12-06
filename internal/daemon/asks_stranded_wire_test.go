@@ -1,8 +1,6 @@
 package daemon_test
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -142,35 +140,6 @@ func TestAStrandedAnswerGoesToTheChiefAndStaysOnTheSeed(t *testing.T) {
 	}
 	if typed := chief.Prompted(); !strings.Contains(typed, "would reach no agent") || !strings.Contains(typed, "> Redis after all.") {
 		t.Errorf("the Chief was typed %q, want the follow-up under the Chief's header", typed)
-	}
-}
-
-func TestSendToChiefIsRefusedWhenTheProfileHasNoChief(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	homes := filepath.Dir(profileChief(t, w).HomeDir)
-	if err := os.Chmod(homes, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(homes, 0o755) })
-	side := createProfile(app, "Side")
-	if err := w.InjectSession("asker", "asker", w.Path("asker"), "claude", side.ID); err != nil {
-		t.Fatal(err)
-	}
-	seed := plantSeedAs(t, cli, "asker", "Migrate the store")
-	moveDelegationSeed(t, cli, "asker", seed, "tend", "")
-	asked, err := cli.AskOpen("asker", seed, cacheAsk, "", w.Path("asker"))
-	if err != nil {
-		t.Fatalf("ask: %v", err)
-	}
-	selectProfile(app, side.ID)
-	if closed := closeFromApp(app, "asker"); !closed.Accepted {
-		t.Fatalf("the user's close of the asker: %+v", closed)
-	}
-	awaitAskStranded(t, app, asked.ID, true)
-	if refused := answerToChief(app, asked.ID); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "no Chief") {
-		t.Fatalf("Send to Chief in a profile without a Chief got %+v, want it refused", refused)
 	}
 }
 

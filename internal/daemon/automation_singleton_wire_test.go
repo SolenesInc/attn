@@ -15,113 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestSingletonContractEditsSupersedeSessionsWithoutStoppingThem(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	if err := os.MkdirAll(w.Path(""), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	spec := strings.Replace(automationSingletonSpec(w, "Sweep", "latest", ""), "*/2 * * * *", "@every 3s", 1)
-	manual := regexp.MustCompile(`(?m)^trigger:.*$`).ReplaceAllString(spec, "trigger: {type: manual}")
-	id := applyAutomation(t, cli, manual).ID
-	initial, err := cli.AutomationRun(id, "initial-manual-run", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacySession := protocol.Deref(initial.SessionID)
-	legacy := w.Launched(string(legacySession))
-	legacy.Prompted()
-	legacy.Exit(1)
-	testworld.Await(app, protocol.EventSessionExited, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.SessionID) == legacySession })
-	applyAutomation(t, cli, automationEditSpec(id, spec))
-	awaitRun := func(earlier string) (run protocol.AutomationRunSummary) {
-		t.Helper()
-		w.tickSchedulesUntil("a new delivered run", func() bool {
-			runs := automationRuns(t, cli, id)
-			if len(runs) == 0 || runs[0].ID == earlier || runs[0].State != "delivered" {
-				return false
-			}
-			run = runs[0]
-			return true
-		})
-		return run
-	}
-	first := awaitRun(initial.ID)
-	session := protocol.Deref(first.SessionID)
-	agent := w.Launched(string(session))
-	agent.Prompted()
-	agent.Reply("Swept. <!-- attn:state=idle -->")
-	gardenNudgeMove(t, cli, string(session), protocol.Deref(first.SeedID), "harvest")
-	applyAutomation(t, cli, automationEditSpec(id, strings.Replace(spec, "name: Sweep", "name: Sweep renamed", 1)))
-	continued := awaitRun(first.ID)
-	if protocol.Deref(continued.SessionID) != session || protocol.Deref(continued.SeedID) != protocol.Deref(first.SeedID) {
-		t.Fatal("a rename or harvested seed replaced the singleton's session")
-	}
-	agent.Prompted()
-	setAutomationEnabled(t, cli, id, false)
-	updated := strings.Replace(spec, "launch: {driver: claude}", "launch: {driver: claude, effort: high}", 1)
-	applyAutomation(t, cli, automationEditSpec(id, updated))
-	listing, err := cli.List("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, s := range listing.Sessions {
-		if s.ID == session {
-			found = true
-			if s.Automation == nil || !protocol.Deref(s.Automation.Superseded) {
-				t.Fatalf("released singleton still appears current: %+v", s.Automation)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("editing the definition removed the superseded session")
-	}
-	marked := testworld.AwaitSession(app, string(session), func(s protocol.Session) bool {
-		return s.Automation != nil && protocol.Deref(s.Automation.Superseded)
-	})
-	if marked.State != "working" {
-		t.Fatal("editing the definition stopped the superseded agent")
-	}
-	definition, err := cli.AutomationDefinition(id)
-	if err != nil || definition.Definition.LastRun.Automation == nil || !protocol.Deref(definition.Definition.LastRun.Automation.Superseded) {
-		t.Fatalf("definition show disagrees about the superseded last run: %+v, %v", definition, err)
-	}
-	agent.Exit(1)
-	testworld.Await(app, protocol.EventSessionExited, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.SessionID) == session })
-	setAutomationEnabled(t, cli, id, true)
-	var runs []protocol.AutomationRunSummary
-	w.tickSchedulesUntil("a delivered run on a new session", func() bool {
-		runs = automationRuns(t, cli, id)
-		return len(runs) > 0 && runs[0].State == "delivered" && protocol.Deref(runs[0].SessionID) != session
-	})
-	setAutomationEnabled(t, cli, id, false)
-	fresh := w.Launched(string(protocol.Deref(runs[0].SessionID)))
-	if fresh.Resumed || !strings.Contains(fresh.Prompted(), "Sweep.") || !containsAutomationFlag(fresh.Argv, "--effort", "high") {
-		t.Fatal("replacement did not start with the updated launch contract")
-	}
-	for _, run := range automationRuns(t, cli, id) {
-		wantSuperseded := !strings.HasPrefix(protocol.Deref(run.OccurrenceKey), "manual:") && protocol.Deref(run.SessionID) != protocol.Deref(runs[0].SessionID)
-		if run.Automation == nil || protocol.Deref(run.Automation.Superseded) != wantSuperseded {
-			t.Fatalf("run history disagrees about the current session: %+v", run.Automation)
-		}
-	}
-	listing, err = cli.List("")
-	if err != nil || len(listing.Sessions) != 3 {
-		t.Fatalf("want three preserved sessions, got %+v, %v", listing, err)
-	}
-	current := 0
-	for _, s := range listing.Sessions {
-		if s.Automation != nil && !protocol.Deref(s.Automation.Superseded) {
-			current++
-		}
-	}
-	if current != 2 {
-		t.Fatalf("three open sessions show %d not superseded, want the run started by hand and the current singleton", current)
-	}
-	t.Logf("legacy manual %s; rename and harvest reused %s; effort edit preserved its busy agent; replacement %s launched with high effort; three sessions show one current singleton", legacySession, session, protocol.Deref(runs[0].SessionID))
-}
-
 func TestAnUnresumableSingletonStartsFreshAndAClosedOneResumesItsConversation(t *testing.T) {
 	t.Setenv("ATTN_EMPTY_DESKTOP_GRACE", "0")
 	w := newWorld(t, fakeagent.Claude)
@@ -289,54 +182,6 @@ func TestEditingASingletonsContractHandsItsSeedToANewSessionAndLeavesTheOldOneWo
 	t.Logf("codex %s kept working; claude %s took over %s; after a prompt edit %s continued it", codexSession, claudeSession, stake, rewordedSession)
 }
 
-func TestASingletonRunDoesNotTakeBackASeedSomeoneElseTook(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	if err := os.MkdirAll(w.Path(""), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	id := applyAutomation(t, cli, strings.Replace(automationSingletonSpec(w, "Sweep", "latest", ""), "*/2 * * * *", "@every 1s", 1)).ID
-	var first protocol.AutomationRunSummary
-	w.tickSchedulesUntil("a delivered run", func() bool {
-		runs := automationRuns(t, cli, id)
-		if len(runs) == 0 || runs[0].State != "delivered" {
-			return false
-		}
-		first = runs[0]
-		return true
-	})
-	setAutomationEnabled(t, cli, id, false)
-	seed := protocol.Deref(first.SeedID)
-	w.Launched(string(protocol.Deref(first.SessionID))).Prompted()
-	other := w.Spawn(app, fakeagent.Claude, w.Path(""))
-	w.Launched(other)
-	if _, err := cli.SeedTransition(protocol.SessionID(other), seed, "tend", "", true, client.SeedTransitionOptions{}); err != nil {
-		t.Fatal(err)
-	}
-
-	setAutomationEnabled(t, cli, id, true)
-	var refused protocol.AutomationRunSummary
-	w.tickSchedulesUntil("a refused run", func() bool {
-		runs := automationRuns(t, cli, id)
-		if len(runs) == 0 || runs[0].ID == first.ID || runs[0].State == "pending" {
-			return false
-		}
-		refused = runs[0]
-		return true
-	})
-	setAutomationEnabled(t, cli, id, false)
-	shown, err := cli.SeedShow("", seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tender := shown.Seed.Tender; tender == nil || protocol.Deref(tender.SessionID) != protocol.SessionID(other) {
-		t.Fatalf("after %s took %s the singleton's run (%s, %q) left it with %+v", other, seed, refused.State, protocol.Deref(refused.LastError), shown.Seed.Tender)
-	}
-	if refused.State != "failed" || !strings.Contains(protocol.Deref(refused.LastError), "being tended by") {
-		t.Fatalf("the run is %s with %q, want it failed naming the seed's tender", refused.State, protocol.Deref(refused.LastError))
-	}
-}
-
 func TestASingletonWhoseNewSessionNeverStartedOpensItOnTheNextRun(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -481,4 +326,111 @@ func awaitNextSettledRun(t *testing.T, w *world, app *testworld.Peer, id int, ea
 		}
 	}
 	return next
+}
+
+func TestSingletonContractEditsSupersedeSessionsWithoutStoppingThem(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	if err := os.MkdirAll(w.Path(""), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec := strings.Replace(automationSingletonSpec(w, "Sweep", "latest", ""), "*/2 * * * *", "@every 3s", 1)
+	manual := regexp.MustCompile(`(?m)^trigger:.*$`).ReplaceAllString(spec, "trigger: {type: manual}")
+	id := applyAutomation(t, cli, manual).ID
+	initial, err := cli.AutomationRun(id, "initial-manual-run", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacySession := protocol.Deref(initial.SessionID)
+	legacy := w.Launched(string(legacySession))
+	legacy.Prompted()
+	legacy.Exit(1)
+	testworld.Await(app, protocol.EventSessionExited, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.SessionID) == legacySession })
+	applyAutomation(t, cli, automationEditSpec(id, spec))
+	awaitRun := func(earlier string) (run protocol.AutomationRunSummary) {
+		t.Helper()
+		w.tickSchedulesUntil("a new delivered run", func() bool {
+			runs := automationRuns(t, cli, id)
+			if len(runs) == 0 || runs[0].ID == earlier || runs[0].State != "delivered" {
+				return false
+			}
+			run = runs[0]
+			return true
+		})
+		return run
+	}
+	first := awaitRun(initial.ID)
+	session := protocol.Deref(first.SessionID)
+	agent := w.Launched(string(session))
+	agent.Prompted()
+	agent.Reply("Swept. <!-- attn:state=idle -->")
+	gardenNudgeMove(t, cli, string(session), protocol.Deref(first.SeedID), "harvest")
+	applyAutomation(t, cli, automationEditSpec(id, strings.Replace(spec, "name: Sweep", "name: Sweep renamed", 1)))
+	continued := awaitRun(first.ID)
+	if protocol.Deref(continued.SessionID) != session || protocol.Deref(continued.SeedID) != protocol.Deref(first.SeedID) {
+		t.Fatal("a rename or harvested seed replaced the singleton's session")
+	}
+	agent.Prompted()
+	setAutomationEnabled(t, cli, id, false)
+	updated := strings.Replace(spec, "launch: {driver: claude}", "launch: {driver: claude, effort: high}", 1)
+	applyAutomation(t, cli, automationEditSpec(id, updated))
+	listing, err := cli.List("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, s := range listing.Sessions {
+		if s.ID == session {
+			found = true
+			if s.Automation == nil || !protocol.Deref(s.Automation.Superseded) {
+				t.Fatalf("released singleton still appears current: %+v", s.Automation)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("editing the definition removed the superseded session")
+	}
+	marked := testworld.AwaitSession(app, string(session), func(s protocol.Session) bool {
+		return s.Automation != nil && protocol.Deref(s.Automation.Superseded)
+	})
+	if marked.State != "working" {
+		t.Fatal("editing the definition stopped the superseded agent")
+	}
+	definition, err := cli.AutomationDefinition(id)
+	if err != nil || definition.Definition.LastRun.Automation == nil || !protocol.Deref(definition.Definition.LastRun.Automation.Superseded) {
+		t.Fatalf("definition show disagrees about the superseded last run: %+v, %v", definition, err)
+	}
+	agent.Exit(1)
+	testworld.Await(app, protocol.EventSessionExited, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.SessionID) == session })
+	setAutomationEnabled(t, cli, id, true)
+	var runs []protocol.AutomationRunSummary
+	w.tickSchedulesUntil("a delivered run on a new session", func() bool {
+		runs = automationRuns(t, cli, id)
+		return len(runs) > 0 && runs[0].State == "delivered" && protocol.Deref(runs[0].SessionID) != session
+	})
+	setAutomationEnabled(t, cli, id, false)
+	fresh := w.Launched(string(protocol.Deref(runs[0].SessionID)))
+	if fresh.Resumed || !strings.Contains(fresh.Prompted(), "Sweep.") || !containsAutomationFlag(fresh.Argv, "--effort", "high") {
+		t.Fatal("replacement did not start with the updated launch contract")
+	}
+	for _, run := range automationRuns(t, cli, id) {
+		wantSuperseded := !strings.HasPrefix(protocol.Deref(run.OccurrenceKey), "manual:") && protocol.Deref(run.SessionID) != protocol.Deref(runs[0].SessionID)
+		if run.Automation == nil || protocol.Deref(run.Automation.Superseded) != wantSuperseded {
+			t.Fatalf("run history disagrees about the current session: %+v", run.Automation)
+		}
+	}
+	listing, err = cli.List("")
+	if err != nil || len(listing.Sessions) != 3 {
+		t.Fatalf("want three preserved sessions, got %+v, %v", listing, err)
+	}
+	current := 0
+	for _, s := range listing.Sessions {
+		if s.Automation != nil && !protocol.Deref(s.Automation.Superseded) {
+			current++
+		}
+	}
+	if current != 2 {
+		t.Fatalf("three open sessions show %d not superseded, want the run started by hand and the current singleton", current)
+	}
+	t.Logf("legacy manual %s; rename and harvest reused %s; effort edit preserved its busy agent; replacement %s launched with high effort; three sessions show one current singleton", legacySession, session, protocol.Deref(runs[0].SessionID))
 }

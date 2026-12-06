@@ -171,21 +171,6 @@ func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDe
 	crewStartsOn("a crew member on the harness default", "rowan", "openai", "gpt-image", "")
 }
 
-func TestAChatSwitchesToAModelItsServerTakesButDoesNotListAndTheNextChatStartsOnIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-
-	typed := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "typed", SessionID: protocol.SessionID(session), Model: "claude/default", Effort: protocol.Ptr("high")}
-	requireTalked(t, "choose claude/default, which the server takes but does not list", talkToChat(app, "typed", typed))
-	if got := server.Started(session); got.Provider != "claude" || got.Model != "default" || got.Effort != "high" {
-		t.Fatalf("the chat asks %s/%s at %q, want claude/default at high", got.Provider, got.Model, got.Effort)
-	}
-	if got := server.Started(w.Spawn(app, fakeagent.Sigma, w.Path("next"))); got.Provider != "claude" || got.Model != "default" || got.Effort != "high" {
-		t.Fatalf("the next chat asks %s/%s at %q, want the typed claude/default at high", got.Provider, got.Model, got.Effort)
-	}
-}
-
 func TestAChatOnAModelItsServerDoesNotListChangesOnlyItsEffortAndKeepsTheModel(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()

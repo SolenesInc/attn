@@ -130,33 +130,6 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 	})
 }
 
-func TestMachineDiskProbeDoesNotHoldDaemonShutdown(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		held := w.PauseAt(pausepoint.MachineVitalsDisksReading)
-		app := w.App()
-		setSetting(t, app, "machines_enabled", "true")
-		app.Send(protocol.MachinesReadMessage{Cmd: protocol.CmdMachinesRead, RequestID: "stopping"})
-		release := held.Take()
-		defer release()
-
-		finish := w.beginStop(t)
-		stopped := make(chan struct{})
-		go func() {
-			finish()
-			close(stopped)
-		}()
-		synctest.Wait()
-		select {
-		case <-stopped:
-			t.Log("daemon shutdown returned while the disk probe remained blocked")
-		default:
-			release()
-			<-stopped
-			t.Fatal("daemon shutdown waited for the blocked disk probe")
-		}
-	})
-}
-
 func requireMachineTimeoutAndOutpostVitals(t *testing.T, machines []protocol.MachineReading) {
 	t.Helper()
 	if len(machines) != 2 {

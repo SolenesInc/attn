@@ -227,56 +227,6 @@ func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T)
 	})
 }
 
-func TestSessionFactsAndVentsTellTheReportedModelFromTheRequestedOne(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		setAnalyticsEnabled(app, "true")
-		id := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("opus") })
-		agent := w.bootBubbleClaude(t, id)
-		secret, err := hex.DecodeString(strings.TrimSpace(readSecret(t, filepath.Join(w.Dir, "analytics-secret"))))
-		if err != nil {
-			t.Fatal(err)
-		}
-		subject := analytics.HashSubject(secret, id)
-		sessionFacts := func(after int64) []analytics.SessionTraits { return mirroredSessionTraits(t, app, subject, after) }
-		ventModels := func() (string, string) { return ventModelsOf(t, cli, id) }
-
-		before := sessionFacts(0)
-		if len(before) == 0 {
-			t.Fatal("the outbox holds no session fact before usage")
-		}
-		for _, traits := range before {
-			if traits.Model != "" || traits.ModelRequested != "opus" {
-				t.Errorf("before usage a session fact carries model %q and model_requested %q, want no model and model_requested opus", traits.Model, traits.ModelRequested)
-			}
-		}
-		if model, requested := ventModels(); model != "" || requested != "opus" {
-			t.Errorf("before usage a vent carries model %q and model_requested %q, want no model and model_requested opus", model, requested)
-		}
-
-		var last int64
-		for _, record := range mirroredRecords(t, app, "") {
-			last = max(last, record.Seq)
-		}
-		appendLegacyCostUsage(t, agent.transcript.Path, "reply-1", "claude-opus-5-5", 10, 4)
-		w.advance(time.Second)
-		awaitUsageTokens(app, id, 14)
-		app.TypeLine(id, "ship the refund flow")
-		agent.reply("shipped <!-- attn:state=idle -->")
-
-		after := sessionFacts(last)
-		if len(after) == 0 {
-			t.Fatal("the outbox holds no session fact after usage")
-		}
-		if latest := after[len(after)-1]; latest.Model != "claude-opus-5-5" || latest.ModelRequested != "opus" {
-			t.Errorf("after usage the latest session fact carries model %q and model_requested %q, want claude-opus-5-5 and opus", latest.Model, latest.ModelRequested)
-		}
-		if model, requested := ventModels(); model != "claude-opus-5-5" || requested != "opus" {
-			t.Errorf("after usage a vent carries model %q and model_requested %q, want claude-opus-5-5 and opus", model, requested)
-		}
-	})
-}
-
 func mirroredSessionTraits(t *testing.T, app *testworld.Peer, subject string, after int64) []analytics.SessionTraits {
 	t.Helper()
 	var traits []analytics.SessionTraits

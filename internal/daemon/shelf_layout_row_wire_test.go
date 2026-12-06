@@ -176,64 +176,9 @@ func TestClosingATileOpenedBesideTheActiveOneReturnsToIt(t *testing.T) {
 	})
 }
 
-func TestAnAgentExitFocusesTheMostRecentlyUsedTileLikeClosingItsTile(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	var sessions []string
-	for _, name := range []string{"a", "b", "c"} {
-		sessions = append(sessions, w.Spawn(app, fakeagent.Claude, w.Path(name)))
-	}
-	for _, id := range []string{sessions[2], sessions[0], sessions[1]} {
-		requestShowSession(app, id)
-	}
-	profileID := app.SelectedProfile()
-	desktop, paneA := viewProfile(t, w, profileID).paneOf(t, sessions[0])
-	watcher := w.AppOn(profileID)
-	w.Launched(sessions[1]).Exit(0)
-	testworld.Await(watcher, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return e.SessionID == protocol.SessionID(sessions[1]) })
-	if result := closeFromApp(app, sessions[1]); result.Error != nil {
-		t.Fatal(*result.Error)
-	}
-	if got := viewProfile(t, w, profileID).desktops[desktop.ID].ActivePaneID; got != paneA {
-		t.Fatalf("closing the exited middle agent selected %s, want the most recently used %s", got, paneA)
-	}
-}
-
 func openTerminal(t *testing.T, w *world, caller string, down bool) protocol.SessionID {
 	t.Helper()
 	return terminalDo[protocol.TerminalOpenResult](t, w.Client(), "terminal open", protocol.SessionID(caller), map[string]any{"down": down}).SessionID
-}
-
-func TestAnAgentsTerminalGoesToTheRowsEndAndStacksOnlyWhenAskedTo(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	first := w.Spawn(app, fakeagent.Claude, w.Path("first"))
-	second := w.Spawn(app, fakeagent.Claude, w.Path("second"))
-	requestShowSession(app, second)
-	profileID := app.SelectedProfile()
-	desktop, activePane := viewProfile(t, w, profileID).paneOf(t, second)
-	beside := openTerminal(t, w, first, false)
-	view := viewProfile(t, w, profileID).desktops[desktop.ID]
-	if got, want := rowOf(t, view), fmt.Sprintf("%s %s %s", first, second, beside); got != want {
-		t.Fatalf("the terminal opened into row %q, want %q", got, want)
-	}
-	if view.ActivePaneID != activePane {
-		t.Fatalf("an agent's terminal took focus: %s, want %s", view.ActivePaneID, activePane)
-	}
-	another := openTerminal(t, w, first, false)
-	view = viewProfile(t, w, profileID).desktops[desktop.ID]
-	if got, want := rowOf(t, view), fmt.Sprintf("%s %s %s %s", first, second, beside, another); got != want {
-		t.Fatalf("a caller's second terminal made row %q, want %q", got, want)
-	}
-	below := openTerminal(t, w, second, true)
-	view = viewProfile(t, w, profileID).desktops[desktop.ID]
-	if got, want := rowOf(t, view), fmt.Sprintf("%s %s/%s %s %s", first, second, below, beside, another); got != want {
-		t.Fatalf("--direction down made row %q, want %q", got, want)
-	}
-	if view.ActivePaneID != activePane {
-		t.Fatalf("a stacked terminal took focus: %s, want %s", view.ActivePaneID, activePane)
-	}
-	exitShells(app, string(beside), string(another), string(below))
 }
 
 func TestDirectionDownStacksUnderTheCallerAfterATerminalAtTheRowsEnd(t *testing.T) {

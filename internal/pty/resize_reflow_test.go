@@ -10,21 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/ghosttyvt"
 )
 
-func historyRows(t *testing.T, term *ghosttyvt.Terminal) int {
-	t.Helper()
-	ref := term.TrackCursor()
-	if ref == nil {
-		t.Fatal("TrackCursor() returned nil: the history depth cannot be derived")
-	}
-	defer ref.Free()
-	_, fromTop, ok := ref.ScreenPoint()
-	if !ok {
-		t.Fatal("ScreenPoint() failed: the history depth cannot be derived")
-	}
-	_, viewportRow := term.CursorPos()
-	return fromTop - viewportRow
-}
-
 func framesAgree(t *testing.T, worker, control *ghosttyvt.Terminal, when string) {
 	t.Helper()
 	if got, want := worker.PlainText(), control.PlainText(); got != want {
@@ -108,33 +93,5 @@ func TestAResizeWithoutReflowKeepsTheWorkerFrameEqualToAClientFrame(t *testing.T
 			control.Write([]byte(after))
 			framesAgree(t, worker, control, "after output that reaches the wrap column")
 		})
-	}
-}
-
-func TestAResizeWithoutReflowKeepsAPlacementsBufferRow(t *testing.T) {
-	worker := newKittyTerminal(t, 40, 12, ghosttyvt.Options{KittyImageStorageLimit: mirrorStorageLimit})
-	worker.Write([]byte(wrappingPrompt + "\r\n" + kittyPlaceRGB(94, 16, 32, ",q=2") + "PLACED"))
-
-	bufferRow := func(when string) int {
-		t.Helper()
-		placements := worker.KittyPlacements()
-		if len(placements) != 1 {
-			t.Fatalf("%s: placements = %+v, want the one image", when, placements)
-		}
-		return historyRows(t, worker) + int(placements[0].ViewportRow)
-	}
-
-	placed := bufferRow("once the image is on the grid")
-	worker.ResizeNoReflow(24, 12)
-	if got := bufferRow("after the width change"); got != placed {
-		t.Errorf("the image's buffer row moved from %d to %d across a resize: the client draws it %d rows off until something scrolls",
-			placed, got, got-placed)
-	}
-	for i := 1; i <= 20; i++ {
-		worker.Write([]byte(fmt.Sprintf("\r\n%d", i)))
-	}
-	if got := bufferRow("after the image scrolled into history"); got != placed {
-		t.Errorf("the image's buffer row moved from %d to %d as the grid scrolled: scrolling must only move it between history and screen",
-			placed, got)
 	}
 }

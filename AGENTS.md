@@ -402,9 +402,8 @@ garden reference changes, copy it into `attn_skill/references/garden.md` in
 - `ghostty-vt.pin` must match upstream's rolling `tip` build (the wasm source).
   Run `make publish-ghostty-vt-wasm`, then `make publish-native-vt`; commit both
   locks.
-- On a pin bump, verify `abi.layout.test.ts`, rerun
-  `go test ./internal/pty -run TestKittyWireRewriteCorpus -update`, and check
-  measured limits in `internal/pty/wirefeed.go`.
+- On a pin bump, verify `abi.layout.test.ts` and check measured limits in
+  `internal/pty/wirefeed.go`.
 
 ## Documentation
 

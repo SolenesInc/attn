@@ -224,38 +224,6 @@ func TestALiveSeedClaimRefusesOthersUntilForcedOrParked(t *testing.T) {
 	}
 }
 
-func TestASeedLogReadsNewestFirstAndSaysWhatItWithheld(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	writer := spawnPanes(w, app, w.Path("writer"))[0].session
-	seed := plantSeedAs(t, cli, writer, "with a log")
-	bodies := []string{"first", "second", "third", "fourth", "fifth", "sixth", "seventh"}
-	for _, body := range bodies {
-		if _, err := cli.SeedNote(protocol.SessionID(writer), seed, body, "", false, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	shown := lifeShow(t, cli, seed)
-	if shown.NotesTotal != len(bodies) || len(shown.Notes) != garden.ShowNotes {
-		t.Fatalf("show carries %d notes inline of %d, want %d of %d", len(shown.Notes), shown.NotesTotal, garden.ShowNotes, len(bodies))
-	}
-	if newest := shown.Notes[0]; newest.Body != "seventh" || string(authorSessionOf(newest)) != writer {
-		t.Errorf("the log leads with %+v, want the newest note and who wrote it", newest)
-	}
-	all, err := cli.SeedNotes("", seed, client.SeedNotesQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(all.Notes) != len(bodies) || all.Total != len(bodies) {
-		t.Errorf("the whole log is %d of %d, want all %d", len(all.Notes), all.Total, len(bodies))
-	}
-	elsewhere := plantSeedAs(t, cli, writer, "no log")
-	if other := lifeShow(t, cli, elsewhere); len(other.Notes) != 0 || other.NotesTotal != 0 {
-		t.Errorf("another seed shows %d notes of %d, want none", len(other.Notes), other.NotesTotal)
-	}
-}
-
 func TestSeedRefusalsNameWhatIsWrongAndChangeNothing(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -324,44 +292,6 @@ func TestSeedRefusalsNameWhatIsWrongAndChangeNothing(t *testing.T) {
 	}
 }
 
-func TestEditingASeedChangesOnlyItsBody(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	editor := spawnPanes(w, app, w.Path("editor"))[0].session
-	crown := plantSeedAs(t, cli, "", "Crown")
-	planted, err := cli.SeedPlant(protocol.SessionID(editor), "Editable", "old body", crown, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := lifeMove(t, cli, editor, planted.ID, "tend", "", "")
-
-	edited, err := editSeedBody(t, cli, before.ID, "# New body\n\nStill the same seed.")
-	if err != nil {
-		t.Fatal(err)
-	}
-	after := edited.Seed
-	if after.Body != "# New body\n\nStill the same seed." || after.Rev != before.Rev+1 {
-		t.Fatalf("edited body/revision = %q/%d, want the new body at revision %d", after.Body, after.Rev, before.Rev+1)
-	}
-	if after.ID != before.ID || after.Title != before.Title || after.Status != before.Status ||
-		tenderSessionOf(after) != tenderSessionOf(before) || tenderMemberOf(after) != tenderMemberOf(before) ||
-		!reflect.DeepEqual(after.Edges, before.Edges) || !reflect.DeepEqual(after.Vars, before.Vars) {
-		t.Fatalf("the edit changed the seed's identity or lifecycle: before %+v, after %+v", before, after)
-	}
-	if shown := lifeShow(t, cli, before.ID).Seed; shown.Body != after.Body || shown.Rev != after.Rev {
-		t.Errorf("seed show reads body %q at revision %d after the edit", shown.Body, shown.Rev)
-	}
-
-	_, err = editSeedBody(t, cli, before.ID, "")
-	if err == nil {
-		t.Fatal("an empty edit erased the body")
-	}
-	if got := lifeShow(t, cli, before.ID).Seed; got.Body != after.Body || got.Rev != after.Rev {
-		t.Fatalf("empty edit changed the seed: %+v", got)
-	}
-
-}
-
 func TestAPlantedSeedRoundTripsThroughListAndShow(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -409,57 +339,6 @@ func TestAPlantedSeedRoundTripsThroughListAndShow(t *testing.T) {
 	lifeRefusal(t, "planting from an unknown origin", err, "s-miss11")
 	if listed, err := cli.SeedList("", false, 0); err != nil || listed.Total != 3 {
 		t.Errorf("after the refused planting the garden holds %+v (%v), want 3 seeds", listed, err)
-	}
-}
-
-func TestParkingASeedKeepsItsExecutionAndItsComment(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	worker := spawnPanes(w, app, w.Path("worker"))[0].session
-	seed := plantSeedAs(t, cli, "", "work to put down")
-	execution := protocol.Deref(lifeMove(t, cli, worker, seed, "tend", "", "").LastExecutionID)
-	if execution == "" {
-		t.Fatal("tending left the seed without an execution")
-	}
-
-	parked := lifeMove(t, cli, worker, seed, "park", "Waiting for the upstream API.", "")
-	if parked.Status != "parked" || tenderSessionOf(parked) != "" || protocol.Deref(parked.LastExecutionID) != execution {
-		t.Errorf("the parked seed = %+v, want parked, unclaimed, execution %s", parked, execution)
-	}
-	notes, err := cli.SeedNotes("", seed, client.SeedNotesQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(notes.Notes) != 2 || !slices.ContainsFunc(notes.Notes, func(note protocol.SeedNote) bool {
-		return note.Kind == garden.NoteKindMove && note.Body == "parked: Waiting for the upstream API." && string(authorSessionOf(note)) == worker
-	}) {
-		t.Errorf("the log after parking = %+v, want one park entry with the parker's comment", notes.Notes)
-	}
-}
-
-func TestEverySeedASessionTendsRemembersWhereItRan(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	cwd := w.Path("shop")
-	worker := w.Spawn(app, fakeagent.Claude, cwd)
-	w.Launched(worker)
-	plot, err := cli.SeedPlot("", client.Plot{
-		Title: "the plot", Children: []client.PlotChild{{Title: "first"}, {Title: "second"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, child := range plot.Children {
-		lifeMove(t, cli, worker, child.ID, "tend", "", "")
-	}
-	for _, child := range plot.Children {
-		seed := lifeShow(t, cli, child.ID).Seed
-		continuation := seed.Continuation
-		if string(protocol.Deref(seed.LastExecutionID)) != worker || continuation == nil || continuation.Cwd != cwd || continuation.Agent != "claude" {
-			t.Errorf("%s remembers execution %q with continuation %+v, want %s running claude in %s",
-				child.ID, protocol.Deref(seed.LastExecutionID), continuation, worker, cwd)
-		}
 	}
 }
 

@@ -30,11 +30,6 @@ func setupAgentDesktopOn(t *testing.T, d *Daemon) (*Daemon, profiles.Desktop) {
 	return d, desktop
 }
 
-func openBrowserFor(t *testing.T, d *Daemon, sessionID, url string) error {
-	t.Helper()
-	return d.openBrowser(url, protocol.SessionID(sessionID))
-}
-
 func desktopTile(t *testing.T, d *Daemon, desktopID, tileID string) layouttree.TileLeaf {
 	t.Helper()
 	desktop, err := d.store.GetDesktop(desktopID)

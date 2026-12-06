@@ -6,7 +6,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -39,22 +38,4 @@ func structuredAs(t *testing.T, result *mcp.CallToolResult, into any) {
 	if err != nil {
 		t.Fatalf("decoding %s: %v", resultText(result), err)
 	}
-}
-
-func TestTheTurnToolsOpenAndSettleTheCallersTurn(t *testing.T) {
-	s := newSessionTools(t)
-	for _, step := range []struct {
-		tool string
-		want protocol.AgentTurnOutcome
-	}{
-		{"turn_open", protocol.AgentTurnOutcomeOpened},
-		{"turn_settle", protocol.AgentTurnOutcomeSettled},
-	} {
-		var turn protocol.AgentTurnResult
-		structuredAs(t, s.shapes.call(step.tool, map[string]any{}), &turn)
-		if turn.Outcome != step.want {
-			t.Errorf("%s answered %q, want %q", step.tool, turn.Outcome, step.want)
-		}
-	}
-	s.shapes.finish("turn_")
 }

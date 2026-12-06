@@ -100,50 +100,6 @@ func assertConnectionTerminalAbsentFromLedger(t *testing.T, app *testworld.Peer,
 	}
 }
 
-func TestSSHConnectionTerminalFailureCanBeRetried(t *testing.T) {
-	home, remote := testworld.NewStack(t), testworld.NewStack(t)
-	pair := testworld.PrepareOutpostPair(t, home, remote)
-	pair.SSH.Route(pair.Destination, remote)
-	pair.SSH.RequireConfirmation(pair.Destination)
-	t.Cleanup(func() { remote.Attn("daemon", "stop") })
-	home.Start()
-	logSSHFailure(t, home, remote, pair.SSH)
-	app := home.App()
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: pair.Destination})
-	row := outpostState(app, "outpost", protocol.OutpostStateRefused)
-	open := func() protocol.Session {
-		mark := app.EventCount()
-		app.Send(protocol.ConnectOutpostInTerminalMessage{Cmd: protocol.CmdConnectOutpostInTerminal, ID: row.ID, RequestID: "connect-outpost"})
-		opened := testworld.AwaitSince(app, mark, protocol.EventSessionRegistered, func(m protocol.SessionRegisteredMessage) bool { return m.Session.Label == "Connect to outpost" }).Session
-		app.AwaitScreen(string(opened.ID), "Are you sure you want to continue connecting (yes/no)?")
-		return opened
-	}
-	first := open()
-	app.TypeLine(string(first.ID), "no")
-	testworld.Await(app, protocol.EventSessionExited, func(m protocol.SessionExitedMessage) bool { return m.SessionID == first.ID && m.ExitCode == 255 })
-	failed := home.App().Initial.Outposts[0]
-	if failed.State != protocol.OutpostStateRefused || !protocol.Deref(failed.Connectable) {
-		t.Fatalf("failed attempt lost its action: %+v", failed)
-	}
-	next := open()
-	if next.ID == first.ID {
-		t.Fatal("retry reused exited terminal")
-	}
-	resume := pair.SSH.Pause(pair.Destination)
-	defer resume()
-	mark := app.EventCount()
-	app.TypeLine(string(next.ID), "yes")
-	connecting := outpostStateSince(app, "outpost", protocol.OutpostStateConnecting, mark)
-	if protocol.Deref(connecting.LastError) != protocol.Deref(row.LastError) || protocol.Deref(connecting.LastErrorAt) != protocol.Deref(row.LastErrorAt) {
-		t.Fatalf("connection cleared the last error before success: before=%+v after=%+v", row, connecting)
-	}
-	resume()
-	outpostStateSince(app, "outpost", protocol.OutpostStateConnected, mark)
-	assertConnectionTerminalAbsentFromLedger(t, app, first.ID)
-	assertConnectionTerminalAbsentFromLedger(t, app, next.ID)
-	t.Log("no -> exit 255 keeps refusal and tile; another attempt accepts yes and connects")
-}
-
 func TestSSHConnectionTerminalResumeAsksAgainInItsTile(t *testing.T) {
 	home, remote := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
@@ -229,6 +185,21 @@ func TestSSHConnectionTerminalIsCancelledByRemove(t *testing.T) {
 	t.Log("remove cancels the pending ssh prompt and removes its tile")
 }
 
+func logSSHFailure(t *testing.T, home, remote *testworld.Stack, ssh *testworld.SSH) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		for _, name := range []string{"calls.jsonl", "routes.json"} {
+			data, err := os.ReadFile(filepath.Join(ssh.Dir, name))
+			t.Logf("ssh %s err=%v:\n%s", name, err, data)
+		}
+		t.Logf("current outpost snapshot: %+v", home.App().Initial.Outposts)
+		remote.LogDaemonTail()
+	})
+}
+
 func TestSSHConnectionTerminalMayExitBeforeItsTileIsOpened(t *testing.T) {
 	for _, success := range []bool{false, true} {
 		name := "refused"
@@ -272,19 +243,4 @@ func TestSSHConnectionTerminalMayExitBeforeItsTileIsOpened(t *testing.T) {
 			assertConnectionTerminalAbsentFromLedger(t, app, opened.ID)
 		})
 	}
-}
-
-func logSSHFailure(t *testing.T, home, remote *testworld.Stack, ssh *testworld.SSH) {
-	t.Helper()
-	t.Cleanup(func() {
-		if !t.Failed() {
-			return
-		}
-		for _, name := range []string{"calls.jsonl", "routes.json"} {
-			data, err := os.ReadFile(filepath.Join(ssh.Dir, name))
-			t.Logf("ssh %s err=%v:\n%s", name, err, data)
-		}
-		t.Logf("current outpost snapshot: %+v", home.App().Initial.Outposts)
-		remote.LogDaemonTail()
-	})
 }

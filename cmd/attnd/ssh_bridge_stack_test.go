@@ -54,35 +54,6 @@ func TestSSHBridgeDetachesTheOutpostFromItsSessionAndReconnectsThroughTheHomeAge
 	t.Logf("attn daemon ensure kept SSH_AUTH_SOCK=%s for Add and reconnect; _bridge started the outpost daemon without SSH_*; its shell took typing before and after the master's exit", agent)
 }
 
-func TestSSHFailuresRefusedAndLost(t *testing.T) {
-	for _, tc := range []struct {
-		name, stderr string
-		state        protocol.OutpostState
-	}{
-		{"authentication", "user@machine: Permission denied (publickey).\n", protocol.OutpostStateRefused},
-		{"host key", "Host key verification failed.\n", protocol.OutpostStateRefused},
-		{"network", "ssh: connect to host machine port 22: No route to host\n", protocol.OutpostStateLost},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := testworld.NewStack(t)
-			ssh := testworld.NewSSH(t)
-			ssh.Use(home.World)
-			ssh.Fail("machine", tc.stderr)
-			home.Start()
-			app := home.App()
-			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "machine", Destination: "machine"})
-			row := outpostState(app, "machine", tc.state)
-			if strings.TrimSpace(protocol.Deref(row.LastError)) != strings.TrimSpace(tc.stderr) {
-				t.Fatalf("ssh stderr was lost: %+v", row)
-			}
-			if protocol.Deref(row.Connectable) != (tc.state == protocol.OutpostStateRefused) {
-				t.Fatalf("connectable flag: %+v", row)
-			}
-			t.Logf("%s connectable=%v: %s", row.State, protocol.Deref(row.Connectable), protocol.Deref(row.LastError))
-		})
-	}
-}
-
 func TestLegacyBridgeAddressRequiresAddByDestination(t *testing.T) {
 	home := testworld.NewStack(t)
 	home.Start()

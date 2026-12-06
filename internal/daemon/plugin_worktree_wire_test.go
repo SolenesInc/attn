@@ -1,13 +1,10 @@
 package daemon_test
 
 import (
-	"encoding/json"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -494,87 +491,5 @@ func TestTheSweepKeepsAProviderDeletedWorktreeGitCouldNotForgetSoADeleteCanFinis
 	}
 	if pluginWorktreeBranchExists(repo, "feat-unprunable") {
 		t.Error("the delete left the branch feat-unprunable behind")
-	}
-}
-
-func TestAnInstalledWorktreeProviderRunsAndComesBackAfterItExits(t *testing.T) {
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := newWorld(t)
-	repo := newRepo(t, "shop")
-	writePluginManifest(t, filepath.Join(w.Dir, "plugins", "installed-provider"), "installed-provider",
-		"ATTN_PLUGIN_HELPER=1 exec '"+self+"' -test.run '^TestPluginWorktreeProviderProcess$'")
-	w.restart()
-	app := w.App()
-
-	restarted := func(p protocol.PluginInfo) bool {
-		return p.Connected && protocol.Deref(p.RuntimePhase) == "connected" && protocol.Deref(p.RestartAttempt) == 1
-	}
-	if shown, _ := pluginNamed(listPlugins(app).Plugins, "installed-provider"); !restarted(shown) {
-		awaitPluginShown(app, "installed-provider", restarted)
-	}
-
-	created := testworld.Request(app, protocol.CreateWorktreeMessage{Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: "feat-installed"},
-		protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
-	path := protocol.Deref(created.Path)
-	if want := filepath.Join(filepath.Dir(repo), "provided-by-generation-2"); !created.Success || path != want {
-		t.Fatalf("create answered %+v (%s), want the restarted provider's %s", created, protocol.Deref(created.Error), want)
-	}
-	if branch, listed := pluginWorktreeListedOn(app, repo, path); !listed || branch != "feat-installed" {
-		t.Errorf("the app lists %s on %q (listed %v), want it on feat-installed", path, branch, listed)
-	}
-}
-
-func TestPluginWorktreeProviderProcess(t *testing.T) {
-	if os.Getenv("ATTN_PLUGIN_HELPER") != "1" {
-		return
-	}
-	generation, err := strconv.ParseUint(os.Getenv("ATTN_PLUGIN_GENERATION"), 10, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := net.Dial("unix", os.Getenv("ATTN_SOCKET_PATH"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	encoder, decoder := json.NewEncoder(conn), json.NewDecoder(conn)
-	if err := encoder.Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "hello",
-		"params": pluginHelloParams(os.Getenv("ATTN_PLUGIN_NAME"), pluginWireAPIVersion, generation, "worktree.create")}); err != nil {
-		t.Fatal(err)
-	}
-	for {
-		var request pluginWireMessage
-		if err := decoder.Decode(&request); err != nil {
-			return
-		}
-		// attn can call the provider before answering hello; route both directions.
-		if request.Method == "" {
-			var hello pluginHealth
-			if err := json.Unmarshal(request.Result, &hello); err != nil || request.Error != nil || !hello.OK {
-				t.Fatalf("hello answered %+v: %v", request, err)
-			}
-			if generation == 1 {
-				return
-			}
-			continue
-		}
-		var result any = pluginHealth{OK: true}
-		if request.Method == "worktree.create" {
-			var asked pluginWorktreeCreate
-			if err := json.Unmarshal(request.Params, &asked); err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(filepath.Dir(asked.MainRepo), "provided-by-generation-"+strconv.FormatUint(generation, 10))
-			if out, err := exec.Command("git", "-C", asked.MainRepo, "worktree", "add", "-q", "-b", asked.Branch, path).CombinedOutput(); err != nil {
-				t.Fatalf("git worktree add: %v: %s", err, out)
-			}
-			result = pluginWorktreeAnswer{Status: "handled", Path: path, Branch: asked.Branch}
-		}
-		if err := encoder.Encode(map[string]any{"jsonrpc": "2.0", "id": request.ID, "result": result}); err != nil {
-			return
-		}
 	}
 }

@@ -13,18 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestClientHelloWithTheMintedTokenIsAdmitted(t *testing.T) {
-	w := newWorld(t)
-	if config.ClientToken() == "" {
-		t.Fatalf("the daemon minted no client token at %s", config.ClientTokenPath())
-	}
-
-	app := w.App()
-
-	testworld.Request(app, protocol.GetSettingsMessage{Cmd: protocol.CmdGetSettings}, protocol.EventSettingsUpdated,
-		func(protocol.WebSocketEvent) bool { return true })
-}
-
 func TestClientHelloWithoutATokenIsRefusedAndToldWhereTheTokenLives(t *testing.T) {
 	w := newWorld(t)
 

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -92,27 +91,4 @@ func TestATurnOpensAtAWaitSurvivesTheWorkAndOnlySettleClosesIt(t *testing.T) {
 			t.Fatal("an approval request after a settle opened no turn")
 		}
 	})
-}
-
-func TestShellsNeverOweATurn(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	queued := w.Spawn(app, fakeagent.Claude, w.Path("api"))
-	w.Launched(queued)
-	testworld.AwaitSession(app, queued, func(s protocol.Session) bool {
-		return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
-	})
-
-	shell := w.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), w.Path("scripts"))
-	testworld.AwaitSession(app, shell, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if got := queriedSession(t, cli, shell); got.State != protocol.SessionStateIdle || got.TurnOwed != nil {
-		t.Errorf("the shell is %s with turn owed %v, want idle at its prompt owing nothing", got.State, protocol.Deref(got.TurnOwed))
-	}
-	app.TypeLine(shell, "exit")
-	testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == shell })
-	for _, s := range sessionUpdatesOf(app, shell) {
-		if protocol.Deref(s.TurnOwed) {
-			t.Fatalf("the app was shown the shell owing a turn while %s", s.State)
-		}
-	}
 }

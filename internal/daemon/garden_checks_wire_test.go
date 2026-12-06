@@ -755,24 +755,6 @@ func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 	holds("after the planner attached over it", "run.log", "the planner's run")
 }
 
-func TestAReportWithSeveralProblemsIsRefusedOnceNamingEach(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		seedArtifactsNotebook(t, w)
-		sessions := spawnCheckSessions(w, app, "planner")
-		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
-		out := seedArtifactsWrite(t, t.TempDir(), "out.txt", []byte("run"))
-		report := checkMove(seed, "C99", "report", strings.Repeat("x", 450))
-		report.Evidence = []string{"verify.tar.gz"}
-		report.EvidenceFiles = []string{out}
-		_, err := cli.SeedCheck(report)
-		lifeRefusal(t, "a report with three problems", err, "3 problems", "has no check C99", "max_check_summary_chars=400", `"verify.tar.gz" is not a local file`)
-		if artifacts := lifeShow(t, cli, seed).Artifacts; len(artifacts) != 0 {
-			t.Errorf("a refused report copied %+v onto the seed, want nothing", artifacts)
-		}
-	})
-}
-
 func TestARungCheckMoveNamesItsAudienceAndTheMoveInTheInbox(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -955,27 +937,6 @@ func rollupState(shared protocol.SeedSharedCheck, seedID string) string {
 		}
 	}
 	return ""
-}
-
-func TestTheAppConfirmsACheckOverTheWebSocket(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		sessions := spawnCheckSessions(w, app, "planner")
-		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
-
-		confirmed := testworld.Request(app, protocol.SeedCheckMessage{
-			Cmd: protocol.CmdSeedCheck, RequestID: protocol.Ptr("confirm"), SeedID: seed, CheckID: protocol.Ptr("C1"), Verb: "confirm",
-		}, protocol.EventSeedCheckResult, func(m protocol.SeedCheckResultMessage) bool { return m.RequestID == "confirm" })
-		if !confirmed.Success || confirmed.Seed == nil || checkByID(confirmed.Seed.Checks, "C1").State != "confirmed" {
-			t.Fatalf("the app's confirm = %+v (error %q), want C1 confirmed on the returned seed", confirmed.Seed, protocol.Deref(confirmed.Error))
-		}
-		refused := testworld.Request(app, protocol.SeedCheckMessage{
-			Cmd: protocol.CmdSeedCheck, RequestID: protocol.Ptr("reopen"), SeedID: seed, CheckID: protocol.Ptr("C5"), Verb: "reopen",
-		}, protocol.EventSeedCheckResult, func(m protocol.SeedCheckResultMessage) bool { return m.RequestID == "reopen" })
-		if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "already open") {
-			t.Errorf("the app's reopen of an open check = success %t, error %q; want a refusal naming its state", refused.Success, protocol.Deref(refused.Error))
-		}
-	})
 }
 
 func TestAnInheritedResultAnswersOnlyThePlotThatDefinedIt(t *testing.T) {

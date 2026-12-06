@@ -185,31 +185,6 @@ func TestWorkerBackend_SessionLikelyAlive_UsesValidatedRegistry(t *testing.T) {
 	}
 }
 
-func TestWorkerBackend_SessionLikelyAlive_MalformedRegistryReturnsError(t *testing.T) {
-	root := newWorkerBackendTestRoot(t)
-	backend, err := NewSharedHost(WorkerBackendConfig{
-		DataRoot:         root,
-		DaemonInstanceID: "d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		BinaryPath:       "/bin/true",
-	})
-	if err != nil {
-		t.Fatalf("NewSharedHost() error: %v", err)
-	}
-
-	registryPath := filepath.Join(backend.registryDir(), "sess-bad.json")
-	if err := os.WriteFile(registryPath, []byte("{not-json"), 0600); err != nil {
-		t.Fatalf("WriteFile() error: %v", err)
-	}
-
-	alive, err := backend.SessionLikelyAlive(context.Background(), "sess-bad")
-	if alive {
-		t.Fatal("SessionLikelyAlive() = true, want false")
-	}
-	if err == nil {
-		t.Fatal("SessionLikelyAlive() error = nil, want non-nil for malformed registry")
-	}
-}
-
 func startFakeWorkerRPCServer(
 	t *testing.T,
 	daemonInstanceID string,

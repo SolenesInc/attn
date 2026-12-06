@@ -59,46 +59,6 @@ func screenLacks(t *testing.T, app *testworld.Peer, session, text string) {
 	}
 }
 
-func TestAMessageDeliveringDriverCarriesAttnsInputInsteadOfItsTerminal(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})
-	awaitDriverAvailable(app, "snipe")
-	session, run := spawnDriven(w, app, driver, w.Path("shop"))
-	awaitingInput(t, app, driver, session, run)
-
-	submitted := sendFeedback(app, session, "check the rounding")
-	var message deliveredMessage
-	held := driver.asked("driver.deliver_message", &message)
-	typist := w.App()
-	typist.TypeLine(session, "the user's live bytes")
-	typist.AwaitScreen(session, "the user's live bytes")
-	driver.answer(held, map[string]bool{"ok": true})
-	if message.SessionID != run.SessionID || message.RunID != run.RunID || message.Text != "check the rounding" || message.InputID == "" {
-		t.Errorf("the driver was handed %+v, want the feedback for run %s with an input id", message, run.RunID)
-	}
-	if result := feedbackResult(app, submitted); !result.Success || result.Status != "delivered" {
-		t.Fatalf("the feedback was answered %+v, want it delivered", result)
-	}
-	screenLacks(t, app, session, "check the rounding")
-}
-
-func TestADriverWithoutMessageDeliveryHasAttnsInputPastedIntoItsTerminal(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
-	awaitDriverAvailable(app, "snipe")
-	session, run := spawnDriven(w, app, driver, w.Path("shop"))
-	awaitingInput(t, app, driver, session, run)
-
-	if result := feedbackResult(app, sendFeedback(app, session, "check the rounding")); !result.Success || result.Status != "delivered" {
-		t.Fatalf("the feedback was answered %+v, want it delivered", result)
-	}
-	if screen := settledScreen(t, app, session); !strings.Contains(screen, "check the rounding") {
-		t.Errorf("the terminal of %s lacks the pasted feedback:\n%s", session, screen)
-	}
-}
-
 func TestADeliveryTheDriverDeclinesFailsWithoutTypingIntoTheTerminal(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()

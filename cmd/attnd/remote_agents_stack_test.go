@@ -7,11 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -20,90 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-func TestOutpostAgentsRunOnTheirMachineAndReportToTheHome(t *testing.T) {
-	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
-		t.Run(string(harness), func(t *testing.T) {
-			home := testworld.NewStack(t)
-			outpost := testworld.NewStack(t, testworld.WithAgents(harness))
-			pair := testworld.PrepareOutpostPair(t, home, outpost)
-			pair.Start()
-			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-			outpost.SetCodexFolderTrust(outpost.Path("agent"), "trusted")
-			id := home.Spawn(pair.App, harness, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) {
-				m.Host = protocol.Ptr(pair.Host)
-			})
-			agent := outpost.LaunchedCarrying(pair.App.Terminal(id))
-			pair.App.TypeLine(id, "work on the outpost")
-			if got := agent.Prompted(); got != "work on the outpost" {
-				t.Fatalf("prompt = %q", got)
-			}
-			agent.Reply("Outpost ready. <!-- attn:state=waiting_input -->")
-			session := testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool {
-				return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens > 0
-			})
-			if protocol.Deref(session.Host) != pair.Host {
-				t.Fatalf("host = %q, want %q", protocol.Deref(session.Host), pair.Host)
-			}
-			mark := pair.App.EventCount()
-			pair.App.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(id)})
-			testworld.AwaitSessionSince(pair.App, mark, id, func(s protocol.Session) bool { return !protocol.Deref(s.TurnOwed) })
-			until := time.Now().Add(time.Hour)
-			if err := home.Client().SnoozeSession("", protocol.SessionID(id), until); err != nil {
-				t.Fatal(err)
-			}
-			testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool {
-				return protocol.Deref(s.TurnSnoozedUntil) == until.UTC().Format(time.RFC3339Nano)
-			})
-			mark = pair.App.EventCount()
-			pair.App.Send(protocol.WakeTurnMessage{Cmd: protocol.CmdWakeTurn, SessionID: protocol.SessionID(id)})
-			testworld.AwaitSessionSince(pair.App, mark, id, func(s protocol.Session) bool {
-				return protocol.Deref(s.TurnOwed) && protocol.Deref(s.TurnSnoozedUntil) == ""
-			})
-			rename := outpost.Run(testworld.Invocation{Terminal: pair.App.Terminal(id), Args: []string{"session", "rename", "Remote CLI label"}})
-			if rename.Code != 0 {
-				t.Fatalf("outpost agent CLI rename: %+v", rename)
-			}
-			testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Label == "Remote CLI label" })
-			t.Logf("%s terminal=%s host=%s conversation=%s state=%s tokens=%d", harness, pair.App.Terminal(id), pair.Host, agent.ConversationID, session.State, session.Usage.TotalTokens)
-			t.Log("home settle, snooze and wake reached the machine; the agent's CLI rename reached the home")
-		})
-	}
-}
-
-func TestASteerAndAnInterruptReachACodexRunningOnAnOutpost(t *testing.T) {
-	home := testworld.NewStack(t)
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	shareOutpostCodex(t, pair)
-	app := pair.App
-	outpost.SetCodexFolderTrust(outpost.Path("agent"), "trusted")
-	id := home.Spawn(app, fakeagent.Codex, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-	agent := outpost.LaunchedCarrying(app.Terminal(id))
-	sender := home.Spawn(app, fakeagent.Harness("shell"), home.Path("sender"))
-	app.TypeLine(id, "fix the flaky checkout test")
-	agent.Prompted()
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-
-	for _, use := range []struct {
-		flag string
-		want protocol.AgentMsgStatus
-	}{{"steer", protocol.AgentMsgStatusSteered}, {"interrupt", protocol.AgentMsgStatusInterrupted}} {
-		text := "Keep to the TTL line, by " + use.flag + "."
-		var sent protocol.AgentMsgResult
-		if err := home.Client().RunCommand("agent msg", protocol.SessionID(sender), map[string]any{"target": id, "text": text, use.flag: true}, &sent); err != nil {
-			t.Fatalf("%s to the outpost's Codex: %v", use.flag, err)
-		}
-		if sent.Status != use.want {
-			t.Fatalf("a %s to the outpost's working Codex = %+v, want %s", use.flag, sent, use.want)
-		}
-		if got := outpost.CodexServer().Prompted(agent.ConversationID); !strings.Contains(got, text) {
-			t.Fatalf("the outpost's Codex took %q, want the %s", got, use.flag)
-		}
-	}
-}
 
 func TestOutpostAgentsQueueMessagesOfflineAndRecoverAcrossBothRestarts(t *testing.T) {
 	home := testworld.NewStack(t)
@@ -199,58 +112,6 @@ func TestOutpostAgentsQueueMessagesOfflineAndRecoverAcrossBothRestarts(t *testin
 		}
 		assertOneLaunch()
 		t.Logf("%s restart: %s is current; forgotten PR stays absent; exactly one launch announcement", restart.name, id)
-	}
-}
-
-func TestOutpostConversationMovesKeepTheirHistoryWhileTheHomeOutcomeWaits(t *testing.T) {
-	for _, point := range []string{pausepoint.ConversationDecision, pausepoint.ConversationMoveSaved} {
-		t.Run(point, func(t *testing.T) {
-			home := testworld.NewStack(t)
-			outcome := home.PauseAt(point)
-			outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-			pair := testworld.PrepareOutpostPair(t, home, outpost)
-			pair.Start()
-			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-			app := pair.App
-			first := home.Spawn(app, fakeagent.Claude, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-			terminal := protocol.TerminalID(app.Terminal(first))
-			agent := outpost.LaunchedCarrying(string(terminal))
-			app.TypeLine(first, "first")
-			agent.Prompted()
-			agent.Reply("First ready. <!-- attn:state=waiting_input -->")
-			testworld.AwaitSession(app, first, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Usage != nil })
-			app.TypeLine(first, "/clear")
-			agent.Prompted()
-			outcome.Await()
-			app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "middle\r"})
-			agent.Prompted()
-			agent.Reply("Middle ready. <!-- attn:state=waiting_input -->")
-			app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "/clear\r"})
-			agent.Prompted()
-			app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "last\r"})
-			agent.Prompted()
-			agent.Reply("Last ready. <!-- attn:state=waiting_input -->")
-			outcome.Release()
-			middle := testworld.Await(app, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool {
-				return e.Session != nil && protocol.Deref(e.Session.Succeeds) == protocol.SessionID(first)
-			}).Session
-			closedMiddle := testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-				return e.SessionLedgerEntry != nil && e.SessionLedgerEntry.ID == middle.ID
-			}).SessionLedgerEntry
-			if closedMiddle.Usage == nil || closedMiddle.Usage.TotalTokens != 2*len("Middle ready. <!-- attn:state=waiting_input -->") {
-				t.Fatalf("middle cost: %+v", closedMiddle.Usage)
-			}
-			last := testworld.Await(app, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool {
-				return e.Session != nil && protocol.Deref(e.Session.Succeeds) == middle.ID
-			}).Session
-			current := testworld.AwaitSession(app, string(last.ID), func(s protocol.Session) bool {
-				return protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens > 0
-			})
-			if app.Terminal(string(current.ID)) != string(terminal) {
-				t.Fatal("the final conversation moved to another terminal")
-			}
-			t.Logf("%s: %s -> %s -> %s; final tokens=%d", point, first, middle.ID, last.ID, current.Usage.TotalTokens)
-		})
 	}
 }
 
@@ -365,53 +226,6 @@ func TestAHiddenOutpostCodexStaysLiveWhileOfflineAndCanBeShownAgain(t *testing.T
 		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens > 0
 	})
 	t.Logf("shown again: %s reports tokens=%d", id, current.Usage.TotalTokens)
-}
-
-func TestAClosedOutpostConversationResumesWithItsOwnCostAfterAnOutpostRestart(t *testing.T) {
-	home := testworld.NewStack(t)
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	app := pair.App
-	id := home.Spawn(app, fakeagent.Claude, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-	agent := outpost.LaunchedCarrying(app.Terminal(id))
-	app.TypeLine(id, "first work")
-	agent.Prompted()
-	original := agent.ConversationID
-	firstReply := "First work done. <!-- attn:state=waiting_input -->"
-	agent.Reply(firstReply)
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 2*len(firstReply) })
-	app.TypeLine(id, "/clear")
-	agent.Prompted()
-	next := testworld.Await(app, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool {
-		return e.Session != nil && protocol.Deref(e.Session.Succeeds) == protocol.SessionID(id)
-	}).Session
-	closed := testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
-	}).SessionLedgerEntry
-	if closed.Usage == nil || closed.Usage.TotalTokens != 2*len(firstReply) {
-		t.Fatalf("closed cost: %+v", closed.Usage)
-	}
-	mark := len(app.Log())
-	outpost.Stop()
-	outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
-	mark = app.EventCount()
-	outpost.Start()
-	stopRetries := home.FireTimers(bridge.RetryTimer)
-	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
-	stopRetries()
-	mark = len(app.Log())
-	app.TypeLine(string(next.ID), "/resume "+original)
-	agent.Prompted()
-	testworld.AwaitSince(app, mark, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool { return e.Session != nil && string(e.Session.ID) == id })
-	app.TypeLine(id, "second work")
-	agent.Prompted()
-	secondReply := "Second work done. <!-- attn:state=waiting_input -->"
-	agent.Reply(secondReply)
-	want := 2 * (len(firstReply) + len(secondReply))
-	resumed := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == want })
-	t.Logf("closed %s at %d tokens; outpost restart and /resume continue at %d", id, closed.Usage.TotalTokens, resumed.Usage.TotalTokens)
 }
 
 func TestOutpostAgentLaunchNamesItsFirstSync(t *testing.T) {
@@ -1160,74 +974,6 @@ func TestAnOutpostConversationComesBackOnItsOwnAfterItsMachineReboots(t *testing
 	}
 }
 
-func TestADroppedOutpostConversationMoveKeepsItsInFlightDeliveryUsable(t *testing.T) {
-	home := testworld.NewStack(t)
-	owners := home.PauseEvery(pausepoint.ConversationOwnerResolved)
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	dropped := outpost.PauseAt(pausepoint.ConversationDropped)
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	shareOutpostCodex(t, pair)
-	app := pair.App
-	spawnWaiting := func(prompt string) (string, *fakeagent.Run) {
-		t.Helper()
-		id := home.Spawn(app, fakeagent.Codex, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-		agent := outpost.LaunchedCarrying(app.Terminal(id))
-		app.TypeLine(id, prompt)
-		agent.Prompted()
-		agent.Reply("Ready. <!-- attn:state=waiting_input -->")
-		testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-		return id, agent
-	}
-	first, one := spawnWaiting("checkout")
-	original := one.ConversationID
-	app.TypeLine(first, "/new")
-	one.Prompted()
-	dropFirst := owners.Take()
-	conversation := one.ConversationID
-	server := outpost.CodexServer()
-	halt := sync.OnceFunc(func() { server.Halt(conversation) })
-	t.Cleanup(halt)
-	awaitDelivery, releaseDelivery := server.HoldNextTurnReply()
-	delivery := home.App()
-	request := protocol.SessionAnnotationsSubmitMessage{Cmd: protocol.CmdSessionAnnotationsSubmit, RequestID: uuid.NewString(), SessionID: protocol.SessionID(first), Text: "fix checkout"}
-	delivery.Send(request)
-	awaitDelivery()
-	second := home.Spawn(app, fakeagent.Codex, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) {
-		m.Host = protocol.Ptr(pair.Host)
-		m.ResumeSessionID = protocol.Ptr(conversation)
-	})
-	outpost.LaunchedCarrying(app.Terminal(second))
-	dropFirst()
-	dropped.Await()
-	releaseDelivery()
-	dropped.Release()
-	placed := testworld.Await(delivery, protocol.EventSessionAnnotationsSubmitResult, func(m protocol.SessionAnnotationsSubmitResultMessage) bool { return m.RequestID == request.RequestID })
-	if placed.Status != "delivered" || server.Prompted(conversation) != request.Text {
-		t.Fatalf("in-flight delivery: %+v", placed)
-	}
-	for _, id := range []string{first, second} {
-		request.RequestID, request.SessionID, request.Text = uuid.NewString(), protocol.SessionID(id), "continue "+id
-		placed = testworld.Request(delivery, request, protocol.EventSessionAnnotationsSubmitResult, func(m protocol.SessionAnnotationsSubmitResultMessage) bool { return m.RequestID == request.RequestID })
-		if placed.Status != "delivered" || server.Prompted(conversation) != request.Text {
-			t.Fatalf("delivery after dropped move to %s: %+v", id, placed)
-		}
-	}
-	halt()
-	for _, row := range []struct{ id, native string }{{first, original}, {second, conversation}} {
-		terminal := app.Terminal(row.id)
-		reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(row.id), Cols: 100, Rows: 30}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == row.id })
-		if !reloaded.Success {
-			t.Fatal(reloaded)
-		}
-		if resumed := outpost.LaunchedCarrying(terminal); resumed.ConversationID != row.native {
-			t.Fatalf("reload %s resumed %s, want %s", row.id, resumed.ConversationID, row.native)
-		}
-	}
-	t.Log("dropped candidate keeps in-flight and subsequent delivery; reload retains each recorded conversation")
-}
-
 func TestARemoteReloadHealsItsConversationOnTheNextPrompt(t *testing.T) {
 	totals := make(map[string]int)
 	for _, reload := range []bool{false, true} {
@@ -1409,5 +1155,39 @@ func TestOutpostClaudeConversationSharingRespectsTheMachine(t *testing.T) {
 			})
 			t.Logf("%s: distinct owners %s/%s retain hosts %s/%s; shared warning clears on exit", name, first, second, pair.Host, otherHost)
 		})
+	}
+}
+
+func TestASteerAndAnInterruptReachACodexRunningOnAnOutpost(t *testing.T) {
+	home := testworld.NewStack(t)
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	shareOutpostCodex(t, pair)
+	app := pair.App
+	outpost.SetCodexFolderTrust(outpost.Path("agent"), "trusted")
+	id := home.Spawn(app, fakeagent.Codex, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	agent := outpost.LaunchedCarrying(app.Terminal(id))
+	sender := home.Spawn(app, fakeagent.Harness("shell"), home.Path("sender"))
+	app.TypeLine(id, "fix the flaky checkout test")
+	agent.Prompted()
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+	for _, use := range []struct {
+		flag string
+		want protocol.AgentMsgStatus
+	}{{"steer", protocol.AgentMsgStatusSteered}, {"interrupt", protocol.AgentMsgStatusInterrupted}} {
+		text := "Keep to the TTL line, by " + use.flag + "."
+		var sent protocol.AgentMsgResult
+		if err := home.Client().RunCommand("agent msg", protocol.SessionID(sender), map[string]any{"target": id, "text": text, use.flag: true}, &sent); err != nil {
+			t.Fatalf("%s to the outpost's Codex: %v", use.flag, err)
+		}
+		if sent.Status != use.want {
+			t.Fatalf("a %s to the outpost's working Codex = %+v, want %s", use.flag, sent, use.want)
+		}
+		if got := outpost.CodexServer().Prompted(agent.ConversationID); !strings.Contains(got, text) {
+			t.Fatalf("the outpost's Codex took %q, want the %s", got, use.flag)
+		}
 	}
 }

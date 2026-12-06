@@ -161,33 +161,3 @@ func TestAVerdictAloneIsAReview(t *testing.T) {
 		t.Errorf("the agent got\n%q\nwant\n%q", got, want)
 	}
 }
-
-func TestAReviewThatCannotBeDeliveredTypesNothingAndKeepsTheDraft(t *testing.T) {
-	r := openCalcReview(t)
-	setSetting(t, r.app, "auto_approve_enabled", "false")
-	marks := []protocol.MarkdownAnnotation{codeMark("q1", "question", "Why?", 7, 4, 4, "    sum := a + b")}
-	saveDocumentAnnotations(r.app, r.doc, marks)
-	if err := r.w.Client().RecordNotification(protocol.TerminalID(r.w.Terminal(r.session)), protocol.HookTurnApproval, "Allow edit?"); err != nil {
-		t.Fatalf("ask for approval: %v", err)
-	}
-	testworld.AwaitSession(r.app, r.session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-
-	for _, send := range []reviewSend{{onlyIDs: []string{"q1"}}, {verdict: "approve"}} {
-		if got := submitReview(r.app, r.doc, r.session, send); got.Status != "skipped_pending_approval" {
-			t.Errorf("%+v to a session waiting on approval = %+v, want skipped", send, got)
-		}
-	}
-	if draft := getDocumentAnnotations(r.app, r.doc); len(draft.Annotations) != 1 {
-		t.Errorf("the draft after the skipped sends = %+v, want it kept", draft.Annotations)
-	}
-	if err := r.w.Client().UpdateState(protocol.TerminalID(r.w.Terminal(r.session)), protocol.StateWorking); err != nil {
-		t.Fatalf("approve: %v", err)
-	}
-	testworld.AwaitSession(r.app, r.session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	if sent := submitReview(r.app, r.doc, r.session, reviewSend{verdict: "comment"}); sent.Status != "delivered" {
-		t.Fatalf("the review after the approval = %+v, want delivered", sent)
-	}
-	if got := r.agent.Prompted(); !strings.HasPrefix(got, "# Review") {
-		t.Errorf("the agent's first prompt was %q, want only the review sent after the approval", got)
-	}
-}

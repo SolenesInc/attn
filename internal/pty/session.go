@@ -1274,8 +1274,6 @@ func indexCPRQuery(data []byte) int {
 	return -1
 }
 
-func containsCPRQuery(data []byte) bool { return indexCPRQuery(data) >= 0 }
-
 var oscColorQueryPrefixes = [...]struct {
 	code   int
 	prefix []byte

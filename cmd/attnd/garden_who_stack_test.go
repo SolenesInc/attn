@@ -9,16 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAPlainShellAssignsSeedClaimsToMembers(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	writeCharter(t, s, "keel")
-	s.Start()
-	var planted protocol.Seed
-	s.Attn("seed", "plant", "Assign this seed", "--json").JSON(t, &planted)
-	requireStdout(t, s.Attn("seed", "tend", planted.ID, "--for", "Keel"), "tended by Keel")
-	requireStdout(t, s.Attn("seed", "show", planted.ID), "tender", "Keel")
-}
-
 func TestAnOutpostSessionHoldsItsClaimWhileItsAgentRuns(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))

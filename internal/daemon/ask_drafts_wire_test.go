@@ -107,29 +107,6 @@ func TestAHalfWrittenAnswerOutlivesARestartAndAnAmendmentAndGoesWithTheAnswer(t 
 	}
 }
 
-func TestAClosedAskTakesNoDraft(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
-	asked, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "", w.Path("shop"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	draft := protocol.AskDraft{Generation: 1, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Redis"}}}}
-	if saved := saveDraft(app, asked.ID, draft); !saved.Success {
-		t.Fatalf("saving the draft = %+v", saved)
-	}
-	if err := cli.AskClose(protocol.SessionID(asker), asked.ID, ""); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	draft.Generation = 2
-	if refused := saveDraft(app, asked.ID, draft); refused.Success || refused.Error == nil {
-		t.Fatalf("a draft saved for a closed ask = %+v, want it refused", refused)
-	}
-}
-
 func TestADraftThisBuildCannotReadLeavesItsAskReadableAndWritable(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()

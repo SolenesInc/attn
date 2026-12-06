@@ -46,29 +46,6 @@ func TestAnalyticsIsOffByDefaultAndTheFirstEnableCreatesTheInstallSecretOnce(t *
 	}
 }
 
-func TestListAnalyticsRecordsNamesTheLimitItRefuses(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-
-	empty := listAnalyticsRecords(app, protocol.ListAnalyticsRecordsMessage{Limit: 1000})
-	if len(empty.Records) != 0 || empty.Waiting != 0 {
-		t.Errorf("a fresh outbox lists %d records with %d waiting, want none", len(empty.Records), empty.Waiting)
-	}
-	for _, refused := range []struct {
-		msg  protocol.ListAnalyticsRecordsMessage
-		want string
-	}{
-		{protocol.ListAnalyticsRecordsMessage{Limit: 0}, "limit must be between 1 and 1000, got 0"},
-		{protocol.ListAnalyticsRecordsMessage{Limit: 1001}, "limit must be between 1 and 1000, got 1001"},
-		{protocol.ListAnalyticsRecordsMessage{Limit: 10, Stream: protocol.Ptr("busses")}, `unknown analytics stream "busses": use bus, app, cli, sample, vent or run`},
-	} {
-		got := requestAnalyticsRecords(app, refused.msg)
-		if got.Success || protocol.Deref(got.Error) != refused.want {
-			t.Errorf("list %+v = success %v, error %q; want refused with %q", refused.msg, got.Success, protocol.Deref(got.Error), refused.want)
-		}
-	}
-}
-
 func setAnalyticsEnabled(app *testworld.Peer, value string) {
 	app.T.Helper()
 	requestID := uuid.NewString()

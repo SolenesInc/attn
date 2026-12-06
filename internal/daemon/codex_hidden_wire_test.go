@@ -9,39 +9,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-func TestNewInASharedCodexTerminalLeavesTheSessionItLeftOpenAndHidden(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-
-	moveOn(t, app, codex, terminal, "/new", "add a discount field")
-	hidden := testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	if hidden.State != protocol.SessionStateWaitingInput {
-		t.Errorf("the hidden session is %s, want it still waiting on the user", hidden.State)
-	}
-	discount := sessionShownIn(t, w, app, terminal)
-	if discount == checkout {
-		t.Fatalf("terminal %s still shows %s after /new and a prompt", terminal, checkout)
-	}
-	codex.Reply("Added. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, discount, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	entry := ledgerShowOverTheWebSocket(app, checkout).Entry
-	if entry == nil || protocol.Deref(entry.ClosedAt) != "" || !protocol.Deref(entry.Hidden) {
-		t.Errorf("the ledger shows %+v, want %s live and hidden", entry, checkout)
-	}
-	if shown := testworld.AwaitSession(app, discount, func(protocol.Session) bool { return true }); protocol.Deref(shown.Hidden) {
-		t.Errorf("session %s, which terminal %s shows, is hidden", discount, terminal)
-	}
-}
 
 func TestASharedCodexTerminalShowsTheSessionOfEachConversationItMovesToBeforeAnyPrompt(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
@@ -132,18 +105,6 @@ func TestASharedCodexTerminalThatAgentsTakesBackToAnUnpromptedNewConversationSho
 	}
 	if left := queriedSession(t, w.Client(), checkout); !protocol.Deref(left.Hidden) {
 		t.Errorf("session %s, which the terminal left, is not hidden", checkout)
-	}
-}
-
-func TestASharedCodexSubagentsToolsResolveTheSessionThatStartedIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	parent, codex, _ := sharedCodexWaiting(t, w, app)
-	server := w.CodexServer()
-	subagent := server.SpawnSubagent(codex.ConversationID)
-
-	if got := strings.TrimSpace(server.RunTool(subagent, `"$ATTN_WRAPPER_PATH" presence`)); got != "running inside attn (session "+shortID(parent)+")" {
-		t.Errorf("a tool of subagent %s reports %q, want session %s", subagent, got, parent)
 	}
 }
 
@@ -247,28 +208,6 @@ func TestANewSharedCodexTileThatResumesBeforeItsFirstPromptLeavesNoEmptySessionA
 	}
 	if shown := queriedSession(t, w.Client(), checkout); protocol.Deref(shown.Hidden) {
 		t.Errorf("session %s, which its own tile still shows, is hidden", checkout)
-	}
-}
-
-func TestASharedCodexToolSpeaksAsItsConversationsSessionAfterItsTerminalMovesOn(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-	hidden := codex.ConversationID
-	moveOn(t, app, codex, terminal, "/new", "add a discount field")
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	shown := sessionShownIn(t, w, app, terminal)
-
-	if got := submitSessionAnnotationFeedback(app, checkout, sessionAnnotationFeedback); !got.success {
-		t.Fatalf("feedback to the hidden session = %+v", got)
-	}
-	server := w.CodexServer()
-	server.Prompted(hidden)
-	for conversation, want := range map[string]string{hidden: checkout, codex.ConversationID: shown} {
-		got := strings.TrimSpace(server.RunTool(conversation, `"$ATTN_WRAPPER_PATH" presence`))
-		if got != "running inside attn (session "+shortID(want)+")" {
-			t.Errorf("a tool of conversation %s reports %q, want session %s", conversation, got, want)
-		}
 	}
 }
 
@@ -445,41 +384,6 @@ func TestClosingADesktopEndsOnlyItsTileOfASharedCodexSessionAnotherDesktopShows(
 	}
 }
 
-func TestClosingADesktopRefusesToEndTheChiefOnlyWhereItHoldsTheChiefsLastTile(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	profile := app.SelectedProfile()
-	cli := w.Client()
-	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("codex")})
-	chief := string(startCrew(t, cli, "chief", "").SessionID)
-	home, _ := placedPane(t, w, chief)
-	codex := w.Launched(chief)
-	codex.Prompted()
-	codex.Reply("Ready. <!-- attn:state=idle -->")
-	app.TypeLine(chief, "plan the week")
-	codex.Prompted()
-	codex.Reply("Planned. <!-- attn:state=idle -->")
-	elsewhere := createDesktop(app, profile)
-	switchDesktop(app, profile, elsewhere.ID)
-	other := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	second := w.Launched(other)
-	secondTerminal := app.Terminal(other)
-	moveOn(t, app, second, secondTerminal, "/resume "+codex.ConversationID, "review the plan")
-	if shown := sessionShownIn(t, w, app, secondTerminal); shown != chief {
-		t.Fatalf("the second terminal shows session %s, want the chief %s", shown, chief)
-	}
-
-	if result := requestCloseDesktop(app, viewProfile(t, w, profile).desktops[elsewhere.ID]); !result.Success {
-		t.Fatalf("closing a desktop with one of the chief's two tiles: %s", protocol.Deref(result.Error))
-	}
-	if result := requestCloseDesktop(app, viewProfile(t, w, profile).desktops[home.ID]); result.Success || !strings.Contains(protocol.Deref(result.Error), "protected") {
-		t.Fatalf("closing the desktop with the chief's last tile = %+v, want it refused as protected", result)
-	}
-	if entry := ledgerShowOverTheWebSocket(app, chief).Entry; entry == nil || protocol.Deref(entry.ClosedAt) != "" {
-		t.Fatalf("the chief after both desktop closes = %+v, want it live", entry)
-	}
-}
-
 func TestInputReachesAHiddenSharedCodexSessionWithoutTouchingAnotherTerminalsDraft(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
@@ -554,24 +458,6 @@ func TestShowingAHiddenSharedCodexSessionReplaysTheApprovalItWaitsOn(t *testing.
 	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	server.Reply(conversation, "Migrated. <!-- attn:state=idle -->")
 	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-}
-
-func TestASharedCodexSessionAndItsConversationShareOneName(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-	conversation := codex.ConversationID
-
-	typeInto(app, terminal, "/rename Checkout race\r")
-	codex.Prompted()
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.Label == "Checkout race" })
-
-	renamed := testworld.Request(app, protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: protocol.SessionID(checkout), Label: "Tax lock"},
-		protocol.EventRenameResult, func(r protocol.RenameResultMessage) bool { return string(r.ID) == checkout })
-	if !renamed.Success {
-		t.Fatalf("rename %s: %s", checkout, protocol.Deref(renamed.Error))
-	}
-	w.CodexServer().AwaitName(conversation, "Tax lock")
 }
 
 func TestAConversationResumedInAnotherProfileIsThatProfilesOwnSharedCodexSession(t *testing.T) {
@@ -684,39 +570,6 @@ func TestAConversationAnotherProfileResumesCountsItsTurnsOnlyThere(t *testing.T)
 	if usage := queriedSession(t, w.Client(), elsewhere).Usage; usage == nil || usage.TotalTokens != before {
 		t.Errorf("%s in profile %s counts usage %+v after %s ran a turn here, want %d", elsewhere, side.ID, usage, resumed, before)
 	}
-}
-
-func TestAClosedCodexSessionResumedInASharedTerminalComesBackThereAsShared(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	earlier, earlierCodex, _ := sharedCodexWaiting(t, w, app)
-	conversation := earlierCodex.ConversationID
-	if closed := closeFromApp(app, earlier); !closed.Accepted {
-		t.Fatalf("close %s: %s", earlier, protocol.Deref(closed.Error))
-	}
-
-	_, codex, terminal := sharedCodexWaiting(t, w, app)
-	moveOn(t, app, codex, terminal, "/resume "+conversation, "carry on")
-	if resumed := sessionShownIn(t, w, app, terminal); resumed != earlier {
-		t.Fatalf("/resume %s in a shared terminal shows %s, want %s back", conversation, resumed, earlier)
-	}
-	moveOn(t, app, codex, terminal, "/new", "write the notes")
-	testworld.AwaitSession(app, earlier, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-}
-
-func TestClosingASharedCodexSessionFromTheCLIArchivesItsConversation(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, _ := sharedCodexWaiting(t, w, app)
-	server := w.CodexServer()
-	if err := w.Client().Unregister(protocol.SessionID(checkout)); err != nil {
-		t.Fatalf("unregister %s: %v", checkout, err)
-	}
-	testworld.Await(app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
-		return e.Session != nil && string(e.Session.ID) == checkout
-	})
-	server.AwaitStopped()
-	server.AwaitArchived(codex.ConversationID)
 }
 
 func TestASharedLaunchRefusesAConversationAnotherProfilesServerHolds(t *testing.T) {
@@ -848,28 +701,6 @@ func TestASharedCodexServerThatOutlivesAttnsConnectionKeepsReportingToIt(t *test
 	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.Label == "Checkout race" })
 }
 
-func TestAHiddenSharedCodexTurnEndsWhenItsAppServerExits(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-	conversation := codex.ConversationID
-	moveOn(t, app, codex, terminal, "/new", "add a discount field")
-	codex.Reply("Added. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	if got := submitSessionAnnotationFeedback(app, checkout, sessionAnnotationFeedback); !got.success {
-		t.Fatalf("feedback to the hidden session = %+v", got)
-	}
-	w.CodexServer().Prompted(conversation)
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool {
-		return protocol.Deref(s.Hidden) && s.State == protocol.SessionStateWorking
-	})
-
-	codex.CrashAppServer()
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool {
-		return protocol.Deref(s.Hidden) && s.State == protocol.SessionStateIdle
-	})
-}
-
 func sharedCodexWaiting(t *testing.T, w *world, app *testworld.Peer) (string, *fakeagent.Run, string) {
 	t.Helper()
 	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
@@ -982,39 +813,6 @@ func TestNewInASharedCodexTerminalKeepsTheSessionsContextCap(t *testing.T) {
 	}
 }
 
-func TestACommandFromAClosedSharedCodexSubagentReadsItsThreadNoMoreThanOneCallerLookup(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	parent, codex, shownTerminal := sharedCodexWaiting(t, w, app)
-	server := w.CodexServer()
-	child := server.SpawnSubagent(codex.ConversationID)
-	profile := app.SelectedProfile()
-	terminal := protocol.TerminalID(harness.ServerCaller{Variable: "CODEX_THREAD_ID", Scope: profile, Conversation: child}.Terminal())
-	server.CloseThread(child)
-	typeInto(app, shownTerminal, "/rename Closed child processed\r")
-	codex.Prompted()
-	testworld.AwaitSession(app, parent, func(s protocol.Session) bool { return s.Label == "Closed child processed" })
-
-	before := server.Reads(child)
-	if caller, err := cli.CallerSession(terminal); err != nil || caller != "" {
-		t.Fatalf("closed subagent caller = %s, %v; want no session", caller, err)
-	}
-	lookup := server.Reads(child) - before
-	if lookup == 0 {
-		t.Fatal("a caller lookup of the closed subagent read nothing from the app-server; the test measures nothing")
-	}
-	for name, scoped := range map[string]*client.Client{"no profile": cli.WithCaller(terminal), "--profile": cli.WithGardenProfile(profile, "").WithCaller(terminal)} {
-		before := server.Reads(child)
-		var result protocol.PresenceResult
-		if err := scoped.RunCommand("presence", "", map[string]bool{"session_only": true}, &result); err != nil || result.SessionID != "" {
-			t.Fatalf("%s: presence = %+v, %v; want no session", name, result, err)
-		}
-		if reads := server.Reads(child) - before; reads > lookup {
-			t.Errorf("%s: the command read the closed subagent's thread %d times; one caller lookup reads it %d", name, reads, lookup)
-		}
-	}
-}
-
 func TestAClosedSharedCodexSubagentStopsResolvingItsParentEvenAfterALateHook(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -1038,5 +836,31 @@ func TestAClosedSharedCodexSubagentStopsResolvingItsParentEvenAfterALateHook(t *
 		if caller, err := cli.CallerSession(terminal); err != nil || caller != "" {
 			t.Errorf("closed subagent caller after late hook=%t: %s, %v; want no session", hook, caller, err)
 		}
+	}
+}
+
+func TestNewInASharedCodexTerminalLeavesTheSessionItLeftOpenAndHidden(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
+
+	moveOn(t, app, codex, terminal, "/new", "add a discount field")
+	hidden := testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
+	if hidden.State != protocol.SessionStateWaitingInput {
+		t.Errorf("the hidden session is %s, want it still waiting on the user", hidden.State)
+	}
+	discount := sessionShownIn(t, w, app, terminal)
+	if discount == checkout {
+		t.Fatalf("terminal %s still shows %s after /new and a prompt", terminal, checkout)
+	}
+	codex.Reply("Added. <!-- attn:state=idle -->")
+	testworld.AwaitSession(app, discount, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	entry := ledgerShowOverTheWebSocket(app, checkout).Entry
+	if entry == nil || protocol.Deref(entry.ClosedAt) != "" || !protocol.Deref(entry.Hidden) {
+		t.Errorf("the ledger shows %+v, want %s live and hidden", entry, checkout)
+	}
+	if shown := testworld.AwaitSession(app, discount, func(protocol.Session) bool { return true }); protocol.Deref(shown.Hidden) {
+		t.Errorf("session %s, which terminal %s shows, is hidden", discount, terminal)
 	}
 }

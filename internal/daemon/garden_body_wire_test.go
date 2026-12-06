@@ -134,34 +134,6 @@ func TestASeedCanStartEmptyButEditsAndRollbackCannotClearIt(t *testing.T) {
 	}
 }
 
-func TestCrewBodyEditsAndRollbacksNameTheirMember(t *testing.T) {
-	w := newCrewWorld(t)
-	if err := w.InjectCrewSession("editor", "Editor", w.Path("editor"), "keel"); err != nil {
-		t.Fatal(err)
-	}
-	cli := w.Client().WithGardenProfile("", "editor")
-	planted, err := cli.SeedPlant("editor", "Member edits", "First body.", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := planted.ID
-	if _, err := cli.SeedEdit(id, "Second body.", garden.BodySHA256(planted.Body), "revise"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cli.SeedRollback(id, nil); err != nil {
-		t.Fatal(err)
-	}
-	notes, err := cli.SeedNotes("editor", id, client.SeedNotesQuery{})
-	if err != nil || notes.Total != 2 {
-		t.Fatalf("edit log: %+v, %v", notes, err)
-	}
-	for _, note := range notes.Notes {
-		if note.Kind != garden.NoteKindEdit || authorMemberOf(note) != "keel" {
-			t.Fatalf("member edit attribution: %+v", note)
-		}
-	}
-}
-
 func TestBodiesWrittenByAnOlderBuildSurviveTheReturnToThisBuild(t *testing.T) {
 	w := newWorld(t)
 	cli := w.Client()

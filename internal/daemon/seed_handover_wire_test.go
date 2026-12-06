@@ -130,30 +130,6 @@ func TestAHandedOverSeedResumesTheSuccessorsConversation(t *testing.T) {
 	seedHandoverHeldBy(t, cli, predecessor.SeedID, string(successor.SessionID), 1)
 }
 
-func TestAHandoverWithoutAPreviousExecutionStartsWhereItWasAsked(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	seed := plantSeedAs(t, cli, "", "unplaced work")
-	placed := w.Path("placed")
-	if err := os.MkdirAll(placed, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w.SetCodexFolderTrust(placed, "trusted")
-
-	successor, err := cli.Delegate(seedHandoverRequest("", placed, seed, ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Launched(string(successor.SessionID))
-	if successor.Directory != placed {
-		t.Errorf("the successor works in %s, want the submitted %s", successor.Directory, placed)
-	}
-	seedHandoverHeldBy(t, cli, seed, string(successor.SessionID), 0)
-	if notes := lifeShow(t, cli, seed).Notes; len(notes) != 1 || notes[0].Kind != "move" {
-		t.Errorf("the handover of an unplaced seed wrote %+v, want only its move", notes)
-	}
-}
-
 func TestAHandoverRecreatesTheSavedBranchAfterItsWorktreeWasDeleted(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()

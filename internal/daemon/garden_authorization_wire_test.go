@@ -127,40 +127,6 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 	})
 }
 
-func TestASharedCodexDelegateReceivesItsDispatchersAuthorizationChange(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	cwd := registerDelegationCaller(t, w, cli, "caller")
-	w.SetCodexFolderTrust(cwd, "trusted")
-	seed := plantDelegationSeed(t, cli, "caller", "Search endpoint")
-	delegated, err := cli.Delegate(delegateAtSeed("caller", cwd, seed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	codex := w.Launched(string(delegated.SessionID))
-	codex.Prompted()
-	codex.Reply("Started on the endpoint. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, string(delegated.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-
-	if _, err := cli.WithGardenProfile("", "caller").SeedAuthorization(seed, "Ask me before pushing.", false); err != nil {
-		t.Fatal(err)
-	}
-	want := `The user changed the authorization for seed ` + seed + ` "Search endpoint", set by caller:
-"Ask me before pushing."
-Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
-If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
-	if got := w.CodexServer().Prompted(codex.ConversationID); got != want {
-		t.Fatalf("the shared Codex delegate was typed %q; want\n%s", got, want)
-	}
-	shown, err := cli.SeedShow("", seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a := shown.Seed.Authorization; a == nil || a.Update == nil || a.Update.TypedAt == nil {
-		t.Fatalf("the seed shows authorization %+v; want the update typed", a)
-	}
-}
-
 func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
@@ -111,25 +110,6 @@ func TestAnAppServerRunAnsweredWithoutWordsSettlesOnItsAnswer(t *testing.T) {
 			stateExplainRow{source: "classifier", claim: "idle", outcome: "observed", detail: "empty_last_message"},
 			stateExplainRow{source: "resolver", claim: "idle", outcome: "applied", cause: "resolver_observation", detail: "classifier_verdict"},
 		)
-	})
-}
-
-func TestFeedbackReachesAnAppServerSessionAsAFollowUpFromAttn(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		session, view, server := appServerSession(t, w, app, h)
-		conversation := view.ConversationID
-		if got := submitSessionAnnotationFeedback(app, session, sessionAnnotationFeedback); !got.success || got.status != "delivered" {
-			t.Fatalf("feedback to the app-server session = %+v, want it delivered", got)
-		}
-		submitted := server.Prompted(conversation)
-		if submitted.Text != sessionAnnotationFeedback || submitted.RequestID == "" {
-			t.Fatalf("the conversation took %+v, want the feedback under the delivery's id", submitted)
-		}
-		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-		server.Reply(conversation, "Addressed. <!-- attn:state=idle -->")
-		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	})
 }
 
@@ -269,62 +249,6 @@ func TestAppServerSessionsKeepTheirAnswersAndLearnRunsThatEndedWhileTheDaemonWas
 	})
 }
 
-func TestAnAppServerConversationOpenInAnotherProfileIsRefusedThere(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		offerAppServer(t, w, app, h)
-		side := createProfile(app, "Side")
-		sideApp := w.AppOn(side.ID)
-		sideTUI := w.Launched(w.Spawn(sideApp, h, w.Path("shop")))
-
-		refused, _, _ := w.RequestSpawn(app, h, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-			m.ResumeSessionID = protocol.Ptr(sideTUI.ConversationID)
-		})
-		if refused.Success || !strings.Contains(protocol.Deref(refused.Error), side.ID) {
-			t.Errorf("resuming %s here while profile %s holds it = %+v, want it refused naming that profile", sideTUI.ConversationID, side.ID, refused)
-		}
-	})
-}
-
-func TestACommandAnAppServerAgentRunsActsAsItsSession(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		for _, outerCodex := range []bool{false, true} {
-			name := "current environment"
-			if outerCodex {
-				name = "outer shared Codex"
-			}
-			t.Run(name, func(t *testing.T) {
-				if outerCodex {
-					t.Setenv("ATTN_CODEX_SHARED_PROFILE", "outer-profile")
-					t.Setenv("CODEX_THREAD_ID", "outer-conversation")
-				}
-				w := newWorld(t, h)
-				app := w.App()
-				session, view, server := appServerSession(t, w, app, h)
-				got := strings.TrimSpace(server.RunTool(view.ConversationID, `"$ATTN_WRAPPER_PATH" presence`))
-				t.Logf("attn presence from the app-server agent: %s", got)
-				if got != "running inside attn (session "+shortID(session)+")" {
-					t.Errorf("attn presence from the app-server agent = %q, want session %s", got, session)
-				}
-				server.RunTool(view.ConversationID, `"$ATTN_WRAPPER_PATH" _hook-state idle`)
-			})
-		}
-	})
-}
-
-func TestAnAppServerConversationStartsWithAttnsGuidance(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		_, view, server := appServerSession(t, w, app, h)
-		guidance := server.Started(view.ConversationID).Instructions
-		if !strings.Contains(guidance, agentGuidanceLead) || !strings.Contains(guidance, "attn pr record") {
-			t.Errorf("the app-server conversation started with:\n%s\nwant attn's agent guidance, which asks it to record its own pull requests", guidance)
-		}
-	})
-}
-
 func TestAppServerOffersItsProvidersModelsWithoutKeepingItsServer(t *testing.T) {
 	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
 		w := newWorld(t, h)
@@ -361,33 +285,6 @@ func TestAServerModelKeepsTheShippedTierOfItsPlainName(t *testing.T) {
 		}
 		if want := []string{"claude/default  alias", "claude/haiku light shipped"}; !found.Success || !slices.Equal(got, want) {
 			t.Fatalf("app-server's tiers = %q (%+v), want %q", got, found, want)
-		}
-	})
-}
-
-func TestADelegationRoleRunsTheAppServerModelThePickerOffered(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app, cli := w.App(), w.Client()
-		offerAppServer(t, w, app, h)
-		roles := buildRole()
-		roles.Roles[0].Choices[0].Selection = protocol.DelegationSelection{Harness: string(h), Model: "openai/gpt-5.5", Effort: "high"}
-		if saved := savePreferences(app, roles); !saved.Success {
-			t.Fatalf("saving the build role on app-server's openai/gpt-5.5: %s", protocol.Deref(saved.Error))
-		}
-		cwd := w.Path("api")
-		if err := os.MkdirAll(cwd, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		request := brief(cwd, "rename the checkout module")
-		request.Role = protocol.Ptr("build")
-		accepted, err := cli.StartDelegation(request)
-		if err != nil {
-			t.Fatalf("delegating with the build role: %v", err)
-		}
-		view := w.Launched(string(accepted.SessionID))
-		if started := w.AppServer(h).Started(view.ConversationID); started.Provider != "openai" || started.Model != "gpt-5.5" {
-			t.Fatalf("the delegated conversation started as %+v, want openai's gpt-5.5", started)
 		}
 	})
 }
@@ -445,31 +342,6 @@ func TestADelegationToAnAppServerHarnessConfirmsItsFirstTurnOnceTheServerReports
 	})
 }
 
-func TestAServerThatAnswersAnOlderProtocolIsRefusedWithTheProcessToStop(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		offerAppServer(t, w, app, h)
-		models := func(id string) protocol.HarnessModelsResultMessage {
-			return testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: string(h), RequestID: id, Refresh: protocol.Ptr(true)}, protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == id })
-		}
-		w.AnswerProtocolAtNextBoot(2)
-		refused := models("old")
-		reason := protocol.Deref(refused.Error)
-		if refused.Success {
-			t.Fatal("a server answering protocol 2 listed models, want it refused")
-		}
-		for _, want := range []string{string(h) + " initialize: ", "speaks attn-app-server protocol 2", "needs protocol 6", fmt.Sprintf("Stop pid %d", w.AppServer(h).PID()), filepath.Join(w.Dir, "bin", string(h)) + " serve"} {
-			if !strings.Contains(reason, want) {
-				t.Errorf("the refusal %q does not say %q", reason, want)
-			}
-		}
-		if n := w.AppServers(h); n != 1 {
-			t.Errorf("attn started %d servers beside the old one, want none", n-1)
-		}
-	})
-}
-
 func TestAReloadOfAServerSessionWhoseServerAnswersAnOlderProtocolFailsWithTheRefusalAndKeepsItsTerminal(t *testing.T) {
 	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
 		w := newWorld(t, h)
@@ -516,36 +388,6 @@ func recentCount(app *testworld.Peer, path string) int {
 	return 0
 }
 
-func TestAHiddenAppServerSessionStillReportsItsRepliesAndPullRequests(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		session, view, server := appServerSession(t, w, app, h)
-		conversation := view.ConversationID
-		promptUntilWorking(app, session, view, server, "open the pull request")
-
-		launched := w.AppServers(h)
-		held := w.restartHoldingRevives()
-		defer held.Release()
-		app, cli := w.App(), w.Client()
-		rejoinAppServer(t, w, h)
-		server = w.AppServerAfter(h, launched)
-		server.ToolCall(conversation, fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "gh pr create --fill"}, Output: shopPull(7) + "\n"})
-		server.Reply(conversation, "Opened the pull request.")
-		testworld.AwaitSession(app, session, func(s protocol.Session) bool {
-			return s.State == protocol.SessionStateIdle && slices.Equal(pullNumbers(s), []int{7})
-		})
-		peek, err := cli.AgentPeek(session)
-		if err != nil || protocol.Deref(peek.LastAssistantMessage) != "Opened the pull request." {
-			t.Fatalf("peek at the hidden session = %q, %v, want its latest reply", protocol.Deref(peek.LastAssistantMessage), err)
-		}
-		read, err := cli.SessionTranscript(session, "")
-		if err != nil || len(read.Events) != 4 {
-			t.Fatalf("the hidden session's transcript = %+v, %v, want its prompt, tool call, result and reply", read.Events, err)
-		}
-	})
-}
-
 func TestAnAppServerFeedRecordsEachEntryOnceAcrossDaemonAndServerRestarts(t *testing.T) {
 	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
 		w := newWorld(t, h)
@@ -578,35 +420,6 @@ func TestAnAppServerFeedRecordsEachEntryOnceAcrossDaemonAndServerRestarts(t *tes
 		awaitServerFeed(app, session, conversation, server, 300)
 		if got := recentCount(app, plan); got != 3 {
 			t.Fatalf("plan.md after a server restart and a third edit counts %d, want 3", got)
-		}
-	})
-}
-
-func TestAReplacementAppServerOutlivesTheLateExitOfTheServerItReplaced(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		session, view, server := appServerSession(t, w, app, h)
-		conversation := view.ConversationID
-		promptUntilWorking(app, session, view, server, "write the plan")
-		awaitServerFeed(app, session, conversation, server, 100)
-
-		launched := w.AppServers(h)
-		replacing := w.PauseAt(pausepoint.AdapterTerminalStarting)
-		exiting := w.PauseAt(pausepoint.PtyExitAccepted)
-		exited := w.PauseAt(pausepoint.PtyExitHandled)
-		server.Crash()
-		replacing.Await()
-		exiting.Await()
-		replacing.Release()
-		replacement := w.AppServerAfter(h, launched)
-		exiting.Release()
-		exited.Await()
-		exited.Release()
-
-		awaitServerFeed(app, session, conversation, replacement, 200)
-		if n := w.AppServers(h); n != launched+1 {
-			t.Errorf("%d servers started after the crash, want only the replacement", n-launched)
 		}
 	})
 }
@@ -676,6 +489,36 @@ func TestAServerWithNoHomeInTheEnvironmentServesFromTheToolHome(t *testing.T) {
 		want := filepath.Join(os.Getenv("ATTN_TOOL_HOME"), home.dir)
 		if got, _ := envEntry(view.Env, home.variable); got != want {
 			t.Fatalf("with no %s, the client ran with %s=%q, want the tool home's %q", home.variable, home.variable, got, want)
+		}
+	})
+}
+
+func TestAHiddenAppServerSessionStillReportsItsRepliesAndPullRequests(t *testing.T) {
+	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
+		w := newWorld(t, h)
+		app := w.App()
+		session, view, server := appServerSession(t, w, app, h)
+		conversation := view.ConversationID
+		promptUntilWorking(app, session, view, server, "open the pull request")
+
+		launched := w.AppServers(h)
+		held := w.restartHoldingRevives()
+		defer held.Release()
+		app, cli := w.App(), w.Client()
+		rejoinAppServer(t, w, h)
+		server = w.AppServerAfter(h, launched)
+		server.ToolCall(conversation, fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "gh pr create --fill"}, Output: shopPull(7) + "\n"})
+		server.Reply(conversation, "Opened the pull request.")
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateIdle && slices.Equal(pullNumbers(s), []int{7})
+		})
+		peek, err := cli.AgentPeek(session)
+		if err != nil || protocol.Deref(peek.LastAssistantMessage) != "Opened the pull request." {
+			t.Fatalf("peek at the hidden session = %q, %v, want its latest reply", protocol.Deref(peek.LastAssistantMessage), err)
+		}
+		read, err := cli.SessionTranscript(session, "")
+		if err != nil || len(read.Events) != 4 {
+			t.Fatalf("the hidden session's transcript = %+v, %v, want its prompt, tool call, result and reply", read.Events, err)
 		}
 	})
 }

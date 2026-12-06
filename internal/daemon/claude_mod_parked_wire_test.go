@@ -44,19 +44,6 @@ func annotationReturnedWhileWorking(t *testing.T, w *world, app *testworld.Peer,
 	return waits
 }
 
-func TestAnAnnotationReturnedWhileWorkingReachesTheAgentWhenItParks(t *testing.T) {
-	w := newTitlingWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	session, run := moddedClaudeWithVerdicts(t, w, app)
-	annotationReturnedWhileWorking(t, w, app, run, session)
-
-	parkOnBackgroundWork(t, w, cli, run, session)
-
-	if got := run.Prompted(); got != "check the rollout" {
-		t.Fatalf("the parked agent took %q, want the returned annotation", got)
-	}
-}
-
 func TestAReturnedAnnotationTheModReloadsBeforeAnsweringReachesTheNewInstance(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

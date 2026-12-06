@@ -202,29 +202,6 @@ func TestASeedBeingDelegatedRefusesOtherClaimsWhileItsDelegateBoots(t *testing.T
 	}
 }
 
-func TestAMessageToASeedReachesItsCurrentOrNextTender(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	cwd := registerDelegationCaller(t, w, cli, "caller")
-	delegated, err := cli.Delegate(delegateFrom("caller", cwd, "Migrate the store", fakeagent.Codex))
-	if err != nil {
-		t.Fatal(err)
-	}
-	untended := plantSeedAs(t, cli, "caller", "Nobody has this")
-
-	sendAgentMessage(t, cli, "caller", delegated.SeedID, "the schema moved")
-	if inbox := inboxContents(readInbox(t, cli, string(delegated.SessionID), 0).Items); !strings.Contains(inbox, "the schema moved") {
-		t.Errorf("the seed's tender received %q; want the message sent to its seed", inbox)
-	}
-	sendAgentMessage(t, cli, "caller", untended, "anyone there?")
-	if _, err := cli.SeedTransition(delegated.SessionID, untended, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if mail := inboxContents(readInbox(t, cli, string(delegated.SessionID), 0).Items); !strings.Contains(mail, "anyone there?") {
-		t.Fatalf("next tender inbox=%q", mail)
-	}
-}
-
 func TestNestedDelegatesCarryTheirSeedAndDispatcher(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()

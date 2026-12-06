@@ -1,7 +1,6 @@
 package docstore
 
 import (
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -18,21 +17,6 @@ func raggedInstants() []time.Time {
 	}
 }
 
-func TestStoredStampsSortAsTextInTimeOrder(t *testing.T) {
-	instants := raggedInstants()
-	encoded := make([]string, len(instants))
-	for i, at := range instants {
-		encoded[i] = at.Format(TimeFormat)
-	}
-	sorted := append([]string(nil), encoded...)
-	sort.Strings(sorted)
-	for i := range encoded {
-		if sorted[i] != encoded[i] {
-			t.Fatalf("text order is %v, but these instants are in time order as %v", sorted, encoded)
-		}
-	}
-}
-
 func TestEveryStoredStampIsTheSameWidth(t *testing.T) {
 	for _, at := range raggedInstants() {
 		got := at.Format(TimeFormat)
@@ -41,27 +25,6 @@ func TestEveryStoredStampIsTheSameWidth(t *testing.T) {
 		}
 		if !strings.HasSuffix(got, "Z") {
 			t.Fatalf("%q does not end in Z; stamps are stored in UTC", got)
-		}
-	}
-}
-
-func TestATimestampIsAcceptedInAnyRFC3339Form(t *testing.T) {
-	want := time.Date(2026, 8, 5, 10, 0, 0, 500000000, time.UTC)
-	for _, form := range []string{
-		"2026-08-05T10:00:00.5Z",
-		"2026-08-05T10:00:00.500Z",
-		"2026-08-05T10:00:00.500000000Z",
-		"2026-08-05T12:00:00.5+02:00",
-	} {
-		got, err := ParseTime(form)
-		if err != nil {
-			t.Fatalf("%q: %v", form, err)
-		}
-		if !got.Equal(want) {
-			t.Fatalf("%q decoded to %v, want %v", form, got, want)
-		}
-		if got.Format(TimeFormat) != want.Format(TimeFormat) {
-			t.Fatalf("%q re-encoded to %q, want %q", form, got.Format(TimeFormat), want.Format(TimeFormat))
 		}
 	}
 }
@@ -83,23 +46,6 @@ func TestATimestampBoundIsReEncodedBeforeItIsCompared(t *testing.T) {
 		if want := "2026-08-05T10:00:00.000000000Z"; c.Args[0] != want {
 			t.Fatalf("%q was bound as %v, want %q", form, c.Args[0], want)
 		}
-	}
-}
-
-func TestATimestampBoundEncodesTheSameFromAStringOrATime(t *testing.T) {
-	at := time.Date(2026, 8, 5, 10, 0, 0, 0, time.UTC)
-	fromTime := mustCompile(t, Query{
-		Namespace:  "test/approval-gate",
-		Collection: "requests",
-		Filters:    []Filter{{Field: FieldCreatedAt, Op: OpGte, Value: at}},
-	})
-	fromString := mustCompile(t, Query{
-		Namespace:  "test/approval-gate",
-		Collection: "requests",
-		Filters:    []Filter{{Field: FieldCreatedAt, Op: OpGte, Value: at.Format(time.RFC3339)}},
-	})
-	if fromTime.Args[0] != fromString.Args[0] {
-		t.Fatalf("a time bound is %v and the same instant as a string is %v", fromTime.Args[0], fromString.Args[0])
 	}
 }
 

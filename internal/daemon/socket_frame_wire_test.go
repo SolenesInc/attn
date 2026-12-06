@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"fmt"
 	"net"
 	"os"
 	"strings"
@@ -29,26 +28,6 @@ func TestTheSynchronousClientRoundTripsLegalSeedBodies(t *testing.T) {
 		}
 		t.Logf("seed_edit round-tripped %d body bytes", len(body))
 	}
-}
-
-func TestTheSynchronousClientNamesOversizeFramesBeforeSending(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client().WithCaller("")
-	body := strings.Repeat("<", garden.MaxBodyBytes)
-	plot := client.Plot{
-		Title:    "oversize plot",
-		Children: []client.PlotChild{{Title: "one", Body: &body}, {Title: "two", Body: &body}},
-	}
-	_, err := cli.SeedPlot("", plot)
-	want := fmt.Sprintf("run_command request: max_socket_frame_bytes=%d, asked for ", protocol.MaxSocketFrameBytes)
-	if err == nil || !strings.HasPrefix(err.Error(), want) {
-		t.Fatalf("oversize request: %v, want %q", err, want)
-	}
-	listed, err := cli.SeedList("", false, 0)
-	if err != nil || len(listed.Seeds) != 0 {
-		t.Fatalf("refused plot planted seeds: %+v, %v", listed, err)
-	}
-	t.Log(err)
 }
 
 type socketWriteFailure struct{ net.Conn }

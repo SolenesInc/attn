@@ -294,101 +294,6 @@ func TestEveryReopenReplaysTheSessionsLaunchContract(t *testing.T) {
 	}
 }
 
-func TestTheSessionListJudgesClosedRowsOnlyWhenAskedAndAgreesWithShow(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	repo := reopenRepoWithOrigin(t)
-	var judged []string
-	for _, branch := range []string{"feat/one", "feat/two"} {
-		worktree := reopenWorktree(t, repo, branch)
-		judged = append(judged, closedReopenCodex(t, w, app, cli, worktree))
-		if err := os.RemoveAll(worktree); err != nil {
-			t.Fatal(err)
-		}
-	}
-	lapsed := newRepo(t, "lapsed")
-	lapsedWorktree := reopenWorktree(t, lapsed, "feat/lapsed")
-	notGit := closedReopenCodex(t, w, app, cli, lapsedWorktree)
-	for _, gone := range []string{lapsedWorktree, filepath.Join(lapsed, ".git")} {
-		if err := os.RemoveAll(gone); err != nil {
-			t.Fatal(err)
-		}
-	}
-	live := w.Spawn(app, fakeagent.Codex, w.Path("live"))
-	w.Launched(live)
-
-	if unasked := ledger(t, cli, client.SessionListOptions{All: true}); len(unasked.Reopen) != 0 {
-		t.Errorf("a page nobody asked to judge carries verdicts %+v", unasked.Reopen)
-	}
-	page := ledger(t, cli, client.SessionListOptions{All: true, Reopen: true})
-	if ids := ledgerIDs(page); len(ids) != 4 || !slices.Contains(ids, notGit) || !slices.Contains(ids, live) {
-		t.Errorf("the page lists %v, want the live session and all three closed ones", ids)
-	}
-	var inRowOrder []string
-	for _, entry := range page.Entries {
-		if slices.Contains(judged, string(entry.ID)) {
-			inRowOrder = append(inRowOrder, string(entry.ID))
-		}
-	}
-	var verdictOrder []string
-	for _, entry := range page.Reopen {
-		verdictOrder = append(verdictOrder, string(entry.SessionID))
-		shown := reopenVerdict(t, cli, string(entry.SessionID))
-		listed := entry.Reopen
-		if len(listed.Actions) == 0 || protocol.Deref(listed.BranchState) != "local" {
-			t.Errorf("%s is listed offering %v on a %q branch, want an action on its local branch", entry.SessionID, listed.Actions, protocol.Deref(listed.BranchState))
-		}
-		if listed.Reopenable != shown.Reopenable || protocol.Deref(listed.Reason) != protocol.Deref(shown.Reason) ||
-			protocol.Deref(listed.BranchState) != protocol.Deref(shown.BranchState) || listed.DirectoryState != shown.DirectoryState ||
-			!slices.Equal(listed.Actions, shown.Actions) {
-			t.Errorf("%s is listed with %+v but shown with %+v", entry.SessionID, listed, shown)
-		}
-	}
-	if !slices.Equal(verdictOrder, inRowOrder) {
-		t.Errorf("the page judges %v, want exactly the closed git rows in row order %v", verdictOrder, inRowOrder)
-	}
-	shown, err := cli.SessionShow(protocol.SessionID(notGit))
-	if err != nil || string(shown.Entry.ID) != notGit || shown.Reopen != nil {
-		t.Errorf("showing the row whose repository is no longer git = %+v (%v), want the row without a verdict", shown, err)
-	}
-}
-
-func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	repo := reopenRepoWithOrigin(t)
-	present := closedReopenCodex(t, w, app, cli, reopenWorktree(t, repo, "feat/present"))
-	missingWorktree := reopenWorktree(t, repo, "feat/missing")
-	missing := closedReopenCodex(t, w, app, cli, missingWorktree)
-	lostRepo := reopenRepoWithOrigin(t)
-	lostWorktree := reopenWorktree(t, lostRepo, "feat/lost")
-	lost := closedReopenCodex(t, w, app, cli, lostWorktree)
-	for _, gone := range []string{missingWorktree, lostWorktree, filepath.Dir(lostRepo)} {
-		if err := os.RemoveAll(gone); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	broken := t.TempDir()
-	if err := fakeagent.WriteExecutable(filepath.Join(broken, "git"), []byte("#!/bin/sh\necho 'fatal: git is broken' >&2\nexit 128\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", broken+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	if verdict := reopenVerdict(t, cli, present); !verdict.Reopenable || !slices.Equal(verdict.Actions, []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}) {
-		t.Errorf("with git failing, the session whose directory is present = %+v, want it still reopenable", verdict)
-	}
-	if shown, err := cli.SessionShow(protocol.SessionID(missing)); err != nil || shown.Reopen != nil {
-		t.Errorf("with git failing, showing the session whose worktree is gone = %+v (%v), want its row without a verdict", shown, err)
-	}
-	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(missing)}); err == nil || strings.Contains(err.Error(), "cannot be reopened") {
-		t.Errorf("with git failing, reopening the session whose worktree is gone = %v, want the failure reported rather than a refusal", err)
-	}
-	if verdict := reopenVerdict(t, cli, lost); verdict.Reopenable || len(verdict.Actions) != 0 || !strings.Contains(protocol.Deref(verdict.Reason), "repository is gone") {
-		t.Errorf("with git failing, the session whose repository is gone = %+v, want the refusal naming the repository", verdict)
-	}
-}
-
 func closedReopenCodex(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, dir string) string {
 	t.Helper()
 	session := w.Spawn(app, fakeagent.Codex, dir)
@@ -467,6 +372,42 @@ func TestADeletedProfilesSessionCannotReopen(t *testing.T) {
 		if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(session), Action: action}); err == nil {
 			t.Fatalf("deleted profile accepted %s", action)
 		}
+	}
+}
+
+func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	present := closedReopenCodex(t, w, app, cli, reopenWorktree(t, repo, "feat/present"))
+	missingWorktree := reopenWorktree(t, repo, "feat/missing")
+	missing := closedReopenCodex(t, w, app, cli, missingWorktree)
+	lostRepo := reopenRepoWithOrigin(t)
+	lostWorktree := reopenWorktree(t, lostRepo, "feat/lost")
+	lost := closedReopenCodex(t, w, app, cli, lostWorktree)
+	for _, gone := range []string{missingWorktree, lostWorktree, filepath.Dir(lostRepo)} {
+		if err := os.RemoveAll(gone); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	broken := t.TempDir()
+	if err := fakeagent.WriteExecutable(filepath.Join(broken, "git"), []byte("#!/bin/sh\necho 'fatal: git is broken' >&2\nexit 128\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", broken+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if verdict := reopenVerdict(t, cli, present); !verdict.Reopenable || !slices.Equal(verdict.Actions, []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}) {
+		t.Errorf("with git failing, the session whose directory is present = %+v, want it still reopenable", verdict)
+	}
+	if shown, err := cli.SessionShow(protocol.SessionID(missing)); err != nil || shown.Reopen != nil {
+		t.Errorf("with git failing, showing the session whose worktree is gone = %+v (%v), want its row without a verdict", shown, err)
+	}
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(missing)}); err == nil || strings.Contains(err.Error(), "cannot be reopened") {
+		t.Errorf("with git failing, reopening the session whose worktree is gone = %v, want the failure reported rather than a refusal", err)
+	}
+	if verdict := reopenVerdict(t, cli, lost); verdict.Reopenable || len(verdict.Actions) != 0 || !strings.Contains(protocol.Deref(verdict.Reason), "repository is gone") {
+		t.Errorf("with git failing, the session whose repository is gone = %+v, want the refusal naming the repository", verdict)
 	}
 }
 

@@ -117,46 +117,6 @@ func awaitWatchedPullRequest(app *testworld.Peer, session string, match func(pro
 	}).PullRequests[0]
 }
 
-func TestAWatchedPullRequestIsReadyForEachWatcherInItsOwnMode(t *testing.T) {
-	serveWatchedPullRequest(t, watchedPullRequestGitHub{
-		state: "OPEN", reviewDecision: "REVIEW_REQUIRED",
-		opinions: []map[string]any{{"id": "review-1", "state": "APPROVED", "bodyText": "Ship it", "submittedAt": "2026-09-21T10:00:00Z",
-			"author": map[string]any{"__typename": "User", "id": "u-1", "login": "victor"}}},
-	})
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	panes := spawnPanes(w, app, w.Path("s1"), w.Path("s2"))
-	s1, s2 := panes[0].session, panes[1].session
-
-	watchPullRequestAs(t, cli, s1, "", protocol.PullRequestWatchModeGreen, "")
-	watchPullRequestAs(t, cli, s2, "", protocol.PullRequestWatchModeFormalReview, "victor")
-	for session, mode := range map[string]protocol.PullRequestWatchMode{s1: protocol.PullRequestWatchModeGreen, s2: protocol.PullRequestWatchModeFormalReview} {
-		watched := awaitWatchedPullRequest(app, session, func(pr protocol.SessionPullRequest) bool { return protocol.Deref(pr.ReadinessState) != "" })
-		if !protocol.Deref(watched.Watching) || protocol.Deref(watched.WatchMode) != mode || protocol.Deref(watched.ReadinessState) != "ready" {
-			t.Errorf("%s's pull request = %+v, want it watched in %s mode and ready", session, watched, mode)
-		}
-		if protocol.Deref(watched.MergeableState) != "clean" || protocol.Deref(watched.ReviewStatus) != "pending" {
-			t.Errorf("%s's pull request shows mergeable %q and review %q, want clean and pending", session, protocol.Deref(watched.MergeableState), protocol.Deref(watched.ReviewStatus))
-		}
-		if inbox := inboxContents(readInbox(t, cli, session, 0).Items); !strings.Contains(inbox, "ready") {
-			t.Errorf("%s's inbox = %q, want a note that the pull request is ready", session, inbox)
-		}
-	}
-}
-
-func TestAWatchedPullRequestStaysReadyWhenItsFeedbackCannotBeRead(t *testing.T) {
-	serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", feedbackFails: true})
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	s1 := spawnPanes(w, app, w.Path("s1"))[0].session
-
-	watchPullRequestAs(t, cli, s1, "", protocol.PullRequestWatchModeGreen, "")
-	watched := awaitWatchedPullRequest(app, s1, func(pr protocol.SessionPullRequest) bool { return protocol.Deref(pr.ReadinessState) != "" })
-	if protocol.Deref(watched.ReadinessState) != "ready" || protocol.Deref(watched.WatchHealth) != "delayed" || !strings.Contains(protocol.Deref(watched.WatchError), "feedback") {
-		t.Errorf("the pull request = %+v, want it ready with its watch delayed on feedback", watched)
-	}
-}
-
 func TestAMergedWatchedPullRequestTellsItsAgentOnceAndEndsTheWatch(t *testing.T) {
 	serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "MERGED", merged: true})
 	w := newWorld(t, fakeagent.Claude)

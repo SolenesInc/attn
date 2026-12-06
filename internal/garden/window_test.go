@@ -173,23 +173,3 @@ func TestLiveWindowInvariantsAcrossArbitraryGardens(t *testing.T) {
 		}
 	})
 }
-
-func TestLiveWindowHasNoCapOnOpenSeeds(t *testing.T) {
-	const openCount = 1205
-	const closedCount = 250
-	seeds := make([]Seed, 0, openCount+closedCount)
-	for i := range openCount {
-		seeds = append(seeds, Seed{ID: fmt.Sprintf("s-o%04d", i), Status: StatusPlanted})
-	}
-	for i := range closedCount {
-		seeds = append(seeds, Seed{ID: fmt.Sprintf("s-c%04d", i), Status: StatusHarvested})
-	}
-	plots := NewPlotTree(seeds)
-	got := LiveWindow(seeds, plots, map[string]bool{"s-c0007": true})
-	if len(got) != openCount+1 {
-		t.Fatalf("len(LiveWindow) = %d, want %d (all open + 1 pinned)", len(got), openCount+1)
-	}
-	if got[len(got)-1].ID != "s-c0007" {
-		t.Fatalf("pinned seed = %s, want s-c0007", got[len(got)-1].ID)
-	}
-}

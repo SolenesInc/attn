@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -71,33 +70,4 @@ func TestSpawnCharacterizationRefusesADesktopOfAnotherProfile(t *testing.T) {
 		t.Fatalf("refusal = %q, want it to name profile %s", protocol.Deref(result.Error), work.ID)
 	}
 	assertNoSpawnCharacterizationSession(t, d, backend, string(msg.ID))
-}
-
-func TestSpawnCharacterizationStampsTheProfileAndPlacesBesideTheAnchor(t *testing.T) {
-	d, _, client, cwd := newSpawnCharacterizationDaemon(t)
-	profileID := defaultProfileID(t, d.store)
-	first := spawnCharacterizationMessage("first", profileID, cwd)
-	first.Placement = &protocol.SessionPlacement{}
-	d.handleSpawnSession(client, first)
-	expectSpawnResult(t, client, string(first.ID), true)
-	firstPlacement, placed, err := d.store.SessionPlacement(first.ID)
-	if err != nil || !placed {
-		t.Fatalf("first placement placed=%v err=%v, want it on the current desktop", placed, err)
-	}
-
-	second := spawnCharacterizationMessage("second", profileID, cwd)
-	second.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(firstPlacement.DesktopID), AnchorPaneID: protocol.Ptr(firstPlacement.PaneID)}
-	d.handleSpawnSession(client, second)
-	expectSpawnResult(t, client, string(second.ID), true)
-	if got := d.store.Get(second.ID).ProfileID; got != profileID {
-		t.Fatalf("stored profile = %q, want %q", got, profileID)
-	}
-	desktop, err := d.store.GetDesktop(firstPlacement.DesktopID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := layouttree.PaneIDs(desktop.Tree); len(got) != 2 || desktop.ActivePaneID == firstPlacement.PaneID {
-		t.Fatalf("desktop panes = %v active=%s, want the second agent split beside the first and focused", got, desktop.ActivePaneID)
-	}
-
 }

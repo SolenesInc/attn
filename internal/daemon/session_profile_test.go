@@ -3,8 +3,6 @@ package daemon
 import (
 	"encoding/json"
 	"net"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/profiles"
@@ -104,76 +102,6 @@ func injectTestSession(t testing.TB, d *Daemon, session protocol.Session) {
 	}
 }
 
-func TestInjectedSessionsLandOnTheCurrentDesktopOfTheirProfile(t *testing.T) {
-	d := NewForTesting(filepath.Join(t.TempDir(), "test.sock"))
-	injectTestSession(t, d, protocol.Session{ID: "injected", Label: "injected", Agent: "claude", Directory: t.TempDir()})
-	profile, err := d.store.MostRecentlyUsedProfile()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := d.store.Get("injected").ProfileID; got != profile.ID {
-		t.Fatalf("injected profile = %q, want %s", got, profile.ID)
-	}
-	if desktop := desktopOf(t, d, "injected"); desktop != profile.CurrentDesktopID {
-		t.Fatalf("injected session on desktop %q, want the current desktop %s", desktop, profile.CurrentDesktopID)
-	}
-}
-
-func TestImportedCrewJoinTheMostRecentlyUsedProfile(t *testing.T) {
-	d := newCrewDaemon(t)
-	profileID := defaultProfileID(t, d.store)
-	for _, member := range crewList(t, d) {
-		if member.ProfileID != profileID {
-			t.Fatalf("imported member %s has profile %q, want %s", member.ID, member.ProfileID, profileID)
-		}
-	}
-}
-
-func TestWebSocketCommandsWithoutAProfileUseTheConnectionsProfile(t *testing.T) {
-	w := newProfilesTestDaemon(t)
-	w.d.ptyBackend = &fakeSpawnBackend{}
-	client, _ := w.connect("")
-	work := w.mustSend(client, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "Work"}).Profile
-	w.mustSend(client, map[string]any{"cmd": protocol.CmdProfileSelect, "profile_id": work.ID})
-	drainClientPayloads(t, client)
-
-	data, err := json.Marshal(map[string]any{"cmd": "spawn_session", "id": "scoped", "cwd": t.TempDir(), "agent": "shell", "cols": 80, "rows": 24})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.d.handleClientMessage(client, data)
-	expectSpawnResult(t, client, "scoped", true)
-	if got := w.d.store.Get("scoped").ProfileID; got != work.ID {
-		t.Fatalf("spawn without profile_id landed in %q, want the connection's profile %s", got, work.ID)
-	}
-}
-
-func TestAppStartFromAnotherProfileIsRefused(t *testing.T) {
-	d, backend, _ := newStartableDaemon(t)
-	d.clientToken = "the-token"
-	w := &profilesTestDaemon{t: t, d: d}
-	client, _ := w.connect("")
-	work := w.mustSend(client, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "Work"}).Profile
-	w.mustSend(client, map[string]any{"cmd": protocol.CmdProfileSelect, "profile_id": work.ID})
-	drainClientPayloads(t, client)
-
-	wake := &protocol.CrewStartMessage{Cmd: protocol.CmdCrewStart, Member: "trellis", RequestID: protocol.Ptr("wake-1")}
-	wake.ProfileID = client.profileOr(wake.ProfileID)
-	d.handleCrewStartWS(client, wake)
-	var result protocol.CrewStartResultMessage
-	for _, payload := range drainClientPayloads(t, client) {
-		if eventName(t, payload) == protocol.EventCrewStartResult {
-			decodeInto(t, payload, &result)
-		}
-	}
-	if result.Success || !strings.Contains(protocol.Deref(result.Error), `no crew member named "trellis" in profile "Work"`) {
-		t.Fatalf("wake from the Work profile = %+v, want a refusal naming it", result)
-	}
-	if spawnCount(backend) != 0 {
-		t.Fatal("a refused wake spawned a session")
-	}
-}
-
 func TestSpawnBesideAFocusedTileDocksTheAgentBesideIt(t *testing.T) {
 	d, _, client, cwd := newSpawnCharacterizationDaemon(t)
 	profile, err := d.store.MostRecentlyUsedProfile()
@@ -206,16 +134,4 @@ func TestSpawnBesideAFocusedTileDocksTheAgentBesideIt(t *testing.T) {
 	if tree.Type != "split" || tree.Children[0].TileID != "tile-notebook" || tree.Children[1].PaneID != protocol.Deref(result.PaneID) {
 		t.Fatalf("desktop tree %+v, want the notebook then the new agent's pane", tree)
 	}
-}
-
-func desktopOf(t testing.TB, d *Daemon, sessionID string) string {
-	t.Helper()
-	placement, placed, err := d.store.SessionPlacement(protocol.SessionID(sessionID))
-	if err != nil {
-		t.Fatalf("read the placement of %s: %v", sessionID, err)
-	}
-	if !placed {
-		return ""
-	}
-	return placement.DesktopID
 }

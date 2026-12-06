@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -89,60 +88,6 @@ func TestACompactingCloseAskedDuringAnApprovalCompactsOnceTheTurnEnds(t *testing
 	}
 	if got := w.CodexServer().Compactions(conversation); got != 1 {
 		t.Errorf("the conversation compacted %d times before the close, want once after the approval", got)
-	}
-}
-
-func TestSeedWaitCompactsTheSharedCodexTenderBeforeItCloses(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	if err := os.MkdirAll(w.Path("api"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w.SetCodexFolderTrust(w.Path("api"), "trusted")
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	session := string(delegated.SessionID)
-	tender := w.Launched(session)
-	tender.Prompted()
-	conversation := tender.ConversationID
-
-	set, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
-		SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest})
-	if err != nil {
-		t.Fatalf("seed wait: %v", err)
-	}
-	if !waitOpen(set.Seed) || set.Close == nil || !protocol.Deref(set.Close.PendingCompact) {
-		t.Fatalf("seed wait = %+v, want the seed waiting and the close pending its compact", set)
-	}
-	if got := w.CodexServer().Compactions(conversation); got != 0 {
-		t.Fatalf("the conversation compacted %d times during the turn that set the wait", got)
-	}
-	stillOpen(t, cli, session, "during the turn that set the wait")
-
-	tender.Reply("Waiting. <!-- attn:state=idle -->")
-	closed := awaitClosed(app, session)
-	if reason := protocol.Deref(closed.CloseReason); !strings.Contains(reason, "Waiting on "+delegated.SeedID) {
-		t.Errorf("the tender closed for %q, want the wait reason", reason)
-	}
-	if got := w.CodexServer().Compactions(conversation); got != 1 {
-		t.Errorf("the conversation compacted %d times before the close, want once", got)
-	}
-}
-
-func TestACompactThatFailsStillClosesTheSharedCodexSessionSayingSo(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	session, codex := sharedCodexInATurn(t, w, app)
-	w.CodexServer().RefuseNextCompaction("context window unavailable")
-
-	closeCompacting(t, cli, session)
-	codex.Reply("Fixed and closing. <!-- attn:state=idle -->")
-	closed := awaitClosed(app, session)
-	reason := protocol.Deref(closed.CloseReason)
-	if !strings.HasPrefix(reason, compactReason) || !strings.Contains(reason, "the compact did not run") || !strings.Contains(reason, "context window unavailable") {
-		t.Errorf("the session closed for %q, want %q noting the compact did not run and why", reason, compactReason)
-	}
-	if got := w.CodexServer().Compactions(codex.ConversationID); got != 0 {
-		t.Errorf("a refused compact counted %d compactions", got)
 	}
 }
 

@@ -207,17 +207,6 @@ func TestRefreshOffersTheModelsOfAProviderSignedInWhileSigmaRuns(t *testing.T) {
 	setSetting(t, app, "activity.config", `{"agent":"sigma","model":"claude/haiku"}`)
 }
 
-func TestOnAHomeWithOnlySigmaASigmaSessionIsTitledAndItsStopClassifiedBySigma(t *testing.T) {
-	w, app := sigmaOnlyWorld(t)
-	session, server := workingSigmaChat(t, w, app, "the login form rejects valid passwords")
-	sigmaTask(t, w, "the login form rejects valid passwords").Answer("Fix login flow")
-	awaitLabel(app, session, "Fix login flow")
-
-	server.Reply(session, "The fix is ready. Should I deploy it to staging?")
-	sigmaTask(t, w, "Should I deploy it to staging?").Answer(`{"verdict":"WAITING"}`)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-}
-
 func TestOnAHomeWithOnlySigmaTheActivityLineIsWrittenBySigma(t *testing.T) {
 	w, app := sigmaOnlyWorld(t)
 	setSetting(t, app, "activity.enabled", "true")

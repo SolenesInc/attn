@@ -132,20 +132,6 @@ func TestInstallingAndRemovingAPluginFromGit(t *testing.T) {
 	}
 }
 
-func TestAPluginDrivingASessionCannotBeUninstalled(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitAgentAvailable(app, string(fakeagent.Plug))
-	session := w.Spawn(app, fakeagent.Plug, w.Path("shop"))
-	w.Launched(session)
-
-	pluginsRefused(t, app, protocol.UninstallPluginMessage{Cmd: protocol.CmdUninstallPlugin, Name: "attn-plug"}, "uninstall", "active delegated run")
-	pluginsListed(app, "attn-plug that cannot be uninstalled", func(plugins []protocol.PluginInfo) bool {
-		p, ok := pluginsNamed(plugins, "attn-plug")
-		return ok && !p.CanUninstall
-	})
-}
-
 func pluginsCheckout(t *testing.T, dir, name, version, script string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {

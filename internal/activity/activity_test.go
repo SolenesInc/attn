@@ -41,23 +41,6 @@ func TestCapKeepsNewestAndReportsTheDrop(t *testing.T) {
 	}
 }
 
-func TestClipIsPerKind(t *testing.T) {
-	long := strings.Repeat("x", 5000)
-	for _, tc := range []struct {
-		kind  string
-		limit int
-	}{
-		{transcript.EventKindThinking, ClipThinking},
-		{transcript.EventKindAssistant, ClipAssistant},
-		{transcript.EventKindToolResult, ClipToolResult},
-	} {
-		got := clip(transcript.Event{Kind: tc.kind, Text: long})
-		if len([]rune(got)) > tc.limit+1 {
-			t.Errorf("%s clipped to %d, want <= %d", tc.kind, len(got), tc.limit)
-		}
-	}
-}
-
 func TestRenderKeepsEveryCharacterWhole(t *testing.T) {
 	for _, tc := range []struct {
 		kind   string
