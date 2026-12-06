@@ -340,10 +340,10 @@ func (w *world) closeWatchWindows() {
 	go func() {
 		defer close(done)
 		for {
-			if _, ok := w.clock.AwaitTimer(ctx, notebook.WatchDebounceTimer); !ok {
+			if !w.clock.AwaitArmed(ctx, notebook.WatchDebounceTimer) {
 				return
 			}
-			w.clock.Advance(notebook.WatchDebounce)
+			w.clock.Fire(notebook.WatchDebounceTimer)
 		}
 	}()
 	w.T.Cleanup(func() {
