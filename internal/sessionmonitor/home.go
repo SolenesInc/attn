@@ -36,6 +36,7 @@ type Policy struct {
 	AutoSettle         AutoSettleSettings
 	Headless           bool
 	TitlesAllowed      bool
+	CrewBound          bool
 	QuietNotifications bool
 	ReplaysStates      bool
 	Signals            harness.Signals

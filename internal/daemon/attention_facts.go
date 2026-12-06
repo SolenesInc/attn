@@ -71,7 +71,42 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 	facts.Wakes = append(facts.Wakes, d.askWakes(session.ID, now, latest(turn.OpenedAt, turn.SettledAt))...)
 	facts.Delegates = d.attentionDelegates(ctx, session.ID)
 	facts.WatchedPRs = d.watchedPullRequests(session.ID)
+	facts.Automation = d.automationOf(session.ID, now)
 	return facts
+}
+
+func (d *Daemon) automationOf(session protocol.SessionID, now time.Time) *attention.Automation {
+	record, err := d.store.GetLatestAutomationProvenanceRecordForSession(session)
+	if err != nil {
+		d.logf("attention facts: automation of %s: %v", session, err)
+	}
+	if record == nil {
+		return nil
+	}
+	provenance, spec, err := automationProvenance(*record)
+	if err != nil {
+		d.logf("attention facts: automation of %s: %v", session, err)
+		return nil
+	}
+	if protocol.Deref(provenance.Superseded) {
+		return &attention.Automation{Name: record.DefinitionName, Replaced: true}
+	}
+	if record.SingletonSessionID != session || spec.Trigger.Schedule == nil {
+		return nil
+	}
+	definition, err := d.store.GetAutomationDefinition(record.DefinitionID)
+	if err != nil {
+		d.logf("attention facts: automation %d of %s: %v", record.DefinitionID, session, err)
+	}
+	if definition == nil {
+		return nil
+	}
+	next, due := d.automationNextRun(*definition, *spec.Trigger.Schedule, now)
+	if !due {
+		return nil
+	}
+	nextRunIn := attention.AgeOf(now, next)
+	return &attention.Automation{Name: record.DefinitionName, NextRunIn: &nextRunIn}
 }
 
 func openTool(session *protocol.Session, since, now time.Time) *attention.Tool {

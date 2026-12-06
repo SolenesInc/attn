@@ -347,25 +347,27 @@ func (d *Daemon) buildAutomationDefinitionSummary(def store.AutomationDefinition
 	if spec.Trigger.Schedule != nil {
 		summary.ScheduleCron = protocol.Ptr(spec.Trigger.Schedule.Cron)
 		summary.ScheduleTimeZone = protocol.Ptr(spec.Trigger.Schedule.TimeZone)
-		if def.Enabled {
-			summary.NextRunAt = d.automationNextRunAt(def.ID, *spec.Trigger.Schedule)
+		if next, due := d.automationNextRun(def, *spec.Trigger.Schedule, d.clock.Now()); due {
+			summary.NextRunAt = protocol.Ptr(next.Format(time.RFC3339))
 		}
 	}
 	return summary
 }
 
-func (d *Daemon) automationNextRunAt(definitionID int, schedule automation.ScheduleSpec) *string {
+func (d *Daemon) automationNextRun(def store.AutomationDefinition, schedule automation.ScheduleSpec, now time.Time) (time.Time, bool) {
+	if !def.Enabled {
+		return time.Time{}, false
+	}
 	compiled, err := automation.CompileSchedule(schedule)
 	if err != nil {
-		d.logf("automation next run compile %d: %v", definitionID, err)
-		return nil
+		d.logf("automation next run compile %d: %v", def.ID, err)
+		return time.Time{}, false
 	}
-	cursor, ok, err := d.store.GetAutomationScheduleCursor(definitionID)
+	cursor, ok, err := d.store.GetAutomationScheduleCursor(def.ID)
 	if err != nil {
-		d.logf("automation next run cursor %d: %v", definitionID, err)
-		return nil
+		d.logf("automation next run cursor %d: %v", def.ID, err)
+		return time.Time{}, false
 	}
-	now := d.clock.Now()
 	if !ok {
 		cursor = now
 	}
@@ -374,9 +376,9 @@ func (d *Daemon) automationNextRunAt(definitionID int, schedule automation.Sched
 		upcoming = compiled.Upcoming(now, 1)
 	}
 	if len(upcoming) == 0 {
-		return nil
+		return time.Time{}, false
 	}
-	return protocol.Ptr(upcoming[0].Format(time.RFC3339))
+	return upcoming[0], true
 }
 
 func (d *Daemon) automationRunSummary(run store.AutomationRunWithOccurrenceKey) protocol.AutomationRunSummary {

@@ -25,6 +25,7 @@ type Facts struct {
 	Delegates            []Delegate            `json:"delegates,omitempty"`
 	Launch               Launch                `json:"launch"`
 	ResultGoesTo         Recipient             `json:"result_goes_to"`
+	Automation           *Automation           `json:"automation,omitempty"`
 	Stake                *Seed                 `json:"stake,omitempty"`
 	Tended               []Seed                `json:"tended,omitempty"`
 	WatchedPRs           []PR                  `json:"watched_prs,omitempty"`
@@ -80,6 +81,11 @@ func (f Facts) Fingerprint() string {
 		tool.OpenFor = 0
 		f.OpenTool = &tool
 	}
+	if f.Automation != nil {
+		automation := *f.Automation
+		automation.NextRunIn = nil
+		f.Automation = &automation
+	}
 	f.Wakes = slices.Clone(f.Wakes)
 	for i := range f.Wakes {
 		f.Wakes[i].In, f.Wakes[i].Waited = nil, nil
@@ -124,6 +130,12 @@ const (
 	ResultToDispatcher Recipient = "dispatcher"
 	ResultToNobody     Recipient = "nobody"
 )
+
+type Automation struct {
+	Name      string `json:"name"`
+	NextRunIn *Age   `json:"next_run_in,omitempty"`
+	Replaced  bool   `json:"replaced,omitempty"`
+}
 
 type Tool struct {
 	Reason  string `json:"reason,omitempty"`

@@ -29,8 +29,14 @@ func supervisorWorld(t *testing.T, answer func(*fakeagent.HeadlessTask)) (*world
 
 func supervisorWorldOf(t *testing.T, harness fakeagent.Harness, answer func(*fakeagent.HeadlessTask)) (*world, *testworld.Peer, chan string) {
 	t.Helper()
-	judged := make(chan string, 8)
 	w := newTitlingWorld(t, harness)
+	app, judged := withSupervisor(t, w, answer)
+	return w, app, judged
+}
+
+func withSupervisor(t *testing.T, w *world, answer func(*fakeagent.HeadlessTask)) (*testworld.Peer, chan string) {
+	t.Helper()
+	judged := make(chan string, 8)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
@@ -47,7 +53,7 @@ func supervisorWorldOf(t *testing.T, harness fakeagent.Harness, answer func(*fak
 	setSetting(t, app, "attention_supervisor", "true")
 	setAnalyticsEnabled(app, "true")
 	registerSessions(t, w, w.Client(), "reviewer")
-	return w, app, judged
+	return app, judged
 }
 
 type attentionVerdictRecord struct {
