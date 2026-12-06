@@ -274,6 +274,31 @@ describe('a home that refuses a phone', () => {
   })
 })
 
+describe('a phone whose handshake the home does not answer', () => {
+  it('says to update attn on a home that closes at the handshake kind, and keeps the pairing', async () => {
+    cloudRelay.handshake = 'predates hybrid handshakes'
+    await connect()
+
+    expect(events.at(-1)).toEqual({
+      _tag: 'Closed',
+      reason:
+        'attn on Mac is too old for this app’s secure connection; update attn on Mac to the latest version',
+      revoked: false,
+    })
+  })
+
+  it('keeps the home’s own close meaning when the home refused the handshake first', async () => {
+    cloudRelay.handshake = 'refuses'
+    await connect()
+
+    expect(events.at(-1)).toEqual({
+      _tag: 'Closed',
+      reason: 'Mac ended this pairing; to use it again, pair from Settings → Phones',
+      revoked: true,
+    })
+  })
+})
+
 describe('a phone asks its home for a command the home does not serve', () => {
   it('fails that request naming the command and the home, and stays connected', async () => {
     await connect()

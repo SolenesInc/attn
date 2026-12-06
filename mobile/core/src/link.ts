@@ -132,6 +132,11 @@ type Pending = { readonly resolve: (reply: Reply) => void; readonly reject: (err
 const phoneAddress = (home: Home): string =>
   `${home.cloud.replace(/^http/, 'ws')}/v1/homes/${home.homeId}/device`
 
+const closedByHome = 4000
+
+const tooOldForHandshake = (homeName: string) =>
+  `attn on ${homeName} is too old for this app’s secure connection; update attn on ${homeName} to the latest version`
+
 const closeReason = (
   home: Home,
   url: string,
@@ -142,7 +147,7 @@ const closeReason = (
   if (pairing && event.code === 4403)
     return `this pairing code no longer works; show a new one in Settings → Phones on ${home.homeName}`
   switch (event.code) {
-    case 4000:
+    case closedByHome:
       return `${home.homeName} ended this pairing; to use it again, pair from Settings → Phones`
     case 4403:
       return `${home.homeName} no longer allows this phone; pair it again from Settings → Phones`
@@ -244,7 +249,7 @@ const openSocket = (
   }
 
   const handshake = async () => {
-    const first = pairing
+    const first: Readonly<Record<string, string>> = pairing
       ? { pairing_id: pairing.pairingId, device_name: keys.name }
       : { profile_id: home.profileId }
     const started = await startHandshake(
@@ -254,9 +259,9 @@ const openSocket = (
         staticPrivate: keys.noiseSecret,
         homeStaticPublic: fromBase64Url(home.homeNoisePub),
         phoneSignPub: keys.signPub,
-        ...(pairing ? { psk: pairing.secret } : {}),
+        ...(pairing ? { qrSecret: pairing.secret } : {}),
       },
-      new TextEncoder().encode(JSON.stringify(first)),
+      first,
     )
     if (ended) return
     transport = undefined
@@ -355,6 +360,7 @@ const openSocket = (
     if (finishHandshake) {
       const finish = finishHandshake
       finishHandshake = undefined
+      if (payload.length === 0) return
       const finished = await finish(payload)
       if (ended) return
       transport = finished
@@ -396,12 +402,13 @@ const openSocket = (
     })
   }
   socket.onclose = (event) =>
-    inOrder(() =>
+    inOrder(() => {
+      if (event.code === closedByHome && finishHandshake) refusal = tooOldForHandshake(home.homeName)
       end(
         closeReason(home, url, event, connId !== 0, pairing !== undefined),
-        event.code === 4000 || event.code === 4403,
-      ),
-    )
+        event.code === closedByHome || event.code === 4403,
+      )
+    })
   armDeadline()
 
   return {

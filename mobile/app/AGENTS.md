@@ -190,10 +190,11 @@ over 60 days old (before TestFlight's 90-day expiry).
   entitlements, and only the export step signs for the App Store using cloud
   certificates. Automatic signing during archive creates a new development
   certificate per ephemeral runner and hits Apple's cap.
-- **Export compliance.** `ITSAppUsesNonExemptEncryption` is `false` in
-  `app.json` because Noise uses Apple's CryptoKit and the phone's own
-  cryptography only signs. If the phone ever ships other cryptography, remove
-  that key and answer compliance in App Store Connect.
+- **Export compliance.** `app.json` sets no `ITSAppUsesNonExemptEncryption`,
+  because the phone's own JavaScript runs ML-KEM-768 (`@noble/post-quantum`)
+  in the Noise handshake, beside CryptoKit. App Store Connect asks the export
+  compliance question for each uploaded build until the answer is recorded in
+  `app.json`.
 - **Runner.** `testflight.yml` runs on `macos-26` with Xcode 26.6 through
   `DEVELOPER_DIR`; update that path if GitHub removes it from the image.
   Runners archive ad hoc, but Victor's Mac refuses it under Xcode 26.3 and

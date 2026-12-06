@@ -226,6 +226,35 @@ A device that sends `data` while its home is offline gets `presence` `0` back, a
 
 The Cloud Relay never reads, buffers or retries the payload. Each side caps its own frames; the home caps a frame at 64 KiB.
 
+### The handshake inside `data`
+
+The Cloud Relay forwards these bytes without reading them. They bind the home and the phone, and `internal/cloudlink/testdata/noise_vectors.json` pins them for both.
+
+A phone's first `data` frame on a socket is one byte naming the handshake kind, then Noise msg1. Every handshake uses Noise IK with the cipher suite `25519_ChaChaPoly_SHA256`, the home's Noise key from the QR code as the responder's static key, and this prologue, where the key is 32 raw bytes:
+
+```
+"attn-cloud/v1 noise\n" || device_sign_pub
+```
+
+| Kind | Pattern | msg1 payload (JSON) | psk |
+| ---- | ------- | ------------------- | --- |
+| 3 | IKpsk2 | `profile_id`, `mlkem_ek` | HKDF of the ML-KEM-768 shared key |
+| 4 | IKpsk2 | `pairing_id`, `device_name`, `mlkem_ek` | HKDF of the ML-KEM-768 shared key ‖ the QR secret |
+| 1 | IK | `profile_id` | none |
+| 2 | IKpsk2 | `pairing_id`, `device_name` | the QR secret |
+
+Kinds 3 and 4 are hybrid, and a phone sends nothing else. Kinds 1 and 2 are classical: the home answers them only until phones that speak kinds 3 and 4 have shipped.
+
+For a hybrid kind, the phone makes a fresh ML-KEM-768 key for each handshake and sends its 1184-byte encapsulation key as `mlkem_ek`, base64url. The home encapsulates to it and sets the psk before it writes msg2:
+
+```
+psk = HKDF-SHA256(ikm = shared key || QR secret while pairing, salt = empty, info = "attn-cloud/v1 noise psk", 32 bytes)
+```
+
+The home's reply is one `data` frame: the 1088-byte ML-KEM-768 ciphertext, then msg2. A classical kind's reply is msg2 alone. The phone decapsulates, sets the same psk and reads msg2. A changed ciphertext gives the two sides different psks, so msg2 fails to decrypt.
+
+A home that refuses a hybrid handshake, because the phone has no pairing with that profile, presents another Noise key, or names a used or expired pairing code, sends an empty `data` frame and then `close`. A home from before the hybrid kinds sends `close` with no `data`, so a phone whose msg1 gets close `4000` with no reply tells the user to update attn on the home.
+
 ### `close`
 
 Home → Cloud Relay: close that device's socket, with `4000`. Cloud Relay → home: that device's socket is gone, or a `data` frame named a device that is not connected.

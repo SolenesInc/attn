@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/hkdf"
 	"crypto/hpke"
+	"crypto/mlkem"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -14,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/flynn/noise"
@@ -185,23 +187,54 @@ func (s *PhoneSocket) AwaitClosed() websocket.StatusCode {
 	}
 }
 
+// ErrHandshakeRefused is a home's empty answer to a hybrid handshake, which it sends before it closes the phone.
+var ErrHandshakeRefused = errors.New("the home refused the handshake")
+
+const (
+	handshakePaired       byte = 1
+	handshakePair         byte = 2
+	handshakeHybridPaired byte = 3
+	handshakeHybridPair   byte = 4
+)
+
 func (s *PhoneSocket) Pair(qr PhoneQR) error {
-	return s.handshake(2, qr, map[string]string{"pairing_id": qr.PairingID, "device_name": s.phone.name}, mustUnb64(qr.Secret))
+	return s.handshake(handshakeHybridPair, qr, map[string]string{"pairing_id": qr.PairingID, "device_name": s.phone.name}, mustUnb64(qr.Secret))
 }
 
 func (s *PhoneSocket) Resume(qr PhoneQR) error {
-	return s.handshake(1, qr, map[string]string{"profile_id": qr.ProfileID}, nil)
+	return s.handshake(handshakeHybridPaired, qr, map[string]string{"profile_id": qr.ProfileID}, nil)
 }
 
-func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, psk []byte) error {
+// PairClassically and ResumeClassically speak as a phone app from before the hybrid handshake.
+func (s *PhoneSocket) PairClassically(qr PhoneQR) error {
+	return s.handshake(handshakePair, qr, map[string]string{"pairing_id": qr.PairingID, "device_name": s.phone.name}, mustUnb64(qr.Secret))
+}
+
+func (s *PhoneSocket) ResumeClassically(qr PhoneQR) error {
+	return s.handshake(handshakePaired, qr, map[string]string{"profile_id": qr.ProfileID}, nil)
+}
+
+func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, qrSecret []byte) error {
 	s.t.Helper()
+	hybrid := kind == handshakeHybridPaired || kind == handshakeHybridPair
 	cfg := noise.Config{
 		CipherSuite: noise.NewCipherSuite(noise.DH25519, noise.CipherChaChaPoly, noise.HashSHA256),
 		Pattern:     noise.HandshakeIK, Initiator: true, StaticKeypair: s.phone.noise, PeerStatic: mustUnb64(qr.HomeNoisePub),
 		Prologue: append([]byte("attn-cloud/v1 noise\n"), s.phone.sign.Public().(ed25519.PublicKey)...),
 	}
-	if psk != nil {
-		cfg.PresharedKey, cfg.PresharedKeyPlacement = psk, 2
+	if hybrid || qrSecret != nil {
+		cfg.PresharedKeyPlacement = 2
+	}
+	if !hybrid && qrSecret != nil {
+		cfg.PresharedKey = qrSecret
+	}
+	var mlkemKey *mlkem.DecapsulationKey768
+	if hybrid {
+		var err error
+		if mlkemKey, err = mlkem.GenerateKey768(); err != nil {
+			s.t.Fatal(err)
+		}
+		first["mlkem_ek"] = b64(mlkemKey.EncapsulationKey().Bytes())
 	}
 	hs, err := noise.NewHandshakeState(cfg)
 	if err != nil {
@@ -213,10 +246,42 @@ func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, 
 		s.t.Fatal(err)
 	}
 	s.write(encodeEnvelope(frameData, s.connID, append([]byte{kind}, msg1...)))
+	reply, err := s.handshakeReply()
+	if err != nil {
+		return err
+	}
+	if len(reply) == 0 {
+		for {
+			if _, err := s.read(); err != nil {
+				return fmt.Errorf("%w; then %w", ErrHandshakeRefused, err)
+			}
+		}
+	}
+	if hybrid {
+		if len(reply) < mlkem.CiphertextSize768 {
+			s.t.Fatalf("the home's hybrid handshake reply is %d bytes, shorter than an ML-KEM-768 ciphertext", len(reply))
+		}
+		sharedKey, err := mlkemKey.Decapsulate(reply[:mlkem.CiphertextSize768])
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		psk, _ := hkdf.Key(sha256.New, slices.Concat(sharedKey, qrSecret), nil, "attn-cloud/v1 noise psk", 32)
+		if err := hs.SetPresharedKey(psk); err != nil {
+			s.t.Fatal(err)
+		}
+		reply = reply[mlkem.CiphertextSize768:]
+	}
+	if _, s.send, s.recv, err = hs.ReadMessage(nil, reply); err != nil {
+		s.t.Fatalf("reading the home's handshake reply: %v", err)
+	}
+	return nil
+}
+
+func (s *PhoneSocket) handshakeReply() ([]byte, error) {
 	for {
 		reply, err := s.read()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if reply.kind == framePresence {
 			continue
@@ -224,10 +289,7 @@ func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, 
 		if reply.kind != frameData {
 			s.t.Fatalf("phone socket: frame %d while waiting for the handshake reply", reply.kind)
 		}
-		if _, s.send, s.recv, err = hs.ReadMessage(nil, reply.payload); err != nil {
-			s.t.Fatalf("reading the home's handshake reply: %v", err)
-		}
-		return nil
+		return reply.payload, nil
 	}
 }
 

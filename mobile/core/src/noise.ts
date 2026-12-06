@@ -1,5 +1,8 @@
+import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { ml_kem768 } from '@noble/post-quantum/ml-kem.js'
+import { toBase64Url } from './bytes'
 
 export type NoiseCrypto = {
   readonly x25519PublicKey: (privateKey: Uint8Array) => Promise<Uint8Array>
@@ -18,7 +21,7 @@ export type NoiseCrypto = {
   ) => Promise<Uint8Array>
 }
 
-export const HandshakeKind = { paired: 1, pair: 2 } as const
+export const HandshakeKind = { paired: 3, pair: 4 } as const
 export type HandshakeKind = (typeof HandshakeKind)[keyof typeof HandshakeKind]
 
 const encoder = new TextEncoder()
@@ -59,7 +62,7 @@ export class CipherState {
   }
 }
 
-const hkdf = (chainingKey: Uint8Array, ikm: Uint8Array, outputs: 2 | 3): Array<Uint8Array> => {
+const noiseHkdf = (chainingKey: Uint8Array, ikm: Uint8Array, outputs: 2 | 3): Array<Uint8Array> => {
   const tempKey = hmac(sha256, chainingKey, ikm)
   const out1 = hmac(sha256, tempKey, Uint8Array.of(1))
   const out2 = hmac(sha256, tempKey, concat(out1, Uint8Array.of(2)))
@@ -86,13 +89,13 @@ class SymmetricState {
   }
 
   mixKey(ikm: Uint8Array): void {
-    const [ck, key] = hkdf(this.ck, ikm, 2)
+    const [ck, key] = noiseHkdf(this.ck, ikm, 2)
     this.ck = ck!
     this.cipher = new CipherState(this.crypto, key!)
   }
 
   mixKeyAndHash(ikm: Uint8Array): void {
-    const [ck, tempH, key] = hkdf(this.ck, ikm, 3)
+    const [ck, tempH, key] = noiseHkdf(this.ck, ikm, 3)
     this.ck = ck!
     this.mixHash(tempH!)
     this.cipher = new CipherState(this.crypto, key!)
@@ -111,7 +114,7 @@ class SymmetricState {
   }
 
   split(): { send: CipherState; recv: CipherState } {
-    const [k1, k2] = hkdf(this.ck, empty, 2)
+    const [k1, k2] = noiseHkdf(this.ck, empty, 2)
     return { send: new CipherState(this.crypto, k1!), recv: new CipherState(this.crypto, k2!) }
   }
 }
@@ -123,33 +126,36 @@ export type InitiatorConfig = {
   staticPrivate: Uint8Array
   homeStaticPublic: Uint8Array
   phoneSignPub: Uint8Array
-  psk?: Uint8Array
+  qrSecret?: Uint8Array
   ephemeralPrivate?: Uint8Array
+  mlkemSeed?: Uint8Array
 }
 
 const dhLen = 32
 const tagLen = 16
+const mlkemCiphertextLen = 1088
+const pskInfo = encoder.encode('attn-cloud/v1 noise psk')
 
 export const startHandshake = async (
   noiseCrypto: NoiseCrypto,
   config: InitiatorConfig,
-  payload: Uint8Array,
+  claim: Readonly<Record<string, string>>,
 ) => {
-  const usesPsk = config.kind === HandshakeKind.pair
-  if (usesPsk && config.psk?.length !== 32) {
-    throw new Error(`pairing needs a 32-byte secret from the QR code; got ${config.psk?.length ?? 0} bytes`)
+  if (config.kind === HandshakeKind.pair && config.qrSecret?.length !== 32) {
+    throw new Error(
+      `pairing needs a 32-byte secret from the QR code; got ${config.qrSecret?.length ?? 0} bytes`,
+    )
   }
-  const state = new SymmetricState(
-    noiseCrypto,
-    usesPsk ? 'Noise_IKpsk2_25519_ChaChaPoly_SHA256' : 'Noise_IK_25519_ChaChaPoly_SHA256',
-  )
+  const mlkem = ml_kem768.keygen(config.mlkemSeed)
+  const payload = encoder.encode(JSON.stringify({ ...claim, mlkem_ek: toBase64Url(mlkem.publicKey) }))
+  const state = new SymmetricState(noiseCrypto, 'Noise_IKpsk2_25519_ChaChaPoly_SHA256')
   state.mixHash(prologue(config.phoneSignPub))
   state.mixHash(config.homeStaticPublic)
 
   const ephemeralPrivate = config.ephemeralPrivate ?? crypto.getRandomValues(new Uint8Array(32))
   const ephemeralPublic = await noiseCrypto.x25519PublicKey(ephemeralPrivate)
   state.mixHash(ephemeralPublic)
-  if (usesPsk) state.mixKey(ephemeralPublic)
+  state.mixKey(ephemeralPublic)
   state.mixKey(await noiseCrypto.x25519SharedSecret(ephemeralPrivate, config.homeStaticPublic))
   const sealedStatic = await state.encryptAndHash(await noiseCrypto.x25519PublicKey(config.staticPrivate))
   state.mixKey(await noiseCrypto.x25519SharedSecret(config.staticPrivate, config.homeStaticPublic))
@@ -157,18 +163,21 @@ export const startHandshake = async (
   const firstFrame = concat(Uint8Array.of(config.kind), ephemeralPublic, sealedStatic, sealedPayload)
 
   const finish = async (reply: Uint8Array): Promise<Transport> => {
-    if (reply.length < dhLen + tagLen) {
+    if (reply.length < mlkemCiphertextLen + dhLen + tagLen) {
       throw new Error(
-        `the home's handshake reply is ${reply.length} bytes; a Noise reply is at least ${dhLen + tagLen}`,
+        `the home's handshake reply is ${reply.length} bytes; an ML-KEM-768 ciphertext and a Noise reply are at least ${mlkemCiphertextLen + dhLen + tagLen}`,
       )
     }
-    const homeEphemeral = reply.subarray(0, dhLen)
+    const sharedKey = ml_kem768.decapsulate(reply.subarray(0, mlkemCiphertextLen), mlkem.secretKey)
+    const psk = hkdf(sha256, concat(sharedKey, config.qrSecret ?? empty), undefined, pskInfo, 32)
+    const msg2 = reply.subarray(mlkemCiphertextLen)
+    const homeEphemeral = msg2.subarray(0, dhLen)
     state.mixHash(homeEphemeral)
-    if (usesPsk) state.mixKey(homeEphemeral)
+    state.mixKey(homeEphemeral)
     state.mixKey(await noiseCrypto.x25519SharedSecret(ephemeralPrivate, homeEphemeral))
     state.mixKey(await noiseCrypto.x25519SharedSecret(config.staticPrivate, homeEphemeral))
-    if (usesPsk) state.mixKeyAndHash(config.psk!)
-    await state.decryptAndHash(reply.subarray(dhLen))
+    state.mixKeyAndHash(psk)
+    await state.decryptAndHash(msg2.subarray(dhLen))
     return state.split()
   }
 

@@ -406,10 +406,43 @@ func TestPhoneAccessOffHoldsNoConnectionToTheCloud(t *testing.T) {
 
 func closeCode(t *testing.T, err error) websocket.StatusCode {
 	t.Helper()
-	if err == nil {
-		t.Fatal("the handshake succeeded; want the home to refuse it")
+	if !errors.Is(err, testworld.ErrHandshakeRefused) {
+		t.Fatalf("the handshake ended with %v; want the home's refusal before its close", err)
 	}
 	return websocket.CloseStatus(err)
+}
+
+func TestAPhoneAppFromBeforeTheHybridHandshakeStillPairsAndReconnects(t *testing.T) {
+	t.Parallel()
+	cloud := testworld.StartCloud(t)
+	s := testworld.NewStack(t)
+	s.Vars = append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
+	s.Start()
+	app := s.App()
+	profile := app.SelectedProfile()
+	setPhoneAccess(t, app, true)
+	testworld.Await(app, protocol.EventPhonesUpdated, linkConnected)
+	qr := testworld.ParsePhoneQR(t, beginPairing(t, app, profile, "pair").Qr)
+	phone := testworld.NewPhone(t, cloud, "Old iPhone")
+	paired, err := phone.DialToPair(qr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := paired.PairClassically(qr); err != nil {
+		t.Fatal(err)
+	}
+	paired.Hello()
+
+	resumed, err := phone.Dial(qr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resumed.ResumeClassically(qr); err != nil {
+		t.Fatal(err)
+	}
+	if welcome := resumed.Hello(); welcome.Profile.ID != profile {
+		t.Fatalf("welcome after a classical reconnect = %+v, want profile %s", welcome, profile)
+	}
 }
 
 func TestAPhoneThatReconnectsWhileTheHomeStartsOpensItsTerminalOnceTheHomeHasRecovered(t *testing.T) {

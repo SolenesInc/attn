@@ -32,13 +32,6 @@ const (
 
 const closeReplaced websocket.StatusCode = 4409
 
-type handshakeKind byte
-
-const (
-	handshakePaired handshakeKind = 1
-	handshakePair   handshakeKind = 2
-)
-
 type Pairing struct {
 	PhoneID       string
 	ProfileID     string
@@ -593,7 +586,7 @@ func (s *session) handle(f frame) {
 	switch f.kind {
 	case frameOpen:
 		s.mu.Lock()
-		s.phones[f.connID] = &phoneConn{session: s, connID: f.connID, signPub: bytes.Clone(f.payload)}
+		s.phones[f.connID] = &phoneConn{session: s, connID: f.connID, signPub: bytes.Clone(f.payload), openedAt: time.Now()}
 		s.mu.Unlock()
 	case frameData:
 		s.mu.Lock()
@@ -657,21 +650,19 @@ func (s *session) closeAll() {
 	s.serving.Wait()
 }
 
-type firstMessage struct {
-	ProfileID string `json:"profile_id,omitempty"`
-	PairingID string `json:"pairing_id,omitempty"`
-	PhoneName string `json:"device_name,omitempty"`
-}
-
 type phoneConn struct {
-	session *session
-	connID  uint32
-	signPub []byte
+	session  *session
+	connID   uint32
+	signPub  []byte
+	openedAt time.Time
 
-	answered *answered
-	phone    Phone
-	pairing  *Pairing
-	stream   *stream
+	kind       handshakeKind
+	msg1At     time.Time
+	answeredAt time.Time
+	answered   *answered
+	phone      Phone
+	pairing    *Pairing
+	stream     *stream
 }
 
 func (d *phoneConn) receive(payload []byte) error {
@@ -694,31 +685,47 @@ func (d *phoneConn) answer(payload []byte) error {
 	if len(payload) < 1 {
 		return errors.New("an empty first message")
 	}
-	link := d.session.link
-	static := link.cfg.Identity.NoiseKey
-	msg1 := payload[1:]
-	var result answered
-	var err error
-	switch handshakeKind(payload[0]) {
-	case handshakePaired:
-		result, err = answerPaired(static, d.signPub, msg1, nil, func(claim firstMessage) ([]byte, error) {
-			pairing, err := link.findPairing(KeyID(d.signPub), claim.ProfileID)
-			if err != nil {
-				return nil, err
-			}
-			d.pairing = &pairing
-			return pairing.PhoneNoisePub, nil
-		})
-	case handshakePair:
-		result, err = answerPairing(static, d.signPub, msg1, nil, link.secretFor)
-	default:
-		return fmt.Errorf("handshake kind %d is not one this home knows (1 paired, 2 pair)", payload[0])
+	d.kind, d.msg1At = handshakeKind(payload[0]), time.Now()
+	if !d.kind.known() {
+		return fmt.Errorf("handshake kind %d is not one this home knows (1 to 4)", d.kind)
 	}
+	link := d.session.link
+	result, err := answer(d.kind, link.cfg.Identity.NoiseKey, d.signPub, payload[1:], nil, encapsulate, d.admit(d.kind))
 	if err != nil {
+		if d.kind.hybrid() {
+			_ = d.session.write(frameData, d.connID, nil)
+		}
 		return err
 	}
-	d.answered = &result
-	return d.session.write(frameData, d.connID, result.msg2)
+	d.answered, d.answeredAt = &result, time.Now()
+	return d.session.write(frameData, d.connID, result.reply)
+}
+
+func (d *phoneConn) logHandshake() {
+	handshake := "hybrid"
+	if !d.kind.hybrid() {
+		handshake = "classical, from an attn app that predates the post-quantum handshake"
+	}
+	d.session.link.cfg.Home.Logf("cloudlink: phone %s connected with handshake kind %d (%s); msg1 came %s after the Cloud Relay's open, the first message %s after the home's reply",
+		KeyID(d.signPub), d.kind, handshake, d.msg1At.Sub(d.openedAt).Round(time.Millisecond), time.Since(d.answeredAt).Round(time.Millisecond))
+}
+
+func (d *phoneConn) admit(kind handshakeKind) admitter {
+	link := d.session.link
+	return func(claim firstMessage, phoneNoisePub []byte) ([]byte, error) {
+		if kind.pairing() {
+			return link.secretFor(claim)
+		}
+		pairing, err := link.findPairing(KeyID(d.signPub), claim.ProfileID)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(phoneNoisePub, pairing.PhoneNoisePub) {
+			return nil, errors.New("a paired phone presented a Noise key other than the one it paired with")
+		}
+		d.pairing = &pairing
+		return nil, nil
+	}
 }
 
 func (l *Link) findPairing(phoneID, profileID string) (Pairing, error) {
@@ -740,6 +747,7 @@ func (d *phoneConn) acceptFirstMessage(ciphertext []byte) error {
 	if err != nil {
 		return fmt.Errorf("decrypting the first message after the handshake: %w", err)
 	}
+	d.logHandshake()
 	link := d.session.link
 	if d.answered.pairing {
 		claim := d.answered.claim

@@ -19,8 +19,7 @@
     "ios": {
       "bundleIdentifier": "codes.attn.mobile",
       "infoPlist": {
-        "NSCameraUsageDescription": "attn scans the pairing code your computer shows.",
-        "ITSAppUsesNonExemptEncryption": false
+        "NSCameraUsageDescription": "attn scans the pairing code your computer shows."
       },
       "appleTeamId": "VMGP8G85TK"
     },

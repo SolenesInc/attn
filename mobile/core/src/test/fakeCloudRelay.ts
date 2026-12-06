@@ -1,7 +1,9 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { x25519 } from '@noble/curves/ed25519.js'
+import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { ml_kem768 } from '@noble/post-quantum/ml-kem.js'
 
 const text = new TextEncoder()
 const join = (...parts: ReadonlyArray<Uint8Array>) => {
@@ -33,18 +35,24 @@ class Cipher {
 const kdf = (ck: Uint8Array, ikm: Uint8Array) => {
   const temp = hmac(sha256, ck, ikm)
   const one = hmac(sha256, temp, Uint8Array.of(1))
-  return [one, hmac(sha256, temp, join(one, Uint8Array.of(2)))] as const
+  const two = hmac(sha256, temp, join(one, Uint8Array.of(2)))
+  return [one, two, hmac(sha256, temp, join(two, Uint8Array.of(3)))] as const
 }
 
-const homeAnswersPairedHandshake = (homeStatic: Uint8Array, prologue: Uint8Array, msg1: Uint8Array) => {
-  const name = text.encode('Noise_IK_25519_ChaChaPoly_SHA256')
-  let h = join(name, new Uint8Array(32 - name.length))
+const homeAnswersHybridPairedHandshake = (homeStatic: Uint8Array, prologue: Uint8Array, msg1: Uint8Array) => {
+  let h = sha256(text.encode('Noise_IKpsk2_25519_ChaChaPoly_SHA256'))
   let ck = h
   let k: Cipher | undefined
   const mixHash = (data: Uint8Array) => (h = sha256(join(h, data)))
   const mixKey = (ikm: Uint8Array) => {
     const [nextCk, key] = kdf(ck, ikm)
     ck = nextCk
+    k = new Cipher(key)
+  }
+  const mixKeyAndHash = (ikm: Uint8Array) => {
+    const [nextCk, tempH, key] = kdf(ck, ikm)
+    ck = nextCk
+    mixHash(tempH)
     k = new Cipher(key)
   }
   const decryptAndHash = (data: Uint8Array) => {
@@ -61,18 +69,25 @@ const homeAnswersPairedHandshake = (homeStatic: Uint8Array, prologue: Uint8Array
   mixHash(x25519.getPublicKey(homeStatic))
   const re = msg1.subarray(0, 32)
   mixHash(re)
+  mixKey(re)
   mixKey(x25519.getSharedSecret(homeStatic, re))
   const rs = decryptAndHash(msg1.subarray(32, 80))
   mixKey(x25519.getSharedSecret(homeStatic, rs))
-  decryptAndHash(msg1.subarray(80))
+  const claim = JSON.parse(new TextDecoder().decode(decryptAndHash(msg1.subarray(80))))
+  const ek = Uint8Array.from(atob(claim.mlkem_ek.replaceAll('-', '+').replaceAll('_', '/')), (c) =>
+    c.charCodeAt(0),
+  )
+  const { cipherText, sharedSecret } = ml_kem768.encapsulate(ek)
   const e = x25519.utils.randomSecretKey()
   const ePub = x25519.getPublicKey(e)
   mixHash(ePub)
+  mixKey(ePub)
   mixKey(x25519.getSharedSecret(e, re))
   mixKey(x25519.getSharedSecret(e, rs))
-  const msg2 = join(ePub, encryptAndHash(new Uint8Array(0)))
+  mixKeyAndHash(hkdf(sha256, sharedSecret, undefined, text.encode('attn-cloud/v1 noise psk'), 32))
+  const reply = join(cipherText, ePub, encryptAndHash(new Uint8Array(0)))
   const [toHome, toPhone] = kdf(ck, new Uint8Array(0))
-  return { msg2, recv: new Cipher(toHome), send: new Cipher(toPhone) }
+  return { reply, recv: new Cipher(toHome), send: new Cipher(toPhone) }
 }
 
 export const frame = (type: number, connId: number, payload: Uint8Array = new Uint8Array(0)) => {
@@ -95,6 +110,7 @@ export class FakeCloudRelay {
   readonly homeStatic = x25519.utils.randomSecretKey()
   readonly sockets: Array<FakeSocket> = []
   homeAnswersPings = true
+  handshake: 'answers' | 'refuses' | 'predates hybrid handshakes' = 'answers'
   homePings = 0
   welcomeApi: number | undefined
   readonly images = new Map<string, { mimeType: string; bytes: Uint8Array }>()
@@ -118,7 +134,7 @@ export class FakeSocket implements Listener {
   closed = false
   private readonly connId = 7
   private readonly signPub: Uint8Array
-  private transport: ReturnType<typeof homeAnswersPairedHandshake> | undefined
+  private transport: ReturnType<typeof homeAnswersHybridPairedHandshake> | undefined
 
   constructor(
     readonly url: string,
@@ -163,12 +179,17 @@ export class FakeSocket implements Listener {
       return
     }
     if (!this.transport) {
-      this.transport = homeAnswersPairedHandshake(
+      if (this.cloudRelay.handshake !== 'answers') {
+        if (this.cloudRelay.handshake === 'refuses') this.deliver(frame(5, this.connId))
+        queueMicrotask(() => this.close(4000))
+        return
+      }
+      this.transport = homeAnswersHybridPairedHandshake(
         this.cloudRelay.homeStatic,
         join(text.encode('attn-cloud/v1 noise\n'), this.signPub),
         payload.subarray(1),
       )
-      this.deliver(frame(5, this.connId, this.transport.msg2))
+      this.deliver(frame(5, this.connId, this.transport.reply))
       return
     }
     const message = JSON.parse(new TextDecoder().decode(this.transport.recv.open(payload)))
