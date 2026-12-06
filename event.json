@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Escape does not drop a held comment on a note; it goes out with the next one",
+  "at": "2026-12-06T04:11:32.343Z",
+  "detail": "Review of a51463f40..6579a91fe. Reviewer s-06ncyf, session 1bb8b9fc. Measured with a scratch wire test and confirmed by a fresh verifier subagent.\n\na973d5249 (with 13a25eaee) (s-yd4060), P1: Escape does not drop a held comment on a note; it goes out with the next one.\n\nWhere: native/crates/attn-app/src/notebook/agent.rs:433 (cancel), :419-425.\n\nTrigger: the user sends a comment from a note while its agent waits on an approval (or the send fails). send_mark (markdown/drafts.rs:547-551) has already pushed the mark into the note's draft and saved it, and the daemon spends marks only after a delivery (internal/daemon/ws_markdown_annotations_submit.go:117-143, early return on skipped). The closure at agent.rs:416-425 puts the comment back in the bar with the status \"Waiting for approval — not sent\". The user presses Escape. cancel() clears only agent.comment; nothing removes the mark from the draft (Drafts::remove, drafts.rs:175, is not called). The next comment sent from that note goes with Review::default() (a973d5249 dropped only_ids), so the daemon sends every mark in the draft: the cancelled comment arrives with the new one, to whichever agent is then chosen.\n\nWhy it matters: an agent receives text the user cancelled, and the guide says the opposite (docs/guide/reference/annotations.md:89 \"Escape drops it\"). An agent waiting on an approval is the normal state in the queue, and it is the state 13a25eaee made the bar stay open for.\n\nProof: a scratch wire test with a fake daemon that skips the first submit and spends marks on the second: comment \"First thought.\", Escape, comment \"Second thought.\" — the second submit carried [\"First thought.\", \"Second thought.\"], expected [\"Second thought.\"].\n\nFix needs: on cancel (and when a held comment is dropped for a new one in start(), agent.rs:329), remove comment.mark from the note's draft; add a wire test beside a_comment_held_while_the_agent_waits_on_an_approval_stays_in_the_bar_to_send_again that cancels after the skip and then sends another comment.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/agent.rs",
+    "line": 433
+  },
+  "culprit": "a973d52497534fb103c26152979e51423daa606a"
+}
