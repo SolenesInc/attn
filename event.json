@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "agent msg reports a steer or interrupt that another delivery's ring held as notified, not steered or interrupted",
+  "at": "2026-12-06T13:03:42.328Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/agent_msg.go",
+    "line": 174
+  },
+  "culprit": "b7973394098f2c4820654048b2f0b9241264e34e"
+}
