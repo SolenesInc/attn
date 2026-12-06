@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/codenav"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -134,6 +135,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		"PROMPT_COMMAND=:",
 		codenav.SearchPathEnv + "=",
 		config.TestKeychainEnv + "=" + config.NoKeychain,
+		machinevitals.EnvVitals + "=" + calmMachine(),
 	}
 	if w.kit != nil {
 		w.Vars = append(w.Vars, w.kit.Env()...)

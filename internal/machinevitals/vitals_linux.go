@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-func readCPU() (cpuTicks, error) {
+func (thisMachine) cpu() (cpuTicks, error) {
 	data, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return cpuTicks{}, err
@@ -32,7 +32,7 @@ func readCPU() (cpuTicks, error) {
 	return cpuTicks{busy: busy, total: busy + idle + iowait}, nil
 }
 
-func readSystem() (Vitals, error) {
+func (thisMachine) system() (Vitals, error) {
 	var v Vitals
 	cores, err := countCores()
 	if err != nil {

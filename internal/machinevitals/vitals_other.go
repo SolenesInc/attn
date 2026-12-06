@@ -6,6 +6,6 @@ import "errors"
 
 var errUnsupported = errors.New("machine vitals are read on Linux and macOS only")
 
-func readCPU() (cpuTicks, error) { return cpuTicks{}, errUnsupported }
+func (thisMachine) cpu() (cpuTicks, error) { return cpuTicks{}, errUnsupported }
 
-func readSystem() (Vitals, error) { return Vitals{}, errUnsupported }
+func (thisMachine) system() (Vitals, error) { return Vitals{}, errUnsupported }

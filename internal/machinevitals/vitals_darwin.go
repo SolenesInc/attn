@@ -56,7 +56,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func readCPU() (cpuTicks, error) {
+func (thisMachine) cpu() (cpuTicks, error) {
 	var busy, total C.ulonglong
 	if C.attn_cpu_ticks(&busy, &total) != 0 {
 		return cpuTicks{}, fmt.Errorf("host_statistics HOST_CPU_LOAD_INFO failed")
@@ -64,7 +64,7 @@ func readCPU() (cpuTicks, error) {
 	return cpuTicks{busy: uint64(busy), total: uint64(total)}, nil
 }
 
-func readSystem() (Vitals, error) {
+func (thisMachine) system() (Vitals, error) {
 	var v Vitals
 	cores, err := unix.SysctlUint32("hw.logicalcpu")
 	if err != nil {

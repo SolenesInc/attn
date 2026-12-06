@@ -15,7 +15,8 @@ import (
 
 func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testing.T) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
+	home.Vars = append(home.Vars, machinevitals.EnvVitals+"=")
+	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash", machinevitals.EnvVitals+"=")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	app := pair.App

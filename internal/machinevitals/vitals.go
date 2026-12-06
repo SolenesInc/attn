@@ -2,6 +2,9 @@ package machinevitals
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"os"
 	"runtime"
 	"slices"
 	"sync"
@@ -51,6 +54,39 @@ type Vitals struct {
 
 type cpuTicks struct{ busy, total uint64 }
 
+// EnvVitals holds, as JSON, the Vitals of a machine that a daemon reads in place of the one it runs on, so a test
+// decides the health of its machines whatever the load of the computer running it.
+const EnvVitals = "ATTN_TEST_MACHINE_VITALS"
+
+type machine interface {
+	cpu() (cpuTicks, error)
+	system() (Vitals, error)
+	disks(folders []string) []Disk
+}
+
+type thisMachine struct{}
+
+// described is the machine EnvVitals gives. Its CPU counters never move, so it is as busy as it says.
+type described Vitals
+
+func (described) cpu() (cpuTicks, error) { return cpuTicks{}, nil }
+
+func (m described) system() (Vitals, error) { return Vitals(m), nil }
+
+func (m described) disks([]string) []Disk { return m.Disks }
+
+func machineHere() machine {
+	given := os.Getenv(EnvVitals)
+	if given == "" {
+		return thisMachine{}
+	}
+	var m described
+	if err := json.Unmarshal([]byte(given), &m); err != nil {
+		panic(fmt.Sprintf("%s: %v", EnvVitals, err))
+	}
+	return m
+}
+
 type counters struct {
 	ticks cpuTicks
 	at    time.Time
@@ -71,13 +107,15 @@ const WindowTimer stepclock.Name = "machine-vitals-window"
 // goroutine and no timer until a request calls Read.
 type Sampler struct {
 	clock    *stepclock.Clock
+	machine  machine
 	mu       sync.Mutex
 	last     counters
 	diskSlot chan struct{}
 }
 
+// New samples the machine it runs on, or the one EnvVitals describes.
 func New(clock *stepclock.Clock) *Sampler {
-	return &Sampler{clock: clock, diskSlot: make(chan struct{}, 1)}
+	return &Sampler{clock: clock, machine: machineHere(), diskSlot: make(chan struct{}, 1)}
 }
 
 // Read samples this machine. folders name the volumes whose free space it reports; one that does not exist is
@@ -100,13 +138,13 @@ func (s *Sampler) Read(ctx context.Context, folders []string, atOnce bool) (Vita
 		case <-timer.C():
 		}
 	}
-	ticks, err := readCPU()
+	ticks, err := s.machine.cpu()
 	if err != nil {
 		return Vitals{}, err
 	}
 	end := counters{ticks: ticks, at: s.clock.Now()}
 	s.keep(end)
-	v, err := readSystem()
+	v, err := s.machine.system()
 	if err != nil {
 		return Vitals{}, err
 	}
@@ -130,7 +168,7 @@ func (s *Sampler) start() (counters, time.Duration, error) {
 	if !last.at.IsZero() && age >= 0 && age <= stalestCounters {
 		return last, max(ColdWindow-age, 0), nil
 	}
-	ticks, err := readCPU()
+	ticks, err := s.machine.cpu()
 	if err != nil {
 		return counters{}, 0, err
 	}
@@ -160,7 +198,8 @@ func (s *Sampler) readDisks(ctx context.Context, folders []string) ([]Disk, erro
 	paths := slices.Clone(folders)
 	result := make(chan []Disk, 1)
 	go func() {
-		reading := disks(paths)
+		pausepoint.At(pausepoint.MachineVitalsDisksReading)
+		reading := s.machine.disks(paths)
 		<-slot
 		result <- reading
 	}()
@@ -173,8 +212,7 @@ func (s *Sampler) readDisks(ctx context.Context, folders []string) ([]Disk, erro
 	}
 }
 
-func disks(folders []string) []Disk {
-	pausepoint.At(pausepoint.MachineVitalsDisksReading)
+func (thisMachine) disks(folders []string) []Disk {
 	out := []Disk{}
 	seen := map[unix.Fsid]bool{}
 	for _, folder := range folders {
