@@ -245,7 +245,7 @@ func syncOnePluginSkill(target, sourceDir string, prevOwned map[string]string, t
 
 	nextOwned := map[string]string{}
 	for _, rel := range slices.Sorted(maps.Keys(sourceFiles)) {
-		content := sourceFiles[rel]
+		content, executable := sourceFiles[rel].content, sourceFiles[rel].executable
 		wantHash := sha256Hex(content)
 		dest := filepath.Join(target, filepath.FromSlash(rel))
 
@@ -255,7 +255,7 @@ func syncOnePluginSkill(target, sourceDir string, prevOwned map[string]string, t
 			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 				return nil, tracked, fmt.Errorf("create skill dir %s: %w", filepath.Dir(dest), err)
 			}
-			if err := os.WriteFile(dest, content, 0o644); err != nil {
+			if err := os.WriteFile(dest, content, sourceFiles[rel].mode()); err != nil {
 				return nil, tracked, fmt.Errorf("write skill file %s: %w", dest, err)
 			}
 			nextOwned[rel] = wantHash
@@ -279,6 +279,9 @@ func syncOnePluginSkill(target, sourceDir string, prevOwned map[string]string, t
 				if err := os.WriteFile(dest, content, 0o644); err != nil {
 					return nil, tracked, fmt.Errorf("update skill file %s: %w", dest, err)
 				}
+			}
+			if err := mirrorExecuteBits(dest, destInfo.Mode(), executable); err != nil {
+				return nil, tracked, fmt.Errorf("set the mode of skill file %s: %w", dest, err)
 			}
 			nextOwned[rel] = wantHash
 		}
@@ -382,12 +385,35 @@ func pruneEmptyDirs(dirs []string) {
 	}
 }
 
-func readPluginSkillSource(dir string) (map[string][]byte, error) {
+type pluginSkillFile struct {
+	content    []byte
+	executable bool
+}
+
+func (f pluginSkillFile) mode() fs.FileMode {
+	if f.executable {
+		return 0o755
+	}
+	return 0o644
+}
+
+func mirrorExecuteBits(path string, installed fs.FileMode, executable bool) error {
+	perm := installed.Perm() &^ 0o111
+	if executable {
+		perm |= (perm & 0o444) >> 2
+	}
+	if perm == installed.Perm() {
+		return nil
+	}
+	return os.Chmod(path, perm)
+}
+
+func readPluginSkillSource(dir string) (map[string]pluginSkillFile, error) {
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve skill directory %s: %w", dir, err)
 	}
-	files := map[string][]byte{}
+	files := map[string]pluginSkillFile{}
 	err = filepath.WalkDir(root, func(current string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -421,7 +447,11 @@ func readPluginSkillSource(dir string) (map[string][]byte, error) {
 		if err != nil {
 			return fmt.Errorf("read skill file %s: %w", current, err)
 		}
-		files[filepath.ToSlash(rel)] = content
+		info, err := entry.Info()
+		if err != nil {
+			return fmt.Errorf("stat skill file %s: %w", current, err)
+		}
+		files[filepath.ToSlash(rel)] = pluginSkillFile{content: content, executable: info.Mode()&0o111 != 0}
 		return nil
 	})
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -325,9 +326,10 @@ skills = ["skills"]
 `, map[string]string{
 			"skills/acme-deploy/SKILL.md":            "---\nname: acme-deploy\ndescription: Deploy\n---\nDeploy v1.\n",
 			"skills/acme-deploy/references/guide.md": "Guide v1.\n",
+			"skills/acme-deploy/scripts/deploy.sh":   "#!/bin/sh\necho deployed\n",
 			"skills/acme-deploy/.DS_Store":           "hidden metadata\n",
 			"skills/keep-mine/SKILL.md":              "---\nname: keep-mine\ndescription: Plugin copy\n---\nShould not overwrite user copy.\n",
-		})
+		}, "skills/acme-deploy/scripts/deploy.sh")
 
 		pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: src}, "install", "skill-kit")
 
@@ -353,6 +355,26 @@ skills = ["skills"]
 		checkSkillUnchanged(t, collidingUserSkillDir, map[string]string{
 			"SKILL.md": "---\nname: keep-mine\ndescription: Pre-existing user skill\n---\nUser copy wins.\n",
 		})
+
+		checkSkillScriptRuns := func(dir string) {
+			t.Helper()
+			script := filepath.Join(dir, "scripts", "deploy.sh")
+			if out, err := exec.Command(script).Output(); err != nil || string(out) != "deployed\n" {
+				t.Errorf("installed skill script %s ran as %q (%v), want deployed", script, out, err)
+			}
+		}
+		checkSkillScriptRuns(claudeSkill)
+		checkSkillScriptRuns(codexSkill)
+		if err := os.Chmod(filepath.Join(claudeSkill, "scripts", "deploy.sh"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		other := writeDeclarativePlugin(t, w.Path("checkouts", "other-kit"), `name = "other-kit"
+version = "0.1.0"
+attn_api_version = 7
+skills = ["skills"]
+`, map[string]string{"skills/other-skill/SKILL.md": "---\nname: other-skill\ndescription: Other\n---\nOther.\n"})
+		pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: other}, "install", "other-kit")
+		checkSkillScriptRuns(claudeSkill)
 
 		userNote := filepath.Join(claudeSkill, "local-notes.md")
 		if err := os.WriteFile(userNote, []byte("my local note\n"), 0o644); err != nil {

@@ -338,7 +338,7 @@ time.
   holding `<skill>/SKILL.md` subdirectories without symlinks (they cannot shadow
   `attn` or Attn's bundled workflow skills). Attn syncs enabled plugin skills
   into every available harness's user skills directory and tracks the files it
-  wrote. Disabling or uninstalling the plugin removes only the unmodified files
+  wrote. An executable script stays executable. Disabling or uninstalling the plugin removes only the unmodified files
   Attn installed, leaving user-authored and user-edited skills untouched.
 - **MCP servers (`[[mcp_servers]]`)**: each entry takes a `name` (alphanumeric,
   hyphens, and underscores; `"attn"` is reserved), an optional `description`,
