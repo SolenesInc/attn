@@ -64,7 +64,7 @@ type phonePushNote struct {
 	episode      string
 	agentTurn    string
 	turnOpenedAt time.Time
-	run          uint64
+	stateSince   time.Time
 }
 
 type phonePushes struct {
@@ -234,9 +234,6 @@ func (p *phonePushes) releaseDue(ctx context.Context) phonePushWake {
 
 func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 	d := p.d
-	if ev.Name == FactSessionStateChanged {
-		p.forgetAnswered(protocol.SessionID(ev.Subject))
-	}
 	reached := map[string]bool{}
 	waited := false
 	for {
@@ -270,7 +267,7 @@ func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 }
 
 func (p *phonePushes) hold(ev bus.Event, note phonePushNote) error {
-	held := store.HeldPhonePush{Fact: ev.Name, Subject: ev.Subject, Kind: note.Kind, Episode: note.episode, TurnOpenedAt: note.turnOpenedAt, Run: note.run}
+	held := store.HeldPhonePush{Fact: ev.Name, Subject: ev.Subject, Kind: note.Kind, Episode: note.episode, TurnOpenedAt: note.turnOpenedAt, StateSince: note.stateSince}
 	i := p.heldAt(ev.Name, ev.Subject)
 	if i >= 0 && p.held[i] == held {
 		return nil
@@ -307,19 +304,8 @@ func (p *phonePushes) forget(fact, subject string) {
 	p.held = append(p.held[:i], p.held[i+1:]...)
 }
 
-func (p *phonePushes) forgetAnswered(sessionID protocol.SessionID) {
-	i := p.heldAt(FactSessionStateChanged, string(sessionID))
-	if i < 0 || p.held[i].Kind == phonePushNeedsApproval {
-		return
-	}
-	if view, ok := p.d.sessionViewForBroadcast(sessionID); ok && answeredSince(p.held[i], view) {
-		p.d.logf("phone push: dropped held %s %s: you answered it", p.held[i].Kind, sessionID)
-		p.forget(FactSessionStateChanged, string(sessionID))
-	}
-}
-
 func answeredSince(h store.HeldPhonePush, view sessionmonitor.View) bool {
-	return view.UserRun.V && view.Run.V != h.Run
+	return view.LastUserRunAt.V.After(h.StateSince)
 }
 
 func (p *phonePushes) sent(note phonePushNote) {
@@ -471,7 +457,7 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	note := d.sessionNote(ctx, session, kind, episode)
 	note.freshUntil = began.Add(phonePushFreshFor)
 	note.agentTurn = agentTurn
-	note.turnOpenedAt, note.run = view.Turn.V.OpenedAt, view.Run.V
+	note.turnOpenedAt, note.stateSince = view.Turn.V.OpenedAt, view.State.V.Since
 	return note, true
 }
 

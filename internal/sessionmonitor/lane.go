@@ -189,6 +189,7 @@ type lane struct {
 	launchNextRun            bool
 	stoppedAfterNotification bool
 	epoch                    uint64
+	lastUserRunAt            time.Time
 	userSubmit               bool
 	phase                    protocol.SessionState
 	stopped                  bool
@@ -474,7 +475,7 @@ func (l *lane) tookLocked(delivery Delivery, epochAtPlacing uint64) runRef {
 	}
 	l.titleLocked(delivery)
 	if l.run != nil {
-		l.run.credited = true
+		l.creditLocked(l.run)
 		return l.run.ref
 	}
 	if l.epoch == epochAtPlacing {
@@ -534,7 +535,7 @@ func (m *Monitor) ObservePromptSubmitted(at time.Time) (typed bool) {
 	l.userSubmit = false
 	current := l.ensureRunLocked()
 	if l.claimNextLocked() || typed {
-		current.credited = true
+		l.creditLocked(current)
 	}
 	current.prompted = true
 	m.runPromptedLocked()
@@ -553,7 +554,10 @@ func (l *lane) ensureRunLocked() *runState {
 		return l.run
 	}
 	l.epoch++
-	l.run = &runState{ref: runRef{epoch: l.epoch}, credited: l.claimNextLocked(), notification: l.notifyNextRun, launch: l.launchNextRun}
+	l.run = &runState{ref: runRef{epoch: l.epoch}, notification: l.notifyNextRun, launch: l.launchNextRun}
+	if l.claimNextLocked() {
+		l.creditLocked(l.run)
+	}
 	l.notifyNextRun, l.launchNextRun = notification{}, false
 	l.stoppedAfterNotification = false
 	return l.run
@@ -614,6 +618,11 @@ func (m *Monitor) LatestRun() uint64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.input.epoch
+}
+
+func (l *lane) creditLocked(run *runState) {
+	run.credited = true
+	l.lastUserRunAt = time.Now()
 }
 
 func (l *lane) currentUserRunLocked() (runRef, bool) {

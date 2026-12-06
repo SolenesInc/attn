@@ -132,6 +132,7 @@ type View struct {
 	Cost                KeyedSet[string, sessioncost.SourceTotals] `fact:"session.cost.changed"`
 	Run                 Value[uint64]                              `fact:"-"`
 	UserRun             Value[bool]                                `fact:"-"`
+	LastUserRunAt       Value[time.Time]                           `fact:"-"`
 	NotificationRun     Value[bool]                                `fact:"-"`
 	NotificationStop    Value[bool]                                `fact:"-"`
 	FirstReportAt       Value[time.Time]                           `fact:"-"`
@@ -208,6 +209,7 @@ func (m *Monitor) snapshotLocked() View {
 		InitialPromptOwed:   Value[bool]{m.evidence.InitialPromptOwed},
 		Run:                 Value[uint64]{m.input.epoch},
 		UserRun:             Value[bool]{userRun},
+		LastUserRunAt:       Value[time.Time]{m.input.lastUserRunAt},
 		NotificationRun:     Value[bool]{m.quietNotificationRunLocked()},
 		NotificationStop:    Value[bool]{m.notificationStopLocked()},
 		Branch:              Value[attngit.BranchInfo]{m.branch},
