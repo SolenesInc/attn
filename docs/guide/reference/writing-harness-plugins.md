@@ -232,6 +232,11 @@ then registers the driver, and Attn can deliver input again. The sample keeps
 nothing in memory: its socket path comes from the `run_id`, and the harness
 deduplicates input by ID.
 
+The five seconds count only from a lost connection. A plugin that has not
+connected yet keeps running, however long its start takes, and Attn restarts it
+only if it exits. A replacement, update or reload waits 15 seconds for the first
+connection, as [Replace, reload and update](#replace-reload-and-update) says.
+
 ## Replace, reload and update
 
 These commands restart the plugin the same way, without closing the sessions it
@@ -265,11 +270,10 @@ or Enable on each installed plugin.
 
 When a command replaces a running plugin, it answers once the new plugin has
 connected; a first install answers once the plugin is installed and started. A
-replacement or update
-that exits or does not connect within 15 seconds is taken back: Attn restores
-the previous copy, restarts it, and the command fails with the reason. A reload
-has no previous copy to restore, so it fails and Attn keeps restarting the
-plugin as it would after a crash.
+replacement or update that exits or does not connect within 15 seconds is taken
+back: Attn restores the previous copy, restarts it, and the command fails with
+the reason. A reload has no previous copy to restore, so it fails. Attn keeps
+the reloaded plugin running and restarts it if it exits, as after a crash.
 
 The restart reaches only the plugin's own process. Code the harness loaded from
 the plugin's folder, such as an extension a TUI agent runs in its own process,

@@ -16,7 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/supervise"
 )
 
-// A plugin that fails to connect restarts with backoff that reaches 61 s, the same time supervise needs to call a connection stable.
+// A plugin that exits before it connects restarts with backoff that reaches 61 s, the same time supervise needs to call a connection stable.
 const pluginStartLimit = supervise.StableConnection
 
 const PluginStartLimitTimer stepclock.Name = "plugin-start-limit"

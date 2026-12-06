@@ -323,11 +323,7 @@ func (s *Supervisor) AwaitConnected(ctx context.Context, name string, generation
 		case c.phase == PhaseConnected:
 			connected = true
 		case c.process == nil:
-			detail := "no exit recorded"
-			if c.lastExit != nil {
-				detail = c.lastExit.String()
-			}
-			err = fmt.Errorf("%q exited before it connected: %s", name, detail)
+			err = fmt.Errorf("%q exited before it connected: %s", name, c.lastExitDetail())
 		}
 		s.mu.Unlock()
 		if connected || err != nil {
@@ -497,12 +493,7 @@ func (s *Supervisor) spawnLocked(c *child) error {
 	}
 	c.process = process
 	c.startedAt = s.clock.Now()
-	stopTimer(&c.disconnectTimer)
 	name := c.name
-	capturedProcess := process
-	c.disconnectTimer = s.clock.AfterFunc(DisconnectGrace, func() {
-		s.disconnectExpired(name, generation, capturedProcess)
-	})
 	exited := make(chan struct{})
 	c.exited = exited
 	go func(name string, generation uint64, process Process) {
@@ -573,11 +564,7 @@ func (s *Supervisor) scheduleRestartLocked(c *child) {
 		c.phase = PhaseParked
 		c.nextRestartAt = time.Time{}
 		c.parkedAt = s.clock.Now()
-		detail := "no exit recorded"
-		if c.lastExit != nil {
-			detail = c.lastExit.String()
-		}
-		s.logf("supervise: giving up on %q after %d restarts with no stable connection; last exit: %s", c.name, c.restartAttempt, detail)
+		s.logf("supervise: giving up on %q after %d restarts with no stable connection; last exit: %s", c.name, c.restartAttempt, c.lastExitDetail())
 		return
 	}
 	c.restartAttempt++
@@ -586,6 +573,7 @@ func (s *Supervisor) scheduleRestartLocked(c *child) {
 		index = len(RestartBackoff) - 1
 	}
 	delay := RestartBackoff[index]
+	s.logf("supervise: %q generation %d ended: %s; restarting in %s", c.name, c.generation, c.lastExitDetail(), delay)
 	c.phase = PhaseBackoff
 	c.nextRestartAt = s.clock.Now().Add(delay)
 	name := c.name
@@ -634,7 +622,15 @@ func (s *Supervisor) disconnectExpired(name string, generation uint64, process P
 	}
 	c.disconnectTimer = nil
 	s.mu.Unlock()
+	s.logf("supervise: %q generation %d stayed disconnected for %s; stopping it", name, generation, DisconnectGrace)
 	_ = process.Kill()
+}
+
+func (c *child) lastExitDetail() string {
+	if c.lastExit == nil {
+		return "no exit recorded"
+	}
+	return c.lastExit.String()
 }
 
 func (s *Supervisor) notify(name string) {
