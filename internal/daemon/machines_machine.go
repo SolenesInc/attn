@@ -9,6 +9,10 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
+type vitalsReader interface {
+	Read(ctx context.Context, folders []string, atOnce bool) (machinevitals.Vitals, error)
+}
+
 func (d *Daemon) vitalsHere(ctx context.Context, msg protocol.MachineVitalsMessage) (protocol.MachineVitals, error) {
 	folders := []string{attngit.ExpandPath(d.setting(setting.ProjectsDirectory)), d.dataRoot}
 	v, err := d.vitals.Read(ctx, folders, protocol.Deref(msg.AtOnce))

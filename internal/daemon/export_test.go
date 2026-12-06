@@ -125,6 +125,17 @@ const (
 	BackupTimer    = backupTimer
 )
 
+type homeVitals func(ctx context.Context, folders []string, atOnce bool) (machinevitals.Vitals, error)
+
+func (f homeVitals) Read(ctx context.Context, folders []string, atOnce bool) (machinevitals.Vitals, error) {
+	return f(ctx, folders, atOnce)
+}
+
+// UseHomeVitals makes read answer for the home machine's CPU, memory and disks in place of the host running the test.
+func (w *WireDaemon) UseHomeVitals(read func(ctx context.Context, folders []string, atOnce bool) (machinevitals.Vitals, error)) {
+	w.d.vitals = homeVitals(read)
+}
+
 func (w *WireDaemon) UseBridgeDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) {
 	w.d.outposts.remote = func(row store.Machine) outpostRemote {
 		return &wireOutpostSSH{Client: outpostssh.For(row.Destination, "", "default"), dial: dial, build: w.d.bridgeIdentity().Build}
