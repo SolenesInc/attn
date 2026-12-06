@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func askThePhone(t *testing.T, w *world, cli *client.Client, subject string) {
@@ -61,16 +60,6 @@ func TestAHybridPhoneGetsOnePushKeyPerPairingAndItsNotesAreSealedWithIt(t *testi
 	}
 	askThePhone(t, w, cli, "Ship the review?")
 	phone.expectSealedWith(repaired.ID, "Ship the review?")
-}
-
-func TestAClassicalPhoneGetsNoPushKeyAndItsNotesStillOpenWithHPKE(t *testing.T) {
-	w, app, cli, phone := phonePushWorldPairing(t, true, true, (*testworld.PhoneSocket).PairClassically)
-	setSetting(t, app, "asks_enabled", "true")
-	if phone.welcome.PushKey != nil {
-		t.Fatal("the welcome over a classical session carries a push key")
-	}
-	askThePhone(t, w, cli, "Ship the cache?")
-	phone.expect("ask", "Ship the cache?")
 }
 
 func mustUnb64(t *testing.T, s string) []byte {

@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -42,11 +40,7 @@ func drawTrickyString(t *rapid.T, label string, maxParts int) string {
 }
 
 func TestFitPhonePushNoteAlwaysFitsAPNsAndMarksTruncatedAccurately(t *testing.T) {
-	key, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub := key.PublicKey().Bytes()
+	pushKey := cloudlink.NewPushKey()
 	kinds := []string{phonePushWaiting, phonePushAsk, phonePushNeedsApproval, phonePushRunFailed}
 
 	rapid.Check(t, func(t *rapid.T) {
@@ -88,9 +82,9 @@ func TestFitPhonePushNoteAlwaysFitsAPNsAndMarksTruncatedAccurately(t *testing.T)
 			t.Fatalf("fitted plaintext = %d bytes, want <= %d", len(fittedRaw), cloudlink.MaxPushPlaintextBytes)
 		}
 
-		sealed, err := cloudlink.SealPush(pub, fittedRaw)
+		sealed, err := pushKey.Seal(fittedRaw)
 		if err != nil {
-			t.Fatalf("SealPush: %v", err)
+			t.Fatalf("sealing: %v", err)
 		}
 		encoded := base64.RawURLEncoding.EncodeToString(sealed)
 		if apnsLen := len(apnsAlertPayloadForTest(encoded)); apnsLen > 4096 {
@@ -162,11 +156,7 @@ func TestFitPhonePushNoteAlwaysFitsAPNsAndMarksTruncatedAccurately(t *testing.T)
 }
 
 func TestFitPhonePushNoteHandlesInvalidUTF8AndTightCoreBudgets(t *testing.T) {
-	key, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub := key.PublicKey().Bytes()
+	pushKey := cloudlink.NewPushKey()
 
 	rapid.Check(t, func(t *rapid.T) {
 		rawBytes := rapid.SliceOfN(rapid.Byte(), 0, 1500).Draw(t, "raw_bytes")
@@ -195,9 +185,9 @@ func TestFitPhonePushNoteHandlesInvalidUTF8AndTightCoreBudgets(t *testing.T) {
 		if len(fittedRaw) > cloudlink.MaxPushPlaintextBytes {
 			t.Fatalf("fitted plaintext = %d bytes, want <= %d", len(fittedRaw), cloudlink.MaxPushPlaintextBytes)
 		}
-		sealed, err := cloudlink.SealPush(pub, fittedRaw)
+		sealed, err := pushKey.Seal(fittedRaw)
 		if err != nil {
-			t.Fatalf("SealPush: %v", err)
+			t.Fatalf("sealing: %v", err)
 		}
 		if apnsLen := len(apnsAlertPayloadForTest(base64.RawURLEncoding.EncodeToString(sealed))); apnsLen > 4096 {
 			t.Fatalf("APNs payload = %d bytes, want <= 4096", apnsLen)
