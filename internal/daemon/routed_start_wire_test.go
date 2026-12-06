@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/ssh"
@@ -244,6 +245,37 @@ func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t
 		delegate := testworld.AwaitSession(app, string(operation.SessionID), func(s protocol.Session) bool { return s.Directory != "" })
 		if delegate.Host != nil || delegate.Directory != shop {
 			t.Errorf("delegating acme/shop, held only as other.test/acme/shop at the home while forge.test/acme/shop is pinned to far, placed the delegate in %s on %q; want the home's clone %s", delegate.Directory, protocol.Deref(delegate.Host), shop)
+		}
+		app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: operation.SessionID})
+		held[pausepoint.LaunchCloseWaiting].Await()
+		held[pausepoint.LaunchCloseWaiting].Release()
+		held[pausepoint.LaunchStepRunning].Release()
+		testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return m.Session.ID == operation.SessionID })
+	})
+}
+
+func TestADelegationOfAFullIdentityPinnedToTheHomeGoesThereWhileTheCallersMachineStalls(t *testing.T) {
+	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+		app, cli := w.App(), w.Client()
+		shop := cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "https://forge.test/acme/shop.git")
+		o := startRoutedOutpost(t, w, app, true)
+		synctest.Wait()
+		if err := w.InjectSessionOn(o.id, "far-caller", "far-caller", "/far/projects/shop", "codex"); err != nil {
+			t.Fatal(err)
+		}
+		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("home")})
+		o.scanLate.Store(true)
+
+		request := delegateRepository(routedRepository, reuseMain())
+		request.SourceSessionID = protocol.Ptr(protocol.SessionID("far-caller"))
+		operation, err := cli.StartDelegation(request)
+		if err != nil {
+			t.Fatalf("an agent on far delegating %s, pinned to the home, while far's clones do not answer: %v", routedRepository, err)
+		}
+		held[pausepoint.LaunchStepRunning].Await()
+		delegate := testworld.AwaitSession(app, string(operation.SessionID), func(s protocol.Session) bool { return s.Directory != "" })
+		if delegate.Host != nil || delegate.Directory != shop {
+			t.Errorf("the delegation of %s pinned to the home started in %s on %q; want the home's clone %s", routedRepository, delegate.Directory, protocol.Deref(delegate.Host), shop)
 		}
 		app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: operation.SessionID})
 		held[pausepoint.LaunchCloseWaiting].Await()

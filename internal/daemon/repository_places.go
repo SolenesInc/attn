@@ -25,57 +25,59 @@ func (d *Daemon) repositoryPin(id git.Identity) (string, error) {
 }
 
 // delegationRepository is the repository a delegation's --repo names and the machine it goes to: the caller's
-// machine, or the machine the repository is pinned to when the delegation names no machine (D26). A short owner/name
-// resolves to one identity first, over the caller's machine and the machines pinned for identities it can mean, and
-// only that identity's pin is followed.
+// machine, or the machine the repository is pinned to when the delegation names no machine (D26). A full identity
+// follows its own pin. A short owner/name resolves to one identity first, over the caller's machine and the machines
+// pinned for identities with that owner and name, and only that identity's pin is followed.
 func (d *Daemon) delegationRepository(ctx context.Context, msg *protocol.DelegateMessage, host string) (string, string, bool, error) {
 	text := protocol.Deref(msg.Repo)
-	if strings.TrimSpace(protocol.Deref(msg.Host)) != "" {
+	arg, err := git.ParseRepoArg(text)
+	if err != nil || strings.TrimSpace(protocol.Deref(msg.Host)) != "" {
 		found, err := d.identifyRepository(ctx, text, []string{host})
 		return found.Identity.String(), host, false, err
 	}
-	pins, err := d.pinsOfRepositoryArg(text)
+	identity := arg.Identity
+	if arg.Short != nil {
+		hosts, err := d.pinHostsOf(*arg.Short)
+		if err != nil {
+			return "", "", false, err
+		}
+		found, err := d.identifyRepository(ctx, text, append([]string{host}, slices.DeleteFunc(hosts, func(h string) bool { return h == host })...))
+		if err != nil {
+			return "", "", false, err
+		}
+		identity = found.Identity
+	}
+	pin, err := d.repositoryPin(identity)
 	if err != nil {
 		return "", "", false, err
 	}
-	hosts := []string{host}
-	for _, pinned := range sortedKeys(pins) {
-		hosts = appendOnce(hosts, pinned)
+	if pin != "" {
+		if host, err = d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), &pin); err != nil {
+			return "", "", false, err
+		}
 	}
-	found, err := d.identifyRepository(ctx, text, hosts)
-	if err != nil {
-		return "", "", false, err
+	if arg.Short == nil {
+		if _, err := d.identifyRepository(ctx, text, []string{host}); err != nil {
+			return "", "", false, err
+		}
 	}
-	pin, err := d.repositoryPin(found.Identity)
-	if err != nil || pin == "" {
-		return found.Identity.String(), host, false, err
-	}
-	pinned, err := d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), &pin)
-	return found.Identity.String(), pinned, true, err
+	return identity.String(), host, pin != "", nil
 }
 
-// pinsOfRepositoryArg is the machines of the pins a --repo argument can mean: a full identity's pin, or the pins of
-// every identity with an owner/name's owner and name.
-func (d *Daemon) pinsOfRepositoryArg(text string) (map[string]bool, error) {
-	pins := map[string]bool{}
-	arg, err := git.ParseRepoArg(text)
-	if err != nil {
-		return pins, nil
-	}
+// pinHostsOf is the machines the repositories with short's owner and name are pinned to.
+func (d *Daemon) pinHostsOf(short git.OwnerName) ([]string, error) {
 	choices, err := d.store.RepositoryChoices()
 	if err != nil {
 		return nil, err
 	}
+	hosts := []string{}
 	for _, choice := range choices {
-		id, err := git.ParseIdentity(choice.Identity)
-		if err != nil || !choice.Pinned {
-			continue
-		}
-		if arg.Short == nil && id == arg.Identity || arg.Short != nil && id.Owner == arg.Short.Owner && id.Name == arg.Short.Name {
-			pins[choice.Host] = true
+		if id, err := git.ParseIdentity(choice.Identity); err == nil && choice.Pinned && id.Owner == short.Owner && id.Name == short.Name {
+			hosts = appendOnce(hosts, choice.Host)
 		}
 	}
-	return pins, nil
+	slices.Sort(hosts)
+	return hosts, nil
 }
 
 func (d *Daemon) repositoryDefaultClone(id git.Identity, host string) string {
