@@ -21,6 +21,6 @@ tests=$(rg --no-filename '^func Test' \
   internal/daemon/desktop_answer_wire_test.go \
   internal/daemon/profiles_protocol_test.go \
   | sed -E 's/^func (Test[^ (]+).*/\1/' | paste -sd '|' -)
-go test -v ./internal/daemon -run "^($tests)$" -count=1
-go test ./internal/sessionmonitor ./internal/sessioncost
-go test -v ./cmd/attnd -run '^(TestAgentPeekShowsASessionWithoutInterruptingIt|TestSessionTranscriptAndInstructionsReadTheTargetConversation|TestStateExplainReplaysEachClaimAndWhatBecameOfIt|TestSessionSnoozeCLIShowsBatchDeadlinesAndUnsnoozes|TestAnAgentVentsOncePerTurnAndWithdrawsWithoutWritingTheOutbox)$' -count=1
+./scripts/test-go.sh --packages -v -count=1 -run "^($tests)$" ./internal/daemon
+./scripts/test-go.sh --packages ./internal/sessionmonitor ./internal/sessioncost
+./scripts/test-go.sh --packages -v -count=1 -run '^(TestAgentPeekShowsASessionWithoutInterruptingIt|TestSessionTranscriptAndInstructionsReadTheTargetConversation|TestStateExplainReplaysEachClaimAndWhatBecameOfIt|TestSessionSnoozeCLIShowsBatchDeadlinesAndUnsnoozes|TestAnAgentVentsOncePerTurnAndWithdrawsWithoutWritingTheOutbox)$' ./cmd/attnd

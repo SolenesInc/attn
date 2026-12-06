@@ -3,10 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 env -u ATTN_CODEX_SHARED_PROFILE -u CODEX_THREAD_ID \
-  go test -v "$@" ./internal/daemon ./cmd/attnd -run \
-  '^(TestTerminalMove.*|TestTerminalOpenCreatesOnlyTheExplicitNumberedDesktop|TestTerminalCommandsAddressEachTileOfASharedConversation|TestUnplacedAgentsKeepTheirTerminalAcrossPlacementAndRestart|TestTerminalCLIDesktopAndProfileReach|TestACommandCarryingItsTerminalsIDSpeaksAsTheSessionTheTerminalShows|TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved)$'
+  ./scripts/test-go.sh --packages -v "$@" -run \
+  '^(TestTerminalMove.*|TestTerminalOpenCreatesOnlyTheExplicitNumberedDesktop|TestTerminalCommandsAddressEachTileOfASharedConversation|TestUnplacedAgentsKeepTheirTerminalAcrossPlacementAndRestart|TestTerminalCLIDesktopAndProfileReach|TestACommandCarryingItsTerminalsIDSpeaksAsTheSessionTheTerminalShows|TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved)$' ./internal/daemon ./cmd/attnd
 make check-prompts
-go test ./internal/harness/builtin -run '^TestLegacyPromptCompatibility$'
+./scripts/test-go.sh --packages -run '^TestLegacyPromptCompatibility$' ./internal/harness/builtin
 if rg -n 'desktop_move_session|DesktopMoveSession|MoveSessionToDesktop' \
   internal/protocol internal/client; then
   exit 1
