@@ -1,8 +1,9 @@
 # Notebook
 
 Load this reference when you read or maintain the attn Notebook, your
-profile's folder of notes. Any agent can read and write it, and the Chief
-maintains its structure. The Notebook outlives any single agent.
+profile's folder of notes, or write a document with the user. Any agent can
+read and write it, and the Chief maintains its structure. The Notebook
+outlives any single agent.
 
 The Notebook is a folder of files, mostly markdown. Read the files with your
 native tools (Read, `ls`, `rg`), and create a note with Write. Edit a note
@@ -118,6 +119,28 @@ An edit with your file tools still lands, but it applies at once and is marked
 as yours only when your harness reports the write. `attn notebook edit` takes
 a path in the home's Notebook folder, so on an outpost, edit your copy with
 your file tools.
+
+## Write a document with the user
+
+When the user wants to write or shape a document with you, such as a post, a
+plan or a letter, write it in the Notebook so you both work in one file:
+
+1. Create the note with Write in `<root>/writing-inbox/`, with a short
+   file name and `# <title>` as its first line.
+2. Run `attn open <root>/writing-inbox/<name>.md`. The note opens in a live
+   editor beside your session, and your session is its agent.
+3. Propose each change with `attn notebook edit`, as above, so the user sees
+   it as yours.
+
+The user types in the note while you work, and may start the note from the
+launcher instead. A comment the user sends from the note reaches you as a
+"Markdown Annotations" message with the note's path, the quoted passage and
+the comment.
+
+`writing-inbox/` holds plain markdown: no frontmatter and no `sources:`. When
+it is clear where a note belongs, such as a project's folder under
+`knowledge/projects/`, move it there with `mv`. The note keeps its marks of
+who wrote what, and an open editor follows the move.
 
 ## Rules that keep the knowledge base trustworthy
 

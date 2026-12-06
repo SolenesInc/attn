@@ -15,6 +15,7 @@ quotes each marked passage with what the user said about it.
 - `annotation-drafts`: attn saves marks as drafts, and the drafts survive an app relaunch and the agent's next turn. Two seed tiles showing one seed share its draft mark by mark.
 - `review-notes`: the list of a tile's marks, to open a mark again, edit it or remove it.
 - `send-batch`: ⌘↩ or the send button sends every mark, with the note, as one message, and clears the marks it sent.
+- `note-comments`: a comment on a selection in a live Notebook note goes at once to the agent its status line names, as its own markdown annotations message ([notebook.md](notebook.md), `note-agent`).
 - `send-destination`: a markdown tile sends to its bound session or another session on the desktop. A seed tile sends to the seed's tender, or leaves a note on the seed when nobody tends it (see [garden.md](garden.md) for the seed).
 
 ## How to get to it
@@ -81,7 +82,7 @@ The label emoji draw from the system's emoji font, so a Linux machine without on
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/terminal_annotations.rs`, `native/crates/attn-app/tests/wire/markdown_annotations.rs`, `internal/daemon/session_annotations_wire_test.go`, `internal/daemon/annotation_delivery_wire_test.go`, `internal/daemon/annotation_drafts_wire_test.go`, `internal/daemon/markdown_annotations_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/terminal_annotations.rs`, `native/crates/attn-app/tests/wire/markdown_annotations.rs`, `native/crates/attn-app/tests/wire/notebook/agent.rs`, `internal/daemon/session_annotations_wire_test.go`, `internal/daemon/annotation_delivery_wire_test.go`, `internal/daemon/annotation_drafts_wire_test.go`, `internal/daemon/markdown_annotations_wire_test.go`.
 - Scenario: `native-terminal-annotations`, `native-markdown-annotations`.
 
 ## Gotchas

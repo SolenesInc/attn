@@ -1,6 +1,6 @@
 ---
 name: attn
-description: "Operate attn capabilities from an agent. Use when the user asks you to delegate work or change their delegation roles, work in the garden, read or write the Notebook, show them a markdown document, control or move terminals across desktops, use the in-app browser, wrap up, or close yourself, or asks whether they can close you, and when you act as attn's chief of staff. Do not use merely because a task could benefit from delegation, parallel agents, or a background terminal."
+description: "Operate attn capabilities from an agent. Use when the user asks you to delegate work or change their delegation roles, work in the garden, read or write the Notebook, write a document such as a post, a plan or a letter with them, show them a markdown document, control or move terminals across desktops, use the in-app browser, wrap up, or close yourself, or asks whether they can close you, and when you act as attn's chief of staff. Do not use merely because a task could benefit from delegation, parallel agents, or a background terminal."
 ---
 
 # attn

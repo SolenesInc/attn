@@ -6,8 +6,8 @@ like, and send the whole batch to the agent as one message. The agent gets
 each quote with your label and comment beside it, instead of a reply that
 says "the third point, the one about caching".
 
-You can annotate two things: what an agent wrote in its terminal, and a
-markdown file or seed shown in a tile.
+You can annotate what an agent wrote in its terminal, a markdown file or seed
+shown in a tile, and a Notebook note you write with an agent.
 
 ## Labels and comments
 
@@ -50,7 +50,8 @@ or a turn that has scrolled out of reach, Attn shows a short notice instead.
 A markdown tile shows a file rendered. Open a markdown tile by Cmd-clicking (Ctrl-clicking
 on Linux) a markdown path in a terminal, or with `attn open <file.md>`, which
 is how agents show you a file. `attn open <seed-id>` shows a seed the same
-way.
+way. A file inside your profile's Notebook opens in an editor tile instead, as
+[In a Notebook note](#in-a-notebook-note) describes.
 
 Select text in the tile. No modifier is needed. A toolbar opens with the
 three labels, ⚡ for more, a comment button and a delete button, which marks
@@ -73,6 +74,22 @@ instead. A seed nobody tends offers only the note. Cmd+Enter (Ctrl+Shift+Enter
 on Linux) sends while the tile is active.
 
 The agent receives a message headed "Markdown Annotations" that gives the file's path. The message then lists each annotation with its line numbers, the quote, the label and the comment, and ends with a count of the labels you used.
+
+## In a Notebook note
+
+An editor tile, and the Notebook itself, edit a note live. The status line
+under the note names the agent your comments go to, as **→ name**. It is the
+agent the note opened beside, or the agent that ran `attn open` on it. In the
+Notebook, it is the agent the window shows.
+
+Click the name, or press Cmd+Option+T (Ctrl+Alt+T on Linux), to pick another
+live agent of your profile. An editor tile stays with the agent you pick.
+
+To comment, select a passage and click **Comment** beside **Refine**, or press
+Cmd+Option+/ (Ctrl+Alt+/ on Linux). Write the comment and press Enter. Escape
+drops it. Each comment goes at once, as its own "Markdown Annotations" message
+with the note's path, and the status line says **Sent ✓**. When the note has no
+agent, Enter asks you to pick one, then sends.
 
 ## Details
 
