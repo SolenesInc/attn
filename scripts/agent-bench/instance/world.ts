@@ -457,6 +457,20 @@ function requestsOf(made: { id: string; tokens: number }[]): Requests | undefine
   return first && { count: new Set(made.map((r) => r.id)).size, firstTokens: first.tokens }
 }
 
+/** The `atis-latch` value Claude Code's record holds for the session, set on the provider's side; "" is a latch it
+ * recorded empty. Sessions under different latches think and reach for tools differently, so a pass reports it beside its numbers. */
+export const claudeLatch = (record: any[]): string | undefined => record.findLast((l) => l.type === "atis-latch")?.atis
+
+/** The thinking tokens of the session's requests since `from`, each request counted once. */
+export const claudeThinking = (record: any[], from: number) =>
+  [
+    ...new Map(
+      record
+        .filter((l) => l.type === "assistant" && !l.isSidechain && Date.parse(l.timestamp) >= from)
+        .map((l) => [l.message.id, l.message.usage?.output_tokens_details?.thinking_tokens ?? 0] as const),
+    ).values(),
+  ].reduce((a, t) => a + t, 0)
+
 /** One request's parallel tool calls are separate lines of Claude Code's record with the same message. */
 export const claudeRequests = (record: any[], from: number) =>
   requestsOf(
