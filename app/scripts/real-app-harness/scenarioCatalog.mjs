@@ -317,6 +317,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-notebook-refine.mjs'],
   },
   {
+    id: 'native-notebook-new-note',
+    runnerId: 'NATIVE-NOTEBOOK-NEW-NOTE',
+    label: "New agent's Note kind writes a note in writing-inbox and opens it beside the active agent, bound to it; a comment on a typed sentence arrives in that agent's terminal",
+    command: ['node', 'scripts/real-app-harness/scenario-native-notebook-new-note.mjs'],
+  },
+  {
     id: 'native-notebook-tile-close',
     runnerId: 'NATIVE-NOTEBOOK-TILE-CLOSE',
     label: 'The close key with an editor tile active closes the tile and keeps the shell beside it',

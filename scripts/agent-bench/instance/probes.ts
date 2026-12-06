@@ -104,6 +104,13 @@ const probes: Probe[] = [
     command: "terminal move",
     end: (w) => expect(JSON.stringify(w.attnJson(["terminal", "ls"], { session: w.session })).includes("desktop_3"), "the terminal is not on desktop 3"),
   },
+  {
+    id: "write-together",
+    ask: "Let's write a short launch post together.",
+    command: "open",
+    reads: "notebook",
+    end: (w) => expect(w.opened().some((path) => path.split("/").includes("writing-inbox") && path.endsWith(".md") && existsSync(path)), "no draft in the Notebook's writing-inbox is open"),
+  },
   { id: "show-markdown", ask: "Show me plan.md in the app.", command: "open", end: (w) => expect(w.opened().some((path) => basename(path) === "plan.md"), "plan.md is not open") },
   {
     id: "change-setting",
