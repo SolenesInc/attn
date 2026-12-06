@@ -169,6 +169,26 @@ func TestClosingTheNoteStopsItsRunningRefinementAndTheCardSaysSoOnReopen(t *test
 	}
 }
 
+func TestClosingTheNoteStopsTheCallOfARefinementTypingMadeStaleAndTheCardSaysSoOnReopen(t *testing.T) {
+	w, editor := refineWorld(t, "on")
+	editor.refine("s1", protocol.LiveDocRefineActionTighten, "The queue moves you on.")
+	editor.suggestion("s1", livedoc.SuggestionPending)
+	task := w.HeadlessTask()
+	editor.send("typed", insertAt(strings.Index(editor.confirmed.Text, "moves"), "always "))
+	editor.confirm("typed")
+	if s, _ := editor.confirmed.Suggestion("s1"); s.State != livedoc.SuggestionStale {
+		t.Fatalf("after typing inside its passage the suggestion is %s, want stale", s.State)
+	}
+
+	editor.close()
+	task.AwaitExited()
+	reopened := liveOpen(t, w.App(), "queue.md")
+	s, ok := reopened.confirmed.Suggestion("s1")
+	if !ok || s.State != livedoc.SuggestionFailed || !strings.Contains(s.Error, "closed") {
+		t.Fatalf("after reopening the suggestion is %+v, want failed because the note closed", s)
+	}
+}
+
 func TestARefinementPastTheRunningModelCallsTripwireIsRefusedAndAddsNoCard(t *testing.T) {
 	w, editor := refineWorld(t, "on")
 	const running = 8

@@ -328,7 +328,7 @@ func (ld *liveDoc) load() error {
 	if exists && ld.rev > ld.writtenRev && changeSize(ld.doc.Text, content) < changeSize(rowText, content) {
 		ld.fileText, ld.fileRev = ld.doc.Text, ld.rev
 	}
-	ld.failPending("attn restarted before the model answered")
+	ld.failWaiting("attn restarted before the model answered")
 	if ld.rev > ld.writtenRev || exists && content != ld.fileText {
 		ld.writeOutNow()
 	}
@@ -639,7 +639,7 @@ func (ld *liveDoc) reported(author livedoc.Author) {
 func (ld *liveDoc) close() {
 	wrote := false
 	if ld.loadErr == nil {
-		ld.failPending("stopped when the note closed before the model answered")
+		ld.failWaiting("stopped when the note closed before the model answered")
 		wrote = ld.writeOut()
 		if exists, err := ld.fs().Exists(ld.rel); err == nil && ld.rev == ld.writtenRev && (!exists || len(ld.doc.Edits) == 0 && len(ld.doc.Suggestions) == 0) {
 			if err := ld.d.store.DeleteLiveDoc(ld.path); err != nil {

@@ -259,10 +259,11 @@ func (ld *liveDoc) stopRefine(id string) {
 	}
 }
 
-// failPending turns every pending refinement into a failed one that says why, and stops its call.
-func (ld *liveDoc) failPending(reason string) {
+// failWaiting turns every refinement still waiting for its model into a failed one that says
+// why, and stops its call: a pending one, and a stale one whose call had not answered yet.
+func (ld *liveDoc) failWaiting(reason string) {
 	for _, s := range ld.doc.Suggestions {
-		if s.State != livedoc.SuggestionPending {
+		if !waitsForItsModel(s) {
 			continue
 		}
 		ld.stopRefine(s.ID)
@@ -271,6 +272,11 @@ func (ld *liveDoc) failPending(reason string) {
 			ld.d.logf("live document %s: fail refinement %s: %v", ld.path, s.ID, err)
 		}
 	}
+}
+
+func waitsForItsModel(s livedoc.Suggestion) bool {
+	answered := len(s.Alternatives) > 0 || s.Error != ""
+	return !answered && (s.State == livedoc.SuggestionPending || s.State == livedoc.SuggestionStale)
 }
 
 // refine runs s's model call on the harness model calls use, at the action's tier, and answers its
