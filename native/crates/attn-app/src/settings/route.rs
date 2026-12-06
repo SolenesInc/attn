@@ -2173,6 +2173,15 @@ pub(crate) fn setup_shown(state: &State) -> Option<(String, Provider)> {
         .map(|provider| (SETUP.to_owned(), provider))
 }
 
+/// The provider whose setup the picker shows while it picks a route other than a chat's.
+pub(crate) fn setup_outside_chat(state: &State) -> Option<Provider> {
+    let p = picker(state)?;
+    if crate::chat::session_of_target(&p.target.id).is_some() {
+        return None;
+    }
+    with_open(state, |o| o.setting_up()).flatten()
+}
+
 /// The Settings chord takes the keyboard back from the shell of `owner` to the picker's
 /// sources, while the picker's setup draws it.
 pub(crate) fn take_back_from_shell(state: &mut State, owner: &Owner, tx: &mut Tx) -> bool {

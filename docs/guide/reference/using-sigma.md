@@ -146,7 +146,9 @@ model, Return sends them. In the setup, Return takes the next step.
 When a setup fails or is cancelled, it says why and offers **Try again**. Once
 the provider is ready, the picker shows its models with the first one
 highlighted. Closing the picker leaves a setup running, and opening it again
-shows the same step; closing the chat's tile stops it.
+shows the same step; closing the chat's tile stops it. A setup started in a
+picker outside a chat, such as Manage crew's, runs until it ends or you cancel
+it with ←.
 
 A tile shows the newest rows at once and reads older ones while you read; your
 place holds as they arrive above it. When Attn loses its daemon or the
@@ -168,7 +170,8 @@ each outpost Attn reaches, named as Sigma names it, with the account it is
 signed in to. **Sign out**, **Sign in** and, for a program that is not there,
 **Download** are on the rows; signing in or downloading draws the provider's
 setup under the row, the same as the picker's, with **Cancel** on the row while
-a sign-in runs. Leaving Settings stops a sign-in that no chat asks for. When
+a sign-in runs. Leaving Settings stops a sign-in started on a row that no chat
+asks for. When
 signing out leaves a provider signed in, the row says why: Claude Code signed in
 by an Anthropic profile (`~/.config/anthropic`) or by a token in its
 environment stays signed in, because `claude auth logout` does not clear them.

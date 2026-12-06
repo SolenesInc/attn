@@ -649,13 +649,20 @@ fn footer(pane: &str, session: &str, chat: &Chat, chip: Option<&ChipWords>, t: &
     attn_ui::blocks::chat_footer(model, acts)
 }
 
+const TARGET: &str = "chat.";
+
+/// The chat whose model a route picker's target `id` picks.
+pub(crate) fn session_of_target(id: &str) -> Option<&str> {
+    id.strip_prefix(TARGET)
+}
+
 /// The model and effort chip of the chat of `session`: what it asks now, and the picker that
 /// switches it for its next step.
 pub(super) fn model_target(session: &str) -> RouteTarget {
     RouteTarget {
-        id: format!("chat.{session}"),
+        id: format!("{TARGET}{session}"),
         read: |state, id| {
-            let session = id.strip_prefix("chat.")?;
+            let session = session_of_target(id)?;
             let (host, agent) = machine_and_agent(state, session)?;
             (state.facts.desktops.iter().flat_map(|d| d.panes.iter()))
                 .any(|pane| pane.session_id == session)
@@ -680,7 +687,7 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
             Some((Route::new(&agent, &named, effort), rules))
         },
         write: |state, id, route, tx| {
-            let Some(session) = id.strip_prefix("chat.").map(str::to_owned) else {
+            let Some(session) = session_of_target(id).map(str::to_owned) else {
                 return;
             };
             let keeps_model = running_model(state, &session).as_deref() == Some(&route.model);

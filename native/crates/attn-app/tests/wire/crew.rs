@@ -3378,3 +3378,41 @@ fn rename_in_the_smallest_window_shows_its_focused_field_whole() {
         panic!("{why}");
     }
 }
+
+#[test]
+fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left() {
+    use super::chat_sign_in::{browser_sign_in, providers, sent, with_sigma};
+    let daemon = with_sigma(daemon(vec![member("keel", 1)], vec![], vec![]));
+    daemon.on("chat_providers", |_| providers("signed_out"));
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.on("chat_sign_in_answer", |_| ());
+    let mut world = World::start(daemon);
+    open(&mut world);
+    open_route(&mut world, "Crew launch model");
+    click(&mut world, "settings.route-picker.source.sigma.script");
+    assert_eq!(sent(&world, "chat_sign_in").len(), 1);
+    press(&mut world, Key::Escape);
+    assert!(!picker_open(&world));
+    roster_push(&mut world, vec![member("keel", 2)]);
+    assert!(
+        (sent(&world, "chat_sign_in_answer").iter()).all(|a| a["cancel"].is_null()),
+        "the sign-in runs on with no chat open"
+    );
+
+    open_route(&mut world, "Crew launch model");
+    click(&mut world, "settings.route-picker.source.sigma.script");
+    assert_eq!(
+        named(&world, "settings.route-picker.setup.said").as_deref(),
+        Some("Finish signing in in your browser"),
+        "the setup opens again on the step it was at"
+    );
+    assert_eq!(sent(&world, "chat_sign_in").len(), 1);
+    press(&mut world, Key::Left);
+    let cancels = sent(&world, "chat_sign_in_answer");
+    assert!(
+        cancels
+            .iter()
+            .any(|a| a["cancel"] == true && a["flow"] == "flow-1"),
+        "Left in the empty field cancels the sign-in: {cancels:?}"
+    );
+}

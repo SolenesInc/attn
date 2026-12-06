@@ -58,6 +58,9 @@ pub(crate) struct Accounts {
     /// changed since.
     reaches: HashMap<String, (Reach, u64)>,
     signing: HashMap<Provider, Signing>,
+    /// The sign-ins a model picker outside any chat started: they run until they end or the
+    /// person cancels them.
+    kept: HashSet<Provider>,
     /// What the person pasted into each provider's sign-in, while it waits on a page.
     pasted: HashMap<Provider, TextEdit>,
     installs: HashMap<Provider, Install>,
@@ -191,6 +194,7 @@ impl Accounts {
 
     fn end_sign_in(&mut self, provider: &Provider) {
         self.signing.remove(provider);
+        self.kept.remove(provider);
         self.pasted.remove(provider);
     }
 
@@ -504,7 +508,8 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
 
 /// A sign-in that neither a chat on the window's desktops nor the model picker's setup asks for
 /// any more, as when its tile closed, ends while Settings → Agents does not show it: a waiting
-/// flow holds the provider's sign-in server until it is cancelled.
+/// flow holds the provider's sign-in server until it is cancelled. A sign-in a picker outside
+/// any chat started runs on.
 pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
         || crate::settings::accounts::open(state)
@@ -525,6 +530,7 @@ pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
         .filter(|(provider, signing)| {
             !matches!(signing, Signing::Starting | Signing::Ending(_))
                 && !asked.contains(&provider.harness())
+                && !state.window.accounts.kept.contains(*provider)
         })
         .map(|(provider, _)| provider.clone())
         .collect();
@@ -572,6 +578,9 @@ pub(crate) fn sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
     accounts(state)
         .signing
         .insert(provider.clone(), Signing::Starting);
+    if crate::settings::route::setup_outside_chat(state).as_ref() == Some(&provider) {
+        accounts(state).kept.insert(provider.clone());
+    }
     accounts(state).changed();
     let message = ChatSignInMessage {
         request_id: state.next_request_id(),

@@ -50,7 +50,7 @@ fn listed(provider: ChatProvider) -> Value {
     })
 }
 
-fn providers(status: &str) -> Value {
+pub(super) fn providers(status: &str) -> Value {
     listed(script(status))
 }
 
@@ -105,7 +105,7 @@ fn said(world: &World) -> Option<String> {
 }
 
 /// A daemon that offers Sigma, the chat harness whose providers the picker lists.
-fn with_sigma(daemon: Daemon) -> Daemon {
+pub(super) fn with_sigma(daemon: Daemon) -> Daemon {
     let mut harness = attn_testkit::built_in_harnesses()[0].clone();
     harness.id = "sigma".into();
     harness.name = "Sigma".into();
@@ -168,7 +168,7 @@ fn slots(world: &World, terminal: &str) -> usize {
         .len()
 }
 
-fn sent(world: &World, cmd: &str) -> Vec<Value> {
+pub(super) fn sent(world: &World, cmd: &str) -> Vec<Value> {
     world.daemon.sent_of(cmd)
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>, provider: &
     world.settle();
 }
 
-fn browser_sign_in(phase: &str) -> Value {
+pub(super) fn browser_sign_in(phase: &str) -> Value {
     message(ChatSignInResultMessage {
         sign_in: Some(ChatSignIn {
             provider: "script".into(),

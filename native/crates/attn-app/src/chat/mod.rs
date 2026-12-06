@@ -19,6 +19,7 @@ mod state_line;
 mod talk;
 
 pub(crate) use state_line::next_change;
+pub(crate) use talk::session_of_target;
 
 /// What the window keeps of each chat its tiles show, by session.
 #[derive(Default)]
