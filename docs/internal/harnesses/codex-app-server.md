@@ -165,11 +165,11 @@ Shared app-server and `--remote` TUI behavior. For plain Codex, see
   holds is merged into that entry, so a plugin server of the same name inherits
   the user's `bearer_token_env_var` `[0.167.0]`. `config/read` with `cwd` lists
   exactly the servers that merge; an untrusted project is neither listed nor
-  merged `[0.167.0]`. A `thread/resume` or `/side` fork without a `cwd` loads its
-  config from the thread's recorded folder, but attn asks `config/read` about the
-  terminal session's folder: a trusted project-level server of a clashing name is
-  missed when an unowned conversation from another folder is resumed (known gap,
-  user-level names are not affected).
+  merged `[0.167.0]`. A
+  `codex resume <id> --remote … -C <folder>` sends that folder as `cwd` on
+  `thread/resume`, also for a conversation recorded in another folder
+  `[0.167.0]`, so the folder attn asks `config/read` about is the one Codex loads.
+  The `/resume` picker and `/side` forks are not measured.
 - **`tools/call` caller identity:** `_meta.threadId` is the calling
   conversation (subagent's own id, or ephemeral `/side` id), matching
   `CODEX_THREAD_ID`; `_meta.sessionId` is the root conversation. Server `name`
