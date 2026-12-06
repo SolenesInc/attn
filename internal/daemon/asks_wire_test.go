@@ -1072,12 +1072,12 @@ func TestAFollowUpOnARepliedSeedAskIsTypedToTheSeedsTenderNowOrWaitsForItsNextTe
 	if err != nil {
 		t.Fatalf("the delegate asks: %v", err)
 	}
-	followUp := func(requestID, askID, text string) protocol.AskFollowUpResultMessage {
+	followUp := func(requestID, submissionID, askID, text string) protocol.AskFollowUpResultMessage {
 		return testworld.Request(app, protocol.AskFollowUpMessage{
-			Cmd: protocol.CmdAskFollowUp, RequestID: requestID, AskID: askID, Text: text,
+			Cmd: protocol.CmdAskFollowUp, RequestID: requestID, FollowUpID: protocol.Ptr(submissionID), AskID: askID, Text: text,
 		}, protocol.EventAskFollowUpResult, func(r protocol.AskFollowUpResultMessage) bool { return r.RequestID == requestID })
 	}
-	if early := followUp("early", asked.ID, "Redis after all"); early.Success || !strings.Contains(protocol.Deref(early.Error), "answer it instead") {
+	if early := followUp("early", "early", asked.ID, "Redis after all"); early.Success || !strings.Contains(protocol.Deref(early.Error), "answer it instead") {
 		t.Fatalf("a follow-up on the open ask got %+v, want it refused in favour of an answer", early)
 	}
 
@@ -1103,7 +1103,7 @@ func TestAFollowUpOnARepliedSeedAskIsTypedToTheSeedsTenderNowOrWaitsForItsNextTe
 	successor.Reply("Picked up the migration. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(app, string(second.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 
-	if sent := followUp("later", asked.ID, "Redis after all: the cache is hot."); !sent.Success || protocol.Deref(sent.Holder) != second.SessionID {
+	if sent := followUp("later", "later", asked.ID, "Redis after all: the cache is hot."); !sent.Success || protocol.Deref(sent.Holder) != second.SessionID {
 		t.Fatalf("the follow-up got %+v, want it taken and sent to the seed's tender now, %s", sent, second.SessionID)
 	}
 	typed := successor.DeliveredPrompt()
@@ -1120,16 +1120,40 @@ func TestAFollowUpOnARepliedSeedAskIsTypedToTheSeedsTenderNowOrWaitsForItsNextTe
 		t.Errorf("the follow-up is noted by %q/%q, want the user", authorSessionOf(notes.Notes[0]), authorMemberOf(notes.Notes[0]))
 	}
 
+	for _, attempt := range []struct {
+		request, submission string
+		notes               int
+	}{
+		{"retry", "later", 1}, {"new", "another-follow-up", 2},
+	} {
+		if got := followUp(attempt.request, attempt.submission, asked.ID, "Redis after all: the cache is hot."); !got.Success {
+			t.Fatalf("send %s: %+v", attempt.request, got)
+		}
+		all, err := cli.SeedNotes("", seed, client.SeedNotesQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var copies int
+		for _, note := range all.Notes {
+			if strings.Contains(note.Body, "> Redis after all: the cache is hot.") {
+				copies++
+			}
+		}
+		if copies != attempt.notes {
+			t.Fatalf("after %s got %d follow-up notes, want %d", attempt.request, copies, attempt.notes)
+		}
+	}
+
 	if _, err := cli.SeedTransition(second.SessionID, seed, "park", "waiting on review", false, client.SeedTransitionOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if parked := followUp("parked", asked.ID, "And keep the old keys."); !parked.Success || parked.Holder != nil {
+	if parked := followUp("parked", "parked", asked.ID, "And keep the old keys."); !parked.Success || parked.Holder != nil {
 		t.Fatalf("a follow-up while no one tends the seed got %+v, want it taken with no holder, waiting for the next tender", parked)
 	}
 	if _, err := cli.SeedTransition(second.SessionID, seed, "wither", "superseded", false, client.SeedTransitionOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if forgotten := followUp("forgotten", asked.ID, "one more thing"); forgotten.Success || !strings.Contains(protocol.Deref(forgotten.Error), "no longer keeps") {
+	if forgotten := followUp("forgotten", "forgotten", asked.ID, "one more thing"); forgotten.Success || !strings.Contains(protocol.Deref(forgotten.Error), "no longer keeps") {
 		t.Fatalf("a follow-up on a forgotten ask got %+v, want it refused", forgotten)
 	}
 }

@@ -52,7 +52,7 @@ pub struct Asks {
     pub(crate) follows_open: Option<String>,
     pub(crate) drafts: HashMap<String, Draft>,
     /// The follow-ups being written to replied asks, each kept while its ask stays listed.
-    pub(crate) follow_ups: HashMap<String, TextEdit>,
+    pub(crate) follow_ups: HashMap<String, FollowUp>,
     pub(crate) sending: Option<Sending>,
     /// Files are dragged over the sheet.
     pub(crate) dropping: bool,
@@ -71,6 +71,12 @@ pub struct Asks {
     pub(crate) motion: motion::Motion,
     /// The panel beside each ask, with the seeds and files opened from it.
     pub(crate) panels: panel::Panels,
+}
+
+#[derive(Default)]
+pub(crate) struct FollowUp {
+    edit: TextEdit,
+    submission: Option<AskFollowUpMessage>,
 }
 
 /// An answer or follow-up that left for the daemon and has no reply yet: the ask, the request
@@ -1486,12 +1492,13 @@ pub(crate) fn follow_up(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn follow_up_edit<'a>(state: &'a mut State, ask: &str) -> &'a mut TextEdit {
-    state
+    &mut state
         .window
         .asks
         .follow_ups
         .entry(ask.to_owned())
         .or_default()
+        .edit
 }
 
 /// Sends what was written to follow up on a replied ask to whoever holds it now. Once the
@@ -1502,45 +1509,61 @@ fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
     if state.window.asks.sending.is_some() {
         return;
     }
-    let Some(text) = state
-        .window
-        .asks
-        .follow_ups
-        .get(&id)
-        .map(|edit| edit.text.trim().to_owned())
-        .filter(|text| !text.is_empty())
-    else {
-        return;
-    };
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == id).cloned() else {
         return;
     };
-    let sent = text.clone();
     let chief = to_chief(&ask, &state.facts);
-    let request = start_sending(state, &id);
-    let message = AskFollowUpMessage {
-        request_id: request.clone(),
-        ask_id: id.clone(),
-        text,
-        to_chief: chief.then_some(true),
-        ..AskFollowUpMessage::new()
+    let Some(draft) = state.window.asks.follow_ups.get_mut(&id) else {
+        return;
     };
+    let text = draft.edit.text.trim();
+    if text.is_empty() {
+        return;
+    }
+    let submission = draft.submission.get_or_insert_with(AskFollowUpMessage::new);
+    if submission.text != text || submission.to_chief.unwrap_or(false) != chief {
+        submission.follow_up_id = Some(uuid::Uuid::new_v4().to_string());
+        submission.ask_id = id.clone();
+        submission.text = text.to_owned();
+        submission.to_chief = chief.then_some(true);
+    }
+    let mut message = submission.clone();
+    let request = start_sending(state, &id);
+    message.request_id = request.clone();
+    let follow_up_id = message.follow_up_id.clone();
     state.ask_as(
         request.clone(),
         &message,
         move |state, answer, tx| {
             end_send(state, &request);
+            let Some(draft) = state.window.asks.follow_ups.get_mut(&id) else {
+                return;
+            };
+            let Some(sent) = draft
+                .submission
+                .as_ref()
+                .filter(|sent| sent.follow_up_id == follow_up_id)
+            else {
+                return;
+            };
             match answer.outcome() {
                 Ok(reply) => {
+                    let close = draft.edit.text.trim() == sent.text;
+                    draft.submission = None;
+                    if state
+                        .window
+                        .asks
+                        .sending
+                        .as_ref()
+                        .is_some_and(|s| s.ask == id)
+                    {
+                        state.window.asks.sending = None;
+                    }
                     took(state, &id);
                     let holder = reply.body["holder"].as_str();
                     let notice = follow_up_notice(&ask, chief, holder, &state.facts);
-                    let follow_ups = &mut state.window.asks.follow_ups;
-                    if follow_ups
-                        .get(&id)
-                        .is_some_and(|edit| edit.text.trim() == sent)
-                    {
-                        follow_ups.remove(&id);
+                    if close {
+                        state.window.asks.follow_ups.remove(&id);
                         if is_open(state) {
                             tx.focus(SHEET, tx.by_keys() || tx.focus_visible());
                         }

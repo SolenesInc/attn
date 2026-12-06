@@ -622,6 +622,15 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 	if stored.Reply == nil {
 		return nil, errAskStillOpen
 	}
+	itemID := uuid.NewString()
+	if submission := protocol.Deref(msg.FollowUpID); submission != "" {
+		itemID = "ask-follow-up:" + stored.ID + ":" + submission
+		if prior, exists, err := d.store.InboxItem(itemID); err != nil {
+			return nil, err
+		} else if exists {
+			return d.inboxHolder(prior.To), nil
+		}
+	}
 	to, err := d.answerAddress(profileID, stored, protocol.Deref(msg.ToChief))
 	if err != nil {
 		return nil, err
@@ -630,14 +639,17 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 	if err != nil {
 		return nil, err
 	}
-	followUp := inbox.Item{ID: uuid.NewString(), To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
+	followUp := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
 	if seedID, seed := stored.To.TenderOf(); seed {
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
 		_, _, err = d.mintAndWriteNote(note, false, "", func(write store.DocumentWrite, fact store.BusEvent, events []store.BusEvent, now time.Time) (store.DocumentWriteResult, []int64, error) {
 			return d.store.PutInboxWithNote(followUp, write, fact, events, now)
 		})
 	} else {
-		_, err = d.store.PutInbox(followUp, time.Now())
+		err = d.store.PutNewInbox(followUp, time.Now())
+	}
+	if errors.Is(err, store.ErrInboxItemExists) {
+		return d.inboxHolder(to), nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("save the follow-up: %w", err)

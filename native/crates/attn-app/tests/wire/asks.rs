@@ -889,6 +889,11 @@ fn a_follow_up_the_daemon_takes_after_send_came_back_closes_its_field() {
     assert!(has(&world, "asks.error"));
     assert!(!disabled(&world, "asks.follow-up.send"));
 
+    click(&mut world, "asks.follow-up.send");
+    let attempts = world.daemon.sent_of("ask_follow_up");
+    assert_eq!(attempts.len(), 2);
+    let submission = attempts[0]["follow_up_id"].as_str().unwrap().to_owned();
+    assert_eq!(attempts[1]["follow_up_id"], submission);
     let sent = world.daemon.sent_of("ask_follow_up")[0].clone();
     world.daemon.reply_to(
         &sent,
@@ -907,6 +912,12 @@ fn a_follow_up_the_daemon_takes_after_send_came_back_closes_its_field() {
     );
     assert!(!has(&world, "asks.error"));
     assert_eq!(name(&world, "notice.text"), "Follow-up sent to api");
+    letter(&mut world, "f");
+    world.gesture(|app| app.type_text("Use Redis."));
+    send_key(&mut world);
+    let attempts = world.daemon.sent_of("ask_follow_up");
+    assert_eq!(attempts.len(), 3);
+    assert_ne!(attempts[2]["follow_up_id"], submission);
 }
 
 #[test]

@@ -6135,6 +6135,8 @@ model AskFollowUpMessage {
   cmd: "ask_follow_up";
   request_id: string;
   ask_id: string;
+  // Stable across attempts to send the same follow-up.
+  follow_up_id?: string;
   text: string;
   // Send the follow-up to the profile's Chief, as an answer's to_chief does.
   to_chief?: boolean;

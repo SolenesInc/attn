@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -341,21 +342,31 @@ type InboxKey struct {
 }
 
 func (s *Store) PutInbox(item inbox.Item, at time.Time) (string, error) {
+	err := s.PutNewInbox(item, at)
+	if err != nil && !errors.Is(err, ErrInboxItemExists) {
+		return "", err
+	}
+	return item.ID, nil
+}
+
+var ErrInboxItemExists = errors.New("inbox item already exists")
+
+func (s *Store) PutNewInbox(item inbox.Item, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer tx.Rollback()
-	if err := putInbox(tx, item, at); err != nil {
-		return "", err
+	if err := putNewInbox(tx, item, at); err != nil {
+		return err
 	}
-	return item.ID, tx.Commit()
+	return tx.Commit()
 }
 func (s *Store) PutInboxWithNote(item inbox.Item, note DocumentWrite, fact BusEvent, events []BusEvent, now time.Time) (DocumentWriteResult, []int64, error) {
 	results, eventSeqs, err := s.commitDocumentWrites([]DocumentCommit{{Write: note, Fact: fact}}, events, now, true, func(tx *sql.Tx) (bool, error) {
-		return true, putInbox(tx, item, now)
+		return true, putNewInbox(tx, item, now)
 	})
 	if err != nil {
 		return DocumentWriteResult{}, nil, err
@@ -364,6 +375,14 @@ func (s *Store) PutInboxWithNote(item inbox.Item, note DocumentWrite, fact BusEv
 }
 
 func putInbox(tx *sql.Tx, item inbox.Item, at time.Time) error {
+	err := putNewInbox(tx, item, at)
+	if errors.Is(err, ErrInboxItemExists) {
+		return nil
+	}
+	return err
+}
+
+func putNewInbox(tx *sql.Tx, item inbox.Item, at time.Time) error {
 	if _, err := who.ParseAddress(item.To.String()); err != nil {
 		return err
 	}
@@ -372,7 +391,7 @@ func putInbox(tx *sql.Tx, item inbox.Item, at time.Time) error {
 		return err
 	}
 	if exists {
-		return nil
+		return ErrInboxItemExists
 	}
 	if item.Key != "" {
 		if err := withdrawInbox(tx, InboxKey{To: item.To, Kind: item.Kind, Key: item.Key}); err != nil {

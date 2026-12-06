@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "34d5b490fcbc";
+pub const PROTOCOL_VERSION: &str = "db5de3e1f481";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -610,6 +610,8 @@ impl AskDraftSaveResultMessage {
 pub struct AskFollowUpMessage {
     pub ask_id: String,
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up_id: Option<String>,
     pub request_id: String,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

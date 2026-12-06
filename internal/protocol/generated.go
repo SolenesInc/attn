@@ -800,6 +800,9 @@ type AskFollowUpMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// FollowUpID corresponds to the JSON schema field "follow_up_id".
+	FollowUpID *string `json:"follow_up_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 

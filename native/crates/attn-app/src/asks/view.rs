@@ -1065,12 +1065,12 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                     sent_files("asks.files", &on_note, t),
                 ));
             }
-            if let Some(edit) = state.window.asks.follow_ups.get(&ask.id) {
+            if let Some(draft) = state.window.asks.follow_ups.get(&ask.id) {
                 let id = ask.id.clone();
                 blocks.push(Block::custom(
                     "asks.follow-up.block",
                     written_field(
-                        Some(edit),
+                        Some(&draft.edit),
                         FOLLOW_UP,
                         "Follow up",
                         &if item.to_chief {
@@ -2049,7 +2049,7 @@ fn quote_button(text: &str, t: &Tokens) -> Option<El> {
 /// A replied ask's Follow up, which opens its field, then sends what the field holds.
 fn follow_up_button(state: &State, item: &Item<'_>, t: &Tokens) -> El {
     let ask = item.ask;
-    let Some(edit) = state.window.asks.follow_ups.get(&ask.id) else {
+    let Some(draft) = state.window.asks.follow_ups.get(&ask.id) else {
         return El::from(
             Button::new("Follow up")
                 .size(Size::Compact)
@@ -2072,7 +2072,7 @@ fn follow_up_button(state: &State, item: &Item<'_>, t: &Tokens) -> El {
     El::from(
         Button::new(said)
             .look(Look::Primary)
-            .disabled(sending || edit.text.trim().is_empty())
+            .disabled(sending || draft.edit.text.trim().is_empty())
             .trailing(keycaps([send_chord()], t))
             .on_press_tx(super::send)
             .build(t)
