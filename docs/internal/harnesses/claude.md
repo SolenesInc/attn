@@ -341,10 +341,10 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
     carries the time of the Esc.
   - The hook input has no turn id. `turn.start` and `turn.complete` bracket
     the stops of one turn.
-  - **Trap:** a session keeps the settings hooks of its launch, while every
-    live session reloads the mod attn installs. A session launched before the
-    mod reported stops (no `ATTN_CLAUDE_MOD_REPORTS_STOPS`) still runs
-    `attn _hook-stop` at every Stop, so the mod reports none for it.
+  - A session keeps the settings hooks of its launch (`--settings` is read
+    once), while every live session reloads a mod whose files change. A hook
+    that moves from the settings to the mod runs in both for a session
+    launched before the move.
 - **Compaction (`$.session.compact()`):**
   - Compacts between turns (`trigger: "manual"`), rejecting during a turn
     (`a turn is running`, etc.) or if a turn starts mid-compact (`a newer turn
