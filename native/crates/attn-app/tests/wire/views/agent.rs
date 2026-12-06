@@ -1,5 +1,5 @@
 //! An agent sees and drives a view tile through the home: a shot is a picture of the tile alone,
-//! one pixel a point, and keys, presses and drags reach the tile while the person keeps the
+//! one pixel a point, and keys, pointer moves, presses and drags reach the tile while the person keeps the
 //! keyboard and the pointer, and none of them starts, confirms or sends.
 
 use attn_protocol::{ViewTileDrag, ViewTilePoint, ViewTileRequestMessage};
@@ -265,6 +265,110 @@ fn a_press_and_a_drag_reach_the_script_while_another_tile_keeps_the_keyboard() {
     let said = shown_in(&world, "m").join(" ");
     assert!(said.contains("1 presses, moved 30,5"), "{said:?}");
     assert_eq!(focus(&world), held, "the agent's press moved the keyboard");
+}
+
+/// A latency chart: says the sample under the pointer, as `onPointer` hears it, and how many presses
+/// reached the chart.
+const SAMPLES: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+tile.canvas("plot")
+local samples = { 41, 72, 1535, 88 }
+local said = "point at a sample"
+local presses = 0
+return {
+	render = function()
+		return ui.col({}, {
+			ui.text(said),
+			ui.col({ w = "full", onPress = function() presses += 1 end }, {
+				ui.canvas({ draw = "plot", w = "full", h = 60, onPointer = function(e)
+					local i = math.clamp(math.floor(e.x / e.w * #samples) + 1, 1, #samples)
+					said = `sample {i}: {samples[i]} ms`
+				end }),
+				ui.text(`{presses} presses`),
+			}),
+		})
+	end,
+}
+"#;
+
+/// Where on the chart of [`SAMPLES`] a point at `across` of its width falls, from the tile's top
+/// left, and the same point in the window.
+fn on_the_chart(world: &World, across: f32) -> ([f32; 2], (f32, f32)) {
+    let screen = world.screen();
+    let [_, ly, _, lh] = (screen.bounds(Target::role("label").name("point at a sample")))
+        .expect("the chart's line before any pointer");
+    let [tx, ty, w, _] = screen.bounds(Target::key("tile.m.view")).unwrap();
+    let at = [w * across, ly + lh + 30.0 - ty];
+    (at, (tx + at[0], ty + at[1]))
+}
+
+fn hover(at: [f32; 2]) -> ViewTileRequestMessage {
+    ViewTileRequestMessage {
+        action: "press".into(),
+        hover: Some(point(at)),
+        ..ViewTileRequestMessage::new()
+    }
+}
+
+#[test]
+fn an_agents_hover_shows_the_pointed_sample_while_the_person_keeps_pointer_and_keyboard() {
+    let mut world = beside_the_keyboard();
+    show(&mut world, scripted(SAMPLES, two_cards()));
+    let held = focus(&world);
+    let (third, _) = on_the_chart(&world, 0.6);
+    let (_, first_in_window) = on_the_chart(&world, 0.1);
+    let [tx, ty, w, _] = world.screen().bounds(Target::key("tile.m.view")).unwrap();
+    world.gesture(|app| app.runtime.pointer_move(tx + w + 40.0, ty + 20.0));
+    let pointer = world.runtime().pointer();
+
+    let answer = ask(&mut world, "hover", hover(third));
+    assert_eq!(answer["success"], true, "{answer}");
+    let said = shown_in(&world, "m").join(" ");
+    assert!(
+        said.contains("sample 3: 1535 ms") && said.contains("0 presses"),
+        "{said:?}"
+    );
+    assert_eq!(
+        world.runtime().pointer(),
+        pointer,
+        "the agent's hover moved the person's pointer"
+    );
+    assert_eq!(focus(&world), held, "the agent's hover moved the keyboard");
+
+    world.gesture(|app| {
+        app.runtime
+            .pointer_move(first_in_window.0, first_in_window.1)
+    });
+    let said = shown_in(&world, "m").join(" ");
+    assert!(
+        said.contains("sample 1: 41 ms"),
+        "the person's pointer takes the tile back: {said:?}"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_press_on_a_canvas_moves_the_pointer_there_first_as_the_persons_press_would() {
+    let mut world = beside_the_keyboard();
+    show(&mut world, scripted(SAMPLES, two_cards()));
+    let (second, _) = on_the_chart(&world, 0.35);
+    let answer = ask(
+        &mut world,
+        "press",
+        ViewTileRequestMessage {
+            action: "press".into(),
+            at: Some(point(second)),
+            ..ViewTileRequestMessage::new()
+        },
+    );
+    assert_eq!(answer["success"], true, "{answer}");
+    let said = shown_in(&world, "m").join(" ");
+    assert!(
+        said.contains("sample 2: 72 ms") && said.contains("1 presses"),
+        "{said:?}"
+    );
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

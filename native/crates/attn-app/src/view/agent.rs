@@ -1,6 +1,6 @@
 //! An agent's `view shot` and `view press` of a view tile this window shows: a picture of the
-//! tile, one pixel a point, and keys, presses and drags given to it without the keyboard or the
-//! pointer, so the person keeps both.
+//! tile, one pixel a point, and keys, pointer moves, presses and drags given to it without the
+//! keyboard or the pointer, so the person keeps both.
 
 use attn_client::{Reply, TileKey};
 use attn_protocol::{ViewTilePoint, ViewTileRequestMessage, ViewTileResultMessage};
@@ -166,14 +166,15 @@ fn press(
     if !scripted {
         return answer(state, id, refused("needs_script"));
     }
-    let (from, to) = match (request.at, request.drag) {
-        (Some(at), _) => (at, None),
-        (None, Some(drag)) => (drag.from, Some(drag.to)),
-        (None, None) => {
+    let pointer = match (request.at, request.drag, request.hover) {
+        (Some(at), ..) => Pointer::Press(at),
+        (None, Some(drag), _) => Pointer::Drag(drag.from, drag.to),
+        (None, None, Some(hover)) => Pointer::Hover(hover),
+        (None, None, None) => {
             return answer(
                 state,
                 id,
-                failed("the press names no keys, point or drag".into()),
+                failed("the press names no keys, point, hover or drag".into()),
             );
         }
     };
@@ -185,9 +186,10 @@ fn press(
                 return answer(state, id, refused("not_shown"));
             };
             let at = |p: &ViewTilePoint| [x + p.x as f32, y + p.y as f32];
-            match &to {
-                None => tx.press_in(script, at(&from)),
-                Some(to) => tx.drag_in(script, at(&from), at(to)),
+            match &pointer {
+                Pointer::Hover(p) => tx.point_in(script, at(p)),
+                Pointer::Press(p) => tx.press_in(script, at(p)),
+                Pointer::Drag(from, to) => tx.drag_in(script, at(from), at(to)),
             }
             answer(
                 state,
@@ -199,6 +201,13 @@ fn press(
             );
         },
     );
+}
+
+/// What an agent's press does with the tile's pointer, in points from the tile's top left.
+enum Pointer {
+    Hover(ViewTilePoint),
+    Press(ViewTilePoint),
+    Drag(ViewTilePoint, ViewTilePoint),
 }
 
 /// Gives the key named `name` to the tile at `place`: to its script's `ui.keys`, else to the

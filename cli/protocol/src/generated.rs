@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "986db50666d5";
+pub const PROTOCOL_VERSION: &str = "2db7559cebdb";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -16638,6 +16638,8 @@ pub struct ViewTileRequestMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drag: Option<ViewTileDrag>,
     pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<ViewTilePoint>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<Vec<String>>,
     pub request_id: String,

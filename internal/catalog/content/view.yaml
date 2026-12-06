@@ -109,15 +109,16 @@ commands:
       - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
 
   - name: view press
-    summary: press keys, or press or drag at a point, in a view's tile
+    summary: press keys, or move, press or drag the pointer, in a view's tile
     runs: home
     grant: full
     effect: act
     doc: |
-      Presses in the tile that shows a view file you opened, as the user's keys and pointer would, while the user keeps the keyboard and the pointer. Pass `keys`, `at`, or `from` with `to`. `keys` presses the keys in order, by the names a script's `ui.keys` lists: Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space, or one character, each with an optional `Shift+`. A view without a script takes keys alone, which reach the view's own keys, such as j, k, the digits and Enter. `at` presses at a point, and `from` with `to` drags, in a scripted tile only, in points from the tile's top left as `view_shot`'s picture shows them. A press cannot start the view's commands, answer a confirmation, type in a field, or send the answers: those stay the user's. The result lists the keys that nothing in the tile took. Take a `view_shot` to see what the press did.
+      Presses in the tile that shows a view file you opened, as the user's keys and pointer would, while the user keeps the keyboard and the pointer. Pass `keys`, `hover`, `at`, or `from` with `to`. `keys` presses the keys in order, by the names a script's `ui.keys` lists: Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space, or one character, each with an optional `Shift+`. A view without a script takes keys alone, which reach the view's own keys, such as j, k, the digits and Enter. In a scripted tile only, in points from the tile's top left as `view_shot`'s picture shows them: `hover` moves the pointer to a point with no button down, so a canvas's `onPointer` hears it; `at` moves the pointer to a point and presses there; and `from` with `to` drags. The tile keeps the last point as its pointer until the user's own pointer moves over it. A script's `onHover` and its hover look follow the user's pointer alone. A press cannot start the view's commands, answer a confirmation, type in a field, or send the answers: those stay the user's. The result lists the keys that nothing in the tile took. Take a `view_shot` to see what the press did.
     args:
       - {name: path, type: path, cli: "--path", required: true, placeholder: "<file.md>", doc: "the view file you opened"}
       - {name: keys, type: text, list: true, cli: rest, one_of: input, placeholder: "<key>", doc: "the keys to press, in order"}
+      - {name: hover, type: tile_point, cli: "--hover", one_of: input, doc: "the point to move the pointer to, with no button down"}
       - {name: at, type: tile_point, cli: "--at", one_of: input, doc: "the point to press"}
       - {name: from, type: tile_point, cli: "--from", one_of: input, doc: "where a drag starts; pass to with it"}
       - {name: to, type: tile_point, cli: "--to", doc: "where a drag ends"}

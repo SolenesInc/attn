@@ -65,6 +65,7 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "path", cli: Cli::Flag("path"), value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "keys", cli: Cli::Rest("keys"), value: Value::Text, source: Source::Given, required: false, list: true },
+            Arg { name: "hover", cli: Cli::Flag("hover"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "at", cli: Cli::Flag("at"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "from", cli: Cli::Flag("from"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "to", cli: Cli::Flag("to"), value: Value::Text, source: Source::Given, required: false, list: false },

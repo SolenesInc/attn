@@ -1299,11 +1299,12 @@ type ViewShotArgs struct {
 }
 
 type ViewPressArgs struct {
-	Path string   `json:"path,omitempty"`
-	Keys []string `json:"keys,omitempty"`
-	At   string   `json:"at,omitempty"`
-	From string   `json:"from,omitempty"`
-	To   string   `json:"to,omitempty"`
+	Path  string   `json:"path,omitempty"`
+	Keys  []string `json:"keys,omitempty"`
+	Hover string   `json:"hover,omitempty"`
+	At    string   `json:"at,omitempty"`
+	From  string   `json:"from,omitempty"`
+	To    string   `json:"to,omitempty"`
 }
 
 type ViewKeepArgs struct {

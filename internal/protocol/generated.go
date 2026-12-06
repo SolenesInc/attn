@@ -19094,6 +19094,9 @@ type ViewTileRequestMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
+	// Hover corresponds to the JSON schema field "hover".
+	Hover *ViewTilePoint `json:"hover,omitempty,omitzero"`
+
 	// Keys corresponds to the JSON schema field "keys".
 	Keys []string `json:"keys,omitempty,omitzero"`
 

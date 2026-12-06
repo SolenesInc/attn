@@ -119,6 +119,12 @@ func TestViewShotAndPressAskTheAppThatShowsTheTileInTheCallersProfile(t *testing
 	if want := (protocol.ViewTileDrag{From: protocol.ViewTilePoint{X: 10, Y: 20}, To: protocol.ViewTilePoint{X: 200.5, Y: 20}}); err != nil || request.Drag == nil || *request.Drag != want {
 		t.Errorf("view press of a drag asked the app for %+v (%v), want %+v", request.Drag, err, want)
 	}
+	request, err = viewTileCall(t, cli, shower, "view press", command.ViewPressArgs{Path: view, Hover: "120,80.5"}, &pressed, func(protocol.ViewTileRequestMessage) protocol.ViewTileResultMessage {
+		return protocol.ViewTileResultMessage{Success: true}
+	})
+	if want := (protocol.ViewTilePoint{X: 120, Y: 80.5}); err != nil || request.Hover == nil || *request.Hover != want || request.At != nil || request.Drag != nil {
+		t.Errorf("view press of a hover asked the app for hover %+v, at %+v, drag %+v (%v), want hover %+v alone", request.Hover, request.At, request.Drag, err, want)
+	}
 	_, err = viewTileCall(t, cli, shower, "view press", command.ViewPressArgs{Path: view, At: "5,5"}, &pressed, func(protocol.ViewTileRequestMessage) protocol.ViewTileResultMessage {
 		return protocol.ViewTileResultMessage{Refused: protocol.Ptr(protocol.ViewTileRefusalNeedsScript)}
 	})

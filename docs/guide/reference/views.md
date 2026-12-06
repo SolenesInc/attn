@@ -88,9 +88,10 @@ and the tile runs it in the app on your machine.
 ## What an agent sees and does in a view
 
 While a window shows a view, the agent can save a picture of its tile and press
-keys in it to check its own work. In a tile it draws, it can also press and drag
-at a point. The keyboard stays in the tile you are using, and the pointer stays
-where you left it.
+keys in it to check its own work. In a tile it draws, it can also move a pointer
+of its own over the tile, and press and drag at a point. The keyboard stays in
+the tile you are using, and your pointer stays where you left it. The tile shows
+where the agent's pointer was last until you move your own pointer over it.
 
 An agent's keys do what yours do in the view, except for four things that stay
 yours: starting the view's commands with r, answering a dialog that asks first,

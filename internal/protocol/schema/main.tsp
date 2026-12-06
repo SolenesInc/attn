@@ -5118,6 +5118,7 @@ model ViewTileRequestMessage {
   keys?: string[];
   at?: ViewTilePoint;
   drag?: ViewTileDrag;
+  hover?: ViewTilePoint;
 }
 
 enum ViewTileAction {

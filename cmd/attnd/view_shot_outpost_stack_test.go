@@ -14,7 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAViewShotFromAnOutpostSessionPutsThePictureOnTheOutpost(t *testing.T) {
+func TestAViewShotFromAnOutpostSessionPutsThePictureOnTheOutpostAndAHoverReachesTheWindow(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	folder := outpost.Path("shell")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
@@ -64,5 +64,17 @@ func TestAViewShotFromAnOutpostSessionPutsThePictureOnTheOutpost(t *testing.T) {
 	saved, err := os.ReadFile(filepath.Join(folder, "view.shot.png"))
 	if err != nil || !bytes.Equal(saved, picture.Bytes()) {
 		t.Fatalf("the outpost holds %d bytes beside the view, want the app's picture: %v", len(saved), err)
+	}
+
+	mark = len(window.Log())
+	pressed := make(chan testworld.Result, 1)
+	go func() { pressed <- outpost.Run(as("view", "press", "--path", "view.md", "--hover", "3,2")) }()
+	request = testworld.AwaitSince[protocol.ViewTileRequestMessage](window, mark, protocol.EventViewTileRequest, nil)
+	window.Send(protocol.ViewTileResultMessage{Cmd: protocol.CmdViewTileResult, RequestID: request.RequestID, Success: true})
+	if got := <-pressed; got.Code != 0 {
+		t.Fatalf("view press on the outpost exited %d: %s", got.Code, got.Stderr)
+	}
+	if want := (protocol.ViewTilePoint{X: 3, Y: 2}); request.Hover == nil || *request.Hover != want {
+		t.Fatalf("the window was asked to hover at %+v, want %+v", request.Hover, want)
 	}
 }

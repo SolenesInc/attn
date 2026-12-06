@@ -130,6 +130,12 @@ func viewPressRequest(a command.ViewPressArgs) (protocol.ViewTileRequestMessage,
 			return request, err
 		}
 		request.At = &at
+	case a.Hover != "":
+		hover, err := tilePoint("hover", a.Hover)
+		if err != nil {
+			return request, err
+		}
+		request.Hover = &hover
 	case a.From != "" && a.To != "":
 		from, err := tilePoint("from", a.From)
 		if err != nil {
@@ -143,7 +149,7 @@ func viewPressRequest(a command.ViewPressArgs) (protocol.ViewTileRequestMessage,
 	case a.From != "" || a.To != "":
 		return request, command.Usage("a drag needs both {from} and {to}")
 	default:
-		return request, command.Usage("pass {keys}, {at}, or {from} and {to}")
+		return request, command.Usage("pass {keys}, {at}, {hover}, or {from} and {to}")
 	}
 	return request, nil
 }
