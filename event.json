@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A routed start can pick a machine without the chosen harness",
+  "at": "2026-12-06T02:05:06.214Z",
+  "detail": "Commit 441109239. P1: A routed start can pick a machine without the chosen harness\n\nBehind repository_resolver_enabled (experimental, off by default).\n\n\n- Where: internal/daemon/machine_pick.go:93, internal/daemon/launch.go:182, internal/daemon/agent_machine.go:298.\n- Trigger: Enter on a repository row, when the machine with the fewest agents per core lacks the harness.\n- Measured: machine:done harness:failed(agent \"claude\" is not available on far), although the home has claude.\n- The pick itself is older (s-cgkv8a). 441109239 is the app path that reaches it. D19 does not mention harnesses.\n- Inferred: retry on the failed tile keeps the same machine (internal/daemon/repository_start.go:42).\n- A fix needs: the pick considers only machines that offer the chosen agent. Terminal starts are exempt and a pin still holds.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/machine_pick.go",
+    "line": 93
+  },
+  "culprit": "44110923945dc7f2fa191c202c91710513dac0c5"
+}
