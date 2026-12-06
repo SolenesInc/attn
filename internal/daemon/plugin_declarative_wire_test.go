@@ -440,12 +440,12 @@ func TestDeclarativePluginMCPServersReachClaudeWithoutLeakingSecretsOrAffectingH
 		return cfg.MCPServers
 	}
 
-	withoutAttnTools := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
-	serversOff := parseClaudeMCP(t, withoutAttnTools.Argv)
-	if _, hasAttn := serversOff["attn"]; hasAttn {
-		t.Errorf("with agent_tools_enabled off, claude --mcp-config included attn: %+v", serversOff)
+	launched := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
+	servers := parseClaudeMCP(t, launched.Argv)
+	if servers["attn"] == nil {
+		t.Fatalf("claude --mcp-config = %+v, want attn beside the plugin servers", servers)
 	}
-	httpSrv := serversOff["acme-api"]
+	httpSrv := servers["acme-api"]
 	if httpSrv == nil || httpSrv["type"] != "http" || httpSrv["url"] != "https://mcp.acme.example/v1" {
 		t.Fatalf("acme-api in claude --mcp-config = %+v, want http server", httpSrv)
 	}
@@ -453,17 +453,10 @@ func TestDeclarativePluginMCPServersReachClaudeWithoutLeakingSecretsOrAffectingH
 	if headers["Authorization"] != "Bearer ${ACME_API_TOKEN}" || headers["X-Api-Key"] != "${ACME_CUSTOM_SECRET}" {
 		t.Errorf("acme-api headers = %+v, want unexpanded env refs", headers)
 	}
-	stdioSrv := serversOff["acme-local"]
+	stdioSrv := servers["acme-local"]
 	wantCmd := filepath.Join(w.Dir, "plugins", "mcp-kit", "bin", "acme-mcp")
 	if stdioSrv == nil || stdioSrv["type"] != "stdio" || stdioSrv["command"] != wantCmd {
 		t.Fatalf("acme-local in claude --mcp-config = %+v, want stdio command %q", stdioSrv, wantCmd)
-	}
-
-	setSetting(t, app, "agent_tools_enabled", "true")
-	withAttnTools := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
-	serversOn := parseClaudeMCP(t, withAttnTools.Argv)
-	if serversOn["attn"] == nil || serversOn["acme-api"] == nil || serversOn["acme-local"] == nil {
-		t.Fatalf("with agent_tools_enabled on, claude --mcp-config = %+v, want attn + plugin servers", serversOn)
 	}
 
 	headlessTask := titleTaskFor(t, w, fakeagent.Claude)
@@ -494,28 +487,21 @@ func TestDeclarativePluginMCPServersReachCodexSharedAndPlainWithoutLeakingSecret
 		app := w.App()
 		installMCPKit(t, w, app)
 
-		_, codexOff, _ := sharedCodexWaiting(t, w, app)
-		cfgOff := w.CodexServer().MemoryConfig(codexOff.ConversationID)
-		if cfgOff["mcp_servers.attn.url"] != nil {
-			t.Errorf("with agent_tools_enabled off, shared codex received attn server: %+v", cfgOff)
+		_, codex, _ := sharedCodexWaiting(t, w, app)
+		cfg := w.CodexServer().MemoryConfig(codex.ConversationID)
+		if cfg["mcp_servers.attn.url"] == nil {
+			t.Errorf("shared codex config = %+v, want attn beside the plugin servers", cfg)
 		}
-		if cfgOff["mcp_servers.acme-api.url"] != "https://mcp.acme.example/v1" ||
-			cfgOff["mcp_servers.acme-api.bearer_token_env_var"] != "ACME_API_TOKEN" ||
-			cfgOff["mcp_servers.acme-api.env_http_headers.X-Api-Key"] != "ACME_CUSTOM_SECRET" ||
-			cfgOff["mcp_servers.acme-api.http_headers.X-Static"] != "static-val" ||
-			cfgOff["mcp_servers.acme-api.http_headers.X-Composite"] != "prefix-"+customSecret {
-			t.Fatalf("shared codex HTTP plugin MCP config = %+v", cfgOff)
+		if cfg["mcp_servers.acme-api.url"] != "https://mcp.acme.example/v1" ||
+			cfg["mcp_servers.acme-api.bearer_token_env_var"] != "ACME_API_TOKEN" ||
+			cfg["mcp_servers.acme-api.env_http_headers.X-Api-Key"] != "ACME_CUSTOM_SECRET" ||
+			cfg["mcp_servers.acme-api.http_headers.X-Static"] != "static-val" ||
+			cfg["mcp_servers.acme-api.http_headers.X-Composite"] != "prefix-"+customSecret {
+			t.Fatalf("shared codex HTTP plugin MCP config = %+v", cfg)
 		}
 		wantCmd := filepath.Join(w.Dir, "plugins", "mcp-kit", "bin", "acme-mcp")
-		if cfgOff["mcp_servers.acme-local.command"] != wantCmd || cfgOff["mcp_servers.acme-local.env.STATIC_VAR"] != "hello" {
-			t.Fatalf("shared codex stdio plugin MCP config = %+v", cfgOff)
-		}
-
-		setSetting(t, app, "agent_tools_enabled", "true")
-		_, codexOn, _ := sharedCodexWaiting(t, w, app)
-		cfgOn := w.CodexServer().MemoryConfig(codexOn.ConversationID)
-		if cfgOn["mcp_servers.attn.url"] == nil || cfgOn["mcp_servers.acme-api.url"] == nil || cfgOn["mcp_servers.acme-local.command"] == nil {
-			t.Fatalf("with agent_tools_enabled on, shared codex config = %+v, want attn + plugin servers", cfgOn)
+		if cfg["mcp_servers.acme-local.command"] != wantCmd || cfg["mcp_servers.acme-local.env.STATIC_VAR"] != "hello" {
+			t.Fatalf("shared codex stdio plugin MCP config = %+v", cfg)
 		}
 
 		pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: false}, "disable", "mcp-kit")
@@ -577,8 +563,8 @@ func TestDeclarativePluginMCPServersReachSigmaAndReconcileOnDisableAndEnable(t *
 
 	session1, server := sigmaChat(t, w, app)
 	registered := server.MCPRegistered()
-	if _, hasAttn := registered["attn"]; hasAttn {
-		t.Errorf("with agent_tools_enabled off, sigma registered attn: %+v", registered)
+	if _, hasAttn := registered["attn"]; !hasAttn {
+		t.Errorf("sigma MCPRegistered = %+v, want attn beside the plugin servers", registered)
 	}
 	if _, hasStdio := registered["acme-local"]; hasStdio {
 		t.Errorf("sigma registered stdio server acme-local, want HTTP only: %+v", registered)
@@ -593,22 +579,16 @@ func TestDeclarativePluginMCPServersReachSigmaAndReconcileOnDisableAndEnable(t *
 	if got := server.MCPHeader("acme-api", "X-Composite"); got != "prefix-"+customSecret {
 		t.Errorf("sigma acme-api X-Composite header = %q, want prefix-%s", got, customSecret)
 	}
-	started1 := server.Started(session1)
-	if len(started1.MCPServers) != 1 || started1.MCPServers[0].Name != "acme-api" || started1.MCPServers[0].Description != "Acme incidents API" {
-		t.Fatalf("sigma conversation/start MCPServers = %+v, want [acme-api]", started1.MCPServers)
+	var names []string
+	for _, srv := range server.Started(session1).MCPServers {
+		names = append(names, srv.Name)
+		if srv.Name == "acme-api" && srv.Description != "Acme incidents API" {
+			t.Errorf("sigma conversation/start describes acme-api as %q, want the manifest's description", srv.Description)
+		}
 	}
-
-	setSetting(t, app, "agent_tools_enabled", "true")
-	server.AwaitMCPRegistration("attn", true)
-	session2 := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	started2 := server.Started(session2)
-	var names2 []string
-	for _, srv := range started2.MCPServers {
-		names2 = append(names2, srv.Name)
-	}
-	slices.Sort(names2)
-	if !slices.Equal(names2, []string{"acme-api", "attn"}) {
-		t.Fatalf("sigma conversation/start with agent_tools_enabled on = %+v, want [acme-api attn]", started2.MCPServers)
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"acme-api", "attn"}) {
+		t.Fatalf("sigma conversation/start MCPServers = %v, want [acme-api attn]", names)
 	}
 
 	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: false}, "disable", "mcp-kit")

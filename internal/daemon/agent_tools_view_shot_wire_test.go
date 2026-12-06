@@ -64,7 +64,7 @@ func TestAViewShotThroughTheToolsAnswersWithThePictureWhenTheHarnessShowsPicture
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	for _, name := range []string{"agent_tools_enabled", "views_enabled", "scripted_tiles_enabled"} {
+	for _, name := range []string{"views_enabled", "scripted_tiles_enabled"} {
 		setSetting(t, app, name, "true")
 	}
 	claudeSession := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
