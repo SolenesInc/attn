@@ -3,6 +3,7 @@ package fakeagent
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -14,6 +15,28 @@ func readCodexConfig(codexHome string) (map[string]any, error) {
 	if _, err := toml.DecodeFile(filepath.Join(codexHome, "config.toml"), &config); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
+	return config, nil
+}
+
+// readLayeredCodexConfig is what config/read answers for a folder: a trusted
+// folder's own .codex/config.toml adds its MCP servers.
+func readLayeredCodexConfig(codexHome, dir string) (map[string]any, error) {
+	config, err := readCodexConfig(codexHome)
+	if err != nil || codexFolderTrust(config, dir) != "trusted" {
+		return config, err
+	}
+	var project struct {
+		MCPServers map[string]any `toml:"mcp_servers"`
+	}
+	if _, err := toml.DecodeFile(filepath.Join(dir, ".codex", "config.toml"), &project); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	servers, _ := config["mcp_servers"].(map[string]any)
+	if servers == nil {
+		servers = map[string]any{}
+	}
+	maps.Copy(servers, project.MCPServers)
+	config["mcp_servers"] = servers
 	return config, nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -744,13 +745,19 @@ func (r *codexShared) proxied(v *codexView, proxy *codexProxy) {
 	r.viewsChanged(v.profile)
 }
 
-func (r *codexShared) identifySideConversationTools(m *codexshared.Message, params map[string]any, terminal harness.TerminalID) error {
+func (r *codexShared) identifySideConversationTools(connection context.Context, m *codexshared.Message, params map[string]any, v *codexView) error {
+	terminal := v.terminal
 	config, _ := params["config"].(map[string]any)
 	if config == nil {
 		config = make(map[string]any)
 	}
 	config["shell_environment_policy.set.ATTN_TERMINAL_ID"] = terminal
-	for _, s := range r.pluginMCPSettings() {
+	shown, _ := r.launching(v, "thread/fork", params)
+	plugin, err := r.pluginMCPSettings(connection, v.profile, r.conversationDir(shown, params))
+	if err != nil {
+		return err
+	}
+	for _, s := range plugin {
 		config[s.Key] = s.Value
 	}
 	if tools, ok := r.host.TerminalTools(terminal); ok {
@@ -788,7 +795,7 @@ func (r *codexShared) prepare(connection context.Context, v *codexView, m *codex
 	}
 	if ephemeral, _ := params["ephemeral"].(bool); ephemeral {
 		if method == "thread/fork" {
-			return nil, r.identifySideConversationTools(m, params, v.terminal)
+			return nil, r.identifySideConversationTools(connection, m, params, v)
 		}
 		return nil, nil
 	}
@@ -799,7 +806,10 @@ func (r *codexShared) prepare(connection context.Context, v *codexView, m *codex
 		config = make(map[string]any)
 	}
 	_, hasTools := r.host.ServerTools(sharedCodexServerPrefix + v.profile)
-	r.loadConfig(config, info.ContextCap, v.profile)
+	dir := r.conversationDir(sessionID, params)
+	if err := r.loadConfig(connection, config, info.ContextCap, v.profile, dir); err != nil {
+		return nil, err
+	}
 	if info.CrewBound {
 		config["features.memories"] = false
 		config["memories.generate_memories"] = false
@@ -810,14 +820,11 @@ func (r *codexShared) prepare(connection context.Context, v *codexView, m *codex
 			prior, _ := params["developerInstructions"].(string)
 			params["developerInstructions"] = strings.TrimSpace(prior + "\n\n" + instructions)
 		}
-		if cwd, _ := params["cwd"].(string); cwd == "" {
-			if session := r.host.Sessions().Get(sessionID); session != nil {
-				params["cwd"] = session.Directory
-			}
+		if dir != "" {
+			params["cwd"] = dir
 		}
 		if len(info.AwarenessDirs) > 0 {
-			cwd, _ := params["cwd"].(string)
-			params["runtimeWorkspaceRoots"] = append([]string{cwd}, info.AwarenessDirs...)
+			params["runtimeWorkspaceRoots"] = append([]string{dir}, info.AwarenessDirs...)
 		}
 	}
 	params["config"] = config
@@ -975,11 +982,25 @@ func (r *codexShared) launching(v *codexView, method string, params map[string]a
 	return session, session
 }
 
-func (r *codexShared) loadConfig(config map[string]any, contextCap int, profile string) {
+func (r *codexShared) conversationDir(session protocol.SessionID, params map[string]any) string {
+	if cwd, _ := params["cwd"].(string); cwd != "" {
+		return cwd
+	}
+	if session := r.host.Sessions().Get(session); session != nil {
+		return session.Directory
+	}
+	return ""
+}
+
+func (r *codexShared) loadConfig(ctx context.Context, config map[string]any, contextCap int, profile, dir string) error {
 	if contextCap > 0 {
 		config["model_auto_compact_token_limit"] = contextCap
 	}
-	for _, s := range r.pluginMCPSettings() {
+	plugin, err := r.pluginMCPSettings(ctx, profile, dir)
+	if err != nil {
+		return err
+	}
+	for _, s := range plugin {
 		config[s.Key] = s.Value
 	}
 	if tools, ok := r.host.ServerTools(sharedCodexServerPrefix + profile); ok {
@@ -987,15 +1008,63 @@ func (r *codexShared) loadConfig(config map[string]any, contextCap int, profile 
 			config[s.Key] = s.Value
 		}
 	}
+	return nil
 }
 
-func (r *codexShared) pluginMCPSettings() []CodexSetting {
+func (r *codexShared) pluginMCPSettings(ctx context.Context, profile, dir string) ([]CodexSetting, error) {
 	servers := r.host.PluginMCPServers()
 	if len(servers) == 0 {
+		return nil, nil
+	}
+	configured, err := r.configuredMCPServers(ctx, profile, dir)
+	if err != nil {
+		return nil, fmt.Errorf("read your Codex MCP servers to tell which plugin servers to leave out: %w", err)
+	}
+	servers = slices.DeleteFunc(servers, func(server harness.MCPServer) bool {
+		_, taken := configured[server.Name]
+		if taken {
+			r.host.Logf("shared Codex: plugin MCP server %q left out of a conversation in %s, where your Codex config already has a server of that name", server.Name, dir)
+		}
+		return taken
+	})
+	settings, _ := CodexPluginMCPServers(servers, harness.UserEnvLookup(r.host), true)
+	return settings, nil
+}
+
+func (r *codexShared) configuredMCPServers(ctx context.Context, profile, dir string) (map[string]json.RawMessage, error) {
+	client := r.connectedClient(profile)
+	if client == nil {
+		return nil, errors.New("no connection to its app-server")
+	}
+	ctx, cancel := context.WithTimeout(ctx, codexServerCallLimit)
+	defer cancel()
+	params := map[string]any{}
+	if dir != "" {
+		params["cwd"] = dir
+	}
+	raw, err := client.Call(ctx, "config/read", params)
+	if err != nil {
+		return nil, err
+	}
+	var read struct {
+		Config struct {
+			MCPServers map[string]json.RawMessage `json:"mcp_servers"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(raw, &read); err != nil {
+		return nil, err
+	}
+	return read.Config.MCPServers, nil
+}
+
+func (r *codexShared) connectedClient(profile string) *codexshared.Client {
+	r.mu.Lock()
+	s := r.servers[profile]
+	r.mu.Unlock()
+	if s == nil {
 		return nil
 	}
-	settings, _ := CodexPluginMCPServers(servers, harness.UserEnvLookup(r.host), true)
-	return settings
+	return s.client()
 }
 
 func grantCodexApprovals(params map[string]any, route launchcontract.ApprovalRoute) {
@@ -1008,13 +1077,7 @@ func grantCodexApprovals(params map[string]any, route launchcontract.ApprovalRou
 }
 
 func (r *codexShared) materialize(connection context.Context, terminal protocol.TerminalID, profile, conversation string) error {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
-	var client *codexshared.Client
-	if s != nil {
-		client = s.client()
-	}
+	client := r.connectedClient(profile)
 	if client == nil {
 		r.host.Logf("shared Codex materialize: terminal=%s profile=%s conversation=%s op=thread/inject_items outcome=no_connection", terminal, profile, conversation)
 		return errors.New("no connection to its app-server")

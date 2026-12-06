@@ -215,7 +215,9 @@ func (r *codexShared) withResumed(ctx context.Context, client *codexshared.Clien
 	info := r.host.Sessions().LaunchInfo(sessionID, codexID)
 	config := make(map[string]any)
 	if session := r.host.Sessions().Get(sessionID); session != nil {
-		r.loadConfig(config, info.ContextCap, string(session.ProfileID))
+		if err := r.loadConfig(ctx, config, info.ContextCap, string(session.ProfileID), session.Directory); err != nil {
+			return err
+		}
 	}
 	resume := map[string]any{"threadId": conversation, "excludeTurns": true, "config": config}
 	grantCodexApprovals(resume, info.ApprovalRoute)

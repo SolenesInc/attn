@@ -404,7 +404,7 @@ func (s *codexAppServer) handle(conn *codexServerConn, m codexshared.Message) (a
 	case "initialize":
 		return map[string]any{"userAgent": "codex-tui/" + s.version + " (fake; fake) fakeagent", "codexHome": s.cfg.CodexHome, "platformFamily": "unix", "platformOs": "linux"}, nil, nil
 	case "config/read":
-		config, err := readCodexConfig(s.cfg.CodexHome)
+		config, err := readLayeredCodexConfig(s.cfg.CodexHome, p.CWD)
 		return map[string]any{"config": config}, nil, err
 	case "config/batchWrite":
 		return map[string]any{}, nil, s.writeConfig(m.Params)

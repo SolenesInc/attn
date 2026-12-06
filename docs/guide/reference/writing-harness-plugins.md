@@ -349,7 +349,13 @@ time.
   secrets in process `argv`. Enabled servers are offered to interactive sessions
   on Claude Code (`--mcp-config`), Codex (plain and shared `mcp_servers.*`), and
   Sigma (HTTP servers via `mcp/register` and `conversation/start`, alongside
-  Attn's own tools), and omitted on headless or tool-free runs.
+  Attn's own tools), and omitted on headless or tool-free runs. Shared Codex
+  leaves out a plugin server whose name the user's own Codex configuration
+  already has, in `config.toml` or in a trusted project's `.codex/config.toml`.
+  Codex would otherwise merge the two and send the user's token to the plugin's
+  URL. The user then does not get that plugin tool in shared Codex, and
+  `attn debug daemon-log --grep 'left out'` says why. Plain Codex does not make
+  this check.
 
 ## Bind a shared app-server
 

@@ -590,6 +590,41 @@ func TestDeclarativePluginMCPServersReachCodexSharedAndPlainWithoutLeakingSecret
 	})
 }
 
+func TestSharedCodexKeepsTheUsersMCPServerOverAPluginServerOfTheSameName(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	installMCPKit(t, w, app)
+	shop := w.Path("shop")
+	plantFiles(t, filepath.Join(w.Dir, "toolhome", ".codex"), map[string]string{
+		"config.toml": fmt.Sprintf(`[mcp_servers.acme-api]
+url = "https://mine.example/mcp"
+bearer_token_env_var = "MY_TOKEN"
+
+[projects.%q]
+trust_level = "trusted"
+`, shop),
+	})
+	plantFiles(t, shop, map[string]string{".codex/config.toml": "[mcp_servers.acme-local]\nurl = \"https://mine.example/local\"\n"})
+
+	pluginSettings := func(config map[string]any, server string) []string {
+		var keys []string
+		for key := range config {
+			if strings.HasPrefix(key, "mcp_servers."+server+".") {
+				keys = append(keys, key)
+			}
+		}
+		slices.Sort(keys)
+		return keys
+	}
+	_, inShop, _ := sharedCodexWaiting(t, w, app)
+	config := w.CodexServer().MemoryConfig(inShop.ConversationID)
+	for _, server := range []string{"acme-api", "acme-local"} {
+		if got := pluginSettings(config, server); len(got) > 0 {
+			t.Errorf("shared codex was given %q over the user's server of that name", got)
+		}
+	}
+}
+
 func TestDeclarativePluginMCPServersReachSigmaAndReconcileOnDisableAndEnable(t *testing.T) {
 	const (
 		apiSecret    = "sigma-api-secret-99"
