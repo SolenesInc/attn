@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "6a2cecb567d4a470b31ad8ba1d33e09f4b7caa88",
+  "head": "12464592479a1865fa1d51f1edb40db2950091a6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 253.133,
+    "ranOn": "ec140db0a865f44529b7f779157facb8115e99ae"
+  },
+  "noMediaReason": "Notebook refinement and suggestion cards (D4, D6): margin cards, word diff, next-review reach, outline dots",
+  "recordings": []
+}
