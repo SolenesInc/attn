@@ -315,12 +315,16 @@ function claudeModRequest(socketPath, method, requestPath, body) {
 
 // Claude Code loads attn's mod from --plugin-dir, and the mod finds the daemon through these two variables.
 function claudeModLink(argv, env) {
-  const link = { terminal: String(env.ATTN_TERMINAL_ID || ''), socketPath: String(env.ATTN_CLAUDE_MOD_SOCKET || '') };
+  const link = {
+    terminal: String(env.ATTN_TERMINAL_ID || ''),
+    socketPath: String(env.ATTN_CLAUDE_MOD_SOCKET || ''),
+    reportsStops: env.ATTN_CLAUDE_MOD_REPORTS_STOPS === '1',
+  };
   return argv.includes('--plugin-dir') && link.terminal && link.socketPath ? link : null;
 }
 
 // Mirrors the fake mod in internal/testworld/terminal_mod.go; the two must not drift.
-function connectMockClaudeMod({ terminal, socketPath }, submit) {
+function connectMockClaudeMod({ terminal, socketPath, reportsStops }, submit) {
   const instance = randomUUID();
   const next = `/claude/next?${new URLSearchParams({ terminal, instance })}`;
   let turnRunning = false;
@@ -347,6 +351,8 @@ function connectMockClaudeMod({ terminal, socketPath }, submit) {
   pollForever();
 
   return {
+    reportsStops,
+    reportTurnEnd(transcriptPath) { return post('/claude/stop', { transcript_path: transcriptPath }); },
     turnStarted() { turnRunning = true; },
     turnEnded() {
       turnRunning = false;
@@ -648,8 +654,12 @@ async function runMockAgent() {
 
   const runAction = createMockActionRunner({ cwd, env: process.env, reply });
 
-  const stop = (state) => {
+  const stop = async (state) => {
     appendMessage('assistant', stateMarker(state));
+    if (mod?.reportsStops) {
+      await mod.reportTurnEnd(conversation.path);
+      return;
+    }
     requireAttn(['_hook-stop'], JSON.stringify({
       session_id: conversation.id,
       transcript_path: conversation.path,
@@ -691,7 +701,7 @@ async function runMockAgent() {
       const actions = turn.actions;
       for (const action of actions) await runAction(action, input);
       await delay(Math.max(0, (config.minimumWorkingMs ?? 1_500) - (Date.now() - workingSince)));
-      stop(markerStateForActions(actions));
+      await stop(markerStateForActions(actions));
     } finally {
       clearInterval(beating);
     }
@@ -705,9 +715,9 @@ async function runMockAgent() {
   process.stdout.on('resize', repaint);
   let turns = Promise.resolve();
   const take = (input) => {
-    turns = turns.then(() => answer(input)).catch((error) => {
+    turns = turns.then(() => answer(input)).catch(async (error) => {
       emit(`• mock agent error: ${error.message}`);
-      try { stop('idle'); } catch { /* the daemon may be closing */ }
+      await stop('idle').catch(() => { /* the daemon may be closing */ });
       endTurn();
     });
   };

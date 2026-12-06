@@ -211,7 +211,8 @@ actions: `attn` runs an attn verb as that session, `reply` prints text,
 mock also plays attn's Claude Code mod: a ring and the other input the daemon
 hands the mod reach the mock through it, not as typing. The mock holds what
 arrives during a turn and submits it as the next prompt when the turn ends, the
-user's words first. Text typed through `wsctl input` still arrives as typing.
+user's words first. It reports the end of each turn through the mod too, as a
+real Claude Code does, and not through `attn _hook-stop`. Text typed through `wsctl input` still arrives as typing.
 
 ```json
 {"version": 1, "turns": [
