@@ -1,0 +1,3 @@
+Repairs the intermittent `TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent` failure (CI run 47658959253), and the same latent race in three sibling tests.
+
+The outpost decides whether to queue an analytics forward when it handles its home bridge connecting, and it does that after it has already answered the handshake. If a test turned analytics on first, the initial connection ran an extra forward. The test's `AnalyticsForwarded` pause then took that stray pass instead of the pass its reconnect caused. A new `OutpostBridgeConnected` pause point (the counterpart of `OutpostBridgeLost`) lets the analytics stack tests wait until the outpost has handled the connection before they turn analytics on. Product behavior is unchanged.
