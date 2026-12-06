@@ -339,8 +339,7 @@ time.
   secrets in process `argv`. Enabled servers are offered to interactive sessions
   on Claude Code (`--mcp-config`), Codex (plain and shared `mcp_servers.*`), and
   Sigma (HTTP servers via `mcp/register` and `conversation/start`, alongside
-  Attn's own tools and regardless of `agent_tools_enabled`), and omitted on
-  headless or tool-free runs.
+  Attn's own tools), and omitted on headless or tool-free runs.
 
 ## Bind a shared app-server
 
