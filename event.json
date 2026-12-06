@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "inbox reads the applied monitor view while broadcasts show the newer saved view, so a steer to a session the app already shows working lapses to queued",
+  "at": "2026-12-06T13:03:48.129Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/monitor_home_calls.go",
+    "line": 97
+  },
+  "culprit": "a06b8b8137f72d981079a6aaa9d7a9e964acb295"
+}
