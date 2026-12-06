@@ -1,0 +1,1 @@
+attn now requires Sigma protocol 8. Sigma 5d78542 moved a conversation's jobs into its engine and renamed the kinds clients read (`hosted.jobs` → `jobs`, `hosted.report` → `job_report`, each with `by`). attn reads neither kind, so only the required number, the fake servers and the docs change. A Sigma still on 7 is refused by name, as before.
