@@ -1,0 +1,1 @@
+Plugins can now declaratively bundle views, agent skills, and MCP server configs in `attn-plugin.toml` without requiring a plugin process or `bun install`, or alongside a harness driver. Added `attn plugin disable`/`enable` and matching Settings → Plugins controls to toggle installed plugins without removing their files while preserving user-edited views and skills.
