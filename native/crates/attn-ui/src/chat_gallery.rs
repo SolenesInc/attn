@@ -280,7 +280,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             ),
             chat_footer(
                 Some(words(
-                    "claude-opus-5-5 · high".to_owned(),
+                    "Claude › Opus 5.5 · high".to_owned(),
                     Type::Small,
                     t.text_secondary,
                 )),
