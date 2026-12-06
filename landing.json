@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "e34768fbf189e6756d691b5d6ae3d02eecbf7ba9",
+  "head": "a51463f401f17122763ad922cb6bd06117349a02",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 260.837,
+    "ranOn": "61b322e95626cf39713bbe70adc9a7ac8f5017fb"
+  },
+  "fixesBugs": [
+    "14103d4"
+  ],
+  "noMediaReason": "no visual surface: daemon and CLI read behavior, and a scenario's mock rule",
+  "recordings": []
+}
