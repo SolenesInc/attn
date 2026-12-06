@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "7647a1112d7265d886becf4bed6472618d13e7f2",
+  "head": "0e915aff5ce88576ab7ac2c5b594424e0a838ceb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 688.571,
+    "ranOn": "b28b65eb19adfb46015a00f22190889d067852d1"
+  },
+  "acknowledgedFlake": {
+    "test": "scripts/land_test.sh",
+    "owner": "s-aknfva"
+  },
+  "recordings": []
+}
