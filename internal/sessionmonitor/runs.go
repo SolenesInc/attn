@@ -17,16 +17,10 @@ const OvertimeAfter = 20 * time.Minute
 
 const OvertimeTimer stepclock.Name = "run-overtime"
 
-type OvertimeCause string
-
-const (
-	OvertimeRefusedStop OvertimeCause = "refused_stop"
-	OvertimeRanLong     OvertimeCause = "ran_long"
-)
+const OvertimeRanLong = "ran_long"
 
 type Overtime struct {
 	Since time.Time
-	Cause OvertimeCause
 }
 
 func (o Overtime) Began() bool { return !o.Since.IsZero() }
@@ -175,7 +169,7 @@ func (m *Monitor) followStateForOvertimeLocked() {
 func (m *Monitor) armOvertimeLocked() {
 	host := m.registry.host
 	m.runs.overtimeTimer = host.Clock().AfterFunc(OvertimeTimer, OvertimeAfter, func() {
-		host.Do(string(OvertimeTimer), func() { m.enterOvertime(OvertimeRanLong, "the run passed "+OvertimeAfter.String()) })
+		host.Do(string(OvertimeTimer), m.enterOvertime)
 	})
 }
 
@@ -187,23 +181,16 @@ func (m *Monitor) endOvertimeLocked() {
 	m.runs.overtime = Overtime{}
 }
 
-func (m *Monitor) RecordStopRefused(reason string) {
-	if m == nil {
-		return
-	}
-	m.enterOvertime(OvertimeRefusedStop, reason)
-}
-
-func (m *Monitor) enterOvertime(cause OvertimeCause, detail string) {
+func (m *Monitor) enterOvertime() {
 	m.mu.Lock()
 	if m.stopped || !RunsIn(m.state.State) || m.runs.overtime.Began() {
 		m.mu.Unlock()
 		return
 	}
-	m.runs.overtime = Overtime{Since: m.registry.host.Clock().Now(), Cause: cause}
+	m.runs.overtime = Overtime{Since: m.registry.host.Clock().Now()}
 	view := m.viewLocked()
 	m.mu.Unlock()
-	m.Trace(statetrace.Observation{Source: "run", Claim: "overtime", Cause: string(cause), Detail: detail, Outcome: statetrace.OutcomeObserved})
+	m.Trace(statetrace.Observation{Source: "run", Claim: "overtime", Cause: OvertimeRanLong, Detail: "the run passed " + OvertimeAfter.String(), Outcome: statetrace.OutcomeObserved})
 	m.publish(view)
 }
 

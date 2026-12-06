@@ -59,7 +59,7 @@ func TestAClaudeRunPastTwentyMinutesTakesItsMailAtTheNextToolCallAndTheUsersWord
 	if got := inboxContents(readInbox(t, cli, session, 0).Items); got != "rebase onto main" {
 		t.Fatalf("the agent read %q from its inbox mid-turn, want the queued message", got)
 	}
-	if observed := explainedOvertime(t, cli, session); observed == nil || protocol.Deref(observed.Cause) != string(sessionmonitor.OvertimeRanLong) {
+	if observed := explainedOvertime(t, cli, session); observed == nil || protocol.Deref(observed.Cause) != sessionmonitor.OvertimeRanLong {
 		t.Fatalf("state explain shows %+v, want overtime because the run ran long", observed)
 	}
 

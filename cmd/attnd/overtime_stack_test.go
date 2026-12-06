@@ -32,7 +32,7 @@ func explainsOvertime(t *testing.T, s *testworld.Stack, session string) bool {
 	var explained protocol.StateExplainResult
 	s.Attn("state", "explain", session, "--json").JSON(t, &explained)
 	return slices.ContainsFunc(explained.Observations, func(o protocol.StateExplainEntry) bool {
-		return o.Source == "run" && o.Claim == "overtime" && protocol.Deref(o.Cause) == string(sessionmonitor.OvertimeRanLong)
+		return o.Source == "run" && o.Claim == "overtime" && protocol.Deref(o.Cause) == sessionmonitor.OvertimeRanLong
 	})
 }
 
