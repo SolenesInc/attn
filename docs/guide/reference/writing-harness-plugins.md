@@ -506,11 +506,13 @@ array. The client acknowledges each chunk with `@effect/rpc/Ack` and
 The required calls are `initialize`, `status/watch`, `conversation/list`,
 `conversation/submit`, `conversation/interrupt` and `models/list`:
 
-- `initialize {client, version, protocol: 7}` answers `{protocol: 7}`, and
+- `initialize {client, version, protocol: 8}` answers `{protocol: 8}`, and
   `server` when the declaration checks the identity. The answer carries the
-  version only: abilities come from the declaration. Protocol 7 is the
-  first whose kinds carry no `pi.` or `sigma.` prefix (`assistant`,
-  `tool_result`, `input`, `live`, `usage`). Protocol 6 was the first whose
+  version only: abilities come from the declaration. Protocol 8 is the
+  first whose jobs document is `jobs` and whose job report is `job_report`,
+  each naming who runs the job (`by`). Protocol 7 was the first whose kinds
+  carry no `pi.` or `sigma.` prefix (`assistant`, `tool_result`, `input`,
+  `live`, `usage`). Protocol 6 was the first whose
   providers carry `name`, and whose sign-ins take a pasted code or address
   and last while a connection that started them is open, as the accounts
   binding below describes. Attn refuses a

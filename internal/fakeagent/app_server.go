@@ -29,7 +29,7 @@ const (
 	Sigma                  = Harness("sigma")
 	SampleServer           = Harness("sample-server")
 	serverIdleGrace        = 30 * time.Second // the real Sigma server's, docs/internal/harnesses/sigma.md
-	serverProtocol         = 7
+	serverProtocol         = 8
 	methodServerFakeReply  = "attn-fake/reply"
 	methodAwaitInterrupt   = "await_interrupt"
 	methodFailRun          = "fail_run"

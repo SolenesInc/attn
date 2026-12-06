@@ -353,7 +353,7 @@ class Server {
   handle(peer, id, method, params = {}) {
     switch (method) {
       case 'initialize':
-        return { version: 'mock', protocol: 7 };
+        return { version: 'mock', protocol: 8 };
       case 'models/list':
         return this.providers.map((p) => ({ provider: p.id, models: [
           { id: MOCK_SIGMA_MODEL.id, name: MOCK_SIGMA_MODEL.name, description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts },
