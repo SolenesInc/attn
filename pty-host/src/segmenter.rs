@@ -383,7 +383,71 @@ fn opens_7bit(byte: u8) -> Option<Mode> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Segment, Segmenter};
+    use super::{KITTY_MAX_PENDING, OSC_133_MAX_PENDING, Segment, Segmenter};
+
+    fn feed_an_unterminated_sequence_past_its_cap(
+        segmenter: &mut Segmenter,
+        intro: &[u8],
+        cap: usize,
+    ) {
+        let read = [b'x'; 4 * 1024];
+        let mut fed = intro.len();
+        let mut came_out = plain_bytes(segmenter.feed(intro));
+        while fed <= cap {
+            came_out += plain_bytes(segmenter.feed(&read));
+            fed += read.len();
+        }
+        assert_eq!(came_out, fed, "output held past the cap did not come out");
+    }
+
+    fn plain_bytes(segments: Vec<Segment>) -> usize {
+        segments
+            .into_iter()
+            .map(|segment| match segment {
+                Segment::Plain(bytes) => bytes.len(),
+                Segment::Kitty(_) | Segment::Osc133(..) => {
+                    panic!("an unterminated sequence came out as a sequence")
+                }
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_kitty_sequence_that_outgrows_its_cap_comes_out_and_later_output_flows() {
+        let mut segmenter = Segmenter::default();
+        feed_an_unterminated_sequence_past_its_cap(&mut segmenter, b"\x1b_G", KITTY_MAX_PENDING);
+        assert_eq!(
+            segmenter.feed(b"after"),
+            vec![Segment::Plain(b"after".to_vec())]
+        );
+        let kitty = b"\x1b_Ga=T,f=24,s=1,v=1;QQ==\x1b\\";
+        assert_eq!(
+            segmenter.feed(&[b"\x1b\\".as_slice(), kitty].concat()),
+            vec![
+                Segment::Plain(b"\x1b\\".to_vec()),
+                Segment::Kitty(kitty.to_vec())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_marker_that_outgrows_its_cap_comes_out_and_later_output_flows() {
+        let mut segmenter = Segmenter::default();
+        feed_an_unterminated_sequence_past_its_cap(
+            &mut segmenter,
+            b"\x1b]133;",
+            OSC_133_MAX_PENDING,
+        );
+        assert_eq!(
+            segmenter.feed(b"after"),
+            vec![Segment::Plain(b"after".to_vec())]
+        );
+        let segments = segmenter.feed(b"\x07\x1b]133;A\x07");
+        let [Segment::Plain(end), Segment::Osc133(_, Some(_))] = segments.as_slice() else {
+            panic!("the marker after the abandoned one was not recognized: {segments:?}");
+        };
+        assert_eq!(end, b"\x07");
+    }
 
     #[test]
     fn segments_split_kitty_and_marker_sequences() {
