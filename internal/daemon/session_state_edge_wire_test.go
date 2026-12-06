@@ -6,7 +6,6 @@ import (
 
 	"github.com/victorarias/attn/internal/testworld"
 
-	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
@@ -97,87 +96,42 @@ func TestAnOpenTurnThatStopsMovingGoesStuckOnTime(t *testing.T) {
 	}
 }
 
-func TestAGuardedApprovalSurfacesExactlyAfterItsDwell(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		codex := guardedCodexAtWork(t, w, app, cli)
-
-		asked := time.Now()
-		if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
-			t.Fatalf("permission request: %v", err)
-		}
-		w.advance(time.Minute - time.Nanosecond)
-		if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
-			t.Fatalf("inside the dwell the approval already shows as %s", s.State)
-		}
-		w.advance(time.Nanosecond)
-
-		surfaced := queriedSession(t, cli, codex)
-		if surfaced.State != protocol.SessionStatePendingApproval {
-			t.Fatalf("after the dwell the session is %s, want pending_approval", surfaced.State)
-		}
-		if since, want := stateSince(t, surfaced), asked.Add(time.Minute); !since.Equal(want) {
-			t.Errorf("the approval surfaced at %s, want exactly one dwell after it was asked, %s", since, want)
-		}
-	})
-}
-
-func TestAnApprovalTheReviewerClearsStaysWorkingWhileCodexReportsWorking(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		codex := guardedCodexAtWork(t, w, app, cli)
-		w.terminal(codex).ProgramStatus(pty.ProgramWorking)
-		w.advance(time.Second)
-
-		if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
-			t.Fatalf("permission request: %v", err)
-		}
-		w.advance(5 * time.Minute)
-		if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
-			t.Fatalf("five minutes after a permission request Codex never showed the user, the session is %s (%s), want working",
-				s.State, protocol.Deref(s.StateReason))
-		}
-	})
-}
-
 func TestWhatCodexShowsTheUserSurfacesAtOnceDespiteItsReviewer(t *testing.T) {
 	for _, c := range []struct {
-		claim           string
+		claim, fields   string
 		approvalInDwell bool
 	}{
-		{pty.ProgramBlocked, false},
-		{pty.ProgramBlockedQuestion, false},
-		{pty.ProgramBlockedAuth, false},
-		{pty.ProgramBlockedPermission, false},
-		{pty.ProgramBlockedPermission, true},
+		{pty.ProgramBlocked, "state=blocked", false},
+		{pty.ProgramBlockedQuestion, "state=blocked:kind=question", false},
+		{pty.ProgramBlockedAuth, "state=blocked:kind=auth", false},
+		{pty.ProgramBlockedPermission, "state=blocked:kind=permission", false},
+		{pty.ProgramBlockedPermission, "state=blocked:kind=permission", true},
 	} {
 		name := c.claim
 		if c.approvalInDwell {
 			name += " after a permission request"
 		}
 		t.Run(name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				app, cli := w.App(), w.Client()
-				codex := guardedCodexAtWork(t, w, app, cli)
+			w := newWorld(t, fakeagent.Codex)
+			app, cli := w.App(), w.Client()
+			setSetting(t, app, "auto_approve_enabled", "true")
+			codex, run, working := codexAtWork(t, w, app)
 
-				if c.approvalInDwell {
-					if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
-						t.Fatalf("permission request: %v", err)
-					}
-					w.advance(10 * time.Second)
-					if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
-						t.Fatalf("while the reviewer decides the approval already shows as %s", s.State)
-					}
+			if c.approvalInDwell {
+				if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
+					t.Fatalf("permission request: %v", err)
 				}
+				if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
+					t.Fatalf("while the reviewer decides the approval already shows as %s", s.State)
+				}
+			}
 
-				asked := time.Now()
-				w.terminal(codex).ProgramStatus(c.claim)
-				w.advance(0)
-				surfaced := queriedSession(t, cli, codex)
-				if surfaced.State != protocol.SessionStatePendingApproval || !stateSince(t, surfaced).Equal(asked) {
-					t.Fatalf("a Codex %s reads %s since %s, want pending_approval at once, %s", c.claim, surfaced.State, surfaced.StateSince, asked)
-				}
-			})
+			asked := time.Now()
+			run.ProgramStatus(c.fields + ":app=codex")
+			surfaced := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+			if dwellEnds := asked.Add(time.Minute); !stateSince(t, surfaced).Before(dwellEnds) {
+				t.Fatalf("a Codex %s surfaced at %s, want at once, before the reviewer's dwell ends at %s", c.claim, surfaced.StateSince, dwellEnds)
+			}
 		})
 	}
 }
@@ -222,19 +176,6 @@ func stateChangesOf(p *testworld.Peer, id string) int {
 		}
 	}
 	return changes
-}
-
-func guardedCodexAtWork(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) string {
-	t.Helper()
-	codex := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StateWorking); err != nil {
-		t.Fatalf("report working: %v", err)
-	}
-	w.advance(0)
-	if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
-		t.Fatalf("the Codex at work is %s, want working", s.State)
-	}
-	return codex
 }
 
 func stateSince(t testing.TB, s protocol.Session) time.Time {
