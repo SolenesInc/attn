@@ -44,6 +44,20 @@ return {
 }
 "#;
 
+/// Says whether its canvas has a size yet, which a script learns once its tile is laid out and
+/// it hears the tile's box.
+const SIZED: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local cv = tile.canvas("plot")
+return {
+	render = function()
+		local said = if cv:size() > 0 then "drawn" else "blank"
+		return ui.col({}, { ui.text(`VERSION: {said}`), ui.canvas({ draw = "plot", w = "full", h = 40 }) })
+	end,
+}
+"#;
+
 /// Counts its frames, and says how long it was away and at which frame it came back.
 const AWAY: &str = r#"
 local ui = require("@rune/ui")
@@ -432,6 +446,22 @@ fn an_edited_script_starts_the_tile_again() {
     assert!(says(&world, "v2: 2 cards, 1 keys"), "{:#?}", shown(&world));
     show(&mut world, scripted(&cards("v3"), two_cards()));
     assert!(says(&world, "v3: 2 cards, 0 keys"), "{:#?}", shown(&world));
+}
+
+#[test]
+fn an_edited_script_hears_its_tiles_box_and_draws_as_the_first_did() {
+    let mut world = start();
+    show(
+        &mut world,
+        scripted(&SIZED.replace("VERSION", "v1"), two_cards()),
+    );
+    assert!(says(&world, "v1: drawn"), "{:#?}", shown(&world));
+    show(
+        &mut world,
+        scripted(&SIZED.replace("VERSION", "v2"), two_cards()),
+    );
+    assert!(says(&world, "v2: drawn"), "{:#?}", shown(&world));
+    assert!(world.runtime_is_at_rest());
 }
 
 pub(super) fn tile(id: &str, path: &str) -> Value {

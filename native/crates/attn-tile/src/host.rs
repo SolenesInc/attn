@@ -321,6 +321,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         tile.missed.borrow_mut().clear();
         tile.drawn.set(0);
         tile.last_frame.set(None);
+        tile.told_size.set([0.0, 0.0]);
         tile.quiet.set(0);
         self.started(tile);
     }
