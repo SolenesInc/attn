@@ -196,22 +196,24 @@ func (d *Daemon) phonesSnapshot() protocol.PhonesUpdatedMessage {
 	if err != nil {
 		d.logf("phones snapshot: %v", err)
 	}
-	connected := map[cloudlink.Phone]bool{}
+	connected, oldPhoneApps := map[cloudlink.Phone]bool{}, map[cloudlink.Phone]bool{}
 	if link := d.cloudLink(); link != nil {
-		connected = link.Connected()
+		connected, oldPhoneApps = link.Connected(), link.OldPhoneApps()
 	}
 	for _, p := range pairings {
+		phone := cloudlink.Phone{ID: p.PhoneID, ProfileID: p.ProfileID}
 		message.Pairings = append(message.Pairings, protocol.PhonePairing{
 			DeviceID: p.PhoneID, ProfileID: p.ProfileID, Name: p.Name,
 			CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339), LastSeenAt: p.LastSeenAt.UTC().Format(time.RFC3339),
-			Connected: connected[cloudlink.Phone{ID: p.PhoneID, ProfileID: p.ProfileID}],
+			Connected:   connected[phone],
+			OldPhoneApp: optionalTrue(oldPhoneApps[phone]),
 		})
 	}
 	return message
 }
 
 func wirePairingCode(pairingCode cloudlink.PairingCode) protocol.PhonePairingCode {
-	return protocol.PhonePairingCode{ProfileID: pairingCode.ProfileID, ExpiresAt: pairingCode.ExpiresAt.UTC().Format(time.RFC3339), Qr: pairingCode.QR}
+	return protocol.PhonePairingCode{ProfileID: pairingCode.ProfileID, ExpiresAt: pairingCode.ExpiresAt.UTC().Format(time.RFC3339), Qr: pairingCode.QR, OldPhoneApp: optionalTrue(pairingCode.OldPhoneApp)}
 }
 
 func (d *Daemon) projectPhones() {

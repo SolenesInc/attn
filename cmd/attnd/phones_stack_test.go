@@ -412,37 +412,86 @@ func closeCode(t *testing.T, err error) websocket.StatusCode {
 	return websocket.CloseStatus(err)
 }
 
-func TestAPhoneAppFromBeforeTheHybridHandshakeStillPairsAndReconnects(t *testing.T) {
+func TestTheHomeLeavesAPhoneAppFromBeforeTheHybridHandshakeUnansweredAndSaysToUpdateIt(t *testing.T) {
 	t.Parallel()
 	cloud := testworld.StartCloud(t)
 	s := testworld.NewStack(t)
 	s.Vars = append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
 	s.Start()
 	app := s.App()
-	profile := app.SelectedProfile()
+	home := app.SelectedProfile()
+	work := addProfile(t, app, "Work").ID
 	setPhoneAccess(t, app, true)
 	testworld.Await(app, protocol.EventPhonesUpdated, linkConnected)
-	qr := testworld.ParsePhoneQR(t, beginPairing(t, app, profile, "pair").Qr)
-	phone := testworld.NewPhone(t, cloud, "Old iPhone")
-	paired, err := phone.DialToPair(qr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := paired.PairClassically(qr); err != nil {
-		t.Fatal(err)
-	}
-	paired.Hello()
 
-	resumed, err := phone.Dial(qr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := resumed.ResumeClassically(qr); err != nil {
-		t.Fatal(err)
-	}
-	if welcome := resumed.Hello(); welcome.Profile.ID != profile {
-		t.Fatalf("welcome after a classical reconnect = %+v, want profile %s", welcome, profile)
-	}
+	t.Run("on the pairing code the old app scanned, and no other profile's", func(t *testing.T) {
+		qr := testworld.ParsePhoneQR(t, beginPairing(t, app, home, "old-pair").Qr)
+		beginPairing(t, app, work, "work-pair")
+		socket, err := testworld.NewPhone(t, cloud, "Old iPhone").DialToPair(qr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		offered := len(app.Log())
+		socket.OfferClassicalPair(qr)
+		testworld.AwaitSince(app, offered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+			old := map[string]bool{}
+			for _, code := range m.PairingCodes {
+				old[code.ProfileID] = protocol.Deref(code.OldPhoneApp)
+			}
+			return len(old) == 2 && old[home] && !old[work]
+		})
+	})
+
+	t.Run("on the pairing of the profile the old app reconnects to, and no other", func(t *testing.T) {
+		phone := testworld.NewPhone(t, cloud, "iPhone")
+		qrs := map[string]testworld.PhoneQR{}
+		for _, profile := range []string{home, work} {
+			qr := testworld.ParsePhoneQR(t, beginPairing(t, app, profile, "pair-"+profile).Qr)
+			paired, err := phone.DialToPair(qr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := paired.Pair(qr); err != nil {
+				t.Fatal(err)
+			}
+			paired.Hello()
+			qrs[profile] = qr
+		}
+		oldApp := func(m protocol.PhonesUpdatedMessage) map[string]bool {
+			old := map[string]bool{}
+			for _, pairing := range m.Pairings {
+				if pairing.DeviceID == phone.PhoneID() {
+					old[pairing.ProfileID] = protocol.Deref(pairing.OldPhoneApp)
+				}
+			}
+			return old
+		}
+
+		downgraded, err := phone.Dial(qrs[work])
+		if err != nil {
+			t.Fatal(err)
+		}
+		offered := len(app.Log())
+		downgraded.OfferClassicalResume(qrs[work])
+		testworld.AwaitSince(app, offered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+			old := oldApp(m)
+			return len(old) == 2 && old[work] && !old[home]
+		})
+
+		updated, err := phone.Dial(qrs[work])
+		if err != nil {
+			t.Fatal(err)
+		}
+		answered := len(app.Log())
+		if err := updated.Resume(qrs[work]); err != nil {
+			t.Fatal(err)
+		}
+		updated.Hello()
+		testworld.AwaitSince(app, answered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+			old := oldApp(m)
+			return len(old) == 2 && !old[work] && !old[home]
+		})
+	})
 }
 
 func TestAPhoneThatReconnectsWhileTheHomeStartsOpensItsTerminalOnceTheHomeHasRecovered(t *testing.T) {
