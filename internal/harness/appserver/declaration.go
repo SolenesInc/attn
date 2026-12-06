@@ -31,6 +31,7 @@ type Declaration struct {
 	ExecutableEnv            string    `json:"executable_env,omitempty"`
 	ServeArgs                []string  `json:"serve_args"`
 	HomeEnv                  string    `json:"home_env"`
+	ServeEnv                 []string  `json:"-"`
 	DefaultHome              string    `json:"default_home"`
 	SocketName               string    `json:"socket_name"`
 	Initialize               Handshake `json:"initialize,omitzero"`

@@ -9,6 +9,12 @@ adding claims: [Harness behavior](../harnesses.md).
   `SIGMA_HOME/sigma.sock`; `sigma serve` refuses an already-served home
   `[6fb87ec]`. TUI and `sigma exec` auto-start a detached server that exits
   30 s after its last client leaves and last run settles.
+- **Claude entrypoint:** a server started with `SIGMA_CLAUDE_ENTRYPOINT=attn`
+  gives every Claude Code process it starts `CLAUDE_CODE_ENTRYPOINT=attn`;
+  without it the entrypoint reads `sigma` `[0944c9f]` (SolenesInc/sigma).
+  attn sets it on the server it starts and never in a user's own environment.
+  A server from before that commit ignores it, and a server attn did not start
+  (or an older attn started) keeps the entrypoint it began with.
 - **Handshake & queries:** `initialize` returns `{version, protocol, readOnly,
   pid}` `[71629ed]` with protocol 6 `[68d7c43]` (3 from `[f1bea1b]`, 4 and 5
   under Install); builds from 43ebbba return 2, older ones 1. attn requires 6.

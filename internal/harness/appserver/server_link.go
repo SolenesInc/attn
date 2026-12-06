@@ -330,7 +330,7 @@ func (l *Link) startServer(ctx context.Context, req *harness.LaunchRequest, term
 	}
 	p := l.b.declaration.Load()
 	args, homeVariable := p.ServeArgs, p.HomeEnv
-	argv, env := append([]string{executable}, args...), []string{"BUN_GC_TIMER_DISABLE=1", homeVariable + "=" + home}
+	argv, env := append([]string{executable}, args...), append([]string{"BUN_GC_TIMER_DISABLE=1", homeVariable + "=" + home}, p.ServeEnv...)
 	spawn := harness.TerminalSpec{ID: terminal, Label: l.b.name + " server", Dir: home, Executable: resolvedBinary(executable), Argv: argv, Env: env}
 	if err := l.c.host.Terminals().Start(ctx, spawn); err != nil {
 		return fmt.Errorf("start the %s server: %w", l.b.name, err)

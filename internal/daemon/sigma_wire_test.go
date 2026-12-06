@@ -46,6 +46,15 @@ func TestSigmaIsOfferedOnlyWhileSigmaEnabledIsOn(t *testing.T) {
 	}
 }
 
+func TestTheSigmaServerAttnStartsNamesAttnAsTheClaudeEntrypoint(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	_, server := sigmaChat(t, w, app)
+	if got, ok := envEntry(server.Env(), "SIGMA_CLAUDE_ENTRYPOINT"); !ok || got != "attn" {
+		t.Fatalf("the Sigma server attn started has SIGMA_CLAUDE_ENTRYPOINT=%q (set %v), want attn", got, ok)
+	}
+}
+
 func sigmaChat(t *testing.T, w *world, app *testworld.Peer, opts ...func(*protocol.SpawnSessionMessage)) (string, *fakeagent.AppServer) {
 	t.Helper()
 	setSetting(t, app, "sigma_enabled", "true")

@@ -54,6 +54,7 @@ func serverDeclaration() appserver.Declaration {
 		ExecutableEnv:            executableEnvVar,
 		ServeArgs:                []string{"serve"},
 		HomeEnv:                  "SIGMA_HOME",
+		ServeEnv:                 []string{"SIGMA_CLAUDE_ENTRYPOINT=attn"},
 		DefaultHome:              ".sigma",
 		SocketName:               "sigma.sock",
 		Abilities:                []appserver.Ability{appserver.AbilityCompact, appserver.AbilityWatch, appserver.AbilitySteer, appserver.AbilityInterrupt, appserver.AbilityQuestionSafe, appserver.AbilityTimeline, appserver.AbilityAccounts},
