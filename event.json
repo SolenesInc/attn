@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Dismissing Manage crew cancels browser sign-in on the next roster update",
+  "at": "2026-12-06T01:11:43.670Z",
+  "detail": "Bug 1524d58. Reproduced through the real native wire harness at accounts.rs:522. With no Sigma chat open, dismissing the picker and receiving a crew update sends cancel:true for the active sign-in. Seed s-89xa7h holds the probe and wire log.\n"
+}
