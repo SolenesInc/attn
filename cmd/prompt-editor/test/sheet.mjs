@@ -156,7 +156,10 @@ try {
   // C7: expand a stub and edit the fragment it hides.
   const charterStub = page.locator(".stub", { hasText: "unless has_charter" });
   await charterStub.click();
-  const hidden = charterStub.locator("xpath=ancestor::div[contains(@class,'stub-holder')]").locator(".stub-body .row").first();
+  const holderOf = (stub) => stub.locator("xpath=ancestor::div[contains(@class,'stub-holder')][1]");
+  const firstDayStub = holderOf(charterStub).locator(".stub", { hasText: "unless agent_tools" });
+  await firstDayStub.click();
+  const hidden = holderOf(firstDayStub).locator(".stub-body .row").first();
   const hiddenPath = (await hidden.getAttribute("data-path")).replace(/^content\//, "");
   const hiddenBefore = await read(hiddenPath);
   await hidden.locator(".cm-content").click();
@@ -512,7 +515,7 @@ try {
   await fs.writeFile(source(switchSource), (await read(switchSource)).replaceAll("{{agent}}", "{{harness}}"));
   await markdownSynced;
   const reloadFailed = openPage.waitForResponse((response) => response.url().endsWith("/api/page") && response.status() === 422);
-  await describe('Bind("agent", Input(TextField("agent",', 'Bind("harness", Input(TextField("harness",');
+  await describe('"content/crew/switch-requested.md", Bind("agent",', '"content/crew/switch-requested.md", Bind("harness",');
   await reloadFailed;
   await expect(openPage.locator("#notice")).toContainText("Reading a change on disk failed:");
   await expect(openPage.locator("#stale")).toBeVisible();
