@@ -173,6 +173,36 @@ impl Passages {
                 Some((placed, t.authored()))
             })
             .collect();
+        self.anchor_pieces(&pieces)
+    }
+
+    /// The anchor of source bytes `range`, as a selection of the text they draw would make it.
+    pub(crate) fn anchor_of_source(&self, range: Range<usize>) -> Option<MarkdownAnnotationAnchor> {
+        let mut pieces: Vec<(&Placed, Range<usize>)> = Vec::new();
+        for (t, placed) in self.drawn.texts().iter().zip(&self.placed) {
+            let Some(placed) = placed else { continue };
+            for (source, text) in &t.map {
+                let (a, b) = (range.start.max(source.start), range.end.min(source.end));
+                if a >= b {
+                    continue;
+                }
+                let drawn = if source.len() == text.len() {
+                    text.start + (a - source.start)..text.start + (b - source.start)
+                } else {
+                    text.clone()
+                };
+                pieces.push((placed, drawn));
+            }
+        }
+        self.anchor_pieces(&pieces)
+    }
+
+    /// The anchor of drawn `pieces`, in order: the block the first starts in owns it, an end
+    /// past that block stops at its end, and whitespace at either edge is left out.
+    fn anchor_pieces(
+        &self,
+        pieces: &[(&Placed, Range<usize>)],
+    ) -> Option<MarkdownAnnotationAnchor> {
         let (first, first_range) = pieces.first()?;
         let owner = first.block;
         let start = first.start + first.unit(first_range.start);

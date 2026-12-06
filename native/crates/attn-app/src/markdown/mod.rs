@@ -557,6 +557,25 @@ fn scroll_bars_id(view: &str, part: Option<usize>) -> String {
     }
 }
 
+/// The anchor of source bytes `range` of markdown `source`, as the reader anchors a selection of
+/// the words they draw. None when they draw no words.
+pub(crate) fn anchor_in(
+    source: &str,
+    range: std::ops::Range<usize>,
+) -> Option<attn_protocol::MarkdownAnnotationAnchor> {
+    passages::Passages::read(source, &read_as(source), attn_ui::unpainted_kit())
+        .anchor_of_source(range)
+}
+
+/// A comment saying `said` on the passage `anchor` holds.
+pub(crate) fn comment(
+    anchor: attn_protocol::MarkdownAnnotationAnchor,
+    said: String,
+    now_ms: i64,
+) -> attn_protocol::MarkdownAnnotation {
+    marks::new_mark(anchor, marks::Saying::Comment(said), now_ms)
+}
+
 /// `source` as the reader reads it, which a mark's passage is found in.
 fn read_as(source: &str) -> Markdown {
     Markdown::new(source.to_owned())

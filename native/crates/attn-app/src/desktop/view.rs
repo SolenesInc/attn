@@ -1253,8 +1253,20 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             Some(cx.marks.0),
             t,
         ),
-        (LeafKind::Tile { kind, .. }, _) if kind == "notebook" => {
-            crate::notebook::tile_body(cx.notebook, &leaf.id, &cx.keys.notebook, cx.now_ms, t)
+        (LeafKind::Tile { kind, session, .. }, _) if kind == "notebook" => {
+            let agent = crate::notebook::agent::shown_in_tile(
+                cx.facts,
+                cx.notebook,
+                &leaf.id,
+                session.as_deref(),
+            );
+            crate::notebook::tile_body(
+                cx.notebook,
+                &leaf.id,
+                (&cx.keys.notebook, agent),
+                cx.now_ms,
+                t,
+            )
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::machines::KIND => {
             crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, cx.now_ms, t)

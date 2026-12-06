@@ -1,0 +1,181 @@
+use super::*;
+
+const PATH: &str = "writing-inbox/launch-post.md";
+const NOTE: &str = "# Launch post\n\nWe ship the new launcher next week.\n";
+const PASSAGE: &str = "We ship the new launcher next week.";
+
+/// The annotation drafts the daemon keeps: each save's marks, and each send's reply.
+fn serve_annotations(world: &World) {
+    let kept = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let draft = |marks: &[Value], r: &Value, event: &str| {
+        json!({ "event": event, "request_id": r["request_id"], "document_uri": r["document_uri"],
+            "source_kind": r["source_kind"], "success": true, "annotations": marks, "generation": marks.len() })
+    };
+    let read = kept.clone();
+    world.daemon.on("markdown_annotations_get", move |r| {
+        draft(&read.lock().unwrap(), r, "markdown_annotations_get_result")
+    });
+    let written = kept.clone();
+    world.daemon.on("markdown_annotations_save", move |r| {
+        let mut marks = written.lock().unwrap();
+        for upsert in r["upserts"].as_array().into_iter().flatten() {
+            marks.retain(|m| m["id"] != upsert["id"]);
+            marks.push(upsert.clone());
+        }
+        draft(&marks, r, "markdown_annotations_save_result")
+    });
+    world.daemon.on("markdown_annotations_submit", move |r| {
+        let mut marks = kept.lock().unwrap();
+        marks.clear();
+        let mut reply = draft(&marks, r, "markdown_annotations_submit_result");
+        reply["status"] = json!("delivered");
+        reply["target_session_id"] = r["target_session_id"].clone();
+        reply
+    });
+}
+
+fn with_sessions(world: &mut World) {
+    world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
+        sessions: Some(
+            ["a", "b"]
+                .map(|agent| Session {
+                    id: format!("s-{agent}"),
+                    label: format!("Agent {agent}"),
+                    directory: format!("/work/{agent}"),
+                    profile_id: "work".into(),
+                    ..Session::default()
+                })
+                .to_vec(),
+        ),
+        ..attn_protocol::SessionsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+fn note_beside(bound: Option<&str>) -> (Disk, World) {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut tile = editor_tile("n", PATH);
+    if let Some(session) = bound {
+        tile["tile_session_id"] = json!(session);
+    }
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
+    serve_annotations(&world);
+    with_sessions(&mut world);
+    (disk, world)
+}
+
+fn chip(world: &World) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key("notebook.tile.n.agent"))
+        .and_then(|n| n.name)
+}
+
+/// Selects the note's sentence and writes `said` in the comment bar the comment key opens.
+fn comment_on_the_sentence(world: &mut World, said: &str) {
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.editor"));
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("shift+end");
+        d.press("mod+alt+/");
+    });
+    world.settle();
+    world.gesture(|d| {
+        d.type_text(said);
+        d.press("enter");
+    });
+    world.settle();
+}
+
+fn sent_to(world: &World) -> Vec<(Option<String>, Vec<Value>)> {
+    world
+        .daemon
+        .sent_of("markdown_annotations_submit")
+        .into_iter()
+        .map(|m| {
+            let only: Vec<Value> = m["only_ids"].as_array().cloned().unwrap_or_default();
+            (m["target_session_id"].as_str().map(str::to_owned), only)
+        })
+        .collect()
+}
+
+fn saved_comments(world: &World) -> Vec<(String, String)> {
+    world
+        .daemon
+        .sent_of("markdown_annotations_save")
+        .into_iter()
+        .flat_map(|m| m["upserts"].as_array().cloned().unwrap_or_default())
+        .map(|u| {
+            (
+                u["text"].as_str().unwrap_or_default().to_owned(),
+                u["anchor"]["exact"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_comment_on_a_selection_goes_to_the_agent_the_note_opened_beside_and_then_to_the_one_picked() {
+    let (_disk, mut world) = note_beside(Some("s-a"));
+    assert_eq!(chip(&world).as_deref(), Some("Agent: Agent a"));
+
+    comment_on_the_sentence(&mut world, "Say which launcher.");
+    assert_eq!(
+        saved_comments(&world),
+        vec![("Say which launcher.".to_owned(), PASSAGE.to_owned())]
+    );
+    let sent = sent_to(&world);
+    assert_eq!(sent.len(), 1, "one message per comment");
+    assert_eq!(sent[0].0.as_deref(), Some("s-a"));
+    assert_eq!(sent[0].1.len(), 1);
+    let submit = world
+        .daemon
+        .sent_of("markdown_annotations_submit")
+        .remove(0);
+    assert_eq!(submit["path"], json!(format!("{NOTEBOOK}/{PATH}")));
+
+    world.gesture(|d| d.press("mod+alt+t"));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.agent.session.s-b")));
+    world.settle();
+    let rebound = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(rebound.last().unwrap()["tile_id"], json!("n"));
+    assert_eq!(rebound.last().unwrap()["tile_session_id"], json!("s-b"));
+    assert_eq!(chip(&world).as_deref(), Some("Agent: Agent b"));
+
+    comment_on_the_sentence(&mut world, "And when.");
+    let sent = sent_to(&world);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1].0.as_deref(), Some("s-b"));
+    world.advance(Duration::from_secs(5));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_note_with_no_agent_asks_for_one_on_its_first_comment_and_sends_it_there() {
+    let (_disk, mut world) = note_beside(None);
+    assert_eq!(chip(&world).as_deref(), Some("Agent: none"));
+
+    comment_on_the_sentence(&mut world, "Shorter, please.");
+    assert!(sent_to(&world).is_empty());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.agent.menu-menu"))
+            .is_some(),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.agent.session.s-a")));
+    world.settle();
+    let sent = sent_to(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0.as_deref(), Some("s-a"));
+    assert_eq!(
+        saved_comments(&world),
+        vec![("Shorter, please.".to_owned(), PASSAGE.to_owned())]
+    );
+    assert_eq!(chip(&world).as_deref(), Some("Agent: Agent a"));
+}

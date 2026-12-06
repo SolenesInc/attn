@@ -274,7 +274,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let drafts = &mut state.drafts;
     let before = drafts.drafts.len();
     drafts.drafts.retain(|uri, d| {
-        d.save_due.is_some() || d.saving || shown.iter().any(|(s, _)| s.uri() == *uri)
+        d.save_due.is_some() || d.saving || d.reading || shown.iter().any(|(s, _)| s.uri() == *uri)
     });
     let mut changed = drafts.drafts.len() != before;
     for (source, document) in shown {
@@ -323,7 +323,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         .collect();
     for (uri, read) in due {
         if read {
-            fetch(state, &uri, tx)
+            fetch(state, &uri, |_, _, _| {}, tx)
         } else {
             save(state, &uri, false, tx)
         }
@@ -396,7 +396,12 @@ fn shown<'a>(
     out
 }
 
-fn fetch(state: &mut State, uri: &str, tx: &mut Tx) {
+fn fetch(
+    state: &mut State,
+    uri: &str,
+    then: impl FnOnce(&mut State, bool, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
     let Some(draft) = state.drafts.drafts.get_mut(uri) else {
         return;
     };
@@ -421,10 +426,11 @@ fn fetch(state: &mut State, uri: &str, tx: &mut Tx) {
                 return;
             };
             draft.reading = false;
-            match answer
+            let read = answer
                 .parse::<MarkdownAnnotationsGetResultMessage>()
-                .filter(|r| r.success)
-            {
+                .filter(|r| r.success);
+            let hydrated = read.is_some();
+            match read {
                 Some(read) => {
                     draft.hydrated = true;
                     if draft.adopt(read.annotations, read.generation) {
@@ -434,6 +440,7 @@ fn fetch(state: &mut State, uri: &str, tx: &mut Tx) {
                 None => draft.read_due = Some(now + READ_RETRY),
             }
             tx.wake_at(now);
+            then(state, hydrated, tx);
         },
         tx,
     );
@@ -506,6 +513,63 @@ pub(crate) struct Review {
     pub(crate) only_ids: Option<Vec<String>>,
     pub(crate) verdict: Option<String>,
     pub(crate) moved: Vec<String>,
+}
+
+/// Adds `mark` to the draft of `source` and sends it alone where `to` says, telling `done` how
+/// it went: a document no tile shows has its draft read first.
+pub(crate) fn send_mark<F>(
+    state: &mut State,
+    source: Source,
+    mark: MarkdownAnnotation,
+    to: To,
+    done: F,
+    tx: &mut Tx,
+) where
+    F: FnOnce(&mut State, Sent, &mut Tx) + 'static,
+{
+    let uri = source.uri();
+    let hydrated = state
+        .drafts
+        .drafts
+        .entry(uri.clone())
+        .or_insert_with(|| Draft::new(source))
+        .hydrated;
+    let asked = uri.clone();
+    let send = move |state: &mut State, done: F, tx: &mut Tx| {
+        let now = tx.clock();
+        let Some(draft) = state.drafts.get_mut(&uri) else {
+            return done(
+                state,
+                Sent::Failed("The note's annotations went away".into()),
+                tx,
+            );
+        };
+        let only = vec![mark.id.clone()];
+        draft.marks.push(mark);
+        draft.changed(now);
+        state.drafts.revision += 1;
+        let review = Review {
+            only_ids: Some(only),
+            ..Review::default()
+        };
+        submit_review(state, &uri, to, review, done, tx);
+    };
+    if hydrated {
+        return send(state, done, tx);
+    }
+    fetch(
+        state,
+        &asked,
+        move |state, read, tx| match read {
+            true => send(state, done, tx),
+            false => done(
+                state,
+                Sent::Failed("Could not read the note's annotations — try again".into()),
+                tx,
+            ),
+        },
+        tx,
+    );
 }
 
 /// Sends document `uri`'s draft where `to` says, with what `review` adds, telling `done` how

@@ -307,7 +307,10 @@ impl Layer {
                 Action::FileOpen
             ) | (
                 Layer::Notebook,
-                Action::NotebookToggleFiles | Action::NotebookNextReview
+                Action::NotebookToggleFiles
+                    | Action::NotebookNextReview
+                    | Action::NotebookComment
+                    | Action::NotebookChooseAgent
             ) | (Layer::Overview, Action::DesktopOverview)
                 | (Layer::ProfileSwitcher, Action::ProfileSwitch)
                 | (Layer::Asks, Action::DockAsks)

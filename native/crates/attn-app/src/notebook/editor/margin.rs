@@ -430,20 +430,29 @@ pub(crate) fn under(
     })
 }
 
-/// The chip over the selection that opens the refinements menu.
+/// The chip over the selection that opens the refinements menu, beside the one that comments on
+/// it to the note's agent.
 fn chip(key: &str, t: &Tokens) -> El {
-    let opened = key.to_owned();
-    El::from(
-        Button::new("Refine")
-            .size(Size::Compact)
-            .look(Look::Quiet)
-            .trailing(keycaps([refine_keys()], t))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                open_menu(state, &opened, tx);
-            })
-            .build(t),
-    )
-    .key(chip_key(key))
+    let (opened, commented) = (key.to_owned(), key.to_owned());
+    let refine = Button::new("Refine")
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .trailing(keycaps([refine_keys()], t))
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            open_menu(state, &opened, tx);
+        })
+        .build(t);
+    let comment = Button::new("Comment")
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            crate::notebook::comment_in(state, &commented, tx)
+        })
+        .build(t);
+    Inline::joined()
+        .child(El::from(refine))
+        .child(El::from(comment).key(format!("{key}.comment-chip")))
+        .key(chip_key(key))
 }
 
 /// The keys that open the refinements menu, as their keycaps say them.

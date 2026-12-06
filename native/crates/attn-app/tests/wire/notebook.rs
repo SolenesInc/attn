@@ -12,6 +12,7 @@ use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Answer, Daemon, Target, World, key_event};
 use serde_json::{Value, json};
 
+mod agent;
 mod live;
 mod refine;
 mod review;

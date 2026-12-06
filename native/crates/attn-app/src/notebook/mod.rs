@@ -1,6 +1,7 @@
 //! The notebook: the user's folder of markdown notes, read and edited fullscreen or in an
 //! editor tile beside the terminals.
 
+pub(crate) mod agent;
 mod editor;
 mod file_kind;
 mod finder;
@@ -262,6 +263,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         follow_links(state, &id, tx);
     }
     live_docs::follow(state, tx);
+    changed |= agent::follow(state, now);
     state.notebook.revision = before + u64::from(changed);
     changed
 }
@@ -290,6 +292,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
     let mut changed = !leaving.is_empty();
     for tile in leaving {
         live_docs::flush(state, &SurfaceId::Tile(tile.clone()));
+        state.notebook.agents.remove(&SurfaceId::Tile(tile.clone()));
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
             continue;
         };
@@ -647,13 +650,14 @@ pub(crate) fn find_note(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The keys a notebook names: finding a note, showing the files pane, and moving to the next
-/// edit to review.
+/// The keys a notebook names: finding a note, showing the files pane, moving to the next edit
+/// to review, and choosing the note's agent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Keys {
     pub(crate) find: Option<String>,
     pub(crate) files: Option<String>,
     pub(crate) next_review: Option<String>,
+    pub(crate) choose_agent: Option<String>,
 }
 
 impl Keys {
@@ -663,6 +667,7 @@ impl Keys {
             find: key_of(&crate::Action::FileOpen),
             files: key_of(&crate::Action::NotebookToggleFiles),
             next_review: key_of(&crate::Action::NotebookNextReview),
+            choose_agent: key_of(&crate::Action::NotebookChooseAgent),
         }
     }
 }
@@ -733,9 +738,19 @@ fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
     state.notebook.revision += 1;
 }
 
-/// The refinements menu of each note that has it open, for the window's layers.
+/// The refinements menu and the sessions list of each note that has one open, for the window's
+/// layers.
 pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> {
-    editor::margin::menus(state, t)
+    let mut layers = editor::margin::menus(state, t);
+    layers.extend(agent::menus(state, t));
+    layers
+}
+
+/// Opens the comment bar on the selection of the editor keyed `key`.
+pub(crate) fn comment_in(state: &mut State, key: &str, tx: &mut Tx) {
+    if let Some(id) = surface_of_editor(key) {
+        agent::start(state, &id, tx);
+    }
 }
 
 /// The surface whose editor is keyed `key`.

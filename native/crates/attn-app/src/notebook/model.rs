@@ -33,6 +33,8 @@ pub struct Notebook {
     /// The live documents of the notes the window's editors show, and of those whose typing the
     /// daemon has yet to confirm.
     pub(crate) live: super::live_docs::LiveDocs,
+    /// Each surface's agent, as the user left it.
+    pub(crate) agents: BTreeMap<SurfaceId, super::agent::Agent>,
     next_write: u64,
 }
 

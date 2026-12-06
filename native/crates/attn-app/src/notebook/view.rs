@@ -60,6 +60,7 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
                 now_ms: state.window.now_ms,
                 aside: pulse.into_iter().collect(),
                 close: Some(close.into()),
+                agent: super::agent::shown_fullscreen(state),
             };
             surface_view(&state.notebook, &id, surface, bar, t)
         }
@@ -96,7 +97,7 @@ fn chief(state: &State) -> Option<bool> {
 pub(crate) fn tile_body(
     notebook: &super::Notebook,
     tile: &str,
-    keys: &super::Keys,
+    (keys, agent): (&super::Keys, super::agent::Shown),
     now_ms: i64,
     t: &Tokens,
 ) -> El {
@@ -108,6 +109,7 @@ pub(crate) fn tile_body(
                 now_ms,
                 aside: Vec::new(),
                 close: None,
+                agent,
             };
             surface_view(notebook, &id, surface, bar, t)
         }
@@ -126,6 +128,7 @@ struct Bar {
     now_ms: i64,
     aside: Vec<El>,
     close: Option<El>,
+    agent: super::agent::Shown,
 }
 
 fn surface_view(
@@ -302,7 +305,7 @@ fn toggle_folder(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
 
 /// The note on its page: the bar with its path, the editor at the manuscript's measure, and
 /// the status line under it; or what stands in the page's place while nothing is open.
-fn document(id: &SurfaceId, surface: &Surface, files_open: bool, bar: Bar, t: &Tokens) -> El {
+fn document(id: &SurfaceId, surface: &Surface, files_open: bool, mut bar: Bar, t: &Tokens) -> El {
     let open = surface.open();
     let title = open.map_or_else(|| root_name(surface), |o| note_title(&o.path));
     let mut sheet = Sheet::new(key(id, "document.sheet"), title.clone())
@@ -314,10 +317,10 @@ fn document(id: &SurfaceId, surface: &Surface, files_open: bool, bar: Bar, t: &T
             t,
         ))
         .aside(search_button(id, bar.keys.find.clone(), t));
-    for aside in bar.aside {
+    for aside in std::mem::take(&mut bar.aside) {
         sheet = sheet.aside(aside);
     }
-    if let Some(close) = bar.close {
+    if let Some(close) = bar.close.take() {
         sheet = sheet.close(close);
     }
     let sheet = match &surface.doc {
@@ -332,8 +335,8 @@ fn document(id: &SurfaceId, surface: &Surface, files_open: bool, bar: Bar, t: &T
         )),
         Doc::Loading {
             shown: Some(open), ..
-        } => page(sheet, id, open, surface, (&bar.keys, bar.now_ms), t),
-        Doc::Open(open) => page(sheet, id, open, surface, (&bar.keys, bar.now_ms), t),
+        } => page(sheet, id, open, surface, &bar, t),
+        Doc::Open(open) => page(sheet, id, open, surface, &bar, t),
     };
     col()
         .key(key(id, "document"))
@@ -480,9 +483,10 @@ fn page(
     id: &SurfaceId,
     open: &Open,
     surface: &Surface,
-    (keys, now_ms): (&super::Keys, i64),
+    bar: &Bar,
     t: &Tokens,
 ) -> Sheet {
+    let (keys, now_ms) = (&bar.keys, bar.now_ms);
     let (editor, find, words_written) = match &open.draft {
         Draft::Note(editor) => (
             super::editor::view(
@@ -522,7 +526,20 @@ fn page(
         1 => "1 word".to_owned(),
         n => format!("{n} words"),
     };
+    let talk = &bar.agent;
+    let chip = super::agent::chip(
+        id,
+        talk.name.as_deref(),
+        talk.sent.as_ref(),
+        keys.choose_agent.as_deref(),
+        t,
+    );
+    let commenting = talk
+        .comment
+        .as_ref()
+        .map(|c| super::agent::bar(id, c, talk.name.as_deref(), t));
     let line = Inline::loose()
+        .child(chip)
         .child(words(counted, Type::Small, t.text_tertiary).key(key(id, "words")))
         .children(status(open).map(|s| {
             words(s, Type::Small, t.text_tertiary)
@@ -552,12 +569,14 @@ fn page(
         .push(Block::custom(key(id, "editor.block"), editor).wide())
         .footer(Block::custom(
             key(id, "status.line"),
-            row()
-                .w_full()
-                .items_center()
-                .justify_between()
-                .child(authorship.unwrap_or_else(row))
-                .child(line),
+            Stack::loose().w_full().children(commenting).child(
+                row()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .child(authorship.unwrap_or_else(row))
+                    .child(line),
+            ),
         ))
 }
 

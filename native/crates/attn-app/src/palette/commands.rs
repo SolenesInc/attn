@@ -392,6 +392,38 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .describe("Moves to the next edit someone else made, or suggestion, that waits for you in the note")
             .shortcut(Some(Action::NotebookNextReview)),
         );
+        commands.push(
+            Command::new(
+                "notebook-comment",
+                "Comment on the selection to the note's agent",
+                &[
+                    "comment",
+                    "annotate",
+                    "agent",
+                    "send",
+                    "selection",
+                    "note",
+                    "notebook",
+                ],
+                Action::NotebookComment,
+            )
+            .describe(
+                "Sends a comment on the selected passage to the agent the note's status line names",
+            )
+            .shortcut(Some(Action::NotebookComment)),
+        );
+        commands.push(
+            Command::new(
+                "notebook-choose-agent",
+                "Choose the note's agent",
+                &[
+                    "agent", "session", "send", "comment", "to", "note", "notebook",
+                ],
+                Action::NotebookChooseAgent,
+            )
+            .describe("Picks the live session the note's comments go to")
+            .shortcut(Some(Action::NotebookChooseAgent)),
+        );
     }
     commands.push(
         Command::new(
