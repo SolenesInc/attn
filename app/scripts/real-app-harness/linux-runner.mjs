@@ -141,7 +141,7 @@ Examples:
   pnpm --dir app real-app:linux provision
   pnpm --dir app real-app:linux test -- --scenario native-sidebar-session
   pnpm --dir app real-app:linux provision --provider ssh --target tester@linux
-  pnpm --dir app real-app:linux soak --provider ssh --target tester@linux --scenario native-shelf-moves,native-desktop-tiles
+  pnpm --dir app real-app:linux soak --provider ssh --target tester@linux --scenario native-shelf-moves,native-shelf-peek
 `);
     return;
   }

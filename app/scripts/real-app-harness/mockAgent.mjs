@@ -38,18 +38,6 @@ export const MOCK_AGENT_MODEL = 'mock-agent-1';
 export const MOCK_CODEX_VERSION = '1.0.0';
 const MOCK_CODEX_STATE_DIR = 'ATTN_MOCK_CODEX_STATE_DIR';
 
-// An installed Codex whose version, newest release and `codex update` a scenario
-// controls: version and latest are files in dir, and the returned wrapper is
-// the executable to pin.
-export function installMockCodex(dir, { version, latest }) {
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'version'), `${version}\n`);
-  fs.writeFileSync(path.join(dir, 'latest'), `${latest}\n`);
-  const wrapper = path.join(dir, 'codex');
-  fs.writeFileSync(wrapper, `#!/bin/sh\n${MOCK_CODEX_STATE_DIR}='${dir}' exec '${executablePath}' "$@"\n`, { mode: 0o755 });
-  return wrapper;
-}
-
 function mockCodexState(name) {
   const dir = String(process.env[MOCK_CODEX_STATE_DIR] || '').trim();
   if (!dir) return '';

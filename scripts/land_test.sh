@@ -450,7 +450,7 @@ if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a macOS-only scenario ran on Li
 expect_output 'scenario native-quick-capture changed and does not run on Linux'
 
 mkdir -p .agents/skills/drive-attn/features
-printf '## Tests\n\n- Wire: `internal/example/example_wire_test.go`.\n- Scenario: `native-shelf-layout`, `native-quick-capture`, `native-shelf-peek`.\n' >.agents/skills/drive-attn/features/example.md
+printf '## Tests\n\n- Wire: `internal/example/example_wire_test.go`.\n- Scenario: `native-shelf-moves`, `native-quick-capture`, `native-shelf-peek`.\n' >.agents/skills/drive-attn/features/example.md
 gate 'Reword a feature file without changing the product'
 if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a feature file alone ran its scenarios' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
 
@@ -461,7 +461,7 @@ if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a product change alone ran a sc
 printf '\n' >>internal/example/example.go
 printf '\n' >>.agents/skills/drive-attn/features/example.md
 gate 'Change the product and the feature file that describes it'
-grep -qF -- '-f scenarios=native-shelf-peek,native-shelf-layout -f repeat=1' "$LAND_CHECK_LOG" || { echo 'the soak did not name the feature file scenarios that run on Linux' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qF -- '-f scenarios=native-shelf-peek,native-shelf-moves -f repeat=1' "$LAND_CHECK_LOG" || { echo 'the soak did not name the feature file scenarios that run on Linux' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 no_land_scenario_refs
 
 printf '\n' >>internal/example/example.go
@@ -613,20 +613,20 @@ git config attn.landRunner ssh:runner.invalid
 printf '\n' >>internal/example/example.go
 printf '\n' >>.agents/skills/drive-attn/features/example.md
 gate 'Change the product while a scenario fails on the landing runner' LAND_RUNNER_FAIL=native-shelf-peek
-[ "$(grep -c '^runner soak ' "$LAND_CHECK_LOG")" = 1 ] && grep -qE -- '--scenario (native-shelf-layout,native-shelf-peek|native-shelf-peek,native-shelf-layout) ' "$LAND_CHECK_LOG" || { echo 'the landing runner did not run every scenario in one run' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+[ "$(grep -c '^runner soak ' "$LAND_CHECK_LOG")" = 1 ] && grep -qE -- '--scenario (native-shelf-moves,native-shelf-peek|native-shelf-peek,native-shelf-moves) ' "$LAND_CHECK_LOG" || { echo 'the landing runner did not run every scenario in one run' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF -- '-f scenarios=native-shelf-peek -f repeat=1' "$LAND_CHECK_LOG" || { echo 'only the scenario that failed on the landing runner should run on CI' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 expect_output 'scenario native-shelf-peek failed on runner.invalid in 3s, so it runs again on CI'
-grep -rqE '^native-shelf-layout ssh:runner.invalid ' "$records" || { echo 'a scenario that passed beside a failed one left no pass record' >&2; exit 1; }
+grep -rqE '^native-shelf-moves ssh:runner.invalid ' "$records" || { echo 'a scenario that passed beside a failed one left no pass record' >&2; exit 1; }
 no_land_scenario_refs
 
 printf '// runner dies\n' >>internal/example/example.go
 printf 'runner dies\n' >>.agents/skills/drive-attn/features/example.md
-gate 'Change the product while the landing runner dies before its last scenario' LAND_RUNNER_CRASH_AT=native-shelf-layout
-grep -qF -- '-f scenarios=native-shelf-layout -f repeat=1' "$LAND_CHECK_LOG" || { echo 'a scenario the landing runner did not finish should run on CI' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-expect_output 'scenario native-shelf-layout did not finish on runner.invalid, so it runs again on CI'
-record="$(grep -rlE '^native-shelf-layout github ' "$records" | xargs ls -t | head -1)"
+gate 'Change the product while the landing runner dies before its last scenario' LAND_RUNNER_CRASH_AT=native-shelf-moves
+grep -qF -- '-f scenarios=native-shelf-moves -f repeat=1' "$LAND_CHECK_LOG" || { echo 'a scenario the landing runner did not finish should run on CI' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+expect_output 'scenario native-shelf-moves did not finish on runner.invalid, so it runs again on CI'
+record="$(grep -rlE '^native-shelf-moves github ' "$records" | xargs ls -t | head -1)"
 grep -qE '^native-shelf-peek ssh:runner.invalid ' "$record" || { echo 'the scenario the landing runner finished left no pass record' >&2; cat "$record" >&2; exit 1; }
-if grep -qE '^native-shelf-layout ssh:' "$record"; then echo 'a scenario the landing runner did not finish was recorded as passed there' >&2; exit 1; fi
+if grep -qE '^native-shelf-moves ssh:' "$record"; then echo 'a scenario the landing runner did not finish was recorded as passed there' >&2; exit 1; fi
 
 export LAND_RUNNER_FAIL=native-shelf-moves
 refuses 'a scenario that fails on the landing runner and on CI' LAND_SOAK_EXIT=1 app/scripts/real-app-harness/scenario-native-shelf-moves.mjs
