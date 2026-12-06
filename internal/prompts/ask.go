@@ -19,7 +19,7 @@ func askRecipient() Recipient {
 	fragment := func(name string, fields ...Field) Node {
 		return template("ask."+name, "content/ask/"+name+".md", fields...)
 	}
-	picked := text("picked", "The labels the user picked; for a :::question-multi each is quoted, comma separated.")
+	picked := text("picked", "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number.")
 	other := text("other", "The user's own answer to a choice question.")
 	condition := text("condition", "The user's condition on their pick.")
 	written := text("text", "The user's written answer, quoted by the adapter.")

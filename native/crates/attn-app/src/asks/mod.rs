@@ -7,12 +7,12 @@ pub(crate) mod panel;
 mod saving;
 mod view;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_client::Facts;
 use attn_protocol::{
-    Ask, AskAnswer, AskAnswerMessage, AskDefault, AskFollowUpMessage, AskQuestion, Session,
-    WaitTender,
+    Ask, AskAnswer, AskAnswerMessage, AskDefault, AskFollowUpMessage, AskQuestion, AskWhen,
+    Session, WaitTender,
 };
 use rune::{TextEdit, Tx};
 
@@ -180,29 +180,220 @@ pub(crate) enum Stop {
     Note,
 }
 
-pub(crate) fn stops(ask: &Ask) -> Vec<Stop> {
+#[derive(Clone, Copy)]
+pub(crate) enum AnswerSource<'a> {
+    Draft(Option<&'a Draft>),
+    Reply(&'a [AskAnswer]),
+}
+
+/// Every question in `ask` whose `when` conditions hold in document order under `source`.
+/// An unanswered or inactive target makes both `eq` and `neq` false, cascading hide automatically.
+pub(crate) fn active_questions<'a>(ask: &'a Ask, source: AnswerSource<'_>) -> HashSet<&'a str> {
+    let mut active = HashSet::new();
+    for question in questions(ask) {
+        if question_active(question, &active, source) {
+            active.insert(question.key.as_str());
+        }
+    }
+    active
+}
+
+fn question_active(
+    question: &AskQuestion,
+    active: &HashSet<&str>,
+    source: AnswerSource<'_>,
+) -> bool {
+    let Some(when) = question.when.as_deref() else {
+        return true;
+    };
+    when.iter().all(|cond| when_holds(cond, active, source))
+}
+
+fn when_holds(cond: &AskWhen, active: &HashSet<&str>, source: AnswerSource<'_>) -> bool {
+    if !active.contains(cond.key.as_str()) {
+        return false;
+    }
+    let found = match source {
+        AnswerSource::Draft(Some(draft)) => draft
+            .answers
+            .get(&cond.key)
+            .map(|a| (a.picked.as_slice(), !a.other.text.trim().is_empty())),
+        AnswerSource::Draft(None) => None,
+        AnswerSource::Reply(answers) => answers.iter().find(|a| a.key == cond.key).map(|a| {
+            (
+                a.picked.as_slice(),
+                a.other.as_deref().is_some_and(|o| !o.trim().is_empty()),
+            )
+        }),
+    };
+    let Some((picked, has_other)) = found else {
+        return false;
+    };
+    when_matches_values(cond, picked, has_other)
+}
+
+fn when_matches_values(cond: &AskWhen, picked: &[String], has_other: bool) -> bool {
+    if picked.is_empty() && !has_other {
+        return false;
+    }
+    let want = cond.value.to_lowercase();
+    let hit = picked.iter().any(|p| p.to_lowercase() == want);
+    match cond.op.as_str() {
+        "eq" => hit,
+        "neq" => !hit,
+        _ => false,
+    }
+}
+
+fn is_decimal_literal(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    if matches!(bytes.get(i), Some(b'+' | b'-')) {
+        i += 1;
+    }
+    let int_start = i;
+    while matches!(bytes.get(i), Some(b'0'..=b'9')) {
+        i += 1;
+    }
+    let has_int = i > int_start;
+    let mut has_frac = false;
+    if bytes.get(i) == Some(&b'.') {
+        i += 1;
+        let frac_start = i;
+        while matches!(bytes.get(i), Some(b'0'..=b'9')) {
+            i += 1;
+        }
+        has_frac = i > frac_start;
+        if !has_frac {
+            return false;
+        }
+    }
+    if !has_int && !has_frac {
+        return false;
+    }
+    if matches!(bytes.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(bytes.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        let exp_start = i;
+        while matches!(bytes.get(i), Some(b'0'..=b'9')) {
+            i += 1;
+        }
+        if i == exp_start {
+            return false;
+        }
+    }
+    i == bytes.len()
+}
+
+pub(crate) fn parse_number(raw: &str) -> Option<f64> {
+    let trimmed = raw.trim();
+    if !is_decimal_literal(trimmed) {
+        return None;
+    }
+    let v = trimmed.parse::<f64>().ok()?;
+    if !v.is_finite() {
+        return None;
+    }
+    Some(if v == 0.0 { 0.0 } else { v })
+}
+
+pub(crate) fn format_number(v: f64) -> String {
+    let v = if v == 0.0 { 0.0 } else { v };
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        format!("{v}")
+    }
+}
+
+pub(crate) fn number_error(question: &AskQuestion, raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let spec = question.number.as_ref();
+    let integer = spec.and_then(|s| s.integer) == Some(true);
+    let Some(v) = parse_number(trimmed) else {
+        return Some(if integer {
+            "Enter a whole number".to_owned()
+        } else {
+            "Enter a number".to_owned()
+        });
+    };
+    if integer && v.fract() != 0.0 {
+        return Some("Enter a whole number".to_owned());
+    }
+    let min = spec.and_then(|s| s.min);
+    let max = spec.and_then(|s| s.max);
+    match (min, max) {
+        (Some(lo), Some(hi)) if v < lo || v > hi => Some(format!(
+            "Must be between {} and {}",
+            format_number(lo),
+            format_number(hi)
+        )),
+        (Some(lo), _) if v < lo => Some(format!("Must be at least {}", format_number(lo))),
+        (_, Some(hi)) if v > hi => Some(format!("Must be at most {}", format_number(hi))),
+        _ => None,
+    }
+}
+
+pub(crate) fn number_hint(question: &AskQuestion) -> Option<String> {
+    let spec = question.number.as_ref();
+    let integer = spec.and_then(|s| s.integer) == Some(true);
+    let min = spec.and_then(|s| s.min);
+    let max = spec.and_then(|s| s.max);
+    let range = match (min, max) {
+        (Some(lo), Some(hi)) => Some(format!("{}–{}", format_number(lo), format_number(hi))),
+        (Some(lo), None) => Some(format!("At least {}", format_number(lo))),
+        (None, Some(hi)) => Some(format!("At most {}", format_number(hi))),
+        (None, None) => None,
+    };
+    match (integer, range) {
+        (true, Some(range)) => Some(format!("Whole number · {range}")),
+        (true, None) => Some("Whole number".to_owned()),
+        (false, Some(range)) => Some(range),
+        (false, None) => None,
+    }
+}
+
+pub(crate) fn number_preview(question: &AskQuestion) -> String {
+    number_hint(question).unwrap_or_else(|| "Number".to_owned())
+}
+
+pub(crate) fn stops(ask: &Ask, draft: Option<&Draft>) -> Vec<Stop> {
+    let active = active_questions(ask, AnswerSource::Draft(draft));
     questions(ask)
-        .filter(|q| Kind::of(q) != Kind::Unknown)
+        .filter(|q| active.contains(q.key.as_str()) && Kind::of(q) != Kind::Unknown)
         .map(|q| Stop::Question(q.key.clone()))
         .chain([Stop::Note])
         .collect()
 }
 
-/// The stop the number keys act on in `ask`: the one last made active, else its first choice
-/// question with no pick, else its first choice question, else its first stop.
+/// The stop the number keys act on in `ask`: the one last made active (while still visible), else
+/// its first visible choice question with no pick, else its first visible choice question, else
+/// its first stop.
 pub(crate) fn active(state: &State, ask: &Ask) -> Stop {
     let draft = state.window.asks.drafts.get(&ask.id);
-    if let Some(stop) = draft.and_then(|d| d.active.clone()) {
+    let visible_stops = stops(ask, draft);
+    if let Some(stop) = draft
+        .and_then(|d| d.active.clone())
+        .filter(|s| visible_stops.contains(s))
+    {
         return stop;
     }
-    let choosing: Vec<&AskQuestion> = questions(ask).filter(|q| Kind::of(q).chooses()).collect();
+    let active = active_questions(ask, AnswerSource::Draft(draft));
+    let choosing: Vec<&AskQuestion> = questions(ask)
+        .filter(|q| active.contains(q.key.as_str()) && Kind::of(q).chooses())
+        .collect();
     choosing
         .iter()
         .find(|q| !chosen(draft, q))
         .or(choosing.first())
         .copied()
         .map_or_else(
-            || stops(ask).swap_remove(0),
+            || visible_stops.into_iter().next().unwrap_or(Stop::Note),
             |q| Stop::Question(q.key.clone()),
         )
 }
@@ -270,13 +461,14 @@ fn chosen(draft: Option<&Draft>, question: &AskQuestion) -> bool {
 
 /// The stop whose control is keyed `focused`.
 fn stop_of(state: &State, ask: &Ask, focused: &str) -> Option<Stop> {
-    stops(ask)
+    let draft = state.window.asks.drafts.get(&ask.id);
+    stops(ask, draft)
         .into_iter()
         .find(|stop| controls(state, ask, stop).iter().any(|c| c == focused))
 }
 
-/// The control a stop puts the keyboard in: a written question's field, a choice question's
-/// chosen or first choice, the note.
+/// The control a stop puts the keyboard in: a written or numeric question's field, a choice
+/// question's chosen or first choice, the note.
 fn input_of(state: &State, ask: &Ask, stop: &Stop) -> String {
     let Stop::Question(key) = stop else {
         return note_input(state, ask);
@@ -286,6 +478,7 @@ fn input_of(state: &State, ask: &Ask, stop: &Stop) -> String {
     };
     match Kind::of(question) {
         Kind::Text => return view::text_key(key),
+        Kind::Number => return view::number_key(key),
         Kind::File => return view::drop_key(key),
         Kind::Unknown => return note_input(state, ask),
         Kind::One | Kind::Any => {}
@@ -333,6 +526,13 @@ fn controls(state: &State, ask: &Ask, stop: &Stop) -> Vec<String> {
             let suggested = question.recommended.as_ref().is_some_and(|r| !r.is_empty());
             let written = answer.is_some_and(|a| !a.text.text.trim().is_empty());
             return std::iter::once(view::text_key(key))
+                .chain((suggested && !written).then(|| view::suggestion_key(key)))
+                .collect();
+        }
+        Kind::Number => {
+            let suggested = question.recommended.as_ref().is_some_and(|r| !r.is_empty());
+            let written = answer.is_some_and(|a| !a.text.text.trim().is_empty());
+            return std::iter::once(view::number_key(key))
                 .chain((suggested && !written).then(|| view::suggestion_key(key)))
                 .collect();
         }
@@ -425,7 +625,8 @@ pub(crate) fn tab(state: &mut State, by: isize, tx: &mut Tx) -> bool {
         focus_in(state, &ask, here, control, tx);
         return true;
     }
-    let stops = stops(&ask);
+    let draft = state.window.asks.drafts.get(&ask.id);
+    let stops = stops(&ask, draft);
     let at = stops.iter().position(|s| *s == here).unwrap_or(0) as isize;
     let Some(next) = step_in(&stops, at as usize, by) else {
         return false;
@@ -518,7 +719,10 @@ pub(crate) fn pick(
         return;
     };
     let draft = state.window.asks.drafts.get(ask);
-    let unpicked = |q: &&&AskQuestion| Kind::of(q).chooses() && !chosen(draft, q);
+    let active_set = active_questions(&found, AnswerSource::Draft(draft));
+    let unpicked = |q: &&&AskQuestion| {
+        active_set.contains(q.key.as_str()) && Kind::of(q).chooses() && !chosen(draft, q)
+    };
     let all: Vec<&AskQuestion> = questions(&found).collect();
     let at = all.iter().position(|q| q.key == question).unwrap_or(0);
     let next = all[at + 1..]
@@ -621,7 +825,9 @@ impl Answer {
     fn replace_picks(&mut self, kind: Kind, picked: Vec<String>) {
         let still_qualifies = match kind {
             Kind::Any => !picked.is_empty(),
-            Kind::One | Kind::Text | Kind::File | Kind::Unknown => self.picked == picked,
+            Kind::One | Kind::Text | Kind::File | Kind::Number | Kind::Unknown => {
+                self.picked == picked
+            }
         };
         if !still_qualifies {
             self.condition = None;
@@ -636,6 +842,7 @@ pub(crate) enum Kind {
     Any,
     Text,
     File,
+    Number,
     /// A kind a newer daemon asks that this app cannot answer.
     Unknown,
 }
@@ -647,6 +854,7 @@ impl Kind {
             "any" => Kind::Any,
             "text" => Kind::Text,
             "file" => Kind::File,
+            "number" => Kind::Number,
             _ => Kind::Unknown,
         }
     }
@@ -1043,10 +1251,12 @@ pub(crate) fn of_session<'a>(facts: &'a Facts, session: &Session) -> Vec<&'a Ask
 }
 
 impl Draft {
-    /// The answers as the daemon takes them: each question with a pick, another choice or
-    /// written text, in the ask's order.
+    /// The answers as the daemon takes them: each active question with a pick, another choice,
+    /// written/numeric text, or attached files, in the ask's order.
     pub(crate) fn answers(&self, ask: &Ask) -> Vec<AskAnswer> {
+        let active = active_questions(ask, AnswerSource::Draft(Some(self)));
         questions(ask)
+            .filter(|q| active.contains(q.key.as_str()))
             .filter_map(|q| {
                 let stop = Stop::Question(q.key.clone());
                 let files: Vec<String> = self.files_on(&stop).map(|f| f.id.clone()).collect();
@@ -1087,22 +1297,86 @@ impl Draft {
         self.files.iter().filter(move |f| f.stop == *stop)
     }
 
+    /// The files on the note and on currently active file questions.
+    pub(crate) fn active_files<'a>(&'a self, ask: &'a Ask) -> Vec<&'a attach::File> {
+        let active = active_questions(ask, AnswerSource::Draft(Some(self)));
+        self.files
+            .iter()
+            .filter(|f| match &f.stop {
+                Stop::Note => true,
+                Stop::Question(key) => active.contains(key.as_str()),
+            })
+            .collect()
+    }
+
     pub(crate) fn sendable(&self, ask: &Ask) -> bool {
+        let active = active_questions(ask, AnswerSource::Draft(Some(self)));
+        let invalid_number = questions(ask).any(|q| {
+            active.contains(q.key.as_str())
+                && Kind::of(q) == Kind::Number
+                && self
+                    .answers
+                    .get(&q.key)
+                    .is_some_and(|a| number_error(q, &a.text.text).is_some())
+        });
+        if invalid_number {
+            return false;
+        }
+        let active_files = self.active_files(ask);
         let written = !self.answers(ask).is_empty()
             || !self.note.text.trim().is_empty()
-            || !self.files.is_empty();
-        written && self.files.iter().all(|f| f.failed().is_none())
+            || !active_files.is_empty();
+        written && active_files.iter().all(|f| f.failed().is_none())
     }
 }
 
-/// The questions that recommend an answer, as the answers that pick it.
-pub(crate) fn recommended(ask: &Ask) -> Vec<(String, Kind, String)> {
-    questions(ask)
-        .filter_map(|q| {
-            let recommended = q.recommended.clone().filter(|r| !r.is_empty())?;
-            Some((q.key.clone(), Kind::of(q), recommended))
+/// The active questions that recommend an answer, simulated in document order starting from
+/// `draft` so choosing an earlier recommended option reveals and fills conditional follow-ups.
+pub(crate) fn recommended_plan(ask: &Ask, draft: Option<&Draft>) -> Vec<(String, Kind, String)> {
+    let mut simulated: HashMap<String, (Vec<String>, bool)> = draft
+        .map(|d| {
+            d.answers
+                .iter()
+                .map(|(k, a)| {
+                    (
+                        k.clone(),
+                        (a.picked.clone(), !a.other.text.trim().is_empty()),
+                    )
+                })
+                .collect()
         })
-        .collect()
+        .unwrap_or_default();
+    let mut active: HashSet<&str> = HashSet::new();
+    let mut plan = Vec::new();
+    for q in questions(ask) {
+        let is_active = q.when.as_deref().is_none_or(|conds| {
+            conds.iter().all(|cond| {
+                active.contains(cond.key.as_str())
+                    && simulated.get(&cond.key).is_some_and(|(picked, has_other)| {
+                        when_matches_values(cond, picked, *has_other)
+                    })
+            })
+        });
+        if !is_active {
+            continue;
+        }
+        active.insert(q.key.as_str());
+        let Some(rec) = q.recommended.as_ref().filter(|r| !r.is_empty()) else {
+            continue;
+        };
+        let kind = Kind::of(q);
+        match kind {
+            Kind::One | Kind::Any => {
+                simulated.insert(q.key.clone(), (vec![rec.clone()], false));
+                plan.push((q.key.clone(), kind, rec.clone()));
+            }
+            Kind::Text | Kind::Number => {
+                plan.push((q.key.clone(), kind, rec.clone()));
+            }
+            Kind::File | Kind::Unknown => {}
+        }
+    }
+    plan
 }
 
 /// When what the asks show by the clock next changes: a snoozed asker waking, which returns its
@@ -1322,6 +1596,7 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
 }
 
 fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str) {
+    state.draft(ask).sends_after_upload = None;
     let answer = state.answer(ask, question);
     match kind {
         Kind::One => {
@@ -1337,12 +1612,13 @@ fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str)
             }
             answer.replace_picks(kind, picked);
         }
-        Kind::Text | Kind::File | Kind::Unknown => {}
+        Kind::Text | Kind::File | Kind::Number | Kind::Unknown => {}
     }
 }
 
 /// A one-choice question's written answer replaces its pick.
 pub(crate) fn other_edited(state: &mut State, ask: &str, question: &str, kind: Kind) {
+    state.draft(ask).sends_after_upload = None;
     if kind == Kind::One {
         state.answer(ask, question).replace_picks(kind, Vec::new());
     }
@@ -1359,19 +1635,19 @@ pub(crate) fn add_condition(state: &mut State, ask: &str, question: &str, tx: &m
     tx.focus(view::condition_key(question), ring);
 }
 
-/// Picks every recommended answer, when several questions recommend one.
+/// Picks every active recommended answer in document order, when several recommend one.
 pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
     let Some(found) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
         return;
     };
-    let recommended = recommended(&found);
-    if found.reply.is_some() || recommended.len() < 2 || state.window.asks.sending.is_some() {
+    let plan = recommended_plan(&found, state.window.asks.drafts.get(ask));
+    if found.reply.is_some() || plan.len() < 2 || state.window.asks.sending.is_some() {
         return;
     }
-    for (key, kind, value) in recommended {
+    for (key, kind, value) in plan {
         let answer = state.answer(ask, &key);
         match kind {
-            Kind::Text => {
+            Kind::Text | Kind::Number => {
                 answer.text = rewritten(&answer.text, value);
                 answer.replace_picks(kind, Vec::new());
                 answer.other = TextEdit::default();
@@ -1414,11 +1690,16 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
     if !draft.sendable(&ask) {
         return;
     }
-    if draft.files.iter().any(attach::File::uploading) {
+    if draft
+        .active_files(&ask)
+        .into_iter()
+        .any(attach::File::uploading)
+    {
         draft.sends_after_upload = Some(ToChief(chief));
         state.window.asks.error = None;
         return;
     }
+    draft.sends_after_upload = None;
     let answers = draft.answers(&ask);
     let note = draft.note.text.trim().to_owned();
     let attachments: Vec<String> = draft.files_on(&Stop::Note).map(|f| f.id.clone()).collect();
@@ -1465,19 +1746,30 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
 }
 
 /// A file of `ask`'s answer finished uploading, failed or was removed: a send that waited on
-/// its files goes once none is uploading, and stops when one failed.
-fn uploaded(state: &mut State, ask: &str, tx: &mut Tx) {
-    let Some(draft) = state.window.asks.drafts.get_mut(ask) else {
+/// its active files goes once none is uploading, and stops when one failed.
+fn uploaded(state: &mut State, ask_id: &str, tx: &mut Tx) {
+    let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask_id).cloned() else {
         return;
     };
-    if draft.files.iter().any(attach::File::uploading) {
+    let Some(draft) = state.window.asks.drafts.get_mut(ask_id) else {
+        return;
+    };
+    if draft
+        .active_files(&ask)
+        .into_iter()
+        .any(attach::File::uploading)
+    {
         return;
     }
     let Some(to_chief) = draft.sends_after_upload.take() else {
         return;
     };
-    if draft.files.iter().all(|f| f.failed().is_none()) {
-        send_ask(state, ask.to_owned(), to_chief, tx);
+    if draft
+        .active_files(&ask)
+        .into_iter()
+        .all(|f| f.failed().is_none())
+    {
+        send_ask(state, ask_id.to_owned(), to_chief, tx);
     }
 }
 
@@ -1627,9 +1919,13 @@ pub(crate) fn copy(state: &mut State, tx: &mut Tx) {
 
 fn markdown(ask: &Ask, from: &str) -> String {
     let mut blocks = vec![format!("# {}", ask.subject)];
+    let mut question_index = 0usize;
     for part in &ask.parts {
         match (&part.question, &part.markdown) {
-            (Some(question), _) => blocks.push(question_block(question, &ask.created_at)),
+            (Some(question), _) => {
+                question_index += 1;
+                blocks.push(question_block(question_index, question, &ask.created_at));
+            }
             (None, Some(prose)) => blocks.push(match &part.amended_at {
                 Some(at) => format!("Updated {at}:\n\n{}", prose.trim_end()),
                 None => prose.clone(),
@@ -1641,20 +1937,44 @@ fn markdown(ask: &Ask, from: &str) -> String {
     blocks.join("\n\n") + "\n"
 }
 
-fn question_block(question: &AskQuestion, opened_at: &str) -> String {
-    let opener = match Kind::of(question) {
+fn question_block(index: usize, question: &AskQuestion, opened_at: &str) -> String {
+    let base_opener = match Kind::of(question) {
         Kind::One => ":::question".to_owned(),
         Kind::Any => ":::question-multi".to_owned(),
         Kind::Text => ":::question-text".to_owned(),
         Kind::File => ":::question-file".to_owned(),
+        Kind::Number => {
+            if question.number.as_ref().and_then(|n| n.integer) == Some(true) {
+                ":::question-int".to_owned()
+            } else {
+                ":::question-number".to_owned()
+            }
+        }
         Kind::Unknown => format!(":::question-{}", question.kind),
+    };
+    let opener = if question.key == format!("q{index}") {
+        base_opener
+    } else {
+        format!("{base_opener} {}", question.key)
     };
     let mut lines = vec![opener, question.prompt.clone()];
     lines.extend(question.context.clone().filter(|c| !c.is_empty()));
+    lines.extend(question.when.iter().flatten().map(|w| {
+        let op = if w.op == "neq" { "!=" } else { "=" };
+        format!("When: {} {op} {}", w.key, w.value)
+    }));
     lines.extend(question.choices.iter().map(|c| match &c.description {
         Some(d) if !d.is_empty() => format!("- [ ] {} — {d}", c.label),
         _ => format!("- [ ] {}", c.label),
     }));
+    if let Some(spec) = &question.number {
+        if let Some(min) = spec.min {
+            lines.push(format!("Min: {}", format_number(min)));
+        }
+        if let Some(max) = spec.max {
+            lines.push(format!("Max: {}", format_number(max)));
+        }
+    }
     lines.extend(
         question
             .recommended

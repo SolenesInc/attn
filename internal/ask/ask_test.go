@@ -110,8 +110,8 @@ func TestParseRefusesMalformedAsks(t *testing.T) {
 		"empty":                 {"  \n", "an ask needs markdown"},
 		"unclosed":              {"intro\n:::question\nWhy?\n- [ ] A", "line 2: question block has no closing :::"},
 		"unclosed before next":  {":::question\nWhich?\n- [ ] A\n:::question\nAnother?\n- [ ] B\n:::", "line 1: question block has no closing :::"},
-		"unknown block":         {"::: question\nWhich?\n- [ ] A\n:::", `line 1: "::: question" opens no question block; use :::question, :::question-multi, :::question-text or :::question-file`},
-		"unknown block inside":  {":::question\nWhich?\n- [ ] A\n:::note\n:::", `line 4: ":::note" opens no question block; use :::question, :::question-multi, :::question-text or :::question-file`},
+		"unknown block":         {"::: question\nWhich?\n- [ ] A\n:::", `line 1: "::: question" opens no question block; use :::question, :::question-multi, :::question-text, :::question-file, :::question-int or :::question-number`},
+		"unknown block inside":  {":::question\nWhich?\n- [ ] A\n:::note\n:::", `line 4: ":::note" opens no question block; use :::question, :::question-multi, :::question-text, :::question-file, :::question-int or :::question-number`},
 		"stray closer":          {"Intro\n:::", "line 2: ::: closes no question block"},
 		"no question":           {":::question\n\n- [ ] A\n:::", "line 1: question block has no question"},
 		"text with choices":     {":::question-text\nWhy?\n- [ ] A\n:::", "line 1: :::question-text takes no choices"},
@@ -342,4 +342,391 @@ func TestReplyRefusesAnswersTheAskCannotHold(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseConditionalAndNumericQuestions(t *testing.T) {
+	for name, tc := range map[string]struct {
+		markdown string
+		want     string
+	}{
+		"explicit keys and positional fallback": {
+			":::question mode\nWhich mode?\n- [ ] Simple\n- [ ] Custom\n:::\n:::question\nAny notes?\n:::\n:::question-int workers\nHow many workers?\nMin: 1\nMax: 16\nRecommended: 4\n:::",
+			`[{"question":{"choices":[{"label":"Simple"},{"label":"Custom"}],"key":"mode","kind":"one","prompt":"Which mode?"}},{"question":{"choices":[],"key":"q2","kind":"text","prompt":"Any notes?"}},{"question":{"choices":[],"key":"workers","kind":"number","number":{"integer":true,"max":16,"min":1},"prompt":"How many workers?","recommended":"4"}}]`,
+		},
+		"decimal number with negative and zero bounds and canonical recommended": {
+			":::question-number ratio\nSampling ratio?\nMin: -0.5\nMax: 0\nRecommended: -0.250\n:::",
+			`[{"question":{"choices":[],"key":"ratio","kind":"number","number":{"max":0,"min":-0.5},"prompt":"Sampling ratio?","recommended":"-0.25"}}]`,
+		},
+		"unbounded decimal omits empty number spec": {
+			":::question-number\nThreshold?\n:::",
+			`[{"question":{"choices":[],"key":"q1","kind":"number","prompt":"Threshold?"}}]`,
+		},
+		"when conditions canonicalize choice case and AND multiple lines": {
+			":::question mode\nMode?\n- [ ] Simple\n- [ ] Custom\nDefault: Simple after 2h\n:::\n:::question-multi flags\nFlags?\n- [ ] TLS\n- [ ] Verbose\nWhen: mode = custom\n:::\n:::question-int workers\nWorkers?\nWhen: flags = tls\nWhen: flags = verbose\nWhen: mode != simple\nMin: 1\n:::",
+			`[{"question":{"choices":[{"label":"Simple"},{"label":"Custom"}],"default":{"choice":"Simple","due_at":"2026-11-21T19:40:12Z"},"key":"mode","kind":"one","prompt":"Mode?"}},{"question":{"choices":[{"label":"TLS"},{"label":"Verbose"}],"key":"flags","kind":"any","prompt":"Flags?","when":[{"key":"mode","op":"eq","value":"Custom"}]}},{"question":{"choices":[],"key":"workers","kind":"number","number":{"integer":true,"min":1},"prompt":"Workers?","when":[{"key":"flags","op":"eq","value":"TLS"},{"key":"flags","op":"eq","value":"Verbose"},{"key":"mode","op":"neq","value":"Simple"}]}}]`,
+		},
+		"when choice value containing equals sign": {
+			":::question expr\nWhich flag?\n- [ ] a=b\n- [ ] c!=d\n:::\n:::question-text note\nWhy?\nWhen: expr = a=b\n:::",
+			`[{"question":{"choices":[{"label":"a=b"},{"label":"c!=d"}],"key":"expr","kind":"one","prompt":"Which flag?"}},{"question":{"choices":[],"key":"note","kind":"text","prompt":"Why?","when":[{"key":"expr","op":"eq","value":"a=b"}]}}]`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parts, err := ask.Parse(tc.markdown, opened)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := json.Marshal(parts); string(got) != tc.want {
+				t.Fatalf("parts:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseRefusesMalformedConditionalAndNumericAsks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		markdown string
+		want     string
+	}{
+		"invalid uppercase key": {
+			":::question Mode\nWhich?\n- [ ] A\n:::",
+			`line 1: question key "Mode" must start with a lowercase letter and use only lowercase letters, digits, - or _`,
+		},
+		"invalid key with spaces": {
+			":::question a b\nWhich?\n- [ ] A\n:::",
+			`line 1: question key "a b" must start with a lowercase letter and use only lowercase letters, digits, - or _`,
+		},
+		"duplicate explicit key": {
+			":::question mode\nOne?\n- [ ] A\n:::\n:::question mode\nTwo?\n- [ ] B\n:::",
+			`line 5: question key "mode" is already used on line 1; give each question a unique key`,
+		},
+		"explicit key collides with positional q2": {
+			":::question q2\nOne?\n- [ ] A\n:::\n:::question\nTwo?\n- [ ] B\n:::",
+			`line 5: question key "q2" is already used on line 1; give each question a unique key`,
+		},
+		"positional q1 collides with explicit q1": {
+			":::question\nOne?\n- [ ] A\n:::\n:::question q1\nTwo?\n- [ ] B\n:::",
+			`line 5: question key "q1" is already used on line 1; give each question a unique key`,
+		},
+		"when using double equals suggests single equals": {
+			":::question mode\nMode?\n- [ ] Custom\n:::\n:::question-text\nWhy?\nWhen: mode == Custom\n:::",
+			`line 7: When: uses "=" not "=="; write "When: mode = Custom"`,
+		},
+		"when missing operator": {
+			":::question mode\nMode?\n- [ ] Custom\n:::\n:::question-text\nWhy?\nWhen: mode Custom\n:::",
+			`line 7: When: reads "When: <key> = <choice>" or "When: <key> != <choice>"`,
+		},
+		"when empty value": {
+			":::question mode\nMode?\n- [ ] Custom\n:::\n:::question-text\nWhy?\nWhen: mode =\n:::",
+			`line 7: When: needs a choice value after "=", such as "When: mode = <choice>"`,
+		},
+		"when self reference": {
+			":::question mode\nMode?\nWhen: mode = Custom\n- [ ] Custom\n:::",
+			`line 3: When: cannot reference its own question "mode"; reference an earlier choice question`,
+		},
+		"when forward reference names later line": {
+			":::question-text\nWhy?\nWhen: mode = Custom\n:::\n:::question mode\nMode?\n- [ ] Custom\n:::",
+			`line 3: When: "mode" references the question on line 5, which comes later; move this question after it or reference an earlier choice question`,
+		},
+		"when unknown target lists earlier choice keys": {
+			":::question mode\nMode?\n- [ ] Custom\n:::\n:::question-text\nWhy?\nWhen: env = Prod\n:::",
+			`line 7: When: references unknown question "env"; earlier choice questions are mode`,
+		},
+		"when targets text question": {
+			":::question-text note\nNote?\n:::\n:::question-text\nMore?\nWhen: note = yes\n:::",
+			`line 6: When: "note" targets a text question, and When: can only check a :::question or :::question-multi choice question`,
+		},
+		"when targets number question": {
+			":::question-int workers\nWorkers?\n:::\n:::question-text\nMore?\nWhen: workers = 4\n:::",
+			`line 6: When: "workers" targets a number question, and When: can only check a :::question or :::question-multi choice question`,
+		},
+		"when unknown choice lists valid choices": {
+			":::question mode\nMode?\n- [ ] Simple\n- [ ] Custom\n:::\n:::question-text\nWhy?\nWhen: mode = Manual\n:::",
+			`line 8: When: "mode" has no choice "Manual"; valid choices are "Simple", "Custom"`,
+		},
+		"when contradictory eq and neq": {
+			":::question mode\nMode?\n- [ ] Simple\n- [ ] Custom\n:::\n:::question-text\nWhy?\nWhen: mode = Custom\nWhen: mode != custom\n:::",
+			`line 9: When: mode != Custom contradicts When: mode = Custom on line 8`,
+		},
+		"when two distinct eq on one-choice target": {
+			":::question mode\nMode?\n- [ ] Simple\n- [ ] Custom\n:::\n:::question-text\nWhy?\nWhen: mode = Simple\nWhen: mode = Custom\n:::",
+			`line 9: When: mode = Custom contradicts When: mode = Simple on line 8 because "mode" only allows one choice`,
+		},
+		"default on conditional question refused": {
+			":::question mode\nMode?\n- [ ] Simple\n- [ ] Custom\n:::\n:::question env\nEnv?\nWhen: mode = Custom\n- [ ] Staging\n- [ ] Prod\nDefault: Staging after 2h\n:::",
+			`line 11: Default: cannot be used on a conditional question (with When:)`,
+		},
+		"int with choices refused": {
+			":::question-int workers\nHow many?\n- [ ] 4\n:::",
+			`line 1: :::question-int takes no choices`,
+		},
+		"number with choices refused": {
+			":::question-number ratio\nRatio?\n- [ ] 0.5\n:::",
+			`line 1: :::question-number takes no choices`,
+		},
+		"duplicate min refused": {
+			":::question-int workers\nHow many?\nMin: 1\nMin: 2\n:::",
+			`line 4: a question takes one Min: line`,
+		},
+		"duplicate max refused": {
+			":::question-int workers\nHow many?\nMax: 8\nMax: 16\n:::",
+			`line 4: a question takes one Max: line`,
+		},
+		"min on non-numeric refused": {
+			":::question-text\nWhy?\nMin: 1\n:::",
+			`line 3: Min: goes in a :::question-int or :::question-number block`,
+		},
+		"fractional min on int refused": {
+			":::question-int workers\nHow many?\nMin: 1.5\n:::",
+			`line 3: Min: expects a whole number for :::question-int, got 1.5`,
+		},
+		"non-finite bound refused": {
+			":::question-number ratio\nRatio?\nMax: NaN\n:::",
+			`line 3: Max: expects a number, got "NaN"`,
+		},
+		"underscore literal refused": {
+			":::question-int workers\nHow many?\nMax: 1_000\n:::",
+			`line 3: Max: expects a whole number, got "1_000"`,
+		},
+		"min greater than max refused": {
+			":::question-int workers\nHow many?\nMin: 10\nMax: 5\n:::",
+			`line 4: Min: (10) cannot exceed Max: (5)`,
+		},
+		"recommended outside bounds refused": {
+			":::question-int workers\nHow many?\nMin: 1\nMax: 8\nRecommended: 12\n:::",
+			`line 5: Recommended: must be between 1 and 8, got 12`,
+		},
+		"fractional recommended on int refused": {
+			":::question-int workers\nHow many?\nRecommended: 2.5\n:::",
+			`line 3: Recommended: expects a whole number, got 2.5`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ask.Parse(tc.markdown, opened)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadDegradesMalformedConditionalAndNumericDirectivesIntoContext(t *testing.T) {
+	for name, tc := range map[string]struct {
+		markdown string
+		want     string
+	}{
+		"legacy prose starting with When:": {
+			":::question\nDeploy window?\nBefore.\nWhen: tomorrow afternoon\nAfter.\n- [ ] Morning\n:::",
+			`[{"question":{"choices":[{"label":"Morning"}],"context":"Before.\nWhen: tomorrow afternoon\nAfter.","key":"q1","kind":"one","prompt":"Deploy window?"}}]`,
+		},
+		"legacy When: referencing unknown question": {
+			":::question\nDeploy window?\nWhen: missing = yes\n- [ ] Morning\n:::",
+			`[{"question":{"choices":[{"label":"Morning"}],"context":"When: missing = yes","key":"q1","kind":"one","prompt":"Deploy window?"}}]`,
+		},
+		"legacy Min: and Max: on choice question": {
+			":::question\nPlan?\nMin: 2GB RAM\nMax: 8GB RAM\n- [ ] Small\n:::",
+			`[{"question":{"choices":[{"label":"Small"}],"context":"Min: 2GB RAM\nMax: 8GB RAM","key":"q1","kind":"one","prompt":"Plan?"}}]`,
+		},
+		"default on conditional question degrades to context": {
+			":::question mode\nMode?\n- [ ] Custom\n:::\n:::question env\nEnv?\nWhen: mode = Custom\n- [ ] Prod\nDefault: Prod after 2h\n:::",
+			`[{"question":{"choices":[{"label":"Custom"}],"key":"mode","kind":"one","prompt":"Mode?"}},{"question":{"choices":[{"label":"Prod"}],"context":"Default: Prod after 2h","key":"env","kind":"one","prompt":"Env?","when":[{"key":"mode","op":"eq","value":"Custom"}]}}]`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ask.Parse(tc.markdown, opened); err == nil {
+				t.Fatal("Parse unexpectedly accepted malformed ask")
+			}
+			parts, err := ask.Read(tc.markdown, opened)
+			if err != nil {
+				t.Fatalf("Read: %v", err)
+			}
+			if got, _ := json.Marshal(parts); string(got) != tc.want {
+				t.Fatalf("Read:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReplyAndAnsweredEvaluateConditionsAndValidateNumbers(t *testing.T) {
+	markdown := `:::question mode
+Which mode?
+- [ ] Simple
+- [ ] Custom
+:::
+
+:::question env
+Which environment?
+When: mode = Custom
+- [ ] Staging
+- [ ] Prod
+:::
+
+:::question-int workers
+How many workers?
+When: env != Staging
+Min: 1
+Max: 16
+:::
+
+:::question-number timeout
+Timeout seconds?
+When: mode != Simple
+Min: 0.5
+Max: 30
+:::
+
+:::question-text notes
+Any notes?
+:::
+`
+	parts, err := ask.Parse(markdown, opened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := protocol.Ask{ID: "a-cond", Subject: "Rollout", Parts: parts}
+
+	t.Run("inactive questions are omitted and visible questions renumbered sequentially", func(t *testing.T) {
+		answers := []protocol.AskAnswer{
+			{Key: "mode", Picked: []string{"Simple"}},
+			{Key: "notes", Picked: []string{}, Text: protocol.Ptr("All good")},
+		}
+		reply, err := ask.Reply(a, answers, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"## 1. Which mode?\n\nAnswer: Simple", "## 2. Any notes?\n\n> All good"} {
+			if !strings.Contains(reply, want) {
+				t.Errorf("reply missing %q:\n%s", want, reply)
+			}
+		}
+		for _, unwanted := range []string{"Which environment?", "How many workers?", "Timeout seconds?", "Unanswered."} {
+			if strings.Contains(reply, unwanted) {
+				t.Errorf("reply unexpectedly contains %q:\n%s", unwanted, reply)
+			}
+		}
+		aWithReply := a
+		aWithReply.Reply = &protocol.AskReply{Answers: answers}
+		answered, err := ask.Answered(aWithReply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if answered != "**1. Which mode?**\n\nAnswer: Simple\n\n**2. Any notes?**\n\n> All good" {
+			t.Fatalf("Answered:\n%s", answered)
+		}
+	})
+
+	t.Run("active chain formats numeric answers cleanly and Other satisfies neq but not eq", func(t *testing.T) {
+		answers := []protocol.AskAnswer{
+			{Key: "mode", Picked: []string{}, Other: protocol.Ptr("Canary")},
+			{Key: "timeout", Picked: []string{}, Text: protocol.Ptr(" 2.50 ")},
+		}
+		reply, err := ask.Reply(a, answers, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"## 1. Which mode?\n\nTheir own answer: Canary",
+			"## 2. Timeout seconds?\n\nAnswer: 2.5",
+			"## 3. Any notes?\n\nUnanswered.",
+		} {
+			if !strings.Contains(reply, want) {
+				t.Errorf("reply missing %q:\n%s", want, reply)
+			}
+		}
+		for _, unwanted := range []string{"Which environment?", "How many workers?"} {
+			if strings.Contains(reply, unwanted) {
+				t.Errorf("reply unexpectedly contains %q:\n%s", unwanted, reply)
+			}
+		}
+	})
+
+	t.Run("cascading chain activates third question when earlier targets match", func(t *testing.T) {
+		answers := []protocol.AskAnswer{
+			{Key: "mode", Picked: []string{"Custom"}},
+			{Key: "env", Picked: []string{"Prod"}},
+			{Key: "workers", Picked: []string{}, Text: protocol.Ptr("08")},
+			{Key: "timeout", Picked: []string{}, Text: protocol.Ptr("5")},
+		}
+		reply, err := ask.Reply(a, answers, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"## 1. Which mode?\n\nAnswer: Custom",
+			"## 2. Which environment?\n\nAnswer: Prod",
+			"## 3. How many workers?\n\nAnswer: 8",
+			"## 4. Timeout seconds?\n\nAnswer: 5",
+		} {
+			if !strings.Contains(reply, want) {
+				t.Errorf("reply missing %q:\n%s", want, reply)
+			}
+		}
+	})
+
+	t.Run("refuses answers for inactive questions and invalid numbers", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			answers []protocol.AskAnswer
+			want    string
+		}{
+			"answer for inactive question when target unanswered": {
+				[]protocol.AskAnswer{{Key: "env", Picked: []string{"Prod"}}},
+				"question env is not active",
+			},
+			"neq stays inactive when target unanswered": {
+				[]protocol.AskAnswer{{Key: "timeout", Picked: []string{}, Text: protocol.Ptr("5")}},
+				"question timeout is not active",
+			},
+			"cascaded inactive question refused": {
+				[]protocol.AskAnswer{
+					{Key: "mode", Picked: []string{"Simple"}},
+					{Key: "workers", Picked: []string{}, Text: protocol.Ptr("4")},
+				},
+				"question workers is not active",
+			},
+			"Other does not satisfy eq": {
+				[]protocol.AskAnswer{
+					{Key: "mode", Picked: []string{}, Other: protocol.Ptr("Custom")},
+					{Key: "env", Picked: []string{"Prod"}},
+				},
+				"question env is not active",
+			},
+			"non-numeric answer refused": {
+				[]protocol.AskAnswer{
+					{Key: "mode", Picked: []string{"Custom"}},
+					{Key: "env", Picked: []string{"Prod"}},
+					{Key: "workers", Picked: []string{}, Text: protocol.Ptr("-")},
+				},
+				`question workers expects a whole number, got "-"`,
+			},
+			"trailing dot partial edit refused": {
+				[]protocol.AskAnswer{
+					{Key: "mode", Picked: []string{"Custom"}},
+					{Key: "timeout", Picked: []string{}, Text: protocol.Ptr("3.")},
+				},
+				`question timeout expects a number, got "3."`,
+			},
+			"fractional answer for int refused": {
+				[]protocol.AskAnswer{
+					{Key: "mode", Picked: []string{"Custom"}},
+					{Key: "env", Picked: []string{"Prod"}},
+					{Key: "workers", Picked: []string{}, Text: protocol.Ptr("3.5")},
+				},
+				`question workers expects a whole number, got 3.5`,
+			},
+			"out of range number refused": {
+				[]protocol.AskAnswer{
+					{Key: "mode", Picked: []string{"Custom"}},
+					{Key: "env", Picked: []string{"Prod"}},
+					{Key: "workers", Picked: []string{}, Text: protocol.Ptr("20")},
+				},
+				`question workers must be between 1 and 16, got 20`,
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, err := ask.Reply(a, tc.answers, "", nil)
+				if err == nil || err.Error() != tc.want {
+					t.Fatalf("err = %v, want %q", err, tc.want)
+				}
+			})
+		}
+	})
 }

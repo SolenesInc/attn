@@ -416,7 +416,11 @@ func replyToAsk(tx *sql.Tx, profileID, id string, reply protocol.AskReply, at ti
 	for i, a := range reply.Attachments {
 		ids[i] = a.ID
 	}
-	return commitAttachments(tx, profileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: id}, ids)
+	if err := commitAttachments(tx, profileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: id}, ids); err != nil {
+		return err
+	}
+	_, err = tx.Exec("UPDATE attachments SET state = 'discarded' WHERE profile_id = ? AND owner_kind = 'ask' AND owner_id = ? AND state IN ('staged', 'ready')", profileID, id)
+	return err
 }
 
 func expectOpenAsk(result sql.Result, err error) error {

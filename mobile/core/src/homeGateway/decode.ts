@@ -1,6 +1,7 @@
 import {
   Convert,
   HomeGatewayAskQuestionKind,
+  HomeGatewayAskWhenOp,
   HomeGatewayCheckState,
   HomeGatewaySeedStatus,
   HomeGatewaySessionState,
@@ -64,6 +65,8 @@ const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
 
 const questionKinds = new Set<string>(Object.values(HomeGatewayAskQuestionKind))
 
+const whenOps = new Set<string>(Object.values(HomeGatewayAskWhenOp))
+
 const seedStatuses = new Set<string>(Object.values(HomeGatewaySeedStatus))
 
 const checkStates = new Set<string>(Object.values(HomeGatewayCheckState))
@@ -94,6 +97,9 @@ function withKnownQuestionKinds(ask: Record<string, unknown>): unknown {
           question: {
             ...question,
             kind: known(questionKinds, HomeGatewayAskQuestionKind.Unknown, question.kind),
+            when: Array.isArray(question.when)
+              ? question.when.map((cond) => withKnown(cond, 'op', whenOps, HomeGatewayAskWhenOp.Unknown))
+              : question.when,
           },
         }
       : part

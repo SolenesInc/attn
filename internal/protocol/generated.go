@@ -886,6 +886,17 @@ type AskListResult struct {
 	Overseen []OverseenAsk `json:"overseen"`
 }
 
+type AskNumberSpec struct {
+	// Integer corresponds to the JSON schema field "integer".
+	Integer *bool `json:"integer,omitempty,omitzero"`
+
+	// Max corresponds to the JSON schema field "max".
+	Max *float64 `json:"max,omitempty,omitzero"`
+
+	// Min corresponds to the JSON schema field "min".
+	Min *float64 `json:"min,omitempty,omitzero"`
+}
+
 type AskOpenMessage struct {
 	// BaseDir corresponds to the JSON schema field "base_dir".
 	BaseDir string `json:"base_dir"`
@@ -939,17 +950,24 @@ type AskQuestion struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind AskQuestionKind `json:"kind"`
 
+	// Number corresponds to the JSON schema field "number".
+	Number *AskNumberSpec `json:"number,omitempty,omitzero"`
+
 	// Prompt corresponds to the JSON schema field "prompt".
 	Prompt string `json:"prompt"`
 
 	// Recommended corresponds to the JSON schema field "recommended".
 	Recommended *string `json:"recommended,omitempty,omitzero"`
+
+	// When corresponds to the JSON schema field "when".
+	When []AskWhen `json:"when,omitempty,omitzero"`
 }
 
 type AskQuestionKind string
 
 const AskQuestionKindAny AskQuestionKind = "any"
 const AskQuestionKindFile AskQuestionKind = "file"
+const AskQuestionKindNumber AskQuestionKind = "number"
 const AskQuestionKindOne AskQuestionKind = "one"
 const AskQuestionKindText AskQuestionKind = "text"
 
@@ -1052,6 +1070,22 @@ type AskThread struct {
 	// Subject corresponds to the JSON schema field "subject".
 	Subject *string `json:"subject,omitempty,omitzero"`
 }
+
+type AskWhen struct {
+	// Key corresponds to the JSON schema field "key".
+	Key string `json:"key"`
+
+	// Op corresponds to the JSON schema field "op".
+	Op AskWhenOp `json:"op"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value string `json:"value"`
+}
+
+type AskWhenOp string
+
+const AskWhenOpEq AskWhenOp = "eq"
+const AskWhenOpNeq AskWhenOp = "neq"
 
 type AsksUpdatedMessage struct {
 	// Asks corresponds to the JSON schema field "asks".

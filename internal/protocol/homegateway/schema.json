@@ -316,6 +316,20 @@
     ],
     "type": "object"
   },
+  "HomeGatewayAskNumberSpec": {
+    "properties": {
+      "integer": {
+        "type": "boolean"
+      },
+      "max": {
+        "type": "number"
+      },
+      "min": {
+        "type": "number"
+      }
+    },
+    "type": "object"
+  },
   "HomeGatewayAskPart": {
     "properties": {
       "amended_at": {
@@ -366,11 +380,20 @@
       "kind": {
         "$ref": "HomeGatewayAskQuestionKind.json"
       },
+      "number": {
+        "$ref": "HomeGatewayAskNumberSpec.json"
+      },
       "prompt": {
         "type": "string"
       },
       "recommended": {
         "type": "string"
+      },
+      "when": {
+        "items": {
+          "$ref": "HomeGatewayAskWhen.json"
+        },
+        "type": "array"
       }
     },
     "required": [
@@ -387,6 +410,7 @@
       "any",
       "text",
       "file",
+      "number",
       "unknown"
     ],
     "type": "string"
@@ -485,6 +509,33 @@
       "ask_id"
     ],
     "type": "object"
+  },
+  "HomeGatewayAskWhen": {
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "op": {
+        "$ref": "HomeGatewayAskWhenOp.json"
+      },
+      "value": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "key",
+      "op",
+      "value"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAskWhenOp": {
+    "enum": [
+      "eq",
+      "neq",
+      "unknown"
+    ],
+    "type": "string"
   },
   "HomeGatewayAsks": {
     "properties": {

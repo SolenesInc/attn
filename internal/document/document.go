@@ -122,7 +122,7 @@ func isDirective(trimmed string) bool {
 }
 
 var questionSyntax = Syntax{Opens: func(trimmed string) bool {
-	_, ok := questionKinds[trimmed]
+	_, _, _, ok := ParseQuestionOpener(trimmed)
 	return ok
 }}
 
@@ -141,7 +141,7 @@ func strayDirective(directive string, line int) *LineError {
 	if directive == partFence {
 		return &LineError{Line: line, Message: "::: closes no question block"}
 	}
-	return &LineError{Line: line, Message: fmt.Sprintf("%q opens no question block; use :::question, :::question-multi, :::question-text or :::question-file", directive)}
+	return &LineError{Line: line, Message: fmt.Sprintf("%q opens no question block; use :::question, :::question-multi, :::question-text, :::question-file, :::question-int or :::question-number", directive)}
 }
 
 type Fence struct {

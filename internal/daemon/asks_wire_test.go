@@ -1135,3 +1135,103 @@ func TestAWitherTellsTheAskerItsAskWasWithdrawn(t *testing.T) {
 		}
 	}
 }
+
+const conditionalNumericAsk = `Rollout settings.
+
+:::question mode
+Which rollout mode?
+- [ ] Simple
+- [ ] Custom
+Recommended: Simple
+:::
+
+:::question-int workers
+How many workers?
+When: mode = Custom
+Min: 1
+Max: 16
+Recommended: 4
+:::
+
+:::question-file trace
+Attach a trace
+When: mode = Custom
+:::
+`
+
+func TestConditionalAndNumericAskValidationReplyAndHiddenAttachmentDiscard(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.TrustedApp(), w.Client()
+		setSetting(t, app, "asks_enabled", "true")
+		asker := w.bubbleClaude(t, app, "shop")
+
+		asked, err := cli.AskOpen(protocol.SessionID(asker.id), "", conditionalNumericAsk, "Rollout settings", w.Path("shop"))
+		if err != nil {
+			t.Fatalf("open conditional ask: %v", err)
+		}
+		if len(asked.Parts) != 4 || asked.Parts[1].Question.Key != "mode" || asked.Parts[2].Question.Key != "workers" || asked.Parts[2].Question.Kind != protocol.AskQuestionKindNumber {
+			t.Fatalf("opened ask parts = %+v, want mode, workers (number), trace (file)", asked.Parts)
+		}
+
+		// Upload a file to the conditional file question, then switch to Simple so trace is hidden.
+		owner := protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: asked.ID}
+		hiddenFile := answerFile(t, app, owner, "trace.log", []byte("trace payload"), true)
+
+		// Submitting an answer for an inactive question is refused.
+		inactive := testworld.Request(app, protocol.AskAnswerMessage{
+			Cmd: protocol.CmdAskAnswer, RequestID: "inactive", AskID: asked.ID,
+			Answers: []protocol.AskAnswer{
+				{Key: "mode", Picked: []string{"Simple"}},
+				{Key: "workers", Picked: []string{}, Text: protocol.Ptr("4")},
+			},
+		}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "inactive" })
+		if inactive.Success || !strings.Contains(protocol.Deref(inactive.Error), "question workers is not active") {
+			t.Fatalf("inactive answer = %+v, want refusal", inactive)
+		}
+
+		// Submitting an out-of-range numeric answer for an active numeric question is refused.
+		badNum := testworld.Request(app, protocol.AskAnswerMessage{
+			Cmd: protocol.CmdAskAnswer, RequestID: "bad-num", AskID: asked.ID,
+			Answers: []protocol.AskAnswer{
+				{Key: "mode", Picked: []string{"Custom"}},
+				{Key: "workers", Picked: []string{}, Text: protocol.Ptr("99")},
+			},
+		}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "bad-num" })
+		if badNum.Success || !strings.Contains(protocol.Deref(badNum.Error), "must be between 1 and 16") {
+			t.Fatalf("out-of-range answer = %+v, want refusal", badNum)
+		}
+
+		// Submitting Simple omits hidden workers and trace, and discards the uncommitted trace file.
+		ok := testworld.Request(app, protocol.AskAnswerMessage{
+			Cmd: protocol.CmdAskAnswer, RequestID: "simple", AskID: asked.ID,
+			Answers: []protocol.AskAnswer{{Key: "mode", Picked: []string{"Simple"}}},
+		}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "simple" })
+		if !ok.Success {
+			t.Fatalf("answering Simple failed: %s", protocol.Deref(ok.Error))
+		}
+		synctest.Wait()
+		prompts := asker.prompts()
+		last := prompts[len(prompts)-1]
+		if !strings.Contains(last, "## 1. Which rollout mode?\n\nAnswer: Simple (the recommended choice)") {
+			t.Errorf("typed reply = %q, want Simple answer", last)
+		}
+		if strings.Contains(last, "How many workers?") || strings.Contains(last, "Attach a trace") {
+			t.Errorf("typed reply should omit hidden conditional questions:\n%s", last)
+		}
+
+		// Follow-up ask (--re) also omits inactive conditional questions in its summary.
+		var followUp protocol.Ask
+		if err := cli.RunCommand("ask", protocol.SessionID(asker.id), command.AskArgs{Markdown: cacheAsk, Re: asked.ID, BaseDir: w.Path("shop")}, &followUp); err != nil {
+			t.Fatalf("follow-up ask: %v", err)
+		}
+		if followUp.Re == nil || strings.Contains(protocol.Deref(followUp.Re.Answer), "How many workers?") {
+			t.Fatalf("follow-up Re.Answer = %q, want hidden questions omitted", protocol.Deref(followUp.Re.Answer))
+		}
+
+		// Restarting the daemon cleans up the discarded uncommitted hidden attachment from disk.
+		w.restart()
+		if found, err := filepath.Glob(filepath.Join(filepath.Dir(w.Socket), "attachments", "*", hiddenFile)); err != nil || len(found) != 0 {
+			t.Fatalf("after restart, discarded hidden attachment files = %v (%v), want none", found, err)
+		}
+	})
+}

@@ -682,3 +682,74 @@ func TestHomeGatewayNamesTheMachineAndPathOfEachFileAnAskLinks(t *testing.T) {
 	}
 	t.Logf("the phone shows the files %+v", files)
 }
+
+func TestHomeGatewayDowngradesConditionalQuestionsForOldPhonesAndServesThemToAPI15(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	setSetting(t, app, "asks_enabled", "true")
+	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	agent := w.Launched(asker)
+
+	unconditional, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "Cache store", w.Path("shop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conditional, err := cli.AskOpen(protocol.SessionID(asker), "", conditionalNumericAsk, "Rollout settings", w.Path("shop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldPhone := connectPhone(t, w, "phone-api14", app.SelectedProfile())
+	oldPhone.hello(14)
+	var oldWelcome homegateway.HomeGatewayWelcome
+	oldPhone.next("welcome", &oldWelcome)
+	if oldWelcome.API != 14 {
+		t.Fatalf("old phone welcomed with api %d, want 14", oldWelcome.API)
+	}
+	oldAsks := oldPhone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 2 })
+	oldByID := map[string]homegateway.HomeGatewayAsk{oldAsks[0].ID: oldAsks[0], oldAsks[1].ID: oldAsks[1]}
+	if q := oldByID[unconditional.ID].Parts[1].Question; q == nil || q.Kind != homegateway.HomeGatewayAskQuestionKindOne {
+		t.Fatalf("api 14 unconditional question = %+v, want kind one", q)
+	}
+	oldCond := oldByID[conditional.ID]
+	if q := oldCond.Parts[1].Question; q == nil || q.Kind != homegateway.HomeGatewayAskQuestionKindOne || len(q.When) != 0 {
+		t.Fatalf("api 14 mode question = %+v, want unconditional kind one", q)
+	}
+	if q := oldCond.Parts[2].Question; q == nil || q.Kind != homegateway.HomeGatewayAskQuestionKindUnknown || len(q.When) != 0 || q.Number != nil {
+		t.Fatalf("api 14 conditional numeric question = %+v, want kind unknown with no when/number", q)
+	}
+	if q := oldCond.Parts[3].Question; q == nil || q.Kind != homegateway.HomeGatewayAskQuestionKindUnknown || len(q.When) != 0 {
+		t.Fatalf("api 14 conditional file question = %+v, want kind unknown with no when", q)
+	}
+
+	newPhone := connectPhone(t, w, "phone-api15", app.SelectedProfile())
+	newPhone.hello(15)
+	var newWelcome homegateway.HomeGatewayWelcome
+	newPhone.next("welcome", &newWelcome)
+	if newWelcome.API != 15 {
+		t.Fatalf("new phone welcomed with api %d, want 15", newWelcome.API)
+	}
+	newAsks := newPhone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 2 })
+	newByID := map[string]homegateway.HomeGatewayAsk{newAsks[0].ID: newAsks[0], newAsks[1].ID: newAsks[1]}
+	newCond := newByID[conditional.ID]
+	workers := newCond.Parts[2].Question
+	if workers == nil || workers.Kind != homegateway.HomeGatewayAskQuestionKindNumber ||
+		len(workers.When) != 1 || workers.When[0] != (homegateway.HomeGatewayAskWhen{Key: "mode", Op: homegateway.HomeGatewayAskWhenOpEq, Value: "Custom"}) ||
+		workers.Number == nil || !protocol.Deref(workers.Number.Integer) || protocol.Deref(workers.Number.Min) != 1 || protocol.Deref(workers.Number.Max) != 16 {
+		t.Fatalf("api 15 workers question = %+v, want number(int 1..16) with when mode=Custom", workers)
+	}
+
+	if res := newPhone.answer(conditional.ID, []homegateway.HomeGatewayAskAnswer{
+		{Key: "mode", Picked: []string{"Custom"}},
+		{Key: "workers", Picked: []string{}, Text: protocol.Ptr("8")},
+	}, ""); res.Error != nil {
+		t.Fatalf("answering conditional numeric ask from api 15 phone: %s", *res.Error)
+	}
+	typed := agent.Prompted()
+	for _, want := range []string{"## 1. Which rollout mode?\n\nAnswer: Custom", "## 2. How many workers?\n\nAnswer: 8"} {
+		if !strings.Contains(typed, want) {
+			t.Errorf("agent typed %q, missing %q", typed, want)
+		}
+	}
+}

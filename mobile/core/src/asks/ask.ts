@@ -1,7 +1,23 @@
 import type { HomeGatewayAsk, HomeGatewayAskAnswer } from '../homeGateway/generated'
 import { Schema } from 'effect'
 
-export const QuestionKind = Schema.Literals(['one', 'any', 'text', 'file', 'unknown'])
+export const QuestionKind = Schema.Literals(['one', 'any', 'text', 'file', 'number', 'unknown'])
+
+export const WhenOp = Schema.Literals(['eq', 'neq', 'unknown'])
+
+export const WhenCondition = Schema.Struct({
+  key: Schema.String,
+  op: WhenOp,
+  value: Schema.String,
+})
+export type WhenCondition = typeof WhenCondition.Type
+
+export const NumberSpec = Schema.Struct({
+  integer: Schema.Boolean,
+  min: Schema.NullOr(Schema.Finite),
+  max: Schema.NullOr(Schema.Finite),
+})
+export type NumberSpec = typeof NumberSpec.Type
 
 export const Question = Schema.Struct({
   key: Schema.String,
@@ -11,6 +27,8 @@ export const Question = Schema.Struct({
   choices: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.NullOr(Schema.String) })),
   recommended: Schema.NullOr(Schema.String),
   default: Schema.NullOr(Schema.Struct({ choice: Schema.String, dueAt: Schema.Finite })),
+  when: Schema.Array(WhenCondition),
+  number: Schema.NullOr(NumberSpec),
 })
 export type Question = typeof Question.Type
 
@@ -99,6 +117,18 @@ export const fromHomeGatewayAsk = (ask: HomeGatewayAsk): PhoneAsk => ({
           default: part.question.default
             ? { choice: part.question.default.choice, dueAt: part.question.default.due_at.getTime() }
             : null,
+          when: (part.question.when ?? []).map((cond) => ({
+            key: cond.key,
+            op: cond.op,
+            value: cond.value,
+          })),
+          number: part.question.number
+            ? {
+                integer: part.question.number.integer ?? false,
+                min: part.question.number.min ?? null,
+                max: part.question.number.max ?? null,
+              }
+            : null,
         }
       : null,
     amendedAt: part.amended_at?.getTime() ?? null,
@@ -153,18 +183,101 @@ export const emptyDraft: Draft = { answers: {}, note: '' }
 
 export const emptyAnswer = (key: string): Answer => ({ key, picked: [], other: '', text: '' })
 
-export const recommendedAnswers = (ask: PhoneAsk): ReadonlyArray<Answer> =>
-  questionsOf(ask).flatMap((question) => {
-    const recommended = question.recommended
-    if (!recommended) return []
-    if (question.kind === 'text') return [{ ...emptyAnswer(question.key), text: recommended }]
-    if (question.kind === 'one' || question.kind === 'any')
-      return [{ ...emptyAnswer(question.key), picked: [recommended] }]
-    return []
-  })
+type ChoiceAnswer = { readonly picked: ReadonlyArray<string>; readonly other: string }
 
-export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGatewayAskAnswer> =>
-  questionsOf(ask).flatMap((question) => {
+const whenMatches = (
+  cond: WhenCondition,
+  active: ReadonlySet<string>,
+  answers: Readonly<Record<string, ChoiceAnswer>>,
+): boolean => {
+  if (!active.has(cond.key)) return false
+  const target = answers[cond.key]
+  if (!target) return false
+  if (target.picked.length === 0 && target.other.trim() === '') return false
+  const hit = target.picked.some((label) => label.toLowerCase() === cond.value.toLowerCase())
+  if (cond.op === 'eq') return hit
+  if (cond.op === 'neq') return !hit
+  return false
+}
+
+export const activeQuestions = (
+  ask: PhoneAsk,
+  answers: Readonly<Record<string, ChoiceAnswer>>,
+): ReadonlySet<string> => {
+  const active = new Set<string>()
+  for (const question of questionsOf(ask)) {
+    const ok = question.when.length === 0 || question.when.every((cond) => whenMatches(cond, active, answers))
+    if (ok) active.add(question.key)
+  }
+  return active
+}
+
+const decimalPattern = /^[+-]?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?$/
+
+const formatNumber = (value: number): string => String(Object.is(value, -0) ? 0 : value)
+
+export const validateNumber = (question: Question, raw: string): string | null => {
+  const trimmed = raw.trim()
+  if (trimmed === '') return null
+  const spec = question.number
+  const integer = spec?.integer ?? false
+  if (!decimalPattern.test(trimmed)) return integer ? 'Enter a whole number' : 'Enter a number'
+  const value = Number(trimmed)
+  if (!Number.isFinite(value)) return integer ? 'Enter a whole number' : 'Enter a number'
+  if (integer && !Number.isInteger(value)) return 'Enter a whole number'
+  const min = spec?.min ?? null
+  const max = spec?.max ?? null
+  if (min !== null && max !== null && (value < min || value > max))
+    return `Must be between ${formatNumber(min)} and ${formatNumber(max)}`
+  if (min !== null && value < min) return `Must be at least ${formatNumber(min)}`
+  if (max !== null && value > max) return `Must be at most ${formatNumber(max)}`
+  return null
+}
+
+export const numberHint = (question: Question): string => {
+  const spec = question.number
+  const integer = spec?.integer ?? false
+  const min = spec?.min ?? null
+  const max = spec?.max ?? null
+  const range =
+    min !== null && max !== null
+      ? `${formatNumber(min)}–${formatNumber(max)}`
+      : min !== null
+        ? `At least ${formatNumber(min)}`
+        : max !== null
+          ? `At most ${formatNumber(max)}`
+          : ''
+  if (integer && range) return `Whole number · ${range}`
+  if (integer) return 'Whole number'
+  return range
+}
+
+export const recommendedAnswers = (ask: PhoneAsk, draft: Draft = emptyDraft): ReadonlyArray<Answer> => {
+  const simulated: Record<string, ChoiceAnswer> = { ...draft.answers }
+  const active = new Set<string>()
+  const out: Array<Answer> = []
+  for (const question of questionsOf(ask)) {
+    const ok =
+      question.when.length === 0 || question.when.every((cond) => whenMatches(cond, active, simulated))
+    if (!ok) continue
+    active.add(question.key)
+    const recommended = question.recommended
+    if (!recommended) continue
+    if (question.kind === 'text' || question.kind === 'number') {
+      out.push({ ...emptyAnswer(question.key), text: recommended })
+    } else if (question.kind === 'one' || question.kind === 'any') {
+      const picked = { ...emptyAnswer(question.key), picked: [recommended] }
+      simulated[question.key] = picked
+      out.push(picked)
+    }
+  }
+  return out
+}
+
+export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGatewayAskAnswer> => {
+  const active = activeQuestions(ask, draft.answers)
+  return questionsOf(ask).flatMap((question) => {
+    if (!active.has(question.key)) return []
     const answer = draft.answers[question.key]
     if (!answer) return []
     const other = answer.other.trim()
@@ -179,9 +292,16 @@ export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGat
       },
     ]
   })
+}
 
-export const draftSendable = (ask: PhoneAsk, draft: Draft): boolean =>
-  draftAnswers(ask, draft).length > 0 || draft.note.trim() !== ''
+export const draftSendable = (ask: PhoneAsk, draft: Draft): boolean => {
+  const active = activeQuestions(ask, draft.answers)
+  for (const question of questionsOf(ask)) {
+    if (!active.has(question.key) || question.kind !== 'number') continue
+    if (validateNumber(question, draft.answers[question.key]?.text ?? '') !== null) return false
+  }
+  return draftAnswers(ask, draft).length > 0 || draft.note.trim() !== ''
+}
 
 export const askKey = (pairingId: string, askId: string) => `${pairingId}/${askId}`
 

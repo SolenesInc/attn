@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 14;
+const HOME_GATEWAY_API_VERSION = 15;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -209,7 +209,26 @@ enum HomeGatewayAskQuestionKind {
   any,
   text,
   file,
+  number,
   kind_unknown: "unknown",
+}
+
+enum HomeGatewayAskWhenOp {
+  eq,
+  neq,
+  op_unknown: "unknown",
+}
+
+model HomeGatewayAskWhen {
+  key: string;
+  `op`: HomeGatewayAskWhenOp;
+  value: string;
+}
+
+model HomeGatewayAskNumberSpec {
+  integer?: boolean;
+  min?: float64;
+  max?: float64;
 }
 
 model HomeGatewayAskChoice {
@@ -217,7 +236,9 @@ model HomeGatewayAskChoice {
   description?: string;
 }
 
-// recommended names a choice label; on a text question it is a suggested answer.
+// recommended names a choice label; on a text or number question it is a suggested answer.
+// Since api 15: when holds conditions (ANDed) under which the question is active,
+// and number holds constraints for a number question.
 model HomeGatewayAskQuestion {
   key: string;
   kind: HomeGatewayAskQuestionKind;
@@ -226,6 +247,8 @@ model HomeGatewayAskQuestion {
   choices: HomeGatewayAskChoice[];
   recommended?: string;
   default?: HomeGatewayAskDefault;
+  when?: HomeGatewayAskWhen[];
+  number?: HomeGatewayAskNumberSpec;
 }
 
 // The choice the agent goes with when no answer has come by due_at.

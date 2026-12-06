@@ -194,6 +194,17 @@ type HomeGatewayAskImageError struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayAskNumberSpec struct {
+	// Integer corresponds to the JSON schema field "integer".
+	Integer *bool `json:"integer,omitempty,omitzero"`
+
+	// Max corresponds to the JSON schema field "max".
+	Max *float64 `json:"max,omitempty,omitzero"`
+
+	// Min corresponds to the JSON schema field "min".
+	Min *float64 `json:"min,omitempty,omitzero"`
+}
+
 type HomeGatewayAskPart struct {
 	// AmendedAt corresponds to the JSON schema field "amended_at".
 	AmendedAt *time.Time `json:"amended_at,omitempty,omitzero"`
@@ -229,17 +240,24 @@ type HomeGatewayAskQuestion struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind HomeGatewayAskQuestionKind `json:"kind"`
 
+	// Number corresponds to the JSON schema field "number".
+	Number *HomeGatewayAskNumberSpec `json:"number,omitempty,omitzero"`
+
 	// Prompt corresponds to the JSON schema field "prompt".
 	Prompt string `json:"prompt"`
 
 	// Recommended corresponds to the JSON schema field "recommended".
 	Recommended *string `json:"recommended,omitempty,omitzero"`
+
+	// When corresponds to the JSON schema field "when".
+	When []HomeGatewayAskWhen `json:"when,omitempty,omitzero"`
 }
 
 type HomeGatewayAskQuestionKind string
 
 const HomeGatewayAskQuestionKindAny HomeGatewayAskQuestionKind = "any"
 const HomeGatewayAskQuestionKindFile HomeGatewayAskQuestionKind = "file"
+const HomeGatewayAskQuestionKindNumber HomeGatewayAskQuestionKind = "number"
 const HomeGatewayAskQuestionKindOne HomeGatewayAskQuestionKind = "one"
 const HomeGatewayAskQuestionKindText HomeGatewayAskQuestionKind = "text"
 const HomeGatewayAskQuestionKindUnknown HomeGatewayAskQuestionKind = "unknown"
@@ -296,6 +314,23 @@ type HomeGatewayAskThread struct {
 	// Subject corresponds to the JSON schema field "subject".
 	Subject *string `json:"subject,omitempty,omitzero"`
 }
+
+type HomeGatewayAskWhen struct {
+	// Key corresponds to the JSON schema field "key".
+	Key string `json:"key"`
+
+	// Op corresponds to the JSON schema field "op".
+	Op HomeGatewayAskWhenOp `json:"op"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value string `json:"value"`
+}
+
+type HomeGatewayAskWhenOp string
+
+const HomeGatewayAskWhenOpEq HomeGatewayAskWhenOp = "eq"
+const HomeGatewayAskWhenOpNeq HomeGatewayAskWhenOp = "neq"
+const HomeGatewayAskWhenOpUnknown HomeGatewayAskWhenOp = "unknown"
 
 type HomeGatewayAsks struct {
 	// Event corresponds to the JSON schema field "event".

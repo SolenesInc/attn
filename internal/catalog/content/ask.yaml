@@ -21,6 +21,23 @@ groups:
       title: "Asks"
       intro: "{ask_reference_rules}"
     sections:
+      - title: Question blocks
+        text: |
+          Write questions inside fenced blocks closed by `:::`. An ask with no question block just informs the user.
+
+          - `:::question [key]`: pick one choice (`- [ ] label` or `- [ ] label — why`). A `:::question` with no choices takes a written answer.
+          - `:::question-multi [key]`: pick any number of choices.
+          - `:::question-text [key]`: write a free-text answer.
+          - `:::question-file [key]`: attach a screenshot or a file.
+          - `:::question-int [key]` and `:::question-number [key]`: enter a whole or decimal number, with optional `Min: <n>`, `Max: <n>` and `Recommended: <n>` lines.
+
+          The optional `key` on the opener line is a lowercase slug (`a-z`, `0-9`, `-`, `_`, starting with a letter), such as `:::question mode` or `:::question-int workers`. Unnamed blocks get positional keys `q1`, `q2`, and so on.
+
+          A block's first line is the question; the remaining prose lines are context. `Recommended: <label>` marks your recommended choice (with the label alone, not its `— why` note), or suggests a value on a text or numeric question.
+
+          Add `When: <key> = <choice>` or `When: <key> != <choice>` to show a follow-up question only when an earlier `:::question` or `:::question-multi` matches. Multiple `When:` lines are ANDed, and an unanswered or hidden target hides the follow-up.
+
+          In one unconditional `:::question` with choices, `Default: <choice> after <duration>` (such as `Default: Job queue after 2h`) names the choice you take when no answer arrives by then. attn notifies you once, keeps the ask open, and delivers any later answer as usual. A conditional question or a permission question takes no default.
       - title: Asking
         commands: [ask, ask list, ask show, ask amend, ask close]
 
@@ -34,7 +51,7 @@ commands:
     doc: |
       Opens an ask in the user's queue and returns its id at once. {ask_rules}
 
-      The ask is markdown. Question blocks in it ask the user something; an ask without one just tells them something: `:::question` (pick one choice), `:::question-multi` (pick any number of choices), `:::question-text` (write an answer) and `:::question-file` (attach a screenshot or a file), each closed by `:::`. A block's first line is the question; the rest is context. Choices are "- [ ] label" or "- [ ] label — why"; "Recommended: <label>" marks yours, with the label alone, not its why. In one `:::question` of an ask, "Default: <label> after <duration>", such as "Default: Job queue after 2h", names the choice you go with when no answer has come by then: attn tells you once, the ask stays open, and a later answer reaches you as usual. A question that asks permission takes no default.
+      The ask is markdown. Question blocks in it ask the user something; an ask without one just tells them something: `:::question` (pick one choice), `:::question-multi` (pick any number of choices), `:::question-text` (write an answer), `:::question-file` (attach a screenshot or a file), `:::question-int` (whole number) and `:::question-number` (decimal number), each closed by `:::`. Add an optional lowercase key after the opener, such as `:::question mode` or `:::question-int workers`, or leave it out for `q1`, `q2`, and so on. A block's first line is the question; the rest is context. Choices are "- [ ] label" or "- [ ] label — why"; "Recommended: <label>" marks yours, with the label alone, not its why. Numeric blocks take optional "Min: <n>", "Max: <n>" and "Recommended: <n>" lines. Add "When: <key> = <choice>" or "When: <key> != <choice>" to show a follow-up only when an earlier choice question matches (multiple "When:" lines are ANDed). In one unconditional `:::question` of an ask, "Default: <label> after <duration>", such as "Default: Job queue after 2h", names the choice you go with when no answer has come by then: attn tells you once, the ask stays open, and a later answer reaches you as usual. A conditional question or a question that asks permission takes no default.
 
       {ask_details}
     args:

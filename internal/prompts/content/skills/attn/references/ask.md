@@ -22,6 +22,24 @@ Put a command the user may want to run, such as one whose output the answer rest
 
 After you ask, carry on with work that does not depend on the answer. When none is left, end your turn. Do not wait or poll. Your session stays open, so the user can find you, talk to you and run commands in your terminal: while any of your asks is open, attn refuses a wait that would close it, and a close of your own session that would leave the answer with no agent. When the user answers, attn types the answer, approvals included, as their message into the conversation of whoever tends the ask's seed by then, or into this one for an ask about no seed.
 
+## Question blocks
+
+Write questions inside fenced blocks closed by `:::`. An ask with no question block just informs the user.
+
+- `:::question [key]`: pick one choice (`- [ ] label` or `- [ ] label — why`). A `:::question` with no choices takes a written answer.
+- `:::question-multi [key]`: pick any number of choices.
+- `:::question-text [key]`: write a free-text answer.
+- `:::question-file [key]`: attach a screenshot or a file.
+- `:::question-int [key]` and `:::question-number [key]`: enter a whole or decimal number, with optional `Min: <n>`, `Max: <n>` and `Recommended: <n>` lines.
+
+The optional `key` on the opener line is a lowercase slug (`a-z`, `0-9`, `-`, `_`, starting with a letter), such as `:::question mode` or `:::question-int workers`. Unnamed blocks get positional keys `q1`, `q2`, and so on.
+
+A block's first line is the question; the remaining prose lines are context. `Recommended: <label>` marks your recommended choice (with the label alone, not its `— why` note), or suggests a value on a text or numeric question.
+
+Add `When: <key> = <choice>` or `When: <key> != <choice>` to show a follow-up question only when an earlier `:::question` or `:::question-multi` matches. Multiple `When:` lines are ANDed, and an unanswered or hidden target hides the follow-up.
+
+In one unconditional `:::question` with choices, `Default: <choice> after <duration>` (such as `Default: Job queue after 2h`) names the choice you take when no answer arrives by then. attn notifies you once, keeps the ask open, and delivers any later answer as usual. A conditional question or a permission question takes no default.
+
 ## Asking
 
 - `attn ask [--file <path>] [--subject <text>] [--seed <id>] [--re <id>] [--json]`: open an ask in the user's queue; it returns at once

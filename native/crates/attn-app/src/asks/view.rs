@@ -7,7 +7,7 @@ use attn_ui::system::{
     AskChip, Button, Choice, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Reading, Size,
     Tone, Type, answers, area_box, ask_mark, attention, checks, count_badge, dot, drop_overlay,
     file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box,
-    read_as, tag, words,
+    number_box, read_as, tag, words,
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
@@ -70,6 +70,18 @@ pub(super) fn drop_key(question: &str) -> String {
 
 pub(super) fn text_key(question: &str) -> String {
     format!("asks.q.{question}.text.field")
+}
+
+pub(super) fn number_key(question: &str) -> String {
+    format!("asks.q.{question}.number.field")
+}
+
+fn number_hint_key(question: &str) -> String {
+    format!("asks.q.{question}.hint")
+}
+
+fn number_error_key(question: &str) -> String {
+    format!("asks.q.{question}.error")
 }
 
 pub(super) const NOTE: &str = "asks.note.field";
@@ -988,9 +1000,18 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
     }
     let draft = state.window.asks.drafts.get(&ask.id);
     let reply_answers = ask.reply.as_ref().map(|r| r.answers.as_slice());
+    let active_set = match reply_answers {
+        Some(answers) => super::active_questions(ask, super::AnswerSource::Reply(answers)),
+        None => super::active_questions(ask, super::AnswerSource::Draft(draft)),
+    };
     let mut index = 0;
     let mut commands = 0;
     for (at, part) in ask.parts.iter().enumerate() {
+        if let Some(question) = &part.question
+            && !active_set.contains(question.key.as_str())
+        {
+            continue;
+        }
         blocks.push(match &part.question {
             Some(question) => {
                 index += 1;
@@ -1306,6 +1327,7 @@ fn question_section(
         });
     let body = match kind {
         Kind::Text => written(ask, question, &answer, t),
+        Kind::Number => numeric(ask, question, &answer, t),
         Kind::One | Kind::Any => choice_list(ask, question, kind, &answer, active, prose, t),
         Kind::File => match files {
             Files::Drafted(files, dropping) => drop_zone(ask, &question.key, &files, dropping, t),
@@ -1406,6 +1428,78 @@ fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                     .self_start()
                 });
             Stack::tight().w_full().child(field).children(suggestion)
+        }
+    }
+}
+
+fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
+    let key = question.key.clone();
+    match answer {
+        Shown::Replied(answer) => replied_text(
+            format!("asks.q.{key}.number"),
+            &Line::plain(&question.prompt),
+            answer.and_then(|a| a.text.as_deref()).unwrap_or_default(),
+            t,
+        ),
+        Shown::Draft(draft) => {
+            let edit = draft.map(|a| &a.text);
+            let text = edit.map_or("", |e| e.text.as_str());
+            let empty = text.trim().is_empty();
+            let error = super::number_error(question, text);
+            let hint = super::number_hint(question);
+            let placeholder = match &question.recommended {
+                Some(r) if !r.is_empty() => r.clone(),
+                _ => "Number".to_owned(),
+            };
+            let (ask_id, q) = (ask.to_owned(), key.clone());
+            let empty_edit = rune::TextEdit::default();
+            let input = TextInput::new(edit.unwrap_or(&empty_edit))
+                .key(number_key(&key))
+                .label(Line::plain(&question.prompt))
+                .placeholder(placeholder)
+                .on_edit(move |state: &mut State| &mut state.answer(&ask_id, &q).text)
+                .on_key(field_key)
+                .on_input_paste(super::paste_into_field);
+            let field = El::from(number_box(input, FieldState::failed_if(error.is_some()), t));
+            let row = Inline::loose()
+                .w_full()
+                .child(field)
+                .children(hint.map(|h| {
+                    words(h.clone(), Type::Small, t.text_tertiary)
+                        .key(number_hint_key(&key))
+                        .label(h)
+                }));
+            let error_line = error.map(|err| {
+                words(err.clone(), Type::Small, t.error)
+                    .key(number_error_key(&key))
+                    .role("alert")
+                    .label(err)
+                    .wrap()
+            });
+            let suggestion = question
+                .recommended
+                .clone()
+                .filter(|r| !r.is_empty() && empty)
+                .map(|r| {
+                    let (ask_id, q) = (ask.to_owned(), key.clone());
+                    El::from(
+                        Button::new("Use the suggestion")
+                            .size(Size::Compact)
+                            .look(Look::Plain)
+                            .on_press(move |state: &mut State| {
+                                let answer = state.answer(&ask_id, &q);
+                                answer.text = super::rewritten(&answer.text, r.clone());
+                            })
+                            .build(t)
+                            .key(suggestion_key(&key)),
+                    )
+                    .self_start()
+                });
+            Stack::tight()
+                .w_full()
+                .child(row)
+                .children(error_line)
+                .children(suggestion)
         }
     }
 }
@@ -1628,7 +1722,13 @@ fn sent_on<'a>(
 fn drop_said(state: &State) -> String {
     let question =
         super::shown_open(state).and_then(|ask| match super::attach_target(state, &ask) {
-            Stop::Question(key) => questions(&ask).position(|q| q.key == key),
+            Stop::Question(key) => {
+                let draft = state.window.asks.drafts.get(&ask.id);
+                let active = super::active_questions(&ask, super::AnswerSource::Draft(draft));
+                questions(&ask)
+                    .filter(|q| active.contains(q.key.as_str()))
+                    .position(|q| q.key == key)
+            }
             Stop::Note => None,
         });
     match question {
@@ -1839,9 +1939,10 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
     if item.holder.is_some() {
         hints.push((&["o"], "open agent"));
     }
+    let draft = state.window.asks.drafts.get(&ask.id);
     let picks: Option<[String; 1]> = match (ask.reply.is_none(), super::active(state, ask)) {
         (true, Stop::Question(key)) => questions(ask)
-            .find(|q| q.key == key && Kind::of(q) != Kind::Text && !q.choices.is_empty())
+            .find(|q| q.key == key && Kind::of(q).chooses() && !q.choices.is_empty())
             .map(|q| [format!("1–{}", q.choices.len().min(9))]),
         _ => None,
     };
@@ -1850,7 +1951,7 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
         hints.push((&picks_said, "pick"));
         hints.push((&["↑", "↓", "space"], "move · pick"));
     }
-    if ask.reply.is_none() && super::questions(ask).count() > 1 {
+    if ask.reply.is_none() && super::stops(ask, draft).len() > 2 {
         hints.push((&["⇥"], "next question"));
     }
     if ask.reply.is_none() {
@@ -1882,8 +1983,8 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
     hints.push((&["r"], "replied"));
     hints.push((&["esc"], "close"));
     let sending = state.window.asks.sending.is_some();
-    let accept =
-        (ask.reply.is_none() && super::recommended(ask).len() > 1 && !sending).then(|| {
+    let accept = (ask.reply.is_none() && super::recommended_plan(ask, draft).len() > 1 && !sending)
+        .then(|| {
             let id = ask.id.clone();
             El::from(
                 Button::new("Accept all recommended")
@@ -2145,7 +2246,12 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         "?" => toggle_keys(state, tx),
         "f" if ask.as_ref().is_some_and(|a| a.reply.is_some()) => super::follow_up(state, tx),
         "a" => match &ask {
-            Some(ask) if ask.reply.is_none() && super::recommended(ask).len() > 1 => {
+            Some(ask)
+                if ask.reply.is_none()
+                    && super::recommended_plan(ask, state.window.asks.drafts.get(&ask.id))
+                        .len()
+                        > 1 =>
+            {
                 super::accept_recommended(state, &ask.id)
             }
             _ => return false,
@@ -2271,7 +2377,8 @@ pub(crate) fn preview(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     }
     let previews = asks.iter().map(|ask| {
         let key = format!("asks.preview.{}", ask.id);
-        Block::custom(format!("{key}.slot"), previewed(ask, &key, t))
+        let draft = state.window.asks.drafts.get(&ask.id);
+        Block::custom(format!("{key}.slot"), previewed(ask, draft, &key, t))
     });
     Some(
         Popover::new(pop.surface(), "Open asks from this agent")
@@ -2285,50 +2392,59 @@ pub(crate) fn preview(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     )
 }
 
-/// One ask as its preview shows it: its subject, each question with its choices, and Answer.
-fn previewed(ask: &Ask, key: &str, t: &Tokens) -> El {
+/// One ask as its preview shows it: its subject, each active question with its choices, and Answer.
+fn previewed(ask: &Ask, draft: Option<&super::Draft>, key: &str, t: &Tokens) -> El {
     let id = ask.id.clone();
-    let questions = questions(ask).enumerate().map(|(n, q)| {
-        let lines: Vec<El> = match Kind::of(q) {
-            Kind::Text => vec![words("Written answer", Type::Small, t.text_tertiary)],
-            Kind::File => vec![words("A file or screenshot", Type::Small, t.text_tertiary)],
-            Kind::Unknown => vec![words("Update attn to answer", Type::Small, t.text_tertiary)],
-            _ => q
-                .choices
-                .iter()
-                .enumerate()
-                .map(|(i, c)| {
-                    let recommended = q.recommended.as_deref() == Some(c.label.as_str());
-                    let choice = format!("{key}.q.{n}.choice.{i}");
-                    Inline::tight()
-                        .child(
-                            words(Line::plain(&c.label), Type::Small, t.text_secondary)
-                                .key(format!("{choice}.name"))
-                                .wrap()
-                                .min_w(0.0)
-                                .shrink(),
-                        )
-                        .children(c.description.as_deref().map(|d| {
-                            words(Line::plain(d), Type::Small, t.text_tertiary)
-                                .wrap()
-                                .min_w(0.0)
-                                .shrink()
-                        }))
-                        .children(recommended.then(|| {
-                            El::from(tag(
-                                format!("{choice}.recommended"),
-                                "Recommended",
-                                Tone::Accent,
-                                t,
-                            ))
-                        }))
-                })
-                .collect(),
-        };
-        Stack::tight()
-            .child(words(Line::plain(&q.prompt), Type::Body, t.text_primary).wrap())
-            .children(lines)
-    });
+    let active = super::active_questions(ask, super::AnswerSource::Draft(draft));
+    let questions = questions(ask)
+        .filter(|q| active.contains(q.key.as_str()))
+        .enumerate()
+        .map(|(n, q)| {
+            let lines: Vec<El> = match Kind::of(q) {
+                Kind::Text => vec![words("Written answer", Type::Small, t.text_tertiary)],
+                Kind::File => vec![words("A file or screenshot", Type::Small, t.text_tertiary)],
+                Kind::Number => vec![words(
+                    super::number_preview(q),
+                    Type::Small,
+                    t.text_tertiary,
+                )],
+                Kind::Unknown => vec![words("Update attn to answer", Type::Small, t.text_tertiary)],
+                _ => q
+                    .choices
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        let recommended = q.recommended.as_deref() == Some(c.label.as_str());
+                        let choice = format!("{key}.q.{n}.choice.{i}");
+                        Inline::tight()
+                            .child(
+                                words(Line::plain(&c.label), Type::Small, t.text_secondary)
+                                    .key(format!("{choice}.name"))
+                                    .wrap()
+                                    .min_w(0.0)
+                                    .shrink(),
+                            )
+                            .children(c.description.as_deref().map(|d| {
+                                words(Line::plain(d), Type::Small, t.text_tertiary)
+                                    .wrap()
+                                    .min_w(0.0)
+                                    .shrink()
+                            }))
+                            .children(recommended.then(|| {
+                                El::from(tag(
+                                    format!("{choice}.recommended"),
+                                    "Recommended",
+                                    Tone::Accent,
+                                    t,
+                                ))
+                            }))
+                    })
+                    .collect(),
+            };
+            Stack::tight()
+                .child(words(Line::plain(&q.prompt), Type::Body, t.text_primary).wrap())
+                .children(lines)
+        });
     let answer = Button::new("Answer")
         .size(Size::Compact)
         .look(Look::Plain)

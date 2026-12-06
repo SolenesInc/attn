@@ -13,6 +13,7 @@ import type {
   ConditionElement,
   HomeGatewayAsk,
   HomeGatewayAskQuestionKind as QuestionKind,
+  HomeGatewayAskWhenOp as WhenOp,
   HomeGatewayCrewMemberBetweenSessions,
   HomeGatewaySeed,
   HomeGatewaySeedDetail,
@@ -237,6 +238,24 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
                   default: {
                     choice: part.question.default.choice,
                     due_at: date(part.question.default.dueAt),
+                  },
+                }),
+            ...(part.question.when.length === 0
+              ? {}
+              : {
+                  when: part.question.when.map((cond) => ({
+                    key: cond.key,
+                    op: cond.op as WhenOp,
+                    value: cond.value,
+                  })),
+                }),
+            ...(part.question.number === null
+              ? {}
+              : {
+                  number: {
+                    ...(part.question.number.integer ? { integer: true } : {}),
+                    ...(part.question.number.min === null ? {} : { min: part.question.number.min }),
+                    ...(part.question.number.max === null ? {} : { max: part.question.number.max }),
                   },
                 }),
           },

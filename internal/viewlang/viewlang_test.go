@@ -217,6 +217,40 @@ set status "done now"
 				}
 			},
 		},
+		{
+			name: "question refuses When: in views",
+			markdown: `:::question mode
+Which mode?
+- [ ] Simple
+- [ ] Custom
+:::
+
+:::question env
+Which environment?
+When: mode = Custom
+- [ ] Staging
+- [ ] Prod
+:::
+`,
+			wantProblem: `When: is for asks; a view shows all its questions`,
+		},
+		{
+			name: "views refuse :::question-int",
+			markdown: `:::question-int workers
+How many workers?
+Min: 1
+:::
+`,
+			wantProblem: `":::question-int" is for asks; views do not have numeric questions`,
+		},
+		{
+			name: "views refuse :::question-number",
+			markdown: `:::question-number ratio
+What ratio?
+:::
+`,
+			wantProblem: `":::question-number" is for asks; views do not have numeric questions`,
+		},
 	}
 
 	for _, tc := range cases {

@@ -15,7 +15,7 @@ const MaxAnswerBytes = 16 << 10
 
 func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment) (string, error) {
 	questions := Questions(ask.Parts)
-	byKey, err := answersByKey(questions, answers)
+	byKey, active, err := resolveAnswers(questions, answers)
 	if err != nil {
 		return "", err
 	}
@@ -25,8 +25,13 @@ func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []
 	}
 	onQuestion, onNote := FilesByQuestion(answers, files)
 	entries := make([]string, 0, len(questions))
-	for i, question := range questions {
-		values := entryValues(i+1, question, byKey[question.Key], inbox.FileLines(onQuestion[question.Key]))
+	visible := 0
+	for _, question := range questions {
+		if !active[question.Key] {
+			continue
+		}
+		visible++
+		values := entryValues(visible, question, byKey[question.Key], inbox.FileLines(onQuestion[question.Key]))
 		entries = append(entries, prompts.RenderText("ask", "entry", values))
 	}
 	text := prompts.RenderText("ask", "answer", prompts.Values{
@@ -47,16 +52,21 @@ func Answered(ask protocol.Ask) (string, error) {
 		return "", nil
 	}
 	questions := Questions(ask.Parts)
-	byKey, err := answersByKey(questions, ask.Reply.Answers)
+	byKey, active, err := resolveAnswers(questions, ask.Reply.Answers)
 	if err != nil {
 		return "", err
 	}
 	sections := make([]string, 0, len(questions)+2)
 	onQuestion, onNote := FilesByQuestion(ask.Reply.Answers, ask.Reply.Attachments)
-	for i, question := range questions {
+	visible := 0
+	for _, question := range questions {
+		if !active[question.Key] {
+			continue
+		}
+		visible++
 		values := answerValues(question, byKey[question.Key], attachedNames(onQuestion[question.Key]))
 		answer := prompts.RenderText("ask", "entry-answer", values)
-		sections = append(sections, fmt.Sprintf("**%d. %s**\n\n%s", i+1, question.Prompt, answer))
+		sections = append(sections, fmt.Sprintf("**%d. %s**\n\n%s", visible, question.Prompt, answer))
 	}
 	if note := strings.TrimSpace(protocol.Deref(ask.Reply.Note)); note != "" {
 		sections = append(sections, blockquote(note))
@@ -83,25 +93,89 @@ func FollowUp(ask protocol.Ask, text string) (string, error) {
 	return followUp, nil
 }
 
-func answersByKey(questions []protocol.AskQuestion, answers []protocol.AskAnswer) (map[string]protocol.AskAnswer, error) {
-	byKey := make(map[string]protocol.AskAnswer, len(answers))
-	for _, answer := range answers {
-		question, ok := questionByKey(questions, answer.Key)
-		if !ok {
-			return nil, fmt.Errorf("the ask has no question %q", answer.Key)
-		}
-		if _, dup := byKey[answer.Key]; dup {
-			return nil, fmt.Errorf("question %s is answered twice", answer.Key)
-		}
-		answer, err := normalizeAnswer(question, answer)
-		if err != nil {
-			return nil, err
-		}
-		if answered(answer) {
-			byKey[answer.Key] = answer
+func questionActive(question protocol.AskQuestion, active map[string]bool, byKey map[string]protocol.AskAnswer) bool {
+	if len(question.When) == 0 {
+		return true
+	}
+	for _, cond := range question.When {
+		if !whenMatches(cond, active, byKey) {
+			return false
 		}
 	}
-	return byKey, nil
+	return true
+}
+
+func whenMatches(cond protocol.AskWhen, active map[string]bool, byKey map[string]protocol.AskAnswer) bool {
+	if !active[cond.Key] {
+		return false
+	}
+	answer, ok := byKey[cond.Key]
+	if !ok {
+		return false
+	}
+	if len(answer.Picked) == 0 && strings.TrimSpace(protocol.Deref(answer.Other)) == "" {
+		return false
+	}
+	hit := false
+	for _, label := range answer.Picked {
+		if strings.EqualFold(label, cond.Value) {
+			hit = true
+			break
+		}
+	}
+	switch cond.Op {
+	case protocol.AskWhenOpEq:
+		return hit
+	case protocol.AskWhenOpNeq:
+		return !hit
+	default:
+		return false
+	}
+}
+
+func resolveAnswers(questions []protocol.AskQuestion, answers []protocol.AskAnswer) (map[string]protocol.AskAnswer, map[string]bool, error) {
+	rawByKey := make(map[string]protocol.AskAnswer, len(answers))
+	for _, answer := range answers {
+		if _, ok := questionByKey(questions, answer.Key); !ok {
+			return nil, nil, fmt.Errorf("the ask has no question %q", answer.Key)
+		}
+		if _, dup := rawByKey[answer.Key]; dup {
+			return nil, nil, fmt.Errorf("question %s is answered twice", answer.Key)
+		}
+		rawByKey[answer.Key] = answer
+	}
+	byKey := make(map[string]protocol.AskAnswer, len(answers))
+	active := make(map[string]bool, len(questions))
+	for _, question := range questions {
+		isActive := questionActive(question, active, byKey)
+		active[question.Key] = isActive
+		raw, hasRaw := rawByKey[question.Key]
+		if !hasRaw {
+			continue
+		}
+		if !isActive {
+			if rawHasContent(raw) {
+				return nil, nil, fmt.Errorf("question %s is not active", question.Key)
+			}
+			continue
+		}
+		normalized, err := normalizeAnswer(question, raw)
+		if err != nil {
+			return nil, nil, err
+		}
+		if answered(normalized) {
+			byKey[question.Key] = normalized
+		}
+	}
+	return byKey, active, nil
+}
+
+func rawHasContent(answer protocol.AskAnswer) bool {
+	return len(answer.Picked) > 0 ||
+		strings.TrimSpace(protocol.Deref(answer.Other)) != "" ||
+		strings.TrimSpace(protocol.Deref(answer.Text)) != "" ||
+		strings.TrimSpace(protocol.Deref(answer.Condition)) != "" ||
+		len(answer.Attachments) > 0
 }
 
 func normalizeAnswer(question protocol.AskQuestion, answer protocol.AskAnswer) (protocol.AskAnswer, error) {
@@ -127,6 +201,17 @@ func normalizeAnswer(question protocol.AskQuestion, answer protocol.AskAnswer) (
 	case protocol.AskQuestionKindText:
 		if len(picked) > 0 || other != "" {
 			return answer, fmt.Errorf("question %s takes a written answer", question.Key)
+		}
+	case protocol.AskQuestionKindNumber:
+		if len(picked) > 0 || other != "" {
+			return answer, fmt.Errorf("question %s takes a number", question.Key)
+		}
+		if text != "" {
+			val, err := document.ValidateNumberAnswer(question.Number, text)
+			if err != nil {
+				return answer, fmt.Errorf("question %s %s", question.Key, err.Error())
+			}
+			text = document.FormatNumber(val)
 		}
 	case protocol.AskQuestionKindFile:
 		if len(picked) > 0 || other != "" || text != "" {
@@ -158,13 +243,19 @@ func entryValues(index int, question protocol.AskQuestion, answer protocol.AskAn
 }
 
 func answerValues(question protocol.AskQuestion, answer protocol.AskAnswer, files string) prompts.Values {
+	picked := pickedLabels(question, answer.Picked)
+	text := blockquote(protocol.Deref(answer.Text))
+	if question.Kind == protocol.AskQuestionKindNumber {
+		picked = protocol.Deref(answer.Text)
+		text = ""
+	}
 	return prompts.Values{
 		"question_files": files,
-		"picked":         pickedLabels(question, answer.Picked),
+		"picked":         picked,
 		"recommended":    strconv.FormatBool(recommendedPick(question, answer)),
 		"condition":      protocol.Deref(answer.Condition),
 		"other":          protocol.Deref(answer.Other),
-		"text":           blockquote(protocol.Deref(answer.Text)),
+		"text":           text,
 		"unanswered":     strconv.FormatBool(!answered(answer)),
 	}
 }

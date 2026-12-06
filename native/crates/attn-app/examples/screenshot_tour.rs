@@ -7300,7 +7300,7 @@ fn cache_ask(session: &str) -> Ask {
                         choice("Redis", "faster, one more service"),
                     ],
                     recommended: Some("Postgres".into()),
-                    default: None,
+                    ..AskQuestion::default()
                 }),
                 ..AskPart::default()
             },

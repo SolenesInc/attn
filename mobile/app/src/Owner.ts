@@ -7,6 +7,7 @@ import {
   askFrom,
   askKey,
   draftAnswers,
+  draftSendable,
   emptyAnswer,
   emptyDraft,
   fromHomeGatewayAsk,
@@ -488,6 +489,7 @@ const sendDraft = (model: OwnerModel, pairingId: string, askId: string): Out => 
   const key = askKey(pairingId, askId)
   if (!row || answeringOf(model, key)?.status === 'sending') return { model }
   const draft = draftOf(model, key)
+  if (!draftSendable(row.ask, draft)) return { model }
   return {
     model: { ...model, answering: { ...model.answering, [key]: { status: 'sending' } } },
     commands: [
@@ -963,7 +965,7 @@ export const Owner = Native.component({
         ...draft,
         answers: {
           ...draft.answers,
-          ...Object.fromEntries(recommendedAnswers(ask).map((answer) => [answer.key, answer])),
+          ...Object.fromEntries(recommendedAnswers(ask, draft).map((answer) => [answer.key, answer])),
         },
       }))
     },

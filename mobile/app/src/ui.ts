@@ -194,6 +194,8 @@ export const Field = (
     readonly value: string
     readonly disabled: boolean
     readonly lines: number
+    readonly keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'number-pad' | 'numbers-and-punctuation'
+    readonly invalid?: boolean
     readonly onInput: (value: string) => AppMessage
   },
 ) => {
@@ -204,12 +206,13 @@ export const Field = (
     .prop('multiline', growsWithText)
     .prop('scrollEnabled', !growsWithText)
     .prop('editable', !options.disabled)
+    .prop('keyboardType', options.keyboardType ?? 'default')
     .prop('accessibilityLabel', options.label)
     .prop('placeholderTextColor', palette.muted)
     .style({
       minHeight: 20 * options.lines + 24,
       borderWidth: 1,
-      borderColor: palette.line,
+      borderColor: options.invalid ? palette.error : palette.line,
       borderRadius: 12,
       padding: 12,
       fontSize: 15,

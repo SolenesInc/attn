@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3c4fdbb37a3a";
+pub const PROTOCOL_VERSION: &str = "59a68e8bb12b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -701,6 +701,15 @@ pub struct AskListResult {
     pub overseen: Vec<OverseenAsk>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskNumberSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integer: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskOpenMessage {
     pub base_dir: String,
     pub cmd: String,
@@ -744,9 +753,13 @@ pub struct AskQuestion {
     pub default: Option<AskDefault>,
     pub key: String,
     pub kind: AskQuestionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<AskNumberSpec>,
     pub prompt: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recommended: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Vec<AskWhen>>,
 }
 pub type AskQuestionKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -827,6 +840,13 @@ pub struct AskThread {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskWhen {
+    pub key: String,
+    pub op: AskWhenOp,
+    pub value: String,
+}
+pub type AskWhenOp = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AsksUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]

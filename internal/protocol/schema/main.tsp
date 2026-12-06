@@ -5925,6 +5925,24 @@ enum AskQuestionKind {
   any,
   text,
   file,
+  number,
+}
+
+enum AskWhenOp {
+  eq,
+  neq,
+}
+
+model AskWhen {
+  key: string;
+  `op`: AskWhenOp;
+  value: string;
+}
+
+model AskNumberSpec {
+  integer?: boolean;
+  min?: float64;
+  max?: float64;
 }
 
 model AskChoice {
@@ -5932,9 +5950,10 @@ model AskChoice {
   description?: string;
 }
 
-// One question of an ask. key is stable within its ask ("q1", "q2", ...).
-// recommended names a choice label; on a text question it is a suggested answer.
-// default is set on a one-choice question only.
+// One question of an ask. key is stable within its ask ("q1", "q2", ... or a
+// slug given on the opener). recommended names a choice label; on a text or
+// number question it is a suggested answer. default is set on an unconditional
+// one-choice question only.
 model AskQuestion {
   key: string;
   kind: AskQuestionKind;
@@ -5943,6 +5962,8 @@ model AskQuestion {
   choices: AskChoice[];
   recommended?: string;
   default?: AskDefault;
+  when?: AskWhen[];
+  number?: AskNumberSpec;
 }
 
 // The choice the agent goes with when no answer has come by due_at, an

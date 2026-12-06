@@ -74,6 +74,8 @@ const homeGatewayLaunchAPI = 11
 
 const homeGatewayWaitAPI = 12
 
+const homeGatewayAskConditionalAPI = 15
+
 func homeGatewayLaunch(steps []protocol.LaunchStep) *homegateway.HomeGatewayLaunch {
 	for _, step := range steps {
 		if step.State != protocol.LaunchStepStateDone {

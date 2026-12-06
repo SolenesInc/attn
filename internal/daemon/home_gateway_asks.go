@@ -27,7 +27,7 @@ func (d *Daemon) homeGatewaySendAsks(conn *homeGatewayConn) error {
 		if !askShownIn(conn.phone.ProfileID, shown.profileID) {
 			continue
 		}
-		frame, err := homeGatewayAskFrame(shown.wire, names)
+		frame, err := homeGatewayAskFrame(shown.wire, names, conn.api)
 		if err != nil {
 			return err
 		}
@@ -54,8 +54,8 @@ func (d *Daemon) homeGatewaySendAsks(conn *homeGatewayConn) error {
 	return nil
 }
 
-func homeGatewayAskFrame(wire protocol.Ask, machines map[string]string) ([]byte, error) {
-	out := homeGatewayAsk(wire, machines)
+func homeGatewayAskFrame(wire protocol.Ask, machines map[string]string, api int) ([]byte, error) {
+	out := homeGatewayAsk(wire, machines, api)
 	frame, err := homeGatewayMarshal(homegateway.HomeGatewayAskEvent{Event: "ask", Ask: out})
 	if err != nil || len(frame) <= cloudlink.MaxMessageBytes {
 		return frame, err
@@ -91,7 +91,7 @@ func tooLargeAsk(full homegateway.HomeGatewayAsk, size int) homegateway.HomeGate
 }
 
 // homeGatewayAsk is wire as a phone reads it; machines names each machine by its wire host, "" for this daemon's own.
-func homeGatewayAsk(wire protocol.Ask, machines map[string]string) homegateway.HomeGatewayAsk {
+func homeGatewayAsk(wire protocol.Ask, machines map[string]string, api int) homegateway.HomeGatewayAsk {
 	out := homegateway.HomeGatewayAsk{
 		ID:         wire.ID,
 		SessionID:  string(wire.SessionID),
@@ -121,7 +121,7 @@ func homeGatewayAsk(wire protocol.Ask, machines map[string]string) homegateway.H
 	runsAt := cmp.Or(protocol.Deref(wire.Cwd), wire.BaseDir)
 	out.RunsAt = &homegateway.HomeGatewayAskPlace{Machine: machines[protocol.Deref(wire.Host)], Path: runsAt}
 	for _, part := range wire.Parts {
-		out.Parts = append(out.Parts, homegateway.HomeGatewayAskPart{Markdown: part.Markdown, Question: homeGatewayAskQuestion(part.Question), AmendedAt: part.AmendedAt})
+		out.Parts = append(out.Parts, homegateway.HomeGatewayAskPart{Markdown: part.Markdown, Question: homeGatewayAskQuestion(part.Question, api), AmendedAt: part.AmendedAt})
 	}
 	if wire.Reply != nil {
 		out.Reply = &homegateway.HomeGatewayAskReply{
@@ -141,9 +141,18 @@ func parseAskTime(value string) time.Time {
 	return parsed.UTC()
 }
 
-func homeGatewayAskQuestion(question *protocol.AskQuestion) *homegateway.HomeGatewayAskQuestion {
+func homeGatewayAskQuestion(question *protocol.AskQuestion, api int) *homegateway.HomeGatewayAskQuestion {
 	if question == nil {
 		return nil
+	}
+	if api < homeGatewayAskConditionalAPI && len(question.When) > 0 {
+		return &homegateway.HomeGatewayAskQuestion{
+			Key:     question.Key,
+			Kind:    homegateway.HomeGatewayAskQuestionKindUnknown,
+			Prompt:  question.Prompt,
+			Context: question.Context,
+			Choices: []homegateway.HomeGatewayAskChoice{},
+		}
 	}
 	out := &homegateway.HomeGatewayAskQuestion{
 		Key:         question.Key,
@@ -158,6 +167,25 @@ func homeGatewayAskQuestion(question *protocol.AskQuestion) *homegateway.HomeGat
 	}
 	for _, choice := range question.Choices {
 		out.Choices = append(out.Choices, homegateway.HomeGatewayAskChoice{Label: choice.Label, Description: choice.Description})
+	}
+	if api >= homeGatewayAskConditionalAPI {
+		if len(question.When) > 0 {
+			out.When = make([]homegateway.HomeGatewayAskWhen, len(question.When))
+			for i, cond := range question.When {
+				out.When[i] = homegateway.HomeGatewayAskWhen{
+					Key:   cond.Key,
+					Op:    homegateway.HomeGatewayAskWhenOp(cond.Op),
+					Value: cond.Value,
+				}
+			}
+		}
+		if question.Number != nil {
+			out.Number = &homegateway.HomeGatewayAskNumberSpec{
+				Integer: question.Number.Integer,
+				Min:     question.Number.Min,
+				Max:     question.Number.Max,
+			}
+		}
 	}
 	return out
 }

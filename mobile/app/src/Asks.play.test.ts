@@ -16,6 +16,8 @@ const choiceQuestion: Question = {
   ],
   recommended: 'Postgres',
   default: null,
+  when: [],
+  number: null,
 }
 
 const ask = (
@@ -527,6 +529,8 @@ describe('asks on the phone', () => {
                 choices: [],
                 recommended: null,
                 default: null,
+                when: [],
+                number: null,
               },
             },
           ])
@@ -575,6 +579,8 @@ describe('asks on the phone', () => {
                 choices: [],
                 recommended: 'phone_asks',
                 default: null,
+                when: [],
+                number: null,
               },
             },
           ]),
@@ -877,5 +883,242 @@ describe('asks on the phone', () => {
         yield* w.expect(Locator.text('Condition: skip the Windows VM step')).toExist()
       }),
     ),
+  )
+
+  it.effect(
+    'shows conditional follow-up questions in order, preserves drafts across toggles, omits hidden questions on send and reply, and cascades recommendations',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const conditionalAsk = ask(
+            'a-cond-chain',
+            2,
+            [
+              {
+                markdown: null,
+                question: {
+                  ...choiceQuestion,
+                  key: 'mode',
+                  prompt: 'Which mode?',
+                  choices: [
+                    { label: 'Simple', description: null },
+                    { label: 'Custom', description: null },
+                  ],
+                  recommended: 'Custom',
+                },
+              },
+              {
+                markdown: null,
+                question: {
+                  ...choiceQuestion,
+                  key: 'env',
+                  prompt: 'Which environment?',
+                  choices: [
+                    { label: 'Staging', description: null },
+                    { label: 'Prod', description: null },
+                  ],
+                  recommended: 'Prod',
+                  when: [{ key: 'mode', op: 'eq', value: 'Custom' }],
+                },
+              },
+              {
+                markdown: null,
+                question: {
+                  key: 'workers',
+                  kind: 'number',
+                  prompt: 'How many workers?',
+                  context: null,
+                  choices: [],
+                  recommended: '8',
+                  default: null,
+                  when: [{ key: 'env', op: 'neq', value: 'Staging' }],
+                  number: { integer: true, min: 1, max: 16 },
+                },
+              },
+              {
+                markdown: null,
+                question: {
+                  key: 'notes',
+                  kind: 'text',
+                  prompt: 'Any rollout notes?',
+                  context: null,
+                  choices: [],
+                  recommended: null,
+                  default: null,
+                  when: [],
+                  number: null,
+                },
+              },
+            ],
+            'Rollout config',
+          )
+          yield* arrive(w, personal, [conditionalAsk])
+          yield* openFirstAsk(w)
+
+          // Initially only mode (1) and notes (2) are visible.
+          yield* w.expect(testId('ask-question-mode')).toExist()
+          yield* w.expect(testId('ask-question-env')).toBeAbsent()
+          yield* w.expect(testId('ask-question-workers')).toBeAbsent()
+          yield* w.expect(testId('ask-question-notes')).toHaveText(/2\s+Any rollout notes\?/)
+
+          // Reveal chain: Custom -> env appears -> Prod -> workers appears.
+          yield* w.press(role('radio', 'Custom'))
+          yield* w.expect(testId('ask-question-env')).toHaveText(/2\s+Which environment\?/)
+          yield* w.expect(testId('ask-question-workers')).toBeAbsent()
+          yield* w.press(role('radio', 'Prod'))
+          yield* w.expect(testId('ask-question-workers')).toHaveText(/3\s+How many workers\?/)
+          yield* w.expect(testId('ask-question-notes')).toHaveText(/4\s+Any rollout notes\?/)
+          yield* w.type(textbox('How many workers?'), '12')
+
+          // Switching mode back to Simple cascades hiding both env and workers, while preserving their drafts.
+          yield* w.press(role('radio', 'Simple'))
+          yield* w.expect(testId('ask-question-env')).toBeAbsent()
+          yield* w.expect(testId('ask-question-workers')).toBeAbsent()
+          yield* w.expect(testId('ask-question-notes')).toHaveText(/2\s+Any rollout notes\?/)
+
+          // Switching back to Custom restores env=Prod and workers=12.
+          yield* w.press(role('radio', 'Custom'))
+          yield* w.expect(testId('ask-question-workers')).toExist()
+          assert.strictEqual(yield* w.prop(textbox('How many workers?'), 'value'), '12')
+
+          // Switching to Simple again and sending omits hidden env and workers.
+          yield* w.press(role('radio', 'Simple'))
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-cond-chain',
+            answers: [{ key: 'mode', picked: ['Simple'] }],
+            note: '',
+          })
+          yield* answered(w)
+
+          // Replied view omits inactive conditional questions.
+          yield* arrive(w, personal, [conditionalAsk])
+          yield* openFirstAsk(w)
+          yield* arrive(w, personal, [
+            {
+              ...conditionalAsk,
+              reply: {
+                answers: [{ key: 'mode', picked: ['Simple'], other: '', text: '', condition: '', files: [] }],
+                note: '',
+                files: [],
+                answeredAt: now,
+              },
+            },
+          ])
+          yield* w.expect(testId('ask-question-mode')).toExist()
+          yield* w.expect(testId('ask-question-env')).toBeAbsent()
+          yield* w.expect(testId('ask-question-workers')).toBeAbsent()
+          yield* w.expect(testId('ask-question-notes')).toHaveText(/2\s+Any rollout notes\?/)
+          yield* w.press(role('button', '‹ Queue'))
+
+          yield* arrive(w, personal, [conditionalAsk])
+          yield* openFirstAsk(w)
+          // Iterative Accept all recommended selects mode=Custom, env=Prod, workers=8 in document order.
+          yield* w.press(testId('ask-accept-recommended'))
+          yield* w.expect(testId('ask-question-workers')).toExist()
+          assert.strictEqual(yield* w.prop(textbox('How many workers?'), 'value'), '8')
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-cond-chain',
+            answers: [
+              { key: 'mode', picked: ['Custom'] },
+              { key: 'env', picked: ['Prod'] },
+              { key: 'workers', picked: [], text: '8' },
+            ],
+            note: '',
+          })
+          yield* answered(w)
+        }),
+      ),
+  )
+
+  it.effect(
+    'validates numeric bounds inline, blocks send on partial or out-of-range edits, and sends valid numbers',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const numAsk = ask(
+            'a-num',
+            1,
+            [
+              {
+                markdown: null,
+                question: {
+                  key: 'workers',
+                  kind: 'number',
+                  prompt: 'How many workers?',
+                  context: null,
+                  choices: [],
+                  recommended: '4',
+                  default: null,
+                  when: [],
+                  number: { integer: true, min: 1, max: 16 },
+                },
+              },
+              {
+                markdown: null,
+                question: {
+                  key: 'offset',
+                  kind: 'number',
+                  prompt: 'Drift offset?',
+                  context: null,
+                  choices: [],
+                  recommended: null,
+                  default: null,
+                  when: [],
+                  number: { integer: false, min: -5, max: 5 },
+                },
+              },
+            ],
+            'Tuning',
+          )
+          yield* arrive(w, personal, [numAsk])
+          yield* openFirstAsk(w)
+          yield* w.expect(testId('ask-question-workers-hint')).toHaveText('Whole number · 1–16')
+          assert.strictEqual(yield* w.prop(textbox('How many workers?'), 'keyboardType'), 'number-pad')
+          assert.strictEqual(
+            yield* w.prop(textbox('Drift offset?'), 'keyboardType'),
+            'numbers-and-punctuation',
+          )
+
+          // Fractional value on integer question blocks send with inline error.
+          yield* w.type(textbox('How many workers?'), '3.5')
+          yield* w.expect(testId('ask-question-workers-error')).toHaveText('Enter a whole number')
+          assert.deepStrictEqual(yield* w.prop(testId('ask-send'), 'accessibilityState'), { disabled: true })
+
+          // Partial decimal edit like "3." blocks send without erasing the draft.
+          yield* w.type(textbox('Drift offset?'), '3.')
+          yield* w.expect(testId('ask-question-offset-error')).toHaveText('Enter a number')
+          assert.strictEqual(yield* w.prop(textbox('Drift offset?'), 'value'), '3.')
+
+          // Out of range blocks send.
+          yield* w.type(textbox('How many workers?'), '20')
+          yield* w.expect(testId('ask-question-workers-error')).toHaveText('Must be between 1 and 16')
+          yield* w.type(textbox('Drift offset?'), '-2.5')
+          yield* w.expect(testId('ask-question-offset-error')).toBeAbsent()
+          assert.deepStrictEqual(yield* w.prop(testId('ask-send'), 'accessibilityState'), { disabled: true })
+
+          // Fixing workers enables send and sends both numbers.
+          yield* w.type(textbox('How many workers?'), '8')
+          yield* w.expect(testId('ask-question-workers-error')).toBeAbsent()
+          assert.deepStrictEqual(yield* w.prop(testId('ask-send'), 'accessibilityState'), { disabled: false })
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-num',
+            answers: [
+              { key: 'workers', picked: [], text: '8' },
+              { key: 'offset', picked: [], text: '-2.5' },
+            ],
+            note: '',
+          })
+          yield* answered(w)
+        }),
+      ),
   )
 })

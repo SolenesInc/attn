@@ -276,6 +276,8 @@ func (c *checker) part(b document.Block, line int, sc *shape, top bool, answers 
 	switch {
 	case ok && part.Body == catalog.ScriptBody && c.folder.Scripts == nil:
 		c.report(line, "Draw it with the parts a view has, such as \":::list\" or \":::chart\".", "%q is reserved for programs that draw, which are not available", o.name)
+	case !ok && (o.name == "question-int" || o.name == "question-number"):
+		c.report(line, "Use \":::question-text\" in a view, or ask the user in an ask instead.", "%q is for asks; views do not have numeric questions", ":::"+o.name)
 	case !ok:
 		c.report(line, didYouMean(o.name, partNames(), "Use one of the parts: "+strings.Join(partNames(), ", ")+"."), "%q is not a part", o.name)
 	case part.Opener() != o.colons+o.name && part.Container():
@@ -890,6 +892,10 @@ func (c *checker) question(b document.Block, line int, part catalog.Part, args m
 	}
 	if after > 0 {
 		c.report(line, "Remove the Default: line.", "Default: is for asks; a view waits for the user")
+		return
+	}
+	if len(question.When) > 0 {
+		c.report(line, "Remove the When: line.", "When: is for asks; a view shows all its questions")
 		return
 	}
 	question.Key = args["name"]

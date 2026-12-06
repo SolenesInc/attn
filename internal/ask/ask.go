@@ -32,19 +32,38 @@ func parse(markdown string, openedAt time.Time, strict bool) ([]protocol.AskPart
 		return nil, fmt.Errorf("an ask needs markdown")
 	}
 	blocks, unreadable := document.QuestionBlocks(markdown)
+	keys, err := resolveQuestionKeys(blocks, strict)
+	if err != nil {
+		return nil, err
+	}
 	var parts []protocol.AskPart
-	questions := 0
+	var earlier []document.EarlierQuestion
 	defaultLine := 0
-	for _, block := range blocks {
+	for i, block := range blocks {
 		if !block.IsPart() {
 			parts = append(parts, protocol.AskPart{Markdown: protocol.Ptr(block.Text())})
 			continue
 		}
-		questions++
-		if questions > MaxQuestions {
-			return nil, &document.LineError{Line: block.Line, Message: fmt.Sprintf("an ask holds at most %d questions", MaxQuestions)}
+		key := keys[i]
+		var laterKeys map[string]int
+		for j := i + 1; j < len(blocks); j++ {
+			if blocks[j].IsPart() && keys[j] != "" {
+				if laterKeys == nil {
+					laterKeys = map[string]int{}
+				}
+				if _, exists := laterKeys[keys[j]]; !exists {
+					laterKeys[keys[j]] = blocks[j].Line
+				}
+			}
 		}
-		question, after, err := document.Question(block, document.QuestionRules{Strict: strict, EarlierDefaultLine: defaultLine})
+		question, after, err := document.Question(block, document.QuestionRules{
+			Strict:             strict,
+			EarlierDefaultLine: defaultLine,
+			ValidateWhen:       true,
+			SelfKey:            key,
+			Earlier:            earlier,
+			LaterKeys:          laterKeys,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -52,13 +71,49 @@ func parse(markdown string, openedAt time.Time, strict bool) ([]protocol.AskPart
 			defaultLine = block.Line
 			question.Default.DueAt = openedAt.Add(after).UTC().Format(time.RFC3339)
 		}
-		question.Key = fmt.Sprintf("q%d", questions)
+		question.Key = key
+		earlier = append(earlier, document.EarlierQuestion{Line: block.Line, Question: question})
 		parts = append(parts, protocol.AskPart{Question: &question})
 	}
 	if unreadable != nil {
 		return nil, unreadable
 	}
 	return parts, nil
+}
+
+func resolveQuestionKeys(blocks []document.Block, strict bool) ([]string, error) {
+	keys := make([]string, len(blocks))
+	seen := map[string]int{}
+	questions := 0
+	for i, block := range blocks {
+		if !block.IsPart() {
+			continue
+		}
+		questions++
+		if questions > MaxQuestions {
+			return nil, &document.LineError{Line: block.Line, Message: fmt.Sprintf("an ask holds at most %d questions", MaxQuestions)}
+		}
+		_, _, explicitKey, _ := document.ParseQuestionOpener(block.Opener)
+		key := fmt.Sprintf("q%d", questions)
+		if explicitKey != "" {
+			if !document.ValidQuestionKey(explicitKey) {
+				if strict {
+					return nil, &document.LineError{Line: block.Line, Message: fmt.Sprintf("question key %q must start with a lowercase letter and use only lowercase letters, digits, - or _", explicitKey)}
+				}
+			} else {
+				key = explicitKey
+			}
+		}
+		if earlierLine, dup := seen[key]; dup {
+			if strict {
+				return nil, &document.LineError{Line: block.Line, Message: fmt.Sprintf("question key %q is already used on line %d; give each question a unique key", key, earlierLine)}
+			}
+		} else {
+			seen[key] = block.Line
+		}
+		keys[i] = key
+	}
+	return keys, nil
 }
 
 func Questions(parts []protocol.AskPart) []protocol.AskQuestion {

@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushKey, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushKey, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayAsk = Convert.toHomeGatewayAsk(json);
 //   const homeGatewayAskAnswer = Convert.toHomeGatewayAskAnswer(json);
@@ -13,6 +13,7 @@
 //   const homeGatewayAskImage = Convert.toHomeGatewayAskImage(json);
 //   const homeGatewayAskImageChunk = Convert.toHomeGatewayAskImageChunk(json);
 //   const homeGatewayAskImageError = Convert.toHomeGatewayAskImageError(json);
+//   const homeGatewayAskNumberSpec = Convert.toHomeGatewayAskNumberSpec(json);
 //   const homeGatewayAskPart = Convert.toHomeGatewayAskPart(json);
 //   const homeGatewayAskPlace = Convert.toHomeGatewayAskPlace(json);
 //   const homeGatewayAskQuestion = Convert.toHomeGatewayAskQuestion(json);
@@ -21,6 +22,8 @@
 //   const homeGatewayAskSeedMentions = Convert.toHomeGatewayAskSeedMentions(json);
 //   const homeGatewayAskSeedMentionsResult = Convert.toHomeGatewayAskSeedMentionsResult(json);
 //   const homeGatewayAskThread = Convert.toHomeGatewayAskThread(json);
+//   const homeGatewayAskWhen = Convert.toHomeGatewayAskWhen(json);
+//   const homeGatewayAskWhenOp = Convert.toHomeGatewayAskWhenOp(json);
 //   const homeGatewayAsks = Convert.toHomeGatewayAsks(json);
 //   const homeGatewayCheckState = Convert.toHomeGatewayCheckState(json);
 //   const homeGatewayCheckTally = Convert.toHomeGatewayCheckTally(json);
@@ -124,8 +127,10 @@ export interface Question {
     default?:     Default;
     key:          string;
     kind:         HomeGatewayAskQuestionKind;
+    number?:      Number;
     prompt:       string;
     recommended?: string;
+    when?:        WhenElement[];
     [property: string]: any;
 }
 
@@ -144,8 +149,29 @@ export interface Default {
 export enum HomeGatewayAskQuestionKind {
     Any = "any",
     File = "file",
+    Number = "number",
     One = "one",
     Text = "text",
+    Unknown = "unknown",
+}
+
+export interface Number {
+    integer?: boolean;
+    max?:     number;
+    min?:     number;
+    [property: string]: any;
+}
+
+export interface WhenElement {
+    key:   string;
+    op:    HomeGatewayAskWhenOp;
+    value: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayAskWhenOp {
+    Eq = "eq",
+    Neq = "neq",
     Unknown = "unknown",
 }
 
@@ -305,6 +331,13 @@ export enum HomeGatewayAskImageErrorEvent {
     AskImageError = "ask_image_error",
 }
 
+export interface HomeGatewayAskNumberSpec {
+    integer?: boolean;
+    max?:     number;
+    min?:     number;
+    [property: string]: any;
+}
+
 export interface HomeGatewayAskPart {
     amended_at?: Date;
     markdown?:   string;
@@ -324,8 +357,10 @@ export interface HomeGatewayAskQuestion {
     default?:     Default;
     key:          string;
     kind:         HomeGatewayAskQuestionKind;
+    number?:      Number;
     prompt:       string;
     recommended?: string;
+    when?:        WhenElement[];
     [property: string]: any;
 }
 
@@ -371,6 +406,13 @@ export interface HomeGatewayAskThread {
     answered_at?: Date;
     ask_id:       string;
     subject?:     string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayAskWhen {
+    key:   string;
+    op:    HomeGatewayAskWhenOp;
+    value: string;
     [property: string]: any;
 }
 
@@ -1182,6 +1224,14 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewayAskImageError")), null, 2);
     }
 
+    public static toHomeGatewayAskNumberSpec(json: string): HomeGatewayAskNumberSpec {
+        return cast(JSON.parse(json), r("HomeGatewayAskNumberSpec"));
+    }
+
+    public static homeGatewayAskNumberSpecToJson(value: HomeGatewayAskNumberSpec): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskNumberSpec")), null, 2);
+    }
+
     public static toHomeGatewayAskPart(json: string): HomeGatewayAskPart {
         return cast(JSON.parse(json), r("HomeGatewayAskPart"));
     }
@@ -1244,6 +1294,22 @@ export class Convert {
 
     public static homeGatewayAskThreadToJson(value: HomeGatewayAskThread): string {
         return JSON.stringify(uncast(value, r("HomeGatewayAskThread")), null, 2);
+    }
+
+    public static toHomeGatewayAskWhen(json: string): HomeGatewayAskWhen {
+        return cast(JSON.parse(json), r("HomeGatewayAskWhen"));
+    }
+
+    public static homeGatewayAskWhenToJson(value: HomeGatewayAskWhen): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskWhen")), null, 2);
+    }
+
+    public static toHomeGatewayAskWhenOp(json: string): HomeGatewayAskWhenOp {
+        return cast(JSON.parse(json), r("HomeGatewayAskWhenOp"));
+    }
+
+    public static homeGatewayAskWhenOpToJson(value: HomeGatewayAskWhenOp): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskWhenOp")), null, 2);
     }
 
     public static toHomeGatewayAsks(json: string): HomeGatewayAsks {
@@ -1895,8 +1961,10 @@ const typeMap: any = {
         { json: "default", js: "default", typ: u(undefined, r("Default")) },
         { json: "key", js: "key", typ: "" },
         { json: "kind", js: "kind", typ: r("HomeGatewayAskQuestionKind") },
+        { json: "number", js: "number", typ: u(undefined, r("Number")) },
         { json: "prompt", js: "prompt", typ: "" },
         { json: "recommended", js: "recommended", typ: u(undefined, "") },
+        { json: "when", js: "when", typ: u(undefined, a(r("WhenElement"))) },
     ], "any"),
     "ChoiceElement": o([
         { json: "description", js: "description", typ: u(undefined, "") },
@@ -1905,6 +1973,16 @@ const typeMap: any = {
     "Default": o([
         { json: "choice", js: "choice", typ: "" },
         { json: "due_at", js: "due_at", typ: Date },
+    ], "any"),
+    "Number": o([
+        { json: "integer", js: "integer", typ: u(undefined, true) },
+        { json: "max", js: "max", typ: u(undefined, 3.14) },
+        { json: "min", js: "min", typ: u(undefined, 3.14) },
+    ], "any"),
+    "WhenElement": o([
+        { json: "key", js: "key", typ: "" },
+        { json: "op", js: "op", typ: r("HomeGatewayAskWhenOp") },
+        { json: "value", js: "value", typ: "" },
     ], "any"),
     "Re": o([
         { json: "answer", js: "answer", typ: u(undefined, "") },
@@ -2008,6 +2086,11 @@ const typeMap: any = {
         { json: "message", js: "message", typ: "" },
         { json: "request_id", js: "request_id", typ: "" },
     ], "any"),
+    "HomeGatewayAskNumberSpec": o([
+        { json: "integer", js: "integer", typ: u(undefined, true) },
+        { json: "max", js: "max", typ: u(undefined, 3.14) },
+        { json: "min", js: "min", typ: u(undefined, 3.14) },
+    ], "any"),
     "HomeGatewayAskPart": o([
         { json: "amended_at", js: "amended_at", typ: u(undefined, Date) },
         { json: "markdown", js: "markdown", typ: u(undefined, "") },
@@ -2023,8 +2106,10 @@ const typeMap: any = {
         { json: "default", js: "default", typ: u(undefined, r("Default")) },
         { json: "key", js: "key", typ: "" },
         { json: "kind", js: "kind", typ: r("HomeGatewayAskQuestionKind") },
+        { json: "number", js: "number", typ: u(undefined, r("Number")) },
         { json: "prompt", js: "prompt", typ: "" },
         { json: "recommended", js: "recommended", typ: u(undefined, "") },
+        { json: "when", js: "when", typ: u(undefined, a(r("WhenElement"))) },
     ], "any"),
     "HomeGatewayAskReply": o([
         { json: "answered_at", js: "answered_at", typ: Date },
@@ -2052,6 +2137,11 @@ const typeMap: any = {
         { json: "answered_at", js: "answered_at", typ: u(undefined, Date) },
         { json: "ask_id", js: "ask_id", typ: "" },
         { json: "subject", js: "subject", typ: u(undefined, "") },
+    ], "any"),
+    "HomeGatewayAskWhen": o([
+        { json: "key", js: "key", typ: "" },
+        { json: "op", js: "op", typ: r("HomeGatewayAskWhenOp") },
+        { json: "value", js: "value", typ: "" },
     ], "any"),
     "HomeGatewayAsks": o([
         { json: "event", js: "event", typ: r("HomeGatewayAsksEvent") },
@@ -2437,8 +2527,14 @@ const typeMap: any = {
     "HomeGatewayAskQuestionKind": [
         "any",
         "file",
+        "number",
         "one",
         "text",
+        "unknown",
+    ],
+    "HomeGatewayAskWhenOp": [
+        "eq",
+        "neq",
         "unknown",
     ],
     "HomeGatewayAskAnswerCommandCmd": [

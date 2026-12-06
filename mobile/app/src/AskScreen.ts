@@ -2,10 +2,13 @@ import { Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import {
+  activeQuestions,
   answersInOneTap,
   draftSendable,
   emptyAnswer,
+  numberHint,
   recommendedAnswers,
+  validateNumber,
   type Answer,
   type Draft,
   type PhoneAsk,
@@ -188,6 +191,47 @@ const Written = (
       : null,
   )
 
+const Numeric = (
+  h: H,
+  palette: Palette,
+  asked: Asked,
+  question: Question,
+  answer: Answer,
+  sending: boolean,
+) => {
+  const error = validateNumber(question, answer.text)
+  const hint = numberHint(question)
+  const nonNegative =
+    question.number?.min !== null && question.number?.min !== undefined && question.number.min >= 0
+  const keyboardType = nonNegative
+    ? question.number?.integer
+      ? 'number-pad'
+      : 'decimal-pad'
+    : 'numbers-and-punctuation'
+  return h.view.style({ gap: 8 }).children(
+    Field(h, palette, {
+      label: plainInline(question.prompt),
+      placeholder: question.recommended ? `Suggested: ${question.recommended}` : 'Enter a number',
+      value: answer.text,
+      disabled: sending,
+      lines: 1,
+      keyboardType,
+      invalid: error !== null,
+      onInput: (value) => AppMessage.UpdatedText({ ...asked, key: question.key, value }),
+    }),
+    hint ? Muted(h, palette, hint).prop('testID', `ask-question-${question.key}-hint`) : null,
+    error ? Alert(h, palette, error).prop('testID', `ask-question-${question.key}-error`) : null,
+    question.recommended && answer.text.trim() === ''
+      ? QuietButton(
+          h,
+          palette,
+          'Use the suggestion',
+          AppMessage.UpdatedText({ ...asked, key: question.key, value: question.recommended }),
+        )
+      : null,
+  )
+}
+
 const Replied = (h: H, palette: Palette, answer: RepliedAnswer | undefined) => {
   const shown = [
     ...(answer?.picked ?? []).map(plainInline),
@@ -255,15 +299,20 @@ const QuestionCard = (
         ? Replied(h, palette, replied)
         : question.kind === 'text'
           ? Written(h, palette, asked, question, answer, open.sending)
-          : question.kind === 'file'
-            ? Muted(h, palette, 'Answer this in attn on your computer.').prop('testID', 'ask-file-elsewhere')
-            : question.kind === 'unknown'
-              ? Muted(
-                  h,
-                  palette,
-                  'This phone app does not know this kind of question yet; answer it on your computer.',
+          : question.kind === 'number'
+            ? Numeric(h, palette, asked, question, answer, open.sending)
+            : question.kind === 'file'
+              ? Muted(h, palette, 'Answer this in attn on your computer.').prop(
+                  'testID',
+                  'ask-file-elsewhere',
                 )
-              : Choices(h, palette, asked, context, question, answer, answersInOneTap(ask), open.sending),
+              : question.kind === 'unknown'
+                ? Muted(
+                    h,
+                    palette,
+                    'This phone app does not know this kind of question yet; answer it on your computer.',
+                  )
+                : Choices(h, palette, asked, context, question, answer, answersInOneTap(ask), open.sending),
     )
 }
 
@@ -318,6 +367,12 @@ export const AskScreen = (
   }
   const { ask } = row
   const asked = { pairingId: row.pairing.id, askId: ask.id }
+  const active = activeQuestions(
+    ask,
+    ask.reply
+      ? Object.fromEntries(ask.reply.answers.map((answer) => [answer.key, answer]))
+      : open.draft.answers,
+  )
   let index = 0
   const body = ask.tooLarge
     ? [
@@ -327,10 +382,13 @@ export const AskScreen = (
           `This ask holds ${Math.ceil(ask.tooLarge.bytes / 1024)} KiB, more than the ${Math.floor(ask.tooLarge.limit / 1024)} KiB one phone message carries. Answer it on your computer.`,
         ),
       ]
-    : ask.parts.map((part, partIndex) =>
-        part.question
-          ? QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now)
-          : part.amendedAt === null
+    : ask.parts.flatMap((part, partIndex) => {
+        if (part.question) {
+          if (!active.has(part.question.key)) return []
+          return [QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now)]
+        }
+        return [
+          part.amendedAt === null
             ? Markdown(h, context, part.markdown ?? '').key(`part/${partIndex}`)
             : h.view
                 .key(`part/${partIndex}`)
@@ -340,7 +398,8 @@ export const AskScreen = (
                   Muted(h, palette, `Updated ${age(part.amendedAt, now)} ago`),
                   Markdown(h, context, part.markdown ?? ''),
                 ),
-      )
+        ]
+      })
   const sendable = !ask.reply && !ask.tooLarge && draftSendable(ask, open.draft) && !open.sending && row.live
   return h.view
     .prop('testID', 'ask-screen')
@@ -389,7 +448,7 @@ export const AskScreen = (
               }),
               open.error ? Alert(h, palette, open.error) : null,
               row.live ? null : Muted(h, palette, `${row.pairing.homeName} is not connected.`),
-              !open.sending && recommendedAnswers(ask).length > 1
+              !open.sending && recommendedAnswers(ask, open.draft).length > 1
                 ? QuietButton(
                     h,
                     palette,

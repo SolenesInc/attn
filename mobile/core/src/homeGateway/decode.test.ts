@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   HomeGatewayAskQuestionKind,
+  HomeGatewayAskWhenOp,
   HomeGatewayCheckState,
   HomeGatewaySeedStatus,
   HomeGatewaySessionState,
@@ -61,6 +62,66 @@ describe('decodeHomeGatewayEvent', () => {
           { markdown: 'Context.' },
           { question: { key: 'q1', kind: HomeGatewayAskQuestionKind.Unknown } },
           { question: { key: 'q2', kind: HomeGatewayAskQuestionKind.One } },
+        ],
+      },
+    })
+  })
+
+  it('decodes number questions, when conditions, and unknown when operators', () => {
+    const decoded = decodeHomeGatewayEvent(
+      JSON.stringify({
+        event: 'ask',
+        ask: {
+          id: 'a-2',
+          session_id: 's1',
+          subject: 'Workers',
+          created_at: '2026-11-02T10:00:00Z',
+          parts: [
+            {
+              question: {
+                key: 'mode',
+                kind: 'one',
+                prompt: 'Which mode?',
+                choices: [{ label: 'Simple' }, { label: 'Custom' }],
+              },
+            },
+            {
+              question: {
+                key: 'workers',
+                kind: 'number',
+                prompt: 'How many workers?',
+                choices: [],
+                recommended: '4',
+                number: { integer: true, min: 1, max: 16 },
+                when: [
+                  { key: 'mode', op: 'eq', value: 'Custom' },
+                  { key: 'mode', op: 'neq', value: 'Simple' },
+                  { key: 'mode', op: 'matches', value: '.*' },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    )
+
+    expect(decoded).toMatchObject({
+      event: 'ask',
+      ask: {
+        parts: [
+          { question: { key: 'mode', kind: HomeGatewayAskQuestionKind.One } },
+          {
+            question: {
+              key: 'workers',
+              kind: HomeGatewayAskQuestionKind.Number,
+              number: { integer: true, min: 1, max: 16 },
+              when: [
+                { key: 'mode', op: HomeGatewayAskWhenOp.Eq, value: 'Custom' },
+                { key: 'mode', op: HomeGatewayAskWhenOp.Neq, value: 'Simple' },
+                { key: 'mode', op: HomeGatewayAskWhenOp.Unknown, value: '.*' },
+              ],
+            },
+          },
         ],
       },
     })

@@ -4,9 +4,9 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_protocol::{
     Ask, AskAnswer, AskAnswerResultMessage, AskChoice, AskDefault, AskFollowUpResultMessage,
-    AskPart, AskQuestion, AskReference, AskReply, AskThread, AsksUpdatedMessage, CrewMember,
-    InitialStateMessage, OutpostInfo, Session, SessionStateChangedMessage,
-    TileDocumentReadResultMessage,
+    AskNumberSpec, AskPart, AskQuestion, AskReference, AskReply, AskThread, AskWhen,
+    AsksUpdatedMessage, CrewMember, InitialStateMessage, OutpostInfo, Session,
+    SessionStateChangedMessage, TileDocumentReadResultMessage,
 };
 use attn_protocol::{
     GardenSeedsUpdatedMessage, PartyView, Seed, SeedDocument, SeedDocumentGetResultMessage,
@@ -4119,4 +4119,291 @@ fn snoozed_asks_group_by_agent_while_replied_asks_stay_newest_first_each_under_i
         !has(&world, "asks.group.session.ops"),
         "replied asks of one agent are not merged under one byline"
     );
+}
+
+fn when_cond(key: &str, op: &str, value: &str) -> AskWhen {
+    AskWhen {
+        key: key.into(),
+        op: op.into(),
+        value: value.into(),
+    }
+}
+
+fn number_question(
+    key: &str,
+    prompt: &str,
+    integer: bool,
+    min: Option<f64>,
+    max: Option<f64>,
+    recommended: Option<&str>,
+    when: Vec<AskWhen>,
+) -> AskPart {
+    AskPart {
+        question: Some(AskQuestion {
+            key: key.into(),
+            kind: "number".into(),
+            prompt: prompt.into(),
+            choices: Vec::new(),
+            recommended: recommended.map(str::to_owned),
+            when: (!when.is_empty()).then_some(when),
+            number: Some(AskNumberSpec {
+                integer: integer.then_some(true),
+                min,
+                max,
+            }),
+            ..AskQuestion::default()
+        }),
+        ..AskPart::default()
+    }
+}
+
+fn conditional_rollout() -> Ask {
+    let mut env = recommending(
+        question("env", "one", "Which environment?", &["Staging", "Prod"]),
+        "Prod",
+    );
+    env.question.as_mut().unwrap().when = Some(vec![when_cond("mode", "eq", "Custom")]);
+    ask(
+        "a-cond",
+        "api",
+        "Conditional rollout",
+        10,
+        vec![
+            recommending(
+                question("mode", "one", "Which mode?", &["Simple", "Custom"]),
+                "Custom",
+            ),
+            env,
+            number_question(
+                "workers",
+                "How many workers?",
+                true,
+                Some(1.0),
+                Some(16.0),
+                Some("8"),
+                vec![when_cond("env", "neq", "Staging")],
+            ),
+            question("notes", "text", "Any notes?", &[]),
+        ],
+    )
+}
+
+fn scroll_up_to(world: &mut World, key: &str) {
+    let [x, y, w, h] = world.rect("asks.ask");
+    for _ in 0..20 {
+        let [_, top, _, _] = world.rect(key);
+        if top >= y {
+            return;
+        }
+        let at = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
+        world.gesture(|app| {
+            app.runtime
+                .wheel_event(rune::WheelEvent::new(0.0, 60.0).at(at.0, at.1))
+        });
+    }
+    panic!("{key} stays above the ask's view");
+}
+
+fn prompt_number(world: &World, key: &str) -> String {
+    world
+        .screen()
+        .descendants(Target::key(format!("asks.q.{key}.prompt")))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .next()
+        .unwrap_or_default()
+}
+
+#[test]
+fn conditional_questions_reveal_in_order_preserve_drafts_omit_hidden_on_send_and_reply_and_roundtrip_copy()
+ {
+    let mut world = start_with(
+        vec![conditional_rollout()],
+        vec![api_working()],
+        &[("asks_button_motion", "off")],
+    );
+    open_sheet(&mut world);
+
+    assert!(has(&world, "asks.q.mode"));
+    assert!(!has(&world, "asks.q.env"));
+    assert!(!has(&world, "asks.q.workers"));
+    assert!(has(&world, "asks.q.notes"));
+    assert_eq!(prompt_number(&world, "notes"), "2");
+
+    click(&mut world, "asks.q.mode.choice.1");
+    assert!(has(&world, "asks.q.env"));
+    assert!(!has(&world, "asks.q.workers"));
+    assert_eq!(prompt_number(&world, "env"), "2");
+    assert_eq!(prompt_number(&world, "notes"), "3");
+    assert_eq!(focused(&world).as_deref(), Some("asks.q.env.choice.0"));
+
+    click(&mut world, "asks.q.env.choice.1");
+    assert!(has(&world, "asks.q.workers"));
+    assert_eq!(prompt_number(&world, "workers"), "3");
+    assert_eq!(prompt_number(&world, "notes"), "4");
+    assert_eq!(name(&world, "asks.q.workers.hint"), "Whole number · 1–16");
+
+    type_into(&mut world, "asks.q.workers.number.field", "3.");
+    assert_eq!(name(&world, "asks.q.workers.error"), "Enter a whole number");
+    assert!(disabled(&world, "asks.send"));
+
+    scroll_up_to(&mut world, "asks.q.mode.choice.0");
+    click(&mut world, "asks.q.mode.choice.0");
+    assert!(!has(&world, "asks.q.env"));
+    assert!(!has(&world, "asks.q.workers"));
+    assert_eq!(prompt_number(&world, "notes"), "2");
+    assert!(!disabled(&world, "asks.send"));
+
+    click(&mut world, "asks.q.mode.choice.1");
+    assert!(has(&world, "asks.q.workers"));
+    assert!(checked(&world, "asks.q.env.choice.1"));
+    assert_eq!(name(&world, "asks.q.workers.error"), "Enter a whole number");
+    assert!(disabled(&world, "asks.send"));
+
+    scroll_up_to(&mut world, "asks.subject");
+    click(&mut world, "asks.subject");
+    rest_but_for_ages(&mut world);
+    assert!(world.runtime_rests_for(Duration::from_secs(20)));
+
+    world.clipboard.set_text("");
+    letter(&mut world, "c");
+    let copied = world
+        .clipboard
+        .text()
+        .map(|t| t.to_string())
+        .unwrap_or_default();
+    for want in [
+        ":::question mode",
+        ":::question env",
+        "When: mode = Custom",
+        ":::question-int workers",
+        "When: env != Staging",
+        "Min: 1",
+        "Max: 16",
+        "Recommended: 8",
+    ] {
+        assert!(
+            copied.contains(want),
+            "copied markdown missing {want:?}:\n{copied}"
+        );
+    }
+
+    click(&mut world, "asks.q.mode.choice.0");
+    send_key(&mut world);
+    let sent = sent_answers(&world).pop().expect("ask_answer sent");
+    assert_eq!(
+        sent["answers"],
+        serde_json::json!([{"key": "mode", "picked": ["Simple"]}])
+    );
+
+    update_asks(
+        &mut world,
+        vec![replied(
+            conditional_rollout(),
+            vec![picked("mode", &["Simple"])],
+            None,
+        )],
+    );
+    letter(&mut world, "r");
+    assert!(has(&world, "asks.q.mode"));
+    assert!(!has(&world, "asks.q.env"));
+    assert!(!has(&world, "asks.q.workers"));
+    assert!(has(&world, "asks.q.notes"));
+    assert_eq!(prompt_number(&world, "notes"), "2");
+    world.advance(Duration::from_secs(10));
+    assert!(!has(&world, "asks.error"));
+    rest_but_for_ages(&mut world);
+    assert!(world.runtime_rests_for(Duration::from_secs(15)));
+}
+
+#[test]
+fn accept_all_recommended_cascades_in_document_order_and_numeric_bounds_validate_inline() {
+    let mut world = start_with(
+        vec![conditional_rollout()],
+        vec![api_working()],
+        &[("asks_button_motion", "off")],
+    );
+    open_sheet(&mut world);
+
+    assert!(has(&world, "asks.accept"));
+    click(&mut world, "asks.accept");
+    assert!(checked(&world, "asks.q.mode.choice.1"));
+    assert!(checked(&world, "asks.q.env.choice.1"));
+    assert!(has(&world, "asks.q.workers"));
+    assert!(!has(&world, "asks.q.workers.error"));
+    assert!(!disabled(&world, "asks.send"));
+
+    send_key(&mut world);
+    let sent = sent_answers(&world).pop().expect("ask_answer sent");
+    assert_eq!(
+        sent["answers"],
+        serde_json::json!([
+            {"key": "mode", "picked": ["Custom"]},
+            {"key": "env", "picked": ["Prod"]},
+            {"key": "workers", "picked": [], "text": "8"}
+        ])
+    );
+    world.advance(Duration::from_secs(10));
+    assert!(!has(&world, "asks.error"));
+    rest_but_for_ages(&mut world);
+    assert!(world.runtime_rests_for(Duration::from_secs(15)));
+}
+
+#[test]
+fn other_satisfies_neq_and_numeric_out_of_range_blocks_send_until_fixed() {
+    let mut world = start_with(
+        vec![ask(
+            "a-other-num",
+            "api",
+            "Other and number",
+            5,
+            vec![
+                question("mode", "one", "Which mode?", &["Simple", "Custom"]),
+                number_question(
+                    "ratio",
+                    "Drift ratio?",
+                    false,
+                    Some(-2.5),
+                    Some(2.5),
+                    Some("0.5"),
+                    vec![when_cond("mode", "neq", "Simple")],
+                ),
+            ],
+        )],
+        vec![api_working()],
+        &[("asks_button_motion", "off")],
+    );
+    open_sheet(&mut world);
+
+    assert!(!has(&world, "asks.q.ratio"));
+    type_into(&mut world, "asks.q.mode.other.field", "Manual");
+    assert!(has(&world, "asks.q.ratio"));
+    assert_eq!(name(&world, "asks.q.ratio.hint"), "-2.5–2.5");
+
+    type_into(&mut world, "asks.q.ratio.number.field", "9.5");
+    assert_eq!(
+        name(&world, "asks.q.ratio.error"),
+        "Must be between -2.5 and 2.5"
+    );
+    assert!(disabled(&world, "asks.send"));
+
+    click(&mut world, "asks.q.ratio.number.field");
+    world.gesture(|app| app.press("mod+a"));
+    plain(&mut world, Key::Backspace);
+    assert!(!has(&world, "asks.q.ratio.error"));
+    click(&mut world, "asks.q.ratio.suggestion");
+    assert!(!disabled(&world, "asks.send"));
+    send_key(&mut world);
+    let sent = sent_answers(&world).pop().expect("ask_answer sent");
+    assert_eq!(
+        sent["answers"],
+        serde_json::json!([
+            {"key": "mode", "picked": [], "other": "Manual"},
+            {"key": "ratio", "picked": [], "text": "0.5"}
+        ])
+    );
+    world.advance(Duration::from_secs(10));
+    assert!(!has(&world, "asks.error"));
+    rest_but_for_ages(&mut world);
+    assert!(world.runtime_rests_for(Duration::from_secs(15)));
 }

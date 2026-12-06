@@ -9355,7 +9355,7 @@
                             "field": {
                               "name": "picked",
                               "kind": "text",
-                              "description": "The labels the user picked; for a :::question-multi each is quoted, comma separated."
+                              "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
                             },
                             "test": "present"
                           },
@@ -9383,7 +9383,7 @@
                                         "field": {
                                           "name": "picked",
                                           "kind": "text",
-                                          "description": "The labels the user picked; for a :::question-multi each is quoted, comma separated."
+                                          "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
                                         }
                                       }
                                     }
@@ -9401,7 +9401,7 @@
                                         "field": {
                                           "name": "picked",
                                           "kind": "text",
-                                          "description": "The labels the user picked; for a :::question-multi each is quoted, comma separated."
+                                          "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
                                         }
                                       }
                                     }
@@ -9554,7 +9554,7 @@
                       "field": {
                         "name": "picked",
                         "kind": "text",
-                        "description": "The labels the user picked; for a :::question-multi each is quoted, comma separated."
+                        "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
                       },
                       "test": "present"
                     },
@@ -9582,7 +9582,7 @@
                                   "field": {
                                     "name": "picked",
                                     "kind": "text",
-                                    "description": "The labels the user picked; for a :::question-multi each is quoted, comma separated."
+                                    "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
                                   }
                                 }
                               }
@@ -9600,7 +9600,7 @@
                                   "field": {
                                     "name": "picked",
                                     "kind": "text",
-                                    "description": "The labels the user picked; for a :::question-multi each is quoted, comma separated."
+                                    "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
                                   }
                                 }
                               }
@@ -11646,5 +11646,5 @@
       ]
     }
   ],
-  "definitions_hash": "d383b8a681e69492b82d11f564a123b76e6f3908e332ec7989b258cc3d815e16"
+  "definitions_hash": "62745effce2f2d337f01f380f395dd364f0abeb2520eb7561d89989982e5c988"
 }
