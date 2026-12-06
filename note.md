@@ -1,0 +1,3 @@
+Every daemon test world now runs Claude with attn's fake Claude mod: bubble worlds, fake-terminal worlds and `NewForTesting` daemons used to launch Claude without it, so their tests covered typed delivery that a real session only falls back to. This is the groundwork for making Claude's input wait for the mod (seed `s-cn41h2`).
+
+For maintainers: `harness.Host.ListenAgentSocket` is the one product seam (tests answer it in memory), and `Host.AgentSockets` is now `AgentServers`, since it only decides whether Codex runs in a server. In a bubble, read what Claude took with `bubbleClaude.prompts()`; the mod holds input during a turn until `reply`. Tests of typing itself use `w.typedAgent`, a plugin agent attn types into.
