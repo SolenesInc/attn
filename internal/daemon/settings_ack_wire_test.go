@@ -12,7 +12,7 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	for key, want := range map[string]string{
 		"queue_mode_enabled":             "false",
 		"queue_quiet_notifications":      "true",
-		"crew.mail_start_window_seconds": "43200",
+		"activity.presence_idle_seconds": "90",
 		"projects_directory":             "~/projects",
 		"theme":                          "dark",
 	} {
@@ -22,8 +22,8 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	}
 
 	for _, refused := range []struct{ key, value string }{
-		{"crew.mail_start_window_seconds", "59"},
-		{"crew.mail_start_window_seconds", "604801"},
+		{"activity.presence_idle_seconds", "59"},
+		{"activity.presence_idle_seconds", "3601"},
 		{"outpost_state", "elsewhere"},
 		{"default_context_window_cap_codex", "1"},
 	} {
@@ -63,7 +63,7 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	w.restart()
 	for key, want := range map[string]string{
 		"queue_mode_enabled":               "true",
-		"crew.mail_start_window_seconds":   "43200",
+		"activity.presence_idle_seconds":   "90",
 		"default_context_window_cap_codex": "128000",
 		"theme":                            "dark",
 		"projects_directory":               "~/projects",

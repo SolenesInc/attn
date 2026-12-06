@@ -56,7 +56,7 @@ async function present() {
   ws.send(JSON.stringify({ cmd: 'set_client_presence', visible: true, dashboard_visible: false, idle_seconds: 0 }));
   const request_id = crypto.randomUUID();
   const synced = waitEvent(e => e.event === 'settings_updated' && e.request_id === request_id);
-  ws.send(JSON.stringify({ cmd: 'set_setting', key: 'crew.mail_start_limit', value: '8', request_id }));
+  ws.send(JSON.stringify({ cmd: 'set_setting', key: 'activity.presence_idle_seconds', value: '90', request_id }));
   await synced;
   const status = cli(['activity'], { json: true });
   assert.equal(status.presence_tier, 'present');

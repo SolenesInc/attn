@@ -132,11 +132,3 @@ func (d *Daemon) presenceTier(now time.Time) PresenceTier {
 	}
 	return PresencePresent
 }
-
-func (d *Daemon) UserAwayFor(now time.Time) time.Duration {
-	since := latest(d.startedAt, d.presentUntil(nil))
-	if !now.After(since) {
-		return 0
-	}
-	return now.Sub(since)
-}

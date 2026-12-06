@@ -325,9 +325,6 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 			settings[setting.ActivityIntervals.Key] = string(encoded)
 		}
 	}
-	crewStarts := d.crewStartLedger()
-	settings[setting.CrewMailStartLimit.Key] = strconv.Itoa(crewStarts.Limit)
-	settings[setting.CrewMailStartWindowSeconds.Key] = strconv.Itoa(int(crewStarts.Window / time.Second))
 
 	state, home, lastError := d.outpostSettings()
 	settings[setting.OutpostState.Key] = state

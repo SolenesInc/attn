@@ -107,12 +107,6 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 			activityPresenceIdleMaxSeconds,
 		)
 	},
-	setting.CrewMailStartLimit: func(d *Daemon, key, value string) error {
-		return validateBoundedIntSetting("crew mail start limit", value, 0, crewMailStartLimitMax)
-	},
-	setting.CrewMailStartWindowSeconds: func(d *Daemon, key, value string) error {
-		return validateBoundedIntSetting("crew mail start window", value, crewMailStartLimitWindowMinSecs, crewMailStartLimitWindowMaxSecs)
-	},
 	setting.NotebookRoot: func(d *Daemon, key, value string) error {
 		value = strings.TrimSpace(value)
 		if value == "" {

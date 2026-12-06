@@ -429,11 +429,10 @@ func withdrawInbox(tx *sql.Tx, key InboxKey) error {
 }
 
 type InboxAttempt struct {
-	Live     int
-	Typed    int
-	FromUser int
-	Unread   int
-	Last     time.Time
+	Live   int
+	Typed  int
+	Unread int
+	Last   time.Time
 }
 
 func (s *Store) InboxAttempt(to who.Address) (InboxAttempt, error) {
@@ -448,11 +447,10 @@ func (s *Store) InboxAttempt(to who.Address) (InboxAttempt, error) {
 	err := s.db.QueryRow(`
 		SELECT COUNT(*),
 		       COALESCE(SUM(i.attempts < ?),0),
-		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.turn <> '' OR p.as_user),0),
-		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.as_user),0)
+		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.turn <> '' OR p.as_user),0)
 		FROM inbox_items i
 		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
-		WHERE i.address=? AND i.read_at=''`, inbox.MaxAttempts, typedKindsJSON(), typedKindsJSON(), inbox.PeerMessage, to.String()).Scan(&result.Unread, &result.Live, &result.Typed, &result.FromUser)
+		WHERE i.address=? AND i.read_at=''`, inbox.MaxAttempts, typedKindsJSON(), inbox.PeerMessage, to.String()).Scan(&result.Unread, &result.Live, &result.Typed)
 	return result, err
 }
 
@@ -468,11 +466,10 @@ func (s *Store) SessionInbox(session protocol.SessionID, addresses []who.Address
 	err := s.db.QueryRow(`
 		SELECT COUNT(*),
 		       COALESCE(SUM(i.attempts < ?),0),
-		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.turn <> '' OR p.as_user),0),
-		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.as_user),0)
+		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.turn <> '' OR p.as_user),0)
 		FROM inbox_items i
 		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
-		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at=''`, inbox.MaxAttempts, typedKindsJSON(), typedKindsJSON(), inbox.PeerMessage, inboxAddressJSON(addresses)).Scan(&result.Unread, &result.Live, &result.Typed, &result.FromUser)
+		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at=''`, inbox.MaxAttempts, typedKindsJSON(), inbox.PeerMessage, inboxAddressJSON(addresses)).Scan(&result.Unread, &result.Live, &result.Typed)
 	return result, err
 }
 

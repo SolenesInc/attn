@@ -21,6 +21,29 @@ var crewHomeLetters = map[string]string{
 	"trellis": "2026-08-13T22-20Z-trellis.md",
 }
 
+func crewDayInBubble(t *testing.T, w *world, settings map[string]string) (*testworld.Peer, *bubbleClaude) {
+	t.Helper()
+	writeCrewCharter(t, w, "trellis")
+	w.restart()
+	app, cli := w.App(), w.Client()
+	for key, value := range settings {
+		setSetting(t, app, key, value)
+	}
+	day := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+	day.reply("Ready. <!-- attn:state=idle -->")
+	return app, day
+}
+
+func pastedContaining(term *testworld.Terminal, text string) int {
+	count := 0
+	for _, pasted := range term.Pasted() {
+		if strings.Contains(pasted, text) {
+			count++
+		}
+	}
+	return count
+}
+
 func newCrewWorld(t *testing.T, agents ...fakeagent.Harness) *world {
 	t.Helper()
 	w := &world{World: prepareWorld(t, agents...)}

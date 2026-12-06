@@ -127,15 +127,9 @@ answer to one of its asks, a [Quick Capture](quick-capture.md) or a notice keeps
 greeting. Starting a session for a member already in session does nothing and
 names that session.
 
-Sessions Attn starts for mail are capped at 8 per member every 12 hours
-(`crew.mail_start_limit` and `crew.mail_start_window_seconds`, set with
-`attn settings set`), and `0` turns them off. Sessions you start and sessions
-started for your messages never count. Sessions started for a
-seed the member tends, whether for the end of the seed's wait, a message to the
-seed's id or news about the seed, count against that seed's limit of 48 per 24
-hours and not against this cap, as [Waits](delegation.md#waits) says. When the cap refuses a
-start, the reply to the sender names the limit, and you can still start a
-session yourself.
+Sessions started for a seed the member tends, whether for the end of the
+seed's wait, a message to the seed's id or news about the seed, count against
+that seed's limit of 48 per 24 hours, as [Waits](delegation.md#waits) says.
 
 Only one session is the member at a time. You can also bring back one of the
 member's earlier sessions: open it after a restart left it stopped, or

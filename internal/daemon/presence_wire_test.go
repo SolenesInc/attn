@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -135,68 +134,6 @@ func TestHomeLeftOnScreenIsAwayOnceTheComputerIsIdle(t *testing.T) {
 		}
 		presenceTierIs(t, cli, "90s untouched, between heartbeats", "away")
 	})
-}
-
-func TestAwayTimeCountsFromWhenPresenceLapsed(t *testing.T) {
-	locked := protocol.SetClientPresenceMessage{SystemIdleSeconds: protocol.Ptr(0.0), ScreenLocked: protocol.Ptr(true)}
-	for _, tc := range []struct {
-		name      string
-		leave     func(app *testworld.Peer)
-		heartbeat *protocol.SetClientPresenceMessage
-		lapse     time.Duration
-	}{
-		{"the app quits", func(app *testworld.Peer) { app.Close(); synctest.Wait() }, nil, 60 * time.Second},
-		{"the screen locks and the app keeps reporting", func(app *testworld.Peer) { presenceReport(app, locked) }, &locked, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				for _, member := range []string{"trellis", "alder"} {
-					writeCrewCharter(t, w, member)
-				}
-				w.restart()
-				app, cli := w.App(), w.Client()
-				for _, member := range []string{"trellis", "alder"} {
-					giveImportedMemberAHarness(t, cli, member)
-				}
-				setSetting(t, app, "crew.mail_start_limit", "0")
-				days := make(map[string]string)
-				for _, member := range []string{"trellis", "alder"} {
-					day := w.bootBubbleClaude(t, string(startCrew(t, cli, member, "codex").SessionID))
-					day.reply("Ready. <!-- attn:state=idle -->")
-					days[member] = day.id
-					applyCrew(t, cli, member)
-				}
-				w.advance(4 * time.Minute)
-				presenceReport(app, protocol.SetClientPresenceMessage{SystemIdleSeconds: protocol.Ptr(0.0)})
-				w.advance(30 * time.Second)
-				tc.leave(app)
-				var sinceLeave time.Duration
-				wait := func(span time.Duration) {
-					for span > 0 {
-						step := min(span, 30*time.Second-sinceLeave%(30*time.Second))
-						w.advance(step)
-						sinceLeave += step
-						span -= step
-						if tc.heartbeat != nil && sinceLeave%(30*time.Second) == 0 {
-							presenceReport(app, *tc.heartbeat)
-						}
-					}
-				}
-				wait(tc.lapse)
-				presenceTierIs(t, cli, "at the lapse", "away")
-				wait(150*time.Minute - time.Second)
-				early := crewHandoff(t, cli, days["trellis"], "The last presence is still recent.", false)
-				if protocol.Deref(early.Outcome) != protocol.CrewDayCloseSuccessor || early.SuccessorError != nil {
-					t.Fatalf("a second short of 150 minutes after the lapse the handoff = %+v, want a successor", early)
-				}
-				wait(time.Second)
-				ended := crewHandoff(t, cli, days["alder"], "The user has been away for 150 minutes.", false)
-				if ended.SessionID != nil || !strings.Contains(protocol.Deref(ended.SuccessorError), "crew.mail_start_limit=0") {
-					t.Fatalf("150 minutes after the lapse the handoff = %+v, want the mail start limit to refuse its successor", ended)
-				}
-			})
-		})
-	}
 }
 
 func presenceReport(app *testworld.Peer, report protocol.SetClientPresenceMessage) {

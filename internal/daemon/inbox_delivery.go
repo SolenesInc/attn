@@ -289,15 +289,6 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 	if due := inbox.Due(attempt.Last, now); due.After(now) && (attempt.Typed == 0 || seedMail) {
 		d.armMailboxWakeLocked(a, wake, due.Sub(now))
 		receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
-		if memberID != "" {
-			if member, _, err := d.crewMember(memberID); err == nil {
-				ledger := d.crewStartLedger()
-				ledger.Stamps = parseStartStamps(member.MailStarts)
-				if _, refusal := ledger.Allows(member.Name, now); refusal != nil {
-					receipt.Detail = refusal.Error()
-				}
-			}
-		}
 		return receipt, nil
 	}
 	if seedID, seedMail := a.TenderOf(); seedMail {
@@ -307,18 +298,18 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 			return receipt, err
 		}
 		if memberID != "" {
-			return d.startMemberForMailLocked(a, wake, memberID, attempt, now)
+			return d.startMemberForMailLocked(a, wake, memberID, now)
 		}
 		return d.resumeWaitingTenderLocked(a, waking, wake, now)
 	}
 	if memberID != "" {
-		return d.startMemberForMailLocked(a, wake, memberID, attempt, now)
+		return d.startMemberForMailLocked(a, wake, memberID, now)
 	}
 	receipt.Detail = "queued (recipient is gone; waits for it to return)"
 	return receipt, nil
 }
 
-func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, member string, attempt store.InboxAttempt, now time.Time) (inbox.Receipt, error) {
+func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, member string, now time.Time) (inbox.Receipt, error) {
 	receipt := inbox.Receipt{}
 	if d.reviveMembersInterruptedSession(member) {
 		d.kickInbox(a)
@@ -334,7 +325,7 @@ func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, memb
 	defer d.releaseDoorbell(session, bell)
 	bell.opening = &inboxOpening{address: a, memberID: member}
 	d.crewStartMu.Lock()
-	result, err := d.crewStartSessionLocked(member, "", attempt.FromUser == 0 && !seedMail, func() error {
+	result, err := d.crewStartSessionLocked(member, "", func() error {
 		if seedMail {
 			if reopensAt, tripped := d.tenderResumes.reopensAt(seedID, d.clock.Now()); tripped {
 				return tenderResumeTripwire{reopensAt: reopensAt}

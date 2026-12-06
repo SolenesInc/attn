@@ -190,38 +190,6 @@ func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T)
 	})
 }
 
-func TestMailStartLimitRefusesTheStartButKeepsTheItem(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		app, cli := w.App(), w.Client()
-		giveImportedMemberAHarness(t, cli, "trellis")
-		registerSessions(t, w, cli, "sender")
-		setSetting(t, app, "crew.mail_start_limit", "0")
-		sent := sendAgentMessage(t, cli, "sender", "trellis", "read this on your next day")
-		if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "crew.mail_start_limit=0") {
-			t.Fatalf("limit receipt=%+v", sent)
-		}
-		w.advance(15 * time.Minute)
-		if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding != nil {
-			t.Fatalf("limit woke %s", *binding)
-		}
-		setSetting(t, app, "crew.mail_start_limit", "10")
-		w.advance(5 * time.Minute)
-		if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding != nil {
-			t.Fatalf("exhausted item woke %s", *binding)
-		}
-		day := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		day.reply("Ready. <!-- attn:state=idle -->")
-		if day.promptsContaining(inboxDoorbell) != 0 {
-			t.Fatal("exhausted inbox rang after manual wake")
-		}
-		if got := inboxContents(readInbox(t, cli, day.id, 0).Items); got != "read this on your next day" {
-			t.Fatalf("retained inbox=%q", got)
-		}
-	})
-}
-
 func TestInboxAttemptsSurviveRestartWithoutAFreshBudget(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

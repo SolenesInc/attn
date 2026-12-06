@@ -346,19 +346,18 @@ func TestAQuickCaptureWaitsForTheChiefToStartAndReadsAsTheUsers(t *testing.T) {
 	}
 }
 
-func TestQuickCapturesStartAMemberWithoutSpendingItsMailStartLimit(t *testing.T) {
+func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.TrustedApp(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.mail_start_limit", "0")
 		mailbox := protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}
 		first := sendQuickCapture(t, app, mailbox, "first user request")
 		synctest.Wait()
 		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		if dayID == "" {
-			t.Fatal("a quick capture did not wake the member under crew.mail_start_limit=0")
+			t.Fatal("a quick capture did not start the member")
 		}
 		second := sendQuickCapture(t, app, mailbox, "second user request")
 		day := w.bootBubbleClaude(t, string(dayID))

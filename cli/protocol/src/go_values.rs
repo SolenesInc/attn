@@ -180,8 +180,6 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "model_calls.model", machine: false, default_on: false },
     Setting { key: "activity.intervals", machine: false, default_on: false },
     Setting { key: "activity.presence_idle_seconds", machine: false, default_on: false },
-    Setting { key: "crew.mail_start_limit", machine: false, default_on: false },
-    Setting { key: "crew.mail_start_window_seconds", machine: false, default_on: false },
     Setting { key: "notebook.root", machine: false, default_on: false },
     Setting { key: "pull_requests.own_comments", machine: false, default_on: false },
     Setting { key: "garden.tender_resume", machine: false, default_on: false },

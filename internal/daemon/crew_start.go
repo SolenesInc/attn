@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crew"
@@ -194,7 +193,7 @@ func (d *Daemon) crewStartAsked(msg *protocol.CrewStartMessage, request crewStar
 	}
 	d.crewStartMu.Lock()
 	defer d.crewStartMu.Unlock()
-	return d.crewStartSessionLocked(member.ID, strings.TrimSpace(strings.ToLower(protocol.Deref(msg.Agent))), false, nil, request)
+	return d.crewStartSessionLocked(member.ID, strings.TrimSpace(strings.ToLower(protocol.Deref(msg.Agent))), nil, request)
 }
 
 func (d *Daemon) handleCrewStartWS(client *wsClient, msg *protocol.CrewStartMessage) {
@@ -226,19 +225,12 @@ func (d *Daemon) handleCrewStartWS(client *wsClient, msg *protocol.CrewStartMess
 }
 
 func (d *Daemon) crewStart(name, agent string) (*protocol.CrewStartResult, error) {
-	return d.crewStartWithCharge(name, agent, false)
-}
-
-func (d *Daemon) crewStartWithCharge(name, agent string, autonomous bool) (*protocol.CrewStartResult, error) {
 	d.crewStartMu.Lock()
 	defer d.crewStartMu.Unlock()
-	return d.crewStartWithChargeLocked(name, agent, autonomous)
+	return d.crewStartSessionLocked(name, agent, nil, crewStartRequest{})
 }
 
-func (d *Daemon) crewStartWithChargeLocked(name, agent string, autonomous bool) (*protocol.CrewStartResult, error) {
-	return d.crewStartSessionLocked(name, agent, autonomous, nil, crewStartRequest{})
-}
-func (d *Daemon) crewStartSessionLocked(name, agent string, autonomous bool, beforeStart func() error, request crewStartRequest) (*protocol.CrewStartResult, error) {
+func (d *Daemon) crewStartSessionLocked(name, agent string, beforeStart func() error, request crewStartRequest) (*protocol.CrewStartResult, error) {
 	member, _, err := d.crewMember(name)
 	if err != nil {
 		return nil, err
@@ -289,11 +281,6 @@ func (d *Daemon) crewStartSessionLocked(name, agent string, autonomous bool, bef
 	directory, err := d.crewLaunchDir(member)
 	if err != nil {
 		return nil, err
-	}
-	if autonomous {
-		if err := d.chargeMailStart(member.ID, time.Now()); err != nil {
-			return nil, fmt.Errorf("%w; nothing was delivered", err)
-		}
 	}
 
 	sessionID := request.SessionID

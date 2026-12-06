@@ -40,6 +40,16 @@ func idlePlotMember(t *testing.T, w *world) (crown, child, leaf string) {
 	return crown, child, leaf
 }
 
+func plotMemberClosedOnAnUnreadNote(t *testing.T, w *world, note string) {
+	t.Helper()
+	_, _, leaf := idlePlotMember(t, w)
+	cli := w.Client()
+	gardenNudgeNote(t, cli, "planter", leaf, note, true)
+	day := w.bootBubbleClaude(t, startedDay(t, w))
+	day.reply("Not now. <!-- attn:state=idle -->")
+	crewHandoff(t, cli, day.id, "Closed with the note unread.", false)
+}
+
 func startedDay(t *testing.T, w *world) string {
 	t.Helper()
 	w.advance(0)
@@ -69,12 +79,18 @@ func TestARingingNoteUnderAMembersPlotStartsItWithTheSeedThatStartedIt(t *testin
 func TestAMailStartNamesOnlyTheUpdatesStillRinging(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		_, child, leaf := idlePlotMember(t, w)
-		app := w.App()
-		setSetting(t, app, "crew.mail_start_limit", "0")
-		gardenNudgeNote(t, w.Client(), "planter", leaf, "an update nobody woke for", true)
-		w.advance(15 * time.Minute)
-		setSetting(t, app, "crew.mail_start_limit", "10")
-		gardenNudgeNote(t, w.Client(), "planter", child, "the update that wakes", true)
+		cli := w.Client()
+		gardenNudgeNote(t, cli, "planter", leaf, "an update no session reads", true)
+		for range 3 {
+			day := w.bootBubbleClaude(t, startedDay(t, w))
+			day.reply("Not now. <!-- attn:state=idle -->")
+			crewHandoff(t, cli, day.id, "Closed without reading.", false)
+			w.advance(5 * time.Minute)
+		}
+		if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding != nil {
+			t.Fatalf("the update that already started three sessions started %s", *binding)
+		}
+		gardenNudgeNote(t, cli, "planter", child, "the update that wakes", true)
 		prompt := startPrompt(t, w, startedDay(t, w))
 		if !strings.Contains(prompt, child+" moved: note.added") || strings.Contains(prompt, leaf) {
 			t.Errorf("the first prompt should name %s and not the exhausted %s:\n%s", child, leaf, prompt)
@@ -104,11 +120,8 @@ func TestANoteCoalescedOntoAnUnreadUpdateIsNamedWhenItStartsASession(t *testing.
 
 func TestStartsTheUserOrAnAgentAskForKeepTheGreeting(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, _, leaf := idlePlotMember(t, w)
+		plotMemberClosedOnAnUnreadNote(t, w, "waits unread")
 		app := w.App()
-		setSetting(t, app, "crew.mail_start_limit", "0")
-		gardenNudgeNote(t, w.Client(), "planter", leaf, "waits unread", true)
-		w.advance(0)
 		asked := startCrew(t, w.Client(), "trellis", "")
 		if prompt := startPrompt(t, w, string(asked.SessionID)); prompt != crewStartGreeting {
 			t.Errorf("`attn crew start` opened with %q, want today's greeting", prompt)
@@ -126,11 +139,7 @@ func TestStartsTheUserOrAnAgentAskForKeepTheGreeting(t *testing.T) {
 
 func TestAStartForTheUsersQuickCaptureKeepsTheGreeting(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, _, leaf := idlePlotMember(t, w)
-		app := w.App()
-		setSetting(t, app, "crew.mail_start_limit", "0")
-		gardenNudgeNote(t, w.Client(), "planter", leaf, "waits beside the capture", true)
-		w.advance(0)
+		plotMemberClosedOnAnUnreadNote(t, w, "waits beside the capture")
 		sendQuickCapture(t, w.TrustedApp(), protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}, "look at the plot")
 		if prompt := startPrompt(t, w, startedDay(t, w)); prompt != crewStartGreeting {
 			t.Errorf("a wake for the user's capture opened with %q, want today's greeting", prompt)

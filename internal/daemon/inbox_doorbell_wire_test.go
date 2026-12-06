@@ -114,8 +114,7 @@ func TestACrewMembersNextDayIsRungAtOnce(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
-		app, cli := w.App(), w.Client()
-		setSetting(t, app, "crew.mail_start_limit", "0")
+		_, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sender")
 		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 		sendAgentMessage(t, cli, "sender", first.id, "For whichever day reads it")

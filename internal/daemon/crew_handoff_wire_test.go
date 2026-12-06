@@ -41,13 +41,11 @@ func crewLetters(t *testing.T, w *world, member string) []string {
 	return names
 }
 
-func TestPlainHandoffClosesWhileTheUserIsPresent(t *testing.T) {
+func TestAPlainHandoffClosesTheSessionWithNoSuccessor(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.App(), w.Client()
-		presenceReport(app, protocol.SetClientPresenceMessage{Visible: true, IdleSeconds: protocol.Ptr(0.0)})
-		presenceTierIs(t, cli, "before plain handoff", "present")
 		day := startCrew(t, cli, "trellis", "")
 		w.bootBubbleClaude(t, string(day.SessionID))
 		before := crewSessionCount(t, cli)
@@ -257,48 +255,4 @@ func TestCrewLettersNeverLeaveTheMemberHome(t *testing.T) {
 	writeCrewHomeFile(t, w, "alder", filepath.Join(crew.HandoffsDirName, "2100-01-01T00-00Z-alder.md"), "newer local words\n")
 	_, err = cli.CrewPrime(alder.SessionID)
 	crewErrorContains(t, err, linked, "symlink")
-}
-
-func TestMailStartsChargeTheLimitAndReportAnAlreadyUsedLimit(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		app, cli := w.App(), w.Client()
-		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.mail_start_limit", "2")
-		registerSessions(t, w, cli, "sender")
-		sent := sendAgentMessage(t, cli, "sender", "trellis", "read across days")
-		for attempt := 1; attempt <= 2; attempt++ {
-			id := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-			day := w.bootBubbleClaude(t, string(id))
-			day.reply("Ready. <!-- attn:state=idle -->")
-			if day.promptsContaining(inboxDoorbell) != 1 {
-				t.Fatalf("day %d did not ring", attempt)
-			}
-			if _, err := cli.CrewHandoff(id, "sleep unread", false); err != nil {
-				t.Fatal(err)
-			}
-			if attempt == 1 {
-				w.advance(5 * time.Minute)
-			}
-		}
-		before := crewSessionCount(t, cli)
-		fresh := sendAgentMessage(t, cli, "sender", "trellis", "a new item while the limit is used")
-		if fresh.Status != protocol.AgentMsgStatusQueued || !strings.Contains(fresh.Detail, "crew.mail_start_limit=2") {
-			t.Fatalf("used limit receipt=%+v", fresh)
-		}
-		w.advance(5 * time.Minute)
-		if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding != nil {
-			t.Fatalf("limit woke %s", *binding)
-		}
-		if got := crewSessionCount(t, cli); got != before {
-			t.Fatalf("limit changed session count from %d to %d", before, got)
-		}
-		day := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		day.reply("Ready. <!-- attn:state=idle -->")
-		mail := readInbox(t, cli, day.id, 0).Items
-		if len(mail) != 2 || mail[0].ItemID != sent.MessageID {
-			t.Fatalf("manual wake lost mail=%+v", mail)
-		}
-	})
 }

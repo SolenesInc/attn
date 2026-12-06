@@ -64,7 +64,7 @@ a crew member that every profile has.
 
 ### Triggers
 
-- When an item arrives for a member between sessions, such as a message, a seed update or the run of an automation that messages the member (`internal/daemon/automations_member.go`), attn starts a session for the member before the ring, with a first prompt that names the items that started it (`internal/daemon/inbox_start_cause.go`, `crew/started-for-items.md` and `v2/started-for-items-charter.md`), within the limit of `crew.mail_start_limit` mail-started sessions per `crew.mail_start_window_seconds` (`internal/daemon/crew_start.go`, `internal/daemon/inbox_delivery.go`).
+- When an item arrives for a member between sessions, such as a message, a seed update or the run of an automation that messages the member (`internal/daemon/automations_member.go`), attn starts a session for the member before the ring, with a first prompt that names the items that started it (`internal/daemon/inbox_start_cause.go`, `crew/started-for-items.md`, `v2/started-for-items-charter.md`, `internal/daemon/crew_start.go` and `internal/daemon/inbox_delivery.go`).
 
 ## Driving it
 
@@ -149,7 +149,7 @@ Preconditions:
 - Wire: `native/crates/attn-app/tests/wire/crew.rs`, `native/crates/attn-app/tests/wire/crew_start.rs`, `native/crates/attn-app/tests/wire/chief.rs`, `internal/daemon/crew_*_wire_test.go` (create, retire and restore in `crew_retire_wire_test.go`), `internal/daemon/agent_tools_notebook_crew_wire_test.go` (each `crew_<verb>` tool), `internal/daemon/crew_wire_test.go`, `internal/daemon/crew_resume_wire_test.go` (a member's earlier session brought back), `internal/daemon/chief_member_wire_test.go`, `internal/daemon/chief_nudge_quiet_wire_test.go`, `internal/daemon/seed_send_to_chief_wire_test.go`, `internal/daemon/garden_handoff_wire_test.go`, `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/crew_start_test.go`, `internal/daemon/conversation_keep_crew_wire_test.go`.
 - Stack: `cmd/attnd/crew_stack_test.go` (`TestCrewCreateRetireAndRestoreCommands`, `TestAClearedMemberKeepsItsDayAcrossADaemonCrash`), `internal/daemon/crew_retired_clear_stack_test.go`, `cmd/attnd/handoff_stack_test.go`, `cmd/attnd/crew_day_transcript_stack_test.go`, `scripts/verify-handoff.mjs`, `scripts/verify-crew-operating-model.mjs`.
 - Scenario: `native-crew-management`, `native-crew-seed-header`, `native-chief-slot`.
-- Kernel: `internal/crew/mail_start_test.go`, `internal/crew/priming_test.go`, `internal/crew/prompt_compatibility_test.go`.
+- Kernel: `internal/crew/priming_test.go`, `internal/crew/prompt_compatibility_test.go`.
 
 ## Gotchas
 
@@ -159,7 +159,6 @@ Preconditions:
 - A new session's opening starts `This is a new session. Get up to speed` and the successor's starts `Your previous session filed the letter above`. Match words the opening carries, such as `This is a new session`, as the fixture's start turn does.
 - A close request is an inbox notice: the member reads it with `attn agent inbox` after the 📬 ring, and the 30 seconds of quiet after any `wsctl input` to that terminal apply. Only the member's own `attn handoff` ends the session. `attn crew close` and Manage crew's Close only send the request.
 - `attn handoff` leaves the member between sessions even while the user is at the machine. Only a letter that `attn crew apply` asked for after a harness change starts a successor, so a run that expects one applies a harness change first. `attn handoff --sleep` and `--nap` exit 2 with `flag provided but not defined`. The mock agent shows that error as a `mock agent error:` block while the session stays live.
-- Mail-started sessions count against `crew.mail_start_limit`. A run that starts a member by message many times hits it, and the receipt names the setting. Starts from the sidebar or `attn crew start` do not count.
 - A seed sent to the Chief and mail to `chief` go to the Chief member and start its session like any member, unless the Chief has no harness yet.
 - Manage crew's Start stays disabled until the launch settings are saved.
 - Start selects the member's session and closes Manage crew. Reopen Manage crew before looking for the member's charter or letters.
