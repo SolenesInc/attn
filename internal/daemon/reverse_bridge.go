@@ -420,7 +420,7 @@ func (d *Daemon) runHomeDial(ctx context.Context, dial *homeDial, run *outpostLi
 	d.setOutpostListenerState(run, "dialing", nil)
 	for ctx.Err() == nil {
 		dialed := stepclock.Process().Now()
-		err := d.dialHomeOnce(ctx, dial, run)
+		bridged, err := d.dialHomeOnce(ctx, dial, run)
 		if ctx.Err() != nil {
 			dial.report(ctx.Err())
 			return
@@ -447,7 +447,11 @@ func (d *Daemon) runHomeDial(ctx context.Context, dial *homeDial, run *outpostLi
 			retryDelay = min(delay*2, maxHomeRedialDelay)
 			d.logf("home dial %s %s: %v; redialing in %s", dial.destination, state, err, delay)
 		}
-		d.setOutpostListenerState(run, state, err)
+		cause := err
+		if bridged != nil {
+			cause = bridged.Err()
+		}
+		d.setOutpostListenerState(run, state, cause)
 		if delay == 0 {
 			continue
 		}
@@ -461,14 +465,14 @@ func (d *Daemon) runHomeDial(ctx context.Context, dial *homeDial, run *outpostLi
 	}
 }
 
-func (d *Daemon) dialHomeOnce(ctx context.Context, dial *homeDial, run *outpostListener) error {
+func (d *Daemon) dialHomeOnce(ctx context.Context, dial *homeDial, run *outpostListener) (*bridge.Conn, error) {
 	client := d.homeSSH(dial.destination)
 	if err := client.EnsureMaster(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	pipe, err := client.ReverseBridge(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	header := reverseHeader{DaemonID: d.bridgeIdentity().DaemonID}
 	if dial.joining {
@@ -480,9 +484,11 @@ func (d *Daemon) dialHomeOnce(ctx context.Context, dial *homeDial, run *outpostL
 	}
 	if err != nil {
 		_ = pipe.Close()
-		return err
+		return nil, err
 	}
+	var bridged *bridge.Conn
 	err = bridge.ServeConn(ctx, pipe, d.outpostServerConfig(dial.destination), func(conn *bridge.Conn) {
+		bridged = conn
 		dial.joining = false
 		d.acceptOutpostBridge(run, conn)
 		d.homeBridged()
@@ -491,7 +497,7 @@ func (d *Daemon) dialHomeOnce(ctx context.Context, dial *homeDial, run *outpostL
 	if refusal := (*bridge.Refusal)(nil); errors.As(err, &refusal) && refusal.Reason == "build" {
 		dial.joining = false
 	}
-	return err
+	return bridged, err
 }
 
 func waitHomeRedial(ctx context.Context, dial *homeDial, delay time.Duration) (woke, ok bool) {
