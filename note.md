@@ -1,0 +1,3 @@
+view_shot through attn's tools now answers with the picture itself as MCP image content after its text, for Claude Code and Sigma sessions (Facts.ToolImages), so an agent checking its view sees it without reading the PNG. Codex and plugins keep today's text answer (Codex's code-mode scripts would print the base64); the CLI is unchanged. The catalog's new `picture` field names the result field holding the file; at most 16 pictures per call. Round one's guide wording rides along. Bench: 111 of 111 shots arrived in the answer, rubric 0.82 vs 0.76–0.77 baseline.
+
+![delivered-after-press](https://land-feed.caketroll.cloud/m/SolenesInc/attn/21732aba1052138ab2c37ba0c0832fd9baa9c1f6fff06e089f313306ad4b3350.png)
