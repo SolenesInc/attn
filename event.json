@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Routed-start tests bypass the existing deterministic home sampler",
+  "at": "2026-12-06T01:05:11.306Z",
+  "detail": "Bug d7cbae2. The wire world already supplies deterministic home vitals through the sampler, and routing requests an immediate reading. Remove the duplicate fixture and sampler interface, retaining landing test selection.\n"
+}
