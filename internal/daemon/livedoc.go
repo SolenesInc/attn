@@ -778,23 +778,62 @@ func (d *Daemon) withOpenLiveDoc(root, rel string, fn func(ld *liveDoc)) bool {
 	return loaded
 }
 
+// changeLiveDocForAgent runs change on the live document at root/rel for an agent's command and
+// writes the document out before it answers, so the agent's next read of the file holds its change
+// (D24). It answers the hash of the file it leaves. With open, a document no editor shows opens for
+// the call and is evicted before it answers (D20); without, the call answers false for it.
+func (d *Daemon) changeLiveDocForAgent(root, rel string, open bool, change func(ld *liveDoc) error) (string, bool, error) {
+	ld, _ := d.acquireLiveDoc(root, rel, nil, open)
+	if ld == nil {
+		if open {
+			return "", false, errors.New("the daemon is stopping")
+		}
+		return "", false, nil
+	}
+	var hash string
+	var found bool
+	var err error
+	ran := ld.call(func() {
+		if ld.loadErr != nil {
+			if open {
+				err = ld.loadErr
+			}
+			return
+		}
+		found = true
+		if err = change(ld); err != nil {
+			return
+		}
+		if ld.writeOut() {
+			ld.d.broadcastFsChanged(ld.root, originUI, ld.rel)
+		}
+		if ld.fileRev != ld.rev {
+			err = errors.New("the note holds the change, but attn could not write its file yet; the daemon log says why")
+			return
+		}
+		hash = notebook.Hash([]byte(ld.fileText))
+	})
+	if !ran && err == nil {
+		err = errors.New("the daemon is stopping")
+	}
+	if last, ok := ld.forget(""); ok && ld.post(func() { ld.left("", last) }) && last {
+		<-ld.done
+	}
+	return hash, found, err
+}
+
 // appendLiveJournal adds a journal entry to the open journal document as an op by the session
 // (D20). It answers false when the journal is not open, for a plain write instead.
 func (d *Daemon) appendLiveJournal(root, rel, date, entry string, by livedoc.Author) (string, bool, error) {
-	var hash string
-	var err error
-	open := d.withOpenLiveDoc(root, rel, func(ld *liveDoc) {
-		var next []byte
-		if next, err = notebook.AppendedJournal([]byte(ld.doc.Text), true, date, entry); err != nil {
-			return
+	return d.changeLiveDocForAgent(root, rel, false, func(ld *liveDoc) error {
+		next, err := notebook.AppendedJournal([]byte(ld.doc.Text), true, date, entry)
+		if err != nil {
+			return err
 		}
 		op := livedoc.Op{ID: uuid.NewString(), Base: ld.rev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.doc.Text, string(next))}
 		edit := livedoc.Edit{ID: uuid.NewString(), Author: by, Activity: "Journal entry", At: time.Now()}
-		if err = ld.sequence(liveDocEntry{Kind: liveDocSplices, Op: &op, Edit: &edit}, liveDocDaemonClient); err == nil {
-			hash = notebook.Hash(next)
-		}
+		return ld.sequence(liveDocEntry{Kind: liveDocSplices, Op: &op, Edit: &edit}, liveDocDaemonClient)
 	})
-	return hash, open, err
 }
 
 func (d *Daemon) sessionAuthor(id protocol.SessionID) livedoc.Author {

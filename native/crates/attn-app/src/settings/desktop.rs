@@ -1,12 +1,14 @@
 //! Settings → Files and locations: the editor, the projects directory, the worktree sweep, the
-//! Notebook folder and what attn does with a file an agent sends.
+//! Notebook folder, what becomes of an agent's edit to a note, and what attn does with a file an
+//! agent sends.
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Prose, Section, SettingRow};
 use attn_ui::system::{Button, Tone, tag};
 use rune::{El, Tx};
 
-use super::controls::{SettingField, setting_switch};
+use super::autosave;
+use super::controls::{SettingField, segmented, setting_switch};
 use crate::{State, setting};
 
 pub(crate) const EDITOR: &str = "editor_executable";
@@ -15,6 +17,25 @@ pub(super) const NOTEBOOK_ROOT: &str = "notebook.root";
 const NOTEBOOK_ROOT_EFFECTIVE: &str = "notebook.root.effective";
 const WORKTREE_SWEEP: &str = "worktree_sweep_enabled";
 const OPEN_SENT_FILES: &str = "open_sent_files_enabled";
+const AGENT_EDITS: &str = "notebook.agent_edits";
+
+const AGENT_EDIT_CHOICES: &[(&str, &str)] = &[
+    ("suggest_all", "Suggest all"),
+    ("suggest_on_yours", "Suggest on my text"),
+    ("apply_all", "Apply all"),
+];
+
+fn agent_edit_choice(state: &State) -> &'static str {
+    let stored = state
+        .facts
+        .settings
+        .get(AGENT_EDITS)
+        .map_or("", String::as_str);
+    AGENT_EDIT_CHOICES
+        .iter()
+        .find(|(value, _)| *value == stored)
+        .map_or("suggest_on_yours", |(value, _)| value)
+}
 
 fn browse_button(key: &'static str, title: &'static str, t: &Tokens) -> El {
     Button::new("Browse")
@@ -96,6 +117,20 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 )
                 .build(t),
             )
+            .build(t),
+        Section::new("settings.block.agent-edits", "Agent edits to your notes")
+            .description("An agent that edits a Notebook note through attn either applies its edit or leaves it as a suggestion you accept or dismiss in the note. Suggest on my text holds an edit that changes text you wrote and applies the rest. Applied edits stay marked as the agent's until you review them. An edit an agent makes with its own file tools always applies.")
+            .push(Block::control(
+                "settings.agent-edits",
+                segmented(
+                    AGENT_EDITS,
+                    "Agent edits",
+                    AGENT_EDIT_CHOICES,
+                    agent_edit_choice(state),
+                    t,
+                    |state, value, tx| autosave::apply(state, AGENT_EDITS, value, tx),
+                ),
+            ))
             .build(t),
     ]
 }

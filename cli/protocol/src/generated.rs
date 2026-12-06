@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "957fe3f2836f";
+pub const PROTOCOL_VERSION: &str = "71648bdb015a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -8818,6 +8818,16 @@ impl NotebookBacklinksResultMessage {
             ..Self::default()
         }
     }
+}
+pub type NotebookEditOutcome = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NotebookEditResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    pub outcome: NotebookEditOutcome,
+    pub rel_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NotebookEntry {

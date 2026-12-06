@@ -39,6 +39,21 @@ func ByUser() Edit {
 	return Edit{Author: Author{Kind: AuthorUser}}
 }
 
+// HoldsUserText answers whether any byte of [start, end) is the user's: covered by no span.
+func (f Fragment) HoldsUserText(start, end int) bool {
+	covered := start
+	for _, s := range f.Spans {
+		if s.End <= covered {
+			continue
+		}
+		if s.Start > covered || covered >= end {
+			break
+		}
+		covered = s.End
+	}
+	return covered < end
+}
+
 func (e Edit) byUser() bool {
 	return e.Author.Kind == AuthorUser
 }

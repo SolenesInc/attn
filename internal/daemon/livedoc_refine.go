@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -207,6 +208,10 @@ func (ld *liveDoc) receiveSuggestionAct(clientID, profile string, msg protocol.L
 			refuse(err)
 		}
 	case protocol.LiveDocSuggestionActRetry:
+		if s.Author.Kind == livedoc.AuthorAgent {
+			refuse(errors.New("an agent's suggestion asks no model to try again; dismiss it or ask the agent"))
+			return
+		}
 		if s.Start >= s.End {
 			refuse(errors.New("its passage is gone; select the text again"))
 			return
@@ -243,9 +248,9 @@ func (ld *liveDoc) accept(s livedoc.Suggestion, alternative int) error {
 		}
 		splice = livedoc.Splice{At: at, Ins: "\n\n" + strings.TrimRight(text, "\n")}
 	}
-	activity := editorRefineActivities[protocol.LiveDocRefineAction(s.Action)]
-	if activity == "" {
-		activity = s.Action
+	activity := agentEditActivity
+	if s.Author.Kind != livedoc.AuthorAgent {
+		activity = cmp.Or(editorRefineActivities[protocol.LiveDocRefineAction(s.Action)], s.Action)
 	}
 	edit := livedoc.Edit{ID: s.Edit, Author: s.Author, Activity: activity, At: time.Now(), Reviewed: true}
 	op := livedoc.Op{ID: uuid.NewString(), Base: ld.rev, Client: liveDocDaemonClient, Splices: []livedoc.Splice{splice}}

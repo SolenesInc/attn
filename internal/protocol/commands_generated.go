@@ -89,6 +89,7 @@ var CommandRuns = map[string]Locator{
 	"nav unlink":              LocatorHere,
 	"nav set":                 LocatorHere,
 	"nav rm":                  LocatorHere,
+	"notebook edit":           LocatorHome,
 	"onboarding":              LocatorHome,
 	"onboarding done":         LocatorHome,
 	"onboarding again":        LocatorHome,

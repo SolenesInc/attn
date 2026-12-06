@@ -40,6 +40,7 @@ var catalogFamilies = map[string]bool{
 	"machine":            true,
 	"model":              false,
 	"nav":                true,
+	"notebook":           true,
 	"onboarding":         true,
 	"open":               true,
 	"plugin":             false,

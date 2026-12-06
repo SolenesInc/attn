@@ -48,6 +48,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "machine", usage: "machine ls|ps [--json]", summary: "each machine of this home: capacity, vitals, health and processes", hidden: false },
     TopLevel { name: "model", usage: "model <command>", summary: "call a model through attn as a paired sender; list the model calls attn made and what they cost", hidden: false },
     TopLevel { name: "nav", usage: "nav <command>", summary: "code navigation for a review", hidden: false },
+    TopLevel { name: "notebook", usage: "notebook <command>", summary: "edit a note in the Notebook", hidden: false },
     TopLevel { name: "onboarding", usage: "onboarding [done|again]", summary: "show, finish or restart the Chief's onboarding", hidden: false },
     TopLevel { name: "open", usage: "open", summary: "show the user a markdown document", hidden: false },
     TopLevel { name: "plugin", usage: "plugin <command>", summary: "install, link, reload, update, enable, disable, list or remove plugins", hidden: false },

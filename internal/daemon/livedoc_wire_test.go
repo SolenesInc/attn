@@ -450,6 +450,9 @@ func TestAJournalEntryIsAnOpOnAnOpenJournalAndAPlainWriteOtherwise(t *testing.T)
 	if _, err := cli.AppendJournal("otter", "2026-07-05", "second entry"); err != nil {
 		t.Fatal(err)
 	}
+	if got := liveFile(t, root, "journal/2026-07-05.md"); !strings.Contains(got, "second entry") {
+		t.Fatalf("the entry on the open journal answered before its file held it: %q", got)
+	}
 	entry := editor.next()
 	if entry.Edit == nil || entry.Edit.Author.SessionID != "otter" || entry.Edit.Activity != "Journal entry" {
 		t.Fatalf("the entry on the open journal arrived as %+v, want an op by otter", entry)
@@ -468,6 +471,45 @@ func TestAJournalEntryIsAnOpOnAnOpenJournalAndAPlainWriteOtherwise(t *testing.T)
 	}
 	if got := liveFile(t, root, "journal/2026-07-05.md"); !strings.Contains(got, "first entry") || !strings.Contains(got, "second entry") || !strings.Contains(got, "third entry") {
 		t.Fatalf("the journal holds %q", got)
+	}
+}
+
+func TestAnAgentsAppliedNotebookEditIsInTheFileWhenItAnswersAndLeavesNoDocumentOpen(t *testing.T) {
+	w := newWorldServingDiagnostics(t, "127.0.0.1")
+	root := fsNotebookRoot(t, w)
+	vars := diagVars(w.diagPort)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "otter")
+	setSetting(t, app, "notebook.agent_edits", "apply_all")
+	path := filepath.Join(root, "fox.md")
+	fsWriteFile(t, path, []byte("The quick brown fox jumps.\n"))
+	edit := func(old, replacement, want string) {
+		t.Helper()
+		var answer protocol.NotebookEditResult
+		if err := cli.RunCommand("notebook edit", "otter", map[string]any{"path": path, "old": old, "new": replacement}, &answer); err != nil {
+			t.Fatalf("notebook edit %q: %v", old, err)
+		}
+		if answer.Outcome != protocol.NotebookEditOutcomeApplied || answer.RelPath != "fox.md" {
+			t.Fatalf("notebook edit %q answered %+v, want applied to fox.md", old, answer)
+		}
+		if got := liveFile(t, root, "fox.md"); got != want {
+			t.Fatalf("notebook edit %q answered applied while the file held %q, want %q", old, got, want)
+		}
+	}
+
+	edit("quick", "slow", "The slow brown fox jumps.\n")
+	if open := diagLiveDocs(t, vars); open != 0 {
+		t.Fatalf("after an edit of the closed note diag reports live_docs %d", open)
+	}
+
+	editor := liveOpen(t, app, "fox.md")
+	edit("jumps", "leaps", "The slow brown fox leaps.\n")
+	entry := editor.next()
+	if entry.Edit == nil || entry.Edit.Author.SessionID != "otter" || entry.Edit.Activity != "Notebook edit" || entry.Edit.Reviewed {
+		t.Fatalf("the edit of the open note reached its editor as %+v, want an unreviewed notebook edit by otter", entry)
+	}
+	if written, _ := spanTexts(editor.confirmed, entry.Edit.ID); !slices.Equal(written, []string{"leaps"}) {
+		t.Fatalf("otter's edit wrote %q, want leaps", written)
 	}
 }
 

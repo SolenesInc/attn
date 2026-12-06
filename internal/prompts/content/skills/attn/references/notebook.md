@@ -4,10 +4,11 @@ Load this reference when you read or maintain the attn Notebook, your
 profile's folder of notes. Any agent can read and write it, and the Chief
 maintains its structure. The Notebook outlives any single agent.
 
-The Notebook is a folder of files, mostly markdown. Read the files, and edit
-knowledge notes, with your native tools (Read, Write, Edit, `ls`, `rg`). To
-append a journal entry, run `attn journal append`, which serializes writes at
-the home. There is no `attn notebook` CLI.
+The Notebook is a folder of files, mostly markdown. Read the files with your
+native tools (Read, `ls`, `rg`), and create a note with Write. Edit a note
+that exists with `attn notebook edit`, so the edit is yours and follows the
+user's choice. Append a journal entry with `attn journal append`. Both
+commands write through the home.
 
 `attn settings get notebook.root.effective` prints the root, and the Chief gets
 the root at launch. Each profile sets its folder with `notebook.root`. A blank
@@ -69,7 +70,7 @@ The command creates the day's file with journal frontmatter when needed. Without
 `--date`, it uses the home's date. Use the command from outposts too, so concurrent
 appends share the same writer. Read the resulting file through your local copy.
 
-## Write or edit a knowledge note
+## Write a knowledge note
 
 Create a file under the right PARA directory, such as
 `<root>/knowledge/areas/notebook.md`, with OKF frontmatter and a tight body:
@@ -82,11 +83,41 @@ Create a file under the right PARA directory, such as
       - /journal/2026-06-18.md
     ---
 
-    The Notebook's markdown files are canonical. Edits are plain file writes.
+    The Notebook's markdown files on disk are the source of truth.
 
-To edit, Read the file, then Edit it. These are ordinary on-disk edits. The
-daemon watches the Notebook folder and refreshes any open Notebook view in the
-app when a file changes.
+## Edit a note
+
+Read the note, then replace one passage of it, as your Edit tool does:
+
+```sh
+attn notebook edit <root>/knowledge/areas/notebook.md --old 'The daemon writes the file.' --new 'The daemon writes the file after each change.'
+```
+
+`--old` must appear exactly once in the note. When it appears nowhere or more
+than once, nothing changes and the refusal says which. Copy it from the note
+again, or include more of the text around it. An empty `--new` deletes the
+passage.
+
+The user may have the note open and be typing in it. attn applies your edit
+beside their typing and marks it as yours until they review it. The user's
+`notebook.agent_edits` setting decides whether your edit applies or waits as a
+suggestion:
+
+- `suggest_on_yours`, the default, holds an edit that changes text the user
+  wrote and applies the rest.
+- `suggest_all` holds every edit.
+- `apply_all` applies every edit.
+
+The command says whether it applied or suggested your edit. An applied edit is
+in the file when the command answers, so your next Read sees it. A suggestion
+leaves the file as it was until the user accepts it in the note. Do not make
+the same change with your file tools: that applies what the user chose to
+review.
+
+An edit with your file tools still lands, but it applies at once and is marked
+as yours only when your harness reports the write. `attn notebook edit` takes
+a path in the home's Notebook folder, so on an outpost, edit your copy with
+your file tools.
 
 ## Rules that keep the knowledge base trustworthy
 

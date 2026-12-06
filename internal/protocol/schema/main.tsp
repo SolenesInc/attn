@@ -1720,6 +1720,20 @@ model JournalAppendResult {
   hash: string;
 }
 
+enum NotebookEditOutcome {
+  applied, // the note holds the replacement, and its file did when the command answered
+  suggested, // the replacement waits in the note as a suggestion for the user
+}
+
+// NotebookEditResult says where the replacement went and what became of it:
+// rel_path is the Notebook-relative path of the note.
+model NotebookEditResult {
+  rel_path: string;
+  outcome: NotebookEditOutcome;
+  hash?: string; // applied: the file's content hash after the write
+  suggestion?: string; // suggested: the suggestion's id
+}
+
 // Task status surface: list the durable job queue's records, and retry a
 // failed/dead one. state and kind are plain strings (not enums) so the on-disk
 // record stays self-describing and a new TypeSpec enum cannot trip the quicktype

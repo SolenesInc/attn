@@ -792,3 +792,41 @@ fn with_the_home_on_another_machine_the_folder_chooser_asks_only_the_home_even_f
     );
     rest(&mut world);
 }
+
+fn agent_edit_choice(world: &World, name: &str) -> bool {
+    world
+        .screen()
+        .descendants(Target::key("settings.choice.notebook.agent_edits"))
+        .into_iter()
+        .find(|n| n.role == "radio-button" && n.name.as_deref() == Some(name))
+        .unwrap_or_else(|| panic!("no {name} agent edit choice"))
+        .is("checked")
+}
+
+#[test]
+fn the_agent_edit_choice_starts_on_suggest_on_my_text_and_saves_each_pick() {
+    let (daemon, _) = accepting(&[EFFECTIVE]);
+    let mut world = World::start(daemon);
+    world.resize((960.0, 1400.0));
+    on_desktop(&mut world);
+    assert!(agent_edit_choice(&world, "Suggest on my text"));
+
+    for (name, value) in [("Apply all", "apply_all"), ("Suggest all", "suggest_all")] {
+        world
+            .automate(
+                "press",
+                serde_json::json!({"target": {"role": "radio-button", "name": name}}),
+            )
+            .unwrap_or_else(|why| panic!("press {name}: {why}"));
+        world.settle();
+        assert!(agent_edit_choice(&world, name), "{value}");
+    }
+    assert_eq!(
+        writes(&world),
+        [
+            ("notebook.agent_edits".to_owned(), "apply_all".to_owned()),
+            ("notebook.agent_edits".to_owned(), "suggest_all".to_owned()),
+        ]
+    );
+    rest(&mut world);
+}

@@ -78,6 +78,7 @@ const (
 	CodeNotBuiltIn                  = "not_built_in"
 	CodeNotExported                 = "not_exported"
 	CodeNotFound                    = "not_found"
+	CodeNotInNotebook               = "not_in_notebook"
 	CodeNotOnScreen                 = "not_on_screen"
 	CodeNotShown                    = "not_shown"
 	CodeNotStamped                  = "not_stamped"
@@ -86,6 +87,8 @@ const (
 	CodeNothingToSet                = "nothing_to_set"
 	CodeOtherSeed                   = "other_seed"
 	CodeOtherView                   = "other_view"
+	CodePassageNotFound             = "passage_not_found"
+	CodePassageNotUnique            = "passage_not_unique"
 	CodePlotAndStale                = "plot_and_stale"
 	CodePRWithoutWhenMerged         = "pr_without_when_merged"
 	CodeReferenceNeedsPath          = "reference_needs_path"
@@ -209,6 +212,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"nav unlink":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav set":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav rm":                  {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"notebook edit":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_in_notebook": "Name a markdown file inside your profile's Notebook folder; {attn settings get notebook.root.effective} prints it.", "passage_not_found": "Read the note again and copy {old} exactly as it holds it.", "passage_not_unique": "Include more of the surrounding text in {old}, so it appears once."}},
 		"onboarding":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"onboarding done":         {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"onboarding again":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -771,6 +775,12 @@ type NavSetArgs struct {
 type NavRmArgs struct {
 	Language   string `json:"language,omitempty"`
 	Repository string `json:"repository,omitempty"`
+}
+
+type NotebookEditArgs struct {
+	Path string  `json:"path,omitempty"`
+	Old  string  `json:"old,omitempty"`
+	New  *string `json:"new,omitempty"`
 }
 
 type OnboardingArgs struct {

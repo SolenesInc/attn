@@ -11,7 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestEveryJournalCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
+func TestEveryJournalAndNotebookCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	if err := os.MkdirAll(w.Path("notebook"), 0o700); err != nil {
 		t.Fatal(err)
@@ -25,7 +25,15 @@ func TestEveryJournalCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	if appended["rel_path"] != "journal/2026-07-05.md" {
 		t.Errorf("journal_append answered %v, want journal/2026-07-05.md", appended)
 	}
-	tools.finish("journal_")
+	note := filepath.Join(fsNotebookRoot(t, w), "parser.md")
+	if err := os.WriteFile(note, []byte("The parser is slow.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	edited := tools.object("notebook_edit", map[string]any{"path": note, "old": "slow", "new": "fast"})
+	if edited["outcome"] != "suggested" || edited["rel_path"] != "parser.md" {
+		t.Errorf("notebook_edit of the user's text answered %v, want a suggestion in parser.md", edited)
+	}
+	tools.finish("journal_", "notebook_")
 }
 
 func TestEveryCrewCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {

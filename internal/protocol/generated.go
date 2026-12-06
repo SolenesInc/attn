@@ -9797,6 +9797,25 @@ type NotebookBacklinksResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type NotebookEditOutcome string
+
+const NotebookEditOutcomeApplied NotebookEditOutcome = "applied"
+const NotebookEditOutcomeSuggested NotebookEditOutcome = "suggested"
+
+type NotebookEditResult struct {
+	// Hash corresponds to the JSON schema field "hash".
+	Hash *string `json:"hash,omitempty,omitzero"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome NotebookEditOutcome `json:"outcome"`
+
+	// RelPath corresponds to the JSON schema field "rel_path".
+	RelPath string `json:"rel_path"`
+
+	// Suggestion corresponds to the JSON schema field "suggestion".
+	Suggestion *string `json:"suggestion,omitempty,omitzero"`
+}
+
 type NotebookEntry struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`

@@ -128,6 +128,10 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 		_, err := prreadiness.ParseOwnComments(value)
 		return err
 	},
+	setting.NotebookAgentEdits: func(d *Daemon, key, value string) error {
+		_, err := parseAgentEditPolicy(value)
+		return err
+	},
 	setting.GardenTenderResume: func(d *Daemon, key, value string) error {
 		switch strings.ToLower(strings.TrimSpace(value)) {
 		case "", "on", "off":
