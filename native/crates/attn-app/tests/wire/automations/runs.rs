@@ -424,7 +424,7 @@ fn the_jump_key_never_opens_the_automations_queue_and_the_next_run_key_opens_its
 }
 
 #[test]
-fn settling_the_automations_queue_walks_it_then_returns_to_the_queue_s_oldest_turn() {
+fn settling_the_automations_queue_walks_it_then_the_queue_then_home() {
     let sessions = vec![
         turn("agent", 50),
         run("first", "r1", Some(40)),
@@ -466,28 +466,24 @@ fn settling_the_automations_queue_walks_it_then_returns_to_the_queue_s_oldest_tu
         sent_ids(&world, "desktop_show_session"),
         ["first", "second", "agent"]
     );
-}
 
-#[test]
-fn settling_the_automations_queue_s_last_turn_with_nothing_owed_in_the_queue_goes_home_following_it()
- {
-    let sessions = vec![session("agent", "working"), run("only", "r1", Some(40))];
-    let all: Vec<&Session> = sessions.iter().collect();
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(sessions.clone()))));
     next_run(&mut world);
-    daemon_shows(&mut world, &all, "only");
-    world.gesture(|app| app.key(chord(Action::SessionSettle)));
-    changes(&mut world, run("only", "r1", None));
+    daemon_shows(&mut world, &all, "first");
+    settle(&mut world);
+    changes(&mut world, run("first", "r1", None));
     assert!(at_home(&world), "home once neither queue owes a turn");
 
-    changes(&mut world, run("only", "r1", Some(0)));
+    changes(&mut world, run("first", "r1", Some(0)));
     assert_eq!(
         sent_ids(&world, "desktop_show_session"),
-        ["only"],
+        ["first", "second", "agent", "first"],
         "home follows the queue, not the automations queue"
     );
     changes(&mut world, turn("agent", 0));
-    assert_eq!(sent_ids(&world, "desktop_show_session"), ["only", "agent"]);
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["first", "second", "agent", "first", "agent"]
+    );
 }
 
 #[test]

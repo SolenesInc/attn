@@ -880,25 +880,6 @@ fn nothing_is_sent_until_a_question_is_answered_or_a_note_written() {
     assert!(world.daemon.sent_of("ask_answer").is_empty());
 }
 
-#[test]
-fn the_asking_agents_rows_are_marked_and_open_agent_closes_the_sheet_and_shows_the_agent() {
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
-    );
-    world.open_desktop();
-
-    assert!(has(&world, "sidebar.session.api.ask"));
-    assert!(has(&world, "sidebar.session.web.ask"));
-    open_sheet(&mut world);
-    click(&mut world, "asks.row.a-release");
-    click(&mut world, "asks.open-agent");
-
-    let shows = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shows.last().unwrap()["session_id"], "web");
-    assert!(!has(&world, "asks.sheet"));
-}
-
 fn landing() -> Ask {
     Ask {
         seed_id: Some("s-cache1".into()),
@@ -957,7 +938,7 @@ fn seed_words(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn an_ask_about_a_seed_waits_on_the_agent_whose_stake_it_is_and_names_the_seed() {
+fn an_ask_about_a_seed_marks_and_opens_the_agent_whose_stake_it_is_and_names_the_seed() {
     let successor = Session {
         seed_id: Some("s-cache1".into()),
         ..session("successor", "working")
@@ -968,6 +949,7 @@ fn an_ask_about_a_seed_waits_on_the_agent_whose_stake_it_is_and_names_the_seed()
     );
     world.open_desktop();
 
+    assert!(has(&world, "sidebar.session.api.ask"));
     assert!(has(&world, "sidebar.session.successor.ask"));
     open_sheet(&mut world);
     letter(&mut world, "j");
@@ -980,6 +962,7 @@ fn an_ask_about_a_seed_waits_on_the_agent_whose_stake_it_is_and_names_the_seed()
     click(&mut world, "asks.open-agent");
     let shows = world.daemon.sent_of("desktop_show_session");
     assert_eq!(shows.last().unwrap()["session_id"], "successor");
+    assert!(!has(&world, "asks.sheet"));
 }
 
 #[test]
@@ -1307,11 +1290,12 @@ fn rest_on(world: &mut World, key: &str) {
 }
 
 #[test]
-fn an_agents_open_ask_shows_in_its_tile_header_previews_on_rest_and_opens_in_the_sheet() {
+fn an_agents_ask_chip_previews_on_rest_and_opens_the_sheet_that_a_click_outside_closes() {
     let mut world = start(
         vec![cache_store(), release_day()],
-        vec![api_working(), web_waiting()],
+        vec![api_working(), session("b", "working"), web_waiting()],
     );
+    world.resize((1600.0, 900.0));
     world.open_desktop();
 
     assert_eq!(name(&world, "tile.p0.ask"), "Open ask: Cache store");
@@ -1329,7 +1313,17 @@ fn an_agents_open_ask_shows_in_its_tile_header_previews_on_rest_and_opens_in_the
     click(&mut world, "asks.preview.a-cache1.answer");
 
     assert_eq!(shown(&world).as_deref(), Some("Cache store"));
+    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
     assert!(!has(&world, "tile.p0.ask.popover"));
+
+    let [x, y, _, _] = world.rect("asks.sheet");
+    world.gesture(|app| app.click_at((x as f32 / 2.0, y as f32 + 40.0)));
+    assert!(!has(&world, "asks.sheet"));
+    assert!(has(&world, "tile.p0"));
+
+    click(&mut world, "tile.p0.ask");
+    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
+    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
 }
 
 #[test]
@@ -1409,29 +1403,6 @@ fn the_wheel_scrolls_a_preview_that_overflows_to_its_last_answer_which_opens_tha
     click(&mut world, "asks.preview.a-cache3.answer");
     assert_eq!(shown(&world).as_deref(), Some("Cache region"));
     assert!(!has(&world, "tile.p0.ask.popover"));
-}
-
-#[test]
-fn a_press_on_the_ask_chip_opens_the_sheet_on_its_ask_and_a_click_outside_closes_it() {
-    let beside = |id: &str| session(id, "working");
-    let mut world = start(
-        vec![cache_store(), release_day()],
-        vec![api_working(), beside("b"), web_waiting()],
-    );
-    world.resize((1600.0, 900.0));
-    world.open_desktop();
-    click(&mut world, "tile.p0.ask");
-    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
-
-    let [x, y, _, _] = world.rect("asks.sheet");
-    world.gesture(|app| app.click_at((x as f32 / 2.0, y as f32 + 40.0)));
-    assert!(!has(&world, "asks.sheet"));
-    assert!(has(&world, "tile.p0"));
-
-    click(&mut world, "tile.p0.ask");
-    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
-    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
 }
 
 #[test]

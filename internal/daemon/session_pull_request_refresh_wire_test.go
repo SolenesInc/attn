@@ -406,18 +406,23 @@ func TestAColdPullRequestTheInboxSeesChangeIsAskedAboutAtTheHotPaceAgain(t *test
 	})
 }
 
-func TestACodexWatchIsReadyAtItsSettlingDeadlineNotTheNextPoll(t *testing.T) {
+func TestAWatchIsReadyAtOnceOrAtItsCodexSettlingDeadlineNotTheNextPoll(t *testing.T) {
 	gh := serveRefreshedPullRequest(t)
 	gh.set(func(gh *refreshedPullRequest) { gh.codexThumbsUp = true })
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
-		registerSessions(t, w, cli, "s1")
+		registerSessions(t, w, cli, "s1", "s2")
 		w.advance(protocol.HeatHotInterval / 3)
 		watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeCodex)
 		w.advance(time.Second)
 
 		if pr := onlyPullRequest(t, cli, "s1"); protocol.Deref(pr.ReadinessState) != prreadiness.StateWaiting || protocol.Deref(pr.ReadinessReason) != "codex_settling" {
 			t.Errorf("a pull request Codex just thumbed up = %+v, want it waiting for Codex to settle", pr)
+		}
+		watchPullRequestOn(t, cli, "s2", protocol.PullRequestWatchModeGreen)
+		w.advance(time.Second)
+		if pr := onlyPullRequest(t, cli, "s2"); protocol.Deref(pr.ReadinessState) != prreadiness.StateReady {
+			t.Errorf("while s1 waits on Codex, s2's new green watch = %+v, want it ready at once", pr)
 		}
 		w.advance(prreadiness.CodexSettle)
 		if pr := onlyPullRequest(t, cli, "s1"); protocol.Deref(pr.ReadinessState) != prreadiness.StateReady {
@@ -608,34 +613,30 @@ func TestAnUnwatchedPullRequestGitHubCannotFindForAColdIntervalIsNoLongerAskedAb
 	})
 }
 
-func TestAnUnchangedWatchedPullRequestSendsTheAppNothing(t *testing.T) {
-	serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
+func TestAWatchedPullRequestTellsTheAppOnlyAboutRealChangesEvenInAnOutage(t *testing.T) {
+	gh := serveRefreshedPullRequest(t)
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		registerSessions(t, w, cli, "s1")
-		watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)
+		agent := w.bubbleClaude(t, app, "shop")
+		session := agent.id
+		watchPullRequestOn(t, cli, session, protocol.PullRequestWatchModeGreen)
+		w.advance(time.Second)
+		readInbox(t, cli, session, 0)
+		agent.reply("Read. <!-- attn:state=idle -->")
 		w.advance(protocol.HeatHotInterval)
 
-		first := onlyPullRequest(t, cli, "s1")
-		shown := len(sessionUpdatesOf(app, "s1"))
+		first := onlyPullRequest(t, cli, session)
+		shown := len(sessionUpdatesOf(app, session))
 		w.advance(3 * protocol.HeatHotInterval)
-		latest := onlyPullRequest(t, cli, "s1")
+		latest := onlyPullRequest(t, cli, session)
 		if protocol.Deref(latest.WatchHealth) != "current" || protocol.Deref(latest.StatusFetchedAt) == protocol.Deref(first.StatusFetchedAt) {
 			t.Fatalf("unchanged watch checks lost liveness = %+v", latest)
 		}
-		if again := len(sessionUpdatesOf(app, "s1")); again != shown {
+		if again := len(sessionUpdatesOf(app, session)); again != shown {
 			t.Errorf("three unchanged polls of a watched pull request sent the app %d session updates", again-shown)
 		}
-	})
-}
 
-func TestARepeatedWatchOutageTellsTheAppOnce(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		session := w.bubbleClaude(t, app, "shop").id
-		watchPullRequestOn(t, cli, session, protocol.PullRequestWatchModeGreen)
+		gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
 		w.advance(protocol.HeatHotInterval)
 		if pr := onlyPullRequest(t, cli, session); protocol.Deref(pr.WatchHealth) != "delayed" {
 			t.Fatalf("after a failed poll the watch = %+v, want it delayed", pr)
@@ -806,6 +807,10 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 		first.reply("Ready. <!-- attn:state=idle -->")
 		watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
+		recordPullRequest(t, cli, first.id, shopPull(72))
+		if err := cli.WatchSessionPullRequest(protocol.SessionID(first.id), "", shopPull(72), protocol.PullRequestWatchModeGreen, ""); err != nil {
+			t.Fatal(err)
+		}
 		w.advance(time.Second)
 		readInbox(t, cli, first.id, 0)
 		if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "next day please", false); err != nil {
@@ -823,8 +828,13 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 		next := w.bootBubbleClaude(t, string(nextID))
 		next.reply("Ready. <!-- attn:state=idle -->")
 		items := readInbox(t, cli, next.id, 0).Items
-		if len(items) != 1 || items[0].Address != "member:trellis" || !strings.Contains(inboxContents(items), "monitoring is delayed") {
-			t.Fatalf("next day inbox=%+v", items)
+		if len(items) != 2 {
+			t.Fatalf("next day inbox=%+v, want a delay notice for each of #71 and #72", items)
+		}
+		for _, item := range items {
+			if item.Address != "member:trellis" || !strings.Contains(item.Content, "monitoring is delayed") {
+				t.Fatalf("next day inbox=%+v, want a delay notice for each of #71 and #72", items)
+			}
 		}
 
 		snapshot := []protocol.Session{queriedSession(t, cli, next.id)}
@@ -855,43 +865,16 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 		if err := cli.UnwatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(71)); err != nil {
 			t.Fatal(err)
 		}
-		gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
-		w.advance(protocol.HeatHotInterval)
-		if items := readInbox(t, cli, next.id, 0).Items; len(items) != 0 {
-			t.Fatalf("mail after unwatch=%+v", items)
-		}
-	})
-}
-
-func TestAMemberCanForgetItsWatchFromTheNextDay(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		cli := w.Client()
-		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		first.reply("Ready. <!-- attn:state=idle -->")
-		watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
-		w.advance(time.Second)
-		readInbox(t, cli, first.id, 0)
-		if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "next day", false); err != nil {
+		if err := cli.ForgetSessionPullRequest(protocol.SessionID(next.id), shopPull(72)); err != nil {
 			t.Fatal(err)
 		}
-		if err := cli.Unregister(protocol.SessionID(first.id)); err != nil {
-			t.Fatal(err)
-		}
-		next := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		next.reply("Ready. <!-- attn:state=idle -->")
-		if err := cli.ForgetSessionPullRequest(protocol.SessionID(next.id), shopPull(71)); err != nil {
-			t.Fatal(err)
-		}
-		if err := cli.UnwatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(71)); err == nil {
+		if err := cli.UnwatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(72)); err == nil {
 			t.Fatal("forgotten watch remains")
 		}
 		gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
 		w.advance(protocol.HeatHotInterval)
 		if items := readInbox(t, cli, next.id, 0).Items; len(items) != 0 {
-			t.Fatalf("forgotten watch sent mail=%+v", items)
+			t.Fatalf("mail after unwatching #71 and forgetting #72=%+v", items)
 		}
 	})
 }

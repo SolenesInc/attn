@@ -6,76 +6,65 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAnAsksImagesFromAnOutpostShowAtTheHomeAfterTheSourceIsGone(t *testing.T) {
-	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	turnAsksOn(pair.App)
-	asker := home.Spawn(pair.App, fakeagent.Claude, outpost.Path("work"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
-	terminal := pair.App.Terminal(asker)
-	outpost.LaunchedCarrying(terminal)
-
-	shot := writeImage(t, outpost.Path("work", "shots", "before.png"), 2048)
-	askFile := outpost.Path("work", "ask.md")
-	writeAskFile(t, askFile, "The banner overlaps the tabs:\n\n![before](shots/before.png)\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n")
-	opened := outpost.Run(testworld.Invocation{Terminal: terminal, Args: []string{"ask", "--file", askFile, "--json"}})
-	if opened.Code != 0 {
-		t.Fatalf("ask from the outpost: %+v", opened)
-	}
-	var asked protocol.Ask
-	opened.JSON(t, &asked)
-	removeAll(t, outpost.Path("work"))
-
-	if got := askImage(t, pair.App, asked.ID, outpost.Path("work", "shots", "before.png")); !bytes.Equal(got, shot) {
-		t.Fatalf("the home shows %d bytes for the outpost's image, want its %d", len(got), len(shot))
-	}
-
-	writeAskFile(t, askFile, "About the work.\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n")
-	unknown := outpost.Run(testworld.Invocation{Terminal: terminal, Args: []string{"ask", "--file", askFile, "--seed", "s-nope00"}})
-	if want := "`attn seed search <words>` finds a seed"; unknown.Code == 0 || !strings.Contains(unknown.Stderr, want) {
-		t.Errorf("an ask about an unknown seed, refused by the home, answered code %d and %q, want a refusal that says: %s", unknown.Code, unknown.Stderr, want)
-	}
-}
-
-func TestAnAskWithAnImageFromAnOutpostAgentsToolShowsAtTheHome(t *testing.T) {
+func TestAnAsksImagesFromAnOutpostAgentsToolOrCLIShowAtTheHomeAfterTheSourceIsGone(t *testing.T) {
 	o := newOutpostTools(t, fakeagent.Claude)
 	turnAsksOn(o.pair.App)
 	shop := o.outpost.Path("shop")
 	shot := writeImage(t, filepath.Join(shop, "shots", "before.png"), 2048)
-	_, claude := o.spawn(fakeagent.Claude, shop)
+	asker, claude := o.spawn(fakeagent.Claude, shop)
+	terminal := o.pair.App.Terminal(asker)
 	tools := claudeToolEndpoint(t, claude)
 
 	question := "\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n"
+	asks := map[string]string{}
 	for _, markdown := range []string{
 		"Relative: ![before](shots/before.png)" + question,
 		"Absolute: ![before](" + filepath.Join(shop, "shots", "before.png") + ")" + question,
 	} {
 		var asked protocol.Ask
 		tools.structured(t, "ask", map[string]any{"markdown": markdown}, &asked)
-		if got := askImage(t, o.pair.App, asked.ID, filepath.Join(shop, "shots", "before.png")); !bytes.Equal(got, shot) {
-			t.Fatalf("%q: the home shows %d bytes for the outpost's image, want its %d", markdown, len(got), len(shot))
-		}
+		asks[markdown] = asked.ID
 	}
+	askFile := filepath.Join(shop, "ask.md")
+	writeAskFile(t, askFile, "The banner overlaps the tabs:\n\n![before](shots/before.png)"+question)
+	opened := o.outpost.Run(testworld.Invocation{Terminal: terminal, Args: []string{"ask", "--file", askFile, "--json"}})
+	if opened.Code != 0 {
+		t.Fatalf("ask from the outpost: %+v", opened)
+	}
+	var asked protocol.Ask
+	opened.JSON(t, &asked)
+	asks["attn ask --file "+askFile] = asked.ID
 	missing := tools.call(t, "ask", map[string]any{"markdown": "Gone: ![gone](shots/gone.png)" + question})
 	if want := filepath.Join(shop, "shots", "gone.png"); !missing.IsError || !strings.Contains(missing.Text, want) {
 		t.Errorf("an ask showing a missing image answered error=%v %q, want a refusal naming %s", missing.IsError, missing.Text, want)
 	}
+
+	removeAll(t, shop)
+	for from, id := range asks {
+		if got := askImage(t, o.pair.App, id, filepath.Join(shop, "shots", "before.png")); !bytes.Equal(got, shot) {
+			t.Fatalf("%q: the home shows %d bytes for the outpost's image after it was deleted, want its %d", from, len(got), len(shot))
+		}
+	}
+
 	unknown := tools.call(t, "ask", map[string]any{"markdown": "About the work." + question, "seed": "s-nope00"})
 	if want := "not_found: "; !unknown.IsError || !strings.HasPrefix(unknown.Text, want) || !strings.Contains(unknown.Text, "`seed_search({query: \"<words>\"})`") {
 		t.Errorf("an ask about an unknown seed, refused by the home, answered error=%v %q, want the code %q and the seed_search call", unknown.IsError, unknown.Text, want)
+	}
+	writeAskFile(t, askFile, "About the work."+question)
+	unknownFromCLI := o.outpost.Run(testworld.Invocation{Terminal: terminal, Args: []string{"ask", "--file", askFile, "--seed", "s-nope00"}})
+	if want := "`attn seed search <words>` finds a seed"; unknownFromCLI.Code == 0 || !strings.Contains(unknownFromCLI.Stderr, want) {
+		t.Errorf("attn ask about an unknown seed, refused by the home, answered code %d and %q, want a refusal that says: %s", unknownFromCLI.Code, unknownFromCLI.Stderr, want)
 	}
 	untended := tools.call(t, "ask", map[string]any{"markdown": "About the work." + question, "seed": o.seed})
 	if want := "tend it first (`seed_tend({seed: \"" + o.seed + "\"})`)"; !untended.IsError || !strings.Contains(untended.Text, want) {
@@ -135,6 +124,19 @@ func TestAnAsksImagesStayWithItAndOnesOverTheLimitAreRefused(t *testing.T) {
 	if listed, err := s.Client().AskList(protocol.SessionID(asker)); err != nil || len(listed.Asks) != 2 {
 		t.Fatalf("after the refusals the agent lists %+v (%v), want only its two asks", listed, err)
 	}
+
+	spaced := work + " "
+	red := writeImage(t, filepath.Join(spaced, "shot.png"), 1024)
+	writeImage(t, filepath.Join(work, "shot.png"), 2048)
+	fromSpaced := askAs(t, s, asker, spaced, "Red: ![shot](shot.png)\n")
+	if fromSpaced.BaseDir != spaced {
+		t.Fatalf("the ask resolves its images against %q, want the folder it was asked from, %q", fromSpaced.BaseDir, spaced)
+	}
+	s.Stop()
+	s.Start()
+	if got := askImage(t, s.App(), fromSpaced.ID, filepath.Join(spaced, "shot.png")); !bytes.Equal(got, red) {
+		t.Fatalf("after a restart the ask from a folder whose name ends in a space shows %d bytes for its image, want its own %d", len(got), len(red))
+	}
 }
 
 func TestAnAskOrAmendmentShowingAnImageThatWillNotRenderIsRefusedAndAStoredOneStillReads(t *testing.T) {
@@ -147,63 +149,31 @@ func TestAnAskOrAmendmentShowingAnImageThatWillNotRenderIsRefusedAndAStoredOneSt
 	work := s.Path("work")
 	writeImage(t, filepath.Join(work, "arch.svg"), 256)
 	writeImage(t, filepath.Join(work, "shot.png"), 256)
+	writeImage(t, filepath.Join(work, "layout.png"), 256)
 	question := "\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n"
 	opened := askAs(t, s, asker, work, "About the work."+question)
 
-	for markdown, says := range map[string]string{
-		"![arch](arch.svg)":                     "the ask shows the SVG image arch.svg, which the app and the phone do not draw",
-		"![r](https://example.com/r.png)":       "the ask shows the remote image https://example.com/r.png",
-		"![c](data:image/png;base64,iVBORw0KG)": "the ask shows an image written as a data: URL",
-		"![p](photo.heic)":                      "the ask shows photo.heic as an image",
-		"<img src=\"shot.png\" width=\"500\">":  "the ask shows shot.png in an HTML <img> tag, which the app leaves out",
+	drawnForms := []string{"mermaid", "![alt](path)"}
+	contextLines := []string{"the question's context lines"}
+	for _, refusal := range []struct {
+		stdin, says string
+		pointsTo    []string
+	}{
+		{"Look:\n\n![arch](arch.svg)\n", "the ask shows the SVG image arch.svg, which the app and the phone do not draw", drawnForms},
+		{"Look:\n\n![r](https://example.com/r.png)\n", "the ask shows the remote image https://example.com/r.png", drawnForms},
+		{"Look:\n\n![c](data:image/png;base64,iVBORw0KG)\n", "the ask shows an image written as a data: URL", drawnForms},
+		{"Look:\n\n![p](photo.heic)\n", "the ask shows photo.heic as an image", drawnForms},
+		{"Look:\n\n<img src=\"shot.png\" width=\"500\">\n", "the ask shows shot.png in an HTML <img> tag, which the app leaves out", drawnForms},
+		{":::question\nShip ![layout](layout.png)?\n- [ ] Yes\n- [ ] No\n:::\n", `the image "layout.png" in the first line of question 1`, contextLines},
+		{":::question\nShip <img src=\"layout.png\">?\n- [ ] Yes\n- [ ] No\n:::\n", `the image "layout.png" in the first line of question 1`, contextLines},
+		{":::question\nShip it?\n- [ ] Yes ![layout](layout.png)\n- [ ] No\n:::\n", `the image "layout.png" in the choice "Yes layout" of question 1`, contextLines},
+		{":::question\nShip it?\n- [ ] Yes — as ![layout](layout.png) shows\n- [ ] No\n:::\n", `the image "layout.png" in the note of choice "Yes" in question 1`, contextLines},
 	} {
 		for _, args := range [][]string{{"ask"}, {"ask", "amend", opened.ID}} {
-			refused := s.Run(testworld.Invocation{Session: asker, Dir: work, Stdin: "Look:\n\n" + markdown + "\n", Args: args})
-			if refused.Code == 0 || !strings.Contains(refused.Stderr, says) || !strings.Contains(refused.Stderr, "mermaid") || !strings.Contains(refused.Stderr, "![alt](path)") {
-				t.Errorf("%v showing %s answered code %d and %q, want a refusal that says %q and points to a mermaid block and ![alt](path)", args, markdown, refused.Code, refused.Stderr, says)
-			}
-		}
-	}
-	if listed, err := s.Client().AskList(protocol.SessionID(asker)); err != nil || len(listed.Asks) != 1 || len(listed.Asks[0].Parts) != 2 {
-		t.Fatalf("after the refusals the agent lists %+v (%v), want its one ask, unamended", listed, err)
-	}
-
-	stored, err := s.Client().AskOpen(protocol.SessionID(asker), "", "Before refusals: ![arch](arch.svg) ![r](https://example.com/r.png) <img src=\"shot.png\">"+question, "", work)
-	if err != nil {
-		t.Fatalf("store an ask written before image refusals: %v", err)
-	}
-	s.Stop()
-	s.Start()
-	shown := s.Run(testworld.Invocation{Session: asker, Dir: work, Args: []string{"ask", "show", stored.ID, "--json"}})
-	if shown.Code != 0 || !strings.Contains(shown.Stdout, "arch.svg") {
-		t.Fatalf("a stored ask showing images that will not render, after a restart, shows %+v, want it read with its markdown", shown)
-	}
-	if got := askImage(t, s.App(), stored.ID, filepath.Join(work, "shot.png")); len(got) != 256 {
-		t.Fatalf("the stored ask's HTML image shows %d bytes on the phone's path, want its 256", len(got))
-	}
-}
-
-func TestAnAskOrAmendmentShowingAnImageInALineThatReadsInlineIsRefused(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	turnAsksOn(app)
-	asker := s.Spawn(app, fakeagent.Claude, s.Path("work"))
-	s.Launched(asker)
-	work := s.Path("work")
-	writeImage(t, filepath.Join(work, "layout.png"), 256)
-	opened := askAs(t, s, asker, work, "About the work.\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n")
-
-	for markdown, says := range map[string]string{
-		":::question\nShip ![layout](layout.png)?\n- [ ] Yes\n- [ ] No\n:::\n":               `the image "layout.png" in the first line of question 1`,
-		":::question\nShip <img src=\"layout.png\">?\n- [ ] Yes\n- [ ] No\n:::\n":            `the image "layout.png" in the first line of question 1`,
-		":::question\nShip it?\n- [ ] Yes ![layout](layout.png)\n- [ ] No\n:::\n":            `the image "layout.png" in the choice "Yes layout" of question 1`,
-		":::question\nShip it?\n- [ ] Yes — as ![layout](layout.png) shows\n- [ ] No\n:::\n": `the image "layout.png" in the note of choice "Yes" in question 1`,
-	} {
-		for _, args := range [][]string{{"ask"}, {"ask", "amend", opened.ID}} {
-			refused := s.Run(testworld.Invocation{Session: asker, Dir: work, Stdin: markdown, Args: args})
-			if refused.Code == 0 || !strings.Contains(refused.Stderr, says) || !strings.Contains(refused.Stderr, "the question's context lines") {
-				t.Errorf("%v of %q answered code %d and %q, want a refusal that says %q and points to the context lines", args, markdown, refused.Code, refused.Stderr, says)
+			refused := s.Run(testworld.Invocation{Session: asker, Dir: work, Stdin: refusal.stdin, Args: args})
+			unpointed := slices.ContainsFunc(refusal.pointsTo, func(to string) bool { return !strings.Contains(refused.Stderr, to) })
+			if refused.Code == 0 || !strings.Contains(refused.Stderr, refusal.says) || unpointed {
+				t.Errorf("%v of %q answered code %d and %q, want a refusal that says %q and points to %q", args, refusal.stdin, refused.Code, refused.Stderr, refusal.says, refusal.pointsTo)
 			}
 		}
 	}
@@ -218,27 +188,19 @@ func TestAnAskOrAmendmentShowingAnImageInALineThatReadsInlineIsRefused(t *testin
 	if got := askImage(t, app, inContext.ID, filepath.Join(work, "layout.png")); len(got) != 256 {
 		t.Fatalf("the image in the question's context lines shows %d bytes, want its 256", len(got))
 	}
-}
 
-func TestAnAskFromAFolderWhoseNameEndsInASpaceKeepsItsOwnImageAcrossARestart(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	turnAsksOn(app)
-	asker := s.Spawn(app, fakeagent.Claude, s.Path("work"))
-	s.Launched(asker)
-	spaced := s.Path("work") + " "
-	red := writeImage(t, filepath.Join(spaced, "shot.png"), 1024)
-	writeImage(t, s.Path("work", "shot.png"), 2048)
-	asked := askAs(t, s, asker, spaced, "Red: ![shot](shot.png)\n")
-	if asked.BaseDir != spaced {
-		t.Fatalf("the ask resolves its images against %q, want the folder it was asked from, %q", asked.BaseDir, spaced)
+	stored, err := s.Client().AskOpen(protocol.SessionID(asker), "", "Before refusals: ![arch](arch.svg) ![r](https://example.com/r.png) <img src=\"shot.png\">"+question, "", work)
+	if err != nil {
+		t.Fatalf("store an ask written before image refusals: %v", err)
 	}
-
 	s.Stop()
 	s.Start()
-	if got := askImage(t, s.App(), asked.ID, filepath.Join(spaced, "shot.png")); !bytes.Equal(got, red) {
-		t.Fatalf("after a restart the ask shows %d bytes for its image, want its own %d", len(got), len(red))
+	shown := s.Run(testworld.Invocation{Session: asker, Dir: work, Args: []string{"ask", "show", stored.ID, "--json"}})
+	if shown.Code != 0 || !strings.Contains(shown.Stdout, "arch.svg") {
+		t.Fatalf("a stored ask showing images that will not render, after a restart, shows %+v, want it read with its markdown", shown)
+	}
+	if got := askImage(t, s.App(), stored.ID, filepath.Join(work, "shot.png")); len(got) != 256 {
+		t.Fatalf("the stored ask's HTML image shows %d bytes on the phone's path, want its 256", len(got))
 	}
 }
 

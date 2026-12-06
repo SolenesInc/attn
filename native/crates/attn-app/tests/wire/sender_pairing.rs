@@ -92,8 +92,9 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn asks_about_a_waiting_program_with_its_code_keyboard_first_and_allows_it_with_the_keys() {
-    let (daemon, _) = home(None);
+fn asks_about_a_waiting_program_with_its_code_keyboard_first_allows_it_with_the_keys_and_learns_of_one_after_a_reconnect()
+ {
+    let (daemon, waiting) = home(None);
     daemon.on("sender_pair_decide", |_| {
         vec![
             message(SenderPairDecideResultMessage {
@@ -163,6 +164,15 @@ fn asks_about_a_waiting_program_with_its_code_keyboard_first_and_allows_it_with_
     world.daemon.emit(SendersUpdatedMessage::new());
     world.settle();
     assert_eq!(dialog(&world), None);
+
+    *waiting.lock().unwrap() = Some(deploy_bot());
+    world.reconnect();
+    world.settle();
+    assert_eq!(
+        dialog(&world).as_deref(),
+        Some("Allow “deploy-bot” to send messages as you?")
+    );
+    assert_eq!(world.daemon.sent_of("senders_get").len(), 2);
     rest(&mut world);
 }
 
@@ -203,21 +213,4 @@ fn deny_sends_a_refusal_and_a_failed_decision_keeps_the_request_with_its_reason(
         [("pair-1".to_owned(), false), ("pair-1".to_owned(), true)]
     );
     rest(&mut world);
-}
-
-#[test]
-fn a_reconnected_app_learns_of_a_program_that_asked_while_it_was_away() {
-    let (daemon, waiting) = home(None);
-    let mut world = World::start(daemon);
-    world.settle();
-    assert_eq!(dialog(&world), None);
-
-    *waiting.lock().unwrap() = Some(deploy_bot());
-    world.reconnect();
-    world.settle();
-    assert_eq!(
-        dialog(&world).as_deref(),
-        Some("Allow “deploy-bot” to send messages as you?")
-    );
-    assert_eq!(world.daemon.sent_of("senders_get").len(), 2);
 }

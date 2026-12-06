@@ -59,26 +59,6 @@ func TestClaudeSessionsShowTheirConversationIsSharedWhileBothProcessesRunIt(t *t
 	})
 }
 
-func TestClaudeSessionsStopSharingWhenOneMovesToAnotherConversation(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	cwd := w.Path("shop")
-	first := w.Spawn(app, fakeagent.Claude, cwd)
-	one := w.Launched(first)
-	talk(app, one, first, "plan the release")
-	second := w.Spawn(app, fakeagent.Claude, cwd)
-	two := w.Launched(second)
-	talk(app, two, second, "look at taxes")
-	own := two.ConversationID
-	resumeClaude(app, two, second, one.ConversationID)
-	awaitSharedWith(app, 0, first, second)
-
-	moved := len(app.Log())
-	resumeClaude(app, two, second, own)
-	awaitSharedWith(app, moved, first)
-	awaitSharedWith(app, moved, second)
-}
-
 func TestASessionLaunchedOnAConversationAnotherLiveSessionRunsShowsItShared(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
@@ -111,26 +91,6 @@ func TestPluginSessionsShowTheirConversationIsSharedWhileBothProcessesRunIt(t *t
 	cwd := w.Path("shop")
 	first := w.Spawn(app, fakeagent.Plug, cwd)
 	one := w.Launched(first)
-	second := w.Spawn(app, fakeagent.Plug, cwd)
-	two := w.Launched(second)
-
-	movePlug(app, two, second, "/resume "+one.ConversationID)
-	awaitSharedWith(app, 0, first, second)
-	awaitSharedWith(app, 0, second, first)
-
-	exited := len(app.Log())
-	one.Exit(1)
-	awaitSharedWith(app, exited, first)
-	awaitSharedWith(app, exited, second)
-}
-
-func TestPluginSessionsStopSharingWhenOneMovesToANewConversation(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitAgentAvailable(app, string(fakeagent.Plug))
-	cwd := w.Path("shop")
-	first := w.Spawn(app, fakeagent.Plug, cwd)
-	one := w.Launched(first)
 	second := w.Spawn(app, fakeagent.Plug, cwd, func(m *protocol.SpawnSessionMessage) {
 		m.ResumeSessionID = protocol.Ptr(one.ConversationID)
 	})
@@ -140,6 +100,36 @@ func TestPluginSessionsStopSharingWhenOneMovesToANewConversation(t *testing.T) {
 
 	moved := len(app.Log())
 	movePlug(app, two, second, "/new")
+	awaitSharedWith(app, moved, first)
+	awaitSharedWith(app, moved, second)
+
+	back := len(app.Log())
+	movePlug(app, two, second, "/resume "+one.ConversationID)
+	awaitSharedWith(app, back, first, second)
+	awaitSharedWith(app, back, second, first)
+
+	exited := len(app.Log())
+	one.Exit(1)
+	awaitSharedWith(app, exited, first)
+	awaitSharedWith(app, exited, second)
+}
+
+func TestClaudeSessionsStopSharingWhenOneMovesToAnotherConversation(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	cwd := w.Path("shop")
+	first := w.Spawn(app, fakeagent.Claude, cwd)
+	one := w.Launched(first)
+	talk(app, one, first, "plan the release")
+	second := w.Spawn(app, fakeagent.Claude, cwd)
+	two := w.Launched(second)
+	talk(app, two, second, "look at taxes")
+	own := two.ConversationID
+	resumeClaude(app, two, second, one.ConversationID)
+	awaitSharedWith(app, 0, first, second)
+
+	moved := len(app.Log())
+	resumeClaude(app, two, second, own)
 	awaitSharedWith(app, moved, first)
 	awaitSharedWith(app, moved, second)
 }

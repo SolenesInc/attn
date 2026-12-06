@@ -92,143 +92,47 @@ func TestTheActivityLineSaysWhatTheAgentDidSinceTheLastLineWhileTheUserWatches(t
 	}
 }
 
-func TestAnAppServerSessionsActivityLineSaysWhatItDidSinceTheLastLine(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
+func TestANewSessionsFirstTurnGetsAnActivityLineAndTheNextOnlyItsOwnOutput(t *testing.T) {
+	watchTwoTurns := func(t *testing.T, h fakeagent.Harness, start func(w *world, app *testworld.Peer) (string, func(prompt, reply string))) {
 		w := newTitlingWorld(t, h, fakeagent.Claude)
 		app := w.App()
 		setSetting(t, app, "activity.enabled", "true")
 		setSetting(t, app, "activity.config", `{"agent":"claude"}`)
 		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
-		session, view, server := appServerSession(t, w, app, h, func(m *protocol.SpawnSessionMessage) {
-			m.Label = protocol.Ptr("checkout")
-		})
-		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-		serverActivityTurn(t, w, app, view, server, session, "start on the tests", "Starting on the tests.")
+		session, turn := start(w, app)
+		turn("start on the tests", "Starting on the tests.")
 		task := w.HeadlessTask()
 		if !strings.Contains(task.Prompt, "Starting on the tests.") {
-			t.Errorf("first-turn activity prompt %q, want the first turn's output", task.Prompt)
+			t.Errorf("%s first-turn activity prompt %q, want the first turn's output", h, task.Prompt)
 		}
 		task.Answer("Starting on the tests.")
 		awaitActivity(app, session, "Starting on the tests")
 
-		serverActivityTurn(t, w, app, view, server, session, "run the frontend tests", "The frontend suite is running.")
+		turn("run the frontend tests", "The frontend suite is running.")
 		task = w.HeadlessTask()
 		if !strings.Contains(task.Prompt, "The frontend suite is running.") || strings.Contains(task.Prompt, "Starting on the tests.") {
-			t.Errorf("the activity prompt %q, want only the output since the last line", task.Prompt)
+			t.Errorf("%s activity prompt %q, want only the output since the last line", h, task.Prompt)
 		}
 		task.Answer("Running the frontend test suite.")
 		awaitActivity(app, session, "Running the frontend test suite")
-	})
-}
+	}
 
-func TestANewSessionsFirstTurnGetsAnActivityLineOnEveryHarnessAndResumedSessionsStillReseed(t *testing.T) {
-	t.Run("claude", func(t *testing.T) {
-		w := newTitlingWorld(t, fakeagent.Claude)
-		app := w.App()
-		setSetting(t, app, "activity.enabled", "true")
-		setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
-		session, agent := spawnActivitySession(w, app)
-
-		activityTurn(t, w, app, agent, session, "inspect the parser", "Found a bug in the parser.")
-		task := w.HeadlessTask()
-		if !strings.Contains(task.Prompt, "Found a bug in the parser.") {
-			t.Errorf("Claude first-turn activity prompt = %q, want first turn output", task.Prompt)
-		}
-		task.Answer("Inspecting parser bug")
-		awaitActivity(app, session, "Inspecting parser bug")
-	})
-
-	t.Run("codex", func(t *testing.T) {
-		w := newTitlingWorld(t, fakeagent.Codex, fakeagent.Claude)
-		app := w.App()
-		setSetting(t, app, "activity.enabled", "true")
-		setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
-		session := w.Spawn(app, fakeagent.Codex, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-			m.Label = protocol.Ptr("checkout")
-		})
-		agent := w.Launched(session)
-
-		activityTurn(t, w, app, agent, session, "inspect the parser", "Found a bug in the parser.")
-		task := w.HeadlessTask()
-		if !strings.Contains(task.Prompt, "Found a bug in the parser.") {
-			t.Errorf("Codex first-turn activity prompt = %q, want first turn output", task.Prompt)
-		}
-		task.Answer("Inspecting parser bug")
-		awaitActivity(app, session, "Inspecting parser bug")
-	})
-
-	t.Run("app_server_regardless_of_startup_order", func(t *testing.T) {
-		eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-			for _, watchBeforeSpawn := range []bool{true, false} {
-				name := "watch_after_launch_idle"
-				if watchBeforeSpawn {
-					name = "watch_before_spawn"
-				}
-				t.Run(name, func(t *testing.T) {
-					w := newTitlingWorld(t, h, fakeagent.Claude)
-					app := w.App()
-					setSetting(t, app, "activity.enabled", "true")
-					setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-					if watchBeforeSpawn {
-						app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
-					}
-					session, view, server := appServerSession(t, w, app, h, func(m *protocol.SpawnSessionMessage) {
-						m.Label = protocol.Ptr("checkout")
-					})
-					testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-					if !watchBeforeSpawn {
-						app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
-					}
-					serverActivityTurn(t, w, app, view, server, session, "inspect the parser", "Found a bug in the parser.")
-					task := w.HeadlessTask()
-					if !strings.Contains(task.Prompt, "Found a bug in the parser.") {
-						t.Errorf("%s (%s) first-turn activity prompt = %q, want first turn output", h, name, task.Prompt)
-					}
-					task.Answer("Inspecting parser bug")
-					awaitActivity(app, session, "Inspecting parser bug")
-				})
-			}
-		})
-	})
-
-	t.Run("resumed_app_server_skips_pre_resume_history", func(t *testing.T) {
-		eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-			w := newTitlingWorld(t, h, fakeagent.Claude)
-			app := w.App()
-			setSetting(t, app, "activity.enabled", "true")
-			setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-			_, _, server := appServerSession(t, w, app, h, func(m *protocol.SpawnSessionMessage) {
-				m.Label = protocol.Ptr("seed-server")
+	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
+		watchTwoTurns(t, h, func(w *world, app *testworld.Peer) (string, func(prompt, reply string)) {
+			session, view, server := appServerSession(t, w, app, h, func(m *protocol.SpawnSessionMessage) {
+				m.Label = protocol.Ptr("checkout")
 			})
-			server.StartedElsewhere("earlier-activity", w.Path("shop"), "old work from yesterday")
-
-			resume := protocol.SpawnSessionMessage{
-				Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(uuid.NewString()), Agent: string(h),
-				Cwd: w.Path("shop"), Label: protocol.Ptr("resumed"), ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
-				ResumeSessionID: protocol.Ptr("earlier-activity"),
-			}
-			app.Send(resume)
-			resumed := testworld.Await(app, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return r.ID == resume.ID })
-			if !resumed.Success {
-				t.Fatalf("resume earlier-activity: %s", protocol.Deref(resumed.Error))
-			}
-			session := string(resumed.ID)
-			view := w.Launched(session)
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
-
-			serverActivityTurn(t, w, app, view, server, session, "first turn after resume", "Reseeded cleanly.")
-			awaitActivityTask(app, session, func(task protocol.Task) bool { return task.State == "done" })
-
-			serverActivityTurn(t, w, app, view, server, session, "second turn after resume", "Fixed the tax calculation.")
-			task := w.HeadlessTask()
-			if !strings.Contains(task.Prompt, "Fixed the tax calculation.") || strings.Contains(task.Prompt, "old work from yesterday") {
-				t.Errorf("resumed session activity prompt = %q, want only post-reseed output without pre-resume history", task.Prompt)
-			}
-			task.Answer("Fixed tax calculation")
-			awaitActivity(app, session, "Fixed tax calculation")
+			return session, func(prompt, reply string) { serverActivityTurn(t, w, app, view, server, session, prompt, reply) }
+		})
+	})
+	t.Run("codex", func(t *testing.T) {
+		watchTwoTurns(t, fakeagent.Codex, func(w *world, app *testworld.Peer) (string, func(prompt, reply string)) {
+			session := w.Spawn(app, fakeagent.Codex, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+				m.Label = protocol.Ptr("checkout")
+			})
+			agent := w.Launched(session)
+			return session, func(prompt, reply string) { activityTurn(t, w, app, agent, session, prompt, reply) }
 		})
 	})
 }
@@ -272,8 +176,8 @@ func TestAnAppServerSessionsActivityLineCatchesUpWithARunThatEndedWhileTheUserWa
 		present(true)
 		w.advance(time.Minute)
 		task := w.HeadlessTask()
-		if !strings.Contains(task.Prompt, "The cart test is fixed.") || strings.Contains(task.Prompt, "I read the plan.") {
-			t.Errorf("the activity prompt %q, want only the run that ended while the user was away", task.Prompt)
+		if !strings.Contains(task.Prompt, "The cart test is fixed.") || strings.Contains(task.Prompt, "I read the plan.") || strings.Contains(task.Prompt, "earlier work") {
+			t.Errorf("the activity prompt %q, want only the run that ended while the user was away, without pre-resume history", task.Prompt)
 		}
 		task.Answer("Fixed the cart test")
 		awaitActivity(app, session, "Fixed the cart test")

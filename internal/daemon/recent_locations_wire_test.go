@@ -43,7 +43,7 @@ func TestRecentLocationsRankByFrecencyBeforeApplyingTheLimit(t *testing.T) {
 	})
 }
 
-func TestRecentLocationsCollapseWorktreesIntoTheirMainRepo(t *testing.T) {
+func TestTheLauncherCollapsesWorktreesIntoTheirMainRepoAndMarksOnlyItAsARepo(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	repo := newRepo(t, "shop")
@@ -68,17 +68,10 @@ func TestRecentLocationsCollapseWorktreesIntoTheirMainRepo(t *testing.T) {
 	if got := locationPaths(locations); !slices.Equal(got, []string{repo, subdirectory}) {
 		t.Fatalf("recent locations = %v, want the worktrees merged into %s and its subdirectory kept apart", got, repo)
 	}
-	if locations[0].UseCount != 3 {
-		t.Errorf("%s = %+v, want the three worktree uses merged into it", repo, locations[0])
+	if locations[0].UseCount != 3 || protocol.Deref(locations[0].RepoRoot) != repo {
+		t.Errorf("%s = %+v, want the three worktree uses merged into it and its repo_root", repo, locations[0])
 	}
-}
 
-func TestLauncherRepositoryMetadata(t *testing.T) {
-	w := newWorld(t)
-	app := pickerApp(w)
-	repo := newRepo(t, "launcher-repo")
-	worktree := filepath.Join(filepath.Dir(repo), "launcher-worktree")
-	runGit(t, repo, "worktree", "add", "-b", "launcher-feature", worktree)
 	listing := browseForPicker(app, filepath.Dir(repo)+"/", nil)
 	if !listing.Success {
 		t.Fatal(protocol.Deref(listing.Error))
@@ -89,13 +82,8 @@ func TestLauncherRepositoryMetadata(t *testing.T) {
 			t.Fatalf("listing missing %s: %+v", path, listing.Entries)
 		}
 		if got := protocol.Deref(listing.Entries[index].IsRepo); got != (path == repo) {
-			t.Errorf("is_repo(%s) = %v", path, got)
+			t.Errorf("is_repo(%s) = %v, want true only for the main checkout", path, got)
 		}
-	}
-	workIn(t, w, app, worktree)
-	locations := recentLocations(app, 0)
-	if len(locations) != 1 || locations[0].Path != repo || protocol.Deref(locations[0].RepoRoot) != repo {
-		t.Fatalf("worktree recent = %+v, want main checkout with repo_root", locations)
 	}
 }
 

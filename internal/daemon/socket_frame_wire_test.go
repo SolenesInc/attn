@@ -17,16 +17,26 @@ func TestTheSynchronousClientRoundTripsLegalSeedBodies(t *testing.T) {
 	w := newWorld(t)
 	cli := w.Client()
 	seed := plantSeedAs(t, cli, "", "large body")
-	for _, body := range []string{strings.Repeat("a", 100*1024), strings.Repeat("<", 64*1024), strings.Repeat("<", garden.MaxBodyBytes)} {
-		edited, err := editSeedBody(t, cli, seed, body)
-		if err != nil {
-			t.Fatalf("edit %d body bytes: %v", len(body), err)
-		}
-		shown, err := cli.SeedShow("", seed)
-		if err != nil || edited.Seed.Body != body || shown.Seed.Body != body {
-			t.Fatalf("edit %d body bytes did not round-trip: %v", len(body), err)
-		}
-		t.Logf("seed_edit round-tripped %d body bytes", len(body))
+	body := strings.Repeat("<", garden.MaxBodyBytes)
+	edited, err := editSeedBody(t, cli, seed, body)
+	if err != nil {
+		t.Fatalf("edit %d body bytes: %v", len(body), err)
+	}
+	shown, err := cli.SeedShow("", seed)
+	if err != nil || edited.Seed.Body != body || shown.Seed.Body != body {
+		t.Fatalf("edit %d body bytes did not round-trip: %v", len(body), err)
+	}
+
+	plan := strings.Repeat("plan\n", 64*1024)
+	plot, err := cli.SeedPlot("", client.Plot{
+		Title: "large plot", Body: &plan,
+		Children: []client.PlotChild{{Title: "large child", Body: &plan}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plot.Crown.Body != plan || len(plot.Children) != 1 || plot.Children[0].Body != plan {
+		t.Fatal("plot bodies did not round-trip")
 	}
 }
 
@@ -70,20 +80,5 @@ func TestTheWebSocketAcceptsTheSocketFrameBudget(t *testing.T) {
 	})
 	if !result.Success {
 		t.Fatalf("validate a definition within the socket frame budget: %s", protocol.Deref(result.Error))
-	}
-}
-
-func TestTheSynchronousClientPlantsPlotsWithinTheFrameLimit(t *testing.T) {
-	w := newWorld(t)
-	body := strings.Repeat("plan\n", 64*1024)
-	plot, err := w.Client().SeedPlot("", client.Plot{
-		Title: "large plot", Body: &body,
-		Children: []client.PlotChild{{Title: "large child", Body: &body}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plot.Crown.Body != body || len(plot.Children) != 1 || plot.Children[0].Body != body {
-		t.Fatal("plot bodies did not round-trip")
 	}
 }

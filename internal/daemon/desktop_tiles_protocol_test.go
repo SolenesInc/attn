@@ -143,19 +143,6 @@ func TestUpdatingATileValidatesItsParamsByKind(t *testing.T) {
 	}
 }
 
-func TestABrowserTileDocksWithoutAnAddressAndTakesOneLater(t *testing.T) {
-	w := newDesktopTilesWorld(t)
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-browser", "tile_kind": "browser", "edge": "right"})
-	if tile := w.tile("tile-browser"); tile.TileKind != "browser" || tile.TileParams != "" {
-		t.Fatalf("an empty browser dock gave %+v", tile)
-	}
-
-	w.apply(map[string]any{"cmd": protocol.CmdDesktopUpdateTile, "tile_id": "tile-browser", "tile_params": "https://example.com/typed"})
-	if got := w.tile("tile-browser").TileParams; got != "https://example.com/typed" {
-		t.Fatalf("the typed address stored %q", got)
-	}
-}
-
 func TestATileCanOnlyFollowAnAgentOfItsOwnProfile(t *testing.T) {
 	w := newDesktopTilesWorld(t)
 	elsewhere := w.mustSend(w.client, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "elsewhere"})
@@ -215,6 +202,14 @@ func TestDockingATileValidatesItsParamsLikeAnUpdate(t *testing.T) {
 	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-machines", "tile_kind": "machines", "edge": "right"})
 	if tile := w.tile("tile-machines"); tile.TileKind != "machines" || tile.TileParams != "" {
 		t.Fatalf("a machines dock stored %+v", tile)
+	}
+	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-browser", "tile_kind": "browser", "edge": "right"})
+	if tile := w.tile("tile-browser"); tile.TileKind != "browser" || tile.TileParams != "" {
+		t.Fatalf("an empty browser dock gave %+v", tile)
+	}
+	w.apply(map[string]any{"cmd": protocol.CmdDesktopUpdateTile, "tile_id": "tile-browser", "tile_params": "https://example.com/typed"})
+	if got := w.tile("tile-browser").TileParams; got != "https://example.com/typed" {
+		t.Fatalf("the typed address stored %q", got)
 	}
 
 	notes := filepath.Join(t.TempDir(), "notes.md")

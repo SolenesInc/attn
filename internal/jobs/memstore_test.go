@@ -146,9 +146,3 @@ func (m *memStore) TrimDone(cutoff time.Time) (int, error) {
 	}
 	return trimmed, nil
 }
-
-func (m *memStore) count() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.jobs)
-}

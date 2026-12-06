@@ -68,6 +68,19 @@ func TestReplacingAndReloadingTheDriverOfALiveSessionKeepsTheSessionWorking(t *t
 	}
 	converse(t, app, session, run, "after the replacement")
 
+	broken := plugSource(t, w, w.Path("sources", "broken"), "0.3.0", pluginsCrash)
+	result := pluginsRequest(app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: broken}, "install")
+	if refusal := protocol.Deref(result.Error); result.Success || !strings.Contains(refusal, "exited before it connected") || !strings.Contains(refusal, "restored the previous copy") {
+		t.Fatalf("installing a plugin that exits at once answered %+v, want a failure that says it restored the previous copy", result)
+	}
+	plugListed(app, "attn-plug back at 0.2.0 and connected", func(p protocol.PluginInfo) bool {
+		return p.Version == "0.2.0" && p.Connected && protocol.Deref(p.Source) == copied
+	})
+	if leftovers, _ := filepath.Glob(filepath.Join(w.Dir, "plugins", ".attn-plug.*")); len(leftovers) != 0 {
+		t.Errorf("the rolled-back replacement left %v behind", leftovers)
+	}
+	converse(t, app, session, run, "after the rollback")
+
 	checkout := plugSource(t, w, w.Path("sources", "checkout"), "0.3.0", "")
 	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "attn-plug")
 	plugListed(app, "attn-plug 0.3.0 linked to its checkout", func(p protocol.PluginInfo) bool {
@@ -81,27 +94,4 @@ func TestReplacingAndReloadingTheDriverOfALiveSessionKeepsTheSessionWorking(t *t
 	converse(t, app, session, run, "after the reload")
 
 	pluginsRefused(t, app, protocol.UninstallPluginMessage{Cmd: protocol.CmdUninstallPlugin, Name: "attn-plug"}, "uninstall", "active delegated run")
-}
-
-func TestAReplacementThatNeverConnectsRestoresThePreviousCopy(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitHarnessOffered(app, "plug")
-	session := w.Spawn(app, fakeagent.Plug, w.Path("shop"))
-	run := w.Launched(session)
-	working := plugSource(t, w, w.Path("sources", "working"), "0.2.0", "")
-	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: working}, "install", "attn-plug")
-
-	broken := plugSource(t, w, w.Path("sources", "broken"), "0.3.0", pluginsCrash)
-	result := pluginsRequest(app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: broken}, "install")
-	if refusal := protocol.Deref(result.Error); result.Success || !strings.Contains(refusal, "exited before it connected") || !strings.Contains(refusal, "restored the previous copy") {
-		t.Fatalf("installing a plugin that exits at once answered %+v, want a failure that says it restored the previous copy", result)
-	}
-	plugListed(app, "attn-plug back at 0.2.0 and connected", func(p protocol.PluginInfo) bool {
-		return p.Version == "0.2.0" && p.Connected && protocol.Deref(p.Source) == working
-	})
-	if leftovers, _ := filepath.Glob(filepath.Join(w.Dir, "plugins", ".attn-plug.*")); len(leftovers) != 0 {
-		t.Errorf("the rolled-back replacement left %v behind", leftovers)
-	}
-	converse(t, app, session, run, "after the rollback")
 }

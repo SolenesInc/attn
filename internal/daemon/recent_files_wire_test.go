@@ -530,36 +530,28 @@ func paths(files []protocol.FileActivity) []string {
 	return out
 }
 
-func TestAMarkdownFileAnAppServerAgentEditsThroughAFileURLIsARecentFileAtItsPath(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		session, view, server := appServerSession(t, w, app, h)
-		notes := w.Path("notes", "my notes.md")
-		writeMarkdownFile(t, notes)
-		promptUntilWorking(app, session, view, server, "write my notes")
-		server.ToolCall(view.ConversationID, writeMarkdownCall((&url.URL{Scheme: "file", Path: notes}).String()))
-		awaitServerFeed(app, session, view.ConversationID, server, 100)
-		if got := paths(recentFiles(app, 0)); !slices.Equal(got, []string{notes}) {
-			t.Fatalf("recent files = %q, want the notes the agent wrote at %s", got, notes)
-		}
-	})
-}
-
 func TestAMarkdownFileAnAppServerAgentEditsIsARecentFile(t *testing.T) {
 	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
 		w := newWorld(t, h)
 		app := w.App()
 		session, view, server := appServerSession(t, w, app, h)
 		plan := w.Path("shop", "docs", "plan.md")
+		notes := w.Path("notes", "my notes.md")
 		writeMarkdownFile(t, plan)
-		promptUntilWorking(app, session, view, server, "write the plan")
+		writeMarkdownFile(t, notes)
+		promptUntilWorking(app, session, view, server, "write the plan and my notes")
 		server.ToolCall(view.ConversationID, writeMarkdownCall("docs/plan.md"))
+		server.ToolCall(view.ConversationID, writeMarkdownCall((&url.URL{Scheme: "file", Path: notes}).String()))
 		server.ToolCall(view.ConversationID, writeMarkdownCall("main.go"))
 		awaitServerFeed(app, session, view.ConversationID, server, 100)
 		files := recentFiles(app, 0)
-		if got := paths(files); !slices.Equal(got, []string{plan}) || files[0].Source != "edited" || string(protocol.Deref(files[0].SessionID)) != session {
-			t.Fatalf("recent files = %+v, want the plan the agent wrote, edited by %s", files, session)
+		if got := paths(files); len(got) != 2 || !slices.Contains(got, plan) || !slices.Contains(got, notes) {
+			t.Fatalf("recent files = %q, want the plan the agent wrote and the notes it wrote through a file URL at %s", got, notes)
+		}
+		for _, file := range files {
+			if file.Source != "edited" || string(protocol.Deref(file.SessionID)) != session {
+				t.Errorf("recent file %+v, want it edited by %s", file, session)
+			}
 		}
 	})
 }

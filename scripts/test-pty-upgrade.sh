@@ -70,4 +70,4 @@ if [ -z "${ATTN_E2E_BIN:-}" ]; then
   bash scripts/rust-cli.sh build --out "$test_root/current/attn"
   export ATTN_E2E_BIN="$test_root/current/attn"
 fi
-go test ./cmd/attnd -run '^(TestSessionsSurviveDaemonRestartsAndSharedHostGenerations|TestAnUpdateFromTheRelease.*|TestAFreshInstallFindsItsHost.*|TestATerminalOpenedBeforeTheFirstHostCheck.*|TestAfterAnUpdateAReboot.*|TestAHostThatCannotRun.*|TestAMachineWithOnlyAttn.*|TestDirectLaunchStartsAgents.*|TestAPhoneReattachesToAHost.*|TestKillingTheDaemonDuringAHostMove.*|TestAnOutpostOnTheRelease.*|TestAnOutpostAddedByAddress.*)$' -count=1 -timeout=180s -v "$@"
+go test ./cmd/attnd -run '^(TestSessionsSurviveDaemonRestartsAndSharedHostGenerations|TestAnUpdateFromTheRelease.*|TestAFreshInstallFindsItsHost.*|TestAfterAnUpdateAReboot.*|TestDirectLaunchStartsAgents.*|TestTerminalTextSurvivesAnUpgrade|TestAPhoneThatReconnectsWhileTheHomeStartsOpensItsTerminalOnceTheHomeHasRecovered|TestKillingTheDaemonDuringAHostMove.*|TestAnOutpostOnTheRelease.*|TestAnOutpostAddedByAddress.*)$' -count=1 -timeout=180s -v "$@"

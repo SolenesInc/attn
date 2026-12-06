@@ -94,9 +94,13 @@ func markedAfterAnsweringItsFinishedCheck(t *testing.T) (*world, *testworld.Peer
 	return w, app, marked, agent
 }
 
-func TestTheUsersSettleClosesAnAgentTheSupervisorMarkedFinished(t *testing.T) {
+func TestAFinishedMarkClearsWhileTheSupervisorIsOffAndClosesTheAgentAtTheUsersSettle(t *testing.T) {
 	w, app, marked, _ := markedAfterAnsweringItsFinishedCheck(t)
 	session := string(marked.ID)
+	setSetting(t, app, "attention_supervisor", "false")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.Attention == nil })
+	setSetting(t, app, "attention_supervisor", "true")
+	testworld.AwaitSession(app, session, markedFinished)
 	w.advance(4 * time.Hour)
 	if still := queriedSession(t, w.Client(), session); !markedFinished(still) {
 		t.Fatalf("4 hours after the mark the agent carries %+v, want it open and still marked", still.Attention)
@@ -123,42 +127,6 @@ func TestAFinishedMarkEndsWhenTheUserPromptsTheAgentAgain(t *testing.T) {
 	if closedAt := protocol.Deref(showSession(t, w.Client(), session).ClosedAt); closedAt != "" {
 		t.Errorf("settling the agent after the user prompted it closed it at %s", closedAt)
 	}
-}
-
-func TestSettlingAnAgentTheSupervisorDidNotMarkFinishedOnlySettlesIt(t *testing.T) {
-	t.Run("an open verdict", func(t *testing.T) {
-		w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-		session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-		owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
-		settleFromApp(app, owed)
-		if closedAt := protocol.Deref(showSession(t, w.Client(), session).ClosedAt); closedAt != "" {
-			t.Errorf("settling the turn an open verdict opened closed the agent at %s", closedAt)
-		}
-	})
-	t.Run("a quiet verdict", func(t *testing.T) {
-		w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
-			task.Answer(`{"verdict":"QUIET","reason":"the reviewer will report back"}`)
-		})
-		session, agent, settled := settledAgent(t, w, app)
-		answering, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-		stopped := runEnds(w, app, agent, answering, "The review found nothing to fix.")
-		w.awaitTimer(daemon.AttentionStopTimer)
-		w.advance(attentionStopWait)
-		if got := explainedVerdict(t, w, session); !strings.HasPrefix(got, "quiet") {
-			t.Fatalf("state explain prints the verdict %q, want quiet", got)
-		}
-		app.TypeLine(session, "now add refunds by card")
-		agent.Prompted()
-		working := testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-		owed := runEnds(w, app, agent, working, "Added refunds by card.")
-		if !protocol.Deref(owed.TurnOwed) {
-			t.Fatalf("the user's run stopped without opening a turn: %+v", owed)
-		}
-		settleFromApp(app, owed)
-		if closedAt := protocol.Deref(showSession(t, w.Client(), session).ClosedAt); closedAt != "" {
-			t.Errorf("settling an agent the supervisor called quiet closed it at %s", closedAt)
-		}
-	})
 }
 
 func TestTheSupervisorClosesADelegateWhoseStakeIsDoneAndWhoseDispatcherWatchesIt(t *testing.T) {
@@ -274,19 +242,4 @@ func TestTheSupervisorLeavesADelegateThatIsStillWorkingOpenThoughItsStakeIsDone(
 			t.Errorf("the supervisor closed the working delegate at %s", closedAt)
 		}
 	})
-}
-
-func TestDisablingTheSupervisorClearsFinishedMarks(t *testing.T) {
-	_, app, marked, _ := markedAfterAnsweringItsFinishedCheck(t)
-	session := string(marked.ID)
-	setSetting(t, app, "attention_supervisor", "false")
-	cleared := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.Attention == nil })
-	if cleared.Attention != nil {
-		t.Fatalf("after disabling the supervisor the session still carries %+v", cleared.Attention)
-	}
-	setSetting(t, app, "attention_supervisor", "true")
-	restored := testworld.AwaitSession(app, session, markedFinished)
-	if !markedFinished(restored) {
-		t.Fatalf("after re-enabling the supervisor the session carries %+v, want finished mark", restored.Attention)
-	}
 }

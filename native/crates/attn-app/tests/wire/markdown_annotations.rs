@@ -30,8 +30,6 @@ struct Kept {
     popped: bool,
     /// The tile shows seed `s-plan` instead of the file, tended by the session named, if any.
     seed: Option<Option<&'static str>>,
-    /// The window is narrow enough that the tile's header has no room for an overall note.
-    narrow: bool,
     /// The smallest window attn supports, 800 by 600 at 150% text.
     smallest: bool,
 }
@@ -190,7 +188,6 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
     let seed = kept.lock().unwrap().seed.is_some();
     let size = match *kept.lock().unwrap() {
         Kept { smallest: true, .. } => (800.0, 600.0),
-        Kept { narrow: true, .. } => (2100.0, 900.0),
         _ => (2600.0, 900.0),
     };
     let mut world = World::start_sized(daemon, size);
@@ -818,7 +815,7 @@ fn review_notes_list_marks_in_reading_order_and_remove_or_clear_them() {
 }
 
 #[test]
-fn a_card_brings_its_mark_into_view_and_an_overall_note_is_written_from_the_header() {
+fn a_card_brings_its_mark_into_view_and_an_overall_note_is_written_from_the_header_or_the_notes() {
     let (mut world, kept) = start_with(
         DOC,
         holding(vec![held("early", "deletion", "tile layout", None)]),
@@ -854,17 +851,8 @@ fn a_card_brings_its_mark_into_view_and_an_overall_note_is_written_from_the_head
         (1, Some("Ship it"))
     );
     assert!(global[0].get("anchor").is_none_or(Value::is_null));
-}
 
-#[test]
-fn a_narrow_tile_drops_the_headers_overall_note_and_the_review_notes_write_one() {
-    let (mut world, kept) = start_with(
-        DOC,
-        Kept {
-            narrow: true,
-            ..holding(vec![held("early", "deletion", "tile layout", None)])
-        },
-    );
+    world.resize((2100.0, 900.0));
     let [_, _, width, _] = world
         .screen()
         .bounds(Target::key("tile.m.document"))
@@ -877,17 +865,17 @@ fn a_narrow_tile_drops_the_headers_overall_note_and_the_review_notes_write_one()
             .is_none(),
         "the header has no room for an overall note"
     );
-    assert_eq!(label_of(&world, "notes").as_deref(), Some("Notes 1"));
+    assert_eq!(label_of(&world, "notes").as_deref(), Some("Notes 2"));
 
     click(&mut world, "notes");
     click(&mut world, "notes.overall");
-    world.gesture(|app| app.type_text("Ship it"));
+    world.gesture(|app| app.type_text("Then measure it"));
     click(&mut world, "composer.save");
     pause(&mut world);
     assert!(
         marks(&kept)
             .iter()
-            .any(|m| m["type"] == "global" && m["text"] == "Ship it")
+            .any(|m| m["type"] == "global" && m["text"] == "Then measure it")
     );
 }
 
@@ -1005,7 +993,7 @@ fn the_draft_is_read_again_when_the_daemon_says_it_changed() {
 }
 
 #[test]
-fn send_delivers_to_the_bound_session_then_says_sent_and_offers_the_destination_again() {
+fn send_or_its_key_delivers_to_the_bound_session_then_says_sent_and_offers_the_destination_again() {
     let (mut world, kept) = start_with(
         DOC,
         holding(vec![held("m1", "comment", "first paint", Some("hm"))]),
@@ -1057,6 +1045,26 @@ fn send_delivers_to_the_bound_session_then_says_sent_and_offers_the_destination_
         label_of(&world, "send.to").as_deref(),
         Some("Annotation destination: Agent a")
     );
+
+    select(&mut world, "b1", 22..28);
+    click(&mut world, "toolbar.delete");
+    world.gesture(|app| app.click(Target::key("tile.m")));
+    world.settle();
+    let chord = if mac() {
+        "cmd+enter"
+    } else {
+        "ctrl+shift+enter"
+    };
+    world.gesture(|app| app.press(chord));
+    world.settle();
+    let submitted = world.daemon.sent_of("markdown_annotations_submit");
+    assert_eq!(
+        submitted
+            .iter()
+            .map(|r| r["target_session_id"].as_str())
+            .collect::<Vec<_>>(),
+        [Some("s-a"), Some("s-a")]
+    );
 }
 
 #[test]
@@ -1091,24 +1099,6 @@ fn a_send_the_session_could_not_take_keeps_the_marks_and_says_why() {
         );
         assert_eq!(marks(&kept).len(), 1, "{status}");
     }
-}
-
-#[test]
-fn the_send_key_sends_the_marks_of_the_document_tile_that_holds_the_keyboard() {
-    let (mut world, _) = start_with(
-        DOC,
-        holding(vec![held("m1", "comment", "first paint", Some("hm"))]),
-    );
-    world.gesture(|app| app.click(Target::key("tile.m")));
-    world.settle();
-    let chord = if mac() {
-        "cmd+enter"
-    } else {
-        "ctrl+shift+enter"
-    };
-    world.gesture(|app| app.press(chord));
-    world.settle();
-    assert_eq!(world.daemon.sent_of("markdown_annotations_submit").len(), 1);
 }
 
 #[test]
@@ -1620,45 +1610,6 @@ fn a_document_whose_file_went_missing_keeps_its_header_controls() {
 }
 
 #[test]
-fn the_send_menu_and_the_notes_count_stay_whole_beside_a_long_named_session_in_the_smallest_window()
-{
-    for marks in [
-        Vec::new(),
-        vec![held("early", "deletion", "tile layout", None)],
-    ] {
-        let noted = !marks.is_empty();
-        let (world, _) = start_with(
-            DOC,
-            Kept {
-                smallest: true,
-                bound: Some(LONG_NAMED),
-                ..holding(marks)
-            },
-        );
-        let screen = world.screen();
-        let [tx, _, tw, _] = screen.bounds(Target::key("tile.m")).unwrap();
-        let inside = |part: &str| {
-            let [x, _, w, h] = screen
-                .bounds(Target::key(format!("tile.m.document.{part}")))
-                .unwrap_or_else(|| panic!("noted {noted}: no {part}:\n{screen}"));
-            assert!(
-                x >= tx && x + w <= tx + tw + 0.5,
-                "noted {noted}: {part} at {x}+{w} stands outside the tile at {tx}+{tw}"
-            );
-            (w, h)
-        };
-        if noted {
-            let (w, h) = inside("send.menu");
-            assert!(w + 0.5 >= h, "the send's menu half stands {w} of {h} wide");
-            inside("send");
-            inside("notes");
-        } else {
-            inside("send.to");
-        }
-    }
-}
-
-#[test]
 fn tab_from_the_notes_close_reaches_overall_note_clear_all_then_each_notes_remove() {
     let marks = (0..40)
         .map(|n| held(&format!("n{n}"), "comment", "tile layout", Some("why")))
@@ -1695,72 +1646,6 @@ fn tab_from_the_notes_close_reaches_overall_note_clear_all_then_each_notes_remov
     assert_eq!(tab(&mut world, true), "tile.m.document.notes.clear");
     assert_eq!(tab(&mut world, true), "tile.m.document.notes.overall");
     assert_eq!(tab(&mut world, true), "tile.m.document.notes.close");
-}
-
-#[test]
-fn the_quick_label_list_stays_inside_the_document_shows_three_labels_and_its_last_takes_a_click() {
-    for seed in [None, Some(None)] {
-        let (mut world, kept) = start_with(
-            DOC,
-            Kept {
-                smallest: true,
-                seed,
-                ..Kept::default()
-            },
-        );
-        pause(&mut world);
-        select(&mut world, "b1", 10..21);
-        click(&mut world, "toolbar.zap");
-        let [_, top, _, height] = world
-            .runtime()
-            .presented("tile.m.document")
-            .or_else(|| world.runtime().presented("tile.m"))
-            .map(|(r, ..)| r)
-            .expect("the document is drawn")
-            .map(f64::from);
-        let toolbar = world.rect("tile.m.document.toolbar");
-        let tile = if seed.is_some() { "seed" } else { "markdown" };
-        assert!(
-            toolbar[1] >= top && toolbar[1] + toolbar[3] <= top + height,
-            "{tile}: the toolbar stands from {} to {} in a document from {top} to {}",
-            toolbar[1],
-            toolbar[1] + toolbar[3],
-            top + height
-        );
-        let whole = attn_app::annotations::picker_groups()
-            .into_iter()
-            .flatten()
-            .filter(|label| {
-                let row = world.rect(&format!("tile.m.document.toolbar.pick.{}", label.id));
-                row[1] >= toolbar[1] && row[1] + row[3] <= toolbar[1] + toolbar[3]
-            })
-            .count();
-        assert!(
-            whole >= 3,
-            "{tile}: {whole} labels show whole before a scroll"
-        );
-        let over = (
-            (toolbar[0] + toolbar[2] / 2.0) as f32,
-            (toolbar[1] + toolbar[3] - 20.0) as f32,
-        );
-        world.gesture(|app| app.move_to(over));
-        world.gesture(|app| {
-            app.runtime
-                .wheel_event(rune::WheelEvent::new(0.0, -1200.0).at(over.0, over.1));
-        });
-        let last = world.rect("tile.m.document.toolbar.pick.ask-me-first");
-        let at = (
-            (last[0] + last[2] / 2.0) as f32,
-            (last[1] + last[3] / 2.0) as f32,
-        );
-        world.gesture(|app| app.click_at(at));
-        pause(&mut world);
-        let labels: Vec<Value> = marks(&kept)
-            .into_iter()
-            .map(|m| m["quick_label_id"].clone())
-            .collect();
-        assert_eq!(labels, [json!("ask-me-first")], "{tile}");
-    }
 }
 
 const EVERY_BLOCK: &str = "# Plan\n\n## Section heading text\n\nPlain paragraph text here.\n\n- Bullet item text\n- Parent item text\n  - Nested item text\n\n1. Ordered item text\n\n- [ ] Task item text\n\n> Quoted paragraph text\n\n> - Quoted list item text\n\n> [!NOTE]\n> Alert body text here\n\n| Head cell text | Other |\n|---|---|\n| Body cell text | x |\n\n```rust\nfn code_line_text() {}\n```\n\n```diff\n-removed line text\n+added line text\n```\n\n<details open>\n<summary>Summary label text</summary>\n\nDetails body text\n\n</details>\n\nFootnoted text here[^1]\n\n[^1]: Footnote body text\n";
@@ -1918,4 +1803,109 @@ fn the_toolbar_and_the_comment_box_move_with_their_passage_when_the_document_scr
     moved(&mut world, "toolbar");
     click(&mut world, "toolbar.comment");
     moved(&mut world, "composer");
+}
+
+#[test]
+fn the_send_menu_and_the_notes_count_stay_whole_beside_a_long_named_session_in_the_smallest_window()
+{
+    for marks in [
+        Vec::new(),
+        vec![held("early", "deletion", "tile layout", None)],
+    ] {
+        let noted = !marks.is_empty();
+        let (world, _) = start_with(
+            DOC,
+            Kept {
+                smallest: true,
+                bound: Some(LONG_NAMED),
+                ..holding(marks)
+            },
+        );
+        let screen = world.screen();
+        let [tx, _, tw, _] = screen.bounds(Target::key("tile.m")).unwrap();
+        let inside = |part: &str| {
+            let [x, _, w, h] = screen
+                .bounds(Target::key(format!("tile.m.document.{part}")))
+                .unwrap_or_else(|| panic!("noted {noted}: no {part}:\n{screen}"));
+            assert!(
+                x >= tx && x + w <= tx + tw + 0.5,
+                "noted {noted}: {part} at {x}+{w} stands outside the tile at {tx}+{tw}"
+            );
+            (w, h)
+        };
+        if noted {
+            let (w, h) = inside("send.menu");
+            assert!(w + 0.5 >= h, "the send's menu half stands {w} of {h} wide");
+            inside("send");
+            inside("notes");
+        } else {
+            inside("send.to");
+        }
+    }
+}
+
+#[test]
+fn the_quick_label_list_stays_inside_the_document_shows_three_labels_and_its_last_takes_a_click() {
+    for seed in [None, Some(None)] {
+        let (mut world, kept) = start_with(
+            DOC,
+            Kept {
+                smallest: true,
+                seed,
+                ..Kept::default()
+            },
+        );
+        pause(&mut world);
+        select(&mut world, "b1", 10..21);
+        click(&mut world, "toolbar.zap");
+        let [_, top, _, height] = world
+            .runtime()
+            .presented("tile.m.document")
+            .or_else(|| world.runtime().presented("tile.m"))
+            .map(|(r, ..)| r)
+            .expect("the document is drawn")
+            .map(f64::from);
+        let toolbar = world.rect("tile.m.document.toolbar");
+        let tile = if seed.is_some() { "seed" } else { "markdown" };
+        assert!(
+            toolbar[1] >= top && toolbar[1] + toolbar[3] <= top + height,
+            "{tile}: the toolbar stands from {} to {} in a document from {top} to {}",
+            toolbar[1],
+            toolbar[1] + toolbar[3],
+            top + height
+        );
+        let whole = attn_app::annotations::picker_groups()
+            .into_iter()
+            .flatten()
+            .filter(|label| {
+                let row = world.rect(&format!("tile.m.document.toolbar.pick.{}", label.id));
+                row[1] >= toolbar[1] && row[1] + row[3] <= toolbar[1] + toolbar[3]
+            })
+            .count();
+        assert!(
+            whole >= 3,
+            "{tile}: {whole} labels show whole before a scroll"
+        );
+        let over = (
+            (toolbar[0] + toolbar[2] / 2.0) as f32,
+            (toolbar[1] + toolbar[3] - 20.0) as f32,
+        );
+        world.gesture(|app| app.move_to(over));
+        world.gesture(|app| {
+            app.runtime
+                .wheel_event(rune::WheelEvent::new(0.0, -1200.0).at(over.0, over.1));
+        });
+        let last = world.rect("tile.m.document.toolbar.pick.ask-me-first");
+        let at = (
+            (last[0] + last[2] / 2.0) as f32,
+            (last[1] + last[3] / 2.0) as f32,
+        );
+        world.gesture(|app| app.click_at(at));
+        pause(&mut world);
+        let labels: Vec<Value> = marks(&kept)
+            .into_iter()
+            .map(|m| m["quick_label_id"].clone())
+            .collect();
+        assert_eq!(labels, [json!("ask-me-first")], "{tile}");
+    }
 }

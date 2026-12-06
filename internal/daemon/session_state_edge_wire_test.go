@@ -141,45 +141,45 @@ func TestAnApprovalTheReviewerClearsStaysWorkingWhileCodexReportsWorking(t *test
 }
 
 func TestWhatCodexShowsTheUserSurfacesAtOnceDespiteItsReviewer(t *testing.T) {
-	for _, claim := range []string{pty.ProgramBlocked, pty.ProgramBlockedQuestion, pty.ProgramBlockedAuth, pty.ProgramBlockedPermission} {
-		t.Run(claim, func(t *testing.T) {
+	for _, c := range []struct {
+		claim           string
+		approvalInDwell bool
+	}{
+		{pty.ProgramBlocked, false},
+		{pty.ProgramBlockedQuestion, false},
+		{pty.ProgramBlockedAuth, false},
+		{pty.ProgramBlockedPermission, false},
+		{pty.ProgramBlockedPermission, true},
+	} {
+		name := c.claim
+		if c.approvalInDwell {
+			name += " after a permission request"
+		}
+		t.Run(name, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				codex := guardedCodexAtWork(t, w, app, cli)
 
+				if c.approvalInDwell {
+					if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
+						t.Fatalf("permission request: %v", err)
+					}
+					w.advance(10 * time.Second)
+					if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
+						t.Fatalf("while the reviewer decides the approval already shows as %s", s.State)
+					}
+				}
+
 				asked := time.Now()
-				w.terminal(codex).ProgramStatus(claim)
+				w.terminal(codex).ProgramStatus(c.claim)
 				w.advance(0)
 				surfaced := queriedSession(t, cli, codex)
 				if surfaced.State != protocol.SessionStatePendingApproval || !stateSince(t, surfaced).Equal(asked) {
-					t.Fatalf("a Codex %s reads %s since %s, want pending_approval at once, %s", claim, surfaced.State, surfaced.StateSince, asked)
+					t.Fatalf("a Codex %s reads %s since %s, want pending_approval at once, %s", c.claim, surfaced.State, surfaced.StateSince, asked)
 				}
 			})
 		})
 	}
-}
-
-func TestAnApprovalTheReviewerHandsToTheUserSurfacesWhenCodexShowsIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		codex := guardedCodexAtWork(t, w, app, cli)
-
-		if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
-			t.Fatalf("permission request: %v", err)
-		}
-		w.advance(10 * time.Second)
-		if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
-			t.Fatalf("while the reviewer decides the approval already shows as %s", s.State)
-		}
-
-		shown := time.Now()
-		w.terminal(codex).ProgramStatus(pty.ProgramBlockedPermission)
-		w.advance(0)
-		surfaced := queriedSession(t, cli, codex)
-		if surfaced.State != protocol.SessionStatePendingApproval || !stateSince(t, surfaced).Equal(shown) {
-			t.Fatalf("once Codex showed the approval the session reads %s since %s, want pending_approval at once, %s", surfaced.State, surfaced.StateSince, shown)
-		}
-	})
 }
 
 func TestAHookThatStrongerEvidenceOutranksDoesNotMoveTheSession(t *testing.T) {

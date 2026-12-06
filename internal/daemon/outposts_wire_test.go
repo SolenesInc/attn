@@ -371,11 +371,15 @@ func (r *refusingInstallSSH) Bridge(context.Context) (net.Conn, error) {
 	return nil, fmt.Errorf("cannot bridge a refused install")
 }
 
-func TestAnUnpairedOutpostDoesNotRepeatARefusedInstall(t *testing.T) {
+func TestAnUnpairedOutpostShowsWhyItsInstallFailedAndDoesNotRepeatIt(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
 		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
-		ssh := &refusingInstallSSH{Client: outpostssh.For("fixture", "unused", "default")}
+		cause := "error[E0463]: can't find crate for `core`"
+		ssh := &refusingInstallSSH{
+			Client:  outpostssh.For("fixture", "unused", "default"),
+			failure: fmt.Errorf("build outpost linux/amd64: %w", &outpostbuild.CommandError{Name: "make", Err: errors.New("exit status 2"), Cause: cause, Log: "/data/build.log"}),
+		}
 		w.daemon.UseOutpostSSH(ssh)
 		app := w.App()
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "fixture"})
@@ -387,8 +391,11 @@ func TestAnUnpairedOutpostDoesNotRepeatARefusedInstall(t *testing.T) {
 			row = m.Outposts[0]
 			return row.State == protocol.OutpostStateRefused && row.Update != nil && row.Update.Phase == protocol.OutpostUpdatePhaseFailed
 		})
-		if !strings.Contains(protocol.Deref(row.Update.Outcome), "the outpost refused this install") {
-			t.Fatalf("refusal reason lost: %+v", row.Update)
+		if got := protocol.Deref(row.Update.Cause); got != cause {
+			t.Fatalf("update cause = %q, want %q (outcome %q)", got, cause, protocol.Deref(row.Update.Outcome))
+		}
+		if outcome := protocol.Deref(row.Update.Outcome); !strings.Contains(outcome, cause) || !strings.Contains(outcome, "full output in /data/build.log") {
+			t.Fatalf("outcome %q lost the cause or the log", outcome)
 		}
 		for _, delay := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second} {
 			w.advance(delay)
@@ -408,30 +415,6 @@ func TestAnUnpairedOutpostDoesNotRepeatARefusedInstall(t *testing.T) {
 			t.Fatalf("explicit Update and later retries: installs=%d probes=%d, want two installs and continued probes", ssh.installs, ssh.probes)
 		}
 		t.Logf("Add refused once, probes continued across retries, and explicit Update attempted once more: installs=%d probes=%d", ssh.installs, ssh.probes)
-	})
-}
-
-func TestAFailedBuildStepGivesTheUpdateItsCause(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
-		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
-		cause := "error[E0463]: can't find crate for `core`"
-		ssh := &refusingInstallSSH{
-			Client:  outpostssh.For("fixture", "unused", "default"),
-			failure: fmt.Errorf("build outpost linux/amd64: %w", &outpostbuild.CommandError{Name: "make", Err: errors.New("exit status 2"), Cause: cause, Log: "/data/build.log"}),
-		}
-		w.daemon.UseOutpostSSH(ssh)
-		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "fixture"})
-		row := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == protocol.OutpostUpdatePhaseFailed
-		}).Outposts[0]
-		if got := protocol.Deref(row.Update.Cause); got != cause {
-			t.Fatalf("update cause = %q, want %q (outcome %q)", got, cause, protocol.Deref(row.Update.Outcome))
-		}
-		if outcome := protocol.Deref(row.Update.Outcome); !strings.Contains(outcome, cause) || !strings.Contains(outcome, "full output in /data/build.log") {
-			t.Fatalf("outcome %q lost the cause or the log", outcome)
-		}
 	})
 }
 

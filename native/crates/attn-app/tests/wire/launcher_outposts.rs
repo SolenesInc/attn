@@ -757,6 +757,7 @@ fn a_start_on_an_unreachable_machine_is_refused_without_a_request_and_says_why()
 #[test]
 fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
     let mut world = open(Setup {
+        local_harnesses: Some(local_with(&[("codex", "missing")])),
         sandbox_harnesses: vec!["codex"],
         ..Setup::default()
     });
@@ -776,27 +777,11 @@ fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
     assert_eq!(harness(&world, "claude").description, None);
     press(&mut world, Key::Up);
     chord(&mut world, "alt+2");
-    press(&mut world, Key::Enter);
-
-    assert_eq!(
-        spawns(&world),
-        [(REPO.into(), "codex".into(), SANDBOX.into())]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_harness_only_an_outpost_has_can_be_picked_there_and_is_refused_on_this_mac() {
-    let mut world = open(Setup {
-        local_harnesses: Some(local_with(&[("codex", "missing")])),
-        ..Setup::default()
-    });
     let codex = harness(&world, "codex");
+    assert!(codex.is("checked"));
     assert!(!codex.is("disabled"));
     assert_eq!(codex.description, None);
 
-    chord(&mut world, "alt+2");
-    assert!(harness(&world, "codex").is("checked"));
     down(&mut world, 1);
     let here = super::this_machine_title();
     let codex = harness(&world, "codex");
@@ -821,45 +806,10 @@ fn a_harness_only_an_outpost_has_can_be_picked_there_and_is_refused_on_this_mac(
 }
 
 #[test]
-fn a_harness_reads_as_being_checked_only_while_this_mac_is_the_target() {
+fn a_harness_reads_as_being_checked_only_on_this_macs_rows_and_as_missing_on_an_outpost_that_lacks_it()
+ {
     let mut world = open(Setup {
         local_harnesses: Some(local_with(&[("claude", "checking")])),
-        ..Setup::default()
-    });
-    let mut seen = Vec::new();
-    for row in 0..4 {
-        let claude = harness(&world, "claude");
-        assert!(!claude.is("disabled"));
-        assert!(claude.is("checked"));
-        seen.push((claude.description, checking_mark(&world, "claude")));
-        if row < 3 {
-            down(&mut world, 1);
-        }
-    }
-    let checking = Some("Checking for Claude Code on this machine".to_owned());
-    assert_eq!(
-        seen,
-        [
-            (None, false),
-            (checking.clone(), true),
-            (None, false),
-            (checking, true)
-        ]
-    );
-
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        spawns(&world),
-        [(NOTES.into(), "claude".into(), String::new())]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_harness_an_outpost_lacks_reads_as_missing_there_while_this_mac_checks_for_it() {
-    let mut world = open(Setup {
-        local_harnesses: Some(local_with(&[("claude", "checking")])),
-        outposts: vec![sandbox()],
         sandbox_harnesses: vec!["codex"],
         ..Setup::default()
     });
@@ -870,10 +820,20 @@ fn a_harness_an_outpost_lacks_reads_as_missing_there_while_this_mac_checks_for_i
     assert!(!checking_mark(&world, "claude"));
 
     down(&mut world, 1);
+    let claude = harness(&world, "claude");
+    assert!(!claude.is("disabled"));
+    assert!(claude.is("checked"));
     assert_eq!(
-        harness(&world, "claude").description.as_deref(),
+        claude.description.as_deref(),
         Some("Checking for Claude Code on this machine")
     );
+    assert!(checking_mark(&world, "claude"));
+
+    down(&mut world, 1);
+    assert_eq!(harness(&world, "claude").description, None);
+    assert!(!checking_mark(&world, "claude"));
+
+    down(&mut world, 1);
     world.daemon.emit(attn_protocol::HarnessCatalogMessage {
         harnesses: local_with(&[("claude", "missing")]),
         ..attn_protocol::HarnessCatalogMessage::new()
@@ -1002,17 +962,6 @@ fn a_machines_name_suggests_it_and_tab_browses_it_from_what_the_opening_fetched(
 }
 
 #[test]
-fn tab_writes_a_remote_recents_address() {
-    let mut world = world(Setup::default());
-    press_action(&mut world, &Action::SessionNewTerminal);
-
-    press(&mut world, Key::Tab);
-
-    assert_eq!(field(&world), "ai-sandbox:~/projects/shop/");
-    rest(&mut world);
-}
-
-#[test]
 fn an_aimed_search_asks_the_machine_and_keeps_the_highlight_while_confirmed_rows_arrive() {
     let mut world = world(Setup::default());
     let asked = hold(&world, "inspect_path");
@@ -1063,32 +1012,6 @@ fn an_aimed_search_asks_the_machine_and_keeps_the_highlight_while_confirmed_rows
     assert_eq!(
         spawns(&world),
         [(NOTES.into(), "claude".into(), SANDBOX.into())]
-    );
-}
-
-#[test]
-fn a_confirmed_row_keeps_its_highlight_when_an_earlier_candidate_answers_later() {
-    let mut world = world(Setup::default());
-    let asked = hold(&world, "inspect_path");
-    press_action(&mut world, &Action::SessionNew);
-    type_path(&mut world, "ai-sandbox:o");
-    let asked = asked.lock().unwrap().clone();
-    let answer = |world: &mut World, path: &str| {
-        let request = asked.iter().find(|r| r["path"] == path).unwrap();
-        world.daemon.reply_to(request, inspection(path, true, None));
-        world.settle();
-    };
-    answer(&mut world, "~/notes");
-    press(&mut world, Key::Down);
-    answer(&mut world, SENSOR);
-
-    assert_eq!(
-        rows(&world),
-        named(&[
-            ("shop", Some("ai-sandbox"), false),
-            ("notes", Some("ai-sandbox"), true),
-            ("sensor-hub", Some("ai-sandbox"), false)
-        ])
     );
 }
 
@@ -1287,18 +1210,19 @@ fn a_name_the_home_shares_with_an_outpost_lists_both_and_browses_the_one_picked(
 fn a_terminal_opens_at_an_address_on_its_machine() {
     let mut world = world(Setup::default());
     press_action(&mut world, &Action::SessionNewTerminal);
-    type_path(&mut world, "ai-sandbox:~/projects/");
+    press(&mut world, Key::Tab);
+    assert_eq!(field(&world), "ai-sandbox:~/projects/shop/");
 
     press(&mut world, Key::Enter);
 
     let started = world.daemon.sent_of("inspect_path").pop().unwrap();
     assert_eq!(
         (started["path"].as_str(), host(&started).as_str()),
-        (Some("/home/me/projects"), SANDBOX)
+        (Some(REPO), SANDBOX)
     );
     assert_eq!(
         spawns(&world),
-        [("/home/me/projects".into(), "shell".into(), SANDBOX.into())]
+        [(REPO.into(), "shell".into(), SANDBOX.into())]
     );
     rest(&mut world);
 }
@@ -1338,41 +1262,8 @@ fn an_outpost_that_becomes_reachable_is_asked_for_the_folder_the_text_browses() 
 }
 
 #[test]
-fn an_outpost_that_becomes_reachable_is_asked_once_for_its_harnesses_and_offers_them() {
-    let mut world = open(Setup {
-        local_harnesses: Some(local_with(&[("codex", "missing")])),
-        outposts: vec![OutpostInfo {
-            state: "connecting".into(),
-            ..field_lab()
-        }],
-        ..Setup::default()
-    });
-    assert!(world.daemon.sent_of("agent_catalog").is_empty());
-    assert!(harness(&world, "codex").is("disabled"));
-
-    let reachable = OutpostInfo {
-        state: "connected".into(),
-        reach: "reachable".into(),
-        ..field_lab()
-    };
-    emit_outposts(&mut world, vec![reachable.clone()]);
-    emit_outposts(&mut world, vec![reachable]);
-
-    assert_eq!(
-        world
-            .daemon
-            .sent_of("agent_catalog")
-            .iter()
-            .map(host)
-            .collect::<Vec<_>>(),
-        [FIELD]
-    );
-    assert!(!harness(&world, "codex").is("disabled"));
-    rest(&mut world);
-}
-
-#[test]
-fn an_outpost_that_failed_to_say_its_harnesses_is_asked_again_when_it_is_reachable_again() {
+fn an_outpost_is_asked_once_for_its_harnesses_while_reachable_and_again_after_a_failed_answer_and_an_outage()
+ {
     let reachable = OutpostInfo {
         state: "connected".into(),
         reach: "reachable".into(),
@@ -1383,11 +1274,16 @@ fn an_outpost_that_failed_to_say_its_harnesses_is_asked_again_when_it_is_reachab
         outposts: vec![field_lab()],
         ..Setup::default()
     });
+    assert!(world.daemon.sent_of("agent_catalog").is_empty());
+    assert!(harness(&world, "codex").is("disabled"));
+
     let held = hold(&world, "agent_catalog");
     emit_outposts(&mut world, vec![reachable.clone()]);
-    let first = held.lock().unwrap()[0].clone();
+    emit_outposts(&mut world, vec![reachable.clone()]);
+    let first = held.lock().unwrap().clone();
+    assert_eq!(first.iter().map(host).collect::<Vec<_>>(), [FIELD]);
     world.daemon.reply_to(
-        &first,
+        &first[0],
         message(AgentCatalogResultMessage {
             success: false,
             host: FIELD.into(),
@@ -1610,5 +1506,31 @@ fn a_folder_stays_missing_after_its_machine_reports_its_home() {
     assert_eq!(
         status(&world).as_deref(),
         Some("~/nope is not on ai-sandbox")
+    );
+}
+
+#[test]
+fn a_confirmed_row_keeps_its_highlight_when_an_earlier_candidate_answers_later() {
+    let mut world = world(Setup::default());
+    let asked = hold(&world, "inspect_path");
+    press_action(&mut world, &Action::SessionNew);
+    type_path(&mut world, "ai-sandbox:o");
+    let asked = asked.lock().unwrap().clone();
+    let answer = |world: &mut World, path: &str| {
+        let request = asked.iter().find(|r| r["path"] == path).unwrap();
+        world.daemon.reply_to(request, inspection(path, true, None));
+        world.settle();
+    };
+    answer(&mut world, "~/notes");
+    press(&mut world, Key::Down);
+    answer(&mut world, SENSOR);
+
+    assert_eq!(
+        rows(&world),
+        named(&[
+            ("shop", Some("ai-sandbox"), false),
+            ("notes", Some("ai-sandbox"), true),
+            ("sensor-hub", Some("ai-sandbox"), false)
+        ])
     );
 }

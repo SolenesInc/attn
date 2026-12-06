@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestDelegationAndTerminalOpenDefaultToTheCallersMachine(t *testing.T) {
+func TestDelegationAndTerminalOpenDefaultToTheCallersMachineAndDelegatedSeedsHoldAcrossRestarts(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	home.Vars = append(home.Vars, "SHELL=/bin/bash")
@@ -89,6 +90,22 @@ func TestDelegationAndTerminalOpenDefaultToTheCallersMachine(t *testing.T) {
 	if initial.Seed.Continuation == nil || protocol.Deref(initial.Seed.Continuation.Outpost) != "outpost" {
 		t.Fatalf("delegated outpost seed continuation = %+v; want Outpost=%q", initial.Seed.Continuation, "outpost")
 	}
+	failing := outpost.Path("failure")
+	if err := os.MkdirAll(failing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outpost.ExitAtNextBoot(1, "The selected model is unavailable")
+	failed := protocol.DelegateMessage{
+		Cmd: protocol.CmdDelegate, RequestID: "outpost-failed-before-first-turn", Host: &pair.Host, Cwd: failing, Agent: protocol.Ptr("claude"),
+		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Do not repeat the launch failure note")},
+	}
+	if _, err := home.Client().Delegate(failed); err == nil || !strings.Contains(err.Error(), "before its first turn") {
+		t.Fatalf("pre-first-turn failure: %v", err)
+	}
+	failure, err := home.Client().DelegationStatus(failed.RequestID)
+	if err != nil || failure.SeedID == nil {
+		t.Fatalf("failed operation=%+v, %v", failure, err)
+	}
 	announcements := []*testworld.Peer{pair.App}
 	checkReceipts := func(step string) {
 		t.Helper()
@@ -108,14 +125,35 @@ func TestDelegationAndTerminalOpenDefaultToTheCallersMachine(t *testing.T) {
 		for _, producer := range readBusLog(t, home).Producers {
 			lifecycle[producer.Name] = producer.Events
 		}
-		if lifecycle["garden.seed.planted"] != 1 || lifecycle["garden.seed.tended"] != 1 ||
-			stackTenderSession(shown.Seed) != protocol.SessionID(result.SessionID) || protocol.Deref(shown.Seed.LastExecutionID) != protocol.SessionID(result.SessionID) {
-			t.Fatalf("%s: planted=%d tended=%d tender=%s last execution=%s", step, lifecycle["garden.seed.planted"], lifecycle["garden.seed.tended"], stackTenderSession(shown.Seed), protocol.Deref(shown.Seed.LastExecutionID))
+		if lifecycle["garden.seed.planted"] != 2 || lifecycle["garden.seed.tended"] != 2 ||
+			stackTenderSession(shown.Seed) != protocol.SessionID(result.SessionID) || protocol.Deref(shown.Seed.LastExecutionID) != protocol.SessionID(result.SessionID) ||
+			!shown.Seed.Claimed || shown.Seed.Ready {
+			t.Fatalf("%s: planted=%d tended=%d tender=%s last execution=%s claimed=%v ready=%v", step, lifecycle["garden.seed.planted"], lifecycle["garden.seed.tended"], stackTenderSession(shown.Seed), protocol.Deref(shown.Seed.LastExecutionID), shown.Seed.Claimed, shown.Seed.Ready)
 		}
 		if registered != 1 || shown.NotesTotal != initial.NotesTotal || pair.App.Terminal(result.SessionID) != delegateTerminal {
 			t.Fatalf("%s: registrations=%d notes=%d (initial %d) terminal=%s (initial %s)", step, registered, shown.NotesTotal, initial.NotesTotal, pair.App.Terminal(result.SessionID), delegateTerminal)
 		}
-		t.Logf("%s: planted=%d tended=%d registrations=%d seed notes=%d terminal=%s", step, lifecycle["garden.seed.planted"], lifecycle["garden.seed.tended"], registered, shown.NotesTotal, delegateTerminal)
+		if _, err := home.Client().Delegate(failed); err == nil || !strings.Contains(err.Error(), "before its first turn") {
+			t.Fatalf("%s: retrying the failed delegation: %v", step, err)
+		}
+		failedSeed, err := home.Client().SeedShow("", *failure.SeedID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		failures, notes := 0, 0
+		for _, note := range failedSeed.Notes {
+			if note.Kind == "move" {
+				continue
+			}
+			notes++
+			if strings.Contains(note.Body, "before starting its first turn") {
+				failures++
+			}
+		}
+		if failures != 1 || notes != 1 {
+			t.Fatalf("%s: failure notes=%d of %d notes on %s; want one: %+v", step, failures, notes, *failure.SeedID, failedSeed.Notes)
+		}
+		t.Logf("%s: planted=%d tended=%d registrations=%d seed notes=%d terminal=%s failure notes=%d", step, lifecycle["garden.seed.planted"], lifecycle["garden.seed.tended"], registered, shown.NotesTotal, delegateTerminal, failures)
 	}
 	checkReceipts("after launch")
 	exchangePrompt("before reconnect")
@@ -152,150 +190,22 @@ func TestDelegationAndTerminalOpenDefaultToTheCallersMachine(t *testing.T) {
 		exchangePrompt("after " + restart.name + " restart")
 		checkReceipts("after " + restart.name + " restart")
 	}
+	agent.Exit(1)
+	testworld.Await(pair.App, protocol.EventSessionExited, func(m protocol.SessionExitedMessage) bool {
+		return m.SessionID == protocol.SessionID(result.SessionID) && m.ExitCode == 1
+	})
+	released, err := home.Client().SeedShow("", result.SeedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stillOpen := protocol.PartyView{Name: initial.Seed.Tender.Name, Ref: initial.Seed.Tender.Ref}
+	if seed := released.Seed; seed.Claimed || !seed.Ready || seed.Tender == nil || *seed.Tender != stillOpen {
+		t.Fatalf("after the delegate exited the seed shows claimed=%v ready=%v tender %+v, want it released and ready, tended by %+v while the session stays open", seed.Claimed, seed.Ready, seed.Tender, stillOpen)
+	}
 	t.Logf("outpost caller=%s: terminal=%s delegate=%s host=%s", source, terminal.TerminalID, result.SessionID, pair.Host)
 }
 
-func TestADelegationWritesItsOutpostFailureNoteOnceAcrossReconnectAndRestarts(t *testing.T) {
-	home := testworld.NewStack(t)
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	cwd := outpost.Path("failure")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	outpost.ExitAtNextBoot(1, "The selected model is unavailable")
-	request := protocol.DelegateMessage{
-		Cmd: protocol.CmdDelegate, RequestID: "outpost-failed-before-first-turn", Host: &pair.Host, Cwd: cwd, Agent: protocol.Ptr("claude"),
-		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Do not repeat the launch failure note")},
-	}
-	if _, err := home.Client().Delegate(request); err == nil || !strings.Contains(err.Error(), "before its first turn") {
-		t.Fatalf("pre-first-turn failure: %v", err)
-	}
-	operation, err := home.Client().DelegationStatus(request.RequestID)
-	if err != nil || operation.SeedID == nil {
-		t.Fatalf("failed operation=%+v, %v", operation, err)
-	}
-	checkNote := func(step string) {
-		t.Helper()
-		if _, err := home.Client().Delegate(request); err == nil || !strings.Contains(err.Error(), "before its first turn") {
-			t.Fatalf("%s retry: %v", step, err)
-		}
-		shown, err := home.Client().SeedShow("", *operation.SeedID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		failures, notes := 0, 0
-		for _, note := range shown.Notes {
-			if note.Kind == "move" {
-				continue
-			}
-			notes++
-			if strings.Contains(note.Body, "before starting its first turn") {
-				failures++
-			}
-		}
-		if failures != 1 || notes != 1 {
-			t.Fatalf("%s: failure notes=%d of %d notes; want one: %+v", step, failures, notes, shown.Notes)
-		}
-		t.Logf("%s: pre-first-turn failure notes=%d of %d notes", step, failures, notes)
-	}
-	checkNote("after failure")
-	mark := pair.App.EventCount()
-	pair.Disconnect()
-	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
-	mark = pair.App.EventCount()
-	pair.Reconnect()
-	stopRetries := home.FireTimers(bridge.RetryTimer)
-	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
-	stopRetries()
-	checkNote("after reconnect")
-	for _, restarted := range []struct {
-		name  string
-		stack *testworld.Stack
-	}{{"home", home}, {"outpost", outpost}} {
-		mark = pair.App.EventCount()
-		restarted.stack.Stop()
-		if restarted.name == "outpost" {
-			outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
-			mark = pair.App.EventCount()
-		}
-		restarted.stack.Start()
-		if restarted.name == "home" {
-			pair.App = home.App()
-			outpostStateOnConnect(pair.App, "outpost", protocol.OutpostStateConnected)
-		} else {
-			stopRetries := home.FireTimers(bridge.RetryTimer)
-			outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
-			stopRetries()
-		}
-		checkNote("after " + restarted.name + " restart")
-	}
-}
-
-func TestDelegationCheckoutOccupancyIsScopedToItsMachine(t *testing.T) {
-	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	repo := outpost.Path("shop")
-	gitRepo(t, repo)
-	local := home.Spawn(pair.App, fakeagent.Claude, repo)
-	home.Launched(local)
-	request := protocol.DelegateMessage{
-		Cmd: protocol.CmdDelegate, RequestID: "same-path-other-machine", Host: &pair.Host, Cwd: repo, Agent: protocol.Ptr("claude"),
-		Checkout:   &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "main"},
-		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Share the path, on another machine")},
-	}
-	remote, err := home.Client().Delegate(request)
-	if err != nil {
-		t.Fatalf("home occupant must not block the outpost checkout: %v", err)
-	}
-	outpost.LaunchedCarrying(pair.App.Terminal(string(remote.SessionID))).Prompted()
-	request.RequestID = "same-path-same-machine"
-	_, err = home.Client().Delegate(request)
-	if err == nil || !strings.Contains(err.Error(), string(remote.SessionID)) || strings.Contains(err.Error(), local) {
-		t.Fatalf("same-machine occupancy error=%v; want only outpost occupant %s", err, remote.SessionID)
-	}
-	t.Logf("home occupant=%s ignored on outpost; target occupant=%s refused: %v", local, remote.SessionID, err)
-}
-
-func TestDelegationRelativeCwdUsesTheCallerDirectoryWhenItSelectsItsOwnHost(t *testing.T) {
-	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	for _, row := range []struct {
-		stack *testworld.Stack
-		host  string
-	}{{home, "home"}, {outpost, "outpost"}} {
-		repo := row.stack.Path("relative")
-		gitRepo(t, repo)
-		caller := home.Spawn(pair.App, fakeagent.Claude, row.stack.Path("caller"), func(m *protocol.SpawnSessionMessage) {
-			if row.host != "home" {
-				m.Host = &pair.Host
-			}
-		})
-		row.stack.LaunchedCarrying(pair.App.Terminal(caller))
-		started := row.stack.Run(testworld.Invocation{Terminal: pair.App.Terminal(caller), Dir: repo,
-			Args: []string{"delegate", "--brief", "Use the caller's relative cwd", "--host", row.host, "--cwd", ".", "--model", "default", "--new-worktree", "--branch", "feat/relative", "--from", "main"}})
-		if started.Code != 0 {
-			t.Fatalf("%s relative cwd: %+v", row.host, started)
-		}
-		var result delegated
-		started.JSON(t, &result)
-		if want := row.stack.Path("relative--feat-relative"); result.Directory != want {
-			t.Fatalf("%s relative cwd=%s, want %s", row.host, result.Directory, want)
-		}
-		row.stack.LaunchedCarrying(pair.App.Terminal(result.SessionID)).Prompted()
-		t.Logf("explicit %s resolves . from caller %s: %s", row.host, repo, result.Directory)
-	}
-}
-
-func TestDelegationSelectsTheTargetMachineAndCreatesItsWorktreeThere(t *testing.T) {
+func TestDelegationSelectsTheTargetMachineAndResolvesItsCwdAndCheckoutThere(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -309,6 +219,8 @@ func TestDelegationSelectsTheTargetMachineAndCreatesItsWorktreeThere(t *testing.
 	if err := os.MkdirAll(notes, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	homeRepo := home.Path("relative")
+	gitRepo(t, homeRepo)
 	repo := outpost.Path("shop")
 	gitRepo(t, repo)
 	if err := os.MkdirAll(filepath.Join(repo, "web"), 0o755); err != nil {
@@ -325,16 +237,20 @@ func TestDelegationSelectsTheTargetMachineAndCreatesItsWorktreeThere(t *testing.
 		}
 	}
 	for _, row := range []struct {
-		name, source, host, cwd, wantHost, wantCwd string
-		caller                                     *testworld.Stack
-		checkout                                   []string
+		name, source, host, cwd, dir, wantHost, wantCwd string
+		caller                                          *testworld.Stack
+		checkout                                        []string
 	}{
 		{name: "remote to home", source: remoteSource, host: "home", cwd: notes, wantCwd: notes, caller: outpost},
 		{name: "home to outpost", source: homeSource, host: "outpost", cwd: filepath.Join(repo, "web"), wantHost: pair.Host,
 			wantCwd: outpost.Path("shop--feat-target", "web"), caller: home, checkout: []string{"--new-worktree", "--branch", "feat/target", "--from", "main"}},
+		{name: "remote to itself from the caller's directory", source: remoteSource, host: "outpost", cwd: ".", dir: repo, wantHost: pair.Host,
+			wantCwd: outpost.Path("shop--feat-relative"), caller: outpost, checkout: []string{"--new-worktree", "--branch", "feat/relative", "--from", "main"}},
+		{name: "home to itself from the caller's directory", source: homeSource, host: "home", cwd: ".", dir: homeRepo,
+			wantCwd: home.Path("relative--feat-relative"), caller: home, checkout: []string{"--new-worktree", "--branch", "feat/relative", "--from", "main"}},
 	} {
 		args := append([]string{"delegate", "--brief", row.name, "--host", row.host, "--cwd", row.cwd, "--model", "default"}, row.checkout...)
-		started := row.caller.Run(testworld.Invocation{Terminal: pair.App.Terminal(row.source), Args: args})
+		started := row.caller.Run(testworld.Invocation{Terminal: pair.App.Terminal(row.source), Dir: row.dir, Args: args})
 		if started.Code != 0 {
 			t.Fatalf("%s: %+v", row.name, started)
 		}
@@ -353,14 +269,45 @@ func TestDelegationSelectsTheTargetMachineAndCreatesItsWorktreeThere(t *testing.
 		}
 		t.Logf("%s: session=%s host=%q cwd=%s checkout=%s", row.name, result.SessionID, protocol.Deref(session.Host), result.Directory, result.Checkout)
 	}
-	listed, err := outpost.Client().WorktreeList("", 0)
-	if err != nil || len(listed.Worktrees) != 1 || listed.Worktrees[0].Path != outpost.Path("shop--feat-target") {
-		t.Fatalf("target worktree registry: %+v, %v", listed, err)
+	for _, registry := range []struct {
+		name  string
+		stack *testworld.Stack
+		want  []string
+	}{
+		{"target", outpost, []string{outpost.Path("shop--feat-relative"), outpost.Path("shop--feat-target")}},
+		{"home", home, []string{home.Path("relative--feat-relative")}},
+	} {
+		listed, err := registry.stack.Client().WorktreeList("", 0)
+		if err != nil {
+			t.Fatalf("%s worktree registry: %v", registry.name, err)
+		}
+		paths := []string{}
+		for _, worktree := range listed.Worktrees {
+			paths = append(paths, worktree.Path)
+		}
+		slices.Sort(paths)
+		if !slices.Equal(paths, registry.want) {
+			t.Fatalf("%s worktree registry: %v, want %v", registry.name, paths, registry.want)
+		}
 	}
-	listed, err = home.Client().WorktreeList("", 0)
-	if err != nil || len(listed.Worktrees) != 0 {
-		t.Fatalf("home worktree registry: %+v, %v", listed, err)
+	occupant := home.Spawn(pair.App, fakeagent.Claude, repo)
+	home.Launched(occupant)
+	reuse := protocol.DelegateMessage{
+		Cmd: protocol.CmdDelegate, RequestID: "same-path-other-machine", Host: &pair.Host, Cwd: repo, Agent: protocol.Ptr("claude"),
+		Checkout:   &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "main"},
+		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Share the path, on another machine")},
 	}
+	remote, err := home.Client().Delegate(reuse)
+	if err != nil {
+		t.Fatalf("home occupant must not block the outpost checkout: %v", err)
+	}
+	outpost.LaunchedCarrying(pair.App.Terminal(string(remote.SessionID))).Prompted()
+	reuse.RequestID = "same-path-same-machine"
+	_, err = home.Client().Delegate(reuse)
+	if err == nil || !strings.Contains(err.Error(), string(remote.SessionID)) || strings.Contains(err.Error(), occupant) {
+		t.Fatalf("same-machine occupancy error=%v; want only outpost occupant %s", err, remote.SessionID)
+	}
+	t.Logf("home occupant=%s ignored on outpost; target occupant=%s refused: %v", occupant, remote.SessionID, err)
 	host := "missing-host"
 	operation, err := home.Client().StartDelegation(protocol.DelegateMessage{
 		Cmd: protocol.CmdDelegate, RequestID: "refused-" + host, Host: &host, Cwd: repo, Agent: protocol.Ptr("claude"),

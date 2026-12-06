@@ -559,7 +559,7 @@ fn drew(world: &mut World, text: &str) -> bool {
 }
 
 #[test]
-fn a_synchronized_update_draws_once_the_program_ends_it() {
+fn a_synchronized_update_draws_once_the_program_ends_it_or_after_a_second() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
     output(&world, 1, b"$ watch\r\n");
@@ -582,22 +582,19 @@ fn a_synchronized_update_draws_once_the_program_ends_it() {
     assert_eq!(rows[..3], ["$ watch", "counter 1", "$"], "{rows:?}");
     world.advance(Duration::from_millis(500));
     assert_eq!(drawn(&mut world), rows);
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn a_synchronized_update_the_program_never_ends_draws_after_a_second() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"\x1b[?2026hstuck");
+    output(&world, 4, b"\x1b[?2026hstuck");
     world.settle();
-
     world.advance(Duration::from_millis(999));
-    assert!(!drew(&mut world, "stuck"), "{:?}", drawn(&mut world));
+    assert!(
+        !drew(&mut world, "stuck"),
+        "an update the program never ends: {:?}",
+        drawn(&mut world)
+    );
     world.advance(Duration::from_millis(1));
     assert!(drew(&mut world, "stuck"), "{:?}", drawn(&mut world));
 
-    output(&world, 2, b" more");
+    output(&world, 5, b" more");
     world.settle();
     assert!(
         drew(&mut world, "stuck more"),
@@ -825,7 +822,7 @@ fn a_tile_laid_out_to_nothing_leaves_the_pty_its_size() {
 }
 
 #[test]
-fn taking_the_keyboard_claims_the_ptys_size_for_this_tile() {
+fn taking_the_keyboard_or_coming_back_to_the_window_claims_the_ptys_size_for_this_tile() {
     let mut world = World::start_sized(
         Daemon::scripted().state(showing(
             vec![pane("t1", "r1"), pane("t2", "r2")],
@@ -852,27 +849,11 @@ fn taking_the_keyboard_claims_the_ptys_size_for_this_tile() {
         world.daemon.sent_of("terminal_focus").last().unwrap()["id"],
         "r2"
     );
-}
+    let own = resizes[before].clone();
 
-#[test]
-fn coming_back_to_the_window_claims_the_ptys_size_for_the_tile_with_the_keyboard_again() {
-    let mut world = World::start_sized(
-        Daemon::scripted().state(showing(
-            vec![pane("t1", "r1"), pane("t2", "r2")],
-            "daemon-1",
-        )),
-        (1600.0, 900.0),
-    );
-    world.open_desktop();
-    let own = world
-        .daemon
-        .sent_of("pty_resize")
-        .into_iter()
-        .rfind(|r| r["id"] == "r1")
-        .unwrap();
     world.gesture(|app| app.runtime.window_focus(false));
     world.daemon.emit(PtyResizedMessage {
-        id: "r1".into(),
+        id: "r2".into(),
         cols: 200,
         rows: 50,
         ..PtyResizedMessage::new()
@@ -887,7 +868,7 @@ fn coming_back_to_the_window_claims_the_ptys_size_for_the_tile_with_the_keyboard
 
     let focus = world.daemon.sent_of("terminal_focus");
     assert_eq!(focus.len(), focused + 1, "{focus:?}");
-    assert_eq!(focus[focused]["id"], "r1");
+    assert_eq!(focus[focused]["id"], "r2");
     let resizes = world.daemon.sent_of("pty_resize");
     assert_eq!(resizes.len(), resized + 1, "{resizes:?}");
     assert_eq!(
@@ -1197,33 +1178,18 @@ fn motion_with_no_button_held_reports_only_under_any_event_tracking() {
 }
 
 #[test]
-fn a_reported_press_is_released_where_the_pointer_left_the_terminal_and_when_the_window_loses_focus()
+fn a_reported_press_is_released_outside_the_terminal_on_window_blur_and_when_the_terminal_goes_away()
  {
     let mut world = live_with_modes(b"\x1b[?1000h\x1b[?1006h");
-    let a = cell(&world, 3, 2);
+    let (a, b) = (cell(&world, 3, 2), cell(&world, 1, 1));
     world.gesture(|app| {
         app.runtime.pointer_down(a.0, a.1);
         app.runtime.pointer_up(1.0, 1.0);
         app.runtime.pointer_down(a.0, a.1);
         app.runtime.window_focus(false);
     });
-
-    assert_eq!(
-        inputs(&world),
-        [
-            pointed("\x1b[<0;4;3M"),
-            pointed("\x1b[<0;4;3m"),
-            pointed("\x1b[<0;4;3M"),
-            pointed("\x1b[<0;4;3m"),
-        ]
-    );
-}
-
-#[test]
-fn a_terminal_that_goes_away_with_a_reported_press_releases_it() {
-    let mut world = live_with_modes(b"\x1b[?1000h\x1b[?1006h");
-    let a = cell(&world, 1, 1);
-    world.gesture(|app| app.runtime.pointer_down(a.0, a.1));
+    world.gesture(|app| app.runtime.window_focus(true));
+    world.gesture(|app| app.runtime.pointer_down(b.0, b.1));
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(),
         desktops: vec![desktop(vec![])],
@@ -1233,7 +1199,14 @@ fn a_terminal_that_goes_away_with_a_reported_press_releases_it() {
 
     assert_eq!(
         inputs(&world),
-        [pointed("\x1b[<0;2;2M"), pointed("\x1b[<0;2;2m")]
+        [
+            pointed("\x1b[<0;4;3M"),
+            pointed("\x1b[<0;4;3m"),
+            pointed("\x1b[<0;4;3M"),
+            pointed("\x1b[<0;4;3m"),
+            pointed("\x1b[<0;2;2M"),
+            pointed("\x1b[<0;2;2m"),
+        ]
     );
 }
 
@@ -1672,16 +1645,28 @@ fn listening_shell(world: &mut World) {
 }
 
 #[test]
-fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_answer_typed() {
+fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_answer_typed() {
     let mut world = World::start(one_terminal());
     listening_shell(&mut world);
     let said = |world: &World| world.screen().announced();
+
+    world.gesture(|app| app.type_text("echo cancelled"));
+    world.gesture(|app| app.press("ctrl+c"));
+    output(
+        &world,
+        2,
+        b"echo cancelled^C\r\r\n\x1b]133;A\x07$ \x1b]133;B\x07",
+    );
+    world.settle();
+    assert!(drew(&mut world, "$ echo cancelled^C"));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(said(&world), None, "a cancelled command line");
 
     world.gesture(|app| app.type_text("bash confirm.sh"));
     world.gesture(|app| app.press("Enter"));
     output(
         &world,
-        2,
+        3,
         b"bash confirm.sh\r\n\x1b]133;C\x07Continue [y/N]? ",
     );
     world.settle();
@@ -1689,7 +1674,7 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_answer_type
     assert_eq!(said(&world).as_deref(), Some("Continue [y/N]?"));
 
     world.gesture(|app| app.type_text("y"));
-    output(&world, 3, b"y");
+    output(&world, 4, b"y");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
@@ -1699,12 +1684,12 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_answer_type
     );
 
     world.gesture(|app| app.press("Enter"));
-    output(&world, 4, b"\r\nworking\r\n");
+    output(&world, 5, b"\r\nworking\r\n");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(said(&world).as_deref(), Some("working"));
 
-    output(&world, 5, b"Overwrite notes.md? ");
+    output(&world, 6, b"Overwrite notes.md? ");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
@@ -1715,7 +1700,7 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_answer_type
 
     world.gesture(|app| app.type_text("n"));
     world.gesture(|app| app.press("Enter"));
-    output(&world, 6, b"\r\x1b[KKeep both? ");
+    output(&world, 7, b"\r\x1b[KKeep both? ");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
@@ -1723,37 +1708,15 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_answer_type
         Some("Keep both?"),
         "a question the program drew over the last one, after an answer it did not echo"
     );
-}
-
-#[test]
-fn a_screen_reader_hears_a_question_redrawn_longer_after_an_answer_not_echoed() {
-    let mut world = World::start(one_terminal());
-    listening_shell(&mut world);
-    world.gesture(|app| app.type_text("./confirm"));
-    world.gesture(|app| app.press("Enter"));
-    output(
-        &world,
-        2,
-        b"./confirm\r\n\x1b]133;C\x07Delete report? [y/N] ",
-    );
-    world.settle();
-    world.advance(Duration::from_secs(1));
-    assert_eq!(
-        world.screen().announced().as_deref(),
-        Some("Delete report? [y/N]")
-    );
 
     world.gesture(|app| app.type_text("y"));
-    output(
-        &world,
-        3,
-        b"\r\x1b[2KDelete report? [y/N] Enter to confirm.",
-    );
+    output(&world, 8, b"\r\x1b[2KKeep both? Enter to confirm.");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        world.screen().announced().as_deref(),
-        Some("Delete report? [y/N] Enter to confirm.")
+        said(&world).as_deref(),
+        Some("Keep both? Enter to confirm."),
+        "the question redrawn longer after an answer it did not echo"
     );
 }
 
@@ -1806,32 +1769,6 @@ fn a_screen_reader_hears_a_synchronized_update_once_it_draws() {
     assert!(drew(&mut world, "counter 1"));
     world.advance(Duration::from_secs(1));
     assert_eq!(world.screen().announced().as_deref(), Some("counter 1"));
-}
-
-#[test]
-fn a_screen_reader_does_not_hear_a_terminal_in_a_window_behind_another() {
-    let mut world = World::start(one_terminal());
-    world.gesture(|app| app.runtime.window_focus(true));
-    world.open_desktop();
-    output(&world, 1, b"$ ");
-    world.settle();
-    world.listen_as_screen_reader();
-    world.settle();
-
-    output(&world, 2, b"go\r\nbehind-output\r\n$ ");
-    world.settle();
-    world.gesture(|app| app.runtime.window_focus(false));
-    world.advance(Duration::from_secs(1));
-    assert_eq!(world.screen().announced(), None);
-
-    world.gesture(|app| app.runtime.window_focus(true));
-    output(&world, 3, b"go\r\nin-front-output\r\n$ ");
-    world.settle();
-    world.advance(Duration::from_secs(1));
-    assert_eq!(
-        world.screen().announced().as_deref(),
-        Some("in-front-output")
-    );
 }
 
 #[test]
@@ -1925,13 +1862,28 @@ fn hears_only_output_after_a_reconnect(new_daemon: bool) {
 }
 
 #[test]
-fn a_screen_reader_does_not_hear_a_terminal_home_or_the_garden_hides() {
+fn a_screen_reader_does_not_hear_a_terminal_behind_another_window_or_hidden_by_home_or_the_garden()
+{
     let mut world = World::start(one_terminal());
+    world.gesture(|app| app.runtime.window_focus(true));
     world.open_desktop();
     output(&world, 1, b"$ ");
     world.settle();
     world.listen_as_screen_reader();
     world.settle();
+    let said = |world: &World| world.screen().announced();
+
+    output(&world, 2, b"go\r\nbehind-output\r\n$ ");
+    world.settle();
+    world.gesture(|app| app.runtime.window_focus(false));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(said(&world), None, "the window went behind another");
+
+    world.gesture(|app| app.runtime.window_focus(true));
+    output(&world, 3, b"go\r\nin-front-output\r\n$ ");
+    world.settle();
+    world.advance(Duration::from_secs(1));
+    assert_eq!(said(&world).as_deref(), Some("in-front-output"));
 
     world.gesture(|app| app.click(attn_testkit::Target::key("sidebar.home")));
     assert!(
@@ -1940,20 +1892,20 @@ fn a_screen_reader_does_not_hear_a_terminal_home_or_the_garden_hides() {
             .find(attn_testkit::Target::key("terminal.r1"))
             .is_none()
     );
-    output(&world, 2, b"go\r\nbehind-home-output\r\n$ ");
+    output(&world, 4, b"go\r\nbehind-home-output\r\n$ ");
     world.settle();
     world.advance(Duration::from_secs(1));
-    assert_eq!(world.screen().announced(), None);
+    assert_eq!(said(&world).as_deref(), Some("in-front-output"));
 
     world.open_desktop();
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        world.screen().announced(),
-        None,
+        said(&world).as_deref(),
+        Some("in-front-output"),
         "the terminal shown again says nothing it wrote while hidden"
     );
 
-    output(&world, 3, b"go\r\nbehind-garden-output\r\n$ ");
+    output(&world, 5, b"go\r\nbehind-garden-output\r\n$ ");
     world.settle();
     world.gesture(|app| app.click(attn_testkit::Target::key("titlebar.garden")));
     let expand = attn_testkit::Target::role("button").name("Expand the garden");
@@ -1968,27 +1920,10 @@ fn a_screen_reader_does_not_hear_a_terminal_home_or_the_garden_hides() {
     );
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        world.screen().announced(),
-        None,
+        said(&world).as_deref(),
+        Some("in-front-output"),
         "the full Garden covers the terminal, whose pending output is dropped"
     );
-}
-
-#[test]
-fn a_screen_reader_does_not_hear_a_command_line_cancelled_with_ctrl_c() {
-    let mut world = World::start(one_terminal());
-    listening_shell(&mut world);
-    world.gesture(|app| app.type_text("echo cancelled"));
-    world.gesture(|app| app.press("ctrl+c"));
-    output(
-        &world,
-        2,
-        b"echo cancelled^C\r\r\n\x1b]133;A\x07$ \x1b]133;B\x07",
-    );
-    world.settle();
-    assert!(drew(&mut world, "$ echo cancelled^C"));
-    world.advance(Duration::from_secs(1));
-    assert_eq!(world.screen().announced(), None);
 }
 
 #[test]

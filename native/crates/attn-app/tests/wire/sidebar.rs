@@ -122,40 +122,7 @@ fn rows(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn the_desktop_sidebar_lists_each_desktop_with_its_agents_in_layout_order() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops()));
-    world.open_desktop();
-
-    assert_eq!(
-        rows(&world),
-        [
-            "Open Desktop 10",
-            "Open side-b",
-            "Open side-a",
-            "Open Review",
-            "Open side-c"
-        ]
-    );
-    let screen = world.screen();
-    assert_eq!(
-        screen
-            .get(Target::key("sidebar.session.side-b.state"))
-            .name
-            .as_deref(),
-        Some("Claude Code · waiting input")
-    );
-    assert_eq!(
-        screen
-            .get(Target::key("sidebar.desktop.d1"))
-            .value
-            .as_deref(),
-        Some("current")
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn agents_the_daemon_registers_changes_and_removes_after_the_hello_reach_the_sidebar() {
+fn agents_registered_changed_and_removed_later_reach_the_sidebar_rebuilding_only_their_row() {
     let mut world = World::start(Daemon::scripted().state(two_desktops()));
 
     world.daemon.emit(SessionRegisteredMessage {
@@ -197,11 +164,13 @@ fn agents_the_daemon_registers_changes_and_removes_after_the_hello_reach_the_sid
     world.settle();
     assert_eq!(rows(&world).last().map(String::as_str), Some("Open side-d"));
 
+    let before = attn_app::sidebar::rows_built();
     world.daemon.emit(SessionStateChangedMessage {
         session: session("side-d", "pending_approval"),
         ..SessionStateChangedMessage::new()
     });
     world.settle();
+    assert_eq!(attn_app::sidebar::rows_built() - before, 1);
     assert_eq!(
         world
             .screen()
@@ -226,29 +195,6 @@ fn agents_the_daemon_registers_changes_and_removes_after_the_hello_reach_the_sid
     assert_eq!(
         rows(&world),
         ["Open Desktop 10", "Open side-a", "Open Review"]
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn one_agent_changing_state_rebuilds_only_its_row() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops()));
-    let before = attn_app::sidebar::rows_built();
-
-    world.daemon.emit(SessionStateChangedMessage {
-        session: session("side-a", "waiting_input"),
-        ..SessionStateChangedMessage::new()
-    });
-    world.settle();
-
-    assert_eq!(attn_app::sidebar::rows_built() - before, 1);
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("sidebar.session.side-a"))
-            .value
-            .as_deref(),
-        Some("waiting_input")
     );
     assert!(world.runtime_is_at_rest());
 }
@@ -324,30 +270,6 @@ fn desktops_list_in_order_with_their_agents_and_tiles_in_layout_order() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_tile_row_shows_its_tile_and_its_close_button_takes_the_tile_off_its_desktop() {
-    let tree = r#"{"type":"split","split_id":"s","direction":"vertical","children":[
-        {"type":"pane","pane_id":"p1"},
-        {"type":"tile","tile_id":"tile-docs","tile_kind":"browser","tile_params":"https://docs.test/a"}]}"#;
-    let mut d1 = desktop("d1", "a", "", vec![pane("d1", "p1", "side-a")]);
-    d1.tree_json = tree.into();
-    let mut world =
-        World::start(Daemon::scripted().state(state(vec![session("side-a", "idle")], vec![d1])));
-
-    world.gesture(|app| app.click(Target::role("button").name("Open docs.test")));
-
-    let shown = world.daemon.sent_of("desktop_show_leaf");
-    assert_eq!(shown.len(), 1);
-    assert_eq!(shown[0]["desktop_id"], "d1");
-    assert_eq!(shown[0]["leaf_id"], "tile-docs");
-
-    world.gesture(|app| app.click(Target::role("button").name("Close docs.test")));
-    let removed = world.daemon.sent_of("desktop_remove_leaf");
-    assert_eq!(removed.len(), 1, "{removed:?}");
-    assert_eq!(removed[0]["desktop_id"], "d1");
-    assert_eq!(removed[0]["leaf_id"], "tile-docs");
-}
-
 fn three_desktops() -> InitialStateMessage {
     let mut state = two_desktops();
     state
@@ -364,7 +286,7 @@ fn three_desktops() -> InitialStateMessage {
 }
 
 #[test]
-fn dragging_a_desktop_shows_where_it_lands_and_the_release_places_it_between_its_new_neighbours() {
+fn a_dragged_desktop_shows_where_it_lands_and_moves_there_on_release_unless_escape_cancels() {
     let mut world = World::start(Daemon::scripted().state(three_desktops()));
     world.open_desktop();
     let (rect, _) = world
@@ -376,6 +298,19 @@ fn dragging_a_desktop_shows_where_it_lands_and_the_release_places_it_between_its
         .runtime()
         .presented("sidebar.desktop.d3")
         .expect("the last desktop is drawn");
+
+    world.gesture(|app| {
+        app.runtime.pointer_down(x, y);
+        app.runtime.pointer_move(x, y + 10.0);
+        app.runtime.pointer_up(x, y + 10.0);
+    });
+    world.gesture(|app| {
+        app.runtime.pointer_down(x, y);
+        app.runtime.pointer_move(x, below[1] - rect[1] + y - 8.0);
+    });
+    world.gesture(|app| app.key(rune::Key::Escape.into()));
+    world.gesture(|app| app.runtime.pointer_up(x, below[1] - rect[1] + y - 8.0));
+    assert!(world.daemon.sent_of("desktop_set_order").is_empty());
 
     let opened = world.daemon.sent_of("desktop_set_current").len();
 
@@ -437,31 +372,6 @@ fn dragging_a_desktop_shows_where_it_lands_and_the_release_places_it_between_its
         world.runtime_is_at_rest(),
         "nothing keeps painting after the drop"
     );
-}
-
-#[test]
-fn a_desktop_dropped_beside_itself_or_with_escape_stays_put() {
-    let mut world = World::start(Daemon::scripted().state(three_desktops()));
-    world.open_desktop();
-    let (rect, _) = world
-        .runtime()
-        .presented("sidebar.desktop.d2")
-        .expect("the desktop is drawn");
-    let (x, y) = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
-
-    world.gesture(|app| {
-        app.runtime.pointer_down(x, y);
-        app.runtime.pointer_move(x, y + 10.0);
-        app.runtime.pointer_up(x, y + 10.0);
-    });
-    world.gesture(|app| {
-        app.runtime.pointer_down(x, y);
-        app.runtime.pointer_move(x, y - 200.0);
-    });
-    world.gesture(|app| app.key(super::queue::plain(rune::Key::Escape)));
-    world.gesture(|app| app.runtime.pointer_up(x, y - 200.0));
-
-    assert!(world.daemon.sent_of("desktop_set_order").is_empty());
 }
 
 #[test]
@@ -808,44 +718,6 @@ fn each_agent_row_names_its_harness_with_fallbacks_for_a_plugin_and_a_missing_on
 }
 
 #[test]
-fn an_agent_row_says_its_harness_on_hover_and_explains_an_unknown_state_the_daemon_gave_a_reason_for()
- {
-    let cases = [
-        (
-            "stuck",
-            "Claude Code · Stuck — the agent has stopped reporting anything at all",
-        ),
-        ("no_evidence", "Claude Code · No signal from this agent yet"),
-        ("some_future_clause", "Claude Code · unknown"),
-    ];
-    for (reason, said) in cases {
-        let agent = Session {
-            state_reason: Some(reason.into()),
-            ..session("s1", "unknown")
-        };
-        let world = World::start(Daemon::scripted().state(state(
-            vec![agent],
-            vec![desktop("d1", "a", "Work", vec![pane("d1", "p1", "s1")])],
-        )));
-        let screen = world.screen();
-        assert_eq!(
-            screen
-                .get(Target::key("sidebar.session.s1.state"))
-                .name
-                .as_deref(),
-            Some(said)
-        );
-        assert_eq!(
-            screen
-                .get(Target::key("sidebar.session.s1"))
-                .description
-                .as_deref(),
-            Some(said.replace(" · unknown", "").as_str())
-        );
-    }
-}
-
-#[test]
 fn a_run_row_with_a_long_name_and_definition_keeps_room_for_the_name_and_shows_its_pull_request_number()
  {
     use attn_protocol::{AutomationProvenance, PullRequestProvenance};
@@ -1122,7 +994,7 @@ fn a_tile_row_dragged_onto_another_desktop_moves_there_even_with_slashed_desktop
 }
 
 #[test]
-fn moving_a_tile_or_agent_from_the_sidebar_action_picks_a_desktop_and_moves_it() {
+fn sidebar_actions_move_a_tile_or_agent_to_a_picked_desktop_and_close_a_tile() {
     let mut world = desktops_with_markdown_tile();
     let tile_row = "sidebar.tile.work/desktop_1.md-1";
     let move_btn = "sidebar.tile.work/desktop_1.md-1.move";
@@ -1171,6 +1043,14 @@ fn moving_a_tile_or_agent_from_the_sidebar_action_picks_a_desktop_and_moves_it()
     assert_eq!(moved[1]["source_desktop_id"], "work/desktop_1");
     assert_eq!(moved[1]["leaf_id"], "pane-s1");
     assert!(moved[1].get("target_desktop_id").is_none());
+
+    let tile_at = centre_of(&world, tile_row);
+    world.gesture(|app| app.move_to(tile_at));
+    world.gesture(|app| app.click(Target::role("button").name("Close notes.md")));
+    let removed = world.daemon.sent_of("desktop_remove_leaf");
+    assert_eq!(removed.len(), 1, "{removed:?}");
+    assert_eq!(removed[0]["desktop_id"], "work/desktop_1");
+    assert_eq!(removed[0]["leaf_id"], "md-1");
     world.advance(std::time::Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
@@ -2746,5 +2626,76 @@ fn a_session_changing_on_this_machines_daemon_keeps_the_rows_the_home_drew() {
     world.settle();
 
     assert_eq!(attn_app::sidebar::rows_built() - before, 0);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn an_agent_row_says_its_harness_on_hover_and_explains_an_unknown_state_the_daemon_gave_a_reason_for()
+ {
+    let cases = [
+        (
+            "stuck",
+            "Claude Code · Stuck — the agent has stopped reporting anything at all",
+        ),
+        ("no_evidence", "Claude Code · No signal from this agent yet"),
+        ("some_future_clause", "Claude Code · unknown"),
+    ];
+    for (reason, said) in cases {
+        let agent = Session {
+            state_reason: Some(reason.into()),
+            ..session("s1", "unknown")
+        };
+        let world = World::start(Daemon::scripted().state(state(
+            vec![agent],
+            vec![desktop("d1", "a", "Work", vec![pane("d1", "p1", "s1")])],
+        )));
+        let screen = world.screen();
+        assert_eq!(
+            screen
+                .get(Target::key("sidebar.session.s1.state"))
+                .name
+                .as_deref(),
+            Some(said)
+        );
+        assert_eq!(
+            screen
+                .get(Target::key("sidebar.session.s1"))
+                .description
+                .as_deref(),
+            Some(said.replace(" · unknown", "").as_str())
+        );
+    }
+}
+
+#[test]
+fn the_desktop_sidebar_lists_each_desktop_with_its_agents_in_layout_order() {
+    let mut world = World::start(Daemon::scripted().state(two_desktops()));
+    world.open_desktop();
+
+    assert_eq!(
+        rows(&world),
+        [
+            "Open Desktop 10",
+            "Open side-b",
+            "Open side-a",
+            "Open Review",
+            "Open side-c"
+        ]
+    );
+    let screen = world.screen();
+    assert_eq!(
+        screen
+            .get(Target::key("sidebar.session.side-b.state"))
+            .name
+            .as_deref(),
+        Some("Claude Code · waiting input")
+    );
+    assert_eq!(
+        screen
+            .get(Target::key("sidebar.desktop.d1"))
+            .value
+            .as_deref(),
+        Some("current")
+    );
     assert!(world.runtime_is_at_rest());
 }

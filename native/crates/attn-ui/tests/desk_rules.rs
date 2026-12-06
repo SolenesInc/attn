@@ -573,10 +573,14 @@ impl Board {
 }
 
 #[test]
-fn the_shelfs_and_the_overviews_marks_and_names_read_at_rest_hovered_and_pressed_in_every_scheme() {
+fn the_shelfs_and_the_overviews_edges_order_marks_and_names_read_in_every_scheme() {
     for scheme in attn_ui::colors::SCHEMES.iter() {
         for dark in [true, false] {
-            let mut board = Board::new(scheme.colors(dark).ui, dark);
+            let t = scheme.colors(dark).ui;
+            let mut board = Board::new(t, dark);
+            let which = format!("{}, dark={dark}", scheme.id);
+            column_edges_read(&board, &t, &which);
+            shelf_hierarchy_holds(&board, &t, &which);
             board.check(None, Pointer::Away);
             let at_rest = board.seen;
             for (key, (x, y)) in board.controls() {
@@ -590,8 +594,7 @@ fn the_shelfs_and_the_overviews_marks_and_names_read_at_rest_hovered_and_pressed
                 board.rt.pointer_up(-1.0, -1.0);
             }
             println!(
-                "{}, dark={dark}: {at_rest} marks and words read at rest, {} hovered and pressed",
-                scheme.id,
+                "{which}: {at_rest} marks and words read at rest, {} hovered and pressed",
                 board.seen - at_rest
             );
             assert!(at_rest > 200, "only {at_rest} marks and words were found");
@@ -606,59 +609,48 @@ fn the_shelfs_and_the_overviews_marks_and_names_read_at_rest_hovered_and_pressed
             );
             assert!(
                 board.found.is_empty(),
-                "{}, dark={dark}:\n{}",
-                scheme.id,
+                "{which}:\n{}",
                 board.found.join("\n")
             );
         }
     }
 }
 
-#[test]
-fn a_column_of_the_overview_has_an_edge_all_round_that_reads_on_the_layer_in_every_scheme() {
-    for scheme in attn_ui::colors::SCHEMES.iter() {
-        for dark in [true, false] {
-            let t = scheme.colors(dark).ui;
-            let board = Board::new(t, dark);
-            let all = board.rt.elements();
-            let columns: Vec<_> = all
+fn column_edges_read(board: &Board, t: &Tokens, which: &str) {
+    let all = board.rt.elements();
+    let columns: Vec<_> = all
+        .iter()
+        .filter(|e| {
+            let key = e.key.as_deref().unwrap_or_default();
+            key.starts_with("column.") && !key.ends_with(".edge")
+        })
+        .collect();
+    assert_eq!(columns.len(), 2 * STATES.len());
+    for column in columns {
+        let [x, y, w, h] = column.rect.map(|v| v * SCALE);
+        let edge = board.rt.instances.iter().find(|i| {
+            let [ix, iy, iw, ih] = i.rect;
+            let [x0, y0, x1, y1] = i.clip;
+            let unclipped = x0 <= ix && y0 <= iy && x1 >= ix + iw && y1 >= iy + ih;
+            let all_round = [ix - x, iy - y, iw - w, ih - h]
                 .iter()
-                .filter(|e| {
-                    let key = e.key.as_deref().unwrap_or_default();
-                    key.starts_with("column.") && !key.ends_with(".edge")
-                })
-                .collect();
-            assert_eq!(columns.len(), 2 * STATES.len());
-            for column in columns {
-                let [x, y, w, h] = column.rect.map(|v| v * SCALE);
-                let edge = board.rt.instances.iter().find(|i| {
-                    let [ix, iy, iw, ih] = i.rect;
-                    let [x0, y0, x1, y1] = i.clip;
-                    let unclipped = x0 <= ix && y0 <= iy && x1 >= ix + iw && y1 >= iy + ih;
-                    let all_round = [ix - x, iy - y, iw - w, ih - h]
-                        .iter()
-                        .all(|d| d.abs() < 0.5);
-                    all_round && unclipped && i.border[3] > 0.0 && i.params[0] == SCALE
-                });
-                let edge = edge.unwrap_or_else(|| {
-                    panic!("{}, dark={dark}: {:?} has no edge", scheme.id, column.key)
-                });
-                let [r, g, b] = [0, 1, 2].map(|c| rune::theme::srgb_decode(edge.border[c]));
-                let reads = contrast(rune::Color { r, g, b, a: 1.0 }, t.bg_app);
-                assert!(
-                    reads >= 3.0 - 0.01,
-                    "{}, dark={dark}: {:?} has an edge at {reads:.2}:1",
-                    scheme.id,
-                    column.key
-                );
-            }
-        }
+                .all(|d| d.abs() < 0.5);
+            all_round && unclipped && i.border[3] > 0.0 && i.params[0] == SCALE
+        });
+        let edge = edge.unwrap_or_else(|| panic!("{which}: {:?} has no edge", column.key));
+        let [r, g, b] = [0, 1, 2].map(|c| rune::theme::srgb_decode(edge.border[c]));
+        let reads = contrast(rune::Color { r, g, b, a: 1.0 }, t.bg_app);
+        assert!(
+            reads >= 3.0 - 0.01,
+            "{which}: {:?} has an edge at {reads:.2}:1",
+            column.key
+        );
     }
 }
 
-#[test]
-fn the_shelfs_frame_current_entry_and_stacked_pills_keep_their_order_and_edges_in_every_scheme() {
-    let border_of = |rt: &Runtime<Tokens>, key: &str| {
+fn shelf_hierarchy_holds(board: &Board, t: &Tokens, which: &str) {
+    let rt = &board.rt;
+    let border_of = |key: &str| {
         let e = rt
             .elements()
             .into_iter()
@@ -680,59 +672,52 @@ fn the_shelfs_frame_current_entry_and_stacked_pills_keep_their_order_and_edges_i
         let [r, g, b] = [0, 1, 2].map(|c| rune::theme::srgb_decode(edge.border[c]));
         rune::Color { r, g, b, a: 1.0 }
     };
-    let fill_of = |rt: &Runtime<Tokens>, key: &str| {
+    let fill_of = |key: &str| {
         rt.elements()
             .into_iter()
             .find(|e| e.key.as_deref() == Some(key))
             .unwrap_or_else(|| panic!("no {key}"))
             .fill
     };
-    for scheme in attn_ui::colors::SCHEMES.iter() {
-        for dark in [true, false] {
-            let t = scheme.colors(dark).ui;
-            let board = Board::new(t, dark);
-            let frame = fill_of(&board.rt, "shelf.frame");
-            let frame_edge = border_of(&board.rt, "shelf.frame.edge");
-            let off_stack = fill_of(&board.rt, &format!("entry.0.{}", STATES.len()));
-            let on_stack = fill_of(&board.rt, &format!("entry.1.{}", STATES.len()));
-            let current = fill_of(&board.rt, "entry.2.0");
-            let current_edge = border_of(&board.rt, "entry.2.0");
+    let frame = fill_of("shelf.frame");
+    let frame_edge = border_of("shelf.frame.edge");
+    let off_stack = fill_of(&format!("entry.0.{}", STATES.len()));
+    let on_stack = fill_of(&format!("entry.1.{}", STATES.len()));
+    let current = fill_of("entry.2.0");
+    let current_edge = border_of("entry.2.0");
 
-            let frame_vs_panel = contrast(frame, t.bg_panel);
-            let frame_edge_vs_frame = contrast(frame_edge, frame);
-            let frame_edge_vs_panel = contrast(frame_edge, t.bg_panel);
-            let current_vs_frame = contrast(current, frame);
-            let current_edge_vs_fill = contrast(current_edge, current);
-            let off_stack_vs_panel = contrast(off_stack, t.bg_panel);
-            let on_stack_vs_frame = contrast(on_stack, frame);
+    let frame_vs_panel = contrast(frame, t.bg_panel);
+    let frame_edge_vs_frame = contrast(frame_edge, frame);
+    let frame_edge_vs_panel = contrast(frame_edge, t.bg_panel);
+    let current_vs_frame = contrast(current, frame);
+    let current_edge_vs_fill = contrast(current_edge, current);
+    let off_stack_vs_panel = contrast(off_stack, t.bg_panel);
+    let on_stack_vs_frame = contrast(on_stack, frame);
 
-            let id = scheme.id;
-            assert!(
-                frame_vs_panel >= 1.12,
-                "{id}, dark={dark}: shelf.frame reads {frame_vs_panel:.2}:1 on bg_panel"
-            );
-            assert!(
-                frame_edge_vs_frame >= 1.18 && frame_edge_vs_panel >= 1.35,
-                "{id}, dark={dark}: shelf.frame.edge reads {frame_edge_vs_frame:.2}:1 on frame and {frame_edge_vs_panel:.2}:1 on panel"
-            );
-            assert!(
-                current_vs_frame >= 1.15,
-                "{id}, dark={dark}: current shelf entry reads {current_vs_frame:.2}:1 on shelf.frame"
-            );
-            assert!(
-                current_edge_vs_fill >= 1.30,
-                "{id}, dark={dark}: current shelf entry edge reads {current_edge_vs_fill:.2}:1 on its fill"
-            );
-            assert!(
-                off_stack_vs_panel < frame_vs_panel,
-                "{id}, dark={dark}: off-screen stacked pill ({off_stack_vs_panel:.2}:1) outshines shelf.frame ({frame_vs_panel:.2}:1)"
-            );
-            assert!(
-                on_stack_vs_frame < current_vs_frame,
-                "{id}, dark={dark}: on-screen stacked pill ({on_stack_vs_frame:.2}:1) outshines current entry ({current_vs_frame:.2}:1)"
-            );
-        }
-    }
+    assert!(
+        frame_vs_panel >= 1.12,
+        "{which}: shelf.frame reads {frame_vs_panel:.2}:1 on bg_panel"
+    );
+    assert!(
+        frame_edge_vs_frame >= 1.18 && frame_edge_vs_panel >= 1.35,
+        "{which}: shelf.frame.edge reads {frame_edge_vs_frame:.2}:1 on frame and {frame_edge_vs_panel:.2}:1 on panel"
+    );
+    assert!(
+        current_vs_frame >= 1.15,
+        "{which}: current shelf entry reads {current_vs_frame:.2}:1 on shelf.frame"
+    );
+    assert!(
+        current_edge_vs_fill >= 1.30,
+        "{which}: current shelf entry edge reads {current_edge_vs_fill:.2}:1 on its fill"
+    );
+    assert!(
+        off_stack_vs_panel < frame_vs_panel,
+        "{which}: off-screen stacked pill ({off_stack_vs_panel:.2}:1) outshines shelf.frame ({frame_vs_panel:.2}:1)"
+    );
+    assert!(
+        on_stack_vs_frame < current_vs_frame,
+        "{which}: on-screen stacked pill ({on_stack_vs_frame:.2}:1) outshines current entry ({current_vs_frame:.2}:1)"
+    );
 }
 
 #[test]

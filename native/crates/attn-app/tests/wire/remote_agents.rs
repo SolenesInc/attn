@@ -232,13 +232,23 @@ fn the_queue_head_and_the_bar_count_unreachable_turns_apart_and_list_them_last()
 }
 
 #[test]
-fn the_palette_offers_no_turn_keys_for_an_offline_agent_until_it_is_back() {
+fn the_palette_drops_snooze_choices_and_turn_keys_for_an_offline_agent_until_it_is_back() {
+    let dialog = |world: &World, name: &str| {
+        world
+            .screen()
+            .find(Target::role("dialog").name(name))
+            .is_some()
+    };
     let mut world = start(reachable());
     press(&mut world, Action::UiActionMenu);
     search_agents(&mut world, "remote");
     assert!(palette_offers(&world, "settle") && palette_offers(&world, "snooze"));
+    press(&mut world, Action::SessionSnooze);
+    assert!(dialog(&world, "Snooze remote"));
 
     outposts(&mut world, vec![lost()]);
+    assert!(!dialog(&world, "Snooze remote"));
+    assert!(dialog(&world, "Agents"));
     assert_eq!(
         name(&world, "palette.row.agent:remote.state").as_deref(),
         Some("unreachable")
@@ -246,12 +256,7 @@ fn the_palette_offers_no_turn_keys_for_an_offline_agent_until_it_is_back() {
     assert!(!palette_offers(&world, "settle") && !palette_offers(&world, "snooze"));
     press(&mut world, Action::SessionSettle);
     press(&mut world, Action::SessionSnooze);
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Snooze remote"))
-            .is_none()
-    );
+    assert!(!dialog(&world, "Snooze remote"));
     assert!(sent_ids(&world, "settle_turn").is_empty());
     assert!(sent_ids(&world, "snooze_turn").is_empty());
 
@@ -263,35 +268,6 @@ fn the_palette_offers_no_turn_keys_for_an_offline_agent_until_it_is_back() {
     assert!(palette_offers(&world, "settle") && palette_offers(&world, "snooze"));
     press(&mut world, Action::SessionSettle);
     assert_eq!(sent_ids(&world, "settle_turn"), ["remote"]);
-}
-
-#[test]
-fn the_palette_leaves_the_snooze_choices_once_the_agents_outpost_goes_offline() {
-    let mut world = start(reachable());
-    press(&mut world, Action::UiActionMenu);
-    search_agents(&mut world, "remote");
-    press(&mut world, Action::SessionSnooze);
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Snooze remote"))
-            .is_some()
-    );
-
-    outposts(&mut world, vec![lost()]);
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Snooze remote"))
-            .is_none()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Agents"))
-            .is_some()
-    );
-    assert!(sent_ids(&world, "snooze_turn").is_empty());
 }
 
 #[test]
@@ -319,17 +295,29 @@ fn a_turn_command_the_daemon_refuses_says_why_before_the_outpost_reads_offline()
 }
 
 #[test]
-fn an_offline_turn_offers_no_settle_or_snooze_while_rename_and_priority_remain() {
-    let mut world = start(reachable());
+fn an_offline_turn_pauses_its_countdown_and_offers_no_settle_or_snooze_but_rename_and_priority() {
+    let remote = Session {
+        auto_settle_fires_at: Some("2999-01-01T00:00:00Z".into()),
+        ..on_studio(turn("remote", 60))
+    };
+    let mut world = start_with(reachable(), remote);
     world.gesture(|app| app.click(Target::key("queue-turn.remote")));
     outposts(&mut world, vec![lost()]);
 
     assert!(!has(&world, "queue-turn.remote.settle"));
     assert!(!has(&world, "queue-turn.remote.snooze"));
+    let chip = world.screen().get(Target::key("tile.p-remote.settling"));
+    assert!(chip.is("disabled"));
+    assert_eq!(
+        chip.name.as_deref(),
+        Some("Settling paused while the host is unreachable")
+    );
     press(&mut world, Action::SessionSettle);
     press(&mut world, Action::SessionSnooze);
+    press(&mut world, Action::SessionCancelCountdown);
     assert!(sent_ids(&world, "settle_turn").is_empty());
     assert!(sent_ids(&world, "snooze_turn").is_empty());
+    assert!(sent_ids(&world, "cancel_countdown").is_empty());
 
     world.gesture(|app| app.click(Target::key("queue-turn.remote.actions")));
     let menu = world
@@ -339,6 +327,15 @@ fn an_offline_turn_offers_no_settle_or_snooze_while_rename_and_priority_remain()
     assert!(menu);
     assert!(has(&world, "session.menu.rename"));
     assert!(has(&world, "session.menu.priority"));
+    world.gesture(|app| app.key(super::queue::plain(Key::Escape)));
+
+    outposts(&mut world, vec![reachable()]);
+    assert!(
+        !world
+            .screen()
+            .get(Target::key("tile.p-remote.settling"))
+            .is("disabled")
+    );
 }
 
 #[test]
@@ -361,34 +358,6 @@ fn next_and_the_advance_after_a_closed_turn_skip_an_unreachable_turn() {
     );
     assert!(!shown(&world).contains(&"remote".to_owned()));
     assert!(offline(&world, "queue-turn.remote"));
-}
-
-#[test]
-fn an_offline_agents_countdown_stands_still_and_cannot_be_kept_until_it_is_back() {
-    let remote = Session {
-        auto_settle_fires_at: Some("2999-01-01T00:00:00Z".into()),
-        ..on_studio(turn("remote", 60))
-    };
-    let mut world = start_with(reachable(), remote);
-    world.gesture(|app| app.click(Target::key("queue-turn.remote")));
-    outposts(&mut world, vec![lost()]);
-
-    let chip = world.screen().get(Target::key("tile.p-remote.settling"));
-    assert!(chip.is("disabled"));
-    assert_eq!(
-        chip.name.as_deref(),
-        Some("Settling paused while the host is unreachable")
-    );
-    press(&mut world, Action::SessionCancelCountdown);
-    assert!(sent_ids(&world, "cancel_countdown").is_empty());
-
-    outposts(&mut world, vec![reachable()]);
-    assert!(
-        !world
-            .screen()
-            .get(Target::key("tile.p-remote.settling"))
-            .is("disabled")
-    );
 }
 
 #[test]

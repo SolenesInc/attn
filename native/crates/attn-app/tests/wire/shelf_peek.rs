@@ -418,7 +418,8 @@ fn a_peek_says_why_it_cannot_read_its_terminal() {
 }
 
 #[test]
-fn a_reply_to_a_stopped_agent_stays_unsent_says_why_and_survives_closing() {
+fn a_reply_to_a_stopped_agent_stays_unsent_says_why_survives_closing_and_open_takes_it_to_its_tile()
+{
     let mut world = start(daemon_with(four_in_a_row(), stopped("c")));
 
     peek_at(&mut world, "c");
@@ -437,20 +438,9 @@ fn a_reply_to_a_stopped_agent_stays_unsent_says_why_and_survives_closing() {
     move_away(&mut world);
     peek_at(&mut world, "c");
     assert_eq!(field(&world), "ship it", "the reply survives closing");
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn open_takes_a_reply_to_a_stopped_agent_onto_its_tile_where_discard_ends_it() {
-    let mut world = start(daemon_with(four_in_a_row(), stopped("c")));
-
-    peek_at(&mut world, "c");
-    reply(&mut world, "ship it");
     click(&mut world, "shelf.peek.open");
     arrange(&mut world, four_in_a_row(), "c");
-
     assert_eq!(
         unsent_on_tile(&world).as_deref(),
         Some("Unsent reply: ship it")
@@ -645,7 +635,7 @@ fn repeeking_a_reply_whose_return_failed() -> World {
 }
 
 #[test]
-fn after_the_text_lands_and_return_fails_enter_on_the_reopened_peek_sends_only_return() {
+fn a_reply_whose_return_failed_reopens_read_only_and_enter_sends_only_return() {
     let mut world = repeeking_a_reply_whose_return_failed();
     assert!(
         peek_notice(&world)
@@ -653,22 +643,6 @@ fn after_the_text_lands_and_return_fails_enter_on_the_reopened_peek_sends_only_r
             .contains("↵ sends Return")
     );
     assert_eq!(field(&world), "ship it");
-
-    key(&mut world, rune::Key::Enter);
-    assert_eq!(typed(&world, "r-c"), ["ship it", "\r", "\r"]);
-
-    move_away(&mut world);
-    peek_at(&mut world, "c");
-    assert_eq!(field(&world), "");
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(7));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_field_of_a_reply_whose_return_failed_ignores_typing_and_keeps_the_keyboard() {
-    let mut world = repeeking_a_reply_whose_return_failed();
-
     assert!(
         world
             .screen()
@@ -677,10 +651,15 @@ fn the_field_of_a_reply_whose_return_failed_ignores_typing_and_keeps_the_keyboar
     );
     world.gesture(|app| app.type_text("!"));
     assert_eq!(field(&world), "ship it", "the typed text cannot change");
-    key(&mut world, rune::Key::Enter);
 
+    key(&mut world, rune::Key::Enter);
     assert_eq!(typed(&world, "r-c"), ["ship it", "\r", "\r"]);
     assert!(typed(&world, "r-a").is_empty());
+
+    move_away(&mut world);
+    peek_at(&mut world, "c");
+    assert_eq!(field(&world), "");
+    key(&mut world, rune::Key::Escape);
     world.advance(Duration::from_secs(7));
     assert!(world.runtime_is_at_rest());
 }

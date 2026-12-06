@@ -130,61 +130,6 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		dispatcher := w.Spawn(app, fakeagent.Claude, w.Path("dispatcher"))
-		seed := plantDelegationSeed(t, cli, dispatcher, "Search endpoint")
-		request := delegateAtSeed(dispatcher, w.Path("dispatcher"), seed)
-		request.Agent = protocol.Ptr("claude")
-		delegated, err := cli.Delegate(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tender := w.bootBubbleClaude(t, string(delegated.SessionID))
-		tender.reply("Started on the endpoint. <!-- attn:state=waiting_input -->")
-		w.advance(0)
-
-		fromApp := func(requestID string, msg protocol.SeedAuthorizationMessage) protocol.SeedAuthorizationResultMessage {
-			msg.Cmd, msg.RequestID, msg.SeedID = protocol.CmdSeedAuthorization, protocol.Ptr(requestID), seed
-			return testworld.Request(app, msg, protocol.EventSeedAuthorizationResult, func(m protocol.SeedAuthorizationResultMessage) bool { return m.RequestID == requestID })
-		}
-
-		set := fromApp("set", protocol.SeedAuthorizationMessage{Text: protocol.Ptr("You may land on main.")})
-		if !set.Success || set.Result == nil || !set.Result.Changed {
-			t.Fatalf("the user setting the words from the app got %+v; want a change", set)
-		}
-		if a := set.Result.Seed.Authorization; a == nil || a.Text != "You may land on main." || a.SetBy.Ref != "user" {
-			t.Fatalf("the seed holds authorization %+v; want the words set by the user", a)
-		}
-		w.advance(0)
-		want := `The user changed the authorization for seed ` + seed + ` "Search endpoint":
-"You may land on main."
-Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
-If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
-		if typed := typedAuthorizations(tender); len(typed) != 1 || typed[0] != want {
-			t.Fatalf("the tender was typed %q; want\n%s", typed, want)
-		}
-		tender.reply("Read the new authorization. <!-- attn:state=waiting_input -->")
-		w.advance(0)
-
-		cleared := fromApp("clear", protocol.SeedAuthorizationMessage{Clear: protocol.Ptr(true)})
-		if !cleared.Success || cleared.Result == nil || !cleared.Result.Changed {
-			t.Fatalf("the user clearing the words from the app got %+v; want a change", cleared)
-		}
-		if a := cleared.Result.Seed.Authorization; a == nil || a.Text != "" || a.SetBy.Ref != "user" || a.Update == nil || protocol.Deref(a.Update.Recipient.SessionID) != delegated.SessionID {
-			t.Fatalf("after the clear the seed holds authorization %+v; want no words, cleared by the user, with the removal sent to %s", a, delegated.SessionID)
-		}
-		w.advance(0)
-		wantCleared := `The user removed the authorization for seed ` + seed + ` "Search endpoint". These words no longer apply: "You may land on main."
-The project's guidance is now the whole boundary of what you may do without asking.
-If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
-		if typed := typedAuthorizations(tender); len(typed) != 2 || typed[1] != wantCleared {
-			t.Fatalf("the tender was typed %q; want the set, then the cleared form:\n%s", typed, wantCleared)
-		}
-	})
-}
-
-func TestTheAppSeesAWaitingAuthorizationUpdateTypedOnceTheTenderTakesIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
 		dispatcher := w.Spawn(app, fakeagent.Claude, w.Path("dispatcher"))
 		seed := plantDelegationSeed(t, cli, dispatcher, "Search endpoint")
@@ -202,9 +147,18 @@ func TestTheAppSeesAWaitingAuthorizationUpdateTypedOnceTheTenderTakesIt(t *testi
 		}
 		w.advance(0)
 
-		set := testworld.Request(app, protocol.SeedAuthorizationMessage{
-			Cmd: protocol.CmdSeedAuthorization, RequestID: protocol.Ptr("set"), SeedID: seed, Text: protocol.Ptr("You may land on main."),
-		}, protocol.EventSeedAuthorizationResult, func(m protocol.SeedAuthorizationResultMessage) bool { return m.RequestID == "set" })
+		fromApp := func(requestID string, msg protocol.SeedAuthorizationMessage) protocol.SeedAuthorizationResultMessage {
+			msg.Cmd, msg.RequestID, msg.SeedID = protocol.CmdSeedAuthorization, protocol.Ptr(requestID), seed
+			return testworld.Request(app, msg, protocol.EventSeedAuthorizationResult, func(m protocol.SeedAuthorizationResultMessage) bool { return m.RequestID == requestID })
+		}
+
+		set := fromApp("set", protocol.SeedAuthorizationMessage{Text: protocol.Ptr("You may land on main.")})
+		if !set.Success || set.Result == nil || !set.Result.Changed {
+			t.Fatalf("the user setting the words from the app got %+v; want a change", set)
+		}
+		if a := set.Result.Seed.Authorization; a == nil || a.Text != "You may land on main." || a.SetBy.Ref != "user" {
+			t.Fatalf("the seed holds authorization %+v; want the words set by the user", a)
+		}
 		if u := set.Result.Update; u == nil || u.TypedAt != nil || !protocol.Deref(u.NeedsApproval) {
 			t.Fatalf("setting the words while the tender needs approval returned %+v; want an update waiting on the approval", set.Result)
 		}
@@ -223,8 +177,29 @@ func TestTheAppSeesAWaitingAuthorizationUpdateTypedOnceTheTenderTakesIt(t *testi
 			}
 			return false
 		})
-		if len(typedAuthorizations(tender)) != 1 {
-			t.Fatalf("the app was pushed %+v before the tender was typed the update", pushed)
+		want := `The user changed the authorization for seed ` + seed + ` "Search endpoint":
+"You may land on main."
+Take the task as far as the authorization reaches. A step it allows is one the user wants taken without being asked again, even where the project's guidance stops earlier. Ask the user before a step that neither the authorization nor the project's guidance allows.
+If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
+		if typed := typedAuthorizations(tender); len(typed) != 1 || typed[0] != want {
+			t.Fatalf("the app was pushed %+v when the tender had been typed %q; want\n%s", pushed, typed, want)
+		}
+		tender.reply("Read the new authorization. <!-- attn:state=waiting_input -->")
+		w.advance(0)
+
+		cleared := fromApp("clear", protocol.SeedAuthorizationMessage{Clear: protocol.Ptr(true)})
+		if !cleared.Success || cleared.Result == nil || !cleared.Result.Changed {
+			t.Fatalf("the user clearing the words from the app got %+v; want a change", cleared)
+		}
+		if a := cleared.Result.Seed.Authorization; a == nil || a.Text != "" || a.SetBy.Ref != "user" || a.Update == nil || protocol.Deref(a.Update.Recipient.SessionID) != delegated.SessionID {
+			t.Fatalf("after the clear the seed holds authorization %+v; want no words, cleared by the user, with the removal sent to %s", a, delegated.SessionID)
+		}
+		w.advance(0)
+		wantCleared := `The user removed the authorization for seed ` + seed + ` "Search endpoint". These words no longer apply: "You may land on main."
+The project's guidance is now the whole boundary of what you may do without asking.
+If this applies to work you delegated, update those seeds with ` + "`attn_do({script: 'seed_authorization({seed: \"<seed>\", words: \"<instructions>\"})'})`."
+		if typed := typedAuthorizations(tender); len(typed) != 2 || typed[1] != wantCleared {
+			t.Fatalf("the tender was typed %q; want the set, then the cleared form:\n%s", typed, wantCleared)
 		}
 	})
 }

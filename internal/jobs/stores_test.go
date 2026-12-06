@@ -133,12 +133,12 @@ func TestDueJobsRunByPriorityThenByScheduleWithinASecond(t *testing.T) {
 	})
 }
 
-func TestRetentionTrimsCompletedJobsBySubSecondAgeAndKeepsDeadOnes(t *testing.T) {
+func TestRetentionTrimsCompletedJobsBySubSecondAgeOnItsOwnIntervalAndKeepsDeadOnes(t *testing.T) {
 	onTheJobDatabase(t, func(t *testing.T, open reopen) {
 		r := newRunner(t, open(), func(o *jobs.Options) {
 			o.MaxAttempts = 1
 			o.Retention = 24 * time.Hour
-			o.TrimInterval = 30 * 24 * time.Hour
+			o.TrimInterval = 25 * time.Hour
 			o.PollInterval = 30 * 24 * time.Hour
 		})
 		register(t, r, "ok", func(context.Context, *jobs.Job) (any, error) { return nil, nil })
@@ -167,6 +167,15 @@ func TestRetentionTrimsCompletedJobsBySubSecondAgeAndKeepsDeadOnes(t *testing.T)
 		}
 		if j, _ := r.Get(dead.ID); j == nil || j.State != jobs.StateDead {
 			t.Error("the dead job was trimmed; it is the actionable record")
+		}
+
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if j, _ := r.Get(newer.ID); j != nil {
+			t.Error("the job completed more than a day ago survived the periodic retention pass")
+		}
+		if j, _ := r.Get(dead.ID); j == nil || j.State != jobs.StateDead {
+			t.Error("the periodic retention pass trimmed the dead job; it is the actionable record")
 		}
 	})
 }

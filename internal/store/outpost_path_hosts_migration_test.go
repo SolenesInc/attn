@@ -5,13 +5,14 @@ import (
 	"testing"
 )
 
-func TestOutpostPathHostsMigrationKeepsFileActivityAndDraftsOnTheHome(t *testing.T) {
+func TestOutpostMigrationsKeepALegacyAddressAndTheHomesFileActivityAndDrafts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "paths.db")
-	db, err := OpenDBAtSchemaVersion(path, 1794260594018865)
+	db, err := OpenDBAtSchemaVersion(path, 1793328356112305)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
+		`INSERT INTO outposts(id,name,address,added_at) VALUES('legacy','Legacy','example.com:7777','2026-10-30T00:00:00Z')`,
 		`INSERT INTO file_activity(path,source,session_id,last_at,count) VALUES('/work/plan.md','opened','s1','2026-11-09T10:00:00+01:00',4)`,
 		`INSERT INTO file_activity(path,source,session_id,last_at,count) VALUES('/work/plan.md','edited',NULL,'2026-11-09T11:00:00+01:00',2)`,
 		`INSERT INTO markdown_annotation_drafts(path,annotations_json,generation,tombstone_generation,updated_at) VALUES('/work/plan.md','[{"id":"a1"}]',3,1,'2026-11-09T12:00:00Z')`,
@@ -32,6 +33,10 @@ func TestOutpostPathHostsMigrationKeepsFileActivityAndDraftsOnTheHome(t *testing
 	}
 	defer upgraded.Close()
 
+	var destination string
+	if err = upgraded.QueryRow(`SELECT destination FROM machines WHERE id='legacy'`).Scan(&destination); err != nil || destination != "example.com:7777" {
+		t.Fatalf("legacy destination %q: %v", destination, err)
+	}
 	var self string
 	if err := upgraded.QueryRow(`SELECT id FROM machines WHERE transport='self'`).Scan(&self); err != nil {
 		t.Fatal(err)

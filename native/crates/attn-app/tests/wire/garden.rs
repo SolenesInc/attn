@@ -1104,21 +1104,6 @@ fn stacks_in_the_dock_and_lays_the_walk_out_in_columns_in_the_window() {
 }
 
 #[test]
-fn draws_the_trailing_levels_the_width_holds_and_names_only_the_ancestors_no_column_shows() {
-    let mut world = open_garden_sized(daemon(deep(), Vec::new()), TWO_COLUMNS);
-    click(&mut world, "Expand the garden");
-    open_row(&mut world, "the migration");
-    assert!(has_row(&world, "unrelated work"));
-    assert!(has_row(&world, "one panel"));
-
-    open_row(&mut world, "one panel");
-    assert!(!has_row(&world, "unrelated work"));
-    assert!(has_row(&world, "its header"));
-    assert_eq!(trail(&world), ["Garden", "the migration"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn switches_siblings_when_a_row_in_an_earlier_column_is_clicked() {
     let mut seeds = deep();
     seeds.push(plot("s-mid222", "another panel", "s-crown1"));
@@ -1354,20 +1339,15 @@ fn offers_the_values_of_an_operator_being_typed_and_puts_one_into_the_query() {
 }
 
 #[test]
-fn names_the_query_and_the_scope_when_nothing_matches_and_clears_it_on_request() {
-    let mut world = open_garden(vec![seed("s-one001", "socket one")]);
+fn names_a_search_that_matches_nothing_counts_what_one_hides_and_takes_each_back_when_asked() {
+    let mut world = open_garden(deep());
+    let garden = rows(&world);
     type_query(&mut world, "beacon");
     assert!(shows(&world, "Nothing in the garden matches beacon."));
 
     click(&mut world, "Clear the search");
+    assert_eq!(rows(&world), garden);
 
-    assert_eq!(rows(&world), ["socket one"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn counts_what_a_search_is_hiding_and_takes_it_back_when_asked() {
-    let mut world = open_garden(deep());
     type_query(&mut world, "shipped");
     assert!(rows(&world).is_empty());
 
@@ -1433,7 +1413,7 @@ fn walks_the_answers_with_the_arrows_without_wrapping_past_the_ends() {
 }
 
 #[test]
-fn says_what_an_armed_row_waits_on_where_a_parked_row_says_parked() {
+fn says_what_an_armed_row_waits_on_even_an_unparsed_pull_request_where_a_parked_row_says_parked() {
     let condition = |pull_request: &str| SeedHarvestCondition {
         pull_request: pull_request.into(),
         url: "https://github.com/northwind/atlas/pull/412".into(),
@@ -1449,6 +1429,12 @@ fn says_what_an_armed_row_waits_on_where_a_parked_row_says_parked() {
         }),
         with(seed("s-blank1", "armed with nothing"), |s| {
             s.harvest_when = Some(condition("  "))
+        }),
+        with(seed("s-arm002", "waiting elsewhere"), |s| {
+            s.harvest_when = Some(SeedHarvestCondition {
+                pull_request: "somewhere-else".into(),
+                ..SeedHarvestCondition::default()
+            });
         }),
     ]);
 
@@ -1467,6 +1453,11 @@ fn says_what_an_armed_row_waits_on_where_a_parked_row_says_parked() {
     assert!(row_says(world, "s-park01", "parked"));
     assert!(!row_says(world, "s-park01", "harvests on"));
     assert!(!row_says(world, "s-blank1", "harvests on"));
+    assert!(row_says(world, "s-arm002", "harvests on somewhere-else"));
+
+    open_row(world, "waiting elsewhere");
+    assert!(shows_in_head(world, "harvests when somewhere-else merges"));
+    assert!(world.screen().find(Target::role("link")).is_none());
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1492,24 +1483,6 @@ fn says_the_whole_condition_on_the_seed_it_opens_and_opens_the_pull_request() {
         ["https://github.com/northwind/atlas/pull/412"]
     );
     assert!(sleeps_once_its_timers_run(&mut world));
-}
-
-#[test]
-fn keeps_a_pull_request_it_cannot_take_apart_rather_than_showing_nothing() {
-    let elsewhere = with(seed("s-arm002", "waiting elsewhere"), |s| {
-        s.harvest_when = Some(SeedHarvestCondition {
-            pull_request: "somewhere-else".into(),
-            ..SeedHarvestCondition::default()
-        });
-    });
-    let mut world = open_garden(vec![elsewhere]);
-    assert!(row_says(&world, "s-arm002", "harvests on somewhere-else"));
-
-    open_row(&mut world, "waiting elsewhere");
-
-    assert!(shows_in_head(&world, "harvests when somewhere-else merges"));
-    assert!(world.screen().find(Target::role("link")).is_none());
-    assert!(world.runtime_is_at_rest());
 }
 
 fn shows_in_head(world: &World, words: &str) -> bool {
@@ -1786,5 +1759,20 @@ fn lists_an_opened_seeds_edges_in_both_directions() {
         related("blocked by", "s-blok01").as_deref(),
         Some("the blocker")
     );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn draws_the_trailing_levels_the_width_holds_and_names_only_the_ancestors_no_column_shows() {
+    let mut world = open_garden_sized(daemon(deep(), Vec::new()), TWO_COLUMNS);
+    click(&mut world, "Expand the garden");
+    open_row(&mut world, "the migration");
+    assert!(has_row(&world, "unrelated work"));
+    assert!(has_row(&world, "one panel"));
+
+    open_row(&mut world, "one panel");
+    assert!(!has_row(&world, "unrelated work"));
+    assert!(has_row(&world, "its header"));
+    assert_eq!(trail(&world), ["Garden", "the migration"]);
     assert!(world.runtime_is_at_rest());
 }

@@ -297,8 +297,13 @@ fn choose(world: &mut World, id: &str) {
 }
 
 #[test]
-fn the_tile_draws_a_row_for_each_machine_and_unfolds_the_chosen_machines_vitals() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+fn the_tile_draws_a_row_for_each_machine_redraws_it_as_its_reading_changes_and_unfolds_the_chosen_machines_vitals()
+ {
+    let (mut world, served) = start(
+        vec![home_busy(), oma_strained(), sandbox_unreachable()],
+        with_tile(),
+        true,
+    );
 
     let home = words(&world, "machines.card.home-id");
     for said in ["home", "busy", "6.2/8", "9.8 GB", "4"] {
@@ -311,6 +316,30 @@ fn the_tile_draws_a_row_for_each_machine_and_unfolds_the_chosen_machines_vitals(
     for said in ["oma", "strained", "18.2/24", "1.1 GB", "9"] {
         assert!(oma.contains(said), "oma's row says {oma:?}, not {said:?}");
     }
+    let sandbox = words(&world, "machines.card.sandbox");
+    for said in ["ai-sandbox", "unreachable", "the bridge is down", "2"] {
+        assert!(
+            sandbox.contains(said),
+            "the unreachable row says {sandbox:?}, not {said:?}"
+        );
+    }
+    assert!(
+        !sandbox.contains("GB"),
+        "an unreachable row shows vitals: {sandbox:?}"
+    );
+    assert_eq!(
+        button(&world).as_deref(),
+        Some("Machines: ai-sandbox unreachable, oma strained, home busy")
+    );
+    let vitals = words(&world, "machines.vitals");
+    for said in ["0 of 2 agents working", "no vitals until it answers"] {
+        assert!(
+            vitals.contains(said),
+            "the worst machine's vitals say {vitals:?}, not {said:?}"
+        );
+    }
+
+    choose(&mut world, "oma");
     let vitals = words(&world, "machines.vitals");
     for said in [
         "1.1 GB memory available",
@@ -319,7 +348,7 @@ fn the_tile_draws_a_row_for_each_machine_and_unfolds_the_chosen_machines_vitals(
     ] {
         assert!(
             vitals.contains(said),
-            "the worst machine's vitals say {vitals:?}, not {said:?}"
+            "oma's vitals say {vitals:?}, not {said:?}"
         );
     }
 
@@ -337,43 +366,20 @@ fn the_tile_draws_a_row_for_each_machine_and_unfolds_the_chosen_machines_vitals(
             "the home's vitals say {vitals:?}, not {said:?}"
         );
     }
-    assert_eq!(
-        button(&world).as_deref(),
-        Some("Machines: oma strained, home busy")
-    );
-}
 
-#[test]
-fn an_unreachable_machine_keeps_its_row_with_why_and_its_agents_and_the_button_names_it() {
-    let (world, _) = start(
-        vec![home_busy(), oma_strained(), sandbox_unreachable()],
-        with_tile(),
-        true,
-    );
-
-    let card = words(&world, "machines.card.sandbox");
-    for said in ["ai-sandbox", "unreachable", "the bridge is down", "2"] {
-        assert!(
-            card.contains(said),
-            "the unreachable row says {card:?}, not {said:?}"
-        );
-    }
+    served.lock().unwrap()[1] = reading("oma", "oma", "ok", "reachable", 3.0, 24);
+    let before = asked(&world);
+    world.advance(Duration::from_secs(2));
+    assert_eq!(asked(&world), before + 1);
+    let oma = words(&world, "machines.card.oma");
     assert!(
-        !card.contains("GB"),
-        "an unreachable row shows vitals: {card:?}"
+        oma.contains("3.0/24") && !oma.contains("strained"),
+        "{oma:?}"
     );
     assert_eq!(
         button(&world).as_deref(),
-        Some("Machines: ai-sandbox unreachable, oma strained, home busy")
+        Some("Machines: ai-sandbox unreachable, home busy")
     );
-
-    let vitals = words(&world, "machines.vitals");
-    for said in ["0 of 2 agents working", "no vitals until it answers"] {
-        assert!(
-            vitals.contains(said),
-            "the unreachable vitals say {vitals:?}, not {said:?}"
-        );
-    }
 }
 
 #[test]
@@ -524,12 +530,20 @@ fn the_window_asks_every_ten_seconds_for_the_button_and_every_two_while_the_tile
 }
 
 #[test]
-fn a_covered_window_stops_asking_and_asks_again_when_it_shows() {
+fn a_covered_window_stops_asking_and_asks_again_with_a_fresh_cpu_sparkline_when_it_shows() {
     let (mut world, _) = start(typical(), with_tile(), true);
+    world.advance(Duration::from_secs(2));
+    let one_sample = world.rect("machines.vitals.cpu")[2];
+    assert!(one_sample > 0.0);
+    for _ in 0..6 {
+        world.advance(Duration::from_secs(2));
+    }
+    assert!(world.rect("machines.vitals.cpu")[2] > one_sample);
+
     world.cover(true);
     let before = asked(&world);
-    for _ in 0..20 {
-        world.advance(Duration::from_secs(1));
+    for _ in 0..7 {
+        world.advance(Duration::from_secs(10));
     }
     assert_eq!(asked(&world), before, "a covered window went on asking");
     world.cover(false);
@@ -539,6 +553,7 @@ fn a_covered_window_stops_asking_and_asks_again_when_it_shows() {
         before + 1,
         "the window did not ask once it showed"
     );
+    assert_eq!(world.rect("machines.vitals.cpu")[2], one_sample);
 }
 
 #[test]
@@ -562,31 +577,14 @@ fn with_only_the_button_on_screen_vitals_that_move_run_no_view_until_a_health_wo
 }
 
 #[test]
-fn a_tile_popped_out_of_another_desktop_asks_at_the_tiles_rate_and_shows_the_cards() {
+fn a_tile_popped_out_of_another_desktop_asks_at_its_rate_until_covered_and_draws_nothing_for_answers_that_repeat()
+ {
     let (mut world, _) = start_on(
         typical(),
         vec![desktop(with_tile_popped_out()), other_desktop()],
         OTHER,
         true,
     );
-    let window = world.tile_windows().remove(0).key;
-    let before = asked(&world);
-    for _ in 0..20 {
-        world.advance(Duration::from_secs(1));
-    }
-    assert!(
-        asked(&world) - before >= 10,
-        "the popped-out tile asked {} times in 20 s",
-        asked(&world) - before
-    );
-    let screen = world.tile_screen(&window);
-    let oma = screen.get(Target::key("machines.card.oma"));
-    assert_eq!(oma.name.as_deref(), Some("oma, strained"));
-}
-
-#[test]
-fn answers_that_repeat_the_last_draw_nothing_in_a_popped_out_tile_or_the_main_window() {
-    let (mut world, _) = start(typical(), with_tile_popped_out(), true);
     let window = world.tile_windows().remove(0).key;
     for _ in 0..70 {
         world.advance(Duration::from_secs(1));
@@ -599,7 +597,8 @@ fn answers_that_repeat_the_last_draw_nothing_in_a_popped_out_tile_or_the_main_wi
     }
     assert!(
         asked(&world) - asks >= 10,
-        "the popped-out tile stopped asking"
+        "the popped-out tile asked {} times in 20 s",
+        asked(&world) - asks
     );
     assert_eq!(
         world.runtime().stats.commits,
@@ -611,25 +610,25 @@ fn answers_that_repeat_the_last_draw_nothing_in_a_popped_out_tile_or_the_main_wi
         tile,
         "the tile window ran its view for answers that changed nothing"
     );
-}
+    let oma = world
+        .tile_screen(&window)
+        .get(Target::key("machines.card.oma"));
+    assert_eq!(oma.name.as_deref(), Some("oma, strained"));
 
-#[test]
-fn a_changed_reading_redraws_its_row_and_the_button() {
-    let (mut world, served) = start(typical(), with_tile(), true);
-    served.lock().unwrap()[1] = MachineReading {
-        health: "ok".into(),
-        reason: None,
-        ..reading("oma", "oma", "ok", "reachable", 3.0, 24)
-    };
-    let before = asked(&world);
-    world.advance(Duration::from_secs(2));
-    assert_eq!(asked(&world), before + 1);
-    let oma = words(&world, "machines.card.oma");
-    assert!(
-        oma.contains("3.0/24") && !oma.contains("strained"),
-        "{oma:?}"
+    world.cover_tile_window(&window, true);
+    let since = asked(&world);
+    for _ in 0..10 {
+        world.advance(Duration::from_secs(1));
+    }
+    assert_eq!(asked(&world) - since, 1, "only the main window should ask");
+
+    let since = asked(&world);
+    world.cover_tile_window(&window, false);
+    assert_eq!(
+        asked(&world) - since,
+        1,
+        "the tile should ask when it shows"
     );
-    assert_eq!(button(&world).as_deref(), Some("Machines: home busy"));
 }
 
 /// When the build's rustc started, which names it with its pid for a signal.
@@ -780,7 +779,7 @@ fn point_at(world: &mut World, key: &str) {
 }
 
 #[test]
-fn the_rows_keep_their_order_while_the_pointer_is_on_them_or_one_is_picked() {
+fn the_rows_keep_their_order_while_the_pointer_is_on_them_or_one_is_picked_until_a_new_sort() {
     let (mut world, _) = start(typical(), with_tile(), true);
     world.advance(Duration::from_secs(2));
     point_at(&mut world, PROCESS);
@@ -795,26 +794,24 @@ fn the_rows_keep_their_order_while_the_pointer_is_on_them_or_one_is_picked() {
     world.advance(Duration::from_secs(2));
     assert!(agent_b_first(&world), "the rows moved under the picked one");
 
-    press(&mut world, rune::Key::Escape);
+    world.gesture(|app| app.click(Target::key("machines.sort.cpu")));
+    assert!(!agent_b_first(&world), "the new sort kept the old order");
+
+    world.daemon.on("machine_processes", |_| {
+        listing("rustc --crate-name attn_app")
+    });
     world.advance(Duration::from_secs(2));
     assert!(
         !agent_b_first(&world),
+        "the rows moved under the picked one after the sort"
+    );
+
+    press(&mut world, rune::Key::Escape);
+    world.advance(Duration::from_secs(2));
+    assert!(
+        agent_b_first(&world),
         "the rows kept their order once none was picked"
     );
-}
-
-#[test]
-fn a_new_sort_reorders_the_rows_even_while_one_is_picked() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.advance(Duration::from_secs(2));
-    world.gesture(|app| app.click(Target::key(PROCESS)));
-    world.daemon.on("machine_processes", |_| {
-        reordered(listing("rustc --crate-name attn_app"))
-    });
-
-    world.gesture(|app| app.click(Target::key("machines.sort.cpu")));
-
-    assert!(!agent_b_first(&world), "the new sort kept the old order");
 }
 
 #[test]
@@ -847,11 +844,11 @@ fn checked(world: &World, key: &str) -> bool {
 const PROCESS: &str = "machines.process.41188";
 
 #[test]
-fn a_picked_process_unfolds_its_whole_command_pid_and_user_and_copies_the_command() {
+fn a_process_row_shows_its_command_on_one_line_and_picking_it_unfolds_and_copies_the_command_as_given()
+ {
+    const COMMAND: &str = "/usr/bin/claude --settings {\n  \"hooks\":  {}\n}";
     let (mut world, _) = start(typical(), with_tile(), true);
-    world.daemon.on("machine_processes", |_| {
-        listing("/usr/bin/rustc --crate-name attn_app --edition=2024")
-    });
+    world.daemon.on("machine_processes", |_| listing(COMMAND));
     world.advance(Duration::from_secs(2));
     assert!(
         world
@@ -862,27 +859,31 @@ fn a_picked_process_unfolds_its_whole_command_pid_and_user_and_copies_the_comman
     );
     let row = words(&world, PROCESS);
     assert!(
-        row.contains("rustc --crate-name attn_app") && !row.contains("/usr/bin/"),
-        "the row names the program, not its path: {row:?}"
+        row.contains("claude --settings { \"hooks\": {} }")
+            && !row.contains('\n')
+            && !row.contains("/usr/bin/"),
+        "the row names the program on one line, not its path: {row:?}"
     );
 
     world.gesture(|app| app.click(Target::key(PROCESS)));
 
-    assert_eq!(
-        words(&world, &format!("{PROCESS}.details.command")),
-        "/usr/bin/rustc --crate-name attn_app --edition=2024"
-    );
+    let shown = world
+        .screen()
+        .get(Target::key(format!("{PROCESS}.details.command")))
+        .name;
+    assert_eq!(shown.as_deref(), Some(COMMAND));
     assert_eq!(words(&world, &format!("{PROCESS}.details.pid")), "41188");
     assert_eq!(words(&world, &format!("{PROCESS}.details.user")), "me");
     world.gesture(|app| app.click(Target::key(format!("{PROCESS}.details.copy"))));
     assert_eq!(
         world.clipboard.text().as_deref().map(String::as_str),
-        Some("/usr/bin/rustc --crate-name attn_app --edition=2024")
+        Some(COMMAND)
     );
 }
 
 #[test]
-fn an_agents_group_names_its_role_and_who_delegated_it_and_unfolds_what_attn_knows() {
+fn an_agents_group_names_its_role_and_who_delegated_it_unfolds_what_attn_knows_and_go_or_return_goes_to_it()
+ {
     let (mut world, _) = start(typical(), with_tile(), true);
     world.advance(Duration::from_secs(2));
     let group = "machines.group.session-s-b";
@@ -907,14 +908,20 @@ fn an_agents_group_names_its_role_and_who_delegated_it_and_unfolds_what_attn_kno
             "the details say {details:?}, not {said:?}"
         );
     }
+    let shown = |world: &World| -> Vec<Value> {
+        world
+            .daemon
+            .sent_of("desktop_show_session")
+            .iter()
+            .map(|m| m["session_id"].clone())
+            .collect()
+    };
     world.gesture(|app| app.click(Target::key(format!("{group}.details.go"))));
-    let shown: Vec<Value> = world
-        .daemon
-        .sent_of("desktop_show_session")
-        .iter()
-        .map(|m| m["session_id"].clone())
-        .collect();
-    assert_eq!(shown, [json!("s-b")]);
+    assert_eq!(shown(&world), [json!("s-b")]);
+
+    filter(&mut world);
+    press(&mut world, rune::Key::Enter);
+    assert_eq!(shown(&world), [json!("s-b"), json!("s-b")]);
 }
 
 #[test]
@@ -985,27 +992,8 @@ fn the_kill_chord_sends_term_then_kill_to_the_same_pid_and_start_time() {
 }
 
 #[test]
-fn copy_and_the_unfolded_command_keep_the_commands_own_whitespace() {
-    const COMMAND: &str = "claude --settings {\n  \"hooks\":  {}\n}";
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.daemon.on("machine_processes", |_| listing(COMMAND));
-    world.advance(Duration::from_secs(2));
-    world.gesture(|app| app.click(Target::key(PROCESS)));
-
-    let shown = world
-        .screen()
-        .get(Target::key(format!("{PROCESS}.details.command")))
-        .name;
-    assert_eq!(shown.as_deref(), Some(COMMAND));
-    world.gesture(|app| app.click(Target::key(format!("{PROCESS}.details.copy"))));
-    assert_eq!(
-        world.clipboard.text().as_deref().map(String::as_str),
-        Some(COMMAND)
-    );
-}
-
-#[test]
-fn after_a_refused_kill_both_stop_controls_still_say_force_kill_as_a_press_sends_kill() {
+fn after_a_refused_signal_the_row_shows_the_machines_words_and_both_stop_controls_still_say_force_kill_as_a_press_sends_kill()
+ {
     let (mut world, _) = start(typical(), with_tile(), true);
     world.daemon.on("machine_signal", |_| {
         json!({
@@ -1018,6 +1006,11 @@ fn after_a_refused_kill_both_stop_controls_still_say_force_kill_as_a_press_sends
     world.gesture(|app| app.click(Target::key(PROCESS)));
     let stop = format!("{PROCESS}.details.stop");
     world.gesture(|app| app.click(Target::key(stop.as_str())));
+    let row = words(&world, PROCESS);
+    assert!(
+        row.contains("operation not permitted"),
+        "the row says {row:?}"
+    );
     world.gesture(|app| app.click(Target::key(stop.as_str())));
 
     assert!(words(&world, &stop).contains("Force kill"));
@@ -1038,28 +1031,6 @@ fn after_a_refused_kill_both_stop_controls_still_say_force_kill_as_a_press_sends
 }
 
 #[test]
-fn a_refused_signal_shows_the_machines_words_on_its_row() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.daemon.on("machine_signal", |_| {
-        json!({
-            "event": "machine_signal_result",
-            "success": false,
-            "error": "operation not permitted",
-        })
-    });
-    filter(&mut world);
-    press(&mut world, rune::Key::Down);
-    press(&mut world, rune::Key::Down);
-    chord(&mut world, &Action::MachinesKill);
-
-    let row = words(&world, "machines.process.41188");
-    assert!(
-        row.contains("operation not permitted"),
-        "the row says {row:?}"
-    );
-}
-
-#[test]
 fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
     let (mut world, _) = start(typical(), with_tile(), true);
     filter(&mut world);
@@ -1071,35 +1042,6 @@ fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
     assert!(
         !words(&world, "machines.process.41188").contains("TERM"),
         "the row was marked"
-    );
-}
-
-#[test]
-fn return_on_a_group_goes_to_its_agent() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    filter(&mut world);
-    press(&mut world, rune::Key::Down);
-    press(&mut world, rune::Key::Enter);
-    let shown: Vec<Value> = world
-        .daemon
-        .sent_of("desktop_show_session")
-        .iter()
-        .map(|m| m["session_id"].clone())
-        .collect();
-    assert_eq!(shown, [json!("s-b")]);
-}
-
-#[test]
-fn a_command_line_that_holds_newlines_shows_on_one_line() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.daemon.on("machine_processes", |_| {
-        listing("claude --settings {\n  \"hooks\": {}\n}")
-    });
-    world.advance(Duration::from_secs(2));
-    let row = words(&world, "machines.process.41188");
-    assert!(
-        row.contains("claude --settings { \"hooks\": {} }") && !row.contains('\n'),
-        "the row says {row:?}"
     );
 }
 
@@ -1160,45 +1102,6 @@ fn a_folded_machines_tile_asks_at_the_button_rate_without_drawing_its_vitals() {
 
     assert_eq!(asked(&world) - since, 1);
     assert_eq!(world.runtime().stats.commits, commits);
-}
-
-#[test]
-fn a_covered_popped_out_machines_tile_stops_asking_until_it_shows_again() {
-    let (mut world, _) = start(typical(), with_tile_popped_out(), true);
-    let window = world.tile_windows().remove(0).key;
-    world.cover_tile_window(&window, true);
-    let since = asked(&world);
-    for _ in 0..10 {
-        world.advance(Duration::from_secs(1));
-    }
-    assert_eq!(asked(&world) - since, 1, "only the main window should ask");
-
-    let since = asked(&world);
-    world.cover_tile_window(&window, false);
-    assert_eq!(
-        asked(&world) - since,
-        1,
-        "the tile should ask when it shows"
-    );
-}
-
-#[test]
-fn the_cpu_sparkline_restarts_when_a_covered_tile_shows_again() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.advance(Duration::from_secs(2));
-    let one_sample = world.rect("machines.vitals.cpu")[2];
-    assert!(one_sample > 0.0);
-    for _ in 0..6 {
-        world.advance(Duration::from_secs(2));
-    }
-    assert!(world.rect("machines.vitals.cpu")[2] > one_sample);
-
-    world.cover(true);
-    for _ in 0..7 {
-        world.advance(Duration::from_secs(10));
-    }
-    world.cover(false);
-    assert_eq!(world.rect("machines.vitals.cpu")[2], one_sample);
 }
 
 #[test]

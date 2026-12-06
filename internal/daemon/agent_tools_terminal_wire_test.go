@@ -66,30 +66,39 @@ func TestAnAgentOpensTypesIntoReadsMovesAndClosesAShellWithTheTerminalTools(t *t
 	shapes.finish("terminal_")
 }
 
-func TestTerminalCommandsReachNothingInAnotherProfile(t *testing.T) {
+func TestTerminalOpenAndCalloutCommandsReachNothingInAnotherProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	home := w.Spawn(app, fakeagent.Claude, w.Path("home"))
 	work := w.AppOn(createProfile(app, "Work").ID)
 	stranger := w.Spawn(work, fakeagent.Claude, w.Path("work"))
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(home))}
+	theirs := agentToolsCaller{w: w, bearer: terminalCredential(t, w, work.Terminal(stranger))}
+	foreignSeed := narrowed[protocol.SeedPlantResult](t, theirs.mustCall(t, "seed_plant", map[string]any{"title": "Work's own"}).StructuredContent).ID
+	if foreignSeed == "" {
+		t.Fatal("the other profile's agent planted no seed")
+	}
 	foreign := work.Terminal(stranger)
+	const notFound = "not found in the caller's profile"
 	for _, tc := range []struct {
 		tool, command string
 		args          map[string]any
+		want          string
 	}{
-		{"terminal_read", "terminal read", map[string]any{"terminal": foreign}},
-		{"terminal_send", "terminal send", map[string]any{"terminal": foreign, "text": "x"}},
-		{"terminal_move", "terminal move", map[string]any{"terminal": foreign, "desktop": "8"}},
-		{"terminal_close", "terminal close", map[string]any{"terminal": foreign}},
+		{"terminal_read", "terminal read", map[string]any{"terminal": foreign}, notFound},
+		{"terminal_send", "terminal send", map[string]any{"terminal": foreign, "text": "x"}, notFound},
+		{"terminal_move", "terminal move", map[string]any{"terminal": foreign, "desktop": "8"}, notFound},
+		{"terminal_close", "terminal close", map[string]any{"terminal": foreign}, notFound},
+		{"callout_show", "callout show", map[string]any{"steps": []any{map[string]any{"anchor": "agent:" + stranger, "text": "Over there"}}}, "is not an agent in your profile"},
+		{"open", "open", map[string]any{"seed": foreignSeed}, "belongs to profile"},
 	} {
 		result := agent.mustCall(t, tc.tool, tc.args)
-		if text := resultText(result); !result.IsError || !strings.Contains(text, "not found in the caller's profile") {
-			t.Errorf("/mcp %s on another profile's terminal = %q, want it not found", tc.tool, text)
+		if text := resultText(result); !result.IsError || !strings.Contains(text, tc.want) {
+			t.Errorf("/mcp %s reaching into another profile = %q, want a refusal containing %q", tc.tool, text, tc.want)
 		}
 		err := w.Client().RunCommand(tc.command, protocol.SessionID(home), tc.args, new(map[string]any))
-		if err == nil || !strings.Contains(err.Error(), "not found in the caller's profile") {
-			t.Errorf("run_command %s on another profile's terminal = %v, want it not found", tc.command, err)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("run_command %s reaching into another profile = %v, want a refusal containing %q", tc.command, err, tc.want)
 		}
 	}
 	listed := narrowed[protocol.TerminalListResult](t, agent.mustCall(t, "terminal_ls", map[string]any{"all": true}).StructuredContent)

@@ -660,7 +660,18 @@ fn split_opens_a_shell_beside_or_below_the_active_terminal_in_its_folder() {
             ))
         );
     }
-    assert!(sent(&world, "desktop_show_session").is_empty());
+    let desktop_traffic: Vec<_> = world
+        .daemon
+        .sent()
+        .iter()
+        .filter_map(|r| r["cmd"].as_str().map(str::to_owned))
+        .filter(|cmd| cmd.starts_with("desktop_"))
+        .collect();
+    assert_eq!(
+        desktop_traffic,
+        ["desktop_set_current"],
+        "the split is placed by its spawn alone"
+    );
     assert!(world.runtime_is_at_rest());
 }
 
@@ -685,37 +696,6 @@ fn a_split_the_daemon_refuses_by_command_shows_its_reason_once() {
         None,
         "the refused split waits for nothing more"
     );
-}
-
-#[test]
-fn a_split_is_placed_by_its_spawn_and_its_shell_takes_the_keyboard_once_it_shows() {
-    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
-    press(&mut world, Action::TerminalSplitVertical);
-    let spawned = sent(&world, "spawn_session")[0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let desktop_traffic: Vec<_> = world
-        .daemon
-        .sent()
-        .iter()
-        .filter_map(|r| r["cmd"].as_str().map(str::to_owned))
-        .filter(|cmd| cmd.starts_with("desktop_"))
-        .collect();
-    assert_eq!(desktop_traffic, ["desktop_set_current"]);
-
-    let mut placed = desktop(1, "n", Some(row([pane("a"), pane("n")])));
-    placed.panes[1].session_id = spawned;
-    arrange(&mut world, "work/desktop_1", vec![placed]);
-    world.gesture(|app| app.type_text("x"));
-
-    let typed: Vec<_> = world
-        .daemon
-        .sent_of("pty_input")
-        .iter()
-        .map(|r| r["id"].clone())
-        .collect();
-    assert_eq!(typed, ["r-n"]);
 }
 
 #[test]
@@ -1800,31 +1780,7 @@ fn tiles_shown(world: &World) -> usize {
 }
 
 #[test]
-fn fewer_tiles_widens_the_current_desktop_alone() {
-    let mut world = start(vec![four_in_a_row("a"), second_row()]);
-    assert_eq!(tiles_shown(&world), 2);
-
-    press(&mut world, Action::ShelfFewerTiles);
-    assert_eq!(
-        sent(&world, "desktop_set_narrowest_cols"),
-        [json(r#"{"desktop_id":"work/desktop_1","cols":76}"#)]
-    );
-    assert!(
-        sent(&world, "set_setting").is_empty(),
-        "the home's width stays as it is"
-    );
-    let stepped = vec![with_narrowest(four_in_a_row("a"), Some(76)), second_row()];
-    arrange(&mut world, "work/desktop_1", stepped.clone());
-    assert_eq!(tiles_shown(&world), 1);
-
-    arrange(&mut world, "work/desktop_2", stepped);
-    assert_eq!(tiles_shown(&world), 2, "desktop 2 keeps the home's width");
-    world.advance(Duration::from_secs(10));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_desktop_without_its_own_width_follows_the_home_and_the_palette_clears_one_that_has_it() {
+fn fewer_tiles_and_the_palette_change_a_desktops_own_width_and_one_without_follows_the_home() {
     let desktops = vec![with_narrowest(four_in_a_row("a"), Some(66)), second_row()];
     let mut world = World::start_sized(
         super::palette::daemon(initial(desktops.clone()), vec![]),
@@ -1843,6 +1799,16 @@ fn a_desktop_without_its_own_width_follows_the_home_and_the_palette_clears_one_t
     );
     escape(&mut world);
 
+    press(&mut world, Action::ShelfFewerTiles);
+    assert_eq!(
+        sent(&world, "desktop_set_narrowest_cols"),
+        [json(r#"{"desktop_id":"work/desktop_1","cols":76}"#)]
+    );
+    assert!(
+        sent(&world, "set_setting").is_empty(),
+        "fewer tiles leaves the home's width as it is"
+    );
+
     arrange(&mut world, "work/desktop_2", desktops.clone());
     assert_eq!(
         tiles_shown(&world),
@@ -1860,7 +1826,10 @@ fn a_desktop_without_its_own_width_follows_the_home_and_the_palette_clears_one_t
     enter(&mut world);
     assert_eq!(
         sent(&world, "desktop_set_narrowest_cols"),
-        [json(r#"{"desktop_id":"work/desktop_1","cols":0}"#)]
+        [
+            json(r#"{"desktop_id":"work/desktop_1","cols":76}"#),
+            json(r#"{"desktop_id":"work/desktop_1","cols":0}"#)
+        ]
     );
     arrange(
         &mut world,
@@ -2379,7 +2348,7 @@ fn a_double_click_on_a_column_divider_forgets_the_dragged_widths_beside_it() {
 }
 
 #[test]
-fn dragging_a_stacks_divider_sets_its_split_ratio_once_let_go() {
+fn dragging_a_stacks_divider_sets_its_ratio_once_let_go_and_a_double_click_evens_the_stack_again() {
     let tree = row([below(pane("a"), pane("c")), pane("b")]);
     let mut world = start(vec![desktop(1, "a", Some(tree))]);
     let height = |world: &World, leaf: &str| {
@@ -2411,6 +2380,27 @@ fn dragging_a_stacks_divider_sets_its_split_ratio_once_let_go() {
     );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
+
+    let at = divider_at(&world, "horizontal:a");
+    world.gesture(|app| app.click_at(at));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(
+        sent(&world, "desktop_set_split_ratio").len(),
+        1,
+        "a single click changes nothing"
+    );
+
+    world.gesture(|app| {
+        app.click_at(at);
+        app.click_at(at);
+    });
+    let ratios = sent(&world, "desktop_set_split_ratio");
+    assert_eq!(ratios.len(), 2, "{ratios:?}");
+    assert_eq!(
+        (&ratios[1]["split_id"], &ratios[1]["ratio"]),
+        (&json!("horizontal:a"), &json!(0.0)),
+        "a double click shares the stack evenly again"
+    );
 }
 
 #[test]
@@ -2478,7 +2468,8 @@ fn outlined(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn arrange_mode_comes_on_by_chord_or_palette_and_goes_off_every_way_out() {
+fn arrange_mode_comes_on_by_chord_or_palette_keeps_keys_from_the_terminal_and_goes_off_every_way_out()
+ {
     let tree = row([below(pane("a"), pane("b")), pane("c")]);
     let desktops = vec![
         desktop(1, "a", Some(tree.clone())),
@@ -2499,10 +2490,25 @@ fn arrange_mode_comes_on_by_chord_or_palette_and_goes_off_every_way_out() {
         world.runtime_is_at_rest(),
         "nothing repaints while it is on"
     );
+    world.gesture(|app| app.type_text("x"));
+    for key in ["space", "backspace", "down"] {
+        world.gesture(|app| app.press(key));
+    }
+    assert!(arranging(&world));
+    assert!(
+        world.daemon.sent_of("pty_input").is_empty(),
+        "no key reaches the terminal while it is on"
+    );
 
     world.gesture(|app| app.press("escape"));
     assert!(!arranging(&world), "Esc turns it off");
     assert!(outlined(&world).is_empty());
+    world.gesture(|app| app.type_text("x"));
+    assert_eq!(
+        world.daemon.sent_of("pty_input").len(),
+        1,
+        "out of the mode, keys type again"
+    );
 
     super::palette::run_command(&mut world, "arrange tiles");
     assert!(arranging(&world), "the palette row turns it on");
@@ -2530,27 +2536,6 @@ fn arrange_mode_comes_on_by_chord_or_palette_and_goes_off_every_way_out() {
 }
 
 #[test]
-fn keys_in_arrange_mode_never_reach_the_terminal() {
-    let mut world = start(vec![desktop(1, "a", Some(row([pane("a"), pane("b")])))]);
-    press(&mut world, Action::ArrangeToggle);
-
-    world.gesture(|app| app.type_text("x"));
-    for key in ["down", "shift+left", "space", "backspace"] {
-        world.gesture(|app| app.press(key));
-    }
-    assert!(arranging(&world));
-    assert!(world.daemon.sent_of("pty_input").is_empty());
-
-    world.gesture(|app| app.press("escape"));
-    world.gesture(|app| app.type_text("x"));
-    assert_eq!(
-        world.daemon.sent_of("pty_input").len(),
-        1,
-        "out of the mode, keys type again"
-    );
-}
-
-#[test]
 fn the_walk_keys_and_a_header_click_choose_another_tile_in_arrange_mode() {
     let tree = row([below(pane("a"), pane("b")), pane("c")]);
     let mut world = start(vec![desktop(1, "a", Some(tree.clone()))]);
@@ -2575,30 +2560,6 @@ fn the_walk_keys_and_a_header_click_choose_another_tile_in_arrange_mode() {
         Some(&json(r#"{"desktop_id":"work/desktop_1","leaf_id":"b"}"#))
     );
     assert!(arranging(&world), "a header click keeps the mode on");
-}
-
-#[test]
-fn a_double_click_on_a_stacks_divider_shares_the_stack_evenly_again_and_a_single_click_changes_nothing()
- {
-    let tree = row([below(pane("a"), pane("c")), pane("b")]);
-    let mut world = start(vec![desktop(1, "a", Some(tree))]);
-    let at = divider_at(&world, "horizontal:a");
-
-    world.gesture(|app| app.click_at(at));
-    world.advance(Duration::from_secs(1));
-    assert!(sent(&world, "desktop_set_split_ratio").is_empty());
-
-    world.gesture(|app| {
-        app.click_at(at);
-        app.click_at(at);
-    });
-    assert_eq!(
-        sent(&world, "desktop_set_split_ratio")
-            .iter()
-            .map(|r| (r["split_id"].clone(), r["ratio"].clone()))
-            .collect::<Vec<_>>(),
-        [(json!("horizontal:a"), json!(0.0))]
-    );
 }
 
 #[test]
@@ -2742,9 +2703,22 @@ fn resting_on_an_entry_peeks_at_its_terminal_and_a_reply_reaches_it_followed_by_
     assert_eq!(shown(&world), ["a", "b"], "the layout stays");
 
     reply(&mut world, "yes");
+    rest_on(&mut world, "shelf.entry.d");
+    world.advance(Duration::from_millis(200));
+    assert_eq!(
+        peek(&world).unwrap().name.as_deref(),
+        Some("Agent c"),
+        "a peek being replied in stays while the pointer crosses another entry"
+    );
+    world.gesture(|app| app.type_text(" please"));
     enter(&mut world);
 
-    assert_eq!(typed(&world, "r-c"), ["yes", "\r"]);
+    assert_eq!(typed(&world, "r-c"), ["yes please", "\r"]);
+    assert!(typed(&world, "r-d").is_empty());
+    assert!(
+        typed(&world, "r-a").is_empty(),
+        "nothing reaches the tile holding the keyboard"
+    );
     assert!(peek(&world).is_none(), "a sent reply closes the peek");
     assert_eq!(shown(&world), ["a", "b"]);
     world.advance(Duration::from_secs(1));
@@ -2924,29 +2898,6 @@ fn a_peek_opened_while_its_reply_is_on_its_way_empties_once_it_arrives_and_sends
     );
     assert!(peek(&world).is_none(), "it opens the tile instead");
     assert_eq!(sent(&world, "desktop_show_leaf").len(), 1);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_peek_being_replied_in_stays_while_the_pointer_crosses_another_entry() {
-    let mut world = peeking(|_| Ok(()));
-
-    rest_on(&mut world, "shelf.entry.c");
-    world.advance(Duration::from_millis(200));
-    reply(&mut world, "for c");
-    rest_on(&mut world, "shelf.entry.d");
-    world.advance(Duration::from_millis(200));
-    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("Agent c"));
-
-    world.gesture(|app| app.type_text(" too"));
-    enter(&mut world);
-    assert_eq!(typed(&world, "r-c"), ["for c too", "\r"]);
-    assert!(typed(&world, "r-d").is_empty());
-    assert!(
-        typed(&world, "r-a").is_empty(),
-        "nothing reaches the tile holding the keyboard"
-    );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }

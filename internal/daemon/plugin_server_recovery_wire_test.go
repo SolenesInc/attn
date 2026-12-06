@@ -144,7 +144,7 @@ func TestClosingAServerSessionLeavesItsRunGoingForAReopen(t *testing.T) {
 	}
 }
 
-func TestAServerListsTheExecutionTargetsOfAFolder(t *testing.T) {
+func TestAServerListsAFoldersExecutionTargetsAndAConversationStartsOnTheTargetItsSessionLaunchedWith(t *testing.T) {
 	w := newWorld(t, fakeagent.SampleServer)
 	app := w.App()
 	registerSampleServerDriver(t, w, app)
@@ -158,13 +158,8 @@ func TestAServerListsTheExecutionTargetsOfAFolder(t *testing.T) {
 	if !listed.Success || !slices.Equal(listed.Targets, want) {
 		t.Fatalf("the server's targets for %s = %+v, want %+v", folder, listed, want)
 	}
-
-}
-
-func TestAServerConversationStartsOnTheTargetItsSessionLaunchedWith(t *testing.T) {
-	w := newWorld(t, fakeagent.SampleServer)
-	app := w.App()
-	_, view, server := appServerSession(t, w, app, fakeagent.SampleServer, func(m *protocol.SpawnSessionMessage) { m.ExecutionTarget = protocol.Ptr("devvm") })
+	session := w.Spawn(app, fakeagent.SampleServer, folder, func(m *protocol.SpawnSessionMessage) { m.ExecutionTarget = protocol.Ptr("devvm") })
+	view, server := w.Launched(session), w.AppServer(fakeagent.SampleServer)
 	if started := server.Started(view.ConversationID); started.Target != "devvm" {
 		t.Fatalf("the conversation started on %q, want devvm", started.Target)
 	}

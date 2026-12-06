@@ -222,12 +222,7 @@ fn dismissing_the_popup_of_a_mark_that_says_nothing_takes_the_mark_away() {
     assert_eq!(annotations(&mut world)["popup"], Value::Null);
     assert_eq!(violet(&mut world), []);
     assert_eq!(saves(&world)[0]["annotations"], json!([]));
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn a_press_elsewhere_in_the_terminal_dismisses_the_popup() {
-    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
     mark_on_cache(&mut world);
     let elsewhere = cell(&world, 2, 5);
     world.gesture(|app| app.click_at(elsewhere));
@@ -237,8 +232,12 @@ fn a_press_elsewhere_in_the_terminal_dismisses_the_popup() {
 }
 
 #[test]
-fn an_alt_drag_outside_the_agents_messages_says_why_and_copies_what_it_selected() {
+fn a_plain_drag_copies_over_the_agents_message_and_an_alt_drag_outside_it_says_why_and_copies() {
     let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
+    drag_with(&mut world, Mods::default(), (4, 0), (20, 0));
+    assert_eq!(copied(&mut world).as_deref(), Some("cache keeps every"));
+    assert_eq!(annotations(&mut world)["marks"], json!([]));
+
     output(&world, 2, "❯ restart the cache\r\n".as_bytes());
     world.settle();
     drag_with(&mut world, alt(), (2, 1), (8, 1));
@@ -250,15 +249,6 @@ fn an_alt_drag_outside_the_agents_messages_says_why_and_copies_what_it_selected(
     assert_eq!(copied(&mut world).as_deref(), Some("restart"));
     world.advance(Duration::from_secs(5));
     assert_eq!(annotations(&mut world)["notice"], Value::Null);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_drag_without_alt_selects_and_copies_over_the_agents_message() {
-    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
-    drag_with(&mut world, Mods::default(), (4, 0), (20, 0));
-    assert_eq!(copied(&mut world).as_deref(), Some("cache keeps every"));
-    assert_eq!(annotations(&mut world)["marks"], json!([]));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -276,14 +266,21 @@ fn stored_mark(label: &str) -> SessionAnnotation {
 }
 
 #[test]
-fn a_stored_draft_draws_on_its_message_and_a_mark_whose_text_left_the_screen_is_not_drawn() {
+fn a_stored_draft_reads_an_emoji_as_its_label_and_draws_only_while_its_text_is_on_screen() {
     let daemon = Daemon::scripted().state(showing(vec![agent_pane()], "daemon-1"));
     daemon
         .on("session_messages_get", |_| {
             message(messages_result(&[("m1", MESSAGE)], "ready"))
         })
         .on("session_annotations_get", |_| {
-            draft_result(vec![stored_mark("cut-this")], 4)
+            draft_result(
+                vec![SessionAnnotation {
+                    quick_label_id: None,
+                    emoji: Some("🪓".into()),
+                    ..stored_mark("")
+                }],
+                4,
+            )
         });
     let mut world = started(daemon);
     assert_eq!(annotations(&mut world)["generation"], 4);
@@ -300,28 +297,6 @@ fn a_stored_draft_draws_on_its_message_and_a_mark_whose_text_left_the_screen_is_
         [],
         "the rows no longer say what was quoted"
     );
-    assert_eq!(annotations(&mut world)["marks"][0]["label"], "cut-this");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_draft_stored_with_an_emoji_reads_its_label() {
-    let daemon = Daemon::scripted().state(showing(vec![agent_pane()], "daemon-1"));
-    daemon
-        .on("session_messages_get", |_| {
-            message(messages_result(&[("m1", MESSAGE)], "ready"))
-        })
-        .on("session_annotations_get", |_| {
-            draft_result(
-                vec![SessionAnnotation {
-                    quick_label_id: None,
-                    emoji: Some("🪓".into()),
-                    ..stored_mark("")
-                }],
-                1,
-            )
-        });
-    let mut world = started(daemon);
     assert_eq!(annotations(&mut world)["marks"][0]["label"], "cut-this");
     assert!(world.runtime_is_at_rest());
 }
@@ -653,47 +628,6 @@ fn escape_while_writing_puts_back_the_comment_the_mark_had() {
 }
 
 #[test]
-fn a_mark_changed_while_the_send_was_in_flight_stays_and_is_saved() {
-    let daemon = agent(&[("m1", MESSAGE)], "ready");
-    daemon.answer_in_turn("session_annotations_submit", [Answer::Hold]);
-    let mut world = started(daemon);
-    mark_on_cache(&mut world);
-    click(&mut world, "terminal.r1.annotation.label.i-agree");
-    click(&mut world, "terminal.r1.annotation.send");
-    assert_eq!(
-        annotations(&mut world)["outcome"],
-        json!({"kind": "sending"})
-    );
-
-    alt_click(&mut world, (10, 0));
-    click(&mut world, "terminal.r1.annotation.label.this-is-wrong");
-    let request = world.daemon.sent_of("session_annotations_submit")[0].clone();
-    world.daemon.reply_to(
-        &request,
-        SessionAnnotationsSubmitResultMessage {
-            session_id: "s1".into(),
-            success: true,
-            status: "delivered".into(),
-            ..SessionAnnotationsSubmitResultMessage::new()
-        },
-    );
-    world.settle();
-    let state = annotations(&mut world);
-    assert_eq!(
-        state["outcome"],
-        json!({"kind": "sent", "count": 1, "kept": 1})
-    );
-    assert_eq!(state["marks"][0]["label"], "this-is-wrong");
-    assert_eq!(
-        saves(&world).last().unwrap()["annotations"][0]["quick_label_id"],
-        "this-is-wrong"
-    );
-    assert!(world.daemon.sent_of("session_annotations_clear").is_empty());
-    world.advance(Duration::from_millis(2200));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_card_opens_its_mark_to_write_and_its_cross_removes_it() {
     let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
     mark_on_cache(&mut world);
@@ -774,7 +708,7 @@ fn a_note_typed_just_before_clear_is_saved_to_its_session_and_the_new_session_sh
 }
 
 #[test]
-fn a_send_while_one_is_unanswered_sends_nothing_and_a_note_rewritten_meanwhile_stays() {
+fn a_send_while_one_is_unanswered_sends_nothing_and_a_mark_and_note_changed_meanwhile_stay() {
     let daemon = agent(&[("m1", MESSAGE)], "ready");
     daemon.answer_in_turn("session_annotations_submit", [Answer::Hold]);
     let mut world = started(daemon);
@@ -784,11 +718,18 @@ fn a_send_while_one_is_unanswered_sends_nothing_and_a_note_rewritten_meanwhile_s
     world.gesture(|app| app.type_text("First"));
     world.advance(Duration::from_millis(400));
     click(&mut world, "terminal.r1.annotation.send");
+    assert_eq!(
+        annotations(&mut world)["outcome"],
+        json!({"kind": "sending"})
+    );
     click(&mut world, "terminal.r1.annotation.send");
     click(&mut world, "terminal.r1.annotation.note.field");
     world.gesture(|app| app.press("mod+enter"));
     assert_eq!(submitted(&world).len(), 1, "one send at a time");
 
+    alt_click(&mut world, (10, 0));
+    click(&mut world, "terminal.r1.annotation.label.this-is-wrong");
+    click(&mut world, "terminal.r1.annotation.note.field");
     world.gesture(|app| app.type_text(", then more"));
     world.advance(Duration::from_millis(400));
     let request = world.daemon.sent_of("session_annotations_submit")[0].clone();
@@ -804,13 +745,17 @@ fn a_send_while_one_is_unanswered_sends_nothing_and_a_note_rewritten_meanwhile_s
     world.settle();
     let state = annotations(&mut world);
     assert_eq!(
-        (&state["marks"], &state["note"]),
-        (&json!([]), &json!("First, then more"))
+        state["outcome"],
+        json!({"kind": "sent", "count": 1, "kept": 1})
+    );
+    assert_eq!(
+        (&state["marks"][0]["label"], &state["note"]),
+        (&json!("this-is-wrong"), &json!("First, then more"))
     );
     let last = saves(&world).last().unwrap().clone();
     assert_eq!(
-        (&last["note"], &last["annotations"]),
-        (&json!("First, then more"), &json!([]))
+        (&last["note"], &last["annotations"][0]["quick_label_id"]),
+        (&json!("First, then more"), &json!("this-is-wrong"))
     );
     assert!(world.daemon.sent_of("session_annotations_clear").is_empty());
     world.advance(Duration::from_millis(2200));

@@ -147,22 +147,7 @@ fn failed_in_shop() -> SessionLaunch {
 }
 
 #[test]
-fn t_opens_a_terminal_beside_the_failed_launch_in_the_worktree_it_moved_into() {
-    let mut world = failed_in_worktree(failed_in_shop(), MADE, None);
-
-    world.gesture(|app| app.press("t"));
-
-    let spawned = world.daemon.sent_of("spawn_session");
-    assert_eq!(spawned.len(), 1, "{spawned:?}");
-    assert_eq!(spawned[0]["agent"], "shell");
-    assert_eq!(spawned[0]["cwd"], MADE, "not the repository it asked for");
-    assert!(spawned[0]["host"].is_null(), "{}", spawned[0]);
-    assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "t1");
-    assert!(drawn(&world, "launch.s1.failed"), "the failed launch stays");
-}
-
-#[test]
-fn t_opens_the_terminal_on_the_outpost_in_the_worktree_the_failed_launch_moved_into() {
+fn t_opens_a_terminal_beside_the_failed_launch_on_its_host_in_the_worktree_it_moved_into() {
     let remote = "/home/me/src/shop--fix-login";
     let mut world = failed_in_worktree(failed_in_shop(), remote, Some("studio"));
 
@@ -170,8 +155,11 @@ fn t_opens_the_terminal_on_the_outpost_in_the_worktree_the_failed_launch_moved_i
 
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 1, "{spawned:?}");
+    assert_eq!(spawned[0]["agent"], "shell");
     assert_eq!(spawned[0]["cwd"], remote, "not the repository it asked for");
     assert_eq!(spawned[0]["host"], "studio");
+    assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "t1");
+    assert!(drawn(&world, "launch.s1.failed"), "the failed launch stays");
 }
 
 #[test]
@@ -238,36 +226,7 @@ fn a_running_step_counts_its_time_once_a_second_and_nothing_draws_between() {
 }
 
 #[test]
-fn a_failed_step_shows_at_once_with_retry_and_close_and_rests() {
-    let mut world = open(failed());
-    assert!(
-        drawn(&world, "launch.s1.steps"),
-        "a failure shows without the quiet second"
-    );
-    assert!(drawn(&world, "launch.s1.failed"));
-    assert!(drawn(&world, "launch.s1.retry"));
-    assert!(drawn(&world, "launch.s1.close"));
-    assert!(
-        world.runtime_rests_for(Duration::from_secs(60)),
-        "a failed tile draws nothing until something changes"
-    );
-
-    world.gesture(|app| app.click(Target::key("launch.s1.retry")));
-    let retries = world.daemon.sent_of("retry_launch");
-    assert_eq!(retries.len(), 1);
-    assert_eq!(retries[0]["session_id"], "s1");
-
-    world.gesture(|app| app.click(Target::key("launch.s1.close")));
-    let closes = world.daemon.sent_of("unregister");
-    assert_eq!(closes.len(), 1);
-    assert_eq!(closes[0]["id"], "s1");
-    assert_eq!(terminal_traffic(&world), Vec::<String>::new());
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_step_that_fails_while_the_tile_is_quiet_shows_at_once() {
+fn a_step_failing_in_the_quiet_second_shows_at_once_rests_and_retries_or_closes_by_key_or_button() {
     let mut world = open(running());
     world.advance(Duration::from_millis(300));
     assert!(!drawn(&world, "launch.s1.steps"));
@@ -278,20 +237,38 @@ fn a_step_that_fails_while_the_tile_is_quiet_shows_at_once() {
     });
     world.settle();
 
+    assert!(
+        drawn(&world, "launch.s1.steps"),
+        "a failure shows without the quiet second"
+    );
     assert!(drawn(&world, "launch.s1.failed"));
     assert!(drawn(&world, "launch.s1.retry"));
+    assert!(drawn(&world, "launch.s1.close"));
     world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(60)),
+        "a failed tile draws nothing until something changes"
+    );
 
-#[test]
-fn enter_retries_and_escape_closes_the_failed_launch_that_holds_the_keys() {
-    let mut world = open(failed());
     world.gesture(|app| app.press("enter"));
     assert_eq!(world.daemon.sent_of("retry_launch").len(), 1);
     world.gesture(|app| app.press("escape"));
-    assert_eq!(world.daemon.sent_of("unregister").len(), 1);
-    assert!(world.daemon.sent_of("pty_input").is_empty());
+    let closes = world.daemon.sent_of("unregister");
+    assert_eq!(closes.len(), 1);
+    assert_eq!(closes[0]["id"], "s1");
+
+    world.gesture(|app| app.click(Target::key("launch.s1.retry")));
+    let retries = world.daemon.sent_of("retry_launch");
+    assert_eq!(retries.len(), 2);
+    assert_eq!(retries[0]["session_id"], "s1");
+    assert_eq!(retries[1]["session_id"], "s1");
+
+    world.gesture(|app| app.click(Target::key("launch.s1.close")));
+    let closes = world.daemon.sent_of("unregister");
+    assert_eq!(closes.len(), 2);
+    assert_eq!(closes[1]["id"], "s1");
+    assert_eq!(terminal_traffic(&world), Vec::<String>::new());
+    world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
 

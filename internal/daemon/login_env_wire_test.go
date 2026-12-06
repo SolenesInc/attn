@@ -448,7 +448,7 @@ func TestAnAgentNoPluginRegistersFailsWithItsErrorOnceThePluginsHadTheirTime(t *
 	}
 }
 
-func TestALaunchDuringTheCaptureOfAHarnessTheLoginShellDoesNotHaveIsRefused(t *testing.T) {
+func TestALaunchDuringTheCaptureOfAHarnessTheLoginShellDoesNotHaveOrNoPluginOffersIsRefusedAsSoonAsTheCaptureEnds(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
 	shell := installBlockedLoginShell(t, w)
 	w.start()
@@ -458,32 +458,22 @@ func TestALaunchDuringTheCaptureOfAHarnessTheLoginShellDoesNotHaveIsRefused(t *t
 	shell.block()
 	w.restart()
 
-	spawned := make(chan protocol.SpawnResultMessage, 1)
-	go func() {
-		result, _, _ := w.RequestSpawn(w.App(), fakeagent.Claude, w.Path("shop"))
-		spawned <- result
-	}()
+	app := w.App()
+	spawn := func(agent fakeagent.Harness) <-chan protocol.SpawnResultMessage {
+		spawned := make(chan protocol.SpawnResultMessage, 1)
+		go func() {
+			result, _, _ := w.RequestSpawn(app, agent, w.Path("shop"))
+			spawned <- result
+		}()
+		return spawned
+	}
+	missing, unknown := spawn(fakeagent.Claude), spawn(fakeagent.Harness("no-such-harness"))
 	shell.release()
-	if result := <-spawned; result.Success || !strings.Contains(protocol.Deref(result.Error), `agent "claude" is not available`) {
+	if result := <-missing; result.Success || !strings.Contains(protocol.Deref(result.Error), `agent "claude" is not available`) {
 		t.Fatalf("spawn of a missing harness during the capture = %+v, want it refused", result)
 	}
-}
-
-func TestWithNoPluginInstalledAnUnknownAgentFailsAsSoonAsTheCaptureEnds(t *testing.T) {
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	shell := installBlockedLoginShell(t, w)
-	w.start()
-	shell.block()
-	w.restart()
-
-	spawned := make(chan protocol.SpawnResultMessage, 1)
-	go func() {
-		result, _, _ := w.RequestSpawn(w.App(), fakeagent.Harness("no-such-harness"), w.Path("shop"))
-		spawned <- result
-	}()
-	shell.release()
 	select {
-	case result := <-spawned:
+	case result := <-unknown:
 		want := `agent "no-such-harness" is not available`
 		if result.Success || protocol.Deref(result.Error) != want {
 			t.Fatalf("spawn of an unknown agent = %+v, want %q", result, want)

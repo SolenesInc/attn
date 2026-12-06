@@ -134,9 +134,15 @@ fn two_desktops_with_agents() -> attn_protocol::InitialStateMessage {
 }
 
 #[test]
-fn tab_reaches_every_button_at_home() {
+fn tab_reaches_every_button_at_home_in_the_collapsed_rail_and_in_the_queue_flow() {
     let mut world = World::start(Daemon::scripted().state(two_desktops_with_agents()));
+    assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
 
+    world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
+    assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
+
+    world.gesture(|app| app.click(Target::role("button").name("Show sidebar")));
+    world.gesture(|app| app.click(Target::role("button").name("Switch to queue flow")));
     assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
 }
 
@@ -144,22 +150,6 @@ fn tab_reaches_every_button_at_home() {
 fn tab_reaches_every_button_of_the_desktop_sidebar_and_title_bar() {
     let mut world = World::start(Daemon::scripted().state(two_desktops_with_agents()));
     world.open_desktop();
-
-    assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
-}
-
-#[test]
-fn tab_reaches_every_button_of_the_queue_flow() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops_with_agents()));
-    world.gesture(|app| app.click(Target::role("button").name("Switch to queue flow")));
-
-    assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
-}
-
-#[test]
-fn tab_reaches_every_button_of_the_collapsed_rail() {
-    let mut world = World::start(Daemon::scripted().state(two_desktops_with_agents()));
-    world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
 
     assert_eq!(unreached_by_tab(&mut world), Vec::<String>::new());
 }

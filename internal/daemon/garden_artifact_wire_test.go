@@ -64,6 +64,7 @@ func TestSeedNotesRefuseArtifactsThatSayNothing(t *testing.T) {
 		{"a plain note carrying one", garden.NoteKindNote, "look at this", gardenArtifactMarkdown("plan.md"), "a note note carries no artifact"},
 		{"a handoff carrying one", garden.NoteKindHandoff, "over to you", gardenArtifactMarkdown("plan.md"), "carries no artifact"},
 		{"a malformed reference", garden.NoteKindAttach, "", &protocol.SeedArtifactReference{Kind: garden.ArtifactNotebook, Path: protocol.Ptr("plan.md")}, "needs notebook_document_id"},
+		{"a check note", garden.NoteKindCheck, "C1 confirmed", nil, "attn seed check"},
 		{"an unknown kind", "bookmark", "x", nil, "is not a kind of note"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

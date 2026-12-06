@@ -57,24 +57,8 @@ fn resume_reply(error: Option<&'static str>) -> impl Fn(&Request) -> Value + Sen
 }
 
 #[test]
-fn resumes_a_seeds_agent_and_goes_to_the_session_the_daemon_reopened() {
-    let world_daemon = daemon(vec![continued(resumable())], Vec::new());
-    world_daemon.on("seed_resume", resume_reply(None));
-    let mut world = open_garden_with(world_daemon);
-    open_row(&mut world, "Cache store migration");
-
-    click(&mut world, "Resume");
-
-    let resumed = world.daemon.sent_of("seed_resume");
-    assert_eq!(resumed.len(), 1);
-    assert_eq!(resumed[0]["seed_id"], "s-cont11");
-    let shown = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shown.last().unwrap()["session_id"], "tender");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn says_why_the_daemon_could_not_resume_a_seeds_agent() {
+fn says_why_the_daemon_could_not_resume_a_seeds_agent_then_resumes_it_and_goes_to_the_session_the_daemon_reopened()
+ {
     let world_daemon = daemon(vec![continued(resumable())], Vec::new());
     world_daemon.on(
         "seed_resume",
@@ -84,12 +68,20 @@ fn says_why_the_daemon_could_not_resume_a_seeds_agent() {
     open_row(&mut world, "Cache store migration");
 
     click(&mut world, "Resume");
-
     assert_eq!(
         notice(&world).as_deref(),
         Some("seed has no agent session to reopen")
     );
     assert!(world.daemon.sent_of("desktop_show_session").is_empty());
+
+    world.daemon.on("seed_resume", resume_reply(None));
+    click(&mut world, "Resume");
+
+    let resumed = world.daemon.sent_of("seed_resume");
+    assert_eq!(resumed.len(), 2);
+    assert_eq!(resumed[1]["seed_id"], "s-cont11");
+    let shown = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(shown.last().unwrap()["session_id"], "tender");
     world.advance(std::time::Duration::from_secs(7));
     assert!(world.runtime_is_at_rest());
 }

@@ -530,12 +530,13 @@ fn on_records() -> World {
 }
 
 #[test]
-fn no_record_list_is_read_until_one_is_shown_then_one_page_per_list() {
+fn no_record_list_is_read_until_one_is_shown_then_one_page_per_list_and_again_only_when_asked() {
     let mut world = on_records();
     assert!(world.daemon.sent_of("list_analytics_records").is_empty());
 
     press(&mut world, "]");
-    press(&mut world, "]");
+    click(&mut world, "settings.analytics.views.app");
+    press(&mut world, "[");
 
     let asked: Vec<(Value, Value, Value)> = world
         .daemon
@@ -553,24 +554,14 @@ fn no_record_list_is_read_until_one_is_shown_then_one_page_per_list() {
         asked,
         [
             (Value::Null, json!(200), Value::Null),
+            (json!("app"), json!(200), Value::Null),
             (json!("bus"), json!(200), Value::Null)
         ]
     );
-}
 
-#[test]
-fn a_pressed_tab_shows_its_list_and_the_keys_keep_working() {
-    let mut world = on_records();
-    click(&mut world, "settings.analytics.views.app");
-    press(&mut world, "[");
-
-    let streams: Vec<Value> = world
-        .daemon
-        .sent_of("list_analytics_records")
-        .iter()
-        .map(|r| r["stream"].clone())
-        .collect();
-    assert_eq!(streams, [json!("app"), json!("bus")]);
+    press(&mut world, "r");
+    click(&mut world, "settings.analytics.refresh");
+    assert_eq!(world.daemon.sent_of("list_analytics_records").len(), 5);
 }
 
 #[test]
@@ -594,15 +585,6 @@ fn a_same_second_burst_folds_opens_with_enter_and_each_record_shows_exactly_as_s
     press(&mut world, "j");
     press(&mut world, "j");
     assert!(inspector(&world).contains(&records()[4].record));
-}
-
-#[test]
-fn records_are_read_again_only_when_asked() {
-    let mut world = on_records();
-    press(&mut world, "]");
-    press(&mut world, "r");
-    click(&mut world, "settings.analytics.refresh");
-    assert_eq!(world.daemon.sent_of("list_analytics_records").len(), 3);
 }
 
 #[test]
@@ -837,7 +819,7 @@ fn a_refusal_shows_with_its_limit_on_the_strip_and_in_the_share_row() {
 }
 
 #[test]
-fn turning_sharing_off_offers_to_delete_the_server_copy() {
+fn forget_and_turning_sharing_off_delete_the_server_copy_only_after_a_confirmation() {
     let mut world = sharing(
         &[
             ("analytics.sharing_enabled", "true"),
@@ -850,6 +832,11 @@ fn turning_sharing_off_offers_to_delete_the_server_copy() {
     assert!(machine(&world).contains("Last sent"));
     assert!(machine(&world).contains("New attn vents are sent with their text."));
 
+    click(&mut world, "settings.analytics.forget");
+    assert!(world.daemon.sent_of("forget_analytics_install").is_empty());
+    click(&mut world, "settings.analytics.confirm.yes");
+    assert_eq!(world.daemon.sent_of("forget_analytics_install").len(), 1);
+
     click(&mut world, "settings.analytics.switch.sharing");
     assert_eq!(
         writes(&world),
@@ -859,25 +846,11 @@ fn turning_sharing_off_offers_to_delete_the_server_copy() {
         named(&world, "settings.analytics.machine.share.copy"),
         "Sharing is off. Delete what the server already holds?"
     );
+    assert_eq!(world.daemon.sent_of("forget_analytics_install").len(), 1);
     click(&mut world, "settings.analytics.confirm.yes");
 
-    assert_eq!(world.daemon.sent_of("forget_analytics_install").len(), 1);
+    assert_eq!(world.daemon.sent_of("forget_analytics_install").len(), 2);
     assert!(said(&world).starts_with("Forgot this install."));
-}
-
-#[test]
-fn forgetting_this_install_waits_for_a_confirmation() {
-    let mut world = sharing(
-        &[("analytics.sharing_enabled", "true")],
-        status(),
-        vec![plain_vent()],
-    );
-    press(&mut world, "m");
-    click(&mut world, "settings.analytics.forget");
-    assert!(world.daemon.sent_of("forget_analytics_install").is_empty());
-
-    click(&mut world, "settings.analytics.confirm.yes");
-    assert_eq!(world.daemon.sent_of("forget_analytics_install").len(), 1);
 }
 
 #[test]
@@ -1312,28 +1285,6 @@ fn end_on_the_chosen_last_burst_moves_nothing_and_opens_nothing() {
 }
 
 #[test]
-fn page_down_and_up_choose_by_the_list_and_never_open_a_burst() {
-    let mut world = on_bus_records();
-    moves_without_opening(&mut world, &[Key::PageDown, Key::PageDown]);
-    key_press(&mut world, Key::PageUp);
-    assert_eq!(focused(&world).as_deref(), Some("item0"));
-    assert_eq!(rows(&world).len(), 2);
-}
-
-#[test]
-fn a_click_on_the_chosen_burst_opens_it_and_the_keyboard_stays_on_the_list() {
-    let mut world = on_bus_records();
-    key_press(&mut world, Key::End);
-    click(&mut world, "item1");
-    assert_eq!(rows(&world).len(), 4, "the click opens the chosen burst");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item1"),
-        "the keyboard stays on the opened burst's first record"
-    );
-}
-
-#[test]
 fn an_instance_that_is_not_production_says_why_it_uploads_nowhere_before_and_after_sharing_is_on() {
     let reason = "Uploads go to http://127.0.0.1:1, where nothing listens, because this is instance dev, not production. Start its daemon with ATTN_ANALYTICS_INGEST_URL=<url> to upload to an attn-ingest.";
     let off = GetAnalyticsStatusResultMessage {
@@ -1376,5 +1327,27 @@ fn the_share_row_says_where_uploads_go() {
     assert!(
         named(&world, "settings.analytics.machine.share.copy")
             .ends_with(&format!("12 waiting · uploads go to {INGEST}"))
+    );
+}
+
+#[test]
+fn page_down_and_up_choose_by_the_list_and_never_open_a_burst() {
+    let mut world = on_bus_records();
+    moves_without_opening(&mut world, &[Key::PageDown, Key::PageDown]);
+    key_press(&mut world, Key::PageUp);
+    assert_eq!(focused(&world).as_deref(), Some("item0"));
+    assert_eq!(rows(&world).len(), 2);
+}
+
+#[test]
+fn a_click_on_the_chosen_burst_opens_it_and_the_keyboard_stays_on_the_list() {
+    let mut world = on_bus_records();
+    key_press(&mut world, Key::End);
+    click(&mut world, "item1");
+    assert_eq!(rows(&world).len(), 4, "the click opens the chosen burst");
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("item1"),
+        "the keyboard stays on the opened burst's first record"
     );
 }

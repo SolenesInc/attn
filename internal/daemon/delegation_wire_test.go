@@ -118,15 +118,29 @@ func plantSeed(t *testing.T, w *world, title string) *protocol.SeedPlantResult {
 	return planted
 }
 
-func TestACompletedSeedDelegationReportsItsSeedAndTheWorktreeRoot(t *testing.T) {
+func TestASeedDelegationReportsItsSeedAndTheWorktreeRootAndAFailedOneIsLeftAsItWasAcrossARestart(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
 	repo := w.Path("shop")
-	gitRepo(t, repo)
+	gitRepo(t, repo, "feature/existing")
 	w.SetCodexFolderTrust(repo, "trusted")
+	failing := plantSeed(t, w, "Add a gift card field")
 	seed := plantSeed(t, w, "Add a discount field")
 
-	result := delegateSeed(t, app, "discount", seed.ID, filepath.Join(repo, "web"),
+	if result := delegateSeed(t, w.App(), "gift-card", failing.ID, repo,
+		protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindNewWorktree, Branch: "feature/existing", From: protocol.Ptr("main")}); result.Success {
+		t.Fatal("delegating onto an existing branch succeeded")
+	}
+	before, err := w.Client().DelegationStatus("gift-card")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.restart()
+	after, err := w.Client().DelegationStatus("gift-card")
+	if err != nil || !reflect.DeepEqual(after, before) {
+		t.Fatalf("after the restart the failed operation is %+v (%v), was %+v", after, err, before)
+	}
+
+	result := delegateSeed(t, w.App(), "discount", seed.ID, filepath.Join(repo, "web"),
 		protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindNewWorktree, Branch: "feature/discount", From: protocol.Ptr("main")})
 	if !result.Success {
 		t.Fatalf("delegating the seed: %s", protocol.Deref(result.Error))
@@ -141,26 +155,5 @@ func TestACompletedSeedDelegationReportsItsSeedAndTheWorktreeRoot(t *testing.T) 
 	}
 	if protocol.Deref(operation.SeedID) != seed.ID {
 		t.Errorf("the operation names seed %q; want only seed %s", protocol.Deref(operation.SeedID), seed.ID)
-	}
-}
-
-func TestAFailedSeedDelegationIsLeftAsItWasAcrossARestart(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	repo := w.Path("shop")
-	gitRepo(t, repo, "feature/existing")
-	seed := plantSeed(t, w, "Add a discount field")
-	if result := delegateSeed(t, w.App(), "discount", seed.ID, repo,
-		protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindNewWorktree, Branch: "feature/existing", From: protocol.Ptr("main")}); result.Success {
-		t.Fatal("delegating onto an existing branch succeeded")
-	}
-	before, err := w.Client().DelegationStatus("discount")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	w.restart()
-	after, err := w.Client().DelegationStatus("discount")
-	if err != nil || !reflect.DeepEqual(after, before) {
-		t.Fatalf("after the restart the operation is %+v (%v), was %+v", after, err, before)
 	}
 }

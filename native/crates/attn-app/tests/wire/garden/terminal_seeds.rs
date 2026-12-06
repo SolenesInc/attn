@@ -328,33 +328,6 @@ fn tended_by(session: &str, live: bool) -> impl FnOnce(&mut Seed) {
     }
 }
 
-fn goes_to_reviewer(mut world: World) {
-    world.gesture(|app| app.click(Target::key(format!("{CARD}.agent"))));
-    let shows = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shows.len(), 1);
-    assert_eq!(shows[0]["session_id"], "s2");
-    assert!(card(&world).is_none());
-    world.advance(Duration::from_millis(250));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn goes_from_the_seed_card_to_the_session_tending_the_seed() {
-    let seed = with(navigable(), tended_by("s2", true));
-    goes_to_reviewer(beside_reviewer(seed, reviewer(), vec![]));
-}
-
-#[test]
-fn goes_from_the_card_of_a_seed_nobody_tends_to_the_last_session_that_tended_it_while_that_session_is_open()
- {
-    let seed = with(navigable(), |s| {
-        tended_by("s2", false)(s);
-        s.status = "parked".into();
-        s.last_execution_id = Some("s2".into());
-    });
-    goes_to_reviewer(beside_reviewer(seed, reviewer(), vec![]));
-}
-
 fn garden_of(world: &mut World, seeds: Vec<Seed>) {
     world.daemon.emit(message(GardenSeedsUpdatedMessage {
         profile_id: PROFILE.into(),
@@ -363,6 +336,32 @@ fn garden_of(world: &mut World, seeds: Vec<Seed>) {
         ..GardenSeedsUpdatedMessage::new()
     }));
     world.settle();
+}
+
+#[test]
+fn goes_from_the_seed_card_to_the_session_tending_the_seed_and_once_nobody_tends_it_to_the_last_session_that_did()
+ {
+    let mut world = beside_reviewer(with(navigable(), tended_by("s2", true)), reviewer(), vec![]);
+    world.gesture(|app| app.click(Target::key(format!("{CARD}.agent"))));
+    let shows = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(shows.len(), 1);
+    assert_eq!(shows[0]["session_id"], "s2");
+    assert!(card(&world).is_none());
+
+    let parked = with(navigable(), |s| {
+        tended_by("s2", false)(s);
+        s.status = "parked".into();
+        s.last_execution_id = Some("s2".into());
+    });
+    garden_of(&mut world, vec![parked]);
+    rest_on(&mut world, 8, 0);
+    world.gesture(|app| app.click(Target::key(format!("{CARD}.agent"))));
+    let shows = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(shows.len(), 2);
+    assert_eq!(shows[1]["session_id"], "s2");
+    assert!(card(&world).is_none());
+    world.advance(Duration::from_millis(250));
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

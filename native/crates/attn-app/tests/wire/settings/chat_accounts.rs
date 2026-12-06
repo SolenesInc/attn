@@ -145,54 +145,46 @@ fn each_machine_lists_its_chat_accounts_with_sign_in_or_sign_out() {
 }
 
 #[test]
-fn sign_out_signs_the_provider_out_on_its_machine_and_its_row_offers_sign_in() {
+fn sign_out_says_why_the_home_refused_and_then_signs_the_provider_out_on_its_machine() {
+    let why = "Work is still signed in: its account comes from an Anthropic profile (ANTHROPIC_CONFIG_DIR, or ~/.config/anthropic), which `claude auth logout` does not clear";
     let daemon = Daemon::scripted();
-    daemon.on("chat_sign_out", |_| {
-        listed(
-            "",
-            vec![
-                provider("work", "signed_out", None),
-                provider("script", "signed_out", None),
-            ],
-        )
-    });
+    daemon.answer_in_turn(
+        "chat_sign_out",
+        [
+            attn_testkit::Answer::Reply(message(ChatProvidersResultMessage {
+                agent: "sigma".into(),
+                error: Some(why.into()),
+                ..ChatProvidersResultMessage::new()
+            })),
+            attn_testkit::Answer::Reply(listed(
+                "",
+                vec![
+                    provider("work", "signed_out", None),
+                    provider("script", "signed_out", None),
+                ],
+            )),
+        ],
+    );
     let mut world = on_accounts(daemon);
     click(&mut world, &format!("{WORK}.sign_out"));
     world.settle();
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")),
+        Some(format!("Sign out failed: {why}"))
+    );
+    assert!(shows(&world, &format!("{WORK}.sign_out")));
+    click(&mut world, &format!("{WORK}.sign_out"));
+    world.settle();
     let out = sent(&world, "chat_sign_out");
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0]["host"], "");
-    assert_eq!(out[0]["agent"], "sigma");
-    assert_eq!(out[0]["provider"], "work");
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[1]["host"], "");
+    assert_eq!(out[1]["agent"], "sigma");
+    assert_eq!(out[1]["provider"], "work");
     assert_eq!(
         named(&world, &format!("{WORK}.status")).as_deref(),
         Some("Not signed in")
     );
     assert!(shows(&world, &format!("{WORK}.sign_in")));
-}
-
-#[test]
-fn a_sign_out_the_home_refuses_says_why_on_its_row_and_offers_sign_out_again() {
-    let why = "Work is still signed in: its account comes from an Anthropic profile (ANTHROPIC_CONFIG_DIR, or ~/.config/anthropic), which `claude auth logout` does not clear";
-    let daemon = Daemon::scripted();
-    daemon.on("chat_sign_out", move |_| {
-        message(ChatProvidersResultMessage {
-            agent: "sigma".into(),
-            error: Some(why.into()),
-            ..ChatProvidersResultMessage::new()
-        })
-    });
-    let mut world = on_accounts(daemon);
-    click(&mut world, &format!("{WORK}.sign_out"));
-    world.settle();
-    assert_eq!(sent(&world, "chat_sign_out").len(), 1);
-    assert_eq!(
-        named(&world, &format!("{WORK}.status")),
-        Some(format!("Sign out failed: {why}"))
-    );
-    click(&mut world, &format!("{WORK}.sign_out"));
-    world.settle();
-    assert_eq!(sent(&world, "chat_sign_out").len(), 2);
 }
 
 fn waiting() -> Value {

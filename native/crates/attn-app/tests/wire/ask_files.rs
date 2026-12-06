@@ -513,40 +513,57 @@ fn field_text(world: &World, key: &str) -> String {
 }
 
 #[test]
-fn mod_v_attaches_a_pasted_image_or_file_wherever_the_keyboard_is_in_the_sheet() {
-    let screenshot =
-        || ClipboardContent::new("").with_image(ClipboardImage::from_png(png()).unwrap());
-    let landing: [(&str, &[&str], &str); 8] = [
+fn mod_v_types_text_into_a_field_and_attaches_an_image_or_file_wherever_the_keyboard_is_in_the_sheet()
+ {
+    let screenshot = |text: &str| {
+        ClipboardContent::new(text).with_image(ClipboardImage::from_png(png()).unwrap())
+    };
+    let landing: [(&str, &[&str], Option<&str>, &str); 9] = [
         (
             "the sheet, after a press on the file question's text",
             &["asks.q.q2.prompt"],
+            None,
             "asks.q.q2.files",
         ),
         (
             "the sheet, after a press on another question's text",
             &["asks.q.q1.prompt"],
+            None,
             "asks.files",
         ),
-        ("a choice", &["asks.q.q1.choice.0"], "asks.files"),
-        ("a button", &["asks.copy"], "asks.files"),
+        ("a choice", &["asks.q.q1.choice.0"], None, "asks.files"),
+        ("a button", &["asks.copy"], None, "asks.files"),
         (
             "the file question's Attach file button",
             &["asks.q.q2.drop"],
+            None,
             "asks.q.q2.files",
         ),
-        ("the Other field", &["asks.q.q1.other.field"], "asks.files"),
+        (
+            "the Other field",
+            &["asks.q.q1.other.field"],
+            Some("asks.q.q1.other.field"),
+            "asks.files",
+        ),
         (
             "the written answer",
             &["asks.q.q3.text.field"],
+            Some("asks.q.q3.text.field"),
             "asks.files",
         ),
         (
             "the condition field",
-            &["asks.q.q1.choice.0", "asks.q.q1.condition"],
+            &[
+                "asks.q.q1.choice.0",
+                "asks.q.q1.condition",
+                "asks.q.q1.condition.field",
+            ],
+            Some("asks.q.q1.condition.field"),
             "asks.files",
         ),
+        ("the note", &[], Some(NOTE), "asks.files"),
     ];
-    for (place, presses, tray) in landing {
+    for (place, presses, field, tray) in landing {
         let mut world = start(vec![three_kinds()], vec![api_working(), web_waiting()]);
         let held = Held::default();
         let h = held.clone();
@@ -555,11 +572,27 @@ fn mod_v_attaches_a_pasted_image_or_file_wherever_the_keyboard_is_in_the_sheet()
         for &key in presses.iter() {
             world.gesture(|app| app.click(Target::key(key)));
         }
-        if place == "the condition field" {
-            world.gesture(|app| app.click(Target::key("asks.q.q1.condition.field")));
+        if place == "the note" {
+            add_note(&mut world);
         }
-        let focused = world.screen().focused().and_then(|n| n.key);
-        press_paste(&mut world, screenshot());
+        let focused = focused_key(&world);
+        if let Some(field) = field {
+            assert_eq!(focused.as_deref(), Some(field));
+            press_paste(&mut world, ClipboardContent::new("only on Safari"));
+            assert_eq!(
+                field_text(&world, field),
+                "only on Safari",
+                "{place} did not take the text"
+            );
+            assert!(tray_in(&world, "asks.files").is_empty());
+            assert!(tray_in(&world, "asks.q.q2.files").is_empty());
+        }
+        let copied_with_the_image = if place == "a choice" {
+            "only on Safari"
+        } else {
+            ""
+        };
+        press_paste(&mut world, screenshot(copied_with_the_image));
         let names: Vec<String> = tray_in(&world, tray)
             .into_iter()
             .map(|(_, n, _)| n)
@@ -582,59 +615,6 @@ fn mod_v_attaches_a_pasted_image_or_file_wherever_the_keyboard_is_in_the_sheet()
             "a file copied with focus on {place} went elsewhere"
         );
     }
-}
-
-#[test]
-fn mod_v_of_text_and_an_image_into_a_field_of_the_sheet_types_the_text() {
-    for (field, presses) in [
-        ("asks.q.q1.other.field", &["asks.q.q1.other.field"][..]),
-        ("asks.q.q3.text.field", &["asks.q.q3.text.field"][..]),
-        (
-            "asks.q.q1.condition.field",
-            &[
-                "asks.q.q1.choice.0",
-                "asks.q.q1.condition",
-                "asks.q.q1.condition.field",
-            ][..],
-        ),
-        (NOTE, &[][..]),
-    ] {
-        let mut world = start(vec![three_kinds()], vec![api_working(), web_waiting()]);
-        open_sheet(&mut world);
-        for &key in presses.iter() {
-            world.gesture(|app| app.click(Target::key(key)));
-        }
-        if field == NOTE {
-            add_note(&mut world);
-        }
-        assert_eq!(focused_key(&world).as_deref(), Some(field));
-        press_paste(&mut world, ClipboardContent::new("only on Safari"));
-        assert_eq!(
-            field_text(&world, field),
-            "only on Safari",
-            "{field} did not take the text"
-        );
-        assert!(tray_in(&world, "asks.files").is_empty());
-        assert!(tray_in(&world, "asks.q.q2.files").is_empty());
-    }
-}
-
-#[test]
-fn mod_v_of_text_and_an_image_with_no_field_focused_attaches_the_image() {
-    let mut world = start(vec![three_kinds()], vec![api_working(), web_waiting()]);
-    let held = Held::default();
-    let h = held.clone();
-    world.daemon.on("attachment_put", move |r| hold(&h, r));
-    open_sheet(&mut world);
-    world.gesture(|app| app.click(Target::key("asks.q.q1.choice.0")));
-    let cell = ClipboardContent::new("only on Safari")
-        .with_image(ClipboardImage::from_png(png()).unwrap());
-    press_paste(&mut world, cell);
-    let names: Vec<String> = tray_in(&world, "asks.files")
-        .into_iter()
-        .map(|(_, n, _)| n)
-        .collect();
-    assert_eq!(names, ["Pasted screenshot.png"]);
 }
 
 fn shipping_on_seed(stranded: bool) -> Ask {

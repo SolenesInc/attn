@@ -11,30 +11,15 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestACrewClaimOutlivesItsSessionThroughAHarnessSwitch(t *testing.T) {
+func TestAMembersNextSessionInheritsItsClaimWatchAndDelegateThroughAHarnessSwitch(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Codex)
-	cli := w.Client()
+	app, cli := w.App(), w.Client()
 	first := startCrew(t, cli, "keel", "").SessionID
 	w.Launched(string(first))
 	seed := plantSeedAs(t, cli, string(first), "Keep the claim across sessions")
 	if _, err := cli.SeedTransition(first, seed, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	switchCrewHarness(t, cli, "keel", "codex")
-	handed := crewHandoff(t, cli, string(first), "Continue the same work.", false)
-	next := protocol.Deref(handed.SessionID)
-	w.Launched(string(next)).Prompted()
-	shown := lifeShow(t, cli, seed).Seed
-	if !shown.Claimed || shown.Tender == nil || shown.Tender.Ref != "member:keel" || protocol.Deref(shown.Tender.SessionID) != next {
-		t.Fatalf("after the switch the seed shows %+v, want it claimed by member:keel in session %s", shown.Tender, next)
-	}
-}
-
-func TestAMembersWatchRingsItsNextSessionAfterAHarnessSwitch(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	first := startCrew(t, cli, "keel", "").SessionID
-	w.Launched(string(first))
 	sender := spawnPanes(w, app, w.Path("sender"))[0].session
 	plot := plantSeedAs(t, cli, sender, "Watch this tree")
 	child, err := cli.SeedPlant(protocol.SessionID(sender), "A child", "", plot, "")
@@ -43,10 +28,24 @@ func TestAMembersWatchRingsItsNextSessionAfterAHarnessSwitch(t *testing.T) {
 	}
 	gardenNudgeWatch(t, cli, string(first), plot, false)
 	gardenNudgeWatch(t, cli, sender, plot, false)
+	handedOver := plantSeedAs(t, cli, string(first), "Pass this work to a delegate")
+	if _, err := cli.SeedTransition(first, handedOver, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	delegated, err := cli.Delegate(seedHandoverRequest(string(first), crewRosterMember(t, cli, "keel").HomeDir, handedOver, "Continue from the seed."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(delegated.SessionID))
 	switchCrewHarness(t, cli, "keel", "codex")
-	handed := crewHandoff(t, cli, string(first), "The watched tree continues.", false)
+	handed := crewHandoff(t, cli, string(first), "Continue the same work.", false)
 	next := protocol.Deref(handed.SessionID)
-	w.Launched(string(next))
+	w.Launched(string(next)).Prompted()
+	shown := lifeShow(t, cli, seed).Seed
+	if !shown.Claimed || shown.Tender == nil || shown.Tender.Ref != "member:keel" || protocol.Deref(shown.Tender.SessionID) != next {
+		t.Fatalf("after the switch the seed shows %+v, want it claimed by member:keel in session %s", shown.Tender, next)
+	}
+
 	gardenNudgeNote(t, cli, sender, child.ID, "The child changed.", true)
 	items := readInbox(t, cli, string(next), 0).Items
 	if len(items) != 1 || items[0].Address != "member:keel" || !strings.Contains(items[0].Content, child.ID) {
@@ -60,6 +59,11 @@ func TestAMembersWatchRingsItsNextSessionAfterAHarnessSwitch(t *testing.T) {
 	gardenNudgeNote(t, cli, string(next), child.ID, "From the member.", true)
 	if items := readInbox(t, cli, sender, 0).Items; len(items) != 1 || items[0].Address != "session:"+sender {
 		t.Fatalf("a plain session's watch reads %+v, want one update to its session", items)
+	}
+
+	closed, err := cli.AgentClose(string(delegated.SessionID), next, "The assigned work is complete.")
+	if err != nil || closed.Rule != protocol.AgentCloseRuleDispatcher {
+		t.Fatalf("the member's next session could not close its delegate as its dispatcher: %+v %v", closed, err)
 	}
 }
 
@@ -86,30 +90,6 @@ func TestTendingForAnUnknownNameIsRefused(t *testing.T) {
 	}
 	if items := readInbox(t, cli, string(day), 0).Items; len(items) != 1 || protocol.Deref(items[0].Hint) != "tended" {
 		t.Fatalf("the member was not told it now tends the seed: %+v", items)
-	}
-}
-
-func TestAMembersNextSessionClosesTheDelegateItsLastSessionDispatched(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Codex)
-	cli := w.Client()
-	first := startCrew(t, cli, "keel", "").SessionID
-	w.Launched(string(first))
-	seed := plantSeedAs(t, cli, string(first), "Pass this work to a delegate")
-	if _, err := cli.SeedTransition(first, seed, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	delegated, err := cli.Delegate(seedHandoverRequest(string(first), crewRosterMember(t, cli, "keel").HomeDir, seed, "Continue from the seed."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Launched(string(delegated.SessionID))
-	switchCrewHarness(t, cli, "keel", "codex")
-	handed := crewHandoff(t, cli, string(first), "My delegate is still working.", false)
-	next := protocol.Deref(handed.SessionID)
-	w.Launched(string(next))
-	closed, err := cli.AgentClose(string(delegated.SessionID), next, "The assigned work is complete.")
-	if err != nil || closed.Rule != protocol.AgentCloseRuleDispatcher {
-		t.Fatalf("the member's next session could not close its delegate as its dispatcher: %+v %v", closed, err)
 	}
 }
 
@@ -238,27 +218,7 @@ func TestRetiredMembersCannotReclaimWorkThroughResume(t *testing.T) {
 	}
 }
 
-func TestWorkASessionAssignsResumesWithTheMemberAfterItParks(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	member := startCrew(t, cli, "keel", "").SessionID
-	w.Launched(string(member))
-	assigner := spawnPanes(w, app, w.Path("assigner"))[0].session
-	seed := plantSeedAs(t, cli, assigner, "Work assigned by a session")
-	if _, err := cli.SeedTransition(protocol.SessionID(assigner), seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "Keel"}); err != nil {
-		t.Fatal(err)
-	}
-	lifeMove(t, cli, string(member), seed, "tend", "", "")
-	lifeMove(t, cli, string(member), seed, "park", "", "")
-	resumed := seedResumeRequest(app, seed)
-	shown := lifeShow(t, cli, seed).Seed
-	if !resumed.Success || protocol.Deref(resumed.SessionID) != member || !protocol.Deref(resumed.AlreadyRunning) ||
-		shown.Tender == nil || shown.Tender.Ref != "member:keel" {
-		t.Fatalf("Resume after the member parked = %+v with tender %+v, want the member's session %s and a member:keel claim", resumed, shown.Tender, member)
-	}
-}
-
-func TestWorkTheUserAssignsToAMemberBetweenSessionsResumesWithTheMember(t *testing.T) {
+func TestWorkAssignedToAMemberByTheUserOrASessionResumesWithTheMember(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	giveImportedMemberAHarness(t, cli, "keel")
@@ -275,16 +235,23 @@ func TestWorkTheUserAssignsToAMemberBetweenSessionsResumesWithTheMember(t *testi
 	}
 	member := *woken.SessionID
 	w.Launched(string(member))
-	lifeMove(t, cli, string(member), seed, "tend", "", "")
-	lifeMove(t, cli, string(member), seed, "park", "", "")
-	if offered := seedReaderDocument(app, seed); offered.Document.Seed.Continuation == nil || !offered.Document.Seed.Continuation.ResumeAvailable {
-		t.Fatalf("the parked seed does not offer Resume: %+v", offered.Document.Seed.Continuation)
+	assigner := spawnPanes(w, app, w.Path("assigner"))[0].session
+	bySession := plantSeedAs(t, cli, assigner, "Work assigned by a session")
+	if _, err := cli.SeedTransition(protocol.SessionID(assigner), bySession, "tend", "", false, client.SeedTransitionOptions{Assignee: "Keel"}); err != nil {
+		t.Fatal(err)
 	}
-	resumed := seedResumeRequest(app, seed)
-	shown := lifeShow(t, cli, seed).Seed
-	if !resumed.Success || protocol.Deref(resumed.SessionID) != member || !protocol.Deref(resumed.AlreadyRunning) ||
-		shown.Tender == nil || shown.Tender.Ref != "member:keel" {
-		t.Fatalf("Resume after the member parked = %+v with tender %+v, want the member's session %s and a member:keel claim", resumed, shown.Tender, member)
+	for _, parked := range []string{seed, bySession} {
+		lifeMove(t, cli, string(member), parked, "tend", "", "")
+		lifeMove(t, cli, string(member), parked, "park", "", "")
+		if offered := seedReaderDocument(app, parked); offered.Document.Seed.Continuation == nil || !offered.Document.Seed.Continuation.ResumeAvailable {
+			t.Fatalf("the parked seed %s does not offer Resume: %+v", parked, offered.Document.Seed.Continuation)
+		}
+		resumed := seedResumeRequest(app, parked)
+		shown := lifeShow(t, cli, parked).Seed
+		if !resumed.Success || protocol.Deref(resumed.SessionID) != member || !protocol.Deref(resumed.AlreadyRunning) ||
+			shown.Tender == nil || shown.Tender.Ref != "member:keel" {
+			t.Fatalf("Resume of %s after the member parked = %+v with tender %+v, want the member's session %s and a member:keel claim", parked, resumed, shown.Tender, member)
+		}
 	}
 }
 

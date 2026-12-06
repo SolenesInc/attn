@@ -226,26 +226,30 @@ func TestAPluginCannotRegisterTheSigmaHarness(t *testing.T) {
 	}
 }
 
-func TestAnOpenSigmaChatStillTakesFeedbackAfterARestartWithSigmaEnabledTurnedOff(t *testing.T) {
+func TestFeedbackDuringASigmaApprovalReachesSigmaAsASteerAfterARestartWithSigmaEnabledTurnedOff(t *testing.T) {
 	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
 	w := newWorld(t, fakeagent.Sigma)
 	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
 	app := w.App()
-	session, server := sigmaChat(t, w, app)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	session, server := workingSigmaChat(t, w, app, "fix the flaky checkout test")
+	server.AskApproval(session)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 	setSetting(t, app, "sigma_enabled", "false")
 
 	w.restart()
 	app = w.App()
-	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat {
 		t.Fatalf("after the restart the session shows in pane %+v, want its chat pane", pane)
 	}
-	if r := submitSessionAnnotationFeedbackAs(app, session, "after-restart", "still there?"); !r.Success || r.Status != "delivered" {
-		t.Fatalf("feedback to the open Sigma chat after a restart with sigma_enabled off = %+v, want it delivered", r)
+	if r := submitSessionAnnotationFeedbackAs(app, session, "after-restart", "check the rounding"); !r.Success || r.Status != "delivered" {
+		t.Fatalf("feedback during the approval after a restart with sigma_enabled off = %+v, want it handed to Sigma as before the restart", r)
 	}
-	if got := server.Prompted(session).Text; got != "still there?" {
-		t.Fatalf("the open Sigma conversation took %q after the restart", got)
+	if got := server.Prompted(session); got.Text != "check the rounding" || !got.Steer {
+		t.Fatalf("Sigma took %+v after the restart, want the feedback as a steer that waits for the approval", got)
+	}
+	if got := queriedSession(t, w.Client(), session).State; got != protocol.SessionStatePendingApproval {
+		t.Fatalf("the feedback left the session %s, want the approval still open", got)
 	}
 }
 

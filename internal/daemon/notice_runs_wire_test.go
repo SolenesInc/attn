@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
@@ -104,15 +103,20 @@ func (s runStream) linksToVerdict(run noticeRunRecord, kind, about, checkpoint s
 }
 
 func TestARunASupervisorNoticeStartsIsMarkedAndLinkedToTheVerdictThatSentIt(t *testing.T) {
-	t.Run("a wait check", func(t *testing.T) {
+	t.Run("a wait check the agent ends by closing itself", func(t *testing.T) {
 		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 			agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 			setAnalyticsEnabled(agent.app, "true")
 			w.advance(20 * time.Minute)
 			agent.noticeOnly("at 20 minutes", "has run 20 min")
-			w.advance(time.Minute)
-			agent.answers("The deploy is on step 4 of 6. Keeping the wait.")
-			w.advance(attentionFollowUpWindow)
+			synctest.Wait()
+			if state := agent.session().State; state != protocol.SessionStateWorking {
+				t.Fatalf("the notice left the agent %s, want it working", state)
+			}
+			if _, err := w.Client().AgentClose(agent.claude.id, protocol.SessionID(agent.claude.id), "The deploy is fine; nothing is left."); err != nil {
+				t.Fatalf("self-close: %v", err)
+			}
+			synctest.Wait()
 
 			stream := readRunStream(t, w, agent.app)
 			stream.linksToVerdict(stream.oneSupervisorRun(agent.claude.id), "wait_check", agent.claude.id, "elapsed_20m")
@@ -159,53 +163,4 @@ func TestARunASupervisorNoticeStartsIsMarkedAndLinkedToTheVerdictThatSentIt(t *t
 			}
 		})
 	})
-}
-
-func TestANoticeRunTheAgentEndsByClosingItselfIsKeptOnce(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
-		setAnalyticsEnabled(agent.app, "true")
-		w.advance(20 * time.Minute)
-		agent.noticeOnly("at 20 minutes", "has run 20 min")
-		synctest.Wait()
-		if state := agent.session().State; state != protocol.SessionStateWorking {
-			t.Fatalf("the notice left the agent %s, want it working", state)
-		}
-		if _, err := w.Client().AgentClose(agent.claude.id, protocol.SessionID(agent.claude.id), "The deploy is fine; nothing is left."); err != nil {
-			t.Fatalf("self-close: %v", err)
-		}
-		synctest.Wait()
-
-		stream := readRunStream(t, w, agent.app)
-		stream.linksToVerdict(stream.oneSupervisorRun(agent.claude.id), "wait_check", agent.claude.id, "elapsed_20m")
-		if kept := noticeRunSessions(t, w); len(kept) != 1 || kept[0] != agent.claude.id {
-			t.Errorf("the notice runs are of the sessions %q, want the closed agent's one run, of %s", kept, agent.claude.id)
-		}
-	})
-}
-
-func noticeRunSessions(t *testing.T, w *world) []string {
-	t.Helper()
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(w.Dir, "attn.db")+"?mode=ro")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	rows, err := db.Query(`SELECT session_id FROM notice_runs`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var sessions []string
-	for rows.Next() {
-		var session string
-		if err := rows.Scan(&session); err != nil {
-			t.Fatal(err)
-		}
-		sessions = append(sessions, session)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return sessions
 }

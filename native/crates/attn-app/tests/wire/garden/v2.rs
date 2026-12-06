@@ -70,40 +70,6 @@ fn plain_key(key: Key) -> KeyEvent {
 }
 
 #[test]
-fn flag_off_keeps_v1_list_board_and_dock_unchanged() {
-    let beds = vec![bed("b-pay001", "Payments", &["payments-api"])];
-    let s1 = with(seed("s-one001", "Refactor checkout"), |s| {
-        s.bed_id = Some("b-pay001".into());
-        s.bed = Some("Payments".into());
-        s.pulse = Some("Running wire tests".into());
-    });
-    let mut world = open_garden_sized(
-        v2_daemon(false, beds, vec![s1], Vec::new(), Vec::new()),
-        TWO_COLUMNS,
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.dock.beds"))
-            .is_none()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.dock.lens"))
-            .is_none()
-    );
-
-    world.gesture(|app| app.key(board()));
-    assert!(world.screen().find(Target::key("garden.beds")).is_none());
-    assert!(world.screen().find(Target::key("garden.lens")).is_none());
-
-    click(&mut world, "board");
-    assert!(world.screen().find(Target::key("garden.beds")).is_none());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn v2_fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse() {
     let beds = vec![
         bed("b-attn01", "attn", &["attn"]),
@@ -887,7 +853,8 @@ fn v2_keyboard_picker_assigns_root_for_child_clears_and_walks_with_jk() {
 }
 
 #[test]
-fn v2_bed_search_autocomplete_pulse_session_jump_and_flag_off_keeps_bed_literal() {
+fn v2_bed_search_autocomplete_pulse_session_jump_and_flag_off_shows_no_beds_or_lenses_and_keeps_bed_literal()
+ {
     let beds = vec![
         bed("b-attn01", "attn", &["attn"]),
         bed("b-pay001", "Cloud Payments", &["payments-api"]),
@@ -980,7 +947,13 @@ fn v2_bed_search_autocomplete_pulse_session_jump_and_flag_off_keeps_bed_literal(
         v2_daemon(false, beds, vec![s1, s2, literal], Vec::new(), Vec::new()),
         TWO_COLUMNS,
     );
+    for docked in ["garden.dock.beds", "garden.dock.lens"] {
+        assert!(off_world.screen().find(Target::key(docked)).is_none());
+    }
     off_world.gesture(|app| app.key(board()));
+    for listed in ["garden.beds", "garden.lens"] {
+        assert!(off_world.screen().find(Target::key(listed)).is_none());
+    }
     off_world.gesture(|app| app.click(Target::key("garden.search.field")));
     off_world.gesture(|app| app.type_text("bed:"));
     assert!(
@@ -991,6 +964,11 @@ fn v2_bed_search_autocomplete_pulse_session_jump_and_flag_off_keeps_bed_literal(
     );
     off_world.gesture(|app| app.type_text("payments"));
     assert_eq!(rows(&off_world), vec!["Literal bed token"]);
+
+    click(&mut off_world, "board");
+    for shown in ["garden.beds", "garden.lens"] {
+        assert!(off_world.screen().find(Target::key(shown)).is_none());
+    }
     assert!(off_world.runtime_is_at_rest());
 }
 

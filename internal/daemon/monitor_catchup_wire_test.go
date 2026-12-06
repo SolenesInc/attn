@@ -12,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAConversationReportRetriesAfterStorageRecovers(t *testing.T) {
+func TestConversationAndPullRequestReportsRetryAfterStorageRecovers(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.bubbleClaude(t, app, "shop")
@@ -23,8 +23,10 @@ func TestAConversationReportRetriesAfterStorageRecovers(t *testing.T) {
 		if err := cli.ObserveAgentConversation(protocol.TerminalID(agent.self), transcript.ConversationID, transcript.Path, ""); err == nil {
 			t.Fatal("unsaved conversation report returned success")
 		}
-		if err := cli.RecordPullRequestCreated(protocol.SessionID(agent.id), shopPull(1)); err == nil {
-			t.Fatal("unsaved pull request returned success")
+		for _, number := range []int{1, 2} {
+			if err := cli.RecordPullRequestCreated(protocol.SessionID(agent.id), shopPull(number)); err == nil {
+				t.Fatal("unsaved pull request returned success")
+			}
 		}
 		restore()
 		w.advance(jobs.DefaultBackoffBase)
@@ -40,9 +42,16 @@ func TestAConversationReportRetriesAfterStorageRecovers(t *testing.T) {
 		}) {
 			t.Fatalf("recovered transcript = %+v", read.Events)
 		}
-		if got := pullNumbers(queriedSession(t, cli, agent.id)); !slices.Equal(got, []int{1}) {
-			t.Fatalf("recovered pull requests = %v, want [1]", got)
+		numbers := pullNumbers(queriedSession(t, cli, agent.id))
+		slices.Sort(numbers)
+		if !slices.Equal(numbers, []int{1, 2}) {
+			t.Fatalf("recovered pull requests = %v, want [1 2]", numbers)
 		}
+		testworld.AwaitSession(app, agent.id, func(s protocol.Session) bool {
+			numbers := pullNumbers(s)
+			slices.Sort(numbers)
+			return slices.Equal(numbers, []int{1, 2})
+		})
 	})
 }
 
@@ -66,31 +75,6 @@ func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
 		if !protocol.Deref(got.TurnOwed) || !openedAt(got).Equal(deadline) || !snoozedUntil(got).IsZero() {
 			t.Fatalf("recovered wake: owed=%v opened=%v snoozed=%v, want owed at %v", protocol.Deref(got.TurnOwed), openedAt(got), snoozedUntil(got), deadline)
 		}
-	})
-}
-
-func TestPullRequestReportsRetryTheirLatestViewAfterStorageRecovers(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := autoSettleOwingSession(t, w)
-		restore := w.RefuseDatabaseCommits()
-		defer restore()
-		for _, number := range []int{1, 2} {
-			if err := cli.RecordPullRequestCreated("s1", shopPull(number)); err == nil {
-				t.Fatal("unsaved report returned success")
-			}
-		}
-		restore()
-		w.advance(jobs.DefaultBackoffBase)
-		numbers := pullNumbers(queriedSession(t, cli, "s1"))
-		slices.Sort(numbers)
-		if !slices.Equal(numbers, []int{1, 2}) {
-			t.Fatalf("recovered pull requests=%v, want [1 2]", numbers)
-		}
-		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-			numbers := pullNumbers(s)
-			slices.Sort(numbers)
-			return slices.Equal(numbers, []int{1, 2})
-		})
 	})
 }
 
@@ -122,15 +106,8 @@ func TestUnsavedSnoozeCommandsReportPendingAndRetry(t *testing.T) {
 				t.Fatalf("pending unsnooze was not saved: %+v", got)
 			}
 		}
-	})
-}
-
-func TestUnsnoozeReversesAnUnsavedSnooze(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		_, cli := autoSettleOwingSession(t, w)
 		restore := w.RefuseDatabaseCommits()
 		defer restore()
-		deadline := time.Now().Add(time.Hour)
 		if err := cli.SnoozeSession("", "s1", deadline); err == nil || !strings.Contains(err.Error(), "snooze is pending") {
 			t.Fatalf("unsaved snooze error=%v, want pending", err)
 		}

@@ -177,33 +177,6 @@ func TestACourierSendsAheadOnlyWithinItsBudgetAndCatchesASilentScreenUpInOneChan
 	}
 }
 
-func TestAScreenThatComesBackWithItsCourierAndNumberGetsOnlyWhatItMissed(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.ack(screen.next().N)
-	server.ToolCall(conversation, bashCall("ok"))
-	screen.ack(screen.next().N)
-	held := len(screen.rows)
-
-	app.Close()
-	server.ToolCall(conversation, bashCall("missed while away"))
-	back := screen.resumeOn(w.App(), session)
-	gap := back.next()
-	if gap.N != screen.n+1 || gap.Fresh {
-		t.Fatalf("the resumed courier sent n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, screen.n+1)
-	}
-	if got := len(back.rows); got != held+2 {
-		t.Errorf("after the gap the screen holds %d rows, want %d", got, held+2)
-	}
-	back.ack(gap.N)
-	server.ToolCall(conversation, bashCall("after the return"))
-	if after := back.next(); after.N != gap.N+1 || len(back.rows) != held+4 {
-		t.Errorf("the resumed courier went on with n %d and %d rows, want n %d and %d rows", after.N, len(back.rows), gap.N+1, held+4)
-	}
-}
-
 func TestAResumedCourierResendsWhatTheScreenReceivedButNeverAppliedAsItsStreamGoesOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
@@ -222,11 +195,21 @@ func TestAResumedCourierResendsWhatTheScreenReceivedButNeverAppliedAsItsStreamGo
 	server.ToolCall(conversation, bashCall("the same output each time"))
 
 	back := screen.resumeOn(w.App(), session)
+	gap := back.next()
+	if gap.N != applied+1 || gap.Fresh {
+		t.Fatalf("the resumed courier sent n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, applied+1)
+	}
+	back.ack(gap.N)
 	for len(back.rows) < held+4 {
 		back.ack(back.next().N)
 	}
 	if got, want := len(back.rows), held+4; got != want || !slices.IsSorted(back.entries()) {
 		t.Errorf("after resuming from n %d the screen inflated %d rows, entries %v, want %d in order", applied, got, back.entries(), want)
+	}
+	last := back.n
+	server.ToolCall(conversation, bashCall("after the return"))
+	if after := back.next(); after.N != last+1 || len(back.rows) != held+6 {
+		t.Errorf("the resumed courier went on with n %d and %d rows, want n %d and %d rows", after.N, len(back.rows), last+1, held+6)
 	}
 }
 

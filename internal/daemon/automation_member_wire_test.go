@@ -48,33 +48,6 @@ func checkMemberAutomationMessage(t *testing.T, w *world, cli *client.Client, se
 	}
 }
 
-func TestAnAutomationAddressedToAMemberBetweenSessionsStartsItForTheRunsMessage(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		app, cli := w.App(), w.Client()
-		giveImportedMemberAHarness(t, cli, "trellis")
-		applied := applyAutomation(t, cli, memberAutomation("Trellis"))
-		if applied.Member == nil || applied.Member.Ref != "member:trellis" || applied.Member.Name != "Trellis" || applied.LaunchDesktop != nil {
-			t.Fatalf("applied = %+v, want an automation that messages member:trellis and opens no desktop", applied)
-		}
-
-		run := runMemberAutomationNow(t, app, applied.ID, "now")
-		if !run.Success || run.Run.State != "delivered" || run.Run.Member == nil || run.Run.Member.Ref != "member:trellis" || run.Run.SeedID != nil || run.Run.SessionID != nil {
-			t.Fatalf("automation_run = %+v, want a run delivered to Trellis with no seed or session of its own", run)
-		}
-		session := startedDay(t, w)
-		prompt := startPrompt(t, w, session)
-		if !strings.Contains(prompt, updateStartLead) || !strings.Contains(prompt, `A run of the automation "Check-in".`) || strings.Contains(prompt, memberAutomationPrompt) {
-			t.Errorf("the started member's first prompt = %q, want it to name the automation's run and not its message", prompt)
-		}
-		checkMemberAutomationMessage(t, w, cli, session, run.Run.ID)
-		if runs := automationRuns(t, cli, applied.ID); len(runs) != 1 || runs[0].State != "delivered" || runs[0].Member == nil || runs[0].Member.Ref != "member:trellis" {
-			t.Errorf("automation runs = %+v, want the one delivered run naming Trellis", runs)
-		}
-	})
-}
-
 func TestAnAutomationRunReachesAMemberInSessionThroughItsMailbox(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, day := crewDayInBubble(t, w, nil)
@@ -119,18 +92,18 @@ func TestAScheduledAutomationForAMemberMessagesItWhenDue(t *testing.T) {
 		w.restart()
 		cli := w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		applied := applyAutomation(t, cli, strings.Replace(memberAutomation("trellis"), "trigger: {type: manual}", "trigger: {type: scheduled, schedule: {cron: '*/5 * * * *', time_zone: UTC}, catch_up: latest}", 1))
-		if applied.NextRunAt == nil {
-			t.Fatalf("applied = %+v, want a next run time", applied)
+		applied := applyAutomation(t, cli, strings.Replace(memberAutomation("Trellis"), "trigger: {type: manual}", "trigger: {type: scheduled, schedule: {cron: '*/5 * * * *', time_zone: UTC}, catch_up: latest}", 1))
+		if applied.NextRunAt == nil || applied.Member == nil || applied.Member.Ref != "member:trellis" || applied.Member.Name != "Trellis" || applied.LaunchDesktop != nil {
+			t.Fatalf("applied = %+v, want a next run time and an automation that messages member:trellis and opens no desktop", applied)
 		}
 		w.advance(5*time.Minute + 30*time.Second)
 		runs := automationRuns(t, cli, applied.ID)
-		if len(runs) != 1 || runs[0].State != "delivered" || protocol.Deref(runs[0].OccurrenceKey) != "scheduled:2000-01-01T00:05:00Z" || runs[0].Member == nil {
-			t.Fatalf("automation runs = %+v, want the 00:05 run delivered to Trellis", runs)
+		if len(runs) != 1 || runs[0].State != "delivered" || protocol.Deref(runs[0].OccurrenceKey) != "scheduled:2000-01-01T00:05:00Z" || runs[0].Member == nil || runs[0].Member.Ref != "member:trellis" || runs[0].SeedID != nil || runs[0].SessionID != nil {
+			t.Fatalf("automation runs = %+v, want the 00:05 run delivered to Trellis with no seed or session of its own", runs)
 		}
 		session := startedDay(t, w)
-		if prompt := startPrompt(t, w, session); !strings.Contains(prompt, `A run of the automation "Check-in".`) {
-			t.Errorf("the scheduled run started Trellis with %q, want it to name the automation's run", prompt)
+		if prompt := startPrompt(t, w, session); !strings.Contains(prompt, updateStartLead) || !strings.Contains(prompt, `A run of the automation "Check-in".`) || strings.Contains(prompt, memberAutomationPrompt) {
+			t.Errorf("the scheduled run started Trellis with %q, want it to name the automation's run and not its message", prompt)
 		}
 		checkMemberAutomationMessage(t, w, cli, session, runs[0].ID)
 	})

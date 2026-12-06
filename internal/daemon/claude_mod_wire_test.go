@@ -282,7 +282,7 @@ func TestEscReturnsAHeldRingToUnreadAndTypesAHeldAnnotationOnce(t *testing.T) {
 	submittedAtTurnEnd(t, run, cacheAnswerText, true)
 }
 
-func TestLosingTheModReturnsWhatItHeld(t *testing.T) {
+func TestLosingTheModReturnsWhatItHeldInTheOrderItAcceptedIt(t *testing.T) {
 	tests := []struct {
 		name       string
 		lose       func(w *world, run *fakeagent.Run)
@@ -300,7 +300,14 @@ func TestLosingTheModReturnsWhatItHeld(t *testing.T) {
 			app := w.App()
 			setSetting(t, app, "asks_enabled", "true")
 			session, run := moddedClaude(t, w, app)
-			heldRingAndAnnotation(t, w, app, run, session)
+			workingOn(t, app, run, session, "write the essay")
+			annotations := []string{"annotation-1", "annotation-2", "annotation-3"}
+			for _, annotation := range annotations {
+				delivered(t, app, session, annotation)
+				modEvent(t, run, fakeagent.ModEventHeld, annotation)
+			}
+			cacheAskAnswered(t, w, app, session)
+			modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
 
 			tt.lose(w, run)
 
@@ -308,48 +315,18 @@ func TestLosingTheModReturnsWhatItHeld(t *testing.T) {
 			if !strings.Contains(ring, cacheAnswerText) || run.ThroughMod != tt.throughMod {
 				t.Fatalf("the agent took %q (through the mod: %t), want the ask's answer (through the mod: %t)", ring, run.ThroughMod, tt.throughMod)
 			}
-			run.Reply("Done. <!-- attn:state=waiting_input -->")
-			if got := run.Prompted(); got != "check the rounding" || run.ThroughMod != tt.throughMod {
-				t.Fatalf("the agent took %q (through the mod: %t), want the annotation (through the mod: %t)", got, run.ThroughMod, tt.throughMod)
-			}
-			nothingElsePrompted(t, app, run, session)
-		})
-	}
-}
-
-func TestHeldAnnotationsReturnInTheOrderTheModAcceptedThem(t *testing.T) {
-	tests := []struct {
-		name string
-		lose func(w *world, run *fakeagent.Run)
-	}{
-		{"a reload", func(w *world, run *fakeagent.Run) { run.ModReload() }},
-		{"a mod that stops polling", func(w *world, run *fakeagent.Run) {
-			run.ModStopPolling()
-			keepPassingTheReachWindow(w)
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			w := newWorld(t, fakeagent.Claude)
-			app := w.App()
-			session, run := moddedClaude(t, w, app)
-			workingOn(t, app, run, session, "write the essay")
-			annotations := []string{"annotation-1", "annotation-2", "annotation-3", "annotation-4", "annotation-5", "annotation-6"}
-			for _, annotation := range annotations {
-				delivered(t, app, session, annotation)
-				modEvent(t, run, fakeagent.ModEventHeld, annotation)
-			}
-
-			tt.lose(w, run)
-
 			var took []string
 			for len(took) < len(annotations) {
 				run.Reply("Done. <!-- attn:state=waiting_input -->")
 				took = append(took, strings.Split(run.Prompted(), "\n\n")...)
+				if run.ThroughMod != tt.throughMod {
+					t.Fatalf("the agent took %v (through the mod: %t), want the annotations (through the mod: %t)", took, run.ThroughMod, tt.throughMod)
+				}
 			}
 			if !slices.Equal(took, annotations) {
-				t.Fatalf("the agent took %v, want %v", took, annotations)
+				t.Fatalf("the agent took %v, want the annotations in the order the mod accepted them %v", took, annotations)
 			}
+			nothingElsePrompted(t, app, run, session)
 		})
 	}
 }

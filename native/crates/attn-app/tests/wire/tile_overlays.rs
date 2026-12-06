@@ -93,20 +93,6 @@ fn a_terminal_under_two_notices_keeps_as_many_whole_rows_as_before_at_the_smalle
     }
 }
 
-#[test]
-fn the_shared_conversation_notice_is_announced_politely() {
-    let mut world = world((1440.0, 900.0), "1", false);
-    world.daemon.emit(SessionStateChangedMessage {
-        session: agent(false, true),
-        ..SessionStateChangedMessage::new()
-    });
-    world.settle();
-    let notice = world
-        .screen()
-        .get(Target::key("session.s1.shared-conversation"));
-    assert_eq!(notice.role, "status", "{notice:?}");
-}
-
 /// Terminals r1 over r2 on desktop 1, r1's conversation also open on a second desktop and its
 /// build older than the daemon's, at 150% text in a window `size`.
 fn stacked(size: (f32, f32)) -> World {

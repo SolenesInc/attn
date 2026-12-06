@@ -125,22 +125,6 @@ fn shows_each_checks_report_and_verdict_and_judges_it_from_the_seed_page() {
             .is_none()
     );
 
-    assert_eq!(
-        moves(&world),
-        vec![
-            ("C1".into(), "confirm".into(), None),
-            ("C2".into(), "reopen".into(), None),
-            ("C3".into(), "uncheck".into(), None),
-        ]
-    );
-    assert!(sleeps_once_its_timers_run(&mut world));
-}
-
-#[test]
-fn rejecting_a_check_asks_what_would_prove_it_and_escape_puts_the_reason_away() {
-    let mut world = open_garden(vec![judged()]);
-    open_row(&mut world, "Cache store migration");
-
     click(&mut world, "Reject C1");
     assert_eq!(
         focused(&world).and_then(|n| n.name).as_deref(),
@@ -164,13 +148,9 @@ fn rejecting_a_check_asks_what_would_prove_it_and_escape_puts_the_reason_away() 
         says(&world, "garden.check.C2.error").as_deref(),
         Some("rejecting C2 needs a reason: say what would prove it")
     );
-    assert!(moves(&world).is_empty());
+    assert_eq!(moves(&world).len(), 3);
     world.gesture(|app| app.type_text("a run on Linux"));
     key(&mut world, Key::Enter);
-    assert_eq!(
-        moves(&world),
-        vec![("C2".into(), "reject".into(), Some("a run on Linux".into()))]
-    );
     answer(&mut world, None);
 
     assert!(
@@ -183,7 +163,16 @@ fn rejecting_a_check_asks_what_would_prove_it_and_escape_puts_the_reason_away() 
         focused(&world).and_then(|n| n.key).as_deref(),
         Some("garden.check.C2.box")
     );
-    assert!(world.runtime_is_at_rest());
+    assert_eq!(
+        moves(&world),
+        vec![
+            ("C1".into(), "confirm".into(), None),
+            ("C2".into(), "reopen".into(), None),
+            ("C3".into(), "uncheck".into(), None),
+            ("C2".into(), "reject".into(), Some("a run on Linux".into())),
+        ]
+    );
+    assert!(sleeps_once_its_timers_run(&mut world));
 }
 
 #[test]

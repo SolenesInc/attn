@@ -9,7 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/garden"
 )
 
-func TestUpgradedGardenIndexesParkedSeedsAsParked(t *testing.T) {
+func TestUpgradeNamesPausedSeedsParkedAndIndexesThemAsParked(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "attn.db")
 	s, err := newStoreAtVersion(path, 1793572036186130-1)
 	if err != nil {
@@ -35,8 +35,36 @@ func TestUpgradedGardenIndexesParkedSeedsAsParked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	read := func(id string) (garden.Seed, int64, time.Time) {
+		t.Helper()
+		doc, found, err := s.GetDocument(*stored, id)
+		if err != nil || !found {
+			t.Fatalf("read %s: %v found=%v", id, err, found)
+		}
+		seed, err := garden.Decode(doc.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seed, doc.Rev, doc.UpdatedAt
+	}
+	_, pausedRev, pausedAt := read("s-pause1")
+	_, openRev, _ := read("s-open01")
+
 	if err := migrateDBThrough(s.db, path, 1793572036186130); err != nil {
 		t.Fatal(err)
+	}
+	paused, migratedRev, migratedAt := read("s-pause1")
+	if paused.Status != garden.StatusParked {
+		t.Fatalf("the paused seed is %q, want parked", paused.Status)
+	}
+	if migratedRev <= pausedRev {
+		t.Fatalf("rev stayed at %d although the status changed; stale writes and resuming watchers decide by rev", migratedRev)
+	}
+	if !migratedAt.Equal(pausedAt) {
+		t.Fatalf("updated_at moved from %s to %s; the rename is not a move, and the board, stale reviews and ages read updated_at", pausedAt, migratedAt)
+	}
+	if open, rev, _ := read("s-open01"); open.Status != garden.StatusPlanted || rev != openRev {
+		t.Fatalf("the planted seed became %q at rev %d, want it untouched at rev %d", open.Status, rev, openRev)
 	}
 	before, found, err := s.GetDocument(*stored, "s-pause1")
 	if err != nil || !found {

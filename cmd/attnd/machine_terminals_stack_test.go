@@ -10,30 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestTheAppMachinesTerminalsEchoWithoutTheHome(t *testing.T) {
-	w := newReverseWorld(t)
-	row := w.join()
-	shell := fakeagent.Harness(protocol.SessionAgentShell)
-	onLaptop := w.home.Spawn(w.app, shell, w.laptop.Path("on-laptop"), func(m *protocol.SpawnSessionMessage) { m.Host = &row.ID })
-	atHome := w.home.Spawn(w.app, shell, w.home.Path("at-home"))
-	laptopTerminal, homeTerminal := w.app.Terminal(onLaptop), w.app.Terminal(atHome)
-	relayed := w.laptop.TrustedApp()
-	machine := w.laptop.MachineApp()
-	relayed.AwaitTerminalScreen(homeTerminal, "")
-	machine.AwaitTerminalScreen(laptopTerminal, "")
-
-	resume := w.ssh.Pause("home")
-	relayed.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(homeTerminal), Data: "athome", Source: protocol.Ptr("keyboard")})
-	machine.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(laptopTerminal), Data: "onlaptop", Source: protocol.Ptr("keyboard")})
-	machine.AwaitTerminalScreen(laptopTerminal, "onlaptop")
-	if shown := relayed.Screen(atHome); strings.Contains(string(shown), "athome") {
-		t.Fatalf("the home terminal echoed while the link to the home was held: the hold is not on its path:\n%s", shown)
-	}
-	resume()
-	relayed.AwaitTerminalScreen(homeTerminal, "athome")
-	t.Log("(1) with the link to the home held, the laptop's terminal echoes on its own daemon, and a home terminal's echo waits for the link")
-}
-
 func TestTheAppMachinesTerminalsStayUsableWhileTheHomeIsAway(t *testing.T) {
 	w := newReverseWorld(t)
 	row := w.join()
@@ -50,6 +26,20 @@ func TestTheAppMachinesTerminalsStayUsableWhileTheHomeIsAway(t *testing.T) {
 	machine.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: "echo $$ > " + pidPath + "; echo before-$((1+1))\r"})
 	machine.AwaitTerminalScreen(terminal, "before-2")
 	before := pidOf(t, pidPath)
+
+	homeTerminal := w.app.Terminal(atHome)
+	relayed := w.laptop.TrustedApp()
+	relayed.AwaitTerminalScreen(homeTerminal, "")
+	resume := w.ssh.Pause("home")
+	relayed.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(homeTerminal), Data: "athome", Source: protocol.Ptr("keyboard")})
+	machine.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: "echo onlaptop\r", Source: protocol.Ptr("keyboard")})
+	machine.AwaitTerminalScreen(terminal, "onlaptop")
+	if shown := relayed.Screen(atHome); strings.Contains(string(shown), "athome") {
+		t.Fatalf("the home terminal echoed while the link to the home was held: the hold is not on its path:\n%s", shown)
+	}
+	resume()
+	relayed.AwaitTerminalScreen(homeTerminal, "athome")
+	t.Log("(1) the laptop's own daemon lists only its own session, and with the link to the home held, the laptop's terminal echoes on its own daemon while a home terminal's echo waits for the link")
 
 	w.home.Stop()
 	w.laptop.AwaitTimer(bridge.RetryTimer)

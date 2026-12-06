@@ -118,7 +118,7 @@ func TestTheFirstPromptTheUserTypesTitlesTheSession(t *testing.T) {
 			if task.Harness != h || !strings.Contains(task.Prompt, "the login form rejects valid passwords") {
 				t.Fatalf("the title task went to %s asking %q, want %s asked about the user's prompt", task.Harness, task.Prompt, h)
 			}
-			task.Answer("Fix login flow")
+			task.Answer("\n\"Title:  Fix   login flow.\"\nThe user wants the password check fixed.")
 			awaitLabel(app, session, "Fix login flow")
 		})
 	}
@@ -192,43 +192,20 @@ func TestASharedCodexTitleStaysWithItsConversationWhenTheTileMovesOn(t *testing.
 	}
 	task.Answer("Fix cart discounts")
 	awaitLabel(app, string(next.ID), "Fix cart discounts")
-}
 
-func TestTheFirstPromptTypedIntoACodexNewChatTitlesItsNewSession(t *testing.T) {
-	w := newTitlingWorld(t, fakeagent.Codex)
-	app := w.App()
-	first := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	codex := w.Launched(first)
-	app.TypeLine(first, "find the flaky test")
-	codex.Prompted()
-	w.HeadlessTask().Answer("Flaky test hunt")
-	awaitLabel(app, first, "Flaky test hunt")
-
-	app.TypeLine(first, "/new")
+	app.TypeLine(string(next.ID), "/new")
 	if got := codex.Prompted(); got != "/new" {
 		t.Fatalf("codex received %q, want /new", got)
 	}
-	next := awaitSuccessor(app, first)
-	app.TypeLine(string(next.ID), "the cart total ignores discounts")
+	third := awaitSuccessor(app, string(next.ID))
+	app.TypeLine(string(third.ID), "the coupon field accepts expired codes")
 	codex.Prompted()
-	task := w.HeadlessTask()
-	if !strings.Contains(task.Prompt, "the cart total ignores discounts") {
+	task = w.HeadlessTask()
+	if !strings.Contains(task.Prompt, "the coupon field accepts expired codes") {
 		t.Fatalf("the title task asked %q, want the new chat's first prompt", task.Prompt)
 	}
-	task.Answer("Fix cart discounts")
-	awaitLabel(app, string(next.ID), "Fix cart discounts")
-}
-
-func TestATitleIsTheModelsFirstLineWithoutQuotesPrefixOrTrailingPunctuation(t *testing.T) {
-	w := newTitlingWorld(t, fakeagent.Claude)
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	agent := w.Launched(session)
-
-	app.TypeLine(session, "the login form rejects valid passwords")
-	agent.Prompted()
-	w.HeadlessTask().Answer("\n\"Title:  Fix   login flow.\"\nThe user wants the password check fixed.")
-	awaitLabel(app, session, "Fix login flow")
+	task.Answer("Reject expired coupons")
+	awaitLabel(app, string(third.ID), "Reject expired coupons")
 }
 
 func TestANameTheUserChoseIsNeverReplacedByATitle(t *testing.T) {

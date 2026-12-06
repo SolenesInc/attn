@@ -78,6 +78,10 @@ func TestAppServerWorkerAdoptsOnceAcrossAllTriggersAndFollowsItsOwnTree(t *testi
 		server.Reply(parentConv, "Started. <!-- attn:state=idle -->")
 		testworld.AwaitSession(app, parent, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
+		server.StartedElsewhere("outside-root", w.Path("shop"), "external work")
+		server.Worker("outside-root", "outside-worker", "external task")
+		server.Work("outside-worker")
+
 		server.Worker(parentConv, "worker-one", "refactor")
 
 		var wg sync.WaitGroup
@@ -125,28 +129,14 @@ func TestAppServerWorkerAdoptsOnceAcrossAllTriggersAndFollowsItsOwnTree(t *testi
 
 		server.Reply("worker-one", "Refactored. <!-- attn:state=idle -->")
 		testworld.AwaitSession(app, workerID, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	})
-}
-
-func TestAppServerWorkerCallerAuthAdoptsBeforeAnyStatusEventAndExternalWorkersStayOutside(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		parent, view, server := appServerSession(t, w, app, h)
-		parentConv := view.ConversationID
-
-		server.StartedElsewhere("outside-root", w.Path("shop"), "external work")
-		server.Worker("outside-root", "outside-worker", "external task")
-		server.Work("outside-worker")
 
 		server.Worker(parentConv, "early-worker", "early audit")
-		cliSession := strings.TrimSpace(server.RunTool("early-worker", `"$ATTN_WRAPPER_PATH" presence --session-id`))
-		if cliSession == "" || cliSession == parent {
-			t.Fatalf("early CLI call resolved to %q, want newly adopted worker session (parent=%s)", cliSession, parent)
+		earlyCLI := strings.TrimSpace(server.RunTool("early-worker", `"$ATTN_WRAPPER_PATH" presence --session-id`))
+		if earlyCLI == "" || earlyCLI == parent {
+			t.Fatalf("a worker's CLI call before any status event resolved to %q, want the worker adopted into its own session (parent %s)", earlyCLI, parent)
 		}
-		adopted, _ := awaitVisibleWorker(w, app, "early audit")
-		if string(adopted.ID) != cliSession {
-			t.Errorf("CLI resolved %s, want adopted session %s", cliSession, adopted.ID)
+		if early, _ := awaitVisibleWorker(w, app, "early audit"); string(early.ID) != earlyCLI {
+			t.Errorf("the early worker's CLI resolved %s, want its adopted session %s", earlyCLI, early.ID)
 		}
 
 		server.Worker(parentConv, "unheld-lead", "chain lead")
@@ -159,7 +149,7 @@ func TestAppServerWorkerCallerAuthAdoptsBeforeAnyStatusEventAndExternalWorkersSt
 		}
 
 		if outside := openSessionsWithLabel(t, w, "external task"); len(outside) != 0 {
-			t.Errorf("external worker was adopted into %+v, want none", outside)
+			t.Errorf("a worker of a conversation started elsewhere was adopted into %+v, want none", outside)
 		}
 	})
 }

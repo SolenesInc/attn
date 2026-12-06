@@ -255,7 +255,7 @@ func TestARevokeReachesAPhoneBetweenItsHandshakeAndHello(t *testing.T) {
 	}
 }
 
-func TestDeletingAProfileForgetsItsPhones(t *testing.T) {
+func TestDeletingAProfileForgetsItsPhonesAndClosesItsPairingWindow(t *testing.T) {
 	t.Parallel()
 	cloud := testworld.StartCloud(t)
 	s := testworld.NewStack(t)
@@ -281,6 +281,8 @@ func TestDeletingAProfileForgetsItsPhones(t *testing.T) {
 		t.Fatal(err)
 	}
 	socket.Hello()
+	workWindow := openWindow(t, app, work.ID, "pair-work-2")
+	workHolder := holdSocket(t, cloud, workWindow)
 	window := testworld.ParsePhoneQR(t, beginPairing(t, app, app.SelectedProfile(), "window-open").Qr)
 
 	forgotten := len(app.Log())
@@ -292,6 +294,7 @@ func TestDeletingAProfileForgetsItsPhones(t *testing.T) {
 	if code := socket.AwaitClosed(); code != cloudRelayRefused {
 		t.Fatalf("the deleted profile's phone closed with %d, want the Cloud Relay's %d", code, cloudRelayRefused)
 	}
+	expectLapsed(t, cloud, workHolder, workWindow)
 	testworld.AwaitSince(app, forgotten, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
 		_, ok := pairingOf(m, phone.PhoneID())
 		return !ok
@@ -361,31 +364,6 @@ func TestUnreadableCloudKeysAreShownAndKept(t *testing.T) {
 	}
 	if cloud.Open() != 0 {
 		t.Fatalf("the home holds %d connections to the Cloud without its keys", cloud.Open())
-	}
-}
-
-func TestMovingTheCloudKeysAsideStartsAFreshRegistration(t *testing.T) {
-	t.Parallel()
-	cloud := testworld.StartCloud(t)
-	s := testworld.NewStack(t)
-	s.Vars = append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
-	s.Start()
-	app := s.App()
-	setPhoneAccess(t, app, true)
-	first := testworld.Await(app, protocol.EventPhonesUpdated, linkConnected)
-	setPhoneAccess(t, app, false)
-
-	aside := t.TempDir()
-	for _, name := range []string{"cloud_sign_key", "cloud_noise_key"} {
-		if err := os.Rename(filepath.Join(s.Dir, name), filepath.Join(aside, name)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reconnected := len(app.Log())
-	setPhoneAccess(t, app, true)
-	again := testworld.AwaitSince(app, reconnected, protocol.EventPhonesUpdated, linkConnected)
-	if protocol.Deref(again.Link.HomeID) == "" || protocol.Deref(again.Link.HomeID) == protocol.Deref(first.Link.HomeID) {
-		t.Fatalf("home id after new keys = %q, want a new registration (was %q)", protocol.Deref(again.Link.HomeID), protocol.Deref(first.Link.HomeID))
 	}
 }
 
@@ -573,5 +551,30 @@ func TestAPhonesOutpostTerminalComesBackWhenTheOutpostAnswersAgain(t *testing.T)
 		if json.Unmarshal(raw, &ended) == nil && ended.Event == "terminal_ended" && ended.TerminalID == terminal {
 			return
 		}
+	}
+}
+
+func TestMovingTheCloudKeysAsideStartsAFreshRegistration(t *testing.T) {
+	t.Parallel()
+	cloud := testworld.StartCloud(t)
+	s := testworld.NewStack(t)
+	s.Vars = append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
+	s.Start()
+	app := s.App()
+	setPhoneAccess(t, app, true)
+	first := testworld.Await(app, protocol.EventPhonesUpdated, linkConnected)
+	setPhoneAccess(t, app, false)
+
+	aside := t.TempDir()
+	for _, name := range []string{"cloud_sign_key", "cloud_noise_key"} {
+		if err := os.Rename(filepath.Join(s.Dir, name), filepath.Join(aside, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reconnected := len(app.Log())
+	setPhoneAccess(t, app, true)
+	again := testworld.AwaitSince(app, reconnected, protocol.EventPhonesUpdated, linkConnected)
+	if protocol.Deref(again.Link.HomeID) == "" || protocol.Deref(again.Link.HomeID) == protocol.Deref(first.Link.HomeID) {
+		t.Fatalf("home id after new keys = %q, want a new registration (was %q)", protocol.Deref(again.Link.HomeID), protocol.Deref(first.Link.HomeID))
 	}
 }

@@ -140,7 +140,7 @@ func healthyMachine(t *testing.T, s *testworld.Stack) {
 }
 
 func newMovingPair(t *testing.T, setupTarget func(*testworld.Stack)) *movingPair {
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	for _, s := range []*testworld.Stack{home, outpost} {
 		s.Vars = append(s.Vars, "SHELL=/bin/bash")
 	}
@@ -248,11 +248,23 @@ func role(t *testing.T, s *testworld.Stack) enrollment.Status {
 	return status
 }
 
-func TestHomeMoveKeepsTerminalsAndMovesBack(t *testing.T) {
+func TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack(t *testing.T) {
 	m := newMovingPair(t, nil)
 	home, outpost := m.Home, m.Outpost
 	homeMachine := role(t, home).MachineID
 	beforeH, beforeO := m.echo(m.App, "start")
+	closedID := home.Spawn(m.App, fakeagent.Claude, home.Path("work"))
+	run := home.Launched(closedID)
+	m.App.TypeLine(closedID, "Remember this conversation")
+	run.Prompted()
+	run.Reply("done <!-- attn:state=waiting_input -->")
+	if closed := home.Attn("agent", "close", closedID, "-m", "finished", "--source-session", closedID); closed.Code != 0 {
+		t.Fatalf("close: %+v", closed)
+	}
+	usage := closedUsage(t, home, closedID)
+	if usage == "" {
+		t.Fatal("the closed session has no usage before any move")
+	}
 
 	awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
 	moving := home.Attn("home", "move", "outpost", "--via", "oldhome", "--json")
@@ -339,57 +351,15 @@ func TestHomeMoveKeepsTerminalsAndMovesBack(t *testing.T) {
 	if a, b := m.echo(app, "back"); a != beforeH || b != beforeO {
 		t.Fatalf("pids after moving back: %s->%s, %s->%s", beforeH, a, beforeO, b)
 	}
+	if after := closedUsage(t, home, closedID); after != usage {
+		t.Fatalf("the closed session's usage on the machine the home came back to: %s, was %s", after, usage)
+	}
 	<-finished
 	if _, err := os.Stat(unit); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the unit that started the home is still installed once the home moved back: %v", err)
 	}
 	if last, calls := lastEnablement(outpost); last != "disable" {
 		t.Fatalf("systemctl calls on the machine the home left:\n%s", calls)
-	}
-}
-
-func TestHomeMoveBackKeepsTheClosedSessionsOfTheMachineItReturnsTo(t *testing.T) {
-	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.SSH.Use(outpost.World)
-	pair.SSH.Route("oldhome", home)
-	healthyMachine(t, home)
-	healthyMachine(t, outpost)
-	pair.Start()
-	homeMachine := role(t, home).MachineID
-	id := string(home.Spawn(pair.App, fakeagent.Claude, home.Path("work")))
-	run := home.Launched(id)
-	pair.App.TypeLine(id, "Remember this conversation")
-	run.Prompted()
-	run.Reply("done <!-- attn:state=waiting_input -->")
-	if closed := home.Attn("agent", "close", id, "-m", "finished", "--source-session", id); closed.Code != 0 {
-		t.Fatalf("close: %+v", closed)
-	}
-	before := closedUsage(t, home, id)
-	if before == "" {
-		t.Fatal("the closed session has no usage before any move")
-	}
-
-	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
-	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
-		t.Fatalf("move: %s", describeMove(move))
-	}
-	home.AwaitStopped()
-	outpost.AwaitStopped()
-	home.Start()
-	outpost.Start()
-	app := outpost.App()
-	awaitConnected(t, app, homeMachine)
-	awaitMachineNotebook(t, app, homeMachine, protocol.OutpostNotebookStateInSync)
-	if back := homeMoveJSON(t, outpost, "move", homeMachine, "--via", "outpost"); back.Step != "committed" {
-		t.Fatalf("move back: %s", describeMove(back))
-	}
-	outpost.AwaitStopped()
-	home.AwaitStopped()
-	outpost.Start()
-	home.Start()
-	if after := closedUsage(t, home, id); after != before {
-		t.Fatalf("the closed session's usage on the machine the home came back to: %s, was %s", after, before)
 	}
 }
 
@@ -442,49 +412,6 @@ func TestHomeMoveRollbackCannotAbortATargetThatIsCommitting(t *testing.T) {
 	m.SSH.Fail(m.Destination, "ssh: connect to host outpost port 22: No route to host")
 	releaseInstall()
 	outpost.AwaitStopped()
-}
-
-func TestHomeMoveRollbackKeepsOneHomeAtATime(t *testing.T) {
-	cloud := testworld.StartCloud(t)
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	for _, s := range []*testworld.Stack{home, outpost} {
-		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL)
-	}
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.SSH.Use(outpost.World)
-	pair.SSH.Route("oldhome", home)
-	healthyMachine(t, home)
-	healthyMachine(t, outpost)
-	pair.Start()
-	setPhoneAccess(t, pair.App, true)
-	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
-	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
-	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
-		t.Fatalf("move: %s", describeMove(move))
-	}
-	home.AwaitStopped()
-	outpost.AwaitStopped()
-	pair.SSH.Fail("oldhome", "ssh: connect to host oldhome port 22: No route to host")
-	pair.SSH.Fail(pair.Destination, "ssh: connect to host outpost port 22: No route to host")
-	home.Start()
-	outpost.Start()
-	awaitLinked(outpost.App())
-	if back := homeMoveJSON(t, home, "rollback"); back.Step != "rolling-back" {
-		t.Fatalf("rollback: %s", describeMove(back))
-	}
-	home.AwaitStopped()
-	home.Start()
-	redialOnce(home, func() { pair.SSH.Restore(pair.Destination) })
-	outpost.AwaitStopped()
-	outpost.Start()
-	defer home.FireTimers(bridge.RetryTimer)()
-	awaitLinked(home.App())
-	if !role(t, home).IsHome() || role(t, outpost).IsHome() {
-		t.Fatalf("roles: old home %+v, target %+v; want the old home home", role(t, home), role(t, outpost))
-	}
-	if most := cloud.MostOpen(); most != 1 {
-		t.Fatalf("the Cloud Relay saw %d home sockets at once while the home rolled back:\n%s", most, cloud.Connections())
-	}
 }
 
 func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
@@ -929,6 +856,7 @@ func applyDirectoryAutomation(t *testing.T, s *testworld.Stack, name, dir string
 type notebookPathsHome struct {
 	home, outpost         *testworld.Stack
 	pair                  *testworld.OutpostPair
+	cloud                 *testworld.Cloud
 	chief, chiefTerminal  string
 	chiefHome, launch     string
 	notes, site, outside  string
@@ -955,7 +883,7 @@ func newNotebookPathsHome(t *testing.T, arm ...func(home *testworld.Stack)) *not
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
 
-	h := &notebookPathsHome{home: home, outpost: outpost, pair: pair}
+	h := &notebookPathsHome{home: home, outpost: outpost, pair: pair, cloud: cloud}
 	h.chief = startMember(t, home, "chief")
 	h.chiefTerminal = home.Terminal(h.chief)
 	h.chiefHome = crewRoster(t, home)["chief"].HomeDir
@@ -1037,30 +965,7 @@ func (h *notebookPathsHome) requirePaths(t *testing.T, s *testworld.Stack, noteb
 	}
 }
 
-func TestHomeMoveCarriesPathsInTheNotebookToItsCopy(t *testing.T) {
-	h := newNotebookPathsHome(t)
-	copied := h.move(t)
-	next := h.outpost.NextLaunch()
-	h.home.Start()
-	h.outpost.Start()
-	awaitConnected(t, h.outpost.App(), role(t, h.home).MachineID)
-
-	t.Run("the new home, rebuilt as it commits, names the Notebook copy for each path inside the Notebook and leaves the rest", func(t *testing.T) {
-		h.requirePaths(t, h.outpost, copied)
-	})
-	t.Run("each machine keeps its own projects folder: the new home its own, the old home the one it had", func(t *testing.T) {
-		requireStdout(t, h.outpost.Attn("settings", "get", "projects_directory"), "~/projects")
-		requireStdout(t, h.home.Attn("settings", "get", "projects_directory"), filepath.Join(filepath.Dir(filepath.Dir(h.chiefHome)), "projects"))
-	})
-	t.Run("the Chief, started on the new home after its handoff, files its next letter in the Notebook copy", func(t *testing.T) {
-		next().Prompted()
-		session := string(protocol.Deref(crewRoster(t, h.outpost)["chief"].BindingSession))
-		handedOff := h.outpost.Run(testworld.Invocation{Args: []string{"handoff", "-m", "-"}, Session: session, Stdin: "Dear next Chief,\nthe home moved.\n"})
-		requireStdout(t, handedOff, "letter is filed at "+filepath.Join(copied, "crew", filepath.Base(h.chiefHome)), "between sessions")
-	})
-}
-
-func TestARolledBackHomeMoveGivesBackThePathsInTheNotebook(t *testing.T) {
+func TestARolledBackHomeMoveKeepsOneHomeAtATimeAndGivesBackThePathsInTheNotebook(t *testing.T) {
 	h := newNotebookPathsHome(t)
 	pair := h.pair
 	copied := h.move(t)
@@ -1081,8 +986,11 @@ func TestARolledBackHomeMoveGivesBackThePathsInTheNotebook(t *testing.T) {
 	h.outpost.Start()
 	defer h.home.FireTimers(bridge.RetryTimer)()
 	awaitLinked(h.home.App())
-	if !role(t, h.home).IsHome() {
-		t.Fatalf("the old home after the rollback: %+v", role(t, h.home))
+	if !role(t, h.home).IsHome() || role(t, h.outpost).IsHome() {
+		t.Fatalf("roles: old home %+v, target %+v; want the old home home", role(t, h.home), role(t, h.outpost))
+	}
+	if most := h.cloud.MostOpen(); most != 1 {
+		t.Fatalf("the Cloud Relay saw %d home sockets at once while the home rolled back:\n%s", most, h.cloud.Connections())
 	}
 	h.requirePaths(t, h.home, filepath.Dir(filepath.Dir(h.chiefHome)))
 }
@@ -1139,10 +1047,25 @@ func TestAMoveChecksEveryPathAndTheNewHomeListsTheOnesItLacksUntilTheyAreFixed(t
 
 	home.AwaitStopped()
 	outpost.AwaitStopped()
+	next := outpost.NextLaunch()
 	home.Start()
 	outpost.Start()
 	app := outpost.App()
 	awaitConnected(t, app, role(t, home).MachineID)
+
+	t.Run("the new home, rebuilt as it commits, names the Notebook copy for each path inside the Notebook and leaves the rest", func(t *testing.T) {
+		h.requirePaths(t, outpost, copied)
+	})
+	t.Run("each machine keeps its own projects folder: the new home its own, the old home the one it had", func(t *testing.T) {
+		requireStdout(t, outpost.Attn("settings", "get", "projects_directory"), "~/projects")
+		requireStdout(t, home.Attn("settings", "get", "projects_directory"), filepath.Join(notebook, "projects"))
+	})
+	t.Run("the Chief, started on the new home after its handoff, files its next letter in the Notebook copy", func(t *testing.T) {
+		next().Prompted()
+		session := string(protocol.Deref(crewRoster(t, outpost)["chief"].BindingSession))
+		handedOff := outpost.Run(testworld.Invocation{Args: []string{"handoff", "-m", "-"}, Session: session, Stdin: "Dear next Chief,\nthe home moved.\n"})
+		requireStdout(t, handedOff, "letter is filed at "+filepath.Join(copied, "crew", filepath.Base(h.chiefHome)), "between sessions")
+	})
 
 	t.Run("after the move the new home's app and attn home paths list only the missing path, with the fields the check gave it", func(t *testing.T) {
 		var listed protocol.HomePathsResult
@@ -1309,8 +1232,9 @@ func requireRefusedBy(t *testing.T, move protocol.HomeMove, name, cause string) 
 	}
 }
 
-func TestHomeMovePreflightRefusesNamingTheCause(t *testing.T) {
+func TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPasses(t *testing.T) {
 	home, outpost, third := testworld.NewStack(t), testworld.NewStack(t), testworld.NewStack(t)
+	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)
@@ -1360,6 +1284,124 @@ func TestHomeMovePreflightRefusesNamingTheCause(t *testing.T) {
 		defer pair.SSH.Restore("third")
 		requireRefusedBy(t, check(), "ssh third", "No route to host")
 	})
+	t.Run("a failed check's fix is typed in a shell on the target that the check holds until it passes, and the move ends it", func(t *testing.T) {
+		loginctl := filepath.Join(tools, "loginctl")
+		setLinger := func(answer string) {
+			t.Helper()
+			if err := fakeagent.WriteExecutable(loginctl, []byte("#!/bin/sh\necho "+answer+"\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		account, err := user.Current()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		setLinger("no")
+		refused := check()
+		linger := refused.Checks[slices.IndexFunc(refused.Checks, func(c protocol.HomeMoveCheck) bool { return c.Name == "linger" })]
+		fix := "loginctl enable-linger " + account.Username
+		if linger.Ok || protocol.Deref(linger.Fix) != fix {
+			t.Fatalf("want the linger check failed with the fix %q: %s", fix, describeMove(refused))
+		}
+		for _, c := range refused.Checks {
+			if c.Ok && c.Fix != nil {
+				t.Fatalf("the passing %s check names a fix %q", c.Name, *c.Fix)
+			}
+		}
+
+		openFix := func(name string) (string, protocol.TerminalBinding) {
+			t.Helper()
+			shell := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path(name), func(m *protocol.SpawnSessionMessage) {
+				m.Host = protocol.Ptr(pair.Host)
+				m.Cwd = "~"
+				m.Typed = linger.Fix
+				m.Placement = &protocol.SessionPlacement{MoveCheck: protocol.Ptr("linger")}
+			})
+			held := testworld.Await(pair.App, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
+				_, ok := moveCheckHolds(m.TerminalBindings, "linger", shell)
+				return ok
+			})
+			binding, _ := moveCheckHolds(held.TerminalBindings, "linger", shell)
+			return shell, binding
+		}
+		shell, binding := openFix("fix")
+		if pair.App.Placed(shell) {
+			t.Fatalf("the shell the linger check holds has a tile")
+		}
+		pair.App.AwaitTerminalScreen(string(binding.TerminalID), fix)
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == shell && s.Directory == userHome }) {
+			t.Fatalf("the fix shell did not open in the target's home %s (%v)", userHome, err)
+		}
+
+		check()
+		if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == shell }) {
+			t.Fatalf("a check run that still finds linger off ended the shell the linger check holds (%v)", err)
+		}
+		closed := func(app *testworld.Peer, session string) {
+			t.Helper()
+			testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+				return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == session
+			})
+		}
+		spare := testworld.NewStack(t)
+		spare.Vars = append(spare.Vars, "SHELL=/bin/bash")
+		pair.SSH.Use(spare.World)
+		spare.Start()
+		mark := pair.App.EventCount()
+		requireStdout(t, spare.Attn("enrollment", "join", "--name", "spare", "oldhome"), "dial:       oldhome (bridged)")
+		spareHost := outpostStateSince(pair.App, "spare", protocol.OutpostStateConnected, mark).ID
+		onSpare := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), spare.Path("fix"), func(m *protocol.SpawnSessionMessage) {
+			m.Host = protocol.Ptr(spareHost)
+			m.Cwd = "~"
+			m.Typed = linger.Fix
+			m.Placement = &protocol.SessionPlacement{MoveCheck: protocol.Ptr("linger")}
+		})
+		testworld.Await(pair.App, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
+			_, ok := moveCheckHolds(m.TerminalBindings, "linger", onSpare)
+			return ok
+		})
+		awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
+		setLinger("yes")
+		if move := check(); move.Step != "checked" {
+			t.Fatalf("with linger on: %s", describeMove(move))
+		}
+		closed(pair.App, shell)
+		if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == onSpare }) {
+			t.Fatalf("a check run of outpost ended the shell a check holds on spare (%v)", err)
+		}
+
+		setLinger("no")
+		check()
+		fixed, _ := openFix("fixed-elsewhere")
+		mark = pair.App.EventCount()
+		spare.Stop()
+		outpostReachSince(pair.App, mark, "spare", protocol.OutpostReachUnreachable)
+		setLinger("yes")
+		if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
+			t.Fatalf("the move once linger is on: %s", describeMove(move))
+		}
+		closed(pair.App, fixed)
+		closed(pair.App, onSpare)
+		home.AwaitStopped()
+		outpost.AwaitStopped()
+		home.Start()
+		outpost.Start()
+		moved := outpost.App()
+		if slices.ContainsFunc(moved.Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == fixed }) {
+			t.Fatalf("the new home has the shell whose check passed on the move's own check run")
+		}
+		if slices.ContainsFunc(moved.Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == onSpare }) {
+			t.Fatalf("the new home has the fix shell on spare, which was unreachable when the move started")
+		}
+		if slices.ContainsFunc(moved.Initial.TerminalBindings, func(b protocol.TerminalBinding) bool { return b.MoveCheck != nil }) {
+			t.Fatalf("the new home holds a move check's binding: %+v", moved.Initial.TerminalBindings)
+		}
+	})
 }
 
 func moveCheckHolds(bindings []protocol.TerminalBinding, check string, session string) (protocol.TerminalBinding, bool) {
@@ -1370,137 +1412,6 @@ func moveCheckHolds(bindings []protocol.TerminalBinding, check string, session s
 		return protocol.TerminalBinding{}, false
 	}
 	return bindings[at], true
-}
-
-func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasses(t *testing.T) {
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.SSH.Use(outpost.World)
-	pair.SSH.Route("oldhome", home)
-	healthyMachine(t, home)
-	healthyMachine(t, outpost)
-	pair.Start()
-	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
-	loginctl := filepath.Join(outpost.Dir, "machine-bin", "loginctl")
-	setLinger := func(answer string) {
-		t.Helper()
-		if err := fakeagent.WriteExecutable(loginctl, []byte("#!/bin/sh\necho "+answer+"\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	check := func() protocol.HomeMove {
-		return homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome", "--check")
-	}
-	account, err := user.Current()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	setLinger("no")
-	refused := check()
-	linger := refused.Checks[slices.IndexFunc(refused.Checks, func(c protocol.HomeMoveCheck) bool { return c.Name == "linger" })]
-	fix := "loginctl enable-linger " + account.Username
-	if linger.Ok || protocol.Deref(linger.Fix) != fix {
-		t.Fatalf("want the linger check failed with the fix %q: %s", fix, describeMove(refused))
-	}
-	for _, c := range refused.Checks {
-		if c.Ok && c.Fix != nil {
-			t.Fatalf("the passing %s check names a fix %q", c.Name, *c.Fix)
-		}
-	}
-
-	openFix := func(name string) (string, protocol.TerminalBinding) {
-		t.Helper()
-		shell := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path(name), func(m *protocol.SpawnSessionMessage) {
-			m.Host = protocol.Ptr(pair.Host)
-			m.Cwd = "~"
-			m.Typed = linger.Fix
-			m.Placement = &protocol.SessionPlacement{MoveCheck: protocol.Ptr("linger")}
-		})
-		held := testworld.Await(pair.App, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
-			_, ok := moveCheckHolds(m.TerminalBindings, "linger", shell)
-			return ok
-		})
-		binding, _ := moveCheckHolds(held.TerminalBindings, "linger", shell)
-		return shell, binding
-	}
-	shell, binding := openFix("fix")
-	if pair.App.Placed(shell) {
-		t.Fatalf("the shell the linger check holds has a tile")
-	}
-	pair.App.AwaitTerminalScreen(string(binding.TerminalID), fix)
-	userHome, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == shell && s.Directory == userHome }) {
-		t.Fatalf("the fix shell did not open in the target's home %s (%v)", userHome, err)
-	}
-
-	check()
-	if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == shell }) {
-		t.Fatalf("a check run that still finds linger off ended the shell the linger check holds (%v)", err)
-	}
-	closed := func(app *testworld.Peer, session string) {
-		t.Helper()
-		testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-			return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == session
-		})
-	}
-	spare := testworld.NewStack(t)
-	spare.Vars = append(spare.Vars, "SHELL=/bin/bash")
-	pair.SSH.Use(spare.World)
-	spare.Start()
-	mark := pair.App.EventCount()
-	requireStdout(t, spare.Attn("enrollment", "join", "--name", "spare", "oldhome"), "dial:       oldhome (bridged)")
-	spareHost := outpostStateSince(pair.App, "spare", protocol.OutpostStateConnected, mark).ID
-	onSpare := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), spare.Path("fix"), func(m *protocol.SpawnSessionMessage) {
-		m.Host = protocol.Ptr(spareHost)
-		m.Cwd = "~"
-		m.Typed = linger.Fix
-		m.Placement = &protocol.SessionPlacement{MoveCheck: protocol.Ptr("linger")}
-	})
-	testworld.Await(pair.App, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
-		_, ok := moveCheckHolds(m.TerminalBindings, "linger", onSpare)
-		return ok
-	})
-	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
-	setLinger("yes")
-	if move := check(); move.Step != "checked" {
-		t.Fatalf("with linger on: %s", describeMove(move))
-	}
-	closed(pair.App, shell)
-	if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == onSpare }) {
-		t.Fatalf("a check run of outpost ended the shell a check holds on spare (%v)", err)
-	}
-
-	setLinger("no")
-	check()
-	fixed, _ := openFix("fixed-elsewhere")
-	mark = pair.App.EventCount()
-	spare.Stop()
-	outpostReachSince(pair.App, mark, "spare", protocol.OutpostReachUnreachable)
-	setLinger("yes")
-	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
-		t.Fatalf("the move once linger is on: %s", describeMove(move))
-	}
-	closed(pair.App, fixed)
-	closed(pair.App, onSpare)
-	home.AwaitStopped()
-	outpost.AwaitStopped()
-	home.Start()
-	outpost.Start()
-	moved := outpost.App()
-	if slices.ContainsFunc(moved.Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == fixed }) {
-		t.Fatalf("the new home has the shell whose check passed on the move's own check run")
-	}
-	if slices.ContainsFunc(moved.Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == onSpare }) {
-		t.Fatalf("the new home has the fix shell on spare, which was unreachable when the move started")
-	}
-	if slices.ContainsFunc(moved.Initial.TerminalBindings, func(b protocol.TerminalBinding) bool { return b.MoveCheck != nil }) {
-		t.Fatalf("the new home holds a move check's binding: %+v", moved.Initial.TerminalBindings)
-	}
 }
 
 func newCrashingPair(t *testing.T, homeCrash, targetCrash string) *movingPair {
@@ -1909,87 +1820,11 @@ func unitEnvironment(t *testing.T, unit string) []string {
 	return env
 }
 
-func TestTheNewHomesUnitStartsItAloneAndItsAutomationsRun(t *testing.T) {
-	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	config := outpost.Path("xdg-config")
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.SSH.Use(outpost.World)
-	pair.SSH.Route("oldhome", home)
-	healthyMachine(t, home)
-	healthyMachine(t, outpost)
-	outpost.Vars = append(outpost.Vars, "DISPLAY=:42", "XAUTHORITY="+outpost.Path("login.Xauthority"))
-	pair.Start()
-	spec := outpost.Path("check.yaml")
-	work := outpost.Path("work")
-	if err := os.MkdirAll(work, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	raw := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Check\ntrigger: {type: manual}\nprompt: Check.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", work)
-	if err := os.WriteFile(spec, []byte(raw), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var check protocol.AutomationDefinitionSummary
-	home.Attn("automation", "apply", "--file", spec).JSON(t, &check)
-	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
-
-	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
-		t.Fatalf("move: %s", describeMove(move))
-	}
-	home.AwaitStopped()
-	outpost.AwaitStopped()
-
-	units, err := filepath.Glob(filepath.Join(config, "systemd", "user", "attn*.service"))
-	if err != nil || len(units) != 1 {
-		t.Fatalf("units under %s: %v %v", config, units, err)
-	}
-	data, err := os.ReadFile(units[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	unit := string(data)
-	for _, want := range []string{" daemon\n", "Restart=always\n", "KillMode=process\n", "WantedBy=default.target\n"} {
-		if !strings.Contains(unit, want) {
-			t.Fatalf("unit lacks %q:\n%s", want, unit)
-		}
-	}
-	env := unitEnvironment(t, unit)
-	if !slices.Contains(env, "ATTN_DATA_DIR="+outpost.Dir) {
-		t.Fatalf("unit environment %v does not name the data folder %s", env, outpost.Dir)
-	}
-	for _, entry := range env {
-		if name, _, _ := strings.Cut(entry, "="); name == "DISPLAY" || name == "XAUTHORITY" {
-			t.Errorf("the unit fixes %s, so a later login's display never reaches the home", entry)
-		}
-	}
-	name := filepath.Base(units[0])
-	calls, err := os.ReadFile(filepath.Join(outpost.Dir, "systemctl.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"--user enable " + name, "--user start --no-block " + name} {
-		if !strings.Contains(string(calls), want) {
-			t.Fatalf("systemctl was not asked %q:\n%s", want, calls)
-		}
-	}
-
-	pair.SSH.Fail("oldhome", "ssh: connect to host oldhome port 22: No route to host")
-	outpost.Vars = append(outpost.Vars, env...)
-	outpost.Start()
-	if !role(t, outpost).IsHome() {
-		t.Fatalf("the unit started an outpost: %+v", role(t, outpost))
-	}
-	requireStdout(t, outpost.Attn("automation", "run", strconv.Itoa(check.ID)))
-	outpost.AwaitJobsSettled()
-	var runs []protocol.AutomationRunSummary
-	outpost.Attn("automation", "runs", strconv.Itoa(check.ID), "--json").JSON(t, &runs)
-	if len(runs) != 1 || runs[0].State != "delivered" {
-		t.Fatalf("the new home did not deliver a run of the moved automation: %+v", runs)
-	}
-}
-
 func TestTheNewHomeRunsUnderItsUnitWhateverStartsFirst(t *testing.T) {
 	moved := func(t *testing.T) (*movingPair, string, string, string) {
-		m := newMovingPair(t, nil)
+		m := newMovingPair(t, func(outpost *testworld.Stack) {
+			outpost.Vars = append(outpost.Vars, "DISPLAY=:42", "XAUTHORITY="+outpost.Path("login.Xauthority"))
+		})
 		pidHome, pidOut := m.echo(m.App, "start")
 		awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
 		if move := homeMoveJSON(t, m.Home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
@@ -1997,11 +1832,39 @@ func TestTheNewHomeRunsUnderItsUnitWhateverStartsFirst(t *testing.T) {
 		}
 		m.Home.AwaitStopped()
 		m.Outpost.AwaitStopped()
-		unit, err := os.ReadFile(homeUnit(m.Outpost))
+		path := homeUnit(m.Outpost)
+		if units, err := filepath.Glob(filepath.Join(filepath.Dir(path), "attn*.service")); err != nil || !slices.Equal(units, []string{path}) {
+			t.Fatalf("units beside %s: %v %v", path, units, err)
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m.Outpost.Vars = append(m.Outpost.Vars, unitEnvironment(t, string(unit))...)
+		unit := string(data)
+		for _, want := range []string{" daemon\n", "Restart=always\n", "KillMode=process\n", "WantedBy=default.target\n"} {
+			if !strings.Contains(unit, want) {
+				t.Fatalf("unit lacks %q:\n%s", want, unit)
+			}
+		}
+		env := unitEnvironment(t, unit)
+		if !slices.Contains(env, "ATTN_DATA_DIR="+m.Outpost.Dir) {
+			t.Fatalf("unit environment %v does not name the data folder %s", env, m.Outpost.Dir)
+		}
+		for _, entry := range env {
+			if name, _, _ := strings.Cut(entry, "="); name == "DISPLAY" || name == "XAUTHORITY" {
+				t.Errorf("the unit fixes %s, so a later login's display never reaches the home", entry)
+			}
+		}
+		calls, err := os.ReadFile(filepath.Join(m.Outpost.Dir, "systemctl.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"--user enable " + filepath.Base(path), "--user start --no-block " + filepath.Base(path)} {
+			if !strings.Contains(string(calls), want) {
+				t.Fatalf("systemctl was not asked %q:\n%s", want, calls)
+			}
+		}
+		m.Outpost.Vars = append(m.Outpost.Vars, env...)
 		return m, pidHome, pidOut, role(t, m.Home).MachineID
 	}
 	t.Run("a reverse dial that arrives before the unit starts the home through the unit", func(t *testing.T) {

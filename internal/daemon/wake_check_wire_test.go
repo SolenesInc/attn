@@ -35,19 +35,37 @@ func atRisk(t *testing.T, cli *client.Client, seed, reason string) {
 	}
 }
 
-func TestAWaitWhoseTendersWorktreeIsRemovedIsAtRiskRefusesANewWaitAndClearsWhenItIsBack(t *testing.T) {
+func TestATendersRemovedWorktreeRefusesAWaitAndPutsAnOpenOneAtRiskUntilItIsBack(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
 	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
 	tender := w.Launched(string(delegated.SessionID))
 	tender.Prompted()
+	reason := "the original directory no longer exists"
+
+	if err := os.RemoveAll(delegated.Directory); err != nil {
+		t.Fatal(err)
+	}
+	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
+	if _, err := asTender.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: "6h"}); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Fatalf("a tender whose worktree is gone closing itself into a wait = %v, want a refusal naming %q", err, reason)
+	}
+	if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait != nil {
+		t.Fatalf("the refused wait was set: %+v", wait)
+	}
+	if closed := protocol.Deref(showSession(t, cli, string(delegated.SessionID)).ClosedAt); closed != "" {
+		t.Fatalf("the refused wait closed its tender at %s, want it open", closed)
+	}
+	if err := os.MkdirAll(delegated.Directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
 	waitingAndClosed(t, w, cli, delegated, tender)
 	wakesOK(t, cli, delegated.SeedID, "the tender closed")
 
 	if err := os.RemoveAll(delegated.Directory); err != nil {
 		t.Fatal(err)
 	}
-	reason := "the original directory no longer exists"
 	atRisk(t, cli, delegated.SeedID, reason)
 
 	asUser := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "")
@@ -134,28 +152,6 @@ func TestATenderWaitingOnItsPullRequestWithItsSessionClosedIsResumedWhenTheCheck
 		t.Fatalf("the tender woken by the failed checks holds %+v, want one update to its seed naming the failed check, and none to the session whose watch moved", mail)
 	}
 	endedBy(t, cli, seed, protocol.SeedWaitEndCauseCondition, true)
-}
-
-func TestATenderClosingItselfIntoAWaitItCouldNotWakeFromIsRefusedAndStaysOpen(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "gone")
-	w.Launched(string(delegated.SessionID)).Prompted()
-	if err := os.RemoveAll(delegated.Directory); err != nil {
-		t.Fatal(err)
-	}
-
-	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
-	_, err := asTender.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: "6h"})
-	if reason := "the original directory no longer exists"; err == nil || !strings.Contains(err.Error(), reason) {
-		t.Fatalf("a tender whose worktree is gone closing itself into a wait = %v, want a refusal naming %q", err, reason)
-	}
-	if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait != nil {
-		t.Fatalf("the refused wait was set: %+v", wait)
-	}
-	if closed := protocol.Deref(showSession(t, cli, string(delegated.SessionID)).ClosedAt); closed != "" {
-		t.Fatalf("the refused wait closed its tender at %s, want it open", closed)
-	}
 }
 
 func TestPullRequestFeedbackPostedBeforeAWaitMovesTheWatchToTheSeedStillReachesTheTender(t *testing.T) {

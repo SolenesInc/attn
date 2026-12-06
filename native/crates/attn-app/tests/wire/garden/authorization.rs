@@ -150,26 +150,8 @@ fn sets_the_words_from_the_keyboard_and_keeps_shift_enter_as_a_new_line() {
 }
 
 #[test]
-fn clears_the_words_and_leaves_the_keyboard_on_set() {
-    let mut world = open_garden(vec![authorized(None)]);
-    open_row(&mut world, "Cache store migration");
-
-    click(&mut world, "Clear");
-    assert_eq!(sent(&world), vec![(None, Some(true))]);
-    answer(&mut world, None);
-    push(
-        &mut world,
-        vec![with(seed("s-auth11", "Cache store migration"), |s| {
-            s.rev = 2
-        })],
-    );
-
-    assert_eq!(focused(&world).and_then(|n| n.name).as_deref(), Some("Set"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn keeps_the_words_and_shows_a_refusal_waiting_for_it_and_escape_sends_nothing() {
+fn keeps_the_words_and_shows_a_refusal_waiting_for_it_escape_sends_nothing_and_clear_leaves_the_keyboard_on_set()
+ {
     let mut world = open_garden(vec![authorized(None)]);
     open_row(&mut world, "Cache store migration");
 
@@ -207,5 +189,19 @@ fn keeps_the_words_and_shows_a_refusal_waiting_for_it_and_escape_sends_nothing()
             .is_none()
     );
     assert_eq!(sent(&world).len(), 1);
+
+    click(&mut world, "Clear");
+    assert_eq!(
+        sent(&world),
+        vec![(Some("Ask me first.".into()), None), (None, Some(true))]
+    );
+    answer(&mut world, None);
+    push(
+        &mut world,
+        vec![with(seed("s-auth11", "Cache store migration"), |s| {
+            s.rev = 2
+        })],
+    );
+    assert_eq!(focused(&world).and_then(|n| n.name).as_deref(), Some("Set"));
     assert!(world.runtime_is_at_rest());
 }

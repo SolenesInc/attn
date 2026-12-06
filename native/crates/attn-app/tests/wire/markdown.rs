@@ -559,46 +559,7 @@ fn a_documents_large_image_holds_the_size_it_draws_and_its_preview_the_whole_ima
 const GREEN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAACCAIAAADq9gq6AAAAEElEQVR4nGNg+M+AHeGSAACOsQ/xb1SVcwAAAABJRU5ErkJggg==";
 
 #[test]
-fn a_reopened_document_shows_its_image_as_the_file_is_now() {
-    let mut world = start();
-    let file = std::sync::Arc::new(std::sync::Mutex::new(RED));
-    let on_disk = file.clone();
-    world.daemon.on("tile_asset_read", move |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(format!("data:image/png;base64,{}", on_disk.lock().unwrap())),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
-    let chart_shape = |world: &World| {
-        let [_, _, w, h] = world
-            .screen()
-            .bounds(Target::role("image").name("chart"))
-            .unwrap();
-        w / h
-    };
-    world.daemon.emit(content("![chart](chart.png)"));
-    world.settle();
-    assert_eq!(chart_shape(&world), 4.0 / 3.0);
-
-    arrange(&mut world, row(vec![pane("a")]), 2);
-    *file.lock().unwrap() = GREEN;
-    arrange(
-        &mut world,
-        row(vec![pane("a"), document_tile("m", PLAN)]),
-        3,
-    );
-    world.daemon.emit(content("![chart](chart.png)"));
-    world.settle();
-
-    assert_eq!(chart_shape(&world), 4.0);
-    rest(&mut world);
-}
-
-#[test]
-fn an_edited_document_shows_its_image_as_the_file_is_now() {
+fn an_edited_or_reopened_document_shows_its_image_as_the_file_is_now_never_what_it_held() {
     let mut world = start();
     let file = std::sync::Arc::new(std::sync::Mutex::new(RED));
     let on_disk = file.clone();
@@ -625,8 +586,22 @@ fn an_edited_document_shows_its_image_as_the_file_is_now() {
     *file.lock().unwrap() = GREEN;
     world.daemon.emit(content("# Chart\n\n![chart](chart.png)"));
     world.settle();
-
     assert_eq!(chart_shape(&world), 4.0);
+
+    arrange(&mut world, row(vec![pane("a")]), 2);
+    *file.lock().unwrap() = RED;
+    arrange(
+        &mut world,
+        row(vec![pane("a"), document_tile("m", PLAN)]),
+        3,
+    );
+    let returned = shown(&world);
+    assert!(returned.iter().any(|t| t == "Loading…"), "{returned:?}");
+    assert!(!returned.iter().any(|t| t == "Chart"), "{returned:?}");
+    world.daemon.emit(content("# Chart\n\n![chart](chart.png)"));
+    world.settle();
+
+    assert_eq!(chart_shape(&world), 4.0 / 3.0);
     rest(&mut world);
 }
 
@@ -788,11 +763,11 @@ fn a_details_block_opens_as_its_tag_says_and_a_press_on_its_summary_opens_or_clo
 }
 
 #[test]
-fn a_diagram_that_draws_without_a_statement_it_cannot_read_says_which() {
+fn a_diagram_says_what_it_leaves_out_or_that_it_cannot_draw_above_its_source() {
     let mut world = start();
     world.daemon.emit(content(
         "```mermaid\nflowchart LR\n  A --> B\n  this is %%% nonsense\n```\n\n\
-         ```mermaid\nflowchart LR\n  C --> D\n```\n",
+         ```mermaid\nflowchart LR\n  C --> D\n```\n\n```mermaid\nkanban\n  Todo\n```\n",
     ));
     world.settle();
     let shown = shown(&world);
@@ -816,28 +791,13 @@ fn a_diagram_that_draws_without_a_statement_it_cannot_read_says_which() {
             .count(),
         1
     );
-    rest(&mut world);
-}
-
-#[test]
-fn a_diagram_that_cannot_draw_says_so_above_its_source() {
-    let mut world = start();
-    world.daemon.emit(content(
-        "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nkanban\n  Todo\n```\n",
-    ));
-    world.settle();
-    let shown = shown(&world);
-    assert!(
-        shown.iter().any(|t| t == "B"),
-        "the flowchart draws: {shown:?}"
-    );
-    let said: Vec<_> = shown
+    let failed: Vec<_> = shown
         .iter()
         .skip_while(|t| *t != "Diagram failed to render")
         .take(2)
         .collect();
     assert!(
-        said.len() == 2 && said[1].starts_with("kanban"),
+        failed.len() == 2 && failed[1].starts_with("kanban"),
         "the note sits right above the source it could not draw: {shown:?}"
     );
     assert_eq!(
@@ -847,64 +807,20 @@ fn a_diagram_that_cannot_draw_says_so_above_its_source() {
             .count(),
         1
     );
+    rest(&mut world);
 }
 
 #[test]
-fn a_pressed_document_tile_keeps_the_keyboard_when_its_file_changes() {
-    let mut world = start();
-    world.daemon.emit(content("# Plan\n\nFirst step."));
-    world.settle();
-    world.gesture(|app| app.click(Target::key("tile.m.document")));
-    let holder = |world: &mut World| {
-        world.automate("state", json!({"of": "window"})).unwrap()["keyboard"]["pane"].clone()
-    };
-    assert_eq!(holder(&mut world), "m");
-
-    world.daemon.emit(content("# Plan\n\nSecond step."));
-    world.settle();
-    assert_eq!(holder(&mut world), "m");
-}
-
-#[test]
-fn a_document_tile_that_returns_waits_for_its_content_again_instead_of_showing_what_it_held() {
-    let mut world = start();
-    world.daemon.emit(content("# Notes"));
-    world.settle();
-    assert!(
-        shown(&world).iter().any(|t| t == "Notes"),
-        "{:?}",
-        shown(&world)
-    );
-
-    arrange(&mut world, pane("a"), 2);
-    arrange(
-        &mut world,
-        row(vec![pane("a"), document_tile("m", PLAN)]),
-        3,
-    );
-    let returned = shown(&world);
-    assert!(returned.iter().any(|t| t == "Loading…"), "{returned:?}");
-    assert!(!returned.iter().any(|t| t == "Notes"), "{returned:?}");
-
-    world.daemon.emit(content("# Notes"));
-    world.settle();
-    assert!(
-        shown(&world).iter().any(|t| t == "Notes"),
-        "{:?}",
-        shown(&world)
-    );
-    world.advance(std::time::Duration::from_secs(2));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_screen_reader_is_on_the_terminal_or_document_that_holds_the_keyboard() {
+fn a_screen_reader_follows_the_keyboard_and_a_document_keeps_both_when_its_file_changes() {
     let mut world = start();
     world.daemon.emit(content("# Plan\n\nFirst step."));
     world.settle();
     let focused = |world: &World| {
         let node = world.screen().focused()?;
         Some((node.key?, node.name?))
+    };
+    let holder = |world: &mut World| {
+        world.automate("state", json!({"of": "window"})).unwrap()["keyboard"]["pane"].clone()
     };
 
     world.gesture(|app| app.click(Target::key("terminal.r-a")));
@@ -913,6 +829,15 @@ fn a_screen_reader_is_on_the_terminal_or_document_that_holds_the_keyboard() {
         Some(("terminal.r-a".to_owned(), "Agent a · unknown".to_owned()))
     );
     world.gesture(|app| app.click(Target::key("tile.m.document")));
+    assert_eq!(
+        focused(&world),
+        Some(("tile.m.document".to_owned(), "Plan".to_owned()))
+    );
+    assert_eq!(holder(&mut world), "m");
+
+    world.daemon.emit(content("# Plan\n\nSecond step."));
+    world.settle();
+    assert_eq!(holder(&mut world), "m");
     assert_eq!(
         focused(&world),
         Some(("tile.m.document".to_owned(), "Plan".to_owned()))

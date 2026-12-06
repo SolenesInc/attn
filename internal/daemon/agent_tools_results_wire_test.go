@@ -123,6 +123,19 @@ return refused`)
 			t.Errorf("%s with an argument it does not take was refused with %+v, want a usage refusal naming the argument, with a fix", tool, got)
 		}
 	}
+	for _, want := range []string{"seed_note({seed, text, handoff?: true, ring?: true})", "\n- seed: string. ", "\n- text: string. "} {
+		if !strings.Contains(refused["seed_note"].Fix, want) {
+			t.Errorf("seed_note's usage refusal lacks %q in its fix:\n%s", want, refused["seed_note"].Fix)
+		}
+	}
+	for command, want := range map[string]string{"seed_note": "seed_note({seed, text, handoff?: true, ring?: true})", "seed note": "seed_note({", "seed_check": "seed_check_report({"} {
+		if text := resultText(agent.mustCall(t, "skill", map[string]any{"command": command})); !strings.Contains(text, want) {
+			t.Errorf("skill({command: %q}) answered %q, want it to hold %q", command, text, want)
+		}
+	}
+	if noSuchCommand := agent.mustCall(t, "skill", map[string]any{"command": "seed_nots"}); !noSuchCommand.IsError || !strings.HasPrefix(resultText(noSuchCommand), "no_such_command: ") {
+		t.Errorf("skill of an unknown command answered %q, want no_such_command", resultText(noSuchCommand))
+	}
 	seed := plantForTools(t, w)
 	wait := agent.mustCall(t, "seed_wait", map[string]any{"seed": seed, "in": "1h"})
 	if text := resultText(wait); !wait.IsError || text != "needs_next: next says what to do when the wait ends\nFix: Pass what to do when the wait ends in next." {

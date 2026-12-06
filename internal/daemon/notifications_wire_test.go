@@ -110,27 +110,38 @@ func markNotificationRead(app *testworld.Peer, id *string) protocol.Notification
 		protocol.EventNotificationMarkReadResult, func(r protocol.NotificationMarkReadResultMessage) bool { return r.RequestID == requestID })
 }
 
-func TestATaskThatFailsForGoodLeavesOneWarningWhoseRetryRequeuesIt(t *testing.T) {
+func TestATaskThatFailsForGoodLeavesOneWarningInItsProfileWhoseRetryRequeuesIt(t *testing.T) {
 	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			task.Fail("API Error: 529 overloaded")
 		})
-		app := w.App()
-		session := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		defaultApp := w.App()
+		side := createProfile(defaultApp, "Side")
+		sideApp := w.AppOn(side.ID)
+		session := w.Spawn(sideApp, fakeagent.Claude, w.Path("side-shop"), func(m *protocol.SpawnSessionMessage) {
 			m.InitialPrompt = protocol.Ptr("the login form rejects valid passwords")
 		})
 		w.advance(0)
 		w.advance(time.Minute)
 		w.advance(2 * time.Minute)
 
-		feed := listNotifications(app)
+		feed := listNotifications(sideApp)
 		if len(feed.Notifications) != 1 || feed.UnreadCount != 1 || feed.UnreadCriticalCount != 0 {
-			t.Fatalf("feed = %+v, want one unread warning and nothing critical", feed)
+			t.Fatalf("Side's feed = %+v, want one unread warning and nothing critical", feed)
+		}
+		if defaultFeed := listNotifications(defaultApp); len(defaultFeed.Notifications) != 0 || defaultFeed.UnreadCount != 0 {
+			t.Fatalf("a failure in Side's session reached Default: %+v", defaultFeed)
 		}
 		warning := feed.Notifications[0]
 		if warning.Kind != "task_failed" || warning.Severity != protocol.NotificationSeverityWarning || warning.SourceKind != "task" ||
-			!strings.Contains(warning.Title, "shop") || warning.Trigger == "" || warning.Impact == "" || warning.Cause == "" {
+			!strings.Contains(warning.Title, "side-shop") || warning.Trigger == "" || warning.Impact == "" || warning.Cause == "" {
 			t.Errorf("the warning = %+v, want a task_failed warning naming the session, its trigger, impact and cause", warning)
+		}
+		if read := markNotificationRead(defaultApp, protocol.Ptr(warning.ID)); !read.Success || read.UnreadCount != 0 {
+			t.Errorf("Default marking Side's warning read = %+v, want it harmless to Default", read)
+		}
+		if after := listNotifications(sideApp); after.UnreadCount != 1 || after.Notifications[0].ReadAt != "" {
+			t.Fatalf("Default marked Side's warning read: %+v", after)
 		}
 		if len(warning.Actions) != 2 || warning.Actions[0].Kind != "open_session" || warning.Actions[0].TargetID != session ||
 			warning.Actions[1].Kind != "retry_task" || warning.Actions[1].TargetID != warning.SourceID {
@@ -138,55 +149,14 @@ func TestATaskThatFailsForGoodLeavesOneWarningWhoseRetryRequeuesIt(t *testing.T)
 		}
 
 		requestID := uuid.NewString()
-		retried := testworld.Request(app, protocol.TaskRetryMessage{Cmd: protocol.CmdTaskRetry, TaskID: warning.Actions[1].TargetID, RequestID: protocol.Ptr(requestID)},
+		retried := testworld.Request(sideApp, protocol.TaskRetryMessage{Cmd: protocol.CmdTaskRetry, TaskID: warning.Actions[1].TargetID, RequestID: protocol.Ptr(requestID)},
 			protocol.EventTaskRetryResult, func(r protocol.TaskRetryResultMessage) bool { return r.RequestID == requestID })
 		if !retried.Success || retried.Task == nil || retried.Task.State != "queued" || retried.Task.Attempts != 0 {
 			t.Fatalf("retrying the dead task = %+v, want it queued with its attempts reset", retried)
 		}
 		w.advance(0)
-		if again := listNotifications(app); len(again.Notifications) != 1 {
+		if again := listNotifications(sideApp); len(again.Notifications) != 1 {
 			t.Errorf("after the retried task failed once more the feed holds %d notifications, want still one", len(again.Notifications))
-		}
-	})
-}
-
-func TestATaskFailureWarnsOnlyTheSessionsProfile(t *testing.T) {
-	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
-		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
-			if strings.HasPrefix(task.Prompt, "Classify how this assistant message ends") {
-				task.Answer(`{"verdict":"DONE"}`)
-				return
-			}
-			task.Fail("API Error: 529 overloaded")
-		})
-		defaultApp := w.App()
-		side := createProfile(defaultApp, "Side")
-		sideApp := w.AppOn(side.ID)
-		w.Spawn(sideApp, fakeagent.Claude, w.Path("side-shop"), func(m *protocol.SpawnSessionMessage) {
-			m.InitialPrompt = protocol.Ptr("the login form rejects valid passwords")
-		})
-		w.advance(0)
-		w.advance(time.Minute)
-		w.advance(2 * time.Minute)
-
-		sideFeed := listNotifications(sideApp)
-		if len(sideFeed.Notifications) != 1 || sideFeed.UnreadCount != 1 || sideFeed.Notifications[0].Kind != "task_failed" ||
-			!strings.Contains(sideFeed.Notifications[0].Title, "side-shop") {
-			t.Fatalf("Side's feed = %+v, want one unread warning naming its session", sideFeed)
-		}
-		if defaultFeed := listNotifications(defaultApp); len(defaultFeed.Notifications) != 0 || defaultFeed.UnreadCount != 0 {
-			t.Fatalf("a failure in Side's session reached Default: %+v", defaultFeed)
-		}
-
-		warning := sideFeed.Notifications[0]
-		if read := markNotificationRead(defaultApp, protocol.Ptr(warning.ID)); !read.Success || read.UnreadCount != 0 {
-			t.Errorf("Default marking Side's warning read = %+v, want it harmless to Default", read)
-		}
-		if after := listNotifications(sideApp); after.UnreadCount != 1 || after.Notifications[0].ReadAt != "" {
-			t.Fatalf("Default marked Side's warning read: %+v", after)
-		}
-		if read := markNotificationRead(sideApp, protocol.Ptr(warning.ID)); !read.Success || read.UnreadCount != 0 {
-			t.Errorf("Side marking its own warning read = %+v, want nothing unread", read)
 		}
 	})
 }

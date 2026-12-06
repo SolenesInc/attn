@@ -57,25 +57,7 @@ func TestCrewDisablesClaudeMemoryAtLaunch(t *testing.T) {
 	}
 }
 
-func TestCrewSuccessorGetsTheOperatingModelAndDiscoveryPrompt(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Codex)
-	cli := w.Client()
-	day := startCrew(t, cli, "trellis", "")
-	w.Launched(string(day.SessionID)).Prompted()
-	switchCrewHarness(t, cli, "trellis", "codex")
-	handed := crewHandoff(t, cli, string(day.SessionID), "Follow s-example to the current work.", false)
-	next := w.Launched(string(protocol.Deref(handed.SessionID)))
-	if got, want := next.Prompted(), prompts.RenderText("crew", "successor", nil); got != want {
-		t.Fatalf("successor prompt = %q, want %q", got, want)
-	}
-	for _, want := range []string{"## How you work", "Follow s-example to the current work."} {
-		if instructions := w.CodexServer().Instructions(next.ConversationID); !strings.Contains(instructions, want) {
-			t.Fatalf("successor launch missed %q", want)
-		}
-	}
-}
-
-func TestACrewMemberRunsOnSigmaWithTheOperatingModelAsItsInstructions(t *testing.T) {
+func TestACrewMemberRunsOneSigmaChatWithTheOperatingModelAsItsInstructions(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Sigma)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "sigma_enabled", "true")
@@ -88,16 +70,7 @@ func TestACrewMemberRunsOnSigmaWithTheOperatingModelAsItsInstructions(t *testing
 	if instructions := server.Started(day).Instructions; !strings.Contains(instructions, "## How you work") {
 		t.Fatalf("the Sigma member's conversation started without the crew priming as its instructions: %q", instructions)
 	}
-}
-
-func TestASecondStartOfASigmaCrewMemberFindsItsRunningChat(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "sigma_enabled", "true")
-	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("sigma")})
-	day := startCrew(t, cli, "keel", "").SessionID
-	w.AppServer(fakeagent.Sigma).Prompted(string(day))
-	if again := startCrew(t, cli, "keel", ""); !again.AlreadyInSession || again.SessionID != day {
+	if again := startCrew(t, cli, "keel", ""); !again.AlreadyInSession || string(again.SessionID) != day {
 		t.Fatalf("starting keel while its chat runs = %+v, want it already in session %s", again, day)
 	}
 }

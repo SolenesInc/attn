@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/daemon"
@@ -85,6 +86,7 @@ func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 		t.Errorf("state explain prints the verdict %q, want %q", got, openLine)
 	}
 
+	w.advance(10 * time.Minute)
 	settled := settleFromApp(app, owed)
 	if settled.Attention != nil {
 		t.Errorf("the settled turn still carries the verdict: %+v", settled.Attention)
@@ -92,21 +94,12 @@ func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 	if got := explainedVerdict(t, w, session); got != openLine {
 		t.Errorf("after the settle state explain prints %q, want the verdict still", got)
 	}
-}
-
-func TestAQuietVerdictOpensNothing(t *testing.T) {
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
-		task.Answer(`{"verdict":"QUIET","reason":"the reviewer will report back"}`)
-	})
-	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	if n := judgedCount(judged); n != 1 {
-		t.Fatalf("the supervisor judged the stop %d times, want 1", n)
+	if closedAt := protocol.Deref(showSession(t, w.Client(), session).ClosedAt); closedAt != "" {
+		t.Errorf("settling the turn an open verdict opened closed the agent at %s", closedAt)
 	}
-	if after := queriedSession(t, w.Client(), session); protocol.Deref(after.TurnOwed) || after.Attention != nil {
-		t.Errorf("a quiet verdict opened a turn: %+v", after)
-	}
-	if got, want := explainedVerdict(t, w, session), "quiet () by headless/claude-haiku-fake: the reviewer will report back"; got != want {
-		t.Errorf("state explain prints the verdict %q, want %q", got, want)
+	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
+	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=settled"}; !slices.Equal(verdicts, want) {
+		t.Errorf("attention records %q, want %q", verdicts, want)
 	}
 }
 

@@ -13,34 +13,36 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestClientHelloWithoutATokenIsRefusedAndToldWhereTheTokenLives(t *testing.T) {
-	w := newWorld(t)
-
-	impostor := w.Connect(helloWithToken(nil), nil)
-
-	refusal := testworld.Refused(impostor)
-	if got := protocol.Deref(refusal.ErrorCode); got != protocol.ErrorCodeUnauthorizedClient {
-		t.Fatalf("error_code = %q, want %q", got, protocol.ErrorCodeUnauthorizedClient)
-	}
-	if message := protocol.Deref(refusal.Error); !strings.Contains(message, config.ClientTokenPath()) {
-		t.Fatalf("refusal %q does not name the token file %s", message, config.ClientTokenPath())
-	}
-	expectRefusalClose(t, impostor)
-}
-
-func TestClientHelloWithAnotherInstancesTokenIsRefused(t *testing.T) {
-	w := newWorld(t)
+func TestAHelloWithoutThisInstancesClientTokenIsRefused(t *testing.T) {
+	w := newFsWorld(t)
 	anotherInstancesToken := strings.Repeat("0f", 32)
 	if anotherInstancesToken == config.ClientToken() {
 		t.Fatal("the daemon minted the token chosen to stand for another instance's")
 	}
+	nativeApp := helloWithToken(nil)
+	nativeApp.ClientKind = protocol.ClientKindNativeApp
+	nativeApp.BrowserHostToken = protocol.Ptr(config.BrowserHostToken())
 
-	neighbour := w.Connect(helloWithToken(protocol.Ptr(anotherInstancesToken)), nil)
+	for _, c := range []struct {
+		name           string
+		hello          protocol.ClientHelloMessage
+		namesTokenFile bool
+	}{
+		{"a client without a token", helloWithToken(nil), true},
+		{"a client with another instance's token", helloWithToken(protocol.Ptr(anotherInstancesToken)), false},
+		{"the native app with the host token but no client token", nativeApp, false},
+	} {
+		impostor := w.Connect(c.hello, nil)
 
-	if got := protocol.Deref(testworld.Refused(neighbour).ErrorCode); got != protocol.ErrorCodeUnauthorizedClient {
-		t.Fatalf("error_code = %q, want %q", got, protocol.ErrorCodeUnauthorizedClient)
+		refusal := testworld.Refused(impostor)
+		if got := protocol.Deref(refusal.ErrorCode); got != protocol.ErrorCodeUnauthorizedClient {
+			t.Errorf("%s: error_code = %q, want %q", c.name, got, protocol.ErrorCodeUnauthorizedClient)
+		}
+		if message := protocol.Deref(refusal.Error); c.namesTokenFile && !strings.Contains(message, config.ClientTokenPath()) {
+			t.Errorf("%s: refusal %q does not name the token file %s", c.name, message, config.ClientTokenPath())
+		}
+		expectRefusalClose(t, impostor)
 	}
-	expectRefusalClose(t, neighbour)
 }
 
 func helloWithToken(token *string) protocol.ClientHelloMessage {
@@ -96,20 +98,6 @@ func TestOnlyAnAppHelloWithTheHostTokenAndNoWebOriginIsTrusted(t *testing.T) {
 			t.Errorf("%s: listing an explicit root succeeded=%v (%s), want trusted=%v", c.name, listed.Success, protocol.Deref(listed.Error), c.trusted)
 		}
 	}
-}
-
-func TestANativeAppHelloWithoutTheClientTokenIsRefused(t *testing.T) {
-	w := newFsWorld(t)
-	hello := helloWithToken(nil)
-	hello.ClientKind = protocol.ClientKindNativeApp
-	hello.BrowserHostToken = protocol.Ptr(config.BrowserHostToken())
-
-	impostor := w.Connect(hello, nil)
-
-	if got := protocol.Deref(testworld.Refused(impostor).ErrorCode); got != protocol.ErrorCodeUnauthorizedClient {
-		t.Fatalf("error_code = %q, want %q", got, protocol.ErrorCodeUnauthorizedClient)
-	}
-	expectRefusalClose(t, impostor)
 }
 
 func TestOnlyATrustedAppMaySendFramesPastTheSocketFrameLimit(t *testing.T) {

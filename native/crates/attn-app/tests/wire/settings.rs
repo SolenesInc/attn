@@ -236,9 +236,17 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn the_settings_shortcut_opens_the_dialog_on_github_hosts_and_closes_it() {
+fn the_settings_shortcut_opens_the_dialog_on_github_hosts_that_follow_the_daemon_and_closes_it() {
     let (daemon, _) = accepting(&[]);
     let mut world = World::start(daemon);
+    let hosts = |world: &World| -> Vec<String> {
+        world
+            .screen()
+            .children(Target::key("settings.github.hosts"))
+            .into_iter()
+            .filter_map(|n| n.name)
+            .collect()
+    };
 
     open(&mut world);
     assert_eq!(state(&mut world)["activeSection"], "connectivity");
@@ -246,13 +254,31 @@ fn the_settings_shortcut_opens_the_dialog_on_github_hosts_and_closes_it() {
         named(&world, "settings.heading").as_deref(),
         Some("GitHub hosts")
     );
-    let hosts: Vec<_> = world
-        .screen()
-        .children(Target::key("settings.github.hosts"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert_eq!(hosts, ["github.com", "ghe.example.com"]);
+    assert_eq!(hosts(&world), ["github.com", "ghe.example.com"]);
+
+    world.daemon.emit(GitHubHostsUpdatedMessage {
+        github_hosts: vec!["github.com".into()],
+        ..GitHubHostsUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(hosts(&world), ["github.com"]);
+
+    world.daemon.emit(GitHubHostsUpdatedMessage {
+        github_hosts: vec![],
+        github_polling_off_reason: Some("GitHub polling is off: gh is not installed".into()),
+        ..GitHubHostsUpdatedMessage::new()
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.github.hosts"))
+            .is_none()
+    );
+    assert_eq!(
+        named(&world, "settings.github.polling-off").as_deref(),
+        Some("GitHub polling is off: gh is not installed")
+    );
 
     press_action(&mut world, Action::UiCommandPalette);
     assert!(world.screen().find(Target::key("palette.dialog")).is_none());
@@ -277,44 +303,6 @@ fn the_dialog_opens_with_its_search_at_rest_and_tab_enters_the_search() {
     assert_eq!(focused(&world).as_deref(), Some("settings.search.field"));
     world.gesture(|app| app.type_text("sweep"));
     assert_eq!(state(&mut world)["search"], "sweep");
-    rest(&mut world);
-}
-
-#[test]
-fn the_hosts_follow_what_the_daemon_rediscovers_and_its_reason_once_polling_stops() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-
-    world.daemon.emit(GitHubHostsUpdatedMessage {
-        github_hosts: vec!["github.com".into()],
-        ..GitHubHostsUpdatedMessage::new()
-    });
-    world.settle();
-    let hosts = world
-        .screen()
-        .children(Target::key("settings.github.hosts"));
-    assert_eq!(hosts.len(), 1);
-
-    world.daemon.emit(GitHubHostsUpdatedMessage {
-        github_hosts: vec![],
-        github_polling_off_reason: Some("GitHub polling is off: gh is not installed".into()),
-        ..GitHubHostsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.github.hosts"))
-            .is_none()
-    );
-    let reason = world
-        .screen()
-        .get(Target::key("settings.github.polling-off"));
-    assert_eq!(
-        reason.name.as_deref(),
-        Some("GitHub polling is off: gh is not installed")
-    );
     rest(&mut world);
 }
 
@@ -378,28 +366,6 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     rest(&mut world);
 }
 
-#[test]
-fn a_theme_click_saves_the_theme_and_the_window_follows_it() {
-    let (daemon, stored) = accepting(&[]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.general");
-    assert_eq!(state(&mut world)["activeSection"], "general");
-    assert!(theme(&world, "Dark").is("checked"));
-
-    world
-        .automate(
-            "press",
-            json!({"target": {"role": "radio-button", "name": "Light"}}),
-        )
-        .unwrap();
-
-    assert_eq!(writes(&world), [("theme".to_owned(), "light".to_owned())]);
-    assert_eq!(stored.lock().unwrap()["theme"], "light");
-    assert!(theme(&world, "Light").is("checked"));
-    rest(&mut world);
-}
-
 fn theme(world: &World, name: &str) -> Node {
     world
         .screen()
@@ -410,12 +376,23 @@ fn theme(world: &World, name: &str) -> Node {
 }
 
 #[test]
-fn a_color_scheme_click_saves_it_and_the_list_marks_it_chosen() {
+fn a_theme_or_color_scheme_click_saves_it_and_marks_it_chosen() {
     let (daemon, stored) = accepting(&[]);
     let mut world = World::start(daemon);
     open(&mut world);
     click(&mut world, "settings.nav.general");
+    assert!(theme(&world, "Dark").is("checked"));
     assert!(scheme(&world, "attn").is("checked"));
+
+    world
+        .automate(
+            "press",
+            json!({"target": {"role": "radio-button", "name": "Light"}}),
+        )
+        .unwrap();
+    assert_eq!(writes(&world), [("theme".to_owned(), "light".to_owned())]);
+    assert_eq!(stored.lock().unwrap()["theme"], "light");
+    assert!(theme(&world, "Light").is("checked"));
 
     world
         .automate(
@@ -426,7 +403,10 @@ fn a_color_scheme_click_saves_it_and_the_list_marks_it_chosen() {
 
     assert_eq!(
         writes(&world),
-        [("color_scheme".to_owned(), "catppuccin-frappe".to_owned())]
+        [
+            ("theme".to_owned(), "light".to_owned()),
+            ("color_scheme".to_owned(), "catppuccin-frappe".to_owned())
+        ]
     );
     assert_eq!(stored.lock().unwrap()["color_scheme"], "catppuccin-frappe");
     assert!(scheme(&world, "Catppuccin Frappé").is("checked"));
@@ -486,7 +466,7 @@ fn custom_colors_shows_only_while_an_override_names_a_color_and_reset_clears_it(
 }
 
 #[test]
-fn the_text_size_keys_step_the_scale_by_tenths_within_its_range_and_the_view_zooms_by_it() {
+fn the_text_size_keys_and_buttons_step_the_scale_by_tenths_and_the_view_zooms_by_it() {
     let (daemon, _) = accepting(&[]);
     let mut world = World::start(daemon);
 
@@ -519,6 +499,29 @@ fn the_text_size_keys_step_the_scale_by_tenths_within_its_range_and_the_view_zoo
             .find(Target::key("settings.scale.app.reset"))
             .is_none()
     );
+
+    click(&mut world, "settings.scale.app.up");
+    assert_eq!(writes(&world).last().unwrap().1, "1.1");
+    click(&mut world, "settings.scale.app.down");
+    click(&mut world, "settings.scale.app.down");
+    assert_eq!(writes(&world).last().unwrap().1, "0.9");
+    assert_eq!(
+        named(&world, "settings.scale.app.value").as_deref(),
+        Some("90%")
+    );
+
+    click(&mut world, "settings.scale.app.reset");
+    assert_eq!(writes(&world).last().unwrap().1, "1");
+    assert_eq!(
+        named(&world, "settings.scale.app.value").as_deref(),
+        Some("100%")
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.scale.app.reset"))
+            .is_none()
+    );
     rest(&mut world);
 }
 
@@ -544,42 +547,6 @@ fn a_window_at_a_larger_text_size_paints_as_it_opened_once_resized_away_and_back
         "the window paints at {:?} where it opened at {:?}",
         resized[0],
         opened[0]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_app_size_buttons_step_it_and_reset_shows_only_off_the_default() {
-    let (daemon, _) = accepting(&[("uiScale", "1.3")]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.general");
-    assert_eq!(
-        named(&world, "settings.scale.app.value").as_deref(),
-        Some("130%")
-    );
-
-    click(&mut world, "settings.scale.app.up");
-    assert_eq!(writes(&world).last().unwrap().1, "1.4");
-    click(&mut world, "settings.scale.app.down");
-    click(&mut world, "settings.scale.app.down");
-    assert_eq!(writes(&world).last().unwrap().1, "1.2");
-    assert_eq!(
-        named(&world, "settings.scale.app.value").as_deref(),
-        Some("120%")
-    );
-
-    click(&mut world, "settings.scale.app.reset");
-    assert_eq!(writes(&world).last().unwrap().1, "1");
-    assert_eq!(
-        named(&world, "settings.scale.app.value").as_deref(),
-        Some("100%")
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.scale.app.reset"))
-            .is_none()
     );
     rest(&mut world);
 }

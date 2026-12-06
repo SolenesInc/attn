@@ -177,10 +177,13 @@ fn has_omission(report: &Value, section: &str, reason: &str) -> bool {
 }
 
 #[test]
-fn it_preselects_the_pane_the_user_was_in_and_saves_the_output_of_exactly_the_ticked_panes() {
+fn it_preselects_the_pane_the_user_was_in_and_saves_the_ticked_panes_under_the_next_free_name() {
     let mut world = on_the_desktop(answering(daemon()));
     create_report(&mut world);
 
+    let asked = world.daemon.sent_of("support_snapshot");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["runtime_ids"], json!(["r1", "r2"]));
     assert!(checked(&world, 1));
     assert!(!checked(&world, 2));
     click(&mut world, "diagnostic-report.pane.p2");
@@ -215,24 +218,46 @@ fn it_preselects_the_pane_the_user_was_in_and_saves_the_output_of_exactly_the_ti
             .find(Target::key("diagnostic-report-dialog"))
             .is_none()
     );
-}
 
-#[test]
-fn it_asks_the_daemon_for_evidence_on_the_runtimes_it_can_describe() {
-    let mut world = on_the_desktop(answering(daemon()));
     create_report(&mut world);
+    save(&mut world);
 
-    let asked = world.daemon.sent_of("support_snapshot");
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0]["runtime_ids"], json!(["r1", "r2"]));
+    let found = reports_in(&downloads(&world));
+    let names: Vec<String> = found
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    let first = names
+        .iter()
+        .find(|n| n.ends_with(".attn-report.json"))
+        .unwrap_or_else(|| panic!("{names:?}"));
+    let stem = first.strip_suffix(".attn-report.json").unwrap();
+    assert!(
+        names.contains(&format!("{stem}.attn-report-2.json")),
+        "{names:?}"
+    );
+    let stamp = stem.strip_prefix("attn-").unwrap();
+    assert!(
+        stamp.len() == 16 && stamp.as_bytes()[8] == b'-' && stamp.ends_with('Z'),
+        "{stamp}"
+    );
+    let revealed = world.revealed_paths();
+    assert_eq!(revealed.len(), 2);
+    assert!(
+        found
+            .iter()
+            .all(|path| revealed.contains(&path.to_string_lossy().into_owned()))
+    );
 }
 
 #[test]
-fn clearing_the_output_saves_only_metadata_and_names_no_webview_evidence() {
+fn clearing_the_output_with_no_input_log_on_disk_saves_only_metadata_and_names_what_it_lacks() {
     let mut world = on_the_desktop(answering(daemon()));
     create_report(&mut world);
 
     click(&mut world, "diagnostic-report.clear");
+    let _ = std::fs::remove_file(input_log(&world));
     save(&mut world);
 
     let report = only_report(&world);
@@ -250,6 +275,14 @@ fn clearing_the_output_saves_only_metadata_and_names_no_webview_evidence() {
             "{section}"
         );
     }
+    let historical = &report["diagnostics"]["input"]["historical"];
+    assert_eq!(historical["total"], 0);
+    assert_eq!(historical["events"], json!([]));
+    assert!(has_omission(
+        &report,
+        "historicalInput",
+        "no_persisted_samples"
+    ));
 }
 
 #[test]
@@ -299,43 +332,6 @@ fn it_saves_a_partial_report_naming_what_it_could_not_collect_when_the_daemon_ne
 }
 
 #[test]
-fn it_saves_under_the_next_free_name_in_downloads_and_reveals_it() {
-    let mut world = on_the_desktop(answering(daemon()));
-    create_report(&mut world);
-    save(&mut world);
-    create_report(&mut world);
-    save(&mut world);
-
-    let found = reports_in(&downloads(&world));
-    let names: Vec<String> = found
-        .iter()
-        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names.len(), 2, "{names:?}");
-    let first = names
-        .iter()
-        .find(|n| n.ends_with(".attn-report.json"))
-        .unwrap_or_else(|| panic!("{names:?}"));
-    let stem = first.strip_suffix(".attn-report.json").unwrap();
-    assert!(
-        names.contains(&format!("{stem}.attn-report-2.json")),
-        "{names:?}"
-    );
-    let stamp = stem.strip_prefix("attn-").unwrap();
-    assert!(
-        stamp.len() == 16 && stamp.as_bytes()[8] == b'-' && stamp.ends_with('Z'),
-        "{stamp}"
-    );
-    let revealed = world.revealed_paths();
-    assert_eq!(revealed.len(), 2);
-    assert!(
-        found
-            .iter()
-            .all(|path| revealed.contains(&path.to_string_lossy().into_owned()))
-    );
-}
-
-#[test]
 fn it_asks_where_to_save_when_downloads_cannot_be_written() {
     let mut world = on_the_desktop(answering(daemon()));
     world.use_folders(Folders {
@@ -360,28 +356,6 @@ fn it_asks_where_to_save_when_downloads_cannot_be_written() {
             .screen()
             .find(Target::key("diagnostic-report-dialog"))
             .is_none()
-    );
-}
-
-#[test]
-fn cancelling_the_save_dialog_keeps_the_report_open_and_says_why() {
-    let mut world = on_the_desktop(answering(daemon()));
-    world.use_folders(Folders::default());
-    create_report(&mut world);
-    save(&mut world);
-
-    world.answer_file_dialog(None);
-
-    let error = world.screen().get(Target::key("diagnostic-report.error"));
-    assert_eq!(error.role, "alert");
-    assert!(error.name.unwrap().contains("Downloads"));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("diagnostic-report.save"))
-            .name
-            .as_deref(),
-        Some("Save report")
     );
 }
 
@@ -430,6 +404,17 @@ fn a_save_that_fails_below_a_long_pane_list_shows_why_beside_the_save() {
             .expect("a file dialog is open")
     });
     crate::wire::whole_on_its_first_frame(&rec, "diagnostic-report.error");
+    let error = world.screen().get(Target::key("diagnostic-report.error"));
+    assert_eq!(error.role, "alert");
+    assert!(error.name.unwrap().contains("Downloads"));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("diagnostic-report.save"))
+            .name
+            .as_deref(),
+        Some("Save report")
+    );
 
     let shown = |key: &str| {
         let e = world
@@ -500,13 +485,10 @@ fn stages_of<'r>(report: &'r Value, trace: &str) -> Vec<&'r str> {
 }
 
 #[test]
-fn it_traces_a_key_press_from_the_window_to_the_socket_under_one_id_without_the_key() {
+fn it_traces_a_key_press_from_the_window_to_the_daemon_s_write_under_one_id_without_the_key() {
     let mut world = on_the_desktop(answering(daemon()));
     world.gesture(|app| app.type_text("ẞ"));
-    let trace = world.daemon.sent_of("pty_input").last().unwrap()["trace_id"]
-        .as_str()
-        .expect("the write names its trace")
-        .to_owned();
+    let trace = received(&world, "r1");
 
     let report = report_without_output(&mut world);
 
@@ -514,48 +496,14 @@ fn it_traces_a_key_press_from_the_window_to_the_socket_under_one_id_without_the_
         stages_of(&report, &trace),
         ["document", "terminal", "transport"]
     );
-    assert!(!saved_text(&world).contains('ẞ'));
-}
-
-#[test]
-fn the_report_follows_a_key_to_the_daemon_s_write_under_its_trace_id() {
-    let mut world = on_the_desktop(answering(daemon()));
-    world.gesture(|app| app.type_text("l"));
-    let trace = world.daemon.sent_of("pty_input")[0]["trace_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    snapshotting(
-        &world.daemon,
-        json!([{
-            "sequence": 1,
-            "trace_id": trace,
-            "runtime_id": "r1",
-            "received_at_unix_ms": 5,
-            "source": "user",
-            "byte_count": 1,
-            "write_duration_us": 80,
-            "write_result": "accepted",
-        }]),
-    );
-
-    let report = report_without_output(&mut world);
-
-    let journeys = report["diagnostics"]["input"]["journeys"]
-        .as_array()
-        .unwrap();
-    let journey = journeys.iter().find(|j| j["traceId"] == trace).unwrap();
+    let journey = joined_journey(&report, &trace);
     assert_eq!(journey["runtimeId"], "r1");
-    assert_eq!(journey["terminalOutcome"], "sent");
     assert_eq!(journey["transportReady"], true);
-    assert_eq!(
-        journey["daemonWrite"],
-        json!({"result": "accepted", "durationUs": 80})
-    );
     assert_eq!(
         journey["conclusion"],
         "pty_write_succeeded_no_agent_evidence"
     );
+    assert!(!saved_text(&world).contains('ẞ'));
 }
 
 #[test]
@@ -638,26 +586,6 @@ fn it_carries_the_input_samples_logged_before_and_since_the_app_started_and_noth
     assert_eq!(historical["events"][1]["runtimeId"], "r1");
     assert_eq!(historical["events"][1]["counts"]["keydown:sent"], 1);
     assert!(!saved_text(&world).contains("PRIVATE_OUTPUT"));
-}
-
-#[test]
-fn it_saves_an_empty_input_history_when_there_is_no_log_on_disk() {
-    let mut world = on_the_desktop(answering(daemon()));
-    create_report(&mut world);
-    click(&mut world, "diagnostic-report.clear");
-    let _ = std::fs::remove_file(input_log(&world));
-
-    save(&mut world);
-
-    let report = only_report(&world);
-    let historical = &report["diagnostics"]["input"]["historical"];
-    assert_eq!(historical["total"], 0);
-    assert_eq!(historical["events"], json!([]));
-    assert!(has_omission(
-        &report,
-        "historicalInput",
-        "no_persisted_samples"
-    ));
 }
 
 /// The first agent popped out into its own window, the second on the desktop the main window

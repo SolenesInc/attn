@@ -9,11 +9,11 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestWatchingAPlotHearsItsWholeTreeUntilUnwatched(t *testing.T) {
+func TestWatchingAPlotHearsItsWholeTreeUntilUnwatchedOrASeedLeavesTheTree(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
-		registerSessions(t, w, cli, "planter", "watcher", "bystander", "worker")
-		crown, _, leaf := gardenNudgePlot(t, cli, "planter")
+		registerSessions(t, w, cli, "planter", "watcher", "bystander", "direct", "worker")
+		crown, child, leaf := gardenNudgePlot(t, cli, "planter")
 		gardenNudgeWatch(t, cli, "watcher", crown, false)
 		gardenNudgeWatch(t, cli, "bystander", crown, false)
 
@@ -41,6 +41,15 @@ func TestWatchingAPlotHearsItsWholeTreeUntilUnwatched(t *testing.T) {
 		gardenNudgeNote(t, cli, "planter", future, "rewatched", true)
 		w.advance(0)
 		gardenNudgeOneBell(t, cli, "watcher", future, "note.added")
+
+		gardenNudgeWatch(t, cli, "direct", leaf, false)
+		gardenNudgeNote(t, cli, "worker", leaf, "rang through the old tree", true)
+		w.advance(0)
+		if _, err := cli.SeedLink(child, "part-of", crown, true); err != nil {
+			t.Fatalf("take the child out of the plot: %v", err)
+		}
+		gardenNudgeInboxIsEmpty(t, cli, "watcher", "after the seed left the plot it watched")
+		gardenNudgeOneBell(t, cli, "direct", leaf, "note.added")
 	})
 }
 
@@ -104,21 +113,6 @@ func TestUnreadBellsRingByChoiceAndCoalesceUntilTheSeedIsRead(t *testing.T) {
 			t.Fatalf("show since a bookmark from the watcher: %v", err)
 		}
 		gardenNudgeInboxIsEmpty(t, cli, "watcher", "after it showed the seed since a bookmark")
-	})
-}
-
-func TestAnUnreadSeedBellNamesTheStrongestChangeItHolds(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "planter", "watcher", "worker")
-		seed := plantSeedAs(t, cli, "planter", "re-verify the fix")
-		gardenNudgeWatch(t, cli, "watcher", seed, false)
-
-		gardenNudgeMove(t, cli, "worker", seed, "tend")
-		gardenNudgeMove(t, cli, "worker", seed, "harvest")
-		gardenNudgeNote(t, cli, "worker", seed, "after the harvest", true)
-		w.advance(0)
-		gardenNudgeOneBell(t, cli, "watcher", seed, "harvested")
 	})
 }
 
@@ -193,24 +187,6 @@ func TestAnUnwatchDropsOnlyWhatNoOtherRoleCovers(t *testing.T) {
 		if shown, err := cli.SeedShow("recipient", leaf); err != nil || !reflect.DeepEqual(shown.WatchingVia, []string{child}) {
 			t.Errorf("show of the leaf = %+v (%v), want watching via %s", shown, err, child)
 		}
-	})
-}
-
-func TestBellsFromATreeASeedLeftAreDiscarded(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "planter", "watcher", "direct", "worker")
-		crown, child, leaf := gardenNudgePlot(t, cli, "planter")
-		gardenNudgeWatch(t, cli, "watcher", crown, false)
-		gardenNudgeWatch(t, cli, "direct", leaf, false)
-		gardenNudgeNote(t, cli, "worker", leaf, "rang through the old tree", true)
-		w.advance(0)
-
-		if _, err := cli.SeedLink(child, "part-of", crown, true); err != nil {
-			t.Fatalf("take the child out of the plot: %v", err)
-		}
-		gardenNudgeInboxIsEmpty(t, cli, "watcher", "after the seed left the plot it watched")
-		gardenNudgeOneBell(t, cli, "direct", leaf, "note.added")
 	})
 }
 
@@ -355,5 +331,20 @@ func TestAPlotTenderHearsDescendantsOnlyWhileHoldingTheClaim(t *testing.T) {
 		gardenNudgeInboxIsEmpty(t, cli, "tender", "after parking withdrew its queued descendant update")
 		gardenNudgeNote(t, cli, "planter", child, "after the claim ended", true)
 		gardenNudgeInboxIsEmpty(t, cli, "tender", "after a later descendant note")
+	})
+}
+
+func TestAnUnreadSeedBellNamesTheStrongestChangeItHolds(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "planter", "watcher", "worker")
+		seed := plantSeedAs(t, cli, "planter", "re-verify the fix")
+		gardenNudgeWatch(t, cli, "watcher", seed, false)
+
+		gardenNudgeMove(t, cli, "worker", seed, "tend")
+		gardenNudgeMove(t, cli, "worker", seed, "harvest")
+		gardenNudgeNote(t, cli, "worker", seed, "after the harvest", true)
+		w.advance(0)
+		gardenNudgeOneBell(t, cli, "watcher", seed, "harvested")
 	})
 }

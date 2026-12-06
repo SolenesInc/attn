@@ -546,7 +546,7 @@ fn a_sequence_runs_when_its_second_key_follows_the_leader_in_time() {
 }
 
 #[test]
-fn a_sequence_lapses_after_its_timeout_and_the_next_key_types() {
+fn a_leader_lapses_after_its_timeout_or_on_escape_and_the_leader_again_keeps_it_armed() {
     let mut world = World::start(
         Daemon::scripted().state(state(two_terminals(), &[("keybindings_config", SEQUENCE)])),
     );
@@ -556,18 +556,8 @@ fn a_sequence_lapses_after_its_timeout_and_the_next_key_types() {
     world.advance(Duration::from_millis(600));
     assert!(world.screen().find(Target::key("leader.text")).is_none());
     world.gesture(|app| app.type_text("j"));
-
     assert!(!shows(&world, "dialog", "Keyboard Shortcuts"));
     assert_eq!(typed(&world), [typed_into("r1", "j")]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn escape_cancels_a_leader_and_the_leader_again_keeps_it_armed() {
-    let mut world = World::start(
-        Daemon::scripted().state(state(two_terminals(), &[("keybindings_config", SEQUENCE)])),
-    );
-    world.open_desktop();
 
     world.gesture(|app| app.press("mod+shift+y"));
     world.gesture(|app| {
@@ -578,7 +568,10 @@ fn escape_cancels_a_leader_and_the_leader_again_keeps_it_armed() {
     });
     world.gesture(|app| app.type_text("j"));
     assert!(!shows(&world, "dialog", "Keyboard Shortcuts"));
-    assert_eq!(typed(&world), [typed_into("r1", "j")]);
+    assert_eq!(
+        typed(&world),
+        [typed_into("r1", "j"), typed_into("r1", "j")]
+    );
 
     world.gesture(|app| app.press("mod+shift+y"));
     world.advance(Duration::from_millis(400));
@@ -586,7 +579,10 @@ fn escape_cancels_a_leader_and_the_leader_again_keeps_it_armed() {
     world.advance(Duration::from_millis(400));
     world.gesture(|app| app.type_text("j"));
     assert!(shows(&world, "dialog", "Keyboard Shortcuts"));
-    assert_eq!(typed(&world), [typed_into("r1", "j")]);
+    assert_eq!(
+        typed(&world),
+        [typed_into("r1", "j"), typed_into("r1", "j")]
+    );
     rest(&mut world);
 }
 

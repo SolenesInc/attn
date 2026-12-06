@@ -48,13 +48,16 @@ func TestUpgradingKeepsTheNewSessionHarnessTheUserPicked(t *testing.T) {
 	}
 }
 
-func TestANewDatabaseNamesNoNewSessionHarness(t *testing.T) {
+func TestANewDatabaseNamesNoHarnessForNewSessionsOrTheAdvisor(t *testing.T) {
 	s, err := NewWithDB(filepath.Join(t.TempDir(), "attn.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 	if agent := s.GetSetting("new_session_agent"); agent != "" {
-		t.Fatalf("a new database's new_session_agent is %q, want it unset until the user picks a harness", agent)
+		t.Errorf("a new database's new_session_agent is %q, want it unset until the user picks a harness", agent)
+	}
+	if advisor := s.GetSetting("garden.advisor"); advisor != "" {
+		t.Errorf("a new database's advisor is %q, want it unset until the user picks a harness", advisor)
 	}
 }

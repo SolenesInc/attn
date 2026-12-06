@@ -133,12 +133,14 @@ func appCommandAnswers(app *testworld.Peer) {
 	ledgerListOverTheWebSocket(app, uuid.NewString(), protocol.SessionListMessage{})
 }
 
-func TestAReviveThatWaitsForItsSharedCodexAppServerHoldsUpOnlyItsOwnTerminal(t *testing.T) {
+func TestAReviveThatWaitsForItsSharedCodexAppServerQueuesOnlyItsOwnTerminalsCommands(t *testing.T) {
 	w, app, codex, claude := revivableSharedCodexAndClaudeSessions(t)
 
 	boot := w.HoldNextBoot()
 	codexTerminal := sendReviveAttach(app, codex)
 	boot.Await()
+	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(codexTerminal), Data: "lock the tax lookup\r"})
+	app.Send(protocol.DetachSessionMessage{Cmd: protocol.CmdDetachSession, ID: protocol.TerminalID(codexTerminal)})
 	claudeTerminal := sendReviveAttach(app, claude)
 	if attached := awaitAttach(app, claudeTerminal); !attached.Success {
 		t.Fatalf("revive %s while another terminal's revive waits: %s", claude, protocol.Deref(attached.Error))
@@ -148,44 +150,16 @@ func TestAReviveThatWaitsForItsSharedCodexAppServerHoldsUpOnlyItsOwnTerminal(t *
 	if attached := awaitAttach(app, codexTerminal); !attached.Success {
 		t.Fatalf("revive %s after its app-server started: %s", codex, protocol.Deref(attached.Error))
 	}
-	w.Launched(codex)
-	closeSessions(t, app, codex, claude)
-}
-
-func TestADetachSentDuringAWaitingReviveLeavesNoStreamAttached(t *testing.T) {
-	w, app, codex, claude := revivableSharedCodexAndClaudeSessions(t)
-
-	boot := w.HoldNextBoot()
-	terminal := sendReviveAttach(app, codex)
-	boot.Await()
-	app.Send(protocol.DetachSessionMessage{Cmd: protocol.CmdDetachSession, ID: protocol.TerminalID(terminal)})
-	boot.Release()
-	awaitAttach(app, terminal)
-	testworld.Request(app, protocol.GetScreenSnapshotMessage{Cmd: protocol.CmdGetScreenSnapshot, ID: protocol.TerminalID(terminal)},
-		protocol.EventGetScreenSnapshotResult, func(r protocol.GetScreenSnapshotResultMessage) bool { return string(r.ID) == terminal })
-	snapshot, _ := supportSnapshotRequest(app, uuid.NewString(), []string{terminal})
-	for _, runtime := range snapshot.Runtimes {
-		if string(runtime.RuntimeID) == terminal && runtime.Attached {
-			t.Fatalf("terminal %s detached during its revive still streams to the app", terminal)
-		}
-	}
-	w.Launched(codex)
-	closeSessions(t, app, codex, claude)
-}
-
-func TestTypingIntoATerminalWhoseReviveWaitsReachesTheRevivedAgent(t *testing.T) {
-	w, app, codex, claude := revivableSharedCodexAndClaudeSessions(t)
-
-	boot := w.HoldNextBoot()
-	terminal := sendReviveAttach(app, codex)
-	boot.Await()
-	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: "lock the tax lookup\r"})
-	boot.Release()
-	if attached := awaitAttach(app, terminal); !attached.Success {
-		t.Fatalf("revive %s: %s", codex, protocol.Deref(attached.Error))
-	}
 	if got := w.Launched(codex).Prompted(); got != "lock the tax lookup" {
 		t.Fatalf("the revived codex received %q, want what the user typed while it revived", got)
+	}
+	testworld.Request(app, protocol.GetScreenSnapshotMessage{Cmd: protocol.CmdGetScreenSnapshot, ID: protocol.TerminalID(codexTerminal)},
+		protocol.EventGetScreenSnapshotResult, func(r protocol.GetScreenSnapshotResultMessage) bool { return string(r.ID) == codexTerminal })
+	snapshot, _ := supportSnapshotRequest(app, uuid.NewString(), []string{codexTerminal})
+	for _, runtime := range snapshot.Runtimes {
+		if string(runtime.RuntimeID) == codexTerminal && runtime.Attached {
+			t.Fatalf("terminal %s detached during its revive still streams to the app", codexTerminal)
+		}
 	}
 	closeSessions(t, app, codex, claude)
 }

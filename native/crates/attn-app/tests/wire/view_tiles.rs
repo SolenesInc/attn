@@ -325,11 +325,21 @@ fn each_view_draws_its_shipped_file_in_its_tile_from_the_homes_values() {
 
 #[test]
 fn attns_commands_run_from_the_views_controls() {
-    let mut world = start(state(
+    let mut state = state(
         beside_a_terminal(),
-        vec![session("busy", "working")],
+        vec![session("busy", "working"), session("other", "working")],
         &VIEWS_AND_QUEUE,
-    ));
+    );
+    state.desktops.as_mut().unwrap().push(Desktop {
+        id: "d2".into(),
+        order_key: "b".into(),
+        shortcut_slot: Some(2),
+        tree_json: pane("p1").to_string(),
+        active_pane_id: "p1".into(),
+        panes: vec![super::sidebar::pane("d2", "p1", "other")],
+        ..desktop(pane("p1"))
+    });
+    let mut world = start(state);
     world.daemon.on(
         "view_run",
         |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
@@ -361,10 +371,6 @@ fn attns_commands_run_from_the_views_controls() {
     world.settle();
     assert_eq!(runs(&world).last(), Some(&(json!("merge"), json!(["p1"]))));
 
-    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
-    world.gesture(|app| app.click(Target::key(follow.clone())));
-    assert!(checked(&world, &follow));
-
     press(&mut world, BuiltInView::Attn, "Settings");
     assert!(
         world
@@ -372,11 +378,7 @@ fn attns_commands_run_from_the_views_controls() {
             .find(Target::role("dialog").name("Settings"))
             .is_some()
     );
-    assert_eq!(
-        runs(&world).len(),
-        3,
-        "the app runs follow and settings itself"
-    );
+    assert_eq!(runs(&world).len(), 3, "the app runs settings itself");
     world.gesture(|app| app.key(plain(rune::Key::Escape)));
     world.settle();
 
@@ -396,6 +398,20 @@ fn attns_commands_run_from_the_views_controls() {
         runs(&world).last(),
         Some(&(json!("dismiss-whats-new"), json!(["new-look"])))
     );
+
+    changes(&mut world, turn("other", 0));
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        Vec::<String>::new(),
+        "nothing follows before the user asks"
+    );
+    changes(&mut world, session("other", "working"));
+    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
+    world.gesture(|app| app.click(Target::key(follow.clone())));
+    assert!(checked(&world, &follow));
+    assert_eq!(runs(&world).len(), 4, "the app runs follow itself");
+    changes(&mut world, turn("other", 0));
+    assert_eq!(sent_ids(&world, "desktop_show_session"), ["other"]);
 }
 
 #[test]
@@ -420,39 +436,6 @@ fn tab_reaches_a_views_controls_in_its_tile_and_space_presses_them() {
     tab_to(&mut world, &unsnooze);
     world.gesture(|app| app.key(plain(rune::Key::Text(" ".into()))));
     assert_eq!(runs(&world), [(json!("unsnooze"), json!(["nap"]))]);
-}
-
-#[test]
-fn following_from_a_desktop_that_shows_sessions_opens_the_next_turn() {
-    let mut state = state(
-        beside_a_terminal(),
-        vec![session("busy", "working"), session("other", "working")],
-        &VIEWS_AND_QUEUE,
-    );
-    state.desktops.as_mut().unwrap().push(Desktop {
-        id: "d2".into(),
-        order_key: "b".into(),
-        shortcut_slot: Some(2),
-        tree_json: pane("p1").to_string(),
-        active_pane_id: "p1".into(),
-        panes: vec![super::sidebar::pane("d2", "p1", "other")],
-        ..desktop(pane("p1"))
-    });
-    let mut world = start(state);
-    shows(&mut world, BuiltInView::Sessions, sessions());
-    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
-
-    changes(&mut world, turn("other", 0));
-    assert_eq!(
-        sent_ids(&world, "desktop_show_session"),
-        Vec::<String>::new(),
-        "nothing follows before the user asks"
-    );
-
-    changes(&mut world, session("other", "working"));
-    world.gesture(|app| app.click(Target::key(follow.clone())));
-    changes(&mut world, turn("other", 0));
-    assert_eq!(sent_ids(&world, "desktop_show_session"), ["other"]);
 }
 
 #[test]

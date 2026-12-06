@@ -75,7 +75,7 @@ func TestEveryAutomationCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	tools.finish("automation_")
 }
 
-func TestAnAutomationRunToolGivesTheAgentItsInputsIntegersExactly(t *testing.T) {
+func TestTheToolsTakeWholeNumbersForAnIntegerArgumentAndPassAnAutomationsInputsExactly(t *testing.T) {
 	const input = `{"record":{"id":9007199254740991,"parent":{"id":-9007199254740991}}}`
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
@@ -87,6 +87,15 @@ func TestAnAutomationRunToolGivesTheAgentItsInputsIntegersExactly(t *testing.T) 
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	var applied protocol.AutomationDefinitionSummary
 	structuredAs(t, agent.mustCall(t, "automation_apply", map[string]any{"definition": manualAutomation(w, "Check the record.")}), &applied)
+	for _, spelling := range []string{"%d", "%d.0", "%de0", "%d * 2 / 2"} {
+		written := fmt.Sprintf("return automation_show({id: "+spelling+"}).spec_yaml", applied.ID)
+		if shown, failed := agent.script(t, "attn_record", written); failed || !strings.Contains(shown, "Check the record.") {
+			t.Errorf("%s answered %s, want the automation", written, shown)
+		}
+	}
+	if refused := agent.mustCall(t, "automation_show", map[string]any{"id": json.RawMessage(fmt.Sprintf("%d.5", applied.ID))}); !refused.IsError {
+		t.Errorf("automation_show took id %d.5: %s", applied.ID, resultText(refused))
+	}
 	ran := agent.mustCall(t, "automation_run", map[string]any{"id": applied.ID, "input": json.RawMessage(input)})
 	if ran.IsError {
 		t.Fatalf("automation_run refused: %s", resultText(ran))
@@ -104,34 +113,12 @@ func TestAnAutomationRunToolGivesTheAgentItsInputsIntegersExactly(t *testing.T) 
 	if !reflect.DeepEqual(jsonKeepingNumbers(t, stored), jsonKeepingNumbers(t, []byte(input))) {
 		t.Errorf("the agent's occurrence file holds %s, want %s", stored, input)
 	}
-}
-
-func TestAScriptPassesWholeNumbersAndNothingElseForAnIntegerArgument(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
-	if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("check"))
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
-	var applied protocol.AutomationDefinitionSummary
-	structuredAs(t, agent.mustCall(t, "automation_apply", map[string]any{"definition": manualAutomation(w, "Check the shop.")}), &applied)
-
-	for _, spelling := range []string{"%d", "%d.0", "%de0", "%d * 2 / 2"} {
-		written := fmt.Sprintf("return automation_show({id: "+spelling+"}).spec_yaml", applied.ID)
-		if shown, failed := agent.script(t, "attn_record", written); failed || !strings.Contains(shown, "Check the shop.") {
-			t.Errorf("%s answered %s, want the automation", written, shown)
-		}
-	}
-	if refused := agent.mustCall(t, "automation_show", map[string]any{"id": json.RawMessage(fmt.Sprintf("%d.5", applied.ID))}); !refused.IsError {
-		t.Errorf("automation_show took id %d.5: %s", applied.ID, resultText(refused))
-	}
 
 	if installed := agent.mustCall(t, "delegate_roles_install", map[string]any{"message": "Set up the roles"}); installed.IsError {
 		t.Fatalf("delegate_roles_install refused: %s", resultText(installed))
 	}
-	if applied, failed := agent.script(t, "attn_do", "delegate_roles_apply({table: delegate_roles_show(), message: 'round trip'})"); failed {
-		t.Errorf("delegate_roles_apply with the table delegate_roles_show returned: %s", applied)
+	if roundTrip, failed := agent.script(t, "attn_do", "delegate_roles_apply({table: delegate_roles_show(), message: 'round trip'})"); failed {
+		t.Errorf("delegate_roles_apply with the table delegate_roles_show returned: %s", roundTrip)
 	}
 }
 

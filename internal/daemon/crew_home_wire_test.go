@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -196,33 +195,6 @@ func TestCrewRenameFailureKeepsTheOriginalHomeAndRecord(t *testing.T) {
 	}
 }
 
-func TestAnUnavailableNotebookHomeStopsOnlyItsMember(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	member := moveCrewHome(t, w, "Keel").Member
-	aside := member.HomeDir + "-aside"
-	if err := os.Rename(member.HomeDir, aside); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := rosterIDs(crewRoster(t, cli)), []string{"alder", "chief", "keel", "trellis"}; !slices.Equal(got, want) {
-		t.Fatalf("an unavailable home changed the roster to %v, want %v", got, want)
-	}
-	read := testworld.Request(app, protocol.CrewCharterGetMessage{Cmd: protocol.CmdCrewCharterGet, Member: "Keel", RequestID: protocol.Ptr("missing-home")}, protocol.EventCrewCharterGetResult, func(r protocol.CrewCharterGetResultMessage) bool { return r.RequestID == "missing-home" })
-	if read.Success || !strings.Contains(protocol.Deref(read.Error), member.HomeDir) {
-		t.Fatalf("charter of a member whose home is unavailable: %+v", read)
-	}
-	_, err := crewStartFrom(t, cli, "Keel", "")
-	crewErrorContains(t, err, member.HomeDir, "unavailable")
-	w.Launched(string(startCrew(t, cli, "Trellis", "").SessionID))
-	if _, err := os.Stat(member.HomeDir); !os.IsNotExist(err) {
-		t.Fatalf("the unavailable home was recreated: %v", err)
-	}
-	if err := os.Rename(aside, member.HomeDir); err != nil {
-		t.Fatal(err)
-	}
-	w.Launched(string(startCrew(t, cli, "Keel", "").SessionID))
-}
-
 func TestCreatedMembersLiveInTheirProfilesNotebook(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -324,7 +296,7 @@ func repointCrewHome(cli *client.Client, member, home string) (*protocol.CrewMem
 
 func TestAHomeMovedAwayIsRepointedAndStartsThere(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
-	cli := w.Client()
+	app, cli := w.App(), w.Client()
 	home := moveCrewHome(t, w, "Keel").Member.HomeDir
 	notes := filepath.Join(home, "notes")
 	if err := os.MkdirAll(notes, 0o755); err != nil {
@@ -343,6 +315,14 @@ func TestAHomeMovedAwayIsRepointedAndStartsThere(t *testing.T) {
 	}
 	_, err := crewStartFrom(t, cli, "Keel", "")
 	crewErrorContains(t, err, home, "unavailable")
+	read := testworld.Request(app, protocol.CrewCharterGetMessage{Cmd: protocol.CmdCrewCharterGet, Member: "Keel", RequestID: protocol.Ptr("missing-home")}, protocol.EventCrewCharterGetResult, func(r protocol.CrewCharterGetResultMessage) bool { return r.RequestID == "missing-home" })
+	if read.Success || !strings.Contains(protocol.Deref(read.Error), home) {
+		t.Fatalf("charter of a member whose home is unavailable: %+v", read)
+	}
+	w.Launched(string(startCrew(t, cli, "Trellis", "").SessionID))
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Fatalf("the unavailable home was recreated: %v", err)
+	}
 
 	empty := w.Path("empty")
 	if err := os.MkdirAll(empty, 0o755); err != nil {

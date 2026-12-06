@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -106,6 +105,7 @@ func delegateLaunchFlag(argv []string, name string) (string, bool) {
 }
 
 func TestADelegatesModelAndEffortReachItsCommandLineOrAreRefusedByFlag(t *testing.T) {
+	t.Setenv(fakeagent.PlugCapabilitiesEnv, "model_pin")
 	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
 	cli := w.Client()
 	cwd := w.Path("api")
@@ -120,7 +120,7 @@ func TestADelegatesModelAndEffortReachItsCommandLineOrAreRefusedByFlag(t *testin
 		{name: "claude pinned", agent: "claude", model: "claude-fable-5", effort: "Low", wantModel: "claude-fable-5", wantEffort: "low"},
 		{name: "claude at the default effort", agent: "claude", model: "opus", wantModel: "opus", wantEffort: "medium"},
 		{name: "plug unpinned", agent: "plug"},
-		{name: "plug with a model", agent: "plug", model: "glm-5", refusal: `agent "plug" does not support model pins`},
+		{name: "plug with a model and no effort pin", agent: "plug", model: "glm-5", wantModel: "glm-5"},
 		{name: "plug with an effort", agent: "plug", effort: "high", refusal: `agent "plug" does not support effort pins`},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -159,8 +159,8 @@ func TestADelegatesModelAndEffortReachItsCommandLineOrAreRefusedByFlag(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sessions) != 3 {
-		t.Errorf("%d sessions exist; want only the three delegates that were not refused", len(sessions))
+	if len(sessions) != 4 {
+		t.Errorf("%d sessions exist; want only the four delegates that were not refused", len(sessions))
 	}
 }
 
@@ -217,14 +217,19 @@ func TestADelegationFromTheChiefIsMarkedAndLandsBesideTheChief(t *testing.T) {
 	}
 }
 
-func TestADelegationNamesItsSeedAndSessionFromItsBrief(t *testing.T) {
+func TestADelegationTakesItsNameFromItsBriefOrSeedAndTheFirstFreeDesktopSuffix(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	for i, row := range []struct{ name, brief, label, title, want string }{
-		{name: "heading", brief: "# Fix the queue jump\n\nInvestigate queue movement.", title: "Fix the queue jump", want: "Fix the queue jump"},
-		{name: "first non-empty line", brief: "\n\t Reconcile  the ledgers \nDetails", title: "Reconcile the ledgers", want: "Reconcile the ledgers"},
-		{name: "unicode", brief: "###### " + strings.Repeat("é", 90), title: strings.Repeat("é", 80), want: strings.Repeat("é", 48)},
-		{name: "explicit name", brief: "# Reconcile the ledgers", label: "Payments API", title: "Payments API", want: "Payments API"},
+	app, cli := w.App(), w.Client()
+	for i, row := range []struct {
+		name, brief, label, title string
+		want                      []string
+	}{
+		{name: "heading", brief: "# Fix the queue jump\n\nInvestigate queue movement.", title: "Fix the queue jump",
+			want: []string{"Fix the queue jump", "Fix the queue jump (2)", "Fix the queue jump (3)"}},
+		{name: "first non-empty line", brief: "\n\t Reconcile  the ledgers \nDetails", title: "Reconcile the ledgers", want: []string{"Reconcile the ledgers"}},
+		{name: "unicode", brief: "###### " + strings.Repeat("é", 90), title: strings.Repeat("é", 80),
+			want: []string{strings.Repeat("é", 48), strings.Repeat("é", 44) + " (2)", strings.Repeat("é", 44) + " (3)"}},
+		{name: "explicit name", brief: "# Reconcile the ledgers", label: "Payments API", title: "Payments API", want: []string{"Payments API"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			cwd := w.Path(string(rune('a' + i)))
@@ -232,130 +237,82 @@ func TestADelegationNamesItsSeedAndSessionFromItsBrief(t *testing.T) {
 				t.Fatal(err)
 			}
 			w.SetCodexFolderTrust(cwd, "trusted")
-			request := brief(cwd, row.brief)
-			request.Agent = protocol.Ptr("codex")
-			if row.label != "" {
-				request.Label = protocol.Ptr(row.label)
-			}
-			result, err := cli.Delegate(request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			shown, err := cli.SeedShow("", result.SeedID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if shown.Seed.Title != row.title || shown.Seed.Body != strings.TrimSpace(row.brief) {
-				t.Errorf("seed = %+v; want title %q and original brief", shown.Seed, row.title)
-			}
-			session := sessionOfDelegate(t, w, string(result.SessionID))
-			if session.Label != row.want {
-				t.Errorf("label = %q; want %q", session.Label, row.want)
-			}
-			if prompt := w.Launched(string(result.SessionID)).Prompted(); !strings.Contains(prompt, row.title) {
-				t.Errorf("opening = %q; want seed title %q", prompt, row.title)
-			}
-		})
-	}
-}
-
-func TestDerivedDelegationNamesUseTheFirstFreeDesktopSuffix(t *testing.T) {
-	for _, mode := range []string{"beside a caller", "standalone", "unplaced caller"} {
-		t.Run(mode, func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app, cli := w.App(), w.Client()
-			var sourceID protocol.SessionID
 			var desktop string
-			if mode == "beside a caller" {
-				source, sourceDesktop, _ := w.RequestSpawn(app, fakeagent.Codex, w.Path("source"))
-				sourceID, desktop = source.ID, sourceDesktop
-			} else if mode == "unplaced caller" {
-				sourceID = "caller"
-				registerSessions(t, w, cli, string(sourceID))
-			}
-			cwd := w.Path("task")
-			if err := os.MkdirAll(cwd, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			w.SetCodexFolderTrust(cwd, "trusted")
-			for _, title := range []string{"Fix the queue jump", strings.Repeat("é", 70)} {
-				for n := 1; n <= 3; n++ {
-					request := brief(cwd, "# "+title+"\n\nDo the task.")
-					request.Agent = protocol.Ptr("codex")
-					if sourceID != "" {
-						request.SourceSessionID = protocol.Ptr(sourceID)
-					}
-					result, err := cli.Delegate(request)
-					if err != nil {
-						t.Fatal(err)
-					}
-					want := title
-					if n == 1 {
-						want = string([]rune(title)[:min(48, len([]rune(title)))])
-					} else {
-						want = string([]rune(title)[:min(44, len([]rune(title)))]) + fmt.Sprintf(" (%d)", n)
-					}
-					if session := sessionOfDelegate(t, w, string(result.SessionID)); session.Label != want {
-						t.Errorf("label = %q; want %q", session.Label, want)
-					}
-					if desktop == "" {
-						desktop = protocol.Deref(result.DesktopID)
-					}
-					if protocol.Deref(result.DesktopID) != desktop {
-						t.Errorf("desktop = %s; want %s", protocol.Deref(result.DesktopID), desktop)
-					}
-					if shown, err := cli.SeedShow("", result.SeedID); err != nil || shown.Seed.Title != title {
-						t.Errorf("seed = %+v, %v; want title %q", shown, err, title)
-					}
+			for _, want := range row.want {
+				request := brief(cwd, row.brief)
+				request.Agent = protocol.Ptr("codex")
+				if row.label != "" {
+					request.Label = protocol.Ptr(row.label)
+				}
+				result, err := cli.Delegate(request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				shown, err := cli.SeedShow("", result.SeedID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if shown.Seed.Title != row.title || shown.Seed.Body != strings.TrimSpace(row.brief) {
+					t.Errorf("seed = %+v; want title %q and original brief", shown.Seed, row.title)
+				}
+				session := sessionOfDelegate(t, w, string(result.SessionID))
+				if session.Label != want {
+					t.Errorf("label = %q; want %q", session.Label, want)
+				}
+				if prompt := w.Launched(string(result.SessionID)).Prompted(); !strings.Contains(prompt, row.title) {
+					t.Errorf("opening = %q; want seed title %q", prompt, row.title)
+				}
+				if desktop == "" {
+					desktop = protocol.Deref(result.DesktopID)
+				}
+				if protocol.Deref(result.DesktopID) != desktop {
+					t.Errorf("desktop = %s; want %s", protocol.Deref(result.DesktopID), desktop)
 				}
 			}
 		})
 	}
-}
-
-func TestAnExistingSeedNamesItsDelegateAndHandover(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	source := w.Spawn(app, fakeagent.Codex, w.Path("source"))
-	title := "Fix the queue jump"
-	seed := plantDelegationSeed(t, cli, source, title)
-	cwd := w.Path("task")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w.SetCodexFolderTrust(cwd, "trusted")
-	first, err := cli.Delegate(delegateAtSeed(source, cwd, seed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if label := sessionOfDelegate(t, w, string(first.SessionID)).Label; label != title {
-		t.Errorf("seed delegate label = %q; want %q", label, title)
-	}
-	request := delegateAtSeed(source, cwd, seed)
-	request.Assignment.Handover = &protocol.DelegateHandover{}
-	second, err := cli.Delegate(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if label := sessionOfDelegate(t, w, string(second.SessionID)).Label; label != title+" (2)" {
-		t.Errorf("handover label = %q; want suffix (2)", label)
-	}
-	if prompt := w.Launched(string(second.SessionID)).Prompted(); !strings.Contains(prompt, title) {
-		t.Errorf("handover opening = %q; want title", prompt)
-	}
-	request = delegateAtSeed(source, cwd, seed)
-	request.Assignment.Handover = &protocol.DelegateHandover{}
-	request.Label = protocol.Ptr("Queue reviewer")
-	third, err := cli.Delegate(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if label := sessionOfDelegate(t, w, string(third.SessionID)).Label; label != "Queue reviewer" {
-		t.Errorf("explicit handover label = %q", label)
-	}
-	if shown, err := cli.SeedShow("", seed); err != nil || shown.Seed.Title != title {
-		t.Errorf("seed = %+v, %v; want title unchanged", shown, err)
-	}
+	t.Run("existing seed", func(t *testing.T) {
+		source := w.Spawn(app, fakeagent.Codex, w.Path("source"))
+		title := "Tidy the release notes"
+		seed := plantDelegationSeed(t, cli, source, title)
+		cwd := w.Path("task")
+		if err := os.MkdirAll(cwd, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		w.SetCodexFolderTrust(cwd, "trusted")
+		first, err := cli.Delegate(delegateAtSeed(source, cwd, seed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if label := sessionOfDelegate(t, w, string(first.SessionID)).Label; label != title {
+			t.Errorf("seed delegate label = %q; want %q", label, title)
+		}
+		request := delegateAtSeed(source, cwd, seed)
+		request.Assignment.Handover = &protocol.DelegateHandover{}
+		second, err := cli.Delegate(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if label := sessionOfDelegate(t, w, string(second.SessionID)).Label; label != title+" (2)" {
+			t.Errorf("handover label = %q; want suffix (2)", label)
+		}
+		if prompt := w.Launched(string(second.SessionID)).Prompted(); !strings.Contains(prompt, title) {
+			t.Errorf("handover opening = %q; want title", prompt)
+		}
+		request = delegateAtSeed(source, cwd, seed)
+		request.Assignment.Handover = &protocol.DelegateHandover{}
+		request.Label = protocol.Ptr("Queue reviewer")
+		third, err := cli.Delegate(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if label := sessionOfDelegate(t, w, string(third.SessionID)).Label; label != "Queue reviewer" {
+			t.Errorf("explicit handover label = %q", label)
+		}
+		if shown, err := cli.SeedShow("", seed); err != nil || shown.Seed.Title != title {
+			t.Errorf("seed = %+v, %v; want title unchanged", shown, err)
+		}
+	})
 }
 
 func TestADelegationThatCannotBePlacedIsRefusedBeforeAnythingLaunches(t *testing.T) {

@@ -267,7 +267,7 @@ func TestConversationIdentifiersRefuseAmbiguityAndListTotalsCountOnlyLiveCopies(
 	testworld.AwaitTaskDone(app, "conversation_keep")
 }
 
-func TestConversationLivePinIsVisibleBeforeCopyAndCanBeRemoved(t *testing.T) {
+func TestConversationLivePinIsVisibleBeforeCopyAndCanBeRemovedAfterClear(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	id := w.Spawn(app, fakeagent.Claude, w.Path("live"))
@@ -295,46 +295,25 @@ func TestConversationLivePinIsVisibleBeforeCopyAndCanBeRemoved(t *testing.T) {
 	if err != nil || len(listed.Entries) != 1 || listed.Entries[0].ConversationPinnedAt == nil {
 		t.Fatalf("ledger list pin: %+v, %v", listed, err)
 	}
-	if err := cli.KeptConversationKeep(id, false); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	if rows := conversationRows(t, cli, false); rows.PendingCount != 0 || len(rows.Rows) != 0 {
-		t.Fatalf("unpin should remove pending row: %+v", rows)
-	}
-	shown, err = cli.SessionShow(protocol.SessionID(id))
-	if err != nil || shown.Entry.ConversationPinnedAt != nil {
-		t.Fatalf("ledger pin survived unkeep: %+v, %v", shown, err)
-	}
-}
-
-func TestConversationPendingPinCanBeUnkeptAfterClear(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	id := w.Spawn(app, fakeagent.Claude, w.Path("live"))
-	run := w.Launched(id)
-	app.TypeLine(id, "first")
-	run.Prompted()
-	run.Reply("first <!-- attn:state=waiting_input -->")
-	pinnedID := run.ConversationID
-	if err := cli.KeptConversationKeep(id, true); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitTaskDone(app, "conversation_keep")
+	pinnedConversation := run.ConversationID
 	clearClaude(app, run, id)
 	awaitClosed(app, id)
-	if err := cli.KeptConversationKeep(pinnedID, false); err != nil {
-		t.Fatalf("pending pin should remain resolvable: %v", err)
+	if err := cli.KeptConversationKeep(pinnedConversation, false); err != nil {
+		t.Fatalf("pending pin should remain resolvable by its conversation after /clear: %v", err)
 	}
 	testworld.AwaitTaskDone(app, "conversation_keep")
 	rows := conversationRows(t, cli, false)
 	if rows.PendingCount != 0 {
-		t.Fatalf("pending pin survived unkeep: %+v", rows)
+		t.Fatalf("unpin should remove pending row: %+v", rows)
 	}
-	for _, row := range rows.Rows {
-		if row.PinnedAt != nil || (row.Kept != nil && row.Kept.PinnedAt != nil) {
-			t.Fatalf("pin survived unkeep: %+v", row)
+	for _, left := range rows.Rows {
+		if left.PinnedAt != nil || (left.Kept != nil && left.Kept.PinnedAt != nil) {
+			t.Fatalf("pin survived unkeep: %+v", left)
 		}
+	}
+	shown, err = cli.SessionShow(protocol.SessionID(id))
+	if err != nil || shown.Entry.ConversationPinnedAt != nil {
+		t.Fatalf("ledger pin survived unkeep: %+v, %v", shown, err)
 	}
 }
 

@@ -66,23 +66,7 @@ func TestOutpostSocketCommandsReachHome(t *testing.T) {
 	t.Log("plain shell and outpost shell use the home garden; the outpost names its own caller; hooks run on the outpost with the home unreachable; the monitor's PR report reaches the home through Call")
 }
 
-func TestOutpostForwardsDocumentSubscriptions(t *testing.T) {
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	requireStdout(t, home.Attn("doc", "define", "tests/router", "tasks", "title:string"), "tasks")
-	watch := outpost.Launch(testworld.Invocation{Args: []string{"doc", "watch", "tests/router", "tasks", "--json"}})
-	watch.AwaitStdout(`"documents": []`)
-	requireStdout(t, home.Attn("doc", "put", "tests/router", "tasks", "one", `{"title":"streamed from home"}`), "wrote")
-	watch.AwaitStdout("streamed from home")
-	requireStdout(t, home.Attn("doc", "undefine", "tests/router", "tasks"), "removed")
-	if result := watch.Wait(); result.Code == 0 || !strings.Contains(result.Stderr, "collection") {
-		t.Fatalf("subscription must report its end: %+v", result)
-	}
-	t.Log("forward streamed the initial window, mutation and subscription end")
-}
-
-func TestOutpostForwardPreservesHalfCloseAndReportsBridgeLoss(t *testing.T) {
+func TestOutpostForwardPreservesHalfCloseStreamsSubscriptionsAndReportsBridgeLoss(t *testing.T) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -108,8 +92,18 @@ func TestOutpostForwardPreservesHalfCloseAndReportsBridgeLoss(t *testing.T) {
 	if err := decoder.Decode(&response); !errors.Is(err, io.EOF) {
 		t.Fatalf("response after half-close did not end: ok=%v error=%q read=%v", response.Ok, protocol.Deref(response.Error), err)
 	}
-	requireStdout(t, home.Attn("doc", "define", "tests/router", "tasks"), "tasks")
+	requireStdout(t, home.Attn("doc", "define", "tests/router", "tasks", "title:string"), "tasks")
 	watch := outpost.Launch(testworld.Invocation{Args: []string{"doc", "watch", "tests/router", "tasks", "--json"}})
+	watch.AwaitStdout(`"documents": []`)
+	requireStdout(t, home.Attn("doc", "put", "tests/router", "tasks", "one", `{"title":"streamed from home"}`), "wrote")
+	watch.AwaitStdout("streamed from home")
+	requireStdout(t, home.Attn("doc", "undefine", "tests/router", "tasks"), "removed")
+	if result := watch.Wait(); result.Code == 0 || !strings.Contains(result.Stderr, "collection") {
+		t.Fatalf("subscription must report its end: %+v", result)
+	}
+	t.Log("forward streamed the initial window, mutation and subscription end")
+	requireStdout(t, home.Attn("doc", "define", "tests/router", "tasks", "title:string"), "tasks")
+	watch = outpost.Launch(testworld.Invocation{Args: []string{"doc", "watch", "tests/router", "tasks", "--json"}})
 	watch.AwaitStdout(`"documents": []`)
 	pair.Disconnect()
 	result := watch.Wait()

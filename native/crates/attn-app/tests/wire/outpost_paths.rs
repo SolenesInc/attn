@@ -188,7 +188,7 @@ fn open_in_editor_opens_a_local_agents_folder_with_the_editor_setting() {
 }
 
 #[test]
-fn the_editor_tile_for_an_outpost_agent_opens_on_the_notebook_not_a_folder_here() {
+fn an_outpost_agents_editor_tile_and_markdown_opener_root_at_the_notebook_not_a_folder_here() {
     let mut world = start("/home/victor/project", true, Vec::new(), "p1");
 
     run_command(&mut world, "Open Editor tile", "notebook-tile");
@@ -200,11 +200,6 @@ fn the_editor_tile_for_an_outpost_agent_opens_on_the_notebook_not_a_folder_here(
         .map(|r| (r["tile_kind"].clone(), r["tile_params"].clone()))
         .collect();
     assert_eq!(docked, [(json!("notebook"), Value::Null)]);
-}
-
-#[test]
-fn the_markdown_opener_for_an_outpost_agent_roots_at_the_notebook_not_a_folder_here() {
-    let mut world = start("/home/victor/project", true, Vec::new(), "p1");
 
     press(&mut world, Action::FileOpen);
 

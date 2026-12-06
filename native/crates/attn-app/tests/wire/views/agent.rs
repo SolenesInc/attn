@@ -142,6 +142,42 @@ fn a_shot_is_a_picture_of_the_tile_alone_one_pixel_a_point() {
 }
 
 #[test]
+fn the_window_refuses_a_tile_it_does_not_show_and_a_point_in_a_view_without_a_script() {
+    let mut world = beside_the_keyboard();
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    for (id, request) in [("shot", shot()), ("press", keys(&["a"]))] {
+        let gone = ViewTileRequestMessage {
+            tile_id: "gone".into(),
+            ..request
+        };
+        world.daemon.emit(ViewTileRequestMessage {
+            request_id: id.into(),
+            desktop_id: DESKTOP.into(),
+            ..gone
+        });
+        world.settle();
+        let answer = (world.daemon.sent_of("view_tile_result").into_iter())
+            .find(|r| r["request_id"] == id)
+            .unwrap();
+        assert_eq!(answer["refused"], "not_shown", "{id}: {answer}");
+    }
+
+    let mut view = scripted(&cards("v1"), two_cards());
+    view.parts = parts_of(QUESTION);
+    show(&mut world, view);
+    let answer = ask(
+        &mut world,
+        "point",
+        ViewTileRequestMessage {
+            action: "press".into(),
+            at: Some(point([5.0, 5.0])),
+            ..ViewTileRequestMessage::new()
+        },
+    );
+    assert_eq!(answer["refused"], "needs_script", "{answer}");
+}
+
+#[test]
 fn a_shot_of_a_view_without_a_script_is_the_whole_view_past_what_the_tile_shows() {
     let mut world = beside_the_keyboard();
     let chats = (1..=12)
@@ -165,51 +201,6 @@ fn a_shot_of_a_view_without_a_script_is_the_whole_view_past_what_the_tile_shows(
         "the view is {h} points tall and its tile shows {shown}"
     );
     assert_eq!(png_size(&png), (w.round() as u32, h.round() as u32));
-}
-
-#[test]
-fn a_shot_or_press_of_a_tile_the_window_does_not_show_is_refused() {
-    let mut world = beside_the_keyboard();
-    show(&mut world, scripted(&cards("v1"), two_cards()));
-    for (id, request) in [("shot", shot()), ("press", keys(&["a"]))] {
-        let gone = ViewTileRequestMessage {
-            tile_id: "gone".into(),
-            ..request
-        };
-        world.daemon.emit(ViewTileRequestMessage {
-            request_id: id.into(),
-            desktop_id: DESKTOP.into(),
-            ..gone
-        });
-        world.settle();
-        let answer = (world.daemon.sent_of("view_tile_result").into_iter())
-            .find(|r| r["request_id"] == id)
-            .unwrap();
-        assert_eq!(answer["refused"], "not_shown", "{id}: {answer}");
-    }
-}
-
-#[test]
-fn keys_reach_the_script_while_another_tile_keeps_the_keyboard() {
-    let mut world = beside_the_keyboard();
-    show(&mut world, scripted(&cards("v1"), two_cards()));
-    let held = focus(&world);
-
-    let answer = ask(&mut world, "keys", keys(&["a", "x"]));
-    assert_eq!(answer["missed"], json!(["x"]), "{answer}");
-    let said = shown_in(&world, "m").join(" ");
-    assert!(
-        said.contains("1 keys"),
-        "the script did not hear a: {said:?}"
-    );
-    assert_eq!(focus(&world), held, "the agent's key moved the keyboard");
-
-    typed(&mut world, "a");
-    let said = shown_in(&world, "m").join(" ");
-    assert!(
-        said.contains("1 keys"),
-        "the person's key reached the tile beside theirs: {said:?}"
-    );
 }
 
 #[test]
@@ -277,24 +268,6 @@ fn a_press_and_a_drag_reach_the_script_while_another_tile_keeps_the_keyboard() {
 }
 
 #[test]
-fn a_point_in_a_view_without_a_script_is_refused() {
-    let mut world = beside_the_keyboard();
-    let mut view = scripted(&cards("v1"), two_cards());
-    view.parts = parts_of(QUESTION);
-    show(&mut world, view);
-    let answer = ask(
-        &mut world,
-        "point",
-        ViewTileRequestMessage {
-            action: "press".into(),
-            at: Some(point([5.0, 5.0])),
-            ..ViewTileRequestMessage::new()
-        },
-    );
-    assert_eq!(answer["refused"], "needs_script", "{answer}");
-}
-
-#[test]
 fn the_window_a_tile_is_popped_out_into_answers_for_it() {
     let mut world = start_on(popped_out());
     show(&mut world, scripted(&cards("v1"), two_cards()));
@@ -312,9 +285,10 @@ fn the_window_a_tile_is_popped_out_into_answers_for_it() {
 }
 
 #[test]
-fn every_key_name_reaches_the_script_as_ui_keys_names_it() {
+fn every_key_name_reaches_the_script_as_ui_keys_names_it_while_another_tile_keeps_the_keyboard() {
     let mut world = beside_the_keyboard();
     show(&mut world, scripted(KEYS, two_cards()));
+    let held = focus(&world);
     let names = [
         "Up",
         "Down",
@@ -332,12 +306,22 @@ fn every_key_name_reaches_the_script_as_ui_keys_names_it() {
         "q",
         "Shift+Left",
     ];
-    let answer = ask(&mut world, "names", keys(&names));
-    assert_eq!(answer["missed"], json!([]), "{answer}");
+    let mut sent = names.to_vec();
+    sent.push("x");
+    let answer = ask(&mut world, "names", keys(&sent));
+    assert_eq!(answer["missed"], json!(["x"]), "{answer}");
     let said = shown_in(&world, "m").join(" ");
     assert!(
         said.contains(&format!("heard {}", names.join(" "))),
         "{said:?}"
+    );
+    assert_eq!(focus(&world), held, "the agent's key moved the keyboard");
+
+    typed(&mut world, "q");
+    assert_eq!(
+        shown_in(&world, "m").join(" "),
+        said,
+        "the person's key reached the tile beside theirs"
     );
 }
 

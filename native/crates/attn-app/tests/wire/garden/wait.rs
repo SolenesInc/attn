@@ -106,8 +106,17 @@ fn says(words: &[String], what: &str) -> bool {
     words.iter().any(|w| w == what)
 }
 
+fn card_help(world: &World, id: &str, line: &str) -> Option<String> {
+    world
+        .screen()
+        .descendants(Target::key(format!("garden.board.card.{id}")))
+        .into_iter()
+        .find(|n| n.name.as_deref() == Some(line))
+        .and_then(|n| n.description)
+}
+
 #[test]
-fn marks_a_waiting_card_with_its_note_pull_request_seed_and_deadline_and_follows_the_watch() {
+fn a_waiting_card_shows_its_watch_note_deadline_wake_risk_and_blocked_resume_until_the_wait_ends() {
     let mut world = open_board(vec![waiting(watching("blocked", "open"), None), growing()]);
     let shown = card(&world, "s-stand1");
     for words in [
@@ -119,6 +128,7 @@ fn marks_a_waiting_card_with_its_note_pull_request_seed_and_deadline_and_follows
     ] {
         assert!(says(&shown, words), "{words} in {shown:?}");
     }
+    assert!(!shown.iter().any(|w| w.starts_with("resume blocked")));
     assert!(!says(&card(&world, "s-grow11"), "waiting"));
 
     push(
@@ -131,52 +141,48 @@ fn marks_a_waiting_card_with_its_note_pull_request_seed_and_deadline_and_follows
         "{shown:?}"
     );
 
-    push(
-        &mut world,
-        vec![waiting(watching("", "merged"), None), growing()],
-    );
+    let merged = waiting(watching("", "merged"), None);
+    push(&mut world, vec![merged.clone(), growing()]);
     assert!(says(&card(&world, "s-stand1"), "#123 merged"));
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn a_card_drops_its_marker_when_the_wait_ends_and_says_why_a_resume_is_blocked_while_it_is() {
-    let standing = waiting(watching("blocked", "open"), None);
-    let mut world = open_board(vec![standing.clone()]);
-    assert!(
-        !card(&world, "s-stand1")
-            .iter()
-            .any(|w| w.starts_with("resume blocked"))
+    push(&mut world, vec![at_risk(merged.clone()), growing()]);
+    assert_eq!(
+        card_help(
+            &world,
+            "s-stand1",
+            "wake at risk: the original directory no longer exists"
+        )
+        .as_deref(),
+        Some("the original directory no longer exists")
     );
 
     push(
         &mut world,
-        vec![waiting(
-            watching("blocked", "open"),
-            Some("worktree removed"),
-        )],
+        vec![
+            waiting(watching("", "merged"), Some("worktree removed")),
+            growing(),
+        ],
     );
-    let blocked = world
-        .screen()
-        .descendants(Target::key("garden.board.card.s-stand1"))
-        .into_iter()
-        .find(|n| n.name.as_deref() == Some("resume blocked: worktree removed"))
-        .expect("the card says why the resume is blocked");
-    assert_eq!(blocked.description.as_deref(), Some("worktree removed"));
+    assert_eq!(
+        card_help(&world, "s-stand1", "resume blocked: worktree removed").as_deref(),
+        Some("worktree removed")
+    );
 
-    push(&mut world, vec![standing.clone()]);
+    push(&mut world, vec![merged.clone(), growing()]);
+    let shown = card(&world, "s-stand1");
     assert!(
-        !card(&world, "s-stand1")
+        !shown
             .iter()
-            .any(|w| w.starts_with("resume blocked"))
+            .any(|w| w.starts_with("resume blocked") || w.starts_with("wake at risk")),
+        "{shown:?}"
     );
 
-    push(&mut world, vec![ended(standing)]);
+    push(&mut world, vec![ended(merged), growing()]);
     let shown = card(&world, "s-stand1");
     for gone in [
         "waiting",
         "Merge once approved",
-        "#123 blocked",
+        "#123 merged",
         "s-rollout closes",
     ] {
         assert!(!says(&shown, gone), "{gone} in {shown:?}");
@@ -185,9 +191,9 @@ fn a_card_drops_its_marker_when_the_wait_ends_and_says_why_a_resume_is_blocked_w
 }
 
 #[test]
-fn marks_a_waiting_row_with_its_note_pull_request_seed_deadline_and_blocked_resume_in_the_tooltip()
-{
-    let mut world = open_garden(vec![waiting(watching("blocked", "open"), None), growing()]);
+fn marks_a_waiting_row_with_its_note_pull_request_seed_deadline_wake_risk_and_blocked_resume() {
+    let standing = waiting(watching("blocked", "open"), None);
+    let mut world = open_garden(vec![standing.clone(), growing()]);
     let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
     assert_eq!(word, "waiting");
     for line in [
@@ -200,6 +206,16 @@ fn marks_a_waiting_row_with_its_note_pull_request_seed_deadline_and_blocked_resu
     }
     assert_eq!(marker(&world, "s-grow11"), None);
     assert!(says(&row(&world, "s-grow11"), "growing"));
+
+    push(&mut world, vec![at_risk(standing), growing()]);
+    let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
+    assert_eq!(word, "waiting · wake at risk");
+    for line in [
+        "wake at risk: the original directory no longer exists",
+        &deadline(),
+    ] {
+        assert!(details.lines().any(|l| l == line), "{line} in {details:?}");
+    }
 
     let blocked = waiting(watching("blocked", "open"), Some("worktree removed"));
     push(&mut world, vec![blocked.clone(), growing()]);
@@ -307,106 +323,13 @@ fn at_risk(seed: Seed) -> Seed {
     })
 }
 
-#[test]
-fn marks_a_waiting_card_and_row_whose_wake_is_at_risk_with_the_reason_until_it_clears() {
-    let standing = waiting(watching("blocked", "open"), None);
-    let mut world = open_board(vec![at_risk(standing.clone())]);
-    let risk = world
-        .screen()
-        .descendants(Target::key("garden.board.card.s-stand1"))
-        .into_iter()
-        .find(|n| {
-            n.name.as_deref() == Some("wake at risk: the original directory no longer exists")
-        })
-        .expect("the card says why the wake is at risk");
-    assert_eq!(
-        risk.description.as_deref(),
-        Some("the original directory no longer exists")
-    );
-    assert!(says(&card(&world, "s-stand1"), &deadline()));
-    push(&mut world, vec![standing.clone()]);
-    assert!(
-        !card(&world, "s-stand1")
-            .iter()
-            .any(|w| w.starts_with("wake at risk"))
-    );
-
-    let world = open_garden(vec![at_risk(standing)]);
-    let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
-    assert_eq!(word, "waiting · wake at risk");
-    for line in [
-        "wake at risk: the original directory no longer exists",
-        &deadline(),
-    ] {
-        assert!(details.lines().any(|l| l == line), "{line} in {details:?}");
-    }
-    assert!(world.runtime_is_at_rest());
-}
-
 fn click_key(world: &mut World, key: &str) {
     world.gesture(|app| app.click(Target::key(key)));
     world.settle();
 }
 
 #[test]
-fn a_waiting_row_in_the_drawer_offers_wake_now_and_confirmed_cancel_wait() {
-    let standing = waiting(watching("blocked", "open"), None);
-    let mut world = open_garden(vec![standing.clone(), growing()]);
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.wait.wake.s-stand1"))
-            .is_some()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.wait.cancel.s-stand1"))
-            .is_some()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.wait.wake.s-grow11"))
-            .is_none()
-    );
-
-    click_key(&mut world, "garden.wait.wake.s-stand1");
-    let sent = world.daemon.sent_of("seed_wait_end");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["seed_id"], "s-stand1");
-    assert_eq!(sent[0]["action"], "wake_now");
-
-    click_key(&mut world, "garden.wait.cancel.s-stand1");
-    assert!(
-        world
-            .screen()
-            .find(
-                Target::role("dialog")
-                    .name("Cancel the wait on s-stand1? Nothing wakes Trellis then.")
-            )
-            .is_some(),
-        "Cancel wait asks before canceling:\n{}",
-        world.screen()
-    );
-    assert_eq!(world.daemon.sent_of("seed_wait_end").len(), 1);
-
-    click_key(&mut world, "garden.wait.cancel.keep");
-    assert!(world.screen().find(Target::role("dialog")).is_none());
-    assert_eq!(world.daemon.sent_of("seed_wait_end").len(), 1);
-
-    click_key(&mut world, "garden.wait.cancel.s-stand1");
-    click_key(&mut world, "garden.wait.cancel.yes");
-    let sent = world.daemon.sent_of("seed_wait_end");
-    assert_eq!(sent.len(), 2);
-    assert_eq!(sent[1]["seed_id"], "s-stand1");
-    assert_eq!(sent[1]["action"], "cancel");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_waiting_board_card_and_opened_seed_offer_controls_and_omit_wake_now_when_resume_is_blocked() {
+fn a_waiting_row_card_and_page_offer_wake_now_and_confirmed_cancel_and_omit_wake_when_blocked() {
     let standing = waiting(watching("blocked", "open"), None);
     let mut world = open_board(vec![at_risk(standing.clone())]);
 
@@ -452,7 +375,42 @@ fn a_waiting_board_card_and_opened_seed_offer_controls_and_omit_wake_now_when_re
     assert_eq!(sent[1]["seed_id"], "s-stand1");
     assert_eq!(sent[1]["action"], "cancel");
 
-    let mut drawer = open_garden(vec![standing.clone()]);
+    let mut drawer = open_garden(vec![standing.clone(), growing()]);
+    for (control, shown) in [
+        ("garden.wait.wake.s-stand1", true),
+        ("garden.wait.cancel.s-stand1", true),
+        ("garden.wait.wake.s-grow11", false),
+        ("garden.wait.cancel.s-grow11", false),
+    ] {
+        assert_eq!(
+            drawer.screen().find(Target::key(control)).is_some(),
+            shown,
+            "{control}"
+        );
+    }
+
+    click_key(&mut drawer, "garden.wait.wake.s-stand1");
+    let sent = drawer.daemon.sent_of("seed_wait_end");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["seed_id"], "s-stand1");
+    assert_eq!(sent[0]["action"], "wake_now");
+
+    click_key(&mut drawer, "garden.wait.cancel.s-stand1");
+    assert!(
+        drawer
+            .screen()
+            .find(
+                Target::role("dialog")
+                    .name("Cancel the wait on s-stand1? Nothing wakes Trellis then.")
+            )
+            .is_some(),
+        "Cancel wait asks before canceling:\n{}",
+        drawer.screen()
+    );
+    click_key(&mut drawer, "garden.wait.cancel.keep");
+    assert!(drawer.screen().find(Target::role("dialog")).is_none());
+    assert_eq!(drawer.daemon.sent_of("seed_wait_end").len(), 1);
+
     click_key(&mut drawer, "garden.row.s-stand1");
     assert!(
         drawer
@@ -462,9 +420,9 @@ fn a_waiting_board_card_and_opened_seed_offer_controls_and_omit_wake_now_when_re
     );
     click_key(&mut drawer, "garden.head.wait.wake.s-stand1");
     let sent = drawer.daemon.sent_of("seed_wait_end");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["seed_id"], "s-stand1");
-    assert_eq!(sent[0]["action"], "wake_now");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["seed_id"], "s-stand1");
+    assert_eq!(sent[1]["action"], "wake_now");
     assert!(drawer.runtime_is_at_rest());
     assert!(world.runtime_is_at_rest());
 }

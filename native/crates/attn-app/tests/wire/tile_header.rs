@@ -216,31 +216,8 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn a_headers_usage_reads_its_cost_to_the_cent_under_a_cent_partly_priced_or_as_compact_tokens() {
-    for (name, usage, label) in [
-        ("dollars", priced(1.234), "Session usage $1.23"),
-        ("under a cent", priced(0.004), "Session usage <$0.01"),
-        (
-            "partly priced",
-            usage(Some(1.234), true, 1_000),
-            "Session usage $1.23*, some usage has no price",
-        ),
-        (
-            "no price",
-            usage(None, true, 184_000),
-            "Session usage 184k tokens, some usage has no price",
-        ),
-    ] {
-        let world = start(
-            session("a", "ledger sweep", Some(usage)),
-            session("b", "docs", None),
-        );
-        assert_eq!(badge(&world, "a").as_deref(), Some(label), "{name}");
-    }
-}
-
-#[test]
-fn a_header_shows_no_cost_before_usage_or_while_it_is_incomplete_and_follows_fresh_usage() {
+fn a_header_follows_fresh_usage_to_the_cent_under_a_cent_partly_priced_or_as_compact_tokens_and_shows_none_before_usage_or_while_it_is_incomplete()
+ {
     let mut world = start(
         session("a", "ledger sweep", None),
         session("b", "docs", None),
@@ -252,6 +229,21 @@ fn a_header_shows_no_cost_before_usage_or_while_it_is_incomplete_and_follows_fre
 
     changes(&mut world, session("a", "ledger sweep", Some(priced(0.73))));
     assert_eq!(badge(&world, "a").as_deref(), Some("Session usage $0.73"));
+
+    for (usage, label) in [
+        (priced(0.004), "Session usage <$0.01"),
+        (
+            usage(Some(1.234), true, 1_000),
+            "Session usage $1.23*, some usage has no price",
+        ),
+        (
+            usage(None, true, 184_000),
+            "Session usage 184k tokens, some usage has no price",
+        ),
+    ] {
+        changes(&mut world, session("a", "ledger sweep", Some(usage)));
+        assert_eq!(badge(&world, "a").as_deref(), Some(label));
+    }
 
     let incomplete = SessionUsage {
         measurement_incomplete: Some(true),
@@ -330,7 +322,8 @@ fn the_usage_breakdown_counts_each_model_exactly_with_the_guardian_beside_the_ag
 }
 
 #[test]
-fn the_usage_badge_reads_as_expanded_while_its_breakdown_is_open() {
+fn the_usage_preview_waits_for_the_pointer_to_rest_stays_open_while_the_pointer_moves_into_it_and_marks_its_badge_expanded_while_open()
+ {
     let mut world = start(
         session("a", "ledger sweep", Some(priced(0.42))),
         session("b", "docs", None),
@@ -343,28 +336,11 @@ fn the_usage_badge_reads_as_expanded_while_its_breakdown_is_open() {
     };
     assert!(!expanded(&world));
     rest_on(&mut world, "tile.a.usage");
-    world.advance(Duration::from_millis(160));
-    assert!(breakdown(&world, "a").is_some());
-    assert!(expanded(&world));
-    rest_on(&mut world, "tile.b.header");
-    world.advance(Duration::from_millis(400));
-    assert_eq!(breakdown(&world, "a"), None);
-    assert!(!expanded(&world));
-    rest(&mut world);
-}
-
-#[test]
-fn the_usage_preview_waits_for_the_pointer_to_rest_and_stays_open_while_the_pointer_moves_into_it()
-{
-    let mut world = start(
-        session("a", "ledger sweep", Some(priced(0.42))),
-        session("b", "docs", None),
-    );
-    rest_on(&mut world, "tile.a.usage");
     world.advance(Duration::from_millis(100));
     assert_eq!(breakdown(&world, "a"), None);
     world.advance(Duration::from_millis(60));
     assert!(breakdown(&world, "a").is_some());
+    assert!(expanded(&world));
 
     rest_on(&mut world, "tile.a.usage.popover");
     world.advance(Duration::from_millis(400));
@@ -376,6 +352,7 @@ fn the_usage_preview_waits_for_the_pointer_to_rest_and_stays_open_while_the_poin
     rest_on(&mut world, "tile.b");
     world.advance(Duration::from_millis(240));
     assert_eq!(breakdown(&world, "a"), None);
+    assert!(!expanded(&world));
     rest(&mut world);
 }
 
@@ -523,38 +500,6 @@ fn an_automations_header_names_its_definition_and_the_pull_request_it_reviews_an
 }
 
 #[test]
-fn a_header_names_the_sessions_best_pull_request_with_its_status_and_none_when_all_are_closed() {
-    let mut open = pull_request(71, "open", "2026-08-30T12:00:00Z");
-    open.ci_status = Some("failure".into());
-    let world = start(
-        with_pull_requests(vec![
-            pull_request(70, "merged", "2026-08-31T12:00:00Z"),
-            open,
-            pull_request(69, "closed", "2026-09-01T12:00:00Z"),
-        ]),
-        Session {
-            pull_requests: Some(vec![pull_request(5, "closed", "2026-08-30T12:00:00Z")]),
-            ..session("b", "docs", None)
-        },
-    );
-    let shown = texts(&world, "tile.a.provenance");
-    for piece in [
-        "⎇ PR",
-        "Pull request attn#71 details",
-        "checks failed",
-        "Change 71",
-    ] {
-        assert!(shown.iter().any(|s| s == piece), "{piece:?} in {shown:?}");
-    }
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.b.provenance"))
-            .is_none()
-    );
-}
-
-#[test]
 fn the_pull_request_details_open_on_hover_and_close_soon_after_the_pointer_leaves_them() {
     let mut world = start(
         with_pull_requests(vec![pull_request(71, "open", "2026-08-30T12:00:00Z")]),
@@ -671,7 +616,8 @@ fn pinned_pull_request_details_pick_with_the_arrows_open_with_return_and_copy_wi
 }
 
 #[test]
-fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
+fn a_header_names_its_best_pull_request_by_title_with_the_first_thing_in_its_way_and_none_when_all_are_closed()
+ {
     let mut world = start(
         with_pull_requests(vec![pull_request(71, "open", "2026-08-30T12:00:00Z")]),
         session("b", "docs", None),
@@ -691,7 +637,7 @@ fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
                 pull_request(71, "open", "2026-08-30T10:00:00Z"),
                 pull_request(74, "open", "2026-08-30T12:00:00Z"),
             ],
-            "attn#74",
+            74,
             "open",
         ),
         (
@@ -700,7 +646,7 @@ fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
                 pull_request(74, "merged", "2026-08-30T14:00:00Z"),
                 with(71, "open", Some("pending"), None, None),
             ],
-            "attn#71",
+            71,
             "checks running",
         ),
         (
@@ -709,7 +655,7 @@ fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
                 pull_request(71, "merged", "2026-08-30T13:00:00Z"),
                 pull_request(74, "draft", "2026-08-30T12:00:00Z"),
             ],
-            "attn#74",
+            74,
             "draft",
         ),
         (
@@ -721,7 +667,7 @@ fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
                 Some("changes_requested"),
                 Some("dirty"),
             )],
-            "attn#71",
+            71,
             "conflicts",
         ),
         (
@@ -733,7 +679,7 @@ fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
                 Some("changes_requested"),
                 None,
             )],
-            "attn#71",
+            71,
             "checks failed",
         ),
         (
@@ -745,37 +691,37 @@ fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
                 Some("changes_requested"),
                 None,
             )],
-            "attn#71",
+            71,
             "changes requested",
         ),
         (
             "ready to merge once approved with a clean merge",
             vec![with(71, "open", None, Some("approved"), Some("clean"))],
-            "attn#71",
+            71,
             "ready to merge",
         ),
         (
             "only approved while the merge is blocked",
             vec![with(71, "open", None, Some("approved"), Some("blocked"))],
-            "attn#71",
+            71,
             "approved",
         ),
         (
             "only approved while its branch is behind the base",
             vec![with(71, "open", None, Some("approved"), Some("behind"))],
-            "attn#71",
+            71,
             "approved",
         ),
         (
             "ready to merge once approved with a merge that runs hooks",
             vec![with(71, "open", None, Some("approved"), Some("has_hooks"))],
-            "attn#71",
+            71,
             "ready to merge",
         ),
         (
             "merged whatever its checks did",
             vec![with(71, "merged", Some("failure"), None, None)],
-            "attn#71",
+            71,
             "merged",
         ),
         (
@@ -784,56 +730,34 @@ fn a_headers_pull_request_status_names_the_first_thing_in_its_way() {
                 pull_request(71, "merged", "2026-08-30T10:00:00Z"),
                 pull_request(74, "closed", "2026-08-30T12:00:00Z"),
             ],
-            "attn#71",
+            71,
             "merged",
         ),
     ] {
         changes(&mut world, with_pull_requests(prs));
         let shown = texts(&world, "tile.a.provenance");
-        let details = format!("Pull request {named} details");
+        let details = format!("Pull request attn#{named} details");
         assert!(shown.contains(&details), "{case}: {details:?} in {shown:?}");
+        let title = format!("Change {named}");
+        assert!(shown.contains(&title), "{case}: {title:?} in {shown:?}");
         assert!(
             shown.iter().any(|s| s == status),
             "{case}: {status:?} in {shown:?}"
         );
     }
-    rest(&mut world);
-}
 
-#[test]
-fn the_details_list_every_pull_request_open_then_merged_then_closed_newest_first_and_open_one_from_its_title()
- {
-    let mut world = start(
+    changes(
+        &mut world,
         with_pull_requests(vec![
-            pull_request(60, "closed", "2026-08-30T15:00:00Z"),
-            pull_request(68, "merged", "2026-08-30T09:00:00Z"),
-            pull_request(72, "open", "2026-08-30T10:00:00Z"),
-            pull_request(74, "open", "2026-08-30T14:00:00Z"),
-            pull_request(69, "merged", "2026-08-30T11:00:00Z"),
+            pull_request(71, "closed", "2026-08-30T10:00:00Z"),
+            pull_request(74, "closed", "2026-08-30T12:00:00Z"),
         ]),
-        session("b", "docs", None),
     );
-    world.gesture(|app| app.click(Target::key("tile.a.details")));
-    let listed: Vec<String> = world
-        .screen()
-        .children(Target::role("list").name("Pull requests from this session"))
-        .into_iter()
-        .filter_map(|n| n.name?.split(' ').next().map(str::to_owned))
-        .collect();
-    assert_eq!(listed, ["#74", "#72", "#69", "#68", "#60"]);
-    assert_eq!(
+    assert!(
         world
             .screen()
-            .find(Target::role("button").name("Change 74"))
-            .and_then(|n| n.description)
-            .as_deref(),
-        Some("Open attn#74 on GitHub")
-    );
-
-    world.gesture(|app| app.click(Target::role("button").name("Change 74")));
-    assert_eq!(
-        world.opened_links(),
-        ["https://github.com/victorarias/attn/pull/74"]
+            .find(Target::key("tile.a.provenance"))
+            .is_none()
     );
     rest(&mut world);
 }
@@ -928,7 +852,8 @@ fn a_role_that_arrives_after_the_header_shows_and_its_chain_opens_the_agents_it_
 }
 
 #[test]
-fn a_pinned_chain_starts_on_its_agent_walks_with_the_arrows_home_and_end_and_opens_with_return() {
+fn a_pinned_chain_starts_on_its_agent_walks_with_the_arrows_home_and_end_steps_sideways_to_a_dispatcher_or_first_delegate_and_opens_with_return()
+ {
     let mut world = start_with(vec![
         delegate_of("a", "ledger sweep", "dispatcher"),
         session("b", "docs", None),
@@ -973,6 +898,19 @@ fn a_pinned_chain_starts_on_its_agent_walks_with_the_arrows_home_and_end_and_ope
     assert_eq!(picked(&world), Some(0));
     key(&mut world, Key::Up);
     assert_eq!(picked(&world), Some(0));
+    for (pressed, lands) in [
+        (Key::Right, 1),
+        (Key::Right, 2),
+        (Key::Right, 2),
+        (Key::Left, 1),
+        (Key::Left, 0),
+        (Key::Left, 0),
+        (Key::End, 3),
+        (Key::Left, 0),
+    ] {
+        key(&mut world, pressed.clone());
+        assert_eq!(picked(&world), Some(lands), "after {pressed:?}");
+    }
     key(&mut world, Key::Down);
     key(&mut world, Key::Down);
     key(&mut world, Key::Enter);
@@ -1278,7 +1216,8 @@ fn a_live_delegate_of_a_waiting_agent_finds_its_chain_through_the_dormant_row() 
 }
 
 #[test]
-fn the_details_of_a_pull_request_say_its_checks_review_and_merge_then_what_stands_in_the_way() {
+fn the_details_list_pull_requests_open_then_merged_then_closed_newest_first_say_each_ones_checks_review_merge_and_what_stands_in_the_way_and_open_it_from_its_title()
+ {
     let fetched =
         |pr: SessionPullRequest, checks: &str, review: &str, merge: &str| SessionPullRequest {
             status_fetched_at: Some("2026-08-30T12:05:00Z".into()),
@@ -1315,16 +1254,29 @@ fn the_details_of_a_pull_request_say_its_checks_review_and_merge_then_what_stand
         "behind",
     );
     let merged = fetched(
-        pull_request(60, "merged", "2026-08-01T12:00:00Z"),
+        pull_request(60, "merged", "2026-08-31T12:00:00Z"),
         "success",
         "approved",
         "clean",
     );
     let mut world = start(
-        with_pull_requests(vec![merged, behind, watched, failing]),
+        with_pull_requests(vec![
+            pull_request(69, "closed", "2026-09-01T12:00:00Z"),
+            merged,
+            behind,
+            watched,
+            failing,
+        ]),
         session("b", "docs", None),
     );
     world.gesture(|app| app.click(Target::key("tile.a.details")));
+    let listed: Vec<String> = world
+        .screen()
+        .children(Target::role("list").name("Pull requests from this session"))
+        .into_iter()
+        .filter_map(|n| n.name?.split(' ').next().map(str::to_owned))
+        .collect();
+    assert_eq!(listed, ["#71", "#72", "#70", "#60", "#69"]);
     let picked = |world: &World| texts(world, "tile.a.details.popover.picked");
     let gate_tooltip = |world: &mut World, gate: usize, expected: &str| {
         rest_on(world, &format!("tile.a.details.popover.gates.{gate}"));
@@ -1386,8 +1338,21 @@ fn the_details_of_a_pull_request_say_its_checks_review_and_merge_then_what_stand
     key(&mut world, Key::Down);
     assert_eq!(
         picked(&world),
-        ["victorarias/attn#60", "103d ago", "Change 60", "Merged"],
+        ["victorarias/attn#60", "73d ago", "Change 60", "Merged"],
         "a merged pull request has no checks, review or merge left to show"
+    );
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::role("button").name("Change 60"))
+            .and_then(|n| n.description)
+            .as_deref(),
+        Some("Open attn#60 on GitHub")
+    );
+    world.gesture(|app| app.click(Target::role("button").name("Change 60")));
+    assert_eq!(
+        world.opened_links(),
+        ["https://github.com/victorarias/attn/pull/60"]
     );
     rest(&mut world);
 }
@@ -1410,38 +1375,6 @@ fn picked_agent(world: &World, surface: &str) -> Option<usize> {
             .find(Target::key(format!("{surface}.agent.{i}")))
             .is_some_and(|n| n.is("selected"))
     })
-}
-
-#[test]
-fn the_side_arrows_step_a_pinned_chain_to_the_picked_agents_dispatcher_and_first_delegate() {
-    let mut world = start_with(vec![
-        delegate_of("a", "ledger sweep", "dispatcher"),
-        session("b", "docs", None),
-        session("dispatcher", "docs sweep", None),
-        delegate_of("delegate", "glossary rework", "a"),
-        delegate_of("sibling", "release notes", "dispatcher"),
-    ]);
-    world.gesture(|app| app.click(Target::key("tile.a.role")));
-    let surface = "tile.a.role.popover";
-    assert_eq!(picked_agent(&world, surface), Some(1));
-    for (pressed, lands) in [
-        (Key::Left, 0),
-        (Key::Left, 0),
-        (Key::Right, 1),
-        (Key::Right, 2),
-        (Key::Right, 2),
-        (Key::Left, 1),
-        (Key::End, 3),
-        (Key::Left, 0),
-    ] {
-        key(&mut world, pressed.clone());
-        assert_eq!(
-            picked_agent(&world, surface),
-            Some(lands),
-            "after {pressed:?}"
-        );
-    }
-    rest(&mut world);
 }
 
 #[test]
@@ -1664,7 +1597,8 @@ fn a_chain_taller_than_the_window_fits_it_and_scrolls_to_the_agent_it_picks() {
 }
 
 #[test]
-fn a_header_warns_while_another_terminal_has_its_conversation_open_naming_where_until_it_closes() {
+fn a_header_warns_politely_while_another_terminal_has_its_conversation_open_naming_where_until_it_closes()
+ {
     let reviews = Desktop {
         id: "work/desktop_2".into(),
         name: "Reviews".into(),
@@ -1701,6 +1635,13 @@ fn a_header_warns_while_another_terminal_has_its_conversation_open_naming_where_
     assert_eq!(
         notice(&world).expect("the notice is up"),
         "This conversation is also open in “ledger sweep, again” on Reviews. Two agent processes on one conversation split its history. Close one of them."
+    );
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("session.s-a.shared-conversation"))
+            .role,
+        "status"
     );
     assert!(
         world
@@ -2399,32 +2340,6 @@ fn tooltip_of(world: &mut World, key: &str) -> Option<String> {
 }
 
 #[test]
-fn a_turn_the_supervisor_opened_says_its_reason_on_the_tile_and_whole_in_the_tooltip() {
-    let reason = "Its 02:10 report hasn't reached you";
-    let mut world = start(
-        judged(
-            session("a", "docs", None),
-            "open",
-            Some("unread report"),
-            reason,
-        ),
-        session("b", "api", None),
-    );
-    assert_eq!(
-        verdict_chip(&world, "a"),
-        Some((
-            "unread report".to_owned(),
-            Some(format!("{reason}\nOpened by the supervisor"))
-        ))
-    );
-    assert_eq!(verdict_chip(&world, "b"), None);
-    assert_eq!(
-        tooltip_of(&mut world, "tile.a.verdict").as_deref(),
-        Some(format!("{reason}\nOpened by the supervisor").as_str())
-    );
-}
-
-#[test]
 fn a_finished_agent_says_so_on_the_tile_and_that_settling_closes_it() {
     let mut world = start(
         judged(
@@ -2449,7 +2364,8 @@ fn a_finished_agent_says_so_on_the_tile_and_that_settling_closes_it() {
 }
 
 #[test]
-fn the_chip_follows_the_daemons_verdict_says_needs_you_without_its_words_and_goes_when_dropped() {
+fn the_chip_follows_the_daemons_verdict_says_its_label_with_the_whole_reason_in_its_tooltip_or_needs_you_without_one_and_goes_when_dropped()
+ {
     let mut world = start(session("a", "docs", None), session("b", "api", None));
     assert_eq!(verdict_chip(&world, "a"), None);
     changes(
@@ -2464,6 +2380,28 @@ fn the_chip_follows_the_daemons_verdict_says_needs_you_without_its_words_and_goe
     assert_eq!(
         verdict_chip(&world, "a").map(|(said, _)| said).as_deref(),
         Some("needs you")
+    );
+    let reason = "Its 02:10 report hasn't reached you";
+    changes(
+        &mut world,
+        judged(
+            session("a", "docs", None),
+            "open",
+            Some("unread report"),
+            reason,
+        ),
+    );
+    assert_eq!(
+        verdict_chip(&world, "a"),
+        Some((
+            "unread report".to_owned(),
+            Some(format!("{reason}\nOpened by the supervisor"))
+        ))
+    );
+    assert_eq!(verdict_chip(&world, "b"), None);
+    assert_eq!(
+        tooltip_of(&mut world, "tile.a.verdict").as_deref(),
+        Some(format!("{reason}\nOpened by the supervisor").as_str())
     );
     changes(
         &mut world,

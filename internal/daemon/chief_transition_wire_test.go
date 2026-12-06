@@ -16,10 +16,17 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-func TestAnUpgradedChiefWithNoRecordedModelRunsOnTheHarnessDefault(t *testing.T) {
-	w, _ := upgradedFromTodaysChief(t, t.TempDir(), store.LaunchIntent{})
+func TestAnUpgradedChiefWhoseDirectoryIsGoneStartsInItsHomeOnTheHarnessDefaultModel(t *testing.T) {
+	w, _ := upgradedFromTodaysChief(t, filepath.Join(t.TempDir(), "gone"), store.LaunchIntent{})
+	chief := profileChief(t, w)
+	if chief.Cwd != nil || protocol.Deref(chief.Agent) != "claude" {
+		t.Fatalf("the new Chief = %+v, want claude in its home", chief)
+	}
 	day := startCrew(t, w.Client(), "chief", "")
 	run := w.Launched(string(day.SessionID))
+	if got := queriedSession(t, w.Client(), string(day.SessionID)).Directory; got != chief.HomeDir {
+		t.Fatalf("the new Chief started in %s, want its home %s", got, chief.HomeDir)
+	}
 	if model, pinned := flagValue(run.Argv, "--model"); pinned {
 		t.Fatalf("the upgraded Chief launched with --model %s, want the harness default", model)
 	}

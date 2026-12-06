@@ -260,7 +260,7 @@ pub(super) fn shown_in(world: &World, tile: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_scripted_view_draws_from_its_values_and_draws_again_when_they_change() {
+fn a_scripted_view_draws_from_its_values_draws_again_when_they_change_and_rests_while_still() {
     let mut world = start();
     show(&mut world, scripted(&cards("v1"), two_cards()));
     assert!(says(&world, "v1: 2 cards"), "{:#?}", shown(&world));
@@ -268,6 +268,14 @@ fn a_scripted_view_draws_from_its_values_and_draws_again_when_they_change() {
     let three = json!([{"id": "c-1"}, {"id": "c-2"}, {"id": "c-3"}]);
     show(&mut world, scripted(&cards("v1"), three));
     assert!(says(&world, "v1: 3 cards"), "{:#?}", shown(&world));
+
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(50)),
+        "the window repaints while the tile is still: animating {}, wakes at {:?}",
+        world.runtime().animating,
+        world.runtime().wake_deadline()
+    );
 }
 
 #[test]
@@ -292,11 +300,16 @@ fn a_scripted_view_is_named_by_its_title_and_draws_only_its_script() {
 }
 
 #[test]
-fn a_scripts_answer_and_command_reach_the_home_and_the_answer_comes_back_to_it() {
-    let mut world = start();
+fn a_scripts_answer_and_command_reach_the_home_and_the_answer_comes_back_ready_to_send() {
+    let mut world = start_opened_by_a();
     let view = scripted(&cards("v1"), two_cards());
     home_keeps_answers(&world, &view);
     show(&mut world, view);
+    let send = Target::key("tile.m.view.send");
+    assert!(
+        world.screen().find(send.clone()).is_none(),
+        "nothing to send yet"
+    );
 
     typed(&mut world, "a");
     let answers: Vec<(Option<String>, Option<String>)> = (given(&world).into_iter())
@@ -310,6 +323,7 @@ fn a_scripts_answer_and_command_reach_the_home_and_the_answer_comes_back_to_it()
         )]
     );
     assert!(says(&world, "moved to 2"), "{:#?}", shown(&world));
+    assert!(world.screen().find(send).is_some(), "{:#?}", shown(&world));
 
     typed(&mut world, "r");
     let runs = world.daemon.sent_of("view_run");
@@ -328,6 +342,9 @@ fn a_scripts_answer_and_command_reach_the_home_and_the_answer_comes_back_to_it()
             &json!(7)
         )
     );
+
+    press_action(&mut world, &Action::MarkdownSendAnnotations);
+    assert_eq!(world.daemon.sent_of("view_send").len(), 1);
 }
 
 #[test]
@@ -366,19 +383,6 @@ fn the_tile_holding_the_keyboard_hears_keys_until_escape_and_attns_chords_stay_a
         says(&world, "2 keys"),
         "↩ went back in: {:#?}",
         shown(&world)
-    );
-}
-
-#[test]
-fn a_still_scripted_tile_leaves_the_window_at_rest() {
-    let mut world = start();
-    show(&mut world, scripted(&cards("v1"), two_cards()));
-    world.advance(Duration::from_secs(1));
-    assert!(
-        world.runtime_rests_for(Duration::from_secs(50)),
-        "the window repaints while the tile is still: animating {}, wakes at {:?}",
-        world.runtime().animating,
-        world.runtime().wake_deadline()
     );
 }
 
@@ -934,24 +938,6 @@ fn a_script_reads_its_answer_back_after_its_tile_is_closed_and_opened_again() {
         "a new script reads the answer the home kept: {:#?}",
         shown(&world)
     );
-}
-
-#[test]
-fn a_scripted_view_an_agent_opened_offers_to_send_once_its_script_answered() {
-    let mut world = start_opened_by_a();
-    let view = scripted(&cards("v1"), two_cards());
-    home_keeps_answers(&world, &view);
-    show(&mut world, view);
-    let send = Target::key("tile.m.view.send");
-    assert!(
-        world.screen().find(send.clone()).is_none(),
-        "nothing to send yet"
-    );
-
-    typed(&mut world, "a");
-    assert!(world.screen().find(send).is_some(), "{:#?}", shown(&world));
-    press_action(&mut world, &attn_app::Action::MarkdownSendAnnotations);
-    assert_eq!(world.daemon.sent_of("view_send").len(), 1);
 }
 
 #[test]

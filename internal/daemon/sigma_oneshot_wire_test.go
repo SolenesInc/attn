@@ -63,23 +63,6 @@ func sigmaDictation(t *testing.T, w *world, app *testworld.Peer, input string) *
 	return json.NewDecoder(conn)
 }
 
-func TestASigmaModelCallStartsSigmasServerWhenNoneRuns(t *testing.T) {
-	w, app := sigmaOnlyWorld(t)
-	setSetting(t, app, "model_calls.agent", "sigma")
-	if running := w.AppServers(fakeagent.Sigma); running != 0 {
-		t.Fatalf("%d Sigma servers run before any session or call", running)
-	}
-	answers := sigmaDictation(t, w, app, "so um fix the the login bug")
-	sigmaTask(t, w, "so um fix the the login bug").Answer("Fix the login bug.")
-	var response protocol.Response
-	if err := answers.Decode(&response); err != nil {
-		t.Fatal(err)
-	}
-	if answer := response.SenderModelCallResult; !response.Ok || answer == nil || protocol.Deref(answer.Text) != "Fix the login bug." {
-		t.Fatalf("the call with no Sigma server running answered %+v", response)
-	}
-}
-
 func TestWhenTheBundledOpenAIProviderIsSignedOutSigmaTitlesStopsAndLightCallsGoToTheProviderThatIsSignedIn(t *testing.T) {
 	for _, home := range []struct {
 		name  string
@@ -241,17 +224,16 @@ func sigmaChatActivityTurn(t *testing.T, w *world, app *testworld.Peer, server *
 	awaitIdleSince(t, app, session, replied)
 }
 
-func TestSettingsOfferSigmaForBackgroundCallsAndAnAbandonedDictationStopsItsSigmaRun(t *testing.T) {
+func TestSettingsOfferSigmaForBackgroundCallsThatStartItsServerWhenNoneRunsAndStopAnAbandonedRun(t *testing.T) {
 	w, app := sigmaOnlyWorld(t)
 	if !awaitHarnessOffered(app, "sigma").Options.OneShot {
 		t.Fatal("sigma one_shot = false, want Sigma offered for background model calls")
 	}
 	setSetting(t, app, "activity.config", `{"agent":"sigma"}`)
 	setSetting(t, app, "model_calls.agent", "sigma")
-	session, _ := sigmaChat(t, w, app, func(m *protocol.SpawnSessionMessage) {
-		m.Label = protocol.Ptr("checkout")
-	})
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if running := w.AppServers(fakeagent.Sigma); running != 0 {
+		t.Fatalf("%d Sigma servers run before any session or call", running)
+	}
 
 	token := pairSenderInApp(t, w.Client(), app, "Dictation")
 	conn, err := w.DialUnix()
@@ -275,7 +257,7 @@ func TestSettingsOfferSigmaForBackgroundCallsAndAnAbandonedDictationStopsItsSigm
 		t.Fatal(err)
 	}
 	if answer := response.SenderModelCallResult; !response.Ok || answer == nil || answer.Harness != "sigma" || protocol.Deref(answer.Text) != "Fix the login bug." {
-		t.Fatalf("the dictation call answered %+v, want Sigma's refined text", response)
+		t.Fatalf("the dictation call with no Sigma server running answered %+v, want Sigma's refined text", response)
 	}
 
 	abandoning, err := w.DialUnix()

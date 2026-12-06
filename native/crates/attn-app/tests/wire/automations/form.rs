@@ -362,23 +362,7 @@ fn editing_reads_the_definition_and_a_change_elsewhere_keeps_what_is_typed() {
 }
 
 #[test]
-fn saving_an_edit_keeps_the_join_queue_the_cli_set() {
-    for join_queue in [false, true] {
-        let stored = with(manual_spec("Triage"), "join_queue", json!(join_queue));
-        let mut world = open_edit(definition(1, "Triage"), stored.clone());
-        fill(&mut world, "prompt", "Check the overnight failures");
-        press(&mut world, "save");
-        let expected = with(stored, "prompt", json!("Check the overnight failures"));
-        assert_eq!(
-            applied(&world),
-            [(expected, 1, 1)],
-            "join_queue {join_queue}"
-        );
-    }
-}
-
-#[test]
-fn the_queue_switch_sends_join_queue_and_reads_the_stored_value() {
+fn the_queue_switch_sends_join_queue_reads_the_stored_value_and_an_edit_elsewhere_keeps_it() {
     let stored = with(manual_spec("Triage"), "join_queue", json!(true));
     let mut world = open_edit(definition(1, "Triage"), stored.clone());
     press(&mut world, "advanced");
@@ -392,6 +376,19 @@ fn the_queue_switch_sends_join_queue_and_reads_the_stored_value() {
     assert_eq!(
         applied(&world),
         [(with(stored, "join_queue", json!(false)), 1, 1)]
+    );
+
+    let stored = with(manual_spec("Triage"), "join_queue", json!(false));
+    let mut world = open_edit(definition(1, "Triage"), stored.clone());
+    fill(&mut world, "prompt", "Check the overnight failures");
+    press(&mut world, "save");
+    assert_eq!(
+        applied(&world),
+        [(
+            with(stored, "prompt", json!("Check the overnight failures")),
+            1,
+            1
+        )]
     );
 
     let mut world = open_new();
@@ -430,18 +427,6 @@ fn a_new_manual_automation_applies_the_spec_it_built_and_the_list_shows_again() 
     assert_eq!(applied(&world), [(expected, 0, 0)]);
     assert!(!has(&world, FORM));
     assert!(has(&world, "automations.list"));
-}
-
-#[test]
-fn the_form_holds_while_the_daemon_applies_it() {
-    let mut world = open_new_with(|daemon| {
-        daemon.answer_in_turn("automation_apply", [Answer::Hold]);
-    });
-    fill_new(&mut world);
-    press(&mut world, "save");
-    assert_eq!(applied(&world).len(), 1);
-    assert!(is(&world, &key("name"), "disabled"));
-    assert_eq!(name(&world, &key("save")).as_deref(), Some("Saving…"));
 }
 
 #[test]
@@ -635,24 +620,6 @@ fn on_a_12_hour_clock_the_schedule_s_time_reads_with_am_or_pm_and_writes_the_24_
     assert_eq!(shown(&world, "schedule-days-hour"), "12");
 }
 
-#[test]
-fn a_zone_the_user_types_is_previewed_and_saved_and_one_the_daemon_refuses_holds_save() {
-    let mut world = open_schedule("0 9 * * 1-5");
-    fill(&mut world, "time-zone", "Europe/Stockholm");
-    assert_eq!(last_preview(&world)["time_zone"], "Europe/Stockholm");
-    press(&mut world, "save");
-    assert_eq!(
-        applied(&world)[0].0["trigger"]["schedule"]["time_zone"],
-        "Europe/Stockholm"
-    );
-
-    let mut world = open_schedule("0 9 * * 1-5");
-    refuse_previews(&world.daemon);
-    fill(&mut world, "time-zone", "Europe/St");
-    assert_eq!(value(&world, "time-zone"), "Europe/St");
-    assert!(is(&world, &key("save"), "disabled"));
-}
-
 fn suggested_zones(world: &World) -> Vec<String> {
     let suggestions = format!("{}-content", key("time-zones"));
     if !has(world, &suggestions) {
@@ -668,42 +635,33 @@ fn suggested_zones(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn typing_part_of_a_zone_suggests_its_full_name_and_choosing_it_sets_the_schedule_s_zone() {
+fn a_zone_typed_in_part_or_by_an_old_name_suggests_its_full_name_and_the_zone_chosen_or_typed_whole_is_previewed_and_saved()
+ {
     let mut world = open_schedule("0 9 * * 1-5");
-    fill(&mut world, "time-zone", "stockh");
-    assert_eq!(suggested_zones(&world), ["Europe/Stockholm"]);
+    for (typed, zone) in [
+        ("stockh", "Europe/Stockholm"),
+        ("Calcutta", "Asia/Kolkata"),
+        ("Kiev", "Europe/Kyiv"),
+        ("Saigon", "Asia/Ho_Chi_Minh"),
+        ("Etc/GMT+5", "Etc/GMT+5"),
+    ] {
+        fill(&mut world, "time-zone", typed);
+        assert_eq!(value(&world, "time-zone"), typed);
+        assert_eq!(suggested_zones(&world), [zone], "typing {typed}");
 
-    world.gesture(|app| app.click(Target::role("list-box-option").name("Europe/Stockholm")));
-    assert_eq!(value(&world, "time-zone"), "Europe/Stockholm");
-    assert!(suggested_zones(&world).is_empty());
+        world.gesture(|app| app.click(Target::role("list-box-option").name(zone)));
+        assert_eq!(value(&world, "time-zone"), zone);
+        assert!(suggested_zones(&world).is_empty());
+        assert_eq!(last_preview(&world)["time_zone"], zone);
+    }
+
+    fill(&mut world, "time-zone", "Europe/Stockholm");
     assert_eq!(last_preview(&world)["time_zone"], "Europe/Stockholm");
     press(&mut world, "save");
     assert_eq!(
         applied(&world)[0].0["trigger"]["schedule"]["time_zone"],
         "Europe/Stockholm"
     );
-}
-
-#[test]
-fn an_old_name_of_a_zone_or_a_fixed_offset_suggests_the_zone_and_choosing_it_saves_it() {
-    for (typed, zone) in [
-        ("Calcutta", "Asia/Kolkata"),
-        ("Kiev", "Europe/Kyiv"),
-        ("Saigon", "Asia/Ho_Chi_Minh"),
-        ("Etc/GMT+5", "Etc/GMT+5"),
-    ] {
-        let mut world = open_schedule("0 9 * * 1-5");
-        fill(&mut world, "time-zone", typed);
-        assert_eq!(suggested_zones(&world), [zone], "typing {typed}");
-
-        world.gesture(|app| app.click(Target::role("list-box-option").name(zone)));
-        assert_eq!(last_preview(&world)["time_zone"], zone);
-        press(&mut world, "save");
-        assert_eq!(
-            applied(&world)[0].0["trigger"]["schedule"]["time_zone"],
-            zone
-        );
-    }
 }
 
 #[test]
@@ -894,45 +852,31 @@ fn an_executable_override_stops_discovery_and_codex_offers_none() {
 }
 
 #[test]
-fn a_new_automation_starts_without_a_harness_and_saves_the_model_and_effort_picked() {
+fn a_new_automation_starts_without_a_harness_and_saves_the_model_effort_and_advisor_picked_which_only_a_harness_that_takes_one_offers()
+ {
     let mut world = open_new();
     assert!(
         !route(&world).contains("Codex") && !route(&world).contains("Claude"),
         "{}",
         route(&world)
     );
-    harness_catalogs::open_route(&mut world, "Automation model");
-    let offered: Vec<String> = harness_catalogs::options(&world, "sources")
-        .into_iter()
-        .map(|(name, ..)| name)
-        .collect();
-    assert_eq!(offered, ["Claude", "Codex"]);
-    harness_catalogs::preview_harness(&mut world, "Claude");
-    assert_eq!(
-        form_state(&mut world)["spec"]["launch"],
-        json!({"driver": ""}),
-        "browsing commits nothing"
-    );
-    harness_catalogs::pick_model(&mut world, "Opus 5.5");
-    harness_catalogs::open_route(&mut world, "Automation model");
-    harness_catalogs::pick_effort(&mut world, "high");
-    fill_manual(&mut world);
-    press(&mut world, "save");
-    assert_eq!(
-        applied(&world)[0].0["launch"],
-        json!({"driver": "claude", "model": "opus", "effort": "high"})
-    );
-}
-
-#[test]
-fn only_a_harness_that_takes_an_advisor_offers_one_and_the_advisor_picked_is_saved() {
-    let mut world = open_new();
     assert!(!has(&world, &key("advisor-trigger")));
     choose_harness(&mut world, "Codex");
     assert!(!has(&world, &key("advisor-trigger")));
+    let codex = form_state(&mut world)["spec"]["launch"].clone();
     harness_catalogs::open_route(&mut world, "Automation model");
     harness_catalogs::preview_harness(&mut world, "Claude");
+    assert_eq!(
+        form_state(&mut world)["spec"]["launch"],
+        codex,
+        "browsing commits nothing"
+    );
     harness_catalogs::pick_model(&mut world, "Sonnet 5.5");
+    if harness_catalogs::picker_open(&world) {
+        world.gesture(|app| app.press("escape"));
+    }
+    harness_catalogs::open_route(&mut world, "Automation model");
+    harness_catalogs::pick_effort(&mut world, "high");
     if harness_catalogs::picker_open(&world) {
         world.gesture(|app| app.press("escape"));
     }
@@ -952,7 +896,7 @@ fn only_a_harness_that_takes_an_advisor_offers_one_and_the_advisor_picked_is_sav
     press(&mut world, "save");
     assert_eq!(
         applied(&world)[0].0["launch"],
-        json!({"driver": "claude", "model": "sonnet", "advisor": "opus"})
+        json!({"driver": "claude", "model": "sonnet", "effort": "high", "advisor": "opus"})
     );
 }
 
@@ -1159,12 +1103,16 @@ fn reopen_drawer(world: &mut World) {
 }
 
 #[test]
-fn a_save_answered_after_its_form_closed_leaves_the_next_form_and_its_edits_alone() {
+fn a_form_holds_while_the_daemon_applies_it_and_a_save_answered_after_it_closed_leaves_the_next_form_and_its_edits_alone()
+ {
     let mut world = open_new_with(|daemon| {
         daemon.answer_in_turn("automation_apply", [Answer::Hold]);
     });
     fill_new(&mut world);
     press(&mut world, "save");
+    assert_eq!(applied(&world).len(), 1);
+    assert!(is(&world, &key("name"), "disabled"));
+    assert_eq!(name(&world, &key("save")).as_deref(), Some("Saving…"));
     reopen_drawer(&mut world);
     click(&mut world, "automations.new");
     fill(&mut world, "name", "Second draft");

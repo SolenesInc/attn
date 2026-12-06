@@ -113,8 +113,11 @@ func TestApplyingAHarnessChangeTurnsTheLetterIntoASessionOnTheNewHarness(t *test
 	if next.Harness != fakeagent.Codex || next.Resumed || crewLaunchFlag(next.Argv, "--model") != "" {
 		t.Fatalf("the successor launched %s resumed=%v argv %q, want a fresh codex on its default model", next.Harness, next.Resumed, next.Argv)
 	}
-	if instructions := w.CodexServer().Instructions(next.ConversationID); !strings.Contains(instructions, "crew member of this attn home") {
-		t.Errorf("the codex successor launched without its crew priming: %q", instructions)
+	instructions := w.CodexServer().Instructions(next.ConversationID)
+	for _, want := range []string{"crew member of this attn home", "## How you work", "#901 is waiting on review."} {
+		if !strings.Contains(instructions, want) {
+			t.Errorf("the codex successor launched without %q in its instructions: %q", want, instructions)
+		}
 	}
 	if got, want := next.Prompted(), prompts.RenderText("crew", "successor", prompts.Values{}); got != want {
 		t.Errorf("the successor was asked %q, want the successor prompt", got)

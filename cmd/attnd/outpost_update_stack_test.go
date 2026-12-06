@@ -28,104 +28,6 @@ func awaitOutpostInstall(app *testworld.Peer) protocol.OutpostInfo {
 	return result.Outposts[0]
 }
 
-func TestSSHUpdateKeepsShellAndReconnectNeverInstalls(t *testing.T) {
-	ssh := testworld.NewSSH(t)
-	remote, home := testworld.NewStack(t), testworld.NewStack(t)
-	old := testworld.AttnUpdateBinary(t, "before-update", "source", "")
-	remote.RunFrom(old)
-	home.RunFrom(old)
-	ssh.Use(home.World)
-	ssh.Route("update-outpost", remote)
-	home.Start()
-	app := home.App()
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "update-outpost"})
-	row := awaitOutpostInstall(app)
-	if row.Update.Phase != protocol.OutpostUpdatePhaseDone {
-		t.Fatal(row.Update)
-	}
-	host := row.ID
-	shell := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
-	pidPath := filepath.Join(remote.Dir, "shell.pid")
-	app.TypeLine(shell, "echo $$ > "+pidPath+"; echo survived-$((1+1))")
-	app.AwaitScreen(shell, "survived-2")
-	before, err := os.ReadFile(pidPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	next := testworld.AttnUpdateBinary(t, "after-update", "source", "")
-	home.Stop()
-	home.RunFrom(next)
-	home.InstallsOnOutposts(next, "")
-	home.Start()
-	app = home.App()
-	row = outpostStateOnConnect(app, "outpost", protocol.OutpostStateRefused)
-	installed, err := os.ReadFile(ssh.InstallPath(remote))
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldBytes, err := os.ReadFile(old)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sha256.Sum256(installed) != sha256.Sum256(oldBytes) {
-		t.Fatal("reconnect changed install path")
-	}
-	if !strings.Contains(protocol.Deref(row.LastError), "before-update") {
-		t.Fatalf("refusal omits found build: %+v", row)
-	}
-	app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: host})
-	row = awaitOutpostInstall(app)
-	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected || !strings.Contains(protocol.Deref(row.Build), "after-update") {
-		t.Fatalf("update: %+v %+v", row, row.Update)
-	}
-	previous, err := os.ReadFile(ssh.InstallPath(remote) + ".previous")
-	if err != nil || sha256.Sum256(previous) != sha256.Sum256(oldBytes) {
-		t.Fatalf("previous binary: %v", err)
-	}
-	app.TypeLine(shell, "echo $$ > "+pidPath+"; echo still-$((2+2))")
-	app.AwaitScreen(shell, "still-4")
-	after, err := os.ReadFile(pidPath)
-	if err != nil || string(before) != string(after) {
-		t.Fatalf("shell PID changed %s -> %s: %v", before, after, err)
-	}
-	t.Logf("Update connected on %s; shell PID %s survived", protocol.Deref(row.Build), strings.TrimSpace(string(after)))
-	home.Stop()
-	if err := os.Remove(ssh.InstallPath(remote)); err != nil {
-		t.Fatal(err)
-	}
-	home.Start()
-	app = home.App()
-	row = outpostStateOnConnect(app, "outpost", protocol.OutpostStateRefused)
-	if protocol.Deref(row.Build) != "nothing installed" {
-		t.Fatalf("missing path kept stale build: %+v", row)
-	}
-	app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: host})
-	row = awaitOutpostInstall(app)
-	if row.Update.Phase != protocol.OutpostUpdatePhaseDone {
-		t.Fatalf("reinstall: %+v", row.Update)
-	}
-	retained, err := os.ReadFile(ssh.InstallPath(remote) + ".previous")
-	if err != nil || sha256.Sum256(retained) != sha256.Sum256(oldBytes) {
-		t.Fatalf("reinstall lost previous build: %v", err)
-	}
-	t.Log("a missing install path replaced the stale build label; Update restored it and kept the existing rollback")
-
-	app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: host})
-	testworld.Await[protocol.OutpostsUpdatedMessage](app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
-	if _, err := os.Stat(ssh.InstallPath(remote)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(ssh.InstallPath(remote) + ".previous"); err != nil {
-		t.Fatal(err)
-	}
-	conn, err := remote.DialUnix()
-	if err == nil {
-		conn.Close()
-		t.Fatal("Remove left the remote daemon socket live")
-	}
-	t.Log("Remove stopped the remote instance and retained both binaries and its data")
-}
-
 const terminalOwner = `sh -c 'basename "$(ps -o comm= -p $(ps -o ppid= -p $PPID))"'`
 
 func sha256OfFile(t *testing.T, path string) [32]byte {
@@ -137,7 +39,7 @@ func sha256OfFile(t *testing.T, path string) [32]byte {
 	return sha256.Sum256(data)
 }
 
-func TestAnUpdateCarriesTheHostToAnOutpostAndATerminalInTheHostSurvivesIt(t *testing.T) {
+func TestOnlyAddAndUpdateInstallOnAnOutpostAndATerminalInTheHostSurvivesTheUpdate(t *testing.T) {
 	const beforeFormat, afterFormat = "current", "next"
 	before := testworld.AttnUpdateBinaryWithSnapshotFormat(t, "before-update", beforeFormat)
 	after := testworld.AttnUpdateBinaryWithSnapshotFormat(t, "after-update", afterFormat)
@@ -191,10 +93,19 @@ func TestAnUpdateCarriesTheHostToAnOutpostAndATerminalInTheHostSurvivesIt(t *tes
 	home.Start()
 	app = home.App()
 	row = outpostStateOnConnect(app, "outpost", protocol.OutpostStateRefused)
+	if sha256OfFile(t, ssh.InstallPath(remote)) != sha256OfFile(t, before) {
+		t.Fatal("a reconnect on a newer build changed the installed attn")
+	}
+	if !strings.Contains(protocol.Deref(row.LastError), "before-update") {
+		t.Fatalf("the refusal omits the build it found: %+v", row)
+	}
 	app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: host})
 	row = awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected || !strings.Contains(protocol.Deref(row.Build), "after-update") {
 		t.Fatalf("Update: %+v %+v", row, row.Update)
+	}
+	if sha256OfFile(t, ssh.InstallPath(remote)+".previous") != sha256OfFile(t, before) {
+		t.Fatal("Update did not keep the previous attn")
 	}
 	if sha256OfFile(t, installedHost) != sha256OfFile(t, hostAfter) {
 		t.Fatal("Update did not replace the host beside attn")
@@ -219,6 +130,39 @@ func TestAnUpdateCarriesTheHostToAnOutpostAndATerminalInTheHostSurvivesIt(t *tes
 	app.TypeLine(fresh, `echo "fresh=$(`+terminalOwner+`)"`)
 	app.AwaitScreen(fresh, "fresh="+ptyhost.BinaryName)
 	t.Logf("shell PID %s kept its host across %s -> %s, and a new terminal started in the host", strings.TrimSpace(string(shellAfter)), beforeFormat, afterFormat)
+
+	home.Stop()
+	if err := os.Remove(ssh.InstallPath(remote)); err != nil {
+		t.Fatal(err)
+	}
+	home.Start()
+	app = home.App()
+	row = outpostStateOnConnect(app, "outpost", protocol.OutpostStateRefused)
+	if protocol.Deref(row.Build) != "nothing installed" {
+		t.Fatalf("a missing install path kept the stale build: %+v", row)
+	}
+	app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: host})
+	row = awaitOutpostInstall(app)
+	if row.Update.Phase != protocol.OutpostUpdatePhaseDone {
+		t.Fatalf("reinstall: %+v", row.Update)
+	}
+	if sha256OfFile(t, ssh.InstallPath(remote)+".previous") != sha256OfFile(t, before) {
+		t.Fatal("the reinstall lost the previous attn")
+	}
+	t.Log("a missing install path replaced the stale build label; Update restored it and kept the existing rollback")
+
+	app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: host})
+	testworld.Await[protocol.OutpostsUpdatedMessage](app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
+	for _, kept := range []string{ssh.InstallPath(remote), ssh.InstallPath(remote) + ".previous"} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if conn, err := remote.DialUnix(); err == nil {
+		conn.Close()
+		t.Fatal("Remove left the remote daemon socket live")
+	}
+	t.Log("Remove stopped the remote instance and retained both binaries and its data")
 }
 
 func outpostWithMatchingBuild(t *testing.T) (*testworld.SSH, *testworld.Stack, *testworld.Stack) {

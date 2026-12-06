@@ -99,6 +99,15 @@ func TestHomeGatewayListsAChiefBetweenSessionsAndKeepsTheOtherProfilesCrewOut(t 
 			t.Errorf("a phone of profile Work was shown %+v from the other profile", member)
 		}
 	}
+	workPhone.startCrew("other-profile", "keel")
+	var refused homegateway.HomeGatewayCrewStartResult
+	workPhone.next("crew_start_result", &refused)
+	if refused.Error == nil {
+		t.Errorf("a phone of profile Work started Keel of the other profile: %+v", refused)
+	}
+	if got := crewSessionCount(t, w.Client()); got != 0 {
+		t.Errorf("a refused start left %d sessions, want none", got)
+	}
 
 	phone := connectPhone(t, w, "phone", app.SelectedProfile())
 	phone.hello(homegateway.APIVersion)
@@ -167,24 +176,5 @@ func TestAPhoneStartsAMemberBetweenSessionsOnceAndHearsARefusalWithTheHomesReaso
 	}
 	if got := crewSessionCount(t, cli); got != 1 {
 		t.Errorf("a refused start left %d sessions, want 1", got)
-	}
-}
-
-func TestAHomeRefusesAStartOfAMemberOfAnotherProfile(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
-	work := createProfile(app, "Work")
-
-	phone := connectPhone(t, w, "phone", work.ID)
-	phone.hello(homegateway.APIVersion)
-	phone.startCrew("other-profile", "keel")
-	var refused homegateway.HomeGatewayCrewStartResult
-	phone.next("crew_start_result", &refused)
-	if refused.Error == nil {
-		t.Errorf("a phone of profile Work started Keel of the other profile: %+v", refused)
-	}
-	if got := crewSessionCount(t, cli); got != 0 {
-		t.Errorf("a refused start left %d sessions, want none", got)
 	}
 }

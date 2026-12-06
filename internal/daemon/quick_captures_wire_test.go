@@ -190,30 +190,6 @@ func TestQuickCaptureHistoryPagesWithoutReadingAndReportsMissingIdentity(t *test
 	}
 }
 
-func TestQuickCaptureHistoryRefusesTheAgentSocket(t *testing.T) {
-	w := newWorld(t)
-	cli, app := w.Client(), w.TrustedApp()
-	quickCapture, asset := uuid.NewString(), uuid.NewString()
-	uploadQuickCapture(t, app, quickCapture, asset, quickCapturePNG(t), true)
-	if _, err := app.QuickCapture(protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, CaptureID: quickCapture, Mailbox: toTheChief(), Content: "User request", AttachmentIds: []string{asset}}); err != nil {
-		t.Fatal(err)
-	}
-	for _, msg := range []any{
-		protocol.QuickCaptureGetMessage{Cmd: protocol.CmdQuickCaptureGet, CaptureID: quickCapture},
-		protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 1},
-	} {
-		if _, err := cli.QuickCapture(msg); err == nil || !strings.Contains(err.Error(), "app-only") {
-			t.Fatalf("agent history %T: %v", msg, err)
-		}
-	}
-	if _, err := cli.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: asset}); err != nil {
-		t.Fatalf("agent retrieval refused: %v", err)
-	}
-	if r := quickCaptureRecord(t, app, quickCapture); r.ReadAt != nil {
-		t.Fatalf("agent mutated quick capture: %+v", r)
-	}
-}
-
 type quickCaptureAuthor interface {
 	QuickCapture(any) (*protocol.QuickCaptureResult, error)
 	Attachment(any) (*protocol.AttachmentResult, error)
@@ -270,6 +246,18 @@ func TestQuickCaptureAuthoringRequiresTheTrustedAppIdentity(t *testing.T) {
 	}
 	if _, err := trusted.QuickCapture(send); err != nil {
 		t.Fatal(err)
+	}
+	agent := w.Client()
+	for _, msg := range []any{
+		protocol.QuickCaptureGetMessage{Cmd: protocol.CmdQuickCaptureGet, CaptureID: quickCapture},
+		protocol.QuickCaptureListMessage{Cmd: protocol.CmdQuickCaptureList, Limit: 1},
+	} {
+		if _, err := agent.QuickCapture(msg); err == nil || !strings.Contains(err.Error(), "app-only") {
+			t.Fatalf("agent history %T: %v", msg, err)
+		}
+	}
+	if _, err := agent.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: asset}); err != nil {
+		t.Fatalf("agent retrieval refused: %v", err)
 	}
 	if r := quickCaptureRecord(t, trusted, quickCapture); r.ReadAt != nil {
 		t.Fatalf("untrusted quick capture mutation: %+v", r)

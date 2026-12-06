@@ -11,18 +11,20 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestSharedCodexSeedReadsUseTheirProfileWithoutACurrentSession(t *testing.T) {
+func TestAnUnresolvedCodexThreadReadsByProfileAndWritesOnlyWithASession(t *testing.T) {
 	t.Parallel()
-	s := testworld.NewStack(t)
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	s.Start()
 	app := s.App()
 	home := app.SelectedProfile()
+	parent := s.Spawn(app, fakeagent.Codex, s.Path("shop"))
+	s.Launched(parent)
 	created := testworld.Request(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
 	if !created.Success {
 		t.Fatalf("create Side: %+v", created)
 	}
 	first := plant(t, s, "Home task", "--profile", home, "-m", "Home body")
-	plant(t, s, "Side task", "--profile", created.Profile.ID)
+	second := plant(t, s, "Side task", "--profile", created.Profile.ID)
 	if got := s.Attn("seed", "note", first.ID, "-m", "Home note", "--profile", home); got.Code != 0 {
 		t.Fatalf("write fixture note: %+v", got)
 	}
@@ -61,23 +63,6 @@ func TestSharedCodexSeedReadsUseTheirProfileWithoutACurrentSession(t *testing.T)
 	if shown.Code != 0 || !strings.Contains(shown.Stdout, "Home body") || strings.Contains(shown.Stdout, "unattributed") {
 		t.Errorf("refused mutations changed the seed: %+v", shown)
 	}
-}
-
-func TestAnExplicitProfileSelectsUnresolvedCodexReadsAndASessionRecoversWrites(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	s.Start()
-	app := s.App()
-	home := app.SelectedProfile()
-	parent := s.Spawn(app, fakeagent.Codex, s.Path("shop"))
-	s.Launched(parent)
-	created := testworld.Request(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
-	if !created.Success {
-		t.Fatalf("create Side: %+v", created)
-	}
-	first := plant(t, s, "Home task", "--profile", home)
-	second := plant(t, s, "Side task", "--profile", created.Profile.ID)
-	env := []string{"ATTN_INSIDE_APP=1", "ATTN_TERMINAL_ID=", "ATTN_CODEX_SHARED_PROFILE=" + home, "CODEX_THREAD_ID=unresolved-conversation"}
 	got := s.Run(testworld.Invocation{Args: []string{"seed", "show", second.ID, "--profile", "Side"}, Env: env})
 	if got.Code != 0 || !strings.Contains(got.Stdout, "Side task") {
 		t.Errorf("explicit profile without a resolved session: %+v", got)
@@ -94,8 +79,8 @@ func TestAnExplicitProfileSelectsUnresolvedCodexReadsAndASessionRecoversWrites(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(notes.Notes) != 1 || notes.Notes[0].Body != "Recovered writer" || string(stackAuthorSession(notes.Notes[0])) != parent {
-		t.Errorf("recovered write: %+v", notes.Notes)
+	if len(notes.Notes) == 0 || notes.Notes[0].Body != "Recovered writer" || string(stackAuthorSession(notes.Notes[0])) != parent {
+		t.Errorf("recovered write: %+v, want the parent's note newest", notes.Notes)
 	}
 }
 

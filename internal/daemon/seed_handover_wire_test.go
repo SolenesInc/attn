@@ -56,7 +56,8 @@ func TestAHandoverStartsTheSuccessorWhereThePredecessorLeftOff(t *testing.T) {
 	if got, err := os.ReadFile(unfinished); err != nil || string(got) != "still here" {
 		t.Errorf("the unfinished work reads %q (%v), want it intact", got, err)
 	}
-	prompt := w.Launched(string(successor.SessionID)).Prompted()
+	successorRun := w.Launched(string(successor.SessionID))
+	prompt := successorRun.Prompted()
 	if !strings.Contains(prompt, seedPointer(seed, true)) || strings.Contains(prompt, body) || strings.Contains(prompt, "Continue from the failing test.") {
 		t.Errorf("the successor was prompted %q, want a pointer to seed %s without the seed's body or handoff", prompt, seed)
 	}
@@ -107,27 +108,13 @@ func TestAHandoverStartsTheSuccessorWhereThePredecessorLeftOff(t *testing.T) {
 	if shown, err := cli.SeedShow(successor.SessionID, seed); err != nil || shown.Watching {
 		t.Errorf("after the retry the successor watches %s again (%v)", seed, err)
 	}
-	seedHandoverHeldBy(t, cli, seed, string(successor.SessionID), 1)
-}
 
-func TestAHandedOverSeedResumesTheSuccessorsConversation(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	predecessor := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	w.Launched(string(predecessor.SessionID))
-
-	successor, err := cli.Delegate(seedHandoverRequest("", predecessor.Directory, predecessor.SeedID, "Pick up where the tests failed."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := w.Launched(string(successor.SessionID))
 	closePane(app, sessionPane{session: string(successor.SessionID)})
-
-	if resumed := seedResumeRequest(app, predecessor.SeedID); !resumed.Success || protocol.Deref(resumed.SessionID) != successor.SessionID {
+	if resumed := seedResumeRequest(app, seed); !resumed.Success || protocol.Deref(resumed.SessionID) != successor.SessionID {
 		t.Fatalf("resuming the handed-over seed failed with %q, want %s relaunched", protocol.Deref(resumed.Error), successor.SessionID)
 	}
-	seedResumeContinues(t, w, first, string(successor.SessionID))
-	seedHandoverHeldBy(t, cli, predecessor.SeedID, string(successor.SessionID), 1)
+	seedResumeContinues(t, w, successorRun, string(successor.SessionID))
+	seedHandoverHeldBy(t, cli, seed, string(successor.SessionID), 1)
 }
 
 func TestAHandoverRecreatesTheSavedBranchAfterItsWorktreeWasDeleted(t *testing.T) {

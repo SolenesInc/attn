@@ -455,32 +455,7 @@ fn mark_all_read_marks_every_notification_and_the_broadcast_reads_the_feed_again
 }
 
 #[test]
-fn a_failed_read_says_why_and_try_again_reads_once_more() {
-    let mut world = start(vec![notification("a", "info", "One")]);
-    world.daemon.on("notification_list", |r| {
-        message(NotificationListResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("temporary list failure".into()),
-            ..NotificationListResultMessage::new()
-        })
-    });
-    open(&mut world);
-    assert_eq!(
-        name(&world, "notifications.state"),
-        "temporary list failure"
-    );
-
-    let feed = vec![notification("a", "info", "One")];
-    world
-        .daemon
-        .on("notification_list", move |r| listed(r, &feed));
-    click(&mut world, "notifications.retry");
-    assert!(has(&world, &row("a")));
-}
-
-#[test]
-fn another_profiles_feed_never_shows_while_the_new_one_loads_or_after_it_fails() {
+fn another_profiles_feed_never_shows_while_the_new_one_loads_fails_or_is_read_again() {
     let (mut world, _) = start_on(
         one_desktop(vec![session("s1", "idle")]),
         vec![notification("conflict", "warning", "Default's conflict")],
@@ -517,6 +492,19 @@ fn another_profiles_feed_never_shows_while_the_new_one_loads_or_after_it_fails()
     );
     assert!(!has(&world, &row("conflict")));
     assert!(world.daemon.sent_of("notification_mark_read").is_empty());
+
+    world.daemon.answer_in_turn(
+        "notification_list",
+        [Answer::Reply(message(NotificationListResultMessage {
+            success: true,
+            notifications: Some(vec![notification("side", "info", "Side's own")]),
+            unread_count: 1,
+            ..NotificationListResultMessage::new()
+        }))],
+    );
+    click(&mut world, "notifications.retry");
+    assert!(has(&world, &row("side")));
+    assert!(!has(&world, &row("conflict")));
 }
 
 #[test]

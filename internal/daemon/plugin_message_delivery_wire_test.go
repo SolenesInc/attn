@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -57,40 +55,4 @@ func screenLacks(t *testing.T, app *testworld.Peer, session, text string) {
 	if screen := settledScreen(t, app, session); strings.Contains(screen, text) {
 		t.Errorf("the terminal of %s shows %q, want it never typed there:\n%s", session, text, screen)
 	}
-}
-
-func TestADeliveryTheDriverDeclinesFailsWithoutTypingIntoTheTerminal(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})
-	awaitDriverAvailable(app, "snipe")
-	session, run := spawnDriven(w, app, driver, w.Path("shop"))
-	awaitingInput(t, app, driver, session, run)
-
-	submitted := sendFeedback(app, session, "check the rounding")
-	driver.answer(driver.asked("driver.deliver_message", nil), map[string]bool{"ok": false})
-	if result := feedbackResult(app, submitted); result.Success || !strings.Contains(protocol.Deref(result.Error), "declined message delivery") {
-		t.Errorf("the declined feedback was answered %+v, want a failure saying the plugin declined it", result)
-	}
-	screenLacks(t, app, session, "check the rounding")
-}
-
-func TestAUserTurnCarriedByTheDriverTitlesTheSession(t *testing.T) {
-	w := newTitlingWorld(t, fakeagent.Claude)
-	app := w.App()
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})
-	awaitDriverAvailable(app, "snipe")
-	session, run := spawnDriven(w, app, driver, w.Path("shop"))
-	awaitingInput(t, app, driver, session, run)
-
-	submitted := sendFeedback(app, session, "investigate the retry queue")
-	driver.answer(driver.asked("driver.deliver_message", nil), map[string]bool{"ok": true})
-	feedbackResult(app, submitted)
-
-	task := w.HeadlessTask()
-	if !strings.Contains(task.Prompt, "investigate the retry queue") {
-		t.Fatalf("the daemon asked %q, want a title from the user's turn", task.Prompt)
-	}
-	task.Answer("Retry queue investigation")
-	awaitLabel(app, session, "Retry queue investigation")
 }

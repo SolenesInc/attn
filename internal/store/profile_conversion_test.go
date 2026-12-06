@@ -209,6 +209,13 @@ func (f *legacyFixture) load(name string) legacyFixtureFile {
 func TestConversionOfARealInstallKeepsEveryLiveAgentWhereItWas(t *testing.T) {
 	f := newLegacyFixture(t)
 	file := f.load("legacy_workspaces.json")
+	const mutedPinned, snoozed = "workspace-u-16", "u-26"
+	f.exec(`UPDATE workspaces SET muted = 1, pinned = 1 WHERE id = ?`, mutedPinned)
+	f.exec(`UPDATE sessions SET pinned_at = '2026-09-01T00:00:00Z', turn_opened_at = ?, turn_settled_at = ?, turn_snoozed_until = ? WHERE id = ?`,
+		"2026-09-02T00:00:00.000000000Z", "2026-09-03T00:00:00.000000000Z", "2099-01-01T00:00:00.000000000Z", snoozed)
+	f.exec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at)
+		VALUES ('req', 'op', '{}', 'accepted', '', 'child', 'now', 'now')`)
+	f.exec(`INSERT INTO automation_definitions (id, name, enabled, revision, spec_json, created_at, updated_at) VALUES ('auto', 'nightly', 1, 1, '{}', 'now', 'now')`)
 	legacyTrees := make(map[string]layouttree.Node)
 	for _, layout := range file.Layouts {
 		tree, err := layouttree.DecodeLayout(layout.LayoutJSON)
@@ -233,6 +240,7 @@ func TestConversionOfARealInstallKeepsEveryLiveAgentWhereItWas(t *testing.T) {
 	if got := slotsOf(desktops); !reflect.DeepEqual(got, []int{1, 2, 3, 4, 5}) {
 		t.Fatalf("slots = %v, want the five groups in slots 1-5 by rank", got)
 	}
+	placed := placements(desktops)
 	for i, group := range view.Manifest.Groups {
 		desktop := desktops[i]
 		if group.DesktopID != desktop.ID {
@@ -245,6 +253,9 @@ func TestConversionOfARealInstallKeepsEveryLiveAgentWhereItWas(t *testing.T) {
 		if !reflect.DeepEqual(got, legacyLeaves) {
 			t.Fatalf("group %s leaves = %v, want the legacy leaves %v", group.ID, got, legacyLeaves)
 		}
+		if group.ID == mutedPinned && placed[snoozed] != desktop.ID {
+			t.Fatalf("placements = %+v, want the agent of the muted, pinned workspace placed on its desktop %s like any other", placed, desktop.ID)
+		}
 	}
 	open := 0
 	for _, session := range file.Sessions {
@@ -252,7 +263,7 @@ func TestConversionOfARealInstallKeepsEveryLiveAgentWhereItWas(t *testing.T) {
 			open++
 		}
 	}
-	if placed := placements(desktops); len(placed) != open {
+	if len(placed) != open {
 		t.Fatalf("%d agents placed, want every one of the %d open sessions", len(placed), open)
 	}
 	profile, err := s.GetProfile(view.Manifest.ProfileID)
@@ -262,6 +273,24 @@ func TestConversionOfARealInstallKeepsEveryLiveAgentWhereItWas(t *testing.T) {
 	var unstamped int
 	if err := s.db.QueryRow(`SELECT count(*) FROM sessions WHERE profile_id != ?`, profile.ID).Scan(&unstamped); err != nil || unstamped != 0 {
 		t.Fatalf("%d sessions (closed ones included) lack the Default profile (%v)", unstamped, err)
+	}
+	for _, table := range []string{"delegation_operations", "automation_definitions"} {
+		var profileID string
+		if err := s.db.QueryRow(`SELECT profile_id FROM ` + table).Scan(&profileID); err != nil || profileID != profile.ID {
+			t.Fatalf("%s profile_id = %q (%v), want Default %s", table, profileID, err, profile.ID)
+		}
+	}
+	want := TurnStamps{
+		OpenedAt:     time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC),
+		SettledAt:    time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC),
+		SnoozedUntil: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	if got := s.TurnStamps(snoozed); !got.OpenedAt.Equal(want.OpenedAt) || !got.SettledAt.Equal(want.SettledAt) || !got.SnoozedUntil.Equal(want.SnoozedUntil) {
+		t.Fatalf("turn stamps = %+v, want %+v carried through the upgrade", got, want)
+	}
+	var pinnedColumns int
+	if err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('sessions') WHERE name = 'pinned_at'`).Scan(&pinnedColumns); err != nil || pinnedColumns != 0 {
+		t.Fatalf("sessions.pinned_at survived the upgrade (%v)", err)
 	}
 	assertWorkspaceSchemaRetired(t, s.db)
 }
@@ -310,11 +339,14 @@ func TestConversionFillsTheNineSlotsByRankAndKeepsTheRestAsExtras(t *testing.T) 
 	}
 }
 
-func TestConversionPreservesMixedTreesRatiosAndPendingAgents(t *testing.T) {
+func TestConversionPreservesMixedTreesRatiosAndPendingAgentsAndResolvesDuplicatePlacements(t *testing.T) {
 	f := newLegacyFixture(t)
 	f.session("live", false)
 	f.session("pending", false)
 	f.session("closed", true)
+	f.session("twice", false)
+	f.session("first-owner", false)
+	f.session("second-owner", false)
 	tree := split(layouttree.DirectionVertical, 0.7, true,
 		split(layouttree.DirectionHorizontal, 0.5, false, pane("pane-live"), pane("pane-closed")),
 		split(layouttree.DirectionHorizontal, 0.4, true, tile("tile-doc"), split(layouttree.DirectionVertical, 0.5, false, pane("pane-pending"), pane("pane-ghost"))))
@@ -323,6 +355,12 @@ func TestConversionPreservesMixedTreesRatiosAndPendingAgents(t *testing.T) {
 		legacyPaneRow{PaneID: "pane-closed", SessionID: "closed"},
 		legacyPaneRow{PaneID: "pane-pending", SessionID: "pending", Status: "spawning"},
 		legacyPaneRow{PaneID: "pane-missing", SessionID: "never-existed"})
+	f.workspace("older", split(layouttree.DirectionVertical, 0.5, false, pane("pane-a"), pane("pane-shared")), "pane-a",
+		legacyPaneRow{PaneID: "pane-a", SessionID: "twice", UpdatedAt: "2026-09-01T00:00:00Z"},
+		legacyPaneRow{PaneID: "pane-shared", SessionID: "first-owner"})
+	f.workspace("newer", split(layouttree.DirectionVertical, 0.5, false, pane("pane-b"), pane("pane-shared")), "pane-shared",
+		legacyPaneRow{PaneID: "pane-b", SessionID: "twice", UpdatedAt: "2026-09-02T00:00:00Z"},
+		legacyPaneRow{PaneID: "pane-shared", SessionID: "second-owner"})
 	_, view, desktops := f.mustConvert()
 
 	desktop := desktops[0]
@@ -349,6 +387,27 @@ func TestConversionPreservesMixedTreesRatiosAndPendingAgents(t *testing.T) {
 	if !reflect.DeepEqual(reasons, map[string]string{"pane-closed": profilemigration.DropReasonSessionClosed, "pane-ghost": profilemigration.DropReasonNoPaneRow}) {
 		t.Fatalf("dropped panes = %+v", view.Manifest.DroppedPanes)
 	}
+
+	older, newer := desktops[1], desktops[2]
+	placed := placements(desktops)
+	if placed["twice"] != newer.ID {
+		t.Fatalf("the agent placed twice landed on %s, want the newer placement on %s", placed["twice"], newer.ID)
+	}
+	if !reflect.DeepEqual(view.Manifest.DroppedPlacements, []profilemigration.DroppedPlacement{{
+		SessionID: "twice", WorkspaceID: "older", PaneID: "pane-a", KeptWorkspaceID: "newer", KeptPaneID: "pane-b",
+	}}) {
+		t.Fatalf("dropped placements = %+v", view.Manifest.DroppedPlacements)
+	}
+	if len(view.Manifest.RenamedPanes) != 1 || view.Manifest.RenamedPanes[0].WorkspaceID != "newer" || view.Manifest.RenamedPanes[0].From != "pane-shared" {
+		t.Fatalf("renamed panes = %+v, want the second pane-shared renamed", view.Manifest.RenamedPanes)
+	}
+	renamed := view.Manifest.RenamedPanes[0].To
+	if newer.ActivePaneID != renamed || !layouttree.HasPane(newer.Tree, renamed) {
+		t.Fatalf("newer desktop = %+v, want its active pane renamed to %s", newer, renamed)
+	}
+	if placed["first-owner"] != older.ID || placed["second-owner"] != newer.ID {
+		t.Fatalf("placements = %+v, want each owner of pane-shared kept on its own desktop", placed)
+	}
 }
 
 func sameShape(got, want layouttree.Node) bool {
@@ -364,79 +423,6 @@ func sameShape(got, want layouttree.Node) bool {
 		}
 	}
 	return true
-}
-
-func TestConversionKeepsTheNewestOfDuplicatePlacementsAndRenamesCollidingPanes(t *testing.T) {
-	f := newLegacyFixture(t)
-	f.session("twice", false)
-	f.session("first-owner", false)
-	f.session("second-owner", false)
-	f.workspace("older", split(layouttree.DirectionVertical, 0.5, false, pane("pane-a"), pane("pane-shared")), "pane-a",
-		legacyPaneRow{PaneID: "pane-a", SessionID: "twice", UpdatedAt: "2026-09-01T00:00:00Z"},
-		legacyPaneRow{PaneID: "pane-shared", SessionID: "first-owner"})
-	f.workspace("newer", split(layouttree.DirectionVertical, 0.5, false, pane("pane-b"), pane("pane-shared")), "pane-shared",
-		legacyPaneRow{PaneID: "pane-b", SessionID: "twice", UpdatedAt: "2026-09-02T00:00:00Z"},
-		legacyPaneRow{PaneID: "pane-shared", SessionID: "second-owner"})
-	_, view, desktops := f.mustConvert()
-
-	placed := placements(desktops)
-	if placed["twice"] != desktops[1].ID {
-		t.Fatalf("the agent placed twice landed on %s, want the newer placement on %s", placed["twice"], desktops[1].ID)
-	}
-	if !reflect.DeepEqual(view.Manifest.DroppedPlacements, []profilemigration.DroppedPlacement{{
-		SessionID: "twice", WorkspaceID: "older", PaneID: "pane-a", KeptWorkspaceID: "newer", KeptPaneID: "pane-b",
-	}}) {
-		t.Fatalf("dropped placements = %+v", view.Manifest.DroppedPlacements)
-	}
-	if len(view.Manifest.RenamedPanes) != 1 || view.Manifest.RenamedPanes[0].WorkspaceID != "newer" || view.Manifest.RenamedPanes[0].From != "pane-shared" {
-		t.Fatalf("renamed panes = %+v, want the second pane-shared renamed", view.Manifest.RenamedPanes)
-	}
-	renamed := view.Manifest.RenamedPanes[0].To
-	if desktops[1].ActivePaneID != renamed || !layouttree.HasPane(desktops[1].Tree, renamed) {
-		t.Fatalf("newer desktop = %+v, want its active pane renamed to %s", desktops[1], renamed)
-	}
-	if placed["first-owner"] != desktops[0].ID || placed["second-owner"] != desktops[1].ID {
-		t.Fatalf("placements = %+v, want each owner of pane-shared kept on its own desktop", placed)
-	}
-}
-
-func TestTheUpgradeDropsMuteAndPinButKeepsSnoozeAndTurnStamps(t *testing.T) {
-	f := newLegacyFixture(t)
-	f.agentWorkspace("muted-pinned", "snoozed")
-	f.exec(`UPDATE workspaces SET muted = 1, pinned = 1 WHERE id = 'muted-pinned'`)
-	f.exec(`UPDATE sessions SET pinned_at = '2026-09-01T00:00:00Z', turn_opened_at = ?, turn_settled_at = ?, turn_snoozed_until = ? WHERE id = 'snoozed'`,
-		"2026-09-02T00:00:00.000000000Z", "2026-09-03T00:00:00.000000000Z", "2099-01-01T00:00:00.000000000Z")
-	s, _, desktops := f.mustConvert()
-
-	want := TurnStamps{
-		OpenedAt:     time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC),
-		SettledAt:    time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC),
-		SnoozedUntil: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
-	}
-	if got := s.TurnStamps("snoozed"); !got.OpenedAt.Equal(want.OpenedAt) || !got.SettledAt.Equal(want.SettledAt) || !got.SnoozedUntil.Equal(want.SnoozedUntil) {
-		t.Fatalf("turn stamps = %+v, want %+v carried through the upgrade", got, want)
-	}
-	if placed := placements(desktops); placed["snoozed"] != desktops[0].ID {
-		t.Fatalf("placements = %+v, want the agent of the muted, pinned workspace placed like any other", placed)
-	}
-	var pinnedColumns int
-	if err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('sessions') WHERE name = 'pinned_at'`).Scan(&pinnedColumns); err != nil || pinnedColumns != 0 {
-		t.Fatalf("sessions.pinned_at survived the upgrade (%v)", err)
-	}
-}
-
-func TestConversionStampsLaunchesRunsAndDefinitionsWithDefault(t *testing.T) {
-	f := newLegacyFixture(t)
-	f.exec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at)
-		VALUES ('req', 'op', '{}', 'accepted', '', 'child', 'now', 'now')`)
-	f.exec(`INSERT INTO automation_definitions (id, name, enabled, revision, spec_json, created_at, updated_at) VALUES ('auto', 'nightly', 1, 1, '{}', 'now', 'now')`)
-	s, view, _ := f.mustConvert()
-	for _, table := range []string{"delegation_operations", "automation_definitions"} {
-		var profileID string
-		if err := s.db.QueryRow(`SELECT profile_id FROM ` + table).Scan(&profileID); err != nil || profileID != view.Manifest.ProfileID {
-			t.Fatalf("%s profile_id = %q (%v), want Default %s", table, profileID, err, view.Manifest.ProfileID)
-		}
-	}
 }
 
 func TestAFailedUpgradeOfAnUnversionedLegacyDatabaseRecordsNoVersion(t *testing.T) {

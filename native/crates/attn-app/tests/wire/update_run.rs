@@ -195,28 +195,6 @@ fn a_running_update_shows_its_phase_and_each_outposts_step_and_cannot_be_dismiss
 }
 
 #[test]
-fn outposts_at_the_same_step_share_one_note() {
-    let world = showing(run(
-        "r1",
-        "staging",
-        vec![
-            outpost("o1", "sandbox", "staging", Some("sending")),
-            outpost("o2", "oma", "staging", Some("sending")),
-            outpost("o3", "laptop", "staging", Some("verifying")),
-        ],
-    ));
-    assert_eq!(
-        name(&world, "update-run.outpost.o1").as_deref(),
-        Some("sandbox and oma: Copying it over.")
-    );
-    assert!(!has(&world, "update-run.outpost.o2"));
-    assert_eq!(
-        name(&world, "update-run.outpost.o3").as_deref(),
-        Some("laptop: Checking it runs.")
-    );
-}
-
-#[test]
 fn a_failed_run_retries_whole_or_without_the_outpost_that_failed() {
     let mut world = showing(run(
         "r1",
@@ -745,23 +723,26 @@ fn an_outpost_the_home_could_not_update_keeps_the_app_machines_banner_open_and_n
     box_row.role = Some("outpost".into());
     box_row.reason = Some("unreachable".into());
     box_row.action = Some("Update outpost".into());
-    let mut world = showing(home_run(
-        "done",
-        vec![
-            machine("home", "done", "0.16.1", None, None, None),
-            machine("app_machine", "done", "0.16.1", None, None, None),
-            UpdateOutpostProgress {
-                role: Some("outpost".into()),
-                ..outpost(
-                    "dialer",
-                    "dialer",
-                    "skipped",
-                    Some("It dials this home; update attn on that machine."),
-                )
-            },
-            box_row,
-        ],
-    ));
+    let left_behind = |box_row: UpdateOutpostProgress| {
+        home_run(
+            "done",
+            vec![
+                machine("home", "done", "0.16.1", None, None, None),
+                machine("app_machine", "done", "0.16.1", None, None, None),
+                UpdateOutpostProgress {
+                    role: Some("outpost".into()),
+                    ..outpost(
+                        "dialer",
+                        "dialer",
+                        "skipped",
+                        Some("It dials this home; update attn on that machine."),
+                    )
+                },
+                box_row,
+            ],
+        )
+    };
+    let mut world = showing(left_behind(box_row.clone()));
     assert_eq!(
         name(&world, "update-run.text").as_deref(),
         Some("Updated oma; box stays on its build."),
@@ -780,6 +761,16 @@ fn an_outpost_the_home_could_not_update_keeps_the_app_machines_banner_open_and_n
     let sent = world.daemon.sent_of("update_outpost");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["id"], "o1");
+
+    box_row.state = "failed".into();
+    box_row.reason = Some("not_back".into());
+    box_row.detail = Some("switched to 0.16.1 and did not connect on it within 1m0s".into());
+    box_row.build = Some("0.16.1 (source git:0.16.1, protocol p)".into());
+    change(&mut world, left_behind(box_row));
+    assert_eq!(
+        name(&world, "update-run.text").as_deref(),
+        Some("Updated oma; box switched and did not connect again.")
+    );
 }
 
 #[test]
@@ -806,32 +797,6 @@ fn a_home_update_cut_after_its_rows_finished_says_it_failed_and_why() {
 }
 
 #[test]
-fn an_outpost_that_switched_and_did_not_come_back_is_named_so_and_its_build_unconfirmed() {
-    let mut box_row = outpost(
-        "o1",
-        "box",
-        "failed",
-        Some("switched to 0.16.1 and did not connect on it within 1m0s"),
-    );
-    box_row.role = Some("outpost".into());
-    box_row.reason = Some("not_back".into());
-    box_row.action = Some("Update outpost".into());
-    box_row.build = Some("0.16.1 (source git:0.16.1, protocol p)".into());
-    let world = showing(home_run(
-        "done",
-        vec![
-            machine("home", "done", "0.16.1", None, None, None),
-            machine("app_machine", "done", "0.16.1", None, None, None),
-            box_row,
-        ],
-    ));
-    assert_eq!(
-        name(&world, "update-run.text").as_deref(),
-        Some("Updated oma; box switched and did not connect again.")
-    );
-}
-
-#[test]
 fn a_run_that_ends_under_the_pointer_holds_its_countdown_until_the_pointer_leaves() {
     let mut world = showing(run("r1", "applying", vec![]));
     hover(&mut world, true);
@@ -846,4 +811,26 @@ fn a_run_that_ends_under_the_pointer_holds_its_countdown_until_the_pointer_leave
     hover(&mut world, false);
     world.advance(Duration::from_secs(5));
     assert!(!has(&world, BANNER));
+}
+
+#[test]
+fn outposts_at_the_same_step_share_one_note() {
+    let world = showing(run(
+        "r1",
+        "staging",
+        vec![
+            outpost("o1", "sandbox", "staging", Some("sending")),
+            outpost("o2", "oma", "staging", Some("sending")),
+            outpost("o3", "laptop", "staging", Some("verifying")),
+        ],
+    ));
+    assert_eq!(
+        name(&world, "update-run.outpost.o1").as_deref(),
+        Some("sandbox and oma: Copying it over.")
+    );
+    assert!(!has(&world, "update-run.outpost.o2"));
+    assert_eq!(
+        name(&world, "update-run.outpost.o3").as_deref(),
+        Some("laptop: Checking it runs.")
+    );
 }

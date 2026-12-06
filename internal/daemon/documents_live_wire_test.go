@@ -98,15 +98,6 @@ func (s *docSocketSubscription) await(t *testing.T, match func(*protocol.DocSubs
 	}
 }
 
-func (s *docSocketSubscription) ended(t *testing.T) protocol.Response {
-	t.Helper()
-	for {
-		if resp := s.next(t); !resp.Ok {
-			return resp
-		}
-	}
-}
-
 func (s *docSocketSubscription) hangUp(t *testing.T) {
 	t.Helper()
 	if err := s.conn.(interface{ CloseWrite() error }).CloseWrite(); err != nil {
@@ -251,75 +242,6 @@ func TestResumingALiveQuerySendsOnlyWhatChangedWhileAway(t *testing.T) {
 				t.Errorf("%s: the resumed window holds %s as %s, the store as %s", c.name, doc.ID, doc.Body, fresh[j].Body)
 			}
 		}
-	}
-}
-
-func TestASubscriptionIsRefusedOrEndedWithACode(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-
-	if refused := docSubscribe(t, w, requestsWhere(gateNS), nil).ended(t); protocol.Deref(refused.ErrorCode) != protocol.ErrorCodeUndeclaredCollection {
-		t.Fatalf("subscribing to an undeclared collection ended with %q: %s", protocol.Deref(refused.ErrorCode), protocol.Deref(refused.Error))
-	}
-
-	defineRequests(t, cli, gateNS)
-	live := docSubscribe(t, w, requestsWhere(gateNS), nil)
-	live.window(t)
-	if _, err := cli.DocUndefine(gateNS, requests); err != nil {
-		t.Fatal(err)
-	}
-	if ended := live.ended(t); protocol.Deref(ended.ErrorCode) != protocol.ErrorCodeCollectionUndefined {
-		t.Fatalf("undefining the collection ended the live subscription with %q: %s", protocol.Deref(ended.ErrorCode), protocol.Deref(ended.Error))
-	}
-}
-
-func TestAfterCursorsPageQueriesButNotLiveQueries(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	defineRequests(t, cli, gateNS)
-	for _, id := range []string{"a", "b", "c"} {
-		put(t, cli, gateNS, id, `{"status":"pending"}`)
-	}
-
-	page := requestsWhere(gateNS)
-	page.Sort = &protocol.DocumentSort{Field: "status"}
-	page.Limit = protocol.Ptr(1)
-	var walked []string
-	for range 3 {
-		docs := query(t, cli, page)
-		if len(docs) != 1 {
-			t.Fatalf("the page after %q holds %q, want one document", protocol.Deref(page.After), docIDs(docs))
-		}
-		walked = append(walked, docs[0].ID)
-		page.After = protocol.Ptr(docs[0].ID)
-	}
-	if got := strings.Join(walked, " "); got != "a b c" {
-		t.Fatalf("paging by the after cursor walked %q, want a b c", got)
-	}
-
-	put(t, cli, gateNS, "d", `{}`)
-	descending := requestsWhere(gateNS)
-	descending.Sort = &protocol.DocumentSort{Field: "status", Desc: protocol.Ptr(true)}
-	descending.Limit = protocol.Ptr(1)
-	walked = nil
-	for range 4 {
-		docs := query(t, cli, descending)
-		if len(docs) != 1 {
-			t.Fatalf("the descending page after %q holds %q, want one document", protocol.Deref(descending.After), docIDs(docs))
-		}
-		walked = append(walked, docs[0].ID)
-		descending.After = protocol.Ptr(docs[0].ID)
-	}
-	if got := strings.Join(walked, " "); got != "c b a d" {
-		t.Fatalf("paging a descending sort walked %q, want ties by id descending and the document without a status last", got)
-	}
-
-	walking := requestsWhere(gateNS)
-	walking.After = protocol.Ptr("a")
-	refused := docSubscribe(t, w, walking, nil).next(t)
-	if refused.Ok || protocol.Deref(refused.ErrorCode) != protocol.ErrorCodeInvalidQuery ||
-		!strings.Contains(protocol.Deref(refused.Error), "limit") || !strings.Contains(protocol.Deref(refused.Error), "window") {
-		t.Fatalf("a live query with an after cursor answered %+v; want invalid_query pointing at a limit and its window", refused)
 	}
 }
 

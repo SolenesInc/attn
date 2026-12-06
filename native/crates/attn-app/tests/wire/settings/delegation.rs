@@ -574,22 +574,6 @@ fn an_install_queued_behind_a_running_save_survives_the_edits_that_collapse_into
 }
 
 #[test]
-fn undo_stays_when_the_push_announcing_its_own_save_reloads_the_same_revision() {
-    let (mut world, server) = on_delegation(Spec {
-        roles: vec![custom("Default", "")],
-        ..Spec::default()
-    });
-    button(&mut world, "Build");
-    button(&mut world, "Delete");
-    assert_eq!(server.preferences().revision, 1);
-
-    server.announce(&mut world);
-    assert_eq!(loads(&world), 2);
-    assert!(has_button(&world, "Undo"));
-    rest(&mut world);
-}
-
-#[test]
 fn an_edit_made_while_the_conflict_reload_is_loading_is_discarded() {
     let (mut world, server) = open_fallback(Spec::default());
     server.change_elsewhere(|_| {});
@@ -938,7 +922,7 @@ fn a_maintained_role_shows_by_its_built_in_kind_and_a_missing_one_is_offered_by_
 }
 
 #[test]
-fn a_reload_from_elsewhere_withdraws_undo() {
+fn undo_outlasts_the_reload_announcing_its_own_save_and_a_reload_from_elsewhere_withdraws_it() {
     let (mut world, server) =
         on_delegation(with_builder(vec![custom("Everyday", "Run relevant tests")]));
     button(&mut world, "Build");
@@ -946,9 +930,13 @@ fn a_reload_from_elsewhere_withdraws_undo() {
     assert!(server.preferences().roles.is_empty());
     assert!(has_button(&world, "Undo"));
 
-    server.change_elsewhere(|_| {});
     server.announce(&mut world);
     assert_eq!(loads(&world), 2);
+    assert!(has_button(&world, "Undo"));
+
+    server.change_elsewhere(|_| {});
+    server.announce(&mut world);
+    assert_eq!(loads(&world), 3);
     assert!(!has_button(&world, "Undo"));
     assert!(server.preferences().roles.is_empty());
     rest(&mut world);
@@ -1424,35 +1412,7 @@ fn a_stored_effort_stays_editable_when_discovery_fails() {
 }
 
 #[test]
-fn arrows_after_a_source_without_models_move_through_the_sources() {
-    let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
-    let active = |world: &World| {
-        world
-            .screen()
-            .active_option()
-            .and_then(|n| n.name)
-            .unwrap_or_default()
-    };
-    assert_eq!(active(&world), "Opus");
-    super::super::chat_tile::press_chord(&mut world, "mod+up");
-    assert_eq!(active(&world), "None");
-    press(&mut world, Key::Down);
-    assert_eq!(
-        active(&world),
-        "Claude",
-        "None lists no models, so the arrows stay in the sources"
-    );
-    super::super::chat_tile::press_chord(&mut world, "mod+up");
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        build_route(&world),
-        route_of("", "", ""),
-        "Return on None, reached with Command-Up, clears the pin"
-    );
-}
-
-#[test]
-fn the_picker_moves_between_sources_and_columns_and_a_terminal_harness_takes_a_typed_id() {
+fn the_picker_moves_between_sources_and_columns_and_return_takes_a_typed_id_or_clears_on_none() {
     let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
     let active = |world: &World| {
         world
@@ -1476,6 +1436,16 @@ fn the_picker_moves_between_sources_and_columns_and_a_terminal_harness_takes_a_t
         world.runtime_is_at_rest(),
         "the open picker draws nothing while it sits"
     );
+    super::super::chat_tile::press_chord(&mut world, "mod+up");
+    assert_eq!(active(&world), "None");
+    press(&mut world, Key::Down);
+    assert_eq!(
+        active(&world),
+        "Claude",
+        "None lists no models, so the arrows stay in the sources"
+    );
+    press(&mut world, Key::Right);
+    assert_eq!(active(&world), "Opus");
     press(&mut world, Key::Left);
     assert_eq!(active(&world), "Claude");
     press(&mut world, Key::Up);
@@ -1504,6 +1474,18 @@ fn the_picker_moves_between_sources_and_columns_and_a_terminal_harness_takes_a_t
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some(BUILD_CHIP),
         "closing gives the keyboard back to the chip"
+    );
+
+    open_route(&mut world, "Model for Build");
+    for _ in 0..3 {
+        super::super::chat_tile::press_chord(&mut world, "mod+up");
+    }
+    assert_eq!(active(&world), "None");
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        build_route(&world),
+        route_of("", "", ""),
+        "Return on None, reached with Command-Up, clears the pin"
     );
     rest(&mut world);
 }

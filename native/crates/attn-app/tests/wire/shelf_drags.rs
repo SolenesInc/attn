@@ -450,19 +450,8 @@ fn a_stack_entry_dropped_on_a_short_tiles_top_edge_stacks_at_the_band_the_pointe
 }
 
 #[test]
-fn a_tile_dropped_beside_the_entry_already_next_to_it_shows_the_pair() {
-    let mut world = start(THREE_FIT, Some("86"), vec![four("a")]);
-
-    drop_on(&mut world, "b", "shelf.entry.c", LEFT_HALF);
-    becomes(&mut world, four("b"));
-
-    assert_eq!(screen(&world), ["b", "c"]);
-    assert_eq!(keyboard(&mut world), "b");
-    rest(&mut world);
-}
-
-#[test]
-fn after_a_drop_the_width_control_waits_for_the_pointer_to_move() {
+fn a_tile_dropped_beside_the_entry_already_next_to_it_shows_the_pair_and_the_width_control_waits_for_the_pointer_to_move()
+ {
     for (entry, share) in [("c", LEFT_HALF), ("b", RIGHT_HALF)] {
         let mut world = start(THREE_FIT, Some("86"), vec![four("a")]);
         assert_eq!(screen(&world), ["a", "b"]);
@@ -474,6 +463,8 @@ fn after_a_drop_the_width_control_waits_for_the_pointer_to_move() {
         world.gesture(|app| app.release(to));
         assert_eq!(moves(&world), [moved("b", "c", "left", false)], "{entry}");
         becomes(&mut world, four("b"));
+        assert_eq!(screen(&world), ["b", "c"], "{entry}");
+        assert_eq!(keyboard(&mut world), "b", "{entry}");
         rest(&mut world);
 
         let [x, y, w, h] = world.runtime().presented("shelf.frame").unwrap().0;
@@ -509,9 +500,11 @@ fn a_tile_dropped_beside_an_entry_whose_dragged_width_keeps_them_apart_clears_it
 }
 
 #[test]
-fn a_tile_dropped_beside_an_entry_when_two_tiles_cannot_fit_shows_alone_and_says_the_numbers() {
+fn a_tile_dropped_beside_an_entry_when_two_tiles_cannot_fit_shows_alone_and_says_the_numbers_in_a_notice_that_stays_up_and_takes_no_presses()
+ {
     let mut world = start(TWO_FIT, Some("150"), vec![four("a")]);
     assert_eq!(screen(&world), ["a"]);
+    world.advance(Duration::from_secs(100));
 
     drop_on(&mut world, "a", "shelf.entry.c", RIGHT_HALF);
     assert_eq!(moves(&world), [moved("a", "c", "right", false)]);
@@ -521,20 +514,7 @@ fn a_tile_dropped_beside_an_entry_when_two_tiles_cannot_fit_shows_alone_and_says
             && said.contains("Tiles have 1348px here, so the dropped tile shows alone."),
         "{said:?}"
     );
-    becomes(&mut world, tiles("a", panes(["b", "c", "a", "d"])));
-
-    assert_eq!(screen(&world), ["a"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_notice_a_drop_posts_stays_up_when_the_app_has_run_a_while_and_takes_no_presses() {
-    let mut world = start(TWO_FIT, Some("150"), vec![four("a")]);
-    world.advance(Duration::from_secs(100));
-
-    drop_on(&mut world, "a", "shelf.entry.c", RIGHT_HALF);
     world.advance(Duration::from_secs(1));
-
     assert!(
         notice(&world).is_some_and(|said| said.contains("so the dropped tile shows alone.")),
         "the notice is still up a second after the drop"
@@ -549,6 +529,10 @@ fn a_notice_a_drop_posts_stays_up_when_the_app_has_run_a_while_and_takes_no_pres
         under["matched"], true,
         "the notice takes no presses: {under}"
     );
+    becomes(&mut world, tiles("a", panes(["b", "c", "a", "d"])));
+
+    assert_eq!(screen(&world), ["a"]);
+    rest(&mut world);
 }
 
 /// Desktop 1 with 24 agents in a row, `p00` to `p23`, more than the title bar has entries for.
@@ -690,31 +674,6 @@ fn a_dragged_width_stays_once_the_daemon_echoes_it() {
 #[test]
 fn a_divider_dragged_past_the_narrowest_saves_the_area_and_holds_there_and_gives_way_one_column_below()
  {
-    let mut world = start(THREE_FIT, None, vec![tiles("a", panes(["a", "b"]))]);
-    assert_eq!(screen(&world), ["a", "b"]);
-
-    drag_divider(&mut world, "row:a", 1500.0);
-    assert_eq!(screen(&world), ["a"]);
-    let saved = sent(&world, "desktop_set_wanted_cols");
-    assert_eq!(saved[0]["leaf_id"], "a");
-    assert_eq!(saved[0]["area_cols"], saved[0]["cols"]);
-    let area_cols = saved[0]["area_cols"].as_u64().unwrap() as f32;
-    let echoed = with_sent_widths(&world, &["a", "b"]);
-    becomes(&mut world, tiles("a", echoed));
-    assert_eq!(screen(&world), ["a"]);
-
-    world.resize(window((area_cols - 1.0) * 9.0 + 4.0));
-    assert_eq!(screen(&world), ["a", "b"]);
-    assert_eq!(sent(&world, "desktop_set_wanted_cols"), saved);
-
-    world.resize(window(THREE_FIT));
-    assert_eq!(screen(&world), ["a"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_divider_dragged_past_the_narrowest_at_a_smaller_area_than_saved_still_shelves_the_far_column()
-{
     let mut world = start(
         THREE_FIT,
         None,
@@ -726,10 +685,19 @@ fn a_divider_dragged_past_the_narrowest_at_a_smaller_area_than_saved_still_shelv
     assert_eq!(screen(&world), ["a"]);
     let saved = sent(&world, "desktop_set_wanted_cols");
     assert_eq!(saved[0]["leaf_id"], "a");
+    assert_eq!(saved[0]["area_cols"], saved[0]["cols"]);
     assert!(saved[0]["area_cols"].as_u64().unwrap() < 233, "{saved:?}");
+    let area_cols = saved[0]["area_cols"].as_u64().unwrap() as f32;
     let echoed = with_sent_widths(&world, &["a", "b"]);
     becomes(&mut world, tiles("a", echoed));
+    assert_eq!(screen(&world), ["a"]);
 
+    world.resize(window((area_cols - 1.0) * 9.0 + 4.0));
+    assert_eq!(screen(&world), ["a", "b"]);
+    assert_eq!(sent(&world, "desktop_set_wanted_cols"), saved);
+
+    world.resize(window(THREE_FIT));
+    assert_eq!(screen(&world), ["a"]);
     world.resize(window(FOUR_FIT));
     world.resize(window(THREE_FIT));
     assert_eq!(screen(&world), ["a"]);

@@ -136,15 +136,16 @@ func TestAnIdleCompactionLeavesAnOwedTurnOwed(t *testing.T) {
 
 func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		verdict    string
-		wait       time.Duration
-		wantState  protocol.SessionState
-		wantReason string
+		name         string
+		verdict      string
+		wait         time.Duration
+		wantState    protocol.SessionState
+		wantReason   string
+		expiresLater bool
 	}{
-		{"waiting verdict", "WAITING", time.Minute, protocol.SessionStateWaitingInput, "classifier_verdict"},
-		{"parked verdict, still inside its window", "PARKED", time.Minute, protocol.SessionStateWorking, "background_parked"},
-		{"parked verdict that expired", "PARKED", 31 * time.Minute, protocol.SessionStateIdle, "parked_expired"},
+		{"waiting verdict", "WAITING", time.Minute, protocol.SessionStateWaitingInput, "classifier_verdict", false},
+		{"parked verdict, still inside its window", "PARKED", time.Minute, protocol.SessionStateWorking, "background_parked", true},
+		{"parked verdict that expired", "PARKED", 31 * time.Minute, protocol.SessionStateIdle, "parked_expired", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
@@ -168,38 +169,19 @@ func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing
 				if got := queriedSession(t, cli, agent.id); got.State != tc.wantState || protocol.Deref(got.StateReason) != tc.wantReason {
 					t.Fatalf("after the compaction the agent is %s (%s), want %s (%s)", got.State, protocol.Deref(got.StateReason), tc.wantState, tc.wantReason)
 				}
+				if tc.expiresLater {
+					w.advance(28 * time.Minute)
+					got := queriedSession(t, cli, agent.id)
+					if got.State != protocol.SessionStateIdle || protocol.Deref(got.StateReason) != "parked_expired" {
+						t.Fatalf("past the parked window the agent is %s (%s), want idle (parked_expired)", got.State, protocol.Deref(got.StateReason))
+					}
+					if !protocol.Deref(got.TurnOwed) {
+						t.Fatal("the stop never reached the user: the expiry after the compaction opened no turn")
+					}
+				}
 			})
 		})
 	}
-}
-
-func TestACompactionInsideTheParkedWindowLeavesTheExpiryToOpenTheTurn(t *testing.T) {
-	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		agent := w.labeledBubbleClaude(t, app)
-		app.TypeLine(agent.id, "deploy to staging")
-		agent.term.ProgramStatus(pty.ProgramWorking)
-		w.advance(time.Second)
-		agent.stopWithBackgroundWork("The deploy is running.")
-		agent.term.ProgramStatus(pty.ProgramDone)
-		answerTurnVerdict(t, w, "PARKED")
-		w.advance(time.Minute)
-		if err := cli.RecordNotification(protocol.TerminalID(agent.self), protocol.HookTurnPromptIdle, "Claude is waiting for your input"); err != nil {
-			t.Fatalf("notify idle_prompt: %v", err)
-		}
-		w.advance(time.Minute)
-
-		agent.compact(w, "auto", false)
-		w.advance(30 * time.Minute)
-
-		got := queriedSession(t, cli, agent.id)
-		if got.State != protocol.SessionStateIdle || protocol.Deref(got.StateReason) != "parked_expired" {
-			t.Fatalf("past the parked window the agent is %s (%s), want idle (parked_expired)", got.State, protocol.Deref(got.StateReason))
-		}
-		if !protocol.Deref(got.TurnOwed) {
-			t.Fatal("the stop never reached the user: the expiry after the compaction opened no turn")
-		}
-	})
 }
 
 func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {

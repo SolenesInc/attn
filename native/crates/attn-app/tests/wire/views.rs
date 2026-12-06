@@ -376,7 +376,7 @@ fn a_view_draws_every_static_part_from_the_values_of_its_files() {
 }
 
 #[test]
-fn a_part_with_a_problem_shows_it_in_its_place_while_the_others_draw() {
+fn a_part_or_a_file_with_a_problem_says_so_in_its_place_while_the_others_draw() {
     let mut world = start();
     let mut view = every_static_part();
     let table = view.parts.iter_mut().find(|p| p.name == "table").unwrap();
@@ -387,25 +387,17 @@ fn a_part_with_a_problem_shows_it_in_its_place_while_the_others_draw() {
     };
     table.problem = Some(problem.clone());
     view.problems = vec![problem];
+    view.values.retain(|v| v.source != "takes.jsonl");
+    view.sources[1].state = "failed".into();
+    view.sources[1].notice = Some("takes.jsonl: line 2 is not JSON".into());
     show(&mut world, view);
     assert!(says(
         &world,
         "Line 33: The table has 3 headers but 2 cells. Give each header a cell."
     ));
-    assert!(!says(&world, "Draw a view"));
-    assert!(says(&world, "Fix the sidebar") && says(&world, "1 of 2") && says(&world, "build"));
-}
-
-#[test]
-fn a_file_that_cannot_be_read_says_so_where_its_items_go() {
-    let mut world = start();
-    let mut view = every_static_part();
-    view.values.retain(|v| v.source != "takes.jsonl");
-    view.sources[1].state = "failed".into();
-    view.sources[1].notice = Some("takes.jsonl: line 2 is not JSON".into());
-    show(&mut world, view);
     assert!(says(&world, "takes.jsonl: line 2 is not JSON"));
-    assert!(says(&world, "Fix the sidebar"));
+    assert!(!says(&world, "Draw a view"));
+    assert!(says(&world, "Fix the sidebar") && says(&world, "build"));
 }
 
 #[test]
@@ -830,60 +822,26 @@ fn text_still_being_written_is_kept_once_writing_pauses_and_comes_back_after_a_r
 }
 
 #[test]
-fn sending_while_writing_an_answer_sends_the_text_written() {
+fn a_view_shows_the_answers_the_home_kept_and_its_keys_go_on_from_the_first_item_left() {
     let mut world = start_opened_by_a();
     let view = three_transcripts();
-    home_keeps_answers(&world, &view);
-    show(&mut world, view);
-    press(&mut world, Key::Enter);
-    typed(&mut world, "e");
-    typed(&mut world, ", corrected");
-    assert_eq!(focused(&world).as_deref(), Some(SECOND_TRANSCRIPT));
-
-    world.gesture(|app| app.click(Target::key("tile.m.view.send.button")));
-    world.settle();
-
-    let commands: Vec<String> = (world.daemon.sent().iter())
-        .filter(|r| r["cmd"] == "view_answer" || r["cmd"] == "view_send")
-        .map(|r| {
-            format!(
-                "{} {}",
-                r["cmd"].as_str().unwrap_or_default(),
-                r["answer"]["text"]
+    let kept = home_keeps_answers(&world, &view);
+    let restored = ViewAnswers {
+        drafts: vec![
+            serde_json::from_value(step("clip-1", "kept")).unwrap(),
+            serde_json::from_value(
+                json!({"row": "clip-2", "part": "transcript", "text": "two, corrected"}),
             )
-        })
-        .collect();
-    assert_eq!(
-        commands,
-        vec![
-            "view_answer null".to_owned(),
-            "view_answer \"two said, corrected\"".to_owned(),
-            "view_send null".to_owned(),
-        ]
-    );
-}
-
-#[test]
-fn a_view_shows_the_answers_the_home_kept_and_rests_on_the_first_item_left() {
-    let mut world = start_opened_by_a();
-    let view = three_transcripts();
-    world.daemon.emit(content(
-        Some(view),
-        Some(ViewAnswers {
-            drafts: vec![
-                serde_json::from_value(step("clip-1", "kept")).unwrap(),
-                serde_json::from_value(
-                    json!({"row": "clip-2", "part": "transcript", "text": "two, corrected"}),
-                )
-                .unwrap(),
-                serde_json::from_value(json!({"part": "size", "picked": ["48 px"]})).unwrap(),
-            ],
-            sent: None,
-            ..ViewAnswers::default()
-        }),
-    ));
+            .unwrap(),
+            serde_json::from_value(json!({"part": "size", "picked": ["48 px"]})).unwrap(),
+        ],
+        ..kept.lock().unwrap().clone()
+    };
+    *kept.lock().unwrap() = restored.clone();
+    world.daemon.emit(content(Some(view), Some(restored)));
     world.settle();
 
+    assert_eq!(highlighted(&world).as_deref(), Some(STEPS));
     assert!(says(&world, "2 of 3 · changed"), "{:#?}", shown(&world));
     let field = world.screen().get(Target::key(SECOND_TRANSCRIPT));
     assert_eq!(field.value.as_deref(), Some("two, corrected"));
@@ -898,25 +856,12 @@ fn a_view_shows_the_answers_the_home_kept_and_rests_on_the_first_item_left() {
         !world.runtime().animating && wake.is_none_or(|s| s > 58.0),
         "the view repaints while the user writes nothing: it wakes in {wake:?} s"
     );
-}
 
-#[test]
-fn a_view_that_gets_the_keyboard_keeps_and_skips_at_once_from_where_the_home_left_it() {
-    let mut world = start_opened_by_a();
-    let view = three_transcripts();
-    let kept = home_keeps_answers(&world, &view);
-    let answered = ViewAnswers {
-        drafts: vec![serde_json::from_value(step("clip-1", "kept")).unwrap()],
-        ..kept.lock().unwrap().clone()
-    };
-    *kept.lock().unwrap() = answered.clone();
-    world.daemon.emit(content(Some(view), Some(answered)));
-    world.settle();
-    assert_eq!(highlighted(&world).as_deref(), Some(STEPS));
-
+    press(&mut world, Key::Escape);
     press(&mut world, Key::Enter);
     typed(&mut world, "s");
     let steps: Vec<_> = (given(&world).into_iter())
+        .filter(|a| a.step.is_some())
         .map(|a| (a.row, a.step.map(|s| json!(s))))
         .collect();
     assert_eq!(
@@ -1167,54 +1112,21 @@ fn a_rows_control_runs_the_views_command_in_its_row_and_shows_busy_done_and_fail
 }
 
 #[test]
-fn a_command_that_asks_first_runs_only_on_the_users_yes() {
-    let mut world = start();
-    world.daemon.on(
-        "view_run",
-        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
-    );
-    show(&mut world, jobs_view(true));
-
-    click(&mut world, Target::key(LINT_STOP));
-    assert!(world.daemon.sent_of("view_run").is_empty());
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Stop lint?"))
-            .is_some(),
-        "no question \"Stop lint?\" over the window:\n{}",
-        world.screen()
-    );
-    click(&mut world, Target::key("view.confirm.cancel"));
-    assert!(world.screen().find(Target::role("dialog")).is_none());
-    assert!(world.daemon.sent_of("view_run").is_empty());
-
-    click(&mut world, Target::key(LINT_STOP));
-    click(&mut world, Target::key("view.confirm.yes"));
-    let runs = world.daemon.sent_of("view_run");
-    assert_eq!(runs.len(), 1, "{runs:?}");
-    assert_eq!(
-        (&runs[0]["command"], &runs[0]["rows"]),
-        (&json!("stop"), &json!(["j2"]))
-    );
-}
-
-#[test]
 fn an_entry_keeps_its_text_until_the_home_takes_the_run() {
     let mut world = start();
-    let refuse = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let refusing = refuse.clone();
-    world.daemon.on("view_run", move |r| {
-        if refusing.load(std::sync::atomic::Ordering::SeqCst) {
-            json!({"event": "view_run_result", "request_id": r["request_id"], "success": false, "error": "note runs once you start the view's commands: press r on its tile"})
-        } else {
-            json!({"event": "view_run_result", "request_id": r["request_id"], "success": true})
-        }
-    });
+    world
+        .daemon
+        .answer_in_turn("view_run", [Answer::Hold, Answer::Hold, Answer::Hold]);
     show(&mut world, note_view());
     click(&mut world, Target::key(NOTE));
     typed(&mut world, "ship it; rm -rf ~");
     press(&mut world, Key::Enter);
+    let refused = world.daemon.sent_of("view_run")[0].clone();
+    world.daemon.reply_to(
+        &refused,
+        json!({"event": "view_run_result", "success": false, "error": "note runs once you start the view's commands: press r on its tile"}),
+    );
+    world.settle();
     assert_eq!(
         note_text(&world),
         "ship it; rm -rf ~",
@@ -1225,16 +1137,28 @@ fn an_entry_keeps_its_text_until_the_home_takes_the_run() {
         "{:#?}",
         shown(&world)
     );
-    refuse.store(false, std::sync::atomic::Ordering::SeqCst);
+
     press(&mut world, Key::Enter);
-    let runs = world.daemon.sent_of("view_run");
-    let runs = &runs[1..];
-    assert_eq!(runs.len(), 1, "{runs:?}");
+    typed(&mut world, " now");
+    let took = json!({"event": "view_run_result", "success": true});
+    let second = world.daemon.sent_of("view_run")[1].clone();
+    world.daemon.reply_to(&second, &took);
+    world.settle();
     assert_eq!(
-        (&runs[0]["command"], &runs[0]["part"], &runs[0]["text"]),
-        (&json!("note"), &json!(5), &json!("ship it; rm -rf ~"))
+        note_text(&world),
+        "ship it; rm -rf ~ now",
+        "taking the run lost what the user typed after sending"
     );
-    assert_eq!(note_text(&world), "");
+
+    press(&mut world, Key::Enter);
+    let third = world.daemon.sent_of("view_run")[2].clone();
+    assert_eq!(
+        (&third["command"], &third["part"], &third["text"]),
+        (&json!("note"), &json!(5), &json!("ship it; rm -rf ~ now"))
+    );
+    world.daemon.reply_to(&third, &took);
+    world.settle();
+    assert_eq!(note_text(&world), "", "the sent text stayed in the entry");
 }
 
 const NOTE: &str = "tile.m.view.1.text";
@@ -1375,35 +1299,6 @@ fn a_file_still_uploading_and_the_send_waiting_for_it_follow_the_tile_to_another
     assert_eq!(sent[0]["desktop_id"], MOVED_TO);
 }
 
-#[test]
-fn an_entry_keeps_text_typed_while_the_home_takes_the_run() {
-    let mut world = start();
-    world
-        .daemon
-        .answer_in_turn("view_run", [Answer::Hold, Answer::Hold]);
-    show(&mut world, note_view());
-    click(&mut world, Target::key(NOTE));
-    typed(&mut world, "ship it");
-    press(&mut world, Key::Enter);
-    typed(&mut world, " now");
-    let took = json!({"event": "view_run_result", "success": true});
-    let first = world.daemon.sent_of("view_run")[0].clone();
-    world.daemon.reply_to(&first, &took);
-    world.settle();
-    assert_eq!(
-        note_text(&world),
-        "ship it now",
-        "taking the run lost what the user typed after sending"
-    );
-
-    press(&mut world, Key::Enter);
-    let second = world.daemon.sent_of("view_run")[1].clone();
-    assert_eq!(second["text"], json!("ship it now"));
-    world.daemon.reply_to(&second, &took);
-    world.settle();
-    assert_eq!(note_text(&world), "", "the sent text stayed in the entry");
-}
-
 fn runs_of(world: &World) -> Vec<(Value, Value, Value)> {
     (world.daemon.sent_of("view_run").iter())
         .map(|r| (r["command"].clone(), r["part"].clone(), r["rows"].clone()))
@@ -1461,6 +1356,11 @@ fn keys_alone_run_a_rows_press_its_controls_and_the_views_own_controls() {
             .is("focused"),
         "the question does not hold the keyboard"
     );
+    click(&mut world, Target::key("view.confirm.cancel"));
+    assert!(world.screen().find(Target::role("dialog")).is_none());
+    assert_eq!(runs_of(&world).len(), 2, "cancel ran the stop");
+
+    typed(&mut world, "t");
     typed(&mut world, " ");
     assert_eq!(
         runs_of(&world).last(),
@@ -1991,4 +1891,38 @@ fn switching_profiles_clears_an_open_view_confirmation_dialog() {
         world.screen()
     );
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn sending_while_writing_an_answer_sends_the_text_written() {
+    let mut world = start_opened_by_a();
+    let view = three_transcripts();
+    home_keeps_answers(&world, &view);
+    show(&mut world, view);
+    press(&mut world, Key::Enter);
+    typed(&mut world, "e");
+    typed(&mut world, ", corrected");
+    assert_eq!(focused(&world).as_deref(), Some(SECOND_TRANSCRIPT));
+
+    world.gesture(|app| app.click(Target::key("tile.m.view.send.button")));
+    world.settle();
+
+    let commands: Vec<String> = (world.daemon.sent().iter())
+        .filter(|r| r["cmd"] == "view_answer" || r["cmd"] == "view_send")
+        .map(|r| {
+            format!(
+                "{} {}",
+                r["cmd"].as_str().unwrap_or_default(),
+                r["answer"]["text"]
+            )
+        })
+        .collect();
+    assert_eq!(
+        commands,
+        vec![
+            "view_answer null".to_owned(),
+            "view_answer \"two said, corrected\"".to_owned(),
+            "view_send null".to_owned(),
+        ]
+    );
 }

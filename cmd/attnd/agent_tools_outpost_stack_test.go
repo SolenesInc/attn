@@ -28,7 +28,7 @@ type outpostTools struct {
 
 func newOutpostTools(t *testing.T, harness fakeagent.Harness) *outpostTools {
 	t.Helper()
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t, testworld.WithAgents(harness))
+	home, outpost := testworld.NewStack(t, testworld.WithAgents(harness)), testworld.NewStack(t, testworld.WithAgents(harness))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
@@ -306,6 +306,22 @@ func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithout
 		}
 	}
 
+	spec := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Check\ntrigger: {type: manual}\nprompt: Check the record.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", o.home.Dir)
+	var applied protocol.AutomationDefinitionSummary
+	tools.structured(t, "automation_apply", map[string]any{"definition": spec}, &applied)
+	var run protocol.AutomationRunSummary
+	tools.structured(t, "automation_run", map[string]any{"id": applied.ID, "input": json.RawMessage(largestIntegersAScriptHolds)}, &run)
+	requireSameJSONNumbers(t, o.home.Launched(string(protocol.Deref(run.SessionID))), filepath.Join(o.home.Dir, "automation", "occurrences", run.ID+".json"), largestIntegersAScriptHolds)
+
+	_, sender := o.spawn(fakeagent.Claude, o.outpost.Path("blog"))
+	mail := "URGENT: stop the deploy"
+	if sent := claudeToolEndpoint(t, sender).call(t, "agent_msg", map[string]any{"target": session, "text": mail}); sent.IsError {
+		t.Fatalf("agent_msg on the outpost answered %+v", sent)
+	}
+	if status, reply := tools.post(t, "attn_record", map[string]any{"script": "const inbox = agent_inbox();\nreturn inbox.items[0].content.missing.field"}); status != http.StatusOK || !strings.Contains(string(reply), mail) || !strings.Contains(string(reply), "marked read:") {
+		t.Errorf("a script on the outpost that read its inbox and failed answered %d %s, want the mail it marked read", status, reply)
+	}
+
 	o.restartOutpost()
 	tools.structured(t, "seed_note", map[string]any{"seed": o.seed, "text": "After the outpost restarted"}, &noted)
 	o.requireNoteBy(session, "After the outpost restarted")
@@ -328,28 +344,6 @@ func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithout
 }
 
 const largestIntegersAScriptHolds = `{"record":{"id":9007199254740991,"parent":{"id":-9007199254740991}}}`
-
-func TestAnAutomationRunToolOnAnOutpostGivesTheHomesAgentItsInputsIntegersExactly(t *testing.T) {
-	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	home.Start()
-	outpost.Start()
-	o := &outpostTools{t: t, home: home, outpost: outpost, pair: pair}
-	pair.Connect()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	shop := outpost.Path("shop")
-	if err := os.MkdirAll(shop, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_, claude := o.spawn(fakeagent.Claude, shop)
-	tools := claudeToolEndpoint(t, claude)
-	spec := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Check\ntrigger: {type: manual}\nprompt: Check the record.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", home.Dir)
-	var applied protocol.AutomationDefinitionSummary
-	tools.structured(t, "automation_apply", map[string]any{"definition": spec}, &applied)
-	var run protocol.AutomationRunSummary
-	tools.structured(t, "automation_run", map[string]any{"id": applied.ID, "input": json.RawMessage(largestIntegersAScriptHolds)}, &run)
-	requireSameJSONNumbers(t, home.Launched(string(protocol.Deref(run.SessionID))), filepath.Join(home.Dir, "automation", "occurrences", run.ID+".json"), largestIntegersAScriptHolds)
-}
 
 func TestAnOutpostAgentsCredentialIsRefusedByTheHomeAndByAnotherOutpost(t *testing.T) {
 	o := newOutpostTools(t, fakeagent.Claude)
@@ -408,19 +402,5 @@ func TestACLICommandFromASharedCodexThreadNoSessionHoldsOnAnOutpostRunsInTheThre
 	listed := o.outpost.Run(testworld.Invocation{Args: []string{"seed", "ls"}, Env: env})
 	if listed.Code != 0 || !strings.Contains(listed.Stdout, "Work done on the outpost") {
 		t.Errorf("attn seed ls from thread %s, which no session holds, answered %+v; want profile %s's seed listed", child, listed, profile)
-	}
-}
-
-func TestMailAFailedScriptOnAnOutpostReadIsInItsAnswer(t *testing.T) {
-	o := newOutpostTools(t, fakeagent.Claude)
-	mine, claude := o.spawn(fakeagent.Claude, o.outpost.Path("shop"))
-	_, other := o.spawn(fakeagent.Claude, o.outpost.Path("blog"))
-	mail := "URGENT: stop the deploy"
-	if sent := claudeToolEndpoint(t, other).call(t, "agent_msg", map[string]any{"target": mine, "text": mail}); sent.IsError {
-		t.Fatalf("agent_msg on the outpost answered %+v", sent)
-	}
-	status, reply := claudeToolEndpoint(t, claude).post(t, "attn_record", map[string]any{"script": "const inbox = agent_inbox();\nreturn inbox.items[0].content.missing.field"})
-	if status != http.StatusOK || !strings.Contains(string(reply), mail) || !strings.Contains(string(reply), "marked read:") {
-		t.Errorf("a script on the outpost that read its inbox and failed answered %d %s, want the mail it marked read", status, reply)
 	}
 }

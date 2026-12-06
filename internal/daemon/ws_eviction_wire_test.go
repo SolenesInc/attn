@@ -18,29 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAClientThatFallsBehindIsDroppedWithoutItsBacklog(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		stalled := evictionStalledClient(t, w, "fell-behind")
-
-		for i := range 300 {
-			setSetting(t, app, "queue_crew_enabled", strconv.FormatBool(i%2 == 0))
-		}
-		w.advance(2 * time.Second)
-
-		backlog := 0
-		for _, event := range evictionDrain(t, stalled) {
-			if event == protocol.EventSettingsUpdated {
-				backlog++
-			}
-		}
-		if backlog > 0 {
-			t.Errorf("the dropped client was fed %d settings_updated frames of the backlog it fell behind on", backlog)
-		}
-	})
-}
-
-func TestGardenUpdatesKeepFlowingWhenAnotherClientFallsBehind(t *testing.T) {
+func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBacklog(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		seed := plantSeedAs(t, cli, "", "Garden delivery under backpressure")
@@ -56,7 +34,16 @@ func TestGardenUpdatesKeepFlowingWhenAnotherClientFallsBehind(t *testing.T) {
 		testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
 			return len(m.Seeds) == 1 && m.Seeds[0].ID == seed && m.Seeds[0].Body == finalBody
 		})
-		evictionDrain(t, stalled)
+		w.advance(2 * time.Second)
+		backlog := 0
+		for _, event := range evictionDrain(t, stalled) {
+			if event == protocol.EventGardenSeedsChanged {
+				backlog++
+			}
+		}
+		if backlog > 0 {
+			t.Errorf("the dropped client was fed %d garden_seeds_changed frames of the backlog it fell behind on", backlog)
+		}
 		fresh := w.App()
 		if protocol.Deref(fresh.Initial.SelectedProfileID) != app.SelectedProfile() {
 			t.Fatal("a fresh client could not join the same profile after eviction")

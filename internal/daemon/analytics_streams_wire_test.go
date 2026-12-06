@@ -80,47 +80,6 @@ func TestCLIRecordsCarryTheSameHashedSubjectAsSessionFacts(t *testing.T) {
 
 const sampleInterval = 20 * time.Minute
 
-func TestOneResourceSampleEveryTwentyMinutesWhileAnalyticsIsOn(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		w.advance(sampleInterval + time.Second)
-		if got := streamRecords(t, app, analytics.StreamSample); len(got) != 0 {
-			t.Fatalf("with analytics off the outbox holds samples %v", got)
-		}
-
-		setAnalyticsEnabled(app, "true")
-		w.advance(sampleInterval)
-		listed := listAnalyticsRecords(app, protocol.ListAnalyticsRecordsMessage{Limit: 10, Stream: protocol.Ptr(string(analytics.StreamSample))})
-		if len(listed.Records) != 1 {
-			t.Fatalf("after twenty minutes with analytics on the outbox holds %d samples, want 1", len(listed.Records))
-		}
-		var record analytics.Record
-		if err := json.Unmarshal([]byte(listed.Records[0].Record), &record); err != nil {
-			t.Fatal(err)
-		}
-		var sample map[string]any
-		if err := json.Unmarshal(record.Props, &sample); err != nil {
-			t.Fatalf("sample props %s: %v", record.Props, err)
-		}
-		if record.Name != "process" {
-			t.Errorf("sample name = %q, want process", record.Name)
-		}
-		for _, field := range []string{"goroutines", "resident_bytes", "open_fds", "heap_alloc", "database_bytes", "bus_retained_facts", "connected_clients"} {
-			if measured, _ := sample[field].(float64); measured <= 0 {
-				t.Errorf("sample %s = %v, want a positive measurement (props %s)", field, sample[field], record.Props)
-			}
-		}
-		if runtime.GOOS == "linux" {
-			if measured, _ := sample["c_heap_in_use_bytes"].(float64); measured <= 0 {
-				t.Errorf("sample c_heap_in_use_bytes = %v, want a positive measurement on Linux (props %s)", sample["c_heap_in_use_bytes"], record.Props)
-			}
-		}
-		if _, ok := sample["cpu_time_ms"]; !ok {
-			t.Errorf("sample has no cpu_time_ms (props %s)", record.Props)
-		}
-	})
-}
-
 type processSampleProps struct {
 	Workload struct {
 		Sessions   int `json:"sessions"`
@@ -175,9 +134,13 @@ func (p processSampleProps) roleCount(role string) int {
 	return 0
 }
 
-func TestASampleCarriesItsWorkloadAndTheMemoryOfTheConnectedAppByRole(t *testing.T) {
+func TestSamplesWhileAnalyticsIsOnCarryTheDaemonsMeasurementsWorkloadAndTheConnectedAppByRole(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
+		w.advance(sampleInterval + time.Second)
+		if got := streamRecords(t, app, analytics.StreamSample); len(got) != 0 {
+			t.Fatalf("with analytics off the outbox holds samples %v", got)
+		}
 		setAnalyticsEnabled(app, "true")
 		shell := w.Spawn(app, fakeagent.Harness("shell"), w.Path("notes"))
 		w.bubbleClaude(t, app, "shop")
@@ -188,6 +151,27 @@ func TestASampleCarriesItsWorkloadAndTheMemoryOfTheConnectedAppByRole(t *testing
 		plantSeed(t, w, "Count me")
 
 		w.advance(sampleInterval)
+		records := streamOutbox(t, app, analytics.StreamSample)
+		if len(records) != 1 || records[0].Name != "process" {
+			t.Fatalf("after twenty minutes with analytics on the outbox holds samples %v, want one process sample", streamRecords(t, app, analytics.StreamSample))
+		}
+		var measured map[string]any
+		if err := json.Unmarshal(records[0].Props, &measured); err != nil {
+			t.Fatalf("sample props %s: %v", records[0].Props, err)
+		}
+		for _, field := range []string{"goroutines", "resident_bytes", "open_fds", "heap_alloc", "database_bytes", "bus_retained_facts", "connected_clients"} {
+			if value, _ := measured[field].(float64); value <= 0 {
+				t.Errorf("sample %s = %v, want a positive measurement (props %s)", field, measured[field], records[0].Props)
+			}
+		}
+		if runtime.GOOS == "linux" {
+			if value, _ := measured["c_heap_in_use_bytes"].(float64); value <= 0 {
+				t.Errorf("sample c_heap_in_use_bytes = %v, want a positive measurement on Linux (props %s)", measured["c_heap_in_use_bytes"], records[0].Props)
+			}
+		}
+		if _, ok := measured["cpu_time_ms"]; !ok {
+			t.Errorf("sample has no cpu_time_ms (props %s)", records[0].Props)
+		}
 		sample := newestProcessSample(t, app)
 
 		workload := sample.Workload

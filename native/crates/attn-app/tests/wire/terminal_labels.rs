@@ -146,7 +146,8 @@ fn reading() -> World {
 }
 
 #[test]
-fn holding_the_chord_labels_every_id_with_what_it_names_until_a_modifier_comes_up() {
+fn holding_the_chord_labels_every_id_until_a_modifier_comes_up_and_its_key_still_down_types_nothing()
+ {
     let mut world = reading();
     hold(&mut world);
     assert_eq!(
@@ -158,7 +159,27 @@ fn holding_the_chord_labels_every_id_with_what_it_names_until_a_modifier_comes_u
 
     lets_go(&mut world);
     assert!(!labelled(&world));
+    let ev = rune::KeyEvent {
+        key: Key::Text("l".into()),
+        mods: Mods::default(),
+    };
+    world.gesture(|app| {
+        app.runtime.physical_key_input(
+            PhysicalInput::Key {
+                key: PhysicalKeyCode::KeyL,
+                mods: Mods::default(),
+                pressed: true,
+                repeat: true,
+                text: None,
+                consumed_mods: Mods::default(),
+            },
+            ev,
+            Some('l'),
+        )
+    });
     assert_eq!(inputs(&world), []);
+    letter(&mut world, "x");
+    assert_eq!(inputs(&world), [("x".to_owned(), "user".to_owned())]);
     rests(&mut world);
 }
 
@@ -220,7 +241,8 @@ fn the_labels_go_when_the_window_loses_focus() {
 }
 
 #[test]
-fn no_key_paste_or_composed_text_reaches_the_terminal_while_labels_show() {
+fn no_key_paste_or_composed_text_reaches_the_terminal_while_labels_show_and_escape_puts_them_away()
+{
     let mut world = reading();
     hold(&mut world);
     press(&mut world, 'a', false);
@@ -232,34 +254,13 @@ fn no_key_paste_or_composed_text_reaches_the_terminal_while_labels_show() {
     assert_eq!(inputs(&world), []);
     assert!(labelled(&world));
     rests(&mut world);
-}
 
-#[test]
-fn a_chord_still_down_after_the_modifiers_come_up_types_nothing() {
-    let mut world = reading();
-    hold(&mut world);
-    lets_go(&mut world);
-    let ev = rune::KeyEvent {
-        key: Key::Text("l".into()),
-        mods: Mods::default(),
-    };
-    world.gesture(|app| {
-        app.runtime.physical_key_input(
-            PhysicalInput::Key {
-                key: PhysicalKeyCode::KeyL,
-                mods: Mods::default(),
-                pressed: true,
-                repeat: true,
-                text: None,
-                consumed_mods: Mods::default(),
-            },
-            ev,
-            Some('l'),
-        )
-    });
+    key(&mut world, Key::Escape);
+    assert!(!labelled(&world));
     assert_eq!(inputs(&world), []);
-    letter(&mut world, "x");
-    assert_eq!(inputs(&world), [("x".to_owned(), "user".to_owned())]);
+    press(&mut world, 'l', false);
+    assert!(labelled(&world), "the chord pressed again labels again");
+    lets_go(&mut world);
     rests(&mut world);
 }
 
@@ -310,19 +311,6 @@ fn a_labels_key_held_down_runs_no_shortcut_once_its_card_is_open() {
     assert_eq!(world.daemon.sent().len(), sent);
     assert!(shown(&world, AGENT_CARD));
     assert_eq!(inputs(&world), []);
-}
-
-#[test]
-fn escape_puts_the_labels_away_and_reaches_nothing() {
-    let mut world = reading();
-    hold(&mut world);
-    key(&mut world, Key::Escape);
-    assert!(!labelled(&world));
-    assert_eq!(inputs(&world), []);
-    press(&mut world, 'l', false);
-    assert!(labelled(&world), "the chord pressed again labels again");
-    lets_go(&mut world);
-    rests(&mut world);
 }
 
 #[test]

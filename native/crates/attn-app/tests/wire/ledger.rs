@@ -261,7 +261,7 @@ fn close_event(world: &mut World, row: SessionLedgerEntry) {
 }
 
 #[test]
-fn the_shortcut_opens_every_session_newest_first_on_the_first_row_and_escape_closes_it() {
+fn the_shortcut_opens_every_session_newest_first_on_the_first_row_and_escape_or_focus_leaves_it() {
     let mut world = world();
     open(&mut world);
 
@@ -288,6 +288,11 @@ fn the_shortcut_opens_every_session_newest_first_on_the_first_row_and_escape_clo
 
     plain(&mut world, Key::Escape);
     assert!(!has(&world, "ledger.panel"));
+
+    open(&mut world);
+    click(&mut world, "ledger.row.api.verb");
+    assert!(!has(&world, "ledger.panel"));
+    assert_eq!(shown_session(&world), ["api"]);
 }
 
 #[test]
@@ -551,7 +556,7 @@ fn a_refusal_offers_what_the_session_takes_instead_from_enter_the_menu_and_a_dig
 }
 
 #[test]
-fn a_close_lands_on_the_page_in_place_and_forgets_the_rows_refusal() {
+fn a_close_lands_in_place_or_on_top_when_the_filters_hold_it_and_forgets_the_rows_refusal() {
     let mut world = world();
     open(&mut world);
     let before = reads(&world).len();
@@ -573,18 +578,13 @@ fn a_close_lands_on_the_page_in_place_and_forgets_the_rows_refusal() {
     close_event(&mut world, again);
     assert!(!has(&world, "ledger.row.docs.note"));
 
-    click(&mut world, "ledger.scope.live");
-    close_event(&mut world, closed(entry("web", "Web", 1), "user"));
-    assert!(!rows(&world).contains(&"web".to_owned()));
-}
-
-#[test]
-fn a_close_of_a_row_not_on_the_page_lands_first_when_the_filters_hold_it() {
-    let mut world = world();
-    open(&mut world);
     click(&mut world, "ledger.scope.closed");
     close_event(&mut world, closed(entry("web", "Web", 1), "user"));
     assert_eq!(rows(&world), ["web", "docs", "ledger"]);
+
+    click(&mut world, "ledger.scope.live");
+    close_event(&mut world, closed(entry("site", "Site", 1), "user"));
+    assert!(!rows(&world).contains(&"site".to_owned()));
 }
 
 #[test]
@@ -609,15 +609,6 @@ fn a_closed_shell_leaves_the_page_and_never_lands_on_it() {
     other.agent = "shell".into();
     close_event(&mut world, closed(other, "user"));
     assert_eq!(rows(&world), ["docs", "ledger"]);
-}
-
-#[test]
-fn focus_leaves_the_list_for_the_live_agent() {
-    let mut world = world();
-    open(&mut world);
-    click(&mut world, "ledger.row.api.verb");
-    assert!(!has(&world, "ledger.panel"));
-    assert_eq!(shown_session(&world), ["api"]);
 }
 
 #[test]
@@ -828,31 +819,13 @@ fn tending_a_seed() -> World {
 }
 
 #[test]
-fn the_inspector_names_the_seed_the_session_tends_and_opens_it() {
+fn the_verb_menu_takes_the_keyboard_and_gives_it_back_and_the_menu_or_the_inspector_opens_the_tended_seed()
+ {
     let mut world = tending_a_seed();
     assert_eq!(
         name(&world, "ledger.inspector.seed.open"),
         "Cache store migration"
     );
-    click(&mut world, "ledger.inspector.seed.open");
-    assert!(!has(&world, "ledger.panel"));
-    assert_eq!(world.daemon.sent_of("open_seed")[0]["seed_id"], "s-cache1");
-}
-
-#[test]
-fn the_verb_menu_takes_the_keyboard_runs_a_verb_by_arrow_and_gives_the_keyboard_back() {
-    let mut initial = state(vec![session("api", "waiting_input")], vec![]);
-    initial.seeds = Some(vec![Seed {
-        id: "s-cache1".into(),
-        title: "Cache store migration".into(),
-        tender: Some(PartyView {
-            session_id: Some("api".into()),
-            ..PartyView::default()
-        }),
-        ..Seed::default()
-    }]);
-    let mut world = World::start(ledger_daemon(initial, vec![live_api()]));
-    open(&mut world);
 
     letter(&mut world, ".");
     assert!(
@@ -876,6 +849,11 @@ fn the_verb_menu_takes_the_keyboard_runs_a_verb_by_arrow_and_gives_the_keyboard_
     plain(&mut world, Key::Enter);
     assert!(!has(&world, "ledger.panel"));
     assert_eq!(world.daemon.sent_of("open_seed")[0]["seed_id"], "s-cache1");
+
+    open(&mut world);
+    click(&mut world, "ledger.inspector.seed.open");
+    assert!(!has(&world, "ledger.panel"));
+    assert_eq!(world.daemon.sent_of("open_seed")[1]["seed_id"], "s-cache1");
 }
 
 fn failure(request: &Request, error: &str) -> serde_json::Value {
@@ -1075,8 +1053,12 @@ fn shown_list(world: &World) -> Option<String> {
 }
 
 #[test]
-fn the_title_bar_opens_the_ledger_and_its_close_button_closes_it() {
+fn the_title_bar_opens_the_list_last_shown_the_shortcut_opens_sessions_and_the_close_button_closes_it()
+ {
     let mut world = world();
+    world.daemon.on("worktree_list", |r| {
+        serde_json::json!({"event": "worktree_list_result", "request_id": r["request_id"], "success": true, "worktree_list_result": {"worktrees": [], "repositories": [], "omitted": 0}})
+    });
     assert!(name(&world, "titlebar.ledger").starts_with("Open Ledger ("));
 
     click(&mut world, "titlebar.ledger");
@@ -1094,19 +1076,6 @@ fn the_title_bar_opens_the_ledger_and_its_close_button_closes_it() {
         ],
         "the ledger holds the window under the title bar, 12 points in"
     );
-
-    click(&mut world, "ledger.close");
-    assert!(!has(&world, "ledger.panel"));
-    assert!(has(&world, "titlebar.ledger"));
-}
-
-#[test]
-fn the_title_bar_opens_the_list_last_shown_and_the_shortcut_opens_sessions() {
-    let mut world = world();
-    world.daemon.on("worktree_list", |r| {
-        serde_json::json!({"event": "worktree_list_result", "request_id": r["request_id"], "success": true, "worktree_list_result": {"worktrees": [], "repositories": [], "omitted": 0}})
-    });
-    click(&mut world, "titlebar.ledger");
     click(&mut world, "ledger.tab.worktrees");
     assert_eq!(shown_list(&world).as_deref(), Some("worktrees"));
 
@@ -1118,6 +1087,10 @@ fn the_title_bar_opens_the_list_last_shown_and_the_shortcut_opens_sessions() {
     open(&mut world);
     open(&mut world);
     assert_eq!(shown_list(&world).as_deref(), Some("sessions"));
+
+    click(&mut world, "ledger.close");
+    assert!(!has(&world, "ledger.panel"));
+    assert!(has(&world, "titlebar.ledger"));
 }
 
 #[test]

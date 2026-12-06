@@ -157,13 +157,17 @@ func judgedCount(judged chan string) int {
 	return len(judgedSoFar(judged))
 }
 
-func TestAQuietStopIsJudgedOnceFifteenMinutesLater(t *testing.T) {
+func TestAQuietStopIsJudgedOnceFifteenMinutesAfterTheLastStop(t *testing.T) {
 	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
 		task.Answer(`{"verdict":"OPEN","label":"unread report","reason":"the fix landed and only this session reports it"}`)
 	})
 	session, agent, settled := settledAgent(t, w, app)
 	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-	stopped := runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
+	noted := runEnds(w, app, agent, working, "Noted the review.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	w.advance(10 * time.Minute)
+	working, _ = notificationRunStarts(t, app, w.Client(), agent, session, noted, "the deploy is in")
+	stopped := runEnds(w, app, agent, working, "The deploy found one bug, so I fixed it and landed it.")
 	if protocol.Deref(stopped.TurnOwed) {
 		t.Fatalf("the quiet stop opened a turn: %+v", stopped)
 	}
@@ -171,13 +175,13 @@ func TestAQuietStopIsJudgedOnceFifteenMinutesLater(t *testing.T) {
 	w.awaitTimer(daemon.AttentionStopTimer)
 	w.advance(14 * time.Minute)
 	if n := judgedCount(judged); n != 0 {
-		t.Fatalf("the supervisor judged the stop %d times before 15 minutes passed", n)
+		t.Fatalf("the supervisor judged %d times before 15 minutes passed since the second stop", n)
 	}
 	w.advance(time.Minute)
 	prompts := judgedSoFar(judged)
-	if len(prompts) != 1 || !strings.Contains(prompts[0], "I fixed it and landed it.") || !strings.Contains(prompts[0], `"checkpoint": "stop"`) ||
-		!strings.Contains(prompts[0], `"background": []`) {
-		t.Fatalf("after 15 minutes the supervisor judged %q, want the stop once with its last message", prompts)
+	if len(prompts) != 1 || !strings.Contains(prompts[0], "I fixed it and landed it.") || strings.Contains(prompts[0], "Noted the review.") ||
+		!strings.Contains(prompts[0], `"checkpoint": "stop"`) || !strings.Contains(prompts[0], `"background": []`) {
+		t.Fatalf("15 minutes after the second stop the supervisor judged %q, want only the second stop once with its last message", prompts)
 	}
 	w.advance(30 * time.Minute)
 	verdicts, quietStops := runStreamOnceTheDaemonHasStopped(t, w, session)
@@ -196,7 +200,7 @@ func TestAQuietStopIsJudgedOnceFifteenMinutesLater(t *testing.T) {
 	}
 }
 
-func TestACodexAgentsQuietStopIsJudgedByItsOwnModel(t *testing.T) {
+func TestAQuietVerdictFromACodexAgentsOwnModelOpensNothing(t *testing.T) {
 	w, app, judged := supervisorWorldOf(t, fakeagent.Codex, func(task *fakeagent.HeadlessTask) {
 		task.Answer(`{"verdict":"QUIET","label":null,"reason":"a watched pull request will wake it"}`)
 	})
@@ -215,25 +219,11 @@ func TestACodexAgentsQuietStopIsJudgedByItsOwnModel(t *testing.T) {
 	if logged[0].Label != "" || logged[0].Reason != "a watched pull request will wake it" {
 		t.Errorf("the quiet verdict has label %q and reason %q, want no label and the model's reason", logged[0].Label, logged[0].Reason)
 	}
-}
-
-func TestARunInTheQuietStopsWaitCancelsItsCheckpoint(t *testing.T) {
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(`{"verdict":"QUIET","reason":"waiting"}`) })
-	session, agent, settled := settledAgent(t, w, app)
-	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-	stopped := runEnds(w, app, agent, working, "Noted the review.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(10 * time.Minute)
-	working, _ = notificationRunStarts(t, app, w.Client(), agent, session, stopped, "the deploy is in")
-	runEnds(w, app, agent, working, "Noted the deploy.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(10 * time.Minute)
-	if n := judgedCount(judged); n != 0 {
-		t.Fatalf("the supervisor judged %d times 10 minutes after the second stop", n)
+	if after := queriedSession(t, w.Client(), session); protocol.Deref(after.TurnOwed) || after.Attention != nil {
+		t.Errorf("a quiet verdict opened a turn: %+v", after)
 	}
-	w.advance(5 * time.Minute)
-	if prompts := judgedSoFar(judged); len(prompts) != 1 || !strings.Contains(prompts[0], "Noted the deploy.") {
-		t.Errorf("the supervisor judged %q, want only the second stop", prompts)
+	if got, want := explainedVerdict(t, w, session), "quiet () by "+logged[0].Decider+": a watched pull request will wake it"; got != want {
+		t.Errorf("state explain prints the verdict %q, want %q", got, want)
 	}
 }
 
@@ -286,42 +276,21 @@ const (
 	attentionFollowUpWindow = 30 * time.Minute
 )
 
-func TestAVerdictsFollowUpIsTheUsersSettleWhenTheyDismissTheTurnItOpened(t *testing.T) {
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
-	w.advance(10 * time.Minute)
-	settleFromApp(app, owed)
-	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=settled"}; !slices.Equal(verdicts, want) {
-		t.Errorf("attention records %q, want %q", verdicts, want)
-	}
-}
-
-func TestASnoozeIsNotTheUsersSettleOfAVerdictsTurn(t *testing.T) {
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
-	snoozeUntil(app, session, time.Now().Add(2*time.Hour))
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnSnoozedUntil) != "" })
-	w.advance(attentionFollowUpWindow)
-	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
-		t.Errorf("attention records %q, want %q", verdicts, want)
-	}
-}
-
-func TestAVerdictsFollowUpStaysTypedWhenTheUserSettlesAfterTyping(t *testing.T) {
+func TestAVerdictsFollowUpStaysTypedWhenTheUserSnoozesBeforeTypingAndSettlesAfter(t *testing.T) {
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	session, agent, settled := settledAgent(t, w, app)
 	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
 	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
 	w.awaitTimer(daemon.AttentionStopTimer)
 	w.advance(attentionStopWait)
-	owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
+	snoozeUntil(app, session, time.Now().Add(2*time.Hour))
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnSnoozedUntil) != "" })
+	app.Send(protocol.WakeTurnMessage{Cmd: protocol.CmdWakeTurn, SessionID: protocol.SessionID(session)})
+	awake := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TurnSnoozedUntil == nil && protocol.Deref(s.TurnOwed) })
 	app.TypeLine(session, "thanks, what's next?")
 	agent.Prompted()
-	working = testworld.AwaitStateAfter(app, owed, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	working = testworld.AwaitStateAfter(app, awake, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	stopped := runEnds(w, app, agent, working, "The tax rounding is next.")
 	if !protocol.Deref(stopped.TurnOwed) {
 		t.Fatalf("the user's run stopped with no turn to settle: %+v", stopped)

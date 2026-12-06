@@ -392,24 +392,7 @@ func TestAnAutomationThatStaysOutOfTheQueueTakesItsDelegatesIntoTheAutomationsQu
 	listed("join_queue true")
 }
 
-func TestADelegateStaysInTheAutomationsQueueAfterItsRunCloses(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	q := startTwoQueues(t, w)
-
-	closeSession(t, cli, string(q.outsideRun), "the triage is done")
-	awaitClosed(app, string(q.outsideRun))
-	sessions, err := cli.Query("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(sessions, func(s protocol.Session) bool { return s.ID == q.delegate })
-	if i < 0 || !inAutomationsQueue(sessions[i]) {
-		t.Fatalf("after its run closed, the session list shows the delegate as %+v, want it in the automations queue", sessions)
-	}
-}
-
-func TestTheSessionsDataSetsTurnsHoldRunsThatJoinTheQueueAndLeaveOutTheAutomationsQueue(t *testing.T) {
+func TestTheSessionsDataSetsTurnsHoldRunsThatJoinTheQueueAndLeaveOutTheAutomationsQueueWhereADelegateStaysAfterItsRunCloses(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "views_enabled", "true")
@@ -447,5 +430,16 @@ func TestTheSessionsDataSetsTurnsHoldRunsThatJoinTheQueueAndLeaveOutTheAutomatio
 	shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return len(turns(v)) > 0 })
 	if got := turns(shown.View); !slices.Equal(got, want) {
 		t.Errorf("the Sessions view's turns are %v, want the ordinary agent and the run that joins the queue %v", got, want)
+	}
+
+	closeSession(t, cli, string(q.outsideRun), "the triage is done")
+	awaitClosed(app, string(q.outsideRun))
+	sessions, err := cli.Query("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(sessions, func(s protocol.Session) bool { return s.ID == q.delegate })
+	if i < 0 || !inAutomationsQueue(sessions[i]) {
+		t.Fatalf("after its run closed, the session list shows the delegate as %+v, want it in the automations queue", sessions)
 	}
 }

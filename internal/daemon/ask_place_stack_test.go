@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/command"
@@ -11,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAnAskKeepsTheMachineAndFolderItWasAskedFromAcrossARestart(t *testing.T) {
+func TestAnAskKeepsTheMachineAndFolderItWasAskedFromAcrossARestartAndNamesThatMachineToAnOverseerAmendingIt(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	recovered := home.PauseEvery(pausepoint.OutpostRecoveryApplied)
@@ -26,6 +27,8 @@ func TestAnAskKeepsTheMachineAndFolderItWasAskedFromAcrossARestart(t *testing.T)
 		})
 	})
 	setSetting(t, app, "asks_enabled", "true")
+	setCrew(t, home.Client(), "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Model: protocol.Ptr("sonnet")})
+	chiefTerminal := app.Terminal(string(startCrew(t, home.Client(), "chief", "").SessionID))
 
 	homeFolder, outpostFolder := home.Path("shop"), outpost.Path("far-shop")
 	homeAsker := home.Spawn(app, fakeagent.Claude, homeFolder)
@@ -61,6 +64,27 @@ func TestAnAskKeepsTheMachineAndFolderItWasAskedFromAcrossARestart(t *testing.T)
 			t.Errorf("ask %s opened at %+v, want %+v", opened.ID, got, want[opened.ID])
 		}
 	}
+
+	amend := func(markdown string) testworld.Result {
+		return home.Run(testworld.Invocation{
+			Args: []string{"ask", "amend", fromOutpost.ID, "--json"}, Terminal: chiefTerminal,
+			Stdin: markdown,
+		})
+	}
+	refused := amend("```sh\n# fixture only\n```\n")
+	t.Logf("refused amendment (exit %d): %s", refused.Code, refused.Stderr)
+	if refused.Code == 0 || !strings.Contains(refused.Stderr, "line 1") || !strings.Contains(refused.Stderr, "outpost (ask's machine)") {
+		t.Fatalf("the chief amending the outpost's ask from the home = %q, want a refusal naming the outpost as the place where the ask opened", refused.Stderr)
+	}
+	corrected := amend("```sh home:/srv/shop\n# fixture only\n```\n")
+	if corrected.Code != 0 {
+		t.Fatalf("amending with an explicit machine: %s", corrected.Stderr)
+	}
+	var amended protocol.Ask
+	corrected.JSON(t, &amended)
+	requireReferences(t, "the amended ask", amended.References, []protocol.AskReference{
+		{Kind: protocol.AskReferenceKindCommand, Text: "home:/srv/shop", Path: "/srv/shop", Line: 1},
+	})
 	check := func(when string, shown []protocol.Ask) {
 		t.Helper()
 		got := placesOf(shown)

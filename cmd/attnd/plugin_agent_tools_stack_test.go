@@ -30,29 +30,17 @@ func startSampleHarnessSession(t *testing.T) (s *testworld.Stack, app *testworld
 	return s, app, session, seed
 }
 
-func TestTheSampleHarnessCallsAttnsToolsAsItsSession(t *testing.T) {
-	t.Parallel()
-	s, app, session, seed := startSampleHarnessSession(t)
-
-	app.TypeLine(session, `/tool attn_do {"script":"seed_note({seed:'`+seed.ID+`',text:'Rounded half up.'})"}`)
-	app.AwaitScreen(session, "tool attn_do:")
-	shown := showSeed(t, s, "", seed.ID)
-	if len(shown.Notes) == 0 || shown.Notes[0].Body != "Rounded half up." || stackAuthorSession(shown.Notes[0]) != protocol.SessionID(session) {
-		t.Fatalf("the sample harness's tool call did not note as its session %s: %+v", session, shown.Notes)
-	}
-}
-
-func TestTheSampleHarnessTakesTheNextToolCallAfterATypoInTheArguments(t *testing.T) {
+func TestTheSampleHarnessCallsAttnsToolsAsItsSessionEvenAfterATypo(t *testing.T) {
 	t.Parallel()
 	s, app, session, seed := startSampleHarnessSession(t)
 
 	app.TypeLine(session, `/tool attn_do {"script":`)
 	app.AwaitScreen(session, "tool: ")
-	app.TypeLine(session, `/tool attn_do {"script":"seed_note({seed:'`+seed.ID+`',text:'Typed again.'})"}`)
+	app.TypeLine(session, `/tool attn_do {"script":"seed_note({seed:'`+seed.ID+`',text:'Rounded half up.'})"}`)
 	app.AwaitScreen(session, "tool attn_do:")
 	shown := showSeed(t, s, "", seed.ID)
-	if len(shown.Notes) == 0 || shown.Notes[0].Body != "Typed again." {
-		t.Fatalf("the session did not take the tool call typed after the typo: %+v", shown.Notes)
+	if len(shown.Notes) == 0 || shown.Notes[0].Body != "Rounded half up." || stackAuthorSession(shown.Notes[0]) != protocol.SessionID(session) {
+		t.Fatalf("the sample harness's tool call did not note as its session %s: %+v", session, shown.Notes)
 	}
 }
 

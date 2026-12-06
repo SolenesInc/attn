@@ -75,34 +75,7 @@ func (w gardenOutpostSeed) pressResume() protocol.SeedResumeResultMessage {
 		protocol.EventSeedResumeResult, func(m protocol.SeedResumeResultMessage) bool { return m.RequestID == "resume-"+w.seed })
 }
 
-func TestGardenOffersResumeOfAClosedOutpostSessionAndReopensItOnItsOutpost(t *testing.T) {
-	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
-		t.Run(string(harness), func(t *testing.T) {
-			w := closedOutpostSeedTender(t, harness)
-
-			card := w.card(t)
-			if !card.ResumeAvailable || protocol.Deref(card.Outpost) != "outpost" || card.DirectoryState != "unchecked" || card.HandoverPlacement != "placement_required" {
-				t.Fatalf("card=%+v, want Resume offered on outpost, unchecked, and a Handover that asks where", card)
-			}
-			if show := w.show(t); !strings.Contains(show, "resume  on outpost outpost") {
-				t.Fatalf("seed show does not offer Resume on the outpost:\n%s", show)
-			}
-
-			resumed := w.pressResume()
-			if !resumed.Success {
-				t.Fatalf("Resume refused: %s", protocol.Deref(resumed.Error))
-			}
-			second := w.outpost.LaunchedCarrying(w.pair.App.Terminal(w.session))
-			if !second.Resumed || second.ConversationID != w.conversation {
-				t.Fatalf("resumed=%t conversation=%s, want %s", second.Resumed, second.ConversationID, w.conversation)
-			}
-			live := testworld.AwaitSession(w.pair.App, w.session, func(s protocol.Session) bool { return protocol.Deref(s.Host) == w.pair.Host })
-			t.Logf("%s Garden Resume: host=%s directory=%s conversation=%s", harness, protocol.Deref(live.Host), live.Directory, second.ConversationID)
-		})
-	}
-}
-
-func TestGardenReadsNeverAskTheOutpostAndResumeRefusesWithWhatItFindsThere(t *testing.T) {
+func TestGardenReadsNeverAskTheOutpostAndResumeRefusesWithWhatItFindsThereOrReopensItThere(t *testing.T) {
 	w := closedOutpostSeedTender(t, fakeagent.Codex)
 	refused := func(want ...string) {
 		t.Helper()
@@ -117,6 +90,13 @@ func TestGardenReadsNeverAskTheOutpostAndResumeRefusesWithWhatItFindsThere(t *te
 			t.Fatalf("a refused Resume changed the ledger: %+v, %v", shown, err)
 		}
 		t.Logf("refused: %s", protocol.Deref(result.Error))
+	}
+
+	if card := w.card(t); !card.ResumeAvailable || protocol.Deref(card.Outpost) != "outpost" || card.DirectoryState != "unchecked" || card.HandoverPlacement != "placement_required" {
+		t.Fatalf("card=%+v, want Resume offered on outpost, unchecked, and a Handover that asks where", card)
+	}
+	if show := w.show(t); !strings.Contains(show, "resume  on outpost outpost") {
+		t.Fatalf("seed show does not offer Resume on the outpost:\n%s", show)
 	}
 
 	rollout := w.outpost.CodexServer().AwaitArchived(w.conversation)
@@ -162,4 +142,13 @@ func TestGardenReadsNeverAskTheOutpostAndResumeRefusesWithWhatItFindsThere(t *te
 	if card := w.card(t); !card.ResumeAvailable || card.DirectoryState != "unchecked" {
 		t.Fatalf("card after the outpost came back=%+v", card)
 	}
+
+	if resumed := w.pressResume(); !resumed.Success {
+		t.Fatalf("Resume refused once the outpost came back: %s", protocol.Deref(resumed.Error))
+	}
+	second := w.outpost.LaunchedCarrying(w.pair.App.Terminal(w.session))
+	if !second.Resumed || second.ConversationID != w.conversation {
+		t.Fatalf("resumed=%t conversation=%s, want %s", second.Resumed, second.ConversationID, w.conversation)
+	}
+	testworld.AwaitSession(w.pair.App, w.session, func(s protocol.Session) bool { return protocol.Deref(s.Host) == w.pair.Host })
 }

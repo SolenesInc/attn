@@ -51,40 +51,6 @@ func awaitStackRun(t *testing.T, s *testworld.Stack, app *testworld.Peer, runID 
 	}
 }
 
-func TestACodexAutomationStuckBeforeItsFirstTurnStaysPendingAcrossARestartUntilItStarts(t *testing.T) {
-	s := codexAutomationStack(t)
-	app := s.App()
-	s.RequireEnterAtNextBoot(codexStuckOnAModal)
-	answered := runAutomationFromApp(app, "stuck")
-	if !answered.Success || answered.Run == nil || answered.Run.State != "pending" {
-		t.Fatalf("a run whose Codex sits on a modal answered %s, want it pending", describeRunAnswer(answered))
-	}
-	session := string(protocol.Deref(answered.Run.SessionID))
-	app.AwaitScreen(session, "A new version of Codex")
-
-	s.Stop()
-	s.Start()
-	app = s.App()
-	if runs := automationRuns(t, s.Client(), 1); len(runs) != 1 || runs[0].State != "pending" {
-		t.Fatalf("after the restart recovered its live worker the runs are %+v, want the one run still pending", runs)
-	}
-
-	app.TypeLine(session, "")
-	agent := s.Launched(session)
-	if opening := agent.Prompted(); !strings.Contains(opening, "Check the code.") {
-		t.Fatalf("once past the modal the agent was prompted %q, want its opening prompt", opening)
-	}
-	delivered := awaitStackRun(t, s, app, answered.Run.ID, func(r protocol.AutomationRunSummary) bool { return r.State != "pending" })
-	if delivered.State != "delivered" {
-		t.Fatalf("after its first turn started the run is %+v, want delivered", delivered)
-	}
-	agent.Reply("Checked. <!-- attn:state=idle -->")
-	app.TypeLine(session, "anything else?")
-	if next := agent.Prompted(); next != "anything else?" {
-		t.Fatalf("the next prompt was %q, want only what was typed and no second opening prompt", next)
-	}
-}
-
 func TestACodexAutomationStoppedBeforeItsFirstTurnAcrossARestartFailsWithItsScreen(t *testing.T) {
 	s := codexAutomationStack(t)
 	app := s.App()
@@ -222,8 +188,8 @@ func awaitCodexReviewDelivered(t *testing.T, s *testworld.Stack, app *testworld.
 	t.Helper()
 	app.TypeLine(session, "")
 	agent := s.Launched(session)
-	if opening := agent.Prompted(); opening == "" {
-		t.Fatal("the agent started no turn past the modal")
+	if opening := agent.Prompted(); !strings.Contains(opening, "Review this pull request.") {
+		t.Fatalf("once past the modal the agent was prompted %q, want its opening prompt", opening)
 	}
 	delivered := awaitStackRun(t, s, app, started.ID, func(r protocol.AutomationRunSummary) bool { return r.State != "pending" })
 	if delivered.State != "delivered" {
@@ -231,6 +197,10 @@ func awaitCodexReviewDelivered(t *testing.T, s *testworld.Stack, app *testworld.
 	}
 	agent.Reply("Reviewed. <!-- attn:state=idle -->")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	app.TypeLine(session, "anything else?")
+	if next := agent.Prompted(); next != "anything else?" {
+		t.Fatalf("the next prompt was %q, want only what was typed and no second opening prompt", next)
+	}
 }
 
 func TestTurningOffAReviewAutomationAfterItsCodexLaunchedKeepsTheRunPendingAcrossARestartWhileGitHubIsSignedOutUntilItDelivers(t *testing.T) {

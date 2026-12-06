@@ -264,11 +264,17 @@ func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *te
 	}
 }
 
-func TestHomeGatewayRefusesAHelloItCannotServe(t *testing.T) {
+func TestHomeGatewayRefusesPhonesItCannotServe(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	profile := app.SelectedProfile()
+	setSetting(t, app, "phone_access_enabled", "true")
+	served := connectPhone(t, w, "phone", profile)
+	served.welcomed()
+	served.sessions()
 
+	setSetting(t, app, "phone_access_enabled", "false")
+	served.refusedWith(phoneAccessOff)
 	phone := connectPhone(t, w, "phone", profile)
 	phone.hello(homegateway.APIVersion)
 	phone.refusedWith(phoneAccessOff)
@@ -338,24 +344,6 @@ func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneCon
 	phone.send(homegateway.HomeGatewayPing{Cmd: "ping"})
 	var pong homegateway.HomeGatewayPong
 	phone.next("pong", &pong)
-}
-
-func TestHomeGatewayDropsPhonesWhenPhoneAccessTurnsOff(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	setSetting(t, app, "phone_access_enabled", "true")
-	phone := connectPhone(t, w, "phone", app.SelectedProfile())
-	phone.hello(homegateway.APIVersion)
-	var welcome homegateway.HomeGatewayWelcome
-	phone.next("welcome", &welcome)
-	phone.sessions()
-
-	setSetting(t, app, "phone_access_enabled", "false")
-	phone.refusedWith(phoneAccessOff)
-
-	again := connectPhone(t, w, "phone", app.SelectedProfile())
-	again.hello(homegateway.APIVersion)
-	again.refusedWith(phoneAccessOff)
 }
 
 // showsAsks waits until the asks the phone shows match, and returns them.
@@ -450,6 +438,16 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 	if question.Kind != homegateway.HomeGatewayAskQuestionKindOne || len(question.Choices) != 2 || protocol.Deref(question.Recommended) != "Postgres" || question.Choices[0].Description == nil {
 		t.Fatalf("the question reads %+v, want one of two described choices with Postgres recommended", question)
 	}
+	if _, err := cli.AskAmend(protocol.SessionID(asker), asked.ID, "Redis already runs in staging.", w.Path("shop")); err != nil {
+		t.Fatalf("amend: %v", err)
+	}
+	amended := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 && len(asks[0].Parts) == 3 })
+	if part := amended[0].Parts[2]; protocol.Deref(part.Markdown) != "Redis already runs in staging." || part.AmendedAt == nil || part.Question != nil {
+		t.Fatalf("the phone shows the last part %+v, want the amendment with its time", part)
+	}
+	if amended[0].Parts[1].Question == nil || amended[0].Parts[1].Question.Key != "q1" {
+		t.Fatalf("the phone shows the question %+v, want it still q1", amended[0].Parts[1].Question)
+	}
 
 	if crossed := phone.answer(sideAsk.ID, nil, "from the phone"); crossed.Error == nil {
 		t.Fatal("the phone answered an ask of another profile")
@@ -475,6 +473,17 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 	if protocol.Deref(shown.Asks[0].Reply.Note) != "Keep it boring." {
 		t.Fatalf("the desktop shows the reply %+v, want the phone's", shown.Asks[0].Reply)
 	}
+
+	var followUp protocol.Ask
+	if err := cli.RunCommand("ask", protocol.SessionID(asker), command.AskArgs{Markdown: cacheAsk, Re: asked.ID, BaseDir: w.Path("shop")}, &followUp); err != nil {
+		t.Fatalf("follow-up ask: %v", err)
+	}
+	isFollowUp := func(a homegateway.HomeGatewayAsk) bool { return a.ID == followUp.ID }
+	following := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return slices.ContainsFunc(asks, isFollowUp) })
+	if re := following[slices.IndexFunc(following, isFollowUp)].Re; re == nil || re.AskID != asked.ID || protocol.Deref(re.Subject) != "Which store should keep the cache?" ||
+		!strings.Contains(protocol.Deref(re.Answer), "Answer: Postgres") || re.AnsweredAt == nil || re.AnsweredAt.IsZero() {
+		t.Fatalf("the phone shows the follow-up following %+v, want %s with its subject, answer and answer time", re, asked.ID)
+	}
 }
 
 func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
@@ -499,21 +508,6 @@ func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
 		t.Fatalf("the phone shows %+v, want the ask without parts, with its size past the frame's", asks)
 	}
 
-	if closed := closeFromApp(app, asker); !closed.Accepted {
-		t.Fatalf("the user's close of the asker: %+v", closed)
-	}
-	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
-		return len(asks) == 1 && asks[0].TooLargeBytes != nil && protocol.Deref(asks[0].Stranded)
-	})
-}
-
-func TestHomeGatewayKeepsAPhoneConnectedWhateverAnAnswersNoteHolds(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
-	setSetting(t, app, "asks_enabled", "true")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
 	angled, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "Angled", w.Path("shop"))
 	if err != nil {
 		t.Fatal(err)
@@ -522,10 +516,6 @@ func TestHomeGatewayKeepsAPhoneConnectedWhateverAnAnswersNoteHolds(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	phone := connectPhone(t, w, "phone", app.SelectedProfile())
-	phone.welcomed()
-	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 2 })
-
 	angledNote := strings.Repeat("<", 11_000)
 	controlNote := strings.Repeat("\x01", 11_000)
 	for id, note := range map[string]string{angled.ID: angledNote, control.ID: controlNote} {
@@ -533,10 +523,13 @@ func TestHomeGatewayKeepsAPhoneConnectedWhateverAnAnswersNoteHolds(t *testing.T)
 			t.Fatalf("answering %s: %s", id, *result.Error)
 		}
 	}
-	asks := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
-		return len(asks) == 2 && asks[0].Reply != nil && asks[1].Reply != nil
+	answered := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
+		return len(asks) == 3 && !slices.ContainsFunc(asks, func(a homegateway.HomeGatewayAsk) bool { return a.ID != asked.ID && a.Reply == nil })
 	})
-	byID := map[string]homegateway.HomeGatewayAsk{asks[0].ID: asks[0], asks[1].ID: asks[1]}
+	byID := map[string]homegateway.HomeGatewayAsk{}
+	for _, ask := range answered {
+		byID[ask.ID] = ask
+	}
 	if shown := byID[angled.ID]; shown.TooLargeBytes != nil || protocol.Deref(shown.Reply.Note) != angledNote {
 		t.Fatalf("the ask answered with 11,000 '<' arrived as %+v, want it whole with its note", shown.TooLargeBytes)
 	}
@@ -546,6 +539,15 @@ func TestHomeGatewayKeepsAPhoneConnectedWhateverAnAnswersNoteHolds(t *testing.T)
 	phone.send(homegateway.HomeGatewayPing{Cmd: "ping"})
 	var pong homegateway.HomeGatewayPong
 	phone.next("pong", &pong)
+
+	if closed := closeFromApp(app, asker); !closed.Accepted {
+		t.Fatalf("the user's close of the asker: %+v", closed)
+	}
+	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
+		return slices.ContainsFunc(asks, func(a homegateway.HomeGatewayAsk) bool {
+			return a.ID == asked.ID && a.TooLargeBytes != nil && protocol.Deref(a.Stranded)
+		})
+	})
 }
 
 func TestHomeGatewaySendsAnAsksImageInChunksAndSaysWhyOneCannotBeRead(t *testing.T) {
@@ -554,29 +556,35 @@ func TestHomeGatewaySendsAnAsksImageInChunksAndSaysWhyOneCannotBeRead(t *testing
 	setSetting(t, app, "phone_access_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
 	side := createProfile(app, "Side")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	shop := w.Path("shop")
+	asker := w.Spawn(app, fakeagent.Claude, shop)
 	w.Launched(asker)
+	image := func(name, data string) protocol.AskImage {
+		return protocol.AskImage{Path: shop + "/" + name, DataBase64: base64.StdEncoding.EncodeToString([]byte(data))}
+	}
+	open := func(markdown string, images ...protocol.AskImage) string {
+		t.Helper()
+		asked, err := cli.AskOpen(protocol.SessionID(asker), "", markdown+"\n\n"+cacheAsk, "", shop, images...)
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		return asked.ID
+	}
 	shot := make([]byte, 100_000)
 	for i := range shot {
 		shot[i] = byte(i * 7)
 	}
-	markdown := "![the board](shots/board.png) ![gone](gone.png) ![notes](notes.txt)\n\n" + cacheAsk
-	asked, err := cli.AskOpen(protocol.SessionID(asker), "", markdown, "", w.Path("shop"),
-		protocol.AskImage{Path: w.Path("shop") + "/shots/board.png", DataBase64: base64.StdEncoding.EncodeToString(shot)})
-	if err != nil {
-		t.Fatalf("ask: %v", err)
-	}
+	board := open("![the board](shots/board.png) ![gone](gone.png) ![notes](notes.txt)", image("shots/board.png", string(shot)))
+	named := open(`<img src="caf&eacute;.png"> <img src="a&amp;copy;.png">`, image("café.png", "cafe"), image("a&copy;.png", "escaped copy"))
+	colliding := open(`<img src="a&amp;copy;.png"> <img src="a&copy;.png">`, image("a©.png", "copyright sign"))
 
 	phone := connectPhone(t, w, "phone", app.SelectedProfile())
 	phone.welcomed()
 	phone.askList()
-	read := func(phone *testPhone, src string, offset int) (homegateway.HomeGatewayAskImageChunk, *homegateway.HomeGatewayAskImageError) {
-		return phone.readImage(asked.ID, src, offset)
-	}
 
 	var got []byte
 	for offset := 0; ; {
-		chunk, failed := read(phone, "shots/board.png", offset)
+		chunk, failed := phone.readImage(board, "shots/board.png", offset)
 		if failed != nil {
 			t.Fatalf("reading the board at %d: %s", offset, failed.Message)
 		}
@@ -594,13 +602,24 @@ func TestHomeGatewaySendsAnAsksImageInChunksAndSaysWhyOneCannotBeRead(t *testing
 		t.Fatalf("the phone assembled %d bytes that differ from the %d-byte image", len(got), len(shot))
 	}
 
-	for _, c := range []struct{ src, want string }{
-		{"gone.png", "holds no copy of " + w.Path("shop") + "/gone.png"},
-		{"notes.txt", "notes.txt is not a local image"},
-		{"https://example.com/board.png", "https://example.com/board.png is not a local image"},
+	for _, c := range []struct{ askID, src, want, failure string }{
+		{board, "gone.png", "", "holds no copy of " + shop + "/gone.png"},
+		{board, "notes.txt", "", "notes.txt is not a local image"},
+		{board, "https://example.com/board.png", "", "https://example.com/board.png is not a local image"},
+		{named, "café.png", "cafe", ""},
+		{named, "a&copy;.png", "escaped copy", ""},
+		{colliding, "a&copy;.png", "", "holds no copy of " + shop + "/a&copy;.png"},
+		{colliding, "a©.png", "copyright sign", ""},
 	} {
-		if _, failed := read(phone, c.src, 0); failed == nil || !strings.Contains(failed.Message, c.want) {
-			t.Errorf("reading %s answered %+v, want an error containing %q", c.src, failed, c.want)
+		chunk, failed := phone.readImage(c.askID, c.src, 0)
+		data, _ := base64.StdEncoding.DecodeString(chunk.DataBase64)
+		switch {
+		case c.failure != "" && (failed == nil || !strings.Contains(failed.Message, c.failure)):
+			t.Errorf("reading %s returned %q and error %+v, want an error containing %q", c.src, data, failed, c.failure)
+		case c.failure == "" && failed != nil:
+			t.Errorf("reading %s: %s", c.src, failed.Message)
+		case c.failure == "" && string(data) != c.want:
+			t.Errorf("reading %s returned %q, want %q", c.src, data, c.want)
 		}
 	}
 
@@ -608,8 +627,8 @@ func TestHomeGatewaySendsAnAsksImageInChunksAndSaysWhyOneCannotBeRead(t *testing
 	stranger.welcomed()
 	stranger.askList()
 	for _, src := range []string{"shots/board.png", "notes.txt"} {
-		if _, failed := read(stranger, src, 0); failed == nil || failed.Message != "ask "+asked.ID+" is gone" {
-			t.Errorf("a phone paired to another profile reading %s of %s got %+v, want the ask to read as gone", src, asked.ID, failed)
+		if _, failed := stranger.readImage(board, src, 0); failed == nil || failed.Message != "ask "+board+" is gone" {
+			t.Errorf("a phone paired to another profile reading %s of %s got %+v, want the ask to read as gone", src, board, failed)
 		}
 	}
 }
@@ -640,112 +659,6 @@ func (p *testPhone) readImage(askID, src string, offset int) (homegateway.HomeGa
 			p.t.Fatalf("the home answered %s, want a chunk or an error", frame)
 		}
 		return chunk, nil
-	}
-}
-
-func TestHomeGatewayReadsTheHTMLImageAPhoneNames(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
-	setSetting(t, app, "asks_enabled", "true")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
-	shop := w.Path("shop")
-	image := func(name, data string) protocol.AskImage {
-		return protocol.AskImage{Path: shop + "/" + name, DataBase64: base64.StdEncoding.EncodeToString([]byte(data))}
-	}
-	open := func(markdown string, images ...protocol.AskImage) string {
-		t.Helper()
-		asked, err := cli.AskOpen(protocol.SessionID(asker), "", markdown+"\n\n"+cacheAsk, "", shop, images...)
-		if err != nil {
-			t.Fatalf("ask: %v", err)
-		}
-		return asked.ID
-	}
-	named := open(`<img src="caf&eacute;.png"> <img src="a&amp;copy;.png">`, image("café.png", "cafe"), image("a&copy;.png", "escaped copy"))
-	colliding := open(`<img src="a&amp;copy;.png"> <img src="a&copy;.png">`, image("a©.png", "copyright sign"))
-
-	type read struct{ askID, src, want, failure string }
-	reads := func(phone *testPhone, cases []read) {
-		t.Helper()
-		for _, c := range cases {
-			chunk, failed := phone.readImage(c.askID, c.src, 0)
-			data, _ := base64.StdEncoding.DecodeString(chunk.DataBase64)
-			switch {
-			case c.failure != "" && (failed == nil || !strings.Contains(failed.Message, c.failure)):
-				t.Errorf("reading %s returned %q and error %+v, want an error containing %q", c.src, data, failed, c.failure)
-			case c.failure == "" && failed != nil:
-				t.Errorf("reading %s: %s", c.src, failed.Message)
-			case c.failure == "" && string(data) != c.want:
-				t.Errorf("reading %s returned %q, want %q", c.src, data, c.want)
-			}
-		}
-	}
-
-	t.Run("a phone that decodes every reference", func(t *testing.T) {
-		phone := connectPhone(t, w, "phone", app.SelectedProfile())
-		phone.welcomed()
-		phone.askList()
-		reads(phone, []read{
-			{named, "café.png", "cafe", ""},
-			{named, "a&copy;.png", "escaped copy", ""},
-			{colliding, "a&copy;.png", "", "holds no copy of " + shop + "/a&copy;.png"},
-			{colliding, "a©.png", "copyright sign", ""},
-		})
-	})
-}
-
-func TestHomeGatewayShowsAnAmendmentAsAPartWithItsTime(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
-	setSetting(t, app, "asks_enabled", "true")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
-	phone := connectPhone(t, w, "phone", app.SelectedProfile())
-	phone.welcomed()
-	asked, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "", w.Path("shop"))
-	if err != nil {
-		t.Fatalf("ask: %v", err)
-	}
-	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 })
-	if _, err := cli.AskAmend(protocol.SessionID(asker), asked.ID, "Redis already runs in staging.", w.Path("shop")); err != nil {
-		t.Fatalf("amend: %v", err)
-	}
-	asks := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 && len(asks[0].Parts) == 3 })
-	if part := asks[0].Parts[2]; protocol.Deref(part.Markdown) != "Redis already runs in staging." || part.AmendedAt == nil || part.Question != nil {
-		t.Fatalf("the phone shows the last part %+v, want the amendment with its time", part)
-	}
-	if asks[0].Parts[1].Question == nil || asks[0].Parts[1].Question.Key != "q1" {
-		t.Fatalf("the phone shows the question %+v, want it still q1", asks[0].Parts[1].Question)
-	}
-}
-
-func TestHomeGatewayShowsTheAskAFollowUpFollows(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "phone_access_enabled", "true")
-	setSetting(t, app, "asks_enabled", "true")
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(asker)
-	phone := connectPhone(t, w, "phone", app.SelectedProfile())
-	phone.welcomed()
-	earlier, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "Cache store", w.Path("shop"))
-	if err != nil {
-		t.Fatalf("ask: %v", err)
-	}
-	answerCacheAsk(t, app, earlier.ID)
-	var followUp protocol.Ask
-	if err := cli.RunCommand("ask", protocol.SessionID(asker), command.AskArgs{Markdown: cacheAsk, Re: earlier.ID, BaseDir: w.Path("shop")}, &followUp); err != nil {
-		t.Fatalf("follow-up ask: %v", err)
-	}
-	asks := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
-		return slices.ContainsFunc(asks, func(a homegateway.HomeGatewayAsk) bool { return a.ID == followUp.ID })
-	})
-	shown := asks[slices.IndexFunc(asks, func(a homegateway.HomeGatewayAsk) bool { return a.ID == followUp.ID })]
-	if re := shown.Re; re == nil || re.AskID != earlier.ID || protocol.Deref(re.Subject) != "Cache store" ||
-		!strings.Contains(protocol.Deref(re.Answer), "Answer: Postgres") || re.AnsweredAt == nil || re.AnsweredAt.IsZero() {
-		t.Fatalf("the phone shows the follow-up following %+v, want %s with its subject, answer and answer time", shown.Re, earlier.ID)
 	}
 }
 

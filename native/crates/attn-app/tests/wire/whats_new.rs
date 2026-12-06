@@ -217,21 +217,15 @@ fn banner_unseen(dir: &Path) -> PathBuf {
 }
 
 #[test]
-fn homes_banner_offers_a_new_release_and_replays_it_from_the_first_step() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut world = launch(&banner_unseen(dir.path()), &[]);
-    assert!(!open(&world));
-
-    world.gesture(|app| app.click(Target::key("home.intro-banner.replay")));
-
-    assert_eq!(title(&world), FIRST);
-}
-
-#[test]
-fn a_dismissed_banner_stays_away_across_launches_and_the_palette_still_replays() {
+fn homes_banner_replays_the_tour_and_once_dismissed_stays_away_while_the_palette_still_replays() {
     let dir = tempfile::tempdir().unwrap();
     let path = banner_unseen(dir.path());
     let mut world = launch(&path, &[]);
+    assert!(!open(&world));
+
+    world.gesture(|app| app.click(Target::key("home.intro-banner.replay")));
+    assert_eq!(title(&world), FIRST);
+    press(&mut world, Key::Escape);
 
     world.gesture(|app| app.click(Target::key("home.intro-banner.dismiss")));
     assert!(

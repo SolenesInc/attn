@@ -82,9 +82,10 @@ func inMacAppBundle(t *testing.T, binary string) string {
 	return filepath.Join(dir, "attn")
 }
 
-func TestUpdateStatusNamesEachInstallKind(t *testing.T) {
+func TestUpdateStatusNamesEachInstallKindAndASourceInstallNeverAsksForReleases(t *testing.T) {
 	release := testworld.AttnUpdateBinary(t, "1.0.0", "release", serveLatestRelease(t, "1.0.0").url)
-	source := testworld.AttnUpdateBinary(t, "1.0.0", "source", "")
+	sourceReleases := serveLatestRelease(t, "99.0.0")
+	source := testworld.AttnUpdateBinary(t, "1.0.0", "source", sourceReleases.url)
 	unknown := testworld.AttnUpdateBinary(t, "1.0.0", "unknown", "")
 	for _, install := range []struct {
 		kind, binary, instance string
@@ -106,7 +107,18 @@ func TestUpdateStatusNamesEachInstallKind(t *testing.T) {
 			if status.Kind != install.kind || status.Version != "1.0.0" {
 				t.Fatalf("status = %+v, want kind %s at 1.0.0", status, install.kind)
 			}
-			if install.kind == "unknown" {
+			switch install.kind {
+			case "source":
+				if status.AvailableVersion != nil || status.CheckedAt != nil || sourceReleases.lookups.Load() != 0 {
+					t.Fatalf("a source install looked for releases: %+v, lookups %d", status, sourceReleases.lookups.Load())
+				}
+				if status.Commit == "" {
+					t.Fatalf("status names no installed commit: %+v", status)
+				}
+				if offers := releaseOffers(stack.App()); len(offers) != 0 {
+					t.Fatalf("a source install offered a release: %+v", offers)
+				}
+			case "unknown":
 				refusal := protocol.Deref(status.Refusal)
 				if !strings.Contains(refusal, `"unknown"`) || !strings.Contains(refusal, "make install") {
 					t.Fatalf("refusal = %q, want the channel and make install", refusal)
@@ -129,41 +141,6 @@ func TestUpdateStatusOnAnOutpostAnswersFromTheHome(t *testing.T) {
 	result.JSON(t, &status)
 	if status.Kind != "outpost" || protocol.Deref(status.Outpost) != "outpost" || protocol.Deref(status.HomeKind) != "unknown" {
 		t.Fatalf("status from the outpost = %+v", status)
-	}
-}
-
-func TestAPublishedReleaseReachesTheCLIAndTheApp(t *testing.T) {
-	source := serveLatestRelease(t, "99.0.0")
-	stack := testworld.NewStack(t, testworld.WithoutAgentKit())
-	stack.RunFrom(testworld.AttnUpdateBinary(t, "1.0.0", "release", source.url))
-	stack.Start()
-	app := stack.App()
-	if version := awaitSetting(app, setting.UpdateAvailableVersion.Key); version != "99.0.0" {
-		t.Fatalf("the app's available version = %q", version)
-	}
-	status := updateStatus(t, stack)
-	if protocol.Deref(status.AvailableVersion) != "99.0.0" || !strings.HasSuffix(protocol.Deref(status.AvailableURL), "/releases/tag/v99.0.0") {
-		t.Fatalf("status = %+v", status)
-	}
-	if source.lookups.Load() == 0 {
-		t.Fatal("the daemon never asked its release source")
-	}
-}
-
-func TestASourceInstallNeverAsksForReleases(t *testing.T) {
-	source := serveLatestRelease(t, "99.0.0")
-	stack := testworld.NewStack(t, testworld.WithoutAgentKit())
-	stack.RunFrom(testworld.AttnUpdateBinary(t, "1.0.0", "source", source.url))
-	stack.Start()
-	status := updateStatus(t, stack)
-	if status.AvailableVersion != nil || status.CheckedAt != nil || source.lookups.Load() != 0 {
-		t.Fatalf("a source install looked for releases: %+v, lookups %d", status, source.lookups.Load())
-	}
-	if status.Commit == "" {
-		t.Fatalf("status names no installed commit: %+v", status)
-	}
-	if offers := releaseOffers(stack.App()); len(offers) != 0 {
-		t.Fatalf("a source install offered a release: %+v", offers)
 	}
 }
 
@@ -209,13 +186,19 @@ func requireOffers(t *testing.T, app *testworld.Peer, want ...string) []protocol
 	return offers
 }
 
-func TestEachNewerReleaseIsOfferedOnceInEveryProfileUntilTheBuildReachesIt(t *testing.T) {
+func TestEachNewerReleaseIsShownAndOfferedOnceInEveryProfileUntilTheBuildReachesIt(t *testing.T) {
 	source := serveLatestRelease(t, "2.0.0")
 	stack := testworld.NewStack(t, testworld.WithoutAgentKit())
 	stack.RunFrom(testworld.AttnUpdateBinary(t, "1.0.0", "release", source.url))
 	stack.Start()
 	awaitReleaseCheck(stack)
 	app := stack.App()
+	if version := awaitSetting(app, setting.UpdateAvailableVersion.Key); version != "2.0.0" {
+		t.Fatalf("the app's available version = %q", version)
+	}
+	if status := updateStatus(t, stack); protocol.Deref(status.AvailableVersion) != "2.0.0" || !strings.HasSuffix(protocol.Deref(status.AvailableURL), "/releases/tag/v2.0.0") {
+		t.Fatalf("status = %+v", status)
+	}
 	created := testworld.Request(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"},
 		protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
 	if !created.Success {

@@ -243,6 +243,7 @@ location: {type: directory, path: %q}
 		{"claude", valid("corpus-claude", "claude"), ""},
 		{"a shell, which is no harness", valid("corpus-shell", "shell"), "not available"},
 		{"an unknown driver", valid("corpus-unknown", "totally-not-a-real-agent"), "not available"},
+		{"codex with an advisor", strings.Replace(valid("corpus-codex-advisor", "codex"), "launch: {driver: codex}", "launch: {driver: codex, model: gpt-5.5, advisor: gpt-6.1-sol}", 1), `agent "codex" takes no advisor model`},
 		{"no prompt", strings.Replace(valid("corpus-no-prompt", "codex"), "prompt: Do the thing.\n", "", 1), "prompt is required"},
 		{"an old api_version", strings.Replace(valid("corpus-old-api", "codex"), "v1alpha1", "v0", 1), "api_version must be"},
 	} {
@@ -649,38 +650,6 @@ func TestAutomationIDsAreAssignedAcrossProfilesAndNeverReused(t *testing.T) {
 	third := applyAutomation(t, w.Client(), manualAutomation(w, "Third."))
 	if third.ID <= second.ID {
 		t.Fatalf("deleted ID reused after restart: %d then %d", second.ID, third.ID)
-	}
-}
-
-func TestOnlyAHarnessThatTakesAnAdvisorMayNameOneForAnAutomation(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	advisor := map[string]bool{}
-	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		for _, id := range []string{"claude", "codex"} {
-			h, ok := testworld.FindHarness(m.Harnesses, id)
-			if !ok || !h.Offered {
-				return false
-			}
-			advisor[id] = h.Options.Advisor
-		}
-		return true
-	})
-	if !advisor["claude"] || advisor["codex"] {
-		t.Errorf("the app sees advisor %v, want only claude to take one", advisor)
-	}
-	if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_, err := cli.AutomationApply(fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
-name: Nightly check
-trigger: {type: manual}
-prompt: Report.
-launch: {driver: codex, model: gpt-5.5, advisor: gpt-6.1-sol}
-location: {type: directory, path: %q}
-`, w.Path("check")))
-	if err == nil || !strings.Contains(err.Error(), `agent "codex" takes no advisor model`) {
-		t.Errorf("applying a codex automation with an advisor answered %v, want the advisor refused", err)
 	}
 }
 

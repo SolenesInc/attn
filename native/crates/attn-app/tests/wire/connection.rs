@@ -62,7 +62,7 @@ fn the_app_says_hello_with_its_token_and_shows_the_daemon_state() {
 }
 
 #[test]
-fn a_lost_daemon_is_retried_from_one_second_up_to_five() {
+fn a_lost_daemon_is_retried_from_one_second_up_to_five_and_from_one_again_after_a_handshake() {
     let mut world = World::start(Daemon::scripted());
     world.daemon.refuse_connections(true);
 
@@ -98,8 +98,15 @@ fn a_lost_daemon_is_retried_from_one_second_up_to_five() {
 
     world.daemon.refuse_connections(false);
     world.advance(ms(5000));
-
     assert_eq!(world.daemon.sent_of("client_hello").len(), 2);
+
+    world.daemon.disconnect();
+    world.settle();
+    world.advance(ms(999));
+    assert_eq!(world.daemon.connections(), 2, "no retry before 1000 ms");
+    world.advance(ms(1));
+
+    assert_eq!(world.daemon.connections(), 3);
     assert!(
         world
             .screen()
@@ -223,14 +230,14 @@ fn a_stopped_daemon_is_started_again_before_the_first_retry() {
 fn a_daemon_that_will_not_start_at_launch_says_why_and_is_started_once_it_can() {
     let daemon = Daemon::scripted();
     daemon.fail_starts(Some(
-        "no attnd beside /Applications/attn.app/Contents/MacOS/attn-app",
+        "no attnd beside /Applications/attn-`canary`.app/Contents/MacOS/attn-app; install the app with make install INSTANCE=<name>",
     ));
     let mut world = World::start(daemon);
 
     let status = reconnecting(&world).expect("the window says the daemon is not answering");
-    assert!(
-        status.contains("starting it failed: no attnd beside /Applications/attn.app"),
-        "{status}"
+    assert_eq!(
+        status,
+        "The daemon is not answering, and starting it failed: no attnd beside /Applications/attn-`canary`.app/Contents/MacOS/attn-app; install the app with make install INSTANCE=<name>. Retrying."
     );
     assert_eq!(
         world.daemon.attempts(),
@@ -242,29 +249,6 @@ fn a_daemon_that_will_not_start_at_launch_says_why_and_is_started_once_it_can() 
 
     assert_eq!(world.daemon.sent_of("client_hello").len(), 1);
     assert_eq!(reconnecting(&world), None, "{}", world.screen());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_reconnect_after_a_handshake_starts_over_at_one_second() {
-    let mut world = World::start(Daemon::scripted());
-    world.reconnect();
-
-    world.daemon.disconnect();
-    world.settle();
-    world.advance(ms(999));
-    assert_eq!(world.daemon.connections(), 2);
-    world.advance(ms(1));
-
-    assert_eq!(world.daemon.connections(), 3);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("connection.reconnecting"))
-            .is_none(),
-        "{}",
-        world.screen()
-    );
     assert!(world.runtime_is_at_rest());
 }
 
@@ -341,21 +325,6 @@ fn a_daemon_on_another_schema_shows_the_mismatch_even_when_its_state_does_not_de
         "{alert}"
     );
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_missing_daemon_names_its_install_command_without_marks_and_its_path_as_written() {
-    let daemon = Daemon::scripted();
-    daemon.fail_starts(Some(
-        "no attnd beside /Applications/attn-`canary`.app/Contents/MacOS/attn-app; install the app with make install INSTANCE=<name>",
-    ));
-    let world = World::start(daemon);
-
-    let status = reconnecting(&world).expect("the window says the daemon is not answering");
-    assert_eq!(
-        status,
-        "The daemon is not answering, and starting it failed: no attnd beside /Applications/attn-`canary`.app/Contents/MacOS/attn-app; install the app with make install INSTANCE=<name>. Retrying."
-    );
 }
 
 const HEALTH_TIMEOUT: &str = "/home/user/.local/share/attn-ensure-paused/bin/attnd daemon ensure failed (exit status: 1): daemon ensure error: daemon pid 2875852 did not answer health (health_timeout=15s); left running; retry, or restart with `ATTN_INSTANCE=ensure-paused attn daemon stop` then `ATTN_INSTANCE=ensure-paused attn daemon ensure` in the same environment: Get \"http://127.0.0.1:41597/health\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)";
@@ -595,25 +564,31 @@ fn away_with_machine_run(rows: serde_json::Value) -> World {
     away_with("refused", None, "failed", rows, false).0
 }
 
-fn unreachable_home_rows() -> serde_json::Value {
-    serde_json::json!([
-        {"id": "home", "name": "oma", "role": "home", "state": "failed", "build": "0.16.0 (source git:0.16.0, protocol p)",
-         "reason": "unreachable", "detail": "ssh: Connection timed out", "action": "Update"},
-        {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "done", "build": "0.16.1 (source git:0.16.1, protocol p)"},
-    ])
-}
-
 fn named_key(world: &World, key: &str) -> Option<String> {
     world.screen().find(Target::key(key)).and_then(|n| n.name)
 }
 
 #[test]
-fn an_app_machine_its_home_refuses_shows_its_failed_update_and_update_asks_its_own_daemon() {
+fn an_app_machine_its_home_refuses_shows_its_failed_update_and_update_asks_its_own_daemon_which_says_why_it_refuses()
+ {
     let mut world = away_with_machine_run(serde_json::json!([
         {"id": "home", "name": "oma", "role": "home", "state": "failed", "build": "0.16.0 (source git:0.16.0, protocol p)",
          "reason": "unreachable", "detail": "ssh: Connection timed out", "action": "Update"},
         {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "done", "build": "0.16.1 (source git:0.16.1, protocol p)"},
     ]));
+    world
+        .machine
+        .as_ref()
+        .expect("this machine's daemon")
+        .on("start_update", |_| {
+            attn_testkit::message(attn_protocol::StartUpdateResultMessage {
+                success: false,
+                error: Some(
+                    "this machine updates its home only after the home refused its build".into(),
+                ),
+                ..attn_protocol::StartUpdateResultMessage::new()
+            })
+        });
     assert!(home_unreachable(&world).is_some(), "{}", world.screen());
     assert_eq!(
         named_key(&world, "connection.home-unreachable.update").as_deref(),
@@ -631,6 +606,14 @@ fn an_app_machine_its_home_refuses_shows_its_failed_update_and_update_asks_its_o
         "Update goes to this machine's own daemon"
     );
     assert!(world.daemon.sent_of("start_update").is_empty());
+    assert!(
+        world
+            .screen()
+            .to_string()
+            .contains("only after the home refused its build"),
+        "{}",
+        world.screen()
+    );
 }
 
 #[test]
@@ -755,31 +738,10 @@ fn cant_reach_a_home_that_refuses_this_machine_s_build_says_it_once() {
     );
 }
 
-#[test]
-fn update_the_machine_refuses_says_why() {
-    let mut world = away_with_machine_run(unreachable_home_rows());
-    world
-        .machine
-        .as_ref()
-        .expect("this machine's daemon")
-        .on("start_update", |_| {
-            attn_testkit::message(attn_protocol::StartUpdateResultMessage {
-                success: false,
-                error: Some(
-                    "this machine updates its home only after the home refused its build".into(),
-                ),
-                ..attn_protocol::StartUpdateResultMessage::new()
-            })
-        });
-    world.gesture(|app| app.click(Target::key("connection.home-unreachable.update-action")));
-    assert!(
-        world
-            .screen()
-            .to_string()
-            .contains("only after the home refused its build"),
-        "{}",
-        world.screen()
-    );
+fn a_move_at(step: &str) -> serde_json::Value {
+    serde_json::json!({"event": "home_move_result", "success": true, "home_move": {
+        "id": "m-1", "side": "from", "step": step, "from": "laptop", "to": "oma", "checks": [], "paths": [],
+    }})
 }
 
 fn away_after_a_move(step: &'static str) -> World {
@@ -787,21 +749,13 @@ fn away_after_a_move(step: &'static str) -> World {
     daemon.on("client_hello", |_| {
         serde_json::json!({"event": "home_unreachable", "home": "oma", "state": "dialing", "reason": "connection refused"})
     });
-    daemon.on("home_move_status", move |_| {
-        serde_json::json!({"event": "home_move_result", "success": true, "home_move": {
-            "id": "m-1", "side": "from", "step": step, "from": "laptop", "to": "oma", "checks": [], "paths": [],
-        }})
-    });
-    daemon.on("home_move_rollback", |_| {
-        serde_json::json!({"event": "home_move_result", "success": true, "home_move": {
-            "id": "m-1", "side": "from", "step": "rolling-back", "from": "laptop", "to": "oma", "checks": [], "paths": [],
-        }})
-    });
+    daemon.on("home_move_status", move |_| a_move_at(step));
     World::start(daemon)
 }
 
 #[test]
-fn a_home_that_did_not_start_after_a_move_offers_to_roll_the_move_back() {
+fn a_home_that_did_not_start_after_a_move_offers_to_roll_the_move_back_and_says_why_a_roll_back_is_refused()
+ {
     let mut world = away_after_a_move("applied");
     let screen = world.screen();
     let offer = screen
@@ -815,21 +769,6 @@ fn a_home_that_did_not_start_after_a_move_offers_to_roll_the_move_back() {
                 == Some("The home moved to oma, and this machine has not reached it since. Roll back makes this machine the home again; oma sets aside what it did as the home.")),
         "{offer:?}\n{screen}"
     );
-    world.gesture(|app| app.click(Target::key("connection.home-unreachable.roll-back")));
-    assert_eq!(world.daemon.sent_of("home_move_rollback").len(), 1);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("connection.home-unreachable.roll-back"))
-            .is_none(),
-        "a move rolling back is not offered again:\n{}",
-        world.screen()
-    );
-}
-
-#[test]
-fn a_roll_back_the_home_refuses_shows_why_beside_its_offer() {
-    let mut world = away_after_a_move("applied");
     world.daemon.on("home_move_rollback", |_| {
         serde_json::json!({"event": "home_move_result", "success": false, "error": "move m-1 is done; run attn home move to bring the home back"})
     });
@@ -838,6 +777,28 @@ fn a_roll_back_the_home_refuses_shows_why_beside_its_offer() {
         named_key(&world, "connection.home-unreachable.roll-back-failed").as_deref(),
         Some("move m-1 is done; run attn home move to bring the home back"),
         "{}",
+        world.screen()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("connection.home-unreachable.roll-back"))
+            .is_some(),
+        "a refused roll back stays offered:\n{}",
+        world.screen()
+    );
+
+    world
+        .daemon
+        .on("home_move_rollback", |_| a_move_at("rolling-back"));
+    world.gesture(|app| app.click(Target::key("connection.home-unreachable.roll-back")));
+    assert_eq!(world.daemon.sent_of("home_move_rollback").len(), 2);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("connection.home-unreachable.roll-back"))
+            .is_none(),
+        "a move rolling back is not offered again:\n{}",
         world.screen()
     );
 }

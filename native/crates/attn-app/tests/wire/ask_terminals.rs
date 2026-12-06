@@ -222,51 +222,21 @@ fn a_command_opens_in_a_terminal_the_ask_holds_where_its_block_names_typed_and_h
         "a command already open shows its terminal again"
     );
     assert_eq!(slots(&world, "rt-1"), 1);
-}
-
-#[test]
-fn move_to_desktop_asks_the_home_to_give_the_shell_a_tile_and_its_tab_goes() {
-    let mut world = start(far_state());
-    open_sheet(&mut world);
-    letter(&mut world, "t");
-    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
-    bound(&mut world, &session, "/srv/shop", "rt-1");
 
     click(&mut world, "asks.panel.move");
     let moved = world.daemon.sent_of("desktop_show_session");
     assert_eq!(moved.len(), 1);
     assert_eq!(moved[0]["session_id"], session.as_str());
-    assert!(
-        !has(&world, "asks.panel"),
-        "the tab goes at once\n{}",
+    assert_eq!(
+        slots(&world, "rt-1"),
+        0,
+        "its tab goes at once\n{}",
         world.screen()
     );
 }
 
 #[test]
-fn a_restarted_app_shows_the_terminals_an_ask_holds_in_its_panel() {
-    let mut state = far_state();
-    state
-        .sessions
-        .get_or_insert_default()
-        .push(shell("held", "/srv/shop"));
-    state.terminal_bindings = Some(vec![held("held", "rt-9")]);
-    let mut world = start(state);
-    open_sheet(&mut world);
-    assert!(has(&world, "asks.panel.tab.0"), "{}", world.screen());
-    assert_eq!(slots(&world, "rt-9"), 1, "{}", world.screen());
-    assert!(
-        world
-            .daemon
-            .sent_of("attach_session")
-            .iter()
-            .any(|r| r["id"] == "rt-9"),
-        "the shell attaches as Asks opens"
-    );
-}
-
-#[test]
-fn only_the_shells_of_the_ask_on_screen_stream_to_the_app() {
+fn a_restarted_app_shows_an_asks_held_shells_in_its_panel_and_streams_only_the_shown_asks() {
     let mut state = far_state();
     let later = Ask {
         id: "a-later".into(),
@@ -300,6 +270,8 @@ fn only_the_shells_of_the_ask_on_screen_stream_to_the_app() {
         "Check the shop" => ("rt-a", "rt-b", "a-later"),
         _ => ("rt-b", "rt-a", ASK),
     };
+    assert!(has(&world, "asks.panel.tab.0"), "{}", world.screen());
+    assert_eq!(slots(&world, first), 1, "{}", world.screen());
     assert_eq!(
         attached(&world),
         [first],
@@ -441,67 +413,6 @@ fn commands_in_a_list_item_and_a_quote_open_in_terminals_the_ask_holds_like_one_
     assert!(has(&world, "asks.panel.tab.2"), "{}", world.screen());
 }
 
-#[test]
-fn asks_panel_tab_shortcuts_work_while_an_asks_text_field_holds_focus() {
-    let mut world = start(far_state());
-    open_sheet(&mut world);
-    letter(&mut world, "t");
-    let first = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
-    bound(&mut world, &first, "/srv/shop", "rt-1");
-    world.gesture(|app| app.key(chord(Action::DockAsks)));
-    world.settle();
-    click(&mut world, "asks.command.1.open");
-    let second = spawns(&world)[1]["id"].as_str().unwrap().to_owned();
-    world.daemon.emit(SessionRegisteredMessage {
-        session: shell(&second, "/far/agent"),
-        ..SessionRegisteredMessage::new()
-    });
-    world.daemon.emit(TerminalBindingsUpdatedMessage {
-        terminal_bindings: vec![held(&first, "rt-1"), held(&second, "rt-2")],
-        ..TerminalBindingsUpdatedMessage::new()
-    });
-    world.settle();
-
-    world.gesture(|app| app.key(chord(Action::DockAsks)));
-    world.settle();
-    click(&mut world, "asks.note.add");
-    assert!(
-        world
-            .screen()
-            .get(Target::key("asks.note.field"))
-            .is("focused"),
-        "note field holds focus"
-    );
-
-    let prev_tab = attn_testkit::key_event(&rune::Chord::parse("mod+shift+[").unwrap());
-    world.gesture(|app| app.key(prev_tab));
-    world.settle();
-    assert_eq!(
-        slots(&world, "rt-1"),
-        1,
-        "previous tab chord switched panel tab while note field held focus"
-    );
-
-    let close_tab = attn_testkit::key_event(
-        &rune::Chord::parse(if crate::wire::mac() {
-            "mod+w"
-        } else {
-            "mod+shift+w"
-        })
-        .unwrap(),
-    );
-    world.gesture(|app| app.key(close_tab));
-    world.settle();
-    let ended = world.daemon.sent_of("unregister");
-    assert_eq!(
-        ended.len(),
-        1,
-        "close tab chord closed the terminal tab from a text field"
-    );
-    assert_eq!(ended[0]["id"], first.as_str());
-    assert_asks_at_rest(&mut world);
-}
-
 fn assert_asks_at_rest(world: &mut World) {
     world.advance(std::time::Duration::from_secs(2));
     let wake = world
@@ -624,7 +535,7 @@ fn leaving_a_terminal_tab_by_stepping_opening_a_seed_or_shell_exit_hands_keys_ba
 }
 
 #[test]
-fn switching_between_terminal_tabs_moves_keyboard_input_and_snooze_overlay_gates_terminal_keys() {
+fn terminal_tab_chords_move_the_keys_and_work_from_a_text_field_and_snooze_gates_terminal_keys() {
     let mut world = start(far_state());
     open_sheet(&mut world);
     letter(&mut world, "t");
@@ -697,6 +608,41 @@ fn switching_between_terminal_tabs_moves_keyboard_input_and_snooze_overlay_gates
         "a",
         "Escape while Snooze was open did not leak into the ask terminal"
     );
+
+    super::asks::add_note(&mut world);
+    assert!(
+        world
+            .screen()
+            .get(Target::key("asks.note.field"))
+            .is("focused"),
+        "note field holds focus"
+    );
+    let next_tab = attn_testkit::key_event(&rune::Chord::parse("mod+shift+]").unwrap());
+    world.gesture(|app| app.key(next_tab));
+    world.settle();
+    assert_eq!(
+        slots(&world, "rt-2"),
+        1,
+        "next tab chord switched panel tab while note field held focus"
+    );
+
+    let close_tab = attn_testkit::key_event(
+        &rune::Chord::parse(if crate::wire::mac() {
+            "mod+w"
+        } else {
+            "mod+shift+w"
+        })
+        .unwrap(),
+    );
+    world.gesture(|app| app.key(close_tab));
+    world.settle();
+    let ended = world.daemon.sent_of("unregister");
+    assert_eq!(
+        ended.len(),
+        1,
+        "close tab chord closed the terminal tab from a text field"
+    );
+    assert_eq!(ended[0]["id"], second.as_str());
     assert_asks_at_rest(&mut world);
 }
 

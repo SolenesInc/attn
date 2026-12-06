@@ -75,8 +75,9 @@ func owingIdleAgent(t *testing.T, w *world, app *testworld.Peer, cli *client.Cli
 	return session, agent, owed
 }
 
-func TestAnAgentANotificationStartedStaysOutOfTheQueueWhenItStops(t *testing.T) {
+func TestAnAgentANotificationStartedStaysOutOfTheQueueWhenItStopsUnlessItDiesOrNeedsApproval(t *testing.T) {
 	w, app, cli := quietNotificationsWorld(t, true)
+	setSetting(t, app, "auto_approve_enabled", "false")
 	session, agent, owed := owingIdleAgent(t, w, app, cli)
 	settled := settleFromApp(app, owed)
 
@@ -99,6 +100,23 @@ func TestAnAgentANotificationStartedStaysOutOfTheQueueWhenItStops(t *testing.T) 
 	if !protocol.Deref(stopped.TurnOwed) || protocol.Deref(stopped.TurnByAgent) {
 		t.Fatalf("a run the user started stopped with owed=%v by_agent=%v, want the turn open as always",
 			protocol.Deref(stopped.TurnOwed), protocol.Deref(stopped.TurnByAgent))
+	}
+
+	working, _ := notificationRunStarts(t, app, cli, agent, session, stopped, "review round 3 is in")
+	working = notificationRunSettled(app, working)
+	agent.ProgramStatus("state=error:app=claude-code")
+	died := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	if !protocol.Deref(died.TurnOwed) {
+		t.Fatalf("the agent died before it could open its turn, and the user was not told: %+v", died)
+	}
+	if protocol.Deref(died.TurnByAgent) {
+		t.Fatalf("a failed run's turn counts as the agent's, so only the agent could settle it: %+v", died)
+	}
+
+	working, _ = notificationRunStarts(t, app, cli, agent, session, settleFromApp(app, died), "rebase onto main")
+	agent.AskApproval()
+	if asking := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval }); !protocol.Deref(asking.TurnOwed) {
+		t.Fatal("a notification run waiting on an approval does not owe the user a turn")
 	}
 }
 
@@ -172,39 +190,6 @@ func TestAnAgentOpensItsOwnTurnAndOnlyItOrTheUserSettlesIt(t *testing.T) {
 	}
 	if !protocol.Deref(asked.TurnOwed) || !protocol.Deref(queriedSession(t, cli, session).TurnOwed) {
 		t.Fatal("a refused settle closed the turn")
-	}
-}
-
-func TestANotificationRunThatNeedsApprovalStillOpensATurn(t *testing.T) {
-	w, app, cli := quietNotificationsWorld(t, true)
-	setSetting(t, app, "auto_approve_enabled", "false")
-	session, agent, owed := owingIdleAgent(t, w, app, cli)
-	settled := settleFromApp(app, owed)
-
-	working, _ := notificationRunStarts(t, app, cli, agent, session, settled, "rebase onto main")
-	agent.AskApproval()
-	if asking := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval }); !protocol.Deref(asking.TurnOwed) {
-		t.Fatal("a notification run waiting on an approval does not owe the user a turn")
-	}
-}
-
-func TestANotificationRunThatDiesOnAnErrorOpensATurn(t *testing.T) {
-	w, app, cli := quietNotificationsWorld(t, true)
-	session, agent, owed := owingIdleAgent(t, w, app, cli)
-
-	waking := owed
-	for i := range 2 {
-		working, _ := notificationRunStarts(t, app, cli, agent, session, waking, fmt.Sprintf("review round %d is in", i+1))
-		working = notificationRunSettled(app, working)
-		agent.ProgramStatus("state=error:app=claude-code")
-		died := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-		if !protocol.Deref(died.TurnOwed) {
-			t.Fatalf("round %d: the agent died before it could open its turn, and the user was not told: %+v", i+1, died)
-		}
-		if protocol.Deref(died.TurnByAgent) {
-			t.Fatalf("round %d: a failed run's turn counts as the agent's, so only the agent could settle it: %+v", i+1, died)
-		}
-		waking = settleFromApp(app, died)
 	}
 }
 
@@ -436,28 +421,16 @@ func TestTheReplyToACaptureClaudeHeldStaysOwedWhenTheUserSettledTheTurnBeforeIt(
 	w, _, cli := quietNotificationsWorld(t, true)
 	app := w.TrustedApp()
 	session, run, replied := heldCaptureRepliedAfterTheEssaysStop(t, w, app, cli)
-	captureReplyOwedThroughDoorbells(t, w, app, cli, run, session, replied)
-}
-
-func TestAHeldCaptureRepliedAfterTheEssaysStopLeavesTheNextOrdinaryReplyToQuietNotifications(t *testing.T) {
-	w, _, cli := quietNotificationsWorld(t, true)
-	app := w.TrustedApp()
-	session, run, replied := heldCaptureRepliedAfterTheEssaysStop(t, w, app, cli)
-	theNextOrdinaryReplySettlesAtTheFirstDoorbell(t, w, app, cli, run, session, replied)
+	owed := captureReplyOwedThroughDoorbells(t, w, app, cli, run, session, replied)
+	theNextOrdinaryReplySettlesAtTheFirstDoorbell(t, w, app, cli, run, session, owed)
 }
 
 func TestTheReplyToACaptureClaudeSubmitsInsideTheEssaysRunStaysOwedThroughTheDoorbells(t *testing.T) {
 	w, _, cli := quietNotificationsWorld(t, true)
 	app := w.TrustedApp()
 	session, run, replied := heldCaptureRepliedInTheEssaysRun(t, w, app, cli)
-	captureReplyOwedThroughDoorbells(t, w, app, cli, run, session, replied)
-}
-
-func TestAHeldCaptureRepliedInsideTheEssaysRunLeavesTheNextOrdinaryReplyToQuietNotifications(t *testing.T) {
-	w, _, cli := quietNotificationsWorld(t, true)
-	app := w.TrustedApp()
-	session, run, replied := heldCaptureRepliedInTheEssaysRun(t, w, app, cli)
-	theNextOrdinaryReplySettlesAtTheFirstDoorbell(t, w, app, cli, run, session, replied)
+	owed := captureReplyOwedThroughDoorbells(t, w, app, cli, run, session, replied)
+	theNextOrdinaryReplySettlesAtTheFirstDoorbell(t, w, app, cli, run, session, owed)
 }
 
 func heldCaptureRepliedAfterTheEssaysStop(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) (string, *fakeagent.Run, protocol.Session) {

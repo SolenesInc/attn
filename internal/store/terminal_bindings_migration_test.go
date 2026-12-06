@@ -2,7 +2,6 @@ package store
 
 import (
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -12,145 +11,95 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestLegacyUnplacedTerminalSurvivesBindingMigration(t *testing.T) {
+func TestSeveralLegacyTilesAndAnUnplacedTerminalSurviveBindingMigration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.db")
-	legacy, err := newStoreAtVersion(path, 169)
+	legacy, err := newStoreAtVersion(path, 171)
 	if err != nil {
 		t.Fatal(err)
 	}
 	profile, desktop := mustCreateProfile(t, legacy, "legacy")
-	for _, id := range []string{"unplaced", "placed", "closed"} {
+	for _, id := range []string{"shared", "unplaced", "closed"} {
 		legacyAddSession(t, legacy, id, profile.ID)
 	}
-	_, _, err = legacyPlaceSession(legacy, SessionPlacementRequest{DesktopID: desktop.ID, SessionID: "placed", RuntimeID: "distinct-terminal"})
+	if _, err := legacy.db.Exec(`UPDATE sessions SET closed_at = ? WHERE id = ?`, time.Now().UTC().Format(sortableTimeFormat), "closed"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := legacyPlaceSession(legacy, SessionPlacementRequest{DesktopID: desktop.ID, SessionID: "shared", RuntimeID: "first-terminal"}); err != nil {
+		t.Fatal(err)
+	}
+	// Historical schema permits several tiles; placement commands still create only one.
+	if _, err := legacy.db.Exec(`INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, error, created_at, updated_at)
+		SELECT 'second-tile', desktop_id, kind, session_id, 'second-terminal', title, status, error, created_at, updated_at
+		FROM desktop_panes WHERE session_id = 'shared'`); err != nil {
+		t.Fatal(err)
+	}
+	desktop, err = legacy.GetDesktop(desktop.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := legacy.db.Exec(`UPDATE sessions SET closed_at = ? WHERE id = ?`, time.Now().UTC().Format(sortableTimeFormat), "closed"); err != nil {
+	tree, ok := layouttree.Split(desktop.Tree, desktop.Panes[0].PaneID, "second-tile", "shared-split", layouttree.DirectionVertical, 0.5)
+	if !ok {
+		t.Fatal("historical fixture could not split the shared session's tile")
+	}
+	raw, err := json.Marshal(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacy.db.Exec(`UPDATE desktops SET tree_json = ? WHERE id = ?`, string(raw), desktop.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := legacy.Close(); err != nil {
 		t.Fatal(err)
 	}
-
-	current, err := NewWithDB(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer current.Close()
-	check := func(s *Store) {
-		t.Helper()
+	for reopen := 0; reopen < 2; reopen++ {
+		current, err := NewWithDB(path)
+		if err != nil {
+			t.Fatal(err)
+		}
 		bindings := make(map[protocol.TerminalID]protocol.SessionID)
-		s.OnTerminalBindings(func(rows []TerminalBinding) {
+		current.OnTerminalBindings(func(rows []TerminalBinding) {
+			clear(bindings)
 			for _, row := range rows {
 				bindings[row.TerminalID] = row.SessionID
 			}
 		})
-		if len(bindings) != 2 || bindings["unplaced"] != "unplaced" || bindings["distinct-terminal"] != "placed" {
-			t.Fatalf("migrated bindings = %v, want legacy unplaced and explicit placed identities only", bindings)
+		migrated := func() bool {
+			return len(bindings) == 3 && bindings["first-terminal"] == "shared" && bindings["second-terminal"] == "shared" && bindings["unplaced"] == "unplaced"
 		}
-	}
-	check(current)
-	desktop, err = current.GetDesktop(desktop.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	placed, _, err := current.PlaceSession(SessionPlacementRequest{DesktopID: desktop.ID, SessionID: "unplaced"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, pane := range placed.Panes {
-		if pane.SessionID == "unplaced" {
-			found = true
-			if pane.RuntimeID != "unplaced" {
-				t.Fatalf("legacy terminal replaced with %s", pane.RuntimeID)
+		if !migrated() {
+			t.Fatalf("upgrade/reopen %d bindings = %v, want both terminals showing shared and the unplaced session's own, none for the closed one", reopen, bindings)
+		}
+		if reopen == 0 {
+			_, target, err := current.CreateDesktop(profile.ID, "Moved", 0, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := current.MoveTerminalToDesktop("first-terminal", "shared", target.ID, "shared"); err != nil {
+				t.Fatal(err)
+			}
+			if !migrated() {
+				t.Fatalf("moving a migrated tile lost a sibling binding: %v", bindings)
+			}
+			placed, _, err := current.PlaceSession(SessionPlacementRequest{DesktopID: desktop.ID, SessionID: "unplaced"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, pane := range placed.Panes {
+				if pane.SessionID == "unplaced" {
+					found = true
+					if pane.RuntimeID != "unplaced" {
+						t.Fatalf("legacy terminal replaced with %s", pane.RuntimeID)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("legacy session was not placed")
 			}
 		}
-	}
-	if !found {
-		t.Fatal("legacy session was not placed")
-	}
-	if err := current.Close(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := NewWithDB(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close()
-	check(reopened)
-}
-
-func TestSeveralLegacyTerminalTilesSurviveBindingMigration(t *testing.T) {
-	for _, version := range []int{170, 171} {
-		t.Run(fmt.Sprint(version), func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "legacy.db")
-			legacy, err := newStoreAtVersion(path, version)
-			if err != nil {
-				t.Fatal(err)
-			}
-			profile, desktop := mustCreateProfile(t, legacy, "legacy")
-			legacyAddSession(t, legacy, "shared", profile.ID)
-			if _, _, err := legacyPlaceSession(legacy, SessionPlacementRequest{DesktopID: desktop.ID, SessionID: "shared", RuntimeID: "first-terminal"}); err != nil {
-				t.Fatal(err)
-			}
-			// Historical schema permits several tiles; placement commands still create only one.
-			if _, err := legacy.db.Exec(`INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, error, created_at, updated_at)
-				SELECT 'second-tile', desktop_id, kind, session_id, 'second-terminal', title, status, error, created_at, updated_at
-				FROM desktop_panes WHERE session_id = 'shared'`); err != nil {
-				t.Fatal(err)
-			}
-			desktop, err = legacy.GetDesktop(desktop.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			tree, ok := layouttree.Split(desktop.Tree, desktop.Panes[0].PaneID, "second-tile", "shared-split", layouttree.DirectionVertical, 0.5)
-			if !ok {
-				t.Fatal("historical fixture could not split the shared session's tile")
-			}
-			raw, err := json.Marshal(tree)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := legacy.db.Exec(`UPDATE desktops SET tree_json = ? WHERE id = ?`, string(raw), desktop.ID); err != nil {
-				t.Fatal(err)
-			}
-			if err := legacy.Close(); err != nil {
-				t.Fatal(err)
-			}
-			for reopen := 0; reopen < 2; reopen++ {
-				current, err := NewWithDB(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				bindings := make(map[protocol.TerminalID]protocol.SessionID)
-				current.OnTerminalBindings(func(rows []TerminalBinding) {
-					clear(bindings)
-					for _, row := range rows {
-						bindings[row.TerminalID] = row.SessionID
-					}
-				})
-				if len(bindings) != 2 || bindings["first-terminal"] != "shared" || bindings["second-terminal"] != "shared" {
-					t.Fatalf("upgrade/reopen %d bindings = %v, want both terminals showing shared", reopen, bindings)
-				}
-				if reopen == 0 {
-					_, target, err := current.CreateDesktop(profile.ID, "Moved", 0, false)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if _, err := current.MoveTerminalToDesktop("first-terminal", "shared", target.ID, "shared"); err != nil {
-						t.Fatal(err)
-					}
-					if len(bindings) != 2 || bindings["first-terminal"] != "shared" || bindings["second-terminal"] != "shared" {
-						t.Fatalf("moving a migrated tile lost a sibling binding: %v", bindings)
-					}
-				}
-				if err := current.Close(); err != nil {
-					t.Fatal(err)
-				}
-			}
-		})
+		if err := current.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

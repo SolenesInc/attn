@@ -17,8 +17,7 @@ fn reports(world: &World) -> Vec<Value> {
 }
 
 #[test]
-fn reports_that_home_is_on_screen_as_soon_as_it_connects_and_keeps_reporting_while_nothing_changes()
-{
+fn reports_that_home_is_on_screen_on_every_connection_and_keeps_reporting_while_nothing_changes() {
     let mut world = launch();
     assert_eq!(
         reports(&world),
@@ -35,16 +34,11 @@ fn reports_that_home_is_on_screen_as_soon_as_it_connects_and_keeps_reporting_whi
     world.advance(HEARTBEAT);
 
     assert_eq!(reports(&world).len(), 3);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn reports_again_on_each_new_connection() {
-    let mut world = launch();
 
     world.reconnect();
 
-    assert_eq!(reports(&world).len(), 2);
+    assert_eq!(reports(&world).len(), 4);
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

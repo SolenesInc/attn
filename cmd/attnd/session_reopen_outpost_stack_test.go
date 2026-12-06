@@ -18,71 +18,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestLedgerResumesAnOutpostAgentOnItsMachineWithItsConversationAndCost(t *testing.T) {
-	for _, scenario := range []struct {
-		name    string
-		harness fakeagent.Harness
-		shared  bool
-	}{
-		{"claude", fakeagent.Claude, false}, {"codex", fakeagent.Codex, false}, {"shared codex", fakeagent.Codex, true},
-	} {
-		t.Run(scenario.name, func(t *testing.T) {
-			harness := scenario.harness
-			home := testworld.NewStack(t)
-			outpost := testworld.NewStack(t, testworld.WithAgents(harness))
-			pair := testworld.PrepareOutpostPair(t, home, outpost)
-			pair.Start()
-			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-			if scenario.shared {
-				shareOutpostCodex(t, pair)
-			}
-			cwd := outpost.Path("agent")
-			outpost.SetCodexFolderTrust(cwd, "trusted")
-			id := home.Spawn(pair.App, harness, cwd, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
-			first := outpost.LaunchedCarrying(pair.App.Terminal(id))
-			pair.App.TypeLine(id, "first work")
-			first.Prompted()
-			conversation := first.ConversationID
-			reply := "First work done. <!-- attn:state=waiting_input -->"
-			first.Reply(reply)
-			testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 2*len(reply) })
-			if err := home.Client().Unregister(protocol.SessionID(id)); err != nil {
-				t.Fatal(err)
-			}
-			testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-				return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
-			})
-			if scenario.shared {
-				outpost.CodexServer().AwaitStopped()
-			}
-			mark := len(pair.App.Log())
-			outpost.Stop()
-			outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
-			mark = pair.App.EventCount()
-			outpost.Start()
-			stopRetries := home.FireTimers(bridge.RetryTimer)
-			outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
-			stopRetries()
-			reopened, err := home.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(id)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			second := outpost.LaunchedCarrying(pair.App.Terminal(id))
-			if !second.Resumed || second.ConversationID != conversation || reopened.Directory != cwd {
-				t.Fatalf("resume=%t conversation=%s want=%s directory=%s", second.Resumed, second.ConversationID, conversation, reopened.Directory)
-			}
-			pair.App.TypeLine(id, "second work")
-			second.Prompted()
-			second.Reply(reply)
-			resumed := testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 4*len(reply) })
-			if protocol.Deref(resumed.Host) != pair.Host {
-				t.Fatalf("resumed host=%s want=%s", protocol.Deref(resumed.Host), pair.Host)
-			}
-			t.Logf("%s ledger resume: host=%s conversation=%s tokens=%d after outpost restart", scenario.name, pair.Host, conversation, resumed.Usage.TotalTokens)
-		})
-	}
-}
-
 func TestLedgerRecreatesAnOutpostWorktreeAndContinuesItsConversationAndCost(t *testing.T) {
 	for _, scenario := range []struct {
 		name       string
@@ -286,7 +221,7 @@ func TestClosingAnOutpostsSharedCodexLeavesTheHomesRunning(t *testing.T) {
 	}
 }
 
-func TestLedgerReopenDuringAnOutpostsReconnectRecoveryKeepsTheAgentRunning(t *testing.T) {
+func TestLedgerReopenDuringAnOutpostsReconnectRecoveryResumesTheConversationOnItsMachineAndKeepsTheAgentRunning(t *testing.T) {
 	for _, scenario := range []struct {
 		name    string
 		harness fakeagent.Harness
@@ -328,6 +263,7 @@ func TestLedgerReopenDuringAnOutpostsReconnectRecoveryKeepsTheAgentRunning(t *te
 			first := outpost.LaunchedCarrying(pair.App.Terminal(id))
 			pair.App.TypeLine(id, "first work")
 			first.Prompted()
+			conversation := first.ConversationID
 			reply := "Done. <!-- attn:state=waiting_input -->"
 			first.Reply(reply)
 			testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 2*len(reply) })
@@ -351,9 +287,11 @@ func TestLedgerReopenDuringAnOutpostsReconnectRecoveryKeepsTheAgentRunning(t *te
 			stopRetries()
 			recoveryStarted.Await()
 			reopenedSince := pair.App.EventCount()
+			var reopened *protocol.SessionReopenResult
 			reopenErr := make(chan error, 1)
 			go func() {
-				_, err := home.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(id)})
+				var err error
+				reopened, err = home.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(id)})
 				reopenErr <- err
 			}()
 			linking.Await()
@@ -366,13 +304,19 @@ func TestLedgerReopenDuringAnOutpostsReconnectRecoveryKeepsTheAgentRunning(t *te
 				t.Fatal(err)
 			}
 			second := outpost.LaunchedCarrying(pair.App.Terminal(id))
+			if !second.Resumed || second.ConversationID != conversation || reopened.Directory != cwd {
+				t.Fatalf("resume=%t conversation=%s want=%s directory=%s", second.Resumed, second.ConversationID, conversation, reopened.Directory)
+			}
 			recoveryReported.Release()
 			reviving.Await()
 			reviving.Release()
 			pair.App.TypeLine(id, "second work")
 			second.Prompted()
 			second.Reply(reply)
-			testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 4*len(reply) })
+			resumed := testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 4*len(reply) })
+			if protocol.Deref(resumed.Host) != pair.Host {
+				t.Fatalf("resumed host=%s want=%s", protocol.Deref(resumed.Host), pair.Host)
+			}
 			for _, raw := range pair.App.Log()[reopenedSince:] {
 				var carrier struct {
 					Session  *protocol.Session  `json:"session"`

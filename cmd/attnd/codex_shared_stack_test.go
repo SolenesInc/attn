@@ -14,7 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestASharedCodexKeepsItsAppServerTerminalAndConversationAcrossADaemonRestart(t *testing.T) {
+func TestASharedCodexKeepsItsAppServerTerminalAndConversationAcrossADaemonRestartAndALostSocket(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	s.Start()
@@ -27,8 +27,17 @@ func TestASharedCodexKeepsItsAppServerTerminalAndConversationAcrossADaemonRestar
 	if len(servers) != 1 {
 		t.Fatalf("app-servers launched = %v, want one", servers)
 	}
+	server := s.CodexServer()
+
+	server.LoseSocketLink()
+	till := s.Spawn(app, fakeagent.Codex, s.Path("till"))
+	app.TypeLine(till, "count the drawer")
+	if got := s.Launched(till).Prompted(); got != "count the drawer" {
+		t.Fatalf("a launch after the link went away received %q", got)
+	}
 
 	s.Stop()
+	server.LoseSocketFolder()
 	s.Start()
 	app = s.App()
 	if got := app.Terminal(session); got != terminal {
@@ -44,6 +53,11 @@ func TestASharedCodexKeepsItsAppServerTerminalAndConversationAcrossADaemonRestar
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
 	codex.Reply("Added. Should it round? <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWaitingInput })
+	stock := s.Spawn(app, fakeagent.Codex, s.Path("stock"))
+	app.TypeLine(stock, "recount the shelves")
+	if got := s.Launched(stock).Prompted(); got != "recount the shelves" {
+		t.Fatalf("a launch after the restart received %q", got)
+	}
 	if got := s.CodexServers(); !slices.Equal(got, servers) {
 		t.Errorf("app-servers launched = %v, want the first one, %v, still serving", got, servers)
 	}
@@ -65,41 +79,6 @@ func TestASharedCodexKeepsItsAppServerTerminalAndConversationAcrossADaemonRestar
 	app.TypeLine(session, "round it up")
 	if got := resumed.Prompted(); got != "round it up" {
 		t.Fatalf("the resumed Codex received %q", got)
-	}
-}
-
-func TestASharedCodexKeepsServingWhenLinuxCleansItsSocketLink(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	s.Start()
-	app := s.App()
-	first := s.Spawn(app, fakeagent.Codex, s.Path("shop"))
-	firstCodex := s.Launched(first)
-	servers := s.CodexServers()
-	server := s.CodexServer()
-
-	server.LoseSocketLink()
-	second := s.Spawn(app, fakeagent.Codex, s.Path("till"))
-	app.TypeLine(second, "count the drawer")
-	if got := s.Launched(second).Prompted(); got != "count the drawer" {
-		t.Fatalf("a launch after the link went away received %q", got)
-	}
-
-	s.Stop()
-	server.LoseSocketFolder()
-	s.Start()
-	app = s.App()
-	app.TypeLine(first, "add a discount field")
-	if got := firstCodex.Prompted(); got != "add a discount field" {
-		t.Fatalf("after the restart the running session received %q", got)
-	}
-	third := s.Spawn(app, fakeagent.Codex, s.Path("stock"))
-	app.TypeLine(third, "recount the shelves")
-	if got := s.Launched(third).Prompted(); got != "recount the shelves" {
-		t.Fatalf("a launch after the restart received %q", got)
-	}
-	if got := s.CodexServers(); !slices.Equal(got, servers) {
-		t.Errorf("app-servers launched = %v, want the first one, %v, still serving", got, servers)
 	}
 }
 
@@ -262,33 +241,6 @@ func TestASharedCodexTerminalOpenedAfterADaemonRestartRunsTheAppServersCodexWhil
 	})
 }
 
-func TestAHiddenSharedCodexSessionSurvivesADaemonRestartAndTakesInput(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	s.Start()
-	app := s.App()
-	session, conversation := hiddenWaitingSharedCodex(t, s, app)
-
-	s.Stop()
-	s.Start()
-	app = s.App()
-	i := slices.IndexFunc(app.Initial.Sessions, func(x protocol.Session) bool { return string(x.ID) == session })
-	if i < 0 {
-		t.Fatalf("session %s is gone after the restart", session)
-	}
-	if hidden := app.Initial.Sessions[i]; !protocol.Deref(hidden.Hidden) || hidden.State != protocol.SessionStateWaitingInput {
-		t.Fatalf("after the restart the session is %s (hidden=%v), want it hidden and still waiting", hidden.State, protocol.Deref(hidden.Hidden))
-	}
-	feedback := "Lock the tax table before the lookup."
-	submitFeedback(t, app, session, feedback)
-	server := s.CodexServer()
-	if got := server.Prompted(conversation); got != feedback {
-		t.Fatalf("the hidden conversation took %q, want the feedback", got)
-	}
-	server.Reply(conversation, "Locked. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-}
-
 func typeLineInto(app *testworld.Peer, terminal, text string) {
 	app.T.Helper()
 	probe := uuid.NewString()
@@ -329,12 +281,23 @@ func submitFeedback(t *testing.T, app *testworld.Peer, session, text string) {
 	}
 }
 
-func TestAHiddenSharedCodexTurnThatEndsWhileTheDaemonIsDownSettlesAfterTheRestart(t *testing.T) {
+func TestAHiddenSharedCodexSessionSurvivesADaemonRestartAndSettlesATurnThatEndsWhileTheDaemonIsDown(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	s.Start()
 	app := s.App()
 	session, conversation := hiddenWaitingSharedCodex(t, s, app)
+
+	s.Stop()
+	s.Start()
+	app = s.App()
+	i := slices.IndexFunc(app.Initial.Sessions, func(x protocol.Session) bool { return string(x.ID) == session })
+	if i < 0 {
+		t.Fatalf("session %s is gone after the restart", session)
+	}
+	if hidden := app.Initial.Sessions[i]; !protocol.Deref(hidden.Hidden) || hidden.State != protocol.SessionStateWaitingInput {
+		t.Fatalf("after the restart the session is %s (hidden=%v), want it hidden and still waiting", hidden.State, protocol.Deref(hidden.Hidden))
+	}
 	listed, err := s.Client().Query("")
 	if err != nil {
 		t.Fatal(err)
@@ -346,9 +309,12 @@ func TestAHiddenSharedCodexTurnThatEndsWhileTheDaemonIsDownSettlesAfterTheRestar
 		}
 	}
 	mark := len(app.Log())
-	submitFeedback(t, app, session, "Lock the tax table before the lookup.")
+	feedback := "Lock the tax table before the lookup."
+	submitFeedback(t, app, session, feedback)
 	server := s.CodexServer()
-	server.Prompted(conversation)
+	if got := server.Prompted(conversation); got != feedback {
+		t.Fatalf("the hidden conversation took %q, want the feedback", got)
+	}
 	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool {
 		return x.State == protocol.SessionStateWorking && protocol.Deref(x.LastModelRequestAt) != previousModelRequest
 	})
@@ -357,7 +323,7 @@ func TestAHiddenSharedCodexTurnThatEndsWhileTheDaemonIsDownSettlesAfterTheRestar
 	server.Halt(conversation)
 	s.Start()
 	app = s.App()
-	i := slices.IndexFunc(app.Initial.Sessions, func(x protocol.Session) bool { return string(x.ID) == session })
+	i = slices.IndexFunc(app.Initial.Sessions, func(x protocol.Session) bool { return string(x.ID) == session })
 	if i < 0 {
 		t.Fatalf("session %s is gone after the restart", session)
 	}

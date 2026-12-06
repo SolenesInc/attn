@@ -13,30 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestTerminalSendTypesAFlagShapedTextLiterally(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Vars = append(s.Vars, "SHELL=/bin/bash")
-	s.Start()
-	app := s.App()
-	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
-	s.Launched(session)
-	run := func(args ...string) testworld.Result {
-		return s.Run(testworld.Invocation{Session: session, Args: append([]string{"terminal"}, args...)})
-	}
-	var opened protocol.TerminalOpenResult
-	run("open", "--json").JSON(t, &opened)
-	for _, text := range []string{"--keys", "--", "--keys Enter --"} {
-		if got := run("send", string(opened.TerminalID), "--text", text); got.Code != 0 {
-			t.Fatalf("terminal send --text %q = %+v, want the text typed as it is", text, got)
-		}
-		app.AwaitScreen(string(opened.SessionID), text)
-		if got := run("send", string(opened.TerminalID), "--keys", "C-u"); got.Code != 0 {
-			t.Fatalf("clearing the line after %q: %+v", text, got)
-		}
-	}
-}
-
-func TestATerminalRunWhoseTimeoutPassesBeforeItTypesNeverTypes(t *testing.T) {
+func TestTerminalSendTypesFlagShapedTextLiterallyAndARunWhoseTimeoutPassesBeforeItTypesNeverTypes(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Vars = append(s.Vars, "SHELL=/bin/bash")
 	s.Start()
@@ -50,6 +27,15 @@ func TestATerminalRunWhoseTimeoutPassesBeforeItTypesNeverTypes(t *testing.T) {
 	run("open", "--json", "--", "printf shell-ready").JSON(t, &opened)
 	app.AwaitScreen(string(opened.SessionID), "shell-ready")
 	terminal := string(opened.TerminalID)
+	for _, text := range []string{"--keys", "--", "--keys Enter --"} {
+		if got := run("send", terminal, "--text", text); got.Code != 0 {
+			t.Fatalf("terminal send --text %q = %+v, want the text typed as it is", text, got)
+		}
+		app.AwaitScreen(string(opened.SessionID), text)
+		if got := run("send", terminal, "--keys", "C-u"); got.Code != 0 {
+			t.Fatalf("clearing the line after %q: %+v", text, got)
+		}
+	}
 	if got := run("run", terminal, "printf 'busy\\n'; sleep 30"); got.Code != 0 {
 		t.Fatalf("start a long command: %+v", got)
 	}

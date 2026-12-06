@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -10,43 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-func TestAnExitedOutpostAgentClosesWithItsFinalUsage(t *testing.T) {
-	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
-		for _, code := range []int{0, 1} {
-			t.Run(fmt.Sprintf("%s/exit-%d", harness, code), func(t *testing.T) {
-				home := testworld.NewStack(t)
-				outpost := testworld.NewStack(t, testworld.WithAgents(harness))
-				pair := testworld.PrepareOutpostPair(t, home, outpost)
-				pair.Start()
-				awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-				outpost.SetCodexFolderTrust(outpost.Path("agent"), "trusted")
-				id := home.Spawn(pair.App, harness, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-				agent := outpost.LaunchedCarrying(pair.App.Terminal(id))
-				pair.App.TypeLine(id, "final work")
-				agent.Prompted()
-				reply := "Final answer before exiting. <!-- attn:state=waiting_input -->"
-				agent.ReplyUnheard(reply)
-				agent.Exit(code)
-				if code != 0 {
-					testworld.Await(pair.App, protocol.EventSessionExited, func(e protocol.WebSocketEvent) bool {
-						return protocol.Deref(e.SessionID) == protocol.SessionID(id)
-					})
-					if err := home.Client().Unregister(protocol.SessionID(id)); err != nil {
-						t.Fatal(err)
-					}
-				}
-				closed := testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-					return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
-				}).SessionLedgerEntry
-				if closed.Usage == nil || closed.Usage.TotalTokens != 2*len(reply) {
-					t.Fatalf("%s exit %d final usage = %+v, want %d tokens", harness, code, closed.Usage, 2*len(reply))
-				}
-				t.Logf("%s exit %d: ledger keeps %d tokens", harness, code, closed.Usage.TotalTokens)
-			})
-		}
-	}
-}
 
 func TestAnOutpostCodexServerStopsWhenItsLastTerminalIsRemovedBeforeItsKillArrives(t *testing.T) {
 	home := testworld.NewStack(t)

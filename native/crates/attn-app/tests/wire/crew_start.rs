@@ -4,7 +4,9 @@
 use attn_protocol::CrewCloseResultMessage;
 use std::time::Duration;
 
-use attn_protocol::{CrewMember, CrewStartResultMessage, InitialStateMessage, Session};
+use attn_protocol::{
+    CrewMember, CrewStartResultMessage, InitialStateMessage, Session, SettingsUpdatedMessage,
+};
 use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -127,24 +129,6 @@ fn crew_lines(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn a_member_in_session_shows_once_on_its_own_row_while_its_turn_is_owed() {
-    let owed = Session {
-        turn_owed: Some(true),
-        turn_opened_at: Some(super::queue::ago(5)),
-        ..keel_day()
-    };
-    let world = start(in_queue(vec![session("s1", "idle"), owed], roster()));
-    let keel: Vec<String> = world
-        .screen()
-        .descendants(Target::key("sidebar"))
-        .into_iter()
-        .filter_map(|n| n.key)
-        .filter(|k| k == "sidebar.crew.keel" || k == "queue-turn.sess-keel")
-        .collect();
-    assert_eq!(keel, ["sidebar.crew.keel"]);
-}
-
-#[test]
 fn with_the_queue_off_the_crew_pill_bar_shows_every_member_above_the_desktops() {
     let chief_day = crew("sess-chief", "chief", true);
     let mut state = one_desktop(vec![chief_day, keel_day()]);
@@ -264,32 +248,6 @@ fn clicks_on_the_breaking_sun_start_the_member_once() {
     assert_eq!(starts(&world), [json!("member:trellis")]);
 }
 
-type StandDown = fn(&mut World);
-
-#[test]
-fn an_armed_start_stands_down_on_escape_a_press_elsewhere_another_member_or_its_timeout() {
-    let stand_downs: [(&str, StandDown); 4] = [
-        ("escape", |w| press(w, Key::Escape)),
-        ("a press elsewhere", |w| {
-            w.gesture(|app| app.click(Target::key("queue.waiting-head")))
-        }),
-        ("another member", |w| click(w, &row("alder"))),
-        ("the timeout", |w| w.advance(Duration::from_secs(4))),
-    ];
-    for (why, stand_down) in stand_downs {
-        let mut world = start(in_queue(vec![session("s1", "idle")], roster()));
-        starting(&world);
-        click(&mut world, &sun("trellis"));
-        stand_down(&mut world);
-        assert!(!armed(&world, "trellis"), "{why} stands the start down");
-        click(&mut world, &sun("trellis"));
-        assert!(
-            starts(&world).is_empty(),
-            "{why}: the next click arms again"
-        );
-    }
-}
-
 #[test]
 fn an_armed_start_holds_until_just_before_its_timeout() {
     let mut world = start(in_queue(vec![session("s1", "idle")], roster()));
@@ -301,19 +259,30 @@ fn an_armed_start_holds_until_just_before_its_timeout() {
 }
 
 #[test]
-fn with_crew_in_the_queue_a_member_owing_a_turn_queues_and_every_crew_row_stays() {
+fn a_member_owing_a_turn_queues_only_with_crew_in_the_queue_and_every_crew_row_stays() {
     let owed = Session {
         turn_owed: Some(true),
         turn_opened_at: Some(super::queue::ago(5)),
         ..keel_day()
     };
-    let mut state = in_queue(vec![session("s1", "idle"), owed], roster());
-    state
-        .settings
-        .as_mut()
-        .unwrap()
-        .insert("queue_crew_enabled".into(), "true".into());
-    let world = start(state);
+    let state = in_queue(vec![session("s1", "idle"), owed], roster());
+    let mut settings = state.settings.clone().unwrap();
+    let mut world = start(state);
+    let keel: Vec<String> = world
+        .screen()
+        .descendants(Target::key("sidebar"))
+        .into_iter()
+        .filter_map(|n| n.key)
+        .filter(|k| k == "sidebar.crew.keel" || k == "queue-turn.sess-keel")
+        .collect();
+    assert_eq!(keel, ["sidebar.crew.keel"]);
+
+    settings.insert("queue_crew_enabled".into(), "true".into());
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(settings),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
     assert!(shows(&world, "queue-turn.sess-keel"));
     assert!(crew_lines(&world).contains(&"sidebar.crew.alder".to_owned()));
 }
@@ -406,3 +375,29 @@ fn ask_to_close_asks_the_member_in_session_and_a_refusal_says_why() {
 fn notice(world: &World) -> Option<String> {
     named(world, "notice.text")
 }
+
+#[test]
+fn an_armed_start_stands_down_on_escape_a_press_elsewhere_another_member_or_its_timeout() {
+    let stand_downs: [(&str, StandDown); 4] = [
+        ("escape", |w| press(w, Key::Escape)),
+        ("a press elsewhere", |w| {
+            w.gesture(|app| app.click(Target::key("queue.waiting-head")))
+        }),
+        ("another member", |w| click(w, &row("alder"))),
+        ("the timeout", |w| w.advance(Duration::from_secs(4))),
+    ];
+    for (why, stand_down) in stand_downs {
+        let mut world = start(in_queue(vec![session("s1", "idle")], roster()));
+        starting(&world);
+        click(&mut world, &sun("trellis"));
+        stand_down(&mut world);
+        assert!(!armed(&world, "trellis"), "{why} stands the start down");
+        click(&mut world, &sun("trellis"));
+        assert!(
+            starts(&world).is_empty(),
+            "{why}: the next click arms again"
+        );
+    }
+}
+
+type StandDown = fn(&mut World);

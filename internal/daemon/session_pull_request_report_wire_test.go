@@ -10,13 +10,14 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAReportedPullRequestLandsOnItsSessionOnceUntilItIsForgotten(t *testing.T) {
+func TestReportedPullRequestsLandOnTheirSessionNewestFirstOnceUntilForgotten(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	cli := w.Client()
 	panes := spawnPanes(w, w.App(), w.Path("s1"), w.Path("s2"))
 	s1, s2 := panes[0].session, panes[1].session
 	app := w.App()
 	const url = "https://github.com/victorarias/attn/pull/71"
+	const later = "https://github.com/victorarias/attn/pull/72"
 
 	recordPullRequest(t, cli, s1, url)
 	recorded := testworld.AwaitSession(app, s1, func(s protocol.Session) bool { return len(s.PullRequests) == 1 }).PullRequests[0]
@@ -26,7 +27,11 @@ func TestAReportedPullRequestLandsOnItsSessionOnceUntilItIsForgotten(t *testing.
 	if recorded.CIStatus != nil || recorded.ReviewStatus != nil || recorded.StatusFetchedAt != nil {
 		t.Errorf("the recorded pull request = %+v, want no status before GitHub is asked", recorded)
 	}
+	recordPullRequest(t, cli, s1, later)
 	recordPullRequest(t, cli, s1, url)
+	if got := pullNumbers(queriedSession(t, cli, s1)); !slices.Equal(got, []int{72, 71}) {
+		t.Errorf("s1's pull requests after recording #71 again = %v, want [72 71]", got)
+	}
 	for _, refused := range []struct {
 		name, session, url string
 		wants              []string
@@ -42,28 +47,43 @@ func TestAReportedPullRequestLandsOnItsSessionOnceUntilItIsForgotten(t *testing.
 		}
 	}
 	recordPullRequest(t, cli, s2, "https://ghe.example.test/acme/widget/pull/12")
+	recordPullRequest(t, cli, s2, url)
 	testworld.AwaitSession(app, s2, func(s protocol.Session) bool {
-		return len(s.PullRequests) == 1 && s.PullRequests[0].Repository == "ghe.example.test/acme/widget"
+		return slices.Equal(pullNumbers(s), []int{71, 12}) && s.PullRequests[1].Repository == "ghe.example.test/acme/widget"
 	})
 
 	beforeForget := app.EventCount()
 	if err := cli.ForgetSessionPullRequest(protocol.SessionID(s1), url); err != nil {
 		t.Fatalf("forget: %v", err)
 	}
-	testworld.AwaitSessionSince(app, beforeForget, s1, func(s protocol.Session) bool { return len(s.PullRequests) == 0 })
-	if landed := pullRequestChangesOf(app, s1); !slices.EqualFunc(landed, [][]int{{71}, {}}, slices.Equal) {
-		t.Errorf("s1's pull requests reached the app as %v, want #71 once and then none", landed)
+	testworld.AwaitSessionSince(app, beforeForget, s1, func(s protocol.Session) bool { return slices.Equal(pullNumbers(s), []int{72}) })
+	if landed := pullRequestChangesOf(app, s1); !slices.EqualFunc(landed, [][]int{{71}, {72, 71}, {72}}, slices.Equal) {
+		t.Errorf("s1's pull requests reached the app as %v, want #71 once, then #72 above it, then #72 alone", landed)
 	}
 	if err := cli.ForgetSessionPullRequest(protocol.SessionID(s1), url); err == nil || !strings.Contains(err.Error(), "no pull request") {
 		t.Errorf("forgetting twice = %v, want it to say there is no such pull request", err)
+	}
+	if got := pullNumbers(queriedSession(t, cli, s2)); !slices.Equal(got, []int{71, 12}) {
+		t.Errorf("s2's pull requests after s1 forgot #71 = %v, want its own kept", got)
+	}
+	if err := cli.UpdateState(protocol.TerminalID(w.Terminal(s1)), protocol.StateWorking); err != nil {
+		t.Fatal(err)
+	}
+	if got := pullNumbers(queriedSession(t, cli, s1)); !slices.Equal(got, []int{72}) {
+		t.Errorf("a later state report restored the forgotten pull request: %v", got)
 	}
 
 	seen := map[string][]int{}
 	for _, session := range w.App().Initial.Sessions {
 		seen[string(session.ID)] = pullNumbers(session)
 	}
-	if len(seen[s1]) != 0 || !slices.Equal(seen[s2], []int{12}) {
-		t.Errorf("a new app sees pull requests %v, want only s2's #12", seen)
+	if !slices.Equal(seen[s1], []int{72}) || !slices.Equal(seen[s2], []int{71, 12}) {
+		t.Errorf("a new app sees pull requests %v, want s1's #72 and s2's #71 and #12", seen)
+	}
+
+	recordPullRequest(t, cli, s1, url)
+	if got := pullNumbers(queriedSession(t, cli, s1)); !slices.Equal(got, []int{71, 72}) {
+		t.Errorf("recording the forgotten pull request again = %v, want [71 72]", got)
 	}
 }
 

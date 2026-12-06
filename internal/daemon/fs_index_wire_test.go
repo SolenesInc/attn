@@ -46,6 +46,11 @@ func TestFsIndexListsWhatAnEditorWouldOpen(t *testing.T) {
 	runGit(t, repo, "add", "tracked.md", ".claude/notes.md")
 	runGit(t, repo, "commit", "-m", "seed")
 
+	mixed := fsDir(t, "mixed")
+	for _, name := range []string{"notes.txt", "aa-early.MD", "zz-late.md", "readme"} {
+		fsWriteFile(t, filepath.Join(mixed, name), nil)
+	}
+
 	for _, c := range []struct {
 		name       string
 		root       string
@@ -54,6 +59,7 @@ func TestFsIndexListsWhatAnEditorWouldOpen(t *testing.T) {
 	}{
 		{"a plain directory", plain, nil, []string{".dotfile", ".hidden-dir/inside.md", "nested/dir/deep.md", "nested/dir/deep2.txt", "top.md"}},
 		{"a git repository", repo, []string{"md"}, []string{".claude/notes.md", "tracked.md", "untracked.md"}},
+		{"extensions whatever their case and dot", mixed, []string{".MD"}, []string{"aa-early.MD", "zz-late.md"}},
 	} {
 		indexed := fsAskIndex(app, c.root, c.extensions...)
 		if !indexed.Success || indexed.Root != c.root || indexed.Truncated || !slices.Equal(indexed.Files, c.want) {
@@ -76,18 +82,6 @@ func TestFsIndexListsWhatAnEditorWouldOpen(t *testing.T) {
 	}
 	if omitted := fsAskIndex(remote, ""); !omitted.Success {
 		t.Errorf("an unauthenticated client could not index the notebook: %s", protocol.Deref(omitted.Error))
-	}
-}
-
-func TestFsIndexFiltersByExtensionWhateverTheCase(t *testing.T) {
-	w := newFsWorld(t)
-	app := pickerApp(w)
-	root := fsDir(t, "mixed")
-	for _, name := range []string{"notes.txt", "aa-early.MD", "zz-late.md", "readme"} {
-		fsWriteFile(t, filepath.Join(root, name), nil)
-	}
-	if markdown := fsAskIndex(app, root, ".MD"); !markdown.Success || markdown.Truncated || !slices.Equal(markdown.Files, []string{"aa-early.MD", "zz-late.md"}) {
-		t.Fatalf("indexing .MD = %v, truncated %v (%s); want both markdown files whatever their case", markdown.Files, markdown.Truncated, protocol.Deref(markdown.Error))
 	}
 }
 

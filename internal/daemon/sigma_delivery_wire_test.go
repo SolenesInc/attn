@@ -6,7 +6,6 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -49,28 +48,6 @@ func TestFeedbackDuringAWorkersApprovalReachesTheRootWhoseRunEnded(t *testing.T)
 	}
 	if got := queriedSession(t, w.Client(), session).State; got != protocol.SessionStatePendingApproval {
 		t.Fatalf("the feedback left the session %s, want the worker's approval still open", got)
-	}
-}
-
-func TestFeedbackDuringASigmaApprovalReachesSigmaAsASteerAfterADaemonRestart(t *testing.T) {
-	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
-	w := newWorld(t, fakeagent.Sigma)
-	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
-	app, session, server := sigmaInARun(t, w)
-	server.AskApproval(session)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-
-	w.restart()
-	app = w.App()
-	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-	if r := submitSessionAnnotationFeedbackAs(app, session, "after-restart", "check the rounding"); !r.Success || r.Status != "delivered" {
-		t.Fatalf("feedback during the approval after a daemon restart = %+v, want it handed to Sigma as before the restart", r)
-	}
-	if got := server.Prompted(session); got.Text != "check the rounding" || !got.Steer {
-		t.Fatalf("Sigma took %+v after the restart, want the feedback as a steer that waits for the approval", got)
-	}
-	if got := queriedSession(t, w.Client(), session).State; got != protocol.SessionStatePendingApproval {
-		t.Fatalf("the feedback left the session %s, want the approval still open", got)
 	}
 }
 

@@ -264,6 +264,10 @@ func TestSeedRefusalsNameWhatIsWrongAndChangeNothing(t *testing.T) {
 			_, err := cli.SeedPlant("", strings.Repeat("x", garden.MaxTitleChars+1), "", "", "")
 			return err
 		}, []string{"401", "400"}},
+		{"planting from an unknown origin", func() error {
+			_, err := cli.SeedPlant("", "must not land", "", "", "s-miss11")
+			return err
+		}, []string{"s-miss11"}},
 		{"a note past the limit", func() error {
 			_, err := cli.SeedNote("", seed, strings.Repeat("x", garden.MaxNoteBytes+1), "", false, nil)
 			return err
@@ -289,56 +293,6 @@ func TestSeedRefusalsNameWhatIsWrongAndChangeNothing(t *testing.T) {
 	}
 	if listed, err := cli.SeedList("", false, 0); err != nil || listed.Total != 1 {
 		t.Errorf("after the refusals the garden lists %+v (%v), want the one seed", listed, err)
-	}
-}
-
-func TestAPlantedSeedRoundTripsThroughListAndShow(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	planter := spawnPanes(w, app, w.Path("planter"))[0].session
-
-	result, err := cli.SeedPlant(protocol.SessionID(planter), "Plant and see", "# slice 1\n\nthe first vertical", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	planted := result
-	if err := garden.ValidateID(planted.ID); err != nil {
-		t.Fatalf("plant returned an id that is not a seed id: %v", err)
-	}
-	if planted.Status != "planted" || planted.StepSlug != "plant-see" || string(planterSessionOf(narrowed[protocol.Seed](t, planted))) != planter {
-		t.Fatalf("the planted seed = %+v, want planted, slug plant-see, and its planter", planted)
-	}
-	sessionless := plantSeedAs(t, cli, "", "planted with no session at all")
-
-	for _, from := range []string{planter, ""} {
-		listed, err := cli.SeedList(protocol.SessionID(from), false, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := lifeSeedIDs(listed.Seeds); !slices.Equal(got, []string{sessionless, planted.ID}) || listed.Total != 2 {
-			t.Errorf("ls from session %q = %v of %d, want the whole garden newest first", from, got, listed.Total)
-		}
-	}
-
-	shown := lifeShow(t, cli, planted.ID).Seed
-	if shown.Title != "Plant and see" || shown.Body != "# slice 1\n\nthe first vertical" || shown.Rev < 1 || shown.CreatedAt == "" {
-		t.Errorf("show lost the seed: %+v", shown)
-	}
-	if shown.Edges == nil || shown.Vars == nil || shown.Template || shown.Gate {
-		t.Errorf("the schema is not whole on a fresh seed: %+v", shown)
-	}
-
-	found, err := cli.SeedPlant("", "the follow-up", "", "", planted.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if edges := found.Edges; len(edges) != 1 || edges[0].Kind != "discovered-from" || edges[0].To != planted.ID {
-		t.Errorf("a seed planted discovered from another has edges %+v", edges)
-	}
-	_, err = cli.SeedPlant("", "must not land", "", "", "s-miss11")
-	lifeRefusal(t, "planting from an unknown origin", err, "s-miss11")
-	if listed, err := cli.SeedList("", false, 0); err != nil || listed.Total != 3 {
-		t.Errorf("after the refused planting the garden holds %+v (%v), want 3 seeds", listed, err)
 	}
 }
 

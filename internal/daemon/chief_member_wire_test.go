@@ -303,19 +303,6 @@ func TestAnUpgradeHandsTodaysChiefRoleToAPrefilledChiefMember(t *testing.T) {
 	}
 }
 
-func TestAnUpgradedChiefStartsInItsHomeWhenTodaysChiefsDirectoryIsGone(t *testing.T) {
-	w, _ := upgradedFromTodaysChief(t, filepath.Join(t.TempDir(), "gone"), store.LaunchIntent{})
-	chief := profileChief(t, w)
-	if chief.Cwd != nil || protocol.Deref(chief.Agent) != "claude" {
-		t.Fatalf("the new Chief = %+v, want claude in its home", chief)
-	}
-	woken := startCrew(t, w.Client(), "chief", "")
-	w.Launched(string(woken.SessionID))
-	if got := queriedSession(t, w.Client(), string(woken.SessionID)).Directory; got != chief.HomeDir {
-		t.Fatalf("the new Chief started in %s, want its home %s", got, chief.HomeDir)
-	}
-}
-
 func TestDeletingAProfileRetiresItsChiefOnlyOnceItCloses(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

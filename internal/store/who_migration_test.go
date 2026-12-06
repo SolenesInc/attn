@@ -8,7 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-func TestPeerMessageSenderMigrationNamesTheMemberOrTheSession(t *testing.T) {
+func TestWhoMigrationsNameThePeerMessageSenderAndWhoClosedEachSession(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "peer.db")
 	old, err := newStoreAtVersion(path, 1793415974004927-1)
 	if err != nil {
@@ -18,6 +18,10 @@ func TestPeerMessageSenderMigrationNamesTheMemberOrTheSession(t *testing.T) {
 INSERT INTO sessions(id,user_label,directory,created_at,member_key,closed_at) VALUES
  ('day','Keel','/tmp/peer','','keel','2026-10-01T00:00:00Z'),
  ('plain','Plain','/tmp/peer','','','');
+INSERT INTO sessions(id,user_label,directory,created_at,closed_at,closed_by) VALUES
+ ('closer','Closer','/tmp/closed','','',''),
+ ('by-agent','By agent','/tmp/closed','','2026-10-01T00:00:00Z','closer'),
+ ('by-user','By user','/tmp/closed','','2026-10-01T00:00:00Z','user');
 INSERT INTO peer_messages(id,sender_session_id,body,created_at) VALUES
  ('from-day','day','from the member','2026-10-01T00:00:00Z'),
  ('from-plain','plain','from a session','2026-10-01T00:00:01Z'),
@@ -54,34 +58,10 @@ INSERT INTO inbox_items(id,address,kind,source_id,created_at) VALUES
 			t.Errorf("%s sender: %+v, want %v", d.Item.ID, d.Peer, want[d.Item.ID])
 		}
 	}
-}
-
-func TestClosedByMigrationKeepsWhoClosedEachSession(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "closed.db")
-	old, err := newStoreAtVersion(path, 1793416602286212-1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := old.db.Exec(`
-INSERT INTO sessions(id,user_label,directory,created_at,closed_at,closed_by) VALUES
- ('closer','Closer','/tmp/closed','','',''),
- ('by-agent','By agent','/tmp/closed','','2026-10-01T00:00:00Z','closer'),
- ('by-user','By user','/tmp/closed','','2026-10-01T00:00:00Z','user');
-`); err != nil {
-		t.Fatal(err)
-	}
-	if err := old.Close(); err != nil {
-		t.Fatal(err)
-	}
-	upgraded, err := NewWithDB(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer upgraded.Close()
-	for id, want := range map[protocol.SessionID]string{"by-agent": "closer", "by-user": "user"} {
+	for id, closedBy := range map[protocol.SessionID]string{"by-agent": "closer", "by-user": "user"} {
 		entry := upgraded.SessionLedgerEntry(id)
-		if entry == nil || protocol.Deref(entry.ClosedBy) != want {
-			t.Errorf("%s closed by %+v, want %q", id, entry, want)
+		if entry == nil || protocol.Deref(entry.ClosedBy) != closedBy {
+			t.Errorf("%s closed by %+v, want %q", id, entry, closedBy)
 		}
 	}
 	var stored string

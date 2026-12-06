@@ -596,42 +596,47 @@ fn an_existing_worktree_starts_without_writing_where_the_repository_started() {
 }
 
 #[test]
-fn mod_enter_opens_a_terminal_in_the_main_checkout_whatever_the_repository_last_used() {
-    let mut world = open("new_worktree");
+fn mod_enter_opens_a_terminal_in_the_main_checkout_or_a_new_worktree_and_remembers_neither() {
+    for memory in ["main_repo", "new_worktree"] {
+        let mut world = open(memory);
 
-    chord(&mut world, "mod+enter");
+        chord(&mut world, "mod+enter");
 
-    assert_eq!(launched(&world), [(REPO.into(), "shell".into())]);
-    assert!(
-        world.daemon.sent_of("spawn_session")[0]
-            .get("label")
-            .is_none()
-    );
-    assert!(creates(&world).is_empty());
-    assert!(memory_writes(&world).is_empty());
-    rest(&mut world);
-}
+        assert_eq!(
+            launched(&world),
+            [(REPO.into(), "shell".into())],
+            "{memory}"
+        );
+        assert!(
+            world.daemon.sent_of("spawn_session")[0]
+                .get("label")
+                .is_none()
+        );
+        assert!(creates(&world).is_empty(), "{memory}");
 
-#[test]
-fn mod_enter_on_a_new_worktree_opens_a_terminal_there_without_remembering() {
-    let mut world = open("main_repo");
-    open_where(&mut world);
-    type_path(&mut world, "new-session", "terminal-work");
+        press_action(&mut world, &Action::SessionNew);
+        open_where(&mut world);
+        type_path(&mut world, "new-session", "terminal-work");
+        chord(&mut world, "mod+enter");
 
-    chord(&mut world, "mod+enter");
-
-    assert_eq!(
-        creates(&world),
-        [(REPO.into(), "terminal-work".into(), "origin/main".into())]
-    );
-    assert_eq!(launched(&world), [(REPO.into(), "shell".into())]);
-    assert!(
-        world.daemon.sent_of("spawn_session")[0]
-            .get("label")
-            .is_none()
-    );
-    assert!(memory_writes(&world).is_empty());
-    rest(&mut world);
+        assert_eq!(
+            creates(&world),
+            [(REPO.into(), "terminal-work".into(), "origin/main".into())],
+            "{memory}"
+        );
+        assert_eq!(
+            launched(&world),
+            [(REPO.into(), "shell".into()), (REPO.into(), "shell".into())],
+            "{memory}"
+        );
+        assert!(
+            world.daemon.sent_of("spawn_session")[1]
+                .get("label")
+                .is_none()
+        );
+        assert!(memory_writes(&world).is_empty(), "{memory}");
+        rest(&mut world);
+    }
 }
 
 #[test]
@@ -659,7 +664,7 @@ fn new_terminal_picks_terminal_for_one_opening() {
 }
 
 #[test]
-fn deleting_a_worktree_asks_first_offers_force_and_keeps_the_rows_place() {
+fn deleting_a_worktree_asks_first_hears_only_y_or_n_offers_force_and_keeps_the_rows_place() {
     let mut world = open("main_repo");
     open_where(&mut world);
     type_path(&mut world, "new-session", "feature");
@@ -695,7 +700,30 @@ fn deleting_a_worktree_asks_first_offers_force_and_keeps_the_rows_place() {
         "{}",
         hints(&world)
     );
+    for key in [Key::Down, Key::Enter, Key::Tab, Key::Text("a".into())] {
+        press(&mut world, key);
+    }
+    assert_eq!(field(&world, "new-session"), "feature");
+    assert_eq!(
+        selected(&world, "new-session.where.row.").as_deref(),
+        Some("Delete feature?")
+    );
+    assert!(launched(&world).is_empty());
 
+    letter(&mut world, "n");
+    assert_eq!(
+        selected(&world, "new-session.where.row.").as_deref(),
+        Some("feature")
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::role("list-box-option").name("Delete feature?"))
+            .is_none()
+    );
+    assert!(world.daemon.sent_of("delete_worktree").is_empty());
+
+    chord(&mut world, "mod+backspace");
     letter(&mut world, "y");
     assert_eq!(
         world
@@ -722,39 +750,6 @@ fn deleting_a_worktree_asks_first_offers_force_and_keeps_the_rows_place() {
         selected(&world, "new-session.where.row.").as_deref(),
         Some("main checkout")
     );
-    rest(&mut world);
-}
-
-#[test]
-fn n_keeps_the_worktree_and_other_keys_do_nothing_while_deletion_asks() {
-    let mut world = open("main_repo");
-    open_where(&mut world);
-    type_path(&mut world, "new-session", "feature");
-    chord(&mut world, "mod+backspace");
-
-    for key in [Key::Down, Key::Enter, Key::Tab, Key::Text("a".into())] {
-        press(&mut world, key);
-    }
-    assert_eq!(field(&world, "new-session"), "feature");
-    assert_eq!(
-        selected(&world, "new-session.where.row.").as_deref(),
-        Some("Delete feature?")
-    );
-    assert!(launched(&world).is_empty());
-
-    letter(&mut world, "n");
-
-    assert_eq!(
-        selected(&world, "new-session.where.row.").as_deref(),
-        Some("feature")
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("list-box-option").name("Delete feature?"))
-            .is_none()
-    );
-    assert!(world.daemon.sent_of("delete_worktree").is_empty());
     rest(&mut world);
 }
 
@@ -1649,10 +1644,6 @@ fn smallest_at_largest_text(opening: Opening, plugins: &[&'static str]) -> World
     world
 }
 
-fn with_long_named_plugins() -> World {
-    smallest_at_largest_text(Opening::Dialog, &LONG_NAMED)
-}
-
 #[test]
 fn the_chosen_harness_yolo_and_the_first_recent_show_whole_from_opening_in_the_smallest_window() {
     for opening in [Opening::Dialog, Opening::EmptyDesktop] {
@@ -1698,35 +1689,18 @@ fn shows_its_controls_and_first_recent_whole(opening: Opening, plugins: &[&'stat
             "{how}: the first recent {first:?} shows whole in the list {list:?}"
         );
     }
-}
-
-#[test]
-fn harnesses_that_stack_leave_the_recents_in_view_and_each_one_reachable() {
-    let mut world = with_long_named_plugins();
-    let list = world
-        .screen()
-        .bounds(Target::key(LOCATIONS.0))
-        .expect("the locations are laid out");
-    let first = world
-        .screen()
-        .bounds(Target::key(format!("{}0", LOCATIONS.1)))
-        .expect("the first recent is laid out");
-    assert!(
-        inside(first, list),
-        "the first recent {first:?} shows whole in the list {list:?}"
-    );
-
-    for (chord, agent) in [
-        ("alt+t", "shell"),
-        ("alt+1", "claude"),
-        ("alt+2", "codex"),
-        ("alt+3", "review-0"),
-        ("alt+4", "review-1"),
-        ("alt+5", "review-2"),
-    ] {
-        let chord = Chord::parse(chord).unwrap();
-        world.gesture(|app| app.key(key_event(&chord)));
-        shows_whole_in_its_band(&world, agent);
+    if matches!(opening, Opening::Dialog) && plugins == LONG_NAMED {
+        for (keys, agent) in [
+            ("alt+t", "shell"),
+            ("alt+1", "claude"),
+            ("alt+2", "codex"),
+            ("alt+3", "review-0"),
+            ("alt+4", "review-1"),
+            ("alt+5", "review-2"),
+        ] {
+            chord(&mut world, keys);
+            shows_whole_in_its_band(&world, agent);
+        }
     }
 }
 
@@ -1831,7 +1805,7 @@ fn the_tips_show_on_the_first_opening_and_got_it_puts_them_away_across_a_restart
 }
 
 #[test]
-fn a_question_mark_in_an_empty_field_brings_the_tips_back_for_good_and_hides_them_again() {
+fn a_question_mark_in_an_empty_field_toggles_the_tips_for_good_and_after_text_reaches_the_field() {
     let dir = tempfile::tempdir().unwrap();
     let path = before_tips(dir.path());
     let mut world = open_on(&path);
@@ -1860,20 +1834,10 @@ fn a_question_mark_in_an_empty_field_brings_the_tips_back_for_good_and_hides_the
     }
     assert_eq!(field(&world, "new-session"), "x?");
     assert!(tips_show(&world));
-}
 
-#[test]
-fn a_question_mark_and_enter_in_a_typed_path_reach_the_field_while_the_tips_show() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = before_tips(dir.path());
-    let mut world = open_on(&path);
-    for key in ["~", "/", "a", "?", "b"] {
-        letter(&mut world, key);
-    }
-    assert_eq!(field(&world, "new-session"), "~/a?b");
-    assert!(tips_show(&world));
-
+    press(&mut world, Key::Escape);
     type_path(&mut world, "new-session", "~/projects/what?");
+    assert!(tips_show(&world));
     press(&mut world, Key::Enter);
     assert_eq!(
         launched(&world),

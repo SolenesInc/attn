@@ -43,35 +43,7 @@ func TestEveryAgentSessionAndStateCommandReturnsToAScriptWhatItsCLIPrints(t *tes
 	}
 }
 
-func TestTheSessionTranscriptAndInstructionsCommandsReturnToAScriptWhatTheirCLIPrints(t *testing.T) {
-	w := newTitlingWorld(t, fakeagent.Codex)
-	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
-		switch {
-		case strings.Contains(task.Prompt, "You generate short titles"):
-			task.Answer("Merge PR 571")
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
-			task.Answer(`{"verdict":"DONE"}`)
-		default:
-			task.Answer(instructionsAnswer("Yes: the user said so.", instructionsEvidence{"turn-1", "Please merge PR #571."}))
-		}
-	})
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	codex := w.Launched(session)
-	app.TypeLine(session, "Please merge PR #571.")
-	codex.Prompted()
-	working := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	codex.Reply("Merged PR #571.")
-	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
-	shapes := newToolShapes(t, agent, listOfferedTools(t, agent))
-	shapes.call("session_transcript", map[string]any{"id": session})
-	shapes.call("session_instructions", map[string]any{"id": session, "question": "Was merging PR #571 authorized?"})
-	shapes.finish("session_transcript", "session_instructions")
-}
-
-func TestAnotherProfilesSessionDoesNotExistForTheSessionCommands(t *testing.T) {
+func TestAnotherProfilesSessionDoesNotExistForTheSessionAndAgentCommands(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "planter", "neighbour")
@@ -116,6 +88,21 @@ func TestAnotherProfilesSessionDoesNotExistForTheSessionCommands(t *testing.T) {
 			t.Errorf("session list before another profile's session (all %v) = %v, want unknown_session", all, err)
 		}
 	}
+	if _, err := run(planter, "agent peek", map[string]any{"target": "stranger"}); client.ErrorCode(err) != "session_not_found" {
+		t.Errorf("peek of another profile's session = %v, want session_not_found", err)
+	}
+	if _, err := run(planter, "agent msg", map[string]any{"target": "stranger", "text": "hello"}); client.ErrorCode(err) != "session_or_crew_member_not_found" {
+		t.Errorf("msg to another profile's session = %v, want session_or_crew_member_not_found", err)
+	}
+	if _, err := run(planter, "agent close", map[string]any{"target": "stranger", "reason": "not mine"}); err == nil {
+		t.Errorf("close of another profile's session succeeded")
+	}
+	if reloaded, err := run(planter, "agent reload", map[string]any{"targets": []string{"stranger"}}); err != nil || strings.Contains(fmt.Sprint(reloaded), "success:true") {
+		t.Errorf("reload of another profile's session = %v, %v, want a failed outcome", reloaded, err)
+	}
+	if listed, err := run(planter, "agent list", map[string]any{}); err != nil || strings.Contains(fmt.Sprint(listed), "stranger") || !strings.Contains(fmt.Sprint(listed), "neighbour") {
+		t.Errorf("agent list from planter = %v, %v, want neighbour and not stranger", listed, err)
+	}
 	if _, err := run(cli, "session list", map[string]any{"before": "stranger", "all": true}); err != nil {
 		t.Errorf("session list before any profile's session from outside attn: %v", err)
 	}
@@ -124,6 +111,9 @@ func TestAnotherProfilesSessionDoesNotExistForTheSessionCommands(t *testing.T) {
 	}
 	if listed, err := run(cli, "session list", map[string]any{"all": true}); err != nil || !strings.Contains(fmt.Sprint(listed), "stranger") {
 		t.Errorf("session list from outside attn = %v, %v, want every profile", listed, err)
+	}
+	if everyone, err := run(cli, "agent list", map[string]any{}); err != nil || !strings.Contains(fmt.Sprint(everyone), "stranger") {
+		t.Errorf("agent list from outside attn = %v, %v, want every profile", everyone, err)
 	}
 
 	mine := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -134,6 +124,40 @@ func TestAnotherProfilesSessionDoesNotExistForTheSessionCommands(t *testing.T) {
 	if listed := agent.mustCall(t, "session_list", map[string]any{"all": true}); listed.IsError || strings.Contains(fmt.Sprint(listed.StructuredContent), "stranger") {
 		t.Errorf("session_list over /mcp = %v, want no session of another profile", listed.StructuredContent)
 	}
+	if peek := agent.mustCall(t, "agent_peek", map[string]any{"target": "stranger"}); !peek.IsError || !strings.HasPrefix(resultText(peek), "session_not_found: ") {
+		t.Errorf("agent_peek of another profile's session over /mcp = %q, want session_not_found", resultText(peek))
+	}
+	if listed := agent.mustCall(t, "agent_list", map[string]any{}); listed.IsError || strings.Contains(fmt.Sprint(listed.StructuredContent), "stranger") {
+		t.Errorf("agent_list over /mcp = %v, want no session of another profile", listed.StructuredContent)
+	}
+}
+
+func TestTheSessionTranscriptAndInstructionsCommandsReturnToAScriptWhatTheirCLIPrints(t *testing.T) {
+	w := newTitlingWorld(t, fakeagent.Codex)
+	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+		switch {
+		case strings.Contains(task.Prompt, "You generate short titles"):
+			task.Answer("Merge PR 571")
+		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			task.Answer(`{"verdict":"DONE"}`)
+		default:
+			task.Answer(instructionsAnswer("Yes: the user said so.", instructionsEvidence{"turn-1", "Please merge PR #571."}))
+		}
+	})
+	app := w.App()
+	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+	codex := w.Launched(session)
+	app.TypeLine(session, "Please merge PR #571.")
+	codex.Prompted()
+	working := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	codex.Reply("Merged PR #571.")
+	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
+	shapes := newToolShapes(t, agent, listOfferedTools(t, agent))
+	shapes.call("session_transcript", map[string]any{"id": session})
+	shapes.call("session_instructions", map[string]any{"id": session, "question": "Was merging PR #571 authorized?"})
+	shapes.finish("session_transcript", "session_instructions")
 }
 
 func TestEveryAgentCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
@@ -166,48 +190,4 @@ func TestEveryAgentCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	shapes.call("agent_reload", map[string]any{"targets": []string{mine}})
 	shapes.call("agent_close", map[string]any{"self": true, "reason": "Done with the shop"})
 	shapes.finish("agent_")
-}
-
-func TestAnotherProfilesSessionDoesNotExistForTheAgentCommands(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "planter", "neighbour")
-	side := createProfile(app, "Side")
-	if err := w.InjectSession("stranger", "stranger", w.Path("stranger"), "claude", side.ID); err != nil {
-		t.Fatalf("register stranger: %v", err)
-	}
-	planter := cli.WithCaller(protocol.TerminalID(w.Terminal("planter")))
-	run := func(name string, args map[string]any) (any, error) {
-		var result any
-		err := planter.RunCommand(name, "", args, &result)
-		return result, err
-	}
-	if _, err := run("agent peek", map[string]any{"target": "stranger"}); client.ErrorCode(err) != "session_not_found" {
-		t.Errorf("peek of another profile's session = %v, want session_not_found", err)
-	}
-	if _, err := run("agent msg", map[string]any{"target": "stranger", "text": "hello"}); client.ErrorCode(err) != "session_or_crew_member_not_found" {
-		t.Errorf("msg to another profile's session = %v, want session_or_crew_member_not_found", err)
-	}
-	if _, err := run("agent close", map[string]any{"target": "stranger", "reason": "not mine"}); err == nil {
-		t.Errorf("close of another profile's session succeeded")
-	}
-	if reloaded, err := run("agent reload", map[string]any{"targets": []string{"stranger"}}); err != nil || strings.Contains(fmt.Sprint(reloaded), "success:true") {
-		t.Errorf("reload of another profile's session = %v, %v, want a failed outcome", reloaded, err)
-	}
-	if listed, err := run("agent list", map[string]any{}); err != nil || strings.Contains(fmt.Sprint(listed), "stranger") || !strings.Contains(fmt.Sprint(listed), "neighbour") {
-		t.Errorf("agent list from planter = %v, %v, want neighbour and not stranger", listed, err)
-	}
-	var everyone any
-	if err := cli.RunCommand("agent list", "", map[string]any{}, &everyone); err != nil || !strings.Contains(fmt.Sprint(everyone), "stranger") {
-		t.Errorf("agent list from outside attn = %v, %v, want every profile", everyone, err)
-	}
-
-	mine := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(mine))}
-	if peek := agent.mustCall(t, "agent_peek", map[string]any{"target": "stranger"}); !peek.IsError || !strings.HasPrefix(resultText(peek), "session_not_found: ") {
-		t.Errorf("agent_peek of another profile's session over /mcp = %q, want session_not_found", resultText(peek))
-	}
-	if listed := agent.mustCall(t, "agent_list", map[string]any{}); listed.IsError || strings.Contains(fmt.Sprint(listed.StructuredContent), "stranger") {
-		t.Errorf("agent_list over /mcp = %v, want no session of another profile", listed.StructuredContent)
-	}
 }

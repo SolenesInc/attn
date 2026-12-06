@@ -118,6 +118,9 @@ func TestTheCrownCarriesItsPlotProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plot: %v", err)
 	}
+	if got := planted.Crown.PlotProgress; got == nil || *got != (protocol.SeedPlotProgress{Total: 6, Ready: 4, Blocked: 2}) {
+		t.Errorf("the planted crown's progress = %+v, want its six fresh children, two of them blocked", got)
+	}
 	for _, move := range []struct {
 		child        int
 		verb, reason string
@@ -148,47 +151,25 @@ func TestTheCrownCarriesItsPlotProgress(t *testing.T) {
 			t.Errorf("%s carries a plot it does not have: %+v", seed.ID, seed.PlotProgress)
 		}
 	}
-}
 
-func TestEveryResultCarriesThePlotProgressShowDoes(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	planter := protocol.SessionID(spawnPanes(w, app, w.Path("planter"))[0].session)
-	planted, err := cli.SeedPlot(planter, client.Plot{
-		Title: "wandering crown", Children: []client.PlotChild{{Title: "a", After: []string{"b"}}, {Title: "b"}},
-	})
-	if err != nil {
-		t.Fatalf("plot: %v", err)
-	}
-	crown := planted.Crown.ID
-	other := plantSeedAs(t, cli, string(planter), "elsewhere")
-	edited, err := editSeedBody(t, cli, crown, "# the plan, revised")
+	other := plantSeedAs(t, cli, planter, "elsewhere")
+	edited, err := editSeedBody(t, cli, planted.Crown.ID, "# the plan, revised")
 	if err != nil {
 		t.Fatalf("edit: %v", err)
 	}
-	linked, err := cli.SeedLink(crown, garden.EdgeBlocks, other, false)
+	linked, err := cli.SeedLink(planted.Crown.ID, garden.EdgeBlocks, other, false)
 	if err != nil {
 		t.Fatalf("link: %v", err)
 	}
-	relinked, err := cli.SeedLink(crown, garden.EdgeBlocks, other, false)
+	relinked, err := cli.SeedLink(planted.Crown.ID, garden.EdgeBlocks, other, false)
 	if err != nil {
 		t.Fatalf("link again: %v", err)
 	}
-	found, err := cli.SeedSearch(planter, "wandering", 0)
+	found, err := cli.SeedSearch(protocol.SessionID(planter), "ship", 0)
 	if err != nil || len(found.Hits) != 1 {
 		t.Fatalf("search = %+v, %v; want the crown", found, err)
 	}
-	shown, err := cli.SeedShow(planter, crown)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := protocol.SeedPlotProgress{Total: 2, Ready: 1, Blocked: 1}
-	if got := shown.Seed.PlotProgress; got == nil || *got != want {
-		t.Fatalf("show progress = %+v, want %+v", got, want)
-	}
 	for name, got := range map[string]*protocol.SeedPlotProgress{
-		"plot":           planted.Crown.PlotProgress,
 		"edit":           edited.Seed.PlotProgress,
 		"link":           linked.Seed.PlotProgress,
 		"unchanged link": relinked.Seed.PlotProgress,

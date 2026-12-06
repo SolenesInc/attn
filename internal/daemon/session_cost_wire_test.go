@@ -130,36 +130,6 @@ func TestCodexFastPricingSurvivesTogglesAndRestart(t *testing.T) {
 	}
 }
 
-func TestRootAndSubagentUsageGrowingInOneTickTellTheAppOnce(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app := w.App()
-		agent := w.bubbleClaude(t, app, "shop")
-		subagent := filepath.Join(strings.TrimSuffix(agent.transcript.Path, ".jsonl"), "subagents", "agent-research.jsonl")
-		if err := os.MkdirAll(filepath.Dir(subagent), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		appendLegacyCostUsage(t, subagent, "research-1", "claude-opus-4-8", 3, 4)
-		appendLegacyCostUsage(t, agent.transcript.Path, "root-1", "claude-opus-4-8", 5, 6)
-		w.advance(time.Second)
-		if usage := queriedSession(t, w.Client(), agent.id).Usage; usage == nil || usage.TotalTokens != 18 {
-			t.Fatalf("usage = %+v, want 18 tokens from the root and its subagent", usage)
-		}
-		w.advance(sessionmonitor.CostFactWindow)
-
-		facts := producedBy(busStatus(t, app), "session.cost.changed")
-		appendLegacyCostUsage(t, subagent, "research-2", "claude-opus-4-8", 1, 2)
-		appendLegacyCostUsage(t, agent.transcript.Path, "root-2", "claude-opus-4-8", 7, 8)
-		w.advance(time.Second)
-		if usage := queriedSession(t, w.Client(), agent.id).Usage; usage == nil || usage.TotalTokens != 36 {
-			t.Fatalf("usage = %+v, want 36 tokens after both transcripts grew", usage)
-		}
-		w.advance(sessionmonitor.CostFactWindow)
-		if again := producedBy(busStatus(t, app), "session.cost.changed"); again != facts+1 {
-			t.Errorf("root and subagent usage growing together published %d session.cost.changed facts, want one", again-facts)
-		}
-	})
-}
-
 func TestAWorkingAgentsUsageReachesTheAppAtOnceThenOncePerWindow(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
@@ -193,11 +163,21 @@ func TestAWorkingAgentsUsageReachesTheAppAtOnceThenOncePerWindow(t *testing.T) {
 			t.Errorf("a window with no growth published %d facts in all, want none", published)
 		}
 
+		subagent := filepath.Join(strings.TrimSuffix(agent.transcript.Path, ".jsonl"), "subagents", "agent-research.jsonl")
+		if err := os.MkdirAll(filepath.Dir(subagent), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		appendLegacyCostUsage(t, subagent, "research-1", "claude-opus-4-8", 3, 4)
 		appendLegacyCostUsage(t, agent.transcript.Path, "call-4", "claude-opus-4-8", 2, 2)
 		w.advance(time.Second)
-		awaitUsageTokens(app, agent.id, 25)
+		awaitUsageTokens(app, agent.id, 32)
 		if published := facts() - quiet; published != 3 {
 			t.Errorf("growth after a quiet window published %d facts in all, want one more at once", published)
+		}
+
+		w.advance(sessionmonitor.CostFactWindow)
+		if published := facts() - quiet; published != 3 {
+			t.Errorf("the root and its subagent growing in one tick published %d facts in all, want both carried by the one", published)
 		}
 	})
 }

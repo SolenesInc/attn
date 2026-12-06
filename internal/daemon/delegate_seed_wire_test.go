@@ -193,6 +193,11 @@ func TestASeedBeingDelegatedRefusesOtherClaimsWhileItsDelegateBoots(t *testing.T
 	if _, err := cli.SeedTransition("contender", seed, "tend", "", false, client.SeedTransitionOptions{}); err == nil || !strings.Contains(err.Error(), string("being tended by "+accepted.SessionID)) {
 		t.Errorf("claiming the seed while its delegate boots = %v, want it refused naming the delegate", err)
 	}
+	second := delegateAtSeed("caller", cwd, seed)
+	second.RequestID, second.Label = "second", protocol.Ptr("second")
+	if result, err := cli.Delegate(second); err == nil || !strings.Contains(err.Error(), "already has a delegation being prepared") {
+		t.Errorf("a second delegation of %s while its delegate boots = %+v, %v; want it refused", seed, result, err)
+	}
 	boot.Release()
 	if result, err := cli.Delegate(request); err != nil || result.SessionID != accepted.SessionID {
 		t.Fatalf("the delegation = %+v, %v; want it to finish as %s", result, err, accepted.SessionID)

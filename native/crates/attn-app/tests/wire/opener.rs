@@ -506,6 +506,13 @@ fn a_typed_folder_lists_its_files_and_folders_opening_files_and_descending_into_
     search(&mut world, "docs/plan");
     assert!(sent(&world, "browse_directory").is_empty());
 
+    search(&mut world, "./docs/");
+    assert_eq!(
+        sent(&world, "browse_directory").last().unwrap()["input_path"],
+        "/repo/docs/",
+        "a relative path browses against the agent's folder"
+    );
+
     search(&mut world, "~/notes/");
     let browsed = sent(&world, "browse_directory");
     let last = browsed.last().unwrap();
@@ -539,18 +546,8 @@ fn a_typed_folder_lists_its_files_and_folders_opening_files_and_descending_into_
 }
 
 #[test]
-fn a_relative_path_browses_against_the_agents_folder() {
-    let mut world = start(Setup::default());
-    search(&mut world, "./docs/");
-    assert_eq!(
-        sent(&world, "browse_directory").last().unwrap()["input_path"],
-        "/repo/docs/"
-    );
-}
-
-#[test]
-fn with_no_agent_behind_the_screen_the_opener_indexes_the_notebook() {
-    let world = start(Setup {
+fn from_home_the_opener_indexes_the_notebook_and_a_file_opened_takes_the_window_to_its_desktop() {
+    let mut world = start(Setup {
         session: None,
         ..Setup::default()
     });
@@ -559,14 +556,6 @@ fn with_no_agent_behind_the_screen_the_opener_indexes_the_notebook() {
         rows(&world),
         ["plan.md /repo/docs/plan.md", "journal.md /other/journal.md"]
     );
-}
-
-#[test]
-fn a_file_opened_from_home_takes_the_window_to_its_desktop() {
-    let mut world = start(Setup {
-        session: None,
-        ..Setup::default()
-    });
     press(&mut world, "enter");
     assert_eq!(
         sent(&world, "desktop_show_leaf")[0]["leaf_id"],

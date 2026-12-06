@@ -162,7 +162,7 @@ fn move_card(world: &mut World, title: &str, verb: &str, prompt: &str, words: &s
 }
 
 #[test]
-fn names_active_work_in_progress_and_counts_a_plot_in_motion() {
+fn sorts_work_into_its_columns_folds_closed_work_and_says_on_each_card_where_it_stands() {
     let world = &mut open_board(garden(), Vec::new());
 
     let headings: Vec<String> = world
@@ -173,23 +173,55 @@ fn names_active_work_in_progress_and_counts_a_plot_in_motion() {
         .filter_map(|n| n.name)
         .collect();
     assert_eq!(headings, ["Ready", "In progress", "Parked", "Closed"]);
+    assert_eq!(
+        column(world, "Ready"),
+        [
+            "pick this up",
+            "a plot in motion",
+            "armed but still pickable",
+            "waiting on work"
+        ]
+    );
+    let counted = world
+        .screen()
+        .find(Target::role("region").name("Ready, 3"))
+        .is_some();
+    assert!(counted, "{}", world.screen());
     for count in ["1 in progress", "1 ready", "1/3 done"] {
         assert!(card_says(world, "a plot in motion", count), "{count}");
     }
+    assert!(card_says(world, "armed but still pickable", "ready"));
+    assert!(card_says(
+        world,
+        "armed but still pickable",
+        "harvests on #43"
+    ));
+
     assert_eq!(column(world, "In progress"), ["owned work"]);
     assert!(card_says(world, "owned work", "Trellis"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn puts_parked_work_under_parked_and_counts_closed_work_until_shown() {
-    let world = &mut open_board(garden(), Vec::new());
 
     assert!(column(world, "Parked").contains(&"paused on purpose".to_owned()));
     assert!(card_says(world, "paused on purpose", "parked"));
+    assert!(
+        !card_words(world, "paused on purpose")
+            .iter()
+            .any(|w| w.starts_with("harvests on"))
+    );
+    assert!(card_says(world, "waiting on the merge", "harvests on #42"));
+    assert!(!card_says(world, "waiting on the merge", "parked"));
+    let marker = world
+        .screen()
+        .descendants(Target::key(card_key(world, "waiting on the merge")))
+        .into_iter()
+        .find(|n| n.name.as_deref() == Some("harvests on #42"))
+        .unwrap();
+    assert_eq!(
+        marker.description.as_deref(),
+        Some("harvests when victorarias/attn#42 merges")
+    );
+
     assert!(column(world, "Closed").is_empty());
     assert!(shows(world, "1 harvested"));
-
     click(world, "show");
     assert_eq!(column(world, "Closed"), ["finished work"]);
     assert!(world.runtime_is_at_rest());
@@ -207,29 +239,32 @@ fn keeps_a_closed_plot_on_the_board_while_work_below_it_is_open_and_folds_it_onc
         .find(Target::role("region").name("Closed, 2"))
         .is_some();
     assert!(counted, "{}", world.screen());
+    click(world, "show");
+    assert_eq!(column(world, "Closed"), ["shipped plot", "finished plot"]);
+    click(world, "hide");
+    assert_eq!(column(world, "Closed"), ["shipped plot"]);
 
-    click(world, "Open the plot under shipped plot");
+    key(world, Key::Down);
+    assert_eq!(focused_card(world).as_deref(), Some("unrelated work"));
+    key(world, Key::Right);
+    assert_eq!(focused_card(world).as_deref(), Some("shipped plot"));
+    key(world, Key::Down);
+    assert_eq!(focused_card(world).as_deref(), Some("shipped plot"));
+    key(world, Key::Right);
     assert_eq!(column(world, "Closed"), ["shipped part"]);
     assert!(shows(world, "0 harvested · 1 withered"));
+    key(world, Key::Down);
+    assert_eq!(focused_card(world).as_deref(), Some("shipped part"));
     click(world, "Open the plot under shipped part");
     assert_eq!(column(world, "Ready"), ["open follow-up"]);
     assert!(column(world, "Closed").is_empty());
+    key(world, Key::Down);
+    assert_eq!(focused_card(world).as_deref(), Some("open follow-up"));
 
     click(world, "Garden");
     push_change(world, &shipped(), last_follow_up_harvested());
     assert!(column(world, "Closed").is_empty());
     assert!(shows(world, "2 harvested"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn shows_the_folded_closed_work_beside_the_plot_the_board_keeps() {
-    let world = &mut open_board(shipped(), Vec::new());
-
-    click(world, "show");
-    assert_eq!(column(world, "Closed"), ["shipped plot", "finished plot"]);
-    click(world, "hide");
-    assert_eq!(column(world, "Closed"), ["shipped plot"]);
 
     push(
         world,
@@ -249,84 +284,45 @@ fn shows_the_folded_closed_work_beside_the_plot_the_board_keeps() {
 }
 
 #[test]
-fn walks_the_arrows_to_the_follow_up_below_a_closed_plot_the_board_keeps() {
-    let world = &mut open_board(shipped(), Vec::new());
-
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("unrelated work"));
-    key(world, Key::Right);
-    assert_eq!(focused_card(world).as_deref(), Some("shipped plot"));
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("shipped plot"));
-    key(world, Key::Right);
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("shipped part"));
-    key(world, Key::Right);
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("open follow-up"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn says_what_an_armed_card_waits_on_instead_of_repeating_its_column_and_keeps_it_beside_ready() {
-    let world = &mut open_board(garden(), Vec::new());
-
-    assert!(card_says(world, "waiting on the merge", "harvests on #42"));
-    assert!(!card_says(world, "waiting on the merge", "parked"));
-    let marker = world
-        .screen()
-        .descendants(Target::key(card_key(world, "waiting on the merge")))
-        .into_iter()
-        .find(|n| n.name.as_deref() == Some("harvests on #42"))
-        .unwrap();
-    assert_eq!(
-        marker.description.as_deref(),
-        Some("harvests when victorarias/attn#42 merges")
+fn parks_with_a_comment_harvests_from_a_live_tender_and_replants_with_a_note_first() {
+    let daemon = daemon(
+        vec![
+            status("s-quiet1", "quiet work", "growing"),
+            held_by(
+                status("s-held11", "held work", "growing"),
+                "session:live-tender",
+                "live-tender",
+                true,
+            ),
+            status("s-again1", "back again", "withered"),
+        ],
+        vec![session("live-tender", "live-tender")],
     );
-    assert!(
-        !card_words(world, "paused on purpose")
-            .iter()
-            .any(|w| w.starts_with("harvests on"))
-    );
-    assert!(card_says(world, "armed but still pickable", "ready"));
-    assert!(card_says(
+    daemon.on("seed_transition", transition_reply);
+    daemon.on("seed_note", |r: &Request| {
+        message(SeedNoteResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            ..SeedNoteResultMessage::new()
+        })
+    });
+    let world = &mut open_board_with(daemon);
+
+    move_card(
         world,
-        "armed but still pickable",
-        "harvests on #43"
-    ));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn sorts_ready_work_first_and_says_how_many_are_not_ready_yet() {
-    let world = &mut open_board(garden(), Vec::new());
-
-    assert_eq!(
-        column(world, "Ready"),
-        [
-            "pick this up",
-            "a plot in motion",
-            "armed but still pickable",
-            "waiting on work"
-        ]
+        "quiet work",
+        "Park",
+        "Park s-quiet1: what you are leaving it at",
+        "waiting for product input",
     );
-    let count = world
-        .screen()
-        .find(Target::role("region").name("Ready, 3"))
-        .is_some();
-    assert!(count, "{}", world.screen());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn takes_a_seed_over_from_its_live_tender_when_harvesting_it() {
-    let held = held_by(
-        status("s-held11", "held work", "growing"),
-        "session:live-tender",
-        "live-tender",
-        true,
-    );
-    let world = &mut open_board(vec![held], vec![session("live-tender", "live-tender")]);
+    let sent = world.daemon.sent_of("seed_transition");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["seed_id"], "s-quiet1");
+    assert_eq!(sent[0]["verb"], "park");
+    assert_eq!(sent[0]["comment"], "waiting for product input");
+    assert!(sent[0].get("force").is_none());
+    assert!(sent[0].get("reason").is_none());
+    assert!(world.daemon.sent_of("seed_note").is_empty());
 
     select_card(world, "held work");
     world.gesture(|app| app.click(Target::role("menu-item").name("Harvest")));
@@ -339,65 +335,20 @@ fn takes_a_seed_over_from_its_live_tender_when_harvesting_it() {
     );
     world.gesture(|app| app.type_text("the work is complete"));
     key(world, Key::Enter);
-
     let sent = world.daemon.sent_of("seed_transition");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["seed_id"], "s-held11");
-    assert_eq!(sent[0]["verb"], "harvest");
-    assert_eq!(sent[0]["reason"], "the work is complete");
-    assert_eq!(sent[0]["force"], true);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["seed_id"], "s-held11");
+    assert_eq!(sent[1]["verb"], "harvest");
+    assert_eq!(sent[1]["reason"], "the work is complete");
+    assert_eq!(sent[1]["force"], true);
     assert!(
         world
             .screen()
             .find(Target::key("garden.board.compose"))
             .is_none()
     );
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn parks_a_seed_with_its_comment_in_one_move() {
-    let world = &mut open_board(
-        vec![status("s-quiet1", "quiet work", "growing")],
-        Vec::new(),
-    );
-
-    move_card(
-        world,
-        "quiet work",
-        "Park",
-        "Park s-quiet1: what you are leaving it at",
-        "waiting for product input",
-    );
-
-    let sent = world.daemon.sent_of("seed_transition");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["seed_id"], "s-quiet1");
-    assert_eq!(sent[0]["verb"], "park");
-    assert_eq!(sent[0]["comment"], "waiting for product input");
-    assert!(sent[0].get("force").is_none());
-    assert!(sent[0].get("reason").is_none());
-    assert!(world.daemon.sent_of("seed_note").is_empty());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn replants_by_writing_the_reason_on_the_log_first() {
-    let daemon = daemon(
-        vec![status("s-again1", "back again", "withered")],
-        Vec::new(),
-    );
-    daemon.on("seed_transition", transition_reply);
-    daemon.on("seed_note", |r: &Request| {
-        message(SeedNoteResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: true,
-            ..SeedNoteResultMessage::new()
-        })
-    });
-    let world = &mut open_board_with(daemon);
     click(world, "show");
-
     move_card(
         world,
         "back again",
@@ -405,15 +356,14 @@ fn replants_by_writing_the_reason_on_the_log_first() {
         "Replant s-again1: why it is open again",
         "the bug came back",
     );
-
     let notes = world.daemon.sent_of("seed_note");
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0]["seed_id"], "s-again1");
     assert_eq!(notes[0]["body"], "the bug came back");
     let sent = world.daemon.sent_of("seed_transition");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["verb"], "replant");
-    assert!(sent[0].get("reason").is_none());
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[2]["verb"], "replant");
+    assert!(sent[2].get("reason").is_none());
     assert!(world.runtime_is_at_rest());
 }
 
@@ -463,7 +413,7 @@ fn asks_for_what_got_done_before_harvesting_and_shows_a_refusal() {
 }
 
 #[test]
-fn walks_the_cards_with_the_arrows_and_opens_a_card_menu_with_return() {
+fn walks_the_cards_with_the_arrows_opens_a_card_menu_with_return_and_backs_out_with_escape() {
     let world = &mut open_board(garden(), Vec::new());
 
     key(world, Key::Down);
@@ -501,6 +451,22 @@ fn walks_the_cards_with_the_arrows_and_opens_a_card_menu_with_return() {
         focused(world).and_then(|n| n.name).as_deref(),
         Some("Wither s-armed1: why nobody should pick this up")
     );
+
+    key(world, Key::Escape);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.compose"))
+            .is_none()
+    );
+    assert_eq!(focused_card(world).as_deref(), Some("waiting on the merge"));
+    key(world, Key::Enter);
+    assert!(world.screen().find(Target::role("menu")).is_some());
+    key(world, Key::Escape);
+    assert!(world.screen().find(Target::role("menu")).is_none());
+    assert_eq!(shown(world), "full");
+    key(world, Key::Escape);
+    assert_eq!(shown(world), "closed");
     assert!(world.runtime_is_at_rest());
 }
 
@@ -541,34 +507,24 @@ fn opens_a_plot_with_the_right_arrow_and_climbs_out_with_the_left() {
 }
 
 #[test]
-fn puts_away_the_compose_line_then_the_menu_then_the_garden_with_escape() {
-    let world = &mut open_board(garden(), Vec::new());
-
-    select_card(world, "owned work");
-    world.gesture(|app| app.click(Target::role("menu-item").name("Park")));
-    key(world, Key::Escape);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.board.compose"))
-            .is_none()
-    );
-    assert_eq!(focused_card(world).as_deref(), Some("owned work"));
-
-    key(world, Key::Enter);
-    assert!(world.screen().find(Target::role("menu")).is_some());
-    key(world, Key::Escape);
-    assert!(world.screen().find(Target::role("menu")).is_none());
-    assert_eq!(shown(world), "full");
-
-    key(world, Key::Escape);
-    assert_eq!(shown(world), "closed");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn drags_a_card_onto_a_move_its_target_column_offers() {
-    let world = &mut open_board(garden(), Vec::new());
+fn drags_a_card_onto_a_move_its_target_column_offers_while_kept_plots_overflow_it() {
+    let mut seeds = vec![held_by(
+        status("s-work11", "owned work", "growing"),
+        "member:trellis",
+        "Trellis",
+        true,
+    )];
+    for i in 0..16 {
+        let id = format!("s-kept{i:02}");
+        seeds.push(tallied(
+            closed(plot(&id, &format!("shipped plot {i}"), ""), "harvested"),
+            3,
+            0,
+            1,
+        ));
+        seeds.push(part_of(&id, &format!("s-next{i:02}"), "open follow-up"));
+    }
+    let world = &mut open_board(seeds, Vec::new());
     let from = card_key(world, "owned work");
     let closed = world
         .runtime()
@@ -619,53 +575,6 @@ fn drags_a_card_onto_a_move_its_target_column_offers() {
             .is_none()
     );
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn drops_a_card_onto_each_closing_move_beside_more_kept_plots_than_the_column_holds() {
-    let mut seeds = vec![held_by(
-        status("s-work11", "owned work", "growing"),
-        "member:trellis",
-        "Trellis",
-        true,
-    )];
-    for i in 0..16 {
-        let id = format!("s-kept{i:02}");
-        seeds.push(tallied(
-            closed(plot(&id, &format!("shipped plot {i}"), ""), "harvested"),
-            3,
-            0,
-            1,
-        ));
-        seeds.push(part_of(&id, &format!("s-next{i:02}"), "open follow-up"));
-    }
-    for (verb, asks) in [
-        ("harvest", "Harvest s-work11: what got done"),
-        ("wither", "Wither s-work11: why nobody should pick this up"),
-    ] {
-        let world = &mut open_board(seeds.clone(), Vec::new());
-        let from = card_key(world, "owned work");
-        let closed = world
-            .runtime()
-            .find("garden.board.column.closed")
-            .expect("the Closed column is laid out");
-        world.gesture(|app| app.drag_over(Target::key(from.clone()), closed));
-        let zone = world
-            .runtime()
-            .find(&format!("garden.board.zone.{verb}"))
-            .expect("the zone is laid out");
-        world.gesture(|app| {
-            app.move_to(zone);
-            app.release(zone);
-        });
-        assert_eq!(
-            focused(world).and_then(|n| n.name).as_deref(),
-            Some(asks),
-            "{}",
-            world.screen()
-        );
-        assert!(world.runtime_is_at_rest());
-    }
 }
 
 #[test]

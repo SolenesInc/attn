@@ -212,7 +212,7 @@ func TestAFailedCrewStartKeepsItsLastLedgerRow(t *testing.T) {
 		crewErrorContains(t, err, "PTY allocation failed")
 		check := func() {
 			page := ledger(t, cli, client.SessionListOptions{All: true})
-			if len(page.Entries) != 1 || page.Entries[0].ID != day.SessionID || protocol.Deref(page.Entries[0].MemberKey) != "keel" {
+			if len(page.Entries) != 1 || page.Entries[0].ID != day.SessionID || protocol.Deref(page.Entries[0].MemberKey) != "keel" || page.Entries[0].ClosedAt == nil {
 				t.Fatalf("failed wake ledger: %+v", page.Entries)
 			}
 		}
@@ -221,20 +221,6 @@ func TestAFailedCrewStartKeepsItsLastLedgerRow(t *testing.T) {
 		cli = w.Client()
 		check()
 	})
-}
-
-func TestAMemberBetweenSessionsKeepsItsLastDayInTheLedger(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	cli := w.Client()
-	day := startCrew(t, cli, "Keel", "")
-	run := w.Launched(string(day.SessionID))
-	run.Prompted()
-	run.Reply("A day worth keeping. <!-- attn:state=idle -->")
-	crewHandoff(t, cli, string(day.SessionID), "Sleep on it.", false)
-	page := ledger(t, cli, client.SessionListOptions{All: true})
-	if len(page.Entries) != 1 || page.Entries[0].ID != day.SessionID || protocol.Deref(page.Entries[0].MemberKey) != "keel" || page.Entries[0].ClosedAt == nil {
-		t.Fatalf("asleep member ledger: %+v", page.Entries)
-	}
 }
 
 func TestAnUnclosedCrewDayStaysInTheOpenLedgerAfterANewStart(t *testing.T) {

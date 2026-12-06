@@ -484,10 +484,14 @@ fn the_notebook_opens_its_index_with_its_kind_outline_and_the_notes_that_link_to
 
     show_files(&mut world, "notebook");
     let screen = world.screen();
+    let files = screen.get(Target::key("notebook.files"));
+    assert_eq!(
+        (files.role.as_str(), files.name.as_deref()),
+        ("navigation", Some("Notebook files"))
+    );
     assert!(
-        screen
-            .find(Target::role("navigation").name("Notebook files"))
-            .is_some()
+        screen.scrolled(Target::key("notebook.files")).is_some(),
+        "the landmark is what scrolls"
     );
     assert!(screen.find(Target::role("button").name("Index")).is_some());
     assert!(screen.find(Target::role("button").name("Areas")).is_some());
@@ -719,7 +723,8 @@ fn an_editor_tile_docks_beside_the_agent_on_its_folder_unless_that_is_the_notebo
 }
 
 #[test]
-fn an_editor_tile_opened_from_home_brings_its_desktop_and_the_tile_on_screen() {
+fn an_editor_tile_opened_from_home_is_shown_and_types_into_its_finder_when_the_arrangement_comes_first()
+ {
     let disk = Disk::default();
     let mut world = start_with(&disk, Some(row(vec![pane("a")])));
     world.daemon.on(
@@ -728,38 +733,6 @@ fn an_editor_tile_opened_from_home_brings_its_desktop_and_the_tile_on_screen() {
     );
     world.gesture(|d| d.click(Target::key("sidebar.home")));
     assert!(world.screen().find(Target::key("home")).is_some());
-
-    world
-        .automate("run", json!({ "name": "notebook.openTile" }))
-        .unwrap();
-    world.settle();
-
-    let dock = world.daemon.sent_of("desktop_dock_tile").pop().unwrap();
-    let shown = world.daemon.sent_of("desktop_show_leaf").pop().unwrap();
-    assert_eq!(shown["desktop_id"], dock["desktop_id"]);
-    assert_eq!(shown["leaf_id"], dock["tile_id"]);
-    assert!(world.screen().find(Target::key("home")).is_none());
-}
-
-#[test]
-fn an_editor_tile_opened_from_home_types_into_its_finder_when_the_arrangement_comes_first() {
-    types_into_the_new_tiles_finder(true, true);
-}
-
-/// Opens an editor tile from Home or from its desktop, with the daemon's arrangement reaching
-/// the app before or after the dock reply, and checks the finder takes typing and Escape.
-fn types_into_the_new_tiles_finder(from_home: bool, arrangement_first: bool) {
-    let disk = Disk::default();
-    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
-    world.daemon.on(
-        "desktop_show_leaf",
-        |_| json!({ "event": "profile_action_result", "success": true }),
-    );
-    if from_home {
-        world.gesture(|d| d.click(Target::key("sidebar.home")));
-    } else {
-        world.gesture(|d| d.click(Target::key("terminal.r-a")));
-    }
     world
         .daemon
         .answer_in_turn("desktop_dock_tile", [Answer::Hold]);
@@ -771,20 +744,20 @@ fn types_into_the_new_tiles_finder(from_home: bool, arrangement_first: bool) {
     let tile = dock["tile_id"].as_str().unwrap().to_owned();
     let params = dock["tile_params"].as_str().unwrap_or("").to_owned();
     let docked = || row(vec![pane("a"), editor_tile(&tile, &params)]);
-    let reply = json!({ "event": "profile_action_result", "success": true });
-    if arrangement_first {
-        arrange(&mut world, docked(), 2);
-        world.daemon.reply_to(&dock, reply);
-    } else {
-        world.daemon.reply_to(&dock, reply);
-        world.settle();
-        arrange(&mut world, docked(), 2);
-    }
+    arrange(&mut world, docked(), 2);
+    world.daemon.reply_to(
+        &dock,
+        json!({ "event": "profile_action_result", "success": true }),
+    );
     arrange(&mut world, docked(), 3);
+
+    let shown = world.daemon.sent_of("desktop_show_leaf").pop().unwrap();
+    assert_eq!(shown["desktop_id"], dock["desktop_id"]);
+    assert_eq!(shown["leaf_id"], dock["tile_id"]);
+    assert!(world.screen().find(Target::key("home")).is_none());
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("notebook.finder.field"),
-        "from home: {from_home}, arrangement first: {arrangement_first}"
+        Some("notebook.finder.field")
     );
     world.gesture(|d| d.press("escape"));
     assert!(
@@ -792,32 +765,8 @@ fn types_into_the_new_tiles_finder(from_home: bool, arrangement_first: bool) {
             .screen()
             .find(Target::key("notebook.finder.field"))
             .is_none(),
-        "Escape closes the finder; from home: {from_home}, arrangement first: {arrangement_first}"
+        "Escape closes the finder"
     );
-}
-
-#[test]
-fn an_editor_tile_is_named_by_its_open_file_else_editor_on_its_frame_and_in_the_sidebar() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    for (params, title) in [
-        (r#"{"root":"/work/a"}"#, "Editor"),
-        (r#"{"root":"/work/a","path":"notes/plan.md"}"#, "plan.md"),
-        ("plan.md", "plan.md"),
-        ("", "Editor"),
-    ] {
-        let world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
-        let screen = world.screen();
-        assert_eq!(
-            screen.get(Target::key("tile.n")).name.as_deref(),
-            Some(title),
-            "{params}"
-        );
-        let row_name = screen
-            .get(Target::key(format!("sidebar.tile.{DESKTOP}.n")))
-            .name
-            .unwrap_or_default();
-        assert_eq!(row_name, format!("Open {title}"), "{params}");
-    }
 }
 
 #[test]
@@ -1036,50 +985,7 @@ fn a_screen_reader_reads_the_drawn_line_the_caret_is_on_and_any_word_of_a_long_p
 }
 
 #[test]
-fn a_screen_reader_reads_a_wrapped_code_line_as_the_lines_its_row_draws() {
-    let code = "# a shell comment that runs on long enough to wrap across the editor several times over, \
-                as a code line drawn in the mono face and never as a heading, so its lines are the row's";
-    let disk = Disk::with(&[("knowledge/index.md", &format!("```\n{code}\n```"))]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor"));
-        d.press("mod+up");
-        d.press("down");
-    });
-
-    let elements = world.runtime().elements();
-    let caret = elements
-        .iter()
-        .find(|e| e.key.as_deref() == Some("notebook.editor.caret"))
-        .expect("the visible caret")
-        .rect;
-    let row = elements
-        .iter()
-        .find(|e| {
-            e.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("notebook.editor.line."))
-                && e.rect[1] <= caret[1]
-                && caret[1] < e.rect[1] + e.rect[3]
-        })
-        .expect("the caret's row")
-        .rect;
-    let drawn_lines = (row[3] / 23.0).round() as usize;
-    assert!(drawn_lines > 1, "the code line wraps: {row:?}");
-
-    let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
-    let editor = tree.state().focus().expect("the editor has focus");
-    let code_bytes = 4..4 + code.len();
-    let read_lines = (0..)
-        .map_while(|k| editor.line_range_from_index(k))
-        .filter(|l| code_bytes.contains(&l.start().to_global_usv_index()))
-        .count();
-    assert_eq!(read_lines, drawn_lines);
-}
-
-#[test]
-fn the_caret_and_up_and_down_follow_the_drawn_lines_of_a_wrapped_code_line() {
+fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped_code_line() {
     let code = "# a shell comment that runs on long enough to wrap across the editor several times over, \
                 as a code line drawn in the mono face and never as a heading, so its lines are the row's";
     let disk = Disk::with(&[("knowledge/index.md", &format!("```\n{code}\n```"))]);
@@ -1112,6 +1018,21 @@ fn the_caret_and_up_and_down_follow_the_drawn_lines_of_a_wrapped_code_line() {
         })
         .expect("the code line's row")
         .rect;
+    let drawn_lines = (row[3] / 23.0).round() as usize;
+    assert!(drawn_lines > 1, "the code line wraps: {row:?}");
+    let read_lines = {
+        let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
+        let editor = tree.state().focus().expect("the editor has focus");
+        let code_bytes = 4..4 + code.len();
+        (0..)
+            .map_while(|k| editor.line_range_from_index(k))
+            .filter(|l| code_bytes.contains(&l.start().to_global_usv_index()))
+            .count()
+    };
+    assert_eq!(
+        read_lines, drawn_lines,
+        "a screen reader reads the lines the row draws"
+    );
     let drawn_line = |world: &World| {
         let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
         let editor = tree.state().focus().expect("the editor has focus");
@@ -1212,11 +1133,24 @@ fn last_params(world: &World) -> Option<Value> {
         .map(|u| u["tile_params"].clone())
 }
 
+fn names_of_tile_n(world: &World) -> [String; 2] {
+    let screen = world.screen();
+    [
+        screen.get(Target::key("tile.n")).name.unwrap_or_default(),
+        screen
+            .get(Target::key(format!("sidebar.tile.{DESKTOP}.n")))
+            .name
+            .unwrap_or_default(),
+    ]
+}
+
 #[test]
-fn the_root_picker_offers_the_notebook_the_agent_s_folder_and_the_tile_s_own_folder() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
+fn an_editor_tile_is_named_by_its_open_file_and_its_root_picker_offers_the_notebook_the_agent_s_folder_and_its_own()
+ {
+    let disk = Disk::with(&[("plan.md", PLAN), ("notes/plan.md", PLAN)]);
     let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", "")])));
     world.gesture(|d| d.press("escape"));
+    assert_eq!(names_of_tile_n(&world), ["Editor", "Open Editor"]);
     assert_eq!(
         root_options(&mut world, "n"),
         ["Notebook", "Desktop — a", "Browse…"]
@@ -1229,19 +1163,13 @@ fn the_root_picker_offers_the_notebook_the_agent_s_folder_and_the_tile_s_own_fol
         2,
     );
     world.gesture(|d| d.press("escape"));
+    assert_eq!(names_of_tile_n(&world), ["Editor", "Open Editor"]);
     assert_eq!(
         root_options(&mut world, "n"),
         ["Notebook", "Desktop — a", "x", "Browse…"]
     );
     world.gesture(|d| d.press("escape"));
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn the_root_picker_leaves_out_the_desktop_when_the_agent_has_no_folder() {
-    let disk = Disk::default();
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", "")])));
-    world.gesture(|d| d.press("escape"));
     world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
         sessions: Some(vec![Session {
             id: "s-a".into(),
@@ -1252,13 +1180,24 @@ fn the_root_picker_leaves_out_the_desktop_when_the_agent_has_no_folder() {
         ..attn_protocol::SessionsUpdatedMessage::new()
     });
     world.settle();
-    assert_eq!(root_options(&mut world, "n"), ["Notebook", "Browse…"]);
+    assert_eq!(root_options(&mut world, "n"), ["Notebook", "x", "Browse…"]);
     world.gesture(|d| d.press("escape"));
+
+    arrange(
+        &mut world,
+        row(vec![
+            pane("a"),
+            editor_tile("n", r#"{"root":"/work/a","path":"notes/plan.md"}"#),
+        ]),
+        3,
+    );
+    assert_eq!(names_of_tile_n(&world), ["plan.md", "Open plan.md"]);
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn choosing_a_root_writes_it_without_the_open_file_and_the_notebook_writes_no_params() {
+fn choosing_or_browsing_to_a_root_writes_it_without_the_open_file_and_a_cancelled_browse_writes_nothing()
+ {
     let disk = Disk::with(&[("plan.md", PLAN)]);
     let mut world = start_with(
         &disk,
@@ -1272,31 +1211,22 @@ fn choosing_a_root_writes_it_without_the_open_file_and_the_notebook_writes_no_pa
     assert_eq!(last_params(&world), Some(json!(r#"{"root":"/work/a"}"#)));
     choose_root(&mut world, "n", "Notebook");
     assert_eq!(last_params(&world), Some(json!("")));
-    assert!(
-        world.daemon.sent_of("fs_write").is_empty(),
-        "nothing unsaved, nothing written"
-    );
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn browsing_roots_the_tile_at_the_chosen_folder_and_a_cancel_changes_nothing() {
-    let disk = Disk::default();
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", "")])));
-    world.gesture(|d| d.press("escape"));
-
+    let updates = world.daemon.sent_of("desktop_update_tile").len();
     choose_root(&mut world, "n", "Browse…");
     world.answer_file_dialog(None);
     world.settle();
-    assert_eq!(last_params(&world), None);
-
+    assert_eq!(world.daemon.sent_of("desktop_update_tile").len(), updates);
     choose_root(&mut world, "n", "Browse…");
     world.answer_file_dialog(Some("/chosen/folder"));
     world.settle();
     assert_eq!(
         last_params(&world),
         Some(json!(r#"{"root":"/chosen/folder"}"#))
+    );
+    assert!(
+        world.daemon.sent_of("fs_write").is_empty(),
+        "nothing unsaved, nothing written"
     );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
@@ -2522,8 +2452,9 @@ fn word_motion_and_word_deletion_cross_line_breaks_and_a_join_undoes_in_one_step
 }
 
 #[test]
-fn undoing_a_deletion_puts_the_caret_back_where_it_stood_without_selecting_the_restored_text() {
-    let text = "# Index\n\nfirst words\nsecond line\n";
+fn undoing_a_deletion_an_ended_list_or_a_bold_word_puts_the_caret_back_without_selecting_the_restored_text()
+ {
+    let text = "# Index\n\nfirst words\nsecond line\n\n- \nbold me\n";
     let disk = Disk::with(&[("knowledge/index.md", text)]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
@@ -2576,34 +2507,25 @@ fn undoing_a_deletion_puts_the_caret_back_where_it_stood_without_selecting_the_r
         "{}",
         editor_text(&world, "notebook.editor")
     );
-    world.advance(Duration::from_millis(700));
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
+    world.gesture(|d| d.press("mod+z"));
 
-#[test]
-fn undoing_an_ended_list_or_a_bold_word_puts_the_caret_back_without_selecting_the_restored_text() {
-    let text = "# Index\n\n- \nbold me\n";
-    let disk = Disk::with(&[("knowledge/index.md", text)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
     world.gesture(|d| {
-        d.click(Target::key("notebook.editor"));
         d.press("mod+up");
-        d.press("down");
-        d.press("down");
+        for _ in 0..5 {
+            d.press("down");
+        }
         d.press("end");
     });
     world.gesture(|d| d.press("return"));
     assert_eq!(
         editor_text(&world, "notebook.editor"),
-        "# Index\n\n\nbold me\n"
+        "# Index\n\nfirst words\nsecond line\n\n\nbold me\n"
     );
     world.gesture(|d| d.press("mod+z"));
     world.gesture(|d| d.type_text("|"));
     assert_eq!(
         editor_text(&world, "notebook.editor"),
-        "# Index\n\n- |\nbold me\n"
+        "# Index\n\nfirst words\nsecond line\n\n- |\nbold me\n"
     );
     world.gesture(|d| d.press("mod+z"));
 
@@ -2792,43 +2714,22 @@ fn a_link_to_a_missing_note_is_marked_and_each_note_is_asked_about_once_in_one_r
 }
 
 #[test]
-fn a_note_is_written_in_its_own_family_apart_from_the_one_a_document_is_read_in() {
-    use attn_ui::system::Reading;
-    let said = "Written by hand";
-    let disk = Disk::with(&[("knowledge/index.md", &format!("{said}\n"))]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("end");
-    });
-    let line = world.rect("notebook.editor.line.0");
-    let caret = world.rect("notebook.editor.caret");
-    let written = rune::text::advance(said, Reading::Text.written());
-    assert!(
-        ((caret[0] - line[0]) as f32 - written).abs() < 0.5,
-        "the caret ends the line at {}, the note's measure is {written}",
-        caret[0] - line[0]
-    );
-    assert_ne!(
-        Reading::Text.written().family,
-        Reading::Text.style().family,
-        "the note asks for the family a document is read in"
-    );
-}
-
-#[test]
-fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_so() {
+fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_so_until_its_folder_changes()
+ {
     use base64::Engine;
     let disk = Disk::with(&[(
         "knowledge/index.md",
         "# Pictures\n\n![a cat](img/cat.png)\n\n![gone](missing.png)\n\n![badge](https://example.com/b.png)\n",
     )]);
     let mut world = start(&disk);
+    let written = Arc::new(Mutex::new(false));
+    let there = written.clone();
     let png =
         base64::engine::general_purpose::STANDARD.encode(include_bytes!("../../assets/icon.png"));
     world.daemon.on("fs_read_asset", move |req| {
-        if req["path"] == "knowledge/img/cat.png" {
+        if req["path"] == "knowledge/img/cat.png"
+            || (req["path"] == "knowledge/missing.png" && *there.lock().unwrap())
+        {
             json!({ "event": "fs_read_asset_result", "success": true,
                 "result": { "path": req["path"], "mime_type": "image/png", "data_base64": png } })
         } else {
@@ -2867,8 +2768,58 @@ fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_s
         (cat[3] - 220.0).abs() > 1.0,
         "the picture, not the room held for it: {cat:?}"
     );
+
+    *written.lock().unwrap() = true;
+    world.daemon.emit(FsChangedMessage {
+        paths: vec!["knowledge/missing.png".into()],
+        origin: "agent".into(),
+        root: NOTEBOOK.into(),
+        ..FsChangedMessage::new()
+    });
+    world.settle();
+    world.advance(Duration::from_millis(100));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("image").name("gone (not found)"))
+            .is_none(),
+        "an image written after the note opened shows once its folder changes"
+    );
+    let missing_reads = world
+        .daemon
+        .sent_of("fs_read_asset")
+        .iter()
+        .filter(|r| r["path"] == "knowledge/missing.png")
+        .count();
+    assert_eq!(missing_reads, 2);
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_note_is_written_in_its_own_family_apart_from_the_one_a_document_is_read_in() {
+    use attn_ui::system::Reading;
+    let said = "Written by hand";
+    let disk = Disk::with(&[("knowledge/index.md", &format!("{said}\n"))]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.0"));
+        d.press("end");
+    });
+    let line = world.rect("notebook.editor.line.0");
+    let caret = world.rect("notebook.editor.caret");
+    let written = rune::text::advance(said, Reading::Text.written());
+    assert!(
+        ((caret[0] - line[0]) as f32 - written).abs() < 0.5,
+        "the caret ends the line at {}, the note's measure is {written}",
+        caret[0] - line[0]
+    );
+    assert_ne!(
+        Reading::Text.written().family,
+        Reading::Text.style().family,
+        "the note asks for the family a document is read in"
+    );
 }
 
 #[test]
@@ -3046,52 +2997,6 @@ fn a_link_asked_about_when_files_change_is_asked_again_and_marked_missing() {
 }
 
 #[test]
-fn an_image_written_after_the_note_opened_shows_once_its_folder_changes() {
-    use base64::Engine;
-    let disk = Disk::with(&[("knowledge/index.md", "# Chart\n\n![chart](chart.png)\n")]);
-    let mut world = start(&disk);
-    let written = Arc::new(Mutex::new(false));
-    let there = written.clone();
-    let png =
-        base64::engine::general_purpose::STANDARD.encode(include_bytes!("../../assets/icon.png"));
-    world.daemon.on("fs_read_asset", move |req| {
-        if *there.lock().unwrap() {
-            json!({ "event": "fs_read_asset_result", "success": true,
-                "result": { "path": req["path"], "mime_type": "image/png", "data_base64": png } })
-        } else {
-            json!({ "event": "fs_read_asset_result", "success": false, "error": "fsdoc: not found" })
-        }
-    });
-    open_fullscreen(&mut world);
-    world.advance(Duration::from_millis(100));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("image").name("chart (not found)"))
-            .is_some()
-    );
-
-    *written.lock().unwrap() = true;
-    world.daemon.emit(FsChangedMessage {
-        paths: vec!["knowledge/chart.png".into()],
-        origin: "agent".into(),
-        root: NOTEBOOK.into(),
-        ..FsChangedMessage::new()
-    });
-    world.settle();
-    world.advance(Duration::from_millis(100));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("image").name("chart (not found)"))
-            .is_none()
-    );
-    assert_eq!(world.daemon.sent_of("fs_read_asset").len(), 2);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_finder_finds_in_a_popped_out_editor_tile_from_its_own_window() {
     let disk = Disk::with(&[("plan.md", PLAN), ("README.md", "# Read me\n")]);
     let tile = || editor_tile("n", r#"{"root":"/work/n","path":"plan.md"}"#);
@@ -3200,26 +3105,6 @@ fn the_title_bars_notebook_button_opens_the_notebook_over_the_window() {
             .name
             .as_deref(),
         Some("Notebook")
-    );
-}
-
-#[test]
-fn the_file_tree_is_the_notebook_files_landmark_that_scrolls() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    show_files(&mut world, "notebook");
-    let tree = world.screen().get(Target::key("notebook.files"));
-    assert_eq!(
-        (tree.role.as_str(), tree.name.as_deref()),
-        ("navigation", Some("Notebook files"))
-    );
-    assert!(
-        world
-            .screen()
-            .scrolled(Target::key("notebook.files"))
-            .is_some(),
-        "the landmark is what scrolls"
     );
 }
 

@@ -229,8 +229,9 @@ func TestWakingAMemberStartsOneDayWhereItWorksAndBindsItOnTheRoster(t *testing.T
 	}
 }
 
-func TestCrewHomesJoinTheRosterBetweenSessionsAndAClosedDayReleasesItsMember(t *testing.T) {
+func TestCrewHomesJoinTheRosterAndAMemberWhoseSessionEndsIsReleasedForAFreshStart(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
+	app := w.App()
 	cli := w.Client()
 
 	members := crewRoster(t, cli)
@@ -245,29 +246,6 @@ func TestCrewHomesJoinTheRosterBetweenSessionsAndAClosedDayReleasesItsMember(t *
 			t.Errorf("%s's charter path does not point at its charter: %v", member.ID, err)
 		}
 	}
-
-	woken := startCrew(t, cli, "trellis", "")
-	w.Launched(string(woken.SessionID))
-	peek, err := cli.AgentPeek(string(woken.SessionID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := protocol.Deref(peek.CrewMember); got != "trellis" {
-		t.Fatalf("peek names crew member %q, want trellis", got)
-	}
-
-	if err := cli.Unregister(woken.SessionID); err != nil {
-		t.Fatal(err)
-	}
-	if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding != nil {
-		t.Fatalf("the binding survived its closed session: %s", *binding)
-	}
-}
-
-func TestAMembersSessionThatEndsIsReleasedAndTheNextStartIsFresh(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	app := w.App()
-	cli := w.Client()
 
 	first := startCrew(t, cli, "alder", "")
 	w.Launched(string(first.SessionID)).Exit(1)
@@ -307,6 +285,13 @@ func TestAMembersSessionThatEndsIsReleasedAndTheNextStartIsFresh(t *testing.T) {
 	w.Launched(string(third.SessionID))
 	if protocol.Deref(third.ReleasedSessionID) != second.SessionID {
 		t.Fatalf("wake after the restart released %q, want %s", protocol.Deref(third.ReleasedSessionID), second.SessionID)
+	}
+
+	if err := cli.Unregister(third.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if binding := crewRosterMember(t, cli, "alder").BindingSession; binding != nil {
+		t.Fatalf("the binding survived its closed session: %s", *binding)
 	}
 }
 

@@ -65,7 +65,7 @@ fn checked(world: &World, key: &str) -> bool {
 }
 
 #[test]
-fn home_groups_sessions_by_what_they_are_doing() {
+fn with_the_queue_off_home_groups_sessions_only_by_what_they_are_doing() {
     let world = home(
         vec![
             agent("busy", "working"),
@@ -73,6 +73,7 @@ fn home_groups_sessions_by_what_they_are_doing() {
             agent("also-asking", "pending_approval"),
             agent("loop", "scheduled"),
             agent("restartable", "recoverable"),
+            turn("owed", 60),
         ],
         &[],
     );
@@ -81,18 +82,17 @@ fn home_groups_sessions_by_what_they_are_doing() {
     assert_eq!(rows_in(&world, "pending"), ["asking", "also-asking"]);
     assert_eq!(rows_in(&world, "scheduled"), ["loop"]);
     assert_eq!(rows_in(&world, "recoverable"), ["restartable"]);
+    assert_eq!(rows_in(&world, "waiting"), ["owed"]);
+    assert!(!has(&world, "home.group.turns"));
+    assert!(!has(&world, "home.settled"));
+    assert!(!has(&world, "home.all-settled"));
 }
 
 #[test]
-fn home_says_so_when_there_are_no_sessions() {
-    let world = home(vec![], &[]);
-
-    assert!(has(&world, "home.empty"));
-}
-
-#[test]
-fn home_cards_take_their_contents_height_and_the_cards_scroll_together_when_they_outgrow_home() {
+fn home_says_so_when_empty_and_its_cards_take_their_contents_height_and_scroll_together_when_they_outgrow_home()
+ {
     let mut world = home(vec![], &[]);
+    assert!(has(&world, "home.empty"));
     let screen = world.screen();
     let home = screen.bounds(Target::key("home")).unwrap();
     let sessions = screen.bounds(Target::key("home.sessions")).unwrap();
@@ -131,12 +131,14 @@ fn home_cards_take_their_contents_height_and_the_cards_scroll_together_when_they
 }
 
 #[test]
-fn an_activity_line_shows_beside_the_name_and_turns_stale_once_it_stops_being_refreshed() {
-    let mut world = home(vec![with_activity("s1", 0)], &[]);
+fn an_activity_line_shows_beside_a_name_that_has_one_and_turns_stale_once_it_stops_being_refreshed()
+{
+    let mut world = home(vec![with_activity("s1", 0), agent("s2", "working")], &[]);
     assert_eq!(
         text_of(&world, "home.session.s1.activity"),
         "running the frontend test suite"
     );
+    assert!(!has(&world, "home.session.s2.activity"));
 
     world.advance(Duration::from_secs(16 * 60));
 
@@ -163,13 +165,6 @@ fn the_staleness_window_follows_the_configured_cadence() {
         text_of(&world, "home.session.s1.activity"),
         "running the frontend test suite"
     );
-}
-
-#[test]
-fn a_session_without_activity_shows_no_line() {
-    let world = home(vec![agent("s1", "working")], &[]);
-
-    assert!(!has(&world, "home.session.s1.activity"));
 }
 
 #[test]
@@ -268,18 +263,10 @@ fn all_settled_says_what_is_still_running_once_nothing_is_owed() {
 }
 
 #[test]
-fn with_the_queue_off_home_groups_only_by_state() {
-    let world = home(vec![turn("asking", 60)], &[]);
-
-    assert!(!has(&world, "home.group.turns"));
-    assert!(!has(&world, "home.settled"));
-    assert!(!has(&world, "home.all-settled"));
-    assert_eq!(rows_in(&world, "waiting"), ["asking"]);
-}
-
-#[test]
-fn home_reached_by_settling_the_last_turn_follows_the_next_until_switched_off() {
+fn home_offers_to_follow_only_once_the_last_turn_settles_and_then_follows_the_next_until_switched_off()
+ {
     let mut world = home(vec![turn("s1", 60), agent("s2", "working")], &QUEUE);
+    assert!(!has(&world, "home.follow"));
     world.gesture(|app| app.click(Target::key("home.session.s1")));
     changes(&mut world, agent("s1", "waiting_input"));
     assert_eq!(
@@ -297,13 +284,6 @@ fn home_reached_by_settling_the_last_turn_follows_the_next_until_switched_off() 
     changes(&mut world, turn("s2", 0));
 
     assert_eq!(sent_ids(&world, "desktop_show_session"), ["s1"]);
-}
-
-#[test]
-fn following_is_not_offered_while_a_turn_is_owed() {
-    let world = home(vec![turn("s1", 60)], &QUEUE);
-
-    assert!(!has(&world, "home.follow"));
 }
 
 /// The family each fold caret on Home draws in.
@@ -332,7 +312,8 @@ fn a_fold_caret_draws_from_the_symbols_font_the_app_carries() {
 }
 
 #[test]
-fn snoozed_agents_sit_in_a_collapsed_group_that_lists_each_wake_time_soonest_first() {
+fn snoozed_agents_sit_in_a_collapsed_group_listing_each_wake_time_soonest_first_until_the_snooze_lapses()
+ {
     let mut world = home(
         vec![
             Session {
@@ -344,10 +325,14 @@ fn snoozed_agents_sit_in_a_collapsed_group_that_lists_each_wake_time_soonest_fir
                 ..snoozed("back-sooner", 24 * 60)
             },
             agent("running", "working"),
+            Session {
+                turn_snoozed_until: Some(ago(1)),
+                ..agent("unsnoozed", "working")
+            },
         ],
         &QUEUE,
     );
-    assert_eq!(rows_in(&world, "working"), ["running"]);
+    assert_eq!(rows_in(&world, "working"), ["running", "unsnoozed"]);
     assert_eq!(
         world
             .screen()
@@ -399,20 +384,6 @@ fn a_snoozed_chief_is_listed_once_whether_or_not_the_crew_queues() {
             "crew {crew_in_queue}"
         );
     }
-}
-
-#[test]
-fn a_lapsed_snooze_leaves_the_agent_where_its_state_puts_it() {
-    let world = home(
-        vec![Session {
-            turn_snoozed_until: Some(ago(1)),
-            ..agent("unsnoozed", "working")
-        }],
-        &QUEUE,
-    );
-
-    assert!(!has(&world, "home.group.snoozed"));
-    assert_eq!(rows_in(&world, "working"), ["unsnoozed"]);
 }
 
 #[test]

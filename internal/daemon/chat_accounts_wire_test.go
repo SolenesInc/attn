@@ -122,27 +122,12 @@ func TestASignOutThatLeavesTheProviderSignedInAnswersWhyAndTheProviderStaysReady
 	}
 }
 
-func TestAPastedCodeSignsInToAProviderWhoseSignInShowsALink(t *testing.T) {
-	app := chatAccountsWorld(t, "signed_out")
-	started := startSignIn(app, "agy")
-	if protocol.Deref(started.URL) == "" || started.Command != nil || protocol.Deref(started.Paste) != protocol.ChatSignInPasteCode {
-		t.Fatalf("agy's sign-in = %+v, want a link to open, the code its page shows pasted back, and no terminal command", started)
-	}
-	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.SignInCode)}), agyAccount)
-}
-
-func TestAPastedAddressSignsInToAProviderWhoseBrowserCallsBack(t *testing.T) {
-	app := chatAccountsWorld(t, "signed_out")
-	started := startSignIn(app, "openai")
-	if protocol.Deref(started.URL) == "" || protocol.Deref(started.Paste) != protocol.ChatSignInPasteAddress {
-		t.Fatalf("openai's sign-in = %+v, want a link to open and the address it lands on pasted back", started)
-	}
-	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.LandedAddress(*started.URL))}), codexAccount)
-}
-
 func TestAnAddressPastedFromAnEarlierSignInIsRefusedAndTheSignInWaitsForItsOwn(t *testing.T) {
 	app := chatAccountsWorld(t, "signed_out")
 	earlier := startSignIn(app, "openai")
+	if protocol.Deref(earlier.URL) == "" || protocol.Deref(earlier.Paste) != protocol.ChatSignInPasteAddress {
+		t.Fatalf("openai's sign-in = %+v, want a link to open and the address it lands on pasted back", earlier)
+	}
 	answerSignIn(app, earlier, protocol.ChatSignInAnswerMessage{Cancel: protocol.Ptr(true)})
 	started := startSignIn(app, "openai")
 	refused := answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.LandedAddress(*earlier.URL))})
@@ -230,10 +215,13 @@ func TestACancelledOrFailedInstallLeavesTheProviderNotInstalled(t *testing.T) {
 	}
 }
 
-func TestASignInIsCancelledOnceEveryClientThatStartedOrJoinedItHasLeft(t *testing.T) {
+func TestASignInIsCancelledOnceEveryClientThatStartedOrJoinedItHasLeftOrSwitchedProfile(t *testing.T) {
 	w := chatAccountsServer(t, "signed_out")
 	app := w.App()
 	started := startSignIn(app, "agy")
+	if protocol.Deref(started.URL) == "" || started.Command != nil || protocol.Deref(started.Paste) != protocol.ChatSignInPasteCode {
+		t.Fatalf("agy's sign-in = %+v, want a link to open, the code its page shows pasted back, and no terminal command", started)
+	}
 	joiner := w.App()
 	if joined := startSignIn(joiner, "agy"); joined.Flow != started.Flow {
 		t.Fatalf("a second client signing in to agy got sign-in %s, want the running %s", joined.Flow, started.Flow)
@@ -247,13 +235,10 @@ func TestASignInIsCancelledOnceEveryClientThatStartedOrJoinedItHasLeft(t *testin
 	if ended := answerSignIn(other, started, protocol.ChatSignInAnswerMessage{}); ended.Phase != protocol.ChatSignInPhaseCancelled {
 		t.Fatalf("openai's sign-in after the app that started it left ended %+v, want it cancelled", ended)
 	}
-}
 
-func TestASignInIsCancelledOnceTheClientThatStartedItSwitchesProfile(t *testing.T) {
-	app := chatAccountsWorld(t, "signed_out")
-	started := startSignIn(app, "agy")
-	selectProfile(app, createProfile(app, "work").ID)
-	if ended := answerSignIn(app, started, protocol.ChatSignInAnswerMessage{}); ended.Phase != protocol.ChatSignInPhaseCancelled {
-		t.Fatalf("agy's sign-in after its app switched profile ended %+v, want it cancelled", ended)
+	started = startSignIn(other, "claude")
+	selectProfile(other, createProfile(other, "work").ID)
+	if ended := answerSignIn(other, started, protocol.ChatSignInAnswerMessage{}); ended.Phase != protocol.ChatSignInPhaseCancelled {
+		t.Fatalf("claude's sign-in after the app that started it switched profile ended %+v, want it cancelled", ended)
 	}
 }

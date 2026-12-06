@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"bytes"
 	"os"
 	"slices"
 	"testing"
@@ -28,7 +29,7 @@ func sharedCodexVersions(s *protocol.SharedCodexState, running, installed, lates
 		protocol.Deref(s.LatestVersion) == latest && s.Restart == restart
 }
 
-func TestSharedCodexReportsTheVersionItRunsWhatIsInstalledAndTheNewestRelease(t *testing.T) {
+func TestSharedCodexReportsItsRunningInstalledAndNewestVersionsInsteadOfCodexsUpdatePrompt(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.Codex)}
 	w.SetCodexVersion("0.162.1")
 	w.SetCodexLatest("0.163.0")
@@ -41,7 +42,13 @@ func TestSharedCodexReportsTheVersionItRunsWhatIsInstalledAndTheNewestRelease(t 
 	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
 	codex := w.Launched(session)
 	app.TypeLine(session, "add a discount field")
-	codex.Prompted()
+	if got := codex.Prompted(); got != "add a discount field" {
+		t.Fatalf("the shared Codex took %q, want the prompt typed into it", got)
+	}
+	app.AwaitScreen(session, "add a discount field")
+	if screen := app.Screen(session); bytes.Contains(screen, []byte("Update available")) {
+		t.Errorf("the shared Codex terminal showed Codex's own update prompt: %q", screen)
+	}
 	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
 		return sharedCodexVersions(s, "0.162.1", "0.162.1", "0.163.0", protocol.SharedCodexRestartNone)
 	})

@@ -322,27 +322,6 @@ func TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt(t *testing.T) {
 	t.Log("leave on the machine ended the bridge and the dialing")
 
 	row = w.join()
-	w.app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: row.ID})
-	testworld.Await(w.app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
-	stopRetries = w.laptop.FireTimers(bridge.RetryTimer)
-	awaitHomeDial(t, w.laptop, "off")
-	stopRetries()
-	removed := w.status()
-	requireLines(t, "status after remove at the home", removed, "enrollment: home")
-	if strings.Contains(removed, "dial:") {
-		t.Fatalf("the machine still dials after the home removed it:\n%s", removed)
-	}
-	var afterRemove enrollmentJSON
-	w.laptop.Attn("enrollment", "status", "--json").JSON(t, &afterRemove)
-	if afterRemove.MachineID != enrolled.MachineID || afterRemove.HomeMachineID != "" {
-		t.Fatalf("status after home removal = %+v, want machine_id=%q and empty home_machine_id", afterRemove, enrolled.MachineID)
-	}
-	t.Log("remove at the home ended the bridge, and the machine stopped dialing and left on the refusal")
-}
-
-func TestAMachineRemovedWhileOutOfReachKeepsItsShellUntilItDialsAgainThenLeavesAndStopsIt(t *testing.T) {
-	w := newReverseWorld(t)
-	row := w.join()
 	shell := w.home.Spawn(w.app, fakeagent.Harness(protocol.SessionAgentShell), w.laptop.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &row.ID })
 	pidPath := w.laptop.Path("shell.pid")
 	w.app.TypeLine(shell, "echo $$ > "+pidPath+"; echo up-$((1+1))")
@@ -351,8 +330,7 @@ func TestAMachineRemovedWhileOutOfReachKeepsItsShellUntilItDialsAgainThenLeavesA
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	mark := w.app.EventCount()
+	mark = w.app.EventCount()
 	w.ssh.Fail("home", "ssh: connect to host home port 22: No route to host")
 	w.ssh.ExitMaster(w.laptop, protocol.Deref(row.DaemonID))
 	outpostStateSince(w.app, w.name, protocol.OutpostStateLost, mark)
@@ -364,13 +342,23 @@ func TestAMachineRemovedWhileOutOfReachKeepsItsShellUntilItDialsAgainThenLeavesA
 	t.Log("the home removed the machine it could not reach, and the machine's shell kept running")
 
 	w.ssh.Restore("home")
-	stopRetries := w.laptop.FireTimers(bridge.RetryTimer)
+	stopRetries = w.laptop.FireTimers(bridge.RetryTimer)
 	awaitHomeDial(t, w.laptop, "off")
 	stopRetries()
 	if exited, err := procwait.Exited(pid, fakeagent.HangGuard); err != nil || !exited {
 		t.Fatalf("the shell %d the home started on the machine still runs after the machine left on its next dial: exited=%v err=%v", pid, exited, err)
 	}
-	t.Log("the machine's next dial was refused, and it left the home and stopped the shell the home had started there")
+	removed := w.status()
+	requireLines(t, "status after remove at the home", removed, "enrollment: home")
+	if strings.Contains(removed, "dial:") {
+		t.Fatalf("the machine still dials after the home removed it:\n%s", removed)
+	}
+	var afterRemove enrollmentJSON
+	w.laptop.Attn("enrollment", "status", "--json").JSON(t, &afterRemove)
+	if afterRemove.MachineID != enrolled.MachineID || afterRemove.HomeMachineID != "" {
+		t.Fatalf("status after home removal = %+v, want machine_id=%q and empty home_machine_id", afterRemove, enrolled.MachineID)
+	}
+	t.Log("the machine's next dial was refused, and it left the home, stopped dialing and stopped the shell the home had started there")
 }
 
 func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t *testing.T) {

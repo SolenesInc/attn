@@ -31,6 +31,18 @@ func TestBadDocumentRequestsAreRefusedUpFrontWithWhatToDo(t *testing.T) {
 			return docRefusal(err)
 		}
 	}
+	fetched := func(collection string) func(*testing.T) (string, string) {
+		return func(*testing.T) (string, string) {
+			_, err := cli.DocGet(gateNS, collection, "a")
+			return docRefusal(err)
+		}
+	}
+	counted := func(q protocol.DocumentQuery) func(*testing.T) (string, string) {
+		return func(*testing.T) (string, string) {
+			_, err := cli.DocCount(q)
+			return docRefusal(err)
+		}
+	}
 	subscribed := func(q protocol.DocumentQuery) func(*testing.T) (string, string) {
 		return func(t *testing.T) (string, string) {
 			resp := docSubscribe(t, w, q, nil).next(t)
@@ -73,6 +85,10 @@ func TestBadDocumentRequestsAreRefusedUpFrontWithWhatToDo(t *testing.T) {
 	}{
 		{"a read of an undeclared collection", queried(protocol.DocumentQuery{Namespace: gateNS, Collection: "nope"}),
 			protocol.ErrorCodeUndeclaredCollection, []string{gateNS, "nope", "doc define"}},
+		{"a get from an undeclared collection", fetched("nope"),
+			protocol.ErrorCodeUndeclaredCollection, []string{gateNS, "nope", "doc define"}},
+		{"a count of an undeclared collection", counted(protocol.DocumentQuery{Namespace: gateNS, Collection: "nope"}),
+			protocol.ErrorCodeUndeclaredCollection, []string{gateNS, "nope", "doc define"}},
 		{"a filter on an undeclared field", queried(requestsWhere(gateNS, where("not-declared", "eq", "x"))),
 			protocol.ErrorCodeInvalidQuery, []string{"not-declared", "status", "attempts", "created_at", "updated_at"}},
 		{"a filter bound of the wrong type", queried(requestsWhere(gateNS, where("status", "eq", 5))),
@@ -95,6 +111,10 @@ func TestBadDocumentRequestsAreRefusedUpFrontWithWhatToDo(t *testing.T) {
 			"", []string{"object"}},
 		{"a live query sorted by an undeclared field", subscribed(sortedBy("undeclared")),
 			protocol.ErrorCodeInvalidQuery, []string{"undeclared"}},
+		{"a live query of an undeclared collection", subscribed(protocol.DocumentQuery{Namespace: gateNS, Collection: "nope"}),
+			protocol.ErrorCodeUndeclaredCollection, []string{gateNS, "nope", "doc define"}},
+		{"a live query with an after cursor", subscribed(after("a")),
+			protocol.ErrorCodeInvalidQuery, []string{"limit", "window"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, message := c.ask(t)

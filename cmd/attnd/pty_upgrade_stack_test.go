@@ -345,8 +345,12 @@ func TestAnUpdateFromTheReleaseWhoseNewHostFailsItsCheckShowsTheNoticeAndRefuses
 	if len(u.notifications(app)) == 0 {
 		testworld.Await(app, protocol.EventNotificationsUpdated, func(protocol.NotificationsUpdatedMessage) bool { return true })
 	}
-	if notifications := u.notifications(app); len(notifications) != 1 || notifications[0].Kind != "pty_host_rejected" {
-		t.Errorf("notifications = %+v, want one pty_host_rejected", notifications)
+	notifications := u.notifications(app)
+	if len(notifications) != 1 || notifications[0].Kind != "pty_host_rejected" {
+		t.Fatalf("notifications = %+v, want one pty_host_rejected", notifications)
+	}
+	if !strings.Contains(notifications[0].Impact, "Reinstall attn") {
+		t.Errorf("the notification's impact %q does not say how to get the host", notifications[0].Impact)
 	}
 	shell.assertSameProcess(app)
 	if came := initialSession(t, u.App(), shell.session); !protocol.Deref(came.TerminalBuildStale) {
@@ -451,39 +455,6 @@ func TestAfterAnUpdateARebootBringsSessionsBackOnTheHostWithDirectLaunchAndTheir
 		back := releaseAgent{session: agent.session, run: u.Launched(agent.session)}
 		u.assertBackInItsConversation(app, back, agent.run.ConversationID)
 	}
-}
-
-func TestAHostThatCannotRunRefusesNewTerminalsWithOneNotification(t *testing.T) {
-	t.Parallel()
-	u := startTheRelease(t)
-	u.InstallBuild(u.currentAttn, u.currentHost)
-	u.ensureCurrent()
-	if got := u.Attn("daemon", "stop"); got.Code != 0 {
-		t.Fatalf("attn daemon stop: %+v", got)
-	}
-	broken := filepath.Join(u.Dir, "broken-host")
-	if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	u.InstallBuild(u.currentAttn, broken)
-	if err := os.RemoveAll(filepath.Join(u.Dir, "pty-hosts")); err != nil {
-		t.Fatal(err)
-	}
-	if got := u.Attn("daemon", "ensure"); got.Code != 0 {
-		t.Fatalf("attn daemon ensure with a host that cannot run: %+v", got)
-	}
-	app := u.App()
-	if len(u.notifications(app)) == 0 {
-		testworld.Await(app, protocol.EventNotificationsUpdated, func(protocol.NotificationsUpdatedMessage) bool { return true })
-	}
-	notifications := u.notifications(app)
-	if len(notifications) != 1 || notifications[0].Kind != "pty_host_rejected" {
-		t.Fatalf("notifications = %+v, want one pty_host_rejected", notifications)
-	}
-	if !strings.Contains(notifications[0].Impact, "Reinstall attn") {
-		t.Errorf("the notification's impact %q does not say how to get the host", notifications[0].Impact)
-	}
-	u.assertSpawnRefused(app, "Reinstall attn")
 }
 
 func TestDirectLaunchStartsAgentsThroughTheUsersLoginShell(t *testing.T) {

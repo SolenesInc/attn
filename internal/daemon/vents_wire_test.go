@@ -56,38 +56,6 @@ func TestAnAgentIsTaughtToVentOnlyWhenItLaunchedWithAnalyticsOn(t *testing.T) {
 	}
 }
 
-func TestTheUserDismissesAndRestoresAVentInTheirProfile(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "analytics.enabled", "true")
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(session)
-	vent, err := cli.RecordVent(protocol.SessionID(session), protocol.VentKindAttn, "attn seed tend refused a seed held by a session that ended.")
-	if err != nil {
-		t.Fatalf("vent: %v", err)
-	}
-	testworld.Await(app, protocol.EventVentsUpdated, func(m protocol.VentsUpdatedMessage) bool { return len(m.Vents) == 1 })
-
-	dismiss := func(peer *testworld.Peer, request string, dismissed bool) protocol.SetVentDismissedResultMessage {
-		t.Helper()
-		return testworld.Request(peer, protocol.SetVentDismissedMessage{Cmd: protocol.CmdSetVentDismissed, RequestID: request, VentID: vent.ID, Dismissed: dismissed},
-			protocol.EventSetVentDismissedResult, func(r protocol.SetVentDismissedResultMessage) bool { return r.RequestID == request })
-	}
-	if result := dismiss(app, "dismiss", true); !result.Success {
-		t.Fatalf("dismissing failed: %s", protocol.Deref(result.Error))
-	}
-	testworld.Await(app, protocol.EventVentsUpdated, func(m protocol.VentsUpdatedMessage) bool { return len(m.Vents) == 1 && m.Vents[0].DismissedAt != nil })
-	if result := dismiss(app, "restore", false); !result.Success {
-		t.Fatalf("restoring failed: %s", protocol.Deref(result.Error))
-	}
-	testworld.Await(app, protocol.EventVentsUpdated, func(m protocol.VentsUpdatedMessage) bool { return len(m.Vents) == 1 && m.Vents[0].DismissedAt == nil })
-
-	other := w.AppOn(createProfile(app, "Work").ID)
-	if result := dismiss(other, "elsewhere", true); result.Success || !strings.Contains(protocol.Deref(result.Error), "no vent "+vent.ID+" in this profile") {
-		t.Errorf("another profile dismissed the vent: %+v", result)
-	}
-}
-
 func TestTheUserPlantsOneSeedFromAVent(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -144,7 +112,7 @@ func TestTheUserPlantsOneSeedFromAVent(t *testing.T) {
 	}
 }
 
-func TestClearingTheLocalRecordDeletesThisProfilesDismissedVents(t *testing.T) {
+func TestTheUserDismissesRestoresAndClearsDismissedVentsOnlyInTheirProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "analytics.enabled", "true")
@@ -158,21 +126,39 @@ func TestClearingTheLocalRecordDeletesThisProfilesDismissedVents(t *testing.T) {
 		}
 		return *recorded
 	}
+	setDismissed := func(peer *testworld.Peer, id string, dismissed bool) protocol.SetVentDismissedResultMessage {
+		t.Helper()
+		request := "restore-" + id
+		if dismissed {
+			request = "dismiss-" + id
+		}
+		return testworld.Request(peer, protocol.SetVentDismissedMessage{Cmd: protocol.CmdSetVentDismissed, RequestID: request, VentID: id, Dismissed: dismissed},
+			protocol.EventSetVentDismissedResult, func(r protocol.SetVentDismissedResultMessage) bool { return r.RequestID == request })
+	}
 	dismiss := func(peer *testworld.Peer, id string) {
 		t.Helper()
-		result := testworld.Request(peer, protocol.SetVentDismissedMessage{Cmd: protocol.CmdSetVentDismissed, RequestID: "dismiss-" + id, VentID: id, Dismissed: true},
-			protocol.EventSetVentDismissedResult, func(r protocol.SetVentDismissedResultMessage) bool { return r.RequestID == "dismiss-"+id })
-		if !result.Success {
+		if result := setDismissed(peer, id, true); !result.Success {
 			t.Fatalf("dismissing %s: %s", id, protocol.Deref(result.Error))
 		}
 	}
 	kept := vent(app, "kept", "the build is slow")
+	mark := len(app.Log())
+	dismiss(app, kept.ID)
+	testworld.AwaitSince(app, mark, protocol.EventVentsUpdated, func(m protocol.VentsUpdatedMessage) bool { return len(m.Vents) == 1 && m.Vents[0].DismissedAt != nil })
+	mark = len(app.Log())
+	if result := setDismissed(app, kept.ID, false); !result.Success {
+		t.Fatalf("restoring %s: %s", kept.ID, protocol.Deref(result.Error))
+	}
+	testworld.AwaitSince(app, mark, protocol.EventVentsUpdated, func(m protocol.VentsUpdatedMessage) bool { return len(m.Vents) == 1 && m.Vents[0].DismissedAt == nil })
 	dismissed := vent(app, "dismissed", "a flaky test")
 	dismiss(app, dismissed.ID)
 	workID := createProfile(app, "Work").ID
 	work := w.AppOn(workID)
 	elsewhere := vent(work, "elsewhere", "another profile's vent")
 	dismiss(work, elsewhere.ID)
+	if result := setDismissed(work, kept.ID, true); result.Success || !strings.Contains(protocol.Deref(result.Error), "no vent "+kept.ID+" in this profile") {
+		t.Errorf("another profile dismissed the vent: %+v", result)
+	}
 
 	cleared := testworld.Request(app, protocol.ClearAnalyticsRecordsMessage{Cmd: protocol.CmdClearAnalyticsRecords, RequestID: "clear"},
 		protocol.EventClearAnalyticsRecordsResult, func(r protocol.ClearAnalyticsRecordsResultMessage) bool { return r.RequestID == "clear" })

@@ -128,7 +128,7 @@ fn hovering_a_url_underlines_it_and_output_reads_the_link_under_the_resting_poin
 }
 
 #[test]
-fn a_click_with_the_accelerator_opens_the_url_and_a_plain_click_does_not() {
+fn an_accelerated_click_opens_the_url_even_under_mouse_tracking_and_a_plain_click_does_not() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
     output(&world, 1, b"see https://example.test/page. then\r\n");
@@ -147,20 +147,9 @@ fn a_click_with_the_accelerator_opens_the_url_and_a_plain_click_does_not() {
 
     accelerator(&mut world, false);
     assert_eq!(world.runtime().cursor(), Cursor::Text);
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn an_accelerated_click_on_a_link_opens_it_instead_of_telling_a_program_that_tracks_the_mouse() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(
-        &world,
-        1,
-        b"https://example.test/x\r\n\x1b[?1000h\x1b[?1006h",
-    );
+    output(&world, 2, b"\x1b[?1000h\x1b[?1006h");
     world.settle();
-
     click(&mut world, 30, 0);
     assert_eq!(
         inputs(&world),
@@ -168,8 +157,8 @@ fn an_accelerated_click_on_a_link_opens_it_instead_of_telling_a_program_that_tra
     );
 
     accelerator(&mut world, true);
-    click(&mut world, 3, 0);
-    assert_eq!(opened(&mut world), ["https://example.test/x"]);
+    click(&mut world, 10, 0);
+    assert_eq!(opened(&mut world), ["https://example.test/page"]);
     assert_eq!(inputs(&world).len(), 2, "the program heard nothing more");
     assert!(world.runtime_is_at_rest());
 }
@@ -306,11 +295,17 @@ fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_w
 }
 
 #[test]
-fn a_session_on_an_outpost_underlines_its_urls_and_a_click_on_a_path_names_the_outpost() {
+fn an_outpost_sessions_urls_underline_and_a_click_on_a_path_or_file_url_names_the_outpost() {
     let mut world = World::start(in_directory("/srv/app", Some("box")));
     world.open_desktop();
     output(&world, 1, b"src/main.go:12:3 https://example.test\r\n");
     world.settle();
+    let notice = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("notice.text"))
+            .and_then(|n| n.name)
+    };
 
     hover(&mut world, 2, 0);
     assert_eq!(underlines(&mut world), Vec::<(u64, [u64; 2])>::new());
@@ -321,42 +316,25 @@ fn a_session_on_an_outpost_underlines_its_urls_and_a_click_on_a_path_names_the_o
     accelerator(&mut world, false);
     assert_eq!(opened(&mut world), Vec::<String>::new());
     assert_eq!(
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name)
-            .as_deref(),
+        notice(&world).as_deref(),
         Some(
             "/srv/app/src/main.go is on box; opening files on another machine isn't supported yet"
         )
     );
-    world.advance(Duration::from_secs(6));
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn a_file_link_on_an_outpost_stays_shut_and_says_why() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut world = World::start(in_directory(dir.path().to_str().unwrap(), Some("box")));
-    world.open_desktop();
     output(
         &world,
-        1,
+        2,
         b"\x1b]8;;file:///etc/hosts\x1b\\hosts\x1b]8;;\x1b\\ file:///etc/passwd\r\n",
     );
     world.settle();
-
     accelerator(&mut world, true);
-    click(&mut world, 1, 0);
-    click(&mut world, 10, 0);
+    click(&mut world, 1, 1);
+    click(&mut world, 10, 1);
     accelerator(&mut world, false);
     assert_eq!(opened(&mut world), Vec::<String>::new());
-    let notice = world
-        .screen()
-        .find(Target::key("notice.text"))
-        .and_then(|n| n.name);
     assert_eq!(
-        notice.as_deref(),
+        notice(&world).as_deref(),
         Some("/etc/passwd is on box; opening files on another machine isn't supported yet")
     );
     world.advance(Duration::from_secs(6));

@@ -48,33 +48,9 @@ fn keyboard(world: &mut World) -> serde_json::Value {
 }
 
 #[test]
-fn a_press_aimed_by_role_and_name_lands_on_that_element_and_says_so() {
+fn a_target_aimed_by_key_role_or_name_finds_or_presses_only_that_element_and_says_so() {
     let mut world = two_tiles();
     assert_eq!(keyboard(&mut world), "t1");
-
-    let receipt = world
-        .automate(
-            "press",
-            json!({"target": {"role": "group", "name": "Agent t2"}}),
-        )
-        .unwrap();
-
-    assert_eq!(receipt["matched"], true, "{receipt}");
-    assert_eq!(receipt["target"]["key"], "tile.t2");
-    assert_eq!(keyboard(&mut world), "t2", "the press took the keyboard");
-    let inside = world
-        .automate("hover", json!({"target": {"key": "tiles"}}))
-        .unwrap();
-    assert_eq!(
-        inside["matched"], true,
-        "a point on a child is inside its parent: {inside}"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_key_with_a_name_matches_only_while_that_element_carries_the_name() {
-    let mut world = two_tiles();
 
     let named = world
         .automate(
@@ -83,7 +59,6 @@ fn a_key_with_a_name_matches_only_while_that_element_carries_the_name() {
         )
         .unwrap();
     assert_eq!(named["key"], "tile.t2", "{named}");
-
     let renamed = world.automate(
         "find",
         json!({"target": {"key": "tile.t2", "name": "Agent t1"}}),
@@ -92,19 +67,33 @@ fn a_key_with_a_name_matches_only_while_that_element_carries_the_name() {
         renamed.as_ref().map_or(true, |found| found.is_null()),
         "another name does not match: {renamed:?}"
     );
-}
 
-#[test]
-fn a_press_through_the_veil_on_an_inactive_agent_lands_on_its_terminal() {
-    let mut world = two_tiles();
-    assert_eq!(keyboard(&mut world), "t1");
-
-    let receipt = world
+    let through_veil = world
         .automate("press", json!({"target": {"key": "terminal.r-t2"}}))
         .unwrap();
+    assert_eq!(through_veil["matched"], true, "{through_veil}");
+    assert_eq!(through_veil["landed"], "terminal.r-t2", "{through_veil}");
+    assert_eq!(
+        keyboard(&mut world),
+        "t2",
+        "a press through the veil of an inactive agent took the keyboard"
+    );
 
+    let receipt = world
+        .automate(
+            "press",
+            json!({"target": {"role": "group", "name": "Agent t1"}}),
+        )
+        .unwrap();
     assert_eq!(receipt["matched"], true, "{receipt}");
-    assert_eq!(receipt["landed"], "terminal.r-t2", "{receipt}");
-    assert_eq!(keyboard(&mut world), "t2", "the press took the keyboard");
+    assert_eq!(receipt["target"]["key"], "tile.t1");
+    assert_eq!(keyboard(&mut world), "t1", "the press took the keyboard");
+    let inside = world
+        .automate("hover", json!({"target": {"key": "tiles"}}))
+        .unwrap();
+    assert_eq!(
+        inside["matched"], true,
+        "a point on a child is inside its parent: {inside}"
+    );
     assert!(world.runtime_is_at_rest());
 }

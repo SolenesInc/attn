@@ -1307,7 +1307,7 @@ fn page_sign_in_held(daemon: &Daemon) {
         "chat_providers",
         [
             attn_testkit::Answer::Reply(providers("signed_out")),
-            attn_testkit::Answer::Reply(providers("ready")),
+            attn_testkit::Answer::Hold,
         ],
     );
     daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));

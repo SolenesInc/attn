@@ -61,11 +61,20 @@ func contextSample(t *testing.T, report contextReport, label string) contextScen
 }
 
 func TestAuthoringContextIncludesSharedConsumersProducersAndGaps(t *testing.T) {
-	e, base := contextFixture(t)
+	e, _ := contextFixture(t)
+	writeTest(t, e, "content/unwired.md", "Committed before any event uses it.")
+	base := commitTest(t, e)
 	writeTest(t, e, "content/rule.md", "# Shared instructions\n\nNew rule.\n\n## Unchanged\n\nKeep this full section.\n")
 	writeTest(t, e, "content/preamble.md", "New preamble.")
 	beforeStatus := gitTest(t, e, "status", "--porcelain")
+	compared := operate(t, e, operationRequest{Op: "compare", Base: base}).(map[string]any)
+	if changed := compared["sources"].([]string); !slices.Equal(changed, []string{"content/preamble.md", "content/rule.md"}) {
+		t.Fatalf("compare reports changed sources %v, want only the edited preamble and rule", changed)
+	}
 	report := readContext(t, e, operationRequest{ID: "writer/rules", Base: base})
+	if _, reported := report.Sources["content/unwired.md"]; reported {
+		t.Fatal("context reports a source no event uses")
+	}
 	if !report.Sources["content/optional.md"].BaseSameAsCurrent || report.Sources["content/optional.md"].Base != nil {
 		t.Fatal("unchanged base source was duplicated or lost")
 	}
@@ -148,20 +157,5 @@ func TestAuthoringContextRetainsRemovedAndUnavailableBaseText(t *testing.T) {
 	report = readContext(t, e, operationRequest{ID: "writer/rules", Base: legacy})
 	if !strings.Contains(report.Unavailable, "no catalog manifest") || !report.Sources["content/rule.md"].BaseSameAsCurrent || contextSample(t, report, "Ordinary session").Current.Status != "present" {
 		t.Fatal("unavailable composition hid available source context")
-	}
-}
-
-func TestBaseComparisonIgnoresCommittedSourcesNoEventUses(t *testing.T) {
-	e, _ := contextFixture(t)
-	writeTest(t, e, "content/unwired.md", "Committed before any event uses it.")
-	base := commitTest(t, e)
-
-	compared := operate(t, e, operationRequest{Op: "compare", Base: base}).(map[string]any)
-	if changed := compared["sources"].([]string); len(changed) != 0 {
-		t.Fatalf("unchanged checkout reports changed sources: %v", changed)
-	}
-	report := readContext(t, e, operationRequest{ID: "writer/rules", Base: base})
-	if _, reported := report.Sources["content/unwired.md"]; reported {
-		t.Fatal("context reports a source no event uses")
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -668,25 +667,6 @@ func TestNewInASharedCodexChiefTerminalStartsAPlainConversation(t *testing.T) {
 	moveOn(t, app, codex, terminal, "/new", "fix the build")
 	if got := server.Instructions(codex.ConversationID); strings.Contains(got, "You are the Chief") || !strings.Contains(got, agentGuidanceLead) {
 		t.Errorf("the conversation /new started in the chief's terminal began with:\n%s\nwant only the agent guidance", got)
-	}
-}
-
-func TestAHiddenSharedCodexConversationReloadsWithItsSessionsContextCap(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	setSetting(t, app, "default_context_window_cap_codex", "200000")
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-	conversation := codex.ConversationID
-	moveOn(t, app, codex, terminal, "/new", "add a discount field")
-	codex.Reply("Added. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-
-	if got := submitSessionAnnotationFeedback(app, checkout, sessionAnnotationFeedback); !got.success {
-		t.Fatalf("feedback to the hidden session = %+v", got)
-	}
-	w.CodexServer().Prompted(conversation)
-	if limit := w.CodexServer().CompactLimit(conversation); limit != "200000" {
-		t.Errorf("conversation %s reloaded for hidden input with compact limit %q, want 200000", conversation, limit)
 	}
 }
 

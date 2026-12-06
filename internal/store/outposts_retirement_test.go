@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestOutpostsRetirementKeepsSessionsAndRetiresRemoteDispatches(t *testing.T) {
+func TestAnUpgradeKeepsSessionsAndMutedPRsAndRetiresOutpostsAndRemoteDispatches(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "attn.db")
-	s, err := newStoreAtVersion(dbPath, 1791676859283007)
+	s, err := newStoreAtVersion(dbPath, 1791657335754741)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,6 +21,7 @@ func TestOutpostsRetirementKeepsSessionsAndRetiresRemoteDispatches(t *testing.T)
 	for _, query := range []string{
 		`INSERT INTO endpoints(id, name, ssh_target, enabled, instance, created_at, updated_at) VALUES ('endpoint-1', 'box', 'user@box', 1, '', 'now', 'now')`,
 		`INSERT INTO sessions(id, label, directory, state, state_since, state_updated_at, last_seen, endpoint_id) VALUES ('session-1', 'Preserved', '/tmp', 'idle', 'now', 'now', 'now', 'endpoint-1')`,
+		`INSERT INTO prs(id,repo,number,title,url,role,state,reason,last_updated,last_polled,muted,head_sha) VALUES('github.com:acme/shop#1','acme/shop',1,'Ship checkout','https://github.com/acme/shop/pull/1','author','waiting','ready_to_merge','2026-10-10T12:00:00Z','2026-10-10T12:00:00Z',1,'head-a')`,
 	} {
 		if _, err := s.db.Exec(query); err != nil {
 			t.Fatal(err)
@@ -55,6 +57,9 @@ func TestOutpostsRetirementKeepsSessionsAndRetiresRemoteDispatches(t *testing.T)
 	}
 	if session := upgraded.Get("session-1"); session == nil || session.Label != "Preserved" {
 		t.Fatalf("session after the upgrade = %+v, want Preserved", session)
+	}
+	if pr := upgraded.GetPR("github.com:acme/shop#1"); pr == nil || !pr.Muted || protocol.Deref(pr.HeadSHA) != "head-a" {
+		t.Fatalf("upgraded PR=%+v, want mute and head preserved", pr)
 	}
 	for id, want := range map[string]string{
 		"remote": `{"session_id":"remote","crown":"s-1","agent":"claude"}`,

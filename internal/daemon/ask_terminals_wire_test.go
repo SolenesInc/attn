@@ -140,7 +140,7 @@ func TestAnAskHoldsAShellWithNoTileUntilItIsAnsweredOrATileTakesIt(t *testing.T)
 	awaitClosed(app, string(inWithdrawn.ID))
 }
 
-func TestOnlyClientsOfTheAsksProfileSeeWhichAskHoldsAShell(t *testing.T) {
+func TestOnlyClientsOfTheAsksProfileSeeWhichAskHoldsAShellAndAClientSwitchingToItGetsTheHoldAfterTheArrangement(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	home := app.SelectedProfile()
@@ -186,48 +186,17 @@ func TestOnlyClientsOfTheAsksProfileSeeWhichAskHoldsAShell(t *testing.T) {
 	}
 	withheld("initial_state", w.AppOn(other.ID).Initial.TerminalBindings, shell)
 
-	mark = len(otherApp.Log())
-	otherApp.Send(protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: uuid.NewString(), ProfileID: home})
-	testworld.AwaitSince(otherApp, mark, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
-		return askHolds(m.TerminalBindings, asked.ID, shell)
-	})
-}
-
-func TestAnAppSwitchingBackToAProfileGetsTheShellsItsAsksHoldAfterTheProfilesArrangement(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	home := app.SelectedProfile()
-	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	asked, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "", w.Path("shop"))
-	if err != nil {
-		t.Fatalf("ask: %v", err)
-	}
-	result, _, _ := w.RequestSpawn(app, shellHarness, w.Path("shell"), func(m *protocol.SpawnSessionMessage) {
-		m.Placement = &protocol.SessionPlacement{AskID: protocol.Ptr(asked.ID)}
-	})
-	if !result.Success {
-		t.Fatalf("spawning a shell into ask %s: %s", asked.ID, protocol.Deref(result.Error))
-	}
-	holds := func(m protocol.TerminalBindingsUpdatedMessage) bool {
-		return slices.ContainsFunc(m.TerminalBindings, func(b protocol.TerminalBinding) bool {
-			return b.SessionID == result.ID && protocol.Deref(b.AskID) == asked.ID
-		})
-	}
-	testworld.Await(app, protocol.EventTerminalBindingsUpdated, holds)
-
-	id := uuid.NewString()
-	side := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Side"}, id).Profile
-	selectProfile(app, side.ID)
-	mark, id := len(app.Log()), uuid.NewString()
-	mustProfileRequest(app, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: id, ProfileID: home}, id)
-	answer := slices.IndexFunc(logSince(t, app, mark), func(e loggedEvent) bool {
+	mark, id = len(otherApp.Log()), uuid.NewString()
+	mustProfileRequest(otherApp, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: id, ProfileID: home}, id)
+	answer := slices.IndexFunc(logSince(t, otherApp, mark), func(e loggedEvent) bool {
 		return e.Event == protocol.EventProfileArrangementChanged && protocol.Deref(e.RequestID) == id
 	})
 	if answer < 0 {
-		t.Fatalf("switching back to profile %s sent no arrangement answering request %s", home, id)
+		t.Fatalf("switching to profile %s sent no arrangement answering request %s", home, id)
 	}
-	testworld.AwaitSince(app, mark+answer+1, protocol.EventTerminalBindingsUpdated, holds)
+	testworld.AwaitSince(otherApp, mark+answer+1, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
+		return askHolds(m.TerminalBindings, asked.ID, shell)
+	})
 }
 
 func TestAnAppHearsAnAskHoldAShellOnlyOnceItCanAttachTheShellsTerminal(t *testing.T) {

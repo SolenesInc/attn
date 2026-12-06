@@ -117,13 +117,17 @@ func TestAReviewQuestionReachesTheAgentAtOnceAndItsAnswerReachesTheOpenTile(t *t
 	}
 }
 
-func TestASentReviewDeliversItsMarksInReadingOrderThenTheVerdictAndBasesTheNextStartOnIt(t *testing.T) {
+func TestASentReviewDeliversNotesThenEditsThenAVerdictThatMayComeAloneAndBasesTheNextStartOnIt(t *testing.T) {
 	r := openCalcReview(t)
 	prose := protocol.MarkdownAnnotation{ID: "p1", Type: "comment", Text: protocol.Ptr("Say why."), CreatedAt: 1,
 		Anchor: &protocol.MarkdownAnnotationAnchor{BlockID: "b1", StartLine: 3, EndLine: 3, Exact: "keeps its result"}}
 	asked := codeMark("q1", "question", "Why name it?", 7, 4, 4, "    sum := a + b")
 	noted := codeMark("n1", "comment", "Return a + b directly.", 7, 5, 6, "    return sum\n}")
-	saveDocumentAnnotations(r.app, r.doc, []protocol.MarkdownAnnotation{noted, asked, prose})
+	edited := codeMark("e1", "edit", "", 7, 4, 4, "    total := a + b")
+	edited.Text = nil
+	edited.EditWas = protocol.Ptr("    sum := a + b")
+	edited.EditNow = protocol.Ptr("    total := a + b")
+	saveDocumentAnnotations(r.app, r.doc, []protocol.MarkdownAnnotation{noted, edited, asked, prose})
 	if err := r.w.Client().ReviewAnswer(r.document, "q1", "So the return reads as a value."); err != nil {
 		t.Fatalf("review answer: %v", err)
 	}
@@ -137,9 +141,21 @@ func TestASentReviewDeliversItsMarksInReadingOrderThenTheVerdictAndBasesTheNextS
 		"## 1. (line 3) Feedback on: \"keeps its result\"\n> Say why.\n\n" +
 		"## 2. Question on calc.go:4\n```\n    sum := a + b\n```\n> Why name it?\n\nYou answered: So the return reads as a value.\n\n" +
 		"## 3. Note on calc.go:5–6 (moved: these lines changed after the note was written)\n```\n    return sum\n}\n```\n> Return a + b directly.\n\n" +
+		"---\n\n" +
+		"I edited the files in 1 place while reviewing. The edits are saved in the working tree: build on them, and do not undo them.\n\n" +
+		"## 4. Edit to calc.go:4\nIt was:\n```\n    sum := a + b\n```\nIt is now:\n```\n    total := a + b\n```\n\n" +
 		"---\nVerdict: request changes. Address each note above, then run `attn review start " + r.document + "` and present the change again with `attn open " + r.document + "`."
 	if got := r.agent.Prompted(); got != want {
 		t.Errorf("the agent got\n%q\nwant\n%q", got, want)
+	}
+
+	r.agent.Reply("Addressed. <!-- attn:state=idle -->")
+	if approved := submitReview(r.app, r.doc, r.session, reviewSend{verdict: "approve"}); approved.Status != "delivered" {
+		t.Fatalf("an approval with no marks = %+v, want delivered", approved)
+	}
+	approval := "# Review\n\nFile: " + r.document + "\n\nVerdict: approve. The user approves this change. Address the notes above, if any, without presenting it again."
+	if got := r.agent.Prompted(); got != approval {
+		t.Errorf("the agent got\n%q\nwant\n%q", got, approval)
 	}
 
 	again, err := r.w.Client().ReviewStart(r.document, r.repo, "")
@@ -148,16 +164,5 @@ func TestASentReviewDeliversItsMarksInReadingOrderThenTheVerdictAndBasesTheNextS
 	}
 	if protocol.Deref(again.Base) != r.head {
 		t.Errorf("the next review start took base %q, want the head the user reviewed %q", protocol.Deref(again.Base), r.head)
-	}
-}
-
-func TestAVerdictAloneIsAReview(t *testing.T) {
-	r := openCalcReview(t)
-	if sent := submitReview(r.app, r.doc, r.session, reviewSend{verdict: "approve"}); sent.Status != "delivered" {
-		t.Fatalf("an approval with no marks = %+v, want delivered", sent)
-	}
-	want := "# Review\n\nFile: " + r.document + "\n\nVerdict: approve. The user approves this change. Address the notes above, if any, without presenting it again."
-	if got := r.agent.Prompted(); got != want {
-		t.Errorf("the agent got\n%q\nwant\n%q", got, want)
 	}
 }

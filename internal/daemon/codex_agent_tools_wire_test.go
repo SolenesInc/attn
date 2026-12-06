@@ -207,9 +207,10 @@ func TestASharedCodexCallThatNamesNoConversationOfItsProfileIsRefusedNamingIt(t 
 	}
 }
 
-func TestAHiddenSharedCodexConversationThatAttnWakesKeepsItsAttnTools(t *testing.T) {
+func TestAHiddenSharedCodexConversationThatAttnWakesKeepsItsAttnToolsAndContextCap(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
+	setSetting(t, app, "default_context_window_cap_codex", "200000")
 	seed := plantForTools(t, w)
 	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
 	conversation := codex.ConversationID
@@ -221,6 +222,9 @@ func TestAHiddenSharedCodexConversationThatAttnWakesKeepsItsAttnTools(t *testing
 		t.Fatalf("feedback to the hidden session = %+v", got)
 	}
 	w.CodexServer().Prompted(conversation)
+	if limit := w.CodexServer().CompactLimit(conversation); limit != "200000" {
+		t.Errorf("conversation %s reloaded for hidden input with compact limit %q, want 200000", conversation, limit)
+	}
 	noteThroughCodexConfig(t, w.CodexServer(), conversation, seed, "Woken by feedback.")
 	if author, _ := newestNoteAuthor(t, w, seed); author != checkout {
 		t.Errorf("seed_note from the woken conversation of %s is by %s", checkout, author)

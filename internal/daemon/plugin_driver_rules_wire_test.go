@@ -41,7 +41,7 @@ func listedState(t *testing.T, w *world, session string) protocol.Session {
 	return protocol.Session{}
 }
 
-func TestADriverSpeaksOnlyForTheRunItOwnsAndOnlyForward(t *testing.T) {
+func TestOnlyTheLaunchingDriverSpeaksForARunInOrderAndHearsItEnd(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	owner := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
@@ -95,6 +95,17 @@ func TestADriverSpeaksOnlyForTheRunItOwnsAndOnlyForward(t *testing.T) {
 	}
 	if got := listedState(t, w, session).State; got != protocol.SessionStateWorking {
 		t.Errorf("the session is %s after the usurper's report, want working", got)
+	}
+
+	owner = dialDriver(t, w, "snipe-plugin")
+	app.Send(protocol.KillSessionMessage{Cmd: protocol.CmdKillSession, ID: protocol.SessionID(session)})
+	if got := owner.closed(); got.SessionID != run.SessionID || got.RunID != run.RunID {
+		t.Errorf("the launching plugin was told %+v, want the end of its run %s", got, run.RunID)
+	}
+	select {
+	case got := <-usurper.closes:
+		t.Errorf("the plugin now holding the agent was told %+v about a run it never launched", got)
+	default:
 	}
 }
 
@@ -200,42 +211,15 @@ func TestTheOwningDriverIsToldWhenEachOfItsRunsEnds(t *testing.T) {
 			t.Errorf("%s: a report for the ended run was accepted", row.name)
 		}
 	}
-}
 
-func TestAnEndedRunIsReportedToTheDriverThatLaunchedItEvenAfterAnotherTookTheAgent(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	owner := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
-	awaitDriverAvailable(app, "snipe")
-	session, run := spawnDriven(w, app, owner, w.Path("shop"))
-	owner.leave(w)
-	successor := connectDriver(t, w, "successor-plugin", "snipe", map[string]bool{"state_reporting": true})
-	owner = dialDriver(t, w, "snipe-plugin")
-
-	app.Send(protocol.KillSessionMessage{Cmd: protocol.CmdKillSession, ID: protocol.SessionID(session)})
-	if got := owner.closed(); got.SessionID != run.SessionID || got.RunID != run.RunID {
-		t.Errorf("the launching plugin was told %+v, want the end of its run %s", got, run.RunID)
-	}
-	select {
-	case got := <-successor.closes:
-		t.Errorf("the plugin now holding the agent was told %+v about a run it never launched", got)
-	default:
-	}
-}
-
-func TestALaunchWhoseTerminalCannotStartClosesItsRun(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
-	awaitDriverAvailable(app, "snipe")
 	driver.launchWith(w.Path("no-such-snipe"))
-	refused, _, _ := w.RequestSpawn(app, scriptedAgent, w.Path("shop"))
+	refused, _, _ := w.RequestSpawn(app, scriptedAgent, w.Path("unstartable"))
 	if refused.Success {
 		t.Fatal("a launch whose terminal cannot start succeeded")
 	}
 	launch := driver.launched()
 	if got := driver.closed(); got.SessionID != launch.SessionID || got.RunID != launch.RunID || got.Reason != "launch_failed" {
-		t.Errorf("the driver was told %+v, want run %s of %s closed as launch_failed", got, launch.RunID, refused.ID)
+		t.Errorf("a launch whose terminal cannot start: the driver was told %+v, want run %s of %s closed as launch_failed", got, launch.RunID, refused.ID)
 	}
 }
 

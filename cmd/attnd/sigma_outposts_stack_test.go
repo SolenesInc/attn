@@ -69,8 +69,33 @@ func TestAnOutpostSigmaSessionRunsOnTheOutpostsServerAndReportsToTheHome(t *test
 	if pane := pair.App.Pane(id); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
 		t.Fatalf("the outpost Sigma session shows in pane %+v, want a chat pane with no terminal", pane)
 	}
+	sigma := "sigma"
+	listed := testworld.Request(pair.App, protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: pair.Host, ModelsFor: &sigma, RequestID: protocol.Ptr("models")},
+		protocol.EventAgentCatalogResult, func(r protocol.AgentCatalogResultMessage) bool { return protocol.Deref(r.RequestID) == "models" })
+	if !listed.Success || listed.Catalog == nil || len(listed.Catalog.Models) == 0 {
+		t.Fatalf("agent_catalog for sigma on the outpost = %+v", listed)
+	}
+	if servers := pair.Outpost.AppServers(fakeagent.Sigma); servers != 1 {
+		t.Fatalf("the outpost runs %d Sigma servers after listing models, want the session's one", servers)
+	}
+	annotateSigmaChat(t, pair.App, id, "outpost-annotation", "check the totals")
+	if got := server.Prompted(id); got.Text != "check the totals" {
+		t.Fatalf("the outpost's server took %+v, want the annotation", got)
+	}
+	reloaded := testworld.Request(pair.App, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 100, Rows: 30},
+		protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == id })
+	if !reloaded.Success {
+		t.Fatalf("reload: %s", protocol.Deref(reloaded.Error))
+	}
+	if err := pair.Home.Client().Unregister(protocol.SessionID(id)); err != nil {
+		t.Fatal(err)
+	}
+	testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
+	})
+	server.AwaitInterrupted(id)
 	requireNoHomeSigmaServer(t, pair)
-	t.Logf("sigma chat %s on host %s is %s; the outpost's server took the prompt, the home started none", id, pair.Host, session.State)
+	t.Logf("sigma chat %s on host %s was %s; the outpost's server took the prompt, listed %d models, took the annotation, and its run was interrupted when the home closed the session; the home started none", id, pair.Host, session.State, len(listed.Catalog.Models))
 }
 
 func TestAHomeRestartWhileAnOutpostSigmaSessionWorksStartsNoHomeSigmaServer(t *testing.T) {
@@ -94,20 +119,6 @@ func TestAHomeRestartWhileAnOutpostSigmaSessionWorksStartsNoHomeSigmaServer(t *t
 	t.Log("the home came back, the outpost's server kept the run and took the next prompt, and the home started no Sigma server")
 }
 
-func TestClosingAnOutpostSigmaSessionInterruptsItsRunOnTheOutpostsServer(t *testing.T) {
-	pair := sigmaOutpostPair(t)
-	id, server := outpostSigmaAtWork(t, pair)
-	if err := pair.Home.Client().Unregister(protocol.SessionID(id)); err != nil {
-		t.Fatal(err)
-	}
-	testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
-	})
-	server.AwaitInterrupted(id)
-	requireNoHomeSigmaServer(t, pair)
-	t.Logf("closing %s at the home interrupted its conversation on the outpost's Sigma server", id)
-}
-
 func TestAnOutpostSigmaSessionThatClosesCompactingCompactsOnTheOutpostsServerAndThenCloses(t *testing.T) {
 	pair := sigmaOutpostPair(t)
 	id, server := outpostSigmaAtWork(t, pair)
@@ -128,21 +139,6 @@ func TestAnOutpostSigmaSessionThatClosesCompactingCompactsOnTheOutpostsServerAnd
 	}
 	requireNoHomeSigmaServer(t, pair)
 	t.Logf("%s compacted once on the outpost's Sigma server after its run, then closed for %q", id, compactOutpostReason)
-}
-
-func TestTheSigmaModelListForAnOutpostComesFromTheOutpostsServer(t *testing.T) {
-	pair := sigmaOutpostPair(t)
-	sigma := "sigma"
-	r := testworld.Request(pair.App, protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: pair.Host, ModelsFor: &sigma, RequestID: protocol.Ptr("models")},
-		protocol.EventAgentCatalogResult, func(r protocol.AgentCatalogResultMessage) bool { return protocol.Deref(r.RequestID) == "models" })
-	if !r.Success || r.Catalog == nil || len(r.Catalog.Models) == 0 {
-		t.Fatalf("agent_catalog for sigma on the outpost = %+v", r)
-	}
-	if servers := pair.Outpost.AppServers(fakeagent.Sigma); servers != 1 {
-		t.Fatalf("the outpost started %d Sigma servers to list models, want one", servers)
-	}
-	requireNoHomeSigmaServer(t, pair)
-	t.Logf("%d Sigma models from the outpost's server (%s first); the home started none", len(r.Catalog.Models), r.Catalog.Models[0].ID)
 }
 
 func TestAHarnessIsRefusedOnAnOutpostOnlyWhenTheOutpostsCatalogLacksIt(t *testing.T) {
@@ -195,75 +191,6 @@ func homeSessionsWithLabel(t *testing.T, pair *testworld.OutpostPair, label stri
 		}
 	}
 	return matches
-}
-
-func TestAnOutpostSigmaWorkerAdoptsAtHomeAndActsAsItsOwnSessionOnTheOutpost(t *testing.T) {
-	pair := sigmaOutpostPair(t)
-	parent, server := outpostSigmaAtWork(t, pair)
-	mark := pair.App.EventCount()
-	server.Reply(parent, "Parent ready. <!-- attn:state=idle -->")
-	testworld.AwaitSessionSince(pair.App, mark, parent, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	var planted struct {
-		ID string `json:"id"`
-	}
-	pair.Home.Run(testworld.Invocation{Args: []string{"seed", "plant", "outpost worker target", "--json"}}).JSON(t, &planted)
-	if planted.ID == "" {
-		t.Fatal("seed plant returned empty id")
-	}
-
-	server.Worker(parent, "outpost-worker", "audit")
-	presence := pair.Outpost.Run(testworld.Invocation{
-		Args: []string{"presence", "--session-id"},
-		Env:  []string{"SIGMA_ROOT_CONVERSATION=outpost-worker"},
-	})
-	if presence.Code != 0 {
-		t.Fatalf("outpost worker presence failed (%d): %s%s", presence.Code, presence.Stdout, presence.Stderr)
-	}
-	workerID := strings.TrimSpace(presence.Stdout)
-	if workerID == "" || workerID == parent {
-		t.Fatalf("outpost worker presence = %q, want distinct adopted worker session (parent=%s)", workerID, parent)
-	}
-
-	adopted := awaitHomeAdoptedSession(pair.App, "audit")
-	if string(adopted.ID) != workerID {
-		t.Errorf("home adopted worker id = %s, want %s from outpost presence", adopted.ID, workerID)
-	}
-	if protocol.Deref(adopted.Host) != pair.Host || adopted.Agent != "sigma" {
-		t.Errorf("adopted worker metadata = host %q agent %q, want sigma on %q", protocol.Deref(adopted.Host), adopted.Agent, pair.Host)
-	}
-	testworld.AwaitSessionFromConnect(pair.App, workerID, func(s protocol.Session) bool {
-		return !protocol.Deref(s.Hidden)
-	})
-	if pane := pair.App.Pane(workerID); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
-		t.Errorf("the outpost worker shows in pane %+v, want a chat pane with no terminal", pane)
-	}
-
-	note := pair.Outpost.Run(testworld.Invocation{
-		Args: []string{"seed", "note", planted.ID, "-m", "Note from outpost worker."},
-		Env:  []string{"SIGMA_ROOT_CONVERSATION=outpost-worker"},
-	})
-	if note.Code != 0 {
-		t.Fatalf("outpost worker seed note failed (%d): %s%s", note.Code, note.Stdout, note.Stderr)
-	}
-	var notes struct {
-		Notes []protocol.SeedNote `json:"notes"`
-	}
-	pair.Home.Run(testworld.Invocation{Args: []string{"seed", "notes", planted.ID, "--json"}}).JSON(t, &notes)
-	if len(notes.Notes) == 0 || string(notes.Notes[0].Author.Ref) != "session:"+workerID {
-		t.Fatalf("seed notes = %+v, want newest author.ref session:%s", notes.Notes, workerID)
-	}
-
-	mark = pair.App.EventCount()
-	server.Work("outpost-worker")
-	testworld.AwaitSessionSince(pair.App, mark, workerID, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	mark = pair.App.EventCount()
-	server.Reply("outpost-worker", "Audit finished. <!-- attn:state=idle -->")
-	testworld.AwaitSessionSince(pair.App, mark, workerID, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if got := homeSessionsWithLabel(t, pair, "audit"); len(got) != 1 {
-		t.Fatalf("home sessions titled audit = %d, want 1", len(got))
-	}
-	requireNoHomeSigmaServer(t, pair)
 }
 
 func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSurvivesOutpostRestart(t *testing.T) {
@@ -388,6 +315,28 @@ func TestHomeAndOutpostSigmaWorkersWithTheSameConversationIDStaySeparate(t *test
 		t.Fatalf("outpost presence for SIGMA_ROOT_CONVERSATION=2 = (%d) %q %s, want %s", outpostPresence.Code, outpostPresence.Stdout, outpostPresence.Stderr, outpostWorker.ID)
 	}
 
+	var planted struct {
+		ID string `json:"id"`
+	}
+	pair.Home.Run(testworld.Invocation{Args: []string{"seed", "plant", "outpost worker target", "--json"}}).JSON(t, &planted)
+	if planted.ID == "" {
+		t.Fatal("seed plant returned empty id")
+	}
+	note := pair.Outpost.Run(testworld.Invocation{
+		Args: []string{"seed", "note", planted.ID, "-m", "Note from outpost worker."},
+		Env:  []string{"SIGMA_ROOT_CONVERSATION=2"},
+	})
+	if note.Code != 0 {
+		t.Fatalf("outpost worker seed note failed (%d): %s%s", note.Code, note.Stdout, note.Stderr)
+	}
+	var notes struct {
+		Notes []protocol.SeedNote `json:"notes"`
+	}
+	pair.Home.Run(testworld.Invocation{Args: []string{"seed", "notes", planted.ID, "--json"}}).JSON(t, &notes)
+	if len(notes.Notes) == 0 || string(notes.Notes[0].Author.Ref) != "session:"+string(outpostWorker.ID) {
+		t.Fatalf("seed notes = %+v, want newest author.ref session:%s, the outpost worker and not the home one", notes.Notes, outpostWorker.ID)
+	}
+
 	for _, label := range []string{"home worker", "outpost worker"} {
 		matches := homeSessionsWithLabel(t, pair, label)
 		if len(matches) != 1 || len(matches[0].ConversationSharedWith) != 0 {
@@ -405,23 +354,6 @@ func TestHomeAndOutpostSigmaWorkersWithTheSameConversationIDStaySeparate(t *test
 	if still := homeSessionsWithLabel(t, pair, "home worker"); len(still) != 1 || still[0].State != protocol.SessionStateWorking {
 		t.Fatalf("home worker after closing outpost worker = %+v, want still open and working", still)
 	}
-}
-
-func TestAnAnnotationAndAReloadOfAnOutpostSigmaSessionStartNoHomeSigmaServer(t *testing.T) {
-	pair := sigmaOutpostPair(t)
-	id, server := outpostSigmaAtWork(t, pair)
-	server.Reply(id, "Ready. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-	annotateSigmaChat(t, pair.App, id, "outpost-annotation", "check the totals")
-	if got := server.Prompted(id); got.Text != "check the totals" {
-		t.Fatalf("the outpost's server took %+v, want the annotation", got)
-	}
-	reloaded := testworld.Request(pair.App, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 100, Rows: 30},
-		protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == id })
-	if !reloaded.Success {
-		t.Fatalf("reload: %s", protocol.Deref(reloaded.Error))
-	}
-	requireNoHomeSigmaServer(t, pair)
 }
 
 func TestEveryChatAccountCommandForAnOutpostRunsOnTheOutpostsServer(t *testing.T) {

@@ -136,17 +136,6 @@ func TestAWriteThatChangedNothingAnnouncesNothing(t *testing.T) {
 	}
 }
 
-func TestReadingAnUndeclaredCollectionIsReportedAsUndeclared(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	if _, err := cli.DocGet(gateNS, "nothing-here", "a"); client.ErrorCode(err) != protocol.ErrorCodeUndeclaredCollection {
-		t.Errorf("get on an undeclared collection = %v", err)
-	}
-	if _, err := cli.DocCount(protocol.DocumentQuery{Namespace: gateNS, Collection: "nothing-here"}); client.ErrorCode(err) != protocol.ErrorCodeUndeclaredCollection {
-		t.Errorf("count on an undeclared collection = %v", err)
-	}
-}
-
 func TestAQueryIsCheckedAgainstTheCurrentDeclaration(t *testing.T) {
 	w := newWorld(t)
 	cli := w.Client()

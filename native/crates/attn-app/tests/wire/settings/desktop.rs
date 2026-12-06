@@ -17,50 +17,30 @@ fn on_desktop(world: &mut World) {
 #[test]
 fn the_notebook_folder_shows_the_profile_field_and_the_folder_it_resolves_to() {
     let (daemon, _) = accepting(&[
-        ("notebook.root", "~/work-notes"),
-        ("notebook.root.effective", "/Users/me/work-notes"),
+        ("notebook.root", "~/`work` notes"),
+        ("notebook.root.effective", "/Users/me/`work` notes"),
     ]);
     let mut world = World::start(daemon);
     on_desktop(&mut world);
 
     let notebook = field("notebook.root");
-    assert_eq!(value(&world, &notebook), "~/work-notes");
+    assert_eq!(value(&world, &notebook), "~/`work` notes");
     assert_eq!(named(&world, &notebook).as_deref(), Some("Notebook folder"));
     assert_eq!(
         named(&world, "settings.notebook.effective").as_deref(),
-        Some("This profile uses: /Users/me/work-notes")
+        Some("This profile uses: /Users/me/`work` notes")
     );
     rest(&mut world);
 }
 
 #[test]
-fn the_notebook_folder_saves_when_focus_leaves_and_an_empty_value_goes_back_to_the_default() {
-    let (daemon, _) = accepting(&[EFFECTIVE]);
-    let mut world = World::start(daemon);
-    on_desktop(&mut world);
-    let notebook = field("notebook.root");
-
-    retype(&mut world, &notebook, "/Users/me/work");
-    click(&mut world, "settings.heading");
-    retype(&mut world, &notebook, "");
-    click(&mut world, "settings.heading");
-
-    assert_eq!(
-        writes(&world),
-        [
-            ("notebook.root".to_owned(), "/Users/me/work".to_owned()),
-            ("notebook.root".to_owned(), String::new()),
-        ]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_browsed_notebook_folder_the_daemon_refuses_shows_why_and_keeps_the_folder_in_use() {
+fn a_cancelled_browse_saves_nothing_and_a_browsed_notebook_folder_the_daemon_refuses_shows_why_and_keeps_the_folder_in_use()
+ {
     let refusal = "profile Side's Notebook folder /Users/me/attn-notebook/side is inside the default Notebook folder /Users/me/attn-notebook";
-    let (daemon, _) = keeping(&[EFFECTIVE], move |key, _| {
-        (key == "notebook.root").then(|| refusal.to_owned())
-    });
+    let (daemon, _) = keeping(
+        &[("notebook.root", "~/attn-notebook"), EFFECTIVE],
+        move |key, _| (key == "notebook.root").then(|| refusal.to_owned()),
+    );
     let mut world = World::start(daemon);
     on_desktop(&mut world);
 
@@ -69,6 +49,11 @@ fn a_browsed_notebook_folder_the_daemon_refuses_shows_why_and_keeps_the_folder_i
         world.file_dialog(),
         Some((FileDialogKind::Folder, "Select Notebook Folder".to_owned()))
     );
+    world.answer_file_dialog(None);
+    assert!(writes(&world).is_empty());
+    assert_eq!(value(&world, &field("notebook.root")), "~/attn-notebook");
+
+    click(&mut world, "settings.browse.notebook.root");
     world.answer_file_dialog(Some("/Users/me/attn-notebook/browsed"));
 
     assert_eq!(
@@ -100,25 +85,23 @@ fn a_browsed_notebook_folder_the_daemon_refuses_shows_why_and_keeps_the_folder_i
 }
 
 #[test]
-fn a_cancelled_folder_dialog_saves_nothing() {
-    let (daemon, _) = accepting(&[("projects_directory", "/Users/me/projects")]);
+fn the_notebook_folder_saves_when_focus_leaves_and_an_empty_value_goes_back_to_the_default() {
+    let (daemon, _) = accepting(&[EFFECTIVE]);
     let mut world = World::start(daemon);
     on_desktop(&mut world);
+    let notebook = field("notebook.root");
 
-    click(&mut world, "settings.browse.projects_directory");
-    assert_eq!(
-        world.file_dialog(),
-        Some((
-            FileDialogKind::Folder,
-            "Select Projects Directory".to_owned()
-        ))
-    );
-    world.answer_file_dialog(None);
+    retype(&mut world, &notebook, "/Users/me/work");
+    click(&mut world, "settings.heading");
+    retype(&mut world, &notebook, "");
+    click(&mut world, "settings.heading");
 
-    assert!(writes(&world).is_empty());
     assert_eq!(
-        value(&world, &field("projects_directory")),
-        "/Users/me/projects"
+        writes(&world),
+        [
+            ("notebook.root".to_owned(), "/Users/me/work".to_owned()),
+            ("notebook.root".to_owned(), String::new()),
+        ]
     );
     rest(&mut world);
 }
@@ -231,19 +214,6 @@ fn moved_on_with(keys: &str, press: fn(&mut World, Key)) {
     rest(&mut world);
 }
 
-#[test]
-fn a_notebook_folder_with_a_backtick_in_its_name_reads_whole() {
-    let root = "/Users/me/notes `draft` folder";
-    let (daemon, _) = accepting(&[("notebook.root.effective", root)]);
-    let mut world = World::start(daemon);
-    on_desktop(&mut world);
-    assert_eq!(
-        named(&world, "settings.notebook.effective").as_deref(),
-        Some("This profile uses: /Users/me/notes `draft` folder")
-    );
-    rest(&mut world);
-}
-
 /// Where the focus stands when the answer to a Notebook folder save the person made with Enter
 /// lands after they clicked `went_to` at the top of the page; the page stays there.
 fn answered_after_going_to(went_to: &str, answer: fn(&mut World)) -> Option<String> {
@@ -329,7 +299,7 @@ fn a_refusal_that_lands_after_the_person_went_elsewhere_leaves_the_page_where_th
 }
 
 #[test]
-fn with_the_home_on_another_machine_browse_lists_the_homes_folders_and_saves_the_one_chosen() {
+fn with_the_home_on_another_machine_browse_lists_the_homes_folders_and_saves_only_the_one_chosen() {
     let (daemon, _) = accepting(&[("projects_directory", "/home/me/old")]);
     let daemon = daemon.relaying_to("mac", "oma");
     daemon.on("get_recent_locations", |_| {
@@ -363,6 +333,30 @@ fn with_the_home_on_another_machine_browse_lists_the_homes_folders_and_saves_the
     });
     let mut world = World::start(daemon);
     on_desktop(&mut world);
+    assert!(world.screen().to_string().contains("\"home on oma\""));
+
+    click(&mut world, "settings.browse.projects_directory");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.title"))
+            .is_some()
+    );
+    world.gesture(|d| d.press("escape"));
+    world.gesture(|d| d.press("escape"));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.title"))
+            .is_none()
+    );
+    assert!(writes(&world).is_empty());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.browse.projects_directory"))
+            .is_some()
+    );
 
     click(&mut world, "settings.browse.projects_directory");
     assert_eq!(world.file_dialog(), None);
@@ -401,39 +395,6 @@ fn with_the_home_on_another_machine_browse_lists_the_homes_folders_and_saves_the
     assert_eq!(
         value(&world, &field("projects_directory")),
         "/home/me/projects"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn with_the_home_on_another_machine_escape_leaves_the_folder_chooser_for_settings_saving_nothing() {
-    let (daemon, _) = accepting(&[("projects_directory", "/home/me/projects")]);
-    let mut world = World::start(daemon.relaying_to("mac", "oma"));
-    on_desktop(&mut world);
-    assert!(world.screen().to_string().contains("\"home on oma\""));
-
-    click(&mut world, "settings.browse.projects_directory");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("new-session.title"))
-            .is_some()
-    );
-    world.gesture(|d| d.press("escape"));
-    world.gesture(|d| d.press("escape"));
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("new-session.title"))
-            .is_none()
-    );
-    assert!(writes(&world).is_empty());
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.browse.projects_directory"))
-            .is_some()
     );
     rest(&mut world);
 }

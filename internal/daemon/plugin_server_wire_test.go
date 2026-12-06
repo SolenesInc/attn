@@ -128,7 +128,7 @@ func TestAPluginServerBindingUsesTheSharedServerForInputModelsAndTargets(t *test
 	}
 }
 
-func TestAPluginServerDeclarationRejectsUnknownProtocolsCapabilitiesAndOwners(t *testing.T) {
+func TestAPluginServerDeclarationRejectsUnknownProtocolsCapabilitiesOwnersAndAMismatchedHandshake(t *testing.T) {
 	w := newWorld(t, fakeagent.SampleServer)
 	app := w.App()
 	d := dialDriver(t, w, "owner")
@@ -155,10 +155,15 @@ func TestAPluginServerDeclarationRejectsUnknownProtocolsCapabilitiesAndOwners(t 
 	if err := d.call("driver.register", map[string]any{"agent": serverPluginAgent, "capabilities": map[string]bool{"server_binding": true, "message_delivery": true}, "server": declaration}, nil); err == nil {
 		t.Fatal("accepted competing delivery handler")
 	}
+	declaration["initialize"] = map[string]any{"server": "another-server"}
 	if err := d.call("driver.register", map[string]any{"agent": serverPluginAgent, "capabilities": map[string]bool{"server_binding": true}, "server": declaration}, nil); err != nil {
 		t.Fatal(err)
 	}
 	awaitDriverAvailable(app, serverPluginAgent)
+	mismatched := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: serverPluginAgent, RequestID: "wrong"}, protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == "wrong" })
+	if mismatched.Success || !strings.Contains(protocol.Deref(mismatched.Error), `identity "another-server"`) {
+		t.Fatalf("incompatible server: %+v", mismatched)
+	}
 	d.leave(w)
 	rival := dialDriver(t, w, "rival")
 	for _, capabilities := range []map[string]bool{{}, {"server_binding": true}} {
@@ -190,19 +195,6 @@ func TestARefusedServerRegistrationLeavesTheHarnessToTheDriverAttnAccepts(t *tes
 	registerTerminalDriver("after the refusal")
 	w.restart()
 	registerTerminalDriver("after a daemon restart")
-}
-
-func TestAPluginServerHandshakeMismatchFailsBeforeLaunchingAView(t *testing.T) {
-	w := newWorld(t, fakeagent.SampleServer)
-	app := w.App()
-	declaration := serverDriverDeclaration(w)
-	declaration["initialize"] = map[string]any{"server": "another-server"}
-	registerServerDriver(t, w, "wrong-server", declaration)
-	awaitDriverAvailable(app, serverPluginAgent)
-	result := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: serverPluginAgent, RequestID: "wrong"}, protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == "wrong" })
-	if result.Success || !strings.Contains(protocol.Deref(result.Error), `identity "another-server"`) {
-		t.Fatalf("incompatible server: %+v", result)
-	}
 }
 
 func TestAnAppServerConversationHasOneHarnessAndProfileOwnerAcrossAliases(t *testing.T) {
@@ -315,7 +307,7 @@ func TestAPluginServerWithLastRunRecoveryInterruptsOnClose(t *testing.T) {
 	server.Reply(view.ConversationID, "Check the answer? <!-- attn:state=waiting_input -->")
 	w.start()
 	app = w.App()
-	registerServerDriver(t, w, "interrupting-server", declaration)
+	driver = registerServerDriver(t, w, "interrupting-server", declaration)
 	awaitDriverAvailable(app, serverPluginAgent)
 	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	if r := submitSessionAnnotationFeedbackAs(app, session, uuid.NewString(), "continue"); !r.Success {
@@ -327,50 +319,22 @@ func TestAPluginServerWithLastRunRecoveryInterruptsOnClose(t *testing.T) {
 		t.Fatal(protocol.Deref(closed.Error))
 	}
 	server.AwaitInterrupted(view.ConversationID)
-}
 
-func TestAPluginServerInterruptsWhenItsViewQuits(t *testing.T) {
-	w := newWorld(t, fakeagent.SampleServer)
-	app := w.App()
-	declaration := serverDriverDeclaration(w)
-	declaration["on_close"] = "interrupt"
-	declaration["recovery"] = "last-run"
-	driver := registerServerDriver(t, w, "interrupting-view", declaration)
-	awaitDriverAvailable(app, serverPluginAgent)
-	session, view := spawnPluginServerView(w, app, driver)
-	server := w.AppServer(fakeagent.SampleServer)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if r := submitSessionAnnotationFeedbackAs(app, session, uuid.NewString(), "work until quit"); !r.Success {
+	quitting, quittingView := spawnPluginServerView(w, app, driver)
+	testworld.AwaitSession(app, quitting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if r := submitSessionAnnotationFeedbackAs(app, quitting, uuid.NewString(), "work until quit"); !r.Success {
 		t.Fatal(r)
 	}
-	server.Prompted(view.ConversationID)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	view.Exit(0)
-	server.AwaitInterrupted(view.ConversationID)
-	if entry := ledgerShowOverTheWebSocket(app, session).Entry; entry == nil || protocol.Deref(entry.ClosedAt) == "" {
+	server.Prompted(quittingView.ConversationID)
+	testworld.AwaitSession(app, quitting, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	quittingView.Exit(0)
+	server.AwaitInterrupted(quittingView.ConversationID)
+	if entry := ledgerShowOverTheWebSocket(app, quitting).Entry; entry == nil || protocol.Deref(entry.ClosedAt) == "" {
 		t.Fatalf("quitting left session open: %+v", entry)
 	}
 }
 
-func TestAReloadedPluginServerSessionResumesTheConversationItRuns(t *testing.T) {
-	w := newWorld(t, fakeagent.SampleServer)
-	app := w.App()
-	driver := registerServerDriver(t, w, "reload-server", serverDriverDeclaration(w))
-	driver.mu.Lock()
-	driver.holdLaunch = false
-	driver.mu.Unlock()
-	awaitDriverAvailable(app, serverPluginAgent)
-	session := w.Spawn(app, fakeagent.Harness(serverPluginAgent), w.Path("shop"))
-	spawned := driver.launched()
-
-	launchIntentReload(t, app, session)
-	reloaded := driver.launched()
-	if reloaded.Method != "driver.resume" || spawned.ConversationID == "" || reloaded.ConversationID != spawned.ConversationID || reloaded.ResumeSessionID != spawned.ConversationID {
-		t.Errorf("the reload asked the driver %s for conversation %q resuming %q, want driver.resume of %q, the conversation the spawn ran", reloaded.Method, reloaded.ConversationID, reloaded.ResumeSessionID, spawned.ConversationID)
-	}
-}
-
-func TestAPluginServerKeepsTheConfiguredExecutableOnLaunchAndReload(t *testing.T) {
+func TestAPluginServerKeepsTheConfiguredExecutableOnLaunchAndOnAReloadThatResumesTheConversation(t *testing.T) {
 	for _, source := range []string{"session", "machine", "environment"} {
 		t.Run(source, func(t *testing.T) {
 			w := newWorld(t, fakeagent.SampleServer)
@@ -405,22 +369,27 @@ func TestAPluginServerKeepsTheConfiguredExecutableOnLaunchAndReload(t *testing.T
 					m.Executable = protocol.Ptr(executable)
 				}
 			})
-			check := func(view *fakeagent.Run) {
+			check := func(view *fakeagent.Run) driverLaunch {
 				t.Helper()
-				if selection := driver.launched().Executable; selection != executable {
-					t.Fatalf("plugin received executable %q, want %q", selection, executable)
+				launch := driver.launched()
+				if launch.Executable != executable {
+					t.Fatalf("plugin received executable %q, want %q", launch.Executable, executable)
 				}
 				if got, _ := envEntry(view.Env, "ATTN_TEST_EXECUTABLE"); got != "selected" {
 					t.Fatalf("view selected executable %q", got)
 				}
+				return launch
 			}
-			check(w.Launched(session))
+			spawned := check(w.Launched(session))
 			if got, _ := envEntry(w.AppServer(fakeagent.SampleServer).Env(), "ATTN_TEST_EXECUTABLE"); got != "selected" {
 				t.Fatalf("server selected executable %q", got)
 			}
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 			launchIntentReload(t, app, session)
-			check(w.Launched(session))
+			reloaded := check(w.Launched(session))
+			if reloaded.Method != "driver.resume" || spawned.ConversationID == "" || reloaded.ConversationID != spawned.ConversationID || reloaded.ResumeSessionID != spawned.ConversationID {
+				t.Errorf("the reload asked the driver %s for conversation %q resuming %q, want driver.resume of %q, the conversation the spawn ran", reloaded.Method, reloaded.ConversationID, reloaded.ResumeSessionID, spawned.ConversationID)
+			}
 		})
 	}
 }

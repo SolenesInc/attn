@@ -385,9 +385,10 @@ func TestClosingAnOutpostAgentDrainsItsFinalCostAndLeavesItsTranscriptReadable(t
 		name                 string
 		harness              fakeagent.Harness
 		beforeTranscriptCopy bool
+		exitCodes            []int
 	}{
-		{name: "claude", harness: fakeagent.Claude},
-		{name: "codex", harness: fakeagent.Codex},
+		{name: "claude", harness: fakeagent.Claude, exitCodes: []int{0, 1}},
+		{name: "codex", harness: fakeagent.Codex, exitCodes: []int{0, 1}},
 		{name: "claude-before-transcript-copy", harness: fakeagent.Claude, beforeTranscriptCopy: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -457,6 +458,31 @@ func TestClosingAnOutpostAgentDrainsItsFinalCostAndLeavesItsTranscriptReadable(t
 				t.Fatalf("closed remote transcript: %s, %v", encoded, err)
 			}
 			t.Logf("%s close drains %d tokens; closed transcript is readable from its machine", harness, closed.Usage.TotalTokens)
+
+			for _, code := range scenario.exitCodes {
+				exiting := home.Spawn(pair.App, harness, outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+				run := outpost.LaunchedCarrying(pair.App.Terminal(exiting))
+				pair.App.TypeLine(exiting, "final work")
+				run.Prompted()
+				final := "Final answer before exiting. <!-- attn:state=waiting_input -->"
+				run.ReplyUnheard(final)
+				run.Exit(code)
+				if code != 0 {
+					testworld.Await(pair.App, protocol.EventSessionExited, func(e protocol.WebSocketEvent) bool {
+						return protocol.Deref(e.SessionID) == protocol.SessionID(exiting)
+					})
+					if err := home.Client().Unregister(protocol.SessionID(exiting)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				ended := testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+					return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == exiting
+				}).SessionLedgerEntry
+				if ended.Usage == nil || ended.Usage.TotalTokens != 2*len(final) {
+					t.Fatalf("%s exit %d final usage = %+v, want %d tokens", harness, code, ended.Usage, 2*len(final))
+				}
+				t.Logf("%s exit %d: ledger keeps %d tokens", harness, code, ended.Usage.TotalTokens)
+			}
 		})
 	}
 }

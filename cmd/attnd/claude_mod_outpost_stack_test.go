@@ -148,17 +148,37 @@ func (m *outpostMod) submittedAtTurnEnd(t *testing.T, text string, asUser bool) 
 	}
 }
 
-func TestARingReturnedOnAnOutpostIsUnreadAtHomeWithItsAttemptTakenBack(t *testing.T) {
+func (m *outpostMod) returnAReportTheHomeRefuses(t *testing.T) {
+	t.Helper()
+	socket := claudemod.SocketPath(m.outpost.Dir)
+	client := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}}}
+	refused, err := json.Marshal(map[string]any{"terminal": "a-terminal-the-daemon-does-not-know", "instance": "gone", "returns": []map[string]any{
+		{"id": "inbox-ring/refused", "text": "refused", "ring": protocol.InboxRingRecord{Address: "not an address", ProfileID: "p", Stamp: "s"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.Post("http://attn/claude/return", "application/json", bytes.NewReader(refused))
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+}
+
+func TestARingReturnedOnAnOutpostBehindARefusedReportIsUnreadAtHomeWithItsAttemptTakenBack(t *testing.T) {
 	m := newOutpostMod(t)
 	app := m.pair.App
 	m.workingOn(t, app, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
+	m.ringHeld(t)
+	m.returnAReportTheHomeRefuses(t)
 	for range 4 {
-		m.ringHeld(t)
 		m.esc(t, "the ring")
 		m.workingOn(t, app, "carry on")
+		m.ringHeld(t)
 	}
-	m.ringHeld(t)
 	m.submittedAtTurnEnd(t, "unread items in your attn inbox", false)
 }
 
@@ -365,33 +385,6 @@ func TestARingCaughtWhileTheModDropsAfterARestartIsTypedInto(t *testing.T) {
 	if got := m.run.Prompted(); m.run.ThroughMod || !strings.Contains(got, "unread items in your attn inbox") {
 		t.Fatalf("the agent took %q (through the mod: %t), want the ring typed", got, m.run.ThroughMod)
 	}
-}
-
-func TestAReportTheHomeRefusesDoesNotBlockTheOnesBehindIt(t *testing.T) {
-	m := newOutpostMod(t)
-	m.workingOn(t, m.pair.App, "write the essay")
-	m.sendMail(t, m.session, "the discount is applied after tax")
-	m.ringHeld(t)
-
-	socket := claudemod.SocketPath(m.outpost.Dir)
-	client := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}}
-	refused, err := json.Marshal(map[string]any{"terminal": "a-terminal-the-daemon-does-not-know", "instance": "gone", "returns": []map[string]any{
-		{"id": "inbox-ring/refused", "text": "refused", "ring": protocol.InboxRingRecord{Address: "not an address", ProfileID: "p", Stamp: "s"}},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err := client.Post("http://attn/claude/return", "application/json", bytes.NewReader(refused))
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-
-	m.esc(t, "the ring")
-	m.workingOn(t, m.pair.App, "carry on")
-	m.ringHeld(t)
 }
 
 func TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks(t *testing.T) {

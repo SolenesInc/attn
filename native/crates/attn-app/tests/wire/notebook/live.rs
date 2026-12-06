@@ -516,7 +516,7 @@ fn closing_a_popped_out_editor_while_its_typing_is_in_flight_still_sends_the_res
 }
 
 #[test]
-fn a_refused_op_closes_its_client_and_goes_again_on_a_fresh_open() {
+fn typing_the_daemon_refuses_once_goes_again_and_twice_in_a_row_stops_going_out_and_says_why() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
@@ -534,20 +534,18 @@ fn a_refused_op_closes_its_client_and_goes_again_on_a_fresh_open() {
     assert_eq!(disk.live_clients("knowledge/index.md"), 1);
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn typing_the_daemon_refuses_twice_in_a_row_stops_going_out_and_says_why() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
+    let sent = world.daemon.sent_of("live_doc_op").len();
     disk.refuse_ops(2);
-    type_at_end(&mut world, "Kept here.");
+    type_at_end(&mut world, " Kept here.");
     world.settle();
     world.advance(Duration::from_secs(3));
 
-    assert_eq!(world.daemon.sent_of("live_doc_op").len(), 2);
-    assert_eq!(disk.get("knowledge/index.md").as_deref(), Some(INDEX));
+    assert_eq!(world.daemon.sent_of("live_doc_op").len() - sent, 2);
+    assert_eq!(
+        disk.get("knowledge/index.md").as_deref(),
+        Some(once.as_str())
+    );
     assert_eq!(disk.live_clients("knowledge/index.md"), 0);
     assert!(editor_text(&world, "notebook.editor").ends_with("Kept here."));
     let notice = world.screen().get(Target::key("notebook.save-error"));

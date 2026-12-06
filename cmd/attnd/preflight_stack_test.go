@@ -14,46 +14,7 @@ type resolvedLaunch struct {
 	Source string `json:"source"`
 }
 
-func TestPreflightReportsEachLaunchSettingWithWhereItCameFrom(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-
-	if unnamed := s.Attn("preflight", "--json"); unnamed.Code == 0 || !strings.Contains(unnamed.Stderr, "name the harness to check with --agent or ATTN_AGENT") {
-		t.Fatalf("preflight naming no harness = %+v, want a refusal that says to name one", unnamed)
-	}
-	for _, tc := range []struct {
-		name                 string
-		args                 []string
-		env                  []string
-		agent, model, effort resolvedLaunch
-	}{
-		{
-			name:   "a flag over the environment",
-			args:   []string{"--model", "flag-model"},
-			env:    []string{"ATTN_AGENT=claude", "ATTN_MODEL=env-model", "ATTN_EFFORT=low"},
-			agent:  resolvedLaunch{Value: "claude", Source: "environment"},
-			model:  resolvedLaunch{Value: "flag-model", Source: "explicit"},
-			effort: resolvedLaunch{Value: "low", Source: "environment"},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var report struct {
-				Launch struct {
-					Agent  resolvedLaunch `json:"agent"`
-					Model  resolvedLaunch `json:"model"`
-					Effort resolvedLaunch `json:"effort"`
-				} `json:"launch"`
-			}
-			got := s.Run(testworld.Invocation{Args: append([]string{"preflight", "--json"}, tc.args...), Env: tc.env})
-			got.JSON(t, &report)
-			if report.Launch.Agent != tc.agent || report.Launch.Model != tc.model || report.Launch.Effort != tc.effort {
-				t.Errorf("preflight launch = %+v, want agent %+v, model %+v, effort %+v", report.Launch, tc.agent, tc.model, tc.effort)
-			}
-		})
-	}
-}
-
-func TestPreflightNamesTheRootCauseAndTheActionOfEachFailingCheck(t *testing.T) {
+func TestPreflightReportsItsLaunchAndTheRootCauseAndActionOfEachFailingCheck(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
 	s.Start()
@@ -61,6 +22,24 @@ func TestPreflightNamesTheRootCauseAndTheActionOfEachFailingCheck(t *testing.T) 
 	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
 		t.Fatal(err)
 	}
+
+	if unnamed := s.Attn("preflight", "--json"); unnamed.Code == 0 || !strings.Contains(unnamed.Stderr, "name the harness to check with --agent or ATTN_AGENT") {
+		t.Fatalf("preflight naming no harness = %+v, want a refusal that says to name one", unnamed)
+	}
+	t.Run("each launch setting with where it came from", func(t *testing.T) {
+		var report struct {
+			Launch struct {
+				Agent  resolvedLaunch `json:"agent"`
+				Model  resolvedLaunch `json:"model"`
+				Effort resolvedLaunch `json:"effort"`
+			} `json:"launch"`
+		}
+		s.Run(testworld.Invocation{Args: []string{"preflight", "--json", "--model", "flag-model"}, Env: []string{"ATTN_AGENT=claude", "ATTN_MODEL=env-model", "ATTN_EFFORT=low"}}).JSON(t, &report)
+		agent, model, effort := resolvedLaunch{Value: "claude", Source: "environment"}, resolvedLaunch{Value: "flag-model", Source: "explicit"}, resolvedLaunch{Value: "low", Source: "environment"}
+		if report.Launch.Agent != agent || report.Launch.Model != model || report.Launch.Effort != effort {
+			t.Errorf("preflight launch = %+v, want agent %+v, model %+v, effort %+v", report.Launch, agent, model, effort)
+		}
+	})
 
 	for _, tc := range []struct {
 		name, check, status, summary, action string

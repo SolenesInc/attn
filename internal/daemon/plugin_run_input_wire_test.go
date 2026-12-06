@@ -2,12 +2,13 @@ package daemon_test
 
 import (
 	"fmt"
+	"strings"
+	"testing"
+
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
-	"strings"
-	"testing"
 )
 
 func TestAnArbitraryPlugHarnessTakesDirectInputWithoutTerminalBytes(t *testing.T) {
@@ -247,8 +248,17 @@ func TestAPluginCompactingCloseUsesCorrelatedOutcomes(t *testing.T) {
 }
 
 func TestOldDriverMessagesKeepTheirAPI7ShapeAndRejectionsNeverReachPTY(t *testing.T) {
-	for _, status := range []string{"accepted", "rejected", "target_ended"} {
-		t.Run(status, func(t *testing.T) {
+	for _, reply := range []struct {
+		status string
+		answer any
+		fails  string
+	}{
+		{"accepted", map[string]bool{"ok": true}, ""},
+		{"rejected", map[string]any{"ok": false, "status": "rejected", "reason": "native target refused input"}, "native target refused input"},
+		{"target_ended", map[string]any{"ok": false, "status": "target_ended", "reason": "native target refused input"}, "native target refused input"},
+		{"declined", map[string]bool{"ok": false}, "declined message delivery"},
+	} {
+		t.Run(reply.status, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
 				app := w.App()
 				driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"state_reporting": true, "message_delivery": true})
@@ -260,17 +270,13 @@ func TestOldDriverMessagesKeepTheirAPI7ShapeAndRejectionsNeverReachPTY(t *testin
 				if len(raw) != 4 || raw["voice"] != nil || raw["conversation_id"] != nil {
 					t.Fatalf("old API7 message=%v", raw)
 				}
-				if status == "accepted" {
-					driver.answer(held, map[string]bool{"ok": true})
-				} else {
-					driver.answer(held, map[string]any{"ok": false, "status": status, "reason": "native target refused input"})
-				}
+				driver.answer(held, reply.answer)
 				result := feedbackResult(app, submitted)
-				if result.Success != (status == "accepted") {
-					t.Fatalf("%s=%+v", status, result)
+				if result.Success != (reply.fails == "") {
+					t.Fatalf("%s=%+v", reply.status, result)
 				}
-				if status != "accepted" && !strings.Contains(protocol.Deref(result.Error), "native target refused input") {
-					t.Fatalf("rejection lost reason: %+v", result)
+				if !strings.Contains(protocol.Deref(result.Error), reply.fails) {
+					t.Fatalf("%s failed without naming %q: %+v", reply.status, reply.fails, result)
 				}
 				if got := w.terminal(session).Inputs(); len(got) != 0 {
 					t.Fatalf("input reached PTY: %+v", got)

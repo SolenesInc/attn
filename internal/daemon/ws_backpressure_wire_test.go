@@ -17,7 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAStateChangeReachesAnAppWhoseQueueIsFullOfAnotherSessionsOutput(t *testing.T) {
+func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSessionsStateChange(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		noisy := w.bubbleClaude(t, app, "noisy")
@@ -44,6 +44,18 @@ func TestAStateChangeReachesAnAppWhoseQueueIsFullOfAnotherSessionsOutput(t *test
 
 		quiet.reply("Which alias should stay? <!-- attn:state=waiting_input -->")
 
+		input, err := json.Marshal(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(noisy.self), Data: "stop printing\r"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := behind.Write(ctx, websocket.MessageText, input); err != nil {
+			t.Fatalf("type into %s from the lagging app: %v", noisy.id, err)
+		}
+		synctest.Wait()
+		if noisy.promptsContaining("stop printing") != 1 {
+			t.Fatalf("a prompt typed by an app behind on %s's output did not reach %s; it got %q", noisy.id, noisy.id, noisy.prompts())
+		}
+
 		var mu sync.Mutex
 		var told, dropped bool
 		go func() {
@@ -68,41 +80,6 @@ func TestAStateChangeReachesAnAppWhoseQueueIsFullOfAnotherSessionsOutput(t *test
 			t.Fatalf("an app behind on %s's output was disconnected instead of told %s is waiting for input", noisy.id, quiet.id)
 		case !told:
 			t.Fatalf("an app still connected after catching up on %s's output was never told %s is waiting for input", noisy.id, quiet.id)
-		}
-	})
-}
-
-func TestAPromptTypedByAnAppBehindOnATerminalsOutputReachesTheAgent(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app := w.App()
-		noisy := w.bubbleClaude(t, app, "noisy")
-		quiet := w.bubbleClaude(t, app, "quiet")
-		app.TypeLine(quiet.id, "tidy the imports")
-
-		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
-		defer cancel()
-		behind := transportDial(t, ctx, w)
-		evictionHello(t, ctx, behind, "behind")
-		send := func(message any) {
-			t.Helper()
-			data, err := json.Marshal(message)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := behind.Write(ctx, websocket.MessageText, data); err != nil {
-				t.Fatalf("send %T from the lagging app: %v", message, err)
-			}
-			synctest.Wait()
-		}
-		send(protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: protocol.TerminalID(noisy.self)})
-		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(noisy.self), Data: strings.Repeat("x", 1000)})
-		synctest.Wait()
-		quiet.reply("Which alias should stay? <!-- attn:state=waiting_input -->")
-
-		send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(noisy.self), Data: "stop printing\r"})
-
-		if noisy.promptsContaining("stop printing") != 1 {
-			t.Fatalf("a prompt typed by an app behind on %s's output did not reach %s; it got %q", noisy.id, noisy.id, noisy.prompts())
 		}
 	})
 }

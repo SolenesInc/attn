@@ -171,38 +171,6 @@ func (w *stagedAppMachine) awaitOwnRestart() {
 	resume()
 }
 
-func TestAStagedTreeOnAnAppMachineStagesItsHomeAndTheHomesOutpostBeforeAnyMachineSwitches(t *testing.T) {
-	var staged *testworld.Pause
-	w := newStagedAppMachine(t, func(w *stagedAppMachine) { staged = w.stack.PauseAt(pausepoint.UpdateOutpostsStaged) })
-	shells := w.spawnShells(t)
-
-	update := startStagedUpdate(w.sourceInstall, stagedCheckout(t, w.sourceInstall))
-	release := staged.Take()
-	w.requireStagedNotSwitched(t)
-	rows := w.home.App().Initial.Outposts
-	for _, name := range []string{"laptop", "box"} {
-		at := slices.IndexFunc(rows, func(row protocol.OutpostInfo) bool { return row.Name == name })
-		if at < 0 || rows[at].State != protocol.OutpostStateConnected || !strings.Contains(protocol.Deref(rows[at].Build), "1.0.0") {
-			t.Fatalf("%s is not connected on the old build while the fleet staged: %+v", name, rows)
-		}
-	}
-	release()
-
-	w.awaitOwnRestart()
-	redial := w.stack.FireTimers(bridge.RetryTimer)
-	w.home.AwaitDaemonReplaced()
-	result := update.Wait()
-	redial()
-	if result.Code != 0 || !strings.Contains(result.Stdout, "Update run: done") || !strings.Contains(result.Stdout, "runs it too") {
-		t.Fatalf("update start on the app machine: %+v", result)
-	}
-	w.box.AwaitDaemonReplaced()
-	app := w.home.App()
-	fleet := w.requireFleetSwitched(t, app)
-	w.requireSameShells(t, app, shells)
-	t.Logf("update start printed:\n%s\nthe home's run: %s", result.Stdout, protocol.Deref(fleet.Outcome))
-}
-
 // The home runs the build the app machine cross-built for it, outside any app tree and away from its checkout, so
 // only the app machine can build main for the fleet, whichever app the user presses Update in.
 func TestUpdateFromAnyAppAtAHomeTheAppMachineBuiltForBuildsMainThereAndBringsTheHomeAndItsOutpostToIt(t *testing.T) {
@@ -214,7 +182,8 @@ func TestUpdateFromAnyAppAtAHomeTheAppMachineBuiltForBuildsMainThereAndBringsThe
 		{"an app at the home", func(w *stagedAppMachine) *testworld.Peer { return w.homeApp }},
 	} {
 		t.Run(from.name, func(t *testing.T) {
-			w := newStagedAppMachine(t, func(*stagedAppMachine) {})
+			var staged *testworld.Pause
+			w := newStagedAppMachine(t, func(w *stagedAppMachine) { staged = w.stack.PauseAt(pausepoint.UpdateOutpostsStaged) })
 			shells := w.spawnShells(t)
 			requester := shells[0].id
 			requestUpdateBecause(t, w.home, requester, "needs main")
@@ -223,6 +192,16 @@ func TestUpdateFromAnyAppAtAHomeTheAppMachineBuiltForBuildsMainThereAndBringsThe
 			if run.InstallKind != "source" {
 				t.Fatalf("Update started a %s run, want the app machine's source run", run.InstallKind)
 			}
+			release := staged.Take()
+			w.requireStagedNotSwitched(t)
+			rows := w.home.App().Initial.Outposts
+			for _, name := range []string{"laptop", "box"} {
+				at := slices.IndexFunc(rows, func(row protocol.OutpostInfo) bool { return row.Name == name })
+				if at < 0 || rows[at].State != protocol.OutpostStateConnected || !strings.Contains(protocol.Deref(rows[at].Build), "1.0.0") {
+					t.Fatalf("%s is not connected on the old build while the fleet staged: %+v", name, rows)
+				}
+			}
+			release()
 			w.awaitOwnRestart()
 			redial := w.stack.FireTimers(bridge.RetryTimer)
 			w.home.AwaitDaemonReplaced()

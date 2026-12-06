@@ -6,8 +6,7 @@ use rune::Key;
 use serde_json::json;
 
 use super::harness_catalogs::{
-    enter_model, harness, harnesses, open_route, options, pick_effort, pick_model, picker_open,
-    serve,
+    enter_model, harness, open_route, options, pick_effort, pick_model, picker_open, serve,
 };
 use super::{
     Settings, accepting, click, field, keeping, open, press, rest, retype, state, tab_to, value,
@@ -201,7 +200,7 @@ fn ringing_on_my_own_pr_comments_turns_on_and_back_off() {
 }
 
 #[test]
-fn the_resume_choice_saves_and_says_what_ends_a_wait_and_whether_it_resumes_a_closed_agent() {
+fn the_resume_choice_saves_says_what_ends_a_wait_and_an_unset_or_older_value_resumes() {
     let mut world = on_agents(&[("garden.tender_resume", "off")]);
     world.resize((960.0, 1400.0));
     assert!(resume_choice(&world, "Off").is("checked"));
@@ -252,29 +251,25 @@ fn the_resume_choice_saves_and_says_what_ends_a_wait_and_whether_it_resumes_a_cl
             "{line}"
         );
     }
-    rest(&mut world);
-}
-
-#[test]
-fn the_saved_resume_choice_shows_and_a_profile_without_one_or_with_an_older_value_resumes() {
-    let mut world = on_agents(&[("garden.tender_resume", "off")]);
-    assert!(resume_choice(&world, "Off").is("checked"));
-    assert!(!resume_choice(&world, "On").is("checked"));
-    rest(&mut world);
 
     for stored in [None, Some("any"), Some("watches")] {
-        let settings: Vec<(&str, &str)> = stored
-            .map(|value| ("garden.tender_resume", value))
-            .into_iter()
-            .collect();
-        let mut world = on_agents(&settings);
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(
+                stored
+                    .map(|value| ("garden.tender_resume".to_owned(), value.to_owned()))
+                    .into_iter()
+                    .collect(),
+            ),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle();
         assert!(resume_choice(&world, "On").is("checked"), "{stored:?}");
-        rest(&mut world);
     }
+    rest(&mut world);
 }
 
 #[test]
-fn auto_approve_starts_on_and_switches_both_ways() {
+fn auto_approve_starts_on_switches_both_ways_and_says_sigma_skips_review_while_offered() {
     let mut world = on_agents(&both(&[("auto_approve_enabled", "false")]));
     let approve = toggle("auto_approve_enabled");
     assert_eq!(node(&world, &approve).name.as_deref(), Some("Auto-approve"));
@@ -284,8 +279,21 @@ fn auto_approve_starts_on_and_switches_both_ways() {
     assert_eq!(writes(&world), saved(&[("auto_approve_enabled", "true")]));
     rest(&mut world);
 
+    let says_unreviewed = |world: &World| {
+        world
+            .screen()
+            .descendants(Target::key("settings.row.auto-approve"))
+            .iter()
+            .filter_map(|node| node.name.as_deref())
+            .any(|text| text.contains("approved without review"))
+    };
     let mut world = on_agents(BOTH);
     assert!(node(&world, &approve).is("checked"));
+    assert!(!says_unreviewed(&world));
+    let mut listed = default_harnesses();
+    listed.push(harness("sigma", "Sigma"));
+    push_harnesses(&mut world, listed);
+    assert!(says_unreviewed(&world));
     click(&mut world, &approve);
     assert!(!node(&world, &approve).is("checked"));
     assert_eq!(writes(&world), saved(&[("auto_approve_enabled", "false")]));
@@ -293,7 +301,7 @@ fn auto_approve_starts_on_and_switches_both_ways() {
 }
 
 #[test]
-fn the_default_model_keeps_its_harness_and_saves_the_model_then_the_effort() {
+fn the_default_model_keeps_its_harness_saves_the_model_then_the_effort_and_default_clears_it() {
     let mut world = on_agents(BOTH);
     assert_eq!(
         value(&world, "settings.route.default-claude"),
@@ -309,22 +317,16 @@ fn the_default_model_keeps_its_harness_and_saves_the_model_then_the_effort() {
     open_route(&mut world, "Claude default model");
     pick_effort(&mut world, "high");
     assert!(!picker_open(&world));
+    open_route(&mut world, "Claude default model");
+    pick_model(&mut world, "Default");
     assert_eq!(
         writes(&world),
         saved(&[
             ("default_model_claude", "opus"),
             ("default_effort_claude", "high"),
+            ("default_model_claude", ""),
         ])
     );
-    rest(&mut world);
-}
-
-#[test]
-fn the_harness_default_row_clears_the_default_model() {
-    let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
-    open_route(&mut world, "Claude default model");
-    pick_model(&mut world, "Default");
-    assert_eq!(writes(&world), saved(&[("default_model_claude", "")]));
     rest(&mut world);
 }
 
@@ -451,26 +453,6 @@ fn sigma_shows_its_executable_and_default_route_and_no_context_cap_it_cannot_app
 }
 
 #[test]
-fn auto_approve_says_sigma_approves_every_call_without_review_only_while_sigma_is_offered() {
-    let says_unreviewed = |world: &World| {
-        world
-            .screen()
-            .descendants(Target::key("settings.row.auto-approve"))
-            .iter()
-            .filter_map(|node| node.name.as_deref())
-            .any(|text| text.contains("approved without review"))
-    };
-    let world = on_agents(BOTH);
-    assert!(!says_unreviewed(&world));
-    rest(&mut { world });
-    let mut listed = default_harnesses();
-    listed.push(harness("sigma", "Sigma"));
-    let world = on_agents_catalog(BOTH, listed);
-    assert!(says_unreviewed(&world));
-    rest(&mut { world });
-}
-
-#[test]
 fn a_plugin_agent_lists_its_capabilities_without_an_executable_field() {
     let mut listed = default_harnesses();
     listed.push(Harness {
@@ -508,22 +490,6 @@ fn a_plugin_agent_lists_its_capabilities_without_an_executable_field() {
         "{items:?}"
     );
     assert!(!shows(&world, &field("snipe_executable")));
-    rest(&mut world);
-}
-
-#[test]
-fn asks_sit_under_agents_and_models_on_by_default_and_turn_off() {
-    let (daemon, stored) = accepting(&[]);
-    serve(&daemon, &stored, harnesses());
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.search.field");
-    world.gesture(|app| app.type_text("asks"));
-    click(&mut world, "settings.nav.agents");
-    let asks = "settings.feature.asks_enabled";
-    assert!(node(&world, asks).is("checked"));
-    click(&mut world, asks);
-    assert_eq!(writes(&world), saved(&[("asks_enabled", "false")]));
     rest(&mut world);
 }
 
@@ -893,39 +859,8 @@ fn codex_auto_review_bills_as_gpt_6_luna_until_another_model_is_picked() {
 }
 
 #[test]
-fn saved_overrides_list_by_model_id_and_leave_out_removed_ones() {
-    let a_model = RATES.replace(r#""input_usd_per_mtok":3"#, r#""input_usd_per_mtok":1"#);
-    let mut world = on_pricing(&[
-        ("session_cost.price.z-model", RATES),
-        ("session_cost.price.a-model", &a_model),
-        ("session_cost.price.removed-model", ""),
-    ]);
-    assert_eq!(cards(&world), ["a-model", "z-model"]);
-    assert_eq!(value(&world, &rate("a-model", "input_usd_per_mtok")), "1");
-    assert_eq!(
-        value(&world, &rate("z-model", "cache_write_1h_usd_per_mtok")),
-        "6"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_complete_new_override_saves_under_its_trimmed_id_and_the_form_clears() {
-    let mut world = on_pricing(&[]);
-    fill_new(&mut world, "  claude-new-exact  ");
-    click(&mut world, "settings.heading");
-    assert_eq!(
-        writes(&world),
-        saved(&[("session_cost.price.claude-new-exact", ADDED)])
-    );
-    assert_eq!(value(&world, NEW_MODEL), "");
-    assert_eq!(cards(&world), ["claude-new-exact"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_refused_new_override_stays_in_the_form_and_retry_sends_it_again() {
-    let refusals = Arc::new(Mutex::new(1));
+fn a_refused_new_override_stays_in_the_form_until_retry_or_an_edit_saves_it_under_its_trimmed_id() {
+    let refusals = Arc::new(Mutex::new(2));
     let (daemon, stored) = keeping(&[], move |_, _| {
         let mut left = refusals.lock().unwrap();
         (*left > 0).then(|| {
@@ -934,43 +869,17 @@ fn a_refused_new_override_stays_in_the_form_and_retry_sends_it_again() {
         })
     });
     let mut world = on_pricing_with(daemon, &stored);
-    fill_new(&mut world, "new-model");
+    let typed = "  new-model  ";
+    fill_new(&mut world, typed);
     click(&mut world, "settings.heading");
     let refusal = "settings.refusal.session_cost.price.new-model";
     assert_eq!(node(&world, refusal).name.as_deref(), Some("Disconnected"));
-    assert_eq!(value(&world, NEW_MODEL), "new-model");
+    assert_eq!(value(&world, NEW_MODEL), typed);
     assert_eq!(value(&world, &new_rate("input_usd_per_mtok")), "2");
 
     click(&mut world, "settings.retry.session_cost.price.new-model");
-    assert_eq!(
-        writes(&world),
-        saved(&[
-            ("session_cost.price.new-model", ADDED),
-            ("session_cost.price.new-model", ADDED),
-        ])
-    );
-    assert_eq!(value(&world, NEW_MODEL), "");
-    assert!(!shows(&world, refusal));
-    rest(&mut world);
-}
-
-#[test]
-fn a_refused_new_override_sends_the_form_as_edited_when_submitted_again() {
-    let refusals = Arc::new(Mutex::new(1));
-    let (daemon, stored) = keeping(&[], move |_, _| {
-        let mut left = refusals.lock().unwrap();
-        (*left > 0).then(|| {
-            *left -= 1;
-            "Disconnected".to_owned()
-        })
-    });
-    let mut world = on_pricing_with(daemon, &stored);
-    fill_new(&mut world, "new-model");
-    click(&mut world, "settings.heading");
-    assert!(shows(
-        &world,
-        "settings.refusal.session_cost.price.new-model"
-    ));
+    assert_eq!(node(&world, refusal).name.as_deref(), Some("Disconnected"));
+    assert_eq!(value(&world, NEW_MODEL), typed);
 
     retype(&mut world, &new_rate("input_usd_per_mtok"), "3");
     click(&mut world, "settings.heading");
@@ -979,10 +888,13 @@ fn a_refused_new_override_sends_the_form_as_edited_when_submitted_again() {
         writes(&world),
         saved(&[
             ("session_cost.price.new-model", ADDED),
+            ("session_cost.price.new-model", ADDED),
             ("session_cost.price.new-model", &edited),
         ])
     );
     assert_eq!(value(&world, NEW_MODEL), "");
+    assert!(!shows(&world, refusal));
+    assert_eq!(cards(&world), ["new-model"]);
     rest(&mut world);
 }
 
@@ -1021,8 +933,20 @@ fn an_incomplete_negative_or_duplicate_new_override_writes_nothing() {
 }
 
 #[test]
-fn one_rate_of_a_saved_override_saves_alone_and_remove_clears_the_override() {
-    let mut world = on_pricing(&[("session_cost.price.claude-priced", RATES)]);
+fn saved_overrides_list_by_id_without_removed_ones_a_rate_saves_alone_and_remove_clears_one() {
+    let a_model = RATES.replace(r#""input_usd_per_mtok":3"#, r#""input_usd_per_mtok":1"#);
+    let mut world = on_pricing(&[
+        ("session_cost.price.z-model", RATES),
+        ("session_cost.price.a-model", &a_model),
+        ("session_cost.price.removed-model", ""),
+        ("session_cost.price.claude-priced", RATES),
+    ]);
+    assert_eq!(cards(&world), ["a-model", "claude-priced", "z-model"]);
+    assert_eq!(value(&world, &rate("a-model", "input_usd_per_mtok")), "1");
+    assert_eq!(
+        value(&world, &rate("z-model", "cache_write_1h_usd_per_mtok")),
+        "6"
+    );
     retype(
         &mut world,
         &rate("claude-priced", "cache_read_usd_per_mtok"),
@@ -1040,7 +964,7 @@ fn one_rate_of_a_saved_override_saves_alone_and_remove_clears_the_override() {
             ("session_cost.price.claude-priced", ""),
         ])
     );
-    assert!(cards(&world).is_empty());
+    assert_eq!(cards(&world), ["a-model", "z-model"]);
     rest(&mut world);
 }
 
@@ -1192,22 +1116,6 @@ fn one_whole_row(world: &mut World, column: &str) -> bool {
     })
 }
 
-#[test]
-fn a_route_picker_shows_at_least_one_whole_model_in_the_smallest_window() {
-    let mut world = smallest_picker();
-    assert!(
-        one_whole_row(&mut world, "models"),
-        "no model is whole as the picker opens"
-    );
-    world.gesture(|app| app.type_text("opus"));
-    world.settle();
-    assert!(
-        one_whole_row(&mut world, "found"),
-        "no model found is whole with a search typed"
-    );
-    rest(&mut world);
-}
-
 /// The fills drawn by the element keyed `key` and everything inside it.
 fn fills_under(world: &World, key: &str) -> Vec<String> {
     let elements = world.runtime().elements();
@@ -1252,7 +1160,7 @@ fn model_key(world: &World, name: &str) -> String {
 }
 
 #[test]
-fn the_open_picker_offers_the_effort_as_one_choice_with_the_current_one_chosen() {
+fn the_open_picker_shows_the_current_model_and_effort_as_chosen_and_apart_from_hover() {
     let mut world = on_agents(&both(&[
         ("default_model_claude", "opus"),
         ("default_effort_claude", "high"),
@@ -1269,16 +1177,18 @@ fn the_open_picker_offers_the_effort_as_one_choice_with_the_current_one_chosen()
         high, low,
         "the stored effort high is drawn like the effort low"
     );
-    rest(&mut world);
-}
 
-#[test]
-fn the_current_model_reads_as_chosen_apart_from_hover_and_the_keyboard() {
-    let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
-    open_route(&mut world, "Claude default model");
-    let chosen = model_key(&world, "Opus 5.5");
-    let other = model_key(&world, "Sonnet 5.5");
-    let [x, y, w, h] = world.rect(&other);
+    let opus = model_key(&world, "Opus 5.5");
+    let ground = rgb(&fills_under(&world, "settings.route-picker")[0]);
+    let row = rgb(&fills_under(&world, &opus)[0]);
+    let current = contrast(row, ground);
+    assert!(
+        current > HOVER_STEP + 0.1,
+        "the current model stands {current:.2}:1 from its ground, no further than hover's {HOVER_STEP}:1"
+    );
+
+    let sonnet = model_key(&world, "Sonnet 5.5");
+    let [x, y, w, h] = world.rect(&sonnet);
     world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
     world.settle();
     let marked = |world: &World, key: &str| {
@@ -1289,11 +1199,11 @@ fn the_current_model_reads_as_chosen_apart_from_hover_and_the_keyboard() {
             .any(|e| e.key.as_deref() == Some(&format!("{key}.in-view")))
     };
     assert!(
-        marked(&world, &chosen),
+        marked(&world, &opus),
         "the current model carries no chosen mark"
     );
     assert!(
-        !marked(&world, &other),
+        !marked(&world, &sonnet),
         "the hovered model carries the chosen mark"
     );
     rest(&mut world);
@@ -1310,8 +1220,16 @@ fn option_keys(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn in_the_smallest_window_the_picker_stays_inside_it_and_its_list_holds_three_whole_models() {
+fn in_the_smallest_window_the_picker_stays_inside_it_keeps_the_keyboard_and_shows_whole_models() {
     let mut world = smallest_picker();
+    world.settle();
+    let focused = world
+        .runtime()
+        .elements()
+        .into_iter()
+        .find(|e| e.focused)
+        .and_then(|e| e.key);
+    assert_eq!(focused.as_deref(), Some("settings.route-picker.filter"));
     let window = world.rect("window");
     let picker = world.rect("settings.route-picker");
     assert!(
@@ -1327,20 +1245,12 @@ fn in_the_smallest_window_the_picker_stays_inside_it_and_its_list_holds_three_wh
         whole >= 3,
         "the model list at {list:?} holds only {whole} whole models"
     );
-    rest(&mut world);
-}
-
-#[test]
-fn a_picker_that_moves_over_the_window_keeps_the_keyboard_in_its_filter() {
-    let mut world = smallest_picker();
+    world.gesture(|app| app.type_text("opus"));
     world.settle();
-    let focused = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.focused)
-        .and_then(|e| e.key);
-    assert_eq!(focused.as_deref(), Some("settings.route-picker.filter"));
+    assert!(
+        one_whole_row(&mut world, "found"),
+        "no model found is whole with a search typed"
+    );
     rest(&mut world);
 }
 
@@ -1421,21 +1331,6 @@ fn contrast(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// How far the pointer's layer takes a row from its ground, as the design rules set it.
 const HOVER_STEP: f64 = 1.20;
 
-#[test]
-fn the_current_model_stands_out_from_its_ground_more_than_hover_does() {
-    let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
-    open_route(&mut world, "Claude default model");
-    let chosen = model_key(&world, "Opus 5.5");
-    let ground = rgb(&fills_under(&world, "settings.route-picker")[0]);
-    let row = rgb(&fills_under(&world, &chosen)[0]);
-    let current = contrast(row, ground);
-    assert!(
-        current > HOVER_STEP + 0.1,
-        "the current model stands {current:.2}:1 from its ground, no further than hover's {HOVER_STEP}:1"
-    );
-    rest(&mut world);
-}
-
 fn choice_in(world: &World, setting: &str, name: &str) -> Node {
     world
         .screen()
@@ -1446,43 +1341,43 @@ fn choice_in(world: &World, setting: &str, name: &str) -> Node {
 }
 
 #[test]
-fn the_asks_button_motion_and_its_reminder_interval_save_under_asks() {
-    let mut world = on_agents(&[]);
+fn asks_sit_under_agents_on_by_default_and_their_motion_rows_save_and_hide_while_asks_are_off() {
+    let (daemon, stored) = accepting(&[]);
+    serve(&daemon, &stored, default_harnesses());
+    let mut world = World::start(daemon);
+    open(&mut world);
+    click(&mut world, "settings.search.field");
+    world.gesture(|app| app.type_text("asks"));
+    click(&mut world, "settings.nav.agents");
+    let asks = "settings.feature.asks_enabled";
+    assert!(node(&world, asks).is("checked"));
     assert!(choice_in(&world, "asks_button_motion", "New asks and reminders").is("checked"));
     assert!(choice_in(&world, "asks_button_remind_seconds", "1 min").is("checked"));
 
     press_named(&mut world, "radio-button", "2 min");
     assert!(choice_in(&world, "asks_button_remind_seconds", "2 min").is("checked"));
+    click(&mut world, asks);
+    assert!(!node(&world, asks).is("checked"));
+    for row in ["settings.row.asks-motion", "settings.row.asks-remind"] {
+        assert!(!shows(&world, row), "{row}");
+    }
+    assert!(shows(&world, "settings.row.asks"));
+
+    click(&mut world, asks);
+    assert!(choice_in(&world, "asks_button_remind_seconds", "2 min").is("checked"));
     press_named(&mut world, "radio-button", "New asks");
     assert!(choice_in(&world, "asks_button_motion", "New asks").is("checked"));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.row.asks-remind"))
-            .is_none()
-    );
+    assert!(!shows(&world, "settings.row.asks-remind"));
     assert_eq!(
         writes(&world),
         saved(&[
             ("asks_button_remind_seconds", "120"),
+            ("asks_enabled", "false"),
+            ("asks_enabled", "true"),
             ("asks_button_motion", "arrival"),
         ])
     );
     rest(&mut world);
-}
-
-#[test]
-fn the_asks_button_motion_rows_hide_while_asks_are_off() {
-    let world = on_agents(&[("asks_enabled", "false")]);
-    for row in ["settings.row.asks-motion", "settings.row.asks-remind"] {
-        assert!(world.screen().find(Target::key(row)).is_none(), "{row}");
-    }
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.row.asks"))
-            .is_some()
-    );
 }
 
 #[test]

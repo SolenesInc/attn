@@ -17,46 +17,6 @@ func reportPrompt(driver *driverPeer, session, runID, text string) error {
 	return driver.report("session.report_prompt", map[string]any{"session_id": session, "run_id": runID, "text": text})
 }
 
-func TestAPluginTitleReportUpdatesTheSessionLabelAndRespectsUserRenames(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	driver := connectDriver(t, w, "attn-plug", "plug", map[string]bool{"state_reporting": true})
-	awaitDriverAvailable(app, "plug")
-	session, run := spawnDriven(w, app, driver, w.Path("shop"))
-
-	for _, refused := range []struct {
-		name, session, run, title string
-	}{
-		{name: "for another run", session: session, run: "run-other", title: "Fix login"},
-		{name: "for an unknown session", session: "nobody", run: run.RunID, title: "Fix login"},
-		{name: "with an empty title", session: session, run: run.RunID, title: "   \n\t  "},
-	} {
-		if err := reportTitle(driver, refused.session, refused.run, refused.title); err == nil {
-			t.Errorf("a title report %s was accepted", refused.name)
-		}
-	}
-
-	if err := reportTitle(driver, run.SessionID, run.RunID, "  Refactor\tsession\ntitles  "); err != nil {
-		t.Fatal(err)
-	}
-	awaitLabel(app, session, "Refactor session titles")
-
-	if err := reportTitle(driver, run.SessionID, run.RunID, "Renamed inside harness"); err != nil {
-		t.Fatal(err)
-	}
-	awaitLabel(app, session, "Renamed inside harness")
-
-	renameFromApp(app, protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: protocol.SessionID(session), Label: "Pinned by user"}, session)
-	awaitLabel(app, session, "Pinned by user")
-
-	if err := reportTitle(driver, run.SessionID, run.RunID, "Later harness title"); err != nil {
-		t.Fatal(err)
-	}
-	if label := w.sessionLabel(session); label != "Pinned by user" {
-		t.Fatalf("session label = %q after harness title report, want explicit user rename preserved", label)
-	}
-}
-
 func TestATitleTheReloadingRunReportsBeforeItsLaunchCommitsIsApplied(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
@@ -92,13 +52,17 @@ func TestAPluginPromptReportTitlesTheSessionAndLaterTitleOverridesUnlessUserPinn
 
 	for _, refused := range []struct {
 		name, session, run, text string
+		report                   func(driver *driverPeer, session, runID, text string) error
 	}{
-		{name: "for another run", session: session, run: "run-other", text: "fix the login flow"},
-		{name: "for an unknown session", session: "nobody", run: run.RunID, text: "fix the login flow"},
-		{name: "with empty text", session: session, run: run.RunID, text: "  \n\t  "},
+		{name: "a prompt report for another run", session: session, run: "run-other", text: "fix the login flow", report: reportPrompt},
+		{name: "a prompt report for an unknown session", session: "nobody", run: run.RunID, text: "fix the login flow", report: reportPrompt},
+		{name: "a prompt report with empty text", session: session, run: run.RunID, text: "  \n\t  ", report: reportPrompt},
+		{name: "a title report for another run", session: session, run: "run-other", text: "Fix login", report: reportTitle},
+		{name: "a title report for an unknown session", session: "nobody", run: run.RunID, text: "Fix login", report: reportTitle},
+		{name: "a title report with an empty title", session: session, run: run.RunID, text: "   \n\t  ", report: reportTitle},
 	} {
-		if err := reportPrompt(driver, refused.session, refused.run, refused.text); err == nil {
-			t.Errorf("a prompt report %s was accepted", refused.name)
+		if err := refused.report(driver, refused.session, refused.run, refused.text); err == nil {
+			t.Errorf("%s was accepted", refused.name)
 		}
 	}
 
@@ -113,10 +77,10 @@ func TestAPluginPromptReportTitlesTheSessionAndLaterTitleOverridesUnlessUserPinn
 	task.Answer("Fix login flow")
 	awaitLabel(app, session, "Fix login flow")
 
-	if err := reportTitle(driver, run.SessionID, run.RunID, "Renamed inside harness"); err != nil {
+	if err := reportTitle(driver, run.SessionID, run.RunID, "  Refactor\tsession\ntitles  "); err != nil {
 		t.Fatal(err)
 	}
-	awaitLabel(app, session, "Renamed inside harness")
+	awaitLabel(app, session, "Refactor session titles")
 
 	renameFromApp(app, protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: protocol.SessionID(session), Label: "Pinned by user"}, session)
 	awaitLabel(app, session, "Pinned by user")
@@ -129,7 +93,7 @@ func TestAPluginPromptReportTitlesTheSessionAndLaterTitleOverridesUnlessUserPinn
 	}
 }
 
-func TestANotificationRingDoesNotTitleAPluginSessionThatReportsItsPrompt(t *testing.T) {
+func TestAUserTurnTheDriverCarriesTitlesAPluginSessionAndANotificationRingItReportsDoesNot(t *testing.T) {
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	sender := w.Spawn(app, fakeagent.Claude, w.Path("sender"))
@@ -163,13 +127,14 @@ func TestANotificationRingDoesNotTitleAPluginSessionThatReportsItsPrompt(t *test
 	}
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-	app.Type(session, "investigate the webhook timeout\r", userKeystroke)
-	if err := reportPrompt(driver, run.SessionID, run.RunID, "investigate the webhook timeout"); err != nil {
-		t.Fatal(err)
+	submitted := sendFeedback(app, session, "investigate the webhook timeout")
+	driver.answer(driver.asked("driver.deliver_message", nil), map[string]bool{"ok": true})
+	if result := feedbackResult(app, submitted); !result.Success {
+		t.Fatalf("the user's turn the driver carries was answered %+v", result)
 	}
 	task := w.HeadlessTask()
 	if !strings.Contains(task.Prompt, "investigate the webhook timeout") {
-		t.Fatalf("the title task asked %q, want the later user prompt instead of the notification ring", task.Prompt)
+		t.Fatalf("the title task asked %q, want the user's turn the driver carried instead of the notification ring", task.Prompt)
 	}
 	task.Answer("Investigate webhook timeout")
 	awaitLabel(app, session, "Investigate webhook timeout")

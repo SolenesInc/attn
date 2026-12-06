@@ -209,7 +209,7 @@ fn muted_repositories_and_authors_list_with_unmute_leave_at_once_and_follow_the_
 }
 
 #[test]
-fn an_unmute_lost_with_the_connection_shows_muted_again_and_can_be_pressed_again() {
+fn an_unanswered_unmute_shows_muted_again_on_reconnect_and_on_reopening_and_can_be_pressed_again() {
     let mut world = World::start(muting());
     on_hygiene(&mut world);
     click(&mut world, "settings.unmute.repo.acme/api");
@@ -248,6 +248,10 @@ fn an_unmute_lost_with_the_connection_shows_muted_again_and_can_be_pressed_again
             .find(Target::key("settings.muted.author.empty"))
             .is_some()
     );
+
+    press_close(&mut world);
+    open(&mut world);
+    assert_eq!(listed(&world, "settings.muted.repo"), ["acme/api"]);
     rest(&mut world);
 }
 
@@ -276,24 +280,6 @@ fn an_unmute_pressed_while_reconnecting_keeps_the_row_and_sends_once_connected()
             .find(Target::key("settings.muted.repo.empty"))
             .is_some()
     );
-    rest(&mut world);
-}
-
-#[test]
-fn reopening_settings_shows_an_unanswered_unmute_as_muted_again() {
-    let mut world = World::start(muting());
-    on_hygiene(&mut world);
-    click(&mut world, "settings.unmute.repo.acme/api");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.muted.repo.empty"))
-            .is_some()
-    );
-
-    press_close(&mut world);
-    open(&mut world);
-    assert_eq!(listed(&world, "settings.muted.repo"), ["acme/api"]);
     rest(&mut world);
 }
 

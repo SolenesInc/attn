@@ -414,23 +414,6 @@ fn shows_row(world: &World, name: &str, path: &str) -> bool {
 }
 
 #[test]
-fn a_folder_ending_in_a_slash_lists_its_folders_and_a_click_launches_one() {
-    let mut world = busy_desktop(&[]);
-    world.daemon.on("browse_directory", |r| {
-        listing(r["input_path"].as_str().unwrap(), &["alpha", "beta"])
-    });
-    open_dialog(&mut world);
-
-    type_path(&mut world, "/srv/");
-    assert_eq!(row_names(&world, "new-session"), ["alpha/", "beta/"]);
-
-    world.gesture(|app| app.click(Target::key("new-session.row.1")));
-
-    assert_eq!(spawns(&world)[0]["cwd"], "/srv/beta");
-    rest(&mut world);
-}
-
-#[test]
 fn trailing_slashes_and_home_are_resolved_before_inspecting_and_the_root_stays_the_root() {
     for (typed, inspected) in [
         ("/tmp/project/", "/tmp/project"),
@@ -956,7 +939,7 @@ fn a_pick_answered_after_the_user_left_still_starts_on_the_launchers_desktop() {
 }
 
 #[test]
-fn enter_opens_a_typed_folder_rather_than_its_first_child() {
+fn enter_opens_a_typed_folder_rather_than_its_first_child_and_a_click_opens_the_child() {
     let mut world = busy_desktop(&[]);
     world.daemon.on("browse_directory", |_| {
         listing("/tmp/project/", &[".claude", "src"])
@@ -970,6 +953,11 @@ fn enter_opens_a_typed_folder_rather_than_its_first_child() {
     assert_eq!(sent(&world, "inspect_path", "path"), ["/tmp/project"]);
     assert_eq!(spawns(&world)[0]["cwd"], "/tmp/project");
     assert_eq!(spawns(&world)[0]["agent"], "claude");
+
+    open_dialog(&mut world);
+    type_path(&mut world, "/tmp/project/");
+    world.gesture(|app| app.click(Target::key("new-session.row.1")));
+    assert_eq!(spawns(&world)[1]["cwd"], "/tmp/project/src");
     rest(&mut world);
 }
 

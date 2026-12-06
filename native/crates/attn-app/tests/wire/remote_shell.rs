@@ -409,7 +409,8 @@ fn a_shell_drawn_unreachable_says_its_screen_is_on_the_outpost_and_attaches_on_r
 }
 
 #[test]
-fn a_stalled_bridge_that_turns_lost_keeps_the_refused_count_and_sends_the_wheel_once_back() {
+fn a_stalled_bridge_that_turns_lost_keeps_the_refused_count_while_its_tile_is_away_and_sends_the_wheel_once_back()
+ {
     let mut world = start(vec![stalled()]);
     world.open_desktop();
     world.gesture(|app| app.type_text("ls"));
@@ -426,7 +427,11 @@ fn a_stalled_bridge_that_turns_lost_keeps_the_refused_count_and_sends_the_wheel_
         Some("studio unreachable · typing is not sent 2 keys may not have been sent")
     );
 
+    go_to(&mut world, 2);
+    go_to(&mut world, 3);
+    assert_eq!(world.screen().find(Target::key("tile.t-remote")), None);
     outposts(&mut world, vec![connected()]);
+    go_to(&mut world, 1);
     output(&mut world, "r1", 1, b"\x1b[?1000h\x1b[?1006h");
     wheel(&mut world, -1.0);
     let wheeled = sent_input(&world);
@@ -440,26 +445,6 @@ fn a_stalled_bridge_that_turns_lost_keeps_the_refused_count_and_sends_the_wheel_
 
     world.gesture(|app| app.type_text("z"));
     assert_eq!(name_of(&world, "tile.refused.r1"), None);
-}
-
-#[test]
-fn the_count_of_keys_not_sent_waits_while_its_tile_is_on_another_desktop() {
-    let mut world = start(vec![stalled()]);
-    world.open_desktop();
-    world.gesture(|app| app.type_text("x"));
-    refuse(&mut world, "pty_input");
-    outposts(&mut world, vec![lost()]);
-
-    go_to(&mut world, 2);
-    go_to(&mut world, 3);
-    assert_eq!(world.screen().find(Target::key("tile.t-remote")), None);
-    outposts(&mut world, vec![connected()]);
-    go_to(&mut world, 1);
-
-    assert_eq!(
-        name_of(&world, "tile.refused.r1").as_deref(),
-        Some("1 key may not have been sent")
-    );
 }
 
 #[test]

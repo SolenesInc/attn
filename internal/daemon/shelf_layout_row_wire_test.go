@@ -367,6 +367,16 @@ func TestWholeColumnMovesAStackWithItsOrderWithinAndBetweenDesktops(t *testing.T
 		if got, want := view.desktops[other.ID].ActivePaneID, protocol.Deref(between.PaneID); got != want {
 			t.Fatalf("the target's active tile is %s, want the moved %s", got, want)
 		}
+
+		joined := desktop.move(protocol.DesktopMoveLeafMessage{
+			LeafID: desktop.pane("a"), TargetDesktopID: protocol.Ptr(other.ID), AnchorID: between.PaneID, Edge: protocol.Ptr(protocol.LayoutDockEdgeRight), Activate: protocol.Ptr(false),
+		})
+		if !joined.Success {
+			t.Fatal(protocol.Deref(joined.Error))
+		}
+		if got, want := viewProfile(t, w, desktop.profileID).desktops[other.ID].ActivePaneID, protocol.Deref(between.PaneID); got != want {
+			t.Fatalf("activate false between desktops left %s active on the target, want the moved column's %s", got, want)
+		}
 	})
 }
 
@@ -412,26 +422,6 @@ func TestWholeColumnWithDelegatesMovesEachDelegateOnce(t *testing.T) {
 	if len(reported) != 3 {
 		t.Fatalf("the move reported %+v, want the column's two leaves and the delegate", reported)
 	}
-}
-
-func TestAMoveBetweenDesktopsWithActivateFalseLeavesTheTargetsActiveTile(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		desktop := injectedRow(t, w, "a", "b", "c")
-		other := createDesktop(desktop.app, desktop.profileID)
-		first := desktop.move(protocol.DesktopMoveLeafMessage{LeafID: desktop.pane("a"), TargetDesktopID: protocol.Ptr(other.ID), Edge: protocol.Ptr(protocol.LayoutDockEdgeRight)})
-		if !first.Success {
-			t.Fatal(protocol.Deref(first.Error))
-		}
-		second := desktop.move(protocol.DesktopMoveLeafMessage{
-			LeafID: desktop.pane("b"), TargetDesktopID: protocol.Ptr(other.ID), AnchorID: first.PaneID, Edge: protocol.Ptr(protocol.LayoutDockEdgeRight), Activate: protocol.Ptr(false),
-		})
-		if !second.Success {
-			t.Fatal(protocol.Deref(second.Error))
-		}
-		if got, want := viewProfile(t, w, desktop.profileID).desktops[other.ID].ActivePaneID, protocol.Deref(first.PaneID); got != want {
-			t.Fatalf("activate false left %s active on the target, want %s", got, want)
-		}
-	})
 }
 
 func TestWantedColsLandOnTheColumnsFirstTileAndSurviveMovesAndARestart(t *testing.T) {

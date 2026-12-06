@@ -105,16 +105,26 @@ func notificationRunStops(t *testing.T, app *testworld.Peer, cli *client.Client,
 	return testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 }
 
-func TestAStopANotificationStartedSendsThePhoneNothing(t *testing.T) {
+func TestARunANotificationStartedPushesItsApprovalButNotItsStop(t *testing.T) {
 	for _, flow := range phonePushFlows {
 		t.Run(flow.name, func(t *testing.T) {
 			t.Run("an ordinary agent", func(t *testing.T) {
 				w, app, cli, phone := phonePushWorld(t, flow.queue, flow.quiet)
 				session, agent, owed := owingIdleAgent(t, w, app, cli)
-				stopped := notificationRunStops(t, app, cli, agent, session, settleFromApp(app, owed), "the review is in", "Nothing for this plot. <!-- attn:state=waiting_input -->")
+				working, batch := notificationRunStarts(t, app, cli, agent, session, settleFromApp(app, owed), "the review is in")
+				quiet := flow.queue && flow.quiet
+				if protocol.Deref(batch.QuietNotifications) != quiet || protocol.Deref(batch.PhoneStaysSilent) == quiet {
+					t.Fatalf("the agent was told quiet=%v phone_silent=%v in %s", protocol.Deref(batch.QuietNotifications), protocol.Deref(batch.PhoneStaysSilent), flow.name)
+				}
+				agent.Reply("Nothing for this plot. <!-- attn:state=waiting_input -->")
+				stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 				stopped = notificationRunStops(t, app, cli, agent, session, stopped, "the second review is in", "Still nothing. <!-- attn:state=waiting_input -->")
-				userRunStops(app, agent, stopped, "anything to land?", "Should I land this? <!-- attn:state=waiting_input -->")
+				landing := userRunStops(app, agent, stopped, "anything to land?", "Should I land this? <!-- attn:state=waiting_input -->")
 				phone.expect("waiting", "Should I land this?")
+				working, _ = notificationRunStarts(t, app, cli, agent, session, settleFromApp(app, landing), "rebase onto main")
+				agent.AskApproval()
+				testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+				phone.expect("needs_approval", "")
 			})
 			t.Run("the Chief member", func(t *testing.T) {
 				w, app, cli, phone := phonePushWorld(t, flow.queue, flow.quiet)
@@ -128,19 +138,6 @@ func TestAStopANotificationStartedSendsThePhoneNothing(t *testing.T) {
 				userRunStops(app, run, stopped, "what is open?", "Two seeds. <!-- attn:state=waiting_input -->")
 				phone.expect("waiting", "Two seeds.")
 			})
-		})
-	}
-}
-
-func TestANotificationRunThatNeedsApprovalPushesInEitherFlow(t *testing.T) {
-	for _, flow := range phonePushFlows {
-		t.Run(flow.name, func(t *testing.T) {
-			w, app, cli, phone := phonePushWorld(t, flow.queue, flow.quiet)
-			session, agent, owed := owingIdleAgent(t, w, app, cli)
-			working, _ := notificationRunStarts(t, app, cli, agent, session, settleFromApp(app, owed), "rebase onto main")
-			agent.AskApproval()
-			testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-			phone.expect("needs_approval", "")
 		})
 	}
 }
@@ -258,20 +255,6 @@ func TestAnOpenTurnAnnouncedAfterTheUsersPromptDoesNotPushAgainForANotifications
 			stopped = notificationRunStops(t, app, cli, agent, session, stopped, "the second review is in", "Noted again. <!-- attn:state=waiting_input -->")
 			stops(captureRun(stopped, "and now?"), "Still here.")
 			phone.expect("waiting", "Still here.")
-		})
-	}
-}
-
-func TestAnAgentANotificationStartedIsToldThePhoneStaysSilentWhenItsStopStillOpensATurn(t *testing.T) {
-	for _, flow := range phonePushFlows {
-		t.Run(flow.name, func(t *testing.T) {
-			w, app, cli, _ := phonePushWorld(t, flow.queue, flow.quiet)
-			session, agent, owed := owingIdleAgent(t, w, app, cli)
-			_, batch := notificationRunStarts(t, app, cli, agent, session, settleFromApp(app, owed), "the review is in")
-			quiet := flow.queue && flow.quiet
-			if protocol.Deref(batch.QuietNotifications) != quiet || protocol.Deref(batch.PhoneStaysSilent) == quiet {
-				t.Fatalf("the agent was told quiet=%v phone_silent=%v in %s", protocol.Deref(batch.QuietNotifications), protocol.Deref(batch.PhoneStaysSilent), flow.name)
-			}
 		})
 	}
 }

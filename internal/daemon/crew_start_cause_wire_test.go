@@ -112,14 +112,13 @@ func TestStartsTheUserOrAnAgentAskForKeepTheGreeting(t *testing.T) {
 		if prompt := startPrompt(t, w, string(protocol.Deref(woken.SessionID))); prompt != crewStartGreeting {
 			t.Errorf("the user's wake opened with %q, want today's greeting", prompt)
 		}
-	})
-}
-
-func TestAStartForTheUsersQuickCaptureKeepsTheGreeting(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		plotMemberClosedOnAnUnreadNote(t, w, "waits beside the capture")
+		crewHandoff(t, w.Client(), string(protocol.Deref(woken.SessionID)), "Asleep once more.", false)
 		sendQuickCapture(t, w.TrustedApp(), protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}, "look at the plot")
-		if prompt := startPrompt(t, w, startedDay(t, w)); prompt != crewStartGreeting {
+		captured := startedDay(t, w)
+		if captured == string(protocol.Deref(woken.SessionID)) {
+			t.Fatal("the user's capture did not start a new day")
+		}
+		if prompt := startPrompt(t, w, captured); prompt != crewStartGreeting {
 			t.Errorf("a wake for the user's capture opened with %q, want today's greeting", prompt)
 		}
 	})

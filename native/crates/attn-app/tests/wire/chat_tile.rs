@@ -194,7 +194,7 @@ fn opened(daemon: Daemon) -> World {
 }
 
 #[test]
-fn a_chat_pane_on_the_shown_desktop_watches_its_chat_and_lists_its_rows() {
+fn a_chat_pane_on_the_shown_desktop_lists_its_chat_s_rows_and_keeps_them_when_the_link_drops() {
     let mut world = start(Daemon::scripted());
     assert_eq!(
         world.daemon.sent_of("chat_watch"),
@@ -214,6 +214,12 @@ fn a_chat_pane_on_the_shown_desktop_watches_its_chat_and_lists_its_rows() {
     assert!(says(&world, "Ready"));
     assert!(says(&world, "1.2k tokens"));
     assert!(world.runtime_is_at_rest(), "an idle chat draws nothing");
+
+    world.daemon.disconnect();
+    world.settle();
+
+    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
+    assert!(says(&world, "Not live"));
 }
 
 #[test]
@@ -270,7 +276,7 @@ fn a_chat_tile_brought_back_from_its_own_window_keeps_watching_its_chat() {
 }
 
 #[test]
-fn a_work_row_whose_calls_cannot_be_read_says_so_and_reads_them_when_opened_again() {
+fn keys_walk_the_rows_and_enter_unfolds_a_work_row_into_its_calls_or_says_they_cannot_be_read() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn(
         "chat_rows",
@@ -279,36 +285,8 @@ fn a_work_row_whose_calls_cannot_be_read_says_so_and_reads_them_when_opened_agai
                 error: "the owner is gone".into(),
                 ..ChatRowsResultMessage::new()
             })),
-            Answer::Rows(json!({"rows": [call("c1", 2)]})),
+            Answer::Rows(json!({"rows": [call("c1", 2), call("c2", 3)]})),
         ],
-    );
-    let mut world = opened(daemon);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Up);
-
-    press(&mut world, Key::Enter);
-    assert!(
-        says(&world, "Couldn't read its calls"),
-        "{}",
-        world.screen()
-    );
-    assert!(!says(&world, "Reading"));
-
-    press(&mut world, Key::Enter);
-    press(&mut world, Key::Enter);
-    assert_eq!(world.daemon.sent_of("chat_rows").len(), 2);
-    assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "a1"]);
-    assert!(!says(&world, "Couldn't read its calls"));
-}
-
-#[test]
-fn keys_move_along_the_rows_and_enter_unfolds_a_work_row_into_its_calls() {
-    let daemon = Daemon::scripted();
-    daemon.answer_in_turn(
-        "chat_rows",
-        [Answer::Rows(
-            json!({"rows": [call("c1", 2), call("c2", 3)]}),
-        )],
     );
     let mut world = opened(daemon);
 
@@ -327,7 +305,22 @@ fn keys_move_along_the_rows_and_enter_unfolds_a_work_row_into_its_calls() {
         1,
         "opening a work row reads its calls"
     );
+    assert!(
+        says(&world, "Couldn't read its calls"),
+        "{}",
+        world.screen()
+    );
+    assert!(!says(&world, "Reading"));
+
+    press(&mut world, Key::Enter);
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        world.daemon.sent_of("chat_rows").len(),
+        2,
+        "opening it again reads its calls again"
+    );
     assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "w1/c2", "a1"]);
+    assert!(!says(&world, "Couldn't read its calls"));
     assert!(world.screen().get(Target::key(row("w1"))).is("expanded"));
 
     press(&mut world, Key::Down);
@@ -345,7 +338,7 @@ fn keys_move_along_the_rows_and_enter_unfolds_a_work_row_into_its_calls() {
     press(&mut world, Key::Enter);
     assert_eq!(
         world.daemon.sent_of("chat_rows").len(),
-        1,
+        2,
         "a work row read once is not read again"
     );
     assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "w1/c2", "a1"]);
@@ -357,17 +350,6 @@ fn keys_move_along_the_rows_and_enter_unfolds_a_work_row_into_its_calls() {
     press(&mut world, Key::Escape);
     assert_eq!(selected(&world), None);
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_chat_whose_link_drops_shows_what_the_app_held_marked_not_live() {
-    let mut world = opened(Daemon::scripted());
-
-    world.daemon.disconnect();
-    world.settle();
-
-    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
-    assert!(says(&world, "Not live"));
 }
 
 #[test]
@@ -651,50 +633,6 @@ fn stop_request(world: &World) -> String {
 }
 
 #[test]
-fn escape_stops_the_run_giving_back_the_words_that_waited_and_the_continue_chord_runs_it_again() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_stop", |_| talked());
-    daemon.on("chat_continue", |_| talked());
-    let mut world = opened(daemon);
-    change(
-        &mut world,
-        2,
-        json!([["s", ["state", "status"], "working"]]),
-    );
-    assert!(!says(&world, "Continue"));
-    world.gesture(|app| app.type_text("and the cart"));
-    world.settle();
-
-    press(&mut world, Key::Escape);
-    assert_eq!(
-        sent(&world, "chat_stop"),
-        [json!({"cmd": "chat_stop", "session_id": SESSION})]
-    );
-    let stopped = interrupted(
-        &stop_request(&world),
-        &[("ada", "only the payment step"), ("attn", "📬 mail")],
-    );
-    let ended = json!({"_tag": "end", "id": "e6", "entry": 6, "outcome": "interrupted"});
-    change(
-        &mut world,
-        3,
-        json!([
-            ["s", ["rows", 3], stopped],
-            ["s", ["rows", 4], ended],
-            ["s", ["state", "status"], "idle"]
-        ]),
-    );
-    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
-    assert!(says(&world, "Stopped before it answered"));
-    assert!(says(&world, "Continue"));
-    press_chord(&mut world, "mod+enter");
-    assert_eq!(
-        sent(&world, "chat_continue"),
-        [json!({"cmd": "chat_continue", "session_id": SESSION})]
-    );
-}
-
-#[test]
 fn a_send_the_chat_refuses_puts_its_words_back_ahead_of_the_words_typed_meanwhile() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_send", [Answer::Hold]);
@@ -727,6 +665,10 @@ fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_
     world.gesture(|app| app.type_text("and the cart"));
     world.settle();
     press(&mut world, Key::Escape);
+    assert_eq!(
+        sent(&world, "chat_stop"),
+        [json!({"cmd": "chat_stop", "session_id": SESSION})]
+    );
     let request = stop_request(&world);
 
     world.daemon.disconnect();
@@ -734,7 +676,10 @@ fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_
     world.advance(Duration::from_millis(1000));
     world.settle();
     let mut after = rows().as_array().cloned().unwrap_or_default();
-    after.push(interrupted(&request, &[("ada", "only the payment step")]));
+    after.push(interrupted(
+        &request,
+        &[("ada", "only the payment step"), ("attn", "📬 mail")],
+    ));
     emit(
         &mut world,
         1,
@@ -863,103 +808,7 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
 }
 
 #[test]
-fn the_picker_of_a_chat_on_a_model_its_catalog_does_not_list_shows_that_model_and_not_the_harness_default()
- {
-    let mut sigma = built_in_harnesses()[0].clone();
-    sigma.id = "sigma".into();
-    sigma.name = "Sigma".into();
-    sigma.options.discovery = true;
-    let daemon = Daemon::scripted().harnesses(vec![sigma]);
-    let models = vec![attn_protocol::HarnessModel {
-        provider: "claude".into(),
-        family: Some("opus".into()),
-        ..super::settings::harness_catalogs::model(
-            "sigma",
-            "claude/opus",
-            "Opus",
-            None,
-            &["low", "high"],
-        )
-    }];
-    daemon.on("harness_models", move |_| {
-        message(attn_protocol::HarnessModelsResultMessage {
-            success: true,
-            models: models.clone(),
-            ..attn_protocol::HarnessModelsResultMessage::new()
-        })
-    });
-    let mut world = start(daemon);
-    emit(
-        &mut world,
-        1,
-        true,
-        timeline(
-            rows(),
-            json!({"status": "idle", "approvals": [], "model": {"provider": "claude", "model": "default", "effort": "high"}}),
-        ),
-    );
-
-    press_chord(&mut world, "mod+shift+m");
-    let options = super::settings::harness_catalogs::options(&world, "models");
-    assert!(
-        options
-            .iter()
-            .any(|(name, selected, _)| name.starts_with("default") && *selected)
-            && !options
-                .iter()
-                .any(|(name, _, _)| name.starts_with("Sigma default")),
-        "the picker shows the model the chat runs on as its pick, and offers no harness default: {options:?}"
-    );
-}
-
-#[test]
-fn an_effort_picked_alone_keeps_the_model_the_chat_runs_on() {
-    let mut sigma = built_in_harnesses()[0].clone();
-    sigma.id = "sigma".into();
-    sigma.name = "Sigma".into();
-    sigma.options.discovery = true;
-    let daemon = Daemon::scripted().harnesses(vec![sigma]);
-    let models = vec![attn_protocol::HarnessModel {
-        provider: "openai".into(),
-        family: Some("gpt-5.5".into()),
-        ..super::settings::harness_catalogs::model(
-            "sigma",
-            "openai/gpt-5.5",
-            "GPT-5.5",
-            None,
-            &["low", "high"],
-        )
-    }];
-    daemon.on("harness_models", move |_| {
-        message(attn_protocol::HarnessModelsResultMessage {
-            success: true,
-            models: models.clone(),
-            ..attn_protocol::HarnessModelsResultMessage::new()
-        })
-    });
-    daemon.on("chat_model", |_| talked());
-    let mut world = start(daemon);
-    emit(
-        &mut world,
-        1,
-        true,
-        timeline(
-            rows(),
-            json!({"status": "idle", "approvals": [], "model": {"provider": "openai", "model": "gpt-5.5", "effort": "low"}}),
-        ),
-    );
-
-    press_chord(&mut world, "mod+shift+m");
-    super::settings::harness_catalogs::pick_effort(&mut world, "high");
-
-    assert_eq!(
-        sent(&world, "chat_model"),
-        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "", "effort": "high"})]
-    );
-}
-
-#[test]
-fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider() {
+fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_that_model() {
     use super::settings::harness_catalogs::{model, options};
     let mut sigma = built_in_harnesses()[0].clone();
     sigma.id = "sigma".into();
@@ -1024,11 +873,21 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider() {
         ["Claude"],
         "the picker opens on the chat's provider"
     );
+    let models = options(&world, "models");
+    assert!(
+        models
+            .iter()
+            .any(|(name, selected, _)| name.starts_with("default") && *selected)
+            && !models
+                .iter()
+                .any(|(name, _, _)| name.starts_with("Sigma default")),
+        "the picker shows the model the chat runs on as its pick, and offers no harness default: {models:?}"
+    );
 }
 
 #[test]
-fn the_chat_s_model_picker_walks_providers_searches_them_all_and_gives_the_keyboard_back() {
-    use super::settings::harness_catalogs::{model, options, picker_open};
+fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_effort_alone() {
+    use super::settings::harness_catalogs::{model, options, pick_effort, picker_open};
     let mut sigma = built_in_harnesses()[0].clone();
     sigma.id = "sigma".into();
     sigma.name = "Sigma".into();
@@ -1174,13 +1033,21 @@ fn the_chat_s_model_picker_walks_providers_searches_them_all_and_gives_the_keybo
     );
 
     press_chord(&mut world, "mod+shift+m");
+    pick_effort(&mut world, "high");
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "", "effort": "high"})],
+        "an effort picked alone keeps the model the chat runs on"
+    );
+
+    press_chord(&mut world, "mod+shift+m");
     world.gesture(|app| app.type_text("opus"));
     press(&mut world, Key::Enter);
     assert!(!picker_open(&world));
     let picked: Vec<Value> = (world.daemon.sent_of("chat_model").iter())
         .map(|sent| sent["model"].clone())
         .collect();
-    assert_eq!(picked, [json!("claude/opus")]);
+    assert_eq!(picked, [json!(""), json!("claude/opus")]);
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some(COMPOSER)

@@ -195,6 +195,86 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 	}
 	t.Logf("(1) the outpost enrolled to daemon %s took home id %s at its first bridge; shell pid %s kept", oldHomeDaemon, id, strings.TrimSpace(string(pid)))
 
+	step := 0
+	shown := "upgraded-4"
+	keptEverything := func(label string, remoteApp *testworld.Peer) {
+		t.Helper()
+		awaitTheme(remoteApp, "light")
+		app.AwaitScreen(shell, shown)
+		step++
+		shown = fmt.Sprintf("step-%d", step)
+		app.TypeLine(shell, fmt.Sprintf("echo $$ > %s; echo step-$((%d+1))", pidPath, step-1))
+		app.AwaitScreen(shell, shown)
+		if again := readFile(t, pidPath); !bytes.Equal(again, pid) {
+			t.Fatalf("%s: the outpost's shell pid went from %s to %s", label, pid, again)
+		}
+		name := shown + ".md"
+		writeFileAt(t, filepath.Join(notebookRoot, name), label)
+		awaitOutpostFile(t, &testworld.OutpostPair{App: app, Outpost: remote}, filepath.Join(copied, name), label, false)
+		awaitOutpostNotebookInSync(t, app, host)
+	}
+	stopBoth := func() {
+		t.Helper()
+		home.Stop()
+		requireStdout(t, remote.Attn("daemon", "stop"))
+	}
+
+	stopBoth()
+	for _, s := range []*testworld.Stack{home, remote} {
+		backups, err := filepath.Glob(filepath.Join(s.Dir, "backups", "attn-premigration-*.db"))
+		if err != nil || len(backups) != 1 {
+			t.Fatalf("the rollback: pre-migration backups %v %v, want the one the upgrade wrote", backups, err)
+		}
+		if restored := s.Attn("db", "restore", backups[0]); restored.Code != 0 {
+			t.Fatalf("attn db restore %s: %+v", backups[0], restored)
+		}
+		if err := os.Remove(backups[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ssh.InstallBinary(remote, previous)
+	home.RunFrom(previous)
+	home.InstallsOnOutposts(previous, "")
+	home.StartRelease()
+	app = home.ReleaseApp()
+	outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
+	var homeStatus, outpostStatus previousBuildEnrollment
+	home.Attn("enrollment", "status", "--json").JSON(t, &homeStatus)
+	remote.Attn("enrollment", "status", "--json").JSON(t, &outpostStatus)
+	if !homeStatus.IsHome || homeStatus.DaemonID != oldHomeDaemon || outpostStatus.IsHome || outpostStatus.HomeDaemonID != oldHomeDaemon {
+		t.Fatalf("after the rollback the build before home ids reads the home as %+v and the outpost as %+v, want the home and an outpost of daemon %s", homeStatus, outpostStatus, oldHomeDaemon)
+	}
+	keptEverything("the rollback", remote.ReleaseApp())
+
+	stopBoth()
+	movedAsideByTheRollback := copiesMovedAside(t, copied)
+	ssh.InstallBinary(remote, current)
+	remote.Start()
+	remote.App()
+	pidNumber, err := strconv.Atoi(strings.TrimSpace(string(pid)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pidNumber, 0); err != nil {
+		t.Fatalf("the outpost started before its home at the second upgrade, and its shell (pid %d) is gone: %v", pidNumber, err)
+	}
+	home.RunFrom(current)
+	home.InstallsOnOutposts(current, "")
+	home.Start()
+	app = home.App()
+	outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
+	keptEverything("the second upgrade", remote.App())
+	if after := copiesMovedAside(t, copied); !slices.Equal(after, movedAsideByTheRollback) {
+		t.Fatalf("the second upgrade moved the outpost's Notebook copy aside: %v, after the rollback %v", after, movedAsideByTheRollback)
+	}
+	if again := homeID(t, home); again != id {
+		t.Fatalf("the home took home id %s at the second upgrade, want %s", again, id)
+	}
+	if status := enrollmentOf(t, remote); status.Role != "outpost" || status.HomeID != id {
+		t.Fatalf("after the second upgrade the outpost's enrollment = %+v, want outpost of home %s", status, id)
+	}
+	t.Logf("the home and its outpost rolled back to the build before home ids and upgraded again outpost first; home id %s and the shell (pid %s) held; the build before home ids moved the Notebook copy %s aside at the rollback: %v", id, strings.TrimSpace(string(pid)), copied, movedAsideByTheRollback)
+
 	enrolled := enrollmentRecordOf(t, remote)
 	home.Stop()
 	daemonIDPath := filepath.Join(home.Dir, enrollment.DaemonIDFileName)
@@ -215,8 +295,10 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 	if state := notebookSyncStateOf(t, remote); state.Home != id || state.HomeDevice != newDaemon {
 		t.Fatalf("with another daemon at the home the outpost syncs with home %s device %s, want home %s device %s", state.Home, state.HomeDevice, id, newDaemon)
 	}
-	requireNoCopyMovedAside(t, copied)
-	t.Logf("(5) Notebook sync resumed into %s with daemon %s as the home's device, no copy moved aside", copied, newDaemon)
+	if after := copiesMovedAside(t, copied); !slices.Equal(after, movedAsideByTheRollback) {
+		t.Fatalf("with another daemon at the home the outpost moved its Notebook copy aside: %v, after the rollback %v", after, movedAsideByTheRollback)
+	}
+	t.Logf("(5) Notebook sync resumed into %s with daemon %s as the home's device, no copy moved aside since the rollback", copied, newDaemon)
 	home.Stop()
 	if err := os.WriteFile(daemonIDPath, replacedDaemonID, 0o600); err != nil {
 		t.Fatal(err)
@@ -232,7 +314,7 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 		t.Fatalf("the moved home runs daemon %s with home id %s, want a new daemon presenting home id %s", daemon, homeID(t, moved), id)
 	}
 	outpostStateOnConnect(movedApp, "outpost", protocol.OutpostStateConnected)
-	movedApp.AwaitScreen(shell, "upgraded-4")
+	movedApp.AwaitScreen(shell, shown)
 	movedApp.TypeLine(shell, "echo $$ > "+pidPath+"; echo moved-$((3+3))")
 	movedApp.AwaitScreen(shell, "moved-6")
 	if again := readFile(t, pidPath); !bytes.Equal(again, pid) {
@@ -299,148 +381,4 @@ func copiesMovedAside(t *testing.T, copied string) []string {
 		t.Fatal(err)
 	}
 	return aside
-}
-
-func TestAHomeAndItsOutpostRollBackToTheBuildBeforeHomeIDsAndUpgradeAgain(t *testing.T) {
-	previous := testworld.AttnBinaryFromCommit(t, buildBeforeHomeIDs)
-	current := testworld.AttnUpdateBinary(t, "home-ids", "source", "")
-	ssh := testworld.NewSSH(t)
-	remote, home := testworld.NewStack(t), testworld.NewStack(t)
-	remote.RunFrom(previous)
-	home.RunFrom(previous)
-	home.InstallsOnOutposts(previous, "")
-	ssh.Use(home.World)
-	ssh.Route("outpost", remote)
-	notebookRoot := notebookPath(home)
-	writeFileAt(t, filepath.Join(notebookRoot, "index.md"), "written before home ids")
-	copied := outpostCopyPlacement(remote, "notebook", notebookRoot)
-	t.Cleanup(func() {
-		if t.Failed() {
-			remote.LogDaemonTail()
-		}
-	})
-	home.StartRelease()
-	app := home.App()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
-	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
-	row := awaitOutpostInstall(app)
-	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {
-		t.Fatalf("Add on the build before home ids: %+v %+v", row, row.Update)
-	}
-	host := row.ID
-	remote.RunFrom(ssh.InstallPath(remote))
-	homeDaemon := protocol.Deref(app.Initial.DaemonInstanceID)
-	awaitOutpostNotebookInSync(t, app, host)
-	if !fileHolds(filepath.Join(copied, "index.md"), "written before home ids", false) {
-		t.Fatalf("the build before home ids did not sync the Notebook into %s", copied)
-	}
-	requireStdout(t, home.Attn("settings", "set", "theme", "light"), "light")
-	awaitTheme(remote.ReleaseApp(), "light")
-	shell := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
-	pidPath := filepath.Join(remote.Dir, "shell.pid")
-	app.TypeLine(shell, "echo $$ > "+pidPath+"; echo step-$((0+1))")
-	app.AwaitScreen(shell, "step-1")
-	pid := readFile(t, pidPath)
-
-	step := 1
-	keptEverything := func(label string, remoteApp *testworld.Peer) {
-		t.Helper()
-		awaitTheme(remoteApp, "light")
-		app.AwaitScreen(shell, fmt.Sprintf("step-%d", step))
-		step++
-		app.TypeLine(shell, fmt.Sprintf("echo $$ > %s; echo step-$((%d+1))", pidPath, step-1))
-		app.AwaitScreen(shell, fmt.Sprintf("step-%d", step))
-		if again := readFile(t, pidPath); !bytes.Equal(again, pid) {
-			t.Fatalf("%s: the outpost's shell pid went from %s to %s", label, pid, again)
-		}
-		name := fmt.Sprintf("step-%d.md", step)
-		writeFileAt(t, filepath.Join(notebookRoot, name), label)
-		awaitOutpostFile(t, &testworld.OutpostPair{App: app, Outpost: remote}, filepath.Join(copied, name), label, false)
-		awaitOutpostNotebookInSync(t, app, host)
-	}
-	stopBoth := func() {
-		t.Helper()
-		home.Stop()
-		requireStdout(t, remote.Attn("daemon", "stop"))
-	}
-	shellAlive := func(label string) {
-		t.Helper()
-		pidNumber, err := strconv.Atoi(strings.TrimSpace(string(pid)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := syscall.Kill(pidNumber, 0); err != nil {
-			t.Fatalf("%s: the outpost's shell (pid %d) is gone: %v", label, pidNumber, err)
-		}
-	}
-	upgrade := func(label string, outpostFirst bool) {
-		t.Helper()
-		stopBoth()
-		aside := copiesMovedAside(t, copied)
-		if outpostFirst {
-			ssh.InstallBinary(remote, current)
-			remote.Start()
-			remote.App()
-			shellAlive(label + ", the outpost started before its home")
-		}
-		home.RunFrom(current)
-		home.InstallsOnOutposts(current, "")
-		home.Start()
-		app = home.App()
-		if outpostFirst {
-			outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
-		} else {
-			outpostStateOnConnect(app, "outpost", protocol.OutpostStateRefused)
-			app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: host})
-			if row := awaitOutpostInstall(app); row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {
-				t.Fatalf("%s: Update to the build with home ids: %+v %+v", label, row, row.Update)
-			}
-		}
-		keptEverything(label, remote.App())
-		if after := copiesMovedAside(t, copied); !slices.Equal(after, aside) {
-			t.Fatalf("%s moved the outpost's Notebook copy aside: %v, before %v", label, after, aside)
-		}
-	}
-	rollBack := func(label string) {
-		t.Helper()
-		stopBoth()
-		for _, s := range []*testworld.Stack{home, remote} {
-			backups, err := filepath.Glob(filepath.Join(s.Dir, "backups", "attn-premigration-*.db"))
-			if err != nil || len(backups) != 1 {
-				t.Fatalf("%s: pre-migration backups %v %v, want the one the upgrade wrote", label, backups, err)
-			}
-			if restored := s.Attn("db", "restore", backups[0]); restored.Code != 0 {
-				t.Fatalf("attn db restore %s: %+v", backups[0], restored)
-			}
-			if err := os.Remove(backups[0]); err != nil {
-				t.Fatal(err)
-			}
-		}
-		ssh.InstallBinary(remote, previous)
-		home.RunFrom(previous)
-		home.InstallsOnOutposts(previous, "")
-		home.StartRelease()
-		app = home.ReleaseApp()
-		outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
-		var homeStatus, outpostStatus previousBuildEnrollment
-		home.Attn("enrollment", "status", "--json").JSON(t, &homeStatus)
-		remote.Attn("enrollment", "status", "--json").JSON(t, &outpostStatus)
-		if !homeStatus.IsHome || homeStatus.DaemonID != homeDaemon || outpostStatus.IsHome || outpostStatus.HomeDaemonID != homeDaemon {
-			t.Fatalf("%s: the build before home ids reads the home as %+v and the outpost as %+v, want the home and an outpost of daemon %s", label, homeStatus, outpostStatus, homeDaemon)
-		}
-		keptEverything(label, remote.ReleaseApp())
-	}
-
-	upgrade("the first upgrade", false)
-	id := homeID(t, home)
-	rollBack("the rollback")
-	upgrade("the second upgrade", true)
-	if again := homeID(t, home); again != id {
-		t.Fatalf("the home took home id %s at the second upgrade, want %s", again, id)
-	}
-	if status := enrollmentOf(t, remote); status.Role != "outpost" || status.HomeID != id {
-		t.Fatalf("after the second upgrade the outpost's enrollment = %+v, want outpost of home %s", status, id)
-	}
-	t.Logf("home %s (daemon %s) and its outpost started and bridged on each build; the home kept its home id and the shell (pid %s) its screen; no upgrade moved the Notebook copy %s aside, the build before home ids did at the rollback: %v", id, homeDaemon, strings.TrimSpace(string(pid)), copied, copiesMovedAside(t, copied))
 }

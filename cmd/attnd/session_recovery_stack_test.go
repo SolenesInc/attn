@@ -10,7 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestLiveAgentsKeepTheirStateAndSnoozeAcrossADaemonRestart(t *testing.T) {
+func TestLiveAgentsKeepTheirStateAndSnoozeAcrossADaemonRestartAndBreakThroughItWhenTheyDie(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
@@ -49,8 +49,12 @@ func TestLiveAgentsKeepTheirStateAndSnoozeAcrossADaemonRestart(t *testing.T) {
 	ask(asking)
 	snoozed, snoozedRun := start("snoozed")
 	reply(snoozed, snoozedRun, protocol.SessionStateIdle)
-	app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: protocol.SessionID(snoozed), Until: time.Now().Add(time.Hour).Format(time.RFC3339Nano)})
-	testworld.AwaitSession(app, snoozed, func(x protocol.Session) bool { return protocol.Deref(x.TurnSnoozedUntil) != "" })
+	dying, dyingRun := start("dying")
+	reply(dying, dyingRun, protocol.SessionStateWaitingInput)
+	for _, id := range []string{snoozed, dying} {
+		app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: protocol.SessionID(id), Until: time.Now().Add(time.Hour).Format(time.RFC3339Nano)})
+		testworld.AwaitSession(app, id, func(x protocol.Session) bool { return protocol.Deref(x.TurnSnoozedUntil) != "" })
+	}
 
 	s.Stop()
 	s.Start()
@@ -62,6 +66,7 @@ func TestLiveAgentsKeepTheirStateAndSnoozeAcrossADaemonRestart(t *testing.T) {
 		waiting: protocol.SessionStateWaitingInput,
 		asking:  protocol.SessionStatePendingApproval,
 		snoozed: protocol.SessionStateIdle,
+		dying:   protocol.SessionStateWaitingInput,
 	}
 	for _, x := range app.Initial.Sessions {
 		if w, ok := want[string(x.ID)]; ok && x.State != w {
@@ -72,6 +77,11 @@ func TestLiveAgentsKeepTheirStateAndSnoozeAcrossADaemonRestart(t *testing.T) {
 	if len(want) != 0 {
 		t.Errorf("sessions missing after the restart: %v", want)
 	}
+
+	dyingRun.Exit(1)
+	testworld.AwaitSession(app, dying, func(x protocol.Session) bool {
+		return protocol.Deref(x.TurnOwed) && protocol.Deref(x.TurnSnoozedUntil) == ""
+	})
 
 	app.Send(protocol.WakeTurnMessage{Cmd: protocol.CmdWakeTurn, SessionID: protocol.SessionID(snoozed)})
 	testworld.AwaitSession(app, snoozed, func(x protocol.Session) bool {

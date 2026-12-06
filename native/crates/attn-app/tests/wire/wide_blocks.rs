@@ -666,10 +666,9 @@ fn reads(world: &World) -> usize {
 }
 
 #[test]
-fn opening_a_wider_ask_without_pictures_reads_no_tile_picture_again() {
+fn a_tiles_picture_sharpens_when_its_own_column_grows_and_not_for_a_wider_ask() {
     let mut world = pictured_tile(vec![words_only()]);
-    let before = reads(&world);
-    assert_eq!(before, 1, "the tile's picture is read once");
+    assert_eq!(reads(&world), 1, "the tile's picture is read once");
     let tile = laid_out(&world, "tile.m.document.gutter");
 
     open_sheet(&mut world);
@@ -681,17 +680,9 @@ fn opening_a_wider_ask_without_pictures_reads_no_tile_picture_again() {
     );
     assert_eq!(
         reads(&world),
-        before,
+        1,
         "opening the ask read the tile's picture again"
     );
-}
-
-#[test]
-fn a_tiles_picture_sharpens_when_its_own_column_grows() {
-    let mut world = pictured_tile(vec![words_only()]);
-    open_sheet(&mut world);
-    world.settle();
-    let part = laid_out(&world, "asks.part.0");
     open_sheet(&mut world);
     world.settle();
     let (_, before_growing) = tile_picture(&world);

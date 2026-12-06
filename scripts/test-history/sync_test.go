@@ -261,54 +261,15 @@ func TestSyncUploadsEachReceiptOnceAndDownloadsTheSharedHistory(t *testing.T) {
 	if out, _, _ = w.sync(); !strings.Contains(out, "downloaded 1;") || w.shared("ci-3") == nil {
 		t.Fatalf("third sync: %s", out)
 	}
-}
 
-func TestAFailedSyncKeepsReceiptsAndSaysWhenSyncLastSucceeded(t *testing.T) {
-	w := newSyncWorld(t)
-	w.captureReceipt()
-	if _, errOut, code := w.sync(); code != 0 {
-		t.Fatalf("first sync: %s", errOut)
-	}
-	later := w.captureReceipt()
-	w.service.mu.Lock()
-	w.service.down = true
-	w.service.mu.Unlock()
-
-	_, errOut, code := w.sync()
-	if code != 1 || !strings.Contains(errOut, "sync failed") || !strings.Contains(errOut, "1 receipts wait to upload; last successful sync ") {
-		t.Fatalf("sync against an unavailable service exited %d\nstderr: %s", code, errOut)
-	}
-	if _, err := os.Stat(filepath.Join(w.spool, "receipts", later+".json")); err != nil {
-		t.Fatalf("failed sync lost the receipt: %v", err)
-	}
-
-	w.service.mu.Lock()
-	w.service.down = false
-	w.service.mu.Unlock()
-	if out, errOut, code := w.sync(); code != 0 || !strings.Contains(out, "uploaded 1 ") || w.service.stored(later) == nil {
-		t.Fatalf("sync after recovery exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	w.service = newFakeHistoryService(t)
+	w.service.add(repo, "ci-elsewhere", []byte(`{"invocation_id":"ci-elsewhere"}`))
+	if out, errOut, code := w.sync(); code != 0 || w.shared("ci-elsewhere") == nil {
+		t.Fatalf("a cursor advanced on another service skipped this one's history\nstdout: %s\nstderr: %s", out, errOut)
 	}
 }
 
-func TestARefusedReceiptIsReportedAndOfferedAgain(t *testing.T) {
-	w := newSyncWorld(t)
-	id := w.captureReceipt()
-	w.service.mu.Lock()
-	w.service.refuse[id] = true
-	w.service.mu.Unlock()
-	_, errOut, code := w.sync()
-	if code != 1 || !strings.Contains(errOut, "refused: "+id+": 409") {
-		t.Fatalf("refused sync exited %d\nstderr: %s", code, errOut)
-	}
-	w.service.mu.Lock()
-	w.service.refuse[id] = false
-	w.service.mu.Unlock()
-	if out, errOut, code := w.sync(); code != 0 || !strings.Contains(out, "uploaded 1 ") {
-		t.Fatalf("sync after the refusal cleared exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
-	}
-}
-
-func TestAReceiptWithoutARepositoryDoesNotStopTheSync(t *testing.T) {
+func TestReceiptsThatCannotUploadAreReportedAndOfferedAgain(t *testing.T) {
 	w := newSyncWorld(t)
 	module := t.TempDir()
 	for name, content := range map[string]string{
@@ -328,31 +289,34 @@ func TestAReceiptWithoutARepositoryDoesNotStopTheSync(t *testing.T) {
 	if orphan.Repo != "unknown" {
 		t.Fatalf("receipt captured outside a checkout has repo %q", orphan.Repo)
 	}
-	mine := w.captureReceipt()
-	w.service.add(w.receiptRepo(mine), "ci-0", []byte(`{"invocation_id":"ci-0"}`))
+	orphanRefused := "refused: " + orphan.InvocationID + `: repo "unknown"`
+	id := w.captureReceipt()
+	w.service.add(w.receiptRepo(id), "ci-0", []byte(`{"invocation_id":"ci-0"}`))
+	w.service.mu.Lock()
+	w.service.refuse[id] = true
+	w.service.mu.Unlock()
 
 	out, errOut, code := w.sync()
-	if code != 1 || !strings.Contains(errOut, "refused: "+orphan.InvocationID+`: repo "unknown"`) {
-		t.Fatalf("sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	if code != 1 || !strings.Contains(errOut, orphanRefused) || !strings.Contains(errOut, "refused: "+id+": 409") {
+		t.Fatalf("refused sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	if w.service.stored(mine) == nil || w.shared("ci-0") == nil {
-		t.Fatalf("the unknown-repo receipt stopped the rest of the sync\nstdout: %s\nstderr: %s", out, errOut)
-	}
-}
-
-func TestACursorFromAnotherServiceDoesNotSkipThisServicesHistory(t *testing.T) {
-	w := newSyncWorld(t)
-	w.captureReceipt()
-	w.service.add("github.com/"+checkoutRepository, "ci-0", []byte(`{"invocation_id":"ci-0"}`))
-	if out, errOut, code := w.sync(); code != 0 || w.shared("ci-0") == nil {
-		t.Fatalf("first sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	if w.shared("ci-0") == nil {
+		t.Fatalf("the refused receipts stopped the rest of the sync\nstdout: %s\nstderr: %s", out, errOut)
 	}
 
-	other := newFakeHistoryService(t)
-	other.add("github.com/"+checkoutRepository, "ci-elsewhere", []byte(`{"invocation_id":"ci-elsewhere"}`))
-	w.service = other
-	if out, errOut, code := w.sync(); code != 0 || w.shared("ci-elsewhere") == nil {
-		t.Fatalf("a cursor advanced on another service skipped this one's history\nstdout: %s\nstderr: %s", out, errOut)
+	w.setDown(true)
+	_, errOut, code = w.sync()
+	if code != 1 || !strings.Contains(errOut, "sync failed") || !strings.Contains(errOut, "2 receipts wait to upload; last successful sync ") {
+		t.Fatalf("sync against an unavailable service exited %d\nstderr: %s", code, errOut)
+	}
+
+	w.setDown(false)
+	w.service.mu.Lock()
+	w.service.refuse[id] = false
+	w.service.mu.Unlock()
+	out, errOut, code = w.sync()
+	if code != 1 || !strings.Contains(out, "uploaded 1 ") || w.service.stored(id) == nil || !strings.Contains(errOut, orphanRefused) {
+		t.Fatalf("sync after the service recovered and the refusal cleared exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 }
 

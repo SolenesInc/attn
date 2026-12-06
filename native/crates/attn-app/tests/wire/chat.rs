@@ -475,18 +475,24 @@ fn a_closed_chat_reopens_with_what_it_held_until_its_courier_answers() {
 fn an_ended_courier_leaves_what_the_chat_held_until_it_opens_again() {
     let mut world = opened();
 
-    world.daemon.emit(CourierEndedEvent {
-        courier: COURIER.into(),
-        reason: "the session closed".into(),
-        ..CourierEndedEvent::new()
-    });
-    world.settle();
+    ended(&mut world, "the session closed", None);
 
     assert_eq!(
         chat(&world).live(),
         &Live::Ended("the session closed".into())
     );
     assert_eq!(ids(&world), ["u1", "a1"]);
+    outposts(&mut world, "unreachable");
+    outposts(&mut world, "reachable");
+    assert_eq!(
+        chat(&world).live(),
+        &Live::Ended("the session closed".into())
+    );
+    assert_eq!(
+        watches(&world).len(),
+        1,
+        "an ended chat does not watch again when an outpost returns"
+    );
     world.reconnect();
     assert_eq!(
         watches(&world).len(),
@@ -620,22 +626,6 @@ fn a_chat_closed_while_its_outpost_was_away_does_not_watch_again_when_it_returns
     world.reconnect();
 
     assert_eq!(chat(&world).live(), &Live::Closed);
-    assert_eq!(watches(&world).len(), 1);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_chat_whose_session_closed_does_not_watch_again_when_its_outpost_is_reachable() {
-    let mut world = opened();
-
-    ended(&mut world, "the session closed", None);
-    outposts(&mut world, "unreachable");
-    outposts(&mut world, "reachable");
-
-    assert_eq!(
-        chat(&world).live(),
-        &Live::Ended("the session closed".into())
-    );
     assert_eq!(watches(&world).len(), 1);
     assert!(world.runtime_is_at_rest());
 }

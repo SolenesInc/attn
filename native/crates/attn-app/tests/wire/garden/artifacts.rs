@@ -146,13 +146,25 @@ fn transfers(world: &World) -> Vec<Value> {
 }
 
 #[test]
-fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses() {
-    let mut world = opened(vec![kept("report.pdf", 1234)], Vec::new(), &[], None);
+fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses_but_never_opens_a_runnable_file()
+ {
+    let mut world = opened(
+        vec![kept("report.pdf", 1234), kept("setup.command", 12)],
+        Vec::new(),
+        &[],
+        None,
+    );
 
     let item = row(&world, "artifact.report.pdf");
     assert_eq!(
         (item.role.as_str(), item.name.as_deref()),
         ("list-item", Some("report.pdf · 1,234 bytes"))
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.artifact.setup.command.open"))
+            .is_none()
     );
 
     press(&mut world, "artifact.report.pdf", "open");
@@ -170,7 +182,15 @@ fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses() {
         world.revealed_paths(),
         vec!["/notebook/seeds/s-ship11/report.pdf".to_owned()]
     );
+    press(&mut world, "artifact.setup.command", "reveal");
+    assert_eq!(
+        world.revealed_paths(),
+        vec!["/notebook/seeds/s-ship11/setup.command".to_owned()]
+    );
 
+    press(&mut world, "artifact.setup.command", "move-out");
+    world.answer_file_dialog(None);
+    assert!(transfers(&world).is_empty());
     press(&mut world, "artifact.report.pdf", "move-out");
     assert_eq!(
         world.file_dialog(),
@@ -193,33 +213,12 @@ fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses() {
 }
 
 #[test]
-fn only_reveals_a_kept_file_the_system_would_run() {
-    let mut world = opened(vec![kept("setup.command", 12)], Vec::new(), &[], None);
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.artifact.setup.command.open"))
-            .is_none()
-    );
-    press(&mut world, "artifact.setup.command", "reveal");
-    assert_eq!(
-        world.revealed_paths(),
-        vec!["/notebook/seeds/s-ship11/setup.command".to_owned()]
-    );
-    press(&mut world, "artifact.setup.command", "move-out");
-    world.answer_file_dialog(None);
-    assert!(transfers(&world).is_empty());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn keeps_a_missing_linked_file_listed_and_brings_it_in_only_when_asked() {
+fn keeps_linked_files_listed_brings_them_in_only_when_asked_and_says_why_it_was_refused() {
     let mut world = opened(
         Vec::new(),
-        vec![file("/gone/legacy.md")],
+        vec![file("/gone/legacy.md"), file("/tmp/legacy.md")],
         &["/gone/legacy.md"],
-        None,
+        Some("destination already exists"),
     );
 
     assert_eq!(
@@ -237,26 +236,15 @@ fn keeps_a_missing_linked_file_listed_and_brings_it_in_only_when_asked() {
             "legacy_reference": {"kind": "markdown_file", "path": "/gone/legacy.md"},
         })]
     );
-    assert!(world.runtime_is_at_rest());
-}
 
-#[test]
-fn leaves_a_linked_file_listed_and_says_why_when_bringing_it_in_is_refused() {
-    let mut world = opened(
-        Vec::new(),
-        vec![file("/tmp/legacy.md")],
-        &[],
-        Some("destination already exists"),
-    );
-
-    press(&mut world, "reference.0", "move-in");
-    let error = world.screen().get(Target::key("garden.reference.0.error"));
+    press(&mut world, "reference.1", "move-in");
+    let error = world.screen().get(Target::key("garden.reference.1.error"));
     assert_eq!(
         (error.role.as_str(), error.name.as_deref()),
         ("alert", Some("destination already exists"))
     );
     assert_eq!(
-        row(&world, "reference.0").name.as_deref(),
+        row(&world, "reference.1").name.as_deref(),
         Some("linked file legacy.md · /tmp")
     );
     assert!(world.runtime_is_at_rest());

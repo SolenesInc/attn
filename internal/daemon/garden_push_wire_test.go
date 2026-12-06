@@ -1,12 +1,12 @@
 package daemon_test
 
 import (
-	"github.com/victorarias/attn/internal/garden"
 	"slices"
 	"testing"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -50,21 +50,33 @@ func TestGardenPushSendsOnlyWhatChanged(t *testing.T) {
 		t.Errorf("closed_counts after wither = %+v, want withered=1", changed.ClosedCounts)
 	}
 
-	newest := plantSeedAs(t, cli, "", "newest")
+	planted, err := cli.SeedPlant("", "newest", "first body", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest := planted.ID
 	changed = nextGardenChange(app)
 	if !slices.Equal(changed.Order, []string{newest, newer}) || changed.Total != 3 {
 		t.Errorf("the change after planting orders %v of %d, want the two open seeds of 3", changed.Order, changed.Total)
 	}
-	if got := lifeSeedIDs(changed.Seeds); !slices.Equal(got, []string{newest}) {
-		t.Errorf("the change after planting carries %v, want only the new seed", got)
+	if got := lifeSeedIDs(changed.Seeds); !slices.Equal(got, []string{newest}) || changed.Seeds[0].Body != "first body" {
+		t.Errorf("the change after planting carries %+v, want only the new seed with its body", changed.Seeds)
 	}
 
 	late := w.App()
-	if got := lifeSeedIDs(late.Initial.Seeds); !slices.Equal(got, []string{newest, newer}) {
-		t.Errorf("a client connecting later starts from %v, want only open seeds", got)
+	if got := lifeSeedIDs(late.Initial.Seeds); !slices.Equal(got, []string{newest, newer}) || late.Initial.Seeds[0].Body != "first body" {
+		t.Errorf("a client connecting later starts from %+v, want only open seeds, the newest with its body", late.Initial.Seeds)
 	}
 	if late.Initial.GardenClosedCounts == nil || late.Initial.GardenClosedCounts.All.Withered != 1 {
 		t.Errorf("late client closed_counts = %+v, want withered=1", late.Initial.GardenClosedCounts)
+	}
+
+	if _, err := cli.SeedEdit(newest, "second body", garden.BodySHA256("first body"), ""); err != nil {
+		t.Fatal(err)
+	}
+	changed = nextGardenChange(app)
+	if len(changed.Seeds) != 1 || changed.Seeds[0].ID != newest || changed.Seeds[0].Body != "second body" {
+		t.Fatalf("the change after a body edit carries %+v, want the new body", changed.Seeds)
 	}
 }
 
@@ -221,26 +233,5 @@ func TestGardenPushPinsLiveSessionDispatchCrownAfterHarvestUntilSessionCloses(t 
 	}
 	if afterClose := w.App(); slices.Contains(lifeSeedIDs(afterClose.Initial.Seeds), crown) {
 		t.Fatalf("fresh client after close still received closed crown %s in %v", crown, lifeSeedIDs(afterClose.Initial.Seeds))
-	}
-}
-
-func TestGardenPushCarriesBodies(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	planted, err := cli.SeedPlant("", "Body travels", "first body", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	app := w.App()
-	if len(app.Initial.Seeds) != 1 || app.Initial.Seeds[0].Body != "first body" {
-		t.Fatalf("initial state carries %+v, want the seed's body", app.Initial.Seeds)
-	}
-
-	if _, err := cli.SeedEdit(planted.ID, "second body", garden.BodySHA256("first body"), ""); err != nil {
-		t.Fatal(err)
-	}
-	changed := nextGardenChange(app)
-	if len(changed.Seeds) != 1 || changed.Seeds[0].Body != "second body" {
-		t.Fatalf("the change after a body edit carries %+v, want the new body", changed.Seeds)
 	}
 }

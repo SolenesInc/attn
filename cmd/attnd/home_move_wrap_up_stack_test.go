@@ -248,33 +248,20 @@ func TestCancellingAMoveThatWrapsUpLiftsTheHoldAndStartsOnlyTheChiefAgain(t *tes
 	requireStdout(t, h.home.Attn("crew", "start", "scout"))
 }
 
-func TestCancellingAMoveWhileTheChiefWritesItsLetterTellsTheChiefItNeedNotClose(t *testing.T) {
-	h := newWrapUpHome(t, false)
-	mover := h.home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome"}})
-	mover.AwaitStderr("Chief: writing its letter")
-	if cancelled := homeMoveJSON(t, h.home, "rollback"); cancelled.Step != "cancelled" {
-		t.Fatalf("rollback during the wrap-up: %s", describeMove(cancelled))
-	}
-	mover.Wait()
-	inbox := h.home.Run(testworld.Invocation{Args: []string{"agent", "inbox"}, Session: h.chief})
-	t.Logf("the Chief's inbox after the cancel:\n%s", inbox.Stdout)
-	requireStdout(t, inbox, "the move ended without moving it", "If you are still in session, you need not close")
-}
-
-func TestAHomeKilledAfterItsMoveWrappedUpStartsTheChiefWithTheStoppedRunsWhenItComesBack(t *testing.T) {
+func TestAMoveAskedFromTheChiefsSessionReturnsForItsLetterAndAHomeKilledAfterItsWrapUpStartsTheChiefWithTheStoppedRunsWhenItComesBack(t *testing.T) {
 	h := newWrapUpHome(t, false)
 	h.home.Stop()
 	h.home.StartCrashingAt("home-move-fenced")
 	h.pair.App = h.home.App()
 	awaitConnected(t, h.pair.App, h.pair.Host)
 	awaitMachineNotebook(t, h.pair.App, h.pair.Host, protocol.OutpostNotebookStateInSync)
-	mover := h.home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome"}})
-	mover.AwaitStderr("Check: running")
+	asked := h.home.Run(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome"}, Session: h.chief})
+	t.Logf("attn home move, from the Chief's session:\n%s%s", asked.Stderr, asked.Stdout)
+	requireStdout(t, asked, ": wrapping-up", "agent   Chief: writing its letter", "the move waits for your letter")
 	handOff(t, h.home, h.scout, "Scout")
 	handOff(t, h.home, h.chief, "Chief")
 	h.pair.App.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(h.run)})
 	h.home.AwaitCrash()
-	mover.Wait()
 
 	next := h.home.NextLaunch()
 	h.home.Start()
@@ -290,23 +277,6 @@ func TestAHomeKilledAfterItsMoveWrappedUpStartsTheChiefWithTheStoppedRunsWhenItC
 	}
 	if !role(t, h.home).IsHome() {
 		t.Errorf("the home after the restart: %+v", role(t, h.home))
-	}
-}
-
-func TestAMoveAskedFromACrewMembersSessionReturnsForItsLetterAndGoesOnAfterTheHandoff(t *testing.T) {
-	h := newWrapUpHome(t, false)
-	h.stopRun()
-	handOff(t, h.home, h.scout, "Scout")
-
-	asked := h.home.Run(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome"}, Session: h.chief})
-	t.Logf("attn home move, from the Chief's session:\n%s%s", asked.Stderr, asked.Stdout)
-	requireStdout(t, asked, ": wrapping-up", "agent   Chief: writing its letter", "the move waits for your letter")
-	handOff(t, h.home, h.chief, "Chief")
-	h.home.AwaitStopped()
-	h.outpost.AwaitStopped()
-	h.home.Start()
-	if status := homeMoveJSON(t, h.home, "status"); status.Step != "committed" && status.Step != "applied" && status.Step != "done" {
-		t.Fatalf("the move after the Chief's handoff: %s", describeMove(status))
 	}
 }
 
@@ -415,4 +385,17 @@ func describeAgents(agents []protocol.HomeMoveAgent) string {
 		parts = append(parts, fmt.Sprintf("%s %s %s", agent.Kind, agent.Name, agent.State))
 	}
 	return strings.Join(parts, ", ")
+}
+
+func TestCancellingAMoveWhileTheChiefWritesItsLetterTellsTheChiefItNeedNotClose(t *testing.T) {
+	h := newWrapUpHome(t, false)
+	mover := h.home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome"}})
+	mover.AwaitStderr("Chief: writing its letter")
+	if cancelled := homeMoveJSON(t, h.home, "rollback"); cancelled.Step != "cancelled" {
+		t.Fatalf("rollback during the wrap-up: %s", describeMove(cancelled))
+	}
+	mover.Wait()
+	inbox := h.home.Run(testworld.Invocation{Args: []string{"agent", "inbox"}, Session: h.chief})
+	t.Logf("the Chief's inbox after the cancel:\n%s", inbox.Stdout)
+	requireStdout(t, inbox, "the move ended without moving it", "If you are still in session, you need not close")
 }

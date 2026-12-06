@@ -243,9 +243,12 @@ fn a_failed_run_that_names_a_folder_opens_the_harness_there_to_trust_it() {
 }
 
 #[test]
-fn a_superseded_run_says_so_and_a_run_opens_the_session_it_started() {
+fn a_run_opens_its_live_session_reopens_a_closed_one_and_names_a_superseded_one() {
+    let ran = |id: &str, session: &str| AutomationRunSummary {
+        session_id: Some(session.into()),
+        ..run(id)
+    };
     let superseded = AutomationRunSummary {
-        session_id: Some("s2".into()),
         seed_id: Some("s-seed01".into()),
         automation: Some(AutomationProvenance {
             definition_id: 1,
@@ -255,33 +258,14 @@ fn a_superseded_run_says_so_and_a_run_opens_the_session_it_started() {
             superseded: Some(true),
             ..AutomationProvenance::default()
         }),
-        ..run("old")
+        ..ran("old", "s2")
     };
-    let scene = Scene::of(vec![definition(1, "Sweep")]).with_runs(vec![superseded, run("none")]);
-    let mut world = opened(&scene);
-    click(&mut world, "automations.select.1");
-
-    assert!(
-        name(&world, "automations.run-open.old")
-            .unwrap()
-            .contains("Superseded session")
-    );
-    assert!(has(&world, "automations.run.none"));
-    assert!(!has(&world, "automations.run-open.none"));
-
-    click(&mut world, "automations.run-open.old");
-    let shown = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shown.last().unwrap()["session_id"], "s2");
-}
-
-#[test]
-fn a_run_whose_agent_closed_reopens_it_on_click_and_a_live_run_opens_without_a_reopen() {
-    let ran = |id: &str, session: &str| AutomationRunSummary {
-        session_id: Some(session.into()),
-        ..run(id)
-    };
-    let scene = Scene::of(vec![definition(1, "Sweep")])
-        .with_runs(vec![ran("live", "s2"), ran("done", "gone")]);
+    let scene = Scene::of(vec![definition(1, "Sweep")]).with_runs(vec![
+        superseded,
+        ran("live", "s2"),
+        ran("done", "gone"),
+        run("none"),
+    ]);
     let mut world = opened(&scene);
     let reopens: Arc<Mutex<Vec<Value>>> = Arc::default();
     let keep = reopens.clone();
@@ -289,6 +273,13 @@ fn a_run_whose_agent_closed_reopens_it_on_click_and_a_live_run_opens_without_a_r
         keep.lock().unwrap().push(r.clone())
     });
     click(&mut world, "automations.select.1");
+    assert!(
+        name(&world, "automations.run-open.old")
+            .unwrap()
+            .contains("Superseded session")
+    );
+    assert!(has(&world, "automations.run.none"));
+    assert!(!has(&world, "automations.run-open.none"));
     let shown = |world: &World| -> Vec<String> {
         world
             .daemon
@@ -590,30 +581,18 @@ fn a_refused_run_says_why_and_the_next_click_is_a_new_run() {
 }
 
 #[test]
-fn an_unanswered_run_is_still_in_flight_after_thirty_seconds_and_a_retry_reuses_it() {
-    let mut world = opened(&Scene::of(vec![definition(1, "PR reviewer")]));
+fn an_unanswered_run_says_so_and_its_retry_reuses_it_until_history_shows_it_delivered() {
+    let scene = Scene::of(vec![definition(1, "PR reviewer")]);
+    let mut world = opened(&scene);
     click(&mut world, "automations.run-now.1");
     assert!(is(&world, "automations.run-now.1", "disabled"));
     world.advance(Duration::from_secs(30));
-
     assert_eq!(
         name(&world, "automations.run-error.1").as_deref(),
         Some(
             "Run request is still in flight — it will appear in run history; clicking again retries the same run."
         )
     );
-    click(&mut world, "automations.run-now.1");
-    let ids = run_ids(&world);
-    assert_eq!(ids.len(), 2);
-    assert_eq!(ids[0], ids[1]);
-}
-
-#[test]
-fn a_retried_run_is_new_again_once_history_shows_it_delivered_and_not_while_another_is_pending() {
-    let scene = Scene::of(vec![definition(1, "PR reviewer")]);
-    let mut world = opened(&scene);
-    click(&mut world, "automations.run-now.1");
-    world.advance(Duration::from_secs(30));
     let own = run_ids(&world)[0].clone();
 
     let last_run = |key: &str, state: &str| AutomationDefinitionSummary {

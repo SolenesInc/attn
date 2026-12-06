@@ -462,7 +462,8 @@ fn the_seed_context_reads_its_latest_note_only_while_open_and_leaves_out_activit
 }
 
 #[test]
-fn the_seed_context_shows_the_newer_of_two_notes_written_in_the_same_second() {
+fn the_seed_context_shows_the_newer_of_two_notes_written_in_the_same_second_keeping_punctuation_against_its_markup()
+ {
     let value = tended_by(seed("s-work11", "Garden icons"), "s1");
     let mut world = start(vec![value.clone()], agent(None));
     show_seeds(&mut world);
@@ -477,7 +478,7 @@ fn the_seed_context_shows_the_newer_of_two_notes_written_in_the_same_second() {
             note(
                 "n-2",
                 "note",
-                "A new note arrived while the card stayed open.",
+                "The parser moved into **one module**. Callers use `parse()`, not _parse_v1_.",
                 "2026-11-16T17:02:31Z",
             ),
             note(
@@ -488,33 +489,6 @@ fn the_seed_context_shows_the_newer_of_two_notes_written_in_the_same_second() {
             ),
         ],
     );
-    assert!(says(
-        &world,
-        "A new note arrived while the card stayed open."
-    ));
-    assert!(!says(&world, "The silhouettes work at 24px."));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_seed_context_keeps_punctuation_against_the_markup_before_it() {
-    let value = tended_by(seed("s-work11", "Garden icons"), "s1");
-    let mut world = start(vec![value.clone()], agent(None));
-    show_seeds(&mut world);
-    let read = reads(&world)
-        .pop()
-        .expect("the open popover reads its seed");
-    answer(
-        &mut world,
-        &read,
-        value,
-        vec![note(
-            "n-1",
-            "note",
-            "The parser moved into **one module**. Callers use `parse()`, not _parse_v1_.",
-            "2026-11-16T17:02:31Z",
-        )],
-    );
     assert!(
         says(
             &world,
@@ -523,6 +497,8 @@ fn the_seed_context_keeps_punctuation_against_the_markup_before_it() {
         "{:?}",
         context(&world)
     );
+    assert!(!says(&world, "The silhouettes work at 24px."));
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

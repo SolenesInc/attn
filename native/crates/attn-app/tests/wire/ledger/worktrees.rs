@@ -166,7 +166,7 @@ fn sent(world: &World, cmd: &str) -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn asks_once_and_groups_worktrees_under_their_repository_and_the_branch_they_merge_into() {
+fn asks_once_groups_worktrees_by_repository_and_merge_branch_and_says_what_the_sweep_decided() {
     let world = start(vec![feat_one(), worktree(TWO, "feat/two")]);
 
     assert_eq!(rows(&world), [PATH, TWO]);
@@ -177,11 +177,6 @@ fn asks_once_and_groups_worktrees_under_their_repository_and_the_branch_they_mer
     );
     assert_eq!(world.daemon.sent_of("worktree_list").len(), 1);
     assert!(status(&world).contains("2 worktrees"));
-}
-
-#[test]
-fn says_what_the_sweep_decided_in_a_word_on_the_row_and_with_its_reason_in_the_inspector() {
-    let world = start(vec![feat_one()]);
 
     assert!(meta(&world, PATH).contains("removing in 10d"));
     assert!(meta(&world, PATH).contains("merged · ancestor"));
@@ -366,24 +361,6 @@ fn keeps_a_worktree_and_offers_the_way_back_out() {
 }
 
 #[test]
-fn shows_the_daemons_own_words_on_the_row_when_it_refuses_to_keep_a_worktree() {
-    let mut world = start(vec![feat_one()]);
-    answer(
-        &world,
-        "worktree_keep",
-        "worktree_keep_result",
-        serde_json::json!({"success": false, "error": "no worktree at that path"}),
-    );
-
-    click(&mut world, &format!("ledger.row.{PATH}.verb"));
-
-    assert_eq!(
-        name(&world, &format!("ledger.row.{PATH}.note")),
-        "no worktree at that path"
-    );
-}
-
-#[test]
 fn asks_before_deleting_and_stands_down_when_the_user_moves_on() {
     let mut world = start(vec![feat_one()]);
     answer(
@@ -461,13 +438,25 @@ fn deletes_a_clean_worktree_on_the_second_word_and_forces_a_dirty_one_while_sayi
 }
 
 #[test]
-fn keeps_a_worktree_whose_delete_the_daemon_refused_and_says_why_on_its_row() {
+fn says_the_daemons_words_on_the_row_when_it_refuses_to_keep_or_delete_a_worktree() {
     let mut world = start(vec![feat_one()]);
+    answer(
+        &world,
+        "worktree_keep",
+        "worktree_keep_result",
+        serde_json::json!({"success": false, "error": "no worktree at that path"}),
+    );
     answer(
         &world,
         "delete_worktree",
         "delete_worktree_result",
         serde_json::json!({"success": false, "error": "worktree has uncommitted changes"}),
+    );
+
+    click(&mut world, &format!("ledger.row.{PATH}.verb"));
+    assert_eq!(
+        name(&world, &format!("ledger.row.{PATH}.note")),
+        "no worktree at that path"
     );
 
     click(&mut world, "ledger.inspector.action.1");

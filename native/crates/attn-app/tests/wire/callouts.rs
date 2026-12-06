@@ -409,7 +409,8 @@ fn a_missing_fixed_anchor_refuses_the_whole_callout_and_keeps_the_one_showing() 
 }
 
 #[test]
-fn an_agent_step_in_queue_flow_opens_the_agent_list_and_enter_shows_the_agent() {
+fn an_agent_step_in_queue_flow_opens_the_agent_list_or_says_it_is_off_screen_and_enter_shows_the_agent()
+ {
     let mut world = start(queue(two()));
     assert!(!has(&world, "queue-settled.second"));
 
@@ -419,8 +420,7 @@ fn an_agent_step_in_queue_flow_opens_the_agent_list_and_enter_shows_the_agent() 
         .screen()
         .bounds(Target::key("queue-settled.second"))
         .unwrap();
-    let ring = ring(&world).unwrap();
-    assert_eq!(ring[1], row[1] - 3.0);
+    assert_eq!(ring(&world).unwrap()[1], row[1] - 3.0);
     assert_eq!(next_name(&world).as_deref(), Some("↵ Go there"));
     assert!(
         world.runtime_is_at_rest(),
@@ -433,10 +433,30 @@ fn an_agent_step_in_queue_flow_opens_the_agent_list_and_enter_shows_the_agent() 
         ["second"]
     );
     assert_eq!(card(&world), None);
+
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    show(&mut world, "hidden", vec![agent("second", "Needs you")]);
+    assert_eq!(card(&world).as_deref(), Some("Needs you"));
+    let note = world
+        .screen()
+        .find(Target::key("callout.unanchored"))
+        .unwrap();
+    assert_eq!(
+        note.name.or(note.value).as_deref(),
+        Some("Agent second isn't on screen")
+    );
+    assert!(!ring(&world).is_some());
+
+    click(&mut world, "callout.text");
+    key(&mut world, Key::Enter);
+    assert_eq!(
+        shows(&world, "desktop_show_session", "session_id"),
+        ["second", "second"]
+    );
 }
 
 #[test]
-fn a_tour_mixes_agent_and_desktop_steps_and_goes_there_only_from_the_last() {
+fn agent_and_desktop_steps_go_there_only_from_the_last_and_a_desktop_has_no_settings_button() {
     let mut world = start(two_desktops());
     show(
         &mut world,
@@ -470,30 +490,26 @@ fn a_tour_mixes_agent_and_desktop_steps_and_goes_there_only_from_the_last() {
         ["second"]
     );
     assert_eq!(card(&world), None);
-}
 
-#[test]
-fn an_agent_off_screen_shows_the_card_without_a_ring_and_enter_still_goes_there() {
-    let mut world = start(queue(two()));
-    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
-
-    show(&mut world, "hidden", vec![agent("second", "Needs you")]);
-    assert_eq!(card(&world).as_deref(), Some("Needs you"));
-    let note = world
-        .screen()
-        .find(Target::key("callout.unanchored"))
-        .unwrap();
-    assert_eq!(
-        note.name.or(note.value).as_deref(),
-        Some("Agent second isn't on screen")
+    world.open_desktop();
+    let result = show(
+        &mut world,
+        "hidden",
+        vec![step("settings-button", "Hidden")],
     );
-    assert!(!ring(&world).is_some());
+    assert_eq!(result["missing"], json!(["settings-button"]));
+    assert_eq!(card(&world), None);
 
+    let opened = world.daemon.sent_of("desktop_set_current").len();
+    show(&mut world, "go", vec![desktop_step("d2", "Go here")]);
+    assert!(ring(&world).is_some());
+    click(&mut world, "callout.text");
     key(&mut world, Key::Enter);
     assert_eq!(
-        shows(&world, "desktop_show_session", "session_id"),
-        ["second"]
+        shows(&world, "desktop_set_current", "desktop_id")[opened..],
+        ["d2"]
     );
+    assert_eq!(card(&world), None);
 }
 
 #[test]
@@ -528,31 +544,6 @@ fn home_points_at_the_home_desktop_while_home_is_one() {
             .is_some_and(|shown| shown.contains(&json!("home"))),
         "{answer}"
     );
-}
-
-#[test]
-fn settings_on_hidden_home_is_missing_and_a_desktop_step_goes_to_the_desktop() {
-    let mut world = start(two_desktops());
-    world.open_desktop();
-
-    let result = show(
-        &mut world,
-        "hidden",
-        vec![step("settings-button", "Hidden")],
-    );
-    assert_eq!(result["missing"], json!(["settings-button"]));
-    assert_eq!(card(&world), None);
-
-    let opened = world.daemon.sent_of("desktop_set_current").len();
-    show(&mut world, "go", vec![desktop_step("d2", "Go here")]);
-    assert!(ring(&world).is_some());
-    click(&mut world, "callout.text");
-    key(&mut world, Key::Enter);
-    assert_eq!(
-        shows(&world, "desktop_set_current", "desktop_id")[opened..],
-        ["d2"]
-    );
-    assert_eq!(card(&world), None);
 }
 
 #[test]

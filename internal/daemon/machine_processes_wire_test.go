@@ -19,14 +19,25 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAMachineListsAShellsProcessUnderItsSession(t *testing.T) {
+func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPidAndStartTime(t *testing.T) {
 	shell := fakeagent.Harness(protocol.SessionAgentShell)
 	w := newWorld(t, shell)
 	app := w.App()
 	fireProcessWindows(w)
 
+	sleep := exec.Command("sleep", "31338")
+	if err := sleep.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sleep.Process.Kill() })
 	if off := listProcesses(app, "", 100000); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
 		t.Fatalf("machine_processes with the feature off = %+v; want a refusal that names machines_enabled", off)
+	}
+	if off := signalProcess(app, sleep.Process.Pid, time.Now().UTC().Format(time.RFC3339Nano), protocol.MachineSignalTerm); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
+		t.Fatalf("machine_signal with the feature off = %+v; want a refusal that names machines_enabled", off)
+	}
+	if err := sleep.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("the sleep ended after a refused signal: %v", err)
 	}
 	setSetting(t, app, "machines_enabled", "true")
 
@@ -56,29 +67,11 @@ func TestAMachineListsAShellsProcessUnderItsSession(t *testing.T) {
 	if listedRows(top) != 1 || top.Processes.Total != byOwner.Processes.Total {
 		t.Fatalf("machine_processes with limit 1 lists %d of %+v; want 1 process of the same total %d", listedRows(top), top.Processes, byOwner.Processes.Total)
 	}
-}
 
-func TestAMachineSignalsAProcessOnlyByItsPidAndStartTime(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	fireProcessWindows(w)
-
-	sleep := exec.Command("sleep", "31338")
-	if err := sleep.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sleep.Process.Kill() })
-	if off := signalProcess(app, sleep.Process.Pid, time.Now().UTC().Format(time.RFC3339Nano), protocol.MachineSignalTerm); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
-		t.Fatalf("machine_signal with the feature off = %+v; want a refusal that names machines_enabled", off)
-	}
-	if err := sleep.Process.Signal(syscall.Signal(0)); err != nil {
-		t.Fatalf("the sleep ended after a refused signal: %v", err)
-	}
-	setSetting(t, app, "machines_enabled", "true")
-	listed := listProcesses(app, "31338", 100000)
-	_, process, ok := groupOf(listed, sleep.Process.Pid)
+	byFilter := listProcesses(app, "31338", 100000)
+	_, process, ok := groupOf(byFilter, sleep.Process.Pid)
 	if !ok {
-		listing, _ := json.Marshal(listed)
+		listing, _ := json.Marshal(byFilter)
 		t.Fatalf("machine_processes with filter 31338 lists no process %d, the sleep the test started: %s", sleep.Process.Pid, listing)
 	}
 	started, err := time.Parse(time.RFC3339Nano, process.StartedAt)

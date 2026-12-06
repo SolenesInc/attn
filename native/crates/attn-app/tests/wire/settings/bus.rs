@@ -112,7 +112,8 @@ fn the_bus_is_read_once_on_arrival_then_again_only_every_thirty_seconds() {
 }
 
 #[test]
-fn each_producer_shows_its_share_subjects_and_rates_and_the_quiet_tail_folds() {
+fn each_producer_shows_its_share_subjects_and_rates_the_quiet_tail_folds_and_health_findings_show_verbatim()
+ {
     let mut world = bus(BusStatusResultMessage {
         producers: vec![
             producer("session.state.changed", 232_213, 0.737, true),
@@ -120,27 +121,6 @@ fn each_producer_shows_its_share_subjects_and_rates_and_the_quiet_tail_folds() {
             producer("ticket.created", 4, 0.002, false),
             producer("plugin.installed", 1, 0.001, false),
         ],
-        ..status()
-    });
-
-    let loud = label(&world, "settings.bus.producer.session.state.changed");
-    for part in ["232,213", "73.7%", "103", "Loud"] {
-        assert!(loud.contains(part), "{part} missing from {loud}");
-    }
-    assert!(!label(&world, "settings.bus.producer.pr.updated").contains("Loud"));
-    assert!(!shows(&world, "settings.bus.producer.ticket.created"));
-    let toggle = label(&world, "settings.bus.toggle-quiet");
-    for part in ["2 quieter classes", "5 events", "0.3% of the log"] {
-        assert!(toggle.contains(part), "{part} missing from {toggle}");
-    }
-
-    click(&mut world, "settings.bus.toggle-quiet");
-    assert!(shows(&world, "settings.bus.producer.ticket.created"));
-}
-
-#[test]
-fn the_daemons_health_findings_show_verbatim() {
-    let world = bus(BusStatusResultMessage {
         health: vec![
             BusHealthEntry {
                 level: "error".into(),
@@ -158,6 +138,20 @@ fn the_daemons_health_findings_show_verbatim() {
         ..status()
     });
 
+    let loud = label(&world, "settings.bus.producer.session.state.changed");
+    for part in ["232,213", "73.7%", "103", "Loud"] {
+        assert!(loud.contains(part), "{part} missing from {loud}");
+    }
+    assert!(!label(&world, "settings.bus.producer.pr.updated").contains("Loud"));
+    assert!(!shows(&world, "settings.bus.producer.ticket.created"));
+    let toggle = label(&world, "settings.bus.toggle-quiet");
+    for part in ["2 quieter classes", "5 events", "0.3% of the log"] {
+        assert!(toggle.contains(part), "{part} missing from {toggle}");
+    }
+
+    click(&mut world, "settings.bus.toggle-quiet");
+    assert!(shows(&world, "settings.bus.producer.ticket.created"));
+
     let findings: Vec<String> = world
         .screen()
         .children(Target::key("settings.bus.health"))
@@ -172,9 +166,10 @@ fn the_daemons_health_findings_show_verbatim() {
 }
 
 #[test]
-fn a_disabled_a_pinning_an_absent_and_a_stalled_consumer_are_each_marked() {
+fn a_disabled_a_floor_holding_a_pinning_an_absent_and_a_stalled_consumer_are_each_marked() {
     let week_before_the_test_clock = "2026-11-05T09:00:00Z";
     let world = bus(BusStatusResultMessage {
+        pin_alarm_seconds: 90.0,
         consumers: vec![
             BusConsumerStatus {
                 enabled: false,
@@ -187,6 +182,13 @@ fn a_disabled_a_pinning_an_absent_and_a_stalled_consumer_are_each_marked() {
                 lag: 41_000,
                 oldest_unread_at: week_before_the_test_clock.into(),
                 ..consumer("pinner")
+            },
+            BusConsumerStatus {
+                holds_retention_floor: true,
+                pin_alarm: true,
+                pinned_bytes: 31_000,
+                lag: 41_000,
+                ..consumer("ticketwatch")
             },
             BusConsumerStatus {
                 live: false,
@@ -202,39 +204,12 @@ fn a_disabled_a_pinning_an_absent_and_a_stalled_consumer_are_each_marked() {
 
     assert!(label(&world, "settings.bus.consumer.killed").contains("Disabled"));
     let pinner = label(&world, "settings.bus.consumer.pinner");
-    assert!(pinner.contains("Retention floor"));
+    assert!(pinner.contains("Retention floor") && !pinner.contains("Pinning"));
     assert!(pinner.contains("41,000"));
     assert!(
         pinner.ends_with(", 7d"),
         "the oldest unread waits 7d: {pinner}"
     );
-    assert!(label(&world, "settings.bus.consumer.absent").contains("Not running"));
-    assert!(label(&world, "settings.bus.consumer.failing").contains("Stalled"));
-}
-
-#[test]
-fn a_retention_floor_reads_apart_from_pinning_past_the_tripwire_which_names_it_exactly() {
-    let world = bus(BusStatusResultMessage {
-        pin_alarm_seconds: 90.0,
-        consumers: vec![
-            BusConsumerStatus {
-                holds_retention_floor: true,
-                lag: 12,
-                ..consumer("ordinary")
-            },
-            BusConsumerStatus {
-                holds_retention_floor: true,
-                pin_alarm: true,
-                pinned_bytes: 31_000,
-                lag: 41_000,
-                ..consumer("ticketwatch")
-            },
-        ],
-        ..status()
-    });
-
-    let ordinary = label(&world, "settings.bus.consumer.ordinary");
-    assert!(ordinary.contains("Retention floor") && !ordinary.contains("Pinning"));
     let alarming = label(&world, "settings.bus.consumer.ticketwatch");
     assert!(alarming.contains("Pinning 30.3 KB") && !alarming.contains("Retention floor"));
     let pin = world
@@ -249,6 +224,8 @@ fn a_retention_floor_reads_apart_from_pinning_past_the_tripwire_which_names_it_e
             .is_some_and(|d| d.contains("longer than 1m30s")),
         "{pin:?}"
     );
+    assert!(label(&world, "settings.bus.consumer.absent").contains("Not running"));
+    assert!(label(&world, "settings.bus.consumer.failing").contains("Stalled"));
 }
 
 #[test]
@@ -340,18 +317,6 @@ fn a_bus_that_cannot_be_read_offers_try_again() {
     assert!(shows(&world, "settings.bus.producers"));
 }
 
-#[test]
-fn a_tables_head_is_a_row_read_as_columns() {
-    let world = bus(status());
-    let head = world
-        .screen()
-        .get(Target::key("settings.bus.producers.head"));
-    assert_eq!(
-        (head.role.as_str(), head.name.as_deref()),
-        ("row", Some("Columns"))
-    );
-}
-
 /// Every metric title of the producers' head lies inside the head as drawn.
 fn titles_show(world: &mut World) {
     let head = world.rect("settings.bus.producers.head");
@@ -365,13 +330,21 @@ fn titles_show(world: &mut World) {
 }
 
 #[test]
-fn the_metric_titles_show_in_the_smallest_window_at_the_largest_text() {
+fn the_producers_head_reads_as_columns_and_its_titles_show_in_the_smallest_window_at_the_largest_text()
+ {
     let (daemon, _) = accepting(&[("uiScale", "1.5")]);
     daemon.on("bus_status_get", answering(status()));
     let mut world = World::start(daemon);
     world.resize((800.0, 600.0));
     open(&mut world);
     click(&mut world, "settings.nav.eventBus");
+    let head = world
+        .screen()
+        .get(Target::key("settings.bus.producers.head"));
+    assert_eq!(
+        (head.role.as_str(), head.name.as_deref()),
+        ("row", Some("Columns"))
+    );
     titles_show(&mut world);
 }
 

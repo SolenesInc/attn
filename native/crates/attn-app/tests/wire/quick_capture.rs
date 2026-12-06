@@ -307,7 +307,7 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn opens_over_the_app_with_the_message_field_and_escape_hides_it_keeping_the_draft() {
+fn opens_over_the_app_with_the_message_field_and_escape_or_cmd_w_hides_it_keeping_the_draft() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);
     assert!(!world.capture_shown());
@@ -329,6 +329,19 @@ fn opens_over_the_app_with_the_message_field_and_escape_hides_it_keeping_the_dra
     open(&mut world);
     assert!(world.capture_shown());
     assert_eq!(message_text(&world), "Check the drive notes.");
+
+    type_text(&mut world, " Half a thought");
+    press(&mut world, "mod+w");
+    assert!(!world.capture_shown());
+    assert_eq!(
+        draft_on_disk(&world, PROFILE).unwrap()["text"],
+        "Check the drive notes. Half a thought"
+    );
+    open(&mut world);
+    assert_eq!(
+        message_text(&world),
+        "Check the drive notes. Half a thought"
+    );
     rest(&mut world);
 }
 
@@ -367,25 +380,17 @@ fn sends_once_to_the_member_picked_and_clears_only_after_the_daemon_kept_it() {
 }
 
 #[test]
-fn shift_enter_breaks_the_line_and_an_empty_draft_does_not_send() {
+fn the_mailbox_list_opens_with_cmd_k_or_the_send_to_button_and_picks_with_the_arrows() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);
     open(&mut world);
-    press(&mut world, "enter");
-    assert!(world.daemon.sent_of("quick_capture_send").is_empty());
-    type_text(&mut world, "one");
-    press(&mut world, "shift+enter");
-    type_text(&mut world, "two");
-    assert_eq!(message_text(&world), "one\ntwo");
-    assert!(world.daemon.sent_of("quick_capture_send").is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn the_mailbox_list_opens_with_cmd_k_and_picks_with_the_arrows() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
+    let expanded = |world: &World| {
+        world
+            .capture_screen()
+            .get(Target::key("capture.to"))
+            .is("expanded")
+    };
+    assert!(!expanded(&world));
     press(&mut world, "mod+k");
     let options: Vec<_> = world
         .capture_screen()
@@ -417,7 +422,8 @@ fn the_mailbox_list_opens_with_cmd_k_and_picks_with_the_arrows() {
     );
     assert!(shows(&world, "To: Fern"));
 
-    press(&mut world, "mod+k");
+    world.capture_gesture(|d| d.click(Target::key("capture.to")));
+    assert!(expanded(&world));
     press(&mut world, "escape");
     assert!(
         world.capture_shown(),
@@ -429,24 +435,6 @@ fn the_mailbox_list_opens_with_cmd_k_and_picks_with_the_arrows() {
             .find(Target::role("list-box"))
             .is_none()
     );
-    rest(&mut world);
-}
-
-#[test]
-fn the_send_to_button_says_whether_its_mailbox_list_is_open() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    let expanded = |world: &World| {
-        world
-            .capture_screen()
-            .get(Target::key("capture.to"))
-            .is("expanded")
-    };
-    assert!(!expanded(&world));
-    world.capture_gesture(|d| d.click(Target::key("capture.to")));
-    assert!(expanded(&world));
-    press(&mut world, "escape");
     assert!(!expanded(&world));
     rest(&mut world);
 }
@@ -682,31 +670,15 @@ fn recent_heads_each_day_with_its_date() {
         assert!(day(id).is_some(), "{id} starts a day");
         assert!(shows(&world, label), "{label} heads its day");
     }
-    rest(&mut world);
-}
 
-#[test]
-fn recent_heads_its_days_by_the_wall_clock_after_the_mac_slept() {
-    let (daemon, kept) = home();
-    let record = |id: &str, at: &str| QuickCaptureRecord {
-        id: id.into(),
-        mailbox: serde_json::from_value(json!({"kind": "crew_member", "member_id": "ada"}))
-            .unwrap(),
-        content: id.into(),
-        created_at: at.into(),
-        attachments: vec![],
-        read_at: None,
-    };
-    kept.lock().unwrap().records = vec![
-        record("then", "2026-11-11T12:00:00Z"),
-        record("this-morning", "2026-11-12T08:30:00Z"),
-    ];
-    let mut world = World::start(daemon);
     world.sleep(Duration::from_secs(24 * 60 * 60));
-    open(&mut world);
+    press(&mut world, "escape");
     world.capture_gesture(|d| d.click(Target::role("button").name("Recent messages")));
     for label in ["Nov 11", "Yesterday"] {
-        assert!(shows(&world, label), "{label} heads its day");
+        assert!(
+            shows(&world, label),
+            "{label} heads its day by the wall clock after the Mac slept"
+        );
     }
     assert!(!shows(&world, "Today"), "nothing came today");
     rest(&mut world);
@@ -1051,34 +1023,32 @@ impl Drop for ReadOnly {
 }
 
 #[test]
-fn text_pastes_into_the_message_without_attaching_anything() {
-    for content in [
-        ClipboardContent::new(" and more"),
-        ClipboardContent::new(" and more").with_html("<b> and more</b>"),
-    ] {
-        let (daemon, _) = home();
-        let mut world = World::start(daemon);
-        open(&mut world);
-        type_text(&mut world, "Existing message");
-        world.capture_gesture(|d| d.runtime.paste_content(content));
-        assert_eq!(message_text(&world), "Existing message and more");
-        assert!(
-            world
-                .capture_screen()
-                .find(Target::key("capture.files"))
-                .is_none()
-        );
-        assert!(world.daemon.sent_of("attachment_put").is_empty());
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn a_copied_web_image_attaches_beside_its_html_and_leaves_the_message_alone() {
+fn pasted_text_goes_into_the_message_and_a_copied_web_image_attaches_leaving_the_message_alone() {
     let (daemon, kept) = home();
     let mut world = World::start(daemon);
     open(&mut world);
     type_text(&mut world, "Existing message");
+    for (content, message) in [
+        (
+            ClipboardContent::new(" and more"),
+            "Existing message and more",
+        ),
+        (
+            ClipboardContent::new(" and more").with_html("<b> and more</b>"),
+            "Existing message and more and more",
+        ),
+    ] {
+        world.capture_gesture(|d| d.runtime.paste_content(content));
+        assert_eq!(message_text(&world), message);
+    }
+    assert!(
+        world
+            .capture_screen()
+            .find(Target::key("capture.files"))
+            .is_none()
+    );
+    assert!(world.daemon.sent_of("attachment_put").is_empty());
+
     let image = ClipboardImage::from_png(png()).unwrap();
     world.capture_gesture(|d| {
         d.runtime.paste_content(
@@ -1087,7 +1057,7 @@ fn a_copied_web_image_attaches_beside_its_html_and_leaves_the_message_alone() {
                 .with_image(image),
         );
     });
-    assert_eq!(message_text(&world), "Existing message");
+    assert_eq!(message_text(&world), "Existing message and more and more");
     let put = &world.daemon.sent_of("attachment_put")[0];
     assert_eq!(put["name"], "Pasted screenshot");
     assert_eq!(
@@ -1125,10 +1095,12 @@ fn a_pasted_pdf_attaches_and_sends_with_its_bytes() {
 }
 
 #[test]
-fn enter_while_composing_stays_with_the_input_method() {
+fn enter_on_an_empty_draft_sends_nothing_and_while_composing_stays_with_the_input_method() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);
     open(&mut world);
+    press(&mut world, "enter");
+    assert!(world.daemon.sent_of("quick_capture_send").is_empty());
     world.capture_gesture(|d| {
         d.runtime
             .ime(rune::Ime::Preedit("にほん".into(), None, Vec::new()))
@@ -1636,8 +1608,10 @@ fn the_panel_sizes_its_text_with_the_app() {
             * world.capture_zoom()
     };
     let unscaled = drawn(&world);
+    capture_state(&mut world, json!({"fontScale": 1})).unwrap();
 
     press_action(&mut world, Action::UiIncreaseFontSize);
+    capture_state(&mut world, json!({"fontScale": 1.1})).unwrap();
     let scales: Vec<String> = world
         .daemon
         .sent_of("set_setting")
@@ -1649,6 +1623,7 @@ fn the_panel_sizes_its_text_with_the_app() {
     assert!((drawn(&world) - unscaled * 1.1).abs() < 0.5);
 
     press_action(&mut world, Action::UiResetFontSize);
+    capture_state(&mut world, json!({"fontScale": 1})).unwrap();
     assert!((drawn(&world) - unscaled).abs() < 0.5);
     assert_eq!(message_text(&world), "Keep me");
     rest(&mut world);
@@ -1656,21 +1631,6 @@ fn the_panel_sizes_its_text_with_the_app() {
 
 fn capture_state(world: &mut World, expect: Value) -> Result<Value, String> {
     world.capture_automate("state", json!({"of": "capture", "expect": expect}))
-}
-
-#[test]
-fn the_panels_automation_waits_for_a_text_size_written_as_a_client_writes_it() {
-    let (daemon, _) = home();
-    keeping_settings(&daemon, &[]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-
-    capture_state(&mut world, json!({"fontScale": 1})).unwrap();
-    press_action(&mut world, Action::UiIncreaseFontSize);
-    capture_state(&mut world, json!({"fontScale": 1.1})).unwrap();
-    press_action(&mut world, Action::UiResetFontSize);
-    capture_state(&mut world, json!({"fontScale": 1})).unwrap();
-    rest(&mut world);
 }
 
 #[test]
@@ -1833,23 +1793,6 @@ fn hiding_gives_the_keyboard_back_only_while_the_panel_holds_it() {
         Some(false),
         "the window the person moved to keeps the keyboard"
     );
-    rest(&mut world);
-}
-
-#[test]
-fn cmd_w_hides_the_panel_keeping_the_draft() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    type_text(&mut world, "Half a thought");
-    press(&mut world, "mod+w");
-    assert!(!world.capture_shown());
-    assert_eq!(
-        draft_on_disk(&world, PROFILE).unwrap()["text"],
-        "Half a thought"
-    );
-    open(&mut world);
-    assert_eq!(message_text(&world), "Half a thought");
     rest(&mut world);
 }
 
@@ -2073,30 +2016,7 @@ fn a_keyboard_alone_reaches_every_control_of_the_panel_and_typing_stays_with_the
 }
 
 #[test]
-fn return_in_the_mailbox_list_picks_a_mailbox_even_when_a_button_had_the_keyboard() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    type_text(&mut world, "draft");
-    assert!(shows(&world, "To: Ada"));
-    press(&mut world, "shift+tab");
-    assert_eq!(capture_focus(&world).as_deref(), Some("capture.recent"));
-
-    press(&mut world, "mod+k");
-    press(&mut world, "down");
-    press(&mut world, "enter");
-    assert!(world.daemon.sent_of("quick_capture_send").is_empty());
-    assert!(
-        !shows(&world, "To: Ada"),
-        "Down and Return picked another mailbox"
-    );
-    assert_eq!(message_text(&world), "draft");
-    assert_eq!(capture_focus(&world).as_deref(), Some("capture.message"));
-    rest(&mut world);
-}
-
-#[test]
-fn the_draft_keeps_the_keyboard_when_an_assistive_client_focuses_the_send_to_list() {
+fn the_open_mailbox_list_leaves_typing_with_the_draft_and_owns_return_wherever_the_focus_is() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);
     open(&mut world);
@@ -2110,20 +2030,17 @@ fn the_draft_keeps_the_keyboard_when_an_assistive_client_focuses_the_send_to_lis
 
     press(&mut world, "escape");
     type_text(&mut world, " more");
-
     assert!(world.capture_shown());
     assert_eq!(message_text(&world), "draft more");
-    rest(&mut world);
-}
 
-#[test]
-fn return_picks_the_highlighted_mailbox_when_an_assistive_client_focuses_recent_under_the_open_list()
- {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    type_text(&mut world, "draft");
+    press(&mut world, "shift+tab");
+    assert_eq!(capture_focus(&world).as_deref(), Some("capture.recent"));
     press(&mut world, "mod+k");
+    assert_eq!(
+        capture_focus(&world).as_deref(),
+        Some("capture.message"),
+        "opening the list hands the keyboard to the message"
+    );
     world.capture_gesture(|d| {
         assert!(d.runtime.accessibility_action(
             "capture.recent",
@@ -2140,6 +2057,7 @@ fn return_picks_the_highlighted_mailbox_when_an_assistive_client_focuses_recent_
         "the open list owns Return, not the panel's default button"
     );
     assert!(shows(&world, "To: Fern"));
+    assert_eq!(message_text(&world), "draft more");
 
     press(&mut world, "enter");
     let sent = world.daemon.sent_of("quick_capture_send");

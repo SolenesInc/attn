@@ -50,7 +50,7 @@ fn terminal_background(world: &World) -> String {
 }
 
 #[test]
-fn a_scheme_and_an_override_recolor_the_window_and_its_terminals_as_they_arrive() {
+fn a_scheme_and_an_override_recolor_the_window_and_its_terminals_and_a_gone_scheme_draws_attn() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
     assert_eq!(window_background(&world), attn("ui", "bg_app"));
@@ -76,12 +76,7 @@ fn a_scheme_and_an_override_recolor_the_window_and_its_terminals_as_they_arrive(
     update(&mut world, &[]);
     assert_eq!(window_background(&world), attn("ui", "bg_app"));
     assert_eq!(terminal_background(&world), attn("terminal", "bg"));
-}
 
-#[test]
-fn a_saved_scheme_attn_no_longer_has_draws_attn_and_the_other_settings_still_apply() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
     update(&mut world, &[("color_scheme", "night"), ("theme", "light")]);
     let light = |group: &str, name: &str| {
         let file: Value = serde_json::from_str(ATTN).unwrap();
@@ -102,12 +97,19 @@ fn menu_fill(world: &World, key: &str) -> String {
 }
 
 #[test]
-fn a_standard_menu_fills_with_the_scheme_s_panel_and_its_override_as_they_arrive() {
+fn a_standard_menu_inks_the_row_the_keys_reach_and_fills_with_the_scheme_s_panel_and_override() {
     const MENU: &str = "snooze.menu.snooze-menu";
     let mut world =
         World::start(Daemon::scripted().state(queue(one_desktop(vec![turn("t-old", 30)]))));
     world.gesture(|app| app.click(Target::role("button").name("Snooze t-old")));
     assert_eq!(menu_fill(&world, MENU), attn("ui", "bg_panel"));
+    let (primary, secondary) = (attn("ui", "text_primary"), attn("ui", "text_secondary"));
+    assert_eq!(label_ink(&world, "For 30 minutes"), primary);
+    assert_eq!(label_ink(&world, "For an hour"), secondary);
+
+    world.gesture(|app| app.key(super::queue::plain(rune::Key::Down)));
+    assert_eq!(label_ink(&world, "For 30 minutes"), secondary);
+    assert_eq!(label_ink(&world, "For an hour"), primary);
 
     let queue_mode = ("queue_mode_enabled", "true");
     update(&mut world, &[queue_mode, ("color_scheme", "catppuccin")]);
@@ -135,20 +137,6 @@ fn label_ink(world: &World, label: &str) -> String {
         .find(|e| e.text.as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no {label} on screen"));
     text.text_color.expect("a label has ink").hex()[..7].to_owned()
-}
-
-#[test]
-fn a_standard_menu_draws_the_row_the_keys_reach_in_primary_ink_and_the_rest_in_secondary() {
-    let mut world =
-        World::start(Daemon::scripted().state(queue(one_desktop(vec![turn("t-old", 30)]))));
-    world.gesture(|app| app.click(Target::role("button").name("Snooze t-old")));
-    let (primary, secondary) = (attn("ui", "text_primary"), attn("ui", "text_secondary"));
-    assert_eq!(label_ink(&world, "For 30 minutes"), primary);
-    assert_eq!(label_ink(&world, "For an hour"), secondary);
-
-    world.gesture(|app| app.key(super::queue::plain(rune::Key::Down)));
-    assert_eq!(label_ink(&world, "For 30 minutes"), secondary);
-    assert_eq!(label_ink(&world, "For an hour"), primary);
 }
 
 /// The contrast of every word drawn in a `fill` inside the element keyed `within`, the element

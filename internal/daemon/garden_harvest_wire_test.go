@@ -535,16 +535,25 @@ func TestPlotsRefuseClosingBeforeAnyChildMoves(t *testing.T) {
 	})
 }
 
-func TestAMergeLeavesAPlotOpenWhenNewChildrenNeedWork(t *testing.T) {
+func TestAMergeLeavesASeedOpenWhileItStillNeedsWork(t *testing.T) {
 	github := newHarvestGitHub(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
+		setSetting(t, w.App(), "asks_enabled", "true")
 		registerSessions(t, w, cli, "closer")
 		plot := gardenNudgePlant(t, cli, "closer", "armed before the next step", "")
 		gardenNudgeMove(t, cli, "closer", plot, "tend")
 		harvestArm(t, cli, "closer", plot, github.open(82, "Finish the original work"))
 		child := gardenNudgePlant(t, cli, "closer", "new work before merge", plot)
+		questioned := gardenNudgePlant(t, cli, "closer", "armed with a question out", "")
+		harvestArm(t, cli, "closer", questioned, github.open(83, "Ship the cache"))
+		gardenNudgeMove(t, cli, "closer", questioned, "tend")
+		asked, err := cli.AskOpen("closer", questioned, cacheAsk, "", w.Path("closer"))
+		if err != nil {
+			t.Fatalf("ask about %s: %v", questioned, err)
+		}
 		github.merge(82, "Finish the original work")
+		github.merge(83, "Ship the cache")
 		w.advance(protocol.HeatHotInterval)
 		shown := lifeShow(t, cli, plot).Seed
 		if shown.Status != "parked" || shown.HarvestWhen != nil {
@@ -554,35 +563,15 @@ func TestAMergeLeavesAPlotOpenWhenNewChildrenNeedWork(t *testing.T) {
 		if !strings.Contains(notes, "Harvest-on-merge cleared:") || !strings.Contains(notes, child+" planted") {
 			t.Fatalf("the plot did not explain why it stayed open: %s", notes)
 		}
+		if waiting := lifeShow(t, cli, questioned).Seed; waiting.Status != "growing" || waiting.HarvestWhen != nil {
+			t.Fatalf("the merge closed the seed over an open ask or left the condition armed: %+v", waiting)
+		}
+		if askNotes := strings.Join(lifeNoteBodies(t, cli, questioned), "\n"); !strings.Contains(askNotes, "Harvest-on-merge cleared:") || !strings.Contains(askNotes, asked.ID) {
+			t.Fatalf("the seed did not explain why it stayed open: %s", askNotes)
+		}
 		w.advance(protocol.HeatHotInterval)
 		if after := strings.Join(lifeNoteBodies(t, cli, plot), "\n"); after != notes {
 			t.Fatalf("later refresh repeated the refusal note: %s", after)
-		}
-	})
-}
-
-func TestAMergeLeavesASeedOpenWhileItsAskWaitsForTheUser(t *testing.T) {
-	github := newHarvestGitHub(t)
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		setSetting(t, w.App(), "asks_enabled", "true")
-		registerSessions(t, w, cli, "closer")
-		seed := gardenNudgePlant(t, cli, "closer", "armed with a question out", "")
-		harvestArm(t, cli, "closer", seed, github.open(83, "Ship the cache"))
-		gardenNudgeMove(t, cli, "closer", seed, "tend")
-		asked, err := cli.AskOpen("closer", seed, cacheAsk, "", w.Path("closer"))
-		if err != nil {
-			t.Fatalf("ask about %s: %v", seed, err)
-		}
-		github.merge(83, "Ship the cache")
-		w.advance(protocol.HeatHotInterval)
-		shown := lifeShow(t, cli, seed).Seed
-		if shown.Status != "growing" || shown.HarvestWhen != nil {
-			t.Fatalf("the merge closed the seed over an open ask or left the condition armed: %+v", shown)
-		}
-		notes := strings.Join(lifeNoteBodies(t, cli, seed), "\n")
-		if !strings.Contains(notes, "Harvest-on-merge cleared:") || !strings.Contains(notes, asked.ID) {
-			t.Fatalf("the seed did not explain why it stayed open: %s", notes)
 		}
 	})
 }

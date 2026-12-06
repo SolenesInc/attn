@@ -55,7 +55,7 @@ fn alert(world: &World) -> Option<String> {
 }
 
 #[test]
-fn harvests_from_the_state_label_with_what_got_done() {
+fn shows_why_the_daemon_refused_a_wither_then_harvests_from_the_state_label_with_what_got_done() {
     let world = &mut page(
         vec![status(seed("s-grow11", "growing work"), "growing")],
         "growing work",
@@ -68,6 +68,23 @@ fn harvests_from_the_state_label_with_what_got_done() {
         "{}",
         world.screen()
     );
+    world.gesture(|app| app.click(Target::role("menu-item").name("Wither…")));
+    key(world, Key::Enter);
+    let sent = world.daemon.sent_of("seed_transition");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["verb"], "wither");
+    assert!(sent[0].get("reason").is_none());
+    answer(world, Some("seed s-grow11 has open children"));
+    assert_eq!(
+        alert(world).as_deref(),
+        Some("seed s-grow11 has open children")
+    );
+    assert_eq!(
+        focused_key(world).as_deref(),
+        Some("garden.state.wither.field")
+    );
+
+    world.gesture(|app| app.click(Target::key(STATE)));
     world.gesture(|app| app.click(Target::role("menu-item").name("Harvest…")));
     assert!(moves(world).is_empty());
     assert_eq!(
@@ -76,7 +93,7 @@ fn harvests_from_the_state_label_with_what_got_done() {
     );
 
     key(world, Key::Enter);
-    assert!(world.daemon.sent_of("seed_transition").is_empty());
+    assert_eq!(world.daemon.sent_of("seed_transition").len(), 1);
     assert_eq!(
         alert(world).as_deref(),
         Some("harvesting s-grow11 records what got done")
@@ -85,11 +102,11 @@ fn harvests_from_the_state_label_with_what_got_done() {
     world.gesture(|app| app.type_text("shipped it"));
     key(world, Key::Enter);
     let sent = world.daemon.sent_of("seed_transition");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["seed_id"], "s-grow11");
-    assert_eq!(sent[0]["verb"], "harvest");
-    assert_eq!(sent[0]["reason"], "shipped it");
-    assert!(sent[0].get("force").is_none());
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["seed_id"], "s-grow11");
+    assert_eq!(sent[1]["verb"], "harvest");
+    assert_eq!(sent[1]["reason"], "shipped it");
+    assert!(sent[1].get("force").is_none());
     answer(world, None);
 
     assert!(
@@ -99,30 +116,6 @@ fn harvests_from_the_state_label_with_what_got_done() {
             .is_none()
     );
     assert_eq!(focused_key(world).as_deref(), Some(STATE));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn shows_why_the_daemon_refuses_to_close_a_plot() {
-    let world = &mut page(vec![plot("s-plot11", "open plot", "")], "open plot");
-
-    world.gesture(|app| app.click(Target::key(STATE)));
-    world.gesture(|app| app.click(Target::role("menu-item").name("Wither…")));
-    key(world, Key::Enter);
-    let sent = world.daemon.sent_of("seed_transition");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["verb"], "wither");
-    assert!(sent[0].get("reason").is_none());
-    answer(world, Some("plot s-plot11 has open children"));
-
-    assert_eq!(
-        alert(world).as_deref(),
-        Some("plot s-plot11 has open children")
-    );
-    assert_eq!(
-        focused_key(world).as_deref(),
-        Some("garden.state.wither.field")
-    );
     assert!(world.runtime_is_at_rest());
 }
 

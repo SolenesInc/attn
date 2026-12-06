@@ -271,9 +271,16 @@ func TestAnOutpostWorksInItsProfilesOwnNotebookFolder(t *testing.T) {
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	first := outpostCopyPlacement(outpost, "notebook", notebookPath(home))
+	writeFileAt(t, filepath.Join(first, "from-outpost.md"), "the outpost sends this folder's index")
+	awaitHomeFile(t, pair.App, home, notebookPath(home, "from-outpost.md"), "the outpost sends this folder's index", false)
 	own := filepath.Join(home.Dir, "Profile Notebook")
 	writeFileAt(t, filepath.Join(own, "from-home.md"), "written at the home")
+	watcher, mark := pair.App, pair.App.EventCount()
+	resume := pair.SSH.PauseInput(pair.Destination)
 	requireStdout(t, home.Attn("settings", "set", "notebook.root", own), "notebook.root = "+own)
+	writeFileAt(t, filepath.Join(first, "in-flight.md"), "written before the outpost hears the folder changed")
+	resume()
 	pair.App = home.App()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	seed := plant(t, home, "Profile notebook", "-m", "Its files sync with the outpost")
@@ -286,6 +293,17 @@ func TestAnOutpostWorksInItsProfilesOwnNotebookFolder(t *testing.T) {
 	}
 	writeFileAt(t, filepath.Join(own, "later.md"), "written after the first sync")
 	awaitOutpostFile(t, pair, filepath.Join(copied, "later.md"), "written after the first sync", false)
+	for _, raw := range watcher.Log()[mark:] {
+		var update protocol.OutpostsUpdatedMessage
+		if json.Unmarshal(raw, &update) != nil || update.Event != protocol.EventOutpostsUpdated {
+			continue
+		}
+		for _, row := range update.Outposts {
+			if row.Notebook != nil && strings.Contains(protocol.Deref(row.Notebook.Error), "Notebook stream") {
+				t.Fatalf("the folder change showed a stream error: %s", *row.Notebook.Error)
+			}
+		}
+	}
 	source := filepath.Join(outpost.Dir, "evidence.md")
 	writeFileAt(t, source, "from the outpost")
 	var attached protocol.SeedArtifactTransferResult
@@ -306,7 +324,7 @@ func TestAnOutpostWorksInItsProfilesOwnNotebookFolder(t *testing.T) {
 	if listed := outpost.Attn("settings", "list"); strings.Contains(listed.Stdout, "notebook.root ") {
 		t.Fatalf("the outpost lists notebook.root with a value it does not hold:\n%s", listed.Stdout)
 	}
-	t.Logf("profile folder %s synced to %s; home writes arrived; outpost attach landed in %s before returning; seed show printed the copy's seed folder; an outpost shell's notebook.root.effective names the copy", own, copied, filepath.Join(own, "seeds", seed.ID))
+	t.Logf("profile folder %s synced to %s while the outpost wrote to its old copy, with no stream error; home writes arrived; outpost attach landed in %s before returning; seed show printed the copy's seed folder; an outpost shell's notebook.root.effective names the copy", own, copied, filepath.Join(own, "seeds", seed.ID))
 }
 
 func TestChangingANotebookFolderWhilePairedStartsAFreshSyncedFolder(t *testing.T) {
@@ -594,79 +612,6 @@ func TestADeadNotebookStreamCannotOverwriteItsReplacement(t *testing.T) {
 	}
 }
 
-func TestChangingANotebookFolderWhileTheOutpostWritesToItShowsNoStreamError(t *testing.T) {
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	first := outpostCopyPlacement(outpost, "notebook", notebookPath(home))
-	second := filepath.Join(home.Dir, "second")
-	writeFileAt(t, filepath.Join(second, "second.md"), "in the second folder")
-	writeFileAt(t, filepath.Join(first, "from-outpost.md"), "the outpost sends this folder's index")
-	awaitHomeFile(t, pair.App, home, notebookPath(home, "from-outpost.md"), "the outpost sends this folder's index", false)
-
-	watcher, mark := pair.App, pair.App.EventCount()
-	resume := pair.SSH.PauseInput(pair.Destination)
-	requireStdout(t, home.Attn("settings", "set", "notebook.root", second))
-	writeFileAt(t, filepath.Join(first, "in-flight.md"), "written before the outpost hears the folder changed")
-	resume()
-
-	pair.App = home.App()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	moved := outpostCopyPlacement(outpost, "second", second)
-	writeFileAt(t, filepath.Join(second, "after-change.md"), "synced by the same stream")
-	awaitOutpostFile(t, pair, filepath.Join(moved, "after-change.md"), "synced by the same stream", false)
-	for _, raw := range watcher.Log()[mark:] {
-		var update protocol.OutpostsUpdatedMessage
-		if json.Unmarshal(raw, &update) != nil || update.Event != protocol.EventOutpostsUpdated {
-			continue
-		}
-		for _, row := range update.Outposts {
-			if row.Notebook != nil && strings.Contains(protocol.Deref(row.Notebook.Error), "Notebook stream") {
-				t.Fatalf("the folder change showed a stream error: %s", *row.Notebook.Error)
-			}
-		}
-	}
-	t.Logf("the folder changed while the outpost wrote to the old one; the row showed no stream error, reached in sync without the retry timer firing, and after-change.md reached %s", moved)
-}
-
-func TestNotebookMarkerErrorReachesHomeBeforeOutpostBridgeRegistration(t *testing.T) {
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	writeNotebookFile(t, home, "index.md", "kept through reconnect")
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	copied := reportedCopy(t, outpost, plant(t, home, "Copy probe").ID)
-	home.Stop()
-	outpost.Stop()
-	if err := os.Remove(filepath.Join(copied, ".attn", "notebook-sync")); err != nil {
-		t.Fatal(err)
-	}
-	accept := outpost.PauseAt(pausepoint.OutpostBridgeAccept)
-	reported := outpost.PauseAt(pausepoint.NotebookReportSent)
-	outpost.Start()
-	remoteApp := outpost.App()
-	if reason, _ := remoteApp.Initial.Settings["notebook_sync_last_error"].(string); !strings.Contains(reason, "folder marker missing") {
-		testworld.Await(remoteApp, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-			reason, _ := m.Settings["notebook_sync_last_error"].(string)
-			return strings.Contains(reason, "folder marker missing")
-		})
-	}
-	home.Start()
-	accept.Await()
-	reported.Await()
-	rows := home.App().Initial.Outposts
-	if len(rows) != 1 || rows[0].Notebook == nil || rows[0].Notebook.State != protocol.OutpostNotebookStateError || !strings.Contains(protocol.Deref(rows[0].Notebook.Error), "folder marker missing") {
-		t.Fatalf("first report did not expose marker error before bridge registration: %+v", rows)
-	}
-	t.Logf("before outpost bridge registration, home row reports %s", protocol.Deref(rows[0].Notebook.Error))
-	reported.Release()
-	accept.Release()
-	if _, err := os.Stat(filepath.Join(copied, ".attn", "notebook-sync")); !os.IsNotExist(err) {
-		t.Fatalf("missing marker was recreated: %v", err)
-	}
-}
-
 func awaitOutpostSyncState(t *testing.T, outpostApp *testworld.Peer, mark int, state, reason string) {
 	t.Helper()
 	shows := func(settings map[string]any) bool {
@@ -885,4 +830,41 @@ func TestOneProfilesNotebookFolderFailsAloneAndOnlyItNamesItsConflictCopies(t *t
 		t.Fatal("Side's folder did not sync after its copy was cleared")
 	}
 	t.Log("after the blocking file was removed and both daemons restarted, Side's folder synced")
+}
+
+func TestNotebookMarkerErrorReachesHomeBeforeOutpostBridgeRegistration(t *testing.T) {
+	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	writeNotebookFile(t, home, "index.md", "kept through reconnect")
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	copied := reportedCopy(t, outpost, plant(t, home, "Copy probe").ID)
+	home.Stop()
+	outpost.Stop()
+	if err := os.Remove(filepath.Join(copied, ".attn", "notebook-sync")); err != nil {
+		t.Fatal(err)
+	}
+	accept := outpost.PauseAt(pausepoint.OutpostBridgeAccept)
+	reported := outpost.PauseAt(pausepoint.NotebookReportSent)
+	outpost.Start()
+	remoteApp := outpost.App()
+	if reason, _ := remoteApp.Initial.Settings["notebook_sync_last_error"].(string); !strings.Contains(reason, "folder marker missing") {
+		testworld.Await(remoteApp, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			reason, _ := m.Settings["notebook_sync_last_error"].(string)
+			return strings.Contains(reason, "folder marker missing")
+		})
+	}
+	home.Start()
+	accept.Await()
+	reported.Await()
+	rows := home.App().Initial.Outposts
+	if len(rows) != 1 || rows[0].Notebook == nil || rows[0].Notebook.State != protocol.OutpostNotebookStateError || !strings.Contains(protocol.Deref(rows[0].Notebook.Error), "folder marker missing") {
+		t.Fatalf("first report did not expose marker error before bridge registration: %+v", rows)
+	}
+	t.Logf("before outpost bridge registration, home row reports %s", protocol.Deref(rows[0].Notebook.Error))
+	reported.Release()
+	accept.Release()
+	if _, err := os.Stat(filepath.Join(copied, ".attn", "notebook-sync")); !os.IsNotExist(err) {
+		t.Fatalf("missing marker was recreated: %v", err)
+	}
 }

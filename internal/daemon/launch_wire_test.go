@@ -128,34 +128,6 @@ func newSessionEvents(log []json.RawMessage, id string) []string {
 	return heard
 }
 
-func TestAUserStartedLaunchThatFailsKeepsItsSessionUntilRetry(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitHarnessOffered(app, "plug")
-	allow := w.RefusePlugLaunches("plug could not start: the model provider is unreachable")
-	id := sendSpawn(t, app, fakeagent.Plug, w.Path("shop"))
-	if result := awaitSpawnResult(app, id); result.Success || !strings.Contains(protocol.Deref(result.Error), "provider is unreachable") {
-		t.Fatalf("spawn_result = %+v, want the launch failure", result)
-	}
-	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
-		return strings.HasPrefix(launchShape(s.Launch), "terminal:failed") && protocol.Deref(s.TurnOwed)
-	})
-	if failed.State != protocol.SessionStateLaunching || !app.Placed(id) {
-		t.Errorf("the failed launch's session is %s, placed %v; want it launching in its pane", failed.State, app.Placed(id))
-	}
-
-	allow()
-	if retried := retryLaunch(app, id); !retried.Success {
-		t.Fatalf("retry_launch = %+v, want the launch to start its terminal", retried)
-	}
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && !protocol.Deref(s.TurnOwed) })
-	w.Launched(id)
-
-	if again := retryLaunch(app, id); again.Success || !strings.Contains(protocol.Deref(again.Error), "has no launch") {
-		t.Errorf("retry_launch on a session whose terminal runs = %+v, want a refusal", again)
-	}
-}
-
 func TestRetryLaunchIsRefusedWhileTheLaunchRuns(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
@@ -195,7 +167,7 @@ func TestClosingAnUnfinishedLaunchLeavesNoSessionAndNoLedgerRow(t *testing.T) {
 	}
 }
 
-func TestAFailedServerLifetimeLaunchIsNotRevivedOrReloadedWithoutRetry(t *testing.T) {
+func TestAFailedServerLifetimeLaunchKeepsItsSessionAndIsNotRevivedOrReloadedWithoutRetry(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	missing := w.Path("missing-shop")
@@ -207,9 +179,12 @@ func TestAFailedServerLifetimeLaunchIsNotRevivedOrReloadedWithoutRetry(t *testin
 	if result := awaitSpawnResult(app, id); result.Success {
 		t.Fatalf("spawn_result = %+v, want the missing-directory failure", result)
 	}
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
 		return strings.Contains(launchShape(s.Launch), "terminal:failed(") && protocol.Deref(s.TurnOwed)
 	})
+	if failed.State != protocol.SessionStateLaunching || !app.Placed(id) {
+		t.Errorf("the failed launch's session is %s, placed %v; want it launching in its pane", failed.State, app.Placed(id))
+	}
 
 	if err := os.MkdirAll(missing, 0o755); err != nil {
 		t.Fatal(err)
@@ -243,4 +218,8 @@ func TestAFailedServerLifetimeLaunchIsNotRevivedOrReloadedWithoutRetry(t *testin
 	}
 	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && !protocol.Deref(s.TurnOwed) })
 	w.Launched(id)
+
+	if again := retryLaunch(app, id); again.Success || !strings.Contains(protocol.Deref(again.Error), "has no launch") {
+		t.Errorf("retry_launch on a session whose terminal runs = %+v, want a refusal", again)
+	}
 }

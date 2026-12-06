@@ -100,7 +100,7 @@ func TestAStagedTreeStagesTheOutpostWhileTheHomeRunsTheOldBuildThenSwitchesBothK
 	t.Logf("update start printed:\n%s", result.Stdout)
 }
 
-func TestAStagedTreeWithNoDaemonExitsThreeAndChangesNothing(t *testing.T) {
+func TestAStagedTreeExitsThreeAndChangesNothingWithNoDaemonOrTheRunningBuild(t *testing.T) {
 	install := newSourceInstall(t)
 	oldHome := fileBytes(t, filepath.Join(install.tree, "bin", "attnd"))
 	checkout := stagedCheckout(t, install)
@@ -110,12 +110,8 @@ func TestAStagedTreeWithNoDaemonExitsThreeAndChangesNothing(t *testing.T) {
 	if !bytes.Equal(fileBytes(t, filepath.Join(install.tree, "bin", "attnd")), oldHome) {
 		t.Fatal("the install changed")
 	}
-}
 
-func TestAStagedTreeOfTheRunningDaemonExitsThreeAndStartsNoRun(t *testing.T) {
-	install := newSourceInstall(t)
 	install.start(t)
-	checkout := stagedCheckout(t, install)
 	for _, name := range []string{"attn", "attnd"} {
 		writeFixtureFile(t, filepath.Join(checkout, name), string(fileBytes(t, filepath.Join(install.tree, "bin", name))), 0o755)
 	}

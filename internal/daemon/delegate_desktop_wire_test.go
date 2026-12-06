@@ -96,78 +96,61 @@ func TestADelegateLandsOnTheDesktopItsCallerNames(t *testing.T) {
 }
 
 func TestALaunchOntoAMissingDesktopDropsTheAnchorAndRecreatesOnlyNumberedTargets(t *testing.T) {
-	for _, numbered := range []bool{true, false} {
-		t.Run(fmt.Sprintf("numbered=%t", numbered), func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app := w.App()
-			source, current, sourcePane := w.RequestSpawn(app, fakeagent.Codex, w.Path("source"))
-			w.Launched(string(source.ID))
-			target, want := "desktop-missing", current
-			if numbered {
-				target = profiles.NumberedDesktopID(app.SelectedProfile(), 7)
-				want = target
-			}
-			spawned, desktopID, _ := w.RequestSpawn(app, fakeagent.Codex, w.Path("launched"), func(m *protocol.SpawnSessionMessage) {
-				m.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(target), AnchorPaneID: protocol.Ptr("missing-anchor")}
-			})
-			if !spawned.Success || desktopID != want {
-				t.Fatalf("spawn = %+v on %s; want success on %s", spawned, desktopID, want)
-			}
-			w.Launched(string(spawned.ID))
-			arrangement := viewProfile(t, w, app.SelectedProfile())
-			if arrangement.profile.CurrentDesktopID != current {
-				t.Errorf("current desktop = %s; want %s", arrangement.profile.CurrentDesktopID, current)
-			}
-			for _, desktop := range arrangement.desktops {
-				if desktop.ID == current && desktop.ActivePaneID != sourcePane {
-					t.Errorf("current desktop shows %s; want caller %s", desktop.ActivePaneID, sourcePane)
-				}
-			}
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	profile := app.SelectedProfile()
+	cwd := w.Path("source")
+	source, current, sourcePane := w.RequestSpawn(app, fakeagent.Codex, cwd)
+	w.Launched(string(source.ID))
+	numbered := profiles.NumberedDesktopID(profile, 8)
+	for _, launch := range []struct{ name, desktop, want string }{
+		{name: "numbered", desktop: numbered, want: numbered},
+		{name: "unnumbered", desktop: "desktop-missing", want: current},
+	} {
+		spawned, desktopID, _ := w.RequestSpawn(app, fakeagent.Codex, w.Path(launch.name), func(m *protocol.SpawnSessionMessage) {
+			m.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(launch.desktop), AnchorPaneID: protocol.Ptr("missing-anchor")}
 		})
+		if !spawned.Success || desktopID != launch.want {
+			t.Fatalf("the %s spawn = %+v on %s; want success on %s", launch.name, spawned, desktopID, launch.want)
+		}
+		w.Launched(string(spawned.ID))
 	}
-}
 
-func TestADelegateRecreatesAMissingNumberedDesktop(t *testing.T) {
-	for _, byID := range []bool{false, true} {
-		t.Run(fmt.Sprintf("by-id=%t", byID), func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app := w.App()
-			cwd := w.Path("notes")
-			source, current, sourcePane := w.RequestSpawn(app, fakeagent.Codex, cwd)
-			target := profiles.NumberedDesktopID(app.SelectedProfile(), 7)
-			for _, desktop := range w.App().Initial.Desktops {
-				if desktop.ID == target {
-					t.Fatal("desktop 7 already exists before delegation")
-				}
-			}
-			request := brief(cwd, "Watch the deploy")
-			request.Agent = protocol.Ptr("codex")
-			request.SourceSessionID = protocol.Ptr(source.ID)
-			request.Desktop = protocol.Ptr("7")
-			if byID {
-				request.Desktop = protocol.Ptr(target)
-				request.Label = protocol.Ptr("Watcher")
-			}
-			result, err := w.Client().Delegate(request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if protocol.Deref(result.DesktopID) != target {
-				t.Fatalf("delegate landed on %s; want recreated %s", protocol.Deref(result.DesktopID), target)
-			}
-			arrangement := viewProfile(t, w, app.SelectedProfile())
-			if arrangement.profile.CurrentDesktopID != current {
-				t.Fatalf("current desktop = %s; want %s", arrangement.profile.CurrentDesktopID, current)
-			}
-			desktop := arrangement.desktops[target]
-			if protocol.Deref(desktop.ShortcutSlot) != 7 || len(desktop.Panes) != 1 || desktop.Panes[0].SessionID != result.SessionID {
-				t.Errorf("recreated desktop = %+v; want slot 7 holding the delegate", desktop)
-			}
-			caller := arrangement.desktops[current]
-			if len(caller.Panes) != 1 || caller.ActivePaneID != sourcePane {
-				t.Errorf("caller desktop = %+v; want only the caller, still active", caller)
-			}
-		})
+	delegates := map[int]protocol.SessionID{}
+	for _, delegation := range []struct {
+		slot int
+		ref  string
+	}{
+		{slot: 7, ref: "7"},
+		{slot: 9, ref: profiles.NumberedDesktopID(profile, 9)},
+	} {
+		request := brief(cwd, "Watch the deploy")
+		request.Agent = protocol.Ptr("codex")
+		request.SourceSessionID = protocol.Ptr(source.ID)
+		request.Label = protocol.Ptr(fmt.Sprintf("watcher-%d", delegation.slot))
+		request.Desktop = protocol.Ptr(delegation.ref)
+		result, err := w.Client().Delegate(request)
+		if err != nil {
+			t.Fatalf("delegating onto %s: %v", delegation.ref, err)
+		}
+		if target := profiles.NumberedDesktopID(profile, delegation.slot); protocol.Deref(result.DesktopID) != target {
+			t.Fatalf("the delegate for %s landed on %s; want recreated %s", delegation.ref, protocol.Deref(result.DesktopID), target)
+		}
+		delegates[delegation.slot] = result.SessionID
+	}
+
+	arrangement := viewProfile(t, w, profile)
+	if arrangement.profile.CurrentDesktopID != current {
+		t.Errorf("current desktop = %s; want %s", arrangement.profile.CurrentDesktopID, current)
+	}
+	if caller := arrangement.desktops[current]; caller.ActivePaneID != sourcePane {
+		t.Errorf("current desktop shows %s; want caller %s", caller.ActivePaneID, sourcePane)
+	}
+	for slot, delegate := range delegates {
+		desktop := arrangement.desktops[profiles.NumberedDesktopID(profile, slot)]
+		if protocol.Deref(desktop.ShortcutSlot) != slot || len(desktop.Panes) != 1 || desktop.Panes[0].SessionID != delegate {
+			t.Errorf("recreated desktop = %+v; want slot %d holding only the delegate", desktop, slot)
+		}
 	}
 }
 

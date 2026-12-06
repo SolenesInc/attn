@@ -12,7 +12,6 @@ import (
 	"testing/synctest"
 
 	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/github/mockserver"
@@ -433,34 +432,6 @@ func waitingTenderOnHome(t *testing.T, w *world) (*protocol.DelegateResult, prot
 		t.Fatalf("the Waiting row of %s is %+v, want the note, the closed session it resumes, and Wake now and Cancel", seed, row)
 	}
 	return delegated, tile
-}
-
-func TestWakeNowOnHomesWaitingRowResumesTheClosedTenderWithItsNoteAndTheRowEnds(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	delegated, tile := waitingTenderOnHome(t, w)
-	session, seed := string(delegated.SessionID), delegated.SeedID
-
-	mark := len(app.Log())
-	if ran := runViewCommandOn(t, app, tile, "wake-now", listOf(t, tile.View, "waits"), seed); !ran.Success {
-		t.Fatalf("wake-now on the waiting row: %s", protocol.Deref(ran.Error))
-	}
-	w.awaitJobsSettled()
-	resumed := w.Launched(session)
-	if !resumed.Resumed {
-		t.Fatalf("Wake now ran %s %q, want it resuming the tender's conversation", resumed.Harness, resumed.Argv)
-	}
-	if got := resumed.DeliveredPrompt(); !strings.Contains(got, waitNote) {
-		t.Fatalf("the tender woken now received %q, want its wait note", got)
-	}
-	if mail := seedMail(t, cli, session, seed); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != "seed-wait-wake-now" {
-		t.Fatalf("the woken tender's seed mailbox holds %+v, want the wake", mail)
-	}
-	endedBy(t, cli, seed, protocol.SeedWaitEndCauseWakeNow, true)
-	homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
-		_, waiting := waitRowFor(t, v, "waits", seed)
-		return !waiting
-	})
 }
 
 func TestWakeNowOnAWaitWhoseWorktreeIsGoneLeavesItWaitingAndOffersResumeHereAndHandOver(t *testing.T) {

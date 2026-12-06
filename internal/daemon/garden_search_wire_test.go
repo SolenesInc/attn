@@ -83,13 +83,6 @@ func TestSeedSearchMatchesWordsAndIdentifiers(t *testing.T) {
 				}
 			}
 		}
-	})
-}
-
-func TestSeedSearchMatchesUnicodeWords(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app := w.App()
-		cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
 		for _, tc := range []struct{ text, query string }{
 			{"landmine—decision", "decision"},
 			{"say “quoted” here", "quoted"},

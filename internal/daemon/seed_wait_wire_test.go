@@ -625,9 +625,9 @@ func rewriteSeedsAsOlderBuild(t *testing.T, w *world, statuses map[string]string
 	}
 }
 
-func TestSeedWaitWakeNowCommandWakesTenderEarlyAndValidatesArguments(t *testing.T) {
+func TestWakeNowWakesAClosedTenderEarlyOnceAndCancelEndsAWaitWithoutWaking(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
+	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "sender", "bystander")
 	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "wake-now-cli")
 	first := w.Launched(string(delegated.SessionID))
@@ -667,35 +667,9 @@ func TestSeedWaitWakeNowCommandWakesTenderEarlyAndValidatesArguments(t *testing.
 	if _, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true}); err == nil {
 		t.Fatal("seed wait --wake-now on an ended wait succeeded; want wrong_state refusal")
 	}
-}
-
-func TestSeedWaitEndOverWebSocketWakesOrCancelsAWaitingSeed(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "ws-wait-end")
-	first := w.Launched(string(delegated.SessionID))
-	first.Prompted()
-	waitingAndClosed(t, w, cli, delegated, first)
-
-	woke := testworld.Request(app, protocol.SeedWaitEndMessage{
-		Cmd: protocol.CmdSeedWaitEnd, RequestID: "wake-1", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionWakeNow,
-	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "wake-1" })
-	if !woke.Success {
-		t.Fatalf("seed_wait_end wake_now: %+v", woke)
-	}
-	resumed := w.Launched(string(delegated.SessionID))
-	if !resumed.Resumed || resumed.ConversationID != first.ConversationID {
-		t.Fatalf("seed_wait_end wake_now ran %s %q, want it resuming conversation %s", resumed.Harness, resumed.Argv, first.ConversationID)
-	}
-	if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != "seed-wait-wake-now" {
-		t.Fatalf("the tender woken by seed_wait_end holds %+v, want the wake-now notice", mail)
-	}
-	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseWakeNow, true)
-
 	again := testworld.Request(app, protocol.SeedWaitEndMessage{
-		Cmd: protocol.CmdSeedWaitEnd, RequestID: "wake-2", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionWakeNow,
-	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "wake-2" })
+		Cmd: protocol.CmdSeedWaitEnd, RequestID: "wake-again", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionWakeNow,
+	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "wake-again" })
 	if again.Success || !strings.Contains(protocol.Deref(again.Error), "no longer waits") {
 		t.Fatalf("seed_wait_end wake_now on ended wait = %+v, want error naming no longer waits", again)
 	}
@@ -704,8 +678,8 @@ func TestSeedWaitEndOverWebSocketWakesOrCancelsAWaitingSeed(t *testing.T) {
 		t.Fatalf("second wait: %v", err)
 	}
 	canceled := testworld.Request(app, protocol.SeedWaitEndMessage{
-		Cmd: protocol.CmdSeedWaitEnd, RequestID: "cancel-1", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionCancel,
-	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "cancel-1" })
+		Cmd: protocol.CmdSeedWaitEnd, RequestID: "cancel", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionCancel,
+	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "cancel" })
 	if !canceled.Success {
 		t.Fatalf("seed_wait_end cancel: %+v", canceled)
 	}

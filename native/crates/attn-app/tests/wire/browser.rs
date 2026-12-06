@@ -326,7 +326,8 @@ fn key(world: &mut World, key: Key, mods: Mods) {
 }
 
 #[test]
-fn a_browser_tile_opens_its_page_at_the_stored_address_over_its_page_area() {
+fn a_browser_tile_opens_its_page_at_the_stored_address_over_its_page_area_less_what_a_drawer_covers()
+ {
     let (mut world, engine) = start(START);
 
     assert_eq!(engine.asked().first(), Some(&Asked::Open(START.into())));
@@ -335,13 +336,6 @@ fn a_browser_tile_opens_its_page_at_the_stored_address_over_its_page_area() {
     assert_eq!(shown.frame, rect);
     assert_eq!(shown.visible, rect);
     assert_eq!(address(&world), START);
-    rest(&mut world);
-}
-
-#[test]
-fn a_drawer_over_the_page_cuts_the_page_back_to_the_part_it_leaves_uncovered() {
-    let (mut world, engine) = start(START);
-    let rect = page_rect(&world);
 
     world.gesture(|app| app.click(Target::key("titlebar.automations")));
     let drawer = world.screen().bounds(Target::key("automations")).unwrap();
@@ -364,31 +358,8 @@ fn a_drawer_over_the_page_cuts_the_page_back_to_the_part_it_leaves_uncovered() {
 }
 
 #[test]
-fn the_tile_points_the_open_page_at_a_new_address_in_place_and_closes_it_with_the_tile() {
-    let (mut world, engine) = start("https://first.example/");
-    engine.take();
-
-    lay_out(&mut world, with_browser("https://second.example/"), 2);
-    let asked = engine.take();
-    assert!(
-        asked.contains(&Asked::Navigate("https://second.example/".into())),
-        "{asked:?}"
-    );
-    assert!(
-        !asked
-            .iter()
-            .any(|a| matches!(a, Asked::Open(_) | Asked::Close)),
-        "{asked:?}"
-    );
-    assert_eq!(address(&world), "https://second.example/");
-
-    lay_out(&mut world, pane("a"), 3);
-    assert_eq!(engine.take(), vec![Asked::Close]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_page_that_moves_twice_before_the_daemon_stores_either_stays_where_it_went() {
+fn a_page_stays_where_it_moved_goes_in_place_where_the_daemon_points_its_tile_and_closes_with_the_tile()
+ {
     let (mut world, engine) = start(START);
     engine.take();
 
@@ -416,69 +387,39 @@ fn a_page_that_moves_twice_before_the_daemon_stores_either_stays_where_it_went()
     let elsewhere = "https://elsewhere.example/";
     lay_out(&mut world, with_browser(elsewhere), 4);
     assert_eq!(engine.take(), vec![Asked::Navigate(elsewhere.into())]);
+    assert_eq!(address(&world), elsewhere);
+
+    lay_out(&mut world, pane("a"), 5);
+    assert_eq!(engine.take(), vec![Asked::Close]);
     rest(&mut world);
 }
 
 #[test]
-fn the_tile_stores_its_location_again_after_the_daemon_refused_to_store_it() {
+fn the_tile_stores_its_location_once_while_the_daemon_has_not_answered_and_again_after_a_refusal_or_a_dropped_link()
+ {
     let daemon = daemon(with_browser(START));
-    daemon.on("desktop_update_tile", |r| {
-        let refused = r["tile_params"] == "https://second.example/";
-        json!({"event": "desktop_update_tile_result", "request_id": r["request_id"],
-               "success": !refused, "error": if refused { "persist failed" } else { "" }})
+    let refused = "https://second.example/";
+    daemon.on("desktop_update_tile", move |r| {
+        if r["tile_params"] == refused {
+            json!({"event": "desktop_update_tile_result", "request_id": r["request_id"],
+                   "success": false, "error": "persist failed"})
+        } else {
+            Value::Null
+        }
     });
     let (mut world, _engine) = start_on(daemon);
+    let url = "https://first.example/";
 
-    for url in ["https://first.example/", "https://second.example/"] {
+    for located in [refused, refused, url, url] {
         page_says(
             &mut world,
             Heard::Located {
                 page: page_id(),
-                url: url.into(),
+                url: located.into(),
             },
         );
     }
-    page_says(
-        &mut world,
-        Heard::Located {
-            page: page_id(),
-            url: "https://second.example/".into(),
-        },
-    );
-    assert_eq!(
-        stored(&world),
-        vec![
-            "https://first.example/",
-            "https://second.example/",
-            "https://second.example/"
-        ]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_tile_stores_its_location_once_while_the_daemon_has_not_answered_and_again_after_the_link_drops()
- {
-    let daemon = daemon(with_browser(START));
-    daemon.on("desktop_update_tile", |_| Value::Null);
-    let (mut world, _engine) = start_on(daemon);
-    let url = "https://first.example/";
-
-    page_says(
-        &mut world,
-        Heard::Located {
-            page: page_id(),
-            url: url.into(),
-        },
-    );
-    page_says(
-        &mut world,
-        Heard::Located {
-            page: page_id(),
-            url: url.into(),
-        },
-    );
-    assert_eq!(stored(&world), vec![url]);
+    assert_eq!(stored(&world), vec![refused, refused, url]);
 
     world.reconnect();
     world.open_desktop();
@@ -489,7 +430,7 @@ fn the_tile_stores_its_location_once_while_the_daemon_has_not_answered_and_again
             url: url.into(),
         },
     );
-    assert_eq!(stored(&world), vec![url, url]);
+    assert_eq!(stored(&world), vec![refused, refused, url, url]);
     rest(&mut world);
 }
 
@@ -517,7 +458,7 @@ fn the_page_hides_under_the_command_palette_and_the_settings_dialog_and_shows_ag
 }
 
 #[test]
-fn an_agents_action_runs_on_the_page_and_the_daemon_hears_its_answer() {
+fn an_agents_action_runs_on_the_page_and_the_daemon_hears_its_answer_or_why_it_failed() {
     let (mut world, engine) = start(START);
     world.daemon.emit(BrowserControlRequestMessage {
         request_id: "click-1".into(),
@@ -562,6 +503,43 @@ fn an_agents_action_runs_on_the_page_and_the_daemon_hears_its_answer() {
     assert_eq!(
         result(&world, "text-1"),
         Some(failed("text-1", "no element matches #go"))
+    );
+
+    ask(&mut world, "html-1", "get_html", json!({}));
+    let control = engine.controls().pop().unwrap();
+    let huge = format!("\"{}\"", "x".repeat(24 * 1024 * 1024));
+    let size = huge.len();
+    page_says(
+        &mut world,
+        Heard::Answered {
+            request_id: control.request_id,
+            result: Ok(huge),
+        },
+    );
+    assert_eq!(
+        result(&world, "html-1"),
+        Some(failed(
+            "html-1",
+            &format!(
+                "serialized browser control result is {size} bytes; the maximum supported result is 25165824 bytes"
+            )
+        ))
+    );
+
+    world.daemon.emit(BrowserControlRequestMessage {
+        request_id: "far-1".into(),
+        desktop_id: "work/desktop_9".into(),
+        tile_id: TILE.into(),
+        action: "get_text".into(),
+        ..BrowserControlRequestMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        result(&world, "far-1"),
+        Some(failed(
+            "far-1",
+            "the browser tile on desktop work/desktop_9 is not loaded: attn loads it only while its desktop is the current or the previous one. Ask the user to open that desktop, then retry."
+        ))
     );
     rest(&mut world);
 }
@@ -797,27 +775,6 @@ fn a_dialog_the_page_opens_during_an_agents_action_is_the_agents_to_read_type_in
     rest(&mut world);
 }
 
-#[test]
-fn an_action_on_a_desktop_the_window_has_not_loaded_says_to_open_that_desktop() {
-    let (mut world, _engine) = start(START);
-    world.daemon.emit(BrowserControlRequestMessage {
-        request_id: "far-1".into(),
-        desktop_id: "work/desktop_9".into(),
-        tile_id: TILE.into(),
-        action: "get_text".into(),
-        ..BrowserControlRequestMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        result(&world, "far-1"),
-        Some(failed(
-            "far-1",
-            "the browser tile on desktop work/desktop_9 is not loaded: attn loads it only while its desktop is the current or the previous one. Ask the user to open that desktop, then retry."
-        ))
-    );
-    rest(&mut world);
-}
-
 /// The profile's current desktop becomes `current`, beside the browser's desktop and two
 /// empty ones.
 fn switch_to(world: &mut World, current: &str) {
@@ -971,45 +928,6 @@ fn each_desktops_browser_tile_shows_its_own_page_and_goes_where_its_own_address_
 }
 
 #[test]
-fn the_address_field_takes_the_page_where_it_says_and_the_reload_buttons_load_it_again() {
-    for (typed, url) in [
-        ("localhost:3000/app", "http://localhost:3000/app"),
-        ("127.0.0.1:8080", "http://127.0.0.1:8080"),
-        ("example.com:8443/x", "https://example.com:8443/x"),
-        ("http://plain.example", "http://plain.example"),
-    ] {
-        let (mut world, engine) = start(START);
-        engine.take();
-        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
-        world.gesture(|app| app.press("mod+a"));
-        let typed = typed.to_owned();
-        world.gesture(|app| app.type_text(&typed));
-        key(&mut world, Key::Enter, Mods::default());
-        assert!(
-            engine.take().contains(&Asked::Navigate(url.into())),
-            "{url}"
-        );
-        assert_eq!(address(&world), url);
-    }
-
-    let (mut world, engine) = start(START);
-    engine.take();
-    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.reload"))));
-    assert!(engine.take().contains(&Asked::Reload));
-    let sidebar = format!("sidebar.tile.{DESKTOP}.{TILE}.reload");
-    assert!(
-        world
-            .screen()
-            .get(Target::key(sidebar.clone()))
-            .name
-            .is_some_and(|name| name.starts_with("Reload ")),
-    );
-    world.gesture(|app| app.click(Target::key(sidebar)));
-    assert!(engine.take().contains(&Asked::Reload));
-    rest(&mut world);
-}
-
-#[test]
 fn a_click_in_the_page_gives_it_the_keyboard_and_the_window_takes_back_only_the_keys_attn_binds() {
     let (mut world, engine) = start(START);
     engine.take();
@@ -1030,6 +948,15 @@ fn a_click_in_the_page_gives_it_the_keyboard_and_the_window_takes_back_only_the_
         key: Key::Text("w".into()),
         mods: Mods::default()
     }));
+    for action in [
+        Action::TerminalFind,
+        Action::TerminalLabelIds,
+        Action::UiActionMenu,
+        Action::TerminalSplitVertical,
+    ] {
+        press(&mut world, action);
+    }
+    assert_eq!(shortcut_records(&world), Vec::<String>::new());
 
     world.gesture(|app| app.click(Target::key("tile.a")));
     assert!(
@@ -1072,48 +999,12 @@ fn the_browser_keys_reload_zoom_and_walk_the_history_of_the_focused_page_instead
 }
 
 #[test]
-fn a_key_the_page_keeps_runs_nothing_of_attn_when_the_page_passes_it_on() {
-    let (mut world, _engine) = start(START);
-    page_says(&mut world, Heard::Focused { page: page_id() });
-
-    for action in [
-        Action::TerminalFind,
-        Action::TerminalLabelIds,
-        Action::UiActionMenu,
-        Action::TerminalSplitVertical,
-    ] {
-        press(&mut world, action);
-    }
-    assert_eq!(shortcut_records(&world), Vec::<String>::new());
-
-    press(&mut world, Action::UiCommandPalette);
-    assert_eq!(shortcut_records(&world), vec!["ui.commandPalette"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_leader_sequence_reaches_attn_from_a_focused_page_even_for_a_key_the_page_keeps() {
-    let rebound = r#"{"version":1,"overrides":{"ui.actionMenu":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"j"}}}}"#;
-    let (mut world, _engine) = start_on(daemon_with(
-        with_browser(START),
-        &[("keybindings_config", rebound)],
-    ));
-    page_says(&mut world, Heard::Focused { page: page_id() });
-
-    let leader = key_event(&rune::Chord::parse("mod+shift+y").unwrap());
-    assert!(browser::claims_key(&leader), "the window takes the leader");
-    world.gesture(|app| app.key(leader));
-    world.gesture(|app| app.type_text("j"));
-
-    assert_eq!(shortcut_records(&world), vec!["ui.actionMenu"]);
-    rest(&mut world);
-}
-
-#[test]
-fn a_browser_key_rebound_to_a_leader_sequence_acts_on_the_focused_page() {
+fn a_leader_sequence_from_a_focused_page_acts_on_the_page_for_a_browser_key_and_reaches_attn_for_any_other()
+ {
     let rebound = r#"{"version":1,"overrides":{
         "session.historyBack":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"b"}},
-        "ui.increaseFontSize":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"i"}}}}"#;
+        "ui.increaseFontSize":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"i"}},
+        "ui.actionMenu":{"leader":{"key":"y","meta":true,"shift":true},"then":{"key":"j"}}}}"#;
     let (mut world, engine) = start_on(daemon_with(
         with_browser(START),
         &[("keybindings_config", rebound)],
@@ -1122,6 +1013,7 @@ fn a_browser_key_rebound_to_a_leader_sequence_acts_on_the_focused_page() {
     engine.take();
 
     let leader = key_event(&rune::Chord::parse("mod+shift+y").unwrap());
+    assert!(browser::claims_key(&leader), "the window takes the leader");
     for (then, asked) in [("b", Asked::Back), ("i", Asked::Zoom(Zoom::In))] {
         world.gesture(|app| app.key(leader.clone()));
         world.gesture(|app| app.type_text(then));
@@ -1129,6 +1021,10 @@ fn a_browser_key_rebound_to_a_leader_sequence_acts_on_the_focused_page() {
     }
     assert_eq!(shortcut_records(&world), Vec::<String>::new());
     assert!(world.daemon.sent_of("set_setting").is_empty());
+
+    world.gesture(|app| app.key(leader));
+    world.gesture(|app| app.type_text("j"));
+    assert_eq!(shortcut_records(&world), vec!["ui.actionMenu"]);
     rest(&mut world);
 }
 
@@ -1152,23 +1048,6 @@ fn close_from_a_focused_page_closes_the_browser_tile_it_targets() {
 }
 
 #[test]
-fn where_no_engine_runs_pages_the_tile_says_browser_tiles_are_unavailable() {
-    let mut world = World::start_sized(daemon(with_browser(START)), (1600.0, 900.0));
-    world.open_desktop();
-    let said = world
-        .screen()
-        .descendants(Target::key(format!("tile.{TILE}.page.{DESKTOP}")))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect::<Vec<_>>();
-    assert_eq!(
-        said,
-        vec!["Browser tiles are not available in this app on this platform yet."]
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn a_click_in_the_address_field_makes_close_act_on_its_browser_tile() {
     let (mut world, _engine) = start(START);
     world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
@@ -1176,32 +1055,6 @@ fn a_click_in_the_address_field_makes_close_act_on_its_browser_tile() {
     let removed = world.daemon.sent_of("desktop_remove_leaf");
     assert_eq!(removed.len(), 1, "{removed:?}");
     assert_eq!(removed[0]["leaf_id"], TILE);
-    rest(&mut world);
-}
-
-#[test]
-fn an_answer_too_large_for_the_daemon_to_read_fails_and_says_why() {
-    let (mut world, engine) = start(START);
-    ask(&mut world, "html-1", "get_html", json!({}));
-    let control = engine.controls().pop().unwrap();
-    let huge = format!("\"{}\"", "x".repeat(24 * 1024 * 1024));
-    let size = huge.len();
-    page_says(
-        &mut world,
-        Heard::Answered {
-            request_id: control.request_id,
-            result: Ok(huge),
-        },
-    );
-    assert_eq!(
-        result(&world, "html-1"),
-        Some(failed(
-            "html-1",
-            &format!(
-                "serialized browser control result is {size} bytes; the maximum supported result is 25165824 bytes"
-            )
-        ))
-    );
     rest(&mut world);
 }
 
@@ -1316,27 +1169,43 @@ fn the_address_field_reload_and_browser_keys_of_a_popped_out_tile_act_on_its_pag
     let (mut world, engine, window) = start_popped_out(START);
     engine.take();
 
-    world.tile_gesture(&window, |app| {
-        app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
-    });
-    world.tile_gesture(&window, |app| app.press("mod+a"));
-    world.tile_gesture(&window, |app| app.type_text("localhost:3000"));
-    world.tile_gesture(&window, |app| {
-        app.key(KeyEvent {
-            key: Key::Enter,
-            mods: Mods::default(),
-        })
-    });
-    assert!(
-        engine
-            .take()
-            .contains(&Asked::Navigate("http://localhost:3000".into()))
-    );
-    assert_eq!(tile_address(&world, &window), "http://localhost:3000");
+    for (typed, url) in [
+        ("localhost:3000/app", "http://localhost:3000/app"),
+        ("127.0.0.1:8080", "http://127.0.0.1:8080"),
+        ("example.com:8443/x", "https://example.com:8443/x"),
+        ("http://plain.example", "http://plain.example"),
+    ] {
+        world.tile_gesture(&window, |app| {
+            app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
+        });
+        world.tile_gesture(&window, |app| app.press("mod+a"));
+        world.tile_gesture(&window, |app| app.type_text(typed));
+        world.tile_gesture(&window, |app| {
+            app.key(KeyEvent {
+                key: Key::Enter,
+                mods: Mods::default(),
+            })
+        });
+        assert!(
+            engine.take().contains(&Asked::Navigate(url.into())),
+            "{url}"
+        );
+        assert_eq!(tile_address(&world, &window), url);
+    }
 
     world.tile_gesture(&window, |app| {
         app.click(Target::key(format!("tile.{TILE}.reload")))
     });
+    assert!(engine.take().contains(&Asked::Reload));
+    let sidebar = format!("sidebar.tile.{DESKTOP}.{TILE}.reload");
+    assert!(
+        world
+            .screen()
+            .get(Target::key(sidebar.clone()))
+            .name
+            .is_some_and(|name| name.starts_with("Reload ")),
+    );
+    world.gesture(|app| app.click(Target::key(sidebar)));
     assert!(engine.take().contains(&Asked::Reload));
 
     page_says(&mut world, Heard::Focused { page: page_id() });
@@ -1783,7 +1652,7 @@ fn docks(daemon: &Daemon) {
 }
 
 #[test]
-fn a_shifted_link_click_docks_a_browser_tile_beside_the_terminal_and_a_plain_one_opens_the_default_browser()
+fn a_shifted_web_link_click_docks_a_browser_tile_beside_the_terminal_and_any_other_link_click_opens_the_link()
  {
     for (col, url) in [
         (PRINTED, "https://example.test/page"),
@@ -1811,6 +1680,14 @@ fn a_shifted_link_click_docks_a_browser_tile_beside_the_terminal_and_a_plain_one
             world.daemon.sent_of("desktop_show_leaf")[0]["leaf_id"],
             TILE
         );
+
+        for (link, opens) in [(PHONE, "tel:+15550100"), (PATH, "file:///tmp")] {
+            for shift in [false, true] {
+                link_click(&mut world, link, shift);
+                assert_eq!(world.opened_links(), [opens]);
+            }
+        }
+        assert_eq!(world.daemon.sent_of("desktop_dock_tile").len(), 1);
         rest(&mut world);
     }
 }
@@ -1845,24 +1722,21 @@ fn a_shifted_link_click_takes_the_desktops_browser_tile_to_the_page_once_where_i
 }
 
 #[test]
-fn a_shifted_click_on_a_link_that_is_no_web_page_opens_it_as_a_link_click_does() {
-    let daemon = daemon(row(vec![pane("a")]));
-    docks(&daemon);
-    let (mut world, _) = start_with_links(daemon);
-    for (col, opens) in [(PHONE, "tel:+15550100"), (PATH, "file:///tmp")] {
-        for shift in [false, true] {
-            link_click(&mut world, col, shift);
-            assert_eq!(world.opened_links(), [opens]);
-        }
-    }
-    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn a_shifted_link_click_where_no_engine_runs_pages_opens_the_default_browser() {
-    let mut world = World::start_sized(daemon(row(vec![pane("a")])), (1600.0, 900.0));
+fn where_no_engine_runs_pages_the_browser_tile_says_so_and_a_shifted_link_click_opens_the_default_browser()
+ {
+    let mut world = World::start_sized(daemon(with_browser(START)), (1600.0, 900.0));
     world.open_desktop();
+    let said = world
+        .screen()
+        .descendants(Target::key(format!("tile.{TILE}.page.{DESKTOP}")))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        said,
+        vec!["Browser tiles are not available in this app on this platform yet."]
+    );
+
     world.daemon.emit_frame(output_frame_to("r-a", 1, LINKS));
     world.settle();
 

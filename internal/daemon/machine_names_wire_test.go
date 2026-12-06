@@ -79,8 +79,12 @@ func TestEveryCommandThatTakesAMachineReadsItsNameByOneRule(t *testing.T) {
 	}
 	requireSessionOn(t, cli, opened.SessionID, "")
 	t.Logf("home_name %q, which --host %s reads as the home", homeName, strings.ToUpper(homeName))
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "legacy", Destination: "user@legacy.example"})
+	added := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 3 })
+	legacy := added.Outposts[slices.IndexFunc(added.Outposts, func(o protocol.OutpostInfo) bool { return o.Name == "legacy" })].ID
 	w.stop()
 	nameMachineAsAnOlderBuildCould(t, filepath.Join(w.Dir, "attn.db"), twinID, "Far")
+	nameMachineAsAnOlderBuildCould(t, filepath.Join(w.Dir, "attn.db"), legacy, "home")
 	w.start()
 	app, cli = w.App(), w.Client()
 	caller = protocol.SessionID(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
@@ -95,32 +99,15 @@ func TestEveryCommandThatTakesAMachineReadsItsNameByOneRule(t *testing.T) {
 		t.Fatalf("seed bed add --repo far:/far/notes with two machines named so: %v, want both ids", err)
 	}
 	t.Logf("seed bed add --repo far:/far/notes: %v", err)
-}
-
-func TestHomeNamesTheHomeBesideAnOlderOutpostNamedHome(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	setSetting(t, app, "garden_v2_enabled", "true")
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "legacy", Destination: "user@legacy.example"})
-	added := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 1 })
-	legacy := added.Outposts[0].ID
-	w.stop()
-	nameMachineAsAnOlderBuildCould(t, filepath.Join(w.Dir, "attn.db"), legacy, "home")
-	w.start()
-	app, cli := w.App(), w.Client()
-	caller := protocol.SessionID(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
 
 	for _, host := range []string{"home", "HOME"} {
-		var opened protocol.TerminalOpenResult
 		if err := cli.RunCommand("terminal open", caller, map[string]any{"host": host}, &opened); err != nil {
 			t.Fatalf("terminal open --host %s beside outpost %s named home: %v", host, legacy, err)
 		}
 		requireSessionOn(t, cli, opened.SessionID, "")
 		t.Logf("terminal open --host %s beside outpost %s named home started %s on the home", host, legacy, opened.SessionID)
 	}
-
 	shop := w.Path("shop")
-	var bed protocol.SeedBedResult
 	if err := cli.RunCommand("seed bed add", caller, map[string]any{"name": "Shop", "repos": []string{"Home:" + shop}}, &bed); err != nil {
 		t.Fatalf("seed bed add --repo Home:%s beside outpost %s named home: %v", shop, legacy, err)
 	}

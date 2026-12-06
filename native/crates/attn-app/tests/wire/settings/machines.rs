@@ -1127,32 +1127,7 @@ fn a_move_whose_home_did_not_start_rolls_back_from_its_band() {
 }
 
 #[test]
-fn a_move_that_stopped_before_it_committed_says_so_once_the_window_has_the_home_again() {
-    let daemon = remote_home(vec![studio()]);
-    daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "done", "to": "oma", "checks": [], "paths": []}))
-    });
-    daemon.on("home_move", |r| {
-        (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
-        })
-    });
-    let mut world = World::start(daemon);
-    on_studio(&mut world);
-    click(&mut world, &part("move"));
-    click(&mut world, &part("move.go"));
-    redial(&mut world);
-    assert_eq!(
-        named(&world, &part("move.failed")).as_deref(),
-        Some("Move failed: it stopped before it committed, so the home did not move"),
-        "the record of the move before this one is not this move's outcome"
-    );
-    click(&mut world, &part("move.cancel"));
-    assert!(shows(&world, &part("move")));
-}
-
-#[test]
-fn a_move_is_judged_by_its_own_record_even_when_the_one_before_it_was_never_read() {
+fn a_move_is_judged_by_its_own_record_not_an_unread_older_one_and_cancel_offers_it_again() {
     let daemon = Daemon::scripted().state(remote_home_state(vec![studio()]));
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
@@ -1169,8 +1144,11 @@ fn a_move_is_judged_by_its_own_record_even_when_the_one_before_it_was_never_read
     redial(&mut world);
     assert_eq!(
         named(&world, &part("move.failed")).as_deref(),
-        Some("Move failed: it stopped before it committed, so the home did not move")
+        Some("Move failed: it stopped before it committed, so the home did not move"),
+        "the record of the move before this one is not this move's outcome"
     );
+    click(&mut world, &part("move.cancel"));
+    assert!(shows(&world, &part("move")), "Cancel offers the move again");
 }
 
 #[test]
@@ -2467,7 +2445,7 @@ fn each_machines_details_show_its_own_projects_folder_only_while_the_resolver_is
 }
 
 #[test]
-fn p_changes_a_machines_projects_folder_on_that_machine_and_esc_leaves_it() {
+fn p_changes_a_machines_projects_folder_on_that_machine_keeps_a_refused_one_and_esc_leaves_it() {
     let mut world = with_projects(true, vec![studio_with_projects(Some("~/work"))]);
     on_studio(&mut world);
     let field = part("projects.field");
@@ -2478,13 +2456,20 @@ fn p_changes_a_machines_projects_folder_on_that_machine_and_esc_leaves_it() {
     assert!(world.daemon.sent_of("set_setting").is_empty());
 
     press(&mut world, Key::Text("p".into()));
+    type_into(&mut world, &field, "/etc/passwd");
+    press(&mut world, Key::Enter);
+    assert_eq!(value(&world, &field), "/etc/passwd");
+    assert_eq!(
+        named(&world, &part("projects.error")).as_deref(),
+        Some("path exists but is not a directory")
+    );
     type_into(&mut world, &field, "~/code");
     press(&mut world, Key::Enter);
     let saved = sent(&world, "set_setting");
-    assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0]["key"], "projects_directory");
-    assert_eq!(saved[0]["value"], "~/code");
-    assert_eq!(saved[0]["machine"], "outpost-1");
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[1]["key"], "projects_directory");
+    assert_eq!(saved[1]["value"], "~/code");
+    assert_eq!(saved[1]["machine"], "outpost-1");
     assert!(!shows(&world, &field), "a saved folder closes the field");
     list(&mut world, vec![studio_with_projects(Some("~/code"))]);
     assert_eq!(
@@ -2502,21 +2487,6 @@ fn p_changes_a_machines_projects_folder_on_that_machine_and_esc_leaves_it() {
     assert!(
         home.get("machine").is_none(),
         "the home's own folder is set at the home: {home}"
-    );
-}
-
-#[test]
-fn a_refused_projects_folder_keeps_the_field_and_says_why() {
-    let mut world = with_projects(true, vec![studio_with_projects(None)]);
-    on_studio(&mut world);
-    let field = part("projects.field");
-    press(&mut world, Key::Text("p".into()));
-    type_into(&mut world, &field, "/etc/passwd");
-    press(&mut world, Key::Enter);
-    assert_eq!(value(&world, &field), "/etc/passwd");
-    assert_eq!(
-        named(&world, &part("projects.error")).as_deref(),
-        Some("path exists but is not a directory")
     );
 }
 

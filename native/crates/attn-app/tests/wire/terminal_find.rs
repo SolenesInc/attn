@@ -177,20 +177,6 @@ fn escape_gives_typing_back_to_the_terminal_and_the_bar_opens_again_on_its_query
 }
 
 #[test]
-fn a_press_on_the_terminal_beside_the_bar_still_selects() {
-    let mut world = started(b"alpha beta\r\n");
-    open(&mut world);
-    let (a, b) = (cell(&world, 0, 0), cell(&world, 4, 0));
-    world.gesture(|app| {
-        app.runtime.pointer_down(a.0, a.1);
-        app.runtime.pointer_move(b.0, b.1);
-        app.runtime.pointer_up(b.0, b.1);
-    });
-    assert_eq!(view(&mut world)["copies"], "alpha");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_focused_match_stays_on_its_text_when_the_oldest_history_is_dropped() {
     let mut world = started(b"");
     let line = |n: u32| format!("line-{n:07}-{}\r\n", "x".repeat(60));
@@ -214,9 +200,17 @@ fn the_focused_match_stays_on_its_text_when_the_oldest_history_is_dropped() {
 }
 
 #[test]
-fn a_click_on_the_terminal_gives_it_typing_with_the_bar_still_open() {
-    let mut world = started(b"alpha\r\n");
+fn a_drag_on_the_terminal_selects_and_a_click_gives_it_typing_with_the_bar_still_open() {
+    let mut world = started(b"alpha beta\r\n");
     open(&mut world);
+    let (a, b) = (cell(&world, 0, 0), cell(&world, 4, 0));
+    world.gesture(|app| {
+        app.runtime.pointer_down(a.0, a.1);
+        app.runtime.pointer_move(b.0, b.1);
+        app.runtime.pointer_up(b.0, b.1);
+    });
+    assert_eq!(view(&mut world)["copies"], "alpha");
+
     let at = cell(&world, 1, 3);
     world.gesture(|app| app.click_at(at));
     world.gesture(|app| app.type_text("x"));

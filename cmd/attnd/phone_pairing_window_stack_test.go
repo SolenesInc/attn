@@ -178,52 +178,7 @@ func TestEachProfileHasItsOwnPairingWindow(t *testing.T) {
 	}
 }
 
-func TestQuittingTheAppClosesItsPairingWindowsAndKeepsPairedPhones(t *testing.T) {
-	t.Parallel()
-	cloud, s, app := startPairingStack(t)
-	profile := app.SelectedProfile()
-	work := addProfile(t, app, "Work")
-
-	spent := openWindow(t, app, work.ID, "pair-work")
-	phone := testworld.NewPhone(t, cloud, "Work phone")
-	paired, err := phone.DialToPair(spent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := paired.Pair(spent); err != nil {
-		t.Fatal(err)
-	}
-	paired.Hello()
-
-	qr := openWindow(t, app, profile, "pair-home")
-	holder := holdSocket(t, cloud, qr)
-
-	app.Close()
-
-	expectLapsed(t, cloud, holder, qr)
-	paired.Send(map[string]any{"cmd": "ping"})
-	if _, err := paired.Next(); err != nil {
-		t.Fatalf("the paired phone was cut off when the app quit: %v", err)
-	}
-	resumed, err := phone.Dial(spent)
-	if err != nil {
-		t.Fatalf("the paired phone's later dial, with no token: %v", err)
-	}
-	if err := resumed.Resume(spent); err != nil {
-		t.Fatal(err)
-	}
-
-	back := s.App()
-	listed := testworld.Request[protocol.PhonesUpdatedMessage](back, protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, nil)
-	if len(listed.PairingCodes) != 0 {
-		t.Fatalf("the app came back to live codes: %+v", listed.PairingCodes)
-	}
-	if _, kept := pairingOf(listed, phone.PhoneID()); !kept {
-		t.Fatalf("the app came back without the paired phone: %+v", listed.Pairings)
-	}
-}
-
-func TestAClientLeavingEndsOnlyThePairingCodesItStillHolds(t *testing.T) {
+func TestAClientLeavingEndsOnlyThePairingCodesItStillHoldsAndKeepsPairedPhones(t *testing.T) {
 	t.Parallel()
 	cloud, s, leaving := startPairingStack(t)
 	profile := leaving.SelectedProfile()
@@ -242,7 +197,8 @@ func TestAClientLeavingEndsOnlyThePairingCodesItStillHolds(t *testing.T) {
 	leaving.Close()
 	expectLapsed(t, cloud, workHolder, workQR)
 
-	socket, err := testworld.NewPhone(t, cloud, "Test iPhone").DialToPair(kept)
+	phone := testworld.NewPhone(t, cloud, "Test iPhone")
+	socket, err := phone.DialToPair(kept)
 	if err != nil {
 		t.Fatalf("the code another client holds closed with the client that left: %v", err)
 	}
@@ -255,18 +211,25 @@ func TestAClientLeavingEndsOnlyThePairingCodesItStillHolds(t *testing.T) {
 	thirdHolder := holdSocket(t, cloud, third)
 	staying.Close()
 	expectLapsed(t, cloud, thirdHolder, third)
-}
 
-func TestDeletingAProfileClosesItsPairingWindow(t *testing.T) {
-	t.Parallel()
-	cloud, app := startPairingHome(t)
-	work := addProfile(t, app, "Work")
-	qr := openWindow(t, app, work.ID, "pair")
-	socket := holdSocket(t, cloud, qr)
-	deleted := testworld.Request(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, ProfileID: work.ID, ExpectedRevision: int(work.Revision), RequestID: "delete"},
-		protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == "delete" })
-	if deleted.Error != nil {
-		t.Fatalf("profile_delete: %s", *deleted.Error)
+	socket.Send(map[string]any{"cmd": "ping"})
+	if _, err := socket.Next(); err != nil {
+		t.Fatalf("the paired phone was cut off when the last client left: %v", err)
 	}
-	expectLapsed(t, cloud, socket, qr)
+	resumed, err := phone.Dial(kept)
+	if err != nil {
+		t.Fatalf("the paired phone's later dial, with no token: %v", err)
+	}
+	if err := resumed.Resume(kept); err != nil {
+		t.Fatal(err)
+	}
+
+	back := s.App()
+	listed := testworld.Request[protocol.PhonesUpdatedMessage](back, protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, nil)
+	if len(listed.PairingCodes) != 0 {
+		t.Fatalf("the app came back to live codes: %+v", listed.PairingCodes)
+	}
+	if _, paired := pairingOf(listed, phone.PhoneID()); !paired {
+		t.Fatalf("the app came back without the paired phone: %+v", listed.Pairings)
+	}
 }

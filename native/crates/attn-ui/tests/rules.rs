@@ -246,8 +246,9 @@ const ROW_STEPS_LIGHT: (f32, f32) = (1.17, 1.50);
 const ROUNDING: f32 = 0.01;
 
 #[test]
-fn hover_and_pressed_show_on_every_control_in_dark_and_light() {
+fn hover_and_pressed_show_on_every_control_in_dark_and_darken_it_in_light() {
     let mut measured = Vec::new();
+    let mut lightened = Vec::new();
     for &(name, subject) in PRESSABLE {
         for dark in [true, false] {
             let t = tokens(dark);
@@ -280,38 +281,15 @@ fn hover_and_pressed_show_on_every_control_in_dark_and_light() {
                 h >= hover_floor - ROUNDING && p >= pressed_floor - ROUNDING,
                 "{subject}, dark={dark}: hover {h:.2}:1 and pressed {p:.2}:1 against rest"
             );
+            let [rest, hover, pressed] = [rest, hover, pressed].map(luminance);
+            if !dark && !(hover < rest && pressed < hover) {
+                lightened.push(format!(
+                    "{subject}: rest {rest:.3}, hover {hover:.3}, pressed {pressed:.3}"
+                ));
+            }
         }
     }
     println!("{}", measured.join("\n"));
-}
-
-#[test]
-fn in_light_hover_and_pressed_darken_every_control() {
-    let t = tokens(false);
-    let mut lightened = Vec::new();
-    for &(name, subject) in PRESSABLE {
-        let mut rt = story_at(false, name, None);
-        let find = |rt: &Runtime<()>| match subject.split_once('/') {
-            Some((within, key)) => inside(rt, within, key),
-            None => element(rt, subject),
-        };
-        let e = find(&rt);
-        let rest = luminance(surface(&rt, &e, t.bg_panel));
-        let (x, y) = (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0);
-        rt.pointer_move(x, y);
-        rt.frame(1.0);
-        rt.frame(1.0);
-        let hover = luminance(surface(&rt, &find(&rt), t.bg_panel));
-        rt.pointer_down(x, y);
-        rt.frame(1.0);
-        rt.frame(1.0);
-        let pressed = luminance(surface(&rt, &find(&rt), t.bg_panel));
-        if !(hover < rest && pressed < hover) {
-            lightened.push(format!(
-                "{subject}: rest {rest:.3}, hover {hover:.3}, pressed {pressed:.3}"
-            ));
-        }
-    }
     assert!(
         lightened.is_empty(),
         "in light, these do not darken from rest to hover to pressed: {lightened:#?}"
@@ -565,6 +543,12 @@ fn a_segmented_control_stacks_its_segments_where_one_line_would_cut_their_words(
                     words.rect[2]
                 );
             }
+            assert!(
+                track.rect[0] + track.rect[2] <= column.rect[0] + column.rect[2] + 0.5,
+                "dark={dark}: {key} ends at {}, past its column's {}",
+                track.rect[0] + track.rect[2],
+                column.rect[0] + column.rect[2]
+            );
             let one_line = parts.iter().all(|(s, _)| s.rect[1] == parts[0].0.rect[1]);
             if key == "segmented.theme" {
                 assert!(
@@ -586,11 +570,25 @@ fn a_segmented_control_stacks_its_segments_where_one_line_would_cut_their_words(
                     parts.iter().map(|(s, _)| s.rect).collect::<Vec<_>>()
                 );
             }
+        }
+        let long = device(element(&rt, "segmented.long").rect);
+        let stacked: Vec<[f32; 4]> = segments(&rt, "segmented.long")
+            .iter()
+            .map(|(segment, _)| device(segment.rect))
+            .collect();
+        for glyph in rt.instances.iter().filter(|i| {
+            i.params[1] == rune::render::KIND_GLYPH
+                && i.rect[1] >= long[1]
+                && i.rect[1] + i.rect[3] <= long[1] + long[3]
+                && i.rect[0] + i.rect[2] > long[0]
+        }) {
             assert!(
-                track.rect[2] <= column.rect[2] + 0.5,
-                "dark={dark}: stacked {key} is {} wide, past its column's {}",
-                track.rect[2],
-                column.rect[2]
+                stacked
+                    .iter()
+                    .any(|&[x, _, w, _]| glyph.rect[0] >= x
+                        && glyph.rect[0] + glyph.rect[2] <= x + w),
+                "dark={dark}: a label's glyph at {:?} is drawn outside every segment",
+                glyph.rect.map(|v| v / SCALE)
             );
         }
     }
@@ -633,41 +631,6 @@ fn a_stacked_segmented_control_moves_its_choice_with_every_arrow() {
                 chosen(&rt),
                 to,
                 "dark={dark}: {arrow:?} on the stacked track"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_segmented_control_stays_inside_its_column() {
-    for dark in [true, false] {
-        let rt = story(dark, "Library/Segmented", "Narrow");
-        let column = element(&rt, "segmented.column");
-        let track = device(element(&rt, "segmented.long").rect);
-        let segments =
-            ["segment0", "segment1"].map(|k| device(inside(&rt, "segmented.long", k).rect));
-        for glyph in rt.instances.iter().filter(|i| {
-            i.params[1] == rune::render::KIND_GLYPH
-                && i.rect[1] >= track[1]
-                && i.rect[1] + i.rect[3] <= track[1] + track[3]
-                && i.rect[0] + i.rect[2] > track[0]
-        }) {
-            assert!(
-                segments
-                    .iter()
-                    .any(|&[x, _, w, _]| glyph.rect[0] >= x
-                        && glyph.rect[0] + glyph.rect[2] <= x + w),
-                "dark={dark}: a label's glyph at {:?} is drawn outside every segment",
-                glyph.rect.map(|v| v / SCALE)
-            );
-        }
-        for key in ["segmented.theme", "segmented.agent", "segmented.long"] {
-            let control = element(&rt, key);
-            assert!(
-                control.rect[0] + control.rect[2] <= column.rect[0] + column.rect[2] + 0.5,
-                "dark={dark}: {key} ends at {}, past its column's {}",
-                control.rect[0] + control.rect[2],
-                column.rect[0] + column.rect[2]
             );
         }
     }
@@ -1165,7 +1128,7 @@ fn keyed(rt: &Runtime<()>, key: &str) -> ElementInfo {
         .unwrap_or_else(|| panic!("no element {key}"))
 }
 
-const BUTTON_STATES: [&str; 4] = ["rest", "hover", "pressed", "focused"];
+const BUTTON_STATES: [&str; 3] = ["hover", "pressed", "focused"];
 
 /// The board in `scheme`'s colours with the button keyed `key` in `state`.
 fn button_in(scheme: &ColorScheme, dark: bool, key: &str, state: &str) -> Runtime<()> {
@@ -1176,7 +1139,6 @@ fn button_in(scheme: &ColorScheme, dark: bool, key: &str, state: &str) -> Runtim
         button.rect[1] + button.rect[3] / 2.0,
     );
     match state {
-        "rest" => {}
         "hover" => hover(&mut rt, &button),
         "pressed" => {
             hover(&mut rt, &button);
@@ -1204,28 +1166,6 @@ fn words_on(rt: &Runtime<()>, key: &str, fill: [f32; 3]) -> [f32; 3] {
         })
         .unwrap_or_else(|| panic!("{key} draws no words"));
     drawn_over(word.text_color.expect("words"), fill)
-}
-
-#[test]
-fn every_buttons_words_read_on_its_rest_fill_in_every_scheme() {
-    for scheme in SCHEMES.iter() {
-        for dark in [true, false] {
-            let t = scheme.colors(dark).ui;
-            let rt = buttons_in(scheme, dark, "Rest");
-            for (look, _) in BUTTONS.iter() {
-                for (size, _) in SIZES {
-                    let key = format!("button.{look}.{size}");
-                    let fill = surface(&rt, &keyed(&rt, &key), t.bg_panel);
-                    let reads = contrast(words_on(&rt, &key, fill), fill);
-                    assert!(
-                        reads >= TEXT_READS,
-                        "{}, dark={dark}: {key}'s words read {reads:.2}:1 on its fill",
-                        scheme.id
-                    );
-                }
-            }
-        }
-    }
 }
 
 #[test]
@@ -1449,23 +1389,31 @@ fn every_schemes_tags_settle_and_verdict_chips_chosen_controls_focus_rings_and_s
 }
 
 #[test]
-fn a_primarys_words_read_on_its_fill_at_rest_hover_pressed_and_focused_in_every_scheme() {
+fn every_buttons_words_read_at_rest_and_a_primarys_hovered_pressed_and_focused_in_every_scheme() {
     let mut measured = Vec::new();
     let mut unread = Vec::new();
     for scheme in SCHEMES.iter() {
         for dark in [true, false] {
             let t = scheme.colors(dark).ui;
+            let mut read = |rt: &Runtime<()>, key: &str, state: &str| {
+                let fill = surface(rt, &keyed(rt, key), t.bg_panel);
+                let reads = contrast(words_on(rt, key, fill), fill);
+                let line = format!("{}, dark={dark}: {key} {state} {reads:.2}:1", scheme.id);
+                if reads < TEXT_READS {
+                    unread.push(line.clone());
+                }
+                measured.push(line);
+            };
+            let rest = buttons_in(scheme, dark, "Rest");
+            for (look, _) in BUTTONS.iter() {
+                for (size, _) in SIZES {
+                    read(&rest, &format!("button.{look}.{size}"), "rest");
+                }
+            }
             for (size, _) in SIZES {
                 let key = format!("button.primary.{size}");
                 for state in BUTTON_STATES {
-                    let rt = button_in(scheme, dark, &key, state);
-                    let fill = surface(&rt, &keyed(&rt, &key), t.bg_panel);
-                    let reads = contrast(words_on(&rt, &key, fill), fill);
-                    let line = format!("{}, dark={dark}: {key} {state} {reads:.2}:1", scheme.id);
-                    if reads < TEXT_READS {
-                        unread.push(line.clone());
-                    }
-                    measured.push(line);
+                    read(&button_in(scheme, dark, &key, state), &key, state);
                 }
             }
         }
@@ -1473,7 +1421,7 @@ fn a_primarys_words_read_on_its_fill_at_rest_hover_pressed_and_focused_in_every_
     println!("{}", measured.join("\n"));
     assert!(
         unread.is_empty(),
-        "these Primary labels read under {TEXT_READS}:1 on their fill: {unread:#?}"
+        "these button labels read under {TEXT_READS}:1 on their fill: {unread:#?}"
     );
 }
 
@@ -1539,27 +1487,6 @@ fn bottom(e: &ElementInfo) -> f32 {
     e.rect[1] + e.rect[3]
 }
 
-#[test]
-fn a_page_title_wraps_short_of_its_aside() {
-    for variant in PAGE_VARIANTS {
-        let rt = block_story(true, "Blocks/Page", variant);
-        let switch = device(inside(&rt, "page.switch", "control").rect);
-        let under = rt.instances.iter().find(|i| {
-            i.params[1] == rune::render::KIND_GLYPH
-                && i.rect[0] < switch[0] + switch[2]
-                && i.rect[0] + i.rect[2] > switch[0]
-                && i.rect[1] < switch[1] + switch[3]
-                && i.rect[1] + i.rect[3] > switch[1]
-        });
-        assert!(
-            under.is_none(),
-            "{variant}: a glyph at {:?} is drawn under the title's switch at {:?}",
-            under.map(|g| g.rect.map(|v| v / SCALE)),
-            switch.map(|v| v / SCALE)
-        );
-    }
-}
-
 fn apart(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]
 }
@@ -1601,30 +1528,64 @@ fn a_heads_aside_gives_way_to_its_title_and_stays_on_the_page() {
                 page[0] + page[2]
             );
         }
+        let switch = device(inside(&rt, "page.switch", "control").rect);
+        let under = rt.instances.iter().find(|i| {
+            i.params[1] == rune::render::KIND_GLYPH
+                && i.rect[0] < switch[0] + switch[2]
+                && i.rect[0] + i.rect[2] > switch[0]
+                && i.rect[1] < switch[1] + switch[3]
+                && i.rect[1] + i.rect[3] > switch[1]
+        });
+        assert!(
+            under.is_none(),
+            "{variant}: a glyph at {:?} is drawn under the title's switch at {:?}",
+            under.map(|g| g.rect.map(|v| v / SCALE)),
+            switch.map(|v| v / SCALE)
+        );
     }
 }
 
 #[test]
-fn no_part_of_a_block_runs_past_its_sides_at_any_width() {
+fn no_part_of_a_block_runs_past_its_sides_or_its_controls_box_at_any_width() {
     for &(story, subjects) in attn_ui::block_gallery::BLOCK_SUBJECTS
         .iter()
         .chain(attn_ui::settings_gallery::SETTINGS_SUBJECTS)
     {
         for variant in widths(story) {
             let rt = block_story(true, story, variant);
+            let elements = rt.elements();
+            let drawn = |e: &&ElementInfo| e.rect[2] > 0.0 && e.rect[3] > 0.0;
             for key in subjects {
                 let block = element(&rt, key);
-                for part in rt.elements().iter().filter(|e| {
-                    e.path.starts_with(&format!("{}/", block.path))
-                        && e.rect[2] > 0.0
-                        && e.rect[3] > 0.0
-                }) {
+                let prefix = format!("{}/", block.path);
+                for part in elements
+                    .iter()
+                    .filter(|e| e.path.starts_with(&prefix))
+                    .filter(drawn)
+                {
                     assert!(
                         holds_across(block.rect, part.rect),
                         "{story} {variant} {key}: {} at {:?} leaves the block at {:?}",
                         part.path,
                         part.rect,
                         block.rect
+                    );
+                }
+            }
+            for control in elements.iter().filter(|e| e.focusable) {
+                let prefix = format!("{}/", control.path);
+                for part in elements
+                    .iter()
+                    .filter(|e| e.path.starts_with(&prefix))
+                    .filter(drawn)
+                {
+                    assert!(
+                        holds_all(control.rect, part.rect),
+                        "{story} {variant}: {} at {:?} reaches outside its control {} at {:?}",
+                        part.path,
+                        part.rect,
+                        control.path,
+                        control.rect
                     );
                 }
             }
@@ -1675,35 +1636,6 @@ fn holds_all(outer: [f32; 4], inner: [f32; 4]) -> bool {
         && inner[1] >= outer[1] - 0.5
         && inner[0] + inner[2] <= outer[0] + outer[2] + 0.5
         && inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
-}
-
-#[test]
-fn a_controls_box_and_ring_take_in_everything_it_draws_at_any_width() {
-    for &(story, _) in attn_ui::block_gallery::BLOCK_SUBJECTS
-        .iter()
-        .chain(attn_ui::settings_gallery::SETTINGS_SUBJECTS)
-    {
-        for variant in widths(story) {
-            let rt = block_story(true, story, variant);
-            let elements = rt.elements();
-            for control in elements.iter().filter(|e| e.focusable) {
-                let prefix = format!("{}/", control.path);
-                for part in elements
-                    .iter()
-                    .filter(|e| e.path.starts_with(&prefix) && e.rect[2] > 0.0 && e.rect[3] > 0.0)
-                {
-                    assert!(
-                        holds_all(control.rect, part.rect),
-                        "{story} {variant}: {} at {:?} reaches outside its control {} at {:?}",
-                        part.path,
-                        part.rect,
-                        control.path,
-                        control.rect
-                    );
-                }
-            }
-        }
-    }
 }
 
 const SMALL_ICON: f32 = 14.0;

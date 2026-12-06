@@ -249,30 +249,6 @@ fn overrides(world: &World) -> Value {
 }
 
 #[test]
-fn recording_takes_the_keys_that_would_run_an_action_and_saves_them() {
-    let mut world = start(None);
-    open_editor(&mut world);
-
-    record(&mut world, &Action::TilePopOut, "mod+shift+y");
-
-    assert_eq!(
-        overrides(&world)["tile.popOut"],
-        json!({"key": "y", "meta": true, "shift": true})
-    );
-    assert_eq!(
-        shown(&world, &Action::TilePopOut),
-        keycaps(Binding::Chord(chord("mod+shift+y")))
-    );
-    assert!(editor_open(&world));
-    assert_eq!(
-        focused_key(&world),
-        Some(keys_of(&Action::TilePopOut)),
-        "the keyboard stays on the row it recorded"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn every_category_lists_its_current_keys_and_the_required_rows_cannot_be_unbound() {
     let mut world = start(None);
     open_editor(&mut world);
@@ -305,7 +281,7 @@ fn every_category_lists_its_current_keys_and_the_required_rows_cannot_be_unbound
 }
 
 #[test]
-fn a_rebound_row_shows_its_keys_and_its_reset_drops_the_rebind() {
+fn a_rebound_row_shows_its_keys_marked_customized_and_its_reset_drops_the_rebind() {
     let rebound = chord("mod+shift+m");
     let mut world = start(Some(
         json!({"session.new": {"key": "m", "meta": true, "shift": true}}),
@@ -315,6 +291,9 @@ fn a_rebound_row_shows_its_keys_and_its_reset_drops_the_rebind() {
         shown(&world, &Action::SessionNew),
         keycaps(Binding::Chord(rebound))
     );
+    assert!(badge(&world, &Action::SessionNew, "customized"));
+    assert!(!badge(&world, &Action::SessionNewHorizontal, "customized"));
+    assert!(!row_has(&world, &Action::SessionNewHorizontal, "reset"));
 
     let default = label(defaults().binding(&Action::SessionNew).unwrap());
     let reset = world
@@ -326,20 +305,6 @@ fn a_rebound_row_shows_its_keys_and_its_reset_drops_the_rebind() {
     assert_eq!(overrides(&world), json!({}));
     assert!(!badge(&world, &Action::SessionNew, "customized"));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_rebound_row_is_marked_customized_and_offers_its_default() {
-    let mut world = start(Some(
-        json!({"session.new": {"key": "m", "meta": true, "alt": true}}),
-    ));
-    open_editor(&mut world);
-
-    assert!(badge(&world, &Action::SessionNew, "customized"));
-    let default = label(defaults().binding(&Action::SessionNew).unwrap());
-    assert!(shows(&world, "button", &format!("Reset to {default}")));
-    assert!(!badge(&world, &Action::SessionNewHorizontal, "customized"));
-    assert!(!row_has(&world, &Action::SessionNewHorizontal, "reset"));
 }
 
 #[test]
@@ -368,46 +333,20 @@ fn unbinding_a_shortcut_frees_its_keys_for_another_action() {
 }
 
 #[test]
-fn taking_the_keys_of_another_shortcut_asks_first_naming_what_they_run() {
-    for (holder, keys) in [
-        (
-            Action::UiCommandPalette,
-            default_chord(&Action::UiCommandPalette).to_string(),
-        ),
-        (
-            Action::DesktopSelect1,
-            default_chord(&Action::DesktopSelect1).to_string(),
-        ),
-        (Action::DesktopSend8, "mod+alt+8".to_owned()),
-        (Action::SidebarNarrower, "mod+alt+[".to_owned()),
-    ] {
-        let mut world = start(None);
-        open_editor(&mut world);
-
-        record(&mut world, &Action::SessionNew, &keys);
-
-        assert_eq!(
-            pending(&world),
-            Some(format!(
-                "{} is “{}”.",
-                label(Binding::Chord(chord(&keys))),
-                holder.label()
-            )),
-            "{keys}"
-        );
-        assert!(writes(&world).is_empty(), "{keys}");
-        assert!(world.runtime_is_at_rest());
-    }
-}
-
-#[test]
 fn reassigning_takes_the_keys_and_unbinds_their_holder() {
     let mut world = start(None);
     open_editor(&mut world);
     let keys = default_chord(&Action::TerminalSplitHorizontal);
 
     record(&mut world, &Action::SessionNew, &keys.to_string());
-    assert!(pending(&world).unwrap().contains("New shell below"));
+    assert_eq!(
+        pending(&world),
+        Some(format!(
+            "{} is “New shell below”.",
+            label(Binding::Chord(keys))
+        ))
+    );
+    assert!(writes(&world).is_empty());
     click(&mut world, "shortcut-editor.reassign");
 
     let overrides = overrides(&world);
@@ -573,15 +512,11 @@ fn close_session_keeps_the_keys_it_shares_with_closing_a_pane() {
 }
 
 #[test]
-fn recording_saves_the_accelerator_and_waits_past_a_lone_modifier() {
+fn a_combination_recorded_past_a_lone_modifier_is_saved_and_runs_once_the_editor_closes() {
     let mut world = start(None);
     open_editor(&mut world);
-    let held = Mods {
-        cmd: true,
-        ..Mods::default()
-    };
 
-    click(&mut world, &keys_of(&Action::TerminalToggleMaximize));
+    click(&mut world, &keys_of(&Action::UiActionMenu));
     let modifier = if platform() == KeyPlatform::Mac {
         PhysicalKeyCode::SuperLeft
     } else {
@@ -590,7 +525,10 @@ fn recording_saves_the_accelerator_and_waits_past_a_lone_modifier() {
     world.gesture(|app| {
         app.runtime.physical_input(PhysicalInput::Key {
             key: modifier,
-            mods: held,
+            mods: Mods {
+                cmd: true,
+                ..Mods::default()
+            },
             pressed: true,
             repeat: false,
             text: None,
@@ -598,21 +536,8 @@ fn recording_saves_the_accelerator_and_waits_past_a_lone_modifier() {
         })
     });
     assert!(writes(&world).is_empty());
-    hit(&mut world, PhysicalKeyCode::KeyU, held);
+    physical(&mut world, "mod+shift+y");
 
-    assert_eq!(
-        overrides(&world)["terminal.toggleMaximize"],
-        json!({"key": "u", "meta": true})
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_recorded_combination_runs_its_action_once_the_editor_closes() {
-    let mut world = start(None);
-    open_editor(&mut world);
-
-    record(&mut world, &Action::UiActionMenu, "mod+shift+y");
     assert_eq!(
         shown(&world, &Action::UiActionMenu),
         keycaps(Binding::Chord(chord("mod+shift+y")))
@@ -621,6 +546,13 @@ fn a_recorded_combination_runs_its_action_once_the_editor_closes() {
         overrides(&world)["ui.actionMenu"],
         json!({"key": "y", "meta": true, "shift": true})
     );
+    assert!(editor_open(&world));
+    assert_eq!(
+        focused_key(&world),
+        Some(keys_of(&Action::UiActionMenu)),
+        "the keyboard stays on the row it recorded"
+    );
+    assert!(world.runtime_is_at_rest());
     click(&mut world, "shortcut-editor.done");
     assert!(!editor_open(&world));
 

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -95,7 +94,9 @@ func TestAStrandedAnswerGoesToTheChiefAndStaysOnTheSeed(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
-	chief := startConfiguredChief(t, w, cli)
+	setSetting(t, app, "phone_access_enabled", "true")
+	phone := connectPhone(t, w, "phone-a", app.SelectedProfile())
+	phone.welcomed()
 	cwd := registerDelegationCaller(t, w, cli, "caller")
 	seed := plantDelegationSeed(t, cli, "caller", "Migrate the store")
 	delegated, err := cli.Delegate(delegateAtSeed("caller", cwd, seed))
@@ -113,8 +114,16 @@ func TestAStrandedAnswerGoesToTheChiefAndStaysOnTheSeed(t *testing.T) {
 
 	moveDelegationSeed(t, cli, "caller", seed, "park", "")
 	awaitAskStranded(t, app, asked.ID, true)
-	if sent := answerToChief(app, asked.ID); !sent.Success {
-		t.Fatalf("Send to Chief failed: %s", protocol.Deref(sent.Error))
+	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
+		return len(asks) == 1 && asks[0].ID == asked.ID && protocol.Deref(asks[0].Stranded)
+	})
+	if refused := answerToChief(app, asked.ID); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "no harness") {
+		t.Fatalf("Send to Chief before the Chief has a harness got %+v, want it refused", refused)
+	}
+
+	chief := startConfiguredChief(t, w, cli)
+	if sent := phone.answerToChief(asked.ID, []homegateway.HomeGatewayAskAnswer{{Key: "q1", Picked: []string{"Postgres"}}}); sent.Error != nil {
+		t.Fatalf("the phone's Send to Chief failed: %s", *sent.Error)
 	}
 	typed := chief.Prompted()
 	for _, want := range []string{"would reach no agent", "nobody tends " + seed, "Migrate the store", asked.ID, "Answer: Postgres (the recommended choice)"} {
@@ -140,68 +149,5 @@ func TestAStrandedAnswerGoesToTheChiefAndStaysOnTheSeed(t *testing.T) {
 	}
 	if typed := chief.Prompted(); !strings.Contains(typed, "would reach no agent") || !strings.Contains(typed, "> Redis after all.") {
 		t.Errorf("the Chief was typed %q, want the follow-up under the Chief's header", typed)
-	}
-}
-
-func TestThePhoneSendsAStrandedAnswerToTheChief(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	setSetting(t, app, "phone_access_enabled", "true")
-	chief := startConfiguredChief(t, w, cli)
-	phone := connectPhone(t, w, "phone-a", app.SelectedProfile())
-	phone.welcomed()
-	cwd := registerDelegationCaller(t, w, cli, "caller")
-	seed := plantDelegationSeed(t, cli, "caller", "Migrate the store")
-	delegated, err := cli.Delegate(delegateAtSeed("caller", cwd, seed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Launched(string(delegated.SessionID))
-	asked, err := cli.AskOpen(delegated.SessionID, "", cacheAsk, "", cwd)
-	if err != nil {
-		t.Fatalf("the delegate asks: %v", err)
-	}
-	moveDelegationSeed(t, cli, "caller", seed, "park", "")
-	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
-		return len(asks) == 1 && asks[0].ID == asked.ID && protocol.Deref(asks[0].Stranded)
-	})
-
-	if sent := phone.answerToChief(asked.ID, []homegateway.HomeGatewayAskAnswer{{Key: "q1", Picked: []string{"Postgres"}}}); sent.Error != nil {
-		t.Fatalf("the phone's Send to Chief failed: %s", *sent.Error)
-	}
-	if typed := chief.Prompted(); !strings.Contains(typed, "would reach no agent") || !strings.Contains(typed, "Answer: Postgres") {
-		t.Errorf("the Chief was typed %q, want the phone's answer under the Chief's header", typed)
-	}
-}
-
-func TestSendToChiefIsRefusedUntilTheChiefHasAHarness(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-	cwd := registerDelegationCaller(t, w, cli, "caller")
-	seed := plantDelegationSeed(t, cli, "caller", "Migrate the store")
-	delegated, err := cli.Delegate(delegateAtSeed("caller", cwd, seed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Launched(string(delegated.SessionID))
-	asked, err := cli.AskOpen(delegated.SessionID, "", cacheAsk, "", cwd)
-	if err != nil {
-		t.Fatalf("the delegate asks: %v", err)
-	}
-	moveDelegationSeed(t, cli, "caller", seed, "park", "")
-	awaitAskStranded(t, app, asked.ID, true)
-
-	if refused := answerToChief(app, asked.ID); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "no harness") {
-		t.Fatalf("Send to Chief before the Chief has a harness got %+v, want it refused", refused)
-	}
-
-	chief := startConfiguredChief(t, w, cli)
-	if sent := answerToChief(app, asked.ID); !sent.Success {
-		t.Fatalf("Send to Chief once the Chief has a harness failed: %s", protocol.Deref(sent.Error))
-	}
-	if typed := chief.Prompted(); !strings.Contains(typed, "Answer: Postgres") {
-		t.Errorf("the Chief was typed %q, want the answer", typed)
 	}
 }

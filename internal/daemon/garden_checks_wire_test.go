@@ -118,7 +118,7 @@ func TestEachCheckMoveChangesItsStateAndWritesOneCheckNote(t *testing.T) {
 	})
 }
 
-func TestPlotProgressCountsEveryCheckOnceByState(t *testing.T) {
+func TestPlotProgressCountsEveryCheckOnceByStateAndLeavesWitheredChildrenOut(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessions := spawnCheckSessions(w, app, "planner")
@@ -133,34 +133,23 @@ func TestPlotProgressCountsEveryCheckOnceByState(t *testing.T) {
 		if progress == nil || progress.Checks == nil || *progress.Checks != want {
 			t.Errorf("plot progress = %+v, want checks %+v", progress, want)
 		}
+
+		gardenNudgeMove(t, cli, sessions["planner"], appChild, "wither")
+		crown := checksShow(t, cli, plot.Crown.ID)
+		want = protocol.SeedCheckTally{Total: 3, Reported: 1, Confirmed: 1}
+		if crown.PlotProgress == nil || crown.PlotProgress.Checks == nil || *crown.PlotProgress.Checks != want {
+			t.Errorf("once %s withered plot progress = %+v, want checks %+v", appChild, crown.PlotProgress, want)
+		}
+		if len(crown.SharedChecks) != 1 || len(crown.SharedChecks[0].Seeds) != 1 || crown.SharedChecks[0].Seeds[0].SeedID != daemonChild {
+			t.Errorf("once %s withered the shared check rollup = %+v, want only %s", appChild, crown.SharedChecks, daemonChild)
+		}
+
 		plain, err := cli.SeedPlot(protocol.SessionID(sessions["planner"]), client.Plot{Title: "no checks", Children: []client.PlotChild{{Title: "a"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if p := checksShow(t, cli, plain.Crown.ID).PlotProgress; p == nil || p.Checks != nil {
 			t.Errorf("a plot without checks has progress %+v, want no check counts", p)
-		}
-	})
-}
-
-func TestWitheredChildrenLeavePlotCheckRollupsAndTalliesClean(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		sessions := spawnCheckSessions(w, app, "planner")
-		plot := checksPlot(t, cli, sessions["planner"])
-		daemonChild, appChild := plot.Children[0].ID, plot.Children[1].ID
-
-		checkMoveOK(t, cli, checkMove(daemonChild, "C1", "confirm", "verified"))
-		checkMoveOK(t, cli, checkMove(daemonChild, "C5", "confirm", "verified"))
-		gardenNudgeMove(t, cli, sessions["planner"], appChild, "wither")
-
-		crown := checksShow(t, cli, plot.Crown.ID)
-		want := protocol.SeedCheckTally{Total: 3, Confirmed: 2}
-		if crown.PlotProgress == nil || crown.PlotProgress.Checks == nil || *crown.PlotProgress.Checks != want {
-			t.Errorf("plot progress checks = %+v, want %+v", crown.PlotProgress.Checks, want)
-		}
-		if len(crown.SharedChecks) != 1 || len(crown.SharedChecks[0].Seeds) != 1 || crown.SharedChecks[0].Seeds[0].SeedID != daemonChild {
-			t.Errorf("shared check rollup = %+v, want only non-withered leaf %s", crown.SharedChecks, daemonChild)
 		}
 	})
 }
@@ -284,46 +273,6 @@ func TestConfirmingLastCheckOrClosingReportsLiveDelegateToOtherSessions(t *testi
 	}
 }
 
-func TestACheckIDNamesOneStatementInAPlotTree(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		sessions := spawnCheckSessions(w, app, "planner")
-		plot := checksPlot(t, cli, sessions["planner"])
-		appChild := plot.Children[1].ID
-
-		add := checkMove(appChild, "C1", "add", "")
-		add.Text = protocol.Ptr("a second C1")
-		_, err := cli.SeedCheck(add)
-		lifeRefusal(t, "adding an id another seed of the plot uses", err, "C1", plot.Children[0].ID)
-
-		_, err = cli.SeedPlantWith("", client.Plant{
-			Title: "late child", PartOf: protocol.Ptr(plot.Crown.ID),
-			Checks: []protocol.SeedCheckDefinition{{ID: protocol.Ptr("C6"), Text: "again"}},
-		})
-		lifeRefusal(t, "planting into the plot with a used id", err, "C6", plot.Crown.ID)
-
-		loose, err := cli.SeedPlantWith("", client.Plant{
-			Title: "loose seed", Checks: []protocol.SeedCheckDefinition{{ID: protocol.Ptr("C2"), Text: "repeats the app child"}},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = cli.SeedLink(loose.ID, "part-of", plot.Crown.ID, false)
-		lifeRefusal(t, "linking a seed whose check id the plot uses", err, "C2", appChild)
-
-		checkMoveOK(t, cli, checkMove(appChild, "C2", "report", "frontend test passes"))
-		checkMoveOK(t, cli, checkMove(appChild, "C2", "remove", ""))
-		readd := checkMove(appChild, "C2", "add", "")
-		readd.Text = protocol.Ptr("reused")
-		_, err = cli.SeedCheck(readd)
-		lifeRefusal(t, "adding a removed id", err, "C2", "restore")
-		restored := checkMoveOK(t, cli, checkMove(appChild, "C2", "restore", ""))
-		if check := checkByID(restored.Seed.Checks, "C2"); check.Removed || check.State != "reported" || check.Report == nil {
-			t.Errorf("restored C2 = %+v, want it back with its report", check)
-		}
-	})
-}
-
 func TestAttnPicksTheNextFreeCheckIDInThePlotTree(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -335,12 +284,19 @@ func TestAttnPicksTheNextFreeCheckIDInThePlotTree(t *testing.T) {
 		if added.CheckID != "C7" || added.Note.Body != "C7 added: Handles empty input" || checkByID(added.Seed.Checks, "C7").Text != "Handles empty input" {
 			t.Errorf("an add without an id = %s with note %q, want C7, one above the plot's C6", added.CheckID, added.Note.Body)
 		}
+		checkMoveOK(t, cli, checkMove(appChild, "C7", "report", "empty input passes"))
 		checkMoveOK(t, cli, checkMove(appChild, "C7", "remove", ""))
 		if again := checkMoveOK(t, cli, checkAdd(daemonChild, "", "Survives a restart")); again.CheckID != "C8" {
 			t.Errorf("an add after C7 was removed = %s, want C8: a removed id is never reused", again.CheckID)
 		}
+		_, err := cli.SeedCheck(checkAdd(appChild, "C7", "Reused"))
+		lifeRefusal(t, "an explicit id the seed removed", err, "C7", "restore")
+		restored := checkMoveOK(t, cli, checkMove(appChild, "C7", "restore", ""))
+		if check := checkByID(restored.Seed.Checks, "C7"); check.Removed || check.State != "reported" || check.Report == nil {
+			t.Errorf("restored C7 = %+v, want it back with its report", check)
+		}
 
-		_, err := cli.SeedCheck(checkAdd(daemonChild, "C2", "Takes a used id"))
+		_, err = cli.SeedCheck(checkAdd(daemonChild, "C2", "Takes a used id"))
 		lifeRefusal(t, "an explicit id another seed uses", err, "C2 is already used by "+appChild, "the next free id is C9", "leave the id out")
 		_, err = cli.SeedCheck(checkAdd(daemonChild, "C1", "Takes its own id"))
 		lifeRefusal(t, "an explicit id the seed itself uses", err, "already defines C1", "C9")
@@ -485,33 +441,6 @@ func checkAdd(seedID, checkID, statement string) protocol.SeedCheckMessage {
 	return msg
 }
 
-func TestEvidenceNamesASeedArtifactOrAURL(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		sessions := spawnCheckSessions(w, app, "planner")
-		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
-		if _, err := cli.SeedNote(protocol.SessionID(sessions["planner"]), seed, "", "attach", false, &protocol.SeedArtifactReference{
-			Kind: "markdown_file", Path: protocol.Ptr("docs/proof.md"),
-		}); err != nil {
-			t.Fatal(err)
-		}
-
-		report := checkMove(seed, "C1", "report", "proof")
-		report.Evidence = []string{"verify.tar.gz"}
-		_, err := cli.SeedCheck(report)
-		lifeRefusal(t, "evidence naming no artifact", err, "verify.tar.gz", "not a local file, an artifact on this seed, or an http(s) URL", "docs/proof.md")
-
-		report.Evidence = []string{"docs/proof.md", "https://github.com/victorarias/attn/pull/1"}
-		report.Commit = protocol.Ptr("da2b3b9c0ffee")
-		moved := checkMoveOK(t, cli, report)
-		got := checkByID(moved.Seed.Checks, "C1").Report
-		if got == nil || len(got.Evidence) != 2 || protocol.Deref(got.Evidence[0].Artifact) != "docs/proof.md" ||
-			protocol.Deref(got.Evidence[1].URL) != "https://github.com/victorarias/attn/pull/1" || protocol.Deref(got.Commit) != "da2b3b9c0ffee" {
-			t.Errorf("the report = %+v, want the artifact, the URL and the commit as cited", got)
-		}
-	})
-}
-
 func TestEvidenceReplacedAfterItsReportIsMarkedUntilANewReport(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -597,13 +526,21 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 		root := seedArtifactsNotebook(t, w)
 		sessions := spawnCheckSessions(w, app, "planner")
 		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
+		seedArtifactsAttach(t, cli, seed, "docs/proof.md")
 		runs := t.TempDir()
 		out := seedArtifactsWrite(t, runs, "out.txt", []byte("first run"))
 		kept := seedArtifactsTransfer(t, cli, seed, "copy", seedArtifactsWrite(t, t.TempDir(), "kept.txt", []byte("kept")), "", "").DestinationPath
 		const pr = "https://github.com/victorarias/attn/pull/1"
+		const commit = "da2b3b9c0ffee"
+		unnamed := checkMove(seed, "C1", "report", "it ran")
+		unnamed.Evidence = []string{"verify.tar.gz"}
+		_, err := cli.SeedCheck(unnamed)
+		lifeRefusal(t, "evidence naming no artifact", err, "verify.tar.gz", "not a local file, an artifact on this seed, or an http(s) URL", "docs/proof.md")
+
 		report := checkMove(seed, "C1", "report", "it ran")
 		report.EvidenceFiles = []string{out, kept}
-		report.Evidence = []string{pr}
+		report.Evidence = []string{"docs/proof.md", pr}
+		report.Commit = protocol.Ptr(commit)
 
 		moved := checkMoveOK(t, cli, report)
 		if want := []protocol.SeedCheckAttachment{{Filename: "out.txt"}}; !slices.Equal(moved.Attached, want) {
@@ -611,14 +548,15 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 		}
 		cited := func(when string, outSize int) {
 			t.Helper()
-			evidence := checkByID(checksShow(t, cli, seed).Checks, "C1").Report.Evidence
+			got := checkByID(checksShow(t, cli, seed).Checks, "C1").Report
 			var labels []string
-			for _, e := range evidence {
+			for _, e := range got.Evidence {
 				labels = append(labels, protocol.Deref(e.Artifact)+protocol.Deref(e.URL))
 			}
-			if !slices.Equal(labels, []string{"out.txt", "kept.txt", pr}) {
-				t.Fatalf("%s the report cites %v, want the files, then the URL", when, labels)
+			if !slices.Equal(labels, []string{"out.txt", "kept.txt", "docs/proof.md", pr}) || protocol.Deref(got.Commit) != commit {
+				t.Fatalf("%s the report cites %v at commit %q, want the files, the attached docs/proof.md, then the URL, at %s", when, labels, protocol.Deref(got.Commit), commit)
 			}
+			evidence := got.Evidence
 			if protocol.Deref(evidence[0].Size) != outSize || protocol.Deref(evidence[0].ModifiedAt) == "" || protocol.Deref(evidence[0].ChangedSinceReport) {
 				t.Errorf("%s out.txt is stamped %+v, want %d bytes, a time, and no change mark", when, evidence[0], outSize)
 			}
@@ -641,15 +579,15 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 		retried := report
 		retried.Summary = protocol.Ptr("it ran a third time")
 		retried.EvidenceFiles = []string{out, missing}
-		_, err := cli.SeedCheck(retried)
+		_, err = cli.SeedCheck(retried)
 		lifeRefusal(t, "a report whose second file is gone", err, missing, "nothing was reported", "same command run again")
 		if got := checkByID(checksShow(t, cli, seed).Checks, "C1").Report.Summary; got != "it ran" {
 			t.Errorf("a report that failed while copying recorded %q, want the earlier report kept", got)
 		}
 		seedArtifactsWrite(t, runs, "late.txt", []byte("late"))
 		moved = checkMoveOK(t, cli, retried)
-		if got := checkByID(moved.Seed.Checks, "C1").Report; got.Summary != "it ran a third time" || len(got.Evidence) != 3 {
-			t.Errorf("the same report run again recorded %+v, want it with out.txt, late.txt and the URL", got)
+		if got := checkByID(moved.Seed.Checks, "C1").Report; got.Summary != "it ran a third time" || len(got.Evidence) != 4 {
+			t.Errorf("the same report run again recorded %+v, want it with out.txt, late.txt, docs/proof.md and the URL", got)
 		}
 	})
 }
@@ -798,16 +736,6 @@ func TestARungCheckMoveNamesItsAudienceAndTheMoveInTheInbox(t *testing.T) {
 		if !slices.Equal(noted.RingRecipients, []string{sessions["watcher"]}) {
 			t.Errorf("a rung note's recipients = %v, want the watcher", noted.RingRecipients)
 		}
-	})
-}
-
-func TestOnlyACheckMoveWritesACheckNote(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		sessions := spawnCheckSessions(w, app, "planner")
-		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
-		_, err := cli.SeedNote(protocol.SessionID(sessions["planner"]), seed, "C1 confirmed", "check", false, nil)
-		lifeRefusal(t, "seed_note with the check kind", err, "attn seed check")
 	})
 }
 

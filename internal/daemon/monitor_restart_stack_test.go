@@ -70,7 +70,7 @@ func restartedSession(app *testworld.Peer, id string) protocol.Session {
 	return protocol.Session{}
 }
 
-func TestAPullRequestLinkSavedJustBeforeACrashIsStillLinkedAfterTheRestart(t *testing.T) {
+func TestAPullRequestLinkSavedJustBeforeACrashSurvivesTheRestartAndAForgottenOneStaysForgotten(t *testing.T) {
 	t.Parallel()
 	s, id := waitingAgentStack(t)
 	recordPullRequest(t, s.Client(), id, shopPull(1))
@@ -92,21 +92,13 @@ func TestAPullRequestLinkSavedJustBeforeACrashIsStillLinkedAfterTheRestart(t *te
 	if !slices.Equal(got, want) {
 		t.Fatalf("after the crash the session links pull requests %v, want %v, as its monitor saved", got, want)
 	}
-}
 
-func TestAForgottenPullRequestLinkStaysForgottenAfterARestart(t *testing.T) {
-	t.Parallel()
-	s, id := waitingAgentStack(t)
-	cli := s.Client()
-	recordPullRequest(t, cli, id, shopPull(1))
-	recordPullRequest(t, cli, id, shopPull(2))
-	if err := cli.ForgetSessionPullRequest(protocol.SessionID(id), shopPull(2)); err != nil {
+	if err := s.Client().ForgetSessionPullRequest(protocol.SessionID(id), shopPull(2)); err != nil {
 		t.Fatal(err)
 	}
 	s.Stop()
-
 	s.Start()
 	if got := pullNumbers(restartedSession(s.App(), id)); !slices.Equal(got, []int{1}) {
-		t.Fatalf("after the restart the session links pull requests %v, want only #1", got)
+		t.Fatalf("after forgetting #2 and restarting, the session links pull requests %v, want only #1", got)
 	}
 }

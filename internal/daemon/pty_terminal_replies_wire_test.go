@@ -29,21 +29,16 @@ IFS= read -rs -d c d
 `
 )
 
-func TestProgramsGetCursorAndDeviceRepliesInTheOrderTheyAsked(t *testing.T) {
-	w := newWorld(t)
-	shell := w.Spawn(w.App(), shellHarness, w.Path("shop"))
-
-	got := runTerminalQueries(w, transportPeer(w), shell, cursorAndDeviceQueries, `"${a}R|${b}c|${d}c|${e}R"`)
-	if want := "\x1b[5;7R|\x1b[?1;2c|\x1b[?1;2c|\x1b[3;4R"; got != want {
-		t.Errorf("the program read %q, want the cursor at 5;7 then DA1, then DA1 then the cursor at 3;4: %q", got, want)
-	}
-}
-
-func TestColorQueriesAreAnsweredOnceEachInOrderFromTheAppTheme(t *testing.T) {
+func TestTerminalQueriesAreAnsweredOnceEachInOrderWithColorsFromTheAppTheme(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	shell := w.Spawn(app, shellHarness, w.Path("shop"))
 	program := transportPeer(w)
+
+	positions := runTerminalQueries(w, program, shell, cursorAndDeviceQueries, `"${a}R|${b}c|${d}c|${e}R"`)
+	if want := "\x1b[5;7R|\x1b[?1;2c|\x1b[?1;2c|\x1b[3;4R"; positions != want {
+		t.Errorf("the program read %q, want the cursor at 5;7 then DA1, then DA1 then the cursor at 3;4: %q", positions, want)
+	}
 
 	defaults := runTerminalQueries(w, program, shell, colorQueries, `"$a"`)
 	if want := "\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1b]10;rgb:d4d4/d4d4/d4d4\x1b\\\x1b]12;rgb:d4d4/d4d4/d4d4\x1b\\\x1b[?1;2"; defaults != want {
@@ -51,9 +46,14 @@ func TestColorQueriesAreAnsweredOnceEachInOrderFromTheAppTheme(t *testing.T) {
 	}
 
 	app.Send(protocol.SetTerminalThemeMessage{Cmd: protocol.CmdSetTerminalTheme, Foreground: "#405060", Background: "#102030", Cursor: "#708090"})
-	themed := runTerminalQueries(w, program, shell, colorQueries, `"$a"`)
-	if want := "\x1b]11;rgb:1010/2020/3030\x1b\\\x1b]11;rgb:1010/2020/3030\x1b\\\x1b]10;rgb:4040/5050/6060\x1b\\\x1b]12;rgb:7070/8080/9090\x1b\\\x1b[?1;2"; themed != want {
-		t.Errorf("after the app set a theme the program read %q, want the theme's colors once per query: %q", themed, want)
+	themedReplies := "\x1b]11;rgb:1010/2020/3030\x1b\\\x1b]11;rgb:1010/2020/3030\x1b\\\x1b]10;rgb:4040/5050/6060\x1b\\\x1b]12;rgb:7070/8080/9090\x1b\\\x1b[?1;2"
+	if themed := runTerminalQueries(w, program, shell, colorQueries, `"$a"`); themed != themedReplies {
+		t.Errorf("after the app set a theme the program read %q, want the theme's colors once per query: %q", themed, themedReplies)
+	}
+
+	later := w.Spawn(app, shellHarness, w.Path("later"))
+	if inherited := runTerminalQueries(w, program, later, colorQueries, `"$a"`); inherited != themedReplies {
+		t.Errorf("in a shell started after the app set the theme the program read %q, want the theme's colors once per query: %q", inherited, themedReplies)
 	}
 }
 

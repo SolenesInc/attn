@@ -385,6 +385,23 @@ fn before_the_home_answers_this_machines_terminals_are_live_in_one_row_the_home_
         world.screen()
     );
     assert_eq!(tiles(&world, "rl"), 1, "{}", world.screen());
+    assert!(
+        world.screen().find(Target::key("tile.rl.state")).is_some(),
+        "{}",
+        world.screen()
+    );
+    for key in ["tile.rl.state", "sidebar.session.here.state"] {
+        let said = world
+            .screen()
+            .find(Target::key(key))
+            .and_then(|n| n.name)
+            .unwrap_or_default();
+        assert!(
+            !said.contains("offline"),
+            "{key} says {said:?}:\n{}",
+            world.screen()
+        );
+    }
     assert_eq!(
         world
             .screen()
@@ -1056,34 +1073,6 @@ fn while_the_home_is_away_each_desktop_keeps_the_tile_made_active_there_through_
         typed(machine(&world)).last(),
         Some(&("rc".to_owned(), "y".to_owned())),
         "d1 keeps the tile made active there"
-    );
-}
-
-#[test]
-fn before_the_home_answers_this_machines_terminal_is_not_offline() {
-    let (world, _answering, _dir) = start_cold(
-        home_state(),
-        laptop_state(vec![shell("here", None)], &[("here", "rl")]),
-    );
-    let said = |key: &str| {
-        world
-            .screen()
-            .find(Target::key(key))
-            .and_then(|n| n.name)
-            .unwrap_or_default()
-    };
-    for key in ["tile.rl.state", "sidebar.session.here.state"] {
-        assert!(
-            !said(key).contains("offline"),
-            "{key} says {:?}:\n{}",
-            said(key),
-            world.screen()
-        );
-    }
-    assert!(
-        world.screen().find(Target::key("tile.rl.state")).is_some(),
-        "{}",
-        world.screen()
     );
 }
 

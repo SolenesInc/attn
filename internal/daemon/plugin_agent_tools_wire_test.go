@@ -206,37 +206,7 @@ func uninstallServerAlias(t *testing.T, w *world, app *testworld.Peer, plugin st
 	pluginsAct(t, app, protocol.UninstallPluginMessage{Cmd: protocol.CmdUninstallPlugin, Name: plugin}, "uninstall", plugin)
 }
 
-func TestASharedServerKeepsTheToolsForItsOtherAliasesWhenOneIsUninstalled(t *testing.T) {
-	w := newWorld(t, fakeagent.SampleServer)
-	app := w.App()
-	seed := plantForTools(t, w)
-	first := registerServerAlias(t, w, app, "first-plugin", "aaa-first", true)
-	second := registerServerAlias(t, w, app, "second-plugin", "bbb-second", true)
-	firstView := spawnAliasView(w, app, first)
-	secondView := spawnAliasView(w, app, second)
-	server := w.AppServer(fakeagent.SampleServer)
-	if firstView.tools == nil || secondView.tools == nil {
-		t.Fatalf("both aliases' views should carry agent_tools: %+v and %+v", firstView.tools, secondView.tools)
-	}
-
-	uninstallServerAlias(t, w, app, "first-plugin", firstView)
-
-	called := server.CallTool(secondView.conversation, "attn_do", noteScript(seed, "after the other alias left"))
-	if called.Refused != "" || called.IsError {
-		t.Fatalf("the remaining alias's conversation calling seed_note: refused %q, %s", called.Refused, called.Text())
-	}
-	if author, _ := newestNoteAuthor(t, w, seed); author != secondView.session {
-		t.Errorf("the remaining alias's note is by %s, want its session %s", author, secondView.session)
-	}
-	if again := spawnAliasView(w, app, second); again.tools == nil || again.tools.Name != "attn" {
-		t.Errorf("a new view of the remaining alias carried agent_tools %+v, want the server's name and description", again.tools)
-	}
-	if initializes, _ := server.ControlCounts(); initializes != 1 {
-		t.Errorf("attn connected to the server %d times, want one connection throughout", initializes)
-	}
-}
-
-func TestAnOptedInAliasJoiningAConnectedServerGetsTheToolsUntilItLeaves(t *testing.T) {
+func TestOptedInAliasesJoiningAConnectedServerGetTheToolsUntilTheLastOfThemLeaves(t *testing.T) {
 	w := newWorld(t, fakeagent.SampleServer)
 	app := w.App()
 	seed := plantForTools(t, w)
@@ -269,6 +239,27 @@ func TestAnOptedInAliasJoiningAConnectedServerGetsTheToolsUntilItLeaves(t *testi
 		t.Errorf("attn connected to the server %d times, want one connection throughout", initializes)
 	}
 
+	other := registerServerAlias(t, w, app, "other-plugin", "ccc-other", true)
+	otherView := spawnAliasView(w, app, other)
+	if otherView.tools == nil || otherView.tools.Name != "attn" {
+		t.Fatalf("the other opted-in alias's driver.spawn carried agent_tools %+v, want the server's name and description", otherView.tools)
+	}
 	uninstallServerAlias(t, w, app, "late-plugin", spawned, resumed)
+	called = server.CallTool(otherView.conversation, "attn_do", noteScript(seed, "after the other alias left"))
+	if called.Refused != "" || called.IsError {
+		t.Fatalf("the remaining alias's conversation calling seed_note: refused %q, %s", called.Refused, called.Text())
+	}
+	if author, _ := newestNoteAuthor(t, w, seed); author != otherView.session {
+		t.Errorf("the remaining alias's note is by %s, want its session %s", author, otherView.session)
+	}
+	again := spawnAliasView(w, app, other)
+	if again.tools == nil || again.tools.Name != "attn" {
+		t.Errorf("a new view of the remaining alias carried agent_tools %+v, want the server's name and description", again.tools)
+	}
+	if initializes, _ := server.ControlCounts(); initializes != 1 {
+		t.Errorf("attn connected to the server %d times after an opted-in alias left, want one connection throughout", initializes)
+	}
+
+	uninstallServerAlias(t, w, app, "other-plugin", otherView, again)
 	server.AwaitMCPRegistration("attn", false)
 }

@@ -34,56 +34,6 @@ func mustRunSeedCmd[T any](t *testing.T, cli *client.Client, cmd string, session
 	return out
 }
 
-func TestGardenV2BedsAndPulseRequireFlag(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
-	seed := plantSeedAs(t, cli, session, "Flag gated seed")
-
-	for _, tc := range []struct {
-		cmd  string
-		args map[string]any
-	}{
-		{"seed bed ls", map[string]any{}},
-		{"seed bed add", map[string]any{"name": "Payments"}},
-		{"seed bed set", map[string]any{"bed": "Payments", "name": "Billing"}},
-		{"seed bed rm", map[string]any{"bed": "Payments"}},
-		{"seed bed assign", map[string]any{"seed": seed, "bed": "Payments"}},
-		{"seed pulse", map[string]any{"seed": seed, "pulse": "Working on tests"}},
-		{"seed plant", map[string]any{"title": "With bed", "bed": "Payments"}},
-		{"seed plot", map[string]any{"plot": map[string]any{"title": "Plot", "bed": "Payments", "children": []any{map[string]any{"title": "Step 1"}}}}},
-		{"seed ls", map[string]any{"bed": "Payments"}},
-	} {
-		err := cli.RunCommand(tc.cmd, protocol.SessionID(session), tc.args, &struct{}{})
-		if err == nil || !strings.Contains(err.Error(), "garden_v2_enabled") {
-			t.Errorf("%s while garden_v2_enabled is off = %v, want refusal naming garden_v2_enabled", tc.cmd, err)
-		}
-	}
-
-	for _, tc := range []struct {
-		tool string
-		args map[string]any
-	}{
-		{"seed_bed_ls", map[string]any{}},
-		{"seed_bed_add", map[string]any{"name": "Payments"}},
-		{"seed_pulse", map[string]any{"seed": seed, "pulse": "Working"}},
-	} {
-		res := agent.mustCall(t, tc.tool, tc.args)
-		if text := resultText(res); !res.IsError || !strings.HasPrefix(text, "setting_off: ") || !strings.Contains(text, "garden_v2_enabled") {
-			t.Errorf("MCP %s while off = %q, want setting_off naming garden_v2_enabled", tc.tool, text)
-		}
-	}
-
-	app.Send(protocol.GardenBedSaveMessage{Cmd: protocol.CmdGardenBedSave, RequestID: "save-off", Name: "Payments", Repos: []string{}})
-	saveReply := testworld.Await(app, protocol.EventGardenBedSaveResult, func(msg protocol.GardenBedSaveResultMessage) bool {
-		return msg.RequestID == "save-off"
-	})
-	if saveReply.Success || !strings.Contains(protocol.Deref(saveReply.Error), "garden_v2_enabled") {
-		t.Errorf("WS garden_bed_save while off = %+v, want failure naming garden_v2_enabled", saveReply)
-	}
-}
-
 func TestGardenV2BedsCurationAutoRoutingAndInheritance(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -428,6 +378,34 @@ func TestGardenV2ToggleOffHidesAndRestoresBedsAndPulse(t *testing.T) {
 	}
 	if protocol.Deref(shownOff.Seed.BedID) != "" || protocol.Deref(shownOff.Seed.Bed) != "" || protocol.Deref(shownOff.Seed.Pulse) != "" {
 		t.Fatalf("seed show with garden_v2_enabled=false leaked bed/pulse: %+v", shownOff.Seed)
+	}
+
+	for _, tc := range []struct {
+		cmd  string
+		args map[string]any
+	}{
+		{"seed bed ls", map[string]any{}},
+		{"seed bed add", map[string]any{"name": "Billing"}},
+		{"seed bed set", map[string]any{"bed": "Payments", "name": "Billing"}},
+		{"seed bed rm", map[string]any{"bed": "Payments"}},
+		{"seed bed assign", map[string]any{"seed": seed, "bed": "Payments"}},
+		{"seed pulse", map[string]any{"seed": seed, "pulse": "Working on tests"}},
+		{"seed plant", map[string]any{"title": "With bed", "bed": "Payments"}},
+		{"seed plot", map[string]any{"plot": map[string]any{"title": "Plot", "bed": "Payments", "children": []any{map[string]any{"title": "Step 1"}}}}},
+		{"seed ls", map[string]any{"bed": "Payments"}},
+	} {
+		err := cli.RunCommand(tc.cmd, "", tc.args, &struct{}{})
+		if err == nil || !strings.Contains(err.Error(), "garden_v2_enabled") {
+			t.Errorf("%s while garden_v2_enabled is off = %v, want refusal naming garden_v2_enabled", tc.cmd, err)
+		}
+	}
+
+	app.Send(protocol.GardenBedSaveMessage{Cmd: protocol.CmdGardenBedSave, RequestID: "save-off", Name: "Billing", Repos: []string{}})
+	saveReply := testworld.Await(app, protocol.EventGardenBedSaveResult, func(msg protocol.GardenBedSaveResultMessage) bool {
+		return msg.RequestID == "save-off"
+	})
+	if saveReply.Success || !strings.Contains(protocol.Deref(saveReply.Error), "garden_v2_enabled") {
+		t.Errorf("WS garden_bed_save while off = %+v, want failure naming garden_v2_enabled", saveReply)
 	}
 
 	setSetting(t, app, "garden_v2_enabled", "true")

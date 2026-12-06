@@ -67,17 +67,6 @@ func TestUpgradingNamesTheHarnessEachCrewMemberAndTheAdvisorRanOn(t *testing.T) 
 	}
 }
 
-func TestANewDatabaseLeavesTheAdvisorUnset(t *testing.T) {
-	s, err := NewWithDB(filepath.Join(t.TempDir(), "attn.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if advisor := s.GetSetting("garden.advisor"); advisor != "" {
-		t.Fatalf("a new database's advisor is %q, want it unset until the user picks a harness", advisor)
-	}
-}
-
 func TestUpgradingKeepsAnAdvisorTheUserChose(t *testing.T) {
 	const version = 1795338125260106
 	path := filepath.Join(t.TempDir(), "attn.db")

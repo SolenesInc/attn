@@ -866,12 +866,20 @@ fn fixing_the_uploader() -> Session {
 }
 
 #[test]
-fn a_short_id_an_8_hex_prefix_or_a_uuid_finds_its_agent_and_a_pick_shows_it() {
+fn an_id_finds_its_agent_from_its_start_not_its_inside_or_three_characters_and_a_pick_shows_it() {
     let neighbour = Session {
         label: "Review the upload fix".into(),
         ..session("3f9a2c50-8b1d-4c6e-9a7f-2d5e8c1b4a6f")
     };
-    let mut world = on_one_desktop(vec![neighbour, fixing_the_uploader()]);
+    let deface = Session {
+        label: "Deface the wall".into(),
+        ..session("01234567-89ab-7cde-8f01-23456789abcd")
+    };
+    let face_inside = Session {
+        label: "Rework the ledger".into(),
+        ..session("e78dface-f4c4-4eb6-8c45-b4bd58ddface")
+    };
+    let mut world = on_one_desktop(vec![neighbour, deface, face_inside, fixing_the_uploader()]);
     open_agents(&mut world);
 
     for id in [
@@ -887,6 +895,13 @@ fn a_short_id_an_8_hex_prefix_or_a_uuid_finds_its_agent_and_a_pick_shows_it() {
     retype(&mut world, "ag-7yd2");
     assert_eq!(titles(&world).len(), 2, "both ids start with it");
 
+    retype(&mut world, "face");
+    assert_eq!(titles(&world), ["Deface the wall"]);
+    for unfound in ["2c4e", "3f9", "ag-", "7yd", "3f9a2c4e 8b1d"] {
+        retype(&mut world, unfound);
+        assert_eq!(titles(&world), [""; 0], "{unfound}");
+    }
+
     retype(&mut world, "ag-7yd2rk");
     press(&mut world, Key::Enter);
     let shown = world.daemon.sent_of("desktop_show_session");
@@ -895,28 +910,6 @@ fn a_short_id_an_8_hex_prefix_or_a_uuid_finds_its_agent_and_a_pick_shows_it() {
         shown[0]["session_id"],
         "3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f"
     );
-    rest(&mut world);
-}
-
-#[test]
-fn a_query_finds_no_agent_by_the_inside_of_its_id_by_three_characters_or_by_two_words() {
-    let deface = Session {
-        label: "Deface the wall".into(),
-        ..session("01234567-89ab-7cde-8f01-23456789abcd")
-    };
-    let face_inside = Session {
-        label: "Rework the ledger".into(),
-        ..session("e78dface-f4c4-4eb6-8c45-b4bd58ddface")
-    };
-    let mut world = on_one_desktop(vec![deface, face_inside, fixing_the_uploader()]);
-    open_agents(&mut world);
-
-    retype(&mut world, "face");
-    assert_eq!(titles(&world), ["Deface the wall"]);
-    for unfound in ["2c4e", "3f9", "ag-", "7yd", "3f9a2c4e 8b1d"] {
-        retype(&mut world, unfound);
-        assert_eq!(titles(&world), [""; 0], "{unfound}");
-    }
     rest(&mut world);
 }
 

@@ -35,7 +35,7 @@ func hasNoMetadata(raw json.RawMessage) bool {
 	return len(raw) == 0 || string(raw) == "null"
 }
 
-func TestADriverThatResumesIsHandedTheConversationItWasNamedOrLastReported(t *testing.T) {
+func TestADriverThatResumesIsHandedTheConversationItWasNamedOrLastReportedAndOneWithoutResumeRelaunchesFresh(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true, "state_reporting": true})
@@ -63,23 +63,17 @@ func TestADriverThatResumesIsHandedTheConversationItWasNamedOrLastReported(t *te
 	if relaunch.Method != "driver.resume" || relaunch.ResumeSessionID != "native-id" || string(relaunch.Metadata) != `{"snipe_session_id":"native-id"}` {
 		t.Errorf("the relaunch asked the driver %s for %q with metadata %s, want driver.resume of native-id with the metadata reported first", relaunch.Method, relaunch.ResumeSessionID, relaunch.Metadata)
 	}
-}
 
-func TestADriverWithoutResumeRelaunchesFreshWhateverConversationItReported(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
-	awaitDriverAvailable(app, "snipe")
-	cwd := w.Path("shop")
-	session, run := spawnDriven(w, app, driver, cwd)
-	driver.mustReport("session.report_metadata", map[string]any{
+	fresh := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"state_reporting": true})
+	awaitDriverAvailable(app, "plain")
+	plain, run := spawnDriven(w, app, fresh, cwd)
+	fresh.mustReport("session.report_metadata", map[string]any{
 		"session_id": run.SessionID, "run_id": run.RunID, "seq": 1,
-		"metadata": map[string]string{"snipe_session_id": "native-id"}, "resume_session_id": "native-id",
+		"metadata": map[string]string{"plain_session_id": "native-id"}, "resume_session_id": "native-id",
 	})
-	stopDriven(app, driver, session)
-
-	if relaunch := relaunchDriven(w, driver, session, cwd); relaunch.Method != "driver.spawn" || relaunch.ResumeSessionID != "" {
-		t.Errorf("the relaunch asked the driver %s for %q, want a fresh driver.spawn", relaunch.Method, relaunch.ResumeSessionID)
+	stopDriven(app, fresh, plain)
+	if relaunch := relaunchDriven(w, fresh, plain, cwd); relaunch.Method != "driver.spawn" || relaunch.ResumeSessionID != "" {
+		t.Errorf("the relaunch of a driver without resume asked it %s for %q, want a fresh driver.spawn", relaunch.Method, relaunch.ResumeSessionID)
 	}
 }
 

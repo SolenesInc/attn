@@ -23,41 +23,14 @@ func sessionTendingASeed(t *testing.T, w *world) (*bubbleClaude, string) {
 	return day, seed
 }
 
-func TestOneSessionsMailboxesShareOneDoorbellAndItsThreeAttempts(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		day, seed := sessionTendingASeed(t, w)
-		if err := day.cli.UpdateState(protocol.TerminalID(day.self), protocol.StateWorking); err != nil {
-			t.Fatal(err)
-		}
-		sendAgentMessage(t, cli, "sender", day.id, "To the session")
-		sendAgentMessage(t, cli, "sender", seed, "To the seed it tends")
-		day.reply("Later. <!-- attn:state=idle -->")
-		if got := day.promptsContaining(inboxDoorbell); got != 1 {
-			t.Fatalf("mail to two mailboxes of one session rang %d doorbells, want one: %q", got, day.prompts())
-		}
-		for attempt := 2; attempt <= 3; attempt++ {
-			w.advance(5 * time.Minute)
-			day.reply("Later. <!-- attn:state=idle -->")
-			if got := day.promptsContaining(inboxDoorbell); got != attempt {
-				t.Fatalf("doorbells=%d after %d attempt delays, want %d", got, attempt-1, attempt)
-			}
-		}
-		w.advance(2 * time.Hour)
-		if got := day.promptsContaining(inboxDoorbell); got != 3 {
-			t.Fatalf("one session's two mailboxes rang %d doorbells, want inbox.MaxAttempts=3 in total", got)
-		}
-	})
-}
-
-func TestACrewMembersNextDayIsRungAtOnce(t *testing.T) {
+func TestMailToACrewDaysSessionIDFollowsTheMemberAndRingsItsNextDayAtOnce(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		_, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sender")
 		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		sendAgentMessage(t, cli, "sender", first.id, "For whichever day reads it")
+		sent := sendAgentMessage(t, cli, "sender", first.id, "For whichever day reads it")
 		first.reply("Later. <!-- attn:state=idle -->")
 		if got := first.promptsContaining(inboxDoorbell); got != 1 {
 			t.Fatalf("first day doorbells=%d, want one", got)
@@ -67,6 +40,10 @@ func TestACrewMembersNextDayIsRungAtOnce(t *testing.T) {
 		next.reply("Ready. <!-- attn:state=idle -->")
 		if got := next.promptsContaining(inboxDoorbell); got != 1 {
 			t.Fatalf("the next day waited for the first day's doorbell: %q", next.prompts())
+		}
+		items := readInbox(t, cli, next.id, 0).Items
+		if len(items) != 1 || items[0].ItemID != sent.MessageID || items[0].Address != "member:trellis" {
+			t.Fatalf("the next day's inbox=%+v, want the message sent to the first day's session id", items)
 		}
 	})
 }

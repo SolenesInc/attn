@@ -12,9 +12,10 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAutomaticWorktreeCleanupYieldsToForegroundWork(t *testing.T) {
+func TestAutomaticWorktreeCleanupYieldsToForegroundWorkButNotToRepositoryQueries(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -45,9 +46,11 @@ func TestAutomaticWorktreeCleanupYieldsToForegroundWork(t *testing.T) {
 		}
 	}
 
+	testworld.Request(app, protocol.GetRepoInfoMessage{Cmd: protocol.CmdGetRepoInfo, Repo: shop},
+		protocol.EventGetRepoInfoResult, func(protocol.GetRepoInfoResultMessage) bool { return true })
 	observation.release(t)
 	if swept := sweepAwaitSwept(app, second); swept.Action != "removed" {
-		t.Errorf("the sweep after the preemption recorded %s for the free worktree; want it removed", swept.Action)
+		t.Errorf("the sweep after the preemption and a repository query recorded %s for the free worktree; want it removed", swept.Action)
 	}
 	if kept := sweepListed(t, cli, shop, first); protocol.Deref(kept.SweepStatus) != "kept_live_session" || !strings.Contains(protocol.Deref(kept.SweepReason), session) {
 		t.Errorf("the worktree the session started in reads %+v; want it kept for %s", kept, session)

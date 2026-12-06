@@ -60,7 +60,16 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 		}
 	}
 
+	for _, binding := range []string{"Control+Alt+B", ""} {
+		if ack := trySetSetting(app, "capture.shortcut", binding); !protocol.Deref(ack.Success) || protocol.Deref(ack.ChangedKey) != "capture.shortcut" {
+			t.Errorf("set capture.shortcut = %q acknowledged %+v, want success", binding, ack)
+		}
+	}
+
 	w.restart()
+	if got, exists := w.App().Initial.Settings["capture.shortcut"]; !exists || got != "" {
+		t.Errorf("after a restart capture.shortcut = %q (present %v), want it present and empty, the shortcut off", got, exists)
+	}
 	for key, want := range map[string]string{
 		"queue_mode_enabled":               "true",
 		"activity.presence_idle_seconds":   "90",
@@ -70,22 +79,6 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	} {
 		if got := w.App().Initial.Settings[key]; got != want {
 			t.Errorf("after a restart %s = %q, want %q", key, got, want)
-		}
-	}
-}
-
-func TestQuickCaptureShortcutIsDurableAndCanBeDisabled(t *testing.T) {
-	w := newWorld(t)
-	for _, binding := range []string{"Control+Alt+B", ""} {
-		app := w.App()
-		ack := trySetSetting(app, "capture.shortcut", binding)
-		if !protocol.Deref(ack.Success) || protocol.Deref(ack.ChangedKey) != "capture.shortcut" {
-			t.Fatalf("capture shortcut %q was refused: %+v", binding, ack)
-		}
-		w.restart()
-		got, exists := w.App().Initial.Settings["capture.shortcut"]
-		if !exists || got != binding {
-			t.Fatalf("restarted shortcut = %q (present=%v), want %q", got, exists, binding)
 		}
 	}
 }

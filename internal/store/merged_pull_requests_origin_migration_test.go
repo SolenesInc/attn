@@ -4,9 +4,11 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/victorarias/attn/internal/protocol"
 )
 
-func TestUpgradeForgetsMergedPullRequestsSeenWhileOriginReadItsLastURL(t *testing.T) {
+func TestUpgradeRemembersEveryGitHubHostAndForgetsMergedPullRequestsSeenWhileOriginReadItsLastURL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "attn.db")
 	s, err := newStoreAtVersion(path, 1793669829108174)
 	if err != nil {
@@ -18,8 +20,11 @@ func TestUpgradeForgetsMergedPullRequestsSeenWhileOriginReadItsLastURL(t *testin
 	settled, misread := "/src/shop", "/src/ledger"
 	s.RecordRepoMergedBranches(settled, []MergedBranch{{Branch: "feat-cart", Number: 3, URL: "https://github.test/acme/shop/pull/3", HeadSHA: "a1b2c3d4"}}, before)
 	s.SetRepoIntegrationBranch(settled, "main", "pull_requests", before)
-	s.RecordRepoMergedBranches(misread, []MergedBranch{{Branch: "feat-login", Number: 7, URL: "https://github.test/acme/shop/pull/7", HeadSHA: "e83fa708"}}, since)
+	s.RecordRepoMergedBranches(misread, []MergedBranch{{Branch: "feat-login", Number: 7, URL: "https://ghe-listed.test/acme/ledger/pull/7", HeadSHA: "e83fa708"}}, since)
 	s.SetRepoIntegrationBranch(misread, "release", "pull_requests", since)
+	if _, err := s.ReplacePRsOfHosts(map[string][]*protocol.PR{"ghe-polled.test": {{ID: "ghe-polled.test:acme/shop#1", Host: "ghe-polled.test", Repo: "acme/shop", Number: 1, URL: "https://ghe-polled.test/acme/shop/pull/1", Role: "author", State: "waiting"}}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -40,5 +45,15 @@ func TestUpgradeForgetsMergedPullRequestsSeenWhileOriginReadItsLastURL(t *testin
 	}
 	if record := s.RepoIntegrationBranch(settled); record == nil || record.Branch != "main" {
 		t.Errorf("after the upgrade %s has integration branch %+v, want main kept", settled, record)
+	}
+	for host, want := range map[string]bool{
+		"github.com":      true,
+		"ghe-polled.test": true,
+		"ghe-listed.test": true,
+		"forge.test":      false,
+	} {
+		if got := s.IsGitHubHost(host); got != want {
+			t.Errorf("IsGitHubHost(%s) after the upgrade = %v, want %v", host, got, want)
+		}
 	}
 }

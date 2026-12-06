@@ -422,10 +422,10 @@ fn press_a_shared_checks_seed(update_tile: impl Fn(&Request) -> Value + Send + '
     world
 }
 
-fn walk_the_tile_to_the_leaf(world: &mut World) {
+fn walk_the_tile_to(world: &mut World, seed: &str, revision: i64) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(),
-        desktops: vec![desktop(row(vec![pane("a"), seed_tile("s-leaf11")]), 2)],
+        desktops: vec![desktop(row(vec![pane("a"), seed_tile(seed)]), revision)],
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();
@@ -436,23 +436,14 @@ fn focused_name(world: &World) -> Option<String> {
 }
 
 #[test]
-fn opens_an_inheriting_seeds_check_from_a_plot_tiles_shared_check_row() {
-    let mut world = press_a_shared_checks_seed(|_| Value::Null);
-
-    walk_the_tile_to_the_leaf(&mut world);
-
-    assert_eq!(focused_name(&world).as_deref(), Some("Confirm C4"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn leaves_the_keyboard_alone_on_a_later_visit_when_the_tile_refused_to_go_to_the_check() {
+fn focuses_an_inheriting_seeds_check_from_a_plot_tiles_shared_check_row_unless_the_tile_refused_the_walk()
+ {
     let mut world = press_a_shared_checks_seed(
         |r| json!({"event": "desktop_update_tile_result", "request_id": r["request_id"], "success": false, "error": "no"}),
     );
     assert!(shows(&world, "Could not open the seed: no"));
 
-    walk_the_tile_to_the_leaf(&mut world);
+    walk_the_tile_to(&mut world, "s-leaf11", 2);
 
     assert!(
         world
@@ -462,6 +453,18 @@ fn leaves_the_keyboard_alone_on_a_later_visit_when_the_tile_refused_to_go_to_the
     );
     assert_ne!(focused_name(&world).as_deref(), Some("Confirm C4"));
     world.advance(std::time::Duration::from_secs(6));
+    assert!(world.runtime_is_at_rest());
+
+    walk_the_tile_to(&mut world, "s-plot11", 3);
+    world.daemon.on("desktop_update_tile", |_| Value::Null);
+    world.gesture(|app| app.click(Target::role("button").name("The view · planted · open")));
+    let updated = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(updated.len(), 2);
+    assert_eq!(updated[1]["tile_params"], "s-leaf11");
+
+    walk_the_tile_to(&mut world, "s-leaf11", 4);
+
+    assert_eq!(focused_name(&world).as_deref(), Some("Confirm C4"));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -561,68 +564,7 @@ fn keeps_the_lines_a_log_entry_was_written_in_and_leaves_its_code_alone() {
 }
 
 #[test]
-fn a_seed_tile_opens_a_file_its_body_links_from_the_seeds_own_files() {
-    use attn_protocol::{SeedArtifactTargetResult, SeedArtifactTargetResultMessage};
-    let linked = || {
-        with(seed("s-link11", "Linked plan"), |s| {
-            s.body = "Read [the report](report.pdf) first.\n".into()
-        })
-    };
-    let daemon = Daemon::scripted().state(InitialStateMessage {
-        profiles: Some(vec![profile()]),
-        desktops: Some(vec![desktop(
-            row(vec![pane("a"), seed_tile("s-link11")]),
-            1,
-        )]),
-        ..initial(vec![linked()], vec![session("agent", "Agent a")])
-    });
-    daemon.on("seed_document_get", move |r| {
-        document(r, linked(), Vec::new(), &[])
-    });
-    daemon.on("seed_artifact_target", |r: &Request| {
-        let target = r["relative_target"].as_str().unwrap();
-        message(SeedArtifactTargetResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: true,
-            result: Some(SeedArtifactTargetResult {
-                relative_target: target.into(),
-                path: Some(format!("/notebook/seeds/s-link11/{target}")),
-                ..SeedArtifactTargetResult::default()
-            }),
-            ..SeedArtifactTargetResultMessage::new()
-        })
-    });
-    let mut world = World::start_sized(daemon, (1600.0, 900.0));
-    world.open_desktop();
-    world.settle();
-
-    world.gesture(|app| app.click(Target::role("link").name("the report")));
-    world.settle();
-
-    let asked: Vec<_> = world
-        .daemon
-        .sent_of("seed_artifact_target")
-        .into_iter()
-        .map(|r| {
-            (
-                r["seed_id"].clone(),
-                r["relative_target"].clone(),
-                r["purpose"].clone(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        asked,
-        vec![(json!("s-link11"), json!("report.pdf"), json!("link"))]
-    );
-    assert_eq!(
-        world.opened_links(),
-        vec!["file:///notebook/seeds/s-link11/report.pdf".to_owned()]
-    );
-}
-
-#[test]
-fn a_seed_tile_copies_a_file_its_body_links_as_the_path_of_the_seeds_own_file() {
+fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     use attn_protocol::{SeedArtifactTargetResult, SeedArtifactTargetResultMessage};
     let linked = || {
         with(seed("s-link11", "Linked plan"), |s| {
@@ -675,6 +617,32 @@ fn a_seed_tile_copies_a_file_its_body_links_as_the_path_of_the_seeds_own_file() 
     }
     assert!(world.opened_links().is_empty(), "copying opens nothing");
     assert!(world.runtime_is_at_rest());
+
+    let copies = world.daemon.sent_of("seed_artifact_target").len();
+    world.gesture(|app| app.click(Target::role("link").name("the report")));
+    world.settle();
+
+    let asked: Vec<_> = world
+        .daemon
+        .sent_of("seed_artifact_target")
+        .into_iter()
+        .skip(copies)
+        .map(|r| {
+            (
+                r["seed_id"].clone(),
+                r["relative_target"].clone(),
+                r["purpose"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        vec![(json!("s-link11"), json!("report.pdf"), json!("link"))]
+    );
+    assert_eq!(
+        world.opened_links(),
+        vec!["file:///notebook/seeds/s-link11/report.pdf".to_owned()]
+    );
 }
 
 #[test]

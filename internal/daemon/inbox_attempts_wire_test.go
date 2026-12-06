@@ -12,14 +12,18 @@ import (
 
 func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		recipient := w.bubbleClaude(t, app, "shop")
-		registerSessions(t, w, cli, "sender")
+		cli := w.Client()
+		recipient, seed := sessionTendingASeed(t, w)
+		if err := recipient.cli.UpdateState(protocol.TerminalID(recipient.self), protocol.StateWorking); err != nil {
+			t.Fatal(err)
+		}
 		sendAgentMessage(t, cli, "sender", recipient.id, "the migration landed")
+		w.advance(time.Millisecond)
+		sendAgentMessage(t, cli, "sender", seed, "the cache fix shipped")
 		for attempt := 1; attempt <= 3; attempt++ {
 			recipient.reply("Later. <!-- attn:state=idle -->")
 			if got := recipient.promptsContaining(inboxDoorbell); got != attempt {
-				t.Fatalf("rings=%d, want %d", got, attempt)
+				t.Fatalf("the session's and its seed's mailboxes rang %d times, want %d", got, attempt)
 			}
 			w.advance(5*time.Minute - time.Second)
 			if got := recipient.promptsContaining(inboxDoorbell); got != attempt {
@@ -29,13 +33,13 @@ func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 		}
 		w.advance(2 * time.Hour)
 		if got := recipient.promptsContaining(inboxDoorbell); got != 3 {
-			t.Fatalf("exhausted inbox rang %d times", got)
+			t.Fatalf("one session's two mailboxes rang %d times, want inbox.MaxAttempts=3 in total", got)
 		}
 		sendAgentMessage(t, cli, "sender", recipient.id, "a fresh item")
 		if got := recipient.promptsContaining(inboxDoorbell); got != 4 {
 			t.Fatalf("fresh item did not ring: %q", recipient.prompts())
 		}
-		if got := inboxContents(readInbox(t, cli, recipient.id, 0).Items); got != "the migration landed a fresh item" {
+		if got := inboxContents(readInbox(t, cli, recipient.id, 0).Items); got != "the migration landed the cache fix shipped a fresh item" {
 			t.Fatalf("inbox=%q", got)
 		}
 		recipient.reply("Read. <!-- attn:state=idle -->")
@@ -221,14 +225,22 @@ func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
 	}
 }
 
-func TestMailForAnUntendedSeedWaitsForItsNextTender(t *testing.T) {
+func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		registerSessions(t, w, cli, "sender")
+		registerSessions(t, w, cli, "sender", "tender", "heir")
 		seed := plantSeedAs(t, cli, "sender", "review the build")
 		sent := sendAgentMessage(t, cli, "sender", seed, "the deployment is ready")
 		if sent.Status != protocol.AgentMsgStatusQueued || sent.TargetSessionID != "" {
 			t.Fatalf("untended send=%+v", sent)
+		}
+		orphaned := plantSeedAs(t, cli, "sender", "roll back the cache")
+		if _, err := cli.SeedTransition("tender", orphaned, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		sendAgentMessage(t, cli, "sender", orphaned, "the rollback is ready")
+		if err := cli.Unregister("tender"); err != nil {
+			t.Fatal(err)
 		}
 		w.advance(2 * time.Hour)
 		next := w.bubbleClaude(t, app, "next")
@@ -246,27 +258,12 @@ func TestMailForAnUntendedSeedWaitsForItsNextTender(t *testing.T) {
 		if reread, err := cli.AgentInbox(sent.MessageID, protocol.SessionID(next.id)); err != nil || reread.Content != "the deployment is ready" {
 			t.Fatalf("seed reread=%+v, %v", reread, err)
 		}
-	})
-}
-func TestMailForASeedFollowsItsNextTenderAfterTheSessionIsRemoved(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "sender", "tender", "next")
-		seed := plantSeedAs(t, cli, "sender", "review the build")
-		if _, err := cli.SeedTransition("tender", seed, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
+		if _, err := cli.SeedTransition("heir", orphaned, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		sendAgentMessage(t, cli, "sender", seed, "the deployment is ready")
-		if err := cli.Unregister("tender"); err != nil {
-			t.Fatal(err)
-		}
-		w.advance(2 * time.Hour)
-		if _, err := cli.SeedTransition("next", seed, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
-			t.Fatal(err)
-		}
-		mail := readInbox(t, cli, "next", 0).Items
-		if len(mail) != 1 || mail[0].Address != "seed:"+seed || mail[0].Content != "the deployment is ready" {
-			t.Fatalf("seed mail=%+v", mail)
+		mail = readInbox(t, cli, "heir", 0).Items
+		if len(mail) != 1 || mail[0].Address != "seed:"+orphaned || mail[0].Content != "the rollback is ready" {
+			t.Fatalf("mail for a seed whose tender was removed=%+v", mail)
 		}
 	})
 }
@@ -504,26 +501,6 @@ func TestAPartialInboxReadAcknowledgesEveryHeldAddress(t *testing.T) {
 		synctest.Wait()
 		if got := day.promptsContaining(inboxDoorbell); got != 2 {
 			t.Fatalf("unread seed address was not acknowledged: %d", got)
-		}
-	})
-}
-
-func TestAMessageToACrewDaysSessionIDFollowsTheMemberIntoItsNextDay(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		cli := w.Client()
-		registerSessions(t, w, cli, "sender")
-		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		first.reply("Ready. <!-- attn:state=idle -->")
-		sent := sendAgentMessage(t, cli, "sender", first.id, "Reply for the next day")
-		if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "sleep unread", false); err != nil {
-			t.Fatal(err)
-		}
-		next := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		items := readInbox(t, cli, next.id, 0).Items
-		if len(items) != 1 || items[0].ItemID != sent.MessageID || items[0].Address != "member:trellis" {
-			t.Fatalf("successor inbox=%+v", items)
 		}
 	})
 }

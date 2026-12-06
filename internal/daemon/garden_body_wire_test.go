@@ -108,29 +108,24 @@ func TestSeedBodyEditsRefuseLostWritesAndKeepRollbackHistory(t *testing.T) {
 	if !strings.Contains(string(encoded), "add coordination") || !strings.Contains(string(encoded), "wording") {
 		t.Fatalf("edit notes missing from JSON: %s", encoded)
 	}
-}
 
-func TestASeedCanStartEmptyButEditsAndRollbackCannotClearIt(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	planted, err := cli.SeedPlant("", "Start with a title", "", "", "")
-	if err != nil || planted.Body != "" {
-		t.Fatalf("bodyless planting: %+v, %v", planted, err)
+	bodyless, err := cli.SeedPlant("", "Start with a title", "", "", "")
+	if err != nil || bodyless.Body != "" {
+		t.Fatalf("bodyless planting: %+v, %v", bodyless, err)
 	}
-	id := planted.ID
-	edited, err := cli.SeedEdit(id, "The agreed task.", garden.BodySHA256(""), "fill in the task")
-	if err != nil || edited.BodyVersion != 2 {
-		t.Fatalf("first edit: %+v, %v", edited, err)
+	filled, err := cli.SeedEdit(bodyless.ID, "The agreed task.", garden.BodySHA256(""), "fill in the task")
+	if err != nil || filled.BodyVersion != 2 {
+		t.Fatalf("first edit of a bodyless seed: %+v, %v", filled, err)
 	}
-	if _, err := cli.SeedRollback(id, nil); err == nil || !strings.Contains(err.Error(), "nonempty") {
+	if _, err := cli.SeedRollback(bodyless.ID, nil); err == nil || !strings.Contains(err.Error(), "nonempty") {
 		t.Fatalf("rollback to an empty body: %v", err)
 	}
-	if shown := lifeShow(t, cli, id).Seed; shown.Body != edited.Seed.Body || shown.Rev != edited.Seed.Rev {
+	if shown := lifeShow(t, cli, bodyless.ID).Seed; shown.Body != filled.Seed.Body || shown.Rev != filled.Seed.Rev {
 		t.Fatalf("refused rollback changed the seed: %+v", shown)
 	}
-	notes, err := cli.SeedNotes("", id, client.SeedNotesQuery{})
-	if err != nil || notes.Total != 1 {
-		t.Fatalf("refused rollback changed the log: %+v, %v", notes, err)
+	bodylessNotes, err := cli.SeedNotes("", bodyless.ID, client.SeedNotesQuery{})
+	if err != nil || bodylessNotes.Total != 1 {
+		t.Fatalf("refused rollback changed the log: %+v, %v", bodylessNotes, err)
 	}
 }
 

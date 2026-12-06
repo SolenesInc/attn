@@ -76,10 +76,10 @@ fn numbered(from: u32, to: u32) -> Vec<u8> {
 }
 
 #[test]
-fn the_wheel_scrolls_the_view_through_the_history_and_a_scrolled_view_keeps_its_rows() {
+fn the_wheel_scrolls_the_view_through_a_long_history_and_a_scrolled_view_keeps_its_rows() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
-    output(&world, 1, &numbered(1, 200));
+    output(&world, 1, &numbered(1, 5000));
     world.settle();
     let bottom = world.terminal_text("r1");
     assert_eq!(view(&mut world)["scrolled_back"], 0);
@@ -99,7 +99,7 @@ fn the_wheel_scrolls_the_view_through_the_history_and_a_scrolled_view_keeps_its_
     let scrolled = world.terminal_text("r1");
     assert_eq!(scrolled[10], bottom[0], "the view moved ten rows back");
 
-    output(&world, 2, &numbered(201, 205));
+    output(&world, 2, &numbered(5001, 5005));
     world.settle();
     assert_eq!(
         world.terminal_text("r1"),
@@ -108,13 +108,16 @@ fn the_wheel_scrolls_the_view_through_the_history_and_a_scrolled_view_keeps_its_
     );
     assert_eq!(view(&mut world)["scrolled_back"], 15);
 
-    wheel(&mut world, -100.0);
+    wheel(&mut world, 100_000.0);
+    assert_eq!(world.terminal_text("r1")[0], "line-1");
+
+    wheel(&mut world, -100_000.0);
     assert_eq!(view(&mut world)["scrolled_back"], 0);
-    output(&world, 3, b"line-206\r\n");
+    output(&world, 3, b"line-5006\r\n");
     world.settle();
     let rows = world.terminal_text("r1");
     assert!(
-        rows.iter().any(|r| r == "line-206"),
+        rows.iter().any(|r| r == "line-5006"),
         "a view at the screen follows output: {rows:?}"
     );
     assert!(world.runtime_is_at_rest());
@@ -182,22 +185,20 @@ fn a_restored_snapshot_keeps_its_history_and_keys_follow_the_modes_set_after_it(
 }
 
 #[test]
-fn the_history_keeps_far_more_than_libghosttys_default() {
+fn a_drag_selects_and_copies_a_click_clears_it_and_the_copy_key_never_reaches_the_program() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
-    output(&world, 1, &numbered(1, 5000));
+    output(&world, 1, b"alpha beta\r\n  gamma delta\r\n\x1b[>1u");
     world.settle();
-    wheel(&mut world, 100_000.0);
-    assert_eq!(world.terminal_text("r1")[0], "line-1");
-    assert!(world.runtime_is_at_rest());
-}
+    world.clipboard.set_text("kept");
+    world.gesture(|app| app.press(copy_key()));
+    assert_eq!(
+        inputs(&world),
+        [],
+        "the copy key with nothing selected reaches no program"
+    );
+    assert_eq!(copied(&mut world).as_deref(), Some("kept"));
 
-#[test]
-fn a_drag_selects_washes_and_copies_its_text_and_the_copy_key_copies_it_again() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"alpha beta\r\n  gamma delta\r\n");
-    world.settle();
     let (a, b) = (cell(&world, 0, 0), cell(&world, 6, 1));
     world.gesture(|app| app.runtime.pointer_down(a.0, a.1));
     let commits = world.runtime().stats.commits;
@@ -220,6 +221,19 @@ fn a_drag_selects_washes_and_copies_its_text_and_the_copy_key_copies_it_again() 
     world.gesture(|app| app.press(copy_key()));
     assert_eq!(copied(&mut world).as_deref(), Some("alpha beta\ngamma"));
     assert_eq!(inputs(&world), [], "the copy key reaches no program");
+
+    let c = cell(&world, 2, 0);
+    world.clipboard.set_text("kept");
+    world.gesture(|app| {
+        app.runtime.pointer_down(c.0, c.1);
+        app.runtime.pointer_up(c.0, c.1);
+    });
+    assert_eq!(washes(&mut world), [], "a click clears the selection");
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some("kept"),
+        "a click copies nothing"
+    );
     assert!(world.runtime_is_at_rest());
 }
 
@@ -253,25 +267,6 @@ fn the_copy_command_key_copies_a_selection_as_markdown_with_its_styles() {
         [],
         "the copy-command key reaches no program"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_click_that_does_not_drag_clears_the_selection_and_copies_nothing() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"alpha beta\r\n");
-    world.settle();
-    drag(&mut world, (0, 0), (4, 0));
-    let a = cell(&world, 2, 0);
-    world.clipboard.set_text("kept");
-    world.gesture(|app| {
-        app.runtime.pointer_down(a.0, a.1);
-        app.runtime.pointer_up(a.0, a.1);
-    });
-
-    assert_eq!(washes(&mut world), []);
-    assert_eq!(copied(&mut world).as_deref(), Some("kept"));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -393,25 +388,28 @@ fn a_selection_on_a_programs_screen_follows_its_text_when_the_wheel_scrolls_the_
 }
 
 #[test]
-fn the_copy_key_with_nothing_selected_never_reaches_the_program() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"alpha\r\n\x1b[>1u");
-    world.settle();
-    world.clipboard.set_text("kept");
-    world.gesture(|app| app.press(copy_key()));
-    assert_eq!(inputs(&world), []);
-    assert_eq!(copied(&mut world).as_deref(), Some("kept"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_paste_key_pastes_into_the_terminal() {
+fn the_paste_key_pastes_text_and_a_pasted_image_sends_the_ctrl_v_byte_for_the_agent_to_read() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
     world.clipboard.set_text("echo pasted\nls");
     world.gesture(|app| app.press(paste_key()));
     assert_eq!(inputs(&world), [typed("echo pasted\rls")]);
+
+    output(&world, 1, b"\x1b[?2004h");
+    world.settle();
+    let png: Vec<u8> = [
+        &b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..],
+        &1u32.to_be_bytes(),
+        &1u32.to_be_bytes(),
+        &[0u8; 8],
+    ]
+    .concat();
+    let image = rune::ClipboardImage::from_png(png).expect("a PNG header");
+    world.gesture(|app| {
+        app.runtime
+            .paste_content(rune::ClipboardContent::new("ignored").with_image(image))
+    });
+    assert_eq!(inputs(&world), [typed("echo pasted\rls"), typed("\x16")]);
     assert!(world.runtime_is_at_rest());
 }
 
@@ -462,28 +460,6 @@ fn a_program_writes_the_clipboard_with_osc_52_and_a_query_reads_nothing() {
         [],
         "the terminal answers no clipboard query"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn pasting_an_image_sends_the_ctrl_v_byte_for_the_agent_to_read_it_itself() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"\x1b[?2004h");
-    world.settle();
-    let png: Vec<u8> = [
-        &b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..],
-        &1u32.to_be_bytes(),
-        &1u32.to_be_bytes(),
-        &[0u8; 8],
-    ]
-    .concat();
-    let image = rune::ClipboardImage::from_png(png).expect("a PNG header");
-    world.gesture(|app| {
-        app.runtime
-            .paste_content(rune::ClipboardContent::new("ignored").with_image(image))
-    });
-    assert_eq!(inputs(&world), [typed("\x16")]);
     assert!(world.runtime_is_at_rest());
 }
 

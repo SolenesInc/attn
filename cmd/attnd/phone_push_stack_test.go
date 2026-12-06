@@ -221,50 +221,18 @@ func awaitLinkDown(t *testing.T, app *testworld.Peer, since int) {
 	})
 }
 
-func TestAnAskOpenedWhileTheLinkIsDownPushesWhenItReturns(t *testing.T) {
+func TestAnAskOpenedDuringAnOutagePushesWhenTheLinkReturnsUnlessItWentStaleOrWasAnswered(t *testing.T) {
 	t.Parallel()
 	s, app, cloud, phones, session := startPhoneHome(t)
 
 	before := len(app.Log())
 	restore := cloud.Outage()
 	awaitLinkDown(t, app, before)
-	askID := openAsk(t, s, session, "Ship during the gap?")
-	restore()
-
-	note := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { return true })[0].note
-	if note.Kind != "ask" || note.AskID != askID {
-		t.Fatalf("the push after the link returned = %+v, want ask %s", note, askID)
-	}
-}
-
-func TestAnAskThatOutlivesTheFreshnessLimitDuringAnOutageNeverPushes(t *testing.T) {
-	t.Parallel()
-	s, app, cloud, phones, session := startPhoneHome(t)
-
-	before := len(app.Log())
-	restore := cloud.Outage()
-	awaitLinkDown(t, app, before)
-	openAsk(t, s, session, "Ship during the gap?")
+	openAsk(t, s, session, "Ship before the freshness limit?")
 	s.AwaitTimer(daemon.PhonePushLinkWaitTimer)
 	s.Advance(2 * time.Minute)
 
-	back := len(app.Log())
-	restore()
-	testworld.AwaitSince(app, back, protocol.EventPhonesUpdated, linkConnected)
-	later := openAsk(t, s, session, "Ship after the gap?")
-	if note := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { return true })[0].note; note.AskID != later {
-		t.Fatalf("the first push after the outage = %+v, want only the later ask %s", note, later)
-	}
-}
-
-func TestAnAskAnsweredDuringAnOutageNeverPushes(t *testing.T) {
-	t.Parallel()
-	s, app, cloud, phones, session := startPhoneHome(t)
-
-	before := len(app.Log())
-	restore := cloud.Outage()
-	awaitLinkDown(t, app, before)
-	answeredID := openAsk(t, s, session, "Ship during the gap?")
+	answeredID := openAsk(t, s, session, "Answer during the gap?")
 	s.AwaitTimer(daemon.PhonePushLinkWaitTimer)
 	answered := testworld.Request(app, protocol.AskAnswerMessage{
 		Cmd: protocol.CmdAskAnswer, RequestID: "answer", AskID: answeredID, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Yes"}}},
@@ -273,10 +241,11 @@ func TestAnAskAnsweredDuringAnOutageNeverPushes(t *testing.T) {
 		t.Fatalf("ask_answer: %s", *answered.Error)
 	}
 
+	askID := openAsk(t, s, session, "Ship during the gap?")
 	restore()
-	later := openAsk(t, s, session, "Ship after the gap?")
-	if note := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { return true })[0].note; note.AskID != later {
-		t.Fatalf("the first push after the outage = %+v, want only the unanswered ask %s", note, later)
+	note := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { return true })[0].note
+	if note.Kind != "ask" || note.AskID != askID {
+		t.Fatalf("the first push after the link returned = %+v, want only the open ask %s that is still fresh", note, askID)
 	}
 }
 

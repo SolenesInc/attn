@@ -392,7 +392,7 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn fewer_and_more_tiles_step_to_each_width_that_changes_how_many_tiles_fit_and_the_label_marks_the_count_reached()
+fn fewer_and_more_tiles_step_to_each_width_that_changes_how_many_tiles_fit_and_the_label_marks_the_count_reached_and_takes_no_presses()
  {
     let mut world = start(
         FOUR_FIT,
@@ -411,6 +411,14 @@ fn fewer_and_more_tiles_step_to_each_width_that_changes_how_many_tiles_fit_and_t
         label.contains("1 [2] 3 4"),
         "the steps reach 1 to 4 tiles and 2 are on screen: {label}"
     );
+    let receipt = world
+        .automate(
+            "press",
+            serde_json::json!({"target": {"key": "tile.b.header"}}),
+        )
+        .unwrap();
+    assert_eq!(receipt["matched"], true, "{receipt}");
+    assert_eq!(keyboard(&mut world), "b", "the press took the keyboard");
 
     press(&mut world, Action::ShelfMoreTiles);
     assert_eq!(widths_set(&world), [86, 76]);
@@ -423,52 +431,8 @@ fn fewer_and_more_tiles_step_to_each_width_that_changes_how_many_tiles_fit_and_t
 }
 
 #[test]
-fn a_press_on_a_tile_header_under_the_width_label_lands_on_the_header() {
-    let mut world = start(
-        FOUR_FIT,
-        Some("66"),
-        vec![tiles("a", panes(["a", "b", "c", "d", "e"]))],
-    );
-    press(&mut world, Action::ShelfFewerTiles);
-    assert_eq!(width_label(&world).as_deref(), Some("2 tiles"));
-
-    let receipt = world
-        .automate(
-            "press",
-            serde_json::json!({"target": {"key": "tile.b.header"}}),
-        )
-        .unwrap();
-
-    assert_eq!(receipt["matched"], true, "{receipt}");
-    assert_eq!(keyboard(&mut world), "b", "the press took the keyboard");
-    rest(&mut world);
-}
-
-#[test]
-fn a_dragged_width_wider_than_the_tile_area_gives_way_and_returns_when_the_window_grows() {
-    let mut world = start(
-        THREE_FIT,
-        None,
-        vec![tiles("a", [wanted("a", 220, None), pane("b"), pane("c")])],
-    );
-    assert_eq!(
-        screen(&world),
-        ["a", "b", "c"],
-        "1980px does not fit in 1848px"
-    );
-
-    world.resize(window(FOUR_FIT));
-    assert_eq!(screen(&world), ["a"]);
-    world.resize(window(THREE_FIT));
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    world.resize(window(FOUR_FIT));
-    assert_eq!(screen(&world), ["a"]);
-    assert!(sent(&world, "desktop_set_wanted_cols").is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn a_width_saved_without_an_area_hides_neighbours_wherever_it_fits() {
+fn a_width_saved_without_an_area_hides_neighbours_wherever_it_fits_and_gives_way_where_it_does_not()
+{
     let mut world = start(
         FOUR_FIT,
         None,
@@ -478,6 +442,10 @@ fn a_width_saved_without_an_area_hides_neighbours_wherever_it_fits() {
 
     world.resize(window(THREE_FIT));
     assert_eq!(screen(&world), ["a"], "1620px still fits in 1848px");
+    world.resize(window(TWO_FIT));
+    assert_eq!(screen(&world), ["a", "b"], "1620px does not fit in 1348px");
+    world.resize(window(FOUR_FIT));
+    assert_eq!(screen(&world), ["a"]);
     assert!(sent(&world, "desktop_set_wanted_cols").is_empty());
     rest(&mut world);
 }
@@ -758,14 +726,34 @@ fn document_seen_then_left() -> World {
 fn a_document_asked_for_again_after_it_was_seen_waits_unseen_once_for_the_jump() {
     let mut world = document_seen_then_left();
     let jumps = shown_leaf(&world).len();
+    arrange(
+        &mut world,
+        "work/desktop_2",
+        vec![with_doc_by_a("b", 0), other()],
+    );
 
-    for asked in [1, 2] {
-        arrange(
-            &mut world,
-            "work/desktop_1",
-            vec![with_doc_by_a("b", asked), other()],
-        );
-    }
+    arrange(
+        &mut world,
+        "work/desktop_2",
+        vec![with_doc_by_a("b", 1), other()],
+    );
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![with_doc_by_a("b", 1), other()],
+    );
+    assert_eq!(screen(&world), ["b", "c"]);
+    assert!(
+        off_screen(&world, "doc").is_some_and(|v| v.starts_with("needs you")),
+        "{:?}",
+        off_screen(&world, "doc")
+    );
+
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![with_doc_by_a("b", 2), other()],
+    );
     assert_eq!(screen(&world), ["b", "c"]);
     assert_eq!(
         off_screen(&world, "doc").as_deref(),
@@ -824,38 +812,6 @@ fn a_document_asked_for_again_by_an_agent_on_screen_slides_into_view_and_the_act
 }
 
 #[test]
-fn a_document_asked_for_again_while_another_desktop_is_current_waits_for_the_jump() {
-    let mut world = document_seen_then_left();
-    let jumps = shown_leaf(&world).len();
-    arrange(
-        &mut world,
-        "work/desktop_2",
-        vec![with_doc_by_a("b", 0), other()],
-    );
-
-    arrange(
-        &mut world,
-        "work/desktop_2",
-        vec![with_doc_by_a("b", 1), other()],
-    );
-    arrange(
-        &mut world,
-        "work/desktop_1",
-        vec![with_doc_by_a("b", 1), other()],
-    );
-    assert_eq!(screen(&world), ["b", "c"]);
-    assert!(
-        off_screen(&world, "doc").is_some_and(|v| v.starts_with("needs you")),
-        "{:?}",
-        off_screen(&world, "doc")
-    );
-
-    press(&mut world, Action::SessionJumpToWaiting);
-    assert_eq!(shown_leaf(&world)[jumps..], ["doc"]);
-    rest(&mut world);
-}
-
-#[test]
 fn the_tile_that_slides_into_a_closed_tiles_slot_takes_the_keyboard() {
     let four = |active: &str| tiles(active, panes(["a", "b", "c", "d"]));
     let mut world = start(TWO_FIT, None, vec![four("a")]);
@@ -887,16 +843,21 @@ fn moving_in(world: &mut World, after: Desktop) -> Recording {
 }
 
 fn hiding_the_sidebar() -> Recording {
-    let mut world = start(FOUR_FIT, None, vec![tiles("a", panes(["a", "b"]))]);
-    world.record(60.0, 1.0, |_, app| {
-        app.key(chord_of(Action::SessionToggleSidebar))
-    })
+    toggling_the_sidebar_in(&mut start(
+        FOUR_FIT,
+        None,
+        vec![tiles("a", panes(["a", "b"]))],
+    ))
 }
 
 fn showing_the_sidebar() -> Recording {
     let mut world = start(FOUR_FIT, None, vec![tiles("a", panes(["a", "b"]))]);
     world.gesture(|app| app.key(chord_of(Action::SessionToggleSidebar)));
     world.advance(std::time::Duration::from_secs(1));
+    toggling_the_sidebar_in(&mut world)
+}
+
+fn toggling_the_sidebar_in(world: &mut World) -> Recording {
     world.record(60.0, 1.0, |_, app| {
         app.key(chord_of(Action::SessionToggleSidebar))
     })
@@ -1064,10 +1025,13 @@ fn lands_at_once(rec: &Recording, leaf: &str) -> bool {
 }
 
 #[test]
-fn the_rail_shows_only_once_the_sidebar_it_replaces_has_faded() {
-    let rec = hiding_the_sidebar();
+fn the_rail_shows_only_once_the_sidebar_it_replaces_has_faded_and_the_sidebar_slides_back_in_opaque_over_it()
+ {
+    let mut world = start(FOUR_FIT, None, vec![tiles("a", panes(["a", "b"]))]);
+    let hiding = toggling_the_sidebar_in(&mut world);
     let opacity = |suffix: &str| -> Vec<(usize, f32)> {
-        rec.tracks
+        hiding
+            .tracks
             .iter()
             .find(|t| t.path.ends_with(suffix))
             .unwrap_or_else(|| panic!("{suffix} is drawn"))
@@ -1094,13 +1058,12 @@ fn the_rail_shows_only_once_the_sidebar_it_replaces_has_faded() {
         rail.last().is_some_and(|(_, r)| *r > 0.99),
         "the rail shows: {rail:?}"
     );
-}
 
-#[test]
-fn the_sidebar_slides_in_opaque_over_the_rail_it_replaces() {
-    let rec = showing_the_sidebar();
+    world.advance(Duration::from_secs(1));
+    let showing = toggling_the_sidebar_in(&mut world);
     let track = |suffix: &str| {
-        rec.tracks
+        showing
+            .tracks
             .iter()
             .find(|t| t.path.ends_with(suffix))
             .unwrap_or_else(|| panic!("{suffix} is drawn"))
@@ -1211,8 +1174,10 @@ fn four_tiles(area: f32) -> World {
 }
 
 #[test]
-fn tiles_leaving_and_joining_a_screen_that_moves_along_the_row_slide_with_it_whole() {
-    let rec = sliding_to_the_last_tile(&mut four_tiles(TWO_FIT));
+fn tiles_leaving_and_joining_a_screen_that_moves_along_the_row_slide_with_it_whole_and_land_in_place_under_reduce_motion()
+ {
+    let mut world = four_tiles(TWO_FIT);
+    let rec = sliding_to_the_last_tile(&mut world);
     assert_eq!(
         rec.awake.last(),
         Some(&false),
@@ -1248,6 +1213,19 @@ fn tiles_leaving_and_joining_a_screen_that_moves_along_the_row_slide_with_it_who
         Some(start),
         "c lands where a was"
     );
+
+    world.reduce_motion();
+    let back = moving_in(&mut world, tiles("a", panes(["a", "b", "c", "d"])));
+    let joining = travel_of(&back, "a");
+    assert!(
+        joining.iter().all(|&(x, ..)| x == joining[0].0),
+        "a lands in place: {joining:?}"
+    );
+    let leaving = travel_of(&back, "c");
+    assert!(
+        leaving.iter().all(|&(x, ..)| x == leaving[0].0),
+        "c goes in place: {leaving:?}"
+    );
 }
 
 #[test]
@@ -1268,23 +1246,6 @@ fn a_browser_tile_leaving_a_sliding_screen_snaps_away_while_its_neighbour_slides
     };
     assert!(gone_after("w") <= 1, "the browser tile goes at once");
     assert!(gone_after("a") > 2, "a slides out with the row");
-}
-
-#[test]
-fn under_reduce_motion_the_screen_lands_on_its_new_tiles_without_sliding() {
-    let mut world = four_tiles(TWO_FIT);
-    world.reduce_motion();
-    let rec = sliding_to_the_last_tile(&mut world);
-    let joining = travel_of(&rec, "c");
-    assert!(
-        joining.iter().all(|&(x, ..)| x == joining[0].0),
-        "c lands in place: {joining:?}"
-    );
-    let leaving = travel_of(&rec, "a");
-    assert!(
-        leaving.iter().all(|&(x, ..)| x == leaving[0].0),
-        "a goes in place: {leaving:?}"
-    );
 }
 
 #[test]

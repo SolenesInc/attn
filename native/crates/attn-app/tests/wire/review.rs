@@ -5,7 +5,7 @@ use attn_protocol::{
     ReviewSearchResultMessage, ReviewStop, Session,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Node, Target, World};
+use attn_testkit::{Daemon, Node, Screen, Target, World};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::json;
 
@@ -1228,11 +1228,12 @@ const FIRST: &str = "Add used to return its sum directly.";
 const LATER: &str = "A paragraph between the stops.";
 
 #[test]
-fn a_passage_selected_in_the_briefs_prose_is_commented_on_as_in_plain_markdown_and_takes_the_keys_typed()
+fn a_passage_selected_in_the_briefs_prose_is_commented_on_as_in_plain_markdown_after_the_text_above_it_changes_and_takes_the_keys_typed()
  {
-    let whole = |review| comment(review, None, (FIRST, 0.0), (FIRST, 1.0));
-    let (_, plain) = whole(None);
-    let (world, reviewed) = whole(Some(bundle()));
+    let edited = DOCUMENT.replace(FIRST, "Add used to return the sum of a and b directly.");
+    let later = |review| comment(review, Some(&edited), (LATER, 0.0), (LATER, 1.0));
+    let (_, plain) = later(None);
+    let (world, reviewed) = later(Some(bundle()));
     assert_eq!(reviewed["text"], "? Why a name");
     assert!(
         world
@@ -1241,7 +1242,7 @@ fn a_passage_selected_in_the_briefs_prose_is_commented_on_as_in_plain_markdown_a
             .is_none(),
         "the typed ? went to the comment"
     );
-    assert_eq!(reviewed["anchor"]["exact"], FIRST);
+    assert_eq!(reviewed["anchor"]["exact"], LATER);
     assert_eq!(
         reviewed["anchor"], plain["anchor"],
         "the review anchors the comment where plain markdown does"
@@ -1249,21 +1250,11 @@ fn a_passage_selected_in_the_briefs_prose_is_commented_on_as_in_plain_markdown_a
     assert!(
         world
             .screen()
-            .find(Target::role("button").name(FIRST))
+            .find(Target::role("button").name(LATER))
             .is_some(),
         "the mark paints over its passage:\n{}",
         world.screen()
     );
-}
-
-#[test]
-fn a_selection_in_the_briefs_prose_anchors_as_plain_markdown_after_the_text_above_it_changes() {
-    let edited = DOCUMENT.replace(FIRST, "Add used to return the sum of a and b directly.");
-    let later = |review| comment(review, Some(&edited), (LATER, 0.0), (LATER, 1.0));
-    let (_, plain) = later(None);
-    let (_, reviewed) = later(Some(bundle()));
-    assert_eq!(reviewed["anchor"]["exact"], LATER);
-    assert_eq!(reviewed["anchor"], plain["anchor"]);
 }
 
 #[test]
@@ -2952,7 +2943,7 @@ fn names_the_send_key_as_the_platform_binds_it_in_the_key_line_and_the_key_sheet
 }
 
 #[test]
-fn offers_no_marks_questions_or_verdicts_on_a_document_without_a_review_bundle() {
+fn offers_no_marks_questions_verdicts_or_edits_on_a_document_without_a_review_bundle() {
     let mut world = start_with_session(Some("s-a"));
     serve(&world);
     let (_, sends, _) = keep_drafts(&world);
@@ -2970,6 +2961,13 @@ fn offers_no_marks_questions_or_verdicts_on_a_document_without_a_review_bundle()
             .sent_of("markdown_annotations_submit")
             .is_empty()
     );
+
+    type_key(&mut world, "i");
+    type_key(&mut world, "u");
+    settle_draft(&mut world);
+    assert!(edit_box(&world).is_none());
+    assert!(world.daemon.sent_of("review_file").is_empty());
+    assert!(world.daemon.sent_of("review_edit").is_empty());
 }
 
 /// The key of the row named `name` among those of the element keyed `within`.
@@ -3257,7 +3255,8 @@ fn append(world: &mut World, text: &str) {
 }
 
 #[test]
-fn edits_the_line_at_the_cursor_saves_it_against_the_hash_it_read_and_lists_it_under_the_line() {
+fn edits_the_line_at_the_cursor_saves_it_against_the_hash_it_read_lists_it_under_the_line_and_refuses_a_save_over_a_changed_file()
+ {
     let (mut world, calc, kept, edits) = open_editing();
     type_key(&mut world, "i");
     let shown = edit_box(&world).expect("the edit box opens");
@@ -3312,14 +3311,10 @@ fn edits_the_line_at_the_cursor_saves_it_against_the_hash_it_read_and_lists_it_u
         "{:?}",
         marks_strip(&world)
     );
-}
 
-#[test]
-fn refuses_an_edit_of_a_file_that_changed_underneath_shows_why_and_records_nothing() {
-    let (mut world, calc, kept, _) = open_editing();
     type_key(&mut world, "i");
     calc.lock().unwrap()[3].text = "func Add(x, y int) int {".into();
-    append(&mut world, " // named");
+    append(&mut world, " // again");
     press(&mut world, Key::Enter);
     let shown = edit_box(&world).expect("the box stays open");
     assert!(
@@ -3329,7 +3324,15 @@ fn refuses_an_edit_of_a_file_that_changed_underneath_shows_why_and_records_nothi
                 .starts_with("calc.go changed since this edit opened, so nothing was written.")),
         "{shown:?}"
     );
-    assert!(kept.lock().unwrap().iter().all(|m| m["type"] != "edit"));
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
+    let edits_kept = kept
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|m| m["type"] == "edit")
+        .count();
+    assert_eq!(edits_kept, 1);
     press(&mut world, Key::Escape);
     assert!(edit_box(&world).is_none());
 }
@@ -3826,7 +3829,8 @@ fn notices(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn takes_a_whole_raw_string_of_several_lines_and_alt_up_takes_in_the_line_above() {
+fn takes_a_whole_raw_string_of_several_lines_and_alt_up_and_alt_down_take_in_the_line_above_and_below_keeping_typed_text()
+ {
     let mut e = open_calc();
     e.walk_to_row(9);
     type_key(&mut e.world, "i");
@@ -3845,11 +3849,8 @@ fn takes_a_whole_raw_string_of_several_lines_and_alt_up_takes_in_the_line_above(
         "{said:?}"
     );
     assert_eq!(edit_text(&e.world), "\nconst query = `\nSELECT 1\n`");
-}
 
-#[test]
-fn keeps_typed_text_above_a_line_alt_down_takes_in_even_from_a_blank_line() {
-    let mut e = open_calc();
+    press(&mut e.world, Key::Escape);
     e.walk_to_row(7);
     type_key(&mut e.world, "i");
     assert_eq!(edit_text(&e.world), "");
@@ -4330,21 +4331,6 @@ fn drops_the_lines_e_showed_when_their_stop_leaves_the_review_and_never_gives_th
     );
 }
 
-#[test]
-fn offers_no_edit_on_a_document_without_a_review_bundle() {
-    let mut world = start();
-    serve(&world);
-    keep_drafts(&world);
-    deliver(&mut world, DOCUMENT, None);
-    world.gesture(|app| app.click(Target::key("tile.m.document")));
-    type_key(&mut world, "i");
-    type_key(&mut world, "u");
-    settle_draft(&mut world);
-    assert!(edit_box(&world).is_none());
-    assert!(world.daemon.sent_of("review_file").is_empty());
-    assert!(world.daemon.sent_of("review_edit").is_empty());
-}
-
 fn place(path: &str, line: i64, character: i64, text: &str) -> serde_json::Value {
     json!({
         "path": path, "outside": path.starts_with('/'), "line": line, "character": character,
@@ -4446,9 +4432,8 @@ fn labels_the_names_on_the_line_with_gd_and_goes_to_the_definition_of_the_one_wh
     );
 }
 
-/// Whether the element keyed `row` shows whole inside the scroll view keyed `list`.
-fn shows_inside(world: &World, list: &str, row: &str) -> bool {
-    let screen = world.screen();
+/// Whether the element keyed `row` shows whole inside the scroll view keyed `list` on `screen`.
+fn shows_inside(screen: &Screen, list: &str, row: &str) -> bool {
     let (Some([_, ly, _, lh]), Some([_, ry, _, rh])) = (
         screen.bounds(Target::key(list)),
         screen.bounds(Target::key(row)),
@@ -4476,7 +4461,7 @@ fn keeps_the_picked_place_in_view_as_the_keys_move_it_down_a_long_list_of_uses()
     type_key(&mut world, "gd");
     type_key(&mut world, "s");
     let list = "tile.m.review.nav.list";
-    assert!(!shows_inside(&world, list, "review.nav.place.59"));
+    assert!(!shows_inside(&world.screen(), list, "review.nav.place.59"));
 
     for (key, picked) in [
         (Key::PageDown, 18),
@@ -4490,7 +4475,7 @@ fn keeps_the_picked_place_in_view_as_the_keys_move_it_down_a_long_list_of_uses()
         press(&mut world, key.clone());
         world.settle();
         assert!(
-            shows_inside(&world, list, &format!("review.nav.place.{picked}")),
+            shows_inside(&world.screen(), list, &format!("review.nav.place.{picked}")),
             "place {picked} after {key:?}"
         );
     }
@@ -4499,21 +4484,6 @@ fn keeps_the_picked_place_in_view_as_the_keys_move_it_down_a_long_list_of_uses()
         file_reads(&world).last().map(String::as_str),
         Some("pkg18.go")
     );
-}
-
-#[test]
-fn the_page_keys_see_every_use_in_the_smallest_window_at_large_text() {
-    let mut world = review_in(
-        row(vec![document_tile("m", DOC, None)]),
-        (800.0, 600.0),
-        Some("1.5"),
-    );
-    let [x, y, w, _] = world
-        .screen()
-        .bounds(Target::key("tile.m.review.keys"))
-        .unwrap();
-    world.gesture(|app| app.click_at((x + w - 12.0, y + 12.0)));
-    pages_through_every_use(world);
 }
 
 #[test]
@@ -4540,23 +4510,37 @@ fn a_list_opened_after_another_closed_pages_by_the_rows_it_shows() {
         }
     });
     let list = "tile.m.review.nav.list";
-    let shown = |world: &World| {
+    let shown = |world: &World| -> Vec<usize> {
+        let screen = world.screen();
         (0..60)
-            .filter(|i| shows_inside(world, list, &format!("review.nav.place.{i}")))
-            .count()
+            .filter(|i| shows_inside(&screen, list, &format!("review.nav.place.{i}")))
+            .collect()
     };
     press(&mut world, Key::Right);
     type_key(&mut world, "gd");
     type_key(&mut world, "s");
-    let small = shown(&world);
-    press(&mut world, Key::PageDown);
+    let small = shown(&world).len();
+    for (key, end) in [(Key::PageDown, 59), (Key::PageUp, 0)] {
+        let mut seen = shown(&world);
+        for _ in 0..60 {
+            if seen.contains(&end) {
+                break;
+            }
+            press(&mut world, key.clone());
+            world.settle();
+            seen.extend(shown(&world));
+        }
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen, (0..60).collect::<Vec<_>>(), "paging with {key:?}");
+    }
     press(&mut world, Key::Escape);
     world.resize((1600.0, 900.0));
     world.settle();
 
     type_key(&mut world, "gd");
     type_key(&mut world, "s");
-    let rows = shown(&world);
+    let rows = shown(&world).len();
     assert!(
         rows > small,
         "the wider window shows {rows} rows, the small one {small}"
@@ -4575,42 +4559,6 @@ fn a_list_opened_after_another_closed_pages_by_the_rows_it_shows() {
         picked > small && picked <= rows + 1,
         "a page moved to place {picked}; the small list showed {small}, this one {rows}"
     );
-}
-
-/// Asks for 60 uses, then pages down to the last and back up to the first: each way, every
-/// use shows whole at some step.
-fn pages_through_every_use(mut world: World) {
-    world.daemon.on("code_nav", |r| {
-        if r["kind"] == "definition" {
-            nav_answer(vec![place("calc.go", 3, 5, "func Add(a, b int) int {")])
-        } else {
-            nav_answer(
-                (0..60)
-                    .map(|i| place(&format!("pkg{i}.go"), i + 1, 2, "\tAdd(1, 2)"))
-                    .collect(),
-            )
-        }
-    });
-    press(&mut world, Key::Right);
-    type_key(&mut world, "gd");
-    type_key(&mut world, "s");
-    let list = "tile.m.review.nav.list";
-    let shown = |world: &World| -> Vec<usize> {
-        (0..60)
-            .filter(|i| shows_inside(world, list, &format!("review.nav.place.{i}")))
-            .collect()
-    };
-    for key in [Key::PageDown, Key::PageUp] {
-        let mut seen = shown(&world);
-        for _ in 0..60 {
-            press(&mut world, key.clone());
-            world.settle();
-            seen.extend(shown(&world));
-        }
-        seen.sort_unstable();
-        seen.dedup();
-        assert_eq!(seen, (0..60).collect::<Vec<_>>(), "paging with {key:?}");
-    }
 }
 
 #[test]
@@ -4677,35 +4625,6 @@ fn offers_an_answer_that_arrived_late_once_the_cursor_moved_and_enter_opens_it()
 }
 
 #[test]
-fn drops_an_offer_on_escape_and_twenty_seconds_after_it_shows() {
-    let (mut world, _) = open_served(DOCUMENT, bundle());
-    world.daemon.on("code_nav", |_| ());
-    let late = |world: &mut World| {
-        type_key(world, "gd");
-        type_key(world, "s");
-        press(world, Key::Up);
-        world.advance(std::time::Duration::from_secs(2));
-        let asked = world.daemon.sent_of("code_nav").last().cloned().unwrap();
-        world.daemon.reply_to(
-            &asked,
-            nav_answer(vec![place("calc.go", 4, 1, "\tsum := a + b")]),
-        );
-        world.settle();
-        press(world, Key::Down);
-        assert!(offer(world).is_some());
-    };
-    to_return_sum(&mut world);
-    late(&mut world);
-    press(&mut world, Key::Escape);
-    assert!(offer(&world).is_none());
-
-    late(&mut world);
-    world.advance(std::time::Duration::from_secs(21));
-    assert!(offer(&world).is_none());
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn an_answer_to_an_older_question_leaves_the_newer_one_waiting() {
     let (mut world, _) = open_served(DOCUMENT, bundle());
     world.daemon.on("code_nav", |_| ());
@@ -4741,7 +4660,8 @@ fn an_answer_to_an_older_question_leaves_the_newer_one_waiting() {
 }
 
 #[test]
-fn a_click_takes_or_drops_an_offer_and_opens_or_closes_a_list_of_places() {
+fn escape_twenty_seconds_or_a_click_drops_an_offer_and_a_click_takes_it_and_opens_or_closes_a_list_of_places()
+ {
     let (mut world, _) = open_served(DOCUMENT, bundle());
     world.daemon.on("code_nav", |_| ());
     let late = |world: &mut World, answer: serde_json::Value| {
@@ -4763,6 +4683,15 @@ fn a_click_takes_or_drops_an_offer_and_opens_or_closes_a_list_of_places() {
     };
     let list = || Target::role("dialog").name("Definition of sum");
     to_return_sum(&mut world);
+
+    late(&mut world, uses());
+    press(&mut world, Key::Escape);
+    assert!(offer(&world).is_none());
+
+    late(&mut world, uses());
+    world.advance(std::time::Duration::from_secs(21));
+    assert!(offer(&world).is_none());
+    assert!(world.runtime_is_at_rest());
 
     late(&mut world, uses());
     click(&mut world, Target::key("review.nav.offer.drop"));
@@ -4896,8 +4825,8 @@ fn labels_the_names_on_the_file_views_line_as_the_walkthrough_shows_it_and_asks_
 }
 
 #[test]
-fn lists_the_uses_of_a_name_with_gd_on_its_own_definition_and_opens_the_one_picked_from_thousands()
-{
+fn lists_the_uses_of_a_name_with_gd_on_its_own_definition_picks_among_thousands_with_j_k_ctrl_d_ctrl_u_gg_and_g_and_opens_the_one_picked()
+ {
     let (mut world, _) = open_served(DOCUMENT, bundle());
     world.daemon.on("code_nav", |r| {
         if r["kind"] == "definition" {
@@ -4927,7 +4856,24 @@ fn lists_the_uses_of_a_name_with_gd_on_its_own_definition_and_opens_the_one_pick
     let built = attn_app::places_built() - built;
     assert!(built < 300, "{built} of 3000 places built");
 
-    press(&mut world, Key::Down);
+    let list = "tile.m.review.nav.list";
+    for (keys, picked) in [
+        (Stroke::Typed("G"), 2999),
+        (Stroke::Typed("gg"), 0),
+        (Stroke::Ctrl('d'), 9),
+        (Stroke::Typed("j"), 10),
+        (Stroke::Ctrl('d'), 19),
+        (Stroke::Ctrl('u'), 10),
+        (Stroke::Typed("k"), 9),
+        (Stroke::Typed("j"), 10),
+    ] {
+        stroke(&mut world, keys);
+        world.settle();
+        assert!(
+            shows_inside(&world.screen(), list, &format!("review.nav.place.{picked}")),
+            "place {picked}"
+        );
+    }
     press(&mut world, Key::Enter);
     assert!(
         world
@@ -4937,11 +4883,11 @@ fn lists_the_uses_of_a_name_with_gd_on_its_own_definition_and_opens_the_one_pick
     );
     assert_eq!(
         file_reads(&world).last().map(String::as_str),
-        Some("pkg1.go")
+        Some("pkg10.go")
     );
     assert_eq!(
         file_cursor(&world).as_deref(),
-        Some("unchanged line 1: // pkg1.go")
+        Some("unchanged line 1: // pkg10.go")
     );
 }
 
@@ -5193,7 +5139,8 @@ fn servers(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn says_each_language_server_state_and_counts_the_seconds_one_has_been_starting() {
+fn says_each_language_server_state_counts_the_seconds_one_has_been_starting_and_offers_setup_again_once_its_setup_agent_is_gone()
+ {
     let mut world = start();
     deliver(
         &mut world,
@@ -5238,6 +5185,16 @@ fn says_each_language_server_state_and_counts_the_seconds_one_has_been_starting(
         Some(with_servers(vec![server("go", "ready")])),
     );
     assert_eq!(servers(&world), ["go ready"]);
+
+    let mut gone = server("go", "missing");
+    gone.setup_session_id = Some("s-closed".into());
+    let mut waits = server("python", "missing");
+    waits.setup_session_id = Some("s-a".into());
+    deliver(&mut world, DOCUMENT, Some(with_servers(vec![gone, waits])));
+    assert_eq!(
+        servers(&world),
+        ["go no server", "set up", "not here", "python no server"]
+    );
     world.advance(std::time::Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
@@ -5387,20 +5344,6 @@ fn x_stops_offering_setup_in_the_repository_and_s_still_sets_up() {
     assert_eq!(
         nav_note(&world).as_deref(),
         Some("Setup is offered again in this repository.")
-    );
-}
-
-#[test]
-fn offers_setup_again_once_the_setup_agent_is_gone_or_waits_without_a_server() {
-    let mut world = start();
-    let mut gone = server("go", "missing");
-    gone.setup_session_id = Some("s-closed".into());
-    let mut waits = server("python", "missing");
-    waits.setup_session_id = Some("s-a".into());
-    deliver(&mut world, DOCUMENT, Some(with_servers(vec![gone, waits])));
-    assert_eq!(
-        servers(&world),
-        ["go no server", "set up", "not here", "python no server"]
     );
 }
 
@@ -5722,41 +5665,6 @@ fn edits_a_block_as_markdown_with_i_and_keeps_the_cursor_on_it_when_the_stop_and
     );
 }
 
-#[test]
-fn writes_a_note_on_a_whole_block() {
-    let (mut world, _, kept) = open_guide();
-    to_block(&mut world, "line 5");
-    type_key(&mut world, "c");
-    write(&mut world, "Say when.");
-    let marks = kept.lock().unwrap().clone();
-    assert_eq!(marks.len(), 1, "{marks:?}");
-    let anchor = &marks[0]["anchor"];
-    assert_eq!(
-        (
-            marks[0]["type"].clone(),
-            anchor["file"].clone(),
-            anchor["file_start_line"].clone(),
-            anchor["file_end_line"].clone(),
-            anchor["start_line"].clone()
-        ),
-        (
-            json!("comment"),
-            json!("docs/guide.md"),
-            json!(5),
-            json!(5),
-            json!(13)
-        )
-    );
-    let read = shown(&world);
-    let at = |t: &str| {
-        read.iter()
-            .position(|s| s.contains(t))
-            .unwrap_or_else(|| panic!("{t:?} in {read:?}"))
-    };
-    assert!(at("Say when.") > at("Questions reach the agent"));
-    assert!(at("Say when.") < at("one"));
-}
-
 /// The guide's rows after two lines were added below its first line, past the review's head.
 fn guide_grown_since_head(now: &[String]) -> Vec<ReviewRow> {
     let rows = guide_rows(now);
@@ -5786,14 +5694,23 @@ fn anchors_a_note_on_a_block_at_its_lines_at_head_when_the_file_gained_lines_abo
     type_key(&mut world, "c");
     write(&mut world, "Say which line.");
     let marks = kept.lock().unwrap().clone();
+    assert_eq!(marks.len(), 1, "{marks:?}");
     let anchor = &marks[0]["anchor"];
     assert_eq!(
         (
+            marks[0]["type"].clone(),
             anchor["file"].clone(),
             anchor["file_start_line"].clone(),
-            anchor["file_end_line"].clone()
+            anchor["file_end_line"].clone(),
+            anchor["start_line"].clone()
         ),
-        (json!("docs/guide.md"), json!(3), json!(3))
+        (
+            json!("comment"),
+            json!("docs/guide.md"),
+            json!(3),
+            json!(3),
+            json!(13)
+        )
     );
     let read = shown(&world);
     let at = |t: &str| read.iter().position(|s| s.contains(t)).unwrap();
@@ -5993,7 +5910,7 @@ fn linked_guide(repository: &str) -> ReviewBundle {
 }
 
 /// The review of `linked_guide` open in its tile, its repository a folder that holds the files
-/// the guide links to.
+/// the guide links to, and the daemon reading its image beside the guide.
 fn open_linked_guide() -> (World, tempfile::TempDir) {
     let project = tempfile::tempdir().unwrap();
     let root = project.path().canonicalize().unwrap();
@@ -6001,6 +5918,16 @@ fn open_linked_guide() -> (World, tempfile::TempDir) {
     std::fs::write(root.join("docs/setup.md"), "# Setup").unwrap();
     std::fs::write(root.join("docs/notes.md"), "# Notes").unwrap();
     let mut world = start();
+    let chart = format!("{}/docs/img/chart.png", root.display());
+    world.daemon.on("tile_asset_read", move |r| {
+        let found = r["path"] == chart.as_str();
+        json!({
+            "event": "tile_asset_read_result",
+            "request_id": r["request_id"],
+            "success": found,
+            "data_uri": found.then_some("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC"),
+        })
+    });
     deliver(
         &mut world,
         GUIDE_DOCUMENT,
@@ -6010,52 +5937,19 @@ fn open_linked_guide() -> (World, tempfile::TempDir) {
 }
 
 #[test]
-fn a_markdown_stops_links_open_from_its_file() {
+fn a_markdown_stops_links_open_and_its_local_image_shows_from_beside_its_file() {
     let (mut world, project) = open_linked_guide();
     let root = project.path().canonicalize().unwrap();
-    world.gesture(|app| app.click(Target::key("setup.md")));
-    world.gesture(|app| app.click(Target::key("https://example.test/site")));
-    assert_eq!(
-        world.opened_links(),
-        [
-            format!("file://{}/docs/setup.md", root.display()),
-            "https://example.test/site".into(),
-        ]
-    );
-}
-
-#[test]
-fn a_link_in_a_reworded_block_of_a_markdown_stop_opens_from_its_file() {
-    let (mut world, project) = open_linked_guide();
-    let root = project.path().canonicalize().unwrap();
-    world.gesture(|app| app.click(Target::key("notes.md")));
-    assert_eq!(
-        world.opened_links(),
-        [format!("file://{}/docs/notes.md", root.display())]
-    );
-}
-
-#[test]
-fn a_markdown_stops_local_image_shows_from_beside_its_file() {
-    let mut world = start();
-    world.daemon.on("tile_asset_read", |r| {
-        let found = r["path"] == "/repo/docs/img/chart.png";
-        json!({
-            "event": "tile_asset_read_result",
-            "request_id": r["request_id"],
-            "success": found,
-            "data_uri": found.then_some("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC"),
-        })
-    });
-    deliver(&mut world, GUIDE_DOCUMENT, Some(linked_guide("/repo")));
-
     let read: Vec<_> = world
         .daemon
         .sent_of("tile_asset_read")
         .iter()
         .map(|r| r["path"].clone())
         .collect();
-    assert_eq!(read, [json!("/repo/docs/img/chart.png")]);
+    assert_eq!(
+        read,
+        [json!(format!("{}/docs/img/chart.png", root.display()))]
+    );
     let pictures: Vec<_> = world
         .screen()
         .descendants(Target::key("tile.m"))
@@ -6064,6 +5958,18 @@ fn a_markdown_stops_local_image_shows_from_beside_its_file() {
         .map(|n| n.name.unwrap_or_default())
         .collect();
     assert_eq!(pictures, ["chart"], "{}", world.screen());
+
+    world.gesture(|app| app.click(Target::key("setup.md")));
+    world.gesture(|app| app.click(Target::key("https://example.test/site")));
+    world.gesture(|app| app.click(Target::key("notes.md")));
+    assert_eq!(
+        world.opened_links(),
+        [
+            format!("file://{}/docs/setup.md", root.display()),
+            "https://example.test/site".into(),
+            format!("file://{}/docs/notes.md", root.display()),
+        ]
+    );
 }
 
 /// The words of the place the document's cursor stands on.
@@ -6304,56 +6210,6 @@ fn the_key_line_keeps_its_frame_tabs_and_all_keys_on_one_line_and_never_takes_ov
     );
 }
 
-#[test]
-fn the_search_ends_above_the_key_line_in_the_smallest_window_with_the_largest_text() {
-    let mut world = review_in(
-        row(vec![document_tile("m", DOC, None)]),
-        (800.0, 600.0),
-        Some("1.5"),
-    );
-    world.daemon.on("review_search", |_| {
-        serde_json::to_value(ReviewSearchResultMessage {
-            success: true,
-            files: Some(vec!["calc.go".into(), "util.go".into()]),
-            hits: Some(
-                (1..=12)
-                    .map(|line| ReviewSearchHit {
-                        path: "calc.go".into(),
-                        line,
-                        text: "\treturn a + b".into(),
-                    })
-                    .collect(),
-            ),
-            problem: Some(
-                "over 200 lines match; the first 200 are shown. Search for something more specific."
-                    .into(),
-            ),
-            ..ReviewSearchResultMessage::new()
-        })
-        .unwrap()
-    });
-    world.gesture(|app| app.click(Target::key("tile.m.review.keys")));
-    type_key(&mut world, "/");
-    search(&mut world, "a");
-    world.settle();
-    let rect = |key: &str| {
-        world
-            .runtime()
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("no {key} on screen"))
-            .visible
-    };
-    let (search, keys) = (rect("review.search"), rect("tile.m.review.keys"));
-    assert!(
-        search[1] + search[3] <= keys[1] + 0.5,
-        "the search ends at {} over the key line at {}",
-        search[1] + search[3],
-        keys[1]
-    );
-}
-
 /// The review alone at 800 x 600 with 150% text, its search for `query` answered with
 /// `hits` lines of `path` reading `text` and `problem`.
 fn narrow_search(query: &str, hits: &[(&str, &str)], problem: Option<String>) -> World {
@@ -6426,7 +6282,7 @@ fn a_search_result_cut_short_keeps_its_match_and_its_line_number_in_view() {
 }
 
 #[test]
-fn a_long_search_limit_gives_way_before_the_results_do() {
+fn a_long_search_limit_gives_way_before_the_results_do_and_the_search_ends_above_the_key_line() {
     let path = "crates/build-and-release-platform-本番の権限を移行する作業ツリー/src/totals.rs";
     let crowded = [path; 4].join(", ");
     let world = narrow_search(
@@ -6444,6 +6300,14 @@ fn a_long_search_limit_gives_way_before_the_results_do() {
         "the keyboard's result shows {} of its {} points",
         picked.visible[3],
         picked.rect[3]
+    );
+    let visible = |key: &str| element(&world, |e| e.key.as_deref() == Some(key)).visible;
+    let (search, keys) = (visible("review.search"), visible("tile.m.review.keys"));
+    assert!(
+        search[1] + search[3] <= keys[1] + 0.5,
+        "the search ends at {} over the key line at {}",
+        search[1] + search[3],
+        keys[1]
     );
 }
 
@@ -6529,6 +6393,19 @@ fn the_keys_sheet_of_a_small_review_at_the_largest_text_scrolls_to_its_last_key(
         !whole(&mut world, last),
         "every key fits the sheet unscrolled"
     );
+
+    let scrolled = |world: &World| world.screen().scrolled(Target::key(body)).unwrap_or(0.0);
+    assert_eq!(scrolled(&world), 0.0);
+    ctrl(&mut world, 'd');
+    let half = scrolled(&world);
+    assert!(half > 0.0);
+    type_key(&mut world, "G");
+    let bottom = scrolled(&world);
+    assert!(bottom > half, "{bottom} after {half}");
+    ctrl(&mut world, 'u');
+    assert!(scrolled(&world) < bottom);
+    type_key(&mut world, "gg");
+    assert_eq!(scrolled(&world), 0.0);
 
     let [bx, by, bw, bh] = world.rect(body);
     for _ in 0..100 {
@@ -7093,78 +6970,6 @@ fn v_selects_lines_from_the_cursor_that_the_moves_extend_and_a_note_covers_and_v
 }
 
 #[test]
-fn ctrl_d_g_and_gg_scroll_the_keys_sheet() {
-    let mut world = review_in(
-        row(vec![document_tile("m", DOC, None)]),
-        (800.0, 600.0),
-        Some("1.5"),
-    );
-    click(&mut world, Target::key("tile.m.review.keys"));
-    type_key(&mut world, "?");
-    let body = Target::key("tile.m.review.sheet.page");
-    let scrolled = |world: &World| world.screen().scrolled(body.clone()).unwrap_or(0.0);
-    assert_eq!(scrolled(&world), 0.0);
-    ctrl(&mut world, 'd');
-    let half = scrolled(&world);
-    assert!(half > 0.0);
-    type_key(&mut world, "G");
-    let bottom = scrolled(&world);
-    assert!(bottom > half, "{bottom} after {half}");
-    ctrl(&mut world, 'u');
-    assert!(scrolled(&world) < bottom);
-    type_key(&mut world, "gg");
-    assert_eq!(scrolled(&world), 0.0);
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Review keys"))
-            .is_some()
-    );
-}
-
-#[test]
-fn j_k_ctrl_d_ctrl_u_gg_and_g_pick_in_a_list_of_uses() {
-    let (mut world, _) = open_served(DOCUMENT, bundle());
-    world.daemon.on("code_nav", |r| {
-        if r["kind"] == "definition" {
-            nav_answer(vec![place("calc.go", 3, 5, "func Add(a, b int) int {")])
-        } else {
-            nav_answer(
-                (0..60)
-                    .map(|i| place(&format!("pkg{i}.go"), i + 1, 2, "\tAdd(1, 2)"))
-                    .collect(),
-            )
-        }
-    });
-    type_key(&mut world, "l");
-    type_key(&mut world, "gd");
-    type_key(&mut world, "s");
-    let list = "tile.m.review.nav.list";
-    for (keys, picked) in [
-        (Stroke::Typed("G"), 59),
-        (Stroke::Typed("gg"), 0),
-        (Stroke::Ctrl('d'), 9),
-        (Stroke::Typed("j"), 10),
-        (Stroke::Ctrl('d'), 19),
-        (Stroke::Ctrl('u'), 10),
-        (Stroke::Typed("k"), 9),
-        (Stroke::Typed("j"), 10),
-    ] {
-        stroke(&mut world, keys);
-        world.settle();
-        assert!(
-            shows_inside(&world, list, &format!("review.nav.place.{picked}")),
-            "place {picked}"
-        );
-    }
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        file_reads(&world).last().map(String::as_str),
-        Some("pkg10.go")
-    );
-}
-
-#[test]
 fn leaves_the_app_shortcuts_on_modified_arrows_to_the_app() {
     let mut world = open();
     type_key(&mut world, "l");
@@ -7334,8 +7139,9 @@ fn place_where_widths(size: (f32, f32), scale: Option<&str>) -> Vec<(String, f32
     world.settle();
     let list = "tile.m.review.nav.list";
     let elements = world.runtime().elements();
+    let screen = world.screen();
     (0..12)
-        .filter(|i| shows_inside(&world, list, &format!("review.nav.place.{i}")))
+        .filter(|i| shows_inside(&screen, list, &format!("review.nav.place.{i}")))
         .filter_map(|i| {
             let name = format!("case_{i:02}.rs:{}", i + 1);
             elements
@@ -7369,12 +7175,20 @@ fn keeps_the_picked_result_in_view_as_down_moves_it_down_a_long_search() {
     type_key(&mut world, "/");
     search(&mut world, "line");
     let list = "review.search.list";
-    assert!(!shows_inside(&world, list, "review.search.option.40"));
+    assert!(!shows_inside(
+        &world.screen(),
+        list,
+        "review.search.option.40"
+    ));
     for _ in 0..40 {
         press(&mut world, Key::Down);
     }
     world.settle();
-    assert!(shows_inside(&world, list, "review.search.option.40"));
+    assert!(shows_inside(
+        &world.screen(),
+        list,
+        "review.search.option.40"
+    ));
     assert_eq!(
         world
             .screen()
@@ -7388,7 +7202,11 @@ fn keeps_the_picked_result_in_view_as_down_moves_it_down_a_long_search() {
         press(&mut world, Key::Up);
     }
     world.settle();
-    assert!(shows_inside(&world, list, "review.search.option.10"));
+    assert!(shows_inside(
+        &world.screen(),
+        list,
+        "review.search.option.10"
+    ));
 }
 
 #[test]

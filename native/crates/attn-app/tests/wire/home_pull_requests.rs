@@ -103,7 +103,8 @@ fn prs(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn home_drops_prs_the_moment_their_repo_or_author_is_muted() {
+fn home_mutes_an_author_from_one_of_their_prs_and_drops_prs_the_moment_their_repo_or_author_is_muted()
+ {
     let mut world = start(
         one_desktop(vec![]),
         vec![
@@ -120,9 +121,14 @@ fn home_drops_prs_the_moment_their_repo_or_author_is_muted() {
                 ..pr("p3", 3, "reviewer", "muted on its own")
             },
             pr("p4", 4, "reviewer", "still wanted"),
+            PR {
+                author: "chatty-bot".into(),
+                ..pr("p5", 5, "reviewer", "also from the noisy author")
+            },
         ],
     );
-    assert_eq!(prs(&world), ["p1", "p2", "p4"]);
+    world.daemon.on("mute_author", |_| ());
+    assert_eq!(prs(&world), ["p1", "p2", "p4", "p5"]);
 
     world.daemon.emit(ReposUpdatedMessage {
         repos: Some(vec![RepoState {
@@ -133,8 +139,12 @@ fn home_drops_prs_the_moment_their_repo_or_author_is_muted() {
         ..ReposUpdatedMessage::new()
     });
     world.settle();
-    assert_eq!(prs(&world), ["p2", "p4"]);
+    assert_eq!(prs(&world), ["p2", "p4", "p5"]);
 
+    click(&mut world, "home.pr.p2.mute-author");
+    let muted = world.daemon.sent_of("mute_author");
+    assert_eq!(muted.len(), 1);
+    assert_eq!(muted[0]["author"], "chatty-bot");
     world.daemon.emit(AuthorsUpdatedMessage {
         authors: Some(vec![AuthorState {
             author: "chatty-bot".into(),
@@ -229,7 +239,7 @@ fn a_refused_approve_says_why_and_can_be_tried_again() {
 }
 
 #[test]
-fn merge_asks_first_and_squashes_on_yes() {
+fn merge_asks_first_squashes_on_yes_and_takes_the_pr_off_after_its_check() {
     let mut world = start(one_desktop(vec![]), vec![pr("a1", 7, "author", "ship it")]);
     answering(&world, "merge_pr", "merge", None);
 
@@ -259,12 +269,20 @@ fn merge_asks_first_and_squashes_on_yes() {
         (&sent[0]["id"], &sent[0]["method"]),
         (&"a1".into(), &"squash".into())
     );
+    assert!(has(&world, "home.pr.a1"));
+    world.advance(Duration::from_millis(1600));
+    assert!(!has(&world, "home.pr.a1"));
 }
 
 #[test]
-fn a_refresh_shows_dots_until_github_answers_and_a_failed_one_says_why_on_its_button() {
+fn a_refresh_shows_dots_in_the_idle_buttons_box_until_github_answers_and_a_failed_one_says_why_on_its_button()
+ {
     let mut world = start(one_desktop(vec![]), vec![]);
     press(&mut world, Action::SessionGoToDashboard);
+    let idle = world
+        .screen()
+        .bounds(Target::key("home.prs.refresh"))
+        .unwrap();
     let idle_help = description(&world, "home.prs.refresh");
     assert!(
         idle_help
@@ -277,6 +295,15 @@ fn a_refresh_shows_dots_until_github_answers_and_a_failed_one_says_why_on_its_bu
     let button = world.screen().get(Target::key("home.prs.refresh"));
     assert_eq!(button.name.as_deref(), Some("Refreshing PRs"));
     assert!(button.is("disabled"));
+    assert_eq!(
+        world
+            .screen()
+            .bounds(Target::key("home.prs.refresh"))
+            .unwrap(),
+        idle,
+        "the running refresh stands in the idle button's box"
+    );
+    assert_eq!(description(&world, "home.prs.refresh"), idle_help);
     world.gesture(|app| app.key(chord(Action::SessionRefreshPrs)));
     assert_eq!(world.daemon.sent_of("refresh_prs").len(), 1);
 
@@ -303,26 +330,6 @@ fn a_refresh_shows_dots_until_github_answers_and_a_failed_one_says_why_on_its_bu
         ..RefreshPRsResultMessage::new()
     });
     world.settle();
-    assert_eq!(description(&world, "home.prs.refresh"), idle_help);
-}
-
-#[test]
-fn a_running_refresh_keeps_its_buttons_box_and_help_so_the_pointer_still_finds_it() {
-    let mut world = start(one_desktop(vec![]), vec![]);
-    press(&mut world, Action::SessionGoToDashboard);
-    let idle = world
-        .screen()
-        .bounds(Target::key("home.prs.refresh"))
-        .unwrap();
-    let idle_help = description(&world, "home.prs.refresh");
-
-    world.gesture(|app| app.key(chord(Action::SessionRefreshPrs)));
-    let screen = world.screen();
-    assert_eq!(
-        screen.bounds(Target::key("home.prs.refresh")).unwrap(),
-        idle,
-        "the running refresh stands in the idle button's box"
-    );
     assert_eq!(description(&world, "home.prs.refresh"), idle_help);
 }
 
@@ -436,49 +443,6 @@ fn home_lists_the_users_prs_by_repo_name_then_review_requests_grouped_by_repo() 
         prs[1] >= sessions[1] + sessions[3],
         "stacked when narrow: {sessions:?} {prs:?}"
     );
-}
-
-#[test]
-fn home_counts_only_prs_needing_the_user_and_takes_a_merged_one_off_after_its_check() {
-    let approved = PR {
-        approved_by_me: true,
-        ..pr("p1", 1, "reviewer", "approved already")
-    };
-    let mut world = start(
-        one_desktop(vec![]),
-        vec![approved.clone(), pr("a1", 7, "author", "ship it")],
-    );
-    answering(&world, "merge_pr", "merge", None);
-    assert_eq!(
-        name(&world, "home.prs.count").as_deref(),
-        Some("1 need attention")
-    );
-    assert!(has(&world, "home.pr.p1"));
-
-    world.daemon.emit(PRsUpdatedMessage {
-        prs: Some(vec![
-            PR {
-                has_new_changes: true,
-                ..approved
-            },
-            pr("a1", 7, "author", "ship it"),
-        ]),
-        ..PRsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        name(&world, "home.prs.count").as_deref(),
-        Some("2 need attention")
-    );
-
-    click(&mut world, "home.pr.a1.merge");
-    click(&mut world, "home.prs.merge.cancel");
-    assert_eq!(focused(&world).as_deref(), Some("home.pr.a1.merge"));
-    click(&mut world, "home.pr.a1.merge");
-    click(&mut world, "home.prs.merge.confirm");
-    assert!(has(&world, "home.pr.a1"));
-    world.advance(Duration::from_millis(1600));
-    assert!(!has(&world, "home.pr.a1"));
 }
 
 #[test]
@@ -604,47 +568,6 @@ fn home_marks_each_pr_updated_approved_and_with_its_ci() {
     assert_eq!(marks("a1"), ["Approved", "CI success"]);
     assert_eq!(marks("y1"), ["CI pending"]);
     assert!(marks("n1").is_empty());
-}
-
-#[test]
-fn home_mutes_every_pr_by_an_author_from_one_of_their_prs() {
-    let mut world = start(
-        one_desktop(vec![]),
-        vec![
-            PR {
-                author: "chatty-bot".into(),
-                ..pr("b1", 1, "reviewer", "bump a")
-            },
-            PR {
-                author: "chatty-bot".into(),
-                ..pr("b2", 2, "reviewer", "bump b")
-            },
-            pr("r1", 3, "reviewer", "real work"),
-        ],
-    );
-    world.daemon.on("mute_author", |_| ());
-    assert_eq!(
-        name(&world, "home.pr.b1.mute-author").as_deref(),
-        Some("Mute all PRs by chatty-bot")
-    );
-
-    click(&mut world, "home.pr.b1.mute-author");
-    let muted = world.daemon.sent_of("mute_author");
-    assert_eq!(muted.len(), 1);
-    assert_eq!(muted[0]["author"], "chatty-bot");
-
-    world.daemon.emit(AuthorsUpdatedMessage {
-        authors: Some(vec![AuthorState {
-            author: "chatty-bot".into(),
-            muted: true,
-        }]),
-        ..AuthorsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        home_listed(&world, "home.prs.repo.victorarias/attn"),
-        ["r1"]
-    );
 }
 
 /// The harness the user picked in an earlier new-session picker.

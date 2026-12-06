@@ -352,10 +352,25 @@ fn changing_a_base_url_asks_for_the_secrets_again_and_sends_none_kept() {
 }
 
 #[test]
-fn moving_a_routing_entry_applies_the_new_order_and_tests_each_entry() {
+fn test_all_answers_on_each_row_and_moving_an_entry_applies_the_new_order_and_tests_each_again() {
     let (daemon, _) = accepting(Some(two_providers()));
     let mut world = World::start(daemon);
     on_decision(&mut world);
+
+    click(&mut world, "settings.brout.test-all");
+    assert_eq!(
+        tests_sent(&world),
+        ["typesafe/jev-latest", "gateway/gpt-6-luna"]
+    );
+    assert!(applies(&world).is_empty());
+    assert_eq!(
+        named(&world, "settings.brout.route.0.subtitle"),
+        "✓ answered in 0.18 s"
+    );
+    assert_eq!(
+        named(&world, "settings.brout.route.1.subtitle"),
+        "✗ gateway/gpt-6-luna answered 401: invalid API key"
+    );
 
     click(&mut world, "settings.brout.route.0.down");
 
@@ -368,7 +383,12 @@ fn moving_a_routing_entry_applies_the_new_order_and_tests_each_entry() {
     );
     assert_eq!(
         tests_sent(&world),
-        ["gateway/gpt-6-luna", "typesafe/jev-latest"]
+        [
+            "typesafe/jev-latest",
+            "gateway/gpt-6-luna",
+            "gateway/gpt-6-luna",
+            "typesafe/jev-latest"
+        ]
     );
     assert_eq!(
         named(&world, "settings.brout.route.0"),
@@ -415,30 +435,6 @@ fn adding_a_routing_entry_keeps_the_focus_in_the_add_field_for_the_next_one() {
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some("settings.brout.route-add")
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn test_all_asks_each_routing_entry_and_shows_each_answer_on_its_row() {
-    let (daemon, _) = accepting(Some(two_providers()));
-    let mut world = World::start(daemon);
-    on_decision(&mut world);
-
-    click(&mut world, "settings.brout.test-all");
-
-    assert_eq!(
-        tests_sent(&world),
-        ["typesafe/jev-latest", "gateway/gpt-6-luna"]
-    );
-    assert!(applies(&world).is_empty());
-    assert_eq!(
-        named(&world, "settings.brout.route.0.subtitle"),
-        "✓ answered in 0.18 s"
-    );
-    assert_eq!(
-        named(&world, "settings.brout.route.1.subtitle"),
-        "✗ gateway/gpt-6-luna answered 401: invalid API key"
     );
     rest(&mut world);
 }

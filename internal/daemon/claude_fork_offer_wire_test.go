@@ -62,34 +62,7 @@ func TestABranchOffersItsClosedOriginalAndOpenReopensItAsItselfWithItsSeedAndMai
 	}
 }
 
-func TestClearAndResumeInAClaudeTerminalOfferNothingWhileBranchDoes(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	first := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	claude := w.Launched(first)
-	app.TypeLine(first, "add a discount field")
-	claude.Prompted()
-	claude.Reply("Added. <!-- attn:state=idle -->")
-	original := claude.ConversationID
-
-	cleared := clearClaude(app, claude, first)
-	if cleared.ForkOffer != nil {
-		t.Errorf("/clear opened %s offering %s", cleared.ID, *cleared.ForkOffer)
-	}
-	resumeClaude(app, claude, string(cleared.ID), original)
-	if back := awaitSuccessor(app, string(cleared.ID)); string(back.ID) != first || back.ForkOffer != nil {
-		t.Errorf("/resume %s showed %s offering %v, want %s offering nothing", original, back.ID, back.ForkOffer, first)
-	}
-	if offer := queriedSession(t, w.Client(), first).ForkOffer; offer != nil {
-		t.Errorf("after /clear and /resume, %s offers %s", first, *offer)
-	}
-
-	if branch := branchClaude(app, claude, first); protocol.Deref(branch.ForkOffer) != protocol.SessionID(first) {
-		t.Errorf("/branch opened %s offering %v, want %s", branch.ID, branch.ForkOffer, first)
-	}
-}
-
-func TestAForkStartForTheConversationTheTerminalAlreadyHoldsOffersNothing(t *testing.T) {
+func TestClearResumeAndAForkStartOfTheHeldConversationOfferNothingWhileBranchDoes(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	first := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -113,5 +86,22 @@ func TestAForkStartForTheConversationTheTerminalAlreadyHoldsOffersNothing(t *tes
 	app.TypeLine(first, "add a discount field")
 	claude.Prompted()
 	claude.Reply("Added. <!-- attn:state=idle -->")
+	original := claude.ConversationID
 	forkStart("repeating the conversation it holds")
+
+	cleared := clearClaude(app, claude, first)
+	if cleared.ForkOffer != nil {
+		t.Errorf("/clear opened %s offering %s", cleared.ID, *cleared.ForkOffer)
+	}
+	resumeClaude(app, claude, string(cleared.ID), original)
+	if back := awaitSuccessor(app, string(cleared.ID)); string(back.ID) != first || back.ForkOffer != nil {
+		t.Errorf("/resume %s showed %s offering %v, want %s offering nothing", original, back.ID, back.ForkOffer, first)
+	}
+	if offer := queriedSession(t, cli, first).ForkOffer; offer != nil {
+		t.Errorf("after /clear and /resume, %s offers %s", first, *offer)
+	}
+
+	if branch := branchClaude(app, claude, first); protocol.Deref(branch.ForkOffer) != protocol.SessionID(first) {
+		t.Errorf("/branch opened %s offering %v, want %s", branch.ID, branch.ForkOffer, first)
+	}
 }

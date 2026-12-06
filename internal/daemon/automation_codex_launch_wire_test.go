@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,7 +68,7 @@ func awaitRunState(t *testing.T, w *world, app *testworld.Peer, runID string, do
 	}
 }
 
-func TestACodexAutomationWhoseOpeningNoteCouldNotBeWrittenFailsWithItsStartupScreen(t *testing.T) {
+func TestACodexAutomationWaitsForItsOpeningNoteThenIsDeliveredOrFailsWithItsStartupScreen(t *testing.T) {
 	w, app := codexAutomationWorld(t)
 	arrived, release := w.CodexServer().HoldNextInjectReply()
 	app.Send(protocol.AutomationRunMessage{Cmd: protocol.CmdAutomationRun, DefinitionID: 1, RequestID: "refused"})
@@ -88,21 +89,19 @@ func TestACodexAutomationWhoseOpeningNoteCouldNotBeWrittenFailsWithItsStartupScr
 	if err != nil || seed.Seed.Status != "withered" {
 		t.Fatalf("the failed run's seed = %+v (%v), want it withered", seed, err)
 	}
-}
 
-func TestACodexAutomationIsDeliveredOnceItsSlowOpeningNoteIsWritten(t *testing.T) {
-	w, app := codexAutomationWorld(t)
-	arrived, release := w.CodexServer().HoldNextInjectReply()
+	arrived, release = w.CodexServer().HoldNextInjectReply()
 	app.Send(protocol.AutomationRunMessage{Cmd: protocol.CmdAutomationRun, DefinitionID: 1, RequestID: "slow-note"})
 	arrived()
-	answered := awaitAutomationRunResult(app, "slow-note")
-	runs := automationRuns(t, w.Client(), 1)
-	if len(runs) != 1 || runs[0].State == "delivered" {
-		t.Fatalf("while its conversation is still being written the run answered %s with runs %+v, want it not delivered", describeRunAnswer(answered), runs)
+	answered = awaitAutomationRunResult(app, "slow-note")
+	runs = automationRuns(t, w.Client(), 1)
+	next := slices.IndexFunc(runs, func(r protocol.AutomationRunSummary) bool { return r.ID != failed.ID })
+	if len(runs) != 2 || next < 0 || runs[next].State == "delivered" {
+		t.Fatalf("while the next run's conversation is still being written it answered %s with runs %+v, want it not delivered", describeRunAnswer(answered), runs)
 	}
 
 	release("")
-	run := awaitOnlyRunSettled(t, w, app)
+	run := awaitRunState(t, w, app, runs[next].ID, func(r protocol.AutomationRunSummary) bool { return r.State != "pending" })
 	if run.State != "delivered" {
 		t.Fatalf("a run whose opening note was written is %s with %q, want it delivered", run.State, protocol.Deref(run.LastError))
 	}

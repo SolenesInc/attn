@@ -61,9 +61,9 @@ func (c *countedOutpostCalls) snapshot() map[string]int {
 	return maps.Clone(c.calls)
 }
 
-func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCalls(t *testing.T) {
+func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCallsAndTheOutpostStopsWatchingWhenTheLastAppLeaves(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
-		counted := &countedOutpostCalls{calls: map[string]int{}}
+		counted := &countedOutpostCalls{calls: map[string]int{}, watched: make(chan []string, 16)}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -93,29 +93,7 @@ func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCalls(t *testing.T) {
 			}
 		}
 		t.Logf("bridge calls the home sent the outpost: %v while opening and showing the tile, %v after 60s more", before, after)
-	})
-}
 
-func TestTheOutpostStopsWatchingWhenTheLastAppLeaves(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		counted := &countedOutpostCalls{calls: map[string]int{}, watched: make(chan []string, 16)}
-		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
-		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
-		}).Outposts[0].ID
-		app.Send(protocol.OpenMarkdownMessage{Cmd: protocol.CmdOpenMarkdown, Host: protocol.Ptr(host), Path: "/far/notes.md", SessionID: protocol.Ptr(protocol.SessionID("s1"))})
-		testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return protocol.Deref(m.Host) == host && m.Content == "# far notes\n"
-		})
-
-		for documents := range counted.watched {
-			if len(documents) == 1 {
-				break
-			}
-		}
 		app.Close()
 		w.advance(time.Minute)
 		var last []string

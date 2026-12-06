@@ -1,3 +1,8 @@
+//! Manage crew against a daemon that keeps the roster: the members of the selected profile,
+//! each member's launch settings saved against the revision it was read at, its charter saved
+//! against the version it was read at, its letters, its seeds, and Start, Close and Apply.
+
+use attn_protocol::CrewCloseResultMessage;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -441,7 +446,8 @@ fn a_launch_change_writes_one_selection_against_the_acknowledged_revision_and_st
 }
 
 #[test]
-fn a_launch_write_lost_with_the_connection_reads_not_saved_and_writes_again_once_it_returns() {
+fn a_launch_write_lost_with_the_connection_reads_not_saved_though_the_roster_shows_it_and_goes_again_on_return()
+ {
     let d = daemon(
         vec![member("keel", 1)],
         vec![session("s1", "claude")],
@@ -457,51 +463,60 @@ fn a_launch_write_lost_with_the_connection_reads_not_saved_and_writes_again_once
     let mut world = World::start(d);
     open(&mut world);
     pick_opus(&mut world);
-    world.reconnect();
+    roster_push(&mut world, vec![routed(member("keel", 2), "", "opus", "")]);
+    super::ledger::hang_up(&mut world);
+    assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
+    assert!(
+        named(&world, "crew.acknowledged")
+            .unwrap_or_default()
+            .contains("opus")
+    );
+
+    super::ledger::come_back(&mut world);
     assert_eq!(
         sets(&world).len(),
         2,
         "the lost write goes again on the new connection"
     );
-    assert_eq!(
-        named(&world, "crew.launch.status").as_deref(),
-        Some("Saved")
-    );
+    assert_eq!(launch_status(&world).as_deref(), Some("Saved"));
 }
 
 #[test]
-fn the_harness_list_marks_an_unavailable_harness_and_follows_availability_without_reading_again() {
-    let codex = with(member("trellis", 1), |m| {
-        m.agent = Some("codex".into());
-        m.resolved_agent = "codex".into();
-    });
+fn the_harness_list_marks_an_unavailable_harness_the_member_keeps_and_follows_availability_without_reading_again()
+ {
+    let current = routed(member("trellis", 1), "codex", "gpt-6-astra", "high");
     let mut world = World::start(daemon(
-        vec![codex],
+        vec![current],
         vec![session("s1", "claude")],
         Vec::new(),
     ));
-    let mut claude_missing = attn_testkit::built_in_harnesses();
-    claude_missing[0].installation = "missing".into();
+    let mut codex_missing = attn_testkit::built_in_harnesses();
+    codex_missing[1].installation = "missing".into();
     world.daemon.emit(attn_protocol::HarnessCatalogMessage {
-        harnesses: claude_missing,
+        harnesses: codex_missing,
         ..attn_protocol::HarnessCatalogMessage::new()
     });
     world.settle();
     open(&mut world);
+    let route = route_shows(&world, "trellis");
+    assert!(
+        route.contains("gpt-6-astra") && route.contains("high"),
+        "{route}"
+    );
     open_route(&mut world, "Crew launch model");
-    let claude = |world: &World| {
+    let codex = |world: &World| {
         options(world, "sources")
             .into_iter()
-            .find(|(name, _, _)| name.starts_with("Claude Code"))
+            .find(|(name, _, _)| name.starts_with("Codex"))
             .map(|(_, _, enabled)| enabled)
     };
-    assert_eq!(claude(&world), Some(false));
+    assert_eq!(codex(&world), Some(false));
     world.daemon.emit(attn_protocol::HarnessCatalogMessage {
         harnesses: attn_testkit::built_in_harnesses(),
         ..attn_protocol::HarnessCatalogMessage::new()
     });
     world.settle();
-    assert_eq!(claude(&world), Some(true));
+    assert_eq!(codex(&world), Some(true));
     assert!(world.daemon.sent_of("crew_set").is_empty());
     assert!(
         world
@@ -1474,20 +1489,6 @@ fn a_member_with_no_session_opens_its_seed_as_a_standalone_reader_and_back_retur
     );
 }
 
-#[test]
-fn the_model_picker_closes_when_another_layer_replaces_manage_crew() {
-    let mut world = start(vec![member("keel", 1)]);
-    open(&mut world);
-    open_route(&mut world, "Crew launch model");
-    world.gesture(|app| {
-        app.update(|state, tx| {
-            attn_app::dispatch(state, Action::UiOpenSettings, tx);
-        })
-    });
-    assert!(!picker_open(&world));
-    assert!(world.daemon.sent_of("crew_set").is_empty());
-}
-
 fn slot_keys(slot: i64) -> String {
     let keymap = Keymap::from_setting(None, attn_testkit::platform());
     let action = Action::desktop_select(slot).expect("a desktop slot");
@@ -1562,7 +1563,8 @@ fn with_launch_desktops(d: &Daemon) {
 }
 
 #[test]
-fn the_desktop_select_offers_the_profiles_desktops_and_empty_slots_as_the_daemon_reads_them() {
+fn the_desktop_select_offers_the_desktops_the_daemon_reads_and_empty_slots_and_writes_no_cancelled_name()
+ {
     let d = daemon(
         vec![member("keel", 5)],
         vec![session("s1", "claude")],
@@ -1597,6 +1599,17 @@ fn the_desktop_select_offers_the_profiles_desktops_and_empty_slots_as_the_daemon
         ]
     );
     assert_eq!(options.last().map(String::as_str), Some("Empty slot 9…"));
+    choose_option(&mut world, "A new desktop…");
+    assert_eq!(
+        named(&world, "launch-desktop.naming.hint").as_deref(),
+        Some("No shortcut.")
+    );
+    press(&mut world, Key::Escape);
+    assert!(!shows(&world, "launch-desktop.naming.hint"));
+    assert!(is_open(&world), "Escape closes only the name dialog");
+    assert!(world.daemon.sent_of("crew_set").is_empty());
+
+    click(&mut world, DESKTOP_SELECT);
     choose_option(&mut world, "Review (2)");
     assert_eq!(
         launch_desktops(&world),
@@ -1624,8 +1637,16 @@ fn the_desktop_select_offers_the_profiles_desktops_and_empty_slots_as_the_daemon
     );
 }
 
+fn open_settings(world: &mut World) {
+    world.gesture(|app| {
+        app.update(|state, tx| {
+            attn_app::dispatch(state, Action::UiOpenSettings, tx);
+        })
+    });
+}
+
 #[test]
-fn closing_manage_crew_lets_go_of_an_open_desktop_select_and_an_unfinished_name() {
+fn closing_manage_crew_lets_go_of_its_open_model_picker_desktop_select_and_unfinished_name() {
     let d = daemon(
         vec![member("keel", 5)],
         vec![session("s1", "claude")],
@@ -1634,13 +1655,15 @@ fn closing_manage_crew_lets_go_of_an_open_desktop_select_and_an_unfinished_name(
     with_launch_desktops(&d);
     let mut world = World::start(d);
     open(&mut world);
+    open_route(&mut world, "Crew launch model");
+    open_settings(&mut world);
+    assert!(!picker_open(&world));
+    assert!(world.daemon.sent_of("crew_set").is_empty());
+
+    open(&mut world);
     click(&mut world, DESKTOP_SELECT);
     choose_option(&mut world, "A new desktop…");
-    world.gesture(|app| {
-        app.update(|state, tx| {
-            attn_app::dispatch(state, Action::UiOpenSettings, tx);
-        })
-    });
+    open_settings(&mut world);
     open(&mut world);
     assert!(!shows(&world, "launch-desktop.naming.hint"));
     assert!(
@@ -1692,28 +1715,6 @@ fn a_new_desktop_named_while_a_save_is_out_is_kept_when_another_launch_field_cha
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[1]["launch_desktop_setting"], json!(launch_desktop));
     assert_eq!(sent[1]["model"], "opus");
-}
-
-#[test]
-fn cancelling_the_new_desktops_name_writes_nothing() {
-    let d = daemon(
-        vec![member("keel", 5)],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    );
-    with_launch_desktops(&d);
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, DESKTOP_SELECT);
-    choose_option(&mut world, "A new desktop…");
-    assert_eq!(
-        named(&world, "launch-desktop.naming.hint").as_deref(),
-        Some("No shortcut.")
-    );
-    press(&mut world, Key::Escape);
-    assert!(!shows(&world, "launch-desktop.naming.hint"));
-    assert!(is_open(&world), "Escape closes only the name dialog");
-    assert!(world.daemon.sent_of("crew_set").is_empty());
 }
 
 fn tab_to(world: &mut World, key: &str) {
@@ -2304,59 +2305,6 @@ fn conflicted(current: CrewMember) -> Answer {
 
 fn launch_status(world: &World) -> Option<String> {
     named(world, "crew.launch.status")
-}
-
-#[test]
-fn a_lost_launch_write_stays_not_saved_though_the_roster_shows_its_values() {
-    let d = daemon(
-        vec![member("keel", 1)],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    );
-    d.answer_in_turn("crew_set", [Answer::Hold, Answer::Hold]);
-    let mut world = World::start(d);
-    open(&mut world);
-    pick_opus(&mut world);
-    roster_push(&mut world, vec![routed(member("keel", 2), "", "opus", "")]);
-    super::ledger::hang_up(&mut world);
-    assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
-    assert!(
-        named(&world, "crew.acknowledged")
-            .unwrap_or_default()
-            .contains("opus")
-    );
-}
-
-#[test]
-fn an_unavailable_stored_route_stays_visible() {
-    let current = routed(member("trellis", 1), "codex", "gpt-6-astra", "high");
-    let d = daemon(vec![current], vec![session("s1", "claude")], Vec::new());
-    let mut world = World::start(d);
-    let mut codex_missing = attn_testkit::built_in_harnesses();
-    codex_missing[1].installation = "missing".into();
-    world.daemon.emit(attn_protocol::HarnessCatalogMessage {
-        harnesses: codex_missing,
-        ..attn_protocol::HarnessCatalogMessage::new()
-    });
-    world.settle();
-    open(&mut world);
-    let route = world
-        .screen()
-        .get(Target::key("settings.route.crew.trellis"))
-        .value
-        .unwrap_or_default();
-    assert!(
-        route.contains("gpt-6-astra") && route.contains("high"),
-        "{route}"
-    );
-    open_route(&mut world, "Crew launch model");
-    let harnesses = options(&world, "sources");
-    let codex = harnesses.iter().find(|(n, _, _)| n.starts_with("Codex"));
-    assert!(
-        codex.is_some_and(|(_, _, enabled)| !enabled),
-        "{harnesses:?}"
-    );
-    assert!(sets(&world).is_empty());
 }
 
 #[test]
@@ -2991,8 +2939,3 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
         "Left in the empty field cancels the sign-in: {cancels:?}"
     );
 }
-//! Manage crew against a daemon that keeps the roster: the members of the selected profile,
-//! each member's launch settings saved against the revision it was read at, its charter saved
-//! against the version it was read at, its letters, its seeds, and Start, Close and Apply.
-
-use attn_protocol::CrewCloseResultMessage;

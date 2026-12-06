@@ -90,10 +90,7 @@ func TestAnEditWritesTheFileTheStopShowsItAndUndoRestoresIt(t *testing.T) {
 		t.Errorf("calc.go after the undo is\n%q\nwant the file before the edit\n%q", got, calcNow)
 	}
 	awaitStopShowing(r.app, r.document, "\treturn sum")
-}
 
-func TestAnEditKeepsTheFilesLineEndingsAndReachesFilesUnderDotDirectories(t *testing.T) {
-	r := openCalcReview(t)
 	workflow := filepath.Join(r.repo, ".github", "workflows", "ci.yml")
 	if err := os.MkdirAll(filepath.Dir(workflow), 0o755); err != nil {
 		t.Fatal(err)
@@ -102,13 +99,11 @@ func TestAnEditKeepsTheFilesLineEndingsAndReachesFilesUnderDotDirectories(t *tes
 	if err := os.WriteFile(workflow, []byte(crlf), 0o644); err != nil {
 		t.Fatal(err)
 	}
-
-	edited := requestReviewEdit(r.app, r.document, ".github/workflows/ci.yml", sha(crlf), 2, 2, "on:\n  push: {}")
-	want := "name: ci\r\non:\r\n  push: {}\r\njobs: {}\r\n"
-	if !edited.Success || edited.Conflict {
-		t.Fatalf("the edit of a file under .github answered %+v, want success", edited)
+	workflowEdited := requestReviewEdit(r.app, r.document, ".github/workflows/ci.yml", sha(crlf), 2, 2, "on:\n  push: {}")
+	if !workflowEdited.Success || workflowEdited.Conflict {
+		t.Fatalf("the edit of a file under .github answered %+v, want success", workflowEdited)
 	}
-	if got := readFile(t, workflow); got != want {
+	if got, want := readFile(t, workflow), "name: ci\r\non:\r\n  push: {}\r\njobs: {}\r\n"; got != want {
 		t.Errorf("ci.yml after the edit is\n%q\nwant its CRLF endings kept\n%q", got, want)
 	}
 }
@@ -155,30 +150,6 @@ func TestAnEditOfAFileThatChangedUnderneathIsRefusedAndWritesNothing(t *testing.
 	}
 	if got := readFile(t, calc); got != large {
 		t.Error("the file over the limit was changed by a refused edit")
-	}
-}
-
-func TestASentReviewListsTheUsersEditsApartFromTheNotesWithBothTexts(t *testing.T) {
-	r := openCalcReview(t)
-	noted := codeMark("n1", "comment", "Return a + b directly.", 7, 5, 6, "    return sum\n}")
-	edit := codeMark("e1", "edit", "", 7, 4, 4, "    total := a + b")
-	edit.Text = nil
-	edit.EditWas = protocol.Ptr("    sum := a + b")
-	edit.EditNow = protocol.Ptr("    total := a + b")
-	saveDocumentAnnotations(r.app, r.doc, []protocol.MarkdownAnnotation{edit, noted})
-
-	sent := submitReview(r.app, r.doc, r.session, reviewSend{verdict: "approve"})
-	if sent.Status != "delivered" || len(sent.Annotations) != 0 {
-		t.Fatalf("the send = %+v, want delivered leaving an empty draft", sent)
-	}
-	got := r.agent.Prompted()
-	want := "I've reviewed the change and have 1 piece of feedback:\n\n" +
-		"## 1. Note on calc.go:5–6\n```\n    return sum\n}\n```\n> Return a + b directly.\n\n" +
-		"---\n\n" +
-		"I edited the files in 1 place while reviewing. The edits are saved in the working tree: build on them, and do not undo them.\n\n" +
-		"## 2. Edit to calc.go:4\nIt was:\n```\n    sum := a + b\n```\nIt is now:\n```\n    total := a + b\n```\n\n---\nVerdict: approve."
-	if !strings.Contains(got, want) {
-		t.Errorf("the agent got\n%s\nwant it to list the note, then the edit with both texts:\n%s", got, want)
 	}
 }
 

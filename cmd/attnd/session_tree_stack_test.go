@@ -12,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestSessionTreeShowsDelegationChainsAndKeepsClosedDispatchersAboveTheirLiveDelegates(t *testing.T) {
+func TestSessionTreeShowsDelegationChainsAndKeepsClosedDispatchersAndWaitingDelegatesAboveTheirLiveDelegates(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
@@ -149,6 +149,38 @@ func TestSessionTreeShowsDelegationChainsAndKeepsClosedDispatchersAboveTheirLive
 			t.Errorf("the closed dispatcher's row does not say it closed: %s", line)
 		}
 	}
+	fixing := s.Run(testworld.Invocation{Session: grandchild.SessionID, Args: []string{
+		"delegate", "--brief", "Fix the flaky discount test", "--cwd", cwd, "--name", "fixer", "--model", "default",
+	}})
+	if fixing.Code != 0 {
+		t.Fatalf("delegate from the reviewer exited %d: %s", fixing.Code, fixing.Stderr)
+	}
+	var fixer delegated
+	fixing.JSON(t, &fixer)
+	s.Launched(fixer.SessionID).Prompted()
+	wait := s.Run(testworld.Invocation{Session: grandchild.SessionID, Args: []string{"seed", "wait", grandchild.SeedID, "-m", "Review once the test is fixed\nThen tell the builder.", "--in", "6h"}})
+	if wait.Code != 0 {
+		t.Fatalf("seed wait exited %d: %s", wait.Code, wait.Stderr)
+	}
+	testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == grandchild.SessionID
+	})
+	shown = tree()
+	var dormant string
+	for _, line := range strings.Split(shown, "\n") {
+		if strings.HasPrefix(line, "│  └─ "+shortID(grandchild.SessionID)+"  reviewer") {
+			dormant = line
+		}
+	}
+	if dormant == "" {
+		t.Fatalf("tree is missing the waiting reviewer under the builder:\n%s", shown)
+	}
+	if fields := strings.Fields(dormant); !strings.Contains(dormant, "claude") || !slices.Contains(fields, "waiting") || !strings.Contains(dormant, "· until ") {
+		t.Errorf("the waiting reviewer's row is missing its harness, waiting state or the deadline it waits until: %s", dormant)
+	}
+	if !strings.Contains(shown, dormant+"\n│     └─ "+shortID(fixer.SessionID)+"  fixer") {
+		t.Errorf("tree is missing the reviewer's live delegate under its waiting row:\n%s", shown)
+	}
 	app.TypeLine(shell, "exit")
 	testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == shell })
 }
@@ -245,67 +277,4 @@ func TestSessionTreeKeepsAgentReadsInTheirProfileWithoutConsumingSeedNotificatio
 		}
 	}
 	t.Fatalf("tree consumed the pending seed notification: %+v", inbox.Items)
-}
-
-func TestSessionTreeShowsAClosedWaitingDelegateUnderItsDispatcherWithWhatItWaitsForAndItsLiveDelegates(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	cwd := s.Path("shop")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	source := s.Spawn(app, fakeagent.Claude, cwd, labelled("orchestrator"))
-	s.Launched(source)
-	settle(app, source)
-	started := s.Run(testworld.Invocation{Session: source, Args: []string{
-		"delegate", "--brief", "Merge the discount field", "--cwd", cwd, "--name", "merger", "--model", "default",
-	}})
-	if started.Code != 0 {
-		t.Fatalf("delegate exited %d: %s", started.Code, started.Stderr)
-	}
-	var result delegated
-	started.JSON(t, &result)
-	run := s.Launched(result.SessionID)
-	run.Prompted()
-	fixing := s.Run(testworld.Invocation{Session: result.SessionID, Args: []string{
-		"delegate", "--brief", "Fix the flaky discount test", "--cwd", cwd, "--name", "fixer", "--model", "default",
-	}})
-	if fixing.Code != 0 {
-		t.Fatalf("delegate from the merger exited %d: %s", fixing.Code, fixing.Stderr)
-	}
-	var fixer delegated
-	fixing.JSON(t, &fixer)
-	s.Launched(fixer.SessionID).Prompted()
-	run.Reply("Waiting on CI. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, result.SessionID, func(x protocol.Session) bool { return x.State == protocol.SessionStateWaitingInput })
-
-	wait := s.Run(testworld.Invocation{Session: result.SessionID, Args: []string{"seed", "wait", result.SeedID, "-m", "Merge once CI is green\nThen tell the orchestrator.", "--in", "6h"}})
-	if wait.Code != 0 {
-		t.Fatalf("seed wait exited %d: %s", wait.Code, wait.Stderr)
-	}
-	testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == result.SessionID
-	})
-
-	got := s.Attn("session", "list", "--tree")
-	if got.Code != 0 {
-		t.Fatalf("session tree exited %d: %s", got.Code, got.Stderr)
-	}
-	var row string
-	for _, line := range strings.Split(got.Stdout, "\n") {
-		if strings.HasPrefix(line, "└─ "+shortID(result.SessionID)+"  merger") {
-			row = line
-		}
-	}
-	if row == "" || !strings.Contains(got.Stdout, "\n"+shortID(source)+"  orchestrator") {
-		t.Fatalf("tree is missing the dormant row under the orchestrator:\n%s", got.Stdout)
-	}
-	if fields := strings.Fields(row); !strings.Contains(row, "claude") || !slices.Contains(fields, "waiting") || !strings.Contains(row, "· until ") {
-		t.Errorf("the dormant row is missing its harness, waiting state or the deadline it waits until: %s", row)
-	}
-	if !strings.Contains(got.Stdout, row+"\n   └─ "+shortID(fixer.SessionID)+"  fixer") {
-		t.Errorf("tree is missing the merger's live delegate under its dormant row:\n%s", got.Stdout)
-	}
 }
