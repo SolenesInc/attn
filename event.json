@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Retrying an unacknowledged follow-up can deliver the instruction twice",
+  "at": "2026-12-06T00:04:20.842Z",
+  "detail": "Bug 2d4e150. A real daemon accepted two requests representing one retried follow-up and created two notes. Independent review confirmed the app retry and daemon delivery paths.\n"
+}
