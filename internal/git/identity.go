@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 type Identity struct{ Host, Owner, Name string }
@@ -24,12 +25,12 @@ type RepoArg struct {
 }
 
 var (
-	identityHost      = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$`)
-	identityComponent = regexp.MustCompile(`^[a-z0-9_.-]+$`)
+	identityHost      = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$`) })
+	identityComponent = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z0-9_.-]+$`) })
 )
 
 func validComponent(value string) bool {
-	return value != "." && value != ".." && identityComponent.MatchString(value)
+	return value != "." && value != ".." && identityComponent().MatchString(value)
 }
 
 func ParseRemote(remote string) (Identity, bool) {
@@ -59,7 +60,7 @@ func ParseRemote(remote string) (Identity, bool) {
 		return Identity{}, false
 	}
 	id := Identity{Host: strings.ToLower(authority), Owner: strings.ToLower(owner), Name: strings.ToLower(name)}
-	if !identityHost.MatchString(id.Host) || !validComponent(id.Owner) || !validComponent(id.Name) {
+	if !identityHost().MatchString(id.Host) || !validComponent(id.Owner) || !validComponent(id.Name) {
 		return Identity{}, false
 	}
 	return id, true
@@ -75,7 +76,7 @@ var errNotIdentity = errors.New("repository identity must be host/owner/reposito
 
 func ParseIdentity(text string) (Identity, error) {
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(text)), "/")
-	if len(parts) != 3 || !identityHost.MatchString(parts[0]) || !validComponent(parts[1]) || !validComponent(parts[2]) {
+	if len(parts) != 3 || !identityHost().MatchString(parts[0]) || !validComponent(parts[1]) || !validComponent(parts[2]) {
 		return Identity{}, errNotIdentity
 	}
 	return Identity{Host: parts[0], Owner: parts[1], Name: parts[2]}, nil

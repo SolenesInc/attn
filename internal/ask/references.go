@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
@@ -26,8 +27,8 @@ type Place struct {
 }
 
 var (
-	scheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
-	webURL = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+	scheme = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`) })
+	webURL = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`) })
 )
 
 // shells are the code block languages the app (native asks/commands.rs) and the phone (attn-phone-core
@@ -66,7 +67,7 @@ func References(markdown string, machines []machinename.Machine, place Place) ([
 			fields := strings.Fields(string(n.Info.Segment.Value(source)))
 			line := lineAt(n.Info.Segment.Start)
 			shell := len(fields) > 0 && slices.Contains(shells, fields[0])
-			if len(fields) < 2 || webURL.MatchString(fields[1]) {
+			if len(fields) < 2 || webURL().MatchString(fields[1]) {
 				if shell {
 					refused = &document.LineError{Line: line, Message: unplaced(fields[0], machines, place)}
 					return ast.WalkStop, nil
@@ -105,7 +106,7 @@ func unplaced(language string, machines []machinename.Machine, place Place) stri
 
 func fileReference(written string, machines []machinename.Machine, place Place) (protocol.AskReference, bool, error) {
 	target := strings.TrimSpace(written)
-	if target == "" || strings.HasPrefix(target, "#") || strings.HasPrefix(target, "//") || webURL.MatchString(target) {
+	if target == "" || strings.HasPrefix(target, "#") || strings.HasPrefix(target, "//") || webURL().MatchString(target) {
 		return protocol.AskReference{}, false, nil
 	}
 	host, rest := place.Host, target
@@ -115,7 +116,7 @@ func fileReference(written string, machines []machinename.Machine, place Place) 
 		return protocol.AskReference{}, false, err
 	case ok:
 		host, rest = mp.Machine.ID, mp.Rest
-	case scheme.MatchString(target):
+	case scheme().MatchString(target):
 		return protocol.AskReference{}, false, nil
 	}
 	if cut := strings.IndexAny(rest, "?#"); cut >= 0 {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -12,9 +13,9 @@ var spendEndpoints = []string{"pulls", "reviews", "search", "graphql", "other"}
 var spendStatuses = []string{"200", "304", "error"}
 
 var (
-	searchPath  = regexp.MustCompile(`^(/api/v3)?/search/`)
-	reviewsPath = regexp.MustCompile(`/repos/[^/]+/[^/]+/pulls/\d+/reviews$`)
-	pullsPath   = regexp.MustCompile(`/repos/[^/]+/[^/]+/pulls(/|$)`)
+	searchPath  = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(/api/v3)?/search/`) })
+	reviewsPath = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`/repos/[^/]+/[^/]+/pulls/\d+/reviews$`) })
+	pullsPath   = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`/repos/[^/]+/[^/]+/pulls(/|$)`) })
 )
 
 type spendWindow struct {
@@ -31,11 +32,11 @@ func spendEndpointOf(requestPath string) string {
 	switch {
 	case strings.HasSuffix(requestPath, "/graphql"):
 		return "graphql"
-	case searchPath.MatchString(requestPath):
+	case searchPath().MatchString(requestPath):
 		return "search"
-	case reviewsPath.MatchString(requestPath):
+	case reviewsPath().MatchString(requestPath):
 		return "reviews"
-	case pullsPath.MatchString(requestPath):
+	case pullsPath().MatchString(requestPath):
 		return "pulls"
 	default:
 		return "other"
