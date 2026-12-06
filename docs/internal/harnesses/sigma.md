@@ -16,13 +16,20 @@ adding claims: [Harness behavior](../harnesses.md).
   A server from before that commit ignores it, and a server attn did not start
   (or an older attn started) keeps the entrypoint it began with.
 - **Handshake & queries:** `initialize` returns `{version, protocol, readOnly,
-  pid}` `[71629ed]` with protocol 8 `[5d78542]` (3 from `[f1bea1b]`, 4 and 5
-  under Install, 6 from `[68d7c43]`, 7 from `[a079c5e]`); builds from 43ebbba return 2, older ones 1. attn requires 8.
+  pid}` `[71629ed]` with protocol 9 `[3d64ab9]` (3 from `[f1bea1b]`, 4 and 5
+  under Install, 6 from `[68d7c43]`, 7 from `[a079c5e]`, 8 from `[5d78542]`); builds from 43ebbba return 2, older ones 1. attn requires 9.
   From 7 every kind is named without a `pi.` or `sigma.` prefix, and a
   person's input is `input` (`assistant`, `tool_result`, `input`, `run_end`,
   `live`, `usage`) `[a079c5e]`. From 8 a conversation's jobs are the `jobs`
   document and a job's end is a `job_report` entry, each naming who runs the
-  job (`by`); attn reads neither `[5d78542]`.
+  job (`by`); attn reads neither `[5d78542]`. From 9 the server serves
+  `conversation/background`, which moves a running call to the background,
+  and `job/stop`, a call row whose work is a job carries `background`, the
+  timeline's `state.jobs` names who runs each item (`by`) and lists a worker
+  with an assignment in flight as kind `agent`, and the view carries the
+  `agents` document `[3d64ab9]`. attn calls neither method and reads none
+  of the additions; its chat tile counts the items of `state.jobs` whatever
+  their kind.
   `conversation/list` requires a `null` payload and rejects `{}` (`Expected null`) `[43ebbba]`.
 - **Authors:** every mutating RPC (`conversation/submit`,
   `conversation/interrupt`, `conversation/compact`, …) requires

@@ -9,7 +9,7 @@ import (
 
 const (
 	Protocol        = "attn-app-server-v2"
-	ProtocolVersion = 8
+	ProtocolVersion = 9
 )
 
 type Ability string

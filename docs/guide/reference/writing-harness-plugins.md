@@ -506,11 +506,15 @@ array. The client acknowledges each chunk with `@effect/rpc/Ack` and
 The required calls are `initialize`, `status/watch`, `conversation/list`,
 `conversation/submit`, `conversation/interrupt` and `models/list`:
 
-- `initialize {client, version, protocol: 8}` answers `{protocol: 8}`, and
+- `initialize {client, version, protocol: 9}` answers `{protocol: 9}`, and
   `server` when the declaration checks the identity. The answer carries the
-  version only: abilities come from the declaration. Protocol 8 is the
-  first whose jobs document is `jobs` and whose job report is `job_report`,
-  each naming who runs the job (`by`). Protocol 7 was the first whose kinds
+  version only: abilities come from the declaration. Protocol 9 is the
+  first that moves a running call to the background
+  (`conversation/background`) and stops one job (`job/stop`), and whose
+  timeline lists a worker with an assignment in flight as a job of kind
+  `agent`. Protocol 8 was the first whose jobs document is `jobs` and whose
+  job report is `job_report`, each naming who runs the job (`by`).
+  Protocol 7 was the first whose kinds
   carry no `pi.` or `sigma.` prefix (`assistant`, `tool_result`, `input`,
   `live`, `usage`). Protocol 6 was the first whose
   providers carry `name`, and whose sign-ins take a pasted code or address
