@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Sheet test C19's Go rename anchor no longer matched crew.go after switchAgent",
+  "at": "2026-12-06T06:11:29.550Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "cmd/prompt-editor/test/sheet.mjs",
+    "line": 515
+  },
+  "culprit": "b0c715032453bb393768e66e9577eae813b9801c"
+}
