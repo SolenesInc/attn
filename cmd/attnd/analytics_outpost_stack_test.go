@@ -53,10 +53,12 @@ func TestAnOutpostsAnalyticsReachTheHomeAndClearWithIt(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
+	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	home.Start()
 	outpost.Start()
 	remote := outpost.App()
 	pair.Connect()
+	<-connected
 	secretArrived := remote.EventCount()
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
 	testworld.AwaitSince(remote, secretArrived, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
@@ -128,8 +130,11 @@ func TestAForgottenInstallSendsNothingHashedWithItsOldSecret(t *testing.T) {
 	}
 }
 
-func enableAnalyticsOnPair(t *testing.T, home *testworld.Stack, remote *testworld.Peer) {
+// enableAnalyticsOnPair turns analytics on once the outpost has acted on its bridge connecting, so the forward it
+// queues on connecting is decided with analytics off and every forward a test awaits is one the test caused.
+func enableAnalyticsOnPair(t *testing.T, home *testworld.Stack, remote *testworld.Peer, outpostConnected <-chan struct{}) {
 	t.Helper()
+	<-outpostConnected
 	mark := remote.EventCount()
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
 	testworld.AwaitSince(remote, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
@@ -194,9 +199,10 @@ func TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent(t *testing.T)
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	forwarded := outpost.PauseEvery(pausepoint.AnalyticsForwarded)
+	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	pair.Start()
 	remote := outpost.App()
-	enableAnalyticsOnPair(t, home, remote)
+	enableAnalyticsOnPair(t, home, remote, connected)
 	disconnectOutpost(pair)
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "false"), "false")
 	offInterval := recordOnOutpost(t, outpost, remote)
@@ -230,9 +236,10 @@ func TestAClearAtTheHomeRemovesWhatAnOfflineOutpostHolds(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
+	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	pair.Start()
 	remote := outpost.App()
-	enableAnalyticsOnPair(t, home, remote)
+	enableAnalyticsOnPair(t, home, remote, connected)
 	home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 	disconnectOutpost(pair)
 	held := recordOnOutpost(t, outpost, remote)
@@ -263,10 +270,11 @@ func TestAForwardInFlightDuringAClearLeavesNothingAtTheHome(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	importing := home.PauseAt(pausepoint.AnalyticsForwardImporting)
 	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
+	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	remote := outpost.App()
-	enableAnalyticsOnPair(t, home, remote)
+	enableAnalyticsOnPair(t, home, remote, connected)
 	disconnectOutpost(pair)
 	held := recordOnOutpost(t, outpost, remote)
 	pair.Reconnect()
@@ -296,10 +304,11 @@ func TestAForgottenInstallNeverUploadsAForwardCaughtInTheMiddle(t *testing.T) {
 				caught = outpost.PauseAt(pausepoint.AnalyticsForwardRead)
 			}
 			forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
+			connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 			pair := testworld.PrepareOutpostPair(t, home, outpost)
 			pair.Start()
 			remote := outpost.App()
-			enableAnalyticsOnPair(t, home, remote)
+			enableAnalyticsOnPair(t, home, remote, connected)
 
 			stored, release := link.HoldNextEventsReply()
 			defer release()
