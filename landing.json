@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8df2738d56f356440c2faccc24fb05a1640f3c8a",
+  "head": "17e0f8b975ec40d36af26e08f4a402de3ad1dd43",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 116.531,
+    "ranOn": "17e0f8b975ec40d36af26e08f4a402de3ad1dd43"
+  },
+  "noMediaReason": "A table-counting change; its output is the round-one pass table attached to the seed",
+  "recordings": []
+}
