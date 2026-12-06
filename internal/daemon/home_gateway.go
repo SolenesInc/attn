@@ -23,7 +23,7 @@ import (
 type HomeGatewayPhone struct {
 	PhoneID   string
 	ProfileID string
-	// PushKey is the pairing's, which the welcome carries; nil over a session a later break of X25519 opens.
+	// PushKey is the pairing's, which the welcome carries.
 	PushKey *cloudlink.PushKey
 }
 

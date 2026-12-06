@@ -144,10 +144,10 @@ func (h phoneHome) PushKey(phone cloudlink.Phone, fresh cloudlink.PushKey) (clou
 	return cloudlink.PushKey{ID: key.ID, Key: key.Key}, err
 }
 
-func (h phoneHome) Serve(phone cloudlink.Phone, stream cloudlink.Stream, pushKey *cloudlink.PushKey) {
+func (h phoneHome) Serve(phone cloudlink.Phone, stream cloudlink.Stream, pushKey cloudlink.PushKey) {
 	d := h.d
 	d.touchPhonePairing(phone)
-	err := d.ServeHomeGateway(HomeGatewayPhone{PhoneID: phone.ID, ProfileID: phone.ProfileID, PushKey: pushKey}, stream)
+	err := d.ServeHomeGateway(HomeGatewayPhone{PhoneID: phone.ID, ProfileID: phone.ProfileID, PushKey: &pushKey}, stream)
 	d.touchPhonePairing(phone)
 	d.logf("phones: phone %s left profile %s: %v", phone.ID, phone.ProfileID, err)
 }
