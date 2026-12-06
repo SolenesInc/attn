@@ -59,8 +59,11 @@ before you ask. Ask only what looking cannot answer.
 
 `attn agent msg <session> "text"` sends a message to that session, attributed to
 you, with the command to reply already in it. By default the message waits in
-the recipient's inbox until its turn ends, so it never breaks the recipient's
-focus. Most messages should wait.
+the recipient's inbox until its turn ends, so it does not break the recipient's
+focus. Most messages should wait. A turn that has lasted 20 minutes may not end
+soon, so attn then tells the recipient about your message at its next step
+instead. A harness that cannot take input into a running turn still gets the
+message when the turn ends.
 
 When the recipient is working and your message cannot wait for its turn to
 end, choose one of two ways in:
@@ -97,7 +100,9 @@ instead. attn delivers the new words to the seed's tender as the user's.
 The result always says what happened. Read it:
 
 - **notified**: the message is in the recipient's inbox, and attn has told the
-  recipient to read it.
+  recipient to read it. When the recipient's turn has lasted 20 minutes, the
+  result says that the recipient takes the message at its next step, because
+  its run is in overtime.
 - **queued**: the message waits until the recipient can take it: its turn
   ending, an approval it waits on, or the session running again. A steer or
   interrupt that the recipient's harness cannot take waits the same way, and the

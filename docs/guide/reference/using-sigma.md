@@ -280,6 +280,9 @@ worker has its own session, so messages and approvals go directly to it. Message
 end, as they do for other harnesses, unless the agent sends with
 `attn agent msg --steer`, which reaches the run at its next step, or
 `--interrupt`, which stops the run and starts the next one with the message.
+Once a run has lasted 20 minutes, inbox notifications reach it at its next step
+too, as [Agents messaging each other](delegation.md#agents-messaging-each-other)
+describes.
 Whatever arrives while no run works starts one, unless you stopped the chat in
 the last 5 minutes. A retried delivery is one follow-up.
 
