@@ -20,14 +20,23 @@ pub(crate) use view::view;
 
 use markdown::{LineKind, Marks, Shown};
 
-/// A move of the caret within its row, read in the source. The marks a row hangs are one group
-/// before its text: a word move crosses them whole, and the line's start stands before them.
+/// A move of the caret to an edge of its row, read in the source: the line's start stands before
+/// the marks the row hangs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Along {
     LineStart,
     LineEnd,
-    WordBack,
-    WordForward,
+}
+
+/// A move of the caret by a word within its row: `Left` and `Right` as the row is drawn, which in
+/// right-to-left text runs against the source, and `Back` and `Forward` in the source, as a word
+/// deletion reaches. The marks a row hangs are one word, drawn before its text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Word {
+    Left,
+    Right,
+    Back,
+    Forward,
 }
 
 /// How far a code block's band reaches past its text on each side.
@@ -339,10 +348,15 @@ impl Editor {
 
     /// The caret rect `[x, y, w, h]` within its row.
     pub(crate) fn caret_rect(&self) -> [f32; 4] {
-        if let Some(rect) = self.hung_caret(self.doc.caret) {
+        self.rect_at(self.doc.caret)
+    }
+
+    /// The rect `[x, y, w, h]` a caret at `p` draws within its row.
+    fn rect_at(&self, p: Pos) -> [f32; 4] {
+        if let Some(rect) = self.hung_caret(p) {
             return rect;
         }
-        let (selection, layout) = self.cursor(self.doc.caret);
+        let (selection, layout) = self.cursor(p);
         let r = selection.focus().geometry(&layout, 2.0);
         [
             r.x0 as f32,
@@ -410,18 +424,7 @@ impl Editor {
     /// the hung marks, which are not in it, take their part in the source.
     pub(crate) fn along(&self, along: Along, extend: bool) -> Pos {
         let caret = self.doc.caret;
-        let at = |col: usize| Pos::new(caret.line, col);
         let (layout, shown) = self.laid_out(caret.line, true);
-        let marks = shown.hung.as_ref().map(|h| h.source.clone());
-        match (along, &marks) {
-            (Along::WordBack, Some(m)) if m.start < caret.col && caret.col <= m.end => {
-                return at(m.start);
-            }
-            (Along::WordForward, Some(m)) if m.start <= caret.col && caret.col < m.end => {
-                return at(m.end);
-            }
-            _ => {}
-        }
         let from = Selection::from(Cursor::from_byte_index(
             &layout,
             shown.to_display(caret.col),
@@ -430,14 +433,66 @@ impl Editor {
         let moved = match along {
             Along::LineStart => from.line_start(&layout, extend),
             Along::LineEnd => from.line_end(&layout, extend),
-            Along::WordBack => from.previous_visual_word(&layout, false),
-            Along::WordForward => from.next_visual_word(&layout, false),
         };
-        match (along, shown.to_source(moved.focus().index()), marks) {
-            (Along::LineStart, col, Some(m)) if col == m.end => at(m.start),
-            (Along::WordBack, col, _) => at(col.min(caret.col)),
-            (_, col, _) => at(col),
+        let col = shown.to_source(moved.focus().index());
+        match (along, shown.hung) {
+            (Along::LineStart, Some(hung)) if col == hung.source.end => {
+                Pos::new(caret.line, hung.source.start)
+            }
+            _ => Pos::new(caret.line, col),
         }
+    }
+
+    /// Where a `word` move from the caret takes it within its row; the caret itself when the row
+    /// holds no further word that way. Parley moves over the row as drawn, and a move it ends
+    /// where the caret does not draw further that way goes nowhere: a source column stands for
+    /// both sides of a break between directions, and the start of a hung line's text for both
+    /// sides of its marks.
+    pub(crate) fn word_from_caret(&self, word: Word) -> Pos {
+        let caret = self.doc.caret;
+        let at = |col: usize| Pos::new(caret.line, col);
+        let (layout, shown) = self.laid_out(caret.line, true);
+        let toward_marks = matches!(word, Word::Left | Word::Back);
+        match (toward_marks, shown.hung.as_ref().map(|h| h.source.clone())) {
+            (true, Some(m)) if m.start < caret.col && caret.col <= m.end => return at(m.start),
+            (false, Some(m)) if m.start <= caret.col && caret.col < m.end => return at(m.end),
+            _ => {}
+        }
+        let left = match word {
+            Word::Left => true,
+            Word::Right => false,
+            Word::Back => !layout.is_rtl(),
+            Word::Forward => layout.is_rtl(),
+        };
+        let from =
+            Cursor::from_byte_index(&layout, shown.to_display(caret.col), Affinity::Downstream);
+        let moved = match left {
+            true => from.previous_visual_word(&layout),
+            false => from.next_visual_word(&layout),
+        };
+        let to = at(shown.to_source(moved.index()));
+        match word {
+            Word::Back => to.min(caret),
+            Word::Forward => to.max(caret),
+            Word::Left | Word::Right if self.draws_beyond(caret, to, left) => to,
+            Word::Left | Word::Right => caret,
+        }
+    }
+
+    /// Whether a caret at `to` draws past one at `from` on the left, or on the right: further
+    /// along their visual line, or on another.
+    fn draws_beyond(&self, from: Pos, to: Pos, left: bool) -> bool {
+        let drawn = |p: Pos| {
+            let (layout, _) = self.laid_out(p.line, true);
+            let [x, y, _, _] = self.rect_at(p);
+            let row = layout
+                .lines()
+                .position(|l| y < l.metrics().block_max_coord - 0.5)
+                .unwrap_or(0);
+            (row, x)
+        };
+        let ((from_row, from_x), (to_row, to_x)) = (drawn(from), drawn(to));
+        from_row != to_row || (left && to_x < from_x) || (!left && to_x > from_x)
     }
 
     pub(crate) fn move_to(&mut self, p: Pos, extend: bool) {

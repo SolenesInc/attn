@@ -4,7 +4,7 @@
 
 use rune::{Key, KeyEvent, Tx};
 
-use super::{Along, Editor, Kind, Pos};
+use super::{Along, Editor, Kind, Pos, Word};
 
 /// Runs `ev` in the editor at time `now`; false when the editor leaves the key to the app.
 pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) -> bool {
@@ -24,14 +24,14 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         Key::Text(t) if !m.cmd && !m.ctrl => editor.doc.replace(t, Kind::Typing, now),
         Key::Enter if !m.cmd => newline(editor, now),
         Key::Tab if !m.cmd && !m.ctrl && !m.shift => editor.doc.replace("\t", Kind::Other, now),
-        Key::Backspace if word => delete_word(editor, true, now),
-        Key::Delete if word => delete_word(editor, false, now),
+        Key::Backspace if word => delete_word(editor, Word::Back, now),
+        Key::Delete if word => delete_word(editor, Word::Forward, now),
         Key::Backspace => editor.doc.backspace(now),
         Key::Delete => editor.doc.delete_forward(now),
         Key::Left if line_jump => editor.move_along(Along::LineStart, shift),
         Key::Right if line_jump => editor.move_along(Along::LineEnd, shift),
-        Key::Left if word => move_word(editor, true, shift),
-        Key::Right if word => move_word(editor, false, shift),
+        Key::Left if word => move_word(editor, Word::Left, shift),
+        Key::Right if word => move_word(editor, Word::Right, shift),
         Key::Left if editor.doc.has_selection() && !shift => {
             let (a, _) = editor.doc.range();
             editor.move_to(a, false);
@@ -120,31 +120,35 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
     true
 }
 
-/// Moves the caret a word back or forward.
-fn move_word(editor: &mut Editor, back: bool, extend: bool) {
-    let to = word_edge(editor, back);
+/// Moves the caret a word left or right.
+fn move_word(editor: &mut Editor, word: Word, extend: bool) {
+    let to = word_edge(editor, word);
     editor.move_to(to, extend);
 }
 
-/// Where the word before or after the caret ends; at a line's edge the line break is the word,
-/// so it lies on the neighbouring line, as CodeMirror moves by group.
-fn word_edge(editor: &Editor, back: bool) -> Pos {
+/// Where a `word` move from the caret ends; when its row holds no further word that way, the
+/// line break is the word, so it lies on the neighbouring line, as CodeMirror moves by group:
+/// left and back from the line's start to the line before, right and forward from its end to the
+/// line after, whichever way the line runs, so a word move never turns back between lines.
+fn word_edge(editor: &Editor, word: Word) -> Pos {
     let c = editor.doc.caret;
+    let to = editor.word_from_caret(word);
     let len = editor.doc.line(c.line).len();
-    if back && c.col == 0 && c.line > 0 {
+    let back = matches!(word, Word::Left | Word::Back);
+    if to != c {
+        to
+    } else if back && c.col == 0 && c.line > 0 {
         Pos::new(c.line - 1, editor.doc.line(c.line - 1).len())
     } else if !back && c.col == len && c.line + 1 < editor.doc.len() {
         Pos::new(c.line + 1, 0)
-    } else if back {
-        editor.along(Along::WordBack, false)
     } else {
-        editor.along(Along::WordForward, false)
+        c
     }
 }
 
 /// Removes the selection, or the word before or after the caret as one undo step.
-fn delete_word(editor: &mut Editor, back: bool, now: f64) {
-    let to = word_edge(editor, back);
+fn delete_word(editor: &mut Editor, word: Word, now: f64) {
+    let to = word_edge(editor, word);
     editor.doc.delete_to(to, Kind::Other, now);
 }
 

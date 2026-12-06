@@ -2367,6 +2367,68 @@ fn up_and_down_forget_the_kept_x_after_any_other_move_even_one_that_comes_back()
 }
 
 #[test]
+fn word_motion_in_right_to_left_text_moves_the_way_the_arrow_points() {
+    let disk = Disk::with(&[("knowledge/index.md", "אבג דהו\nאבג דהו זחט\n## אבג דהו\n")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let (left, right) = (word("left"), word("right"));
+    let caret_after = |world: &mut World, key: &str| {
+        world.gesture(|d| d.press(key));
+        world
+            .screen()
+            .get(Target::key("notebook.editor"))
+            .selection
+            .expect("the editor's selection")
+    };
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.1"));
+        d.press("home");
+    });
+    for col in [3, 7, 11, 11] {
+        assert_eq!(
+            caret_after(&mut world, &left),
+            [(1, col), (1, col)],
+            "a word left from the start of a right-to-left line moves into it"
+        );
+    }
+    for col in [8, 4, 0, 0] {
+        assert_eq!(caret_after(&mut world, &right), [(1, col), (1, col)]);
+    }
+    caret_after(&mut world, &word("shift+left"));
+    assert_eq!(
+        caret_after(&mut world, &word("shift+left")),
+        [(1, 0), (1, 7)]
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.2")));
+    world.gesture(|d| d.press("end"));
+    for col in [7, 3] {
+        assert_eq!(caret_after(&mut world, &right), [(2, col), (2, col)]);
+    }
+    assert_eq!(
+        caret_after(&mut world, &left),
+        [(2, 0), (2, 0)],
+        "a hung heading's marks are one word"
+    );
+    assert_eq!(
+        caret_after(&mut world, &left),
+        [(1, 11), (1, 11)],
+        "a word left from before the marks goes to the line before"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.1"));
+        d.press("end");
+        d.press(&word("backspace"));
+    });
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        "אבג דהו\nאבג דהו \n## אבג דהו\n",
+        "a word deletion takes the word before the caret in the text"
+    );
+}
+
+#[test]
 fn the_caret_at_the_end_of_a_quote_stands_where_its_italic_text_ends() {
     use attn_ui::system::Reading;
     use rune::text::{Span, layout};
