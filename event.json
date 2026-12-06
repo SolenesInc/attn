@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: With the resolver on, the pull request picker no longer uses a fork clone",
+  "at": "2026-12-06T02:05:02.030Z",
+  "detail": "Commit 441109239. P1: With the resolver on, the pull request picker no longer uses a fork clone\n\nBehind repository_resolver_enabled (experimental, off by default).\n\n\n- Where: native/crates/attn-app/src/picker/pull_request.rs:126, internal/daemon/repository_resolve.go:251, internal/git/scan.go:215.\n- Trigger: the user's clone under the projects folder has their fork as origin and the pull request's repository as upstream, and the pull request's branch is on the fork (their own pull request).\n- Measured: with the setting off the spawn succeeds and makes the worktree. With it on, repository_resolve answers \"... is taken: it holds a clone of https://forge.test/me/shop.git; nothing was cloned\".\n- Why: the resolver matches clones by origin only. The setting-off path accepts any remote (internal/git/clone.go:47), and internal/daemon/worktree_create_wire_test.go:194 still asserts \"want the fork reused\".\n- A fix needs: the picker's placement accepts a clone that has the pull request's repository as any remote.\n- Scope question inside it: plot s-99kvcf (D2/D3) takes identity from origin. s-v66ph5 item 3 still places by origin, so it would not fix this.\n"
+}
