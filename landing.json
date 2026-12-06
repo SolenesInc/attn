@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "de099d9e767cd970a118017b16df4d3ae104784a",
+  "head": "4e47c6e9e84478791cd39ff2200a59a34f922b27",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 114.084,
+    "ranOn": "4e47c6e9e84478791cd39ff2200a59a34f922b27"
+  },
+  "noMediaReason": "no visual surface: supervisor facts and prompts",
+  "recordings": []
+}

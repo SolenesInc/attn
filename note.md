@@ -1,0 +1,3 @@
+The attention supervisor now knows when an automation runs an agent. An agent that a scheduled automation will run again is no longer called finished between runs, and its turn opens only when its last message asks you something or says what it left undone, not for a report of work done. A session the automation replaced with a newer one is called finished. Crew members are no longer judged at all: the old exclusion read a field stored sessions never carry.
+
+The wording of both deciders' prompts was chosen on a week of the home's real verdicts: brout went from 80 finished and 24 open of 121 such verdicts to 0 and 0, and still opened all 10 constructed questions.
