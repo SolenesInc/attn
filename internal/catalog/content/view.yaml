@@ -5,9 +5,9 @@ groups:
     summary: "keep, change, duplicate, hide, or show a view"
     map:
       setting: views_enabled
-      lead: "When the user wants to go through many items one at a time, explore data, or watch something change, show a view: call `view_guide()` in `attn_record` before you answer with text, an ask or a web page."
+      lead: "When the user wants items to go through one by one, data to explore, a dashboard, a game or anything else to watch or use, show a view: call `view_guide()` in `attn_record` before you answer with text, an ask or a web page."
       rows:
-        - {need: "Write a view, take its picture, or change one on Home", tools: [view_guide, view_shot, view_export, view_edit]}
+        - {need: "Write, see or change a view", tools: [view_guide, view_shot, view_export, view_edit]}
     doc: |
       A view is a markdown file, with the files it names, that attn draws in a tile for the user to check, choose, explore, play with, or watch things. `view_guide` says when to write one instead of a web page, how to write it, and how to change a view on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `views_enabled`.
     flags:
