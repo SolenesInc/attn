@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A seed_show section read marks the unread seed update as read without showing it",
+  "at": "2026-12-06T02:42:33.059Z",
+  "detail": "Review of 8cfdf81b5..3d162a4f9. Reviewer s-mrwz5n, session d1424628.\n\nb0c715032 (s-tasqbn), P1: a seed_show section read marks the unread seed update as read without showing it.\n\nWhere: internal/daemon/commands_seed.go:292-300 with internal/daemon/garden.go:1142.\n\nTrigger: an agent has an unread update on a seed it tends or watches, such as a ringing note, and calls seed_show({seed, section}) before agent_inbox().\n\nWhat happens (measured with a wire test): seedShow consumes the seed bell, then runSeedShow cuts the body to the section. The answer holds no log entry and the next agent_inbox() is empty. A missing section is refused with \"Nothing changed.\", and the update is consumed too.\n\nWhy it matters: the note stays on the log, but nothing tells the agent to look, so an orchestrator's or user's \"stop\" can be missed. The same consume also ends a seed wait that item would have woken (inferred). Before b0c715032 a tool section read returned the whole seed with its notes, so consuming was right. The CLI's --section already consumed this way before this commit.\n\nFix needs: a section read, successful or refused, must not consume the seed's update (a read path with the same scoping that skips consumeSeedBell). That fixes the CLI too. Add the inbox assertion beside TestASectionReadAnswersThatPartOfTheBodyAlone.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/commands_seed.go",
+    "line": 292
+  },
+  "culprit": "b0c715032453bb393768e66e9577eae813b9801c"
+}
