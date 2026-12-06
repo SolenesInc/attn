@@ -1,0 +1,1 @@
+The prompt editor's Sheet browser test (CI "JavaScript tools") follows the crew prompt's current shape again: the first-day fragment is now a tools-or-CLI choice (f6756502b) and the switch-requested binding moved into a shared field (b0c715032). Test-only change; the Sheet itself already rendered nested branches correctly.

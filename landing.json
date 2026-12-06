@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "675af4c027c090dd5cec2982a3c08de68e81419f",
+  "head": "4811085bb37def0217e692346b0b54b003d7ae55",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 3.942,
+    "ranOn": "4811085bb37def0217e692346b0b54b003d7ae55"
+  },
+  "noMediaReason": "Test-only change to the prompt editor's browser test; no visible surface changes",
+  "recordings": []
+}
