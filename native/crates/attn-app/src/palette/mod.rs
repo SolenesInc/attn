@@ -6,13 +6,14 @@ pub(crate) use view::{Place, row_face};
 
 use attn_protocol::{
     CommandUsage, GetCommandUsageMessage, GetCommandUsageResultMessage, RecordCommandUsageMessage,
-    RecordCommandUsageResultMessage, Session, SessionDelegationRole,
+    RecordCommandUsageResultMessage, Session, SessionDelegationRole, SetSessionRoutingMessage,
 };
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use attn_ui::finder::Hint;
 
 use crate::keymap::Binding;
+use crate::requests::Refused;
 use crate::shell::{Layer, Palette};
 use crate::sidebar::model::{self, AgentRow, display_name};
 use crate::sidebar::queue::{self, QueueActions};
@@ -53,6 +54,7 @@ pub struct Search {
     pointer: Option<(f32, f32)>,
     snoozing: Option<Snoozing>,
     moving: Option<Moving>,
+    routing: Option<Routing>,
 }
 
 #[derive(Default)]
@@ -76,6 +78,13 @@ struct Moving {
     desktop: String,
     leaf: String,
     from_commands: Option<TextEdit>,
+}
+
+/// The agent the palette is choosing a delegation routing for, and the command query to go back to
+/// on Escape.
+struct Routing {
+    session: String,
+    from_commands: TextEdit,
 }
 
 /// A row the palette lists, how it looks, and what picking it does; a row nothing picks
@@ -201,8 +210,10 @@ pub(crate) enum Look {
         unconfigured: bool,
         desk: Option<String>,
     },
+    /// One of a few choices; `chosen` marks the one in force, where the choices have one.
     Choice {
         detail: String,
+        chosen: Option<bool>,
     },
     Divider,
 }
@@ -212,6 +223,7 @@ enum Pick {
     Open(Action),
     Snooze(Choice),
     MoveToDesktop(Option<String>),
+    Route(Option<String>),
 }
 
 /// What the palette shows now.
@@ -220,6 +232,7 @@ pub(crate) enum Mode {
     Commands,
     Snooze { name: String },
     MoveToDesktop { name: String, from_commands: bool },
+    Route { name: String },
 }
 
 /// The palette's rows for what it shows, with its count, and whether the commands' history is
@@ -252,6 +265,15 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
         return;
     }
     if is_open(state) {
+        if state.window.search.routing.take().is_some() {
+            let search = &mut state.window.search;
+            search.query = at_end(match wanted {
+                Face::Commands => ">".to_owned(),
+                Face::Agents => String::new(),
+            });
+            search.highlight = None;
+            return;
+        }
         if let Some(moving) = state.window.search.moving.take() {
             let search = &mut state.window.search;
             search.query = at_end(match wanted {
@@ -295,6 +317,7 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
     search.pointer = None;
     search.snoozing = None;
     search.moving = None;
+    search.routing = None;
     search.opening += 1;
     ask_history(state, tx);
     tx.focus(FIELD, false);
@@ -329,9 +352,105 @@ fn choose_destination(state: &mut State, moving: Moving, tx: &mut Tx) {
         search.pointer = None;
     }
     search.snoozing = None;
+    search.routing = None;
     search.moving = Some(moving);
     attn_ui::finder::reveal(tx, view::LIST, None);
     tx.focus(FIELD, false);
+}
+
+/// Turns the open palette to the routings `session`'s delegations can follow.
+fn choose_routing(state: &mut State, session: String, tx: &mut Tx) {
+    if !is_open(state) || routed_agent_of(state, &session).is_none() {
+        return;
+    }
+    let search = &mut state.window.search;
+    let from_commands = std::mem::take(&mut search.query);
+    search.highlight = None;
+    search.snoozing = None;
+    search.moving = None;
+    search.routing = Some(Routing {
+        session,
+        from_commands,
+    });
+    attn_ui::finder::reveal(tx, view::LIST, None);
+    tx.focus(FIELD, false);
+}
+
+/// Agent `id`, while its delegations can be routed from here.
+fn routed_agent_of<'a>(state: &'a State, id: &str) -> Option<&'a Session> {
+    session(state, id).filter(|s| crate::routing::shown(&state.facts) && s.agent != "shell")
+}
+
+fn routed_agent(state: &State) -> Option<&Session> {
+    let routing = state.window.search.routing.as_ref()?;
+    routed_agent_of(state, &routing.session)
+}
+
+/// The routings an agent's delegations can follow, its own one marked, then Clear, which says
+/// what it follows without its own.
+fn route_rows(state: &State, agent: &Session, query: &str) -> Vec<Row> {
+    let facts = &state.facts;
+    let own = agent
+        .delegates_to
+        .as_ref()
+        .filter(|to| to.set_on == agent.id)
+        .map(|to| to.routing.as_str());
+    let choices = crate::routing::choices(facts);
+    let own_choice = own.and_then(|own| crate::routing::choice_of(&choices, own));
+    let (above, source) = crate::routing::without_own(agent, facts);
+    let follow = match source {
+        crate::routing::Source::Inherited(from) => format!("follow {from}: {above}"),
+        _ => format!("follow the global: {above}"),
+    };
+    let terms: Vec<String> = query
+        .to_lowercase()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let matches = |said: &str| {
+        let said = said.to_lowercase();
+        terms.iter().all(|term| said.contains(term.as_str()))
+    };
+    let mut rows: Vec<Row> = choices
+        .iter()
+        .filter(|c| matches(&format!("{} {}", c.routing, c.detail)))
+        .map(|c| Row {
+            key: format!("route:{}", c.routing.to_lowercase()),
+            label: c.routing.clone(),
+            look: Look::Choice {
+                detail: c.detail.clone(),
+                chosen: Some(own_choice == Some(c)),
+            },
+            pick: Some(Pick::Route(Some(c.routing.clone()))),
+        })
+        .collect();
+    if matches(&format!("clear {follow}")) {
+        rows.push(Row {
+            key: "route:clear".into(),
+            label: "Clear".into(),
+            look: Look::Choice {
+                detail: follow,
+                chosen: Some(false),
+            },
+            pick: Some(Pick::Route(None)),
+        });
+    }
+    rows
+}
+
+/// Routes `session`'s delegations, and its delegates', to `routing`, or clears its own.
+fn route(state: &mut State, session: String, routing: Option<String>, tx: &mut Tx) {
+    state.act(
+        move |request_id| SetSessionRoutingMessage {
+            request_id,
+            session_id: session,
+            routing,
+            ..SetSessionRoutingMessage::new()
+        },
+        Refused::Prefixed("Could not route delegations"),
+        |_, _, _| {},
+        tx,
+    );
 }
 
 fn at_end(text: String) -> TextEdit {
@@ -345,6 +464,7 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     state.window.search.tile = None;
     state.window.search.snoozing = None;
     state.window.search.moving = None;
+    state.window.search.routing = None;
     crate::picker::refocus_inline(state, tx);
 }
 
@@ -451,7 +571,10 @@ fn move_rows(state: &State, source_desktop: &str, query: &str) -> Vec<Row> {
         rows.push(Row {
             key: format!("move-desktop:{}", desktop.id),
             label: title,
-            look: Look::Choice { detail },
+            look: Look::Choice {
+                detail,
+                chosen: None,
+            },
             pick: Some(Pick::MoveToDesktop(Some(desktop.id.clone()))),
         });
     }
@@ -464,6 +587,7 @@ fn move_rows(state: &State, source_desktop: &str, query: &str) -> Vec<Row> {
             label: "+ New desktop".into(),
             look: Look::Choice {
                 detail: String::new(),
+                chosen: None,
             },
             pick: Some(Pick::MoveToDesktop(None)),
         });
@@ -486,6 +610,7 @@ pub(crate) fn listing(state: &State) -> Listing {
                     label: choice.label().into(),
                     look: Look::Choice {
                         detail: choice.detail(snoozing.opened_ms),
+                        chosen: None,
                     },
                     pick: Some(Pick::Snooze(choice)),
                 })
@@ -505,6 +630,17 @@ pub(crate) fn listing(state: &State) -> Listing {
             },
             rows,
             count: None,
+            loading: false,
+        };
+    }
+    if let Some(agent) = routed_agent(state) {
+        let (now, _) = crate::routing::effective(agent, &state.facts);
+        return Listing {
+            mode: Mode::Route {
+                name: display_name(agent, &state.facts.harnesses),
+            },
+            rows: route_rows(state, agent, &search.query.text),
+            count: Some(format!("now: {now}")),
             loading: false,
         };
     }
@@ -606,6 +742,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 leave_move(state);
                 return true;
             }
+            Mode::Route { .. } => {
+                leave_route(state);
+                return true;
+            }
             _ => {}
         }
     }
@@ -689,8 +829,19 @@ fn leave_move(state: &mut State) {
     }
 }
 
-/// Drops the snooze or move-to-desktop choices once their target is gone.
+/// Back to the commands face, on the routing command.
+fn leave_route(state: &mut State) {
+    if let Some(routing) = state.window.search.routing.take() {
+        state.window.search.query = routing.from_commands;
+        state.window.search.highlight = Some(format!("command:{}", commands::ROUTE));
+    }
+}
+
+/// Drops the snooze, move-to-desktop or routing choices once their target is gone.
 pub(crate) fn follow(state: &mut State) {
+    if state.window.search.routing.is_some() && routed_agent(state).is_none() {
+        leave_route(state);
+    }
     if state.window.search.snoozing.is_some() && snoozed_agent(state).is_none() {
         leave_snooze(state);
     }
@@ -741,6 +892,22 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
             };
             close(state, tx);
             crate::desktop::move_to_desktop(state, &moving.desktop, target, &moving.leaf, tx);
+            return;
+        }
+        Some(Pick::Route(routing)) => {
+            let Some(picked) = state.window.search.routing.take() else {
+                return;
+            };
+            close(state, tx);
+            route(state, picked.session, routing, tx);
+            return;
+        }
+        Some(Pick::Command {
+            id,
+            action: Action::RouteDelegations { session },
+        }) => {
+            record(state, id, tx);
+            choose_routing(state, session, tx);
             return;
         }
         Some(Pick::Command {
@@ -872,7 +1039,7 @@ pub(crate) fn badge(state: &State, mode: &Mode) -> Option<String> {
     let action = match mode {
         Mode::Commands => Action::UiCommandPalette,
         Mode::Agents | Mode::Snooze { .. } => Action::UiActionMenu,
-        Mode::MoveToDesktop { .. } => return None,
+        Mode::MoveToDesktop { .. } | Mode::Route { .. } => return None,
     };
     label_of(state, &action)
 }

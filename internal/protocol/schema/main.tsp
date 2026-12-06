@@ -5859,6 +5859,8 @@ model InitialStateMessage {
   outposts?: OutpostInfo[];
   // The name of the home's own machine, as outposts_updated carries it.
   home_name?: string;
+  // The groups of the home's own machine, as outposts_updated carries them.
+  home_groups?: string[];
   update_run?: UpdateRun;
 }
 

@@ -50,8 +50,9 @@ The flags you'll reach for most:
   (`repository_resolver_enabled`).
 - `--host MACHINE` runs the delegate on another machine. With **Delegation
   routing** on in **Settings → Experimental** (`delegation_routing_enabled`),
-  it also takes `here` or `auto`, and a delegation
-  without it follows its chain's routing or `delegation.routing`. See
+  it also takes `here`, `auto` or a group of machines, and a delegation
+  without it follows its chain's routing or `delegation.routing`, which the
+  Machines tile and the command palette set. See
   [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost).
 - Inside a Git repository, also pick a checkout: `--reuse-checkout --branch NAME`
   works in the checkout that's already on that branch, `--new-worktree --branch

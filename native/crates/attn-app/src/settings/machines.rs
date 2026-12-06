@@ -8,8 +8,8 @@ use attn_protocol::{
     AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveAgent, HomeMoveMessage,
     HomeMoveProgressMessage, HomeMoveResultMessage, HomeMoveRollbackMessage, HomeMoveStatusMessage,
     HomePath, HomePathSetMessage, HomePathsMessage, OutpostInfo, OutpostNotebook,
-    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage, SetSettingMessage,
-    UnregisterMessage, UpdateOutpostMessage,
+    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage,
+    SetMachineGroupsMessage, SetSettingMessage, UnregisterMessage, UpdateOutpostMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -70,11 +70,12 @@ pub(crate) struct Machines {
     /// Why the last Roll back or Stop waiting from the band failed.
     band_error: Option<String>,
     fixer: agent::Fixer,
-    projects: Option<ProjectsEdit>,
+    projects: Option<RowEdit>,
+    groups: Option<RowEdit>,
 }
 
-/// A machine's projects folder while it is changed in place.
-struct ProjectsEdit {
+/// A machine's projects folder or groups while they are changed in place.
+struct RowEdit {
     row: String,
     edit: TextEdit,
     saving: bool,
@@ -1083,7 +1084,7 @@ fn choose(state: &mut State, step: isize) {
 }
 
 /// The keys of the list: the arrows choose a row, M makes it the home, U updates it, D shows
-/// its details and P changes its projects folder.
+/// its details, P changes its projects folder and G its groups.
 fn list_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(id) = chosen(state) else {
         return false;
@@ -1112,6 +1113,11 @@ fn list_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             "d" | "D" => toggle_details(state, &id),
             "p" | "P" => {
                 if !begin_projects(state, &id, tx) {
+                    return false;
+                }
+            }
+            "g" | "G" => {
+                if !begin_groups(state, &id, tx) {
                     return false;
                 }
             }
@@ -1858,6 +1864,7 @@ fn status_line(state: &State, row: &Row) -> Option<String> {
 /// What a row's details hold: everything the row does not say.
 fn details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
     let mut under: Vec<Block> = projects(state, row, t).into_iter().collect();
+    under.extend(groups(state, row, t));
     under.extend(machine_details(state, row, t));
     under
 }
@@ -1959,10 +1966,6 @@ fn projects_editable(state: &State, row: &Row) -> bool {
             .is_none_or(|outpost| outpost.state == "connected")
 }
 
-fn projects_field(key: &str) -> String {
-    format!("{key}.projects.field")
-}
-
 fn begin_projects(state: &mut State, id: &str, tx: &mut Tx) -> bool {
     let Some(row) = rows(state).into_iter().find(|r| r.id == id) else {
         return false;
@@ -1971,36 +1974,66 @@ fn begin_projects(state: &mut State, id: &str, tx: &mut Tx) -> bool {
         return false;
     }
     let folder = projects_folder(state, &row).unwrap_or_else(|| DEFAULT_PROJECTS.to_owned());
-    let mut edit = TextEdit::new(folder.clone());
-    edit.set_selection(0, folder.len());
+    begin_edit(state, id, PROJECTS_SLOT, folder, "projects", tx);
+    true
+}
+
+/// Where a row's in-place change is kept: its projects folder's, or its groups'.
+type Slot = fn(&mut Machines) -> &mut Option<RowEdit>;
+const PROJECTS_SLOT: Slot = |machines| &mut machines.projects;
+const GROUPS_SLOT: Slot = |machines| &mut machines.groups;
+
+/// Opens row `id`'s field for `slot`, holding `value` selected, and closes any other.
+fn begin_edit(state: &mut State, id: &str, slot: Slot, value: String, part: &str, tx: &mut Tx) {
+    let mut edit = TextEdit::new(value.clone());
+    edit.set_selection(0, value.len());
     let machines = panel(state);
     machines.details = Some(id.to_owned());
-    machines.projects = Some(ProjectsEdit {
+    machines.projects = None;
+    machines.groups = None;
+    *slot(machines) = Some(RowEdit {
         row: id.to_owned(),
         edit,
         saving: false,
         error: None,
     });
-    tx.focus(projects_field(&row_key(id)), true);
-    true
+    tx.focus(format!("{}.{part}.field", row_key(id)), true);
 }
 
-fn cancel_projects(state: &mut State, tx: &mut Tx) {
-    if let Some(edit) = panel(state).projects.take() {
+fn cancel_edit(state: &mut State, slot: Slot, tx: &mut Tx) {
+    if let Some(edit) = slot(panel(state)).take() {
         tx.focus(row_key(&edit.row), false);
+    }
+}
+
+/// The edit in `slot` begins saving, unless it already is: its row and what it holds.
+fn start_saving(state: &mut State, slot: Slot) -> Option<(String, String)> {
+    let edit = slot(panel(state)).as_mut().filter(|e| !e.saving)?;
+    edit.saving = true;
+    edit.error = None;
+    Some((edit.row.clone(), edit.edit.text.trim().to_owned()))
+}
+
+/// Closes the field in `slot` once its change is saved, or keeps it with why it was refused.
+fn saved(state: &mut State, slot: Slot, answer: Answer, tx: &mut Tx) {
+    match answer.outcome() {
+        Ok(_) => cancel_edit(state, slot, tx),
+        Err(why) => {
+            if let Some(edit) = slot(panel(state)).as_mut() {
+                edit.saving = false;
+                edit.error = Some(why);
+            }
+        }
     }
 }
 
 /// Saves the draft on the machine its row names: the home's own row as the home's, any other
 /// through the home to that machine.
 fn submit_projects(state: &mut State, tx: &mut Tx) {
-    let Some(edit) = panel(state).projects.as_mut().filter(|e| !e.saving) else {
+    let Some((row, value)) = start_saving(state, PROJECTS_SLOT) else {
         return;
     };
-    edit.saving = true;
-    edit.error = None;
-    let value = edit.edit.text.trim().to_owned();
-    let machine = (edit.row != HOME_ROW).then(|| edit.row.clone());
+    let machine = (row != HOME_ROW).then_some(row);
     state.ask(
         |request_id| SetSettingMessage {
             request_id: Some(request_id),
@@ -2009,17 +2042,54 @@ fn submit_projects(state: &mut State, tx: &mut Tx) {
             machine,
             ..SetSettingMessage::new()
         },
-        |state, answer, tx| match answer.outcome() {
-            Ok(_) => cancel_projects(state, tx),
-            Err(why) => {
-                if let Some(edit) = panel(state).projects.as_mut() {
-                    edit.saving = false;
-                    edit.error = Some(why);
-                }
-            }
-        },
+        |state, answer, tx| saved(state, PROJECTS_SLOT, answer, tx),
         tx,
     );
+}
+
+/// The field that changes what `slot` holds for its row, with why the last change was refused.
+fn edit_field(
+    key: &str,
+    part: &str,
+    (title, label): (&'static str, String),
+    edit: &RowEdit,
+    slot: Slot,
+    submit: fn(&mut State, &mut Tx),
+    t: &Tokens,
+) -> Block {
+    let field = format!("{key}.{part}.field");
+    let input = TextInput::new(&edit.edit)
+        .key(field.clone())
+        .label(label)
+        .on_edit(move |state: &mut State| {
+            &mut slot(panel(state))
+                .as_mut()
+                .expect("the field shows only while it changes")
+                .edit
+        })
+        .on_submit(submit)
+        .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.key != Key::Escape {
+                return false;
+            }
+            if slot(panel(state)).as_ref().is_some_and(|e| !e.saving) {
+                cancel_edit(state, slot, tx);
+            }
+            true
+        });
+    let state_of = if edit.saving {
+        FieldState::Disabled
+    } else {
+        FieldState::failed_if(edit.error.is_some())
+    };
+    Field::new(field, title)
+        .control(line_box(input, state_of, t))
+        .refusal(
+            edit.error
+                .as_ref()
+                .map(|why| Refusal::new(format!("{key}.{part}.error"), why.clone()).build(t)),
+        )
+        .build(t)
 }
 
 /// The machine's projects folder, while the repository resolver is on: the field that changes
@@ -2038,49 +2108,18 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
         .as_ref()
         .filter(|e| e.row == row.id)
     {
-        let field = projects_field(&key);
-        let input = TextInput::new(&edit.edit)
-            .key(field.clone())
-            .label(format!("Projects folder on {}", row.name))
-            .on_edit(|state: &mut State| {
-                &mut panel(state)
-                    .projects
-                    .as_mut()
-                    .expect("the projects field shows only while it changes")
-                    .edit
-            })
-            .on_submit(submit_projects)
-            .on_key(|state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                if ev.key != Key::Escape {
-                    return false;
-                }
-                if state
-                    .window
-                    .settings
-                    .machines
-                    .projects
-                    .as_ref()
-                    .is_some_and(|e| !e.saving)
-                {
-                    cancel_projects(state, tx);
-                }
-                true
-            });
-        let state_of = if edit.saving {
-            FieldState::Disabled
-        } else {
-            FieldState::failed_if(edit.error.is_some())
-        };
-        return Some(
-            Field::new(field, "Projects folder")
-                .control(line_box(input, state_of, t))
-                .refusal(
-                    edit.error
-                        .as_ref()
-                        .map(|why| Refusal::new(part("projects.error"), why.clone()).build(t)),
-                )
-                .build(t),
-        );
+        return Some(edit_field(
+            &key,
+            "projects",
+            (
+                "Projects folder",
+                format!("Projects folder on {}", row.name),
+            ),
+            edit,
+            PROJECTS_SLOT,
+            submit_projects,
+            t,
+        ));
     }
     let folder = projects_folder(state, row);
     let shown = folder
@@ -2128,6 +2167,124 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
     Some(
         Facts::new(part("projects"))
             .control(part("projects.fact"), "Projects folder", value)
+            .build(t),
+    )
+}
+
+fn groups_shown(state: &State) -> bool {
+    crate::routing::shown(&state.facts)
+}
+
+/// The groups the person put the machine in, for delegation routing.
+fn groups_of<'a>(state: &'a State, row: &Row<'a>) -> &'a [String] {
+    match row.outpost {
+        Some(outpost) => outpost.groups.as_deref().unwrap_or_default(),
+        None => &state.facts.home_groups,
+    }
+}
+
+fn group_tags(key: &str, groups: &[String], t: &Tokens) -> Vec<El> {
+    groups
+        .iter()
+        .map(|group| {
+            El::from(tag(
+                format!("{key}.group.{}", group.to_lowercase()),
+                group,
+                Tone::Neutral,
+                t,
+            ))
+        })
+        .collect()
+}
+
+fn begin_groups(state: &mut State, id: &str, tx: &mut Tx) -> bool {
+    if !groups_shown(state) || !connected(state) {
+        return false;
+    }
+    let Some(groups) = rows(state)
+        .iter()
+        .find(|r| r.id == id)
+        .map(|row| groups_of(state, row).join(", "))
+    else {
+        return false;
+    };
+    begin_edit(state, id, GROUPS_SLOT, groups, "groups", tx);
+    true
+}
+
+/// Replaces the machine's groups with the comma-separated draft; an empty draft clears them.
+fn submit_groups(state: &mut State, tx: &mut Tx) {
+    let Some((machine, draft)) = start_saving(state, GROUPS_SLOT) else {
+        return;
+    };
+    let groups: Vec<String> = draft
+        .split(',')
+        .map(str::trim)
+        .filter(|group| !group.is_empty())
+        .map(str::to_owned)
+        .collect();
+    state.ask(
+        |request_id| SetMachineGroupsMessage {
+            request_id,
+            machine,
+            groups,
+            ..SetMachineGroupsMessage::new()
+        },
+        |state, answer, tx| saved(state, GROUPS_SLOT, answer, tx),
+        tx,
+    );
+}
+
+/// The machine's groups, while delegation routing shows: the field that changes them, or the
+/// groups with how to change them.
+fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
+    if !groups_shown(state) {
+        return None;
+    }
+    let key = row_key(&row.id);
+    let part = |name: &str| format!("{key}.{name}");
+    if let Some(edit) = state
+        .window
+        .settings
+        .machines
+        .groups
+        .as_ref()
+        .filter(|e| e.row == row.id)
+    {
+        return Some(edit_field(
+            &key,
+            "groups",
+            (
+                "Groups",
+                format!("Groups of {}, separated by commas", row.name),
+            ),
+            edit,
+            GROUPS_SLOT,
+            submit_groups,
+            t,
+        ));
+    }
+    let groups = groups_of(state, row);
+    let mut value = Inline::tight().children(group_tags(&part("groups"), groups, t));
+    if groups.is_empty() {
+        value = value.child(words("None", Type::Body, t.text_tertiary).key(part("groups.none")));
+    }
+    if connected(state) {
+        let id = row.id.clone();
+        value = value.child(El::from(
+            Button::new("Change")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    begin_groups(state, &id, tx);
+                })
+                .build(t)
+                .key(part("groups.change")),
+        ));
+    }
+    Some(
+        Facts::new(part("groups"))
+            .control(part("groups.fact"), "Groups", value)
             .build(t),
     )
 }
@@ -2340,6 +2497,11 @@ fn machine_row(
         )
         .child(El::from(tag(part("state"), &row_state, state_tone(&row_state), t)).role("status"))
         .children(health(state, row, &key, t))
+        .children(if groups_shown(state) {
+            group_tags(&key, groups_of(state, row), t)
+        } else {
+            Vec::new()
+        })
         .children(status_line(state, row).map(|said| {
             words(said.clone(), Type::Small, t.text_tertiary)
                 .key(part("status"))

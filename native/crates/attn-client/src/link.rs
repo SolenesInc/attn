@@ -1089,7 +1089,8 @@ impl Task {
                     .filter(|outpost| outpost.reach == "reachable")
                     .map(|outpost| outpost.id.clone())
                     .collect();
-                self.store.set_outposts(message.outposts, message.home_name);
+                self.store
+                    .set_outposts(message.outposts, message.home_name, message.home_groups);
                 let commands = self.store.change_chats(|chats| {
                     let commands: Vec<_> = chats
                         .values_mut()

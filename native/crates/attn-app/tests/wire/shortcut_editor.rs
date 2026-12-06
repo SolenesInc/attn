@@ -873,6 +873,19 @@ fn the_process_table_chords_offer_no_two_key_chord_and_a_saved_one_keeps_the_def
         "machines.sort": {"leader": {"key": "g", "meta": true}, "then": {"key": "s"}}
     })));
     open_editor(&mut world);
+    filter(&mut world, "delegations");
+    assert!(
+        !row_has(&world, &Action::MachinesRoute, "chord"),
+        "machines.route offers a two-key chord its filter can never start"
+    );
+    for _ in "delegations".chars() {
+        world.gesture(|app| {
+            app.key(rune::KeyEvent {
+                key: rune::Key::Backspace,
+                mods: rune::Mods::default(),
+            })
+        });
+    }
     filter(&mut world, "process");
 
     for action in [Action::MachinesKill, Action::MachinesSort] {

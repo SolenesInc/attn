@@ -195,6 +195,7 @@ mod wire {
     mod crew_start;
     mod daemon_warnings;
     mod deep_link;
+    mod delegation_routing;
     mod desktop_close;
     mod desktop_order;
     mod desktops;

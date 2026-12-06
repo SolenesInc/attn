@@ -621,6 +621,7 @@ func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 		Vents:                  d.ventsSnapshot(client.selectedProfile()).Vents,
 		Outposts:               outposts.Outposts,
 		HomeName:               outposts.HomeName,
+		HomeGroups:             outposts.HomeGroups,
 		UpdateRun:              d.latestUpdateRunForApp(),
 	}
 	for _, snap := range d.profileSnapshots {

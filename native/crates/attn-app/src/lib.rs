@@ -59,6 +59,7 @@ pub mod prompts;
 pub mod quick_capture;
 mod requests;
 mod review;
+mod routing;
 pub mod screen;
 mod sender_pairing;
 mod settings;

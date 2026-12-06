@@ -7753,6 +7753,9 @@ type InitialStateMessage struct {
 	// HomeBuild corresponds to the JSON schema field "home_build".
 	HomeBuild *string `json:"home_build,omitempty,omitzero"`
 
+	// HomeGroups corresponds to the JSON schema field "home_groups".
+	HomeGroups []string `json:"home_groups,omitempty,omitzero"`
+
 	// HomeName corresponds to the JSON schema field "home_name".
 	HomeName *string `json:"home_name,omitempty,omitzero"`
 

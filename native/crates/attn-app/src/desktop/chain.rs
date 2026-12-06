@@ -656,6 +656,7 @@ fn details(pop: &Pop, agents: &[Agent<'_>], picked: usize, state: &State, t: &To
         .collect();
     let acts = shown_doing.is_some() || !room_doing.is_empty();
     let leads = agents.iter().any(|a| !goes_of(a).is_empty());
+    let routes = crate::routing::shown(facts) && agents.iter().any(|a| delegates(a).is_some());
     Stack::loose()
         .w_full()
         .min_w(0.0)
@@ -663,6 +664,15 @@ fn details(pop: &Pop, agents: &[Agent<'_>], picked: usize, state: &State, t: &To
             who(Some(&key), &agent.card, state, t),
             others().map(|(_, a)| who(None, &a.card, state, t)),
         ))
+        .children(routes.then(|| {
+            let line = |agent: &Agent<'_>| {
+                delegates(agent).map_or_else(rune::el, |session| routing_line(session, facts, t))
+            };
+            Stack::steady(
+                line(agent).key(format!("{key}.routing")),
+                others().map(|(_, a)| line(a)),
+            )
+        }))
         .children(acts.then(|| {
             let shown = shown_doing.map(|d| d.key(format!("{key}.doing")));
             Stack::steady(shown.unwrap_or_else(rune::el), room_doing)
@@ -674,6 +684,31 @@ fn details(pop: &Pop, agents: &[Agent<'_>], picked: usize, state: &State, t: &To
                 .h(Size::Compact.height())
                 .children(buttons)
         }))
+}
+
+/// The live agent whose delegations a chain row can say the routing of.
+fn delegates<'a>(agent: &Agent<'a>) -> Option<&'a Session> {
+    match agent.card.link {
+        Link::Live(session) if session.agent != "shell" => Some(session),
+        _ => None,
+    }
+}
+
+/// Where an agent's delegations go, and where that was set: on it, above it, or for the home.
+fn routing_line(session: &Session, facts: &Facts, t: &Tokens) -> El {
+    let (routing, source) = crate::routing::effective(session, facts);
+    let source = source.said();
+    Inline::joined()
+        .w_full()
+        .label(format!("Delegates to {routing}, {source}"))
+        .child(words("Delegates to", Type::Small, t.text_secondary))
+        .child(El::from(tag(
+            format!("routing.{}", session.id),
+            routing,
+            Tone::Neutral,
+            t,
+        )))
+        .child(words(source, Type::Small, t.text_tertiary).single_line())
 }
 
 /// What a key reaches from one row of the chain.

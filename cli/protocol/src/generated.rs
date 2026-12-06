@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2db7559cebdb";
+pub const PROTOCOL_VERSION: &str = "fb95fd2503fb";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7021,6 +7021,8 @@ pub struct InitialStateMessage {
     pub github_polling_off_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_build: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_groups: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

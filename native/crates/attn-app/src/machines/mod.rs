@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use attn_client::{Connection, Facts, Reply};
 use attn_protocol::{
     DesktopDockTileMessage, MachineReading, MachinesReadMessage, MachinesReadResultMessage,
+    SetSettingMessage,
 };
 use rune::Tx;
 
@@ -220,13 +221,48 @@ pub(crate) fn choose(state: &mut State, id: &str) {
 }
 
 /// What a Machines tile draws from, for the memo of the tiles around it.
-pub(crate) fn reads(state: &State) -> (u64, bool, usize, u64) {
+pub(crate) fn reads(state: &State) -> (u64, bool, [usize; 3], u64) {
+    let facts = &state.facts;
     (
         state.window.machines.revision,
-        enabled(&state.facts),
-        std::sync::Arc::as_ptr(&state.facts.sessions) as usize,
+        enabled(facts),
+        [
+            std::sync::Arc::as_ptr(&facts.sessions) as usize,
+            std::sync::Arc::as_ptr(&facts.settings) as usize,
+            std::sync::Arc::as_ptr(&facts.outposts) as usize,
+        ],
         state.logos.revision(),
     )
+}
+
+/// Gives the routing strip the keyboard, on the global routing's choice, while the tile shows it.
+fn take_route(state: &mut State, tx: &mut Tx) -> bool {
+    let facts = &state.facts;
+    if !enabled(facts) || !crate::routing::shown(facts) || !tile_on_screen(state) {
+        return false;
+    }
+    let choices = crate::routing::choices(facts);
+    match crate::routing::choice_of(&choices, &crate::routing::global(facts)) {
+        Some(choice) => tx.focus(view::route_key(&choice.routing), true),
+        None => tx.focus(view::ROUTE, true),
+    }
+    true
+}
+
+/// Sends new delegations to `routing`, as the strip's choice does.
+pub(crate) fn route(state: &mut State, routing: &str, tx: &mut Tx) {
+    let value = routing.to_owned();
+    state.act(
+        move |request_id| SetSettingMessage {
+            request_id: Some(request_id),
+            key: crate::routing::SETTING.to_owned(),
+            value,
+            ..SetSettingMessage::new()
+        },
+        Refused::Prefixed("Could not route new delegations"),
+        |_, _, _| {},
+        tx,
+    );
 }
 
 /// The Settings → Machines row `row` names: the home's own machine, or an outpost by id.

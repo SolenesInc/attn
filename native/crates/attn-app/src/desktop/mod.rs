@@ -9,6 +9,7 @@ pub(crate) mod arrange;
 pub(crate) mod arrival;
 pub(crate) mod chain;
 mod close;
+mod delegates;
 mod divider;
 pub(crate) mod drag;
 mod filter_panel;

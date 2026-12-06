@@ -6,7 +6,7 @@ use attn_ui::keycap;
 use attn_ui::system::{
     DotShape, DotSize, IconSize, ListRow, Tone, Type, dot, glyph, tag, tag_width, width_of, words,
 };
-use rune::{El, Tx, col, row};
+use rune::{Color, El, Tx, col, row};
 use rune_kit::TextInput;
 
 use super::{Look, Mode, Row, Status};
@@ -32,6 +32,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         Mode::MoveToDesktop { name, .. } => (
             format!("Move {name} to desktop"),
             format!("Move {name} to desktop…"),
+        ),
+        Mode::Route { name } => (
+            format!("Route {name}'s delegations"),
+            format!("Route {name}'s delegations…"),
         ),
     };
     let field = finder::field(
@@ -117,6 +121,11 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                 },
             )
             .at_end(),
+        ],
+        Mode::Route { .. } => vec![
+            Hint::keys("", "↑↓", " move"),
+            Hint::keys("", "↵", " route"),
+            Hint::keys("", "esc", " back to commands").at_end(),
         ],
     };
     let panel = col()
@@ -350,14 +359,26 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
             ))
             .aside(chip(slot.clone(), "slot"))
             .build(t),
-        Look::Choice { detail } => row
-            .title(r.label.clone())
-            .aside(
-                words(detail.clone(), Type::Mono, t.text_tertiary)
-                    .key(format!("{key}.detail"))
-                    .single_line(),
-            )
-            .build(t),
+        Look::Choice { detail, chosen } => {
+            let row = match chosen {
+                Some(true) => row.checked(true).lead(
+                    glyph(&attn_ui::icon::CHECK, IconSize::Small, t.accent)
+                        .key(format!("{key}.chosen"))
+                        .a11y_hidden(),
+                ),
+                Some(false) => row.lead(
+                    glyph(&attn_ui::icon::CHECK, IconSize::Small, Color::TRANSPARENT).a11y_hidden(),
+                ),
+                None => row,
+            };
+            row.title(r.label.clone())
+                .aside(
+                    words(detail.clone(), Type::Mono, t.text_tertiary)
+                        .key(format!("{key}.detail"))
+                        .single_line(),
+                )
+                .build(t)
+        }
         Look::Divider => unreachable!("a divider returned above"),
     }
 }

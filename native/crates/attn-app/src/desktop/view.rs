@@ -329,6 +329,7 @@ struct Subline {
     seed: Option<super::seed_chip::Chip>,
     role: Option<super::chain::Trigger>,
     host: Option<String>,
+    delegates: Option<super::delegates::Delegates>,
     usage: Option<super::usage::Badge>,
     usage_open: bool,
     provenance: Option<super::provenance::Line>,
@@ -410,6 +411,7 @@ fn sublines(
                 ),
                 role: super::chain::trigger(s, facts),
                 host: super::host::name(s, &crate::machine::Machines::of(facts)),
+                delegates: super::delegates::of(s, facts),
                 usage: super::usage::badge(s),
                 usage_open: desk.header_pop.open.as_ref().is_some_and(|pop| {
                     pop.on(
@@ -465,6 +467,9 @@ fn sublines(
                     sub.host
                         .as_deref()
                         .map(|h| (Piece::Host, super::host::widths(h))),
+                    sub.delegates
+                        .as_ref()
+                        .map(|d| (Piece::Routing, super::delegates::widths(d))),
                     sub.usage
                         .as_ref()
                         .map(|u| (Piece::Usage, super::usage::width(u))),
@@ -1707,7 +1712,8 @@ fn glowing(mark: El, ink: rune::Color, t: &Tokens) -> El {
 /// and how far it blurs, in points.
 const FOLDED_GLOW: (f32, f32) = (3.0, 6.0);
 
-/// The agent header's second line: its seed, its delegation role, the machine it runs on, its usage, where
+/// The agent header's second line: its seed, its delegation role, the machine it runs on, where
+/// its delegations go, its usage, where
 /// it came from, and its short id, which copies the whole id.
 fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Tokens) -> Vec<El> {
     let short = short(session).into_owned();
@@ -1737,6 +1743,15 @@ fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Toke
         let level = at(Piece::Host)?;
         Some(super::host::piece(leaf, sub.host.as_ref()?, level, t))
     });
+    let delegates = sub.and_then(|sub| {
+        let level = at(Piece::Routing)?;
+        Some(super::delegates::piece(
+            leaf,
+            sub.delegates.as_ref()?,
+            level,
+            t,
+        ))
+    });
     let usage = sub.and_then(|sub| {
         at(Piece::Usage)?;
         Some(super::usage::piece(
@@ -1758,7 +1773,7 @@ fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Toke
         ))
     });
     let shows_id = sub.is_none_or(|sub| sub.shows(Piece::Id).is_some());
-    [seed, role, host, usage, provenance]
+    [seed, role, host, delegates, usage, provenance]
         .into_iter()
         .flatten()
         .chain(shows_id.then(|| {

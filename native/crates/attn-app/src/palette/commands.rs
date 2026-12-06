@@ -10,6 +10,7 @@ use crate::sidebar::{model, queue, width};
 use crate::{Action, State};
 
 const AUTO_SETTLE: &str = "auto_settle_enabled";
+pub(super) const ROUTE: &str = "route-delegations";
 
 fn set(key: &str, on: bool) -> Action {
     Action::SetSetting {
@@ -996,6 +997,32 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                     },
                 )
                 .describe("Navigate this agent’s dispatcher, peers, and delegates")
+                .pin(),
+            );
+        }
+        if crate::routing::shown(facts) && session.agent != "shell" {
+            commands.push(
+                Command::new(
+                    ROUTE,
+                    &format!("Route {name}'s delegations…"),
+                    &[
+                        "route",
+                        "routing",
+                        "delegate",
+                        "delegation",
+                        "machine",
+                        "outpost",
+                        "host",
+                        "group",
+                        "auto",
+                        "agent",
+                        "session",
+                    ],
+                    Action::RouteDelegations {
+                        session: session.id.clone(),
+                    },
+                )
+                .describe("Where this agent and the agents it delegates to start their delegates")
                 .pin(),
             );
         }

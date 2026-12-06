@@ -80,6 +80,8 @@ macro_rules! actions {
             ShowSessionUsage { session: String },
             /// Pin the delegation chain in an agent's tile header.
             ShowDelegationChain { session: String },
+            /// Choose where an agent's delegations go, in the palette.
+            RouteDelegations { session: String },
             /// Pin the pull requests in an agent's tile header.
             ShowPullRequests { session: String },
             /// Ask for the token budget an agent compacts at.
@@ -187,6 +189,7 @@ macro_rules! actions {
                     Action::OpenInEditor { .. } => "session.openInEditor",
                     Action::ShowSessionUsage { .. } => "session.showUsage",
                     Action::ShowDelegationChain { .. } => "session.showDelegationChain",
+                    Action::RouteDelegations { .. } => "session.routeDelegations",
                     Action::ShowPullRequests { .. } => "session.showPullRequests",
                     Action::CapContextWindow { .. } => "session.capContextWindow",
                     Action::ShowSessionSeeds { .. } => "session.showSeeds",
@@ -253,6 +256,7 @@ macro_rules! actions {
                     Action::OpenInEditor { .. } => "Open in editor",
                     Action::ShowSessionUsage { .. } => "Show an agent's usage",
                     Action::ShowDelegationChain { .. } => "Show an agent's delegation chain",
+                    Action::RouteDelegations { .. } => "Route an agent's delegations…",
                     Action::ShowPullRequests { .. } => "Show an agent's pull requests",
                     Action::CapContextWindow { .. } => "Cap an agent's context window",
                     Action::ShowSessionSeeds { .. } => "Show an agent's seeds",
@@ -411,6 +415,7 @@ actions! {
     MachinesOpen = "machines.open", App, "Open Machines";
     MachinesKill = "machines.kill", App, "Stop the chosen process, then kill it";
     MachinesSort = "machines.sort", App, "Sort processes by memory or CPU";
+    MachinesRoute = "machines.route", App, "Choose where new delegations go";
 }
 
 impl Action {
@@ -444,6 +449,7 @@ impl Action {
                     | Action::NoteNew
                     | Action::BoardOpen
                     | Action::MachinesOpen
+                    | Action::MachinesRoute
             ),
             Category::Panes | Category::Markdown => false,
         }
@@ -452,7 +458,10 @@ impl Action {
     /// Whether a two-key sequence may run the action. One that acts only in a text field takes
     /// chords alone, because a field never starts a sequence.
     pub fn takes_sequences(&self) -> bool {
-        !matches!(self, Action::MachinesKill | Action::MachinesSort)
+        !matches!(
+            self,
+            Action::MachinesKill | Action::MachinesSort | Action::MachinesRoute
+        )
     }
 
     pub(crate) fn walks_toward(&self) -> Option<Toward> {

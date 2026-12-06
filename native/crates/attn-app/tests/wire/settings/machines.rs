@@ -3,8 +3,9 @@ use attn_protocol::OutpostNotebook;
 use attn_protocol::{
     AttachResultMessage, InitialStateMessage, MachineReading, MachinesReadResultMessage,
     OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile, ProfileActionResultMessage,
-    Session, SessionRegisteredMessage, SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding,
-    TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
+    RoutingResultMessage, Session, SessionRegisteredMessage, SettingsUpdatedMessage,
+    SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
+    UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -2487,6 +2488,117 @@ fn p_changes_a_machines_projects_folder_on_that_machine_keeps_a_refused_one_and_
     assert!(
         home.get("machine").is_none(),
         "the home's own folder is set at the home: {home}"
+    );
+}
+
+fn with_groups(outposts: Vec<OutpostInfo>, routing: bool) -> World {
+    let mut state = initial(outposts);
+    state.home_groups = Some(vec!["fast".into()]);
+    state.settings = Some(
+        [
+            ("delegation_routing_enabled", routing),
+            ("repository_resolver_enabled", true),
+        ]
+        .into_iter()
+        .map(|(key, on)| (key.to_owned(), on.to_string()))
+        .collect(),
+    );
+    let daemon = Daemon::scripted().state(state);
+    daemon.on("set_machine_groups", |request| {
+        let refused = request["groups"]
+            .as_array()
+            .is_some_and(|groups| groups.iter().any(|g| g == "studio"));
+        message(RoutingResultMessage {
+            success: !refused,
+            error: refused.then(|| "group \"studio\" is a machine's name".to_owned()),
+            ..RoutingResultMessage::new()
+        })
+    });
+    World::start(daemon)
+}
+
+fn studio_in(groups: &[&str]) -> OutpostInfo {
+    OutpostInfo {
+        groups: Some(groups.iter().map(|g| (*g).to_owned()).collect()),
+        ..studio()
+    }
+}
+
+#[test]
+fn each_machine_shows_its_routing_groups_only_while_delegation_routing_is_on() {
+    let mut world = with_groups(vec![studio_in(&["gpu", "Linux"])], true);
+    on_studio(&mut world);
+    assert!(
+        shows(&world, &home_part("group.fast")),
+        "the first state carries the home's groups"
+    );
+    assert!(shows(&world, &part("group.gpu")));
+    assert!(shows(&world, &part("group.linux")));
+    show_details(&mut world);
+    assert!(shows(&world, &part("groups.group.gpu")));
+    list(&mut world, vec![studio_in(&[])]);
+    assert!(
+        !shows(&world, &part("group.gpu")),
+        "a list replaces the groups"
+    );
+    assert!(shows(&world, &part("groups.none")));
+
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![studio_in(&[])],
+        home_groups: Some(vec!["fast".into()]),
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    click(&mut world, HOME_ROW);
+    click(&mut world, &home_part("details-toggle"));
+    assert!(shows(&world, &home_part("groups.group.fast")));
+
+    let mut off = with_groups(vec![studio_in(&["gpu"])], false);
+    on_studio(&mut off);
+    show_details(&mut off);
+    assert!(shows(&off, &part("daemon")), "the details show");
+    assert!(!shows(&off, &part("group.gpu")));
+    assert!(!shows(&off, &part("groups.fact")));
+}
+
+#[test]
+fn g_changes_a_machines_groups_keeps_a_refused_list_and_esc_leaves_it() {
+    let mut world = with_groups(vec![studio_in(&["gpu"])], true);
+    on_studio(&mut world);
+    let field = part("groups.field");
+    press(&mut world, Key::Text("g".into()));
+    assert_eq!(value(&world, &field), "gpu");
+    press(&mut world, Key::Escape);
+    assert!(!shows(&world, &field));
+    assert!(world.daemon.sent_of("set_machine_groups").is_empty());
+
+    press(&mut world, Key::Text("g".into()));
+    type_into(&mut world, &field, "gpu, studio");
+    press(&mut world, Key::Enter);
+    assert_eq!(value(&world, &field), "gpu, studio");
+    assert_eq!(
+        named(&world, &part("groups.error")).as_deref(),
+        Some("group \"studio\" is a machine's name")
+    );
+    type_into(&mut world, &field, " gpu , linux,, ");
+    press(&mut world, Key::Enter);
+    let saved = sent(&world, "set_machine_groups");
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[1]["machine"], "outpost-1");
+    assert_eq!(saved[1]["groups"], json!(["gpu", "linux"]));
+    assert!(!shows(&world, &field), "saved groups close the field");
+
+    click(&mut world, HOME_ROW);
+    click(&mut world, &home_part("details-toggle"));
+    click(&mut world, &home_part("groups.change"));
+    type_into(&mut world, &home_part("groups.field"), "");
+    press(&mut world, Key::Enter);
+    let home = sent(&world, "set_machine_groups").pop().unwrap();
+    assert_eq!(home["machine"], "home");
+    assert_eq!(
+        home["groups"],
+        json!([]),
+        "an empty list clears the home's groups"
     );
 }
 

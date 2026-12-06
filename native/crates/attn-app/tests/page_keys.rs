@@ -28,6 +28,7 @@ const SPLIT: &[(Action, Owner)] = &[
     (Action::TerminalSendAnnotations, Owner::Page),
     (Action::MachinesKill, Owner::Page),
     (Action::MachinesSort, Owner::Page),
+    (Action::MachinesRoute, Owner::Page),
     (Action::SessionRefreshPrs, Owner::Browser(PageKey::Reload)),
     (Action::SessionHistoryBack, Owner::Browser(PageKey::Back)),
     (

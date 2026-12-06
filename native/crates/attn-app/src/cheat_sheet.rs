@@ -247,6 +247,14 @@ const SECTIONS: &[Section] = &[
                 "Sort processes by memory or CPU",
                 &[Of(Action::MachinesSort)],
             ),
+            noted(
+                "Choose where new delegations go",
+                &[Of(Action::MachinesRoute)],
+                |_| {
+                    "In the Machines tile's filter, with Delegation routing on: ←→ choose, esc leaves."
+                        .into()
+                },
+            ),
             line("Quit attn", &[Of(Action::AppQuit)]),
         ],
     },

@@ -153,6 +153,9 @@ func TestAMachinesGroupsAreShownAndNameARoutingUntilCleared(t *testing.T) {
 	testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return strings.Join(m.HomeGroups, ",") == "fast,gpu"
 	})
+	if later := w.App(); strings.Join(later.Initial.HomeGroups, ",") != "fast,gpu" {
+		t.Errorf("a window that connects later is told the home's groups %v; want fast,gpu", later.Initial.HomeGroups)
+	}
 	setSetting(t, app, "delegation.routing", "gpu")
 
 	mark = len(app.Log())

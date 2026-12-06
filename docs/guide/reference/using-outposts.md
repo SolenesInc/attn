@@ -376,10 +376,31 @@ delegation without `--host` follows a routing. The routing is the one set
 on the nearest agent up its delegation chain, or else the setting
 `delegation.routing`. A routing is `here`, the delegating agent's machine,
 which is the default; `auto`, the machine with the fewest agents per core
-that is reachable, not strained and offers the agent's harness; or a machine.
+that is reachable, not strained and offers the agent's harness; a machine;
+or a group, which picks among its machines as `auto` picks among all.
 `--host` takes the same values, and applies to the delegate's own
 delegations too. `attn session routing <session> <routing>` sets a routing
 on one agent and on every agent it delegates to, and `--clear` removes it.
+
+The app shows routing once the home has an outpost:
+
+- The Machines tile's **New delegations →** strip chooses
+  `delegation.routing`. ⌥R (Ctrl+Alt+Shift+R on Linux) in the tile's filter,
+  where opening the tile puts the keyboard, takes it: ←→ choose, esc goes
+  back to the filter. The line under it names each agent that routes its
+  delegations elsewhere.
+- **Route <agent>'s delegations…** in the command palette sets the routing of
+  the agent on screen, as `attn session routing` does. ✓ marks the agent's
+  own routing, and **Clear** removes it, so the agent follows the chain above
+  it or the global choice.
+- An agent's header reads `delegates → <routing>` unless its delegations
+  stay `here`. Its delegation chain says whether the routing was set on that
+  agent, inherited from one above it, or is the global choice.
+- **Settings → Machines** puts a machine in groups. Press G on its row, or
+  **Change** beside **Groups** in its details, type the groups separated by
+  commas and press Return; an empty list clears them. A group's name can't
+  be `here`, `auto`, `home` or a machine's name.
+
 Routing moves a delegation that names a repository: `--repo`, or `--cwd`
 with `--new-worktree --from` a remote-tracking ref such as `origin/main`.
 Any other delegation stays on the delegating agent's machine, and a

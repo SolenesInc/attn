@@ -7,7 +7,7 @@ use attn_ui::system::{
     DotShape, DotSize, IconSize, ListRow, Tone, Type, bar_stack, dot, dot_on_line,
     drawn_icon_button, meter_of, search_field, sparkline, tag, words,
 };
-use rune::{Align, Color, El, ScrollSpec, Side, Tx, col, el, row};
+use rune::{Align, Color, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, row};
 use rune_kit::ScrollBar;
 use rune_kit::TextInput;
 
@@ -165,6 +165,7 @@ pub(crate) fn card_open(state: &State) -> bool {
 pub(crate) struct Keys {
     kill: String,
     sort: String,
+    route: String,
 }
 
 impl Keys {
@@ -178,6 +179,7 @@ impl Keys {
         Keys {
             kill: label(Action::MachinesKill),
             sort: label(Action::MachinesSort),
+            route: label(Action::MachinesRoute),
         }
     }
 }
@@ -207,6 +209,9 @@ pub(crate) fn tile_body(
         if let Some(why) = &machines.refused {
             page = page.push(Notice::error("machines.refused", why.clone()).build(t));
         }
+        if crate::routing::shown(facts) {
+            page = page.push_all(route(facts, keys, t));
+        }
         let chosen = super::chosen(machines);
         if !machines.cards.is_empty() {
             page = page.push(machine_list(machines, chosen.map(|c| c.id.as_str()), t));
@@ -230,6 +235,80 @@ pub(crate) fn tile_body(
         })
         .child(page.build("machines.tile", Room::Narrow, t))
         .scroll_bar_styled(attn_ui::scroll_bar(t))
+}
+
+pub(crate) const ROUTE: &str = "machines.route";
+
+pub(crate) fn route_key(routing: &str) -> String {
+    format!("{ROUTE}.{}", routing.to_lowercase())
+}
+
+/// Where new delegations go, one choice among here, auto, each machine and each group, and the
+/// agents that route theirs elsewhere.
+fn route(facts: &attn_client::Facts, keys: &Keys, t: &Tokens) -> Vec<Block> {
+    let choices = crate::routing::choices(facts);
+    let global = crate::routing::global(facts);
+    let chosen = crate::routing::choice_of(&choices, &global).map(|c| c.routing.clone());
+    let options = choices.into_iter().map(|choice| {
+        let routing = choice.routing.clone();
+        Segment::new(route_key(&choice.routing), choice.routing.clone())
+            .chosen(chosen.as_deref() == Some(choice.routing.as_str()))
+            .help(choice.detail)
+            .shortcut(keys.route.clone())
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::route(state, &routing, tx);
+            })
+    });
+    let strip = El::from(
+        Segmented::new(ROUTE, "Where new delegations go")
+            .options(options)
+            .build(t),
+    )
+    .on_key(|_: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+        if ev.key != Key::Escape {
+            return false;
+        }
+        tx.focus(processes::FILTER, false);
+        true
+    });
+    let mut said =
+        Inline::joined().child(words("New delegations →", Type::Small, t.text_secondary));
+    if !keys.route.is_empty() {
+        said = said.child(words(keys.route.clone(), Type::Small, t.text_dimmed));
+    }
+    let mut blocks = vec![Block::custom(
+        "machines.route.strip",
+        Inline::loose()
+            .w_full()
+            .items_center()
+            .child(said)
+            .child(strip),
+    )];
+    let elsewhere = crate::routing::elsewhere(facts);
+    if !elsewhere.is_empty() {
+        let count = elsewhere.len();
+        let named: Vec<String> = elsewhere
+            .into_iter()
+            .map(|(name, routing)| format!("{name} → {routing}"))
+            .collect();
+        let said = format!(
+            "{count} {} {} delegations elsewhere: {}",
+            if count == 1 { "agent" } else { "agents" },
+            if count == 1 {
+                "routes its"
+            } else {
+                "route their"
+            },
+            named.join(", ")
+        );
+        blocks.push(Block::custom(
+            "machines.route.elsewhere",
+            words(said.clone(), Type::Small, t.text_tertiary)
+                .label(said)
+                .wrap(),
+        ));
+    }
+    blocks
 }
 
 /// Room for a machine row's gauges: a meter, then its value in `Small` ("18.2/24", "12.3 GB"),

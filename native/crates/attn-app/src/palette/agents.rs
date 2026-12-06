@@ -170,7 +170,10 @@ pub(crate) fn run_rows(state: &State) -> Vec<Row> {
         list.rows.push(Row {
             key: format!("group:{}", group.id),
             label: group.name.clone(),
-            look: Look::Choice { detail },
+            look: Look::Choice {
+                detail,
+                chosen: None,
+            },
             pick: None,
         });
         for run in &group.runs {

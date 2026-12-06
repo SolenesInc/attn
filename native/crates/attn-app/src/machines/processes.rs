@@ -441,13 +441,14 @@ pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
     Some(true)
 }
 
-/// The filter field's own keys: the kill and sort chords, which fields keep from the keymap, the
+/// The filter field's own keys: the kill, sort and route chords, which fields keep from the keymap, the
 /// arrows to move between the rows, Return to go to the agent of the row's group, and Escape to
 /// clear the filter, then the row.
 pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match state.keymap.press(ev, tx, Focus::default()) {
         Press::Action(Action::MachinesKill) => return tx.key_repeat() || kill(state, tx),
         Press::Action(Action::MachinesSort) => return tx.key_repeat() || sort(state, tx),
+        Press::Action(Action::MachinesRoute) => return super::take_route(state, tx),
         _ => {}
     }
     let m = ev.mods;
@@ -525,11 +526,12 @@ fn escape(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 /// Runs the tile's chords from the menu bar or the palette while the filter holds the keyboard:
-/// kill and sort. `None` for any other action.
+/// kill, sort and where new delegations go. `None` for any other action.
 pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> Option<bool> {
     let ran = match action {
         Action::MachinesKill => tx.focused() == Some(FILTER) && kill(state, tx),
         Action::MachinesSort => tx.focused() == Some(FILTER) && sort(state, tx),
+        Action::MachinesRoute => tx.focused() == Some(FILTER) && super::take_route(state, tx),
         _ => return None,
     };
     Some(ran)

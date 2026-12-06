@@ -1649,7 +1649,51 @@ fn machine_processes() -> Value {
     })
 }
 
+/// The Machines tile of a home with two outposts and delegation routing on: the routing strip
+/// on linux, a group, with one agent routing its delegations elsewhere.
+fn machines_routing(dark: bool) {
+    let mut world = machines_world_with(dark, machines_typical(), window().0, |state| {
+        if let Some(settings) = state.settings.as_mut() {
+            for key in ["delegation_routing_enabled", "repository_resolver_enabled"] {
+                settings.insert(key.into(), "true".into());
+            }
+            settings.insert("delegation.routing".into(), "linux".into());
+        }
+        let outpost = |id: &str, name: &str, groups: &[&str]| attn_protocol::OutpostInfo {
+            id: id.into(),
+            name: name.into(),
+            destination: format!("{name}:22"),
+            state: "connected".into(),
+            reach: "reachable".into(),
+            state_since: "2026-12-01T10:00:00Z".into(),
+            groups: Some(groups.iter().map(|g| (*g).to_owned()).collect()),
+            ..Default::default()
+        };
+        state.outposts = Some(vec![
+            outpost("oma", "oma", &["linux", "gpu"]),
+            outpost("sandbox", "ai-sandbox", &["linux"]),
+        ]);
+        state.home_name = Some("home".into());
+        if let Some(sessions) = state.sessions.as_mut() {
+            sessions[1].delegates_to = Some(attn_protocol::SessionDelegatesTo {
+                routing: "gpu".into(),
+                set_on: sessions[1].id.clone(),
+            });
+        }
+    });
+    snap(&mut world, "machines-routing", dark);
+}
+
 fn machines_world(dark: bool, machines: Vec<MachineReading>, width: f32) -> World {
+    machines_world_with(dark, machines, width, |_| {})
+}
+
+fn machines_world_with(
+    dark: bool,
+    machines: Vec<MachineReading>,
+    width: f32,
+    home: impl FnOnce(&mut InitialStateMessage),
+) -> World {
     let tile = json!({"type": "tile", "tile_id": "machines", "tile_kind": "machines"});
     let mut state = initial(dark, tile.clone(), Vec::new());
     if width < window().0
@@ -1660,6 +1704,7 @@ fn machines_world(dark: bool, machines: Vec<MachineReading>, width: f32) -> Worl
     if let Some(settings) = state.settings.as_mut() {
         settings.insert("machines_enabled".into(), "true".into());
     }
+    home(&mut state);
     let daemon = scripted().state(state);
     let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     daemon.on("machines_read", move |_: &Request| {
@@ -11661,6 +11706,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("machines_tile", || machines_processes(dark));
         scene("machines_tile", || machines_processes_agent(dark));
+        scene("machines_tile", || machines_routing(dark));
         scene("settings_machines_health", || {
             settings_machines_health(dark)
         });
