@@ -686,8 +686,13 @@ fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
         .as_ref()
         .filter(|a| a.of.as_deref() == Some(s.id.as_str()))
         .map(|a| ask_card(key, Some(&s.id), a, t));
-    let (on_key, on_focus, id, focus_id) =
-        (key.to_owned(), key.to_owned(), s.id.clone(), s.id.clone());
+    let (on_key, on_focus, id, focus_id, pressed) = (
+        key.to_owned(),
+        key.to_owned(),
+        s.id.clone(),
+        s.id.clone(),
+        card.clone(),
+    );
     Card::new(card)
         .standing(if focused {
             Standing::Picked
@@ -704,6 +709,7 @@ fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
         .role("group")
         .label(format!("Suggestion: {named}"))
         .focusable(true)
+        .on_press_tx(move |_: &mut State, tx: &mut Tx| tx.focus(pressed.clone(), false))
         .on_focus_change(move |state: &mut State, now: bool, _: &mut Tx| {
             if let Some(editor) = crate::notebook::editor_of_mut(state, &on_focus) {
                 let margin = &mut editor.margin;

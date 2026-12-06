@@ -713,9 +713,8 @@ async function answerModelCall(args) {
   const flag = (name) => args[args.indexOf(name) + 1];
   const system = args.includes('--system-prompt-file') ? fs.readFileSync(flag('--system-prompt-file'), 'utf8') : '';
   const prompt = `${system}\n${fs.readFileSync(0, 'utf8')}`;
-  const dir = (process.env.ATTN_AGENT_TRIPWIRE || '').split('|')[0];
-  const fixture = dir ? path.join(dir, MOCK_MODEL_CALLS) : '';
-  const calls = fixture && fs.existsSync(fixture) ? JSON.parse(fs.readFileSync(fixture, 'utf8')).calls : [];
+  const fixture = (process.env.PATH || '').split(path.delimiter).map((dir) => path.join(dir, MOCK_MODEL_CALLS)).find((file) => fs.existsSync(file));
+  const calls = fixture ? JSON.parse(fs.readFileSync(fixture, 'utf8')).calls : [];
   const call = calls.find((c) => prompt.includes(c.includes));
   const result = { type: 'result', num_turns: 1, total_cost_usd: 0, session_id: randomUUID() };
   if (!call) {

@@ -108,7 +108,11 @@ repository root.
   `allowRealAgents` and a reason.
 - In those scenarios the agent tripwire fails any real agent or headless model
   task. `allowRealAgents: ['codex']` exempts only the named agents; `true`
-  exempts every agent and turns headless tasks back on.
+  exempts every agent and turns headless tasks back on. `mockModelCalls: true`
+  keeps every agent mocked and turns headless tasks on, and the mock answers
+  each `claude --print` task from `writeMockModelCalls` (`agentTripwire.mjs`):
+  the first call whose `includes` the prompt holds, held until its `release`
+  file exists.
 - Those scenarios talk to the mock GitHub (`scripts/mock-github.mjs`) on
   non-production instances; production keeps the real github.com. Seed custom
   PRs through `/__control/seed`.

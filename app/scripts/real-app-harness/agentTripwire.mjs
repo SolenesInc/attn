@@ -78,7 +78,8 @@ export function tripwireMarker({ dir, binaries, mockModelCalls = false }) {
 }
 
 // The mock agent answers each headless `claude --print` from the first call whose `includes` its
-// prompt holds, once the file `release` names exists when the call gives one.
+// prompt holds, once the file `release` names exists when the call gives one. It finds the calls
+// beside the shims, on the PATH a headless task keeps.
 export function writeMockModelCalls(calls, env = process.env) {
   const file = path.join(tripwireDir(env), MOCK_MODEL_CALLS);
   fs.mkdirSync(path.dirname(file), { recursive: true });

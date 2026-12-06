@@ -229,12 +229,21 @@ fn esc_on_a_focused_card_drops_it_and_a_refused_refinement_says_why_and_leaves_n
     open_fullscreen(&mut world);
 
     let id = refine_passage(&mut world, "clarify");
-    disk.answer(&mut world, PATH, &id, &["Clearer."]);
-    world.gesture(|d| {
-        d.click(Target::key(&format!("{}.alternative", card(&id))));
-        d.press("escape");
-    });
+    disk.answer(&mut world, PATH, &id, &["Clearer.", "Plainer."]);
+    world.gesture(|d| d.click(Target::key(&card(&id))));
     world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some(card(&id).as_str()),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+    assert!(
+        shows(&world, "notebook.panel"),
+        "Esc on the card leaves the notebook open"
+    );
     let dropped = world
         .daemon
         .sent_of("live_doc_suggestion")

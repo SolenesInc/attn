@@ -75,9 +75,11 @@ try {
   await runner.step('widen_the_window', () => driver.setWindowBounds({ x: 0, y: 0, width: 1600, height: 1000 }));
 
   const release = path.join(runner.runDir, 'release-tighten');
+  let calls;
   await runner.step('the_model_answers_through_the_mock', async () => {
     await setSetting('model_calls.agent', 'claude');
-    writeMockModelCalls([
+    runner.registerCleanup('forget_the_model_calls', () => fs.rmSync(calls, { force: true }));
+    calls = writeMockModelCalls([
       { includes: 'Tighten the passage', answer: JSON.stringify({ alternatives: [TIGHT, 'We ship it next week.'] }), release },
       { includes: 'Clarify the passage', answer: JSON.stringify({ alternatives: [CLEAR, 'The queue moves you to the next agent.'] }) },
     ]);
