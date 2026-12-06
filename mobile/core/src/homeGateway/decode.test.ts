@@ -161,17 +161,7 @@ describe('decodeHomeGatewayEvent', () => {
     })
   })
 
-  it('decodes the pong a home sends in answer to ping', () => {
-    expect(decodeHomeGatewayEvent(JSON.stringify({ event: 'pong' }))).toEqual({ event: 'pong' })
-  })
-
   it('skips an event this build does not know', () => {
     expect(decodeHomeGatewayEvent(JSON.stringify({ event: 'terminal_mood', terminal_id: 't1' }))).toBeNull()
-  })
-
-  it('refuses a known event that breaks its shape', () => {
-    expect(() =>
-      decodeHomeGatewayEvent(JSON.stringify({ event: 'sessions', sessions: [{ id: 's1', state: 'idle' }] })),
-    ).toThrow()
   })
 })

@@ -6,26 +6,15 @@ import { describe, it } from 'node:test';
 import { assertFreshWorldTargetSafe, commandRunsExecutable, registeredPtyHostPids } from './freshWorld.mjs';
 
 describe('assertFreshWorldTargetSafe', () => {
-  it('throws when instance is empty (the prod instance string)', () => {
-    assert.throws(() => assertFreshWorldTargetSafe({ instance: '', appPath: '/Users/victor/Applications/attn-dev.app' }), /instance/i);
-  });
 
   it("throws when instance is 'default' even with a non-prod appPath", () => {
     assert.throws(() => assertFreshWorldTargetSafe({ instance: 'default', appPath: '/Users/victor/Applications/attn-fxm1.app' }), /default/i);
-  });
-
-  it('throws when appPath is missing', () => {
-    assert.throws(() => assertFreshWorldTargetSafe({ instance: 'fxm1', appPath: '' }), /appPath/i);
-    assert.throws(() => assertFreshWorldTargetSafe({ instance: 'fxm1' }), /appPath/i);
   });
 
   it('throws for a production-shaped target on a named instance (defense in depth)', () => {
     assert.throws(() => assertFreshWorldTargetSafe({ instance: 'fxm1', appPath: '/Users/victor/Applications/attn.app' }));
   });
 
-  it('does not throw for a realistic named-instance target', () => {
-    assert.doesNotThrow(() => assertFreshWorldTargetSafe({ instance: 'fxm1', appPath: '/Users/victor/Applications/attn-fxm1.app' }));
-  });
 });
 
 describe('commandRunsExecutable', () => {

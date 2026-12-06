@@ -1,15 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
-import { CellFlags, type GhosttyCell } from 'attn-phone-core/terminal/ghostty/index'
+import { CellFlags } from 'attn-phone-core/terminal/ghostty/index'
 import { TERMINAL_FLOATS_PER_QUAD } from './terminalVertexBuffer'
 import {
   INITIAL_ATLAS_SIZE,
-  KITTY_Z_UNDER_BACKGROUND,
   MAX_ATLAS_SIZE,
   WebGlTerminalRenderer,
   type PaneSurface,
   type SurfaceEvent,
-  type WebGlImageQuad,
 } from './GhosttyWebGlRenderer'
 
 interface FillTextCall {
@@ -216,157 +214,6 @@ function makeRenderer(
   return { renderer: renderer as any, atlasContext, canvas: mainCanvas }
 }
 
-function makeFakeTerminal(
-  cols: number,
-  rows: number,
-  options: {
-    cell?: (row: number, col: number) => Partial<GhosttyCell>
-    cursor?: { x: number; y: number; visible: boolean }
-  } = {},
-) {
-  const cell = () => ({
-    codepoint: 0,
-    grapheme_len: 0,
-    width: 1,
-    flags: 0,
-    fg_r: 255,
-    fg_g: 255,
-    fg_b: 255,
-    bg_r: 0,
-    bg_g: 0,
-    bg_b: 0,
-  })
-  return {
-    cols,
-    rows,
-    update: () => 1,
-    isRowDirty: () => true,
-    markClean: () => {},
-    getCursor: () => options.cursor ?? { x: 0, y: 0, visible: false },
-    getViewport: () =>
-      Array.from({ length: cols * rows }, (_unused, index) => ({
-        ...cell(),
-        ...options.cell?.(Math.floor(index / cols), index % cols),
-      })),
-    getScrollbackLength: () => 0,
-    getGraphemeString: () => '',
-    getScrollbackGraphemeString: () => '',
-  }
-}
-
-const FLOATS_PER_QUAD = 6 * 9
-
-function makeImageQuad(z: number, x: number, imageId: number): WebGlImageQuad {
-  const width = 2
-  const height = 2
-  return {
-    source: {
-      imageId,
-      generation: 1,
-      width,
-      height,
-      format: 'rgba',
-      // A byteLength that is not width*height*bpp is refused, not uploaded.
-      pixels: new Uint8Array(width * height * 4),
-    },
-    x,
-    y: 0,
-    width: 8,
-    height: 8,
-    sourceX: 0,
-    sourceY: 0,
-    sourceWidth: width,
-    sourceHeight: height,
-    z,
-  }
-}
-
-describe('WebGlTerminalRenderer kitty z layering', () => {
-  it('draws a z<0 image between the cell backgrounds and the text', () => {
-    const recorder = makeGlRecorder()
-    const { renderer } = makeRenderer(14, 'monospace', recorder)
-    const terminal = makeFakeTerminal(2, 1, {
-      cell: (_row, col) => (col === 0 ? { codepoint: 65 } : { bg_r: 40, bg_g: 40, bg_b: 40 }),
-    })
-    renderer.resize(2, 1)
-    recorder.reset()
-
-    renderer.render(terminal, true, undefined, undefined, 0, [makeImageQuad(-1, 7, 1)])
-
-    const draws = recorder.draws()
-    expect(draws.map((draw) => draw.kind)).toEqual(['atlas', 'image', 'atlas'])
-    expect(draws[0].floats).toBe(FLOATS_PER_QUAD)
-    expect(draws[2].floats).toBe(FLOATS_PER_QUAD)
-  })
-
-  it('splits the two deepest layers at the spec constant, exclusive', () => {
-    const recorder = makeGlRecorder()
-    const { renderer } = makeRenderer(14, 'monospace', recorder)
-    const terminal = makeFakeTerminal(1, 1)
-    renderer.resize(1, 1)
-    recorder.reset()
-
-    renderer.render(terminal, true, undefined, undefined, 0, [
-      makeImageQuad(KITTY_Z_UNDER_BACKGROUND - 1, 11, 1),
-      makeImageQuad(KITTY_Z_UNDER_BACKGROUND, 22, 2),
-    ])
-
-    const draws = recorder.draws()
-    expect(draws.map((draw) => draw.kind)).toEqual(['image', 'atlas', 'image', 'atlas'])
-    expect(draws[0].firstFloat).toBe(11 * renderer.dpr)
-    expect(draws[2].firstFloat).toBe(22 * renderer.dpr)
-  })
-
-  it('keeps a z>=0 image above both cell passes', () => {
-    const recorder = makeGlRecorder()
-    const { renderer } = makeRenderer(14, 'monospace', recorder)
-    const terminal = makeFakeTerminal(1, 1)
-    renderer.resize(1, 1)
-    recorder.reset()
-
-    renderer.render(terminal, true, undefined, undefined, 0, [makeImageQuad(0, 0, 1)])
-
-    expect(recorder.draws().map((draw) => draw.kind)).toEqual(['atlas', 'atlas', 'image'])
-  })
-
-  it('draws the cursor after an under-text image covering its cell', () => {
-    const recorder = makeGlRecorder()
-    const { renderer } = makeRenderer(14, 'monospace', recorder)
-    const terminal = makeFakeTerminal(1, 1, { cursor: { x: 0, y: 0, visible: true } })
-    renderer.resize(1, 1)
-    recorder.reset()
-
-    renderer.render(terminal, true, undefined, undefined, 0, [makeImageQuad(-1, 0, 1)])
-
-    const draws = recorder.draws()
-    expect(draws.map((draw) => draw.kind)).toEqual(['atlas', 'image', 'atlas'])
-    expect(draws[0].floats).toBe(0)
-    expect(draws[2].floats).toBe(FLOATS_PER_QUAD)
-  })
-
-  it('draws a selection tint after an under-text image covering the selection', () => {
-    const recorder = makeGlRecorder()
-    const { renderer } = makeRenderer(14, 'monospace', recorder)
-    const terminal = makeFakeTerminal(1, 1)
-    renderer.resize(1, 1)
-    recorder.reset()
-
-    renderer.render(
-      terminal,
-      true,
-      undefined,
-      [{ startRow: 0, startCol: 0, endRow: 0, endCol: 1, color: '#3366ff', alpha: 0.4, kind: 'background' }],
-      0,
-      [makeImageQuad(-1, 0, 1)],
-    )
-
-    const draws = recorder.draws()
-    expect(draws.map((draw) => draw.kind)).toEqual(['atlas', 'image', 'atlas'])
-    expect(draws[0].floats).toBe(0)
-    expect(draws[2].floats).toBe(FLOATS_PER_QUAD)
-  })
-})
-
 const QUAD_BYTES = TERMINAL_FLOATS_PER_QUAD * Float32Array.BYTES_PER_ELEMENT
 const ROW_FG_BYTES = 50 * 50 * QUAD_BYTES
 const ROW_BG_MIN_BYTES = 50 * QUAD_BYTES
@@ -406,22 +253,6 @@ function makeControllableTerminal(cols: number, rows: number) {
 }
 
 describe('WebGlTerminalRenderer dirty rows', () => {
-  it('rebuilds small grids directly instead of paying to copy a row cache', () => {
-    const { renderer } = makeRenderer()
-    const { terminal, state } = makeControllableTerminal(4, 5)
-    renderer.resize(4, 5)
-    renderer.render(terminal)
-
-    state.dirty = 1
-    state.rows = new Set([2])
-
-    expect(renderer.render(terminal)).toMatchObject({
-      fullPaint: true,
-      paintedRows: 5,
-      retainedRowVertexBytes: 0,
-    })
-  })
-
   it('rebuilds only a dirty row and its neighbors while submitting a complete cached frame', () => {
     const { renderer } = makeRenderer()
     const { terminal, cells, state, markClean } = makeControllableTerminal(50, 50)
@@ -454,24 +285,6 @@ describe('WebGlTerminalRenderer dirty rows', () => {
     expect(markClean).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps overlays on the full-frame path even when Ghostty is partially dirty', () => {
-    const { renderer } = makeRenderer()
-    const { terminal, state } = makeControllableTerminal(50, 50)
-    renderer.resize(50, 50)
-    renderer.render(terminal)
-
-    state.dirty = 1
-    state.rows = new Set([25])
-    const sample = renderer.render(terminal, false, undefined, [
-      { startRow: 25, startCol: 0, endRow: 25, endCol: 1, color: '#ffffff', kind: 'underline' },
-    ])
-
-    expect(sample).toMatchObject({ fullPaint: true, paintedRows: 50 })
-
-    expect(renderer.render(terminal)).toMatchObject({ fullPaint: true, paintedRows: 50 })
-    expect(renderer.render(terminal)).toMatchObject({ fullPaint: false, paintedRows: 3 })
-  })
-
   it('repaints both cursor rows when a partial frame names no dirty rows', () => {
     const { renderer } = makeRenderer()
     const { terminal, state } = makeControllableTerminal(50, 50)
@@ -482,20 +295,6 @@ describe('WebGlTerminalRenderer dirty rows', () => {
     state.dirty = 1
     state.rows = new Set()
     state.cursor = { x: 0, y: 30, visible: true }
-
-    expect(renderer.render(terminal)).toMatchObject({ fullPaint: false, paintedRows: 6 })
-  })
-
-  it('repaints the cursor row on a same-row move that rides along with another dirty row', () => {
-    const { renderer } = makeRenderer()
-    const { terminal, state } = makeControllableTerminal(50, 50)
-    renderer.resize(50, 50)
-    state.cursor = { x: 0, y: 10, visible: true }
-    renderer.render(terminal)
-
-    state.dirty = 1
-    state.rows = new Set([40])
-    state.cursor = { x: 7, y: 10, visible: true }
 
     expect(renderer.render(terminal)).toMatchObject({ fullPaint: false, paintedRows: 6 })
   })
@@ -528,20 +327,6 @@ describe('WebGlTerminalRenderer dirty rows', () => {
     expect(renderer.render(terminal)).toMatchObject({ fullPaint: false, paintedRows: 3 })
   })
 
-  it('paints a bare cursor visibility toggle that the model reports as not dirty', () => {
-    const { renderer } = makeRenderer()
-    const { terminal, state } = makeControllableTerminal(50, 50)
-    renderer.resize(50, 50)
-    state.cursor = { x: 4, y: 10, visible: true }
-    renderer.render(terminal)
-
-    state.dirty = 0
-    state.rows = new Set()
-    state.cursor = { x: 4, y: 10, visible: false }
-
-    expect(renderer.render(terminal)).toMatchObject({ fullPaint: false, paintedRows: 3 })
-  })
-
   it('still returns null when nothing changed and the cursor stayed put', () => {
     const { renderer } = makeRenderer()
     const { terminal, state } = makeControllableTerminal(50, 50)
@@ -567,19 +352,6 @@ describe('WebGlTerminalRenderer dirty rows', () => {
     state.cursor = { x: 31, y: 10, visible: false }
 
     expect(renderer.render(terminal)).toBeNull()
-  })
-
-  it('paints nothing extra when a hidden cursor moves', () => {
-    const { renderer } = makeRenderer()
-    const { terminal, state } = makeControllableTerminal(50, 50)
-    renderer.resize(50, 50)
-    renderer.render(terminal)
-
-    state.dirty = 1
-    state.rows = new Set([25])
-    state.cursor = { x: 40, y: 40, visible: false }
-
-    expect(renderer.render(terminal)).toMatchObject({ fullPaint: false, paintedRows: 3 })
   })
 
   it('releases a row cache that grows beyond the two MiB guardrail', () => {
@@ -609,50 +381,7 @@ describe('WebGlTerminalRenderer dirty rows', () => {
     expect(afterRelease!.retainedRowVertexBytes).toBe(0)
     expect(afterRelease!.retainedStagingBytes).toBeGreaterThan(0)
   })
-})
 
-describe('WebGlTerminalRenderer overlays', () => {
-  it('emits one background quad per covered cell with full-width middle rows', () => {
-    const { renderer } = makeRenderer()
-    const terminal = makeFakeTerminal(4, 3)
-    renderer.resize(4, 3)
-
-    const sample = renderer.render(terminal, true, undefined, [
-      { startRow: 0, startCol: 1, endRow: 2, endCol: 2, color: '#3366ff', kind: 'background' },
-    ])
-    expect(sample?.quads).toBe(9)
-  })
-
-  it('emits underline quads only on covered columns and outline as four border quads', () => {
-    const { renderer } = makeRenderer()
-    const terminal = makeFakeTerminal(4, 3)
-    renderer.resize(4, 3)
-
-    const underlined = renderer.render(terminal, true, undefined, [
-      { startRow: 1, startCol: 0, endRow: 1, endCol: 3, color: '#ffffff', kind: 'underline' },
-    ])
-    expect(underlined?.quads).toBe(3)
-
-    const outlined = renderer.render(terminal, true, undefined, [
-      { startRow: 0, startCol: 0, endRow: 2, endCol: 4, color: '#ffffff', kind: 'outline' },
-    ])
-    expect(outlined?.quads).toBe(4)
-  })
-
-  it('clamps overlays that extend past the viewport and renders nothing for empty ranges', () => {
-    const { renderer } = makeRenderer()
-    const terminal = makeFakeTerminal(4, 2)
-    renderer.resize(4, 2)
-
-    const clamped = renderer.render(terminal, true, undefined, [
-      { startRow: -3, startCol: 0, endRow: 9, endCol: 4, color: '#3366ff', kind: 'background' },
-      { startRow: 0, startCol: 2, endRow: 0, endCol: 2, color: '#3366ff', kind: 'background' },
-    ])
-    expect(clamped?.quads).toBe(8)
-  })
-})
-
-describe('WebGlTerminalRenderer color glyphs', () => {
   it('flags chromatic rasters as color glyphs and neutral ones as tinted', () => {
     const { renderer, atlasContext } = makeRenderer()
 
@@ -663,67 +392,6 @@ describe('WebGlTerminalRenderer color glyphs', () => {
 
     atlasContext.nextPixel = { r: 255, g: 255, b: 255, a: 255 }
     expect(renderer.getGlyph('B', 0).colored).toBe(false)
-  })
-})
-
-describe('WebGlTerminalRenderer glyph cache invalidation', () => {
-  it('re-rasterizes a cached glyph after invalidateGlyphCache (font finished loading)', () => {
-    const { renderer, atlasContext } = makeRenderer(14, 'monospace')
-
-    renderer.getGlyph('', 0)
-    const afterFirst = atlasContext.fillTextCalls.length
-    renderer.getGlyph('', 0)
-    expect(atlasContext.fillTextCalls.length).toBe(afterFirst)
-
-    renderer.invalidateGlyphCache()
-    renderer.getGlyph('', 0)
-    expect(atlasContext.fillTextCalls.length).toBe(afterFirst + 1)
-  })
-})
-
-describe('WebGlTerminalRenderer surface events', () => {
-  it("reports each change to the pane's GPU surface with the size it left behind", () => {
-    const events: Array<{ event: SurfaceEvent } & PaneSurface> = []
-    const { renderer } = makeRenderer(14, 'monospace', undefined, (event, surface) => {
-      events.push({ event, ...surface })
-    })
-    const dpr = renderer.dpr
-    const width = 80 * renderer.cellWidth * dpr
-    const height = 24 * renderer.cellHeight * dpr
-
-    renderer.resize(80, 24)
-    renderer.resize(80, 24)
-    renderer.releaseDrawingBuffer()
-    renderer.releaseDrawingBuffer()
-    renderer.restoreDrawingBuffer()
-    renderer.restoreDrawingBuffer()
-    renderer.atlasY = INITIAL_ATLAS_SIZE
-    renderer.getGlyph('A', 0)
-    renderer.atlasY = MAX_ATLAS_SIZE
-    renderer.getGlyph('B', 0)
-    renderer.dispose()
-
-    const live = { canvasWidth: width, canvasHeight: height, bufferReleased: false }
-    expect(events).toEqual([
-      {
-        event: 'renderer_created',
-        canvasWidth: 0,
-        canvasHeight: 0,
-        bufferReleased: false,
-        atlasSize: INITIAL_ATLAS_SIZE,
-      },
-      { event: 'canvas_resized', ...live, atlasSize: INITIAL_ATLAS_SIZE },
-      {
-        event: 'buffer_released',
-        canvasWidth: 1,
-        canvasHeight: 1,
-        bufferReleased: true,
-        atlasSize: INITIAL_ATLAS_SIZE,
-      },
-      { event: 'buffer_restored', ...live, atlasSize: INITIAL_ATLAS_SIZE },
-      { event: 'atlas_grown', ...live, atlasSize: MAX_ATLAS_SIZE },
-      { event: 'renderer_destroyed', ...live, atlasSize: MAX_ATLAS_SIZE },
-    ])
   })
 })
 

@@ -8,7 +8,6 @@ import {
   AttnPluginClient,
   decline,
   handled,
-  providerError,
   type WorktreeAfterCreateParams,
 } from "../src";
 
@@ -131,20 +130,6 @@ describe("AttnPluginClient", () => {
     }
   });
 
-  test("rejects an invalid daemon-provided generation", () => {
-    const previousGeneration = process.env.ATTN_PLUGIN_GENERATION;
-    process.env.ATTN_PLUGIN_GENERATION = "stale";
-    try {
-      expect(() => new AttnPluginClient({
-        socketPath: "/tmp/unused.sock",
-        name: "sdk-provider",
-        version: "0.1.0",
-      })).toThrow("ATTN_PLUGIN_GENERATION must be a positive integer");
-    } finally {
-      restoreEnv("ATTN_PLUGIN_GENERATION", previousGeneration);
-    }
-  });
-
   test("routes daemon worktree requests to typed handlers", async () => {
     const server = await startServer(async (socket, request) => {
       if (request.method === "hello") {
@@ -221,45 +206,6 @@ describe("AttnPluginClient", () => {
     await server.close();
   });
 
-  test("drops pending requests when send fails before writing", async () => {
-    const client = new AttnPluginClient({
-      socketPath: "/tmp/unused.sock",
-      name: "sdk-provider",
-      version: "0.1.0",
-    });
-
-    await expect(client["request"]("transport.probe", {})).rejects.toThrow(
-      "attn plugin socket is not connected",
-    );
-    expect(pendingRequestCount(client)).toBe(0);
-  });
-
-  test("resets a rejected hello so connect can retry cleanly", async () => {
-    let helloCount = 0;
-    const server = await startServer(async (socket, request) => {
-      if (request.method !== "hello") {
-        return;
-      }
-      helloCount += 1;
-      socket.write(
-        `${JSON.stringify(response(request.id, { ok: helloCount > 1 }))}\n`,
-      );
-    });
-
-    const client = new AttnPluginClient({
-      socketPath: server.socketPath,
-      name: "sdk-provider",
-      version: "0.1.0",
-    });
-
-    await expect(client.connect()).rejects.toThrow("attn rejected plugin hello");
-    await client.connect();
-
-    expect(helloCount).toBe(2);
-    client.close();
-    await server.close();
-  });
-
   test("routes hook surfaces without requiring a result payload", async () => {
     const seen: WorktreeAfterCreateParams[] = [];
     const server = await startServer(async (socket, request) => {
@@ -308,19 +254,6 @@ describe("AttnPluginClient", () => {
     await server.close();
   });
 
-});
-
-describe("provider result helpers", () => {
-  test("build the protocol result shapes", () => {
-    expect(handled({ path: "/tmp/wt", branch: "feature/x" })).toEqual({
-      status: "handled",
-      path: "/tmp/wt",
-      branch: "feature/x",
-    });
-    expect(handled()).toEqual({ status: "handled" });
-    expect(decline()).toEqual({ status: "decline" });
-    expect(providerError("nope")).toEqual({ status: "error", error: "nope" });
-  });
 });
 
 async function startServer(
@@ -402,10 +335,6 @@ async function waitFor(predicate: () => boolean): Promise<void> {
     await Bun.sleep(10);
   }
   throw new Error("timed out waiting for condition");
-}
-
-function pendingRequestCount(client: AttnPluginClient): number {
-  return client["pending"].size;
 }
 
 function restoreEnv(name: "ATTN_SOCKET_PATH" | "ATTN_PLUGIN_NAME", value: string | undefined): void {

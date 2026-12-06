@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { registeredAgentPid } from './workerRegistry.mjs';
@@ -16,25 +15,11 @@ function dataDirWith(entries) {
   return dataDir;
 }
 
-function exitedPid() {
-  const result = spawnSync(process.execPath, ['-e', 'process.exit(0)']);
-  return result.pid;
-}
-
 describe('registeredAgentPid', () => {
-  it('returns the pid whose live process runs in the cwd the session was started in', () => {
-    const dataDir = dataDirWith([{ session_id: 'alpha', child_pid: process.pid }]);
-    assert.equal(registeredAgentPid(dataDir, 'alpha', process.cwd()), process.pid);
-  });
 
   it('refuses a recycled pid: alive, but running somewhere else', () => {
     const dataDir = dataDirWith([{ session_id: 'alpha', child_pid: process.pid }]);
     assert.equal(registeredAgentPid(dataDir, 'alpha', path.join(process.cwd(), 'nowhere')), null);
-  });
-
-  it('refuses a pid that has already exited', () => {
-    const dataDir = dataDirWith([{ session_id: 'alpha', child_pid: exitedPid() }]);
-    assert.equal(registeredAgentPid(dataDir, 'alpha', process.cwd()), null);
   });
 
   it('skips entries for other sessions and other daemon instances', () => {

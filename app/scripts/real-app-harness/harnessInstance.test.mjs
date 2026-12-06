@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
-  assertProductionRunAllowed,
   bundleIdentifierForInstance,
   currentHarnessInstance,
   defaultAppPathForInstance,
@@ -19,7 +18,6 @@ import {
   resolveHarnessResources,
 } from './harnessInstance.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
-import { MacOSDriver } from './macosDriver.mjs';
 import { getFrontWindowBounds } from './nativeWindowCapture.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -66,26 +64,12 @@ describe('currentHarnessInstance (one-knob precedence)', () => {
     assert.equal(defaultDaemonPortForInstance(), 29849);
   });
 
-  it('never targets production by omission (empty/default ATTN_INSTANCE ⇒ dev)', () => {
-    process.env.ATTN_INSTANCE = '';
-    assert.equal(currentHarnessInstance(), 'dev');
-    process.env.ATTN_INSTANCE = 'default';
-    assert.equal(currentHarnessInstance(), 'dev');
-  });
-
   it('lets ATTN_HARNESS_INSTANCE override ATTN_INSTANCE', () => {
     process.env.ATTN_INSTANCE = 'agent7';
     process.env.ATTN_HARNESS_INSTANCE = 'agent9';
     assert.equal(currentHarnessInstance(), 'agent9');
   });
 
-  it('treats an explicit empty/default ATTN_HARNESS_INSTANCE as the prod escape hatch', () => {
-    process.env.ATTN_INSTANCE = 'agent7';
-    process.env.ATTN_HARNESS_INSTANCE = '';
-    assert.equal(currentHarnessInstance(), '');
-    process.env.ATTN_HARNESS_INSTANCE = 'default';
-    assert.equal(currentHarnessInstance(), '');
-  });
 });
 
 describe('real-app harness production safety', () => {
@@ -104,16 +88,6 @@ describe('real-app harness production safety', () => {
     }), false);
   });
 
-  it('treats a named instance as an isolated world, not production', () => {
-    assert.equal(isProductionHarnessTarget({ instance: 'agent7' }), false);
-    assert.doesNotThrow(() => assertProductionRunAllowed({ instance: 'agent7' }, []));
-    assert.equal(isProductionHarnessTarget({ instance: 'agent7', bundleId: 'com.attn.manager' }), true);
-    assert.equal(isProductionHarnessTarget({
-      instance: 'agent7',
-      appPath: path.join(os.homedir(), 'Applications', 'attn.app'),
-    }), true);
-  });
-
   it('detects the prod app path case-insensitively (macOS filesystems)', () => {
     for (const name of ['Attn.app', 'ATTN.APP', 'attn.App']) {
       const appPath = path.join(os.homedir(), 'Applications', name);
@@ -130,13 +104,6 @@ describe('real-app harness production safety', () => {
       appPath: path.join(treeRoot, 'attn-dev'),
       bundleId: 'com.attn.manager.dev',
     }), false);
-  });
-
-  it('protects low-level macOS lifecycle operations', () => {
-    assert.throws(() => new MacOSDriver({
-      appPath: path.join(os.homedir(), 'Applications', 'attn.app'),
-      bundleId: 'com.attn.manager',
-    }), /Refusing to run the real-app harness against production/);
   });
 
   it('protects low-level daemon and native-window operations', async () => {

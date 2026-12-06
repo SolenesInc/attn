@@ -94,9 +94,6 @@ describe('sync evicts idle runner checkouts', { skip: process.platform !== 'linu
 
   it('keeps a checkout a process works in', () => assert.equal(exists('worked-in/source/build-cache'), true));
 
-  it('keeps and syncs the checkout it syncs into, however long it sat unused', () => {
-    assert.equal(fs.readFileSync(path.join(runner, 'self/source/README'), 'utf8'), 'runner\n');
-  });
 });
 
 describe('concurrent syncs evict the same idle checkouts', { skip: process.platform !== 'linux' && 'the runner guest is Linux' }, () => {

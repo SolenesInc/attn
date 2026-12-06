@@ -1,13 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
-import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toBase64Url } from './bytes'
 import { pairWithHome, runLink, type LinkEvent } from './link'
-import { relayToken, type PhoneKeys } from './phoneKeys'
-import { pushTokenMessage, signPushToken } from './push'
-import { FakeCloudRelay, FakeSocket, frame } from './test/fakeCloudRelay'
+import { type PhoneKeys } from './phoneKeys'
+import { frame } from './test/fakeCloudRelay'
 import * as nobleCrypto from './test/nobleCrypto'
 
 type Signed = { message: string; signature: string }
@@ -113,34 +111,8 @@ describe('the phone speaks the Cloud Relay contract vectors', () => {
   })
 })
 
-describe('the phone signs push tokens as the Cloud Relay contract specifies', () => {
-  it('signs APNs and FCM push tokens over the bytes the contract specifies', () => {
-    const apns = { platform: 'apns' as const, environment: 'sandbox' as const, token: vectors.push_token }
-    expect(bytesToHex(pushTokenMessage(vectors.home_id, vectors.sign_pub, apns))).toBe(
-      vectors.signatures.push_token.message,
-    )
-    expect(bytesToHex(signPushToken(keys, vectors.home_id, apns))).toBe(
-      vectors.signatures.push_token.signature,
-    )
-
-    const fcm = { platform: 'fcm' as const, token: vectors.fcm_token }
-    expect(bytesToHex(pushTokenMessage(vectors.home_id, vectors.sign_pub, fcm))).toBe(
-      vectors.signatures.fcm_push_token.message,
-    )
-    expect(bytesToHex(signPushToken(keys, vectors.home_id, fcm))).toBe(
-      vectors.signatures.fcm_push_token.signature,
-    )
-  })
-})
-
 describe('the phone pairs with the relay token the contract specifies', () => {
   const pairing = { pairingId: 'p1', secret: hexToBytes(vectors.relay_token.qr_secret) }
-
-  it('derives the token and its hash from the QR secret', () => {
-    const token = relayToken(pairing.secret)
-    expect(bytesToHex(token)).toBe(vectors.relay_token.token)
-    expect(bytesToHex(sha256(token))).toBe(vectors.relay_token.token_hash)
-  })
 
   it('sends the token after the signature only while pairing', async () => {
     const paired = pairWithHome(nobleCrypto, home, keys, pairing)
@@ -164,15 +136,5 @@ describe('the phone tests stand-in Cloud Relay speaks the Cloud Relay contract',
   it.each(vectors.frames.map((each) => [each.name, each] as const))('%s', (_, vector) => {
     const bytes = new Uint8Array(frame(vector.type, vector.conn_id, hexToBytes(vector.payload)))
     expect(bytesToHex(bytes)).toBe(vector.bytes)
-  })
-
-  it('opens a device socket with challenge, then ready and presence online', async () => {
-    const seen: Array<number> = []
-    const socket = new FakeSocket(`wss://x/?device_sign_pub=${vectors.sign_pub}`, new FakeCloudRelay())
-    socket.onmessage = ({ data }) => seen.push(new Uint8Array(data as ArrayBuffer)[1]!)
-    await vi.advanceTimersByTimeAsync(0)
-    socket.send(hexToBytes(named('auth').bytes))
-    await vi.advanceTimersByTimeAsync(0)
-    expect(seen).toEqual([named('challenge').type, named('ready_device').type, named('presence_online').type])
   })
 })

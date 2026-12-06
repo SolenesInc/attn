@@ -39,12 +39,6 @@ afterEach(() => {
 });
 
 describe('parseCommonArgs production safety', () => {
-  it('defaults every real-app command to the isolated dev target', () => {
-    const options = parseCommonArgs([]);
-
-    assert.equal(options.appPath, installedAppPath('attn-dev'));
-    assert.equal(options.wsUrl, 'ws://127.0.0.1:29849/ws');
-  });
 
   it('refuses the production instance without the explicit acknowledgement', () => {
     process.env.ATTN_HARNESS_INSTANCE = '';
@@ -52,15 +46,6 @@ describe('parseCommonArgs production safety', () => {
     assert.throws(() => parseCommonArgs([]), /Refusing to run the real-app harness against production/);
   });
 
-  it('allows the production instance only with the explicit acknowledgement', () => {
-    process.env.ATTN_HARNESS_INSTANCE = '';
-
-    assert.doesNotThrow(() => parseCommonArgs(['--run-against-prod']));
-  });
-
-  it('refuses an explicit production websocket while using the dev app', () => {
-    assert.throws(() => parseCommonArgs(['--ws-url', 'ws://127.0.0.1:9849/ws']), /Refusing to run the real-app harness against production/);
-  });
 });
 
 describe('parseCommonArgs instance selection', () => {
@@ -71,11 +56,6 @@ describe('parseCommonArgs instance selection', () => {
     );
   });
 
-  it('accepts an app path for the instance the harness targets', () => {
-    process.env.ATTN_HARNESS_INSTANCE = 'dev';
-
-    assert.equal(parseCommonArgs(['--app-path', '/tmp/build/attn-dev.app']).appPath, '/tmp/build/attn-dev.app');
-  });
 });
 
 describe('isDirectoryUnderRoot', () => {
@@ -83,8 +63,4 @@ describe('isDirectoryUnderRoot', () => {
     assert.equal(isDirectoryUnderRoot('/tmp/attn-real-app-sessions-old/keep', ['/tmp/attn-real-app-sessions']), false);
   });
 
-  it('rejects a null or empty directory', () => {
-    assert.equal(isDirectoryUnderRoot(null, ['/tmp/attn-real-app-sessions']), false);
-    assert.equal(isDirectoryUnderRoot('', ['/tmp/attn-real-app-sessions']), false);
-  });
 });

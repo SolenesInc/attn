@@ -104,6 +104,20 @@ describe("browser runtime", () => {
     assert.equal(input.value, "secret-more");
   });
 
+  it("finds elements inside shadow roots", async () => {
+    const host = document.createElement("div");
+    host.attachShadow({ mode: "open" }).innerHTML = "<button>Inside</button>";
+    document.body.append(host);
+    const hostRef = await runtime().execute("find_element", { using: "css", value: "div" });
+    const shadowRef = await runtime().execute("get_element_shadow_root", { element: hostRef[ELEMENT_KEY] });
+    const buttonRef = await runtime().execute("find_element_from_shadow", {
+      shadow: shadowRef[SHADOW_KEY], using: "text", value: "Inside",
+    });
+
+    assert.match(shadowRef[SHADOW_KEY], /^attn-shadow-/);
+    assert.match(buttonRef[ELEMENT_KEY], /^attn-element-/);
+  });
+
   it("edits controls in a same-origin frame", async () => {
     const frame = document.createElement("iframe");
     document.body.append(frame);
@@ -132,6 +146,25 @@ describe("browser runtime", () => {
     });
     assert.equal(scriptValue, "insidex");
     await runtime().execute("switch_to_parent_frame", {});
+  });
+
+  it("keeps history navigation on the top-level page after switching frames", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const frameRef = await runtime().execute("find_element", { using: "css", value: "iframe" });
+    await runtime().execute("switch_to_frame", { id: frameRef });
+    const topBack = replace(window.history, "back");
+    const topForward = replace(window.history, "forward");
+    const frameBack = replace(frame.contentWindow.history, "back");
+    const frameForward = replace(frame.contentWindow.history, "forward");
+
+    await runtime().execute("back", {});
+    await runtime().execute("forward", {});
+
+    assert.equal(topBack.length, 1);
+    assert.equal(topForward.length, 1);
+    assert.equal(frameBack.length, 0);
+    assert.equal(frameForward.length, 0);
   });
 
   it("applies Enter default behavior to the focused form control", async () => {

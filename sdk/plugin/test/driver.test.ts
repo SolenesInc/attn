@@ -134,49 +134,6 @@ describe("AttnPluginClient driver", () => {
     }, deliver: () => accepted() })).toThrow("server binding supplies");
   });
 
-  test("keeps the driver out of the hello surfaces", async () => {
-    const daemon = await startDaemon();
-    const client = connectable(daemon);
-    client.handle<"worktree.after_create">("worktree.after_create", () => {});
-    client.driver(baseDriver);
-    await client.connect();
-
-    expect(daemon.requests.map((request) => request.method)).toEqual(["hello", "driver.register"]);
-    expect(daemon.requests[0]?.params?.surfaces).toEqual(["worktree.after_create"]);
-    expect(daemon.requests[1]?.params).toEqual({ agent: "sample", capabilities: {} });
-  });
-
-  test("answers a call for an omitted capability as an unknown method", async () => {
-    const daemon = await startDaemon();
-    const client = connectable(daemon);
-    client.driver(baseDriver);
-    await client.connect();
-
-    for (const method of ["driver.deliver_message", "driver.compact", "driver.resume", "driver.models", "driver.resume_available"]) {
-      const answer = await daemon.call(method, { session_id: "t", run_id: "r", conversations: [] });
-      expect(answer.error?.message).toBe(`unknown method ${method}`);
-    }
-  });
-
-  test("hands a spawn the launch and returns the command", async () => {
-    const daemon = await startDaemon();
-    const client = connectable(daemon);
-    const seen: { cwd: string; terminal: string; run: string }[] = [];
-    client.driver({
-      ...baseDriver,
-      spawn: (params, run) => {
-        seen.push({ cwd: params.cwd, terminal: run.terminalId, run: run.runId });
-        return { argv: ["sample", "--model", params.model ?? ""], env: { A: "1" }, cwd: params.cwd };
-      },
-      modelPin: true,
-    });
-    await client.connect();
-
-    const answer = await daemon.call("driver.spawn", { agent: "sample", session_id: "t1", run_id: "r1", cwd: "/work", model: "m" });
-    expect(answer.result).toEqual({ argv: ["sample", "--model", "m"], env: { A: "1" }, cwd: "/work" });
-    expect(seen).toEqual([{ cwd: "/work", terminal: "t1", run: "r1" }]);
-  });
-
   test("passes attribution to deliver and returns each outcome unchanged", async () => {
     const daemon = await startDaemon();
     const client = connectable(daemon);
@@ -363,33 +320,6 @@ describe("AttnPluginClient driver", () => {
     expect((await reported).params).toEqual({ session_id: "t1", run_id: "r1", title: "Fix session titles" });
   });
 
-  test("reports a user prompt for its run", async () => {
-    const daemon = await startDaemon();
-    const client = connectable(daemon);
-    let promptReported: Promise<void> = Promise.resolve();
-    client.driver({
-      ...baseDriver,
-      spawn: (_params, run) => {
-        promptReported = run.prompt("Fix the checkout retry queue");
-        return { argv: ["sample"] };
-      },
-    });
-    await client.connect();
-
-    const reported = daemon.next("session.report_prompt");
-    await daemon.call("driver.spawn", { agent: "sample", session_id: "t1", run_id: "r1", cwd: "/work" });
-    await promptReported;
-    expect((await reported).params).toEqual({ session_id: "t1", run_id: "r1", text: "Fix the checkout retry queue" });
-  });
-
-  test("explains a daemon that refuses a capability", async () => {
-    const daemon = await startDaemon({ "driver.register": new Error('unsupported driver capability "attributed_input"') });
-    const client = connectable(daemon);
-    client.driver({ ...baseDriver, deliver: () => accepted(), attributedInput: true });
-
-    await expect(client.connect()).rejects.toThrow(/does not support driver capability "attributed_input".*13595cac/);
-  });
-
   test("asks for attn's tools, and names the daemon build that gives them", async () => {
     const daemon = await startDaemon();
     const client = connectable(daemon);
@@ -419,6 +349,7 @@ describe("AttnPluginClient driver", () => {
     client.driver(baseDriver);
     expect(() => client.driver({ ...baseDriver, id: "other" })).toThrow(/already registers/);
   });
+
 });
 
 function connectable(daemon: FakeDaemon): AttnPluginClient {

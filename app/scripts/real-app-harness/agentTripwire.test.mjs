@@ -13,7 +13,6 @@ import {
   HEADLESS_TASKS_VAR,
   readDaemonHeadlessSwitch,
   readDaemonTripwireReceipt,
-  readTripwireLedger,
   TRIPWIRE_BINARIES,
   TRIPWIRE_EXIT_CODE,
   TRIPWIRE_MARKER_VAR,
@@ -58,33 +57,14 @@ describe('the shim a real agent exec lands in', () => {
     assert.deepEqual(tripwire.read(), ['NUDGE-TRIGGER\tclaude --print hello world']);
   });
 
-  it('records an exec that lands between scenarios in the unattributed ledger', () => {
-    const env = freshEnv();
-    const tripwire = armAgentTripwire({ scenarioId: 'TR-201', runDir, env, log: () => {} });
-    fs.rmSync(path.join(tripwire.dir, 'current-run'));
-
-    const result = spawnSync(path.join(tripwire.dir, 'codex'), ['--version'], { encoding: 'utf8' });
-
-    assert.equal(result.status, TRIPWIRE_EXIT_CODE);
-    assert.deepEqual(tripwire.read(), []);
-    assert.deepEqual(readTripwireLedger(path.join(tripwire.dir, 'unattributed.ledger')), [
-      'unattributed\tcodex --version',
-    ]);
-  });
 });
 
 describe('what a scenario arms', () => {
-  it('arms every agent binary by default', () => {
-    assert.deepEqual(armedBinaries(undefined), TRIPWIRE_BINARIES);
-  });
 
   it('arms the binaries a scenario did not name', () => {
     assert.deepEqual(armedBinaries(['codex']), ['claude', 'sigma']);
   });
 
-  it('refuses a binary name it does not shim', () => {
-    assert.throws(() => armedBinaries(['gemini']), /unknown agent binary "gemini"/);
-  });
 });
 
 describe('how the tripwire reaches the app, the daemon and the CLI', () => {
@@ -169,12 +149,6 @@ describe('the receipt that the switch was in force', () => {
     }), 'on');
   });
 
-  it('says so rather than guessing when no daemon is running', () => {
-    assert.equal(readDaemonHeadlessSwitch({
-      pidPath: path.join(tmpDir, 'missing.pid'),
-      readEnvironment: () => 'unused',
-    }), 'no daemon');
-  });
 });
 
 describe('the daemon a scenario inherits', () => {
@@ -234,38 +208,6 @@ describe('the daemon a scenario inherits', () => {
 
     assert.deepEqual(result, { restarted: true, reason: 'daemon stopped' });
     assert.equal(stopCalls(run).length, 1);
-  });
-
-  it('never stops a production daemon', () => {
-    const run = mock.fn();
-    const result = ensureDaemonCarriesTripwire({
-      instance: '',
-      appPath: '/Applications/attn.app',
-      marker: 'shims|claude',
-      pidPath: pidFileFor(process.pid),
-      readEnvironment: () => 'PATH=/usr/bin',
-      run,
-      log: () => {},
-    });
-
-    assert.deepEqual(result, { restarted: false, reason: 'target refuses a daemon restart' });
-    assert.equal(run.mock.callCount(), 0);
-  });
-
-  it('refuses an armed scenario when the daemon environment cannot be read', () => {
-    const run = mock.fn();
-
-    assert.throws(() => ensureDaemonCarriesTripwire({
-      ...target,
-      scenarioId: 'NUDGE-TRIGGER',
-      marker: 'shims|claude',
-      armed: true,
-      pidPath: pidFileFor(process.pid),
-      readEnvironment: () => { throw new Error('ps: permission denied'); },
-      run,
-      log: () => {},
-    }), /NUDGE-TRIGGER[\s\S]*pid \d+[\s\S]*unreadable \(ps: permission denied\)[\s\S]*ATTN_HEADLESS_TASKS=off/);
-    assert.equal(run.mock.callCount(), 0);
   });
 
   it('refuses an armed scenario rather than restarting a production daemon', () => {

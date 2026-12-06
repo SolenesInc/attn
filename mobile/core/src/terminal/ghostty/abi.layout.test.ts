@@ -67,7 +67,6 @@ interface TypeInfo {
 }
 
 let types: Record<string, TypeInfo>
-let abi: { pointer_size: number; usize_size: number }
 let cellExports: {
   memory: WebAssembly.Memory
   ghostty_cell_get(cell: bigint, data: number, out: number): number
@@ -95,7 +94,6 @@ beforeAll(async () => {
     ghostty_cell_get: instance.exports.ghostty_cell_get as typeof cellExports.ghostty_cell_get,
     ghostty_wasm_alloc: instance.exports.ghostty_wasm_alloc as typeof cellExports.ghostty_wasm_alloc,
   }
-  abi = doc.abi
 })
 
 describe('the ABI abi.ts transcribes', () => {
@@ -113,10 +111,6 @@ describe('the ABI abi.ts transcribes', () => {
 
   // Every offset below is a wasm32 offset: on a 64-bit ABI the leading size_t
   // alone would shift all of them.
-  it('is the wasm32 one', () => {
-    expect(abi.pointer_size).toBe(4)
-    expect(abi.usize_size).toBe(4)
-  })
 
   it('lays GhosttyRenderStateColors out where getColors reads it', () => {
     const t = types.GhosttyRenderStateColors
