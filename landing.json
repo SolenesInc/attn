@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8cea19b32754e1419879e697a899232cc328a26e",
+  "head": "ee877de69c01f5595ee3c37f7fe808ea5a1023ae",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 47.412,
+    "ranOn": "ee877de69c01f5595ee3c37f7fe808ea5a1023ae"
+  },
+  "noMediaReason": "A bench wrapper change; checked by a bench run whose hook log is in the report",
+  "recordings": []
+}
