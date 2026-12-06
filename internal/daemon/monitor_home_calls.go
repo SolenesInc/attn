@@ -95,14 +95,14 @@ func (d *Daemon) armAutoSettleForRunningSessions() {
 }
 
 func (d *Daemon) stateWithReason(session *protocol.Session) (protocol.SessionState, string) {
-	if view, ok := d.monitorViewFor(session.ID); ok {
+	if view, ok := d.committedSessionView(session.ID); ok {
 		return view.State.V.State, view.State.V.Reason
 	}
 	return session.State, ""
 }
 
 func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
-	view, ok := d.sessionViewForBroadcast(session.ID)
+	view, ok := d.committedSessionView(session.ID)
 	session.StateReason = nil
 	session.AutoSettleDismissArmed = nil
 	session.AutoSettleHeld = nil
@@ -129,7 +129,7 @@ func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
 	}
 }
 
-func (d *Daemon) sessionViewForBroadcast(session protocol.SessionID) (sessionmonitor.View, bool) {
+func (d *Daemon) committedSessionView(session protocol.SessionID) (sessionmonitor.View, bool) {
 	if m := d.sessionMonitor(session); m != nil {
 		if view, ok := m.SavedView(session); ok {
 			return view, true

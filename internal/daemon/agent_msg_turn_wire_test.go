@@ -82,6 +82,37 @@ func TestASteerReachesAWorkingModdedClaudeAtItsNextToolCallWithoutStoppingTheTur
 	nothingElsePrompted(t, w.App(), run, session)
 }
 
+func TestASteerToAClaudeShownWorkingSteersBeforeTheDaemonAppliesItsWorkingState(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session, run := moddedClaude(t, w, app)
+	applying := w.PauseEvery(pausepoint.MonitorViewApplying + ":" + string(protocol.SessionStateWorking))
+	app.TypeLine(session, "refactor the cache")
+	applying.Await()
+	app.Send(protocol.MuteAuthorMessage{Cmd: protocol.CmdMuteAuthor, Author: "octocat"})
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+	enqueuing := w.PauseAt(pausepoint.ClaudeModEnqueuing)
+	sent := make(chan *protocol.AgentMsgResult, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		result, err := peerMessage(cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
+		if err != nil {
+			t.Errorf("lead's steer: %v", err)
+		}
+		sent <- result
+	}()
+	if enqueuing.AwaitBefore(done) {
+		w.pauses.Close()
+	}
+	if got := <-sent; got.Status != protocol.AgentMsgStatusSteered {
+		t.Fatalf("a steer to an agent the app shows working = %+v, want steered", got)
+	}
+	modEvent(t, run, fakeagent.ModEventHeld, "slog")
+}
+
 func TestASteerOrInterruptAnotherMessagesRingPlacesReportsHowTheTurnTookIt(t *testing.T) {
 	for flag, want := range map[string]protocol.AgentMsgStatus{"steer": protocol.AgentMsgStatusSteered, "interrupt": protocol.AgentMsgStatusInterrupted} {
 		t.Run(flag, func(t *testing.T) {

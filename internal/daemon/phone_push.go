@@ -427,7 +427,7 @@ func (d *Daemon) phonePushSession(id protocol.SessionID) (*protocol.Session, ses
 	if session == nil {
 		return nil, sessionmonitor.View{}, false
 	}
-	view, ok := d.sessionViewForBroadcast(id)
+	view, ok := d.committedSessionView(id)
 	if ok {
 		session.State = view.State.V.State
 		session.StateSince = string(protocol.NewTimestamp(view.State.V.Since))
