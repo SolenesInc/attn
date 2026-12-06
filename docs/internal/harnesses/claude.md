@@ -42,6 +42,11 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
 
 ## Terminal boot, input, trust and config
 
+- **Text typed during a turn `[2.1.337]`:** waits in Claude's queue ("Queued ·
+  ctrl+enter to send now") until the next tool result, then joins the turn as a
+  `queued_command` with origin `human`. A Stop-hook continuation, such as a
+  `/goal` that is not met, does not take it, so a turn a goal keeps going
+  takes the text at its next tool call.
 - **Raw mode & boot timing:** after boot, CR submits and LF inserts a newline;
   until Claude enters raw mode, the PTY translates CR to LF `[2.1.318]`. Lines
   typed before the terminal title appears (including at SessionStart) are lost
@@ -307,6 +312,18 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   during a tool, which gives `user-cancel` / `reason: "aborted"` and stops the
   session); the two denial keys are indistinguishable to a mod. Permission
   dialogs ignore keys briefly after drawing (~1 s) `[2.1.318]`.
+- **Stop hooks and `/goal` `[2.1.337]`:**
+  - `/goal <condition>` adds a session-scoped prompt Stop hook. Its evaluator
+    request carries no tools, its system prompt says "You are evaluating a
+    stop-condition hook in Claude Code", and it answers
+    `{"ok": false, "reason": "…"}` or `{"ok": true, …}`.
+  - "Not met" continues the same turn, so `turn.complete` waits until the goal
+    is met, cleared, or blocked 9 times in a row
+    (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`).
+  - A mod's `classic.Stop` hook gets `block: "<reason>"` from `next(e)` on each
+    refusal, from a goal or any other blocking Stop hook alike. Nothing tells a
+    mod that a goal is set: `GetGoal` is not callable from a mod, and
+    `goal_status` rows reach `session.append` without contents.
 - **Compaction (`$.session.compact()`):**
   - Compacts between turns (`trigger: "manual"`), rejecting during a turn
     (`a turn is running`, etc.) or if a turn starts mid-compact (`a newer turn

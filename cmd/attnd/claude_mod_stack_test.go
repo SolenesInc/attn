@@ -184,39 +184,75 @@ type claudeUserRow struct {
 
 func claudeUserRows(t *testing.T, configDir string) []claudeUserRow {
 	t.Helper()
+	var rows []claudeUserRow
+	for _, line := range claudeTranscriptLines(t, configDir) {
+		var entry struct {
+			Type    string          `json:"type"`
+			Origin  json.RawMessage `json:"origin"`
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &entry) != nil || entry.Type != "user" {
+			continue
+		}
+		var row claudeUserRow
+		row.Text = fakeclaudeapi.ContentText(entry.Message.Content)
+		if len(entry.Origin) > 0 {
+			_ = json.Unmarshal(entry.Origin, &row.Origin)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// claudeMidTurnRows reads the input Claude took into a running turn: what was typed, and what a plugin submitted
+// without waiting for the turn to end.
+func claudeMidTurnRows(t *testing.T, configDir string) []claudeUserRow {
+	t.Helper()
+	var rows []claudeUserRow
+	for _, line := range claudeTranscriptLines(t, configDir) {
+		var entry struct {
+			Type       string `json:"type"`
+			Attachment struct {
+				Type   string          `json:"type"`
+				Prompt json.RawMessage `json:"prompt"`
+				Origin json.RawMessage `json:"origin"`
+			} `json:"attachment"`
+		}
+		if json.Unmarshal(line, &entry) != nil || entry.Type != "attachment" || entry.Attachment.Type != "queued_command" {
+			continue
+		}
+		var row claudeUserRow
+		row.Text = fakeclaudeapi.ContentText(entry.Attachment.Prompt)
+		if len(entry.Attachment.Origin) > 0 {
+			_ = json.Unmarshal(entry.Attachment.Origin, &row.Origin)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func claudeTranscriptLines(t *testing.T, configDir string) [][]byte {
+	t.Helper()
 	files, err := filepath.Glob(filepath.Join(configDir, "projects", "*", "*.jsonl"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("find Claude's transcript under %s: %v (found %d)", configDir, err, len(files))
 	}
-	var rows []claudeUserRow
+	var lines [][]byte
 	for _, file := range files {
 		f, err := os.Open(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		lines := bufio.NewScanner(f)
-		lines.Buffer(nil, 16<<20)
-		for lines.Scan() {
-			var entry struct {
-				Type    string          `json:"type"`
-				Origin  json.RawMessage `json:"origin"`
-				Message struct {
-					Content json.RawMessage `json:"content"`
-				} `json:"message"`
-			}
-			if json.Unmarshal(lines.Bytes(), &entry) != nil || entry.Type != "user" {
-				continue
-			}
-			var row claudeUserRow
-			row.Text = fakeclaudeapi.ContentText(entry.Message.Content)
-			if len(entry.Origin) > 0 {
-				_ = json.Unmarshal(entry.Origin, &row.Origin)
-			}
-			rows = append(rows, row)
+		scanner := bufio.NewScanner(f)
+		scanner.Buffer(nil, 16<<20)
+		for scanner.Scan() {
+			lines = append(lines, slices.Clone(scanner.Bytes()))
 		}
 		f.Close()
 	}
-	return rows
+	return lines
 }
 
 const enablePromptSuggestions = "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=true"
@@ -272,6 +308,17 @@ func realClaudeRunningATool(t *testing.T) (*testworld.Stack, *testworld.Peer, *f
 
 func realClaudeRunningAToolTypedBy(t *testing.T, typeLine func(app *testworld.Peer, session, line string)) (*testworld.Stack, *testworld.Peer, *fakeclaudeapi.Model, string, *os.File) {
 	t.Helper()
+	s, app, model, recipient, work := realClaudeThatRunsBash(t)
+	const longTask = "run the long task"
+	fifo := makeFifo(t, filepath.Join(work, "tool.fifo"))
+	model.RunBashAfter(longTask, "cat "+fifo)
+	typeLine(app, recipient, longTask)
+	return s, app, model, recipient, toolReading(t, fifo)
+}
+
+// realClaudeThatRunsBash starts real Claude with attn's mod, allowed to run `cat`, and returns once the mod polls.
+func realClaudeThatRunsBash(t *testing.T) (*testworld.Stack, *testworld.Peer, *fakeclaudeapi.Model, string, string) {
+	t.Helper()
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		t.Skip("claude is not on PATH")
@@ -300,11 +347,12 @@ func realClaudeRunningAToolTypedBy(t *testing.T, typeLine func(app *testworld.Pe
 		}
 	})
 	s.AwaitTimer(claudemod.PollHoldTimer)
+	return s, app, model, recipient, work
+}
 
-	const longTask = "run the long task"
-	fifo := makeFifo(t, filepath.Join(work, "tool.fifo"))
-	model.RunBashAfter(longTask, "cat "+fifo)
-	typeLine(app, recipient, longTask)
+// toolReading waits until Claude's tool opens fifo, and returns its writing end: closing it ends the tool.
+func toolReading(t *testing.T, fifo string) *os.File {
+	t.Helper()
 	opened := make(chan *os.File, 1)
 	go func() {
 		toolRunning, err := os.OpenFile(fifo, os.O_WRONLY, 0)
@@ -314,10 +362,10 @@ func realClaudeRunningAToolTypedBy(t *testing.T, typeLine func(app *testworld.Pe
 	}()
 	select {
 	case toolRunning := <-opened:
-		return s, app, model, recipient, toolRunning
+		return toolRunning
 	case <-time.After(fakeagent.HangGuard):
 		t.Fatalf("Claude did not start the tool within %s", fakeagent.HangGuard)
-		return nil, nil, nil, "", nil
+		return nil
 	}
 }
 
@@ -453,5 +501,90 @@ func TestAMultiLineMessageRealClaudesModHoldsReachesItAsAPromptAfterTheTurn(t *t
 	}
 	if strings.Contains(screen, "check the rounding then the totals") || !strings.Contains(screen, "then the totals") {
 		t.Errorf("the screen does not show the message's lines as the user wrote them:\n%s", screen)
+	}
+}
+
+func TestTheUsersWordsReachRealClaudeAsTypedOnlyWhileItsGoalKeepsTheTurnGoing(t *testing.T) {
+	t.Parallel()
+	s, app, model, recipient, work := realClaudeThatRunsBash(t)
+	configDir := filepath.Join(s.Dir, "toolhome", ".claude")
+	const reviewer = "rev-1111-2222"
+	register(t, s, reviewer, "reviewer")
+
+	const condition, ring = "the totals are checked", "unread items in your attn inbox"
+	beforeTheCheck := makeFifo(t, filepath.Join(work, "before-the-check.fifo"))
+	afterTheCheck := makeFifo(t, filepath.Join(work, "after-the-check.fifo"))
+	afterTheGoal := makeFifo(t, filepath.Join(work, "after-the-goal.fifo"))
+	model.RunBashAfter(condition, "cat "+beforeTheCheck)
+	model.RunBashAfter(fakeclaudeapi.GoalUnmetReason, "cat "+afterTheCheck)
+	model.RunBashAfter(ring, "cat "+afterTheGoal)
+	logMark := len(app.Log())
+	typedByAnAgent(app, recipient, "/goal "+condition)
+	firstTool := toolReading(t, beforeTheCheck)
+	defer firstTool.Close()
+	goalTurn := testworld.AwaitSessionSince(app, logMark, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+	const heldWords, laterWords = "check the rounding", "then the totals"
+	app.Send(protocol.SessionAnnotationsSubmitMessage{Cmd: protocol.CmdSessionAnnotationsSubmit, RequestID: "held", SessionID: protocol.SessionID(recipient), Text: heldWords})
+	if taken := testworld.Await(app, protocol.EventSessionAnnotationsSubmitResult, func(r protocol.SessionAnnotationsSubmitResultMessage) bool {
+		return r.RequestID == "held"
+	}); taken.Status != "delivered" {
+		t.Fatalf("the annotation was answered %+v, want the mod to hold it", taken)
+	}
+
+	mark := model.Mark()
+	if err := firstTool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	secondTool := toolReading(t, afterTheCheck)
+	defer secondTool.Close()
+	app.AwaitScreen(recipient, heldWords)
+	quickCapture(t, app, recipient, laterWords)
+	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", recipient, "the discount is applied after tax"}, Session: reviewer}); sent.Code != 0 {
+		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
+	}
+	model.MeetGoal()
+	if err := secondTool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, words := range []string{heldWords, laterWords} {
+		model.AwaitPromptSince(t, mark, words)
+	}
+	testworld.AwaitStateAfter(app, goalTurn, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+
+	rows := claudeMidTurnRows(t, configDir)
+	for _, words := range []string{heldWords, laterWords} {
+		i := slices.IndexFunc(rows, func(r claudeUserRow) bool { return strings.Contains(r.Text, words) })
+		if i < 0 {
+			t.Fatalf("Claude took no input with %q into the goal's turn; it took %+v", words, rows)
+		}
+		if rows[i].Origin.Kind != "human" {
+			t.Errorf("Claude took %q into the goal's turn with origin %+v, want it typed, as the user's", words, rows[i].Origin)
+		}
+	}
+
+	nextTool := toolReading(t, afterTheGoal)
+	defer nextTool.Close()
+	const wordsAfterTheGoal = "and attach the receipts"
+	quickCapture(t, app, recipient, wordsAfterTheGoal)
+	app.AwaitScreen(recipient, "attn sends this when the turn ends")
+	mark, logMark = model.Mark(), len(app.Log())
+	if err := nextTool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	model.AwaitPromptSince(t, mark, wordsAfterTheGoal)
+	working := func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking }
+	notWorking := func(s protocol.Session) bool { return !working(s) }
+	ringTurnEnded := testworld.AwaitSessionSince(app, logMark, recipient, notWorking)
+	testworld.AwaitStateAfter(app, testworld.AwaitStateAfter(app, ringTurnEnded, working), notWorking)
+	for _, text := range []string{ring, wordsAfterTheGoal} {
+		rows := claudeUserRows(t, configDir)
+		i := slices.IndexFunc(rows, func(r claudeUserRow) bool { return strings.Contains(r.Text, text) })
+		if i < 0 {
+			t.Fatalf("Claude's transcript has no prompt with %q, want the mod to hold it until the turn ended; rows: %+v", text, rows)
+		}
+		if rows[i].Origin.Kind != "plugin" || rows[i].Origin.Name != "attn" {
+			t.Errorf("Claude recorded %q with origin %+v, want the attn plugin's", text, rows[i].Origin)
+		}
 	}
 }

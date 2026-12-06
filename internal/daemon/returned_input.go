@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -16,13 +17,13 @@ type returnedInputs struct {
 	again   map[protocol.SessionID]bool
 }
 
-func (d *Daemon) returnInput(session protocol.SessionID, id, text string) {
+func (d *Daemon) returnInput(session protocol.SessionID, id, text string, turn harness.TurnUse) {
 	r := &d.returned
 	r.mu.Lock()
 	if r.queued == nil {
 		r.queued, r.placing, r.again = map[protocol.SessionID][]sessionmonitor.Delivery{}, map[protocol.SessionID]bool{}, map[protocol.SessionID]bool{}
 	}
-	r.queued[session] = append(r.queued[session], sessionmonitor.ReturnedUserInput(id, text))
+	r.queued[session] = append(r.queued[session], sessionmonitor.ReturnedUserInput(id, text, turn == harness.Steer))
 	r.mu.Unlock()
 	d.placeReturned(session)
 }

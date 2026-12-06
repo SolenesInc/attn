@@ -22,6 +22,9 @@ const (
 	CompactPrompt       = "create a detailed summary of the conversation so far"
 	CompactSummary      = "The checkout fix landed and the session closed itself."
 	SuggestionPrompt    = "[SUGGESTION MODE"
+	GoalUnmetReason     = "the totals are not checked yet"
+
+	goalEvaluatorPrompt = "You are evaluating a stop-condition hook in Claude Code"
 
 	cachedPrefixTokens = 40000
 )
@@ -41,6 +44,7 @@ type Model struct {
 	contextTokens int
 	suggestion    string
 	suggestionAt  chan struct{}
+	goalMet       bool
 }
 
 type bashStep struct {
@@ -108,6 +112,22 @@ func (m *Model) BreakCompacts(broken bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.breakCompacts = broken
+}
+
+// MeetGoal makes Claude's goal evaluator answer that the goal is met. Until then it answers GoalUnmetReason.
+func (m *Model) MeetGoal() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.goalMet = true
+}
+
+func (m *Model) goalVerdict() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.goalMet {
+		return `{"ok": true, "reason": "the totals are checked"}`
+	}
+	return `{"ok": false, "reason": "` + GoalUnmetReason + `"}`
 }
 
 func (m *Model) SetContextTokens(tokens int) {
@@ -231,10 +251,11 @@ func (m *Model) usage() map[string]any {
 
 func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Model    string    `json:"model"`
-		Stream   bool      `json:"stream"`
-		Tools    []tool    `json:"tools"`
-		Messages []message `json:"messages"`
+		Model    string          `json:"model"`
+		Stream   bool            `json:"stream"`
+		System   json.RawMessage `json:"system"`
+		Tools    []tool          `json:"tools"`
+		Messages []message       `json:"messages"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -246,7 +267,8 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 	callsTool, compacts, suggests := false, false, false
 	bash := slices.Contains(body.Tools, tool{Name: "Bash"})
 	var step bashStep
-	sideQuery := len(body.Tools) == 0
+	evaluatesGoal := strings.Contains(ContentText(body.System), goalEvaluatorPrompt)
+	sideQuery := len(body.Tools) == 0 || evaluatesGoal
 	if prompt, asked := textSinceLastReply(body.Messages); asked && !sideQuery {
 		callsTool = strings.Contains(prompt, ToolPrompt)
 		compacts = strings.Contains(prompt, CompactPrompt)
@@ -264,6 +286,9 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 	}
 	usage := m.usage()
 	say := "Noted."
+	if evaluatesGoal {
+		say = m.goalVerdict()
+	}
 	m.mu.Lock()
 	suggestion, suggestionAt := m.suggestion, m.suggestionAt
 	m.mu.Unlock()

@@ -118,8 +118,12 @@ func ComposedInput(key string, text string) Delivery {
 	return delivery
 }
 
-func ReturnedUserInput(key string, text string) Delivery {
-	delivery := UserConversationInput(key, text, WhenPromptReady)
+func ReturnedUserInput(key string, text string, joinsTurn bool) Delivery {
+	placement := WhenPromptReady
+	if joinsTurn {
+		placement = WhenWorkingOrPromptReady
+	}
+	delivery := UserConversationInput(key, text, placement)
 	delivery.ID = NewAttemptID("claude-return", key)
 	delivery.AllowUserComposer = true
 	return delivery

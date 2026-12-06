@@ -7,6 +7,7 @@ declare module 'claude-code' {
     attn: {
       isTurnRunning: boolean
       turnId: string
+      turnKeptGoing: boolean
       heldLines: string[]
       waitingLines: string[]
       stop: { turn: string; at: number }

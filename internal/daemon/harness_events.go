@@ -218,8 +218,8 @@ func (e harnessEvents) Adopted(a harness.Adoption) func(context.Context) error {
 	return e.daemon.adoptServerConversation(a)
 }
 
-func (e harnessEvents) Returned(session protocol.SessionID, id, text string) {
-	e.daemon.returnInput(session, id, text)
+func (e harnessEvents) Returned(session protocol.SessionID, id, text string, turn harness.TurnUse) {
+	e.daemon.returnInput(session, id, text, turn)
 }
 
 func (e harnessEvents) Settled(delivery string, ring protocol.InboxRingRecord, placed bool, takenAs *protocol.PeerTurn, done func()) {

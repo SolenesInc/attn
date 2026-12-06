@@ -131,8 +131,9 @@ type Events interface {
 	Adopted(a Adoption) (wait func(context.Context) error)
 	// Compaction answers a Conversation.Compact, matched by its input id.
 	Compaction(session SessionID, c Compaction)
-	// Returned gives back the user's words the harness took but did not place, so attn places them again.
-	Returned(session SessionID, id, text string)
+	// Returned gives back the user's words the harness took but did not place, so attn places them again: with Steer
+	// into the running turn, with Queue once the session is at its prompt.
+	Returned(session SessionID, id, text string, turn TurnUse)
 	// Settled says how a ring the harness held ended: placed, or given back. takenAs says when the running turn took it as a steer or an interrupt. done runs once the home has the report.
 	Settled(delivery string, ring protocol.InboxRingRecord, placed bool, takenAs *protocol.PeerTurn, done func())
 	// Reach says the harness's channel into the session came up or went down.

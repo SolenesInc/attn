@@ -20,6 +20,16 @@ Code 2.1.337.
   starts the next turn as one prompt, and the band clears. A message from Attn
   itself that waited too goes after Claude finishes that turn. To reach Claude
   before its turn ends, type into the terminal.
+- **Claude works toward a `/goal`.** A goal can keep one turn going for hours:
+  each time Claude tries to stop before the goal is met, the same turn goes on.
+  From the first time that happens until the turn ends, Attn types your own
+  words into the terminal instead of holding them, and Claude takes them at its
+  next tool call, as if you had typed them. Words that waited in the band go out
+  then too. Messages from Attn itself and from other agents keep waiting for the
+  turn to end, unless an agent sends with `--steer`. If Claude asks permission
+  in that turn, nothing is typed until you answer: a ring waits, and an
+  annotation stays unsent so you can send it again. Any Stop hook of yours that
+  keeps Claude going counts the same as a goal.
 - **Another agent steers or interrupts Claude.** An agent that sends with
   `attn agent msg --steer` reaches the running turn at Claude's next tool call,
   and the turn goes on. One that sends with `--interrupt` stops the turn, and
@@ -53,15 +63,16 @@ listed in the band until your next prompt.
 
 ## When Attn still types
 
-Typing stays the fallback. Attn types its own messages that waited out the 5
-minutes after an Esc, and types everything whenever the mod is not connected,
-for example while Claude is starting, while Claude waits for you to answer its
-trust question in a folder it has not trusted yet, or if the mod failed to load.
-A session whose mod has not connected 30 seconds after it
-launched gets a warning in the daemon log that names its Claude Code version,
-including when you take longer than that to answer the trust question. There is
-no setting that turns the mod off: if a Claude Code update breaks it, Attn says
-which version in that warning and needs a fix for it.
+Attn types into the terminal in three cases: its own messages that waited out
+the 5 minutes after an Esc, your words while a goal keeps Claude's turn going,
+and everything whenever the mod is not connected. The mod is not connected
+while Claude is starting, while Claude waits for you to answer its trust
+question in a folder it has not trusted yet, or if the mod failed to load. A
+session whose mod has not connected 30 seconds after it launched gets a warning
+in the daemon log that names its Claude Code version, including when you take
+longer than that to answer the trust question. There is no setting that turns
+the mod off: if a Claude Code update breaks it, Attn says which version in that
+warning and needs a fix for it.
 
 A session that was running when you upgraded to a version of Attn with the mod
 always on keeps being typed into until you reload it.

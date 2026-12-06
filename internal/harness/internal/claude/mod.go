@@ -38,6 +38,7 @@ const (
 	claudeModOutcomeSubmitted   = "submitted"
 	claudeModOutcomeStopped     = "stopped"
 	claudeModOutcomeRefused     = "refused"
+	claudeModOutcomeForTyping   = "for_typing"
 	claudeModCompactCompacted   = "compacted"
 	claudeModCompactSkipped     = "skipped"
 	claudeModCompactBusy        = "busy"
@@ -346,7 +347,7 @@ func (m *claudeMod) connectLocked(terminal harness.TerminalID, instance string) 
 				delete(t.handed, id)
 				delivery.answer <- harness.Custody{Reason: "claude mod: reloaded before answering for input " + id}
 			}
-			m.returnHeldLocked(t, heldIDs(t))
+			m.returnHeldLocked(t, heldIDs(t), nil)
 			m.failCompactingLocked(t, "the Claude mod reloaded before it reported the compact")
 			if session := t.refusedCompact; session != "" {
 				t.refusedCompact = ""
@@ -463,7 +464,7 @@ func (m *claudeMod) dropUnreachable(t *claudeModTerminal, timer *stepclock.Timer
 		delivery.answer <- harness.Custody{Reason: "claude mod: reach_window=" + claudeModReachWindow.String() + "; the mod stopped polling before taking input " + delivery.input.ID + ", send it again"}
 	}
 	t.queued = nil
-	m.returnHeldLocked(t, heldIDs(t))
+	m.returnHeldLocked(t, heldIDs(t), nil)
 	m.failCompactingLocked(t, "the Claude mod stopped polling before it reported the compact")
 	return true
 }
@@ -504,7 +505,7 @@ func (m *claudeMod) serveAck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch ack.Outcome {
-	case claudeModOutcomeHeld, claudeModOutcomeAppended, claudeModOutcomeInterrupted, claudeModOutcomeSubmitted, claudeModOutcomeStopped, claudeModOutcomeRefused:
+	case claudeModOutcomeHeld, claudeModOutcomeAppended, claudeModOutcomeInterrupted, claudeModOutcomeSubmitted, claudeModOutcomeStopped, claudeModOutcomeRefused, claudeModOutcomeForTyping:
 	default:
 		http.Error(w, "unknown outcome "+ack.Outcome, http.StatusBadRequest)
 		return
@@ -555,6 +556,9 @@ func (m *claudeMod) acknowledge(ack claudeModAck) {
 		answer(m.stoppedLocked(t, ack))
 	case claudeModOutcomeRefused:
 		answer(harness.Custody{Reason: "claude mod: Claude refused input " + ack.ID + ": " + ack.Reason})
+	case claudeModOutcomeForTyping:
+		m.host.Logf("claude mod: input %s goes to terminal %s by typing: %s", ack.ID, t.id, ack.Reason)
+		answer(harness.Custody{Outcome: harness.NotMine})
 	}
 }
 
@@ -601,6 +605,7 @@ func (m *claudeMod) takeReturnsLocked(ret claudeModReturn, session protocol.Sess
 	}
 	settled := []string{}
 	var known []string
+	turns := map[string]harness.TurnUse{}
 	for _, back := range ret.Returns {
 		held := t.held[back.ID] != nil
 		switch {
@@ -619,20 +624,28 @@ func (m *claudeMod) takeReturnsLocked(ret claudeModReturn, session protocol.Sess
 			}
 		case held:
 			known = append(known, back.ID)
+			turns[back.ID] = back.returnedTurn()
 			settled = append(settled, back.ID)
 		case back.UserWords && shown:
-			m.host.Events().Returned(session, back.ID, back.Text)
+			m.host.Events().Returned(session, back.ID, back.Text, back.returnedTurn())
 			settled = append(settled, back.ID)
 		case !back.UserWords:
 			m.host.Logf("claude mod: dropped returned input %s; the next one replaces it", back.ID)
 			settled = append(settled, back.ID)
 		}
 	}
-	m.returnHeldLocked(t, known)
+	m.returnHeldLocked(t, known, turns)
 	return settled
 }
 
-func (m *claudeMod) returnHeldLocked(t *claudeModTerminal, ids []string) {
+func (m claudeModMessage) returnedTurn() harness.TurnUse {
+	if m.Turn == "steer" {
+		return harness.Steer
+	}
+	return harness.Queue
+}
+
+func (m *claudeMod) returnHeldLocked(t *claudeModTerminal, ids []string, turns map[string]harness.TurnUse) {
 	var back []*claudeModHeld
 	for _, id := range ids {
 		if held := t.held[id]; held != nil {
@@ -646,7 +659,7 @@ func (m *claudeMod) returnHeldLocked(t *claudeModTerminal, ids []string) {
 		case held.input.Ring != nil:
 			m.settledLocked(held.input.ID, *held.input.Ring, false, nil)
 		case held.input.Voice == harness.VoiceUser:
-			m.host.Events().Returned(held.session, held.input.ID, held.input.Text)
+			m.host.Events().Returned(held.session, held.input.ID, held.input.Text, turns[held.input.ID])
 		default:
 			m.host.Logf("claude mod: dropped returned input %s; the next one replaces it", held.input.ID)
 		}
