@@ -236,6 +236,54 @@ fn a_refinement_works_in_its_card_while_typing_goes_on_and_tab_on_the_focused_ca
 }
 
 #[test]
+fn the_next_review_key_gives_each_suggestion_card_the_keyboard_in_turn_and_tab_accepts_from_there()
+{
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let tightened = refine_passage(&mut world, "tighten");
+    disk.answer(&mut world, PATH, &tightened, &["We ship next week."]);
+    let clarified = refine_passage(&mut world, "clarify");
+    disk.answer(
+        &mut world,
+        PATH,
+        &clarified,
+        &["We plan to ship next week."],
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press(next_review());
+    });
+    world.settle();
+    let first = world.screen().focused().and_then(|n| n.key);
+    assert!(
+        first == Some(card(&tightened)) || first == Some(card(&clarified)),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|d| d.press(next_review()));
+    world.settle();
+    let second = world.screen().focused().and_then(|n| n.key);
+    assert!(
+        second.is_some() && second != first,
+        "the key moves on to the other card: {}",
+        world.screen()
+    );
+    world.gesture(|d| d.press("tab"));
+    world.settle();
+    let accept = world
+        .daemon
+        .sent_of("live_doc_suggestion")
+        .pop()
+        .expect("the card accepts");
+    assert_eq!(accept["act"], "accept");
+    assert_eq!(Some(card(accept["suggestion"].as_str().unwrap())), second);
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn esc_on_a_focused_card_drops_it_and_a_refused_refinement_says_why_and_leaves_no_card() {
     let disk = Disk::with(&[(PATH, NOTE)]);
     let mut world = start(&disk);

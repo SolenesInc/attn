@@ -34,14 +34,6 @@ fn reviews_sent(world: &World) -> Vec<Value> {
         .collect()
 }
 
-fn next_review() -> &'static str {
-    if crate::wire::mac() {
-        "alt+n"
-    } else {
-        "mod+alt+."
-    }
-}
-
 #[test]
 fn an_agent_edit_waits_for_review_until_the_next_review_key_reaches_its_card_and_r_marks_it() {
     let disk = Disk::with(&[(NOTE_PATH, NOTE)]);

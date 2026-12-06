@@ -1,10 +1,12 @@
 //! Reviewing what others wrote in a live note (D5, D16): the next-review key moves to the next
-//! edit that waits and hands its card the keyboard; the card marks it reviewed, reverts it, or
+//! edit or suggestion that waits and hands its card the keyboard; the card marks it reviewed, reverts it, or
 //! opens the session that made it; holding Alt tints every author's text.
 
 use rune::{KeyEvent, KeyPlatform, Mods, Tx};
 
+use super::editor::Pos;
 use super::editor::attribution::card_key;
+use super::editor::margin::card_key as suggestion_card_key;
 use super::model::{Draft, Open};
 use super::{back_to_the_note, editor_of_mut, finder, live_docs, view};
 use crate::State;
@@ -35,31 +37,64 @@ pub(crate) fn next(state: &mut State, tx: &mut Tx) -> bool {
     next_in(state, &view::key(&id, "editor"), tx)
 }
 
-/// Moves the editor keyed `key` to the next edit waiting for review after the caret, round to
-/// the first, and gives that edit's card the keyboard. False when nothing waits.
+/// Where the next-review key stops: an edit waiting for review, or a suggestion's card.
+#[derive(Clone, PartialEq)]
+enum Stop {
+    Edit(String),
+    Suggestion(String),
+}
+
+/// Moves the editor keyed `key` to the next edit waiting for review or suggestion after the
+/// caret, round to the first, and gives its card the keyboard. False when nothing waits.
 pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     let Some(editor) = editor_of_mut(state, key) else {
         return false;
     };
-    let attribution = &editor.attribution;
-    let chosen = attribution.chosen.as_deref();
-    let waiting = attribution.waiting();
+    let current = match (&editor.attribution.chosen, &editor.margin.focused) {
+        (Some(id), _) => Some(Stop::Edit(id.clone())),
+        (None, Some(id)) => Some(Stop::Suggestion(id.clone())),
+        (None, None) => None,
+    };
+    let mut stops: Vec<(Pos, Stop)> = editor
+        .attribution
+        .waiting()
+        .into_iter()
+        .map(|(at, id)| (at, Stop::Edit(id.to_owned())))
+        .chain(
+            editor
+                .margin
+                .suggestions
+                .iter()
+                .map(|s| (editor.doc.pos(s.start), Stop::Suggestion(s.id.clone()))),
+        )
+        .collect();
+    stops.sort_by_key(|(at, _)| *at);
     let from = editor.doc.caret;
-    let next = waiting
+    let other = |stop: &Stop| current.as_ref() != Some(stop);
+    let next = stops
         .iter()
-        .find(|(at, id)| *at > from && chosen != Some(*id))
-        .or_else(|| waiting.iter().find(|(_, id)| chosen != Some(*id)))
-        .or(waiting.first())
-        .map(|(at, id)| (*at, (*id).to_owned()));
-    let Some((at, id)) = next else {
+        .find(|(at, stop)| *at > from && other(stop))
+        .or_else(|| stops.iter().find(|(_, stop)| other(stop)))
+        .or(stops.first())
+        .cloned();
+    let Some((at, stop)) = next else {
         return false;
     };
     editor.move_to(at, false);
     editor.focused = false;
-    editor.attribution.chosen = Some(id);
     editor.attribution.dismissed = None;
+    let card = match stop {
+        Stop::Edit(id) => {
+            editor.attribution.chosen = Some(id);
+            card_key(key)
+        }
+        Stop::Suggestion(id) => {
+            editor.attribution.chosen = None;
+            suggestion_card_key(key, &id)
+        }
+    };
     tx.scroll_into_view(format!("{key}.line.{}", editor.doc.id(at.line)));
-    tx.focus_when_shown(card_key(key), true);
+    tx.focus_when_shown(card, true);
     state.notebook.revision += 1;
     true
 }

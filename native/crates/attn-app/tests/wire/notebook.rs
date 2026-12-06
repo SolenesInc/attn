@@ -13,9 +13,18 @@ use attn_testkit::{Answer, Daemon, Target, World, key_event};
 use serde_json::{Value, json};
 
 mod live;
-mod review;
 mod refine;
+mod review;
 mod saves;
+
+/// The next-review key, which moves to the next edit or suggestion waiting in a note.
+fn next_review() -> &'static str {
+    if crate::wire::mac() {
+        "alt+n"
+    } else {
+        "mod+alt+."
+    }
+}
 
 const NOTEBOOK: &str = "/home/me/attn-notebook";
 const DESKTOP: &str = "work/desktop_1";
