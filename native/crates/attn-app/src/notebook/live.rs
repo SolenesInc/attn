@@ -90,7 +90,7 @@ fn in_turn(changes: Vec<Splice>) -> Vec<Splice> {
 /// The stretches of `a` that `b` replaces, in order and apart, each at its offset in `a`: whole
 /// lines first, then words inside the lines that differ, cut as the daemon's reconcile cuts an
 /// outside write (internal/livedoc/diff.go).
-fn changes(a: &str, b: &str) -> Vec<Splice> {
+pub(crate) fn changes(a: &str, b: &str) -> Vec<Splice> {
     let mut out = Vec::new();
     for lines in changed(a, b, &line_bounds(a), &line_bounds(b)) {
         let (old, new) = (&a[lines.a.clone()], &b[lines.b.clone()]);
