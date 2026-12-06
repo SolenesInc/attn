@@ -43,7 +43,7 @@ A run has a fault when one of these holds:
 - A Codex run waited for the provider and did not settle before the deadline.
 - The session ran `attn` commands, and the recorder saw none of them.
 
-A faulted run fails, still counts in its cell's row, and is left out of the D22 comparison.
+A faulted run fails, still counts in its cell's row, and is left out of the D22 comparison. A run whose prompt never reached the agent runs once more in its place, in a folder named `<n>-again`: the result keeps the first try's reason and cost as `rerun`, and the table names the re-run among the failures.
 
 Each run keeps `transcript.jsonl`, `calls.json`, `records.json` (at the home only: the session's tool calls and CLI commands as recorded), `asks.json` (the session's open asks), `screen.txt` and `result.json` in `instance/runs/<stamp>/<task>/<cell>/<n>/`, beside `results.json` and `table.md` for the whole run.
 

@@ -547,7 +547,10 @@ let profiles = 0
 /** `fault` says why a run measures something other than its cell, such as another model; such a run fails and stays out
  * of the comparisons. `launchMs` is from the run's start to the prompt being typed; `turnMs` from its Enter to settled, and
  * `retryMs` is how long Codex waited in it for the provider to take a request again. */
-type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; void?: string; view?: ViewScore; ended: string; tools: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number }
+type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; void?: string; view?: ViewScore; ended: string; tools: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number; rerun?: Rerun }
+/** A run whose prompt never reached the agent runs once more in its place; `rerun` keeps the first try's reason and cost. */
+type Rerun = { why: string; cost: number }
+const NEVER_REACHED = "the prompt never reached the agent"
 
 async function judged(task: Task, w: World, calls: Call[], ended: string): Promise<Check> {
   try {
@@ -625,12 +628,13 @@ async function rejudgeAll() {
   }
 }
 
-async function runOnce(cell: Cell, task: Task, n: number): Promise<RunResult> {
-  const evidence = join(out, task.id, cell.id.replace(/ /g, "_"), String(n))
+async function runOnce(cell: Cell, task: Task, n: number, again = false): Promise<RunResult> {
+  const attempt = again ? `${n}-again` : String(n)
+  const evidence = join(out, task.id, cell.id.replace(/ /g, "_"), attempt)
   mkdirSync(evidence, { recursive: true })
   const started = Date.now()
-  const label = `${task.id}-${cell.harness.agent}-${n}`
-  const local = join(workRoot, `${task.id}-${cell.id.replace(/\W+/g, "-")}-${n}`)
+  const label = `${task.id}-${cell.harness.agent}-${attempt}`
+  const local = join(workRoot, `${task.id}-${cell.id.replace(/\W+/g, "-")}-${attempt}`)
   mkdirSync(local, { recursive: true })
   const remote = cell.place.ssh && `/tmp/attn-agent-bench/${stamp}/${local.split("/").at(-1)}`
   if (remote) run("ssh", [cell.place.ssh!, "mkdir", "-p", remote], process.env)
@@ -747,7 +751,7 @@ async function runOnce(cell: Cell, task: Task, n: number): Promise<RunResult> {
     const retryMs = codex ? Math.min(codexRetryWaitMs(conversation, turn.at), turn.turnMs) : 0
     const missed = records ? unrecorded(codex ? codexRuns(codexRollout(conversation), turn.at) : shellRuns(events), records) : []
     const fault = !events.some((e) => e.role === "user")
-      ? "the prompt never reached the agent"
+      ? NEVER_REACHED
       : stopped && retryMs > 0
         ? `the provider made Codex wait ${Math.round(retryMs / 1000)}s`
         : records?.cli.length === 0 && missed.length > 0
@@ -803,9 +807,10 @@ function table(results: RunResult[]) {
       const waited = rs.filter((r) => r.retryMs > 0).map((r) => `#${r.n} waited ${Math.round(r.retryMs / 1000)}s for the provider`)
       const fails = rs.filter((r) => !r.pass).map((r) => `#${r.n}: ${r.why}`.slice(0, 160).replace(/\|/g, "/"))
       const denied = rs.filter((r) => r.metrics.harnessDenied > 0).map((r) => `#${r.n} Claude Code denied ${r.metrics.harnessDenied} attn call${r.metrics.harnessDenied === 1 ? "" : "s"}`)
+      const reruns = rs.filter((r) => r.rerun).map((r) => `#${r.n} ran again: ${r.rerun!.why}`.slice(0, 160).replace(/\|/g, "/"))
       const cli = rs.filter((r) => cell.tools === "on" && r.metrics.cliCalls > 0).map((r) => `#${r.n} used the CLI`)
       lines.push(
-        `| ${task.id} | ${cell.harness.name} | ${[...new Set(rs.flatMap((r) => r.usage.models))].join(" ") || "-"} | ${cell.tools} | ${cell.place.name} | ${rs.filter((r) => r.pass).length}/${rs.length} | ${m((r) => r.metrics.turns)} | ${req((q) => q.count)} | ${req((q) => q.firstTokens / 1000)} | ${k((u) => u.input)} | ${k((u) => u.cacheRead)} | ${k((u) => u.cacheWrite)} | ${measured.length === 0 ? "-" : used((u) => u.output)} | ${m((r) => r.metrics.toolCalls)} (${m((r) => r.metrics.toolRefusals)}) | ${m((r) => r.metrics.cliCalls)} (${m((r) => r.metrics.cliFailures)}) | ${m((r) => r.metrics.sandboxBlocked)} | ${m((r) => r.metrics.harnessDenied)} | ${m((r) => r.metrics.usageRefusals)} | ${m((r) => r.metrics.searches)} | ${m((r) => r.metrics.cliHelpReads)} | ${m((r) => r.metrics.referenceReads)} | ${timed.length === 0 ? "-" : (median(timed.map((r) => r.turnMs)) / 1000).toFixed(1)} | ${measured.length === 0 ? "-" : `$${(measured.reduce((a, r) => a + r.usage.cost, 0) / measured.length).toFixed(3)}`}${rs.some((r) => r.usage.unpriced) ? " + unpriced" : ""} | ${[...fails, ...cli, ...denied, ...unmeasured, ...waited, ...missed].join("<br>") || "-"} |`,
+        `| ${task.id} | ${cell.harness.name} | ${[...new Set(rs.flatMap((r) => r.usage.models))].join(" ") || "-"} | ${cell.tools} | ${cell.place.name} | ${rs.filter((r) => r.pass).length}/${rs.length} | ${m((r) => r.metrics.turns)} | ${req((q) => q.count)} | ${req((q) => q.firstTokens / 1000)} | ${k((u) => u.input)} | ${k((u) => u.cacheRead)} | ${k((u) => u.cacheWrite)} | ${measured.length === 0 ? "-" : used((u) => u.output)} | ${m((r) => r.metrics.toolCalls)} (${m((r) => r.metrics.toolRefusals)}) | ${m((r) => r.metrics.cliCalls)} (${m((r) => r.metrics.cliFailures)}) | ${m((r) => r.metrics.sandboxBlocked)} | ${m((r) => r.metrics.harnessDenied)} | ${m((r) => r.metrics.usageRefusals)} | ${m((r) => r.metrics.searches)} | ${m((r) => r.metrics.cliHelpReads)} | ${m((r) => r.metrics.referenceReads)} | ${timed.length === 0 ? "-" : (median(timed.map((r) => r.turnMs)) / 1000).toFixed(1)} | ${measured.length === 0 ? "-" : `$${(measured.reduce((a, r) => a + r.usage.cost, 0) / measured.length).toFixed(3)}`}${rs.some((r) => r.usage.unpriced) ? " + unpriced" : ""} | ${[...fails, ...reruns, ...cli, ...denied, ...unmeasured, ...waited, ...missed].join("<br>") || "-"} |`,
       )
     }
   return lines.join("\n")
@@ -951,7 +956,8 @@ try {
         await Promise.all(
           Array.from({ length: task.restore || task.app ? 1 : Math.min(parallel, jobs.length) }, async () => {
             for (let n = jobs.shift(); n !== undefined; n = jobs.shift()) {
-              const r = await runOnce(cell, task, n)
+              let r = await runOnce(cell, task, n)
+              if (r.fault === NEVER_REACHED) r = { ...(await runOnce(cell, task, n, true)), rerun: { why: r.why, cost: r.usage.cost } }
               results.push(r)
               console.error(`${r.pass ? "PASS" : "FAIL"} ${r.task} ${r.cell} #${r.n} models=${r.usage.models.join("+")} held=${r.toolsHeld} turns=${r.metrics.turns} tool=${r.metrics.toolCalls} cli=${r.metrics.cliCalls} in=${r.usage.input}+${r.usage.cacheRead}r+${r.usage.cacheWrite}w cost=$${r.usage.cost.toFixed(3)} ${Math.round(r.turnMs / 1000)}s ${r.pass ? "" : r.why}`)
             }
