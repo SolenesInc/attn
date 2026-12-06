@@ -443,19 +443,22 @@ fn text_row(
         .w_full()
         .text_highlights(highlights);
     let mut line = col().w_full().child(body).with_press(key, i, access);
-    if let Some((marks, [x, y])) = editor.hung_mark(i) {
+    if let Some(hanging) = editor.hung_mark(i) {
+        let (marks, [x, y]) = (hanging.source, hanging.at);
+        let drawn = match hanging.rtl {
+            true => RIGHT_TO_LEFT_MARK,
+            false => "",
+        };
         let selected = editor
             .selected_cols(i)
             .map(|cols| cols.start.max(marks.start)..cols.end.min(marks.end))
             .filter(|cols| cols.start < cols.end)
             .map(|cols| {
-                TextHighlight::new(
-                    cols.start - marks.start..cols.end - marks.start,
-                    selection_color(t),
-                )
+                let at = |col: usize| col - marks.start + drawn.len();
+                TextHighlight::new(at(cols.start)..at(cols.end), selection_color(t))
             });
         line = line.child(
-            hung_marks(text(editor.doc.line(i)[marks].to_owned()))
+            hung_marks(text(format!("{drawn}{}", &editor.doc.line(i)[marks])))
                 .key(format!("{key}.marks"))
                 .color(t.text_tertiary)
                 .text_highlights(selected)
@@ -490,6 +493,10 @@ fn text_ink(t: &Tokens) -> Color {
 fn code_band(t: &Tokens) -> Color {
     t.bg_elevated.alpha(0.5)
 }
+
+/// Sets the marks a right-to-left row hangs as right-to-left text, in the order that row reads
+/// them.
+const RIGHT_TO_LEFT_MARK: &str = "\u{200F}";
 
 fn selection_color(t: &Tokens) -> Color {
     t.accent.alpha(0.3)

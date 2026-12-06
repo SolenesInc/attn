@@ -230,6 +230,10 @@ pub(crate) enum Style {
 pub(crate) const CHECKED: &str = attn_ui::glyph::CHECKED;
 pub(crate) const UNCHECKED: &str = attn_ui::glyph::UNCHECKED;
 pub(crate) const BULLET: &str = "•";
+/// Around a task box, which is a letter of the icon font: the row then takes its direction from
+/// its text, as it does after a bullet.
+const LEFT_TO_RIGHT_ISOLATE: &str = "\u{2066}";
+const POP_DIRECTIONAL_ISOLATE: &str = "\u{2069}";
 pub(crate) const BROKEN: &str = " ⚠";
 
 impl Shown {
@@ -460,7 +464,9 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                 let close = (open + 3).min(line.len());
                 task = Some((open..close, checked));
                 block.push(open..close);
+                block_put.push((open, LEFT_TO_RIGHT_ISOLATE));
                 block_put.push((open, if checked { CHECKED } else { UNCHECKED }));
+                block_put.push((open, POP_DIRECTIONAL_ISOLATE));
                 mark_space(line, close, &mut block, &mut block_put);
                 widen(&mut stack, &range);
             }
@@ -621,6 +627,8 @@ mod tests {
                 LineKind::Text => out.push(
                     shown(line, Marks::Hidden)
                         .text
+                        .replace(LEFT_TO_RIGHT_ISOLATE, "")
+                        .replace(POP_DIRECTIONAL_ISOLATE, "")
                         .replace(CHECKED, "\u{2611}")
                         .replace(UNCHECKED, "\u{2610}"),
                 ),

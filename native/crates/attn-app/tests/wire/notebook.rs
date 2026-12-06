@@ -1973,11 +1973,19 @@ fn hung_marks(world: &World, editor: &str) -> Option<String> {
         .and_then(|n| n.name)
 }
 
+/// Whether a line reads `words` as a screen reader hears it, which passes over the controls that
+/// set the direction of text.
 fn shows_line(world: &World, words: &str) -> bool {
+    let heard = |name: &str| -> String {
+        name.chars()
+            .filter(|c| !matches!(c, '\u{200E}' | '\u{200F}' | '\u{2066}'..='\u{2069}'))
+            .collect()
+    };
     world
         .screen()
-        .find(Target::role("label").name(words))
-        .is_some()
+        .all(Target::role("label"))
+        .iter()
+        .any(|n| n.name.as_deref().map(heard).as_deref() == Some(words))
 }
 
 /// `# Plan`, then `## Steps` on line 2 and again on line 63, each followed by sixty lines.
@@ -2445,16 +2453,14 @@ fn word_motion_in_right_to_left_text_moves_the_way_the_arrow_points() {
     for col in [7, 3] {
         assert_eq!(caret_after(&mut world, &right), [(2, col), (2, col)]);
     }
-    assert_eq!(
-        caret_after(&mut world, &left),
-        [(2, 0), (2, 0)],
-        "a hung heading's marks are one word"
-    );
-    assert_eq!(
-        caret_after(&mut world, &left),
-        [(1, 11), (1, 11)],
-        "a word left from before the marks goes to the line before"
-    );
+    for _ in 0..2 {
+        assert_eq!(
+            caret_after(&mut world, &right),
+            [(2, 0), (2, 0)],
+            "a right-to-left heading hangs its marks after its start, as one word"
+        );
+    }
+    assert_eq!(caret_after(&mut world, &left), [(2, 3), (2, 3)]);
 
     world.gesture(|d| {
         d.click(Target::key("notebook.editor.line.1"));
@@ -2465,6 +2471,62 @@ fn word_motion_in_right_to_left_text_moves_the_way_the_arrow_points() {
         editor_text(&world, "notebook.editor"),
         "אבג דהו\nאבג דהו \n## אבג דהו\n",
         "a word deletion takes the word before the caret in the text"
+    );
+}
+
+#[test]
+fn a_right_to_left_line_hangs_its_marks_after_its_start_clear_of_its_text() {
+    for content in [
+        "## אבג דהו\n",
+        "- אבג דהו\n",
+        "- [ ] אבג דהו\n",
+        "> אבג דהו\n",
+    ] {
+        let disk = Disk::with(&[("knowledge/index.md", content)]);
+        let mut world = start(&disk);
+        open_fullscreen(&mut world);
+        world.gesture(|d| {
+            d.click(Target::key("notebook.editor.line.0"));
+            d.press("home");
+        });
+        let line = world.rect("notebook.editor.line.0");
+        let marks = world.rect("notebook.editor.marks");
+        let caret = world.rect("notebook.editor.caret")[0];
+        assert!(
+            marks[0] >= line[0] + line[2],
+            "{content:?}: the marks at {marks:?} stand right of the row's text, which ends at {}",
+            line[0] + line[2]
+        );
+        assert!(
+            (caret - (marks[0] + marks[2])).abs() < 1.0,
+            "{content:?}: the caret at the line's start, {caret}, stands at the marks' far side, {marks:?}"
+        );
+    }
+
+    let task = "- [ ] אבג דהו זחט\n";
+    let disk = Disk::with(&[("knowledge/index.md", task)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.0"));
+        d.press("home");
+        d.press(&word("left"));
+        d.press(&word("left"));
+    });
+    let editor = world.screen().get(Target::key("notebook.editor"));
+    assert_eq!(
+        editor.selection,
+        Some([(0, 9), (0, 9)]),
+        "a word left from a task's marks crosses them, then its first word"
+    );
+    world.gesture(|d| {
+        d.press("end");
+        d.press(&word("backspace"));
+    });
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        "- [ ] אבג דהו \n",
+        "a word deletion at a task's end takes its last word"
     );
 }
 

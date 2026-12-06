@@ -31,13 +31,23 @@ pub(crate) enum Along {
 
 /// A move of the caret by a word within its row: `Left` and `Right` as the row is drawn, which in
 /// right-to-left text runs against the source, and `Back` and `Forward` in the source, as a word
-/// deletion reaches. The marks a row hangs are one word, drawn before its text.
+/// deletion reaches. The marks a row hangs are one word, drawn beside the start of its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Word {
     Left,
     Right,
     Back,
     Forward,
+}
+
+/// The marks a row hangs beside its text: their source, where they draw within the row, `[x, y]`
+/// of their left edge, and whether they run right to left, hung after the start of a
+/// right-to-left row.
+#[derive(Debug)]
+pub(crate) struct Hanging {
+    pub(crate) source: std::ops::Range<usize>,
+    pub(crate) at: [f32; 2],
+    pub(crate) rtl: bool,
 }
 
 /// How far a code block's band reaches past its text on each side.
@@ -231,9 +241,9 @@ impl Editor {
         start..end
     }
 
-    /// The source of the marks line `i` hangs before it, and where they draw within its row:
-    /// `[x, y]` of their first letter, x before the line's start.
-    pub(crate) fn hung_mark(&self, i: usize) -> Option<(std::ops::Range<usize>, [f32; 2])> {
+    /// The marks line `i` hangs beside its start, clear of its edge: before it in a
+    /// left-to-right row, after it in a right-to-left one.
+    pub(crate) fn hung_mark(&self, i: usize) -> Option<Hanging> {
         let (layout, shown) = self.laid_out(i, self.active(i));
         let hung = shown.hung.as_ref()?;
         let mark = attn_ui::system::written_mark();
@@ -245,15 +255,29 @@ impl Editor {
         .focus()
         .geometry(&layout, 1.0)
         .x0 as f32;
-        let x = before
-            - self.edge_before(i)
-            - attn_ui::system::WRITTEN_MARK_GAP
-            - self.marks_advance(i, hung.source.clone());
+        let beside = self.edge_before(i) + attn_ui::system::WRITTEN_MARK_GAP;
+        let rtl = layout.is_rtl();
+        let x = match rtl {
+            true => before + beside,
+            false => before - beside - self.marks_advance(i, hung.source.clone()),
+        };
         let line = layout.lines().next().map_or(mark.line_px(), |l| {
             let m = l.metrics();
             m.block_max_coord - m.block_min_coord
         });
-        Some((hung.source.clone(), [x, (line - mark.line_px()) / 2.0]))
+        Some(Hanging {
+            source: hung.source.clone(),
+            at: [x, (line - mark.line_px()) / 2.0],
+            rtl,
+        })
+    }
+
+    /// The x a caret at `col` among the marks `m` of line `i` draws at.
+    fn mark_x(&self, i: usize, m: &Hanging, col: usize) -> f32 {
+        match m.rtl {
+            true => m.at[0] + self.marks_advance(i, col..m.source.end),
+            false => m.at[0] + self.marks_advance(i, m.source.start..col),
+        }
     }
 
     /// How wide `cols` of line `i` stand, set as its hung marks are.
@@ -265,16 +289,20 @@ impl Editor {
     }
 
     /// The column of the marks row `i` hangs that a press at `x` lands on; none when the press
-    /// is past them.
+    /// is on the text's side of them.
     fn hit_marks(&self, i: usize, x: f32) -> Option<usize> {
-        let (marks, [left, _]) = self.hung_mark(i)?;
-        let x = x - left;
-        if x >= self.marks_advance(i, marks.clone()) {
+        let m = self.hung_mark(i)?;
+        let past = x - m.at[0];
+        let among = match m.rtl {
+            true => past > 0.0,
+            false => past < self.marks_advance(i, m.source.clone()),
+        };
+        if !among {
             return None;
         }
         let line = self.doc.line(i);
-        let distance = |col: usize| (self.marks_advance(i, marks.start..col) - x).abs();
-        (marks.start..=marks.end)
+        let distance = |col: usize| (self.mark_x(i, &m, col) - x).abs();
+        (m.source.start..=m.source.end)
             .filter(|&col| line.is_char_boundary(col))
             .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
     }
@@ -315,9 +343,9 @@ impl Editor {
         if p.col < hung.source.start || (p.col >= hung.source.end && !at_end_of_bare_line) {
             return None;
         }
-        let (_, [x, y]) = self.hung_mark(p.line)?;
-        let typed = self.marks_advance(p.line, hung.source.start..p.col);
-        Some([x + typed, y, 1.0, attn_ui::system::written_mark().line_px()])
+        let m = self.hung_mark(p.line)?;
+        let x = self.mark_x(p.line, &m, p.col);
+        Some([x, m.at[1], 1.0, attn_ui::system::written_mark().line_px()])
     }
 
     /// Line `line` laid out as its row draws it, showing its source when `active`.
@@ -463,18 +491,18 @@ impl Editor {
         let caret = self.doc.caret;
         let at = |col: usize| Pos::new(caret.line, col);
         let (layout, shown) = self.laid_out(caret.line, true);
-        let toward_marks = matches!(word, Word::Left | Word::Back);
-        match (toward_marks, shown.hung.as_ref().map(|h| h.source.clone())) {
-            (true, Some(m)) if m.start < caret.col && caret.col <= m.end => return at(m.start),
-            (false, Some(m)) if m.start <= caret.col && caret.col < m.end => return at(m.end),
-            _ => {}
-        }
         let left = match word {
             Word::Left => true,
             Word::Right => false,
             Word::Back => !layout.is_rtl(),
             Word::Forward => layout.is_rtl(),
         };
+        let toward_marks = left != layout.is_rtl();
+        match (toward_marks, shown.hung.as_ref().map(|h| h.source.clone())) {
+            (true, Some(m)) if m.start < caret.col && caret.col <= m.end => return at(m.start),
+            (false, Some(m)) if m.start <= caret.col && caret.col < m.end => return at(m.end),
+            _ => {}
+        }
         let from =
             Cursor::from_byte_index(&layout, shown.to_display(caret.col), Affinity::Downstream);
         let moved = match left {
