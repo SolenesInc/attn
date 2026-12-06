@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Sheet test C7 assumed the has_charter stub hides a fragment row; first-day became a tools-or-CLI choice",
+  "at": "2026-12-06T06:11:37.485Z",
+  "fixesBug": "b29a6653241361ca9e4f432db6971de5d5e965de"
+}
