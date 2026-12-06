@@ -55,12 +55,13 @@ type mailboxWake struct {
 }
 
 type doorbell struct {
-	gate     inboxGate
-	timer    *time.Timer
-	stopHold stepclock.Timer
-	stopped  bool
-	pending  *inboxRing
-	opening  *inboxOpening
+	gate       inboxGate
+	timer      *time.Timer
+	stopHold   stepclock.Timer
+	stopped    bool
+	pending    *inboxRing
+	opening    *inboxOpening
+	heldResume string
 }
 
 type inboxOpening struct {
@@ -77,6 +78,7 @@ type inboxRing struct {
 	FinishingStart     bool                         `json:"finishing_start"`
 	Opened             string                       `json:"opened,omitempty"`
 	BellWaitsForPrompt bool                         `json:"bell_waits_for_prompt"`
+	Resumes            bool                         `json:"resumes,omitempty"`
 	HeldUntil          time.Time                    `json:"held_until"`
 	At                 time.Time                    `json:"at"`
 }
@@ -139,7 +141,7 @@ func (d *Daemon) lockDoorbell(session protocol.SessionID) *doorbell {
 }
 
 func (d *Daemon) forgetIdleDoorbell(session protocol.SessionID, bell *doorbell) {
-	if bell.timer == nil && bell.stopHold == nil && bell.pending == nil && bell.opening == nil {
+	if bell.timer == nil && bell.stopHold == nil && bell.pending == nil && bell.opening == nil && bell.heldResume == "" {
 		forgetInboxState(&d.inboxMu, &d.doorbells, session, bell)
 	}
 }
@@ -410,7 +412,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 	}
 	holder := d.store.Get(session)
 	if holder == nil {
-		bell.opening = nil
+		bell.opening, bell.heldResume = nil, ""
 		return receipt, d.clearPendingDoorbell(session, bell)
 	}
 	addresses, err := d.inboxAddressesOf(session)
@@ -451,6 +453,10 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 	if host := d.unreachableSessionHost(session); host != "" {
 		name := d.outpostName(host)
 		receipt.Detail = fmt.Sprintf("queued: %s is on %s, which is unreachable; it rings when %s is back", holder.Label, name, name)
+		return receipt, nil
+	}
+	if bell.heldResume != "" {
+		receipt.Detail = fmt.Sprintf("queued: %s takes its mail after the note that attn resumed it for", sessionDisplayName(holder))
 		return receipt, nil
 	}
 	opening := bell.opening
@@ -529,7 +535,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 			input.ExpectedDriverRun = run.RunID
 			input.ExpectedConversation = d.store.GetSessionConversation(session).NativeID
 		}
-		pending = &inboxRing{Message: input.Message(session), FinishingStart: finishingStart, Opened: opened, BellWaitsForPrompt: bellWaitsForPrompt, HeldUntil: bellHeldUntil, At: at}
+		pending = &inboxRing{Message: input.Message(session), FinishingStart: finishingStart, Opened: opened, BellWaitsForPrompt: bellWaitsForPrompt, Resumes: finishingStart && opening.tenderResume != nil, HeldUntil: bellHeldUntil, At: at}
 		if input.ExpectedDriverRun != "" {
 			if err := d.savePendingDoorbell(session, pending); err != nil {
 				return receipt, err
@@ -565,6 +571,9 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		bell.pending = nil
 		if bell.opening != nil {
 			bell.opening.tenderResume = nil
+		}
+		if pending.Resumes && placement.Held {
+			bell.heldResume = pending.Message.DeliveryID
 		}
 		if _, seedMail := opened.TenderOf(); seedMail {
 			if err := d.store.EndInboxWake(opened); err != nil {
@@ -656,12 +665,19 @@ func (d *Daemon) settleInboxRing(_ context.Context, msg protocol.InboxRingSettle
 	session := d.heldRingSession(msg.Ring, addresses)
 	bell := d.lockDoorbell(session)
 	defer d.releaseDoorbell(session, bell)
+	resumeSettled := bell.heldResume != "" && bell.heldResume == msg.DeliveryID
+	if resumeSettled {
+		bell.heldResume = ""
+	}
 	if msg.Outcome == protocol.InboxRingOutcomePlaced {
 		if err := d.store.PlaceHeldRing(addresses, msg.Ring.Typed, msg.Ring.Stamp, msg.TakenAs); err != nil {
 			return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 		}
 		if len(msg.Ring.Typed) > 0 {
 			d.endWaitsOnReadItems(msg.Ring.Typed)
+		}
+		if resumeSettled {
+			d.kickDoorbell(session)
 		}
 		return struct{}{}, nil
 	}
