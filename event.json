@@ -1,0 +1,12 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The scenario harness's mock Claude never connected the mod, so a ring to it waited forever (native-crew-management red)",
+  "at": "2026-12-06T22:28:05.240Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "app/scripts/real-app-harness/mockAgent.mjs"
+  },
+  "culprit": "0d588a9884e9051dbbf26fc29257d5b0ac6ca2a9"
+}
