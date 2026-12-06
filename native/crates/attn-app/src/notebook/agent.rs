@@ -42,6 +42,8 @@ pub(crate) struct Comment {
     pub(crate) words: TextEdit,
     /// Enter found no agent: the comment goes once one is picked.
     waiting: bool,
+    /// The mark an earlier send left in the draft, which sending again replaces.
+    mark: Option<String>,
 }
 
 /// The session editor surface `id` talks to.
@@ -330,6 +332,7 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
         quote,
         words: TextEdit::default(),
         waiting: false,
+        mark: None,
     });
     agent.menu = false;
     agent.sent = None;
@@ -384,8 +387,15 @@ fn send(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     };
     let written = agent.comment.take().expect("found above");
     agent.sent = Some(Sent::Sending);
-    let mark = crate::markdown::comment(written.anchor.clone(), said, state.wall_ms());
-    let (answered, kept) = (id.clone(), written);
+    let mut mark = crate::markdown::comment(written.anchor.clone(), said, state.wall_ms());
+    if let Some(earlier) = &written.mark {
+        mark.id = earlier.clone();
+    }
+    let kept = Comment {
+        mark: Some(mark.id.clone()),
+        ..written
+    };
+    let answered = id.clone();
     crate::markdown::drafts::send_mark(
         state,
         Source::File {

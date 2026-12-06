@@ -26,6 +26,12 @@ fn serve_annotations(world: &World) {
     });
     world.daemon.on("markdown_annotations_submit", move |r| {
         let mut marks = kept.lock().unwrap();
+        if r["only_ids"].as_array().is_some_and(|ids| !ids.is_empty()) {
+            let mut refused = draft(&marks, r, "markdown_annotations_submit_result");
+            refused["success"] = json!(false);
+            refused["error"] = json!("only_ids names questions, and a comment is no question");
+            return refused;
+        }
         marks.clear();
         let mut reply = draft(&marks, r, "markdown_annotations_submit_result");
         reply["status"] = json!("delivered");
@@ -101,6 +107,23 @@ fn sent_to(world: &World) -> Vec<(Option<String>, Vec<Value>)> {
         .collect()
 }
 
+fn status(world: &World) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key("notebook.tile.n.agent.sent"))
+        .and_then(|n| n.name)
+}
+
+fn marks_saved(world: &World) -> std::collections::BTreeSet<String> {
+    world
+        .daemon
+        .sent_of("markdown_annotations_save")
+        .into_iter()
+        .flat_map(|m| m["upserts"].as_array().cloned().unwrap_or_default())
+        .filter_map(|u| u["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
 fn saved_comments(world: &World) -> Vec<(String, String)> {
     world
         .daemon
@@ -129,7 +152,7 @@ fn a_comment_on_a_selection_goes_to_the_agent_the_note_opened_beside_and_then_to
     let sent = sent_to(&world);
     assert_eq!(sent.len(), 1, "one message per comment");
     assert_eq!(sent[0].0.as_deref(), Some("s-a"));
-    assert_eq!(sent[0].1.len(), 1);
+    assert_eq!(status(&world).as_deref(), Some("Sent ✓"));
     let submit = world
         .daemon
         .sent_of("markdown_annotations_submit")
@@ -206,4 +229,10 @@ fn a_comment_held_while_the_agent_waits_on_an_approval_stays_in_the_bar_to_send_
     let sent = sent_to(&world);
     assert_eq!(sent.len(), 2, "the same comment goes again");
     assert_eq!(sent[1].0.as_deref(), Some("s-a"));
+    assert_eq!(
+        marks_saved(&world).len(),
+        1,
+        "sending again replaces the held mark"
+    );
+    assert_eq!(status(&world).as_deref(), Some("Sent ✓"));
 }

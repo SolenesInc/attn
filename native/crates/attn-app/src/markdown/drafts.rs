@@ -515,8 +515,8 @@ pub(crate) struct Review {
     pub(crate) moved: Vec<String>,
 }
 
-/// Adds `mark` to the draft of `source` and sends it alone where `to` says, telling `done` how
-/// it went: a document no tile shows has its draft read first.
+/// Puts `mark` in the draft of `source`, in place of a mark with its id, and sends the draft
+/// where `to` says, telling `done` how it went: a document no tile shows has its draft read first.
 pub(crate) fn send_mark<F>(
     state: &mut State,
     source: Source,
@@ -544,15 +544,11 @@ pub(crate) fn send_mark<F>(
                 tx,
             );
         };
-        let only = vec![mark.id.clone()];
+        draft.marks.retain(|kept| kept.id != mark.id);
         draft.marks.push(mark);
         draft.changed(now);
         state.drafts.revision += 1;
-        let review = Review {
-            only_ids: Some(only),
-            ..Review::default()
-        };
-        submit_review(state, &uri, to, review, done, tx);
+        submit_review(state, &uri, to, Review::default(), done, tx);
     };
     if hydrated {
         return send(state, done, tx);
