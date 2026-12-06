@@ -134,6 +134,10 @@ func TestSettingsRefuseASigmaModelWhoseProviderCannotAnswerABackgroundCall(t *te
 	)
 	app := w.TrustedApp()
 	setSetting(t, app, "sigma_enabled", "true")
+	providers := testworld.ChatProviders(app, "", "sigma")
+	if agy, openai := providers["agy"].OneShot, providers["openai"].OneShot; agy == nil || *agy || openai == nil || !*openai {
+		t.Fatalf("Sigma's providers say of one-shot calls agy %v openai %v, want agy unable and openai able", agy, openai)
+	}
 	catalog := harnessCatalog(app, "sigma", false)
 	oneShot := map[string]protocol.ModelCapabilitySupport{}
 	for _, m := range catalog.Models {

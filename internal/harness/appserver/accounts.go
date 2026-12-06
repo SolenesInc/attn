@@ -11,11 +11,12 @@ import (
 )
 
 type serverProvider struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Driver string   `json:"driver"`
-	SignIn []string `json:"signIn"`
-	Health struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Driver    string   `json:"driver"`
+	SignIn    []string `json:"signIn"`
+	Ephemeral *bool    `json:"ephemeral"`
+	Health    struct {
 		Status     protocol.ChatProviderStatus `json:"status"`
 		CanInstall bool                        `json:"canInstall"`
 		Version    string                      `json:"version"`
@@ -25,7 +26,7 @@ type serverProvider struct {
 }
 
 func (p serverProvider) provider() protocol.ChatProvider {
-	provider := protocol.ChatProvider{ID: p.ID, Name: p.Name, Kind: p.Driver, Status: p.Health.Status, Account: optional(p.Health.Account), Version: optional(p.Health.Version), Message: optional(p.Health.Message), SignIn: append([]string{}, p.SignIn...)}
+	provider := protocol.ChatProvider{ID: p.ID, Name: p.Name, Kind: p.Driver, Status: p.Health.Status, Account: optional(p.Health.Account), Version: optional(p.Health.Version), Message: optional(p.Health.Message), SignIn: append([]string{}, p.SignIn...), OneShot: p.Ephemeral}
 	if p.Health.CanInstall {
 		provider.CanInstall = protocol.Ptr(true)
 	}

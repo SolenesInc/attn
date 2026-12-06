@@ -180,7 +180,8 @@ pub(crate) fn listed(state: &State) -> Vec<Harness> {
 
 /// The providers a background route offers, each with the harness that runs it: the chat
 /// harness that is offered and signed in to the provider, else the installed harness that
-/// answers through it, else the chat harness that can set it up.
+/// answers through it, else the chat harness that can set it up. A chat harness's provider that
+/// answers no one-shot call is left out.
 pub(crate) fn served(state: &State) -> Vec<Served> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     let runners: Vec<&Harness> = catalog::ordered(&state.facts.harnesses, Some(&preferred))
@@ -194,7 +195,9 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
                 host: String::new(),
                 agent: h.id.clone(),
             };
-            (state.window.accounts.listed(&at).unwrap_or_default().iter()).map(move |p| (*h, p))
+            (state.window.accounts.listed(&at).unwrap_or_default().iter())
+                .filter(|p| p.one_shot != Some(false))
+                .map(move |p| (*h, p))
         })
         .collect();
     let ready = |h: &Harness, p: &ChatProvider| {

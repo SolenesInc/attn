@@ -2626,6 +2626,9 @@ type ChatProvider struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// OneShot corresponds to the JSON schema field "one_shot".
+	OneShot *bool `json:"one_shot,omitempty,omitzero"`
+
 	// SignIn corresponds to the JSON schema field "sign_in".
 	SignIn []string `json:"sign_in"`
 

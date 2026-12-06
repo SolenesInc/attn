@@ -434,6 +434,7 @@ fn chat_provider(id: &str, name: &str, status: &str) -> ChatProvider {
         status: status.into(),
         can_install: (status == "not_installed").then_some(true),
         sign_in: vec!["browser".into()],
+        one_shot: Some(true),
         ..ChatProvider::default()
     }
 }
@@ -531,7 +532,10 @@ fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
         Some(vec![
             chat_provider("claude", "Claude", "ready"),
             chat_provider("openai", "ChatGPT", "signed_out"),
-            chat_provider("agy", "agy", "not_installed"),
+            ChatProvider {
+                one_shot: Some(false),
+                ..chat_provider("agy", "agy", "not_installed")
+            },
         ])
     };
     let mut world = on_providers(&[], signed_in_to_claude(), true);
@@ -542,10 +546,9 @@ fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
             ("none", None),
             ("sigma.claude", None),
             ("codex.openai", None),
-            ("sigma.agy", Some("Download")),
         ]),
         "Sigma runs what it is signed in to; Codex runs ChatGPT while Sigma is signed out of it; \
-         Sigma offers to set up what no CLI serves"
+         agy, which answers no one-shot call, has no row"
     );
     rest(&mut world);
 
@@ -557,9 +560,8 @@ fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
             ("none", None),
             ("sigma.claude", None),
             ("sigma.openai", Some("Sign in")),
-            ("sigma.agy", Some("Download")),
         ]),
-        "without Codex, ChatGPT waits on Sigma's sign-in"
+        "without Codex, Sigma offers to set up ChatGPT"
     );
     click(&mut world, &format!("{SOURCE}.sigma.openai"));
     assert!(
@@ -671,23 +673,23 @@ fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
 }
 
 #[test]
-fn the_background_route_disables_a_sigma_model_that_cannot_answer_a_one_shot_call() {
-    let providers = Some(vec![chat_provider("agy", "agy", "ready")]);
+fn a_sigma_provider_that_answers_no_one_shot_call_has_no_row_even_signed_in() {
+    let providers = Some(vec![
+        chat_provider("claude", "Claude", "ready"),
+        ChatProvider {
+            one_shot: Some(false),
+            ..chat_provider("agy", "agy", "ready")
+        },
+    ]);
     let mut world = on_providers(&[], providers, true);
     open_route(&mut world, "Session activity model");
-    preview_harness(&mut world, "agy");
-    let models = options(&world, "models");
-    assert!(
-        models
-            .iter()
-            .any(|(name, _, enabled)| name.starts_with("Gemini 4 Neon") && !enabled),
-        "{models:?}"
-    );
-    assert!(
-        models
-            .iter()
-            .any(|(name, _, enabled)| name.starts_with("Light default") && !enabled),
-        "agy has no light model that answers, so its light default is off: {models:?}"
+    assert_eq!(
+        sources(&world),
+        listed(&[
+            ("none", None),
+            ("sigma.claude", None),
+            ("codex.openai", None)
+        ])
     );
     rest(&mut world);
 }

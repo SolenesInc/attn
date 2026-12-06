@@ -674,8 +674,11 @@ the server's providers, sign out, and install a missing one and remove it
 again, on the server's machine. Attn holds no account state: it reads the
 server each time, and keeps no token, code or address it passes on.
 
-- `providers/list {refresh?}` returns `[{id, name, driver, signIn, health}]`,
-  with `name` what people see, such as Claude or ChatGPT.
+- `providers/list {refresh?}` returns `[{id, name, driver, signIn, health,
+  ephemeral?}]`, with `name` what people see, such as Claude or ChatGPT.
+  `ephemeral` false says the provider answers only in a conversation, never a
+  one-shot call, so **Settings → Background agents** leaves it out; absent, it
+  is listed.
   `signIn` lists the ways to sign in, the preferred first: `terminal`,
   `paste_code` or `browser`. `health` is `{status, canInstall?,
   account?, version?, message?}`, with `status` `ready`, `signed_out`,

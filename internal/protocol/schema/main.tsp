@@ -11595,6 +11595,9 @@ model ChatProvider {
   message?: string;
   sign_in: string[];
   logo?: string;
+  // false for a provider that answers no one-shot call, as one that answers
+  // only in a conversation; absent when the server does not say.
+  one_shot?: boolean;
 }
 
 // Lists the providers of agent's server on host. refresh rereads what the
