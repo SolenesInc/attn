@@ -82,8 +82,8 @@ pub use cells::Cells;
 pub use chart::Chart;
 pub use chat::{
     CallLine, CallMark, DiffSign, Kept, call_detail, chat_ask, chat_composer, chat_dock,
-    chat_field, chat_footer, chat_notice, chat_row, chat_rows, chat_state, person_said,
-    within_work, work_line,
+    chat_field, chat_footer, chat_jobs, chat_notice, chat_row, chat_rows, chat_state, job_line,
+    person_said, within_work, work_line,
 };
 pub use checklist::{Checklist, StepMark};
 pub use choices::{Choices, swatches};

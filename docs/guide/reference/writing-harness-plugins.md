@@ -424,7 +424,7 @@ ignored.
 | `steer` | `steer: true` on `conversation/submit` | sends input into the run in flight at its next step instead of after the run, passes on another agent's `attn agent msg --steer`, and tells a run that has lasted 20 minutes about new mail at its next step |
 | `interrupt` | `conversation/interrupt` that stops the run in flight at once, then a `conversation/submit` that starts the next run | passes on another agent's `attn agent msg --interrupt`: it interrupts the run, submits the message without `steer`, then submits again the inputs the interrupt withdrew. Without it, Attn holds the message until the run ends |
 | `question_safe` | input while a call waits on an approval or a question | delivers input during that wait instead of holding it until the wait ends. Another agent's interrupt still waits for the wait to end |
-| `timeline` | `timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve` and `conversation/select_model`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch`, read older rows with `chat_rows`, and continue the chat, answer its approvals and switch its model |
+| `timeline` | `timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve`, `conversation/select_model`, `conversation/background` and `job/stop`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch`, read older rows with `chat_rows`, and continue the chat, answer its approvals, switch its model, move the command its run waits on to the background and stop its background jobs |
 | `accounts` | `providers/list`, `auth/start`, `auth/respond`, `auth/cancel`, `auth/logout`, `auth/watch`, `install/start`, `install/cancel` and `install/watch`, as the accounts binding below describes | lets a protocol client list the server's providers on a machine with `chat_providers`, sign in to one with `chat_sign_in` and `chat_sign_in_answer` (a terminal's exit, or a pasted code or address), sign out with `chat_sign_out` and install a missing one with `chat_install` |
 
 The executable, optional executable override, home variable and default home
@@ -531,11 +531,13 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   message another agent passes on as the user's words, which keeps the user's
   name.
 - `conversation/interrupt {conversation, author: {id, name}, requestId?}`,
-  sent in three cases:
+  sent in four cases:
   - the last session holding a conversation closes and `onClose` is
     `"interrupt"`;
   - the user stops a chat's run from its tile, to a server that declares
     `timeline`;
+  - the user stops the background jobs of an idle chat from its tile, to a
+    server that declares `timeline`;
   - another agent's interrupt arrives, to a server that declares `interrupt`,
     before the submit that carries it.
 
@@ -543,7 +545,7 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   `{withdrawn: [{requestId, author, text}]}` with the inputs waiting in the
   conversation's queue that it withdrew. After an agent's interrupt, Attn
   submits each again behind the message, with its `author` and without
-  `steer`, so they run after it. The user's stop names itself with a
+  `steer`, so they run after it. The user's stop of a run names itself with a
   `requestId`, and the timeline shows it as a notice row with `event`
   `interrupted`, that `requestId`, and the inputs it withdrew as
   `withdrawn`, in the shape the answer lists them. Attn puts the inputs of
@@ -552,7 +554,9 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   own inbox messages among the answer's inputs back into the inbox, matched by
   the `requestId` it submitted them with, and holds its input to the
   conversation until the user's next words or for 5 minutes after the stop,
-  whichever ends first. When the server
+  whichever ends first. The user's stop of an idle chat's jobs names itself
+  the same way and shows the same notice row, and Attn holds none of its
+  input after it. When the server
   stops the run but refuses the message, Attn shows the run's interrupted end
   and keeps the message queued.
 
@@ -649,11 +653,12 @@ and the list of a running server no longer holds cannot be resumed.
   worker) and never toward the session that started it.
 
 A timeline binding, one that declares `timeline`, also supports
-`timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve`
-and `conversation/select_model`. Attn passes what the watch and the rows answer
-to the client unread, and the chat a client draws reads the rows and state as
-Sigma's protocol defines `TimelineRow` and `TimelineState`. The last three
-calls let the person talk in the chat.
+`timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve`,
+`conversation/select_model`, `conversation/background` and `job/stop`. Attn
+passes what the watch and the rows answer to the client unread, and the chat a
+client draws reads the rows and state as Sigma's protocol defines `TimelineRow`
+and `TimelineState`. The last five calls let the person talk in the chat and
+act on what it runs.
 
 - `timeline/watch {conversation}` streams
   `{_tag: "timeline", timeline: {conversation, rows, before?, state}}`, then
@@ -688,6 +693,20 @@ calls let the person talk in the chat.
   names, and refuses an id that names none of them or that more than one could
   name. When the person changes only the effort, Attn sends back the
   `provider` and `model` that `conversation/list` gives the conversation.
+- `conversation/background {conversation, author}` moves each command the
+  conversation's run waits on to a background job, and lets the run go on
+  without its result. Answer `{moved: [{call, job}], held: [{call, reason}]}`:
+  the job each moved call became, and each call that still holds the run, with
+  a sentence that tells the person why. Attn offers the move while a call row
+  of kind `execute` is `running`, and shows the reasons when nothing moved.
+- `job/stop {conversation, job, author}` stops one job of the timeline state's
+  `jobs`, by its `id`. Refuse it with a message for the person when the job has
+  ended, or when the server stops a conversation's jobs only all at once; attn
+  shows the refusal. The chat lists each job by its `title` and names who runs
+  it, its `by`, unless that is the harness's own id. To stop every job of a
+  conversation that is idle, Attn sends `conversation/interrupt`, and
+  `job/stop` for each job of kind `agent` that the harness itself runs: such
+  a job is a conversation of its own, which that interrupt does not reach.
 
 An accounts binding, one that declares `accounts`, lets the person sign in to
 the server's providers, sign out, and install a missing one and remove it

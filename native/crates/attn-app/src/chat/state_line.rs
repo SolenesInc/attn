@@ -1,5 +1,5 @@
 //! The strip under a chat that says how it stands: working and for how long, what waits for the
-//! person, background jobs, whether it is live, and its model and spend.
+//! person, whether it is live, and its model and spend.
 
 use attn_client::{Chat, Connection, Facts, Live};
 use attn_ui::Tokens;
@@ -78,17 +78,6 @@ pub(super) fn build(
             if queued == 1 { "message" } else { "messages" }
         );
         said.push((key("inbox"), queued, t.text_secondary));
-    }
-    let jobs = state
-        .get("jobs")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    if jobs > 0 {
-        let jobs = format!(
-            "{jobs} {} in the background",
-            if jobs == 1 { "job" } else { "jobs" }
-        );
-        said.push((key("jobs"), jobs, t.text_secondary));
     }
     let mut aside = Vec::new();
     let model = chip.and_then(|chip| chip.said().model_and_effort());

@@ -77,20 +77,22 @@ refuses its registration, because Attn has the harness of that name.
 A Sigma session's tile shows its conversation: what you wrote, the agent's
 answers as they stream in, what it thought, each tool call with what it acted
 on and how it stands, and notices such as a run that ended without an answer.
-A run that is over folds its calls into one line, such as "Worked for 16s",
-with what they did. Under the rows, a line says whether the conversation works
-or waits for you, and lists the approvals and background jobs that wait, its
-model and the tokens it spent.
+A command the chat left running reads "Running in the background", and "Ran in
+the background" once it is over. A run that is over folds its calls into one
+line, such as "Worked for 16s", with what they did. Under the rows, a line says
+whether the conversation works or waits for you, and lists the approvals that
+wait, its model and the tokens it spent.
 
 Click the tile, then read it with the keyboard:
 
 | Key | What it does |
 | --- | --- |
-| ↑ ↓ | Move to the previous or the next row |
+| ↑ ↓ | Move to the previous or the next row, and from the newest row on into the background jobs |
 | Enter or Space | Open the row: a folded run's calls, or a call's change and output |
 | Home End | Go to the first row or the newest |
 | Page Up, Page Down | Page through the conversation |
-| Escape | Let go of the row, or of the composer |
+| Ctrl+Backspace (⌘⌫ on a Mac) | Stop the background job the keyboard is on |
+| Escape | Let go of the row, of the job, or of the composer |
 
 With vim keys on, `j`, `k`, `gg`, `G`, Ctrl-d and Ctrl-u work too.
 
@@ -107,6 +109,21 @@ When the chat asks about a call, a card shows above the composer and takes the
 keyboard, unless you are writing in the composer: then Return still sends your
 words, and Escape moves to the card. On the card, Return allows the call and
 Escape denies it.
+
+While a run waits on a command, **Background** shows beside **Stop**, and
+Ctrl+B presses it. The command goes on as a background job, and the run goes on
+without waiting for it; the agent gets the command's result as a report when it
+ends. When nothing moved, a notice says why, for example that Claude Code
+cannot move a running call.
+
+A chat can leave work running after its run ends: a command in the background,
+a subagent of its harness, or a worker with a task in flight. While it runs
+any, they are listed above the composer, one line each, with who runs a job
+when that is not Sigma itself. **Stop** on a line, or Ctrl+Backspace (⌘⌫) with
+the keyboard on it, stops that job, and its call in the conversation then reads
+"stopped". While the chat is idle, **Stop all** stops every job at once. Some
+harnesses, such as agy, stop their jobs only that way: a notice says so when
+you stop one alone.
 
 Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
 picker for the chat: the providers, the models of the one highlighted, and

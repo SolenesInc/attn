@@ -700,6 +700,255 @@ fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_
     assert_eq!(composed(&world), "only the payment step\n\nand the cart");
 }
 
+const BACKGROUND: &str = "tile.c.chat.background";
+
+fn command(id: &str, status: &str, background: Option<&str>) -> Value {
+    let mut call = json!({"_tag": "call", "id": id, "entry": 5, "kind": "execute", "name": "bash",
+                          "status": status, "subject": "cargo test"});
+    if let Some(background) = background {
+        call["background"] = background.into();
+    }
+    call
+}
+
+fn moved_notices(world: &World) -> Vec<String> {
+    (world.screen().all(Target::role("status")).into_iter())
+        .filter_map(|node| node.name)
+        .filter(|said| said.contains("background"))
+        .collect()
+}
+
+#[test]
+fn a_command_the_run_waits_on_moves_to_the_background_from_its_button_or_its_key_and_a_move_of_nothing_says_why()
+ {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_background",
+        [
+            Answer::Reply(json!({"event": "chat_result", "success": true,
+                                 "moved": [{"call": "c9", "job": "1"}]})),
+            Answer::Reply(json!({"event": "chat_result", "success": true,
+                                 "held": [{"call": "c9", "reason": "Claude Code cannot move a running call"}]})),
+        ],
+    );
+    let mut world = opened(daemon);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "status"], "working"]]),
+    );
+    assert!(
+        world.screen().find(Target::key(BACKGROUND)).is_none(),
+        "a run that waits on no command offers no move"
+    );
+
+    let running = json!([["p", ["rows"], 3, 0, [command("c9", "running", None)]]]);
+    change(&mut world, 3, running);
+    assert!(says(&world, "Running"));
+    world.gesture(|app| app.click(Target::key(BACKGROUND)));
+    world.settle();
+    assert_eq!(
+        sent(&world, "chat_background"),
+        [json!({"cmd": "chat_background", "session_id": SESSION})]
+    );
+    assert_eq!(
+        moved_notices(&world),
+        [] as [&str; 0],
+        "a command that moved needs no notice"
+    );
+
+    let in_background =
+        |state: &str| json!([["p", ["rows"], 3, 1, [command("c9", "done", Some(state))]]]);
+    change(&mut world, 4, in_background("working"));
+    assert!(says(&world, "Running in the background"));
+    assert!(
+        world.screen().find(Target::key(BACKGROUND)).is_none(),
+        "the run waits on nothing once its command moved"
+    );
+    change(&mut world, 5, in_background("stopped"));
+    assert!(says(&world, "Ran in the background") && says(&world, "stopped"));
+
+    let again = json!([["p", ["rows"], 3, 1, [command("c9", "running", None)]]]);
+    change(&mut world, 6, again);
+    press_chord(&mut world, "ctrl+b");
+    assert_eq!(world.daemon.sent_of("chat_background").len(), 2);
+    assert_eq!(
+        moved_notices(&world),
+        ["Nothing moved to the background: Claude Code cannot move a running call"],
+        "a move that moved nothing says why in the words of the chat's server"
+    );
+    assert!(
+        world.screen().find(Target::key(BACKGROUND)).is_some(),
+        "the command still holds the run, so the move stays offered"
+    );
+}
+
+const JOBS: &str = "tile.c.chat.jobs";
+const STOP_ALL: &str = "tile.c.chat.jobs.stop_all";
+
+fn job(id: &str, by: &str, kind: &str, title: &str) -> Value {
+    json!({"id": id, "by": by, "kind": kind, "title": title, "call": format!("call-{id}")})
+}
+
+fn job_line(id: &str) -> String {
+    format!("tile.c.chat.job.{id}")
+}
+
+fn jobs_listed(world: &World) -> Vec<String> {
+    (world.screen().children(Target::key(JOBS)).into_iter())
+        .filter_map(|line| line.name)
+        .collect()
+}
+
+#[test]
+fn a_chat_lists_its_background_jobs_and_stops_one_by_key_or_from_its_line_and_all_of_them_while_idle()
+ {
+    const REFUSED: &str =
+        "agy cannot stop one job alone, only all of a conversation's jobs at once";
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_job_stop",
+        [
+            Answer::Reply(json!({"event": "chat_result", "success": false, "error": REFUSED})),
+            Answer::Reply(talked()),
+            Answer::Reply(talked()),
+            Answer::Reply(talked()),
+        ],
+    );
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [call("c1", 2)]}))],
+    );
+    let mut world = opened(daemon);
+    assert!(
+        world.screen().find(Target::key(JOBS)).is_none(),
+        "a chat that left nothing running lists no jobs"
+    );
+
+    let dev = job("1", "sigma", "command", "bun run dev");
+    let search = job("t-9", "agy", "agent", "search the docs");
+    let scout = job("/root/scout", "sigma", "agent", "scout");
+    let running = |jobs: Value, status: &str| {
+        json!([
+            ["s", ["state", "jobs"], jobs],
+            ["s", ["state", "status"], status]
+        ])
+    };
+    change(
+        &mut world,
+        2,
+        running(json!([dev, search, scout]), "working"),
+    );
+    assert_eq!(
+        jobs_listed(&world),
+        ["bun run dev", "search the docs", "scout"]
+    );
+    assert!(says(&world, "3 jobs in the background"));
+    let names = |world: &World, who: &str| {
+        (world.screen().descendants(Target::key(JOBS)).iter())
+            .any(|node| [&node.name, &node.value].contains(&&Some(who.to_owned())))
+    };
+    assert!(
+        names(&world, "agy"),
+        "a job another harness runs names that harness"
+    );
+    assert!(
+        !names(&world, "sigma"),
+        "a job the chat's own harness runs names no one"
+    );
+    assert!(
+        world.screen().find(Target::key(STOP_ALL)).is_none(),
+        "a stop while the chat works stops its run, not its jobs"
+    );
+
+    press(&mut world, Key::Up);
+    assert_eq!(selected(&world), Some(job_line("/root/scout")));
+    press(&mut world, Key::Up);
+    assert_eq!(selected(&world), Some(job_line("t-9")));
+    press_chord(&mut world, "mod+backspace");
+    assert_eq!(
+        sent(&world, "chat_job_stop"),
+        [json!({"cmd": "chat_job_stop", "session_id": SESSION, "job": "t-9"})]
+    );
+    let refusals: Vec<String> = (world.screen().all(Target::role("status")).into_iter())
+        .filter_map(|node| node.name)
+        .filter(|said| said.contains("stop the job"))
+        .collect();
+    assert_eq!(
+        refusals,
+        [format!("Could not stop the job: {REFUSED}")],
+        "a stop the chat's server refuses says why in its words"
+    );
+
+    press(&mut world, Key::Up);
+    press(&mut world, Key::Up);
+    assert_eq!(
+        selected(&world),
+        Some(row("a1")),
+        "above the first job stands the chat's newest row"
+    );
+    press(&mut world, Key::Down);
+    assert_eq!(selected(&world), Some(job_line("1")));
+
+    world.gesture(|app| app.click(Target::key(row("w1"))));
+    world.settle();
+    assert_eq!(
+        selected(&world),
+        Some(row("w1")),
+        "a row clicked takes the keyboard from the job"
+    );
+    press_chord(&mut world, "mod+backspace");
+    assert_eq!(
+        sent(&world, "chat_job_stop").len(),
+        1,
+        "the stop key stops no job while the keyboard is on a row"
+    );
+    world.gesture(|app| app.click(Target::key(row("w1"))));
+    world.settle();
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Down);
+    assert_eq!(selected(&world), Some(job_line("1")));
+
+    world.gesture(|app| app.click(Target::key(format!("{}.stop", job_line("1")))));
+    world.settle();
+    assert_eq!(
+        sent(&world, "chat_job_stop")[1],
+        json!({"cmd": "chat_job_stop", "session_id": SESSION, "job": "1"})
+    );
+    change(&mut world, 3, running(json!([search, scout]), "waiting"));
+    assert_eq!(jobs_listed(&world), ["search the docs", "scout"]);
+    assert_eq!(
+        selected(&world),
+        Some(job_line("t-9")),
+        "the keyboard stays in the list, on the job that took the stopped one's place"
+    );
+    assert!(
+        world.screen().find(Target::key(STOP_ALL)).is_none(),
+        "a stop while the chat's run waits for an answer would stop that run, not its jobs"
+    );
+
+    change(&mut world, 4, running(json!([search, scout]), "idle"));
+    world.gesture(|app| app.click(Target::key(STOP_ALL)));
+    world.settle();
+    assert_eq!(
+        sent(&world, "chat_job_stop")[2..],
+        [
+            json!({"cmd": "chat_job_stop", "session_id": SESSION}),
+            json!({"cmd": "chat_job_stop", "session_id": SESSION, "job": "/root/scout"}),
+        ],
+        "an idle chat stops its jobs at once, and by itself its worker, which that stop does not reach"
+    );
+    world.advance(Duration::from_secs(60));
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "an idle chat's jobs draw nothing once the refusal's notice has gone"
+    );
+    change(&mut world, 5, running(json!([]), "idle"));
+    assert!(world.screen().find(Target::key(JOBS)).is_none());
+    assert_eq!(selected(&world), None);
+}
+
 #[test]
 fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allows_it_and_escape_denies_the_next()
  {

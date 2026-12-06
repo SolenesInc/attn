@@ -2,7 +2,7 @@ export const scenarioCatalog = [
   {
     id: 'native-chat-talk',
     runnerId: 'NATIVE-CHAT-TALK',
-    label: 'A Sigma chat is talked to from its tile, all by keyboard: words typed are sent, words sent while it works steer it, Escape stops the run and gives the waiting words back, the continue chord runs it again, Return allows and Escape denies a call, and the model chord switches the model and effort',
+    label: 'A Sigma chat is talked to from its tile, all by keyboard: words typed are sent, words sent while it works steer it, Escape stops the run and gives the waiting words back, the continue chord runs it again, Return allows and Escape denies a call, the background chord moves the command a run waits on to a job, the stop chord stops the job the keyboard is on, and the model chord switches the model and effort',
     command: ['node', 'scripts/real-app-harness/scenario-native-chat-talk.mjs'],
     freshWorldAfter: true,
   },

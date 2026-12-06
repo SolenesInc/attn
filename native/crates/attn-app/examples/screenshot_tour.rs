@@ -9695,6 +9695,70 @@ fn chat_tile_working(dark: bool) {
     snap(&mut world, "chat-tile-working", dark);
 }
 
+/// A chat's background jobs over its composer: while a command holds the run, and while the
+/// chat is idle with the keyboard on one of more jobs than the list shows at once.
+fn chat_jobs(dark: bool) {
+    let background = |id: &str, subject: &str, state: &str| {
+        let mut call = chat_call(id, "execute", "bash", subject, "done");
+        call["background"] = json!(state);
+        call
+    };
+    let command = |id: &str, title: &str, call: &str| json!({"id": id, "by": "sigma", "kind": "command", "title": title, "call": call});
+    let scout = json!({"id": "/root/scout", "by": "sigma", "kind": "agent", "title": "scout", "call": "c0", "conversation": "w1"});
+    let working_rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Start the dev server, then run the whole suite."},
+        background("c1", "bun run dev", "working"),
+        {"_tag": "assistant", "id": "a1", "entry": 4, "text": "The dev server is up on port 4310. Running the suite now."},
+        chat_call("c9", "execute", "bash", "cargo test --workspace", "running"),
+    ]);
+    let mut working = chat_state("working");
+    working["since"] = json!(null);
+    working["jobs"] = json!([command("1", "bun run dev", "c1"), scout]);
+    let mut world = chat_beside(dark, chat_timeline(working_rows, working), json!([]));
+    snap(&mut world, "chat-jobs-working", dark);
+
+    let idle_rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Start the dev server and the watchers, then build the docs."},
+        background("c1", "bun run dev", "working"),
+        background("c2", "cargo watch -x 'test -p parser'", "working"),
+        background("c3", "bun run docs:build", "done"),
+        background("c4", "scripts/sync-fixtures.sh --all", "failed"),
+        background("c5", "tail -f /var/log/app.log", "stopped"),
+        {"_tag": "inbound", "id": "i1", "entry": 9, "source": "job", "name": "bun run docs:build", "status": "done", "text": "The background command \"bun run docs:build\" completed."},
+        {"_tag": "assistant", "id": "a1", "entry": 10, "text": "The docs are built. The dev server and the watchers are still running."},
+    ]);
+    let mut idle = chat_state("idle");
+    idle["jobs"] = json!([
+        command("1", "bun run dev", "c1"),
+        command("2", "cargo watch -x 'test -p parser'", "c2"),
+        command(
+            "6",
+            "while true; do curl -fsS http://127.0.0.1:4310/health || echo down; sleep 5; done",
+            "c6"
+        ),
+        json!({"id": "t-81", "by": "Claude Code", "kind": "command", "title": "pnpm --dir website dev --port 4320", "call": "c7"}),
+        command("7", "bun run storybook", "c8"),
+        command("8", "docker compose up postgres", "c10"),
+        command(
+            "9",
+            "stripe listen --forward-to localhost:4310/hooks",
+            "c11"
+        ),
+        scout,
+    ]);
+    let mut world = chat_beside(dark, chat_timeline(idle_rows, idle), json!([]));
+    for _ in 0..3 {
+        world.gesture(|app| {
+            app.key(KeyEvent {
+                key: Key::Up,
+                mods: Mods::default(),
+            })
+        });
+    }
+    world.settle();
+    snap(&mut world, "chat-jobs-idle", dark);
+}
+
 fn chat_tile_opening(dark: bool) {
     let mut state = initial(dark, pane("c"), vec![]);
     state.sessions.get_or_insert_default().push(Session {
@@ -11954,6 +12018,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
         scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
+        scene("chat_jobs", || chat_jobs(dark));
         scene("chat_model_picker", || chat_model_picker(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));

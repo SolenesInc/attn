@@ -1,4 +1,5 @@
-use rune::{El, col, row};
+use rune::{El, ScrollSpec, col, row};
+use rune_kit::ScrollBar;
 
 use crate::Tokens;
 use crate::system::{IconSize, Radius, Space, Type, door, icon, words};
@@ -249,6 +250,79 @@ pub fn chat_row(inner: El, selected: bool, t: &Tokens) -> El {
         Radius::Control,
     )
 }
+
+/// One background job of a chat on one line: its kind, what its call said of its work, who runs
+/// it when `by` names someone, that it still works, and its `stop` at the line's end.
+pub fn job_line(
+    kind: &'static rune::Icon,
+    title: String,
+    by: Option<String>,
+    stop: El,
+    selected: bool,
+    t: &Tokens,
+) -> El {
+    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .min_h(CALL_LINE)
+        .child(icon(kind, IconSize::Small, t.text_tertiary))
+        .child(
+            words(title, Type::Mono, t.text_secondary)
+                .single_line()
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .children(by.map(|by| words(by, Type::Small, t.text_dimmed).single_line()))
+        .child(icon(
+            &crate::icon::WORKING,
+            IconSize::Small,
+            t.state_working,
+        ))
+        .child(stop);
+    chat_row(line, selected, t)
+}
+
+/// A chat's background jobs over its composer: `head` says how many there are, `aside` what a
+/// key or one press does to them, then `lines`, one each, in a list keyed `key` that scrolls
+/// past [`JOBS_SHOWN`] of them.
+pub fn chat_jobs(
+    key: impl Into<String>,
+    head: String,
+    aside: Vec<El>,
+    lines: Vec<El>,
+    t: &Tokens,
+) -> El {
+    let head = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .child(
+            words(head, Type::Small, t.text_tertiary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(el_fill())
+        .children(aside);
+    let line = CALL_LINE + 2.0 * Space::S4.pt();
+    let list = col()
+        .key(key.into())
+        .role("list")
+        .label("Background jobs")
+        .w_full()
+        .max_h(JOBS_SHOWN * line)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .children(lines)
+        .scroll_bar_styled(crate::scroll_bar(t));
+    let card = door::gap(col().w_full().fill(t.bg_elevated), Space::S4)
+        .child(door::inset(head, Space::S8, Space::S4))
+        .child(list);
+    door::corner(door::inset(card, Space::S4, Space::S4), Radius::Panel)
+}
+
+/// How many jobs the list shows before it scrolls. A chat rarely leaves more than three things
+/// running; six lines stand 192 points, which leaves the smallest tile, 600 points less its
+/// dock, more than half its height for the chat's rows.
+const JOBS_SHOWN: f32 = 6.0;
 
 /// The strip under a chat that says how it stands: each of `said`, keyed, on one line, then
 /// `aside` at the end, the last ones giving way first.

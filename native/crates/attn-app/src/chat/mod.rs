@@ -1,6 +1,7 @@
 //! The chat tile: the rows of a chat as the app holds them, read by keyboard. A chat pane on a
 //! shown desktop keeps its chat's courier open; the tile lists the chat's rows, and the rows a
-//! work row stands for while it is open, in one list it reads by index.
+//! work row stands for while it is open, in one list it reads by index. Its background jobs stand
+//! over its composer, and the keyboard walks on from the newest row into them.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -14,6 +15,7 @@ use rune_kit::ScrollBar;
 use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
 
+mod jobs;
 mod rows;
 mod state_line;
 mod talk;
@@ -76,11 +78,19 @@ struct Tile {
     generation: u64,
     /// The work rows and calls open, by their item's key.
     open: HashSet<String>,
-    /// The item the keyboard is on, by its key.
-    selected: Option<String>,
+    on: Option<On>,
+    /// The chat's background jobs as last read, by id.
+    jobs: Vec<String>,
     estimate: f32,
     /// The last revision an item took.
     revisions: u64,
+}
+
+/// What the keyboard is on: one of the tile's items, by its key, or one of the chat's background
+/// jobs, by its id.
+enum On {
+    Row(String),
+    Job(String),
 }
 
 /// A row as the tile lists it: one of the chat's, or one an open work row stands for, keyed
@@ -108,7 +118,33 @@ impl Tile {
         !same
     }
 
+    fn row(&self) -> Option<&str> {
+        match &self.on {
+            Some(On::Row(key)) => Some(key),
+            _ => None,
+        }
+    }
+
+    fn job(&self) -> Option<&str> {
+        match &self.on {
+            Some(On::Job(id)) => Some(id),
+            _ => None,
+        }
+    }
+
     fn read(&mut self, session: &str) {
+        let jobs: Vec<String> = (self.chat.iter())
+            .flat_map(|chat| jobs::of(chat))
+            .map(|job| job.id)
+            .collect();
+        let ended = (self.job())
+            .filter(|on| !jobs.iter().any(|id| id == on))
+            .and_then(|on| self.jobs.iter().position(|id| id == on));
+        if let Some(was) = ended {
+            let takes_its_place = jobs.get(was.min(jobs.len().saturating_sub(1)));
+            self.on = takes_its_place.cloned().map(On::Job);
+        }
+        self.jobs = jobs;
         let Some(chat) = &self.chat else {
             self.generation += 1;
             self.items.clear();
@@ -331,8 +367,12 @@ pub(crate) fn body(
         .items_center()
         .scroll(ScrollSpec { stick_bottom: true })
         .child(list);
-    let rows = match &tile.selected {
-        Some(item) => rows.active_descendant(item.clone()),
+    let on_job = tile.job().map(|job| jobs::line_key(pane, job));
+    let harness = (facts.sessions.iter())
+        .find(|held| held.id == session)
+        .map(|held| held.agent.as_str());
+    let rows = match on_job.as_deref().or(tile.row()) {
+        Some(item) => rows.active_descendant(item.to_owned()),
         None => rows,
     }
     .scroll_bar_styled(attn_ui::document_scroll_bar(t));
@@ -344,7 +384,14 @@ pub(crate) fn body(
         .fill(t.bg_tile)
         .child(rows)
         .child(state_line::build(pane, chat, (facts, chip), now_ms, t))
-        .child(talk::dock((pane, session), chat, talk, chip, t))
+        .child(talk::dock(
+            (pane, session),
+            chat,
+            talk,
+            chip,
+            jobs::card((pane, session), (chat, harness), tile.job(), t),
+            t,
+        ))
 }
 
 /// A chat's model chip and the session it belongs to.
@@ -451,9 +498,10 @@ fn read_of(
 }
 
 /// A key the window heard while nothing has focus, which the chat holding the keyboard reads
-/// by: Up and Down move along its rows, Enter or Space opens the row, Home and End go to the
-/// first row and the newest, Page Up and Page Down page, Escape lets go of the row, and the
-/// chat's chords act as from its composer.
+/// by: Up and Down move along its rows and on into its background jobs, Enter or Space opens the
+/// row, Home and End go to the first row and the newest, Page Up and Page Down page, Escape lets
+/// go of the row or the job, the stop chord stops the job the keyboard is on, and the chat's
+/// chords act as from its composer.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;
@@ -462,6 +510,14 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     if talk::chords(state, &session, ev, tx) {
+        return true;
+    }
+    let on_job = (state.window.desk.chats.tiles.get(&session))
+        .and_then(|tile| tile.job().map(str::to_owned));
+    if let Some(job) = on_job
+        && talk::chord(jobs::STOP_CHORD).matches(ev)
+    {
+        jobs::stop(state, &session, Some(&job), tx);
         return true;
     }
     let view = view_key(&pane);
@@ -481,11 +537,11 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     let last = tile.items.len().checked_sub(1);
-    let at = tile.selected.as_deref().and_then(|key| tile.at(key));
+    let at = tile.row().and_then(|key| tile.at(key));
     let to = match read {
         Read::Pending => return true,
         Read::Leave => {
-            if tile.selected.take().is_some() {
+            if tile.on.take().is_some() {
                 return true;
             }
             let working = state
@@ -510,7 +566,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         Read::Open => {
-            let Some(key) = tile.selected.clone() else {
+            let Some(key) = tile.row().map(str::to_owned) else {
                 return false;
             };
             toggle(state, &session, &key);
@@ -518,20 +574,33 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Read::First => (last.is_some()).then_some(0),
         Read::Last => {
-            tile.selected = last
+            tile.on = last
                 .and_then(|i| tile.items.get(i))
-                .map(|item| item.key.clone());
+                .map(|item| On::Row(item.key.clone()));
             tx.scroll_to_bottom_instant(view);
             return true;
         }
-        Read::Step(by) => match (at, last) {
-            (_, None) => None,
-            (None, Some(last)) => Some(last),
-            (Some(at), Some(last)) => Some(at.saturating_add_signed(by).min(last)),
-        },
+        Read::Step(by) => {
+            let rows = tile.items.len();
+            let at = (tile.job())
+                .and_then(|on| tile.jobs.iter().position(|id| id == on))
+                .map(|job| rows + job)
+                .or(at);
+            let to = match (at, (rows + tile.jobs.len()).checked_sub(1)) {
+                (_, None) => None,
+                (None, Some(last)) => Some(last),
+                (Some(at), Some(last)) => Some(at.saturating_add_signed(by).min(last)),
+            };
+            if let Some(job) = to.and_then(|to| tile.jobs.get(to.checked_sub(rows)?)) {
+                tx.scroll_into_view_in(jobs::list_key(&pane), jobs::line_key(&pane, job));
+                tile.on = Some(On::Job(job.clone()));
+                return true;
+            }
+            to
+        }
     };
     if let Some(item) = to.and_then(|i| tile.items.get(i)) {
-        tile.selected = Some(item.key.clone());
+        tile.on = Some(On::Row(item.key.clone()));
         tx.scroll_row_into_view_in(view_key(&pane), item.key.clone());
     }
     true
@@ -548,7 +617,7 @@ pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
     let Some(item) = tile.at(key).and_then(|i| tile.items.get(i)).cloned() else {
         return;
     };
-    tile.selected = Some(key.to_owned());
+    tile.on = Some(On::Row(key.to_owned()));
     if !rows::opens(&item.row) {
         return;
     }

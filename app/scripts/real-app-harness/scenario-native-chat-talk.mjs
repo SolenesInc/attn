@@ -18,10 +18,15 @@ const YOU = { id: 'person:you', name: 'You' };
 const ASKED = 'Fix the parser: it drops the last token.';
 const STEER = 'Only the last token, keep the rest.';
 const CLEAN = 'Clean the build folder too.';
+const WATCH = 'Watch the tests while you go on.';
+const WATCHER = 'bun test --watch';
 const FILTER = 'settings.route-picker.filter';
 // The first run waits before its answer, so the scenario steers and stops it while it works; the
 // scenario releases the hold once it has stopped that run, so later runs answer.
 const HOLD = 1;
+// The last run waits on its command before it goes on, at a change the shorter runs do not have,
+// until the scenario moves the command to the background.
+const COMMAND_HOLD = 3;
 
 function nodes(node) {
   return [node, ...(node.children ?? []).flatMap(nodes)];
@@ -57,12 +62,28 @@ function run(base, { user, answer, ask }) {
   return { id: `run${base}`, changes, asks: ask ? [{ at: 1, ...ask }] : [] };
 }
 
+function runHeldByACommand(base, { user, subject, answer }) {
+  const at = Date.now();
+  const row = (n, fields) => ({ id: `e${base + n}`, entry: base + n, at, ...fields });
+  return {
+    id: `run${base}`,
+    asks: [],
+    changes: [
+      [['p', ['rows'], 0, 0, [row(1, { _tag: 'user', author: YOU, text: user })]], ['s', ['state', 'status'], 'working'], ['s', ['state', 'since'], at]],
+      [['p', ['rows'], 1, 0, [row(2, { _tag: 'assistant', text: 'Starting the watcher.' })]]],
+      [['p', ['rows'], 2, 0, [row(3, { _tag: 'call', kind: 'execute', name: 'bash', subject, status: 'running' })]]],
+      [['p', ['rows'], 3, 0, [row(4, { _tag: 'assistant', text: answer })]]],
+      [['d', ['state', 'since']], ['s', ['state', 'status'], 'idle']],
+    ],
+  };
+}
+
 const options = parseCommonArgs(process.argv.slice(2));
 const instance = currentHarnessInstance();
 assertFreshWorldTargetSafe({ instance, appPath: options.appPath });
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-CHAT-TALK', tier: 'tier2-local-mock-agent', prefix: 'native-chat-talk',
-  metadata: { focus: 'A Sigma chat is talked to from its tile, all by keyboard: words typed are sent, words sent while it works steer it, Escape stops the run and gives the waiting words back, the continue chord runs it again, Return allows and Escape denies a call, and the model chord switches the model and effort' },
+  metadata: { focus: 'A Sigma chat is talked to from its tile, all by keyboard: words typed are sent, words sent while it works steer it, Escape stops the run and gives the waiting words back, the continue chord runs it again, Return allows and Escape denies a call, the background chord moves the command a run waits on to a job, the stop chord stops the job the keyboard is on, and the model chord switches the model and effort' },
 });
 // Short, as Sigma's socket goes in it and a socket path holds at most 104 bytes on macOS.
 const toolHome = fs.mkdtempSync(path.join(os.tmpdir(), 'attn-sigma-'));
@@ -118,8 +139,9 @@ try {
       run(100, { user: ASKED, answer: 'Reading the parser.' }),
       run(200, { answer: 'The tests pass, and the last token stays.', ask: { name: 'bash', subject: 'bun test' } }),
       run(300, { user: CLEAN, answer: 'I left the build folder alone.', ask: { name: 'bash', subject: 'rm -rf build' } }),
+      runHeldByACommand(400, { user: WATCH, subject: WATCHER, answer: 'The watcher runs on; I go on with the parser.' }),
     ],
-    holds: [HOLD],
+    holds: [HOLD, COMMAND_HOLD],
   });
   await runner.step('start_sigma', async () => {
     queueDaemonSettingRestore(observer, 'sigma_enabled');
@@ -224,6 +246,28 @@ try {
     await driver.pressKey('Enter');
     await driver.waitFor({ key: pane('model'), name: `${MOCK_SIGMA_OTHER_MODEL.name} · high` });
     await driver.waitFor({ key: FILTER }, { gone: true });
+    await driver.atRest();
+  });
+
+  await runner.step('the_background_chord_moves_the_command_the_run_waits_on_and_the_stop_chord_stops_its_job', async () => {
+    await type(WATCH);
+    await driver.pressKey('Enter');
+    await driver.waitFor({ key: pane('background') });
+    runner.assert(!nodes(await driver.tree()).some((node) => node.key === pane('jobs')), 'a command that holds the run is not yet a job');
+    await driver.pressKey('ctrl+b');
+    await driver.waitFor(row('e404'));
+    await driver.waitFor({ key: pane('status'), name: 'Ready' });
+    let tree = await driver.tree();
+    runner.assert(said(tree, pane('jobs')).includes(WATCHER), 'the command the run left behind is listed as a job', said(tree, pane('jobs')));
+    runner.assert(said(tree, row('e403').key).includes('in the background'), "the command's row says it runs in the background", said(tree, row('e403').key));
+    runner.assert(!nodes(tree).some((node) => node.key === pane('background')), 'a chat that waits on no command offers no move');
+    await driver.screenshot(path.join(runner.runDir, 'native-chat-talk-jobs.png'));
+    await driver.pressKey('Escape');
+    await driver.pressKey('Up');
+    await driver.pressKey('mod+Backspace');
+    await driver.waitFor({ key: pane('jobs') }, { gone: true });
+    tree = await driver.tree();
+    runner.assert(said(tree, row('e403').key).includes('stopped'), "the stopped job's row says it was stopped", said(tree, row('e403').key));
     await driver.atRest();
   });
 

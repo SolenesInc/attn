@@ -47,6 +47,12 @@ const ROWS_LIMIT = 40;
 // before change `at` until the scenario writes releaseFile(cwd, at). A run's
 // `asks` ([{at, name, subject}]) make it wait before change `at` for a
 // person's approval/resolve, which the mock appends to MOCK_SIGMA_ANSWERS.
+// conversation/background moves each command call a row shows running to a job
+// in state.jobs and ends the hold the run waits at, as the command no longer
+// holds the run. job/stop and the interrupt of an idle conversation take jobs
+// out of state.jobs and mark their calls' rows stopped; the mock adds no report
+// row for them. That interrupt leaves a worker, a job of kind agent by sigma. A job a fixture lists as `by: 'agy'` refuses job/stop, as agy
+// stops only all of a conversation's jobs at once.
 export function writeMockSigmaFixture(cwd, { runs, holds = [], history = [] }) {
   fs.mkdirSync(cwd, { recursive: true });
   const configPath = path.join(cwd, MOCK_SIGMA_CONFIG);
@@ -94,6 +100,10 @@ function waitForFile(file, signal) {
     signal.addEventListener('abort', done);
     if (fs.existsSync(file)) done();
   });
+}
+
+function refusal(tag, message) {
+  return Object.assign(new Error(message), { tag });
 }
 
 function waitForAnswer(conversation, approval, signal) {
@@ -166,6 +176,9 @@ class Conversation {
     state.cwd = this.cwd;
     this.timeline = { conversation: this.id, rows: structuredClone(first?.rows ?? []), state };
     if (this.history.length) this.timeline.before = this.history[this.history.length - 1].entry;
+    this.endedJobs = new Map();
+    this.jobsStarted = Math.max(0, ...state.jobs.map((job) => Number(job.id) || 0));
+    this.moved = undefined;
     this.keepCalls();
   }
 
@@ -244,7 +257,13 @@ class Server {
     const offset = conversation.timeline.rows.length - (run.first?.rows?.length ?? 0);
     this.status(conversation, 'working');
     for (const [at, ops] of run.changes.entries()) {
-      if ((conversation.fixture.holds ?? []).includes(at)) await waitForFile(releaseFile(conversation.cwd, at), stop.signal);
+      if ((conversation.fixture.holds ?? []).includes(at)) {
+        const moved = new Promise((resolve) => {
+          conversation.moved = resolve;
+        });
+        await Promise.race([waitForFile(releaseFile(conversation.cwd, at), stop.signal), moved]);
+        conversation.moved = undefined;
+      }
       for (const ask of (run.asks ?? []).filter((a) => a.at === at)) await this.ask(conversation, ask, stop.signal);
       if (stop.signal.aborted) return;
       conversation.change(ops.map((op) => shifted(op, offset)));
@@ -289,6 +308,8 @@ class Server {
     const entry = Math.max(0, ...conversation.timeline.rows.map((row) => row.entry ?? 0)) + 1;
     const stopped = { _tag: 'notice', id: `e${entry}`, entry, event: 'interrupted', author, text: `${author.name} interrupted`, ...(requestId ? { requestId } : {}), withdrawn };
     const rows = [stopped];
+    const hosted = conversation.timeline.state.jobs.filter((job) => !(job.kind === 'agent' && job.by === 'sigma'));
+    const jobs = conversation.run ? [] : this.endJobs(conversation, hosted);
     if (conversation.run) {
       conversation.run.abort();
       conversation.run = undefined;
@@ -296,6 +317,7 @@ class Server {
       rows.push({ _tag: 'end', id: `e${entry + 1}`, entry: entry + 1, outcome: 'interrupted' });
     }
     conversation.change([
+      ...jobs,
       ['p', ['rows'], conversation.timeline.rows.length, 0, rows],
       ['s', ['state', 'status'], 'idle'],
       ['s', ['state', 'approvals'], []],
@@ -303,6 +325,51 @@ class Server {
     ]);
     if (rows.length > 1) this.status(conversation, 'idle', { outcome: 'interrupted' });
     return { withdrawn };
+  }
+
+  // The ops that end `jobs` as stopped: out of state.jobs, each call's row marked.
+  endJobs(conversation, jobs) {
+    const ending = new Set(jobs.map((job) => job.id));
+    const calls = new Set(jobs.map((job) => job.call));
+    for (const id of ending) conversation.endedJobs.set(id, 'stopped');
+    const marked = conversation.timeline.rows.flatMap((row, at) => (row._tag === 'call' && calls.has(row.id) ? [['s', ['rows', at, 'background'], 'stopped']] : []));
+    if (!ending.size) return [];
+    return [...marked, ['s', ['state', 'jobs'], conversation.timeline.state.jobs.filter((job) => !ending.has(job.id))]];
+  }
+
+  background(conversation, { author }) {
+    const moved = [];
+    const held = [];
+    const ops = [];
+    const jobs = [...conversation.timeline.state.jobs];
+    conversation.timeline.rows.forEach((row, at) => {
+      if (row._tag !== 'call' || row.status !== 'running') return;
+      if (row.kind !== 'execute') {
+        held.push({ call: row.id, reason: `the ${row.name} call runs nothing that can be moved to the background` });
+        return;
+      }
+      conversation.jobsStarted += 1;
+      const job = `${conversation.jobsStarted}`;
+      jobs.push({ id: job, by: 'sigma', kind: 'command', title: row.subject ?? row.name, call: row.id });
+      const output = { text: `Moved to the background by ${author.name} as job ${job}; the command is still running.` };
+      ops.push(['s', ['rows', at], { ...row, status: 'done', background: 'working', output }]);
+      moved.push({ call: row.id, job });
+    });
+    if (moved.length) {
+      conversation.change([...ops, ['s', ['state', 'jobs'], jobs]]);
+      conversation.moved?.();
+    }
+    return { moved, held };
+  }
+
+  stopJob(conversation, { job }) {
+    const found = conversation.timeline.state.jobs.find((held) => held.id === job);
+    const ended = conversation.endedJobs.get(job);
+    if (ended) throw refusal('JobEnded', `job ${job} already ended: ${ended}`);
+    if (!found) throw refusal('NoSuchJob', `conversation ${conversation.id} has no job ${job}`);
+    if (found.by === 'agy') throw refusal('CannotStopOneJob', "agy cannot stop one job alone, only all of a conversation's jobs at once: interrupt the conversation while it is idle to stop them all");
+    conversation.change(this.endJobs(conversation, [found]));
+    return null;
   }
 
   continueRun(conversation) {
@@ -446,6 +513,10 @@ class Server {
         return this.interrupt(this.conversation(params.conversation), params);
       case 'conversation/continue':
         return this.continueRun(this.conversation(params.conversation));
+      case 'conversation/background':
+        return this.background(this.conversation(params.conversation), params);
+      case 'job/stop':
+        return this.stopJob(this.conversation(params.conversation), params);
       case 'conversation/select_model':
         this.selectModel(this.conversation(params.conversation), params.selection ?? {});
         return null;
@@ -543,8 +614,9 @@ class Server {
       const result = this.handle(peer, frame.id, frame.method, frame.params ?? {});
       if (result !== undefined) peer.send({ id: frame.id, result });
     } catch (error) {
-      const tag = String(error?.message || error);
-      peer.send({ id: frame.id, error: { _tag: 'Cause', code: 0, message: tag, data: [{ _tag: 'Fail', error: { _tag: tag } }] } });
+      const message = String(error?.message || error);
+      const tag = error?.tag ?? message;
+      peer.send({ id: frame.id, error: { _tag: 'Cause', code: 0, message, data: [{ _tag: 'Fail', error: { _tag: tag, ...(error?.tag ? { message } : {}) } }] } });
     }
   }
 }

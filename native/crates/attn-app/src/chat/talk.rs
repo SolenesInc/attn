@@ -1,16 +1,17 @@
 //! What the person says to a chat from its tile: words from the composer, which the tile sends
 //! again under their request until the daemon answers them; an answer to a call the chat asks
-//! about; stop and continue; and the model and effort the chat asks next.
+//! about; stop and continue; the move of a command that holds the run to the background; and the
+//! model and effort the chat asks next.
 
 use std::collections::HashSet;
 
 use attn_client::{Chat, RowKind};
 use attn_protocol::{
-    ChatApproveMessage, ChatContinueMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage,
-    ChatStopMessage,
+    ChatApproveMessage, ChatBackgroundMessage, ChatContinueMessage, ChatModelMessage,
+    ChatResultMessage, ChatSendMessage, ChatStopMessage,
 };
 use attn_ui::Tokens;
-use attn_ui::system::{Button, Look, Size, Type, keys_hint, words};
+use attn_ui::system::{Button, Look, Size, Type, keycaps, keys_hint, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 use serde_json::Value;
 
@@ -73,9 +74,24 @@ pub(super) fn working(chat: &Chat) -> bool {
     status(chat) == Some("working")
 }
 
+pub(super) fn idle(chat: &Chat) -> bool {
+    status(chat) == Some("idle")
+}
+
+/// Whether the run waits on a command the chat runs, which can move to the background.
+fn waits_on_a_command(chat: &Chat) -> bool {
+    working(chat)
+        && chat.rows().rev().any(|row| {
+            let call = row.value();
+            row.kind() == Some(RowKind::Call)
+                && call.get("kind").and_then(Value::as_str) == Some("execute")
+                && call.get("status").and_then(Value::as_str) == Some("running")
+        })
+}
+
 /// Whether the chat's last run ended with no answer, so it can run again from there.
 fn ended_unanswered(chat: &Chat) -> bool {
-    status(chat) == Some("idle")
+    idle(chat)
         && chat
             .rows()
             .next_back()
@@ -386,6 +402,40 @@ fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
+/// Moves the command the run of the chat of `session` waits on to the background, where it goes
+/// on as a job while the run goes on. When the chat's server moves nothing, says why in its words.
+fn background(state: &mut State, session: &str, tx: &mut Tx) {
+    let session = session.to_owned();
+    state.act(
+        |request_id| ChatBackgroundMessage {
+            request_id,
+            session_id: session,
+            ..ChatBackgroundMessage::new()
+        },
+        Refused::Prefixed("Could not move the command to the background"),
+        |state, reply, tx| {
+            let Some(result) = reply.parse::<ChatResultMessage>() else {
+                return;
+            };
+            if result.moved.is_some_and(|moved| !moved.is_empty()) {
+                return;
+            }
+            let mut reasons: Vec<String> = Vec::new();
+            for held in result.held.unwrap_or_default() {
+                if !reasons.contains(&held.reason) {
+                    reasons.push(held.reason);
+                }
+            }
+            let why = match reasons.is_empty() {
+                true => "no command holds the run".to_owned(),
+                false => reasons.join("; "),
+            };
+            (state.window).notify(format!("Nothing moved to the background: {why}"), tx);
+        },
+        tx,
+    );
+}
+
 /// Sends again, under their own requests, the words and answers that left while the app could
 /// not reach the daemon or whose answer a lost connection took; keeps a newly asked call's
 /// answer in front of the keyboard of the chat `held` names.
@@ -443,18 +493,20 @@ pub(super) fn follow(state: &mut State, held: Option<(&str, &str)>, tx: &mut Tx)
     }
 }
 
-/// What the person writes and answers with, under a chat's rows: the call it asks about, while
-/// it asks, else the composer and what it can do now.
+/// What the person writes and answers with, under a chat's rows: its background `jobs`, the
+/// call it asks about, while it asks, then the composer and what it can do now.
 pub(super) fn dock(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
     chip: Option<&ChipWords>,
+    jobs: Option<El>,
     t: &Tokens,
 ) -> El {
     let asked = asking(chat, talk).map(|asking| ask(pane, session, &asking, t));
-    let parts = asked
+    let parts = jobs
         .into_iter()
+        .chain(asked)
         .chain([
             attn_ui::blocks::chat_composer(field(pane, session, talk, t), t),
             footer(pane, session, chat, chip, t),
@@ -537,10 +589,11 @@ fn field(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> El {
         })
 }
 
+const BACKGROUND_CHORD: &str = "ctrl+b";
 const CONTINUE_CHORD: &str = "mod+enter";
 const MODEL_CHORD: &str = "mod+shift+m";
 
-fn chord(spec: &str) -> rune::Chord {
+pub(super) fn chord(spec: &str) -> rune::Chord {
     rune::Chord::parse(spec).expect("a chat chord parses")
 }
 
@@ -548,15 +601,19 @@ fn chord_label(spec: &str) -> String {
     chord(spec).label_on(rune::KeyPlatform::current())
 }
 
-/// The chat's chords, from its composer or while it holds the keyboard: the continue chord runs
-/// again a run that ended without an answer, and the model chord opens the model and effort
-/// picker.
+/// The chat's chords, from its composer or while it holds the keyboard: the background chord
+/// moves the command the run waits on to the background, the continue chord runs again a run that
+/// ended without an answer, and the model chord opens the model and effort picker.
 pub(super) fn chords(state: &mut State, session: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(chat) = state.facts.chats.get(session) else {
         return false;
     };
     if chord(MODEL_CHORD).matches(ev) && super::state_line::names_a_model(chat) {
         crate::settings::open_route_picker(state, model_target(session), tx);
+        return true;
+    }
+    if chord(BACKGROUND_CHORD).matches(ev) && waits_on_a_command(chat) {
+        background(state, session, tx);
         return true;
     }
     if chord(CONTINUE_CHORD).matches(ev) && ended_unanswered(chat) {
@@ -627,6 +684,17 @@ fn footer(pane: &str, session: &str, chat: &Chat, chip: Option<&ChipWords>, t: &
     };
     let mut acts = Vec::new();
     if working(chat) {
+        if waits_on_a_command(chat) {
+            let keys = chord(BACKGROUND_CHORD).keycaps_on(rune::KeyPlatform::current());
+            acts.push(keycaps(keys, t).a11y_hidden());
+            acts.push(act(
+                "Background",
+                "background",
+                chord_label(BACKGROUND_CHORD),
+                Look::Plain,
+                background,
+            ));
+        }
         acts.push(act("Stop", "stop", "Escape".to_owned(), Look::Plain, stop));
     } else {
         if ended_unanswered(chat) {

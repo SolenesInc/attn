@@ -1,12 +1,13 @@
 //! The gallery's story for a chat's rows: a person's message, a work row open on its calls, an
-//! open call with its change and output (cut short in `Cut`), a notice, and the strip under them.
+//! open call with its change and output (cut short in `Cut`), a notice, the strip under them, and
+//! the dock with the chat's background jobs over its composer.
 
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
     CallLine, CallMark, DiffSign, Kept, Setup, call_detail, chat_ask, chat_composer, chat_dock,
-    chat_field, chat_footer, chat_notice, chat_row, chat_rows, chat_state, person_said,
-    within_work, work_line,
+    chat_field, chat_footer, chat_jobs, chat_notice, chat_row, chat_rows, chat_state, job_line,
+    person_said, within_work, work_line,
 };
 use crate::colors::scheme_for;
 use crate::system::{Button, FieldState, Look, Size, Type, keys_hint, line_box, words};
@@ -231,18 +232,11 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .child(said("Fixed: the loop now reads to the end of the input."));
     let strip = chat_state(
         "chat.state",
-        vec![
-            (
-                "chat.status".to_owned(),
-                "Waiting for you: 1 approval".to_owned(),
-                t.state_approval,
-            ),
-            (
-                "chat.jobs".to_owned(),
-                "1 job in the background".to_owned(),
-                t.text_secondary,
-            ),
-        ],
+        vec![(
+            "chat.status".to_owned(),
+            "Waiting for you: 1 approval".to_owned(),
+            t.state_approval,
+        )],
         vec![
             ("chat.model".to_owned(), "Opus 5.5 · high".to_owned()),
             ("chat.tokens".to_owned(), "48.2k tokens".to_owned()),
@@ -271,9 +265,52 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         )],
         &t,
     );
+    let job = |key: &str, kind: &'static rune::Icon, title: &str, by: Option<&str>, on: bool| {
+        let stop = El::from(
+            Button::new("Stop")
+                .look(Look::Quiet)
+                .size(Size::Small)
+                .build(&t),
+        )
+        .key(format!("{key}.stop"));
+        job_line(kind, subject(title), by.map(str::to_owned), stop, on, &t).key(key.to_owned())
+    };
+    let jobs = chat_jobs(
+        "chat.jobs",
+        "3 jobs in the background".to_owned(),
+        vec![
+            keys_hint(["⌘", "⌫"], "stop", &t),
+            El::from(
+                Button::new("Stop all")
+                    .look(Look::Quiet)
+                    .size(Size::Small)
+                    .build(&t),
+            )
+            .key("chat.jobs.stop_all"),
+        ],
+        vec![
+            job(
+                "chat.job.dev",
+                &crate::icon::TERMINAL,
+                "bun run dev",
+                None,
+                false,
+            ),
+            job(
+                "chat.job.site",
+                &crate::icon::TERMINAL,
+                "pnpm --dir website dev",
+                Some("Claude Code"),
+                true,
+            ),
+            job("chat.job.scout", &crate::icon::AGENT, "scout", None, false),
+        ],
+        &t,
+    );
     let writing = chat_dock(
         "chat.dock",
         vec![
+            jobs,
             chat_composer(
                 chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
                 &t,

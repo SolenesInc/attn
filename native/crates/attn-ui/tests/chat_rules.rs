@@ -174,6 +174,33 @@ fn a_call_line_stands_one_line_high_with_its_mark_at_its_end_however_long_its_su
     }
 }
 
+#[test]
+fn a_job_line_stands_one_line_high_with_its_stop_whole_at_its_end_however_long_its_title() {
+    for dark in [true, false] {
+        for variant in VARIANTS {
+            let rt = story(dark, variant);
+            let list = rect(&rt, "chat.jobs");
+            for key in ["chat.job.dev", "chat.job.site", "chat.job.scout"] {
+                let line = rect(&rt, key);
+                assert!(
+                    (line[3] - 32.0).abs() < 0.5,
+                    "{variant} {key}: a 24-point line in its row's inset, {line:?}"
+                );
+                assert!(
+                    line[0] >= list[0] - 0.5 && line[0] + line[2] <= list[0] + list[2] + 0.5,
+                    "{variant} {key}: {line:?} stands within its list {list:?}"
+                );
+                let stop = rect(&rt, &format!("{key}.stop"));
+                assert!(
+                    stop[2] >= width_of("Stop".to_owned(), Type::Small)
+                        && stop[0] + stop[2] <= line[0] + line[2] + 0.5,
+                    "{variant} {key}: its stop {stop:?} is whole and ends within the line {line:?}"
+                );
+            }
+        }
+    }
+}
+
 fn children(rt: &Runtime<()>, key: &str) -> Vec<ElementInfo> {
     let outer = rt
         .playground_element(key)

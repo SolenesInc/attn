@@ -22,7 +22,7 @@ pub(super) fn build(state: &State, session: &str, i: usize, t: &Tokens) -> El {
         return rune::el();
     };
     let open = tile.open.contains(&item.key);
-    let selected = tile.selected.as_deref() == Some(item.key.as_str());
+    let selected = tile.row() == Some(item.key.as_str());
     let unfolded = (open && item.row.kind() == Some(RowKind::Work))
         .then(|| tile.chat.as_ref()?.unfolded(item.row.id()))
         .flatten();
@@ -123,30 +123,40 @@ fn markdown(source: &str, streaming: bool, t: &Tokens) -> El {
 
 fn call(value: &Value, opens: Option<bool>, t: &Tokens) -> El {
     let status = text(value, "status");
+    let background = value.get("background").and_then(Value::as_str);
     let over = !matches!(status, "running" | "waiting");
     let diff = value.get("diff");
+    let does = |status| verb(text(value, "kind"), text(value, "name"), status);
     let line = CallLine {
         kind: kind_icon(text(value, "kind")),
-        verb: verb(text(value, "kind"), text(value, "name"), status),
+        verb: match background {
+            Some("working") => format!("{} in the background", does("running")),
+            Some(_) => format!("{} in the background", does(status)),
+            None => does(status),
+        },
         subject: value
             .get("subject")
             .and_then(Value::as_str)
             .map(str::to_owned),
-        summary: value
-            .get("summary")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        summary: match background {
+            Some("stopped") => Some("stopped".to_owned()),
+            Some("cut off") => Some("cut off by a restart".to_owned()),
+            _ => value
+                .get("summary")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        },
         added: diff.and_then(|d| d.get("added")).and_then(Value::as_i64),
         removed: diff.and_then(|d| d.get("removed")).and_then(Value::as_i64),
-        took: over
+        took: (over && background.is_none())
             .then(|| value.get("ms").and_then(Value::as_f64))
             .flatten()
             .map(took),
-        mark: match status {
-            "running" => CallMark::Running,
+        mark: match background.unwrap_or(status) {
+            "running" | "working" => CallMark::Running,
             "waiting" => CallMark::Waiting,
             "failed" | "denied" => CallMark::Failed,
-            "interrupted" => CallMark::Interrupted,
+            "interrupted" | "stopped" | "cut off" => CallMark::Interrupted,
             _ => CallMark::Done,
         },
         opens,

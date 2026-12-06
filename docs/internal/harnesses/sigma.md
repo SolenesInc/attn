@@ -23,13 +23,12 @@ adding claims: [Harness behavior](../harnesses.md).
   `live`, `usage`) `[a079c5e]`. From 8 a conversation's jobs are the `jobs`
   document and a job's end is a `job_report` entry, each naming who runs the
   job (`by`); attn reads neither `[5d78542]`. From 9 the server serves
-  `conversation/background`, which moves a running call to the background,
-  and `job/stop`, a call row whose work is a job carries `background`, the
-  timeline's `state.jobs` names who runs each item (`by`) and lists a worker
-  with an assignment in flight as kind `agent`, and the view carries the
-  `agents` document `[3d64ab9]`. attn calls neither method and reads none
-  of the additions; its chat tile counts the items of `state.jobs` whatever
-  their kind.
+  `conversation/background` and `job/stop` (below), a call row whose work is
+  a job carries `background`, the timeline's `state.jobs` names who runs each
+  item (`by`) and lists a worker with an assignment in flight as kind
+  `agent`, and the view carries the `agents` document `[3d64ab9]`. attn's
+  chat tile lists the items of `state.jobs` whatever their kind and reads a
+  call row's `background`; attn does not read the `agents` document.
   `conversation/list` requires a `null` payload and rejects `{}` (`Expected null`) `[43ebbba]`.
 - **Authors:** every mutating RPC (`conversation/submit`,
   `conversation/interrupt`, `conversation/compact`, …) requires
@@ -66,6 +65,23 @@ adding claims: [Harness behavior](../harnesses.md).
   arriving mid-stop are not withdrawn `[9fbd582]`. An optional `requestId`
   names the stop: the interrupted notice row carries it and the withdrawn
   inputs, with their authors, from the same commit `[de69dbb]`.
+- **`conversation/background`:** moves each command call that holds the named
+  conversation's run to a job and answers `{moved: [{call, job}], held:
+  [{call, reason}]}`, both empty when no call holds the run. The moved call's
+  row turns `status: "done"` with `background: "working"`, and the run goes
+  on without its result. A held call's `reason` is a sentence for a person:
+  `<harness> cannot move a running call` for a call of Claude Code or agy,
+  `the <name> call runs nothing that can be moved to the background` for a
+  call that is not a command `[3d64ab9]`.
+- **`job/stop`:** stops the job `{conversation, job}` names from
+  `state.jobs`. It fails `NoSuchJob`, `JobEnded` with the state the job
+  ended in, or `CannotStopOneJob` for a job of a harness that stops only all
+  of a conversation's jobs at once (agy); each failure's `message` is a
+  sentence for a person. A stopped job leaves `state.jobs`, its call row
+  reads `background: "stopped"`, and an inbound row `{source: "job", status:
+  "stopped"}` reports it. On a worker's job it interrupts the worker's run.
+  The interrupt of an idle conversation stops every job but a worker's, and
+  is the only stop agy's jobs take `[3d64ab9]`.
 - **`conversation/compact`:** waits for the next step or end of a running turn
   and returns `outcome: compacted | nothing_to_compact | failed | stopped`
   `[a903aa0]`.
