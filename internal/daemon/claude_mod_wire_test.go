@@ -258,6 +258,14 @@ func TestAfterEscAnAskAnswerWaitsForTheUsersNextPrompt(t *testing.T) {
 	submittedAtTurnEnd(t, run, cacheAnswerText, true)
 }
 
+// advanceWhileTheModPolls moves the stepped clock by d once the fake agent's mod holds a poll open, so the daemon does not
+// take the jump for a mod that fell silent.
+func advanceWhileTheModPolls(w *world, d time.Duration) {
+	w.T.Helper()
+	w.awaitArmed(claudemod.PollHoldTimer)
+	w.advance(d)
+}
+
 func TestAfterEscAttnsMailWaitsOutTheStopHoldAndIsThenTypedOnce(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -273,7 +281,7 @@ func TestAfterEscAttnsMailWaitsOutTheStopHoldAndIsThenTypedOnce(t *testing.T) {
 	modEvent(t, run, fakeagent.ModEventRefusedStop, inboxDoorbell)
 
 	w.awaitTimer(daemon.StopHoldTimer)
-	w.advance(harness.StopHold)
+	advanceWhileTheModPolls(w, harness.StopHold)
 	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || run.ThroughMod {
 		t.Fatalf("once the stop's hold ended the agent took %q (through the mod: %t), want the ring typed", got, run.ThroughMod)
 	}

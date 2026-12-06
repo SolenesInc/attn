@@ -72,11 +72,13 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   shorter than `bridge.StallAfter` and `AwaitTimer(bridge.StallTimer)` after
   each, or use `s.FireTimers(bridge.RetryTimer)` when a redial retry may or may
   not be armed.
-- **Stepping a stack with a real Claude's mod.** Claude's clock does not step,
-  so an `Advance` past the mod's reach window (`claudemod.ReachTimer`) while
-  the mod is between two polls reads to the daemon as a mod that fell silent,
-  and the daemon forgets the mod. Advance once `s.AwaitArmed(claudemod.PollHoldTimer)` shows a poll
-  open.
+- **Stepping a clock past the Claude mod's reach window.** The mod's clock,
+  real Claude's or the fake agent's, does not step, so an advance past the
+  reach window (`claudemod.ReachTimer`) while the mod is between two polls
+  reads to the daemon as a mod that fell silent, and the daemon forgets the
+  mod. Advance once the mod holds a poll open:
+  `s.AwaitArmed(claudemod.PollHoldTimer)` in a stack,
+  `w.awaitArmed(claudemod.PollHoldTimer)` in a world.
 
 ### Time
 

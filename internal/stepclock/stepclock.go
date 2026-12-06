@@ -278,6 +278,12 @@ func (c *Clock) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 	return c.pending.await(ctx, &c.mu, name)
 }
 
+// AwaitArmed waits until a timer named name is armed now, however long ago it was armed. Unlike AwaitTimer, it neither
+// waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
+func (c *Clock) AwaitArmed(ctx context.Context, name Name) bool {
+	return c.pending.awaitArmed(ctx, &c.mu, name)
+}
+
 // pending tracks armed timers by key, so a waiter can tell a timer armed after its mark from an older one.
 type pending[K comparable] struct {
 	timers   map[K]armedTimer

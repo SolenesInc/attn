@@ -433,6 +433,20 @@ func (w *world) awaitTimer(name stepclock.Name) {
 	}
 }
 
+// awaitArmed waits until a timer named name is armed now, however long ago it was armed. It neither waits for nor moves
+// the awaitTimer mark.
+func (w *world) awaitArmed(name stepclock.Name) {
+	w.T.Helper()
+	if w.bubbled {
+		w.T.Fatal("awaitArmed reads the stepped clock, which a world inBubble does not have")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	if !w.clock.AwaitArmed(ctx, name) {
+		w.T.Fatalf("awaitArmed(%s): no such timer armed within %s", name, fakeagent.HangGuard)
+	}
+}
+
 // elapse moves the fake clock without draining work held by an external process.
 func (w *world) elapse(d time.Duration) {
 	w.T.Helper()
