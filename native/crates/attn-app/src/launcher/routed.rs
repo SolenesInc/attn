@@ -288,33 +288,23 @@ fn named_part(part: &str) -> bool {
 /// The identity text names when it is shaped as one: `host/owner/name`, or `owner/name`, which means
 /// the one repository of that owner and name the machines hold, else that owner and name on github.com.
 fn identity_for(text: &str, known: &[Repository]) -> Option<String> {
-    let typed = text.trim();
-    let parts: Vec<&str> = typed.split('/').collect();
-    if !parts.iter().all(|p| named_part(&p.to_lowercase())) {
+    let lower = text.trim().to_lowercase();
+    let parts: Vec<&str> = lower.split('/').collect();
+    if !parts.iter().all(|p| named_part(p)) {
         return None;
     }
-    let known_as = |identity: &str| {
-        known
-            .iter()
-            .find(|r| r.identity.eq_ignore_ascii_case(identity))
-            .map(|r| r.identity.clone())
-    };
     match parts.as_slice() {
-        [host, _, _] if host.contains('.') => {
-            Some(known_as(typed).unwrap_or_else(|| typed.to_owned()))
-        }
+        [host, _, _] if host.contains('.') => Some(lower.clone()),
         [_, _] => {
             let matching: Vec<&Repository> = known
                 .iter()
                 .filter(|r| {
-                    r.identity
-                        .split_once('/')
-                        .is_some_and(|(_, short)| short.eq_ignore_ascii_case(typed))
+                    r.identity.split_once('/').map(|(_, short)| short) == Some(lower.as_str())
                 })
                 .collect();
             Some(match matching.as_slice() {
                 [one] => one.identity.clone(),
-                _ => format!("github.com/{typed}"),
+                _ => format!("github.com/{lower}"),
             })
         }
         _ => None,
@@ -327,17 +317,12 @@ fn identity_for(text: &str, known: &[Repository]) -> Option<String> {
 fn offerable(text: &str, known: &[Repository]) -> Option<String> {
     let identity = identity_for(text, known)?;
     let needle = text.trim().to_lowercase();
-    if known
-        .iter()
-        .any(|r| r.identity.eq_ignore_ascii_case(&identity))
-    {
+    if known.iter().any(|r| r.identity == identity) {
         return Some(identity);
     }
-    let lower = identity.to_lowercase();
-    let on_the_way = known.iter().any(|r| {
-        r.identity.to_lowercase().starts_with(&lower)
-            || short(&r.identity).to_lowercase().starts_with(&needle)
-    });
+    let on_the_way = known
+        .iter()
+        .any(|r| r.identity.starts_with(&identity) || short(&r.identity).starts_with(&needle));
     (!on_the_way).then_some(identity)
 }
 
@@ -564,7 +549,7 @@ pub(crate) fn read(state: &mut State, which: Which, opening: u64, tx: &mut Tx) {
             request_id: id,
             ..RepositoriesReadMessage::new()
         },
-        move |state, reply, _| {
+        move |state, reply, tx| {
             let result: Option<RepositoriesReadResultMessage> = reply.parse();
             let Some(launcher) = this(state, which, opening) else {
                 return;
@@ -573,6 +558,7 @@ pub(crate) fn read(state: &mut State, which: Which, opening: u64, tx: &mut Tx) {
                 Some(result) => Reading::Read(result.repositories),
                 None => Reading::Failed,
             };
+            super::enter_when_rows_arrive(state, which, tx);
         },
         tx,
     );

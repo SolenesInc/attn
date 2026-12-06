@@ -31,27 +31,6 @@ func sendPullRequestSpawn(app *testworld.Peer, checkout, cloneURL, branch string
 	})
 }
 
-func TestCheckingOutAnExistingRemoteBranchFetchesItFirst(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	repo := newRepo(t, "shop")
-	pluginWorktreeOrigin(t, repo)
-	pusher := filepath.Join(t.TempDir(), "pusher")
-	runGit(t, "", "clone", "-q", filepath.Join(filepath.Dir(repo), "origin.git"), pusher)
-	head := commitFile(t, pusher, "late.txt", "late\n")
-	runGit(t, pusher, "push", "-q", "origin", "HEAD:feature/late")
-
-	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "origin/feature/late", Existing: protocol.Ptr(true)})
-
-	if result := awaitSpawnResult(app, id); !result.Success {
-		t.Fatalf("spawn_result = %+v, want a branch pushed after the last fetch checked out", result)
-	}
-	path := filepath.Join(filepath.Dir(repo), "shop--feature-late")
-	if got := strings.TrimSpace(runGit(t, path, "rev-parse", "HEAD")); got != head {
-		t.Errorf("the worktree at %s is at %s, want the pushed %s", path, got, head)
-	}
-}
-
 func launchKinds(launch *protocol.SessionLaunch) []string {
 	var kinds []string
 	for _, step := range launch.Steps {

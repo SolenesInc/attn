@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -401,4 +402,49 @@ func TestAPinAndADefaultCloneAreKeptUntilClearedOrTheirMachineIsForgotten(t *tes
 			t.Errorf("after the home forgot far, shop = %+v; want no pin and only the home's default clone %s", listed, shop)
 		}
 	})
+}
+
+func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBranchFetchingItFirst(t *testing.T) {
+	forge := t.TempDir()
+	origin := filepath.Join(forge, "acme", "shop.git")
+	runGit(t, "", "init", "-q", "--bare", "-b", "main", origin)
+	pusher := cloneAt(t, filepath.Join(t.TempDir(), "pusher"), origin)
+	runGit(t, pusher, "push", "-q", "origin", "main")
+	feature := commitFile(t, pusher, "feature.txt", "feature\n")
+	runGit(t, pusher, "push", "-q", "origin", "HEAD:feature")
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url.file://"+forge+"/.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "https://forge.test/")
+	w := newWorld(t)
+	app := w.App()
+	projects := resolverOn(t, app)
+
+	start := func(branch string) (protocol.SessionLaunch, protocol.SpawnResultMessage) {
+		t.Helper()
+		msg := routedStart(app, routedRepository, "")
+		msg.Worktree = &protocol.LaunchWorktree{Branch: "origin/" + branch, Existing: protocol.Ptr(true)}
+		app.Send(msg)
+		placed := testworld.AwaitSession(app, string(msg.ID), func(s protocol.Session) bool { return s.Launch != nil })
+		return *placed.Launch, awaitSpawnResult(app, string(msg.ID))
+	}
+
+	launch, result := start("feature")
+	if kinds := launchKinds(&launch); !slices.Equal(kinds, []string{"repository", "worktree", "terminal"}) {
+		t.Errorf("the launch's steps = %v; want the repository step, which clones, before the worktree step", kinds)
+	}
+	if !result.Success {
+		t.Fatalf("starting %s on origin/feature with no clone = %+v; want it cloned and checked out", routedRepository, result)
+	}
+	if got := strings.TrimSpace(runGit(t, filepath.Join(projects, "shop--feature"), "rev-parse", "HEAD")); got != feature {
+		t.Errorf("the worktree of the new clone is at %s; want origin/feature's %s", got, feature)
+	}
+
+	late := commitFile(t, pusher, "late.txt", "late\n")
+	runGit(t, pusher, "push", "-q", "origin", "HEAD:late")
+	if _, result := start("late"); !result.Success {
+		t.Fatalf("starting on origin/late, pushed after the clone = %+v; want the branch fetched and checked out", result)
+	}
+	if got := strings.TrimSpace(runGit(t, filepath.Join(projects, "shop--late"), "rev-parse", "HEAD")); got != late {
+		t.Errorf("the worktree of the late branch is at %s; want %s", got, late)
+	}
 }

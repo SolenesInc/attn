@@ -4,8 +4,7 @@ use attn_app::Action;
 use attn_protocol::{
     AuthorState, AuthorsUpdatedMessage, FetchPRDetailsResultMessage, GitHubHostsUpdatedMessage,
     InitialStateMessage, PR, PRActionResultMessage, PRsUpdatedMessage, RateLimitedMessage,
-    RefreshPRsResultMessage, RepoState, ReposUpdatedMessage, RepositoryPlacement,
-    RepositoryResolveResultMessage, SpawnResultMessage,
+    RefreshPRsResultMessage, RepoState, ReposUpdatedMessage, SpawnResultMessage,
 };
 use attn_testkit::{Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -921,8 +920,7 @@ fn a_new_worktree_session_from_home_is_one_launch_that_clones_and_checks_out_the
 }
 
 #[test]
-fn with_the_resolver_on_a_new_worktree_session_opens_the_branch_in_the_clone_the_home_names() {
-    const CLONE: &str = "/home/me/work/attn";
+fn with_the_resolver_on_a_new_worktree_session_is_one_spawn_naming_the_repository_and_the_branch() {
     let mut world = start(
         with_projects_and(
             one_desktop(vec![]),
@@ -933,40 +931,22 @@ fn with_the_resolver_on_a_new_worktree_session_opens_the_branch_in_the_clone_the
             ..pr("r1", 10, "reviewer", "review this")
         }],
     );
-    world
-        .daemon
-        .on("repository_resolve", |r| {
-            message(RepositoryResolveResultMessage {
-                request_id: r["request_id"].as_str().map(str::to_owned),
-                success: true,
-                identity: Some("github.com/victorarias/attn".into()),
-                placement: Some(RepositoryPlacement {
-                    identity: "github.com/victorarias/attn".into(),
-                    host: "machine-home".into(),
-                    path: CLONE.into(),
-                    rule: "the only clone".into(),
-                    ..RepositoryPlacement::default()
-                }),
-                ..RepositoryResolveResultMessage::new()
-            })
+    world.daemon.on("spawn_session", |r| {
+        message(SpawnResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            ..SpawnResultMessage::new()
         })
-        .on("spawn_session", |r| {
-            message(SpawnResultMessage {
-                id: r["id"].as_str().unwrap().into(),
-                success: true,
-                ..SpawnResultMessage::new()
-            })
-        });
+    });
 
     click(&mut world, "home.pr.r1.new");
 
-    let resolved = world.daemon.sent_of("repository_resolve");
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(resolved[0]["repo"], "github.com/victorarias/attn");
-    assert_eq!(resolved[0]["place"], true);
+    assert!(world.daemon.sent_of("repository_resolve").is_empty());
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["cwd"], CLONE, "not the projects folder's attn");
+    assert_eq!(spawned[0]["repository"], "github.com/victorarias/attn");
+    assert_eq!(spawned[0]["cwd"], "");
+    assert!(spawned[0]["host"].is_null());
     assert_eq!(
         spawned[0]["worktree"],
         serde_json::json!({"branch": "origin/feature", "existing": true})

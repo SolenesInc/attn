@@ -3889,6 +3889,7 @@ enum Routed {
     Rows,
     Places,
     Cold,
+    Tips,
 }
 
 /// The launcher with repository_resolver_enabled on: shop cloned on this machine and on
@@ -4026,6 +4027,10 @@ fn launcher_routed(dark: bool, step: Routed) {
         Routed::Cold => {
             world.gesture(|app| app.type_text("acme/billing"));
             "launcher-routed-clone"
+        }
+        Routed::Tips => {
+            world.gesture(|app| app.type_text("?"));
+            "launcher-routed-tips"
         }
     };
     snap(&mut world, name, dark);
@@ -11777,6 +11782,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("launcher_routed_clone", || {
             launcher_routed(dark, Routed::Cold)
+        });
+        scene("launcher_routed_tips", || {
+            launcher_routed(dark, Routed::Tips)
         });
         scene("shortcuts", || shortcuts(dark));
         scene("agent_palette", || agent_palette(dark));

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "1289130f0d31";
+pub const PROTOCOL_VERSION: &str = "e3365aa8429b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3147,6 +3147,8 @@ impl CourierEndedEvent {
 pub struct CreateWorktreeFromBranchMessage {
     pub branch: String,
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetch: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub main_repo: String,
@@ -13424,6 +13426,8 @@ pub struct SessionLaunch {
     pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_worktree: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub steps: Vec<LaunchStep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16658,8 +16662,6 @@ pub struct WebSocketEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_ref: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cloned: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cmd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cols: Option<i64>,
@@ -16770,8 +16772,6 @@ pub struct WebSocketEvent {
     pub success: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sweep_entry: Option<WorktreeSweepEntry>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

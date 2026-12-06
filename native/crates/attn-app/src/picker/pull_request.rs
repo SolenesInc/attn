@@ -1,8 +1,5 @@
 use attn_client::FETCH_PR_DETAILS_ID;
-use attn_protocol::{
-    FetchPRDetailsMessage, FetchPRDetailsResultMessage, LaunchWorktree, PR,
-    RepositoryResolveMessage, RepositoryResolveResultMessage,
-};
+use attn_protocol::{FetchPRDetailsMessage, FetchPRDetailsResultMessage, LaunchWorktree, PR};
 use rune::Tx;
 
 use super::{Direction, PROJECTS, Spawn, spawn};
@@ -92,16 +89,23 @@ fn fetch_branch(state: &mut State, checkout: Checkout, tx: &mut Tx) {
     );
 }
 
+/// Opens the branch in a new worktree. With the repository resolver on, the home finds or clones
+/// the repository where it routes it, and the launch fetches the branch.
 fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
-    if crate::launcher::routed::enabled(state) {
-        resolve(state, checkout, branch, tx);
-        return;
-    }
-    let clone_url = checkout.clone_url();
+    let routed = crate::launcher::routed::enabled(state);
+    let (path, clone_url, repository) = if routed {
+        (
+            String::new(),
+            None,
+            Some(format!("{}/{}", checkout.host, checkout.repo)),
+        )
+    } else {
+        (checkout.local.clone(), Some(checkout.clone_url()), None)
+    };
     spawn(
         state,
         Spawn {
-            path: checkout.local,
+            path,
             agent: checkout.agent,
             yolo: false,
             desktop: checkout.desktop,
@@ -112,63 +116,10 @@ fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
             worktree: Some(LaunchWorktree {
                 branch: format!("origin/{branch}"),
                 existing: Some(true),
-                clone_url: Some(clone_url),
+                clone_url,
                 starting_from: None,
             }),
-            repository: None,
-        },
-        tx,
-    );
-}
-
-/// Opens the branch in the clone the home's resolver names, cloning the repository into the
-/// projects folder when the home has none. The launch fetches the branch.
-fn resolve(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
-    let repo = format!("{}/{}", checkout.host, checkout.repo);
-    state.ask(
-        |id| RepositoryResolveMessage {
-            repo,
-            place: true,
-            request_id: Some(id),
-            ..RepositoryResolveMessage::new()
-        },
-        move |state, reply, tx| {
-            let result: Option<RepositoryResolveResultMessage> = reply.parse();
-            let placement = match result {
-                Some(RepositoryResolveResultMessage {
-                    placement: Some(placement),
-                    ..
-                }) => placement,
-                Some(RepositoryResolveResultMessage { error, .. }) => {
-                    let why = error.unwrap_or_default();
-                    return state.window.notify(
-                        format!("Could not find {} on this machine. {why}", checkout.repo),
-                        tx,
-                    );
-                }
-                None => return,
-            };
-            spawn(
-                state,
-                Spawn {
-                    path: placement.path,
-                    agent: checkout.agent,
-                    yolo: false,
-                    desktop: checkout.desktop,
-                    anchor: None,
-                    direction: Direction::Vertical,
-                    label: Some(checkout.subject),
-                    host: None,
-                    worktree: Some(LaunchWorktree {
-                        branch: format!("origin/{branch}"),
-                        existing: Some(true),
-                        clone_url: None,
-                        starting_from: None,
-                    }),
-                    repository: None,
-                },
-                tx,
-            );
+            repository,
         },
         tx,
     );

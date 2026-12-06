@@ -3599,6 +3599,9 @@ type CreateWorktreeFromBranchMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Fetch corresponds to the JSON schema field "fetch".
+	Fetch *bool `json:"fetch,omitempty,omitzero"`
+
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
@@ -15273,6 +15276,9 @@ type SessionLaunch struct {
 	// MadeWorktree corresponds to the JSON schema field "made_worktree".
 	MadeWorktree *string `json:"made_worktree,omitempty,omitzero"`
 
+	// Repository corresponds to the JSON schema field "repository".
+	Repository *string `json:"repository,omitempty,omitzero"`
+
 	// Steps corresponds to the JSON schema field "steps".
 	Steps []LaunchStep `json:"steps"`
 
@@ -19102,9 +19108,6 @@ type WebSocketEvent struct {
 	// BaseRef corresponds to the JSON schema field "base_ref".
 	BaseRef *string `json:"base_ref,omitempty,omitzero"`
 
-	// Cloned corresponds to the JSON schema field "cloned".
-	Cloned *bool `json:"cloned,omitempty,omitzero"`
-
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd *string `json:"cmd,omitempty,omitzero"`
 
@@ -19275,9 +19278,6 @@ type WebSocketEvent struct {
 
 	// SweepEntry corresponds to the JSON schema field "sweep_entry".
 	SweepEntry *WorktreeSweepEntry `json:"sweep_entry,omitempty,omitzero"`
-
-	// TargetPath corresponds to the JSON schema field "target_path".
-	TargetPath *string `json:"target_path,omitempty,omitzero"`
 
 	// TileID corresponds to the JSON schema field "tile_id".
 	TileID *string `json:"tile_id,omitempty,omitzero"`

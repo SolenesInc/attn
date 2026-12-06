@@ -62,18 +62,23 @@ func handlerPlugins(handlers []pluginSurfaceHandler) []string {
 	return plugins
 }
 
+// launchWorktreeSteps reads the repository and makes the worktree. A start that names a repository
+// reads it in its repository step, once that step has found or cloned it.
 func (d *Daemon) launchWorktreeSteps(req *spawnRequest) []launchStep {
 	if req.msg.Worktree == nil {
 		return nil
 	}
+	var steps []launchStep
 	if host := protocol.Deref(req.msg.Host); host != "" {
 		on := " on " + d.outpostName(host)
-		return []launchStep{
-			{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindRepository, Label: "Read " + filepath.Base(req.cwd) + on}, run: func(ctx context.Context) error { return d.readRemoteLaunchRepository(ctx, req) }},
-			{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktree, Label: worktreeStepLabel(req.msg.Worktree) + on}, run: func(ctx context.Context) error { return d.makeRemoteLaunchWorktree(ctx, req) }},
+		if req.repository == nil {
+			steps = append(steps, launchStep{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindRepository, Label: "Read " + filepath.Base(req.cwd) + on}, run: func(ctx context.Context) error { return d.readWorktreeRepository(ctx, req) }})
 		}
+		return append(steps, launchStep{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktree, Label: worktreeStepLabel(req.msg.Worktree) + on}, run: func(ctx context.Context) error { return d.makeRemoteLaunchWorktree(ctx, req) }})
 	}
-	steps := []launchStep{{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindRepository, Label: repositoryStepLabel(req)}, run: func(ctx context.Context) error { return d.readLaunchRepository(ctx, req) }}}
+	if req.repository == nil {
+		steps = append(steps, launchStep{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindRepository, Label: repositoryStepLabel(req)}, run: func(ctx context.Context) error { return d.readWorktreeRepository(ctx, req) }})
+	}
 	for _, plugin := range req.worktree.BeforeCreate {
 		steps = append(steps, d.worktreeHookStep(req, plugin, worktreeBeforeCreateSurface, "Run "+plugin+" before creating the worktree", func() any {
 			return req.worktreeRequest().beforeCreate()
@@ -125,12 +130,20 @@ func worktreeStepLabel(worktree *protocol.LaunchWorktree) string {
 func (req *spawnRequest) worktreeRequest() worktreeRequest {
 	return worktreeRequest{
 		mainRepo: req.worktree.MainRepo, branch: req.msg.Worktree.Branch, startingFrom: req.worktree.StartingFrom, existing: protocol.Deref(req.msg.Worktree.Existing),
-		recovering: req.policy.resumesLaunch,
+		fetch: req.repository != nil, recovering: req.policy.resumesLaunch,
 	}
 }
 
 func (req *spawnRequest) worktreeOwner() *protocol.DelegationWorktreeOwner {
 	return &protocol.DelegationWorktreeOwner{Token: string(req.msg.ID), Recovering: req.policy.resumesLaunch}
+}
+
+// readWorktreeRepository reads the repository a new worktree is made from, on the launch's machine.
+func (d *Daemon) readWorktreeRepository(ctx context.Context, req *spawnRequest) error {
+	if protocol.Deref(req.msg.Host) != "" {
+		return d.readRemoteLaunchRepository(ctx, req)
+	}
+	return d.readLaunchRepository(ctx, req)
 }
 
 func (d *Daemon) readLaunchRepository(ctx context.Context, req *spawnRequest) error {
@@ -303,6 +316,7 @@ func (d *Daemon) makeRemoteLaunchWorktree(ctx context.Context, req *spawnRequest
 	if protocol.Deref(asked.Existing) {
 		result, err = Call[protocol.WorktreeCreation](ctx, d.router(), protocol.CreateWorktreeFromBranchMessage{
 			Cmd: protocol.CmdCreateWorktreeFromBranch, Host: req.msg.Host, Owner: owner, MainRepo: req.worktree.MainRepo, Branch: asked.Branch,
+			Fetch: protocol.Ptr(req.repository != nil),
 		})
 	} else {
 		result, err = Call[protocol.WorktreeCreation](ctx, d.router(), protocol.CreateWorktreeMessage{

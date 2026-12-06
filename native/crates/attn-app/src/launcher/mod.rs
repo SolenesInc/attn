@@ -92,6 +92,9 @@ pub(crate) struct Launcher {
     replaces: Option<String>,
     /// Wall-clock milliseconds when the launcher last counted how long it waits.
     pub(crate) now_ms: i64,
+    /// Enter pressed before the rows it would start arrived: the text it was pressed on, and
+    /// whether it asked for a terminal.
+    enter_waits: Option<(String, bool)>,
 }
 
 /// A repository's destinations: a new worktree from its default or current branch, its main
@@ -469,6 +472,7 @@ impl Launcher {
             catalogs: BTreeMap::new(),
             place: None,
             repositories: Reading::Off,
+            enter_waits: None,
             places: None,
             problem: None,
             busy: false,
@@ -955,6 +959,14 @@ impl Launcher {
         self.first_row_in(state, &self.rows(state))
     }
 
+    fn waits_for_rows(&self) -> bool {
+        match self.repositories {
+            Reading::Off => false,
+            Reading::Asking => true,
+            Reading::Read(_) | Reading::Failed => !self.fresh,
+        }
+    }
+
     fn first_row_in(&self, state: &State, rows: &[Row]) -> Option<usize> {
         match self.address(state) {
             Address::Browse { .. } => None,
@@ -1160,6 +1172,7 @@ pub(crate) fn opened(state: &mut State, which: Which, tx: &mut Tx) {
             for showing in [Which::Dialog, Which::Inline] {
                 fetch_wanted(state, showing, tx);
             }
+            enter_when_rows_arrive(state, which, tx);
         },
         tx,
     );
@@ -1744,6 +1757,10 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
                     let row = selected.and_then(|i| rows.get(i)).cloned();
                     if row.is_some() || browsing {
                         launch(state, which, row, terminal, None, tx);
+                    } else if launcher.waits_for_rows() {
+                        let text = launcher.query.text.clone();
+                        let launcher = state.window.launching.launcher_mut(which).expect("open");
+                        launcher.enter_waits = Some((text, terminal));
                     }
                 }
             }
@@ -2425,6 +2442,34 @@ fn prepare_start(
     })
 }
 
+/// Starts what an Enter pressed before the rows arrived asked for, once they have, unless the
+/// text changed since.
+pub(crate) fn enter_when_rows_arrive(state: &mut State, which: Which, tx: &mut Tx) {
+    let Some(launcher) = state.window.launching.launcher(which) else {
+        return;
+    };
+    let Some((text, terminal)) = launcher.enter_waits.clone() else {
+        return;
+    };
+    if launcher.waits_for_rows() {
+        return;
+    }
+    let row = launcher
+        .highlighted_at(state)
+        .or_else(|| launcher.first_row(state))
+        .and_then(|i| launcher.rows(state).get(i).cloned());
+    let unchanged = launcher.query.text == text;
+    state
+        .window
+        .launching
+        .launcher_mut(which)
+        .expect("open")
+        .enter_waits = None;
+    if let Some(row) = row.filter(|_| unchanged) {
+        launch(state, which, Some(row), terminal, None, tx);
+    }
+}
+
 /// The launcher takes no input while its start is on its way, and counts a stalled outpost's
 /// silence.
 fn under_way(state: &mut State, which: Which, host: Option<String>, tx: &mut Tx) {
@@ -2611,7 +2656,7 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> bool {
     let Some(launch) = &failed.launch else {
         return false;
     };
-    if failed.host != spawn.host {
+    if failed.host != spawn.host || launch.repository != spawn.repository {
         return false;
     }
     match (&spawn.worktree, &launch.worktree) {

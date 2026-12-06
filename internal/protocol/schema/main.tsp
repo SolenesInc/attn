@@ -287,6 +287,7 @@ model SessionLaunch {
   steps: LaunchStep[];
   cwd?: string;               // The folder the spawn asked for: for a new worktree, the repository it is made from
   worktree?: LaunchWorktree;  // The worktree the spawn asked for
+  repository?: string;        // The repository the spawn named, host/owner/name
   made_worktree?: string;     // The worktree this launch made on this machine, which closing the unfinished launch removes
 }
 
@@ -2793,6 +2794,7 @@ model CreateWorktreeFromBranchMessage {
   main_repo: string;
   branch: string;
   path?: string;
+  fetch?: boolean; // Fetch the branch from origin before checking it out
   request_id?: string;
 }
 
@@ -10601,10 +10603,6 @@ model WebSocketEvent {
   conflict?: boolean;
   found?: boolean;
   stash_ref?: string;
-
-  // Ensure repo operations
-  target_path?: string;
-  cloned?: boolean;
 
   // Diff/git payloads
   directory?: string;

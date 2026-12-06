@@ -65,7 +65,7 @@ func (d *Daemon) createWorktreeHere(ctx context.Context, msg protocol.CreateWork
 }
 
 func (d *Daemon) createWorktreeFromBranchHere(ctx context.Context, msg protocol.CreateWorktreeFromBranchMessage) (protocol.WorktreeCreation, error) {
-	return d.createOwnedWorktree(ctx, msg.MainRepo, msg.Owner, worktreeRequest{branch: msg.Branch, existing: true, requestedPath: protocol.Deref(msg.Path)})
+	return d.createOwnedWorktree(ctx, msg.MainRepo, msg.Owner, worktreeRequest{branch: msg.Branch, existing: true, fetch: protocol.Deref(msg.Fetch), requestedPath: protocol.Deref(msg.Path)})
 }
 
 func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *protocol.DelegationWorktreeOwner, r worktreeRequest) (protocol.WorktreeCreation, error) {

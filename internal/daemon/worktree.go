@@ -64,6 +64,7 @@ type worktreeRequest struct {
 	branch        string
 	startingFrom  string
 	existing      bool
+	fetch         bool
 	requestedPath string
 	recovering    bool
 }
@@ -115,7 +116,7 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 		path, branch = r.path(), r.localBranch()
 		err = d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 			if r.existing {
-				return d.checkOutWorktree(ctx, client, r.mainRepo, r.branch, path)
+				return d.checkOutWorktree(ctx, client, r, path)
 			}
 			d.fetchStartingPoint(ctx, client, r.mainRepo, r.startingFrom)
 			return client.CreateWorktreeFromPoint(ctx, r.mainRepo, r.branch, path, r.startingFrom)
@@ -141,16 +142,18 @@ func (d *Daemon) fetchStartingPoint(ctx context.Context, client *git.Client, mai
 	}
 }
 
-func (d *Daemon) checkOutWorktree(ctx context.Context, client *git.Client, mainRepo, branch, path string) error {
-	if err := client.PruneWorktrees(ctx, mainRepo); err != nil {
+func (d *Daemon) checkOutWorktree(ctx context.Context, client *git.Client, r worktreeRequest, path string) error {
+	if err := client.PruneWorktrees(ctx, r.mainRepo); err != nil {
 		return err
 	}
-	if strings.HasPrefix(branch, "origin/") {
-		d.fetchStartingPoint(ctx, client, mainRepo, branch)
-		_, err := client.CreateWorktreeFromRemoteBranch(ctx, mainRepo, branch, path)
+	if strings.HasPrefix(r.branch, "origin/") {
+		if r.fetch {
+			d.fetchStartingPoint(ctx, client, r.mainRepo, r.branch)
+		}
+		_, err := client.CreateWorktreeFromRemoteBranch(ctx, r.mainRepo, r.branch, path)
 		return err
 	}
-	return client.CreateWorktreeFromBranch(ctx, mainRepo, branch, path)
+	return client.CreateWorktreeFromBranch(ctx, r.mainRepo, r.branch, path)
 }
 
 func (d *Daemon) registerCreatedWorktree(_ foregroundCleanupProtection, mainRepo, path, branch string) {

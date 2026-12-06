@@ -2,8 +2,9 @@ use std::time::Duration;
 
 use attn_protocol::{
     Desktop, DesktopPane, GetRepoInfoResultMessage, InitialStateMessage, LaunchStep,
-    LaunchWorktree, Profile, ProfileArrangementChangedMessage, RepoInfo, Session, SessionLaunch,
-    SessionStateChangedMessage, SpawnResultMessage, Worktree,
+    LaunchWorktree, Profile, ProfileArrangementChangedMessage, RecentLocationsResultMessage,
+    RepoInfo, RepositoriesReadResultMessage, Session, SessionLaunch, SessionStateChangedMessage,
+    SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message, tree};
 
@@ -363,6 +364,7 @@ fn failed_worktree() -> SessionLaunch {
             ..LaunchWorktree::default()
         }),
         made_worktree: None,
+        repository: None,
     }
 }
 
@@ -621,6 +623,67 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
         world.runtime_rests_for(Duration::from_secs(5)),
         "launching tile on non-drawn desktop d1 must not keep ticking while d2 is shown"
     );
+}
+
+#[test]
+fn change_on_a_failed_routed_start_of_one_repository_starts_the_repository_typed_instead() {
+    let launch = SessionLaunch {
+        steps: vec![
+            step("harness", "Check Claude Code", "done"),
+            LaunchStep {
+                error: Some("git clone: repository not found".into()),
+                ..step("repository", "Cloning shop", "failed")
+            },
+            step("terminal", "Start Claude Code", "pending"),
+        ],
+        cwd: Some(String::new()),
+        repository: Some("github.com/acme/shop".into()),
+        ..SessionLaunch::default()
+    };
+    let mut state = state(launch);
+    for session in state.sessions.iter_mut().flatten() {
+        session.directory = String::new();
+    }
+    state.settings = Some(
+        [
+            ("repository_resolver_enabled", "true"),
+            ("new_session_agent", "claude"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect(),
+    );
+    let daemon = Daemon::scripted().state(state);
+    daemon
+        .on("get_recent_locations", |_| {
+            message(RecentLocationsResultMessage {
+                success: true,
+                ..RecentLocationsResultMessage::new()
+            })
+        })
+        .on("repositories_read", |r| {
+            message(RepositoriesReadResultMessage {
+                request_id: r["request_id"].as_str().unwrap_or_default().into(),
+                success: true,
+                ..RepositoriesReadResultMessage::new()
+            })
+        })
+        .answer_in_turn("spawn_session", [Answer::Hold]);
+    let mut world = World::start(daemon);
+    world.open_desktop();
+
+    world.gesture(|app| app.click(Target::key("launch.s1.change")));
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("acme/calc"));
+    world.gesture(|app| app.press("enter"));
+
+    assert!(
+        world.daemon.sent_of("retry_launch").is_empty(),
+        "another repository is a new start, not a retry of shop"
+    );
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(spawned[0]["repository"], "github.com/acme/calc");
 }
 
 #[test]

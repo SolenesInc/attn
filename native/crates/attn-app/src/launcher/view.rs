@@ -149,15 +149,9 @@ fn progress(state: &State, launcher: &Launcher, t: &Tokens) -> Block {
     }
 }
 
-/// The card over the field that teaches the launcher's moves, until Got it, × or `?` puts it
-/// away.
-fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
-    let which = launcher.which;
-    let w = which.key();
-    let harnesses = crate::picker::numbered(&launcher.agents(state), state.facts.harnesses_loaded)
-        .len()
-        .min(9);
-    let mut moves: Vec<(Vec<String>, String)> = vec![
+/// What the tips card says about where a start goes, with the repository resolver off.
+fn moves(state: &State) -> Vec<(Vec<String>, String)> {
+    let mut moves = vec![
         (
             vec!["type".to_owned()],
             "a recent project's name, or any path. ~/ browses folders.".to_owned(),
@@ -175,6 +169,56 @@ fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
             format!("starts on another machine, such as {name}:~/projects. A recent starts on its own machine."),
         ));
     }
+    moves
+}
+
+/// What the tips card says about where a start goes, when the home routes each repository.
+fn routed_moves(state: &State) -> Vec<(Vec<String>, String)> {
+    let mut moves = vec![
+        (
+            vec!["type".to_owned()],
+            "a repository's name, owner/name to clone one, or any path. ~/ browses folders."
+                .to_owned(),
+        ),
+        (
+            vec!["Enter".to_owned()],
+            "starts on the least busy machine, or on the machine the repository is pinned to."
+                .to_owned(),
+        ),
+        (
+            vec!["→".to_owned()],
+            "chooses a machine, a clone or a worktree.".to_owned(),
+        ),
+        (
+            vec![combo(routed::pin_chord()), combo(routed::default_chord())],
+            "there, pin the repository to a machine, or make a clone its machine's default."
+                .to_owned(),
+        ),
+    ];
+    let outposts = outposts(state);
+    if let Some(outpost) = outposts.first() {
+        let name = machine_name(&offered(state, outposts), Some(&outpost.id));
+        moves.push((
+            vec!["name:".to_owned()],
+            format!("starts on that machine, such as {name}:attn."),
+        ));
+    }
+    moves
+}
+
+/// The card over the field that teaches the launcher's moves, until Got it, × or `?` puts it
+/// away.
+fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
+    let which = launcher.which;
+    let w = which.key();
+    let harnesses = crate::picker::numbered(&launcher.agents(state), state.facts.harnesses_loaded)
+        .len()
+        .min(9);
+    let mut moves = if routed::enabled(state) {
+        routed_moves(state)
+    } else {
+        moves(state)
+    };
     moves.push((
         (1..=harnesses)
             .map(|n| combo(&format!("alt+{n}")))

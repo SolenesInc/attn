@@ -12,7 +12,7 @@ use attn_protocol::{
     Repository, RepositoryCheckout, RepositoryChoiceResultMessage, RepositoryPlace,
     SpawnResultMessage,
 };
-use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
+use attn_testkit::{Answer, Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
 use serde_json::Value;
 
@@ -84,6 +84,7 @@ fn place(
 struct Choices {
     pinned_to: Option<String>,
     defaults: BTreeMap<String, String>,
+    pinned_elsewhere: BTreeMap<String, String>,
 }
 
 /// attn on this Mac (two clones and a worktree) and on ai-sandbox; lab lacks it, and field-lab
@@ -115,16 +116,36 @@ fn repositories(choices: &Choices) -> Vec<Repository> {
     for p in &mut places {
         p.default_clone = choices.defaults.get(&p.machine).cloned();
     }
-    vec![Repository {
+    let uncloned = choices
+        .pinned_elsewhere
+        .iter()
+        .map(|(identity, machine)| Repository {
+            identity: identity.clone(),
+            name: identity.rsplit('/').next().unwrap_or_default().into(),
+            last_used: None,
+            pinned_to: Some(machine.clone()),
+            places: [(MAC, "Mac", "here"), (SANDBOX, "ai-sandbox", "reachable")]
+                .into_iter()
+                .map(|(id, name, reach)| place(id, name, reach, Vec::new()))
+                .collect(),
+        });
+    let attn = Repository {
         identity: IDENTITY.into(),
         name: "attn".into(),
         last_used: Some("2026-05-16T16:03:00Z".into()),
         pinned_to: choices.pinned_to.clone(),
         places,
-    }]
+    };
+    std::iter::once(attn).chain(uncloned).collect()
 }
 
 fn world(routed: bool) -> World {
+    world_reading(routed, true)
+}
+
+/// The world, opening the launcher; with `answers_read` false, its repositories_read waits for
+/// `reply_to`.
+fn world_reading(routed: bool, answers_read: bool) -> World {
     let mut settings: BTreeMap<String, String> =
         BTreeMap::from([("new_session_agent".into(), "claude".into())]);
     if routed {
@@ -187,7 +208,17 @@ fn world(routed: bool) -> World {
             })
         })
         .on("repository_pin", move |r| {
-            pin.lock().unwrap().pinned_to = r["machine"].as_str().map(str::to_owned);
+            let mut choices = pin.lock().unwrap();
+            let identity = r["identity"].as_str().unwrap().to_lowercase();
+            let machine = r["machine"].as_str().map(str::to_owned);
+            if identity == IDENTITY {
+                choices.pinned_to = machine;
+            } else {
+                match machine {
+                    Some(machine) => choices.pinned_elsewhere.insert(identity, machine),
+                    None => choices.pinned_elsewhere.remove(&identity),
+                };
+            }
             chosen(r)
         })
         .on("repository_default_clone", move |r| {
@@ -220,6 +251,9 @@ fn world(routed: bool) -> World {
                 ..SpawnResultMessage::new()
             })
         });
+    if !answers_read {
+        daemon.answer_in_turn("repositories_read", [Answer::Hold]);
+    }
     let mut world = World::start(daemon);
     world.open_desktop();
     let ev = match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::SessionNew)
@@ -495,6 +529,52 @@ fn the_pin_and_the_default_clone_are_sent_and_marked_and_undone_by_the_same_chor
 }
 
 #[test]
+fn enter_typed_while_the_launcher_asks_for_repositories_starts_the_first_row_once_they_arrive() {
+    let mut world = world_reading(true, false);
+    type_text(&mut world, "attn");
+    press(&mut world, Key::Enter);
+    assert!(spawns(&world).is_empty());
+
+    let read = world.daemon.sent_of("repositories_read").remove(0);
+    world.daemon.reply_to(
+        &read,
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: repositories(&Choices::default()),
+            ..RepositoriesReadResultMessage::new()
+        },
+    );
+    world.settle();
+
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1, "the Enter typed early starts once");
+    assert_eq!(sent[0]["repository"], IDENTITY);
+    assert!(sent[0]["host"].is_null());
+}
+
+#[test]
+fn a_mixed_case_owner_and_name_pinned_from_its_places_shows_the_pin_and_unpins_with_the_same_chord()
+{
+    let mut world = world(true);
+    type_text(&mut world, "Octocat/Hello-World");
+    press(&mut world, Key::Right);
+    type_text(&mut world, "sandbox");
+
+    chord(&mut world, pin_chord());
+    assert_eq!(places(&world), ["# AI-SANDBOX ◆", "clone here"]);
+
+    chord(&mut world, pin_chord());
+    let pins = world.daemon.sent_of("repository_pin");
+    assert_eq!(pins.len(), 2);
+    assert!(
+        pins[1]["machine"].is_null(),
+        "the second press unpins: {:?}",
+        pins[1]
+    );
+    assert_eq!(places(&world), ["# AI-SANDBOX", "clone here"]);
+}
+
+#[test]
 fn a_machine_prefix_sends_that_machine_and_lists_only_its_places() {
     let mut world = world(true);
     type_text(&mut world, "ai-sandbox:attn");
@@ -534,13 +614,13 @@ fn owner_and_name_offer_a_clone_only_for_a_repository_no_known_one_starts_with()
     let listed = rows(&world);
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert!(
-        listed[0].1.contains("acme/Calc") && listed[0].1.contains("clone"),
+        listed[0].1.contains("acme/calc") && listed[0].1.contains("clone"),
         "{listed:?}"
     );
 
     press(&mut world, Key::Enter);
     let sent = spawns(&world);
-    assert_eq!(sent[0]["repository"], "github.com/acme/Calc", "as typed");
+    assert_eq!(sent[0]["repository"], "github.com/acme/calc");
     assert!(sent[0]["host"].is_null());
 }
 

@@ -105,6 +105,7 @@ func wireLaunch(stored store.SessionLaunch) *protocol.SessionLaunch {
 	if json.Unmarshal(stored.Request, &request) == nil {
 		launch.Cwd = protocol.Ptr(request.Spawn.Cwd)
 		launch.Worktree = request.Spawn.Worktree
+		launch.Repository = request.Spawn.Repository
 		if made := request.Worktree; made != nil && made.Path != "" && !made.Shared && protocol.Deref(request.Spawn.Host) == "" {
 			launch.MadeWorktree = protocol.Ptr(made.Path)
 		}

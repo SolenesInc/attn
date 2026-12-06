@@ -27,8 +27,6 @@ func (d *Daemon) routeRepositoryStart(ctx context.Context, msg *protocol.SpawnSe
 	switch {
 	case msg.Cwd != "":
 		return refused(errors.New("a start names a repository or a cwd, not both"))
-	case msg.Worktree != nil:
-		return refused(errors.New("a start that names a repository takes no worktree; start in a clone's folder for one"))
 	case !policy.resumesLaunch && d.store.Get(msg.ID) != nil:
 		return refused(fmt.Errorf("session %s already exists; a repository starts only a new session", msg.ID))
 	}
@@ -62,7 +60,10 @@ func (d *Daemon) repositoryLaunchStep(req *spawnRequest) launchStep {
 		if err != nil {
 			return err
 		}
-		return d.resolveLaunchCwd(req, placement.Path)
+		if err := d.resolveLaunchCwd(req, placement.Path); err != nil || req.msg.Worktree == nil {
+			return err
+		}
+		return d.readWorktreeRepository(ctx, req)
 	}
 	return step
 }
