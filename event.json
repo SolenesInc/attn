@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Dismissing Manage crew cancels browser sign-in on the next roster update",
+  "at": "2026-12-06T01:11:19.434Z",
+  "detail": "With no Sigma chat open, start browser sign-in from the Manage crew model picker, press Escape, then receive a crew roster update. The native app sends cancel:true for that flow and reopening cannot resume the browser step. Preserve sign-in across dismissal while retaining explicit cancellation and tile-close behavior. Independently reproduced in the native wire harness at a2b91d53e. Evidence in seed s-89xa7h.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/accounts.rs",
+    "line": 522
+  },
+  "culprit": "41681e2111bdbc8a26415aa69df477f912e8b74e"
+}
