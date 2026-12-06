@@ -369,33 +369,35 @@ bump --branch topic && fail "reported success though main moved during the nativ
 grep -qF "the fork's main moved while the native suite ran" "$work/out" || fail "did not say main moved during the native suite"
 [ "$(fork_rev main)" = "$moved" ] || fail "overwrote a main that moved during the native suite"
 
-setup lock
-fork_change "Fix on main"
-exec 8>>"$work/lock"
-flock 8
-mkfifo "$work/stream"
-(cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
-  RUNE_LOCK="$work/lock" scripts/rune-bump --rev "$(fork_rev main)") >"$work/stream" 2>&1 8>&- &
-bumping=$!
-exec 7<"$work/stream"
-read -r first <&7
-exec 8>&-
-cat <&7 >"$work/out"
-exec 7<&-
-wait "$bumping" || fail "--rev failed once the lock was free"
-[ "$first" = "rune-bump: waiting for $work/lock, held by another Rune build" ] || fail "did not wait for the lock another Rune build held: $first"
-[ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin once the lock was free"
+if command -v flock >/dev/null; then
+  setup lock
+  fork_change "Fix on main"
+  exec 8>>"$work/lock"
+  flock 8
+  mkfifo "$work/stream"
+  (cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
+    RUNE_LOCK="$work/lock" scripts/rune-bump --rev "$(fork_rev main)") >"$work/stream" 2>&1 8>&- &
+  bumping=$!
+  exec 7<"$work/stream"
+  read -r first <&7
+  exec 8>&-
+  cat <&7 >"$work/out"
+  exec 7<&-
+  wait "$bumping" || fail "--rev failed once the lock was free"
+  [ "$first" = "rune-bump: waiting for $work/lock, held by another Rune build" ] || fail "did not wait for the lock another Rune build held: $first"
+  [ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin once the lock was free"
 
-setup lock-outlived
-fork_change "Fix on main"
-printf 'test-native:\n\tsleep 600 >/dev/null 2>&1 & echo $$! >"%s"\n\tcd native && cargo test --workspace --locked\n' "$work/server.pid" >"$work/attn/Makefile"
-commit "$work/attn" "A native suite whose build leaves a server running"
-bumped=0 held=0
-bump --rev "$(fork_rev main)" || bumped=1
-flock -n "$work/lock" true || held=1
-kill "$(cat "$work/server.pid")"
-[ "$bumped" = 0 ] || fail "--rev failed with a server left running"
-[ "$held" = 0 ] || fail "left the lock held by a server its build started"
+  setup lock-outlived
+  fork_change "Fix on main"
+  printf 'test-native:\n\tsleep 600 >/dev/null 2>&1 & echo $$! >"%s"\n\tcd native && cargo test --workspace --locked\n' "$work/server.pid" >"$work/attn/Makefile"
+  commit "$work/attn" "A native suite whose build leaves a server running"
+  bumped=0 held=0
+  bump --rev "$(fork_rev main)" || bumped=1
+  flock -n "$work/lock" true || held=1
+  kill "$(cat "$work/server.pid")"
+  [ "$bumped" = 0 ] || fail "--rev failed with a server left running"
+  [ "$held" = 0 ] || fail "left the lock held by a server its build started"
+fi
 
 setup rev
 fork_change "Fix on main"
