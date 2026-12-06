@@ -272,7 +272,7 @@ type Daemon struct {
 	rootWatcherMu       sync.Mutex
 	rootWatch           func(*stepclock.Clock, string, func([]string)) (*notebook.Watcher, error)
 	clock               *stepclock.Clock
-	vitals              vitalsReader
+	vitals              *machinevitals.Sampler
 	processes           *machinevitals.Processes
 	rootWatchers        map[string]*notebook.Watcher
 	fsMu                sync.Mutex

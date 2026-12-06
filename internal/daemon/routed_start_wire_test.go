@@ -14,7 +14,6 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
-	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -23,8 +22,7 @@ import (
 const routedRepository = "forge.test/acme/shop"
 
 // routedOutpost is an outpost machine as the home sees it over the bridge: the vitals it reports and the clones its
-// scan lists. Starting one also makes the home an idle machine of the outpost's size, so no routing depends on the
-// load or free disk of the host running the test.
+// scan lists.
 type routedOutpost struct {
 	far      *farOutpost
 	id       string
@@ -37,9 +35,6 @@ type routedOutpost struct {
 
 func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable bool) *routedOutpost {
 	t.Helper()
-	w.daemon.UseHomeVitals(func(context.Context, []string, bool) (machinevitals.Vitals, error) {
-		return machinevitals.Vitals{Capacity: machinevitals.Capacity{Cores: 4, Memory: 64_000_000_000, OS: "linux", Arch: "amd64"}, MemoryAvailable: 32_000_000_000}, nil
-	})
 	o := &routedOutpost{}
 	o.cores.Store(4)
 	o.clones.Store(&[]protocol.RepositoryCheckout{})
