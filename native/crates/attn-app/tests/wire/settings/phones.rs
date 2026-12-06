@@ -42,6 +42,7 @@ fn code() -> PhonePairingCode {
         profile_id: "work".into(),
         expires_at: EXPIRES_AT.into(),
         qr: r#"{"v":1,"pairing_id":"p1","secret":"s"}"#.into(),
+        ..PhonePairingCode::default()
     }
 }
 
@@ -53,6 +54,7 @@ fn phone(connected: bool) -> PhonePairing {
         created_at: "2026-11-02T10:00:00Z".into(),
         last_seen_at: "2026-11-02T10:00:00Z".into(),
         connected,
+        ..PhonePairing::default()
     }
 }
 
@@ -270,6 +272,39 @@ fn a_code_that_arrives_after_the_person_left_is_cancelled() {
     );
     world.settle();
     assert_eq!(cancels(&world), ["work"]);
+}
+
+#[test]
+fn says_to_update_the_phone_app_on_the_code_and_the_phone_the_home_refused() {
+    let refused_code = PhonePairingCode {
+        old_phone_app: Some(true),
+        ..code()
+    };
+    let refused_phone = PhonePairing {
+        old_phone_app: Some(true),
+        ..phone(false)
+    };
+    let (daemon, _) = home(phones(vec![refused_code], vec![refused_phone]));
+    let mut world = World::start(daemon);
+    on_phones(&mut world);
+    assert_eq!(
+        named(&world, &format!("{CODE}.old_app")).as_deref(),
+        Some(
+            "A phone with an older attn app scanned this code, and this home refused it. Update the attn app on that phone, then scan again."
+        )
+    );
+    assert_eq!(
+        named(&world, "settings.phone.work.device-1.seen").as_deref(),
+        Some("Refused: its attn app is too old for this home. Update the attn app on this phone.")
+    );
+
+    world.daemon.emit(phones(vec![code()], vec![phone(true)]));
+    world.settle();
+    assert!(!shows(&world, &format!("{CODE}.old_app")));
+    assert_eq!(
+        named(&world, "settings.phone.work.device-1.seen").as_deref(),
+        Some("Connected now")
+    );
 }
 
 #[test]

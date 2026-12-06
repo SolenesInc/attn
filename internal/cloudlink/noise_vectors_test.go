@@ -25,10 +25,10 @@ type noiseVector struct {
 	HomeStaticPrivate     string `json:"home_static_private"`
 	HomeStaticPublic      string `json:"home_static_public"`
 	HomeEphemeralPrivate  string `json:"home_ephemeral_private"`
-	HomeMLKEMRandom       string `json:"home_mlkem_random,omitempty"`
+	HomeMLKEMRandom       string `json:"home_mlkem_random"`
 	DeviceStaticPrivate   string `json:"device_static_private"`
 	DeviceEphemeralPriv   string `json:"device_ephemeral_private"`
-	DeviceMLKEMSeed       string `json:"device_mlkem_seed,omitempty"`
+	DeviceMLKEMSeed       string `json:"device_mlkem_seed"`
 	DeviceSignPub         string `json:"device_sign_pub"`
 	Prologue              string `json:"prologue"`
 	QRSecret              string `json:"qr_secret,omitempty"`
@@ -67,52 +67,36 @@ func generateVector(t *testing.T, name string, kind handshakeKind, first firstMe
 	homeEphemeral, deviceEphemeral := fill(0x33, 32), fill(0x44, 32)
 	signPub, qrSecret := fill(0x55, 32), fill(0x66, 32)
 	mlkemSeed, mlkemRandom := fill(0x77, mlkem.SeedSize), fill(0x88, 32)
-	cfg := noise.Config{
+	initiator, err := noise.NewHandshakeState(noise.Config{
 		CipherSuite: cipherSuite, Random: bytes.NewReader(deviceEphemeral), Pattern: noise.HandshakeIK, Initiator: true,
-		Prologue: prologue(signPub), StaticKeypair: device, PeerStatic: home.Public,
-	}
-	if kind.pairing() || kind.hybrid() {
-		cfg.PresharedKeyPlacement = pskPlacement
-	}
-	var dk *mlkem.DecapsulationKey768
-	if kind.hybrid() {
-		var err error
-		if dk, err = mlkem.NewDecapsulationKey768(mlkemSeed); err != nil {
-			t.Fatal(err)
-		}
-		first.MLKEMKey = base64.RawURLEncoding.EncodeToString(dk.EncapsulationKey().Bytes())
-	}
-	initiator, err := noise.NewHandshakeState(cfg)
+		Prologue: prologue(signPub), StaticKeypair: device, PeerStatic: home.Public, PresharedKeyPlacement: pskPlacement,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	dk, err := mlkem.NewDecapsulationKey768(mlkemSeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.MLKEMKey = base64.RawURLEncoding.EncodeToString(dk.EncapsulationKey().Bytes())
 	payload, _ := json.Marshal(first)
 	msg1, _, _, err := initiator.WriteMessage(nil, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
 	reply := respond(t, kind, home.Private, homeEphemeral, mlkemRandom, signPub, device.Public, qrSecret, msg1)
-	msg2 := reply.reply
-	switch {
-	case kind.hybrid():
-		sharedKey, err := dk.Decapsulate(reply.reply[:mlkem.CiphertextSize768])
-		if err != nil {
-			t.Fatal(err)
-		}
-		var secret []byte
-		if kind.pairing() {
-			secret = qrSecret
-		}
-		msg2 = reply.reply[mlkem.CiphertextSize768:]
-		err = initiator.SetPresharedKey(hybridPSK(sharedKey, secret))
-		if err != nil {
-			t.Fatal(err)
-		}
-	case kind.pairing():
-		if err := initiator.SetPresharedKey(qrSecret); err != nil {
-			t.Fatal(err)
-		}
+	sharedKey, err := dk.Decapsulate(reply.reply[:mlkem.CiphertextSize768])
+	if err != nil {
+		t.Fatal(err)
 	}
+	var secret []byte
+	if kind == handshakePair {
+		secret = qrSecret
+	}
+	if err := initiator.SetPresharedKey(hybridPSK(sharedKey, secret)); err != nil {
+		t.Fatal(err)
+	}
+	msg2 := reply.reply[mlkem.CiphertextSize768:]
 	_, deviceSend, deviceRecv, err := initiator.ReadMessage(nil, msg2)
 	if err != nil {
 		t.Fatal(err)
@@ -132,12 +116,10 @@ func generateVector(t *testing.T, name string, kind handshakeKind, first firstMe
 		DeviceFirstFrame: hex.EncodeToString(append([]byte{byte(kind)}, msg1...)), HomeReply: hex.EncodeToString(reply.reply),
 		DeviceToHomePlaintext: string(up), DeviceToHome: hex.EncodeToString(sealedUp),
 		HomeToDevicePlaintext: string(down), HomeToDevice: hex.EncodeToString(sealedDown),
+		HomeMLKEMRandom: hex.EncodeToString(mlkemRandom), DeviceMLKEMSeed: hex.EncodeToString(mlkemSeed),
 	}
-	if kind.pairing() {
+	if kind == handshakePair {
 		v.QRSecret = hex.EncodeToString(qrSecret)
-	}
-	if kind.hybrid() {
-		v.HomeMLKEMRandom, v.DeviceMLKEMSeed = hex.EncodeToString(mlkemRandom), hex.EncodeToString(mlkemSeed)
 	}
 	return v
 }
@@ -155,7 +137,7 @@ func respond(t *testing.T, kind handshakeKind, homePrivate, homeEphemeral, mlkem
 		if !bytes.Equal(phoneNoisePub, deviceNoisePub) {
 			t.Fatalf("the home read Noise key %x, want %x", phoneNoisePub, deviceNoisePub)
 		}
-		if kind.pairing() {
+		if kind == handshakePair {
 			return qrSecret, nil
 		}
 		return nil, nil
@@ -170,10 +152,8 @@ func respond(t *testing.T, kind handshakeKind, homePrivate, homeEphemeral, mlkem
 func TestNoiseVectors(t *testing.T) {
 	if *update {
 		vectors := []noiseVector{
-			generateVector(t, "hybrid pair: IKpsk2, psk from ML-KEM-768 and the pairing secret", handshakeHybridPair, firstMessage{PairingID: "pairing-1", PhoneName: "Test iPhone"}),
-			generateVector(t, "hybrid paired: IKpsk2, psk from ML-KEM-768", handshakeHybridPaired, firstMessage{ProfileID: "default"}),
-			generateVector(t, "classical pair: IKpsk2 with a pairing secret", handshakePair, firstMessage{PairingID: "pairing-1", PhoneName: "Test iPhone"}),
-			generateVector(t, "classical paired: IK with the paired Noise key", handshakePaired, firstMessage{ProfileID: "default"}),
+			generateVector(t, "hybrid pair: IKpsk2, psk from ML-KEM-768 and the pairing secret", handshakePair, firstMessage{PairingID: "pairing-1", PhoneName: "Test iPhone"}),
+			generateVector(t, "hybrid paired: IKpsk2, psk from ML-KEM-768", handshakePaired, firstMessage{ProfileID: "default"}),
 		}
 		data, _ := json.MarshalIndent(vectors, "", "  ")
 		if err := os.WriteFile(vectorsFile, append(data, '\n'), 0o644); err != nil {

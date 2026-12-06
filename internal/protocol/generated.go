@@ -10641,6 +10641,9 @@ type PhonePairing struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// OldPhoneApp corresponds to the JSON schema field "old_phone_app".
+	OldPhoneApp *bool `json:"old_phone_app,omitempty,omitzero"`
+
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
 }
@@ -10648,6 +10651,9 @@ type PhonePairing struct {
 type PhonePairingCode struct {
 	// ExpiresAt corresponds to the JSON schema field "expires_at".
 	ExpiresAt string `json:"expires_at"`
+
+	// OldPhoneApp corresponds to the JSON schema field "old_phone_app".
+	OldPhoneApp *bool `json:"old_phone_app,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`

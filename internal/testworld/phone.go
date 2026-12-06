@@ -187,55 +187,44 @@ func (s *PhoneSocket) AwaitClosed() websocket.StatusCode {
 	}
 }
 
-// ErrHandshakeRefused is a home's empty answer to a hybrid handshake, which it sends before it closes the phone.
+// ErrHandshakeRefused is a home's empty answer to a handshake, which it sends before it closes the phone.
 var ErrHandshakeRefused = errors.New("the home refused the handshake")
 
 const (
-	handshakePaired       byte = 1
-	handshakePair         byte = 2
-	handshakeHybridPaired byte = 3
-	handshakeHybridPair   byte = 4
+	handshakeClassicalPaired byte = 1
+	handshakeClassicalPair   byte = 2
+	handshakePaired          byte = 3
+	handshakePair            byte = 4
 )
 
 func (s *PhoneSocket) Pair(qr PhoneQR) error {
-	return s.handshake(handshakeHybridPair, qr, map[string]string{"pairing_id": qr.PairingID, "device_name": s.phone.name}, mustUnb64(qr.Secret))
-}
-
-func (s *PhoneSocket) Resume(qr PhoneQR) error {
-	return s.handshake(handshakeHybridPaired, qr, map[string]string{"profile_id": qr.ProfileID}, nil)
-}
-
-// PairClassically and ResumeClassically speak as a phone app from before the hybrid handshake.
-func (s *PhoneSocket) PairClassically(qr PhoneQR) error {
 	return s.handshake(handshakePair, qr, map[string]string{"pairing_id": qr.PairingID, "device_name": s.phone.name}, mustUnb64(qr.Secret))
 }
 
-func (s *PhoneSocket) ResumeClassically(qr PhoneQR) error {
+func (s *PhoneSocket) Resume(qr PhoneQR) error {
 	return s.handshake(handshakePaired, qr, map[string]string{"profile_id": qr.ProfileID}, nil)
 }
 
-func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, qrSecret []byte) error {
-	s.t.Helper()
-	hybrid := kind == handshakeHybridPaired || kind == handshakeHybridPair
-	cfg := noise.Config{
+// OfferClassicalPair and OfferClassicalResume send the first handshake message of a phone app from before the hybrid handshake, and leave the socket to await a reply.
+func (s *PhoneSocket) OfferClassicalPair(qr PhoneQR) {
+	cfg := s.noiseConfig(qr)
+	cfg.PresharedKeyPlacement, cfg.PresharedKey = 2, mustUnb64(qr.Secret)
+	s.sendFirstMessage(handshakeClassicalPair, cfg, map[string]string{"pairing_id": qr.PairingID, "device_name": s.phone.name})
+}
+
+func (s *PhoneSocket) OfferClassicalResume(qr PhoneQR) {
+	s.sendFirstMessage(handshakeClassicalPaired, s.noiseConfig(qr), map[string]string{"profile_id": qr.ProfileID})
+}
+
+func (s *PhoneSocket) noiseConfig(qr PhoneQR) noise.Config {
+	return noise.Config{
 		CipherSuite: noise.NewCipherSuite(noise.DH25519, noise.CipherChaChaPoly, noise.HashSHA256),
 		Pattern:     noise.HandshakeIK, Initiator: true, StaticKeypair: s.phone.noise, PeerStatic: mustUnb64(qr.HomeNoisePub),
 		Prologue: append([]byte("attn-cloud/v1 noise\n"), s.phone.sign.Public().(ed25519.PublicKey)...),
 	}
-	if hybrid || qrSecret != nil {
-		cfg.PresharedKeyPlacement = 2
-	}
-	if !hybrid && qrSecret != nil {
-		cfg.PresharedKey = qrSecret
-	}
-	var mlkemKey *mlkem.DecapsulationKey768
-	if hybrid {
-		var err error
-		if mlkemKey, err = mlkem.GenerateKey768(); err != nil {
-			s.t.Fatal(err)
-		}
-		first["mlkem_ek"] = b64(mlkemKey.EncapsulationKey().Bytes())
-	}
+}
+
+func (s *PhoneSocket) sendFirstMessage(kind byte, cfg noise.Config, first map[string]string) *noise.HandshakeState {
 	hs, err := noise.NewHandshakeState(cfg)
 	if err != nil {
 		s.t.Fatal(err)
@@ -246,6 +235,19 @@ func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, 
 		s.t.Fatal(err)
 	}
 	s.write(encodeEnvelope(frameData, s.connID, append([]byte{kind}, msg1...)))
+	return hs
+}
+
+func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, qrSecret []byte) error {
+	s.t.Helper()
+	cfg := s.noiseConfig(qr)
+	cfg.PresharedKeyPlacement = 2
+	mlkemKey, err := mlkem.GenerateKey768()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	first["mlkem_ek"] = b64(mlkemKey.EncapsulationKey().Bytes())
+	hs := s.sendFirstMessage(kind, cfg, first)
 	reply, err := s.handshakeReply()
 	if err != nil {
 		return err
@@ -257,21 +259,18 @@ func (s *PhoneSocket) handshake(kind byte, qr PhoneQR, first map[string]string, 
 			}
 		}
 	}
-	if hybrid {
-		if len(reply) < mlkem.CiphertextSize768 {
-			s.t.Fatalf("the home's hybrid handshake reply is %d bytes, shorter than an ML-KEM-768 ciphertext", len(reply))
-		}
-		sharedKey, err := mlkemKey.Decapsulate(reply[:mlkem.CiphertextSize768])
-		if err != nil {
-			s.t.Fatal(err)
-		}
-		psk, _ := hkdf.Key(sha256.New, slices.Concat(sharedKey, qrSecret), nil, "attn-cloud/v1 noise psk", 32)
-		if err := hs.SetPresharedKey(psk); err != nil {
-			s.t.Fatal(err)
-		}
-		reply = reply[mlkem.CiphertextSize768:]
+	if len(reply) < mlkem.CiphertextSize768 {
+		s.t.Fatalf("the home's handshake reply is %d bytes, shorter than an ML-KEM-768 ciphertext", len(reply))
 	}
-	if _, s.send, s.recv, err = hs.ReadMessage(nil, reply); err != nil {
+	sharedKey, err := mlkemKey.Decapsulate(reply[:mlkem.CiphertextSize768])
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	psk, _ := hkdf.Key(sha256.New, slices.Concat(sharedKey, qrSecret), nil, "attn-cloud/v1 noise psk", 32)
+	if err := hs.SetPresharedKey(psk); err != nil {
+		s.t.Fatal(err)
+	}
+	if _, s.send, s.recv, err = hs.ReadMessage(nil, reply[mlkem.CiphertextSize768:]); err != nil {
 		s.t.Fatalf("reading the home's handshake reply: %v", err)
 	}
 	return nil

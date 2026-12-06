@@ -28,17 +28,11 @@ const hybridPSKInfo = "attn-cloud/v1 noise psk"
 type handshakeKind byte
 
 const (
-	handshakePaired       handshakeKind = 1
-	handshakePair         handshakeKind = 2
-	handshakeHybridPaired handshakeKind = 3
-	handshakeHybridPair   handshakeKind = 4
+	handshakeClassicalPaired handshakeKind = 1
+	handshakeClassicalPair   handshakeKind = 2
+	handshakePaired          handshakeKind = 3
+	handshakePair            handshakeKind = 4
 )
-
-func (k handshakeKind) known() bool { return k >= handshakePaired && k <= handshakeHybridPair }
-
-func (k handshakeKind) pairing() bool { return k == handshakePair || k == handshakeHybridPair }
-
-func (k handshakeKind) hybrid() bool { return k == handshakeHybridPaired || k == handshakeHybridPair }
 
 type firstMessage struct {
 	ProfileID string `json:"profile_id,omitempty"`
@@ -86,23 +80,33 @@ var encapsulate encapsulator = (*mlkem.EncapsulationKey768).Encapsulate
 
 type admitter func(claim firstMessage, phoneNoisePub []byte) (qrSecret []byte, err error)
 
-func answer(kind handshakeKind, static noise.DHKey, phoneSignPub, msg1 []byte, rng io.Reader, encapsulate encapsulator, admit admitter) (answered, error) {
+func (k handshakeKind) pairing() bool { return k == handshakePair || k == handshakeClassicalPair }
+
+func readClaim(kind handshakeKind, static noise.DHKey, phoneSignPub, msg1 []byte, rng io.Reader) (*noise.HandshakeState, firstMessage, error) {
 	cfg := noise.Config{
 		CipherSuite: cipherSuite, Random: rng, Pattern: noise.HandshakeIK,
 		Prologue: prologue(phoneSignPub), StaticKeypair: static,
 	}
-	if kind.pairing() || kind.hybrid() {
+	if kind != handshakeClassicalPaired {
 		cfg.PresharedKeyPlacement = pskPlacement
 	}
 	hs, err := noise.NewHandshakeState(cfg)
 	if err != nil {
-		return answered{}, err
+		return nil, firstMessage{}, err
 	}
 	payload, _, _, err := hs.ReadMessage(nil, msg1)
 	if err != nil {
-		return answered{}, fmt.Errorf("reading a phone's handshake of kind %d: %w", kind, err)
+		return nil, firstMessage{}, fmt.Errorf("reading a phone's handshake of kind %d: %w", kind, err)
 	}
-	claim, err := parseClaim(kind, payload)
+	claim, err := parseClaim(kind.pairing(), payload)
+	if err != nil {
+		return nil, firstMessage{}, err
+	}
+	return hs, claim, nil
+}
+
+func answer(kind handshakeKind, static noise.DHKey, phoneSignPub, msg1 []byte, rng io.Reader, encapsulate encapsulator, admit admitter) (answered, error) {
+	hs, claim, err := readClaim(kind, static, phoneSignPub, msg1, rng)
 	if err != nil {
 		return answered{}, err
 	}
@@ -110,20 +114,13 @@ func answer(kind handshakeKind, static noise.DHKey, phoneSignPub, msg1 []byte, r
 	if err != nil {
 		return answered{}, err
 	}
-	psk, ciphertext := qrSecret, []byte(nil)
-	if kind.hybrid() {
-		ek, err := mlkemKey(claim)
-		if err != nil {
-			return answered{}, err
-		}
-		var sharedKey []byte
-		sharedKey, ciphertext = encapsulate(ek)
-		psk = hybridPSK(sharedKey, qrSecret)
+	ek, err := mlkemKey(claim)
+	if err != nil {
+		return answered{}, err
 	}
-	if psk != nil {
-		if err := hs.SetPresharedKey(psk); err != nil {
-			return answered{}, err
-		}
+	sharedKey, ciphertext := encapsulate(ek)
+	if err := hs.SetPresharedKey(hybridPSK(sharedKey, qrSecret)); err != nil {
+		return answered{}, err
 	}
 	msg2, initiatorToResponder, responderToInitiator, err := hs.WriteMessage(nil, nil)
 	if err != nil {
@@ -135,15 +132,15 @@ func answer(kind handshakeKind, static noise.DHKey, phoneSignPub, msg1 []byte, r
 	}, nil
 }
 
-func parseClaim(kind handshakeKind, payload []byte) (firstMessage, error) {
+func parseClaim(pairing bool, payload []byte) (firstMessage, error) {
 	var claim firstMessage
 	if err := json.Unmarshal(payload, &claim); err != nil {
 		return firstMessage{}, fmt.Errorf("a phone's handshake payload is not a JSON object: %w", err)
 	}
-	if kind.pairing() && claim.PairingID == "" {
+	if pairing && claim.PairingID == "" {
 		return firstMessage{}, errors.New("a pairing handshake named no pairing_id; scan the QR code again")
 	}
-	if !kind.pairing() && claim.ProfileID == "" {
+	if !pairing && claim.ProfileID == "" {
 		return firstMessage{}, errors.New("a paired phone's handshake named no profile_id")
 	}
 	return claim, nil
@@ -152,11 +149,11 @@ func parseClaim(kind handshakeKind, payload []byte) (firstMessage, error) {
 func mlkemKey(claim firstMessage) (*mlkem.EncapsulationKey768, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(claim.MLKEMKey)
 	if err != nil {
-		return nil, fmt.Errorf("a hybrid handshake's mlkem_ek is not base64url: %w", err)
+		return nil, fmt.Errorf("a handshake's mlkem_ek is not base64url: %w", err)
 	}
 	ek, err := mlkem.NewEncapsulationKey768(raw)
 	if err != nil {
-		return nil, fmt.Errorf("a hybrid handshake's mlkem_ek of %d bytes is not an ML-KEM-768 encapsulation key: %w", len(raw), err)
+		return nil, fmt.Errorf("a handshake's mlkem_ek of %d bytes is not an ML-KEM-768 encapsulation key: %w", len(raw), err)
 	}
 	return ek, nil
 }

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"sync"
@@ -82,12 +83,13 @@ type Status struct {
 }
 
 type PairingCode struct {
-	ProfileID string
-	PairingID string
-	ExpiresAt time.Time
-	QR        string
-	secret    []byte
-	holder    any
+	ProfileID   string
+	PairingID   string
+	ExpiresAt   time.Time
+	QR          string
+	OldPhoneApp bool
+	secret      []byte
+	holder      any
 }
 
 const relayTokenLabel = "attn-cloud/v1 relay token"
@@ -116,6 +118,7 @@ type Link struct {
 	mu           sync.Mutex
 	status       Status
 	pairingCodes map[string]*PairingCode
+	oldPhoneApps map[Phone]bool
 	session      *session
 	nextConnect  chan struct{}
 }
@@ -129,7 +132,7 @@ func New(cfg Config) *Link {
 	if cfg.PairingLifetime == 0 {
 		cfg.PairingLifetime = PairingLifetime
 	}
-	return &Link{cfg: cfg, now: time.Now, pairingCodes: map[string]*PairingCode{}, nextConnect: make(chan struct{}), status: Status{State: StateConnecting, HomeID: cfg.Identity.HomeID()}}
+	return &Link{cfg: cfg, now: time.Now, pairingCodes: map[string]*PairingCode{}, oldPhoneApps: map[Phone]bool{}, nextConnect: make(chan struct{}), status: Status{State: StateConnecting, HomeID: cfg.Identity.HomeID()}}
 }
 
 func (l *Link) Status() Status {
@@ -221,6 +224,50 @@ func (l *Link) NewPairingCode(profileID, profileName string, holder any) (Pairin
 		}
 	}
 	return *pairingCode, nil
+}
+
+// OldPhoneApps names the pairings whose phone last tried a handshake from an attn app too old for the post-quantum handshake.
+func (l *Link) OldPhoneApps() map[Phone]bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return maps.Clone(l.oldPhoneApps)
+}
+
+func (l *Link) refusedOldPhoneApp(phone Phone) {
+	l.mu.Lock()
+	l.oldPhoneApps[phone] = true
+	l.mu.Unlock()
+	l.cfg.Home.Changed()
+}
+
+func (l *Link) refusedOldPhoneAppOnPairingCode(pairingID string) error {
+	l.mu.Lock()
+	l.dropExpiredLocked()
+	var pairingCode *PairingCode
+	for _, live := range l.pairingCodes {
+		if live.PairingID == pairingID {
+			pairingCode = live
+		}
+	}
+	if pairingCode != nil {
+		pairingCode.OldPhoneApp = true
+	}
+	l.mu.Unlock()
+	if pairingCode == nil {
+		return fmt.Errorf("pairing code %s was already used or expired", pairingID)
+	}
+	l.cfg.Home.Changed()
+	return nil
+}
+
+func (l *Link) answeredPhoneApp(phone Phone) {
+	l.mu.Lock()
+	wasOld := l.oldPhoneApps[phone]
+	delete(l.oldPhoneApps, phone)
+	l.mu.Unlock()
+	if wasOld {
+		l.cfg.Home.Changed()
+	}
 }
 
 func (l *Link) CancelPairingCode(profileID string) {
@@ -686,46 +733,79 @@ func (d *phoneConn) answer(payload []byte) error {
 		return errors.New("an empty first message")
 	}
 	d.kind, d.msg1At = handshakeKind(payload[0]), time.Now()
-	if !d.kind.known() {
-		return fmt.Errorf("handshake kind %d is not one this home knows (1 to 4)", d.kind)
-	}
 	link := d.session.link
+	switch d.kind {
+	case handshakeClassicalPaired, handshakeClassicalPair:
+		d.leaveOldPhoneAppUnanswered(payload[1:])
+		return nil
+	case handshakePaired, handshakePair:
+	default:
+		return fmt.Errorf("handshake kind %d is not one this home knows (3 paired, 4 pair)", d.kind)
+	}
 	result, err := answer(d.kind, link.cfg.Identity.NoiseKey, d.signPub, payload[1:], nil, encapsulate, d.admit(d.kind))
 	if err != nil {
-		if d.kind.hybrid() {
-			_ = d.session.write(frameData, d.connID, nil)
-		}
+		_ = d.session.write(frameData, d.connID, nil)
 		return err
 	}
 	d.answered, d.answeredAt = &result, time.Now()
 	return d.session.write(frameData, d.connID, result.reply)
 }
 
-func (d *phoneConn) logHandshake() {
-	handshake := "hybrid"
-	if !d.kind.hybrid() {
-		handshake = "classical, from an attn app that predates the post-quantum handshake"
+func (d *phoneConn) leaveOldPhoneAppUnanswered(msg1 []byte) {
+	unmarked := ""
+	if err := d.markOldPhoneApp(msg1); err != nil {
+		unmarked = "; marked nothing: " + err.Error()
 	}
-	d.session.link.cfg.Home.Logf("cloudlink: phone %s connected with handshake kind %d (%s); msg1 came %s after the Cloud Relay's open, the first message %s after the home's reply",
-		KeyID(d.signPub), d.kind, handshake, d.msg1At.Sub(d.openedAt).Round(time.Millisecond), time.Since(d.answeredAt).Round(time.Millisecond))
+	d.session.link.cfg.Home.Logf("cloudlink: phone connection %d: left phone %s's classical handshake (kind %d) unanswered: its attn app predates the post-quantum handshake; update the attn app on that phone%s",
+		d.connID, KeyID(d.signPub), d.kind, unmarked)
+}
+
+func (d *phoneConn) markOldPhoneApp(msg1 []byte) error {
+	link := d.session.link
+	hs, claim, err := readClaim(d.kind, link.cfg.Identity.NoiseKey, d.signPub, msg1, nil)
+	if err != nil {
+		return err
+	}
+	if d.kind == handshakeClassicalPair {
+		return link.refusedOldPhoneAppOnPairingCode(claim.PairingID)
+	}
+	pairing, err := link.pairingOf(KeyID(d.signPub), claim, hs.PeerStatic())
+	if err != nil {
+		return err
+	}
+	link.refusedOldPhoneApp(Phone{ID: pairing.PhoneID, ProfileID: pairing.ProfileID})
+	return nil
+}
+
+func (d *phoneConn) logHandshake() {
+	d.session.link.cfg.Home.Logf("cloudlink: phone %s connected with handshake kind %d; msg1 came %s after the Cloud Relay's open, the first message %s after the home's reply",
+		KeyID(d.signPub), d.kind, d.msg1At.Sub(d.openedAt).Round(time.Millisecond), time.Since(d.answeredAt).Round(time.Millisecond))
 }
 
 func (d *phoneConn) admit(kind handshakeKind) admitter {
 	link := d.session.link
 	return func(claim firstMessage, phoneNoisePub []byte) ([]byte, error) {
-		if kind.pairing() {
+		if kind == handshakePair {
 			return link.secretFor(claim)
 		}
-		pairing, err := link.findPairing(KeyID(d.signPub), claim.ProfileID)
+		pairing, err := link.pairingOf(KeyID(d.signPub), claim, phoneNoisePub)
 		if err != nil {
 			return nil, err
-		}
-		if !bytes.Equal(phoneNoisePub, pairing.PhoneNoisePub) {
-			return nil, errors.New("a paired phone presented a Noise key other than the one it paired with")
 		}
 		d.pairing = &pairing
 		return nil, nil
 	}
+}
+
+func (l *Link) pairingOf(phoneID string, claim firstMessage, phoneNoisePub []byte) (Pairing, error) {
+	pairing, err := l.findPairing(phoneID, claim.ProfileID)
+	if err != nil {
+		return Pairing{}, err
+	}
+	if !bytes.Equal(phoneNoisePub, pairing.PhoneNoisePub) {
+		return Pairing{}, errors.New("a paired phone presented a Noise key other than the one it paired with")
+	}
+	return pairing, nil
 }
 
 func (l *Link) findPairing(phoneID, profileID string) (Pairing, error) {
@@ -764,6 +844,7 @@ func (d *phoneConn) acceptFirstMessage(ciphertext []byte) error {
 	if err := d.openStreamIfStillPaired(plaintext); err != nil {
 		return err
 	}
+	link.answeredPhoneApp(d.phone)
 	d.session.serving.Add(1)
 	go func() {
 		defer d.session.serving.Done()

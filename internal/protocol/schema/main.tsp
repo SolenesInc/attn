@@ -10725,15 +10725,19 @@ model PhoneLink {
 }
 
 // A live QR code for pairing a phone with one profile. Its secret works once,
-// until expires_at.
+// until expires_at. old_phone_app: since the code was shown, the home refused a
+// pairing handshake from a phone app too old for its post-quantum handshake.
 model PhonePairingCode {
   profile_id: string;
   expires_at: string;
   qr: string;
+  old_phone_app?: boolean;
 }
 
 // One phone's access to one profile. connected: the phone holds a Home Gateway
-// conversation right now.
+// conversation right now. old_phone_app: the phone's last handshake since the
+// daemon started came from an attn app too old for the post-quantum handshake,
+// and the home refused it.
 model PhonePairing {
   device_id: string;
   profile_id: string;
@@ -10741,6 +10745,7 @@ model PhonePairing {
   created_at: string;
   last_seen_at: string;
   connected: boolean;
+  old_phone_app?: boolean;
 }
 
 model PhonesGetMessage {
