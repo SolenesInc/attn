@@ -1,0 +1,1 @@
+The view bench's dashboard brief failed any script that did not write the literal `tile.animate(true)`. Three stored runs animate through a condition, such as `tile.animate(not still)`, and were failed wrongly, one each in rounds one and two. The check now takes any argument but a literal `false`.
