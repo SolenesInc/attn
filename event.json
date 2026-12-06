@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Plain Codex gives plugin MCP env to the wrong server and overwrites user variables",
+  "at": "2026-12-06T01:51:14.559Z",
+  "detail": "Commit 81f3259bc. P1: Plain Codex gives plugin MCP env to the wrong server and overwrites user variables\n\n\n- **Location:** `internal/harness/internal/codex/hooks.go:112`.\n- **Trigger:** a stdio server's `env` value is a template, or a `${REF}` whose name differs from the key. Two such servers share a key, or the key is a variable the user already has.\n- **Why it matters:** attn puts `KEY=value` into the whole Codex process and lists `KEY` in `env_vars`. With two servers that use `API_TOKEN`, both receive the second server's secret. `GITHUB_TOKEN = \"${UNSET}\"` blanks the user's `GITHUB_TOKEN` in the Codex process.\n- **Fix needs:** keep each server's values apart, for example under unique variable names that a per-server wrapper command maps back. Keep secrets out of `argv`, as the guide promises. Shared Codex is not affected.\n- **Measured:** `AgentEnv` held both `API_TOKEN` entries and `GITHUB_TOKEN=`. The verifier ran real Codex with two stdio servers, and both received the second value.\n"
+}
