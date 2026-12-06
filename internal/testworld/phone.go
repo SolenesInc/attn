@@ -3,10 +3,8 @@ package testworld
 import (
 	"bytes"
 	"context"
-	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/hkdf"
-	"crypto/hpke"
 	"crypto/mlkem"
 	"crypto/rand"
 	"crypto/sha256"
@@ -394,19 +392,14 @@ func (s *PhoneSocket) RegisterForPush() {
 	}
 }
 
-// OpenPush decrypts a push addressed to this phone the way the phone app's extension does: with the push key its id
-// names once a welcome carried one, and with HPKE to the phone's Noise key, as the app before push keys did, until then.
+// OpenPush decrypts a push addressed to this phone the way the phone app's extension does: with the push key a
+// welcome carried that its id names.
 func (p *Phone) OpenPush(push Push) (PushNote, error) {
 	sealed, err := base64.RawURLEncoding.DecodeString(push.Ciphertext)
 	if err != nil {
 		return PushNote{}, err
 	}
-	var plaintext []byte
-	if len(p.pushKeys) > 0 {
-		plaintext, err = p.openWithPushKey(sealed)
-	} else {
-		plaintext, err = p.openWithHPKE(sealed)
-	}
+	plaintext, err := p.openWithPushKey(sealed)
 	if err != nil {
 		return PushNote{}, fmt.Errorf("opening the push: %w", err)
 	}
@@ -430,16 +423,4 @@ func (p *Phone) openWithPushKey(sealed []byte) ([]byte, error) {
 	}
 	nonce := sealed[pushKeyIDBytes : pushKeyIDBytes+chacha20poly1305.NonceSize]
 	return aead.Open(nil, nonce, sealed[pushKeyIDBytes+chacha20poly1305.NonceSize:], nil)
-}
-
-func (p *Phone) openWithHPKE(sealed []byte) ([]byte, error) {
-	private, err := ecdh.X25519().NewPrivateKey(p.noise.Private)
-	if err != nil {
-		return nil, err
-	}
-	key, err := hpke.NewDHKEMPrivateKey(private)
-	if err != nil {
-		return nil, err
-	}
-	return hpke.Open(key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("attn push v1"), sealed)
 }

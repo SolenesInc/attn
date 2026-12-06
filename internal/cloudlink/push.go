@@ -1,8 +1,6 @@
 package cloudlink
 
 import (
-	"crypto/ecdh"
-	"crypto/hpke"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,15 +8,10 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
-// PushInfo binds a push's HPKE context; the phone's Notification Service Extension opens it with the same string.
-const PushInfo = "attn push v1"
-
-// MaxPushPlaintextBytes is the largest JSON plaintext that fits both APNs and FCM under either sealing:
-// APNs 4,096 B cap - 111 B alert JSON wrapper = 3,985 base64url chars = 2,988 B sealed (stricter than FCM's
-// 3,069 B, so fitting APNs fits both). A push key's 36 B overhead (8 B key id + 12 B nonce + 16 B tag) leaves
-// 2,952 B; HPKE's 48 B (32 B encapped X25519 key + 16 B tag) leaves 2,940 B, the cap while phones without a
-// push key still get HPKE.
-const MaxPushPlaintextBytes = 2940
+// MaxPushPlaintextBytes is the largest JSON plaintext that fits both APNs and FCM after sealing: APNs 4,096 B cap
+// - 111 B alert JSON wrapper = 3,985 base64url chars = 2,988 B sealed (stricter than FCM's 3,069 B, so fitting
+// APNs fits both) - 36 B push key overhead (8 B key id + 12 B nonce + 16 B tag) = 2,952 B.
+const MaxPushPlaintextBytes = 2952
 
 const pushKeyIDBytes = 8
 
@@ -53,33 +46,15 @@ func (k PushKey) Seal(plaintext []byte) ([]byte, error) {
 	return aead.Seal(sealed, nonce, plaintext, nil), nil
 }
 
-// SealPush encrypts plaintext to a phone's Noise static key with HPKE: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256,
-// ChaCha20-Poly1305. The result is the 32-byte encapsulated key followed by the ciphertext.
-func SealPush(phoneNoisePub, plaintext []byte) ([]byte, error) {
-	pub, err := ecdh.X25519().NewPublicKey(phoneNoisePub)
-	if err != nil {
-		return nil, fmt.Errorf("the phone's Noise key: %w", err)
-	}
-	recipient, err := hpke.NewDHKEMPublicKey(pub)
-	if err != nil {
-		return nil, err
-	}
-	return hpke.Seal(recipient, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(PushInfo), plaintext)
-}
-
-func sealFor(p Pairing, plaintext []byte) ([]byte, error) {
-	if p.PushKey != nil {
-		return p.PushKey.Seal(plaintext)
-	}
-	return SealPush(p.PhoneNoisePub, plaintext)
-}
-
-// Push asks Attn Cloud to deliver plaintext, sealed for the paired phone, as a notification. A pairing with a push
-// key gets it sealed under that key; one without, which has only ever connected classically, gets HPKE. It returns ErrLinkDown
+// Push asks Attn Cloud to deliver plaintext, sealed under the pairing's push key, as a notification. A pairing with
+// no push key, which has not connected since its phone could take one, gets nothing. It returns ErrLinkDown
 // when the frame did not reach the socket; the caller decides whether to wait for NextConnect. The Cloud Relay reports its
 // own refusals as error frames.
 func (l *Link) Push(p Pairing, plaintext []byte, collapseID string) error {
-	sealed, err := sealFor(p, plaintext)
+	if p.PushKey == nil {
+		return fmt.Errorf("phone %s has no push key yet; it gets one when it next connects", p.PhoneID)
+	}
+	sealed, err := p.PushKey.Seal(plaintext)
 	if err != nil {
 		return err
 	}
