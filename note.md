@@ -1,0 +1,1 @@
+attn now requires Sigma protocol 9 (Sigma 3d64ab9), the step that adds `conversation/background`, `job/stop`, `background` on call rows, and workers listed as jobs. attn uses none of them yet, so only the required number, the fake servers and the docs change. A Sigma server still on protocol 8 is refused by name until it is restarted on a current build.
