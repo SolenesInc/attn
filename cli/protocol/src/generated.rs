@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9745e15c7ee3";
+pub const PROTOCOL_VERSION: &str = "3c4fdbb37a3a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9544,11 +9544,15 @@ pub struct PhonePairing {
     pub device_id: String,
     pub last_seen_at: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_phone_app: Option<bool>,
     pub profile_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhonePairingCode {
     pub expires_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_phone_app: Option<bool>,
     pub profile_id: String,
     pub qr: String,
 }

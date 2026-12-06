@@ -5726,6 +5726,7 @@ fn settings_refused_rows(dark: bool) {
                         created_at: "2026-11-02T10:00:00Z".into(),
                         last_seen_at: "2026-11-18T21:10:00Z".into(),
                         connected,
+                        ..attn_protocol::PhonePairing::default()
                     };
                 message(PhonesUpdatedMessage {
                     link: PhoneLink {
@@ -6577,6 +6578,7 @@ fn settings_smallest_pages(dark: bool) {
                         created_at: "2026-11-02T10:00:00Z".into(),
                         last_seen_at: "2026-11-18T21:10:00Z".into(),
                         connected,
+                        ..attn_protocol::PhonePairing::default()
                     };
                 message(PhonesUpdatedMessage {
                     link: PhoneLink {

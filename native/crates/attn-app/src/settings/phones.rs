@@ -277,7 +277,10 @@ fn link_text(link: &PhoneLink) -> (String, bool) {
 }
 
 fn paired_phone(pairing: &PhonePairing, t: &Tokens) -> El {
-    let seen = if pairing.connected {
+    let seen = if pairing.old_phone_app == Some(true) {
+        "Refused: its attn app is too old for this home. Update the attn app on this phone."
+            .to_owned()
+    } else if pairing.connected {
         "Connected now".to_owned()
     } else {
         let at = epoch_ms(&pairing.last_seen_at)
@@ -390,6 +393,15 @@ fn profile_block(
     }
     if let Some(code) = code {
         section = section.push(pairing_code(state, code, profile, t));
+        if code.old_phone_app == Some(true) {
+            section = section.push(
+                Notice::warn(
+                    format!("settings.phones.{}.code.old_app", profile.id),
+                    "A phone with an older attn app scanned this code, and this home refused it. Update the attn app on that phone, then scan again.",
+                )
+                .build(t),
+            );
+        }
     }
     if let Some(error) = state.window.settings.phones.errors.get(&profile.id) {
         section = section.push(
