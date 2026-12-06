@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "03ec2077ae6e3e367063407ebdda6dd958a2d091",
+  "head": "fb2903bedd64daf29c245d453f65a6d8094cdb78",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 302.156,
+    "ranOn": "fb2903bedd64daf29c245d453f65a6d8094cdb78"
+  },
+  "fixesBugs": [
+    "f0d14f3"
+  ],
+  "noMediaReason": "The picker loses one row; wire tests pin the rows, and C62's images already show only None, Claude and ChatGPT",
+  "recordings": []
+}
