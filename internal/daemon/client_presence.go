@@ -82,13 +82,20 @@ func (c *wsClient) presenceReport() clientPresence {
 	return c.presence
 }
 
-func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClientPresenceMessage) {
+func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClientPresenceMessage) (stages commandStages) {
+	stages.finish("dispatch")
 	now := d.clock.Now()
 	client.setPresence(msg, now)
-	if now.Before(d.presentUntil()) {
+	stages.finish("record_presence")
+	until := d.presentUntil(&stages)
+	stages.finish("read_presence")
+	if now.Before(until) {
 		d.modelCallSpare.used(d)
+		stages.finish("model_call_spare")
 	}
 	d.phoneHoldChanged()
+	stages.finish("notify_phone_hold")
+	return stages
 }
 
 func (d *Daemon) presenceDeparted(client *wsClient) {
@@ -98,10 +105,11 @@ func (d *Daemon) presenceDeparted(client *wsClient) {
 	d.presenceMu.Unlock()
 }
 
-func (d *Daemon) presentUntil() time.Time {
+func (d *Daemon) presentUntil(stages *commandStages) time.Time {
 	var until time.Time
 	if d.wsHub != nil {
 		idleLimit := d.presenceIdleLimit()
+		stages.finish("read_idle_limit")
 		d.wsHub.ForEachClient(func(client *wsClient) {
 			until = latest(until, client.presenceReport().presentUntil(idleLimit))
 		})
@@ -116,7 +124,7 @@ func (d *Daemon) PresenceTier() PresenceTier {
 }
 
 func (d *Daemon) presenceTier(now time.Time) PresenceTier {
-	if !now.Before(d.presentUntil()) {
+	if !now.Before(d.presentUntil(nil)) {
 		return PresenceAway
 	}
 	if d.wsHub != nil && d.wsHub.AnyClientMatches(func(client *wsClient) bool { return client.presenceReport().showsHome() }) {
@@ -126,7 +134,7 @@ func (d *Daemon) presenceTier(now time.Time) PresenceTier {
 }
 
 func (d *Daemon) UserAwayFor(now time.Time) time.Duration {
-	since := latest(d.startedAt, d.presentUntil())
+	since := latest(d.startedAt, d.presentUntil(nil))
 	if !now.After(since) {
 		return 0
 	}

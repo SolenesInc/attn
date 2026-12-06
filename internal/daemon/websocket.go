@@ -598,7 +598,7 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 	d.endPhonePairingCodesHeldBy(client)
 }
 
-func (d *Daemon) sendInitialState(client *wsClient) {
+func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 	state := d.currentStateProjection()
 	outposts := d.outpostsUpdatedMessage()
 	event := &protocol.InitialStateMessage{
@@ -628,7 +628,8 @@ func (d *Daemon) sendInitialState(client *wsClient) {
 	}
 	catalog := d.harnessCatalogMessage()
 	pausepoint.At(pausepoint.DaemonInitialStateBuilt)
-	d.sendInitialArrangement(client, event)
+	stages.finish("build_initial_state")
+	d.sendInitialArrangement(client, event, stages)
 	d.sendToClient(client, catalog)
 	if current := d.harnessCatalogMessage(); !wireEqual(catalog, current) {
 		d.sendToClient(client, current)
@@ -708,8 +709,8 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 		arrived := time.Now()
 		client.awaitControlRoom()
 		started := time.Now()
-		d.handleClientMessage(client, data)
-		d.logHeldCommand(client, data, started.Sub(arrived), time.Since(started))
+		stages := d.handleClientMessage(client, data)
+		d.logHeldCommand(client, data, started, started.Sub(arrived), time.Since(started), stages)
 	}
 
 	d.releasePtySizes(client)
@@ -724,7 +725,20 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 // when healthy (seed s-mbmrx0); a command held twice that is one the person sees hang.
 const heldCommandTripwire = time.Second
 
-func (d *Daemon) logHeldCommand(client *wsClient, data []byte, waited, ran time.Duration) {
+type commandStage struct {
+	name string
+	end  time.Time
+}
+
+type commandStages []commandStage
+
+func (stages *commandStages) finish(name string) {
+	if stages != nil {
+		*stages = append(*stages, commandStage{name: name, end: time.Now()})
+	}
+}
+
+func (d *Daemon) logHeldCommand(client *wsClient, data []byte, started time.Time, waited, ran time.Duration, stages commandStages) {
 	if waited < heldCommandTripwire && ran < heldCommandTripwire {
 		return
 	}
@@ -732,8 +746,13 @@ func (d *Daemon) logHeldCommand(client *wsClient, data []byte, waited, ran time.
 		Cmd string `json:"cmd"`
 	}
 	_ = json.Unmarshal(data, &peek)
-	d.logf("WebSocket command %s held: waited %s for room among the client's answers (%d of %d unsent), ran %s, %d commands queued behind it",
-		peek.Cmd, waited.Round(time.Millisecond), len(client.controlSlots), controlQueueSlots, ran.Round(time.Millisecond), len(client.recv))
+	var detail strings.Builder
+	for _, stage := range stages {
+		fmt.Fprintf(&detail, " %s=%s", stage.name, stage.end.Sub(started).Round(time.Millisecond))
+		started = stage.end
+	}
+	d.logf("WebSocket command %s held: waited %s for room among the client's answers (%d of %d unsent), ran %s, %d commands queued behind it%s",
+		peek.Cmd, waited.Round(time.Millisecond), len(client.controlSlots), controlQueueSlots, ran.Round(time.Millisecond), len(client.recv), detail.String())
 }
 
 func isAppResultFrame(data []byte) bool {
@@ -821,7 +840,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 	}
 }
 
-func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
+func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages commandStages) {
 	cmd, msg, err := protocol.ParseMessage(data)
 	if err != nil {
 		var peek struct {
@@ -928,7 +947,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 	case protocol.CmdViewRun:
 		d.handleViewRun(client, msg.(*protocol.ViewRunMessage))
 	case protocol.CmdClientHello:
-		d.handleClientHello(client, msg.(*protocol.ClientHelloMessage))
+		return d.handleClientHello(client, msg.(*protocol.ClientHelloMessage))
 	case protocol.CmdDelegate:
 		request := msg.(*protocol.DelegateMessage)
 		profile, err := d.resolveGardenProfile(protocol.Deref(request.SourceSessionID), protocol.Deref(request.ProfileID), client.selectedProfile())
@@ -1480,7 +1499,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 	case protocol.CmdSetTerminalTheme:
 		d.handleSetTerminalTheme(client, msg.(*protocol.SetTerminalThemeMessage))
 	case protocol.CmdSetClientPresence:
-		d.handleSetClientPresence(client, msg.(*protocol.SetClientPresenceMessage))
+		return d.handleSetClientPresence(client, msg.(*protocol.SetClientPresenceMessage))
 	case protocol.CmdOpenMarkdown:
 		d.handleOpenMarkdownWS(client, msg.(*protocol.OpenMarkdownMessage))
 	case protocol.CmdOpenSeed:
@@ -1566,6 +1585,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		}
 		d.sendCommandError(client, cmd, "unsupported command")
 	}
+	return nil
 }
 
 func (d *Daemon) sendCommandError(client *wsClient, cmd, errMsg string) {

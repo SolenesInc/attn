@@ -434,7 +434,7 @@ func (d *Daemon) setRecovering(value bool) {
 
 	if !value {
 		for _, client := range pending {
-			d.sendInitialState(client)
+			d.sendInitialState(client, nil)
 		}
 	}
 }
@@ -460,7 +460,7 @@ func (d *Daemon) recoverySettledSignal() <-chan struct{} {
 	return d.recoverySettled
 }
 
-func (d *Daemon) scheduleInitialState(client *wsClient) {
+func (d *Daemon) scheduleInitialState(client *wsClient, stages *commandStages) {
 	sendNow := false
 
 	d.recoveryMu.Lock()
@@ -472,7 +472,8 @@ func (d *Daemon) scheduleInitialState(client *wsClient) {
 	d.recoveryMu.Unlock()
 
 	if sendNow {
-		d.sendInitialState(client)
+		stages.finish("admit_client")
+		d.sendInitialState(client, stages)
 	}
 }
 

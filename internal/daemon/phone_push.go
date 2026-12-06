@@ -190,7 +190,7 @@ func (p *phonePushes) releaseAt() time.Time {
 	if !p.d.on(setting.PhoneHoldAtComputer) {
 		return time.Time{}
 	}
-	at := p.d.presentUntil()
+	at := p.d.presentUntil(nil)
 	if !p.restoredAt.IsZero() {
 		at = latest(at, p.restoredAt.Add(p.d.presenceIdleLimit()))
 	}
@@ -202,7 +202,7 @@ func (p *phonePushes) holds(fact, subject string) bool {
 	if !now.Before(p.releaseAt()) {
 		return false
 	}
-	return now.Before(p.d.presentUntil()) || p.heldAt(fact, subject) >= 0
+	return now.Before(p.d.presentUntil(nil)) || p.heldAt(fact, subject) >= 0
 }
 
 func (p *phonePushes) releaseDue(ctx context.Context) phonePushWake {

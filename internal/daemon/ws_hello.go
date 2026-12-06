@@ -11,12 +11,14 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func (d *Daemon) handleClientHello(client *wsClient, msg *protocol.ClientHelloMessage) {
+func (d *Daemon) handleClientHello(client *wsClient, msg *protocol.ClientHelloMessage) (stages commandStages) {
+	stages.finish("dispatch")
 	if refusal := d.helloRefusal(client.relay, msg); refusal != nil {
 		d.logf("rejecting client hello from kind=%q: client_token mismatch", msg.ClientKind)
 		d.sendToClient(client, refusal)
 		client.closeSendChannelWithStatus(websocket.StatusPolicyViolation, protocol.ErrorCodeUnauthorizedClient)
-		return
+		stages.finish("refuse_hello")
+		return stages
 	}
 	requiredToken := config.BrowserHostToken()
 	if client.relay != nil {
@@ -31,7 +33,9 @@ func (d *Daemon) handleClientHello(client *wsClient, msg *protocol.ClientHelloMe
 		client.setProcessID(protocol.Deref(msg.AppPid))
 	}
 	client.updateReadLimit()
+	stages.finish("identify_client")
 	d.scopeClientToProfile(client, protocol.Deref(msg.ProfileID))
+	stages.finish("select_profile")
 	d.logf(
 		"client hello: kind=%q version=%q client_id=%q capabilities=%v relayed_from=%q",
 		msg.ClientKind,
@@ -40,17 +44,19 @@ func (d *Daemon) handleClientHello(client *wsClient, msg *protocol.ClientHelloMe
 		msg.Capabilities,
 		client.relayedFrom(),
 	)
-	d.admitClient(client)
+	d.admitClient(client, &stages)
+	stages.finish("finish_hello")
+	return stages
 }
 
-func (d *Daemon) admitClient(client *wsClient) {
+func (d *Daemon) admitClient(client *wsClient, stages *commandStages) {
 	client.admitted.Do(func() {
 		if !d.wsHub.add(client) {
 			client.abortTransport()
 			return
 		}
 		d.logf("WebSocket client connected (%d total)", d.wsHub.ClientCount())
-		d.scheduleInitialState(client)
+		d.scheduleInitialState(client, stages)
 	})
 }
 

@@ -172,7 +172,7 @@ func (d *Daemon) scopeClientToProfile(client *wsClient, requestedProfileID strin
 	d.selectProfile(client, "")
 }
 
-func (d *Daemon) sendInitialArrangement(client *wsClient, event *protocol.InitialStateMessage) {
+func (d *Daemon) sendInitialArrangement(client *wsClient, event *protocol.InitialStateMessage, stages *commandStages) {
 	client.arrangementMu.Lock()
 	defer client.arrangementMu.Unlock()
 	shown, seq := d.fillInitialProfileState(client, event)
@@ -183,7 +183,9 @@ func (d *Daemon) sendInitialArrangement(client *wsClient, event *protocol.Initia
 	event.SeedsTotal = protocol.Ptr(garden.held.total)
 	event.GardenBeds = d.gardenBedsForBroadcast(client.selectedProfile())
 	event.GardenClosedCounts = garden.held.closedCounts
+	stages.finish("build_arrangement_and_garden")
 	data, err := json.Marshal(event)
+	stages.finish("encode_initial_state")
 	if err != nil {
 		d.logf("initial state: encoding: %v", err)
 		return
@@ -193,6 +195,7 @@ func (d *Daemon) sendInitialArrangement(client *wsClient, event *protocol.Initia
 		client.arrangementSeq = seq
 		client.gardenHeld = &garden.held
 	}
+	stages.finish("enqueue_initial_state")
 }
 
 func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.InitialStateMessage) ([]desktopMarkdownTile, int64) {
