@@ -145,9 +145,15 @@ func (a *bubbleClaude) stop(facts client.StopFacts) {
 
 func (a *bubbleClaude) reportStop(facts client.StopFacts) {
 	a.t.Helper()
-	if err := a.cli.SendStop(protocol.TerminalID(a.self), a.transcript.Path, facts); err != nil {
-		a.t.Fatalf("%s stops: %v", a.id, err)
+	running := make([]map[string]string, 0, len(facts.BackgroundTasks))
+	for _, task := range facts.BackgroundTasks {
+		running = append(running, map[string]string{
+			"status": "running", "id": protocol.Deref(task.ID), "type": protocol.Deref(task.Kind), "description": protocol.Deref(task.Description),
+			"command": protocol.Deref(task.Command), "agent_type": protocol.Deref(task.AgentType), "name": protocol.Deref(task.Name),
+			"server": protocol.Deref(task.Server), "tool": protocol.Deref(task.Tool),
+		})
 	}
+	a.term.ReportTurnEnd(a.transcript.Path, running, facts.ScheduledWork)
 }
 
 func (a *bubbleClaude) keepWorkingFor(w *world, d time.Duration) {

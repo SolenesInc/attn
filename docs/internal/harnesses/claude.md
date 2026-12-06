@@ -324,6 +324,27 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
     refusal, from a goal or any other blocking Stop hook alike. Nothing tells a
     mod that a goal is set: `GetGoal` is not callable from a mod, and
     `goal_status` rows reach `session.append` without contents.
+  - Settings Stop hooks run inside `next(e)`: a command hook that took 15 s
+    made `next(e)` take 15 s. A stop no hook refused resolves without
+    `block`, 7–20 ms before `turn.complete`, and is the turn's last stop. So
+    are the stop of a met goal and a stop with a background task running,
+    whose input lists the task in `background_tasks`. The task's end starts a
+    new turn, with its own stop.
+  - A turn that ends at the block cap fires no further stop: the last
+    `classic.Stop` resolves with `block`, then `turn.complete` comes with
+    `isAborted: false`. An API error after a refused stop ends the turn the
+    same way, after the StopFailure settings hook.
+  - Esc fires no `classic.Stop`: `classic.Interrupt`, then `turn.complete`
+    with `isAborted: true`. A prompt queued in the composer starts its turn at
+    once, and its `UserPromptSubmit` hook can reach attn before anything a mod
+    posts from that `turn.complete`. The interrupt row in the transcript
+    carries the time of the Esc.
+  - The hook input has no turn id. `turn.start` and `turn.complete` bracket
+    the stops of one turn.
+  - **Trap:** a session keeps the settings hooks of its launch, while every
+    live session reloads the mod attn installs. A session launched before the
+    mod reported stops (no `ATTN_CLAUDE_MOD_REPORTS_STOPS`) still runs
+    `attn _hook-stop` at every Stop, so the mod reports none for it.
 - **Compaction (`$.session.compact()`):**
   - Compacts between turns (`trigger: "manual"`), rejecting during a turn
     (`a turn is running`, etc.) or if a turn starts mid-compact (`a newer turn

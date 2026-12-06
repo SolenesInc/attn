@@ -394,7 +394,9 @@ func (c *claude) stopWith(input map[string]any) error {
 	}
 	c.term.title(claudeRestingTitle)
 	c.reportStatus("state=done")
-	err := c.hooks.run("Stop", "", c.hookInput("Stop", input))
+	stop := c.hookInput("Stop", input)
+	err := c.hooks.run("Stop", "", stop)
+	c.mod.reportTurnEnd(stop)
 	c.mod.turnCompleted(false)
 	return err
 }

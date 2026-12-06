@@ -3,8 +3,9 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Message, Request } from '../types'
 
-type Link = { terminal: string; socketPath: string }
+type Link = { terminal: string; socketPath: string; reportsStops: boolean }
 type Stop = { turn: string; at: number }
+type StopReport = { transcript_path?: string; background_tasks?: unknown[]; session_crons?: unknown[] }
 type Outcome = 'submitted' | 'held' | 'appended' | 'interrupted' | 'refused' | 'for_typing'
 type Compacted = 'compacted' | 'skipped' | 'busy' | 'ready' | 'failed'
 
@@ -25,7 +26,7 @@ const persistedStop = atom({ plugin: 'attn', key: 'stop' } as const, noStop)
 const stopHoldMinutes = atom({ plugin: 'attn', key: 'stopHoldMinutes' } as const, 0)
 
 const instance = crypto.randomUUID()
-let link: Link = { terminal: '', socketPath: '' }
+let link: Link = { terminal: '', socketPath: '', reportsStops: false }
 let isTurnRunning = false
 let turnKeptGoing = false
 let stop = noStop
@@ -38,6 +39,7 @@ let givenBack: Message[] = []
 let lastRequest: Promise<void> = Promise.resolve()
 let turnsEnded = 0
 let compactRefused = false
+let refusedStop: StopReport | undefined
 
 function firstLine(text: string): string {
   return text.split('\n', 1)[0] ?? ''
@@ -113,6 +115,17 @@ async function keepTurnGoing($: EngineInterface): Promise<void> {
   if (words.length > 0) {
     void giveBack($, words.map(message => ({ ...message, turn: 'steer' as const })))
   }
+}
+
+function reportTurnEnd($: EngineInterface, stop: StopReport): Promise<void> {
+  if (!link.reportsStops) {
+    return Promise.resolve()
+  }
+  return post($, '/claude/stop', {
+    transcript_path: stop.transcript_path,
+    background_tasks: stop.background_tasks,
+    session_crons: stop.session_crons,
+  })
 }
 
 function setStop($: EngineInterface, value: Stop): Promise<unknown> {
@@ -315,6 +328,7 @@ export const register: Register = on => {
     link = {
       terminal: (await $.env.get('ATTN_TERMINAL_ID')) ?? '',
       socketPath: (await $.env.get('ATTN_CLAUDE_MOD_SOCKET')) ?? '',
+      reportsStops: (await $.env.get('ATTN_CLAUDE_MOD_REPORTS_STOPS')) === '1',
     }
     isTurnRunning = await read($, persistedTurnRunning)
     turnId = await read($, persistedTurnId)
@@ -351,6 +365,11 @@ export const register: Register = on => {
     const interrupted = e.isAborted && ownAbort
     const stoppedByUser = e.isAborted && !ownAbort
     ownAbort = false
+    const lastRefusedStop = refusedStop
+    refusedStop = undefined
+    if (lastRefusedStop !== undefined && !e.isAborted) {
+      await reportTurnEnd($, lastRefusedStop)
+    }
     if (turnKeptGoing) {
       await setTurnKeptGoing($, false)
     }
@@ -374,8 +393,14 @@ export const register: Register = on => {
 
   on('classic.Stop', async ($, e, next) => {
     const result = await next(e)
-    if (result.block !== undefined && isTurnRunning) {
-      await keepTurnGoing($)
+    if (result.block === undefined) {
+      refusedStop = undefined
+      await reportTurnEnd($, e)
+    } else {
+      refusedStop = e
+      if (isTurnRunning) {
+        await keepTurnGoing($)
+      }
     }
     return result
   })

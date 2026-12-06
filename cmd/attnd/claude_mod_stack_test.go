@@ -319,16 +319,40 @@ func realClaudeRunningAToolTypedBy(t *testing.T, typeLine func(app *testworld.Pe
 // realClaudeThatRunsBash starts real Claude with attn's mod, allowed to run `cat`, and returns once the mod polls.
 func realClaudeThatRunsBash(t *testing.T) (*testworld.Stack, *testworld.Peer, *fakeclaudeapi.Model, string, string) {
 	t.Helper()
+	return realClaudeThatRunsBashLaunched(t, false)
+}
+
+// realClaudeThatRunsBashLaunched starts real Claude as realClaudeThatRunsBash does. With beforeItsModReportedStops it
+// starts as an attn from before the mod reported stops launched it: with the command Stop hook in its settings, and
+// without the variable that has the mod report them.
+func realClaudeThatRunsBashLaunched(t *testing.T, beforeItsModReportedStops bool) (*testworld.Stack, *testworld.Peer, *fakeclaudeapi.Model, string, string) {
+	t.Helper()
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		t.Skip("claude is not on PATH")
 	}
+	launched := claude
+	if beforeItsModReportedStops {
+		launched = filepath.Join(t.TempDir(), "claude")
+		if err := os.WriteFile(launched, []byte("#!/bin/sh\nunset ATTN_CLAUDE_MOD_REPORTS_STOPS\nexec "+claude+" \"$@\"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	model := fakeclaudeapi.Start(t)
-	s := testworld.NewStack(t, testworld.WithRealClaude(claude))
+	s := testworld.NewStack(t, testworld.WithRealClaude(launched))
 	work := s.Path("shop")
 	configDir := filepath.Join(s.Dir, "toolhome", ".claude")
 	writeClaudeConfig(t, claude, configDir, work)
-	if err := os.WriteFile(filepath.Join(configDir, "settings.json"), []byte(`{"permissions":{"allow":["Bash(cat:*)"]}}`), 0o600); err != nil {
+	settings := map[string]any{"permissions": map[string]any{"allow": []string{"Bash(cat:*)"}}}
+	if beforeItsModReportedStops {
+		stop := "ATTN_SOCKET_PATH=" + s.Socket + " " + testworld.AttnBinary(t) + ` _hook-stop "$ATTN_TERMINAL_ID"`
+		settings["hooks"] = map[string]any{"Stop": []any{map[string]any{"matcher": "*", "hooks": []any{map[string]string{"type": "command", "command": stop}}}}}
+	}
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "settings.json"), encoded, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s.Vars = append(s.Vars,
@@ -518,6 +542,9 @@ func TestTheUsersWordsReachRealClaudeAsTypedOnlyWhileItsGoalKeepsTheTurnGoing(t 
 	model.RunBashAfter(condition, "cat "+beforeTheCheck)
 	model.RunBashAfter(fakeclaudeapi.GoalUnmetReason, "cat "+afterTheCheck)
 	model.RunBashAfter(ring, "cat "+afterTheGoal)
+	const wordsAfterTheGoal = "and attach the receipts"
+	afterTheWords := makeFifo(t, filepath.Join(work, "after-the-words.fifo"))
+	model.RunBashAfter(wordsAfterTheGoal, "cat "+afterTheWords)
 	logMark := len(app.Log())
 	typedByAnAgent(app, recipient, "/goal "+condition)
 	firstTool := toolReading(t, beforeTheCheck)
@@ -565,18 +592,18 @@ func TestTheUsersWordsReachRealClaudeAsTypedOnlyWhileItsGoalKeepsTheTurnGoing(t 
 
 	nextTool := toolReading(t, afterTheGoal)
 	defer nextTool.Close()
-	const wordsAfterTheGoal = "and attach the receipts"
 	quickCapture(t, app, recipient, wordsAfterTheGoal)
 	app.AwaitScreen(recipient, "attn sends this when the turn ends")
-	mark, logMark = model.Mark(), len(app.Log())
 	if err := nextTool.Close(); err != nil {
 		t.Fatal(err)
 	}
-	model.AwaitPromptSince(t, mark, wordsAfterTheGoal)
-	working := func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking }
-	notWorking := func(s protocol.Session) bool { return !working(s) }
-	ringTurnEnded := testworld.AwaitSessionSince(app, logMark, recipient, notWorking)
-	testworld.AwaitStateAfter(app, testworld.AwaitStateAfter(app, ringTurnEnded, working), notWorking)
+	lastTool := toolReading(t, afterTheWords)
+	defer lastTool.Close()
+	logMark = len(app.Log())
+	if err := lastTool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSessionSince(app, logMark, recipient, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 	for _, text := range []string{ring, wordsAfterTheGoal} {
 		rows := claudeUserRows(t, configDir)
 		i := slices.IndexFunc(rows, func(r claudeUserRow) bool { return strings.Contains(r.Text, text) })

@@ -3,6 +3,7 @@ package main_test
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
@@ -93,3 +94,146 @@ func TestRealClaudeStaysWorkingWhileItsGoalRefusesTheStopAndSettlesOnceTheGoalIs
 }
 
 func notWorking(s protocol.Session) bool { return s.State != protocol.SessionStateWorking }
+
+// aTurnThatStops has Claude take a prompt, run a tool and stop, and returns once the session left working.
+func aTurnThatStops(t *testing.T, app *testworld.Peer, model *fakeclaudeapi.Model, session, work string) protocol.Session {
+	t.Helper()
+	const asked = "check the totals"
+	held := makeFifo(t, filepath.Join(work, "tool.fifo"))
+	model.RunBashAfter(asked, "cat "+held)
+	typedByAnAgent(app, session, asked)
+	tool := toolReading(t, held)
+	defer tool.Close()
+	toolRunning := len(app.Log())
+	if err := tool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return testworld.AwaitSessionSince(app, toolRunning, session, notWorking)
+}
+
+func TestRealClaudeThatStopsSettlesAndItsStopIsJudgedOnce(t *testing.T) {
+	t.Parallel()
+	s, app, model, recipient, work := realClaudeThatRunsBash(t)
+	aTurnThatStops(t, app, model, recipient, work)
+	if judged := stopsJudged(t, s, recipient); len(judged) != 1 {
+		t.Errorf("attn judged %d stops of a turn that stopped once, want one: %q", len(judged), judged)
+	}
+}
+
+func TestRealClaudeLaunchedWithTheCommandStopHookHasItsStopJudgedOnce(t *testing.T) {
+	t.Parallel()
+	s, app, model, recipient, work := realClaudeThatRunsBashLaunched(t, true)
+	aTurnThatStops(t, app, model, recipient, work)
+	if judged := stopsJudged(t, s, recipient); len(judged) != 1 {
+		t.Errorf("attn judged %d stops of a turn that stopped once, want one, from the command hook: %q", len(judged), judged)
+	}
+}
+
+func TestRealClaudeWhoseGoalRefusesEveryStopSettlesOnceClaudeStopsAsking(t *testing.T) {
+	t.Parallel()
+	s, app, _, recipient, _ := realClaudeThatRunsBash(t)
+	goalSet := len(app.Log())
+	typedByAnAgent(app, recipient, "/goal the totals are checked")
+	goalRunning := testworld.AwaitSessionSince(app, goalSet, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	testworld.AwaitStateAfter(app, goalRunning, notWorking)
+	if judged := stopsJudged(t, s, recipient); len(judged) != 1 {
+		t.Errorf("attn judged %d stops of a turn whose goal refused every stop, want one, when the turn ended: %q", len(judged), judged)
+	}
+}
+
+func TestEscWhileRealClaudesGoalKeepsTheTurnGoingEndsTheTurnWithNoStopJudged(t *testing.T) {
+	t.Parallel()
+	s, app, model, recipient, work := realClaudeThatRunsBash(t)
+	const condition = "the totals are checked"
+	beforeTheCheck := makeFifo(t, filepath.Join(work, "before-the-check.fifo"))
+	afterTheCheck := makeFifo(t, filepath.Join(work, "after-the-check.fifo"))
+	model.RunBashAfter(condition, "cat "+beforeTheCheck)
+	model.RunBashAfter(fakeclaudeapi.GoalUnmetReason, "cat "+afterTheCheck)
+	typedByAnAgent(app, recipient, "/goal "+condition)
+	tool := toolReading(t, beforeTheCheck)
+	defer tool.Close()
+	if err := tool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tool = toolReading(t, afterTheCheck)
+	defer tool.Close()
+
+	app.Type(recipient, "\x1b", "agent")
+	app.AwaitScreen(recipient, "Interrupted")
+
+	const next = "carry on with the receipts"
+	mark, asked := model.Mark(), len(app.Log())
+	typedByAnAgent(app, recipient, next)
+	model.AwaitPromptSince(t, mark, next)
+	testworld.AwaitStateAfter(app, testworld.AwaitSessionSince(app, asked, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking }), notWorking)
+	if judged := stopsJudged(t, s, recipient); len(judged) != 1 {
+		t.Errorf("attn judged %d stops once the turn after Esc stopped, want that turn's one and none of the turn Esc ended: %q", len(judged), judged)
+	}
+}
+
+func TestRealClaudeThatStopsWithAShellInTheBackgroundStaysWorkingUntilTheTurnAfterTheShellStops(t *testing.T) {
+	t.Parallel()
+	_, app, model, recipient, work := realClaudeThatRunsBash(t)
+	const asked = "start the deploy"
+	deploy := makeFifo(t, filepath.Join(work, "deploy.fifo"))
+	model.RunBackgroundBashAfter(asked, "cat "+deploy)
+	asking := len(app.Log())
+	typedByAnAgent(app, recipient, asked)
+	shell := toolReading(t, deploy)
+	defer shell.Close()
+	app.AwaitScreen(recipient, "1 shell still running")
+	shellRunning := len(app.Log())
+	if err := shell.Close(); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSessionSince(app, shellRunning, recipient, notWorking)
+	turnRunning := false
+	for _, update := range sessionUpdates(t, app, asking, shellRunning, recipient) {
+		turnRunning = turnRunning || !notWorking(update)
+		if turnRunning && notWorking(update) {
+			t.Errorf("the session went %s (%s) while the shell Claude left ran, want it working until the shell's turn stops", update.State, protocol.Deref(update.StateReason))
+		}
+	}
+}
+
+func TestAnAPIErrorAfterRealClaudesGoalRefusedAStopKeepsShowingTheErrorUntilTheNextPrompt(t *testing.T) {
+	t.Parallel()
+	_, app, model, recipient, work := realClaudeThatRunsBash(t)
+	const condition = "the totals are checked"
+	beforeTheCheck := makeFifo(t, filepath.Join(work, "before-the-check.fifo"))
+	model.RunBashAfter(condition, "cat "+beforeTheCheck)
+	model.RefuseAfter(fakeclaudeapi.GoalUnmetReason)
+	typedByAnAgent(app, recipient, "/goal "+condition)
+	tool := toolReading(t, beforeTheCheck)
+	defer tool.Close()
+	toolRunning := len(app.Log())
+	if err := tool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	failed := testworld.AwaitSessionSince(app, toolRunning, recipient, notWorking)
+	if reason := protocol.Deref(failed.StateReason); failed.State != protocol.SessionStateWaitingInput || !strings.Contains(reason, "program_error") {
+		t.Errorf("after the API refused the request the session is %s (%s), want it waiting on the error", failed.State, reason)
+	}
+
+	model.RefuseAfter("")
+	model.MeetGoal()
+	const next = "carry on with the receipts"
+	mark, asked := model.Mark(), len(app.Log())
+	typedByAnAgent(app, recipient, next)
+	model.AwaitPromptSince(t, mark, next)
+	testworld.AwaitStateAfter(app, testworld.AwaitSessionSince(app, asked, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking }), notWorking)
+	for _, update := range sessionUpdates(t, app, toolRunning, asked, recipient) {
+		if reason := protocol.Deref(update.StateReason); notWorking(update) && !strings.Contains(reason, "program_error") {
+			t.Errorf("before the next prompt the session went %s (%s), want it to keep showing the API error", update.State, reason)
+		}
+	}
+}
+
+func TestAnOutpostClaudesStopReachesTheHomeFromItsMod(t *testing.T) {
+	m := newOutpostMod(t)
+	app := m.pair.App
+	m.workingOn(t, app, "deploy to staging")
+	turnRunning := testworld.AwaitSession(app, m.session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	m.run.Reply("Deployed.")
+	testworld.AwaitStateAfter(app, turnRunning, notWorking)
+}

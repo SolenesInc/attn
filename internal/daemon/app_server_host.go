@@ -262,6 +262,9 @@ func (h hostSessions) EnsureTranscriptWatcher(id harness.SessionID, path string)
 		monitor.EnsureTranscriptWatcher(path)
 	}
 }
+func (h hostSessions) StopHookReported(t harness.TerminalID, transcriptPath string, running []protocol.BackgroundTask, scheduled int) {
+	h.d.stopHookReported(&protocol.StopMessage{ID: t, TranscriptPath: transcriptPath, BackgroundTasks: running, ScheduledWork: protocol.Ptr(scheduled)})
+}
 func (h hostSessions) FinishUsage(id harness.SessionID) {
 	h.d.sessionMonitor(id).FinishUsage()()
 }

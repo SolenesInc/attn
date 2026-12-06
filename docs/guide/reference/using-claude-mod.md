@@ -29,7 +29,8 @@ Code 2.1.337.
   turn ends. If Claude asks permission in that turn, nothing is typed until you
   answer: a ring waits, and an annotation stays unsent so you can send it again.
 - **Claude works toward a `/goal`.** A goal can keep one turn going for hours:
-  each time Claude tries to stop before the goal is met, the same turn goes on.
+  each time Claude tries to stop before the goal is met, the same turn goes on,
+  and Attn shows the session as working until that turn ends.
   From the first time that happens until the turn ends, Attn types your own
   words into the terminal instead of holding them, and Claude takes them at its
   next tool call, as if you had typed them. Words that waited in the band go out
@@ -101,6 +102,12 @@ takes no input from Attn.
 
 A session that was running when you upgraded to a version of Attn with the mod
 always on has no mod, so it takes no input from Attn until you reload it.
+
+A session that was running when you upgraded to a version of Attn that shows a
+`/goal` session as working until its turn ends keeps the earlier behavior
+until you reload it: each time Claude tries to stop before the goal is met,
+Attn takes the turn for ended, and the session shows as waiting or idle while
+Claude works on.
 
 If the daemon cannot open the socket the mod connects to, Attn refuses to
 launch a Claude Code session, and the launch error says so.

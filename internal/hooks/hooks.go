@@ -54,17 +54,6 @@ func Generate(sessionID, socketPath, wrapperPath string, env map[string]string, 
 					},
 				},
 			},
-			"Stop": {
-				{
-					Matcher: "*",
-					Hooks: []Hook{
-						{
-							Type:    "command",
-							Command: fmt.Sprintf(`ATTN_SOCKET_PATH=%s %s _hook-stop "%s"`, socketCmd, wrapperCmd, sessionID),
-						},
-					},
-				},
-			},
 			"UserPromptSubmit": {
 				{
 					Matcher: "*",

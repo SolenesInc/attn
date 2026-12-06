@@ -22,6 +22,7 @@ import (
 
 const (
 	claudeModSocketEnv   = "ATTN_CLAUDE_MOD_SOCKET"
+	claudeModStopsEnv    = "ATTN_CLAUDE_MOD_REPORTS_STOPS"
 	fakeModPromptMarker  = "› Prompt from the attn plugin"
 	fakeModMessageMarker = "The attn plugin sent a message"
 	ModEventHeld         = "held"
@@ -375,6 +376,19 @@ func (m *fakeMod) post(path string, body any) {
 
 func (m *fakeMod) ack(instance, id, outcome string) {
 	m.post("/claude/ack", map[string]string{"terminal": m.terminal, "instance": instance, "id": id, "outcome": outcome})
+}
+
+func (m *fakeMod) reportTurnEnd(stop map[string]any) {
+	if m == nil || os.Getenv(claudeModStopsEnv) != "1" {
+		return
+	}
+	m.mu.Lock()
+	instance := m.instance
+	m.mu.Unlock()
+	m.post("/claude/stop", map[string]any{
+		"terminal": m.terminal, "instance": instance,
+		"transcript_path": stop["transcript_path"], "background_tasks": stop["background_tasks"], "session_crons": stop["session_crons"],
+	})
 }
 
 func (m *fakeMod) turnStarted() {

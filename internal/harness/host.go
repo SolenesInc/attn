@@ -114,6 +114,9 @@ type HostSessions interface {
 	Reload(id SessionID, cols, rows int) error
 	LaunchUnconfirmed(id SessionID, reason string)
 	EnsureTranscriptWatcher(id SessionID, path string)
+	// StopHookReported takes what the stop hook of the harness in terminal t reported as its turn ended: the transcript
+	// it named, the background tasks it left running and how many prompts it scheduled.
+	StopHookReported(t TerminalID, transcriptPath string, running []protocol.BackgroundTask, scheduled int)
 	FinishUsage(id SessionID)
 	// Remote: the session runs on another machine, so its conversation is not this machine's to run.
 	Remote(id SessionID) bool

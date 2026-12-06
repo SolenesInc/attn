@@ -202,6 +202,20 @@ func (t *Terminal) TurnStarted() {
 	}
 }
 
+// ReportTurnEnd has the terminal's Claude mod report the end of its Claude's turn, as the mod inside Claude Code does at
+// a Stop no hook refused: with the transcript Claude named, its background tasks as Claude lists them, and its crons.
+func (t *Terminal) ReportTurnEnd(transcript string, backgroundTasks []map[string]string, sessionCrons int) {
+	t.owner.mu.Lock()
+	mod := t.mod
+	t.owner.mu.Unlock()
+	if mod == nil {
+		return
+	}
+	mod.post("/claude/stop", map[string]any{
+		"transcript_path": transcript, "background_tasks": backgroundTasks, "session_crons": make([]struct{}, sessionCrons),
+	})
+}
+
 // TurnEnded tells the terminal's Claude mod that its Claude reported its Stop. The mod submits what it held as the next
 // prompt, the user's words before the rest.
 func (t *Terminal) TurnEnded() {

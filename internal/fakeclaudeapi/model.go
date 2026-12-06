@@ -23,6 +23,7 @@ const (
 	CompactSummary      = "The checkout fix landed and the session closed itself."
 	SuggestionPrompt    = "[SUGGESTION MODE"
 	GoalUnmetReason     = "the totals are not checked yet"
+	RefusedRequest      = "the request was refused"
 
 	goalEvaluatorPrompt = "You are evaluating a stop-condition hook in Claude Code"
 
@@ -45,6 +46,7 @@ type Model struct {
 	suggestion    string
 	suggestionAt  chan struct{}
 	goalMet       bool
+	refuses       string
 }
 
 type bashStep struct {
@@ -112,6 +114,14 @@ func (m *Model) BreakCompacts(broken bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.breakCompacts = broken
+}
+
+// RefuseAfter makes the API refuse, with an invalid request error, every turn request whose newest text holds prompt.
+// An empty prompt ends that.
+func (m *Model) RefuseAfter(prompt string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.refuses = prompt
 }
 
 // MeetGoal makes Claude's goal evaluator answer that the goal is met. Until then it answers GoalUnmetReason.
@@ -283,6 +293,15 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 			offered = append(offered, t.Name)
 		}
 		m.record(prompt, ContentText(body.Messages[0].Content), offered)
+		m.mu.Lock()
+		refused := m.refuses != "" && strings.Contains(prompt, m.refuses)
+		m.mu.Unlock()
+		if refused {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": map[string]string{"type": "invalid_request_error", "message": RefusedRequest}})
+			return
+		}
 	}
 	usage := m.usage()
 	say := "Noted."

@@ -3354,6 +3354,11 @@ func (d *Daemon) persistResumeSessionID(sessionID protocol.SessionID, resumeSess
 }
 
 func (d *Daemon) handleStop(conn net.Conn, msg *protocol.StopMessage) {
+	d.stopHookReported(msg)
+	d.sendOK(conn)
+}
+
+func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 	sessionID := d.sessionInTerminal(msg.ID)
 	monitor := d.monitorInTerminal(msg.ID, sessionID)
 	reportedTranscriptPath := strings.TrimSpace(msg.TranscriptPath)
@@ -3389,7 +3394,6 @@ func (d *Daemon) handleStop(conn net.Conn, msg *protocol.StopMessage) {
 			sessionmonitor.Origin{Source: sessionmonitor.StateSourceStopHook, Detail: "non-terminal stop: " + tasks},
 			"",
 		)
-		d.sendOK(conn)
 		if !classifies {
 			d.logf("handleStop: skipping yield classification for daemon-terminated session=%s", sessionID)
 			return
@@ -3414,7 +3418,6 @@ func (d *Daemon) handleStop(conn net.Conn, msg *protocol.StopMessage) {
 		}
 	}
 	monitor.Touch(time.Now())
-	d.sendOK(conn)
 
 	if !classifies {
 		d.logf("handleStop: skipping classification for daemon-terminated session=%s", sessionID)

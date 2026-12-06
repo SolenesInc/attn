@@ -32,6 +32,7 @@ const (
 	claudeModAckPath            = "/claude/ack"
 	claudeModReturnPath         = "/claude/return"
 	claudeModCompactedPath      = "/claude/compacted"
+	claudeModStopPath           = "/claude/stop"
 	claudeModOutcomeHeld        = "held"
 	claudeModOutcomeAppended    = "appended"
 	claudeModOutcomeInterrupted = "interrupted"
@@ -233,6 +234,7 @@ func (m *claudeMod) listen() error {
 	mux.HandleFunc("POST "+claudeModAckPath, m.serveAck)
 	mux.HandleFunc("POST "+claudeModReturnPath, m.serveReturn)
 	mux.HandleFunc("POST "+claudeModCompactedPath, m.serveCompacted)
+	mux.HandleFunc("POST "+claudeModStopPath, m.serveStop)
 	server := &http.Server{Handler: mux}
 	if !m.host.Life().Go("claudeModServer", func() { _ = server.Serve(listener) }) {
 		_ = listener.Close()

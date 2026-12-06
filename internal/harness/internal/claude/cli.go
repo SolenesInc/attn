@@ -26,6 +26,7 @@ const (
 	claudeDefaultExecutable = "claude"
 	claudeExecutableEnvVar  = "ATTN_CLAUDE_EXECUTABLE"
 	claudeModSocketEnv      = "ATTN_CLAUDE_MOD_SOCKET"
+	claudeModStopsEnv       = "ATTN_CLAUDE_MOD_REPORTS_STOPS"
 )
 
 type claudeModSpec struct {
@@ -121,7 +122,7 @@ func buildArgs(executable string, req harness.LaunchRequest, hookSettings string
 func buildEnv(req harness.LaunchRequest, tools *harness.AgentTools, mod claudeModSpec) []string {
 	env := []string{"CLAUDE_CODE_DISABLE_AGENT_VIEW=1"}
 	if mod.Socket != "" {
-		env = append(env, claudeModSocketEnv+"="+mod.Socket)
+		env = append(env, claudeModSocketEnv+"="+mod.Socket, claudeModStopsEnv+"=1")
 	}
 	if req.Guidance.Crew != "" {
 		env = append(env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
