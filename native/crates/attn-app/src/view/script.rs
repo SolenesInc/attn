@@ -167,6 +167,16 @@ fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let shown = shown(state, tx);
     hand_keyboard(state, &shown, tx);
+    for place in &shown {
+        if let Some(content) = scripted(state, place) {
+            let view = content
+                .message
+                .view
+                .as_ref()
+                .expect("scripted holds a view");
+            (state.views.scripts).hear(place, content.revision, || heard(view));
+        }
+    }
     let update_ms = state.frame_cost.last_ms();
     let follow = (state.views.scripts).follow(&shown, now, update_ms, tx);
     for asked in follow.asked {
@@ -267,6 +277,13 @@ fn value_of(data: &Data) -> Value {
                 .collect(),
         ),
     }
+}
+
+/// The view's values by name, as its script hears them.
+fn heard(view: &ViewDocument) -> BTreeMap<String, Data> {
+    (values::Data::of(view).named().into_iter())
+        .map(|(name, value)| (name, data(value)))
+        .collect()
 }
 
 fn data(value: &Value) -> Data {

@@ -49,7 +49,7 @@ impl<'a> Data<'a> {
 
     /// The view's data by name: each named source, and each field of a source with no name;
     /// the last source that has a name wins.
-    fn named(&self) -> std::collections::BTreeMap<String, &'a Value> {
+    pub(crate) fn named(&self) -> std::collections::BTreeMap<String, &'a Value> {
         let mut named = std::collections::BTreeMap::new();
         for (name, value) in &self.top {
             match (name, value.as_object()) {

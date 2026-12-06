@@ -110,6 +110,7 @@ struct Tile<K> {
     given_version: Cell<u64>,
     reduced_motion: Cell<bool>,
     quiet: Cell<u64>,
+    heard_revision: Cell<u64>,
 }
 
 impl<K> Tile<K> {
@@ -141,26 +142,14 @@ impl<K> Tile<K> {
         *self.life.borrow_mut() = life;
     }
 
-    /// Takes what the view gives the script, and whether it heard a value change that its next
-    /// turn tells the script.
-    fn take(&self, given: &Given) -> bool {
+    /// Takes what the view gives the script.
+    fn take(&self, given: &Given) {
         self.reduced_motion.set(given.reduced_motion);
+        self.hear(&given.values);
         let mut d = self.doors.borrow_mut();
-        if d.values != given.values
-            || d.answers != given.answers
-            || d.commands != given.commands
-            || d.dark != given.dark
-        {
+        if d.answers != given.answers || d.commands != given.commands || d.dark != given.dark {
             self.givens.set(self.givens.get().wrapping_add(1));
         }
-        let mut missed = self.missed.borrow_mut();
-        let mut heard = false;
-        for (name, value) in &given.values {
-            if d.values.get(name) != Some(value) {
-                heard |= missed.insert(name.clone());
-            }
-        }
-        d.values.clone_from(&given.values);
         d.answers.clone_from(&given.answers);
         d.commands.clone_from(&given.commands);
         if d.dark != given.dark {
@@ -169,7 +158,22 @@ impl<K> Tile<K> {
                 list.borrow_mut().dark = given.dark;
             }
         }
-        heard
+    }
+
+    /// Takes the view's values, keeping each that changed for its next turn to tell the script.
+    fn hear(&self, values: &BTreeMap<String, Data>) {
+        let mut d = self.doors.borrow_mut();
+        if d.values == *values {
+            return;
+        }
+        self.givens.set(self.givens.get().wrapping_add(1));
+        let mut missed = self.missed.borrow_mut();
+        for (name, value) in values {
+            if d.values.get(name) != Some(value) {
+                missed.insert(name.clone());
+            }
+        }
+        d.values.clone_from(values);
     }
 }
 
@@ -255,11 +259,8 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 let had = tile.source.borrow();
                 had.source != script.source || had.file != script.file
             };
-            if tile.given_version.replace(version) != version
-                && tile.take(&given())
-                && let Some(waker) = self.waker.borrow().clone()
-            {
-                waker();
+            if tile.given_version.replace(version) != version {
+                tile.take(&given());
             }
             if changed {
                 *tile.source.borrow_mut() = script.clone();
@@ -300,6 +301,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             given_version: Cell::new(version),
             reduced_motion: Cell::new(given.reduced_motion),
             quiet: Cell::new(0),
+            heard_revision: Cell::new(0),
         });
         self.started(&tile);
         self.tiles.borrow_mut().insert(key.clone(), tile.clone());
@@ -366,6 +368,17 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             waker();
         }
         *self.waker.borrow_mut() = Some(waker);
+    }
+
+    /// Gives the tile at `key` the view's values whenever `revision` moves, before
+    /// [`Scripts::follow`], so its turn tells the script each value that changed and the view
+    /// that frame builds draws what the script made of it.
+    pub fn hear(&self, key: &K, revision: u64, values: impl FnOnce() -> BTreeMap<String, Data>) {
+        if let Some(tile) = self.tiles.borrow().get(key)
+            && tile.heard_revision.replace(revision) != revision
+        {
+            tile.hear(&values());
+        }
     }
 
     /// Once a display frame, before the view: charges the tiles that caused the last frame's

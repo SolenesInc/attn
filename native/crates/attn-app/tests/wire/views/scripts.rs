@@ -177,6 +177,25 @@ fn a_tile_that_exports_frame_draws_what_it_heard_of_a_changed_value_whether_or_n
     }
 }
 
+#[test]
+fn a_changed_value_costs_the_window_one_commit_that_draws_what_the_script_heard() {
+    let source = COUNTS_CHANGES.replace("ANIMATES", "false");
+    let mut world = start();
+    show(&mut world, scripted(&source, two_cards()));
+    world.advance(Duration::from_secs(1));
+    let commits = world.runtime().stats.commits;
+
+    let three = json!([{"id": "c-1"}, {"id": "c-2"}, {"id": "c-3"}]);
+    show(&mut world, scripted(&source, three));
+    world.advance(Duration::from_secs(1));
+    assert!(says(&world, "last 3 cards"), "{:#?}", shown(&world));
+    assert_eq!(
+        world.runtime().stats.commits - commits,
+        1,
+        "a changed value the script heard cost more than one commit"
+    );
+}
+
 pub(super) fn cards(version: &str) -> String {
     CARDS.replace("VERSION", version)
 }

@@ -120,6 +120,10 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
 }
 
 fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
+    let version = given_version(&world.given);
+    for key in &world.shown {
+        (world.scripts).hear(key, version, || world.given.values.clone());
+    }
     let (follow, ms) = cpu_ms(|| world.scripts.follow(&world.shown, now, world.update_ms, tx));
     world.poll_ms.set(world.poll_ms.get() + ms);
     world.asked.extend(follow.asked);

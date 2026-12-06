@@ -51,6 +51,7 @@ impl Phone {
             true => HashSet::from([()]),
             false => HashSet::new(),
         };
+        (self.scripts).hear(&(), self.given_version, || self.given.values.clone());
         let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
         self.asked
             .extend(follow.asked.into_iter().map(|asked| asked.ask));
