@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Next-review never reaches one of two stops at the same position",
+  "at": "2026-12-06T02:54:19.989Z",
+  "detail": "Review of 8cfdf81b5..3d162a4f9. Reviewer s-gy29wz, session 8a409414. Reproduced in the app wire harness with its fake daemon (no real-app run), confirmed by a fresh Sonnet subagent. Probes are attached to s-gy29wz.\n\n0a2219902 (s-whv9bd), P1: Next-review never reaches one of two stops at the same position.\n\nWhere: review.rs:71-79.\nTrigger: two refinements of one passage plus a third further on: presses give a, c, a, c and b is never focused. By reading, the same holds for an agent's unreviewed edit and a suggestion starting at the same place. The reviewer called this one borderline.\nFix needs: step by the current stop's index in the sorted list, not by \"position > caret\".\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/review.rs",
+    "line": 71
+  },
+  "culprit": "0a22199025d70976c591ad8d47ef52a45a4a1f02"
+}
