@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attn turn open in the automations queue sends no phone push",
+  "at": "2026-12-06T02:09:05.470Z",
+  "detail": "Commit 14070c842. P1: attn turn open in the automations queue sends no phone push\n\nTrigger: a run of a join_queue: false automation, or its delegate, runs attn turn open and stops. The turn is owed; the phone gets nothing. Held path: phone_push.go:341.\n\nWhy it matters: session/inbox-phone-silent.md, catalog/content/turn.yaml:11 and docs/guide/reference/phone-app.md:107 say turn open reaches the user, and automation prompts tell runs to rely on it.\n\nFix needs: let agent-opened turns (TurnByAgent) pass both filters, once per turn, with a test.\n\nProbe: /home/victor/attn-notebook-attn-3518f01e/seeds/s-ct4m4z/automations-queue-turn-open_wire_test.go.txt\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/phone_push.go",
+    "line": 479
+  },
+  "culprit": "14070c842d76469878cf3f92518fb7b145db1e85"
+}
