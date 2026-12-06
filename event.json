@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Sheet test C19's Go rename anchor no longer matched crew.go after switchAgent",
+  "at": "2026-12-06T06:11:37.609Z",
+  "fixesBug": "f04e3fcba0b704c9c956b457258f650b1951b3bf"
+}
