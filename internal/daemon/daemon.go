@@ -696,6 +696,7 @@ func (d *Daemon) Start() error {
 	d.recoverInterruptedPluginSwaps()
 	d.refreshDeclarativePlugins()
 	d.failRunOfOtherMachines()
+	updateRunAtStart := d.latestUpdateRun()
 	if err := d.startBridgeSocket(); err != nil {
 		return fmt.Errorf("start bridge socket: %w", err)
 	}
@@ -868,6 +869,7 @@ func (d *Daemon) Start() error {
 		}
 		d.setRecovering(false)
 		d.startPermanentMaintenance()
+		d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
 		d.resumePendingDelegations()
 		d.reviveRecoverableAgents("")
 		d.startAttentionCheckpoints()

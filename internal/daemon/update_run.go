@@ -659,10 +659,10 @@ func (d *Daemon) failRunOfOtherMachines() {
 
 // reconcileUpdateRun runs at every start. The run is the helper's only way to
 // hand back to a daemon: the build this daemon is decides how the run ended.
-func (d *Daemon) reconcileUpdateRun() {
+func (d *Daemon) reconcileUpdateRun(atStart *store.UpdateRun) {
 	_ = os.Remove(selfupdate.RestartMarkerPath(d.dataRoot))
 	run := d.latestUpdateRun()
-	if run == nil || !run.Open() || run.CreatedAt.After(d.startedAt) {
+	if run == nil || !run.Open() || atStart == nil || run.ID != atStart.ID {
 		return
 	}
 	running := d.bridgeIdentity().Build.String()

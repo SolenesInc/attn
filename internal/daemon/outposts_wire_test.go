@@ -647,6 +647,35 @@ func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *te
 	})
 }
 
+func TestAFleetStagedWhileTheHomeIsStillStartingKeepsApplyingOnceStartupEnds(t *testing.T) {
+	inBubbleHeldAt(t, []string{pausepoint.DaemonStartupRecovery}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+		startup := held[pausepoint.DaemonStartupRecovery]
+		startup.Await()
+		target, err := json.Marshal(bridge.Build{Version: "2.0.0-early", SourceFingerprint: "git:2.0.0-early", ProtocolVersion: protocol.ProtocolVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		staged, err := w.Client().StageFleet(protocol.StageFleetMessage{Build: string(target), FromMachine: "m-laptop", FromName: "laptop"})
+		if err != nil {
+			t.Fatalf("StageFleet while the home is starting: %v", err)
+		}
+		if staged.Run == nil || staged.Run.Phase != protocol.UpdatePhaseApplying {
+			t.Fatalf("StageFleet while the home is starting = %+v, want an applying run", staged)
+		}
+
+		startup.Release()
+		w.advance(0)
+
+		status, err := w.Client().UpdateStatus()
+		if err != nil {
+			t.Fatalf("UpdateStatus once the home started: %v", err)
+		}
+		if status.Run == nil || status.Run.ID != staged.Run.ID || status.Run.Phase != protocol.UpdatePhaseApplying {
+			t.Fatalf("run once the home started = %+v, want run %s still applying", status.Run, staged.Run.ID)
+		}
+	})
+}
+
 func TestStageFleetProbesOutpostWhosePlatformIsUnrecorded(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		box := startNamedFarOutpost(t, "d-44444444444444444444444444444444")

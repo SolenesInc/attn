@@ -38,7 +38,6 @@ func (d *Daemon) every(name stepclock.Name, interval time.Duration, tick func())
 func (d *Daemon) startPermanentMaintenance() {
 	d.life.Go("runDatabaseBackupLoop", d.runDatabaseBackupLoop)
 	d.life.Go("runReleaseCheckLoop", d.runReleaseCheckLoop)
-	d.life.Go("reconcileUpdateRun", d.reconcileUpdateRun)
 	d.life.Go("reportLoudProducersAtStart", d.eventBus.ReportLoudProducers)
 }
 
