@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/claudemod"
@@ -80,17 +79,7 @@ func TestSeedMailResumesARealWaitingClaudeTenderThroughTheMod(t *testing.T) {
 	if transcripts, _ := filepath.Glob(filepath.Join(configDir, "projects", "*", "*.jsonl")); len(transcripts) != 1 {
 		t.Fatalf("Claude wrote transcripts %q, want the woken tender to resume its one conversation", transcripts)
 	}
-	var woken *claudeUserRow
-	rows := claudeUserRows(t, configDir)
-	for i, row := range rows {
-		if strings.Contains(row.Text, note) && strings.Contains(row.Text, ring) {
-			woken = &rows[i]
-		}
-	}
-	if woken == nil {
-		t.Fatalf("Claude's transcript has no user row with the wait note and %q; rows: %+v", ring, rows)
-	}
-	if woken.Origin.Kind != "plugin" || woken.Origin.Name != "attn" {
+	if woken := awaitClaudeRow(t, configDir, claudeUserRows, note, ring); woken.Origin.Kind != "plugin" || woken.Origin.Name != "attn" {
 		t.Fatalf("Claude recorded the wake with origin %+v, want the attn plugin's; it was typed, not handed to the mod", woken.Origin)
 	}
 	if shown := showSeed(t, s, reviewer, seed.ID); !waitEnded(shown.Seed) {

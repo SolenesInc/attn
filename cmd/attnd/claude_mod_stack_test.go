@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/claudemod"
@@ -63,16 +64,9 @@ func TestAgentMessageReachesRealClaudeThroughTheMod(t *testing.T) {
 	working := testworld.AwaitSessionSince(app, mark, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 
-	rows := claudeUserRows(t, configDir)
-	for _, row := range rows {
-		if strings.Contains(row.Text, ring) {
-			if row.Origin.Kind != "plugin" || row.Origin.Name != "attn" {
-				t.Fatalf("Claude recorded the ring with origin %+v, want the attn plugin's; it was typed, not handed to the mod", row.Origin)
-			}
-			return
-		}
+	if row := awaitClaudeRow(t, configDir, claudeUserRows, ring); row.Origin.Kind != "plugin" || row.Origin.Name != "attn" {
+		t.Fatalf("Claude recorded the ring with origin %+v, want the attn plugin's; it was typed, not handed to the mod", row.Origin)
 	}
-	t.Fatalf("Claude's transcript has no user row with %q; rows: %+v", ring, rows)
 }
 
 func TestRealClaudesFirstTurnOnItsBriefHasAttnsTools(t *testing.T) {
@@ -204,6 +198,43 @@ func claudeUserRows(t *testing.T, configDir string) []claudeUserRow {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// awaitClaudeRow returns the row that holds every text, of those read reads from Claude's transcript
+// (claudeUserRows or claudeMidTurnRows), waiting for Claude to write it: Claude writes a row some time after it
+// takes the input, and a short turn can end first.
+func awaitClaudeRow(t *testing.T, configDir string, read func(*testing.T, string) []claudeUserRow, texts ...string) claudeUserRow {
+	t.Helper()
+	conversations, err := filepath.Glob(filepath.Join(configDir, "projects", "*"))
+	if err != nil || len(conversations) == 0 {
+		t.Fatalf("find Claude's transcript under %s: %v (found %d)", configDir, err, len(conversations))
+	}
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.Close()
+	for _, dir := range conversations {
+		if err := watcher.Add(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hung := time.After(fakeagent.HangGuard)
+	for {
+		rows := read(t, configDir)
+		if i := slices.IndexFunc(rows, func(r claudeUserRow) bool {
+			return !slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(r.Text, text) })
+		}); i >= 0 {
+			return rows[i]
+		}
+		select {
+		case <-watcher.Events:
+		case err := <-watcher.Errors:
+			t.Fatalf("watch Claude's transcript: %v", err)
+		case <-hung:
+			t.Fatalf("Claude's transcript has no row with %q after %s; rows: %+v", texts, fakeagent.HangGuard, rows)
+		}
+	}
 }
 
 // claudeMidTurnRows reads the input Claude took into a running turn: what was typed, and what a plugin submitted
@@ -475,12 +506,7 @@ func TestMailToRealClaudeStoppedAfterAQueuedPromptIsTypedWhenTheStopHoldEndsAndL
 	}
 	recorded := func(text string) claudeUserRow {
 		t.Helper()
-		rows := claudeUserRows(t, configDir)
-		if i := slices.IndexFunc(rows, func(r claudeUserRow) bool { return strings.Contains(r.Text, text) }); i >= 0 {
-			return rows[i]
-		}
-		t.Fatalf("Claude's transcript has no user row with %q; rows: %+v", text, rows)
-		return claudeUserRow{}
+		return awaitClaudeRow(t, configDir, claudeUserRows, text)
 	}
 
 	logMark := len(app.Log())
@@ -579,14 +605,9 @@ func TestTheUsersWordsReachRealClaudeAsTypedOnlyWhileItsGoalKeepsTheTurnGoing(t 
 	}
 	testworld.AwaitStateAfter(app, goalTurn, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 
-	rows := claudeMidTurnRows(t, configDir)
 	for _, words := range []string{heldWords, laterWords} {
-		i := slices.IndexFunc(rows, func(r claudeUserRow) bool { return strings.Contains(r.Text, words) })
-		if i < 0 {
-			t.Fatalf("Claude took no input with %q into the goal's turn; it took %+v", words, rows)
-		}
-		if rows[i].Origin.Kind != "human" {
-			t.Errorf("Claude took %q into the goal's turn with origin %+v, want it typed, as the user's", words, rows[i].Origin)
+		if row := awaitClaudeRow(t, configDir, claudeMidTurnRows, words); row.Origin.Kind != "human" {
+			t.Errorf("Claude took %q into the goal's turn with origin %+v, want it typed, as the user's", words, row.Origin)
 		}
 	}
 
@@ -605,13 +626,8 @@ func TestTheUsersWordsReachRealClaudeAsTypedOnlyWhileItsGoalKeepsTheTurnGoing(t 
 	}
 	testworld.AwaitSessionSince(app, logMark, recipient, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 	for _, text := range []string{ring, wordsAfterTheGoal} {
-		rows := claudeUserRows(t, configDir)
-		i := slices.IndexFunc(rows, func(r claudeUserRow) bool { return strings.Contains(r.Text, text) })
-		if i < 0 {
-			t.Fatalf("Claude's transcript has no prompt with %q, want the mod to hold it until the turn ended; rows: %+v", text, rows)
-		}
-		if rows[i].Origin.Kind != "plugin" || rows[i].Origin.Name != "attn" {
-			t.Errorf("Claude recorded %q with origin %+v, want the attn plugin's", text, rows[i].Origin)
+		if row := awaitClaudeRow(t, configDir, claudeUserRows, text); row.Origin.Kind != "plugin" || row.Origin.Name != "attn" {
+			t.Errorf("Claude recorded %q with origin %+v, want the attn plugin's", text, row.Origin)
 		}
 	}
 }
