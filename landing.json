@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "41681e2111bdbc8a26415aa69df477f912e8b74e",
+  "head": "a2b91d53e32570065c7e0de0f51e91dcff602040",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 48.723,
+    "ranOn": "a2b91d53e32570065c7e0de0f51e91dcff602040"
+  },
+  "noMediaReason": "A bench change; its behaviour shows in the next pass that meets a never-reached prompt",
+  "recordings": []
+}
