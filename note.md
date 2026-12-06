@@ -1,0 +1,1 @@
+When a presence update or reconnect holds an app’s command pump for a second, the daemon log now breaks down the elapsed time by stage. The shell-state wire test also waits for the prompt update after EOF before checking the command’s full state history.

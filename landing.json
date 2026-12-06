@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "69aa707f41f976275322fefdee6e93d7d38151eb",
+  "head": "a4bf15f806a229467bf917ad8a37da04c877f03b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 657.677,
+    "ranOn": "5858eeae51a84cbb529992f2333c3e41f53292ee"
+  },
+  "acknowledgedFlake": {
+    "test": "go vet ./internal/diag (cached cgo source path)",
+    "owner": "s-xzasyh"
+  },
+  "recordings": []
+}
