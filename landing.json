@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "0cdb58599d9937fa93a5579d5487e6094098a118",
+  "head": "add0eca62de5d2941f6d3596db27016f3a39be18",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 600.792,
+    "ranOn": "78a1618e874400182bb60712079b74374f54a891"
+  },
+  "fixesBugs": [
+    "1524d58"
+  ],
+  "noMediaReason": "s-tv1f3x's media are the design prototypes; this fix changes when a sign-in ends, proven by a wire test, with nothing new on screen",
+  "recordings": []
+}
