@@ -1,0 +1,1 @@
+attn now starts every Sigma server with `SIGMA_CLAUDE_ENTRYPOINT=attn`, so the Claude Code that Sigma runs for an attn chat tells the Claude API it is attn instead of sigma. A server someone starts by hand still reads `sigma`, because attn sets the variable only in the environment of the server it spawns. A Sigma server from before SolenesInc/sigma 0944c9f ignores the variable.
