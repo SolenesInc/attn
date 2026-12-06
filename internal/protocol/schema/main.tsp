@@ -11607,6 +11607,41 @@ model ChatContinueMessage {
   session_id: SessionID;
 }
 
+// Moves what holds a chat's run to the background: each command the run waits
+// on goes on unbroken as a job, and the run goes on. The answer's moved and
+// held say what the chat's server did.
+@extension("x-on", #{ session: "session_id" })
+model ChatBackgroundMessage {
+  cmd: "chat_background";
+  request_id: string;
+  session_id: SessionID;
+}
+
+// Stops one background job of a chat: job is its id in the chat state's jobs.
+// With no job it stops every job of a chat that is idle, as the interrupt of an
+// idle chat does on its server. request_id names that interrupt on the chat's
+// interrupted row.
+@extension("x-on", #{ session: "session_id" })
+model ChatJobStopMessage {
+  cmd: "chat_job_stop";
+  request_id: string;
+  session_id: SessionID;
+  job?: string;
+}
+
+// A call chat_background moved, and the job it became.
+model ChatMovedCall {
+  call: string;
+  job: string;
+}
+
+// A call chat_background left holding the run, and why, in the words of the
+// chat's server.
+model ChatHeldCall {
+  call: string;
+  reason: string;
+}
+
 // Answers a call of a chat that waits for the person: approval is its key in
 // the chat state's approvals. The first answer counts.
 @extension("x-on", #{ session: "session_id" })
@@ -11634,15 +11669,18 @@ model ChatModelMessage {
   effort?: string;
 }
 
-// Answers chat_send, chat_stop, chat_continue, chat_approve and chat_model.
-// accepted answers chat_approve: false when another answer came first, or
-// the call no longer waits.
+// Answers chat_send, chat_stop, chat_continue, chat_approve, chat_model,
+// chat_background and chat_job_stop. accepted answers chat_approve: false
+// when another answer came first, or the call no longer waits. moved and held
+// answer chat_background: both empty when nothing held the run.
 model ChatResultMessage {
   event: "chat_result";
   request_id: string;
   success: boolean;
   error?: string;
   accepted?: boolean;
+  moved?: ChatMovedCall[];
+  held?: ChatHeldCall[];
 }
 
 // What a chat harness's provider needs on a machine, as the harness's server

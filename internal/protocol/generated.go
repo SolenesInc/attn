@@ -2503,6 +2503,17 @@ type ChatApproveMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatBackgroundMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatContinueMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -2512,6 +2523,14 @@ type ChatContinueMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+}
+
+type ChatHeldCall struct {
+	// Call corresponds to the JSON schema field "call".
+	Call string `json:"call"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason string `json:"reason"`
 }
 
 type ChatInstall struct {
@@ -2587,6 +2606,20 @@ type ChatInstallResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type ChatJobStopMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Job corresponds to the JSON schema field "job".
+	Job *string `json:"job,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatModelMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -2602,6 +2635,14 @@ type ChatModelMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+}
+
+type ChatMovedCall struct {
+	// Call corresponds to the JSON schema field "call".
+	Call string `json:"call"`
+
+	// Job corresponds to the JSON schema field "job".
+	Job string `json:"job"`
 }
 
 type ChatProvider struct {
@@ -2700,6 +2741,12 @@ type ChatResultMessage struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Held corresponds to the JSON schema field "held".
+	Held []ChatHeldCall `json:"held,omitempty,omitzero"`
+
+	// Moved corresponds to the JSON schema field "moved".
+	Moved []ChatMovedCall `json:"moved,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`

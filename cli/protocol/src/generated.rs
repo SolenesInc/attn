@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "d88a5f3bdd71";
+pub const PROTOCOL_VERSION: &str = "9745e15c7ee3";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2150,6 +2150,22 @@ impl ChatApproveMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatBackgroundMessage {
+    pub cmd: String,
+    pub request_id: String,
+    pub session_id: SessionID,
+}
+
+impl ChatBackgroundMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "chat_background".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
     pub request_id: String,
@@ -2164,6 +2180,11 @@ impl ChatContinueMessage {
             ..Self::default()
         }
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatHeldCall {
+    pub call: String,
+    pub reason: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatInstall {
@@ -2223,6 +2244,24 @@ impl ChatInstallResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatJobStopMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<String>,
+    pub request_id: String,
+    pub session_id: SessionID,
+}
+
+impl ChatJobStopMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "chat_job_stop".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatModelMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2240,6 +2279,11 @@ impl ChatModelMessage {
             ..Self::default()
         }
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatMovedCall {
+    pub call: String,
+    pub job: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatProvider {
@@ -2316,6 +2360,10 @@ pub struct ChatResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Vec<ChatHeldCall>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<Vec<ChatMovedCall>>,
     pub request_id: String,
     pub success: bool,
 }

@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -78,6 +79,80 @@ func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContin
 
 	if r := talkToChat(app, "continue-2", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-2", SessionID: sent}); r.Success || protocol.Deref(r.Error) == "" {
 		t.Fatalf("continuing a chat that works answered %+v, want its server's refusal", r)
+	}
+}
+
+func TestMovingAChatsRunToTheBackgroundAnswersTheJobEachCallBecameAndWhyTheRestStayed(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, server := workingSigmaChat(t, w, app, "run the whole suite")
+	sent := protocol.SessionID(session)
+	move := func(request string) protocol.ChatResultMessage {
+		r := talkToChat(app, request, protocol.ChatBackgroundMessage{Cmd: protocol.CmdChatBackground, RequestID: request, SessionID: sent})
+		requireTalked(t, "moving the run to the background", r)
+		return r
+	}
+
+	suite := server.HoldRun(session, fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "cargo test --workspace"}}, "cargo test --workspace", "")
+	const stays = "the read call runs nothing that can be moved to the background"
+	read := server.HoldRun(session, fakeagent.ServerToolCall{Name: "read", Input: map[string]any{"path": "Cargo.toml"}}, "", stays)
+	r := move("background-1")
+	if len(r.Moved) != 1 || r.Moved[0].Call != suite || len(r.Held) != 1 || r.Held[0].Call != read || r.Held[0].Reason != stays {
+		t.Fatalf("the move answered moved %+v and held %+v, want %s moved and %s held because %q", r.Moved, r.Held, suite, read, stays)
+	}
+	jobs := server.Started(session).Jobs
+	if len(jobs) != 1 || jobs[0].ID != r.Moved[0].Job || jobs[0].Call != suite || jobs[0].MovedBy == "" || jobs[0].MovedBy == "attn" {
+		t.Fatalf("the chat's server holds jobs %+v, want job %s for %s moved by the user", jobs, r.Moved[0].Job, suite)
+	}
+}
+
+func TestStoppingAChatsJobStopsItAsTheUserARefusedStopAnswersInItsServersWordsAndStoppingThemAllHoldsNoMail(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session, _, server := chatSession(t, w, app)
+	sent := protocol.SessionID(session)
+	stop := func(request string, job *string) protocol.ChatResultMessage {
+		return talkToChat(app, request, protocol.ChatJobStopMessage{Cmd: protocol.CmdChatJobStop, RequestID: request, SessionID: sent, Job: job})
+	}
+	ended := func(job string) fakeagent.ServerJob {
+		t.Helper()
+		for _, held := range server.Started(session).Jobs {
+			if held.ID == job {
+				return held
+			}
+		}
+		t.Fatalf("the chat's server holds no job %s", job)
+		return fakeagent.ServerJob{}
+	}
+	devServer := server.StartJob(session, fakeagent.ServerJob{Title: "bun run dev"})
+	watcher := server.StartJob(session, fakeagent.ServerJob{Title: "cargo watch"})
+	search := server.StartJob(session, fakeagent.ServerJob{By: "agy", Kind: "agent", Title: "search the docs"})
+
+	requireTalked(t, "stopping a job", stop("stop-job-1", &devServer))
+	if got := ended(devServer); got.Ended != "stopped" || got.StoppedBy == "" || got.StoppedBy == "attn" {
+		t.Fatalf("the stopped job is %+v, want it stopped by the user", got)
+	}
+	if r := stop("stop-job-2", &devServer); r.Success || protocol.Deref(r.Error) != "job "+devServer+" already ended: stopped" {
+		t.Fatalf("stopping a job that ended answered %+v, want the server's words for it", r)
+	}
+	if r := stop("stop-job-3", &search); r.Success || !strings.Contains(protocol.Deref(r.Error), "agy cannot stop one job alone") {
+		t.Fatalf("stopping one job of a harness that stops only all of them answered %+v, want the server's words for it", r)
+	}
+	if got := ended(watcher); got.Ended != "" {
+		t.Fatalf("a job nobody stopped is %+v, want it working", got)
+	}
+
+	requireTalked(t, "stopping every job of the idle chat", stop("stop-all-1", nil))
+	server.AwaitInterrupted(session)
+	for _, job := range []string{watcher, search} {
+		if got := ended(job); got.Ended != "stopped" || got.StoppedBy == "" || got.StoppedBy == "attn" {
+			t.Fatalf("after stopping them all job %s is %+v, want it stopped by the user", job, got)
+		}
+	}
+	sendAgentMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.")
+	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) {
+		t.Fatalf("after its jobs were stopped the chat took %+v, want attn's doorbell at once", got)
 	}
 }
 

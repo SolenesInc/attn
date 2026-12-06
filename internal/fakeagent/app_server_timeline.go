@@ -24,6 +24,7 @@ type timelineWatcher struct {
 	conversation string
 	rows         int
 	status       string
+	jobs         string
 	awaiting     bool
 	sent         int
 }
@@ -66,9 +67,9 @@ func (s *appServer) watchTimelineLocked(c *appServerConn, id uint64, conversatio
 		return ""
 	}
 	entries := s.transcriptLocked(conversation).Entries
-	w := &timelineWatcher{conn: c, id: id, conversation: conversation, rows: len(entries), status: s.conversationStatusLocked(conversation), awaiting: true}
+	w := &timelineWatcher{conn: c, id: id, conversation: conversation, rows: len(entries), status: s.conversationStatusLocked(conversation), jobs: s.jobsKeyLocked(conversation), awaiting: true}
 	s.timelines = append(s.timelines, w)
-	w.send(map[string]any{"_tag": "timeline", "timeline": map[string]any{"conversation": conversation, "rows": timelineRows(entries), "state": map[string]any{"status": w.status}}})
+	w.send(map[string]any{"_tag": "timeline", "timeline": map[string]any{"conversation": conversation, "rows": timelineRows(entries), "state": map[string]any{"status": w.status, "jobs": s.jobsStateLocked(conversation)}}})
 	s.timelineMovedLocked()
 	return ""
 }
@@ -94,6 +95,10 @@ func (s *appServer) pushTimelineLocked(w *timelineWatcher) {
 	if status := s.conversationStatusLocked(w.conversation); status != w.status {
 		ops = append(ops, []any{"s", []any{"state", "status"}, status})
 		w.status = status
+	}
+	if jobs := s.jobsKeyLocked(w.conversation); jobs != w.jobs {
+		ops = append(ops, []any{"s", []any{"state", "jobs"}, s.jobsStateLocked(w.conversation)})
+		w.jobs = jobs
 	}
 	if len(ops) == 0 {
 		return
@@ -159,11 +164,13 @@ func (s *appServer) awaitTimeline(what string, met func() bool) error {
 	}
 }
 
+func (s *appServer) timelineBehindLocked(w *timelineWatcher) bool {
+	return len(s.transcriptLocked(w.conversation).Entries) > w.rows || s.conversationStatusLocked(w.conversation) != w.status || s.jobsKeyLocked(w.conversation) != w.jobs
+}
+
 func (s *appServer) timelineHeldLocked(conversation string) *timelineWatcher {
-	entries := len(s.transcriptLocked(conversation).Entries)
-	status := s.conversationStatusLocked(conversation)
 	for _, w := range s.timelines {
-		if w.conversation == conversation && w.awaiting && (entries > w.rows || status != w.status) {
+		if w.conversation == conversation && w.awaiting && s.timelineBehindLocked(w) {
 			return w
 		}
 	}
@@ -171,10 +178,8 @@ func (s *appServer) timelineHeldLocked(conversation string) *timelineWatcher {
 }
 
 func (s *appServer) timelineCaughtUpLocked(conversation string) bool {
-	entries := len(s.transcriptLocked(conversation).Entries)
-	status := s.conversationStatusLocked(conversation)
 	for _, w := range s.timelines {
-		if w.conversation == conversation && !w.awaiting && entries == w.rows && status == w.status {
+		if w.conversation == conversation && !w.awaiting && !s.timelineBehindLocked(w) {
 			return true
 		}
 	}

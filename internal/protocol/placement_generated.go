@@ -53,8 +53,10 @@ var Placements = map[string][]Placement{
 	"browse_directory":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"caller_session":                 {Placement{LocatorHere, ""}},
 	"chat_approve":                   {Placement{LocatorSession, "session_id"}},
+	"chat_background":                {Placement{LocatorSession, "session_id"}},
 	"chat_continue":                  {Placement{LocatorSession, "session_id"}},
 	"chat_install":                   {Placement{LocatorMachine, "host"}},
+	"chat_job_stop":                  {Placement{LocatorSession, "session_id"}},
 	"chat_model":                     {Placement{LocatorSession, "session_id"}},
 	"chat_providers":                 {Placement{LocatorMachine, "host"}},
 	"chat_rows":                      {Placement{LocatorSession, "session_id"}},
@@ -584,6 +586,18 @@ func (m ChatApproveMessage) Locate() string {
 	return string(m.SessionID)
 }
 
+func (ChatBackgroundMessage) CommandName() string {
+	return "chat_background"
+}
+
+func (m ChatBackgroundMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatBackgroundMessage) Locate() string {
+	return string(m.SessionID)
+}
+
 func (ChatContinueMessage) CommandName() string {
 	return "chat_continue"
 }
@@ -606,6 +620,18 @@ func (m ChatInstallMessage) Placement() Placement {
 
 func (m ChatInstallMessage) Locate() string {
 	return string(m.Host)
+}
+
+func (ChatJobStopMessage) CommandName() string {
+	return "chat_job_stop"
+}
+
+func (m ChatJobStopMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatJobStopMessage) Locate() string {
+	return string(m.SessionID)
 }
 
 func (ChatModelMessage) CommandName() string {

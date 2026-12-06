@@ -111,6 +111,8 @@ const (
 	CmdChatStop                   = "chat_stop"
 	CmdChatContinue               = "chat_continue"
 	CmdChatApprove                = "chat_approve"
+	CmdChatBackground             = "chat_background"
+	CmdChatJobStop                = "chat_job_stop"
 	CmdChatModel                  = "chat_model"
 	CmdChatProviders              = "chat_providers"
 	CmdChatSignIn                 = "chat_sign_in"

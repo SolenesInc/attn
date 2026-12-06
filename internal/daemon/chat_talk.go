@@ -12,14 +12,18 @@ import (
 
 // chatAnswer is the owner's answer to a call on a chat's server.
 type chatAnswer struct {
-	Accepted *bool  `json:"accepted,omitempty"`
-	Model    string `json:"model,omitempty"`
+	Accepted *bool                    `json:"accepted,omitempty"`
+	Model    string                   `json:"model,omitempty"`
+	Moved    []protocol.ChatMovedCall `json:"moved,omitempty"`
+	Held     []protocol.ChatHeldCall  `json:"held,omitempty"`
 }
 
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
 	runs(parts, false, d.continueChat)
 	runs(parts, false, d.approveChat)
+	runs(parts, false, d.backgroundChat)
+	runs(parts, false, d.stopChatJob)
 	runs(parts, false, d.chooseChatModel)
 }
 
@@ -79,6 +83,7 @@ func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, req
 			return
 		}
 		result.Success, result.Accepted = err == nil, answer.Accepted
+		result.Moved, result.Held = answer.Moved, answer.Held
 		if err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		}
@@ -97,6 +102,15 @@ func (d *Daemon) continueChat(ctx context.Context, msg protocol.ChatContinueMess
 func (d *Daemon) approveChat(ctx context.Context, msg protocol.ChatApproveMessage) (chatAnswer, error) {
 	accepted, err := d.appServer.ChatApprove(ctx, msg.SessionID, msg.Approval, msg.Allow)
 	return chatAnswer{Accepted: &accepted}, err
+}
+
+func (d *Daemon) backgroundChat(ctx context.Context, msg protocol.ChatBackgroundMessage) (chatAnswer, error) {
+	moved, held, err := d.appServer.ChatBackground(ctx, msg.SessionID)
+	return chatAnswer{Moved: moved, Held: held}, err
+}
+
+func (d *Daemon) stopChatJob(ctx context.Context, msg protocol.ChatJobStopMessage) (chatAnswer, error) {
+	return chatAnswer{}, d.appServer.ChatJobStop(ctx, msg.SessionID, protocol.Deref(msg.Job), msg.RequestID)
 }
 
 func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMessage) (chatAnswer, error) {

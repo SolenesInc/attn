@@ -154,6 +154,8 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdChatStop:                   commandMetadata(false, true),
 	protocol.CmdChatContinue:               commandMetadata(false, true),
 	protocol.CmdChatApprove:                commandMetadata(false, true),
+	protocol.CmdChatBackground:             commandMetadata(false, true),
+	protocol.CmdChatJobStop:                commandMetadata(false, true),
 	protocol.CmdChatModel:                  commandMetadata(false, true),
 	protocol.CmdChatProviders:              commandMetadata(false, false),
 	protocol.CmdChatSignIn:                 commandMetadata(false, true),

@@ -53,6 +53,16 @@ func TestEachWayOfTalkingToAChatReachesItsSigmaOnAnOutpostAndTheNextChatStartsOn
 	next := pair.Home.Spawn(app, fakeagent.Sigma, pair.Outpost.Path("next"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	startsOn("the next chat", next, "gpt-5.5", "low")
 
+	suite := server.HoldRun(session, fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "make test"}}, "make test", "")
+	moved := talk("background", "background-1", protocol.ChatBackgroundMessage{Cmd: protocol.CmdChatBackground, RequestID: "background-1", SessionID: sent}).Moved
+	if len(moved) != 1 || moved[0].Call != suite {
+		t.Fatalf("moving the outpost chat's run to the background answered %+v, want call %s moved", moved, suite)
+	}
+	talk("stop a job", "stop-job-1", protocol.ChatJobStopMessage{Cmd: protocol.CmdChatJobStop, RequestID: "stop-job-1", SessionID: sent, Job: protocol.Ptr(moved[0].Job)})
+	if jobs := server.Started(session).Jobs; len(jobs) != 1 || jobs[0].Ended != "stopped" {
+		t.Fatalf("the outpost's Sigma holds jobs %+v, want its one job stopped", jobs)
+	}
+
 	talk("stop", "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent})
 	server.AwaitInterrupted(session)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })

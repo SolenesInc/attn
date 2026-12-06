@@ -173,7 +173,7 @@ type ServerAuthor struct {
 }
 
 func parseAuthor(method string, raw json.RawMessage) (ServerAuthor, string) {
-	if !slices.Contains([]string{"conversation/submit", "conversation/interrupt", "conversation/compact", "conversation/fork", "conversation/continue", "conversation/select_model", "approval/resolve"}, method) {
+	if !slices.Contains([]string{"conversation/submit", "conversation/interrupt", "conversation/compact", "conversation/fork", "conversation/continue", "conversation/select_model", "conversation/background", "job/stop", "approval/resolve"}, method) {
 		return ServerAuthor{}, ""
 	}
 	var author ServerAuthor
@@ -280,6 +280,9 @@ type ServerConversation struct {
 	Status        string            `json:"status"`
 	Answers       []ServerAnswer    `json:"answers,omitempty"`
 	Continued     int               `json:"continued,omitempty"`
+	Jobs          []ServerJob       `json:"jobs,omitempty"`
+	jobsStarted   int
+	holding       []serverHolding
 	asking        []string
 	requests      map[string]int
 	submitted     int
@@ -571,6 +574,7 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		Steer        *bool            `json:"steer"`
 		Refresh      bool             `json:"refresh"`
 		Approval     string           `json:"approval"`
+		Job          string           `json:"job"`
 		Allow        bool             `json:"allow"`
 		Selection    struct {
 			Provider string `json:"provider"`
@@ -739,11 +743,13 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		s.appendLocked(p.Conversation, serverEntry{Kind: "interrupted", Data: interrupted})
 		if conv.Status != "idle" {
 			s.statusLocked(conv, "idle", s.endedLocked(conv, map[string]any{"outcome": "interrupted"}))
+		} else {
+			s.stopJobsLocked(conv, author)
 		}
 		s.mu.Unlock()
 		s.interruptsOf(p.Conversation) <- struct{}{}
 		return map[string]any{"withdrawn": withdrawn}, ""
-	case "approval/resolve", "conversation/continue", "conversation/select_model":
+	case "approval/resolve", "conversation/continue", "conversation/select_model", "conversation/background", "job/stop":
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		conv := s.convs[p.Conversation]
@@ -751,6 +757,10 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 			return nil, "NoSuchConversation"
 		}
 		switch method {
+		case "conversation/background":
+			return s.backgroundLocked(conv, author), ""
+		case "job/stop":
+			return s.stopJobLocked(c, id, conv, p.Job, author)
 		case "approval/resolve":
 			return s.resolveLocked(conv, p.Approval, p.Allow, author.Name)
 		case "conversation/continue":
@@ -910,6 +920,9 @@ func (s *appServer) end(conversation string, ended map[string]any) string {
 
 func (s *appServer) statusLocked(conv *ServerConversation, status string, ended map[string]any) {
 	conv.Status = status
+	if status == "idle" {
+		conv.holding = nil
+	}
 	if ended != nil {
 		conv.Ended = ended
 	}
@@ -949,6 +962,9 @@ func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (a
 		return result, err
 	}
 	if result, err, handled := s.handleTimelineKit(method, raw); handled {
+		return result, err
+	}
+	if result, err, handled := s.handleJobsKit(method, raw); handled {
 		return result, err
 	}
 	if result, err, handled := s.handleAuthKit(method, raw); handled {
