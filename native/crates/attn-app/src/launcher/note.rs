@@ -2,6 +2,7 @@
 //! folder, or opens the note of that name, in the live editor beside the session the launcher
 //! opened from. Tab moves to the next folder, and the launcher remembers the last one.
 
+use attn_client::layout::LeafKind;
 use attn_protocol::{FsIndexMessage, FsIndexResultMessage, FsWriteMessage, FsWriteResultMessage};
 use rune::{Key, KeyEvent, Tx};
 
@@ -262,6 +263,35 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
     );
 }
 
+/// The agent the user was on in `desktop`, and the leaf to dock beside: the active pane's
+/// session, or the session an active tile is bound to, docked beside that session's pane.
+fn agent_beside(desktop: &attn_client::Desktop) -> (Option<String>, Option<String>) {
+    let active = desktop.active_pane_id.as_str();
+    let session = match desktop
+        .leaves()
+        .into_iter()
+        .find(|l| l.id == active)
+        .map(|l| &l.kind)
+    {
+        Some(LeafKind::Tile { session, .. }) => session.clone(),
+        _ => desktop
+            .panes
+            .iter()
+            .find(|p| p.pane_id == active)
+            .map(|p| p.session_id.clone())
+            .filter(|s| !s.is_empty()),
+    };
+    let pane = session.as_ref().and_then(|s| {
+        desktop
+            .panes
+            .iter()
+            .find(|p| &p.session_id == s)
+            .map(|p| p.pane_id.clone())
+    });
+    let anchor = pane.or_else(|| (!active.is_empty()).then(|| active.to_owned()));
+    (anchor, session)
+}
+
 /// Opens the Notebook's note `path` in a live editor beside the session the launcher opened
 /// from, bound to it, and puts the launcher away.
 fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx: &mut Tx) {
@@ -275,17 +305,16 @@ fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx:
     else {
         return;
     };
-    let active = state
+    let (anchor, session) = state
         .facts
         .desktops
         .iter()
         .find(|d| d.id == desktop)
-        .and_then(|d| d.panes.iter().find(|p| p.pane_id == d.active_pane_id));
+        .map(agent_beside)
+        .unwrap_or_default();
     let beside = Beside {
-        anchor: active.map(|p| p.pane_id.clone()),
-        session: active
-            .map(|p| p.session_id.clone())
-            .filter(|s| !s.is_empty()),
+        anchor,
+        session,
         desktop,
     };
     if let Some(line) = caret {
