@@ -1,0 +1,1 @@
+Docs only: names the known gap of the shared-Codex plugin MCP name check (42bcc96b2) in docs/internal/harnesses/codex-app-server.md: a cross-folder resume of a conversation attn does not own can miss a trusted project-level server of a clashing name. The orchestrator decided to leave it.
