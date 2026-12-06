@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Enabling analytics.enabled commits setting.changed before analytics-mirror registers, so the mirror misses it",
+  "at": "2026-12-06T00:49:01.093Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/ws_settings.go",
+    "line": 98
+  },
+  "culprit": "8613bc8383c3a1a2f610708cd408c4c5a499ceae"
+}
