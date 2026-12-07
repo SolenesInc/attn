@@ -7,7 +7,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	th "github.com/victorarias/attn/internal/testhistory"
+	th "github.com/victorarias/attn/testhistory"
 )
 
 var (
@@ -186,7 +186,7 @@ func TestStandingFollowsTheSpecification(t *testing.T) {
 			if host == "" {
 				host = tc.receipts[0].Lane.OS
 			}
-			standing, ok := th.BuildHealth(tc.receipts, main).Standing(of, host)
+			standing, ok := th.BuildHealth(tc.receipts, main).Failures().Standing(of, host)
 			if ok != tc.standing {
 				t.Fatalf("standing = %v, want %v (%+v)", ok, tc.standing, standing)
 			}
@@ -208,7 +208,7 @@ func TestGoPackageResultsAreNotCandidates(t *testing.T) {
 		receipt(on("c01", mac), result("go ./p", th.BuildFailure)),
 		receipt(on("c02", mac), result("go ./q", th.Fail), result("go ./q TestA", th.Pass)),
 	}, main)
-	if units := health.FailureUnits(); len(units) != 0 {
+	if units := health.Failures().Units(); len(units) != 0 {
 		t.Fatalf("failure units = %v; package results carry no health", units)
 	}
 }
@@ -281,7 +281,7 @@ func TestSelectionFollowsTheSpecification(t *testing.T) {
 	}
 	request := th.SelectRequest{
 		Groups: list.Groups[:1], ChangedTests: []string{changed}, Inventory: inventory,
-		Health: th.BuildHealth(history, main), HostOS: "linux",
+		Failures: th.BuildHealth(history, main).Failures(), HostOS: "linux",
 	}
 	selection := th.Select(request)
 	want := map[string]th.Status{
@@ -430,10 +430,18 @@ func generateHistory(t *rapid.T, main []string) []th.Receipt {
 				r := result(u, rapid.SampledFrom(outcomes).Draw(t, "outcome"))
 				r.Cached = r.Outcome == th.Pass && rapid.IntRange(0, 4).Draw(t, "cached") == 0
 				results = append(results, r)
+				for _, name := range []string{"renders", "scrolls"} {
+					if rapid.IntRange(0, 2).Draw(t, "case ran") == 0 {
+						results = append(results, caseResult(u, name, rapid.SampledFrom([]th.Outcome{th.Pass, th.Fail, th.Skip}).Draw(t, "case outcome")))
+					}
+				}
 			}
 		}
 		r := receipt(where, results...)
 		r.InvocationID = fmt.Sprintf("r%d", i)
+		if rapid.IntRange(0, 3).Draw(t, "filtered") == 0 {
+			r = filtered(r)
+		}
 		if len(results) == 1 && results[0].Outcome == th.Pass {
 			r = wall(r, rapid.Int64Range(100, 5000).Draw(t, "wall"))
 		}
@@ -452,7 +460,7 @@ func propertyRequest(t *rapid.T, main th.Mainline, history []th.Receipt) th.Sele
 		inventory[u] = true
 	}
 	host := rapid.SampledFrom([]string{mac.OS, linux.OS}).Draw(t, "host")
-	return th.SelectRequest{Groups: list.Groups, Inventory: inventory, Health: th.BuildHealth(history, main), HostOS: host}
+	return th.SelectRequest{Groups: list.Groups, Inventory: inventory, Failures: th.BuildHealth(history, main).Failures(), HostOS: host}
 }
 
 func decisions(selection th.Selection) []string {
@@ -483,9 +491,96 @@ func TestSelectionIgnoresArrivalOrderAndRepeatedRuns(t *testing.T) {
 				repeated = append(repeated, r)
 			}
 		}
-		request.Health = th.BuildHealth(repeated, main)
+		request.Failures = th.BuildHealth(repeated, main).Failures()
 		if got := decisions(th.Select(request)); !reflect.DeepEqual(got, decisions(want)) {
 			t.Fatalf("selection changed with arrival order or repeated runs:\n got %v\nwant %v", got, decisions(want))
+		}
+	})
+}
+
+type arrivals struct {
+	health  th.Health
+	main    th.Mainline
+	arrived []th.Receipt
+}
+
+func newArrivals(known, main th.Mainline) *arrivals {
+	return &arrivals{health: th.NewHealth(known), main: main}
+}
+
+func (a *arrivals) fold(r th.Receipt) {
+	a.arrived = append(a.arrived, r)
+	from, refold := a.health.Add(r)
+	if !refold {
+		return
+	}
+	for _, earlier := range a.arrived {
+		if position, ok := th.HealthEvidence(earlier, a.main); ok && position >= from {
+			a.health.Add(earlier)
+		}
+	}
+}
+
+func TestACaseThatFailsAfterARunSkippedItKeepsThatRunFromClearingIt(t *testing.T) {
+	main := th.NewMainline(commits(2))
+	arriving := newArrivals(main, main)
+	for _, r := range []th.Receipt{
+		receipt(on("c00", linux), result(unit, th.Fail), caseResult(unit, "renders", th.Fail)),
+		receipt(on("c01", linux), result(unit, th.Pass), caseResult(unit, "scrolls", th.Skip)),
+		receipt(on("c00", linux), result(unit, th.Fail), caseResult(unit, "scrolls", th.Fail)),
+	} {
+		r.InvocationID = fmt.Sprintf("r%d", len(arriving.arrived))
+		arriving.fold(r)
+	}
+	standing, ok := arriving.health.Failures().Standing(unit, "linux")
+	if !ok || standing.PassesSince != 0 || !reflect.DeepEqual(standing.Anchor.Cases, []string{"renders", "scrolls"}) {
+		t.Fatalf("standing = %+v; the run at c01 skipped scrolls, so it clears nothing", standing)
+	}
+}
+
+func TestFoldingReceiptsAsTheyArriveAndRefoldingWhenAskedSeesTheWholeHistory(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		list := commits(rapid.IntRange(1, 6).Draw(t, "commits"))
+		main := th.NewMainline(list)
+		history := generateHistory(t, list)
+		whole := th.NewHealth(main)
+		for range 2 {
+			for _, r := range history {
+				whole.Add(r)
+			}
+		}
+
+		known := rapid.IntRange(0, len(list)).Draw(t, "commits known at first")
+		arriving := newArrivals(th.NewMainline(list[:known]), main)
+		var held []th.Receipt
+		fold := arriving.fold
+		extended := false
+		extend := func() {
+			arriving.health.Extend(list[known:])
+			extended = true
+			for _, r := range held {
+				fold(r)
+			}
+		}
+		extendAt := rapid.IntRange(0, len(history)).Draw(t, "main grows after")
+		for i, r := range rapid.Permutation(history).Draw(t, "arrival") {
+			if i == extendAt {
+				extend()
+			}
+			if position, ok := th.HealthEvidence(r, main); ok && position >= known && !extended {
+				held = append(held, r)
+				continue
+			}
+			fold(r)
+		}
+		if !extended {
+			extend()
+		}
+		if got, want := arriving.health.Failures().Lanes(), whole.Failures().Lanes(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("failures folded as they arrived:\n got %+v\nwant %+v", got, want)
+		}
+		if got, want := arriving.health.FailureRecords(), whole.FailureRecords(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("failure records folded as they arrived:\n got %+v\nwant %+v", got, want)
 		}
 	})
 }
@@ -500,8 +595,8 @@ func TestNoEvidenceButAFreshPassClearsAFailure(t *testing.T) {
 		where := at{rapid.SampledFrom(list).Draw(t, "commit"), rapid.SampledFrom([]th.Lane{mac, linux}).Draw(t, "lane"), false}
 		after := th.BuildHealth(append(history, receipt(where, noise)), main)
 		host := rapid.SampledFrom([]string{mac.OS, linux.OS}).Draw(t, "host")
-		was, hadStanding := before.Standing(units[0], host)
-		now, hasStanding := after.Standing(units[0], host)
+		was, hadStanding := before.Failures().Standing(units[0], host)
+		now, hasStanding := after.Failures().Standing(units[0], host)
 		if hadStanding != hasStanding || hadStanding && now.PassesSince != was.PassesSince {
 			t.Fatalf("%v at %v changed the standing from %+v to %+v", noise.Outcome, where, was, now)
 		}

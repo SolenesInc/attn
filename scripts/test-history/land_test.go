@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 func ciRun(id, commit, unit string, outcome testhistory.Outcome, finished time.Time) testhistory.Receipt {

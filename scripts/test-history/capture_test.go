@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 var testHistory string
@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 }
 
 func fixtureModule(t *testing.T) string {
-	return absolute(t, "../../internal/testhistory/testdata/projects/go")
+	return absolute(t, "../../testhistory/testdata/projects/go")
 }
 
 func absolute(t *testing.T, path string) string {

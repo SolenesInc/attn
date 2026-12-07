@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 type failureReport struct {

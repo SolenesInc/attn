@@ -25,6 +25,34 @@ func BuildCosts(receipts []Receipt, key CostKey) Costs {
 	return *costs
 }
 
+type CostBook map[CostKey]*Costs
+
+func (b CostBook) Add(receipt Receipt) {
+	key := CostKey{Lane: receipt.Lane, Machine: receipt.Diagnostics.MachineClass}
+	costs := b[key]
+	if costs == nil {
+		costs = NewCosts(key)
+		b[key] = costs
+	}
+	costs.Add(receipt)
+}
+
+func (b CostBook) Unit(unit string) []UnitCost {
+	var found []UnitCost
+	for key, costs := range b {
+		if ms, ok := costs.UnitMS(unit); ok {
+			found = append(found, UnitCost{Lane: key.Lane, Machine: key.Machine, MS: ms, Samples: costs.Samples(unit)})
+		}
+	}
+	sort.Slice(found, func(i, j int) bool {
+		if found[i].Lane != found[j].Lane {
+			return found[i].Lane.String() < found[j].Lane.String()
+		}
+		return found[i].Machine < found[j].Machine
+	})
+	return found
+}
+
 func NewCosts(key CostKey) *Costs {
 	return &Costs{key: key, packages: map[string][]int64{}, units: map[string][]int64{}}
 }

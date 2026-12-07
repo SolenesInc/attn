@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 func landCommand(args []string) int {

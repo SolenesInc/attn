@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 type selectionContext struct {
@@ -60,10 +60,15 @@ func loadContextLearning(mainRef string, learn func(testhistory.Receipt) testhis
 	if err != nil {
 		return selectionContext{}, err
 	}
+	refold := false
 	context.evidence.skipped, err = foldHistory(context.spool, since, func(receipt testhistory.Receipt) {
 		context.evidence.add(receipt, context.main)
-		context.health.Add(learn(receipt))
+		_, again := context.health.Add(learn(receipt))
+		refold = refold || again
 	})
+	if err == nil && refold {
+		_, err = foldHistory(context.spool, since, func(receipt testhistory.Receipt) { context.health.Add(learn(receipt)) })
+	}
 	return context, err
 }
 
@@ -111,7 +116,7 @@ func (c selectionContext) request(at tree, base string, groupNames []string) (te
 	}
 	return testhistory.SelectRequest{
 		Groups: groups, ChangedTests: changed.tests, Inventory: inventory,
-		Health: c.health, HostOS: c.key.Lane.OS,
+		Failures: c.health.Failures(), HostOS: c.key.Lane.OS,
 	}, nil
 }
 
@@ -282,8 +287,12 @@ func explainCommand(args []string) int {
 		return 2
 	}
 	costs := testhistory.NewCosts(selectionKey())
+	priced := map[string]bool{}
 	context, err := loadContextLearning(*mainRef, func(receipt testhistory.Receipt) testhistory.Receipt {
-		costs.Add(receipt)
+		if !priced[receipt.InvocationID] {
+			priced[receipt.InvocationID] = true
+			costs.Add(receipt)
+		}
 		receipt.Results = resultsOf(receipt.Results, *unit)
 		return receipt
 	})
@@ -297,7 +306,7 @@ func explainCommand(args []string) int {
 	result := explanation{Unit: *unit, ClearedAfter: testhistory.ClearedAfter, Command: testhistory.RecipeCommand(*unit), Freshness: context.freshness()}
 	result.Note = inventory.Unavailable(*unit)
 	result.Available = result.Note == ""
-	if standing, ok := context.health.Standing(*unit, context.key.Lane.OS); ok {
+	if standing, ok := context.health.Failures().Standing(*unit, context.key.Lane.OS); ok {
 		result.Standing = &standing
 	}
 	if cost, ok := costs.UnitMS(*unit); ok {

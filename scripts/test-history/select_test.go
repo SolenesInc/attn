@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 type checkoutRepo struct {
@@ -264,7 +264,7 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 	t.Run("explain", func(t *testing.T) {
 		out, code := repo.history("explain", "--main", "main", "--test", "go ./q TestC", "--json")
 		explained := decode[explanation](t, out)
-		if code != 0 || explained.Standing == nil || len(explained.Standing.Lanes) != 1 || explained.CostMS == nil {
+		if code != 0 || explained.Standing == nil || len(explained.Standing.Lanes) != 1 || explained.CostMS == nil || explained.CostSamples != 3 {
 			t.Fatalf("explain exited %d: %+v", code, explained)
 		}
 		if evidence := explained.Standing.Anchor.Evidence; len(evidence) != 1 || evidence[0] != "ci-c-fails" {

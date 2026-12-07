@@ -17,11 +17,12 @@ type FailureRecord struct {
 func (h Health) FailureRecords() []FailureRecord {
 	var records []FailureRecord
 	for unit, lanes := range h.units {
-		for lane, revisions := range lanes {
-			if !failedSomewhere(revisions) {
+		for lane, failing := range lanes {
+			revisions := failing.revisions
+			standing, ok := h.laneStanding(lane, revisions)
+			if !ok {
 				continue
 			}
-			standing, _ := h.laneStanding(lane, revisions)
 			record := FailureRecord{Unit: unit, Lane: lane, LastFailure: standing.Anchor.Commit, PassesSince: standing.PassesSince, Cases: standing.Anchor.Cases, Receipts: standing.Anchor.Evidence,
 				LastFlaky: revisions[standing.Anchor.Position].alsoPassed()}
 			for _, outcome := range revisions {

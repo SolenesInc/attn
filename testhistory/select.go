@@ -98,7 +98,7 @@ type SelectRequest struct {
 	Groups       []Group
 	ChangedTests []string
 	Inventory    Inventory
-	Health       Health
+	Failures     Failures
 	HostOS       string
 }
 
@@ -154,7 +154,7 @@ func Select(request SelectRequest) Selection {
 			return choice
 		}
 		choice := &Choice{Unit: unit, Command: RecipeCommand(unit)}
-		if standing, ok := request.Health.Standing(unit, request.HostOS); ok {
+		if standing, ok := request.Failures.Standing(unit, request.HostOS); ok {
 			choice.Standing = &standing
 		}
 		choices[unit] = choice
@@ -173,8 +173,8 @@ func Select(request SelectRequest) Selection {
 	for _, unit := range request.ChangedTests {
 		choose(unit).Changed = true
 	}
-	for _, unit := range request.Health.FailureUnits() {
-		if _, ok := request.Health.Standing(unit, request.HostOS); ok {
+	for _, unit := range request.Failures.Units() {
+		if _, ok := request.Failures.Standing(unit, request.HostOS); ok {
 			choose(unit)
 		}
 	}

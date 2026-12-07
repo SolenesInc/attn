@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 func TestTheLedgerListsATestWhoseLatestCIPassesSitOutTheSameWait(t *testing.T) {

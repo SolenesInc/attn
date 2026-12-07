@@ -2,6 +2,7 @@ package testhistory
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 )
@@ -26,6 +27,10 @@ func (m Mainline) Position(commit string) (int, bool) {
 
 func (m Mainline) Commit(position int) string { return m.commits[position] }
 func (m Mainline) Len() int                   { return len(m.commits) }
+
+func (m Mainline) Extend(commits []string) Mainline {
+	return NewMainline(append(append([]string(nil), m.commits...), commits...))
+}
 
 func (m Mainline) Before(commit string) Mainline {
 	position, ok := m.positions[commit]
@@ -54,8 +59,15 @@ type revisionOutcome struct {
 func (o *revisionOutcome) failed() bool { return len(o.failedCases) > 0 }
 
 type Health struct {
-	main  Mainline
-	units map[string]map[string]map[int]*revisionOutcome
+	main   Mainline
+	units  map[string]map[string]*failingLane
+	newest int
+}
+
+type failingLane struct {
+	from        int
+	failedCases map[string]bool
+	revisions   map[int]*revisionOutcome
 }
 
 func HealthEvidence(receipt Receipt, main Mainline) (int, bool) {
@@ -67,27 +79,58 @@ func HealthEvidence(receipt Receipt, main Mainline) (int, bool) {
 
 func BuildHealth(receipts []Receipt, main Mainline) Health {
 	health := NewHealth(main)
+	again := false
 	for _, receipt := range receipts {
-		health.Add(receipt)
+		_, refold := health.Add(receipt)
+		again = again || refold
+	}
+	if again {
+		for _, receipt := range receipts {
+			health.Add(receipt)
+		}
 	}
 	return health
 }
 
 func NewHealth(main Mainline) Health {
-	return Health{main: main, units: map[string]map[string]map[int]*revisionOutcome{}}
+	return Health{main: main, units: map[string]map[string]*failingLane{}, newest: -1}
 }
 
-func (h Health) Add(receipt Receipt) {
+func (h *Health) Extend(commits []string) { h.main = h.main.Extend(commits) }
+
+func (h *Health) Add(receipt Receipt) (refoldFrom int, refold bool) {
 	position, ok := HealthEvidence(receipt, h.main)
 	if !ok {
-		return
+		return 0, false
 	}
 	lane := receipt.Lane.String()
+	refoldFrom = math.MaxInt
+	again := func(from int) {
+		if from <= h.newest {
+			refoldFrom, refold = min(refoldFrom, from), true
+		}
+	}
 	for _, result := range receipt.Results {
-		if !schedulable(result.Unit) {
+		if result.Outcome != Fail || !schedulable(result.Unit) {
 			continue
 		}
-		outcome := h.outcome(result.Unit, lane, position)
+		failing := h.track(result.Unit, lane)
+		if position < failing.from {
+			failing.from = position
+			again(position)
+		}
+		if !failing.failedCases[result.Case] {
+			failing.failedCases[result.Case] = true
+			again(failing.from)
+		}
+	}
+	h.newest = max(h.newest, position)
+	for _, result := range receipt.Results {
+		failing := h.units[result.Unit][lane]
+		if failing == nil || result.Case != "" && !failing.failedCases[result.Case] {
+			continue
+		}
+		outcome := failing.outcome(position)
 		outcome.reported[result.Case] = true
 		switch {
 		case result.Outcome == Fail:
@@ -98,6 +141,7 @@ func (h Health) Add(receipt Receipt) {
 			outcome.passedWhole = outcome.passedWhole || result.Case == "" && wholeUnits(receipt.Runner, receipt.Command.Argv)
 		}
 	}
+	return refoldFrom, refold
 }
 
 func schedulable(unit string) bool {
@@ -113,21 +157,25 @@ func appendOnce(list []string, value string) []string {
 	return append(list, value)
 }
 
-func (h Health) outcome(unit, lane string, position int) *revisionOutcome {
+func (h Health) track(unit, lane string) *failingLane {
 	lanes := h.units[unit]
 	if lanes == nil {
-		lanes = map[string]map[int]*revisionOutcome{}
+		lanes = map[string]*failingLane{}
 		h.units[unit] = lanes
 	}
-	revisions := lanes[lane]
-	if revisions == nil {
-		revisions = map[int]*revisionOutcome{}
-		lanes[lane] = revisions
+	failing := lanes[lane]
+	if failing == nil {
+		failing = &failingLane{from: math.MaxInt, failedCases: map[string]bool{"": true}, revisions: map[int]*revisionOutcome{}}
+		lanes[lane] = failing
 	}
-	outcome := revisions[position]
+	return failing
+}
+
+func (l *failingLane) outcome(position int) *revisionOutcome {
+	outcome := l.revisions[position]
 	if outcome == nil {
 		outcome = &revisionOutcome{failedCases: map[string]bool{}, passedCases: map[string]bool{}, reported: map[string]bool{}}
-		revisions[position] = outcome
+		l.revisions[position] = outcome
 	}
 	return outcome
 }
@@ -151,13 +199,57 @@ type Standing struct {
 	Lanes []LaneStanding `json:"lanes,omitempty"`
 }
 
-func (h Health) Standing(unit, hostOS string) (Standing, bool) {
-	var lanes []LaneStanding
-	for lane, revisions := range h.units[unit] {
-		if !landingsRunItIn(unit, lane, hostOS) {
-			continue
+type UnitLane struct {
+	Unit string `json:"unit"`
+	LaneStanding
+}
+
+type Failures map[string][]LaneStanding
+
+func FailuresOf(lanes []UnitLane) Failures {
+	failures := Failures{}
+	for _, lane := range lanes {
+		failures[lane.Unit] = append(failures[lane.Unit], lane.LaneStanding)
+	}
+	return failures
+}
+
+func (h Health) Failures() Failures {
+	failures := Failures{}
+	for unit, lanes := range h.units {
+		for lane, failing := range lanes {
+			if standing, ok := h.laneStanding(lane, failing.revisions); ok {
+				failures[unit] = append(failures[unit], standing)
+			}
 		}
-		if standing, ok := h.laneStanding(lane, revisions); ok {
+	}
+	return failures
+}
+
+func (f Failures) Lanes() []UnitLane {
+	var lanes []UnitLane
+	for unit, standings := range f {
+		for _, standing := range standings {
+			lanes = append(lanes, UnitLane{Unit: unit, LaneStanding: standing})
+		}
+	}
+	sort.Slice(lanes, func(i, j int) bool {
+		if lanes[i].Unit != lanes[j].Unit {
+			return lanes[i].Unit < lanes[j].Unit
+		}
+		return lanes[i].Lane < lanes[j].Lane
+	})
+	return lanes
+}
+
+func (f Failures) Units() []string {
+	return sortedKeys(f)
+}
+
+func (f Failures) Standing(unit, hostOS string) (Standing, bool) {
+	var lanes []LaneStanding
+	for _, standing := range f[unit] {
+		if landingsRunItIn(unit, standing.Lane, hostOS) {
 			lanes = append(lanes, standing)
 		}
 	}
@@ -166,6 +258,15 @@ func (h Health) Standing(unit, hostOS string) (Standing, bool) {
 	}
 	sort.Slice(lanes, func(i, j int) bool { return lessCleared(lanes[i], lanes[j]) })
 	return Standing{LaneStanding: lanes[0], Lanes: lanes}, true
+}
+
+func sortedKeys[V any](set map[string]V) []string {
+	keys := make([]string, 0, len(set))
+	for key := range set {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func lessCleared(a, b LaneStanding) bool {
@@ -226,8 +327,8 @@ func covers(outcome *revisionOutcome, cases []string) bool {
 func (h Health) FailedAt(position int) map[string][]string {
 	failed := map[string][]string{}
 	for unit, lanes := range h.units {
-		for lane, revisions := range lanes {
-			if outcome := revisions[position]; outcome != nil && outcome.failed() {
+		for lane, failing := range lanes {
+			if outcome := failing.revisions[position]; outcome != nil && outcome.failed() {
 				failed[unit] = append(failed[unit], lane)
 			}
 		}
@@ -236,29 +337,6 @@ func (h Health) FailedAt(position int) map[string][]string {
 		sort.Strings(failed[unit])
 	}
 	return failed
-}
-
-func (h Health) FailureUnits() []string {
-	var units []string
-	for unit, lanes := range h.units {
-		for _, revisions := range lanes {
-			if failedSomewhere(revisions) {
-				units = append(units, unit)
-				break
-			}
-		}
-	}
-	sort.Strings(units)
-	return units
-}
-
-func failedSomewhere(revisions map[int]*revisionOutcome) bool {
-	for _, outcome := range revisions {
-		if outcome.failed() {
-			return true
-		}
-	}
-	return false
 }
 
 func (s LaneStanding) Failure() string {

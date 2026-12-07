@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 const usage = `usage: go tool test-history <command>

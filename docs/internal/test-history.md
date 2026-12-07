@@ -1,6 +1,6 @@
 # Test history
 
-`go tool test-history` (`internal/testhistory/`, `scripts/test-history/`)
+`go tool test-history` (`testhistory/`, `scripts/test-history/`)
 captures receipts (`attn.test-receipt/v1`), syncs them with the private tailnet
 service `https://attn-test-history.int.caketroll.cloud`
 (`SolenesInc/attn-test-history`), selects landing tests, and generates flake
@@ -54,10 +54,10 @@ mkdir -p "$dir"
   test caching across worktrees. Any test whose inputs live outside its Go
   package (such as building another binary or talking to an external server)
   must be listed in `scripts/landing-tests.sh` so it runs with `-count=1`.
-- **Schema changes:** `internal/testhistory/receipt.go` owns the schema. If you
+- **Schema changes:** `testhistory/receipt.go` owns the schema. If you
   change a field's meaning, bump the schema version. After a Go or Cargo runner
   upgrade, regenerate fixture output with
-  `internal/testhistory/testdata/regenerate.sh`.
+  `testhistory/testdata/regenerate.sh`.
 - **Lane clearing:** Only fresh (non-cached) passes in the failing lane clear a
   failure (`testhistory.ClearedAfter = 30`, within the window in Retention). Selection ignores other-OS lanes
   (and macOS scenario failures, since landings run scenarios on Linux).

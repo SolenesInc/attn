@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 	"golang.org/x/sync/errgroup"
 )
 

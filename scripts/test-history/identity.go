@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/victorarias/attn/internal/testhistory"
+	"github.com/victorarias/attn/testhistory"
 )
 
 func spoolDir() (string, error) {
