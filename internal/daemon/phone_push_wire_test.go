@@ -377,15 +377,14 @@ func TestAnAmendedAskSendsThePhoneNoSecondPush(t *testing.T) {
 	w, app, cli, phone := phonePushWorld(t, true, true)
 	setSetting(t, app, "asks_enabled", "true")
 	registerSessions(t, w, cli, "asker")
-	asked, err := cli.AskOpen("asker", "", ":::question\nShip the cache?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("asker"))
+	asked, err := cli.AskOpen("asker", "", ":::question\nShip the cache?\n- [ ] Yes\n- [ ] No\n:::\n\n:::question\nAnd the index?\n- [ ] Yes\n- [ ] No\n:::\n", "Ship the cache and the index?", w.Path("asker"))
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
-	phone.expect("ask", "Ship the cache?")
+	phone.expect("ask", "Ship the cache and the index?")
 	if _, err := cli.AskAmend("asker", asked.ID, "The cache now holds sessions too.", w.Path("asker")); err != nil {
 		t.Fatalf("amend: %v", err)
 	}
-	phone.expectClear(app.SelectedProfile(), "a:"+asked.ID)
 	if _, err := cli.AskOpen("reviewer", "", ":::question\nShip the review?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("reviewer")); err != nil {
 		t.Fatalf("second ask: %v", err)
 	}

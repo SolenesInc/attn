@@ -3,11 +3,12 @@ package store
 import "database/sql"
 
 type SentPhonePush struct {
-	ID        string
-	ProfileID string
-	SessionID string
-	PhoneID   string
-	SentAtMs  int64
+	ID          string
+	ProfileID   string
+	SessionID   string
+	PhoneID     string
+	SentAtMs    int64
+	InlineReply bool
 }
 
 func (s *Store) RecordSentPhonePush(p SentPhonePush) error {
@@ -16,9 +17,9 @@ func (s *Store) RecordSentPhonePush(p SentPhonePush) error {
 	if s.db == nil {
 		return sql.ErrConnDone
 	}
-	_, err := s.db.Exec(`INSERT INTO sent_phone_pushes (id, profile_id, session_id, phone_id, sent_at_ms) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (id, profile_id, phone_id) DO UPDATE SET session_id = excluded.session_id, sent_at_ms = excluded.sent_at_ms`,
-		p.ID, p.ProfileID, p.SessionID, p.PhoneID, p.SentAtMs)
+	_, err := s.db.Exec(`INSERT INTO sent_phone_pushes (id, profile_id, session_id, phone_id, sent_at_ms, inline_reply) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id, profile_id, phone_id) DO UPDATE SET session_id = excluded.session_id, sent_at_ms = excluded.sent_at_ms, inline_reply = excluded.inline_reply`,
+		p.ID, p.ProfileID, p.SessionID, p.PhoneID, p.SentAtMs, p.InlineReply)
 	return err
 }
 
@@ -28,7 +29,7 @@ func (s *Store) SentPhonePushesForID(id string) ([]SentPhonePush, error) {
 	if s.db == nil {
 		return nil, sql.ErrConnDone
 	}
-	return querySentPhonePushes(s.db, `SELECT id, profile_id, session_id, phone_id, sent_at_ms
+	return querySentPhonePushes(s.db, `SELECT id, profile_id, session_id, phone_id, sent_at_ms, inline_reply
 		FROM sent_phone_pushes WHERE id = ? ORDER BY profile_id, phone_id`, id)
 }
 
@@ -38,7 +39,7 @@ func (s *Store) SentSessionPhonePushes() ([]SentPhonePush, error) {
 	if s.db == nil {
 		return nil, sql.ErrConnDone
 	}
-	return querySentPhonePushes(s.db, `SELECT id, profile_id, session_id, phone_id, sent_at_ms
+	return querySentPhonePushes(s.db, `SELECT id, profile_id, session_id, phone_id, sent_at_ms, inline_reply
 		FROM sent_phone_pushes WHERE id >= 's:' AND id < 's;' ORDER BY id, profile_id, phone_id`)
 }
 
@@ -51,7 +52,7 @@ func querySentPhonePushes(db *sql.DB, query string, args ...any) ([]SentPhonePus
 	var out []SentPhonePush
 	for rows.Next() {
 		var p SentPhonePush
-		if err := rows.Scan(&p.ID, &p.ProfileID, &p.SessionID, &p.PhoneID, &p.SentAtMs); err != nil {
+		if err := rows.Scan(&p.ID, &p.ProfileID, &p.SessionID, &p.PhoneID, &p.SentAtMs, &p.InlineReply); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

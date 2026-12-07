@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -279,7 +280,7 @@ func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
 		}
 		return p.push(ctx, ev)
 	case FactAskAmended:
-		return p.clearID(ctx, "a:"+ev.Subject, p.d.clock.Now().UnixMilli())
+		return p.clearRows(ctx, "a:"+ev.Subject, p.d.clock.Now().UnixMilli(), func(row store.SentPhonePush) bool { return row.InlineReply })
 	case FactAskOpened:
 		return p.push(ctx, ev)
 	default:
@@ -335,6 +336,10 @@ func (p *phonePushes) sweepRemovedSessions(ctx context.Context, clearTimeMs int6
 }
 
 func (p *phonePushes) clearID(ctx context.Context, id string, clearTimeMs int64) error {
+	return p.clearRows(ctx, id, clearTimeMs, func(store.SentPhonePush) bool { return true })
+}
+
+func (p *phonePushes) clearRows(ctx context.Context, id string, clearTimeMs int64, wanted func(store.SentPhonePush) bool) error {
 	d := p.d
 	deadline := d.clock.Now().Add(phonePushFreshFor)
 	for {
@@ -343,6 +348,7 @@ func (p *phonePushes) clearID(ctx context.Context, id string, clearTimeMs int64)
 			d.logf("phone push: reading sent ledger for %s: %v", id, err)
 			return nil
 		}
+		rows = slices.DeleteFunc(rows, func(row store.SentPhonePush) bool { return !wanted(row) })
 		if len(rows) == 0 {
 			return nil
 		}
@@ -580,6 +586,7 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 	}
 	var plaintext []byte
 	var collapseID string
+	var sentInlineReply bool
 	for _, stored := range pairings {
 		if stored.ProfileID != note.ProfileID || reached[stored.PhoneID] {
 			continue
@@ -606,17 +613,19 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 				return nil
 			}
 			plaintext = encoded
+			sentInlineReply = deliversInlineReply(encoded)
 			collapseID = phonePushCollapseID(note.ProfileID, note.ID)
 		}
 		if connected, _ := link.PushCapabilities(); !connected {
 			return cloudlink.ErrLinkDown
 		}
 		if err := d.store.RecordSentPhonePush(store.SentPhonePush{
-			ID:        note.ID,
-			ProfileID: note.ProfileID,
-			SessionID: note.SessionID,
-			PhoneID:   pairing.PhoneID,
-			SentAtMs:  note.Time,
+			ID:          note.ID,
+			ProfileID:   note.ProfileID,
+			SessionID:   note.SessionID,
+			PhoneID:     pairing.PhoneID,
+			SentAtMs:    note.Time,
+			InlineReply: sentInlineReply,
 		}); err != nil {
 			d.logf("phone push: recording sent push %s for phone %s: %v", note.ID, pairing.PhoneID, err)
 		}
@@ -637,6 +646,13 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 type phonePairingKey struct {
 	profileID string
 	phoneID   string
+}
+
+func deliversInlineReply(encodedNote []byte) bool {
+	var sent struct {
+		InlineReply bool `json:"inline_reply"`
+	}
+	return json.Unmarshal(encodedNote, &sent) == nil && sent.InlineReply
 }
 
 func (d *Daemon) sendClear(link *cloudlink.Link, id string, rows []store.SentPhonePush, clearTimeMs int64) error {

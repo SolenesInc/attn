@@ -134,7 +134,7 @@ CREATE TABLE reviews ( id TEXT PRIMARY KEY, branch TEXT NOT NULL, pr_number INTE
 CREATE TABLE schema_migrations ( version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL );
 CREATE TABLE secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE seed_waits ( seed_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, tender TEXT NOT NULL, note TEXT NOT NULL, deadline INTEGER NOT NULL, conditions TEXT NOT NULL DEFAULT '[]', set_at TEXT NOT NULL, set_by TEXT NOT NULL, ended TEXT NOT NULL DEFAULT '' );
-CREATE TABLE sent_phone_pushes ( id TEXT NOT NULL, profile_id TEXT NOT NULL, session_id TEXT NOT NULL, phone_id TEXT NOT NULL, sent_at_ms INTEGER NOT NULL, PRIMARY KEY (id, profile_id, phone_id) );
+CREATE TABLE sent_phone_pushes ( id TEXT NOT NULL, profile_id TEXT NOT NULL, session_id TEXT NOT NULL, phone_id TEXT NOT NULL, sent_at_ms INTEGER NOT NULL, inline_reply INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (id, profile_id, phone_id) );
 CREATE TABLE session_annotation_drafts ( session_id TEXT PRIMARY KEY, annotations_json TEXT NOT NULL, generation INTEGER NOT NULL, tombstone_generation INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL , note TEXT NOT NULL DEFAULT '');
 CREATE TABLE session_exit_screens ( session_id TEXT PRIMARY KEY, text TEXT NOT NULL DEFAULT '', cols INTEGER NOT NULL DEFAULT 0, rows INTEGER NOT NULL DEFAULT 0, exit_code INTEGER NOT NULL DEFAULT 0, exit_signal TEXT NOT NULL DEFAULT '', exited_at TEXT NOT NULL );
 CREATE TABLE session_focus (session_id TEXT PRIMARY KEY, focused_at TEXT NOT NULL);
