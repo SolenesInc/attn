@@ -13,10 +13,10 @@ import (
 type Voice uint8
 
 const (
-	// VoiceUser is the user's words: annotations, prompts the user sends, user input items (Quick Captures, ask answers, authorizations, view answers) and peer messages sent --as-user.
-	VoiceUser Voice = iota
 	// VoiceAttn is attn's own: agent mail, heartbeats, nudges, maintenance.
-	VoiceAttn
+	VoiceAttn Voice = iota
+	// VoiceUser is the user's words: annotations, prompts the user sends, user input items (Quick Captures, ask answers, authorizations, view answers) and peer messages sent --as-user.
+	VoiceUser
 )
 
 // SessionFacts are what attn knows of a session's conversation when it asks the harness for its handle.
