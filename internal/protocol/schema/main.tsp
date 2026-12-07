@@ -8018,15 +8018,15 @@ model SeedCheckReport {
   "at": string;
 }
 
-// A seed artifact (a managed filename or a linked reference's label) or an
-// http(s) URL, recorded as cited when reported.
+// A seed file's name, a linked document's label, or an http(s) URL, recorded
+// as cited when reported.
 model SeedCheckEvidence {
-  "artifact"?: string;
+  "file"?: string;
   "url"?: string;
-  // A managed artifact's size and modification time when it was reported.
+  // A seed file's size and modification time when it was reported.
   "size"?: safeint;
   "modified_at"?: string;
-  // On show and seed document replies: the managed artifact no longer matches
+  // On show and seed document replies: the seed file no longer matches
   // its stamp, or is gone.
   "changed_since_report"?: boolean;
 }
@@ -8070,11 +8070,11 @@ model SeedCheckMessage {
   // A verdict's reason, or a report's whole text: a summary line of at most
   // 400 characters, then any detail. reject requires one.
   "summary"?: string;
-  // On report: each a seed artifact or an http(s) URL.
+  // On report: each a seed file or an http(s) URL.
   "evidence"?: string[];
   // On report: absolute paths of files on the caller's machine to copy onto
   // the seed and cite, ahead of evidence. A file already in the seed's
-  // artifact folder is cited without a copy.
+  // folder is cited without a copy.
   "evidence_files"?: string[];
   // On report: the full commit hash the evidence came from.
   "commit"?: string;
@@ -8208,13 +8208,13 @@ model SeedShowResult {
   // The outline of the plot this seed is part of, absent when it is part of
   // none. `attn seed show <plot> --section <heading|id>` reads one part.
   "parent_outline"?: SeedOutlinePart[];
-  // Direct visible regular files in the seed-owned artifact directory. The
-  // filesystem is canonical; this is enumerated at read time.
-  "artifacts": SeedArtifact[];
-  "artifact_dir"?: string;
+  // Direct visible regular files in the seed's folder. The filesystem is
+  // canonical; this is enumerated at read time.
+  "files": SeedFile[];
+  "files_dir"?: string;
   // Explicit external associations projected as attach-minus-detach over the
   // whole log. These remain references until a user brings one into the seed.
-  "references": SeedArtifactReference[];
+  "references": SeedLinkedDocument[];
   // The seed's open asks to the user, oldest first.
   "open_asks": SeedOpenAsk[];
 }
@@ -8325,10 +8325,10 @@ model SeedDocument {
   "related"?: Seed[];
   "notes": SeedNote[];
   "notes_total": int32;
-  // Direct visible regular files in the seed-owned artifact directory.
-  "artifacts": SeedArtifact[];
+  // Direct visible regular files in the seed's folder.
+  "files": SeedFile[];
   // Attach-minus-detach associations retained separately from owned files.
-  "references": SeedArtifactReference[];
+  "references": SeedLinkedDocument[];
 }
 
 model SeedDocumentGetResultMessage {
@@ -8341,8 +8341,8 @@ model SeedDocumentGetResultMessage {
 
 // One filesystem-canonical file owned by a seed. `relative_target` is the
 // ordinary Markdown target the seed body can use; callers resolve it through
-// the typed seed artifact operation rather than treating it as a local path.
-model SeedArtifact {
+// the typed seed file target rather than treating it as a local path.
+model SeedFile {
   "filename": string;
   "relative_target": string;
   "size": safeint;
@@ -8353,10 +8353,10 @@ model SeedArtifact {
 // destination. Source and destination paths are absolute so the daemon,
 // never a caller's cwd, decides which file is mutated.
 @extension("x-on", #{ home: true })
-model SeedArtifactTransferMessage {
+model SeedFileTransferMessage {
   "profile_id"?: string;
 
-  "cmd": "seed_artifact_transfer";
+  "cmd": "seed_file_transfer";
   "request_id"?: string;
   "source_session_id"?: SessionID;
   "seed_id": string;
@@ -8364,38 +8364,38 @@ model SeedArtifactTransferMessage {
   "operation": string;
   // Required by move/copy; absent on detach.
   "source_path"?: string;
-  // The direct visible artifact filename. Defaults to source basename on
+  // The seed file's name. Defaults to source basename on
   // move/copy and is required on detach.
   "filename"?: string;
   // Required by detach; absent on move/copy.
   "destination_path"?: string;
   // Bring into seed: remove this current association only after transfer
   // completion. Other references remain untouched.
-  "legacy_reference"?: SeedArtifactReference;
+  "legacy_reference"?: SeedLinkedDocument;
   // The machine whose disk source_path or destination_path is on, such as the
   // app's machine for a file its dialog chose; absent for the home's machine.
   "host"?: string;
 }
 
 @extension("x-on", #{ machine: "host" })
-model SeedArtifactTransferHereMessage {
-  cmd: "seed_artifact_transfer_here";
+model SeedFileTransferHereMessage {
+  cmd: "seed_file_transfer_here";
   host: string;
-  transfer: SeedArtifactTransferMessage;
+  transfer: SeedFileTransferMessage;
   "notebook_folder"?: string;
   // Present when the transfer must not replace a file on the seed: the hash of
   // the home's file by this name, or empty when the home has none.
   "held_hash"?: string;
 }
 
-model SeedArtifactTransferResult {
+model SeedFileTransferResult {
   "operation_id": string;
   "seed_id": string;
   "operation": string;
   "source_path": string;
   "destination_path": string;
   "relative_target": string;
-  "artifact"?: SeedArtifact;
+  "file"?: SeedFile;
   // True when a durable receipt let this call finish an interrupted transfer.
   "recovered": boolean;
   // True when the seed already had a file by this name and this transfer
@@ -8405,69 +8405,69 @@ model SeedArtifactTransferResult {
 
 // What seed attach and detach print: the transfer receipt when a managed file
 // moves in or out, or the log entry when an association is added or dropped.
-model SeedArtifactResult {
+model SeedFileResult {
   "seed_id": string;
-  ...OptionalProperties<OmitProperties<SeedArtifactTransferResult, "seed_id" | "artifact">>;
-  ...OptionalProperties<OmitProperties<SeedNote, "seed_id" | "artifact">>;
-  "artifact"?: SeedAttachedArtifact;
+  ...OptionalProperties<OmitProperties<SeedFileTransferResult, "seed_id" | "file">>;
+  ...OptionalProperties<OmitProperties<SeedNote, "seed_id" | "document">>;
+  "file"?: SeedAttachedFile;
 }
 
 // A managed file's fields or an association's reference, whichever the result
 // carries.
-model SeedAttachedArtifact {
-  ...OptionalProperties<SeedArtifact>;
-  ...OptionalProperties<SeedArtifactReference>;
+model SeedAttachedFile {
+  ...OptionalProperties<SeedFile>;
+  ...OptionalProperties<SeedLinkedDocument>;
 }
 
-model SeedArtifactTransferResultMessage {
-  "event": "seed_artifact_transfer_result";
+model SeedFileTransferResultMessage {
+  "event": "seed_file_transfer_result";
   "request_id": string;
   "success": boolean;
   "error"?: string;
-  "result"?: SeedArtifactTransferResult;
+  "result"?: SeedFileTransferResult;
 }
 
 // Resolve or read one seed-relative target through the daemon. `image`
 // returns bounded bytes; `link` returns only safe document/image targets;
-// `artifact` accepts any regular managed file for explicit row actions.
-model SeedArtifactTargetMessage {
+// `file` accepts any regular seed file for explicit row actions.
+model SeedFileTargetMessage {
   "profile_id"?: string;
   "source_session_id"?: SessionID;
 
-  "cmd": "seed_artifact_target";
+  "cmd": "seed_file_target";
   "request_id": string;
   "seed_id": string;
   "relative_target": string;
-  // image | link | artifact.
+  // image | link | file.
   "purpose": string;
-  // The machine whose copy of the seed's files a link or artifact path names,
+  // The machine whose copy of the seed's files a link or file path names,
   // such as the app's machine; absent for the home's machine. An image is
   // always read on the home.
   "host"?: string;
 }
 
 @extension("x-on", #{ machine: "host" })
-model SeedArtifactPathHereMessage {
-  cmd: "seed_artifact_path_here";
+model SeedFilePathHereMessage {
+  cmd: "seed_file_path_here";
   host: string;
   "seed_id": string;
   "notebook_folder": string;
   filename: string;
 }
 
-model SeedArtifactTargetResult {
+model SeedFileTargetResult {
   "relative_target": string;
   "path"?: string;
   "mime_type"?: string;
   "data_base64"?: string;
 }
 
-model SeedArtifactTargetResultMessage {
-  "event": "seed_artifact_target_result";
+model SeedFileTargetResultMessage {
+  "event": "seed_file_target_result";
   "request_id": string;
   "success": boolean;
   "error"?: string;
-  "result"?: SeedArtifactTargetResult;
+  "result"?: SeedFileTargetResult;
 }
 
 // One edge as it reads from one seed's point of view: `blocks` and `part-of`
@@ -8605,8 +8605,8 @@ model SeedClosedAsk {
 // kind names the fields that carry it and refuses the rest; the daemon
 // validates that shape and never reads meaning out of a string. Storage does
 // not move — the seed records the association only. Managed local files use
-// SeedArtifact and never acquire a second membership row here.
-model SeedArtifactReference {
+// SeedFile and never acquire a second membership row here.
+model SeedLinkedDocument {
   // markdown_file (path, optional repository) | notebook (notebook_document_id)
   // | repository (repository and path) | url (url).
   "kind": string;
@@ -8621,13 +8621,13 @@ model SeedNote {
   "seed_id": string;
   // note, handoff, attach, detach or check. A handoff is written to whoever
   // tends the seed next, and tend prints the freshest one on the claim;
-  // attach and detach are the only kinds that carry an artifact.
+  // attach and detach are the only kinds that carry a linked document.
   // Only seed_check writes check.
   "kind": string;
   "body": string;
   "author": ActorView;
   "created_at": string;
-  "artifact"?: SeedArtifactReference;
+  "document"?: SeedLinkedDocument;
   // The save number that recorded the entry; set on entries a since-read returns.
   "seq"?: safeint;
 }
@@ -8687,7 +8687,7 @@ model SeedNoteMessage {
   "ring"?: boolean;
   // Required on attach and detach, refused on every other kind. When the body
   // is empty the daemon renders one from this reference.
-  "artifact"?: SeedArtifactReference;
+  "document"?: SeedLinkedDocument;
 }
 
 model SeedNoteResult {
@@ -9130,7 +9130,7 @@ model Response {
   crew_handoff_get_result?: CrewHandoffGetResult;
   onboarding_result?: OnboardingResult;
   seed_authorization_result?: SeedAuthorizationResult;
-  seed_artifact_transfer_result?: SeedArtifactTransferResult;
+  seed_file_transfer_result?: SeedFileTransferResult;
   seed_transition_result?: SeedTransitionResult;
   seed_send_to_chief_result?: SeedSendToChiefResult;
   seed_note_result?: SeedNoteResult;
@@ -11220,8 +11220,8 @@ alias DaemonEvent =
   | SeedResumeResultMessage
   | SeedSendToChiefResultMessage
   | SeedDocumentGetResultMessage
-  | SeedArtifactTransferResultMessage
-  | SeedArtifactTargetResultMessage
+  | SeedFileTransferResultMessage
+  | SeedFileTargetResultMessage
   | SeedAuthorizationResultMessage
   | SeedTransitionResultMessage
   | SeedNoteResultMessage

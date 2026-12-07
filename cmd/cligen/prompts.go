@@ -23,7 +23,7 @@ var cliPrompts = []promptRef{
 	{"session", "quick-capture"},
 	{"session", "quick-capture-file"},
 	{"session", "quick-capture-file-saved"},
-	{"session", "seed-artifacts"},
+	{"session", "seed-files"},
 	{"delegation", "started"},
 	{"authoring-agent", "seed-guide"},
 }

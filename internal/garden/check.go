@@ -61,7 +61,7 @@ type CheckReport struct {
 }
 
 type CheckEvidence struct {
-	Artifact   string `json:"artifact,omitempty"`
+	File       string `json:"file,omitempty"`
 	URL        string `json:"url,omitempty"`
 	Size       int64  `json:"size,omitempty"`
 	ModifiedAt string `json:"modified_at,omitempty"`
@@ -435,26 +435,26 @@ func (t PlotTree) checksUnder(id string) []Check {
 	return out
 }
 
-func ParseCheckEvidence(raw string, artifacts []CheckEvidence) (CheckEvidence, error) {
+func ParseCheckEvidence(raw string, files []CheckEvidence) (CheckEvidence, error) {
 	raw = strings.TrimSpace(raw)
-	names := make([]string, 0, len(artifacts))
-	for _, artifact := range artifacts {
-		if artifact.Artifact == raw {
-			return artifact, nil
+	names := make([]string, 0, len(files))
+	for _, file := range files {
+		if file.File == raw {
+			return file, nil
 		}
-		names = append(names, artifact.Artifact)
+		names = append(names, file.File)
 	}
 	if parsed, err := url.Parse(raw); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
 		return CheckEvidence{URL: raw}, nil
 	}
 	inventory := "it has none yet"
 	if len(names) > 0 {
-		inventory = "its artifacts are " + strings.Join(names, ", ")
+		inventory = "its files are " + strings.Join(names, ", ")
 	}
-	return CheckEvidence{}, protocol.Refuse(protocol.RefusalInvalidInput, "evidence %q is not a local file, an artifact on this seed, or an http(s) URL; %s", raw, inventory)
+	return CheckEvidence{}, protocol.Refuse(protocol.RefusalInvalidInput, "evidence %q is not a local file, a file on this seed, or an http(s) URL; %s", raw, inventory)
 }
 
-func ApplyCheckMove(tree PlotTree, id string, move CheckMove, artifacts []CheckEvidence, now time.Time) (Seed, Note, error) {
+func ApplyCheckMove(tree PlotTree, id string, move CheckMove, files []CheckEvidence, now time.Time) (Seed, Note, error) {
 	seed, ok := tree.byID[id]
 	if !ok {
 		return Seed{}, Note{}, protocol.Refuse(protocol.RefusalNotFound, "no seed %s is planted here; `{attn seed ls}` lists the garden", id)
@@ -485,7 +485,7 @@ func ApplyCheckMove(tree PlotTree, id string, move CheckMove, artifacts []CheckE
 		if !ok {
 			missing := notEffective(seed.ID, checkID, effective)
 			if move.Verb == CheckVerbReport {
-				_, _, problems := buildCheckReport(seed.ID, checkID, move, artifacts, at)
+				_, _, problems := buildCheckReport(seed.ID, checkID, move, files, at)
 				missing = JoinProblems(append([]error{missing}, problems...))
 			}
 			return Seed{}, Note{}, missing
@@ -495,7 +495,7 @@ func ApplyCheckMove(tree PlotTree, id string, move CheckMove, artifacts []CheckE
 			key = sharedResultKey(check.From, checkID)
 		}
 		var err error
-		headline, detail, result, err = applyResultMove(seed.ID, checkID, result, move, artifacts, at)
+		headline, detail, result, err = applyResultMove(seed.ID, checkID, result, move, files, at)
 		if err != nil {
 			return Seed{}, Note{}, err
 		}
@@ -586,12 +586,12 @@ func applyDefinitionMove(tree PlotTree, next *Seed, checkID string, move CheckMo
 	return "", "", protocol.Refuse(protocol.RefusalInvalidInput, "%q is not a definition move", move.Verb)
 }
 
-func applyResultMove(seedID, checkID string, result CheckResult, move CheckMove, artifacts []CheckEvidence, at string) (string, string, CheckResult, error) {
+func applyResultMove(seedID, checkID string, result CheckResult, move CheckMove, files []CheckEvidence, at string) (string, string, CheckResult, error) {
 	summary := strings.TrimSpace(move.Summary)
 	state := result.State()
 	switch move.Verb {
 	case CheckVerbReport:
-		report, detail, problems := buildCheckReport(seedID, checkID, move, artifacts, at)
+		report, detail, problems := buildCheckReport(seedID, checkID, move, files, at)
 		if err := JoinProblems(problems); err != nil {
 			return "", "", result, err
 		}
@@ -625,11 +625,11 @@ func applyResultMove(seedID, checkID string, result CheckResult, move CheckMove,
 	return "", "", result, protocol.Refuse(protocol.RefusalInvalidInput, "%q is not a result move", move.Verb)
 }
 
-func buildCheckReport(seedID, checkID string, move CheckMove, artifacts []CheckEvidence, at string) (*CheckReport, string, []error) {
+func buildCheckReport(seedID, checkID string, move CheckMove, files []CheckEvidence, at string) (*CheckReport, string, []error) {
 	var problems []error
 	var text ReportText
 	if strings.TrimSpace(move.Summary) == "" {
-		problems = append(problems, protocol.Refuse(protocol.RefusalInvalidInput, "a report says in a line what proves %s: {attn seed check report %s %s -m \"<summary line>\" --evidence <file|artifact|url>}", checkID, seedID, checkID))
+		problems = append(problems, protocol.Refuse(protocol.RefusalInvalidInput, "a report says in a line what proves %s: {attn seed check report %s %s -m \"<summary line>\" --evidence <file|seed-file|url>}", checkID, seedID, checkID))
 	} else if parsed, err := ParseReportText(move.Summary); err != nil {
 		problems = append(problems, err)
 	} else {
@@ -640,7 +640,7 @@ func buildCheckReport(seedID, checkID string, move CheckMove, artifacts []CheckE
 	}
 	evidence := make([]CheckEvidence, 0, len(move.Evidence))
 	for _, cited := range move.Evidence {
-		parsed, err := ParseCheckEvidence(cited, artifacts)
+		parsed, err := ParseCheckEvidence(cited, files)
 		if err != nil {
 			problems = append(problems, err)
 			continue
@@ -670,7 +670,7 @@ func buildCheckReport(seedID, checkID string, move CheckMove, artifacts []CheckE
 func evidenceLabels(evidence []CheckEvidence) string {
 	labels := make([]string, 0, len(evidence))
 	for _, e := range evidence {
-		labels = append(labels, e.Artifact+e.URL)
+		labels = append(labels, e.File+e.URL)
 	}
 	return strings.Join(labels, ", ")
 }

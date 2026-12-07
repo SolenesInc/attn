@@ -63,10 +63,10 @@ func (d *Daemon) applySeedCheck(ctx context.Context, msg *protocol.SeedCheckMess
 		Actor: actor,
 	}
 	ring := protocol.Deref(msg.Ring)
-	var artifacts []garden.CheckEvidence
+	var files []garden.CheckEvidence
 	var attached []protocol.SeedCheckAttachment
 	if verb == garden.CheckVerbReport && len(move.Evidence)+len(msg.EvidenceFiles) > 0 {
-		if artifacts, attached, err = d.attachReportEvidence(ctx, msg, &move); err != nil {
+		if files, attached, err = d.attachReportEvidence(ctx, msg, &move); err != nil {
 			return seedCheckOutcome{}, err
 		}
 	}
@@ -85,7 +85,7 @@ func (d *Daemon) applySeedCheck(ctx context.Context, msg *protocol.SeedCheckMess
 		if verb == garden.CheckVerbAdd && attempt.CheckID == "" {
 			attempt.CheckID = read.plots.NextCheckID(seedID)
 		}
-		next, note, err := garden.ApplyCheckMove(read.plots, seedID, attempt, artifacts, d.gardenTime())
+		next, note, err := garden.ApplyCheckMove(read.plots, seedID, attempt, files, d.gardenTime())
 		if err != nil {
 			return seedCheckOutcome{}, err
 		}
@@ -126,11 +126,11 @@ func (d *Daemon) applySeedCheck(ctx context.Context, msg *protocol.SeedCheckMess
 
 func (d *Daemon) attachReportEvidence(ctx context.Context, msg *protocol.SeedCheckMessage, move *garden.CheckMove) ([]garden.CheckEvidence, []protocol.SeedCheckAttachment, error) {
 	seedID := strings.TrimSpace(msg.SeedID)
-	citable, err := d.citableSeedArtifacts(seedID)
+	citable, err := d.citableSeedFiles(seedID)
 	if err != nil || len(msg.EvidenceFiles) == 0 {
 		return citable, nil, err
 	}
-	dir, err := d.callerSeedArtifactDir(ctx, seedID)
+	dir, err := d.callerSeedFileDir(ctx, seedID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -142,7 +142,7 @@ func (d *Daemon) attachReportEvidence(ctx context.Context, msg *protocol.SeedChe
 		names = append(names, name)
 		if filepath.Dir(filepath.Clean(path)) != dir {
 			copies = append(copies, path)
-			landed = append(landed, garden.CheckEvidence{Artifact: name})
+			landed = append(landed, garden.CheckEvidence{File: name})
 		}
 	}
 	move.Evidence = append(names, move.Evidence...)
@@ -156,17 +156,17 @@ func (d *Daemon) attachReportEvidence(ctx context.Context, msg *protocol.SeedChe
 	if _, _, err := garden.ApplyCheckMove(read.plots, seedID, *move, landed, d.gardenTime()); err != nil {
 		return nil, nil, err
 	}
-	_, homeDir, err := d.seedArtifactDir(seedID, false)
+	_, homeDir, err := d.seedFileDir(seedID, false)
 	if err != nil {
 		return nil, nil, err
 	}
 	copiedBefore := read.plots.CopiedEvidence(seedID, move.CheckID)
-	carry := func(path string, heldHash *string) (*seedArtifactMachineTransfer, protocol.SeedArtifactTransferMessage, error) {
-		transfer := protocol.SeedArtifactTransferMessage{
-			Cmd: protocol.CmdSeedArtifactTransfer, ProfileID: msg.ProfileID, SeedID: seedID, Operation: "copy",
+	carry := func(path string, heldHash *string) (*seedFileMachineTransfer, protocol.SeedFileTransferMessage, error) {
+		transfer := protocol.SeedFileTransferMessage{
+			Cmd: protocol.CmdSeedFileTransfer, ProfileID: msg.ProfileID, SeedID: seedID, Operation: "copy",
 			SourcePath: protocol.Ptr(path), SourceSessionID: msg.SourceSessionID,
 		}
-		carried, err := d.carrySeedArtifact(ctx, &transfer, heldHash)
+		carried, err := d.carrySeedFile(ctx, &transfer, heldHash)
 		return carried, transfer, copyEvidenceError(path, seedID, err)
 	}
 	type evidenceCopy struct {
@@ -210,7 +210,7 @@ func (d *Daemon) attachReportEvidence(ctx context.Context, msg *protocol.SeedChe
 		if carried.WouldReplace {
 			return nil, nil, evidenceNameTaken(seedID, move.CheckID, []string{filepath.Join(dir, filepath.Base(evidence.path))})
 		}
-		copied, err := d.observeSeedArtifactTransfer(&transfer, carried, move.Actor)
+		copied, err := d.observeSeedFileTransfer(&transfer, carried, move.Actor)
 		if err != nil {
 			return nil, nil, copyEvidenceError(evidence.path, seedID, err)
 		}
@@ -221,7 +221,7 @@ func (d *Daemon) attachReportEvidence(ctx context.Context, msg *protocol.SeedChe
 		}
 		attached = append(attached, protocol.SeedCheckAttachment{Filename: carried.Receipt.Filename, Replaced: replaced})
 	}
-	if citable, err = d.citableSeedArtifacts(seedID); err != nil {
+	if citable, err = d.citableSeedFiles(seedID); err != nil {
 		return nil, nil, err
 	}
 	return citable, attached, nil
@@ -293,29 +293,29 @@ func joinAnd(items []string) string {
 	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
-func (d *Daemon) citableSeedArtifacts(seedID string) ([]garden.CheckEvidence, error) {
-	managed, err := d.seedArtifacts(seedID)
+func (d *Daemon) citableSeedFiles(seedID string) ([]garden.CheckEvidence, error) {
+	managed, err := d.seedFiles(seedID)
 	if err != nil {
-		return nil, fmt.Errorf("read seed artifacts: %w", err)
+		return nil, fmt.Errorf("read seed files: %w", err)
 	}
 	citable := make([]garden.CheckEvidence, 0, len(managed))
-	for _, artifact := range managed {
-		citable = append(citable, garden.CheckEvidence{Artifact: artifact.Filename, Size: int64(artifact.Size), ModifiedAt: artifact.ModifiedAt})
+	for _, file := range managed {
+		citable = append(citable, garden.CheckEvidence{File: file.Filename, Size: int64(file.Size), ModifiedAt: file.ModifiedAt})
 	}
 	notes, err := d.readNotesDomain(seedID)
 	if err != nil {
 		return nil, err
 	}
-	for _, reference := range garden.CurrentArtifacts(notes) {
-		citable = append(citable, garden.CheckEvidence{Artifact: reference.Label()})
+	for _, reference := range garden.CurrentLinkedDocuments(notes) {
+		citable = append(citable, garden.CheckEvidence{File: reference.Label()})
 	}
 	return citable, nil
 }
 
-func markEvidenceChangedSinceReport(checks []protocol.SeedCheck, artifacts []protocol.SeedArtifact) {
-	current := make(map[string]protocol.SeedArtifact, len(artifacts))
-	for _, artifact := range artifacts {
-		current[artifact.Filename] = artifact
+func markEvidenceChangedSinceReport(checks []protocol.SeedCheck, files []protocol.SeedFile) {
+	current := make(map[string]protocol.SeedFile, len(files))
+	for _, file := range files {
+		current[file.Filename] = file
 	}
 	for _, check := range checks {
 		if check.Report == nil {
@@ -325,8 +325,8 @@ func markEvidenceChangedSinceReport(checks []protocol.SeedCheck, artifacts []pro
 			if evidence.ModifiedAt == nil {
 				continue
 			}
-			artifact, present := current[protocol.Deref(evidence.Artifact)]
-			changed := !present || artifact.Size != protocol.Deref(evidence.Size) || artifact.ModifiedAt != *evidence.ModifiedAt
+			file, present := current[protocol.Deref(evidence.File)]
+			changed := !present || file.Size != protocol.Deref(evidence.Size) || file.ModifiedAt != *evidence.ModifiedAt
 			if changed {
 				check.Report.Evidence[i].ChangedSinceReport = protocol.Ptr(true)
 			}
@@ -455,8 +455,8 @@ func checkReportToProtocol(parties parties, report *garden.CheckReport) *protoco
 	}
 	for _, evidence := range report.Evidence {
 		cited := protocol.SeedCheckEvidence{}
-		if evidence.Artifact != "" {
-			cited.Artifact = protocol.Ptr(evidence.Artifact)
+		if evidence.File != "" {
+			cited.File = protocol.Ptr(evidence.File)
 		}
 		if evidence.URL != "" {
 			cited.URL = protocol.Ptr(evidence.URL)

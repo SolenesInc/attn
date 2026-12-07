@@ -444,11 +444,11 @@ func checkAdd(seedID, checkID, statement string) protocol.SeedCheckMessage {
 func TestEvidenceReplacedAfterItsReportIsMarkedUntilANewReport(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		seedArtifactsNotebook(t, w)
+		seedFilesNotebook(t, w)
 		sessions := spawnCheckSessions(w, app, "planner")
 		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
-		source := seedArtifactsWrite(t, t.TempDir(), "out.txt", []byte("first run"))
-		seedArtifactsTransfer(t, cli, seed, "copy", source, "", "")
+		source := seedFilesWrite(t, t.TempDir(), "out.txt", []byte("first run"))
+		seedFilesTransfer(t, cli, seed, "copy", source, "", "")
 		const pr = "https://github.com/victorarias/attn/pull/1"
 		report := checkMove(seed, "C1", "report", "proof")
 		report.Evidence = []string{"out.txt", pr}
@@ -461,11 +461,11 @@ func TestEvidenceReplacedAfterItsReportIsMarkedUntilANewReport(t *testing.T) {
 			}
 			for reply, seed := range map[string]protocol.Seed{"show": lifeShow(t, cli, seed).Seed, "seed document": document.Document.Seed} {
 				evidence := checkByID(seed.Checks, "C1").Report.Evidence
-				artifact, url := evidence[0], evidence[1]
-				if protocol.Deref(artifact.Size) != stampedSize || protocol.Deref(artifact.ModifiedAt) == "" {
-					t.Errorf("%s the %s reply stamps out.txt with %d bytes at %q, want %d bytes and a time", when, reply, protocol.Deref(artifact.Size), protocol.Deref(artifact.ModifiedAt), stampedSize)
+				file, url := evidence[0], evidence[1]
+				if protocol.Deref(file.Size) != stampedSize || protocol.Deref(file.ModifiedAt) == "" {
+					t.Errorf("%s the %s reply stamps out.txt with %d bytes at %q, want %d bytes and a time", when, reply, protocol.Deref(file.Size), protocol.Deref(file.ModifiedAt), stampedSize)
 				}
-				if got := protocol.Deref(artifact.ChangedSinceReport); got != want {
+				if got := protocol.Deref(file.ChangedSinceReport); got != want {
 					t.Errorf("%s the %s reply marks out.txt changed=%t, want %t", when, reply, got, want)
 				}
 				if url.Size != nil || url.ModifiedAt != nil || url.ChangedSinceReport != nil {
@@ -475,8 +475,8 @@ func TestEvidenceReplacedAfterItsReportIsMarkedUntilANewReport(t *testing.T) {
 		}
 		marks("right after the report", len("first run"), false)
 
-		seedArtifactsWrite(t, filepath.Dir(source), "out.txt", []byte("second run, longer"))
-		seedArtifactsTransfer(t, cli, seed, "copy", source, "", "")
+		seedFilesWrite(t, filepath.Dir(source), "out.txt", []byte("second run, longer"))
+		seedFilesTransfer(t, cli, seed, "copy", source, "", "")
 		marks("after the file is replaced", len("first run"), true)
 
 		checkMoveOK(t, cli, report)
@@ -523,19 +523,19 @@ func TestAReportsFirstLineIsItsSummaryAndTheRestIsItsDetail(t *testing.T) {
 func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		root := seedArtifactsNotebook(t, w)
+		root := seedFilesNotebook(t, w)
 		sessions := spawnCheckSessions(w, app, "planner")
 		seed := checksPlot(t, cli, sessions["planner"]).Children[0].ID
-		seedArtifactsAttach(t, cli, seed, "docs/proof.md")
+		seedFilesAttach(t, cli, seed, "docs/proof.md")
 		runs := t.TempDir()
-		out := seedArtifactsWrite(t, runs, "out.txt", []byte("first run"))
-		kept := seedArtifactsTransfer(t, cli, seed, "copy", seedArtifactsWrite(t, t.TempDir(), "kept.txt", []byte("kept")), "", "").DestinationPath
+		out := seedFilesWrite(t, runs, "out.txt", []byte("first run"))
+		kept := seedFilesTransfer(t, cli, seed, "copy", seedFilesWrite(t, t.TempDir(), "kept.txt", []byte("kept")), "", "").DestinationPath
 		const pr = "https://github.com/victorarias/attn/pull/1"
 		const commit = "da2b3b9c0ffee"
 		unnamed := checkMove(seed, "C1", "report", "it ran")
 		unnamed.Evidence = []string{"verify.tar.gz"}
 		_, err := cli.SeedCheck(unnamed)
-		lifeRefusal(t, "evidence naming no artifact", err, "verify.tar.gz", "not a local file, an artifact on this seed, or an http(s) URL", "docs/proof.md")
+		lifeRefusal(t, "evidence naming no seed file", err, "verify.tar.gz", "not a local file, a file on this seed, or an http(s) URL", "docs/proof.md")
 
 		report := checkMove(seed, "C1", "report", "it ran")
 		report.EvidenceFiles = []string{out, kept}
@@ -551,7 +551,7 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 			got := checkByID(checksShow(t, cli, seed).Checks, "C1").Report
 			var labels []string
 			for _, e := range got.Evidence {
-				labels = append(labels, protocol.Deref(e.Artifact)+protocol.Deref(e.URL))
+				labels = append(labels, protocol.Deref(e.File)+protocol.Deref(e.URL))
 			}
 			if !slices.Equal(labels, []string{"out.txt", "kept.txt", "docs/proof.md", pr}) || protocol.Deref(got.Commit) != commit {
 				t.Fatalf("%s the report cites %v at commit %q, want the files, the attached docs/proof.md, then the URL, at %s", when, labels, protocol.Deref(got.Commit), commit)
@@ -567,14 +567,14 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 		}
 		cited("after the first report", len("first run"))
 
-		seedArtifactsWrite(t, runs, "out.txt", []byte("second run, longer"))
+		seedFilesWrite(t, runs, "out.txt", []byte("second run, longer"))
 		moved = checkMoveOK(t, cli, report)
 		if want := []protocol.SeedCheckAttachment{{Filename: "out.txt", Replaced: true}}; !slices.Equal(moved.Attached, want) {
 			t.Errorf("a re-report with a changed file attached %+v, want out.txt replacing the earlier one", moved.Attached)
 		}
 		cited("after a re-report with a changed file", len("second run, longer"))
 
-		seedArtifactsWrite(t, runs, "out.txt", []byte("third run, longer still"))
+		seedFilesWrite(t, runs, "out.txt", []byte("third run, longer still"))
 		missing := filepath.Join(runs, "late.txt")
 		retried := report
 		retried.Summary = protocol.Ptr("it ran a third time")
@@ -584,7 +584,7 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 		if got := checkByID(checksShow(t, cli, seed).Checks, "C1").Report.Summary; got != "it ran" {
 			t.Errorf("a report that failed while copying recorded %q, want the earlier report kept", got)
 		}
-		seedArtifactsWrite(t, runs, "late.txt", []byte("late"))
+		seedFilesWrite(t, runs, "late.txt", []byte("late"))
 		moved = checkMoveOK(t, cli, retried)
 		if got := checkByID(moved.Seed.Checks, "C1").Report; got.Summary != "it ran a third time" || len(got.Evidence) != 4 {
 			t.Errorf("the same report run again recorded %+v, want it with out.txt, late.txt, docs/proof.md and the URL", got)
@@ -595,7 +595,7 @@ func TestAReportCopiesLocalFilesOntoTheSeedAndCitesThem(t *testing.T) {
 func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	root := seedArtifactsNotebook(t, w)
+	root := seedFilesNotebook(t, w)
 	planner := w.Spawn(app, fakeagent.Claude, w.Path("planner"))
 	stranger := w.Spawn(app, fakeagent.Claude, w.Path("stranger"))
 	tools := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(stranger))}
@@ -623,11 +623,11 @@ func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 		}
 	}
 
-	plan := seedArtifactsWrite(t, t.TempDir(), "plan.md", []byte("the planner's only copy"))
-	seedArtifactsTransfer(t, cli, seed, "move", plan, "", "")
+	plan := seedFilesWrite(t, t.TempDir(), "plan.md", []byte("the planner's only copy"))
+	seedFilesTransfer(t, cli, seed, "move", plan, "", "")
 	runs := t.TempDir()
-	other := seedArtifactsWrite(t, runs, "plan.md", []byte("the stranger's log"))
-	fresh := seedArtifactsWrite(t, runs, "fresh.log", []byte("new evidence"))
+	other := seedFilesWrite(t, runs, "plan.md", []byte("the stranger's log"))
+	fresh := seedFilesWrite(t, runs, "fresh.log", []byte("new evidence"))
 
 	_, err := report("C1", fresh, other)
 	lifeRefusal(t, "evidence named like the planner's file", err, "plan.md", "another name", onSeed("plan.md"))
@@ -639,9 +639,9 @@ func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 	if check := checkByID(checksShow(t, cli, seed).Checks, "C1"); check.Report != nil {
 		t.Errorf("a refused report recorded %+v, want nothing", check.Report)
 	}
-	seedArtifactsListed(t, cli, seed, "after two refused reports", "plan.md")
+	seedFilesListed(t, cli, seed, "after two refused reports", "plan.md")
 
-	same := seedArtifactsWrite(t, t.TempDir(), "plan.md", []byte("the planner's only copy"))
+	same := seedFilesWrite(t, t.TempDir(), "plan.md", []byte("the planner's only copy"))
 	before, err := os.Stat(onSeed("plan.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -666,9 +666,9 @@ func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 		holds("after C1 cited it by "+how, "plan.md", "the planner's only copy")
 	}
 
-	run := seedArtifactsWrite(t, t.TempDir(), "run.log", []byte("first run"))
+	run := seedFilesWrite(t, t.TempDir(), "run.log", []byte("first run"))
 	attached("the first run", []protocol.SeedCheckAttachment{{Filename: "run.log"}}, "C1", run)
-	seedArtifactsWrite(t, filepath.Dir(run), "run.log", []byte("second run"))
+	seedFilesWrite(t, filepath.Dir(run), "run.log", []byte("second run"))
 	_, err = report("C5", run)
 	lifeRefusal(t, "C5 evidence that would replace C1's", err, "run.log", "C5")
 	holds("after C5's refused report", "run.log", "first run")
@@ -677,13 +677,13 @@ func TestAReportReplacesNoFileButItsOwnChecksEvidence(t *testing.T) {
 
 	attached("a report that cites only a URL", nil, "C1", "https://example.test/run/3")
 	checkMoveOK(t, cli, checkMove(seed, "C1", "reopen", ""))
-	seedArtifactsWrite(t, filepath.Dir(run), "run.log", []byte("third run"))
+	seedFilesWrite(t, filepath.Dir(run), "run.log", []byte("third run"))
 	attached("C1's third run, cited two reports ago", []protocol.SeedCheckAttachment{{Filename: "run.log", Replaced: true}}, "C1", run)
 	holds("after C1's third run", "run.log", "third run")
 
-	attachedOver := seedArtifactsWrite(t, t.TempDir(), "run.log", []byte("the planner's run"))
-	seedArtifactsTransfer(t, cli, seed, "move", attachedOver, "", "")
-	seedArtifactsWrite(t, filepath.Dir(run), "run.log", []byte("fourth run"))
+	attachedOver := seedFilesWrite(t, t.TempDir(), "run.log", []byte("the planner's run"))
+	seedFilesTransfer(t, cli, seed, "move", attachedOver, "", "")
+	seedFilesWrite(t, filepath.Dir(run), "run.log", []byte("fourth run"))
 	_, err = report("C1", run)
 	lifeRefusal(t, "C1 evidence that would replace the run.log attached over C1's", err, "run.log", "another name", onSeed("run.log"))
 	refused = tools.mustCall(t, "seed_check_report", map[string]any{"seed": seed, "id": "C1", "summary": "it ran", "evidence": []any{run}})

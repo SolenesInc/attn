@@ -20,7 +20,7 @@ below are relative to `<root>`.
 
 On an outpost, `notebook.root.effective` is that machine's copy of your
 profile's Notebook folder, and the copy syncs with the home. `attn seed show
-<seed>` prints that machine's artifact folder.
+<seed>` prints the seed's folder on that machine.
 
 `<root>/crew/` holds crew members' homes: a folder per member with the member's
 charter and letters. attn records where each home is, so do not move, rename or

@@ -1483,15 +1483,15 @@ func (d *Daemon) forgetNotebookSyncPeer(peer string) {
 	}
 }
 
-const notebookArtifactWaitTripwire = 8 * time.Hour
+const notebookSeedFileWaitTripwire = 8 * time.Hour
 
-func (d *Daemon) waitForNotebookArtifact(ctx context.Context, origin Origin, receipt *seedArtifactTransferReceipt) error {
+func (d *Daemon) waitForNotebookSeedFile(ctx context.Context, origin Origin, receipt *seedFileTransferReceipt) error {
 	root, err := d.seedNotebookRoot(receipt.SeedID)
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(root, "seeds", receipt.SeedID, receipt.Filename)
-	timer := time.NewTimer(notebookArtifactWaitTripwire)
+	timer := time.NewTimer(notebookSeedFileWaitTripwire)
 	defer timer.Stop()
 	for {
 		changed := d.notebookSyncChanges()
@@ -1518,7 +1518,7 @@ func (d *Daemon) waitForNotebookArtifact(ctx context.Context, origin Origin, rec
 		case <-ctx.Done():
 			return fmt.Errorf("%s; %w", pending, ctx.Err())
 		case <-timer.C:
-			return fmt.Errorf("%s; wait limit=%s exceeded; retry the same command", pending, notebookArtifactWaitTripwire)
+			return fmt.Errorf("%s; wait limit=%s exceeded; retry the same command", pending, notebookSeedFileWaitTripwire)
 		}
 	}
 }
@@ -1569,7 +1569,7 @@ func (d *Daemon) outpostNotebookCopy(folderID string) (string, error) {
 	return entry.Root, nil
 }
 
-func (d *Daemon) callerSeedArtifactDir(ctx context.Context, seed string) (string, error) {
+func (d *Daemon) callerSeedFileDir(ctx context.Context, seed string) (string, error) {
 	folder, root, err := d.seedNotebookFolder(seed)
 	if err != nil {
 		return "", err

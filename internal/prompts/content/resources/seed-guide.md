@@ -53,7 +53,7 @@ WRITING A PLOT
 A plot holds the shared plan. Its children are units of work, and a tender can
 pick up each one on its own. A child can itself be a plot. Keep shared decisions
 in the parent. In each child, state the child's own assignment and name each
-parent section, sibling result, or artifact the child needs to read, with a
+parent section, sibling result, or seed file the child needs to read, with a
 reason. Those references save repetition, but a delegation does not include
 their text automatically.
 A child's `show` lists the parent's headings and the item ids under each, and
@@ -139,7 +139,7 @@ meaning every seed with no children. The tender of each leaf proves the check
 with that leaf's own report, and the plot shows how many are confirmed. Put a
 check that only one child needs on that child. A plot check without `shared` is the plot's own.
 
-    attn seed check report <id> <C#> -m "<summary line>" --evidence <file|artifact|url> --commit <rev>
+    attn seed check report <id> <C#> -m "<summary line>" --evidence <file|seed-file|url> --commit <rev>
     attn seed check confirm <id> <C#> [-m "<how you verified it>"]
     attn seed check reject <id> <C#> -m "<what would prove it>"
 
@@ -148,7 +148,7 @@ call as soon as you prove it. The first line of `-m` is the summary line that
 `attn seed show` prints. The summary line is at most 400 characters, and attn
 refuses a longer one. The lines after it are detail, and attn keeps them in the
 report's check note. `--evidence` takes a local file, which attn copies onto the
-seed, an artifact already on the seed, or an http(s) URL. Reporting again
+seed, a seed file, or an http(s) URL. Reporting again
 creates a new report. The new report replaces the last report and clears the
 verdict. A local file replaces the seed's file of the same name only when an
 earlier report on that check copied that file there and the seed's file is still
@@ -194,7 +194,7 @@ closes only after its direct children. They also explain
 `attn seed harvest <id> --when-merged`, which harvests the seed when its pull
 request merges. Use it only when the merge is the last step.
 
-ARTIFACTS
+SEED FILES AND LINKED DOCUMENTS
 
 Bring a local file into durable seed ownership with an explicit Move or Copy:
 
@@ -209,10 +209,10 @@ file comes from the same source or another one, and does not keep the old
 bytes. Re-attaching an unchanged file changes nothing. Detach never overwrites
 its destination. The seed keeps its owned file after the source worktree goes
 away, the session ends, or the seed closes.
-Every visible regular file directly under the seed's artifact directory belongs
-to the seed, so ordinary filesystem edits and renames appear in the Garden.
+Every visible regular file directly under the seed's folder is a seed file, so
+ordinary filesystem edits and renames appear in the Garden.
 
-Repository, Notebook and URL documents remain linked where they already live:
+Repository, Notebook and URL documents stay where they live, as linked documents:
 
     attn seed attach <id> --path <file.md> --repo <repository>
     attn seed attach <id> --notebook <document-id>
@@ -245,7 +245,7 @@ HANDOFFS AND STEERING
 
 Leave a handoff whenever you park a seed, or stop partway through the work and
 do not intend to continue. State the outcome, the evidence, and the next action.
-Put long reasoning in an attached artifact, not in the note. Noting does not end
+Put long reasoning in a seed file, not in the note. Noting does not end
 your session, so keep working unless you are blocked or done.
 
 A wait's note is a handoff to your own next session. It says what to do next,

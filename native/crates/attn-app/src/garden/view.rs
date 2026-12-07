@@ -2009,7 +2009,7 @@ fn blocks_column(blocks: Vec<Block>, t: &Tokens) -> El {
 }
 
 /// The opened seed: its state and who tends it, why it closed, its plot's progress, its plan,
-/// its checks, its plot's children while the walk stacks, its relations, artifacts and log.
+/// its checks, its plot's children while the walk stacks, its relations, files and log.
 fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Tokens) -> Reader {
     let (document, error) = super::reading(&state.window.garden, &here.id);
     let in_live = place.index.by_id.contains_key(&here.id);
@@ -2061,7 +2061,7 @@ fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Token
         cached.and_then(|c| c.ancestors),
     );
     page.push_all(sheet.seeds("related", "Related", related))
-        .push_all(sheet.artifacts(document))
+        .push_all(sheet.files(document))
         .push(sheet.log(document, error))
 }
 

@@ -233,7 +233,7 @@ func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithout
 		}
 	}
 	write("plan.md", "the plan\n")
-	var attached, retried protocol.SeedArtifactResult
+	var attached, retried protocol.SeedFileResult
 	tools.structured(t, "seed_attach", map[string]any{"seed": o.seed, "path": "plan.md", "mode": "move"}, &attached)
 	if _, err := os.Stat(filepath.Join(shop, "plan.md")); !os.IsNotExist(err) {
 		t.Errorf("plan.md is still in the outpost session's folder after a move: %v", err)
@@ -263,7 +263,7 @@ func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithout
 		t.Errorf("C1's report names commit %q after the tool named %s, want %s from the outpost's repository", got, full[:7], full)
 	}
 	write("tool-copy.md", "copied by the tool\n")
-	var copied protocol.SeedArtifactResult
+	var copied protocol.SeedFileResult
 	tools.structured(t, "seed_attach", map[string]any{"seed": o.seed, "path": "tool-copy.md", "mode": "copy"}, &copied)
 	if protocol.Deref(copied.SourcePath) != filepath.Join(shop, "tool-copy.md") {
 		t.Errorf("seed_attach copied %q, want %s from the outpost session's folder", protocol.Deref(copied.SourcePath), filepath.Join(shop, "tool-copy.md"))
@@ -302,8 +302,8 @@ func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithout
 	}
 	shown := showSeed(t, o.home, "", o.seed)
 	for _, name := range []string{"plan.md", "retry.log", "tool-copy.md", "cli-move.md", "cli-copy.md", "cli.log"} {
-		if !slices.ContainsFunc(shown.Artifacts, func(a protocol.SeedArtifact) bool { return a.Filename == name }) {
-			t.Errorf("the home's seed has artifacts %+v, want %s from the outpost", shown.Artifacts, name)
+		if !slices.ContainsFunc(shown.Files, func(a protocol.SeedFile) bool { return a.Filename == name }) {
+			t.Errorf("the home's seed has files %+v, want %s from the outpost", shown.Files, name)
 		}
 	}
 

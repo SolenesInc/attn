@@ -32,7 +32,7 @@ commit is recorded. The garden keeps a seed's notes for 30 days.
 
 Nothing here calls a model.
 
-The history file defaults to workflow-sessions.jsonl in the artifact folder of
+The history file defaults to workflow-sessions.jsonl in the folder of
 the seed improve-attn-workflow-record-real-work (s-4z5bcq).`;
 
 const historySeed = 's-4z5bcq';
@@ -80,7 +80,7 @@ async function pool(items, width, work) {
 
 async function defaultHistoryPath() {
   const shown = await attnJSON('seed', 'show', historySeed);
-  return path.join(shown.artifact_dir, 'workflow-sessions.jsonl');
+  return path.join(shown.files_dir, 'workflow-sessions.jsonl');
 }
 
 function wholeLines(file) {

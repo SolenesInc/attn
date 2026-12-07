@@ -48,11 +48,11 @@ func OutpostCopyRoot(base, name, key string) string {
 	return base + "-" + name + "-" + key
 }
 
-func SeedArtifactsDir(root, seedID string) string {
+func SeedFilesDir(root, seedID string) string {
 	return filepath.Join(root, "seeds", seedID)
 }
 
-func SeedArtifactTransfersDir(root string) string {
+func SeedFileTransfersDir(root string) string {
 	return filepath.Join(root, machineDir, "seed-artifact-transfers")
 }
 

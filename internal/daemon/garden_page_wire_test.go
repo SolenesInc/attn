@@ -30,7 +30,7 @@ func TestTheGardenIsReadWholePastOnePageOfSeedsAndNotes(t *testing.T) {
 		}
 		panel := plantSeedAs(t, cli, "", "Garden panel renders a seed body as markdown")
 		gardenSearchNote(t, cli, "", panel, "Waiting on the markdown renderer landing in next.")
-		gardenArtifactNote(t, cli, "", panel, garden.NoteKindAttach, "", gardenArtifactMarkdown("plan.md"))
+		gardenDocumentNote(t, cli, "", panel, garden.NoteKindAttach, "", gardenLinkedMarkdown("plan.md"))
 		oldBlocker, oldDependent := plantSeedAs(t, cli, "", "lay the old pipe"), plantSeedAs(t, cli, "", "run water through the old pipe")
 		edgeLink(t, cli, oldBlocker, "part-of", panel)
 		edgeLink(t, cli, oldDependent, "part-of", panel)

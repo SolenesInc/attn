@@ -184,7 +184,7 @@ var session = Recipient{
 			)),
 		On("attn-map", "cli_output", "attn skill and attn --help: what attn offers and where to learn more.", attnMap),
 		On("attn-map-tools", "cli_output", "skill with no arguments, called through attn's tools: what attn offers and where to learn more.", toolsAttnMap),
-		On("seed-artifacts", "cli_output", "attn seed show, under a seed's artifacts.", Use("session.seed-artifacts", "content/session/seed-artifacts.md")),
+		On("seed-files", "cli_output", "attn seed show, under a seed's files.", Use("session.seed-files", "content/session/seed-files.md")),
 		On("garden-guidance", "message_fragment", "Garden instructions.", gardenGuidance),
 		On("codex-opened", "instructions",
 			"Developer note appended to each new shared Codex conversation. It writes the conversation to disk at once; Codex resumes only conversations on disk, so a terminal reconnecting after a restart keeps it.",

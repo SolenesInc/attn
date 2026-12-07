@@ -470,13 +470,13 @@ func logSince(t *testing.T, p *testworld.Peer, mark int) []loggedEvent {
 	return events
 }
 
-func gardenArtifactMarkdown(path string) *protocol.SeedArtifactReference {
-	return &protocol.SeedArtifactReference{Kind: garden.ArtifactMarkdownFile, Path: protocol.Ptr(path)}
+func gardenLinkedMarkdown(path string) *protocol.SeedLinkedDocument {
+	return &protocol.SeedLinkedDocument{Kind: garden.DocumentMarkdownFile, Path: protocol.Ptr(path)}
 }
 
-func gardenArtifactNote(t *testing.T, cli *client.Client, session, seedID, kind, body string, artifact *protocol.SeedArtifactReference) *protocol.SeedNoteResult {
+func gardenDocumentNote(t *testing.T, cli *client.Client, session, seedID, kind, body string, document *protocol.SeedLinkedDocument) *protocol.SeedNoteResult {
 	t.Helper()
-	result, err := cli.SeedNote(protocol.SessionID(session), seedID, body, kind, false, artifact)
+	result, err := cli.SeedNote(protocol.SessionID(session), seedID, body, kind, false, document)
 	if err != nil {
 		t.Fatalf("%s note on %s: %v", kind, seedID, err)
 	}

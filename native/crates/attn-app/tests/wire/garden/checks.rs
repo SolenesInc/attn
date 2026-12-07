@@ -321,10 +321,9 @@ fn a_plots_shared_check_names_closed_descendants_outside_the_live_push() {
 }
 
 #[test]
-fn opens_each_piece_of_evidence_where_the_seeds_artifacts_open_it_and_leaves_unknown_names_as_words()
- {
-    let evidence = |artifact: &str| SeedCheckEvidence {
-        artifact: Some(artifact.into()),
+fn opens_each_piece_of_evidence_where_the_seeds_files_open_it_and_leaves_unknown_names_as_words() {
+    let evidence = |file: &str| SeedCheckEvidence {
+        file: Some(file.into()),
         ..SeedCheckEvidence::default()
     };
     let reported = with(judged(), |s| {
@@ -344,26 +343,25 @@ fn opens_each_piece_of_evidence_where_the_seeds_artifacts_open_it_and_leaves_unk
     let held = reported.clone();
     let daemon = daemon(vec![reported], Vec::new());
     daemon.on("seed_document_get", move |r: &Request| {
-        let kept = |name: &str| attn_protocol::SeedArtifact {
+        let kept = |name: &str| attn_protocol::SeedFile {
             filename: name.into(),
             relative_target: name.into(),
             size: 1,
             modified_at: "2026-11-13T09:00:00Z".into(),
         };
-        let linked = |kind: &str, url: Option<&str>, path: Option<&str>| {
-            attn_protocol::SeedArtifactReference {
+        let linked =
+            |kind: &str, url: Option<&str>, path: Option<&str>| attn_protocol::SeedLinkedDocument {
                 kind: kind.into(),
                 url: url.map(str::to_owned),
                 path: path.map(str::to_owned),
-                ..attn_protocol::SeedArtifactReference::default()
-            }
-        };
+                ..attn_protocol::SeedLinkedDocument::default()
+            };
         message(SeedDocumentGetResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
             success: true,
             document: Some(SeedDocument {
                 seed: held.clone(),
-                artifacts: vec![kept("verify-migration.tar.gz"), kept("notes.md")],
+                files: vec![kept("verify-migration.tar.gz"), kept("notes.md")],
                 references: vec![
                     linked("url", Some("https://ci.example.test/run/9"), None),
                     linked("markdown_file", None, Some("/repo/plan.md")),
@@ -373,9 +371,9 @@ fn opens_each_piece_of_evidence_where_the_seeds_artifacts_open_it_and_leaves_unk
             ..SeedDocumentGetResultMessage::new()
         })
     });
-    daemon.on("seed_artifact_target", |r: &Request| {
+    daemon.on("seed_file_target", |r: &Request| {
         json!({
-            "event": "seed_artifact_target_result",
+            "event": "seed_file_target_result",
             "request_id": r["request_id"],
             "success": true,
             "result": {
@@ -525,8 +523,7 @@ fn report_of(world: &World, check: &str) -> String {
 }
 
 #[test]
-fn marks_artifact_evidence_the_daemon_says_changed_since_its_report_and_clears_it_after_a_new_report()
- {
+fn marks_file_evidence_the_daemon_says_changed_since_its_report_and_clears_it_after_a_new_report() {
     let reported = |changed: Option<bool>, rev: i64| {
         with(seed("s-evid11", "Evidence work"), |s| {
             s.rev = rev;
@@ -534,7 +531,7 @@ fn marks_artifact_evidence_the_daemon_says_changed_since_its_report_and_clears_i
                 report: Some(SeedCheckReport {
                     summary: "opens intact".into(),
                     evidence: vec![SeedCheckEvidence {
-                        artifact: Some("verify-migration.tar.gz".into()),
+                        file: Some("verify-migration.tar.gz".into()),
                         changed_since_report: changed,
                         ..SeedCheckEvidence::default()
                     }],

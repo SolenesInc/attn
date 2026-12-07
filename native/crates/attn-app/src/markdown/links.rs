@@ -6,9 +6,7 @@
 
 use std::path::Path;
 
-use attn_protocol::{
-    OpenMarkdownMessage, SeedArtifactTargetMessage, SeedArtifactTargetResultMessage,
-};
+use attn_protocol::{OpenMarkdownMessage, SeedFileTargetMessage, SeedFileTargetResultMessage};
 use percent_encoding::percent_decode_str;
 use rune::{PointerPress, PopupItem, PopupMenu, Tx};
 
@@ -173,7 +171,7 @@ impl Document {
                 }
             } else {
                 Verdict {
-                    help: Some(format!("Blocked seed artifact target: {file}")),
+                    help: Some(format!("Blocked seed file target: {file}")),
                     follows: false,
                 }
             };
@@ -424,7 +422,7 @@ fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
     let request = SeedFile {
         seed_id: seed_id.clone(),
         relative_target,
-        purpose: "artifact",
+        purpose: "file",
         verb: "copy",
     };
     request.ask(
@@ -438,7 +436,7 @@ fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
 }
 
 /// A file of a seed, asked for by the path it has on this app's machine, for `purpose` as the
-/// daemon's seed artifact target names it, to `verb` it.
+/// daemon's seed file target names it, to `verb` it.
 struct SeedFile {
     seed_id: String,
     relative_target: String,
@@ -463,20 +461,20 @@ impl SeedFile {
         } = self;
         let host = crate::machine::Machines::of(&state.facts).app_host();
         state.ask(
-            |request_id| SeedArtifactTargetMessage {
+            |request_id| SeedFileTargetMessage {
                 seed_id,
                 relative_target,
                 purpose: purpose.into(),
                 host,
                 request_id,
-                ..SeedArtifactTargetMessage::new()
+                ..SeedFileTargetMessage::new()
             },
             move |state, answer: Answer, tx| {
                 let done = answer
                     .outcome()
                     .and_then(|reply| {
                         reply
-                            .parse::<SeedArtifactTargetResultMessage>()
+                            .parse::<SeedFileTargetResultMessage>()
                             .filter(|r| r.success)
                             .and_then(|r| r.result?.path)
                             .ok_or_else(|| "the daemon named no file".to_owned())

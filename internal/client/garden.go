@@ -33,9 +33,9 @@ func (c *Client) SeedSendToChief(
 	return resp.SeedSendToChiefResult, nil
 }
 
-func (c *Client) SeedArtifactTransfer(sessionID protocol.SessionID, seedID string, operation string, sourcePath string, filename string, destinationPath string, legacy *protocol.SeedArtifactReference) (*protocol.SeedArtifactTransferResult, error) {
-	msg := protocol.SeedArtifactTransferMessage{
-		Cmd: protocol.CmdSeedArtifactTransfer, SeedID: seedID, Operation: operation,
+func (c *Client) SeedFileTransfer(sessionID protocol.SessionID, seedID string, operation string, sourcePath string, filename string, destinationPath string, legacy *protocol.SeedLinkedDocument) (*protocol.SeedFileTransferResult, error) {
+	msg := protocol.SeedFileTransferMessage{
+		Cmd: protocol.CmdSeedFileTransfer, SeedID: seedID, Operation: operation,
 		LegacyReference: legacy,
 	}
 	if sessionID != "" {
@@ -54,10 +54,10 @@ func (c *Client) SeedArtifactTransfer(sessionID protocol.SessionID, seedID strin
 	if err != nil {
 		return nil, err
 	}
-	if resp.SeedArtifactTransferResult == nil {
-		return nil, fmt.Errorf("the daemon accepted the artifact transfer but returned no receipt")
+	if resp.SeedFileTransferResult == nil {
+		return nil, fmt.Errorf("the daemon accepted the seed file transfer but returned no receipt")
 	}
-	return resp.SeedArtifactTransferResult, nil
+	return resp.SeedFileTransferResult, nil
 }
 
 func (c *Client) SeedAuthorization(seedID, text string, clear bool) (*protocol.SeedAuthorizationResult, error) {
@@ -130,8 +130,8 @@ func (c *Client) SeedTransition(sessionID protocol.SessionID, seedID string, ver
 	return resp.SeedTransitionResult, nil
 }
 
-func (c *Client) SeedNote(sessionID protocol.SessionID, seedID string, body string, kind string, ring bool, artifact *protocol.SeedArtifactReference) (*protocol.SeedNoteResult, error) {
-	msg := protocol.SeedNoteMessage{Cmd: protocol.CmdSeedNote, SeedID: seedID, Body: body, Artifact: artifact}
+func (c *Client) SeedNote(sessionID protocol.SessionID, seedID string, body string, kind string, ring bool, document *protocol.SeedLinkedDocument) (*protocol.SeedNoteResult, error) {
+	msg := protocol.SeedNoteMessage{Cmd: protocol.CmdSeedNote, SeedID: seedID, Body: body, Document: document}
 	if sessionID != "" {
 		msg.SourceSessionID = protocol.Ptr(sessionID)
 	}

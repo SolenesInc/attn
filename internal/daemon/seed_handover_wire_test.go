@@ -30,7 +30,7 @@ func TestAHandoverStartsTheSuccessorWhereThePredecessorLeftOff(t *testing.T) {
 	seed := predecessor.SeedID
 	sibling := plantSeedAs(t, cli, source, "second responsibility")
 	lifeMove(t, cli, string(predecessor.SessionID), sibling, "tend", "", "")
-	unfinished := seedArtifactsWrite(t, predecessor.Directory, "unfinished.txt", []byte("still here"))
+	unfinished := seedFilesWrite(t, predecessor.Directory, "unfinished.txt", []byte("still here"))
 	body := lifeShow(t, cli, seed).Seed.Body
 	observer := w.Spawn(app, fakeagent.Codex, w.Path("observer"))
 	observerRun := w.Launched(observer)

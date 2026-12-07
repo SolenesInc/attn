@@ -51,17 +51,17 @@ func (d *Daemon) rootChanged(root string, paths []string) {
 	if !d.enrollmentStatus().IsHome() {
 		return
 	}
-	artifactSeeds := map[string]struct{}{}
+	fileSeeds := map[string]struct{}{}
 	for _, p := range paths {
-		if seedID, ok := seedArtifactSeedFromNotebookPath(p); ok {
-			artifactSeeds[seedID] = struct{}{}
+		if seedID, ok := seedFileSeedFromNotebookPath(p); ok {
+			fileSeeds[seedID] = struct{}{}
 		}
 	}
-	if len(artifactSeeds) > 0 {
+	if len(fileSeeds) > 0 {
 		d.coalesceSnapshots(func() {
-			for seedID := range artifactSeeds {
-				if err := d.recordObservedSeedArtifacts(seedID); err != nil {
-					d.logf("Garden artifact observation for %s: %v", seedID, err)
+			for seedID := range fileSeeds {
+				if err := d.recordObservedSeedFiles(seedID); err != nil {
+					d.logf("Garden seed file observation for %s: %v", seedID, err)
 				}
 			}
 		})

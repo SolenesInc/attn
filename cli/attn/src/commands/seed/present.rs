@@ -8,8 +8,8 @@ use attn::garden::plot::{Check, parse_plot_spec};
 use attn_protocol::go_values::NOTE_KIND_HANDOFF;
 use attn_protocol::go_values::prompts::AUTHORING_AGENT_SEED_GUIDE;
 use attn_protocol::{
-    SeedArtifactTransferResult, SeedAuthorizationResult, SeedBedAssignResult, SeedBedDeleteResult,
-    SeedBedListResult, SeedBedResult, SeedCheckResult, SeedEditResult, SeedExportResult,
+    SeedAuthorizationResult, SeedBedAssignResult, SeedBedDeleteResult, SeedBedListResult,
+    SeedBedResult, SeedCheckResult, SeedEditResult, SeedExportResult, SeedFileTransferResult,
     SeedLinkResult, SeedListResult, SeedNoteResult, SeedNotesResult, SeedPlantResult,
     SeedPlotResult, SeedPulseResult, SeedReadyResult, SeedRollbackResult, SeedSearchResult,
     SeedSendToChiefResult, SeedShowResult, SeedTransitionResult, SeedWaitResult, SeedWatchResult,
@@ -485,7 +485,7 @@ fn association(cmd: &Command, parsed: &Parsed, result: &SeedNoteResult) -> Strin
     out
 }
 
-fn transfer(cmd: &Command, parsed: &Parsed, result: &SeedArtifactTransferResult) -> String {
+fn transfer(cmd: &Command, parsed: &Parsed, result: &SeedFileTransferResult) -> String {
     let operation = if cmd.name == "detach" {
         "detach"
     } else {

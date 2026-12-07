@@ -35,7 +35,7 @@ When the assignment asks you to exercise the running product, use realistic, iso
 
 Review a plan before its work is dispatched, while a correction still costs only an edit to the plan. A plan has no run that can fail, so a reviewer who lists what might go wrong invents risks. Report a finding only when you can point at what shows it: a place in the code, the evidence of a spike, two passages of the plan that disagree, or a whole alternative with its cost. Report a doubt that only building something would settle as a question, with the spike that answers it, as the questions below describe.
 
-Read the request before the plan: the user's brief, any vision seed, and the notes that record what the user decided. Then read the plan seed or plot, its children with their checks, and the artifacts of its spikes. [Planning](planning.md) says what each part of a plan must contain. A choice that the notes record as the user's is settled. Report on a settled choice only when the code or a spike's evidence shows that the choice cannot work. When an earlier review of the plan exists, form your own findings before you read it.
+Read the request before the plan: the user's brief, any vision seed, and the notes that record what the user decided. Then read the plan seed or plot, its children with their checks, and the evidence of its spikes. [Planning](planning.md) says what each part of a plan must contain. A choice that the notes record as the user's is settled. Report on a settled choice only when the code or a spike's evidence shows that the choice cannot work. When an earlier review of the plan exists, form your own findings before you read it.
 
 Then answer these questions, in proportion to what the plan puts at stake:
 
@@ -68,4 +68,4 @@ Summarize what you checked, the reviewed revision, coverage gaps, and your recom
 
 Return the blocking findings to the Builder, or to the plan's author, with enough context to address them. In a follow-up review, check only the correction and the affected behavior, and reuse prior evidence where it remains valid. Do not start a fresh hunt for P2 polish: only verified P0 or P1 defects block. When two corrections that share an assumption have failed the same check, [Attack the premise](../principles/attack-the-premise.md) and report the assumption as the finding. Publish comments or other external responses only when the user or the assigned task authorizes it.
 
-Report the review in the conversation, and record it in the assigned seed with links to the supporting artifacts.
+Report the review in the conversation, and record it in the assigned seed with the supporting evidence attached.

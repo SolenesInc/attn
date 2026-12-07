@@ -189,7 +189,7 @@ type Daemon struct {
 
 	sessionTitleExec func(ctx context.Context, session *protocol.Session, conversation string) (string, error)
 
-	seedArtifactMu              sync.Mutex
+	seedFileMu                  sync.Mutex
 	harnessModelQueries         singleflight.Group
 	harnessModelCatalogs        sync.Map
 	delegationMu                sync.Mutex
@@ -880,9 +880,9 @@ func (d *Daemon) Start() error {
 	})
 
 	d.signalStarted()
-	d.life.Go("reconcileSeedArtifactObservations", func() {
-		if err := d.reconcileSeedArtifactObservations(); err != nil {
-			d.logf("Garden seed artifact startup reconciliation incomplete: %v", err)
+	d.life.Go("reconcileSeedFileObservations", func() {
+		if err := d.reconcileSeedFileObservations(); err != nil {
+			d.logf("Garden seed file startup reconciliation incomplete: %v", err)
 		}
 	})
 	startSucceeded = true
@@ -3170,8 +3170,8 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleSenderModelCall(conn, msg.(*protocol.SenderModelCallMessage))
 	case protocol.CmdQuickCaptureGet, protocol.CmdQuickCaptureList:
 		d.sendError(conn, "quick capture history is app-only; use the authenticated app WebSocket channel")
-	case protocol.CmdSeedArtifactTransfer:
-		d.handleSeedArtifactTransfer(ctx, conn, msg.(*protocol.SeedArtifactTransferMessage), by.Actor())
+	case protocol.CmdSeedFileTransfer:
+		d.handleSeedFileTransfer(ctx, conn, msg.(*protocol.SeedFileTransferMessage), by.Actor())
 	case protocol.CmdSeedAuthorization:
 		d.handleSeedAuthorization(conn, msg.(*protocol.SeedAuthorizationMessage), by.Actor())
 	case protocol.CmdSeedTransition:

@@ -496,7 +496,7 @@ digits derived from the folder's path at the home. A non-default instance puts
 its name after `attn-notebook`. An agent on an outpost works in the copy of its
 profile's folder, and `attn settings get notebook.root.effective` inside that
 agent prints the copy. Files edited, created or deleted on either machine reach
-the other. Knowledge notes and seed artifacts stay ordinary files you can read
+the other. Knowledge notes and seed files stay ordinary files you can read
 and edit with native tools. Append journal entries with
 `attn journal append --entry '<text>'`, so concurrent appends share the home's
 writer and date.
@@ -538,14 +538,14 @@ From an outpost shell, `attn seed attach <seed> --path <file> --move` or
 name, if the seed has one.
 `attn seed detach <seed> --path <filename> --to <destination>` writes the file
 to the destination on that outpost. Each command waits for the matching change
-at the home before returning, so a following check report can name the artifact
+at the home before returning, so a following check report can name the seed file
 as evidence. `attn seed check report <seed> <C#> --evidence <file>` from an
 outpost shell copies that outpost's file onto the seed before it records the
 report. The copy replaces a file on the seed only when an earlier report on that
 check copied that file there and the seed's file is still that copy. A report
 whose copy would change any other file is refused. If the sync fails, the error
 names what is left to sync. After you fix the failure, retry the same command.
-`attn seed show <seed>` prints the artifact folder for the machine you called
+`attn seed show <seed>` prints the seed's folder on the machine you called
 from.
 
 The machine-local `.attn` folder, atomic-write and seed-transfer temporary files,

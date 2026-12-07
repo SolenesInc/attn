@@ -1120,18 +1120,18 @@ func (d *Daemon) seedShow(ctx context.Context, msg *seedShowRequest) (*protocol.
 	if err != nil {
 		return nil, gardenFailure("show", err)
 	}
-	artifacts, err := d.seedArtifacts(seed.ID)
+	files, err := d.seedFiles(seed.ID)
 	if err != nil {
-		return nil, gardenFailure("show", fmt.Errorf("read seed artifacts: %w", err))
+		return nil, gardenFailure("show", fmt.Errorf("read seed files: %w", err))
 	}
-	markEvidenceChangedSinceReport(wire.Checks, artifacts)
-	artifactDir, err := d.callerSeedArtifactDir(ctx, seed.ID)
+	markEvidenceChangedSinceReport(wire.Checks, files)
+	filesDir, err := d.callerSeedFileDir(ctx, seed.ID)
 	if err != nil {
 		return nil, gardenFailure("show", err)
 	}
-	var shownArtifactDir *string
-	if artifactDir != "" {
-		shownArtifactDir = &artifactDir
+	var shownFilesDir *string
+	if filesDir != "" {
+		shownFilesDir = &filesDir
 	}
 	handoff, handoffNewer := d.handoffAndNewer(seed.ID)
 	board, closed := d.seedBoard(read, seed.ID)
@@ -1149,9 +1149,9 @@ func (d *Daemon) seedShow(ctx context.Context, msg *seedShowRequest) (*protocol.
 		Board:          board,
 		ClosedChildren: closed,
 		ParentOutline:  parentOutline(read, seed),
-		ArtifactDir:    shownArtifactDir,
-		Artifacts:      artifacts,
-		References:     d.seedArtifactReferences(seed.ID),
+		FilesDir:       shownFilesDir,
+		Files:          files,
+		References:     d.seedFileReferences(seed.ID),
 		OpenAsks:       d.seedOpenAsks(seed.ID),
 	}, nil
 }
@@ -1190,12 +1190,12 @@ func (d *Daemon) handleSeedDocumentGet(client *wsClient, msg *protocol.SeedDocum
 		return
 	}
 	wireSeed := d.seedDetailsWire(read, seed, doc)
-	artifacts, err := d.seedArtifacts(seed.ID)
+	files, err := d.seedFiles(seed.ID)
 	if err != nil {
-		fail(fmt.Errorf("read seed artifacts: %w", err))
+		fail(fmt.Errorf("read seed files: %w", err))
 		return
 	}
-	markEvidenceChangedSinceReport(wireSeed.Checks, artifacts)
+	markEvidenceChangedSinceReport(wireSeed.Checks, files)
 	ancestors := gardenAncestorsOf(seed, read.plots)
 	related := gardenRelatedOf(seed, read.seeds, read.plots)
 	result.Document = &protocol.SeedDocument{
@@ -1205,8 +1205,8 @@ func (d *Daemon) handleSeedDocumentGet(client *wsClient, msg *protocol.SeedDocum
 		Related:    read.wireWithoutBodies(related),
 		Notes:      notes,
 		NotesTotal: notesTotal,
-		Artifacts:  artifacts,
-		References: d.seedArtifactReferences(seed.ID),
+		Files:      files,
+		References: d.seedFileReferences(seed.ID),
 	}
 	result.Success = true
 	d.sendToClient(client, result)
@@ -2203,7 +2203,7 @@ func (d *Daemon) seedNote(msg *protocol.SeedNoteMessage, by who.Actor) (*protoco
 			msg.Body,
 			by,
 			protocol.Deref(msg.Kind),
-			artifactFromProtocol(msg.Artifact),
+			linkedDocumentFromProtocol(msg.Document),
 			ring,
 			authorSession,
 		)
@@ -2222,19 +2222,19 @@ func (d *Daemon) seedNote(msg *protocol.SeedNoteMessage, by who.Actor) (*protoco
 	return &result, nil
 }
 
-func resolveNoteArtifact(kind string, artifact *garden.ArtifactReference, body string) (*garden.ArtifactReference, string, error) {
-	if !garden.CarriesArtifact(kind) {
-		if artifact != nil {
+func resolveNoteDocument(kind string, document *garden.LinkedDocument, body string) (*garden.LinkedDocument, string, error) {
+	if !garden.CarriesDocument(kind) {
+		if document != nil {
 			return nil, "", protocol.Refuse(protocol.RefusalInvalidInput,
-				"a %s note carries no artifact; `{attn seed attach}` and `{attn seed detach}` are what associate a document", kind)
+				"a %s note carries no linked document; `{attn seed attach}` and `{attn seed detach}` are what associate a document", kind)
 		}
 		return nil, body, nil
 	}
-	if artifact == nil {
-		return nil, "", protocol.Refuse(protocol.RefusalInvalidInput, "a %s note needs the artifact it %ses; the kinds are %s",
-			kind, kind, strings.Join(garden.ArtifactKinds, ", "))
+	if document == nil {
+		return nil, "", protocol.Refuse(protocol.RefusalInvalidInput, "a %s note needs the linked document it %ses; the kinds are %s",
+			kind, kind, strings.Join(garden.DocumentKinds, ", "))
 	}
-	validated, err := garden.ValidateArtifact(*artifact)
+	validated, err := garden.ValidateLinkedDocument(*document)
 	if err != nil {
 		return nil, "", err
 	}
@@ -2246,7 +2246,7 @@ func resolveNoteArtifact(kind string, artifact *garden.ArtifactReference, body s
 
 func (d *Daemon) appendSeedNote(
 	seedID string, body string, author who.Actor, kindName string,
-	artifact *garden.ArtifactReference,
+	document *garden.LinkedDocument,
 	attentionRequested bool,
 	causedBySessionID protocol.SessionID,
 ) (protocol.SeedNote, error) {
@@ -2254,7 +2254,7 @@ func (d *Daemon) appendSeedNote(
 	if err != nil {
 		return protocol.SeedNote{}, err
 	}
-	artifact, body, err = resolveNoteArtifact(kind, artifact, body)
+	document, body, err = resolveNoteDocument(kind, document, body)
 	if err != nil {
 		return protocol.SeedNote{}, err
 	}
@@ -2270,7 +2270,7 @@ func (d *Daemon) appendSeedNote(
 		Kind:     kind,
 		Body:     body,
 		Author:   author,
-		Artifact: artifact,
+		Document: document,
 	}
 	written, doc, err := d.mintAndWriteNote(note, attentionRequested, causedBySessionID, d.store.CommitDocumentWriteWithEvents)
 	if err != nil {
@@ -2511,14 +2511,14 @@ func noteToProtocol(parties parties, note garden.Note, doc docstore.Document) pr
 		Author:    parties.actor(note.Author),
 		CreatedAt: doc.CreatedAt.UTC().Format(time.RFC3339),
 	}
-	if note.Artifact != nil {
-		wire.Artifact = artifactToProtocol(*note.Artifact)
+	if note.Document != nil {
+		wire.Document = linkedDocumentToProtocol(*note.Document)
 	}
 	return wire
 }
 
-func artifactToProtocol(a garden.ArtifactReference) *protocol.SeedArtifactReference {
-	wire := &protocol.SeedArtifactReference{Kind: a.Kind}
+func linkedDocumentToProtocol(a garden.LinkedDocument) *protocol.SeedLinkedDocument {
+	wire := &protocol.SeedLinkedDocument{Kind: a.Kind}
 	if a.NotebookDocumentID != "" {
 		wire.NotebookDocumentID = protocol.Ptr(a.NotebookDocumentID)
 	}
@@ -2534,11 +2534,11 @@ func artifactToProtocol(a garden.ArtifactReference) *protocol.SeedArtifactRefere
 	return wire
 }
 
-func artifactFromProtocol(wire *protocol.SeedArtifactReference) *garden.ArtifactReference {
+func linkedDocumentFromProtocol(wire *protocol.SeedLinkedDocument) *garden.LinkedDocument {
 	if wire == nil {
 		return nil
 	}
-	return &garden.ArtifactReference{
+	return &garden.LinkedDocument{
 		Kind:               wire.Kind,
 		NotebookDocumentID: protocol.Deref(wire.NotebookDocumentID),
 		Repository:         protocol.Deref(wire.Repository),

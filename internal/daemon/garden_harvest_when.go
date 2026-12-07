@@ -354,8 +354,8 @@ func (d *Daemon) harvestWhenNote(seedID, body string, actor who.Actor) garden.No
 func (d *Daemon) harvestWhenAttachment(
 	seedID string, rec store.SessionPullRequestRecord, actor who.Actor,
 ) (garden.Note, bool) {
-	artifact := garden.ArtifactReference{Kind: garden.ArtifactURL, URL: rec.URL}
-	validated, err := garden.ValidateArtifact(artifact)
+	document := garden.LinkedDocument{Kind: garden.DocumentURL, URL: rec.URL}
+	validated, err := garden.ValidateLinkedDocument(document)
 	if err != nil {
 		d.logf("garden: the pull request of %s is not a reference: %v", seedID, err)
 		return garden.Note{}, false
@@ -365,14 +365,14 @@ func (d *Daemon) harvestWhenAttachment(
 		d.logf("garden: reading the references of %s: %v", seedID, err)
 		return garden.Note{}, false
 	}
-	for _, held := range garden.CurrentArtifacts(notes) {
+	for _, held := range garden.CurrentLinkedDocuments(notes) {
 		if held.Identity() == validated.Identity() {
 			return garden.Note{}, false
 		}
 	}
 	note := d.harvestWhenNote(seedID, garden.DefaultNoteBody(garden.NoteKindAttach, validated), actor)
 	note.Kind = garden.NoteKindAttach
-	note.Artifact = &validated
+	note.Document = &validated
 	return note, true
 }
 

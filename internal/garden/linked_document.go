@@ -9,15 +9,15 @@ import (
 )
 
 const (
-	ArtifactMarkdownFile = "markdown_file"
-	ArtifactNotebook     = "notebook"
-	ArtifactRepository   = "repository"
-	ArtifactURL          = "url"
+	DocumentMarkdownFile = "markdown_file"
+	DocumentNotebook     = "notebook"
+	DocumentRepository   = "repository"
+	DocumentURL          = "url"
 )
 
-var ArtifactKinds = []string{ArtifactMarkdownFile, ArtifactNotebook, ArtifactRepository, ArtifactURL}
+var DocumentKinds = []string{DocumentMarkdownFile, DocumentNotebook, DocumentRepository, DocumentURL}
 
-type ArtifactReference struct {
+type LinkedDocument struct {
 	Kind               string `json:"kind"`
 	NotebookDocumentID string `json:"notebook_document_id,omitempty"`
 	Repository         string `json:"repository,omitempty"`
@@ -25,10 +25,10 @@ type ArtifactReference struct {
 	URL                string `json:"url,omitempty"`
 }
 
-const MaxArtifactFieldChars = 2048
+const MaxLinkedDocumentFieldChars = 2048
 
-func (a ArtifactReference) trimmed() ArtifactReference {
-	return ArtifactReference{
+func (a LinkedDocument) trimmed() LinkedDocument {
+	return LinkedDocument{
 		Kind:               strings.TrimSpace(strings.ToLower(a.Kind)),
 		NotebookDocumentID: strings.TrimSpace(a.NotebookDocumentID),
 		Repository:         strings.TrimSpace(a.Repository),
@@ -37,15 +37,15 @@ func (a ArtifactReference) trimmed() ArtifactReference {
 	}
 }
 
-func ValidateArtifact(raw ArtifactReference) (ArtifactReference, error) {
+func ValidateLinkedDocument(raw LinkedDocument) (LinkedDocument, error) {
 	a := raw.trimmed()
 	if a.Kind == "" {
-		return ArtifactReference{}, protocol.Refuse(protocol.RefusalInvalidInput,
-			"an artifact needs a kind; the kinds are %s", strings.Join(ArtifactKinds, ", "))
+		return LinkedDocument{}, protocol.Refuse(protocol.RefusalInvalidInput,
+			"a linked document needs a kind; the kinds are %s", strings.Join(DocumentKinds, ", "))
 	}
-	if !slices.Contains(ArtifactKinds, a.Kind) {
-		return ArtifactReference{}, protocol.Refuse(protocol.RefusalInvalidInput,
-			"%q is not a kind of artifact; the kinds are %s", raw.Kind, strings.Join(ArtifactKinds, ", "))
+	if !slices.Contains(DocumentKinds, a.Kind) {
+		return LinkedDocument{}, protocol.Refuse(protocol.RefusalInvalidInput,
+			"%q is not a kind of linked document; the kinds are %s", raw.Kind, strings.Join(DocumentKinds, ", "))
 	}
 	for name, value := range map[string]string{
 		"notebook_document_id": a.NotebookDocumentID,
@@ -53,43 +53,43 @@ func ValidateArtifact(raw ArtifactReference) (ArtifactReference, error) {
 		"path":                 a.Path,
 		"url":                  a.URL,
 	} {
-		if n := len(value); n > MaxArtifactFieldChars {
-			return ArtifactReference{}, protocol.Refuse(protocol.RefusalLimit,
-				"max_artifact_field_chars=%d, asked for %d on %s; a reference points at a document, it does not carry one",
-				MaxArtifactFieldChars, n, name)
+		if n := len(value); n > MaxLinkedDocumentFieldChars {
+			return LinkedDocument{}, protocol.Refuse(protocol.RefusalLimit,
+				"max_linked_document_field_chars=%d, asked for %d on %s; a reference points at a document, it does not carry one",
+				MaxLinkedDocumentFieldChars, n, name)
 		}
 	}
-	required, allowed := artifactFields(a.Kind)
+	required, allowed := linkedDocumentFields(a.Kind)
 	for _, field := range required {
 		if a.field(field) == "" {
-			return ArtifactReference{}, protocol.Refuse(protocol.RefusalInvalidInput,
-				"a %s artifact needs %s", a.Kind, strings.Join(required, " and "))
+			return LinkedDocument{}, protocol.Refuse(protocol.RefusalInvalidInput,
+				"a %s link needs %s", a.Kind, strings.Join(required, " and "))
 		}
 	}
 	for _, field := range []string{"notebook_document_id", "repository", "path", "url"} {
 		if a.field(field) != "" && !slices.Contains(allowed, field) {
-			return ArtifactReference{}, protocol.Refuse(protocol.RefusalInvalidInput,
-				"a %s artifact carries %s, not %s", a.Kind, strings.Join(allowed, " and "), field)
+			return LinkedDocument{}, protocol.Refuse(protocol.RefusalInvalidInput,
+				"a %s link carries %s, not %s", a.Kind, strings.Join(allowed, " and "), field)
 		}
 	}
 	return a, nil
 }
 
-func artifactFields(kind string) (required, allowed []string) {
+func linkedDocumentFields(kind string) (required, allowed []string) {
 	switch kind {
-	case ArtifactMarkdownFile:
+	case DocumentMarkdownFile:
 		return []string{"path"}, []string{"path", "repository"}
-	case ArtifactNotebook:
+	case DocumentNotebook:
 		return []string{"notebook_document_id"}, []string{"notebook_document_id"}
-	case ArtifactRepository:
+	case DocumentRepository:
 		return []string{"repository", "path"}, []string{"repository", "path"}
-	case ArtifactURL:
+	case DocumentURL:
 		return []string{"url"}, []string{"url"}
 	}
 	return nil, nil
 }
 
-func (a ArtifactReference) field(name string) string {
+func (a LinkedDocument) field(name string) string {
 	switch name {
 	case "notebook_document_id":
 		return a.NotebookDocumentID
@@ -103,7 +103,7 @@ func (a ArtifactReference) field(name string) string {
 	return ""
 }
 
-func (a ArtifactReference) Label() string {
+func (a LinkedDocument) Label() string {
 	switch {
 	case a.Path != "":
 		return a.Path
@@ -117,11 +117,11 @@ func (a ArtifactReference) Label() string {
 	return a.Kind
 }
 
-func (a ArtifactReference) Identity() string {
+func (a LinkedDocument) Identity() string {
 	return strings.Join([]string{a.Kind, a.Path, a.NotebookDocumentID, a.Repository, a.URL}, "\x00")
 }
 
-func DefaultNoteBody(kind string, a ArtifactReference) string {
+func DefaultNoteBody(kind string, a LinkedDocument) string {
 	verb := "attached"
 	if kind == NoteKindDetach {
 		verb = "detached"
@@ -132,27 +132,27 @@ func DefaultNoteBody(kind string, a ArtifactReference) string {
 	return fmt.Sprintf("%s %s", verb, a.Label())
 }
 
-func CurrentArtifacts(notes []Note) []ArtifactReference {
-	current := map[string]ArtifactReference{}
+func CurrentLinkedDocuments(notes []Note) []LinkedDocument {
+	current := map[string]LinkedDocument{}
 	order := []string{}
 	for i := len(notes) - 1; i >= 0; i-- {
 		note := notes[i]
-		if note.Artifact == nil {
+		if note.Document == nil {
 			continue
 		}
-		key := note.Artifact.Identity()
+		key := note.Document.Identity()
 		switch note.Kind {
 		case NoteKindAttach:
 			order = append(slices.DeleteFunc(order, func(held string) bool { return held == key }), key)
-			current[key] = *note.Artifact
+			current[key] = *note.Document
 		case NoteKindDetach:
 			delete(current, key)
 		}
 	}
-	out := make([]ArtifactReference, 0, len(current))
+	out := make([]LinkedDocument, 0, len(current))
 	for _, key := range order {
-		if artifact, held := current[key]; held {
-			out = append(out, artifact)
+		if document, held := current[key]; held {
+			out = append(out, document)
 		}
 	}
 	return out

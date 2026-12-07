@@ -4,7 +4,7 @@ attn keeps work as seeds in your profile's garden. A seed is one unit of work. I
 
 Write every seed body as a work prompt for an agent who has not seen this conversation, including bodies for work you plan to do yourself. {{guide}} says what the prompt contains.
 
-A plot is a seed with children. The plot's body holds the shared plan, and each child has its own work prompt. In each child's work prompt, name the parent section, sibling result, or artifact to read, and say why, because a delegation does not include related bodies automatically. Before you write a plot, read {{guide}}.
+A plot is a seed with children. The plot's body holds the shared plan, and each child has its own work prompt. In each child's work prompt, name the parent section, sibling result, or seed file to read, and say why, because a delegation does not include related bodies automatically. Before you write a plot, read {{guide}}.
 
 Garden words have Jira-style equivalents: seed = ticket, ready = todo, plot = epic, harvested = done. Use the Garden word by default. When the user uses one of those Jira words, use the same word for that concept for the rest of the exchange. Do not correct the user. Keep using the Garden words for the other concepts until the user uses their Jira words.
 

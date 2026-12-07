@@ -1,9 +1,8 @@
 use std::collections::HashSet;
 
 use attn_protocol::{
-    SeedArtifact, SeedArtifactReference, SeedArtifactTargetMessage,
-    SeedArtifactTargetResultMessage, SeedArtifactTransferMessage, SeedCheckEvidence, SeedDocument,
-    SeedNoteMessage,
+    SeedCheckEvidence, SeedDocument, SeedFile, SeedFileTargetMessage, SeedFileTargetResultMessage,
+    SeedFileTransferMessage, SeedLinkedDocument, SeedNoteMessage,
 };
 use attn_ui::blocks::{Block, Inline, Refusal, Stack};
 use attn_ui::system::{Link, Type, words};
@@ -15,7 +14,7 @@ use super::view::quiet;
 use crate::State;
 use crate::requests::Refused;
 
-/// How a linked artifact reads in its row: what it is, the part a person recognizes, where it
+/// How a linked document reads in its row: what it is, the part a person recognizes, where it
 /// sits, and the file or page it opens.
 struct Presented {
     kind: String,
@@ -25,11 +24,11 @@ struct Presented {
     href: String,
 }
 
-fn present(reference: &SeedArtifactReference) -> Presented {
+fn present(reference: &SeedLinkedDocument) -> Presented {
     let path = reference.path.clone().unwrap_or_default();
     let (dir, name) = path.rsplit_once('/').unwrap_or(("", &path));
     let blank = Presented {
-        kind: "artifact".into(),
+        kind: "link".into(),
         primary: String::new(),
         secondary: String::new(),
         path: String::new(),
@@ -132,34 +131,34 @@ impl Sheet<'_> {
     /// The files the seed keeps, with Open for a document or image, Reveal and Move out, then
     /// what it links to: files, with Move and Copy into the seed and Remove link, notebook
     /// documents, and pages, which open in the browser.
-    pub(super) fn artifacts(&self, document: Option<&SeedDocument>) -> Option<Block> {
+    pub(super) fn files(&self, document: Option<&SeedDocument>) -> Option<Block> {
         let document = document?;
-        if document.artifacts.is_empty() && document.references.is_empty() {
+        if document.files.is_empty() && document.references.is_empty() {
             return None;
         }
         let id = &document.seed.id;
         let missing = super::missing(self.garden, id);
         let mut list = Stack::tight().role("list").w_full();
-        for artifact in &document.artifacts {
-            list = list.child(self.kept(id, artifact));
+        for file in &document.files {
+            list = list.child(self.kept(id, file));
         }
         for (n, reference) in document.references.iter().enumerate() {
             list = list.child(self.linked(id, n, reference, missing));
         }
         Some(
-            self.section("artifacts", "Artifacts")
-                .push(Block::custom(self.key("artifacts.list"), list))
+            self.section("files", "Files")
+                .push(Block::custom(self.key("files.list"), list))
                 .build(self.t),
         )
     }
 
-    fn kept(&self, id: &str, artifact: &SeedArtifact) -> El {
+    fn kept(&self, id: &str, file: &SeedFile) -> El {
         let t = self.t;
-        let spot = Spot::new(&self.prefix, id, &format!("artifact.{}", artifact.filename));
+        let spot = Spot::new(&self.prefix, id, &format!("file.{}", file.filename));
         let shown = self.garden.shown(&spot);
         let mut actions = Inline::tight();
-        let target = artifact.relative_target.clone();
-        if crate::markdown::links::is_safe_local(&artifact.filename) {
+        let target = file.relative_target.clone();
+        if crate::markdown::links::is_safe_local(&file.filename) {
             let (opened, target) = (spot.clone(), target.clone());
             actions = actions.child(
                 quiet("Open")
@@ -183,7 +182,7 @@ impl Sheet<'_> {
                 .key(spot.key("reveal"))
                 .into(),
         );
-        let (moved, filename) = (spot.clone(), artifact.filename.clone());
+        let (moved, filename) = (spot.clone(), file.filename.clone());
         actions = actions.child(
             quiet("Move out")
                 .disabled(shown.busy)
@@ -195,18 +194,18 @@ impl Sheet<'_> {
         let line = Inline::loose()
             .w_full()
             .child(said("file", t))
-            .child(words(artifact.filename.clone(), Type::Body, t.text_primary))
-            .child(said(bytes(artifact.size), t))
+            .child(words(file.filename.clone(), Type::Body, t.text_primary))
+            .child(said(bytes(file.size), t))
             .child(actions);
-        let named = format!("{} · {}", artifact.filename, bytes(artifact.size));
-        self.artifact_row(&spot, &named, line, shown.failure)
+        let named = format!("{} · {}", file.filename, bytes(file.size));
+        self.file_row(&spot, &named, line, shown.failure)
     }
 
     fn linked(
         &self,
         id: &str,
         n: usize,
-        reference: &SeedArtifactReference,
+        reference: &SeedLinkedDocument,
         missing: Option<&HashSet<String>>,
     ) -> El {
         let t = self.t;
@@ -297,10 +296,10 @@ impl Sheet<'_> {
         if gone {
             named.push_str(" · not on disk");
         }
-        self.artifact_row(&spot, &named, line, shown.failure)
+        self.file_row(&spot, &named, line, shown.failure)
     }
 
-    fn artifact_row(&self, spot: &Spot, name: &str, line: El, failure: Option<&str>) -> El {
+    fn file_row(&self, spot: &Spot, name: &str, line: El, failure: Option<&str>) -> El {
         let mut item = Stack::tight()
             .key(spot.key("row"))
             .role("listitem")
@@ -338,7 +337,7 @@ fn open_kept(spot: &Spot, state: &mut State, target: &str, how: Show, tx: &mut T
         home,
         move |state, answer, tx| {
             let path = answer
-                .parse::<SeedArtifactTargetResultMessage>()
+                .parse::<SeedFileTargetResultMessage>()
                 .filter(|r| r.success)
                 .and_then(|r| r.result)
                 .and_then(|r| r.path);
@@ -357,7 +356,7 @@ pub(super) enum Opens {
     Markdown(String),
 }
 
-/// Where `evidence` opens: its link, or the kept file or linked artifact of `document` it
+/// Where `evidence` opens: its link, or the kept file or linked document of `document` it
 /// names; nothing when it names neither.
 pub(super) fn opens(
     evidence: &SeedCheckEvidence,
@@ -366,9 +365,9 @@ pub(super) fn opens(
     if let Some(url) = &evidence.url {
         return Some(Opens::Page(url.clone()));
     }
-    let named = evidence.artifact.as_deref()?;
+    let named = evidence.file.as_deref()?;
     let document = document?;
-    if let Some(kept) = document.artifacts.iter().find(|a| a.filename == named) {
+    if let Some(kept) = document.files.iter().find(|a| a.filename == named) {
         let how = if crate::markdown::links::is_safe_local(&kept.filename) {
             Show::Open
         } else {
@@ -387,8 +386,8 @@ pub(super) fn opens(
     }
 }
 
-/// The part of a linked artifact a person recognizes, as evidence names it.
-fn label_of(reference: &SeedArtifactReference) -> &str {
+/// The part of a linked document a person recognizes, as evidence names it.
+fn label_of(reference: &SeedLinkedDocument) -> &str {
     [
         &reference.path,
         &reference.notebook_document_id,
@@ -414,7 +413,7 @@ pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &m
                 Refused::Prefixed("Could not open the evidence"),
                 move |state, reply, tx| {
                     let path = reply
-                        .parse::<SeedArtifactTargetResultMessage>()
+                        .parse::<SeedFileTargetResultMessage>()
                         .and_then(|r| r.result)
                         .and_then(|r| r.path);
                     if let Some(path) = path {
@@ -441,14 +440,14 @@ fn target_of(
     relative_target: String,
     host: Option<String>,
     request_id: String,
-) -> SeedArtifactTargetMessage {
-    SeedArtifactTargetMessage {
+) -> SeedFileTargetMessage {
+    SeedFileTargetMessage {
         seed_id,
         relative_target,
-        purpose: "artifact".into(),
+        purpose: "file".into(),
         host,
         request_id,
-        ..SeedArtifactTargetMessage::new()
+        ..SeedFileTargetMessage::new()
     }
 }
 
@@ -472,7 +471,7 @@ fn show(state: &mut State, path: &str, host: Option<&str>, how: Show, tx: &mut T
 /// Asks where to put the seed's file `filename`, then moves it there out of the seed.
 fn move_out(spot: &Spot, filename: &str, tx: &mut Tx) {
     let options = FileDialogOptions {
-        title: "Move artifact out of this seed".into(),
+        title: "Move file out of this seed".into(),
         file_name: Some(filename.to_owned()),
         ..FileDialogOptions::default()
     };
@@ -491,14 +490,14 @@ fn move_out(spot: &Spot, filename: &str, tx: &mut Tx) {
         let host = crate::machine::Machines::of(&state.facts).app_host();
         spot.send(
             state,
-            |request_id| SeedArtifactTransferMessage {
+            |request_id| SeedFileTransferMessage {
                 seed_id,
                 operation: "detach".into(),
                 filename: Some(filename),
                 destination_path: Some(destination.to_string_lossy().into_owned()),
                 host,
                 request_id: Some(request_id),
-                ..SeedArtifactTransferMessage::new()
+                ..SeedFileTransferMessage::new()
             },
             spot.key("move-out"),
             tx,
@@ -511,7 +510,7 @@ fn move_out(spot: &Spot, filename: &str, tx: &mut Tx) {
 fn bring_in(
     spot: &Spot,
     state: &mut State,
-    reference: &SeedArtifactReference,
+    reference: &SeedLinkedDocument,
     operation: &'static str,
     tx: &mut Tx,
 ) {
@@ -540,7 +539,7 @@ fn bring_in(
 fn transfer(
     spot: &Spot,
     state: &mut State,
-    reference: SeedArtifactReference,
+    reference: SeedLinkedDocument,
     operation: &str,
     (source, host): (String, Option<String>),
     tx: &mut Tx,
@@ -554,29 +553,29 @@ fn transfer(
     });
     spot.send(
         state,
-        |request_id| SeedArtifactTransferMessage {
+        |request_id| SeedFileTransferMessage {
             seed_id,
             operation,
             source_path: Some(source),
             legacy_reference: Some(reference),
             host,
             request_id: Some(request_id),
-            ..SeedArtifactTransferMessage::new()
+            ..SeedFileTransferMessage::new()
         },
         home,
         tx,
     );
 }
 
-fn remove_link(spot: &Spot, state: &mut State, reference: &SeedArtifactReference, tx: &mut Tx) {
-    let (seed_id, artifact) = (spot.seed().to_owned(), reference.clone());
+fn remove_link(spot: &Spot, state: &mut State, reference: &SeedLinkedDocument, tx: &mut Tx) {
+    let (seed_id, document) = (spot.seed().to_owned(), reference.clone());
     spot.send(
         state,
         |request_id| SeedNoteMessage {
             seed_id,
             body: String::new(),
             kind: Some("detach".into()),
-            artifact: Some(artifact),
+            document: Some(document),
             request_id: Some(request_id),
             ..SeedNoteMessage::new()
         },

@@ -469,7 +469,7 @@ fn refreshes_a_seed_tile_on_garden_changes_that_carry_no_seed_with_one_read_at_a
 
 #[test]
 fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
-    use attn_protocol::{SeedArtifactTargetResult, SeedArtifactTargetResultMessage};
+    use attn_protocol::{SeedFileTargetResult, SeedFileTargetResultMessage};
     let linked = || {
         with(seed("s-link11", "Linked plan"), |s| {
             s.body = "Read [the report](report.pdf), not [the script](run.command).\n".into()
@@ -486,20 +486,20 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     daemon.on("seed_document_get", move |r| {
         document(r, linked(), Vec::new(), &[])
     });
-    daemon.on("seed_artifact_target", |r: &Request| {
+    daemon.on("seed_file_target", |r: &Request| {
         let target = r["relative_target"].as_str().unwrap();
         let refused = r["purpose"] == "link" && target.ends_with(".command");
-        message(SeedArtifactTargetResultMessage {
+        message(SeedFileTargetResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
             success: !refused,
             error: refused
                 .then(|| format!("{target:?} is not a safe Markdown document or image target")),
-            result: (!refused).then(|| SeedArtifactTargetResult {
+            result: (!refused).then(|| SeedFileTargetResult {
                 relative_target: target.into(),
                 path: Some(format!("/notebook/seeds/s-link11/{target}")),
-                ..SeedArtifactTargetResult::default()
+                ..SeedFileTargetResult::default()
             }),
-            ..SeedArtifactTargetResultMessage::new()
+            ..SeedFileTargetResultMessage::new()
         })
     });
     let mut world = World::start_sized(daemon, (1600.0, 900.0));
@@ -522,13 +522,13 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     assert!(world.opened_links().is_empty(), "copying opens nothing");
     assert!(world.runtime_is_at_rest());
 
-    let copies = world.daemon.sent_of("seed_artifact_target").len();
+    let copies = world.daemon.sent_of("seed_file_target").len();
     world.gesture(|app| app.click(Target::role("link").name("the report")));
     world.settle();
 
     let asked: Vec<_> = world
         .daemon
-        .sent_of("seed_artifact_target")
+        .sent_of("seed_file_target")
         .into_iter()
         .skip(copies)
         .map(|r| {

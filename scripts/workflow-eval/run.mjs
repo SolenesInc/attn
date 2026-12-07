@@ -25,7 +25,7 @@ if (!options.candidate) {
 Builds attn at each ref, then runs every case once per run on each build, each
 on a fresh instance with a tool home made from one snapshot of ~/.claude, and
 prints passes per grader, cost and minutes per arm. Each run appends one line
-to the record file: by default workflow-eval-runs.jsonl in the artifact folder
+to the record file: by default workflow-eval-runs.jsonl in the folder
 of seed s-4z5bcq.`);
   process.exit(2);
 }
@@ -45,8 +45,8 @@ function loadCases() {
 
 function recordFile() {
   if (options.record) return path.resolve(options.record);
-  const { artifact_dir } = JSON.parse(execFileSync('attn', ['seed', 'show', 's-4z5bcq', '--json'], { encoding: 'utf8' }));
-  return path.join(artifact_dir, 'workflow-eval-runs.jsonl');
+  const { files_dir } = JSON.parse(execFileSync('attn', ['seed', 'show', 's-4z5bcq', '--json'], { encoding: 'utf8' }));
+  return path.join(files_dir, 'workflow-eval-runs.jsonl');
 }
 
 function buildArm(root, label, ref) {

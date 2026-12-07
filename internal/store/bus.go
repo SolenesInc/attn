@@ -143,11 +143,11 @@ func deleteReplacedBusEventSource(tx *sql.Tx, sourceKind, sourceID, replacedSour
 	return err
 }
 
-func (s *Store) AppendGardenSeedArtifactObservation(
+func (s *Store) AppendGardenSeedFileObservation(
 	checksum string, event BusEvent, now time.Time,
 ) (int64, bool, error) {
 	if strings.TrimSpace(checksum) == "" || strings.TrimSpace(event.Name) == "" || strings.TrimSpace(event.Subject) == "" {
-		return 0, false, fmt.Errorf("append Garden seed artifact observation: checksum, event name, and subject are required")
+		return 0, false, fmt.Errorf("append Garden seed file observation: checksum, event name, and subject are required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,7 +177,7 @@ func (s *Store) AppendGardenSeedArtifactObservation(
 	if err != nil {
 		return 0, false, err
 	}
-	if err := upsertGardenSeedArtifactObservation(tx, event.Subject, checksum, seq, now); err != nil {
+	if err := upsertGardenSeedFileObservation(tx, event.Subject, checksum, seq, now); err != nil {
 		return 0, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -186,12 +186,12 @@ func (s *Store) AppendGardenSeedArtifactObservation(
 	return seq, true, nil
 }
 
-func (s *Store) AppendGardenSeedArtifactTransferObservation(
+func (s *Store) AppendGardenSeedFileTransferObservation(
 	sourceID, replacedSourceID, checksum string, event BusEvent, now time.Time,
 ) (int64, bool, error) {
 	if strings.TrimSpace(sourceID) == "" || strings.TrimSpace(checksum) == "" ||
 		strings.TrimSpace(event.Name) == "" || strings.TrimSpace(event.Subject) == "" {
-		return 0, false, fmt.Errorf("append Garden seed artifact transfer observation: source id, checksum, event name, and subject are required")
+		return 0, false, fmt.Errorf("append Garden seed file transfer observation: source id, checksum, event name, and subject are required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -209,7 +209,7 @@ func (s *Store) AppendGardenSeedArtifactTransferObservation(
 	if err != nil {
 		return 0, false, err
 	}
-	if err := upsertGardenSeedArtifactObservation(tx, event.Subject, checksum, seq, now); err != nil {
+	if err := upsertGardenSeedFileObservation(tx, event.Subject, checksum, seq, now); err != nil {
 		return 0, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -218,7 +218,7 @@ func (s *Store) AppendGardenSeedArtifactTransferObservation(
 	return seq, inserted, nil
 }
 
-func upsertGardenSeedArtifactObservation(tx *sql.Tx, seedID, checksum string, eventSeq int64, now time.Time) error {
+func upsertGardenSeedFileObservation(tx *sql.Tx, seedID, checksum string, eventSeq int64, now time.Time) error {
 	_, err := tx.Exec(`
 		INSERT INTO garden_seed_artifact_observations(seed_id, checksum, event_seq, observed_at)
 		VALUES (?, ?, ?, ?)
@@ -230,7 +230,7 @@ func upsertGardenSeedArtifactObservation(tx *sql.Tx, seedID, checksum string, ev
 	return err
 }
 
-func (s *Store) GardenSeedsWithArtifactObservation() (map[string]bool, error) {
+func (s *Store) GardenSeedsWithFileObservation() (map[string]bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	observed := make(map[string]bool)

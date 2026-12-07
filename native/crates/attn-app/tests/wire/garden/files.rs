@@ -1,7 +1,7 @@
 use attn_protocol::{
-    FsExistsResult, FsExistsResultMessage, SeedArtifact, SeedArtifactReference,
-    SeedArtifactTargetResult, SeedArtifactTargetResultMessage, SeedArtifactTransferResult,
-    SeedArtifactTransferResultMessage,
+    FsExistsResult, FsExistsResultMessage, SeedFile, SeedFileTargetResult,
+    SeedFileTargetResultMessage, SeedFileTransferResult, SeedFileTransferResultMessage,
+    SeedLinkedDocument,
 };
 use attn_testkit::{Request, Target, World};
 use rune::FileDialogKind;
@@ -12,8 +12,8 @@ use super::*;
 const SEED: &str = "Ship the report";
 const AT: &str = "2026-08-29T20:00:00Z";
 
-fn kept(filename: &str, size: i64) -> SeedArtifact {
-    SeedArtifact {
+fn kept(filename: &str, size: i64) -> SeedFile {
+    SeedFile {
         filename: filename.into(),
         relative_target: filename.into(),
         size,
@@ -21,35 +21,35 @@ fn kept(filename: &str, size: i64) -> SeedArtifact {
     }
 }
 
-fn linked(kind: &str, f: impl FnOnce(&mut SeedArtifactReference)) -> SeedArtifactReference {
-    let mut reference = SeedArtifactReference {
+fn linked(kind: &str, f: impl FnOnce(&mut SeedLinkedDocument)) -> SeedLinkedDocument {
+    let mut reference = SeedLinkedDocument {
         kind: kind.into(),
-        ..SeedArtifactReference::default()
+        ..SeedLinkedDocument::default()
     };
     f(&mut reference);
     reference
 }
 
-fn file(path: &str) -> SeedArtifactReference {
+fn file(path: &str) -> SeedLinkedDocument {
     linked("markdown_file", |r| r.path = Some(path.into()))
 }
 
-/// The garden open on a seed that keeps `artifacts` and links to `references`, over a daemon
+/// The garden open on a seed that keeps `files` and links to `references`, over a daemon
 /// that says each path in `missing` is not on disk and refuses every transfer with `refusal`.
 fn opened(
-    artifacts: Vec<SeedArtifact>,
-    references: Vec<SeedArtifactReference>,
+    files: Vec<SeedFile>,
+    references: Vec<SeedLinkedDocument>,
     missing: &'static [&'static str],
     refusal: Option<&'static str>,
 ) -> World {
-    opened_on(|daemon| daemon, artifacts, references, missing, refusal)
+    opened_on(|daemon| daemon, files, references, missing, refusal)
 }
 
 /// As `opened`, over the daemon `on` makes of the garden's.
 fn opened_on(
     on: impl FnOnce(attn_testkit::Daemon) -> attn_testkit::Daemon,
-    artifacts: Vec<SeedArtifact>,
-    references: Vec<SeedArtifactReference>,
+    files: Vec<SeedFile>,
+    references: Vec<SeedLinkedDocument>,
     missing: &'static [&'static str],
     refusal: Option<&'static str>,
 ) -> World {
@@ -61,7 +61,7 @@ fn opened_on(
             success: true,
             document: Some(SeedDocument {
                 seed: held.clone(),
-                artifacts: artifacts.clone(),
+                files: files.clone(),
                 references: references.clone(),
                 ..SeedDocument::default()
             }),
@@ -84,36 +84,36 @@ fn opened_on(
             ..FsExistsResultMessage::new()
         })
     });
-    daemon.on("seed_artifact_target", |r: &Request| {
+    daemon.on("seed_file_target", |r: &Request| {
         let target = r["relative_target"].as_str().unwrap();
         let notebook = match r["host"].as_str() {
             Some("mac") => "/Users/me/attn-notebook",
             _ => "/notebook",
         };
         let unsynced = r["host"].is_string() && target == "draft.pdf";
-        message(SeedArtifactTargetResultMessage {
+        message(SeedFileTargetResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
             success: !unsynced,
             error: unsynced.then(|| "this outpost has not prepared its copy yet".into()),
-            result: (!unsynced).then(|| SeedArtifactTargetResult {
+            result: (!unsynced).then(|| SeedFileTargetResult {
                 relative_target: target.into(),
                 path: Some(format!("{notebook}/seeds/s-ship11/{target}")),
-                ..SeedArtifactTargetResult::default()
+                ..SeedFileTargetResult::default()
             }),
-            ..SeedArtifactTargetResultMessage::new()
+            ..SeedFileTargetResultMessage::new()
         })
     });
-    daemon.on("seed_artifact_transfer", move |r: &Request| {
-        message(SeedArtifactTransferResultMessage {
+    daemon.on("seed_file_transfer", move |r: &Request| {
+        message(SeedFileTransferResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
             success: refusal.is_none(),
             error: refusal.map(str::to_owned),
-            result: refusal.is_none().then(|| SeedArtifactTransferResult {
+            result: refusal.is_none().then(|| SeedFileTransferResult {
                 operation: r["operation"].as_str().unwrap().into(),
                 seed_id: "s-ship11".into(),
-                ..SeedArtifactTransferResult::default()
+                ..SeedFileTransferResult::default()
             }),
-            ..SeedArtifactTransferResultMessage::new()
+            ..SeedFileTransferResultMessage::new()
         })
     });
     let mut world = open_garden_with(daemon);
@@ -134,7 +134,7 @@ fn press(world: &mut World, part: &str, action: &str) {
 fn transfers(world: &World) -> Vec<Value> {
     world
         .daemon
-        .sent_of("seed_artifact_transfer")
+        .sent_of("seed_file_transfer")
         .into_iter()
         .map(|mut sent| {
             let fields = sent.as_object_mut().unwrap();
@@ -155,7 +155,7 @@ fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses_but_never_
         None,
     );
 
-    let item = row(&world, "artifact.report.pdf");
+    let item = row(&world, "file.report.pdf");
     assert_eq!(
         (item.role.as_str(), item.name.as_deref()),
         ("list-item", Some("report.pdf · 1,234 bytes"))
@@ -163,41 +163,38 @@ fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses_but_never_
     assert!(
         world
             .screen()
-            .find(Target::key("garden.artifact.setup.command.open"))
+            .find(Target::key("garden.file.setup.command.open"))
             .is_none()
     );
 
-    press(&mut world, "artifact.report.pdf", "open");
+    press(&mut world, "file.report.pdf", "open");
     assert_eq!(
-        world.daemon.sent_of("seed_artifact_target")[0]["purpose"],
-        "artifact"
+        world.daemon.sent_of("seed_file_target")[0]["purpose"],
+        "file"
     );
     assert_eq!(
         world.opened_links(),
         vec!["file:///notebook/seeds/s-ship11/report.pdf".to_owned()]
     );
 
-    press(&mut world, "artifact.report.pdf", "reveal");
+    press(&mut world, "file.report.pdf", "reveal");
     assert_eq!(
         world.revealed_paths(),
         vec!["/notebook/seeds/s-ship11/report.pdf".to_owned()]
     );
-    press(&mut world, "artifact.setup.command", "reveal");
+    press(&mut world, "file.setup.command", "reveal");
     assert_eq!(
         world.revealed_paths(),
         vec!["/notebook/seeds/s-ship11/setup.command".to_owned()]
     );
 
-    press(&mut world, "artifact.setup.command", "move-out");
+    press(&mut world, "file.setup.command", "move-out");
     world.answer_file_dialog(None);
     assert!(transfers(&world).is_empty());
-    press(&mut world, "artifact.report.pdf", "move-out");
+    press(&mut world, "file.report.pdf", "move-out");
     assert_eq!(
         world.file_dialog(),
-        Some((
-            FileDialogKind::Save,
-            "Move artifact out of this seed".into()
-        ))
+        Some((FileDialogKind::Save, "Move file out of this seed".into()))
     );
     world.answer_file_dialog(Some("/tmp/out/report.pdf"));
     assert_eq!(
@@ -260,7 +257,7 @@ fn removes_a_link_through_a_detach_note() {
     press(&mut world, "reference.0", "remove");
     let sent = &world.daemon.sent_of("seed_note")[0];
     assert_eq!(
-        (&sent["kind"], &sent["body"], &sent["artifact"]),
+        (&sent["kind"], &sent["body"], &sent["document"]),
         (
             &json!("detach"),
             &json!(""),
@@ -335,12 +332,12 @@ fn with_the_home_on_another_machine_files_move_in_and_out_from_this_one_and_open
         None,
     );
 
-    press(&mut world, "artifact.report.pdf", "open");
-    press(&mut world, "artifact.report.pdf", "reveal");
+    press(&mut world, "file.report.pdf", "open");
+    press(&mut world, "file.report.pdf", "reveal");
     assert!(
         world
             .daemon
-            .sent_of("seed_artifact_target")
+            .sent_of("seed_file_target")
             .iter()
             .all(|r| r["host"] == "mac")
     );
@@ -352,7 +349,7 @@ fn with_the_home_on_another_machine_files_move_in_and_out_from_this_one_and_open
         world.revealed_paths(),
         vec!["/Users/me/attn-notebook/seeds/s-ship11/report.pdf".to_owned()]
     );
-    press(&mut world, "artifact.draft.pdf", "open");
+    press(&mut world, "file.draft.pdf", "open");
     assert!(world.opened_links().is_empty());
     assert_eq!(
         world
@@ -364,12 +361,12 @@ fn with_the_home_on_another_machine_files_move_in_and_out_from_this_one_and_open
     assert_eq!(
         world
             .screen()
-            .find(Target::key("garden.artifact.draft.pdf.open"))
+            .find(Target::key("garden.file.draft.pdf.open"))
             .and_then(|n| n.description),
         None
     );
 
-    press(&mut world, "artifact.report.pdf", "move-out");
+    press(&mut world, "file.report.pdf", "move-out");
     world.answer_file_dialog(Some("/Users/me/report.pdf"));
     press(&mut world, "reference.0", "move-in");
     world.answer_file_dialog(Some("/Users/me/legacy.md"));

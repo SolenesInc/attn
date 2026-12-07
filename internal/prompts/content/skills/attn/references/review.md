@@ -6,7 +6,7 @@ Present a change when the user asks you to present it, to review it, or to show 
 
 ## Present a change
 
-1. Pick where the document lives: your seed's artifact folder when you tend a seed (`attn seed show <id>` prints it), else your harness's scratch folder if it gives you one, or a new folder outside the repository, such as one `mktemp -d` makes. Never put it in the repository's tracked tree.
+1. Pick where the document lives: your seed's folder when you tend a seed (`attn seed show <id>` prints it), else your harness's scratch folder if it gives you one, or a new folder outside the repository, such as one `mktemp -d` makes. Never put it in the repository's tracked tree.
 2. Write the review, as the next sections describe. To pick a frame, put `frame:` in the document's frontmatter.
 3. Pick the base for what you changed:
 

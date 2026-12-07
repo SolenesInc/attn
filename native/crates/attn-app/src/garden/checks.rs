@@ -41,10 +41,10 @@ fn short_commit(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
 
-/// The words a piece of evidence shows: its artifact, or its link without the scheme.
+/// The words a piece of evidence shows: its seed file, or its link without the scheme.
 fn evidence_label(evidence: &attn_protocol::SeedCheckEvidence) -> String {
-    if let Some(artifact) = &evidence.artifact {
-        return artifact.clone();
+    if let Some(file) = &evidence.file {
+        return file.clone();
     }
     let url = evidence.url.clone().unwrap_or_default();
     if let Some(number) = url
@@ -416,7 +416,7 @@ fn reject(spot: &Spot, state: &mut State, reason: String, tx: &mut Tx) {
 }
 
 impl Sheet<'_> {
-    /// A report's evidence as controls, each opening where the Artifacts section opens it: a
+    /// A report's evidence as controls, each opening where the Files section opens it: a
     /// kept document opens and another kept file shows in the file manager, a link opens in the
     /// browser and a linked file in a markdown tile. Evidence that names nothing the seed holds
     /// stays words in the report.
@@ -429,14 +429,14 @@ impl Sheet<'_> {
     ) -> El {
         let mut shown = Inline::tight();
         for (n, piece) in evidence.iter().enumerate() {
-            let Some(opens) = super::artifacts::opens(piece, document) else {
+            let Some(opens) = super::files::opens(piece, document) else {
                 continue;
             };
             let seed = here.id.clone();
             shown = shown.child(
                 quiet(evidence_label(piece))
                     .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                        super::artifacts::open_evidence(state, &seed, &opens, tx)
+                        super::files::open_evidence(state, &seed, &opens, tx)
                     })
                     .build(self.t)
                     .key(self.key(&format!("check.{check}.evidence.{n}")))

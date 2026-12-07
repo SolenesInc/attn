@@ -166,7 +166,7 @@ Report on the seed and in the conversation:
   URL (`land: feed   <address>`), and the commit the gate ran on when a rebase
   moved the landed commits
 - the seed's checks: run
-  `attn seed check report <seed> <C#> -m "<summary line>" --evidence <file|artifact|url> --commit <rev>`.
+  `attn seed check report <seed> <C#> -m "<summary line>" --evidence <file|seed-file|url> --commit <rev>`.
   If the seed has no checks, put the evidence in a note
 - the review: which readers ran, confirmed findings and their fixes, and
   findings you refuted

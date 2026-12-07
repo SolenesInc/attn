@@ -17,7 +17,7 @@
     "collection": "string",
     "namespace": "string"
   },
-  "garden.seed.artifact.changed": {
+  "garden.seed.file.changed": {
     "caused_by_session_id": "string"
   },
   "garden.seed.body.edited": {

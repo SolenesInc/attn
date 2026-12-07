@@ -83,14 +83,7 @@ impl Go {
 
 /// The parts of a seed page that stand under a heading of their own, which `]]` and `[[` stop
 /// at besides the plan's headings.
-const SECTIONS: [&str; 6] = [
-    "plot",
-    "authorization",
-    "checks",
-    "related",
-    "artifacts",
-    "log",
-];
+const SECTIONS: [&str; 6] = ["plot", "authorization", "checks", "related", "files", "log"];
 
 /// The keys of the section headings on a seed page whose parts are keyed under `prefix`.
 pub(super) fn section_headings(prefix: &str) -> Vec<String> {

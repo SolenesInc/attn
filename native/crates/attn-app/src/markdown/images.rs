@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use attn_protocol::{
-    Ask, AskImageMessage, AskImageResultMessage, SeedArtifactTargetMessage,
-    SeedArtifactTargetResultMessage, TileAssetReadMessage, TileAssetReadResultMessage,
+    Ask, AskImageMessage, AskImageResultMessage, SeedFileTargetMessage,
+    SeedFileTargetResultMessage, TileAssetReadMessage, TileAssetReadResultMessage,
 };
 use base64::Engine;
 use pulldown_cmark::{Event, Parser, Tag};
@@ -495,18 +495,18 @@ fn fetch(
             tx,
         ),
         Reader::Seed(seed_id) => state.ask(
-            |id| SeedArtifactTargetMessage {
+            |id| SeedFileTargetMessage {
                 seed_id,
                 relative_target: path,
                 purpose: "image".into(),
                 request_id: id,
-                ..SeedArtifactTargetMessage::new()
+                ..SeedFileTargetMessage::new()
             },
             move |state, answer: Answer, _| {
                 let bytes = answer
                     .outcome()
                     .ok()
-                    .and_then(|reply| reply.parse::<SeedArtifactTargetResultMessage>())
+                    .and_then(|reply| reply.parse::<SeedFileTargetResultMessage>())
                     .filter(|result| result.success)
                     .and_then(|result| result.result?.data_base64)
                     .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());

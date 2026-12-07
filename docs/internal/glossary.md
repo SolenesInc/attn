@@ -301,6 +301,8 @@ garden                  a profile's issue tracker
    │  │                 an acceptance criterion
    │  ├─ report (at most 1)   the proof someone recorded for it
    │  └─ verdict (at most 1)  confirmed or rejected
+   ├─ seed file (0..n)  a file in the seed's folder; like an attachment on
+   │                    a ticket
    └─ edge (0..n)       blocks or discovered-from
 tend                    claim a seed; like assigning a ticket to yourself
 tender resume           attn resumes the closed session that tends a seed when
@@ -521,6 +523,7 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - pending_approval → needs approval
 - reopen → resume
 - reporting seed → stake
+- artifact (a file on a seed) → seed file
 - device (in the relay contract) → phone
 - driver (for an adapter) → adapter
 - has a link → server lifetime

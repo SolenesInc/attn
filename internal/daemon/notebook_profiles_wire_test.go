@@ -109,9 +109,9 @@ func TestEachProfileReadsAndWritesItsOwnNotebookFolder(t *testing.T) {
 
 	workGarden := cli.WithGardenProfile(work.ID, "")
 	seed := plantSeedAs(t, workGarden, "", "Work evidence")
-	source := seedArtifactsWrite(t, t.TempDir(), "evidence.txt", []byte("proof"))
-	if copied := seedArtifactsTransfer(t, workGarden, seed, "copy", source, "", ""); copied.DestinationPath != filepath.Join(workRoot, "seeds", seed, "evidence.txt") {
-		t.Fatalf("Work's seed artifact landed at %s, want it in Work's Notebook folder", copied.DestinationPath)
+	source := seedFilesWrite(t, t.TempDir(), "evidence.txt", []byte("proof"))
+	if copied := seedFilesTransfer(t, workGarden, seed, "copy", source, "", ""); copied.DestinationPath != filepath.Join(workRoot, "seeds", seed, "evidence.txt") {
+		t.Fatalf("Work's seed file landed at %s, want it in Work's Notebook folder", copied.DestinationPath)
 	}
 
 	movedRoot := filepath.Join(w.Dir, "moved-notebook")

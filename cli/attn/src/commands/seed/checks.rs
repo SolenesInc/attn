@@ -172,7 +172,7 @@ pub fn render_seed_checks(out: &mut String, seed: &Seed) {
     if live > 0 {
         let _ = writeln!(
             out,
-            "  report with: attn seed check report {} <C#> -m \"<summary line>\" --evidence <file|artifact|url>",
+            "  report with: attn seed check report {} <C#> -m \"<summary line>\" --evidence <file|seed-file|url>",
             seed.id
         );
     }
@@ -227,7 +227,7 @@ fn provenance(report: &SeedCheckReport) -> String {
         .evidence
         .iter()
         .map(|cited| {
-            let mut label = cited.artifact.clone().unwrap_or_default();
+            let mut label = cited.file.clone().unwrap_or_default();
             label.push_str(cited.url.as_deref().unwrap_or_default());
             if cited.changed_since_report == Some(true) {
                 label.push_str(" (changed since this report)");

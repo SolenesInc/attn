@@ -205,7 +205,7 @@ fn page(
         .push(sheet.plan(here))
         .push_all(sheet.checks(here, document))
         .push_all(sheet.seeds("related", "Related", related))
-        .push_all(sheet.artifacts(document))
+        .push_all(sheet.files(document))
         .push(sheet.log(document, error))
         .build(sheet.key("page"), Room::Narrow, t);
     let bar = super::reading::find_bar(reads.readings, &view, (id, &here.body), t);

@@ -98,7 +98,7 @@ sessions of every host through the attn CLI, so any connected host serves.
    `node scripts/workflow-eval/run.mjs --base origin/main --candidate <ref> --only <case,...> --runs <n>`
    on the cases in `scripts/workflow-eval/cases` that cover it. Estimate its
    cost first: two arms, times the runs, times each case's mean `cost_usd` in
-   `workflow-eval-runs.jsonl` in the plot's artifact folder, or its
+   `workflow-eval-runs.jsonl` in the plot's folder, or its
    `limits.usd` when it has no runs yet. Ask the user before a run estimated
    above $30.
 6. Plant this cycle's seed and ask the user.
@@ -126,5 +126,5 @@ sessions of every host through the attn CLI, so any connected host serves.
   transcript is gone stay unread for good; the rest are retried next run.
 - A cycle that skips a period leaves no seed for it. The next cycle measures
   from the last seed's date, whatever the gap.
-- The history file and the eval's runs live in the artifact folder of
+- The history file and the eval's runs live in the folder of
   `s-4z5bcq`. Only `collect` and `run.mjs` write them.

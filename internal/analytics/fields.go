@@ -1,7 +1,7 @@
 package analytics
 
 var BusFields = map[string]Fields{
-	"garden.seed.artifact.changed":        {"caused_by_session_id": ID},
+	"garden.seed.file.changed":            {"caused_by_session_id": ID},
 	"garden.seed.body.edited":             {"caused_by_session_id": ID},
 	"garden.seed.edge.linked":             {"edge_kind": Safe, "caused_by_session_id": ID, "target_seed_id": ID},
 	"garden.seed.edge.unlinked":           {"edge_kind": Safe, "caused_by_session_id": ID, "target_seed_id": ID},

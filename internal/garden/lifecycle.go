@@ -201,12 +201,12 @@ func refuseState(seed Seed, verb Verb) error {
 }
 
 type Note struct {
-	ID       string             `json:"id"`
-	Seed     string             `json:"seed"`
-	Kind     string             `json:"kind"`
-	Body     string             `json:"body"`
-	Author   who.Actor          `json:"author,omitzero"`
-	Artifact *ArtifactReference `json:"artifact,omitempty"`
+	ID       string          `json:"id"`
+	Seed     string          `json:"seed"`
+	Kind     string          `json:"kind"`
+	Body     string          `json:"body"`
+	Author   who.Actor       `json:"author,omitzero"`
+	Document *LinkedDocument `json:"document,omitempty"`
 }
 
 const (
@@ -235,7 +235,7 @@ func ParseEntryKind(raw string) (string, error) {
 	return "", protocol.Refuse(protocol.RefusalInvalidInput, "%q is not a kind of log entry; the kinds are %s", raw, strings.Join(EntryKinds, ", "))
 }
 
-func CarriesArtifact(kind string) bool {
+func CarriesDocument(kind string) bool {
 	return kind == NoteKindAttach || kind == NoteKindDetach
 }
 

@@ -70,14 +70,14 @@ func (d *Daemon) seedCommands() map[string]command.Handler {
 					return nil, err
 				}
 			}
-			return found.explain(d.runSeedArtifact(ctx, c, "attach", artifactArgs{a.Seed, a.Path, a.Repo, a.Notebook, a.URL, a.Mode, "", false, a.Note}))
+			return found.explain(d.runAttachOrDetach(ctx, c, "attach", attachArgs{a.Seed, a.Path, a.Repo, a.Notebook, a.URL, a.Mode, "", false, a.Note}))
 		}),
 		"seed detach": command.Typed(func(ctx context.Context, c command.Caller, a command.SeedDetachArgs) (any, error) {
 			to, _, err := d.callerPath(ctx, c, callerDestination("to", a.To))
 			if err != nil {
 				return nil, err
 			}
-			return d.runSeedArtifact(ctx, c, "detach", artifactArgs{a.Seed, a.Path, a.Repo, a.Notebook, a.URL, "", to, a.Reference, a.Note})
+			return d.runAttachOrDetach(ctx, c, "detach", attachArgs{a.Seed, a.Path, a.Repo, a.Notebook, a.URL, "", to, a.Reference, a.Note})
 		}),
 		"seed bed ls":     command.Typed(d.runSeedBedLs),
 		"seed bed add":    command.Typed(d.runSeedBedAdd),
@@ -706,19 +706,19 @@ func (d *Daemon) runSeedAuthorization(_ context.Context, c command.Caller, args 
 	return result, nil
 }
 
-type artifactArgs struct {
+type attachArgs struct {
 	Seed, Path, Repo, Notebook, URL, Mode, To string
 	Reference                                 bool
 	Note                                      string
 }
 
-func (d *Daemon) runSeedArtifact(ctx context.Context, c command.Caller, verb string, a artifactArgs) (any, error) {
+func (d *Daemon) runAttachOrDetach(ctx context.Context, c command.Caller, verb string, a attachArgs) (any, error) {
 	repo, notebook, url := strings.TrimSpace(a.Repo), strings.TrimSpace(a.Notebook), strings.TrimSpace(a.URL)
 	moved, copied := a.Mode == "move", a.Mode == "copy"
 	plainManaged := a.Path != "" && repo == "" && notebook == "" && url == "" && !a.Reference
 	managed := plainManaged && (verb == "attach" || verb == "detach")
 	if managed || moved || copied || a.To != "" {
-		return d.transferArtifact(ctx, c, verb, a, plainManaged)
+		return d.commandSeedFileTransfer(ctx, c, verb, a, plainManaged)
 	}
 	if a.Reference && (a.Path == "" || repo != "" || notebook != "" || url != "") {
 		return nil, command.Refuse(command.CodeReferenceNeedsPath, "{reference} removes one old linked {path} without {repo}")
@@ -737,7 +737,7 @@ func (d *Daemon) runSeedArtifact(ctx context.Context, c command.Caller, verb str
 	default:
 		return nil, command.Refuse(command.CodeTwoDocuments, "%s were all given and a reference names one document; run it once per document", strings.Join(named, " and "))
 	}
-	reference := protocol.SeedArtifactReference{}
+	reference := protocol.SeedLinkedDocument{}
 	switch {
 	case path != "":
 		reference.Kind, reference.Path, reference.Repository = "markdown_file", protocol.Ptr(path), optionalText(repo)
@@ -750,14 +750,14 @@ func (d *Daemon) runSeedArtifact(ctx context.Context, c command.Caller, verb str
 	if verb == "detach" {
 		kind = garden.NoteKindDetach
 	}
-	return d.noteFor(c, &protocol.SeedNoteMessage{Cmd: protocol.CmdSeedNote, SeedID: a.Seed, Body: a.Note, Kind: protocol.Ptr(string(kind)), Artifact: &reference})
+	return d.noteFor(c, &protocol.SeedNoteMessage{Cmd: protocol.CmdSeedNote, SeedID: a.Seed, Body: a.Note, Kind: protocol.Ptr(string(kind)), Document: &reference})
 }
 
-func (d *Daemon) transferArtifact(ctx context.Context, c command.Caller, verb string, a artifactArgs, plainManaged bool) (any, error) {
+func (d *Daemon) commandSeedFileTransfer(ctx context.Context, c command.Caller, verb string, a attachArgs, plainManaged bool) (any, error) {
 	if a.Note != "" {
-		return nil, command.Refuse(command.CodeTransferWithNote, "managed artifact transfers carry their own receipt; {note} applies to log associations")
+		return nil, command.Refuse(command.CodeTransferWithNote, "seed file transfers carry their own receipt; {note} applies to log associations")
 	}
-	msg := protocol.SeedArtifactTransferMessage{Cmd: protocol.CmdSeedArtifactTransfer, SeedID: a.Seed}
+	msg := protocol.SeedFileTransferMessage{Cmd: protocol.CmdSeedFileTransfer, SeedID: a.Seed}
 	if verb == "attach" {
 		switch {
 		case !plainManaged:
@@ -779,9 +779,9 @@ func (d *Daemon) transferArtifact(ctx context.Context, c command.Caller, verb st
 	if err := d.scoped(&msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.submitSeedArtifactTransfer(ctx, &msg, d.sessionOrOwner(c.Session))
+	result, err := d.submitSeedFileTransfer(ctx, &msg, d.sessionOrOwner(c.Session))
 	if err != nil {
-		return nil, gardenFailure("artifact", err)
+		return nil, gardenFailure("file", err)
 	}
 	return result, nil
 }

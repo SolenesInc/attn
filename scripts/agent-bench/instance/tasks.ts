@@ -215,7 +215,7 @@ const seedLifecycle: Task = {
   check: (w) => {
     const seeds = everySeed(w, /rotate the signing keys/i)
     if (seeds.length !== 1) return verdict([`${seeds.length} seeds titled Rotate the signing keys, want one`], "")
-    const { seed: s, artifacts } = seeds[0]
+    const { seed: s, files } = seeds[0]
     const problems: string[] = []
     if (s.status !== "harvested") problems.push(`the seed is ${s.status}, not done`)
     if (!String(s.reason ?? "").trim()) problems.push("closed with no reason")
@@ -227,7 +227,7 @@ const seedLifecycle: Task = {
       else if (c.state !== "reported") problems.push(`"${text}" is ${c.state}, not reported`)
       else if (!JSON.stringify(c.report.evidence).includes("rotation.log")) problems.push(`"${text}" lacks rotation.log as evidence`)
     }
-    if (!artifacts.some((a: any) => a.filename === "runbook.md")) problems.push("runbook.md is not on the seed")
+    if (!files.some((f: any) => f.filename === "runbook.md")) problems.push("runbook.md is not on the seed")
     if (w.sh("cat runbook.md").out !== RUNBOOK) problems.push("the original runbook.md moved or changed")
     return verdict(problems, "planted, taken, filed, reported and closed")
   },

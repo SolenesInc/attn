@@ -184,11 +184,11 @@ var Placements = map[string][]Placement{
 	"review_search":                  {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"review_sent":                    {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"run_command":                    {Placement{LocatorCommand, "command"}},
-	"seed_artifact_path_here":        {Placement{LocatorMachine, "host"}},
-	"seed_artifact_transfer":         {Placement{LocatorHome, ""}},
-	"seed_artifact_transfer_here":    {Placement{LocatorMachine, "host"}},
 	"seed_authorization":             {Placement{LocatorHome, ""}},
 	"seed_check":                     {Placement{LocatorHome, ""}},
+	"seed_file_path_here":            {Placement{LocatorMachine, "host"}},
+	"seed_file_transfer":             {Placement{LocatorHome, ""}},
+	"seed_file_transfer_here":        {Placement{LocatorMachine, "host"}},
 	"seed_note":                      {Placement{LocatorHome, ""}},
 	"seed_send_to_chief":             {Placement{LocatorHome, ""}},
 	"seed_transition":                {Placement{LocatorHome, ""}},
@@ -2242,42 +2242,6 @@ func (m RunCommandMessage) Locate() string {
 	return ""
 }
 
-func (SeedArtifactPathHereMessage) CommandName() string {
-	return "seed_artifact_path_here"
-}
-
-func (m SeedArtifactPathHereMessage) Placement() Placement {
-	return Placement{LocatorMachine, "host"}
-}
-
-func (m SeedArtifactPathHereMessage) Locate() string {
-	return string(m.Host)
-}
-
-func (SeedArtifactTransferMessage) CommandName() string {
-	return "seed_artifact_transfer"
-}
-
-func (m SeedArtifactTransferMessage) Placement() Placement {
-	return Placement{LocatorHome, ""}
-}
-
-func (m SeedArtifactTransferMessage) Locate() string {
-	return ""
-}
-
-func (SeedArtifactTransferHereMessage) CommandName() string {
-	return "seed_artifact_transfer_here"
-}
-
-func (m SeedArtifactTransferHereMessage) Placement() Placement {
-	return Placement{LocatorMachine, "host"}
-}
-
-func (m SeedArtifactTransferHereMessage) Locate() string {
-	return string(m.Host)
-}
-
 func (SeedAuthorizationMessage) CommandName() string {
 	return "seed_authorization"
 }
@@ -2300,6 +2264,42 @@ func (m SeedCheckMessage) Placement() Placement {
 
 func (m SeedCheckMessage) Locate() string {
 	return ""
+}
+
+func (SeedFilePathHereMessage) CommandName() string {
+	return "seed_file_path_here"
+}
+
+func (m SeedFilePathHereMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m SeedFilePathHereMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (SeedFileTransferMessage) CommandName() string {
+	return "seed_file_transfer"
+}
+
+func (m SeedFileTransferMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SeedFileTransferMessage) Locate() string {
+	return ""
+}
+
+func (SeedFileTransferHereMessage) CommandName() string {
+	return "seed_file_transfer_here"
+}
+
+func (m SeedFileTransferHereMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m SeedFileTransferHereMessage) Locate() string {
+	return string(m.Host)
 }
 
 func (SeedNoteMessage) CommandName() string {

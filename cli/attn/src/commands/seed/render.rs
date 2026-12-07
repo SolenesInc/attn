@@ -7,7 +7,7 @@ use attn::go::quote::quote;
 use attn::go::tabwriter;
 use attn::go::time::Time;
 use attn_protocol::go_values::prompts::{
-    SESSION_GARDEN_GUIDANCE, SESSION_SEED_ARTIFACTS, SessionGardenReady, SessionGardenRow,
+    SESSION_GARDEN_GUIDANCE, SESSION_SEED_FILES, SessionGardenReady, SessionGardenRow,
     session_garden_ready, session_garden_row,
 };
 use attn_protocol::go_values::{
@@ -16,12 +16,12 @@ use attn_protocol::go_values::{
 };
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    ActorView, AgentCloseResult, PartyView, Seed, SeedArtifact, SeedArtifactReference,
-    SeedAuthorization, SeedAuthorizationResult, SeedAuthorizationUpdate, SeedBedAssignResult,
-    SeedBedDeleteResult, SeedBedListResult, SeedBedResult, SeedBoardRow, SeedClosedAsk,
-    SeedClosedCount, SeedHarvestCondition, SeedListResult, SeedNote, SeedOpenAsk, SeedPlotProgress,
-    SeedPulseResult, SeedReadyResult, SeedRelation, SeedRow, SeedSearchResult, SeedShowResult,
-    SeedSimilar, SeedSinceExpired, SeedTransitionResult, SeedWaitView, SeedWatchResult,
+    ActorView, AgentCloseResult, PartyView, Seed, SeedAuthorization, SeedAuthorizationResult,
+    SeedAuthorizationUpdate, SeedBedAssignResult, SeedBedDeleteResult, SeedBedListResult,
+    SeedBedResult, SeedBoardRow, SeedClosedAsk, SeedClosedCount, SeedFile, SeedHarvestCondition,
+    SeedLinkedDocument, SeedListResult, SeedNote, SeedOpenAsk, SeedPlotProgress, SeedPulseResult,
+    SeedReadyResult, SeedRelation, SeedRow, SeedSearchResult, SeedShowResult, SeedSimilar,
+    SeedSinceExpired, SeedTransitionResult, SeedWaitView, SeedWatchResult,
 };
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
@@ -1180,15 +1180,15 @@ fn watch_coverage(out: &mut String, seed_ids: &[String]) {
     }
 }
 
-fn artifacts(out: &mut String, items: &[SeedArtifact]) {
-    let _ = writeln!(out, "artifacts: {SESSION_SEED_ARTIFACTS}");
+fn files(out: &mut String, items: &[SeedFile]) {
+    let _ = writeln!(out, "files: {SESSION_SEED_FILES}");
     for item in items {
         let _ = writeln!(out, "  file  {}  {} bytes", item.filename, item.size);
     }
 }
 
-fn artifact_references(out: &mut String, items: &[SeedArtifactReference]) {
-    let _ = writeln!(out, "linked artifacts: {SESSION_SEED_ARTIFACTS}");
+fn linked_documents(out: &mut String, items: &[SeedLinkedDocument]) {
+    let _ = writeln!(out, "linked documents: {SESSION_SEED_FILES}");
     for item in items {
         let path = item.path.as_deref().unwrap_or_default();
         let notebook = item.notebook_document_id.as_deref().unwrap_or_default();
@@ -1208,17 +1208,17 @@ fn artifact_references(out: &mut String, items: &[SeedArtifactReference]) {
 
 fn holdings(out: &mut String, result: &SeedShowResult) {
     out.push('\n');
-    if let Some(directory) = &result.artifact_dir {
-        let _ = writeln!(out, "artifact folder  {directory}");
+    if let Some(directory) = &result.files_dir {
+        let _ = writeln!(out, "seed folder  {directory}");
     }
     resume_line(out, &result.seed);
     kept_conversation_line(out, &result.seed);
     watch_coverage(out, &result.watching_via);
-    if !result.artifacts.is_empty() {
-        artifacts(out, &result.artifacts);
+    if !result.files.is_empty() {
+        files(out, &result.files);
     }
     if !result.references.is_empty() {
-        artifact_references(out, &result.references);
+        linked_documents(out, &result.references);
     }
 }
 

@@ -64,7 +64,7 @@ func (d *Daemon) handleSeedNoteWS(client *wsClient, msg *protocol.SeedNoteMessag
 		msg.Body,
 		client.caller,
 		protocol.Deref(msg.Kind),
-		artifactFromProtocol(msg.Artifact),
+		linkedDocumentFromProtocol(msg.Document),
 		protocol.Deref(msg.Ring), authorSession,
 	)
 	if err != nil {

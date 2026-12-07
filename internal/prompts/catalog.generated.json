@@ -1463,13 +1463,13 @@
           }
         },
         {
-          "id": "seed-artifacts",
+          "id": "seed-files",
           "delivery": "cli_output",
-          "description": "attn seed show, under a seed's artifacts.",
+          "description": "attn seed show, under a seed's files.",
           "body": {
             "kind": "text",
-            "id": "session.seed-artifacts",
-            "source": "content/session/seed-artifacts.md"
+            "id": "session.seed-files",
+            "source": "content/session/seed-files.md"
           }
         },
         {
@@ -11646,5 +11646,5 @@
       ]
     }
   ],
-  "definitions_hash": "62745effce2f2d337f01f380f395dd364f0abeb2520eb7561d89989982e5c988"
+  "definitions_hash": "4ec5a9362d0f9c7e9f2566ffa5c739534f03388f3d51f83afa50dafce80911ae"
 }

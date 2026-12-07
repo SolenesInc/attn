@@ -5,7 +5,7 @@ The loop:
     attn seed notes <id>             the whole log, newest first. `--since <N>` gives only the entries after a bookmark
     attn seed tend <id>              claim the seed. A seed has one tender at a time
     attn seed note <id> -m "…"       record what happened and what you learned. `--handoff` addresses the next tender. `--ring` tells watchers to look
-    attn seed check report <id> <C#> -m "…" --evidence <file|artifact|url>    the proof for one of the seed's checks
+    attn seed check report <id> <C#> -m "…" --evidence <file|seed-file|url>    the proof for one of the seed's checks
     attn seed harvest <id> -m "…"    mark the seed done. The reason is required and at most 400 characters. Put the long version in a note
     attn seed attach <id> --path <file> (--move | --copy)    give the seed a file to keep. Prefer Move
     attn seed search <words>         find seeds across your profile's garden, closed ones included
@@ -17,4 +17,4 @@ Other verbs: `park` (pause and release your claim), `wither` (abandon), `replant
 
 When attn sends an update notification, run the read that the notification names. Reading acknowledges the update and keeps you aware. It does not authorize or require you to act on the update. Act on an update, or interrupt the user, only when the update genuinely requires your action or the user's attention.
 
-`attn seed --help` lists every command, and `attn seed <verb> --help` gives its syntax. `attn skill --reference garden` holds the rules that span those verbs: who may move a seed another agent tends, closing a seed or a plot, checks, rings, waits and artifacts.
+`attn seed --help` lists every command, and `attn seed <verb> --help` gives its syntax. `attn skill --reference garden` holds the rules that span those verbs: who may move a seed another agent tends, closing a seed or a plot, checks, rings, waits, seed files and linked documents.

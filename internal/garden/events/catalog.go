@@ -16,7 +16,7 @@ const (
 	NameReplanted             = "garden.seed.replanted"
 	NameBodyEdited            = "garden.seed.body.edited"
 	NameNoteAdded             = "garden.seed.note.added"
-	NameArtifactChanged       = "garden.seed.artifact.changed"
+	NameFileChanged           = "garden.seed.file.changed"
 	NameEdgeLinked            = "garden.seed.edge.linked"
 	NameEdgeUnlinked          = "garden.seed.edge.unlinked"
 	NameHarvestWhenConfigured = "garden.seed.harvest_when.configured"
@@ -80,7 +80,7 @@ type Vocabulary struct {
 	Replanted             EventType[LifecyclePayload]
 	BodyEdited            EventType[CausePayload]
 	NoteAdded             EventType[NoteAddedPayload]
-	ArtifactChanged       EventType[CausePayload]
+	FileChanged           EventType[CausePayload]
 	EdgeLinked            EventType[EdgePayload]
 	EdgeUnlinked          EventType[EdgePayload]
 	HarvestWhenConfigured EventType[HarvestWhenPayload]
@@ -113,7 +113,7 @@ func Declarations() Vocabulary {
 		Replanted:             Event[LifecyclePayload](NameReplanted),
 		BodyEdited:            Event[CausePayload](NameBodyEdited),
 		NoteAdded:             Event[NoteAddedPayload](NameNoteAdded),
-		ArtifactChanged:       Event[CausePayload](NameArtifactChanged),
+		FileChanged:           Event[CausePayload](NameFileChanged),
 		EdgeLinked:            Event[EdgePayload](NameEdgeLinked),
 		EdgeUnlinked:          Event[EdgePayload](NameEdgeUnlinked),
 		HarvestWhenConfigured: Event[HarvestWhenPayload](NameHarvestWhenConfigured),
@@ -124,7 +124,7 @@ func Declarations() Vocabulary {
 	}
 	v.Events = Catalog(
 		v.Planted, v.Tended, v.Parked, v.Harvested, v.Withered, v.Replanted,
-		v.BodyEdited, v.NoteAdded, v.ArtifactChanged,
+		v.BodyEdited, v.NoteAdded, v.FileChanged,
 		v.EdgeLinked, v.EdgeUnlinked,
 		v.HarvestWhenConfigured, v.HarvestWhenCleared,
 		v.Unblocked, v.WorkReady,
@@ -140,7 +140,7 @@ func Declarations() Vocabulary {
 		On(v.Replanted, Choose(lifecycleAttentionRequested, Ring(seedActivity), Quiet())),
 		On(v.BodyEdited, Quiet()),
 		On(v.NoteAdded, Choose(attentionRequested, Ring(seedActivity), Quiet())),
-		On(v.ArtifactChanged, Quiet()),
+		On(v.FileChanged, Quiet()),
 		On(v.EdgeLinked, Quiet()),
 		On(v.EdgeUnlinked, Quiet()),
 		On(v.HarvestWhenConfigured, Ring(seedActivity)),
@@ -157,7 +157,7 @@ func Declarations() Vocabulary {
 		Move(v.Replanted, "replanted"),
 		Edit(v.BodyEdited),
 		NoEntry(v.NoteAdded, "the note it names is the entry"),
-		NoEntry(v.ArtifactChanged, "the artifact folder watcher fires it for every file change; attach and detach write their own entries"),
+		NoEntry(v.FileChanged, "the seed folder watcher fires it for every file change; attach and detach write their own entries"),
 		Link(v.EdgeLinked, true),
 		Link(v.EdgeUnlinked, false),
 		Move(v.HarvestWhenConfigured, ""),

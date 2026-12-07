@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "1dc651f8f7a2";
+pub const PROTOCOL_VERSION: &str = "44816a11dab6";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11145,11 +11145,11 @@ pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_problems: Option<Vec<ReviewProblem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seed_artifact_transfer_result: Option<SeedArtifactTransferResult>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed_authorization_result: Option<SeedAuthorizationResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed_check_result: Option<SeedCheckResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_file_transfer_result: Option<SeedFileTransferResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed_note_result: Option<SeedNoteResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11718,216 +11718,7 @@ pub struct Seed {
     pub wait: Option<SeedWaitView>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifact {
-    pub filename: String,
-    pub modified_at: String,
-    pub relative_target: String,
-    pub size: i64,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactPathHereMessage {
-    pub cmd: String,
-    pub filename: String,
-    pub host: String,
-    pub notebook_folder: String,
-    pub seed_id: String,
-}
-
-impl SeedArtifactPathHereMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "seed_artifact_path_here".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactReference {
-    pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notebook_document_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repository: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact: Option<SeedAttachedArtifact>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub author: Option<ActorView>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub destination_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recovered: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relative_target: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replaced: Option<bool>,
-    pub seed_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seq: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_path: Option<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactTargetMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
-    pub purpose: String,
-    pub relative_target: String,
-    pub request_id: String,
-    pub seed_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_session_id: Option<SessionID>,
-}
-
-impl SeedArtifactTargetMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "seed_artifact_target".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactTargetResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data_base64: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mime_type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    pub relative_target: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactTargetResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<SeedArtifactTargetResult>,
-    pub success: bool,
-}
-
-impl SeedArtifactTargetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            event: "seed_artifact_target_result".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactTransferHereMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub held_hash: Option<String>,
-    pub host: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notebook_folder: Option<String>,
-    pub transfer: SeedArtifactTransferMessage,
-}
-
-impl SeedArtifactTransferHereMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "seed_artifact_transfer_here".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactTransferMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub destination_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub filename: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub legacy_reference: Option<SeedArtifactReference>,
-    pub operation: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_id: Option<String>,
-    pub seed_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_session_id: Option<SessionID>,
-}
-
-impl SeedArtifactTransferMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "seed_artifact_transfer".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactTransferResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact: Option<SeedArtifact>,
-    pub destination_path: String,
-    pub operation: String,
-    pub operation_id: String,
-    pub recovered: bool,
-    pub relative_target: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replaced: Option<bool>,
-    pub seed_id: String,
-    pub source_path: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedArtifactTransferResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<SeedArtifactTransferResult>,
-    pub success: bool,
-}
-
-impl SeedArtifactTransferResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            event: "seed_artifact_transfer_result".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedAttachedArtifact {
+pub struct SeedAttachedFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filename: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12130,9 +11921,9 @@ pub struct SeedCheckDefinition {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedCheckEvidence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_since_report: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modified_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12287,14 +12078,14 @@ pub struct SeedDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ancestors: Option<Vec<Seed>>,
     #[serde(deserialize_with = "null_as_default")]
-    pub artifacts: Vec<SeedArtifact>,
-    #[serde(deserialize_with = "null_as_default")]
     pub children: Vec<Seed>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub files: Vec<SeedFile>,
     #[serde(deserialize_with = "null_as_default")]
     pub notes: Vec<SeedNote>,
     pub notes_total: i64,
     #[serde(deserialize_with = "null_as_default")]
-    pub references: Vec<SeedArtifactReference>,
+    pub references: Vec<SeedLinkedDocument>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub related: Option<Vec<Seed>>,
     pub seed: Seed,
@@ -12361,6 +12152,203 @@ pub struct SeedExportResult {
     pub text: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFile {
+    pub filename: String,
+    pub modified_at: String,
+    pub relative_target: String,
+    pub size: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFilePathHereMessage {
+    pub cmd: String,
+    pub filename: String,
+    pub host: String,
+    pub notebook_folder: String,
+    pub seed_id: String,
+}
+
+impl SeedFilePathHereMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "seed_file_path_here".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<ActorView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<SeedAttachedFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovered: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relative_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<bool>,
+    pub seed_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileTargetMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    pub purpose: String,
+    pub relative_target: String,
+    pub request_id: String,
+    pub seed_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_session_id: Option<SessionID>,
+}
+
+impl SeedFileTargetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "seed_file_target".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileTargetResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_base64: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub relative_target: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileTargetResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<SeedFileTargetResult>,
+    pub success: bool,
+}
+
+impl SeedFileTargetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "seed_file_target_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileTransferHereMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_hash: Option<String>,
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notebook_folder: Option<String>,
+    pub transfer: SeedFileTransferMessage,
+}
+
+impl SeedFileTransferHereMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "seed_file_transfer_here".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileTransferMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filename: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_reference: Option<SeedLinkedDocument>,
+    pub operation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub seed_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_session_id: Option<SessionID>,
+}
+
+impl SeedFileTransferMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "seed_file_transfer".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileTransferResult {
+    pub destination_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<SeedFile>,
+    pub operation: String,
+    pub operation_id: String,
+    pub recovered: bool,
+    pub relative_target: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<bool>,
+    pub seed_id: String,
+    pub source_path: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileTransferResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<SeedFileTransferResult>,
+    pub success: bool,
+}
+
+impl SeedFileTransferResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "seed_file_transfer_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedHandoverRequest {
     pub expected_rev: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12391,6 +12379,18 @@ pub struct SeedLinkResult {
     pub seed: Seed,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedLinkedDocument {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notebook_document_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub seeds: Vec<SeedRow>,
@@ -12400,11 +12400,11 @@ pub struct SeedListResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedNote {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact: Option<SeedArtifactReference>,
     pub author: ActorView,
     pub body: String,
     pub created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<SeedLinkedDocument>,
     pub id: String,
     pub kind: String,
     pub seed_id: String,
@@ -12413,10 +12413,10 @@ pub struct SeedNote {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedNoteMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact: Option<SeedArtifactReference>,
     pub body: String,
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<SeedLinkedDocument>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12441,11 +12441,11 @@ impl SeedNoteMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedNoteResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact: Option<SeedArtifactReference>,
     pub author: ActorView,
     pub body: String,
     pub created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<SeedLinkedDocument>,
     pub id: String,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12763,14 +12763,14 @@ pub struct SeedSharedCheck {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedShowResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact_dir: Option<String>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub artifacts: Vec<SeedArtifact>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<Vec<SeedBoardRow>>,
     pub bookmark: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_children: Option<SeedClosedCount>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub files: Vec<SeedFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<SeedNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12783,7 +12783,7 @@ pub struct SeedShowResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_outline: Option<Vec<SeedOutlinePart>>,
     #[serde(deserialize_with = "null_as_default")]
-    pub references: Vec<SeedArtifactReference>,
+    pub references: Vec<SeedLinkedDocument>,
     #[serde(deserialize_with = "null_as_default")]
     pub relations: Vec<SeedRelation>,
     pub seed: Seed,
@@ -17494,14 +17494,14 @@ impl ResponseField for OnboardingResult {
 impl ResponseField for QuickCaptureResult {
     const FIELD: &'static str = "quick_capture_result";
 }
-impl ResponseField for SeedArtifactTransferResult {
-    const FIELD: &'static str = "seed_artifact_transfer_result";
-}
 impl ResponseField for SeedAuthorizationResult {
     const FIELD: &'static str = "seed_authorization_result";
 }
 impl ResponseField for SeedCheckResult {
     const FIELD: &'static str = "seed_check_result";
+}
+impl ResponseField for SeedFileTransferResult {
+    const FIELD: &'static str = "seed_file_transfer_result";
 }
 impl ResponseField for SeedNoteResult {
     const FIELD: &'static str = "seed_note_result";

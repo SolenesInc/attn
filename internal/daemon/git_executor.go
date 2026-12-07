@@ -30,7 +30,7 @@ const (
 	gitTaskGarden           gitTaskKind = "garden"
 	gitTaskAutomation       gitTaskKind = "automation"
 	gitTaskFileIndex        gitTaskKind = "file_index"
-	gitTaskSeedArtifact     gitTaskKind = "seed_artifact"
+	gitTaskSeedFile         gitTaskKind = "seed_file"
 	gitTaskPluginInstall    gitTaskKind = "plugin_install"
 	gitTaskReview           gitTaskKind = "review"
 )

@@ -46,7 +46,7 @@ func reportedCopy(t *testing.T, outpost *testworld.Stack, seed string, profile .
 	t.Helper()
 	var shown protocol.SeedShowResult
 	outpost.Attn(append([]string{"seed", "show", seed, "--json"}, profile...)...).JSON(t, &shown)
-	dir := protocol.Deref(shown.ArtifactDir)
+	dir := protocol.Deref(shown.FilesDir)
 	if filepath.Base(dir) != seed || filepath.Base(filepath.Dir(dir)) != "seeds" {
 		t.Fatalf("the outpost shows seed folder %q for %s", dir, seed)
 	}
@@ -196,9 +196,9 @@ func TestOutpostSeedTransfersUseItsNotebookAndWaitForTheHome(t *testing.T) {
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	seed := plant(t, home, "Outpost artifacts", "-m", "Exercise the outpost disk and the home's Garden")
+	seed := plant(t, home, "Outpost seed files", "-m", "Exercise the outpost disk and the home's Garden")
 	copied := reportedCopy(t, outpost, seed.ID)
-	var attached protocol.SeedArtifactTransferResult
+	var attached protocol.SeedFileTransferResult
 	for _, operation := range []string{"move", "copy"} {
 		source := filepath.Join(outpost.Dir, operation+".md")
 		if err := os.WriteFile(source, []byte(operation+" from outpost"), 0600); err != nil {
@@ -265,7 +265,7 @@ func TestOutpostSeedTransfersUseItsNotebookAndWaitForTheHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitHomeFile(t, pair.App, home, notebookPath(home, "seeds", seed.ID, "copy.md"), "", true)
-	t.Log("detach wrote outpost destination; home removed source before return; re-copying a changed source replaced the home's file before return; check report accepted copy.md, then copied the outpost's proof.log to home and cited copy.md by its outpost folder path without copying it; seed show printed outpost artifact folder; external unlink of a copied artifact reached home")
+	t.Log("detach wrote outpost destination; home removed source before return; re-copying a changed source replaced the home's file before return; check report accepted copy.md, then copied the outpost's proof.log to home and cited copy.md by its outpost folder path without copying it; seed show printed the outpost's seed folder; external unlink of a copied seed file reached home")
 }
 
 func TestAnOutpostWorksInItsProfilesOwnNotebookFolder(t *testing.T) {
@@ -309,7 +309,7 @@ func TestAnOutpostWorksInItsProfilesOwnNotebookFolder(t *testing.T) {
 	}
 	source := filepath.Join(outpost.Dir, "evidence.md")
 	writeFileAt(t, source, "from the outpost")
-	var attached protocol.SeedArtifactTransferResult
+	var attached protocol.SeedFileTransferResult
 	outpost.Attn("seed", "attach", seed.ID, "--path", source, "--copy", "--json").JSON(t, &attached)
 	if want := filepath.Join(copied, "seeds", seed.ID, "evidence.md"); attached.DestinationPath != want {
 		t.Fatalf("attaching from the outpost landed at %s, want %s", attached.DestinationPath, want)
@@ -616,7 +616,7 @@ func TestADeadNotebookStreamCannotOverwriteItsReplacement(t *testing.T) {
 			if data, err := os.ReadFile(notebookPath(home, "seeds", seed.ID, "receipt.md")); err != nil || string(data) != "receipt after reconnect" {
 				t.Fatalf("first attach did not reach home: %q, %v", data, err)
 			}
-			t.Logf("%s: replacement synced replacement.md; delayed old error handled; fresh row and both CLI errors clear; first artifact attach reached home", side)
+			t.Logf("%s: replacement synced replacement.md; delayed old error handled; fresh row and both CLI errors clear; first seed file attach reached home", side)
 		})
 	}
 }

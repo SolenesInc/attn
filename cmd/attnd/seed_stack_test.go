@@ -74,8 +74,8 @@ func TestARollbackLosingARaceAsksToRetryTheRollback(t *testing.T) {
 func TestAMoveCrashedAfterInstallingMovesTheSourceAsItIsAtTheRetry(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
-	folder := seedArtifactsFolderOf(t, s)
-	s.StartCrashingAt("seed-artifact-installed")
+	folder := seedFilesFolderOf(t, s)
+	s.StartCrashingAt("seed-file-installed")
 	seed := plant(t, s, "Durable files")
 	source := filepath.Join(t.TempDir(), "recover.bin")
 	if err := os.WriteFile(source, []byte("old"), 0o644); err != nil {
@@ -97,15 +97,15 @@ func TestAMoveCrashedAfterInstallingMovesTheSourceAsItIsAtTheRetry(t *testing.T)
 		t.Errorf("the source survived the retried move: %v", err)
 	}
 	if entries := folder(seed.ID); !slices.Equal(entries, []string{"recover.bin"}) {
-		t.Errorf("after the retried move the seed's folder holds %q, want only the artifact", entries)
+		t.Errorf("after the retried move the seed's folder holds %q, want only the seed file", entries)
 	}
 }
 
 func TestAMoveCrashedAfterInstallingAndThenReplacedInstallsItsSourceWhenRetried(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
-	folder := seedArtifactsFolderOf(t, s)
-	s.StartCrashingAt("seed-artifact-installed")
+	folder := seedFilesFolderOf(t, s)
+	s.StartCrashingAt("seed-file-installed")
 	seed := plant(t, s, "Durable files")
 	source := filepath.Join(t.TempDir(), "recover.bin")
 	if err := os.WriteFile(source, []byte("original"), 0o644); err != nil {
@@ -135,17 +135,17 @@ func TestAMoveCrashedAfterInstallingAndThenReplacedInstallsItsSourceWhenRetried(
 		t.Errorf("the copied replacement holds %q (%v), want it untouched", got, err)
 	}
 	if entries := folder(seed.ID); !slices.Equal(entries, []string{"recover.bin"}) {
-		t.Errorf("after the retried move the seed's folder holds %q, want only the artifact", entries)
+		t.Errorf("after the retried move the seed's folder holds %q, want only the seed file", entries)
 	}
 }
 
 func TestAReplacingAttachCrashedAtEachStepKeepsTheOldOrTheNewFile(t *testing.T) {
 	t.Parallel()
-	for _, point := range []string{"seed-artifact-staged", "seed-artifact-installed"} {
+	for _, point := range []string{"seed-file-staged", "seed-file-installed"} {
 		t.Run(point, func(t *testing.T) {
 			t.Parallel()
 			s := testworld.NewStack(t)
-			folder := seedArtifactsFolderOf(t, s)
+			folder := seedFilesFolderOf(t, s)
 			s.Start()
 			seed := plant(t, s, "Durable files")
 			old := filepath.Join(t.TempDir(), "out.txt")
@@ -185,7 +185,7 @@ func TestAReplacingAttachCrashedAtEachStepKeepsTheOldOrTheNewFile(t *testing.T) 
 	}
 }
 
-func seedArtifactsFolderOf(t *testing.T, s *testworld.Stack) func(seedID string) []string {
+func seedFilesFolderOf(t *testing.T, s *testworld.Stack) func(seedID string) []string {
 	t.Helper()
 	root := filepath.Join(s.Dir, "notebook")
 	if err := os.MkdirAll(root, 0o700); err != nil {

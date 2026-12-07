@@ -75,7 +75,7 @@ Whoever does the work reports each check, as Report each check as you prove it (
 - `attn seed check edit <id> <C#> -m "<statement>" [--ring] [--json]`: replace the check's statement
 - `attn seed check remove <id> <C#> [-m "<why>"] [--ring] [--json]`: remove a check
 - `attn seed check restore <id> <C#> [-m "<why>"] [--ring] [--json]`: bring a removed check back
-- `attn seed check report <id> <C#> -m "<summary line>[\n\n<detail>]" [--evidence <file|artifact|url>]... [--commit <rev>] [--ring] [--json]`: record the proof for a check in one call
+- `attn seed check report <id> <C#> -m "<summary line>[\n\n<detail>]" [--evidence <file|seed-file|url>]... [--commit <rev>] [--ring] [--json]`: record the proof for a check in one call
 - `attn seed check confirm <id> <C#> [-m "<how you verified it>"] [--ring] [--json]`: confirm the check
 - `attn seed check reject <id> <C#> -m "<what would prove it>" [--ring] [--json]`: reject the check
 - `attn seed check uncheck <id> <C#> [-m "<why>"] [--ring] [--json]`: clear the verdict and keep the report
@@ -113,16 +113,16 @@ To change a body, export it, edit the file, and submit it with `attn seed edit`.
 - `attn seed rollback <id> [<version>] [--json]`: restore an earlier body
 - `attn seed authorization <id> ["<words>" | --clear] [--json]`: set, clear or print the task's authorization
 
-## Artifacts
+## Seed files and linked documents
 
-To bring a local file into durable seed ownership, choose Move or Copy explicitly. Prefer Move. Tracked Git files must use Copy. Repository, Notebook and URL documents remain links where they already live.
+To bring a local file into durable seed ownership as a seed file, choose Move or Copy explicitly. Prefer Move. Tracked Git files must use Copy. Repository, Notebook and URL documents stay where they live, as linked documents.
 
-When you name a seed's artifact to the next agent, say which copy is canonical. For a repository document, the Git file is canonical, so name its branch and introducing commit in the brief. For a Notebook document, the Notebook file is canonical. Notes on the seed record meaningful edits, renames and deletions, and tell you when to read the plan again.
+When you point the next agent at a seed file or a linked document, say which copy is canonical. For a repository document, the Git file is canonical, so name its branch and introducing commit in the brief. For a Notebook document, the Notebook file is canonical. Notes on the seed record meaningful edits, renames and deletions, and tell you when to read the plan again.
 
 The Garden labels old path associations as linked files. Bring a linked file into seed ownership explicitly with Move or Copy. A failed transfer leaves the link alone.
 
 - `attn seed attach <id> [--path <file> | --notebook <id> | --url <url>] [--move | --copy] [--repo <repository>] [-m "<note>"] [--json]`: give the seed a file or a document to keep
-- `attn seed detach <id> [--path <filename> | --notebook <id> | --url <url>] [--to <destination>] [--reference] [--repo <repository>] [-m "<note>"] [--json]`: move a managed artifact back out, or drop an association
+- `attn seed detach <id> [--path <filename> | --notebook <id> | --url <url>] [--to <destination>] [--reference] [--repo <repository>] [-m "<note>"] [--json]`: move a seed file back out, or drop an association
 
 ## Beds and pulse
 

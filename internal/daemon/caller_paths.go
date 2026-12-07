@@ -216,7 +216,7 @@ func (w *callerPathsHere) evidenceFile(value string) (path string, cited bool) {
 		w.problem("{evidence} %s: %v", value, err)
 		return "", false
 	case !info.Mode().IsRegular():
-		w.problem("{evidence} %s is not a regular file; cite a file, an artifact on the seed, or an http(s) URL", value)
+		w.problem("{evidence} %s is not a regular file; cite a file, a seed file, or an http(s) URL", value)
 		return "", false
 	}
 	return path, false
@@ -227,7 +227,7 @@ func (w *callerPathsHere) commit(rev string) *string {
 		w.problem("{commit} %q resolves in the session's repository, and this caller has no session folder", rev)
 		return nil
 	}
-	out, err := gitValue(w.ctx, w.d.gitExecution(), gitTask{Kind: gitTaskSeedArtifact, Lane: gitInteractive}, func(ctx context.Context, client *attngit.Client) ([]byte, error) {
+	out, err := gitValue(w.ctx, w.d.gitExecution(), gitTask{Kind: gitTaskSeedFile, Lane: gitInteractive}, func(ctx context.Context, client *attngit.Client) ([]byte, error) {
 		return client.OutputInRepository(ctx, attngit.OpMetadata, w.msg.Folder, w.msg.GitEnvironment, "rev-parse", "--verify", rev+"^{commit}")
 	})
 	if err != nil {

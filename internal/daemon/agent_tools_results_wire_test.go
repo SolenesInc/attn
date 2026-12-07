@@ -187,7 +187,7 @@ func TestAToolCallDoesTheCallersWorkInTheFolderTheSessionStartedIn(t *testing.T)
 	full := strings.TrimSpace(string(head))
 
 	write("plan.md", "the plan\n")
-	var attached protocol.SeedArtifactResult
+	var attached protocol.SeedFileResult
 	structured("seed_attach", map[string]any{"seed": seed, "path": "plan.md", "mode": "move"}, &attached)
 	if protocol.Deref(attached.SourcePath) != filepath.Join(shop, "plan.md") {
 		t.Errorf("seed_attach of plan.md moved %q, want %s, the file in the session's folder", protocol.Deref(attached.SourcePath), filepath.Join(shop, "plan.md"))
@@ -195,13 +195,13 @@ func TestAToolCallDoesTheCallersWorkInTheFolderTheSessionStartedIn(t *testing.T)
 	if _, err := os.Stat(filepath.Join(shop, "plan.md")); !os.IsNotExist(err) {
 		t.Errorf("plan.md is still in the session's folder after a move: %v", err)
 	}
-	var retried protocol.SeedArtifactResult
+	var retried protocol.SeedFileResult
 	structured("seed_attach", map[string]any{"seed": seed, "path": "plan.md", "mode": "move"}, &retried)
 	if protocol.Deref(retried.OperationID) != protocol.Deref(attached.OperationID) || !protocol.Deref(retried.Recovered) {
 		t.Errorf("seed_attach of plan.md again after the move answered operation %q recovered %v, want the first call's operation %q recovered", protocol.Deref(retried.OperationID), protocol.Deref(retried.Recovered), protocol.Deref(attached.OperationID))
 	}
 
-	var detached protocol.SeedArtifactResult
+	var detached protocol.SeedFileResult
 	structured("seed_detach", map[string]any{"seed": seed, "path": "plan.md", "to": "plan-back.md"}, &detached)
 	if got, err := os.ReadFile(filepath.Join(shop, "plan-back.md")); err != nil || string(got) != "the plan\n" {
 		t.Errorf("seed_detach to plan-back.md left %q, %v in the session's folder; want the plan", got, err)

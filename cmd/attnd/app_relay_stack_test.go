@@ -170,11 +170,11 @@ func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpe
 	awaitMachineNotebook(t, w.app, row.ID, protocol.OutpostNotebookStateInSync)
 	relayed := w.laptop.TrustedApp()
 	seed := plant(t, w.home, "Laptop files", "-m", "Files the laptop's app brings in and takes out")
-	transfer := func(msg protocol.SeedArtifactTransferMessage) protocol.SeedArtifactTransferResultMessage {
+	transfer := func(msg protocol.SeedFileTransferMessage) protocol.SeedFileTransferResultMessage {
 		t.Helper()
 		id := uuid.NewString()
-		msg.Cmd, msg.RequestID, msg.SeedID, msg.Host = protocol.CmdSeedArtifactTransfer, &id, seed.ID, &row.ID
-		answer := testworld.Request(relayed, msg, protocol.EventSeedArtifactTransferResult, func(r protocol.SeedArtifactTransferResultMessage) bool { return r.RequestID == id })
+		msg.Cmd, msg.RequestID, msg.SeedID, msg.Host = protocol.CmdSeedFileTransfer, &id, seed.ID, &row.ID
+		answer := testworld.Request(relayed, msg, protocol.EventSeedFileTransferResult, func(r protocol.SeedFileTransferResultMessage) bool { return r.RequestID == id })
 		if !answer.Success {
 			t.Fatalf("%s from the relayed app on the laptop's disk: %s", msg.Operation, protocol.Deref(answer.Error))
 		}
@@ -182,7 +182,7 @@ func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpe
 	}
 	source := filepath.Join(w.laptop.Dir, "from-laptop.md")
 	writeFileAt(t, source, "written on the laptop")
-	copied := transfer(protocol.SeedArtifactTransferMessage{Operation: "copy", SourcePath: &source})
+	copied := transfer(protocol.SeedFileTransferMessage{Operation: "copy", SourcePath: &source})
 	if into := copied.Result.DestinationPath; !strings.HasPrefix(into, w.laptop.Dir+string(filepath.Separator)) {
 		t.Fatalf("the copy ran into %s, want the laptop's copy of the Notebook under %s", into, w.laptop.Dir)
 	}
@@ -191,9 +191,9 @@ func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpe
 		t.Fatalf("the home's seed folder after the copy returned: %q, %v", data, err)
 	}
 	targetID := uuid.NewString()
-	located := testworld.Request(relayed, protocol.SeedArtifactTargetMessage{
-		Cmd: protocol.CmdSeedArtifactTarget, RequestID: targetID, SeedID: seed.ID, RelativeTarget: "from-laptop.md", Purpose: "artifact", Host: &row.ID,
-	}, protocol.EventSeedArtifactTargetResult, func(r protocol.SeedArtifactTargetResultMessage) bool { return r.RequestID == targetID })
+	located := testworld.Request(relayed, protocol.SeedFileTargetMessage{
+		Cmd: protocol.CmdSeedFileTarget, RequestID: targetID, SeedID: seed.ID, RelativeTarget: "from-laptop.md", Purpose: "file", Host: &row.ID,
+	}, protocol.EventSeedFileTargetResult, func(r protocol.SeedFileTargetResultMessage) bool { return r.RequestID == targetID })
 	if !located.Success {
 		t.Fatalf("where the seed's file is on the laptop: %s", protocol.Deref(located.Error))
 	}
@@ -205,7 +205,7 @@ func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpe
 	if err := os.MkdirAll(filepath.Dir(out), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	detached := transfer(protocol.SeedArtifactTransferMessage{Operation: "detach", Filename: protocol.Ptr("from-laptop.md"), DestinationPath: &out})
+	detached := transfer(protocol.SeedFileTransferMessage{Operation: "detach", Filename: protocol.Ptr("from-laptop.md"), DestinationPath: &out})
 	if from := detached.Result.SourcePath; !strings.HasPrefix(from, w.laptop.Dir+string(filepath.Separator)) {
 		t.Fatalf("the detach ran from %s, want the laptop's copy of the Notebook under %s", from, w.laptop.Dir)
 	}

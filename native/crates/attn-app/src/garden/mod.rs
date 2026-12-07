@@ -1,8 +1,8 @@
-mod artifacts;
 mod authorization;
 mod board;
 mod checks;
 mod continuation;
+mod files;
 mod handover;
 pub(crate) mod model;
 mod reading;
@@ -1467,7 +1467,7 @@ pub(crate) fn read_bodies(state: &State) -> Vec<ReadBody> {
                 seed: id.clone(),
                 body: document.seed.body.clone(),
                 files: document
-                    .artifacts
+                    .files
                     .iter()
                     .map(|a| (a.filename.clone(), a.size, a.modified_at.clone()))
                     .collect(),

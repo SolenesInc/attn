@@ -1056,10 +1056,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 			d.sendNotificationMarkReadWSResult(client, protocol.Deref(notifMark.RequestID), notifMark.NotificationID)
 		})
 
-	case protocol.CmdSeedArtifactTransfer:
-		d.life.Go("handleSeedArtifactTransferWS", func() { d.handleSeedArtifactTransferWS(client, msg.(*protocol.SeedArtifactTransferMessage)) })
-	case protocol.CmdSeedArtifactTarget:
-		d.life.Go("handleSeedArtifactTarget", func() { d.handleSeedArtifactTarget(client, msg.(*protocol.SeedArtifactTargetMessage)) })
+	case protocol.CmdSeedFileTransfer:
+		d.life.Go("handleSeedFileTransferWS", func() { d.handleSeedFileTransferWS(client, msg.(*protocol.SeedFileTransferMessage)) })
+	case protocol.CmdSeedFileTarget:
+		d.life.Go("handleSeedFileTarget", func() { d.handleSeedFileTarget(client, msg.(*protocol.SeedFileTargetMessage)) })
 	case protocol.CmdSeedResume:
 		d.life.Go("handleSeedResume", func() { d.handleSeedResume(client, msg.(*protocol.SeedResumeMessage)) })
 	case protocol.CmdSeedSendToChief:
