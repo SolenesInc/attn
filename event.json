@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Deleting home_move_test.go leaves a home move's secrets and per-machine state untested",
+  "at": "2026-12-07T21:21:00.769Z",
+  "detail": "168c32d7b deleted internal/store home_move_test.go. Nothing at HEAD tests: (a) keepMovedSecrets falls back to the database when the keychain refuses or hangs (store/secrets.go:218-278), so a regression loses the secret; (b) SetSecret while fenced returns ErrFenced before touching the keychain, and refuses overwrite or clear when the keychain is gone (secrets.go:104-154); (c) adapter_terminals and supervised_parks stay per machine, and a moved outpost's session_runtime.home_id gets the new home id (store/home_move.go:18,111-199). cmd/attnd/secret_keychain_stack_test.go uses only a keychain that accepts or none; its Refuse() is on an apply, not a move. Verified by a fresh subagent: no remaining test fails on regression.\nFix: restore these three tests. (a) and (b) are store-level; (c) could be a stack assertion in cmd/attnd/home_move_stack_test.go."
+}
