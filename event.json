@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Cmd+Shift+E no longer settles the turn while a chat tile holds the keyboard",
+  "at": "2026-12-07T13:35:44.348Z",
+  "detail": "Cmd+Shift+E no longer settles the turn while a chat tile holds the keyboard on macOS.\n\nnative/crates/attn-app/src/chat/talk.rs:39 defines EFFORT_CHORD = \"mod+shift+e\", handled in talk::chords (~talk.rs:1347). It collides with Action::SessionSettle, the macOS default \"Settle turn\" (native/crates/attn-app/src/keymap.rs:577). Linux uses mod+alt+e, so no collision there.\n\nChat chords run before the keymap: non-field keys.rs:206 (chat::on_key -> talk::chords); field keys.rs:587 (chat::on_field_key, new in this commit) runs before state.keymap.press at keys.rs:591. Before f6972b1dc the composer's keymap ran first, so Cmd+Shift+E settled from the composer.\n\nTrigger: macOS, chat tile holding the keyboard (composer focused or not), chat names a model. Press Cmd+Shift+E: the effort picker opens and the turn is not settled. Settle is a core queue-mode action; the user can no longer settle a chat from the keyboard where they work.\n\nFix: choose an effort chord no default binding uses (check MAC and LINUX tables in keymap.rs), or make chat chords yield to the keymap / register them in the keymap so collision checks see them. The wire test at tests/wire/chat_tile.rs ~2199 presses mod+shift+e and should assert the new chord and that settle still works.\n"
+}
