@@ -160,6 +160,35 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		}
 	})
 
+	t.Run("names are unique within an owner, and only the publisher withdraws", func(t *testing.T) {
+		neighbor := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+		w.Launched(neighbor)
+		theirs, err := a.publish(neighbor, "launcher.html", "<!doctype html><p>their launcher</p>", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if theirs.Artifact.ID == launcher.Artifact.ID || theirs.Artifact.Version != 1 {
+			t.Fatalf("another session's launcher answered %+v, want an artifact of its own", theirs.Artifact)
+		}
+		if _, _, body := a.get(hostOf(launcher.Artifact.ID), http.MethodGet, "/", nil); !strings.Contains(body, "launcher v2") {
+			t.Fatalf("after another session published its launcher, ours serves %q, want version 2", body)
+		}
+		var refused protocol.ArtifactWithdrawResult
+		if err := w.Client().RunCommand("artifact withdraw", protocol.SessionID(neighbor), map[string]any{"artifact": launcher.Artifact.ID}, &refused); err == nil || !strings.Contains(err.Error(), "not yours") {
+			t.Fatalf("another session withdrawing our launcher answered %v, want a refusal", err)
+		}
+	})
+
+	t.Run("states given with unchanged bytes are named as not applied", func(t *testing.T) {
+		again, err := a.publish(agent, "launcher.html", "<!doctype html><p>launcher v2</p>", map[string]any{"states": "c"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !again.Unchanged || strings.Join(again.Artifact.States, ",") != "a,b" || len(again.Warnings) != 1 {
+			t.Fatalf("unchanged bytes with new states answered %+v, want unchanged, states a,b and one warning", again)
+		}
+	})
+
 	t.Run("a withdrawn artifact is gone", func(t *testing.T) {
 		var withdrawn protocol.ArtifactWithdrawResult
 		if err := w.Client().RunCommand("artifact withdraw", protocol.SessionID(agent), map[string]any{"artifact": "launcher"}, &withdrawn); err != nil {
@@ -172,8 +201,12 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		if err := w.Client().RunCommand("artifact list", protocol.SessionID(agent), map[string]any{}, &listed); err != nil {
 			t.Fatal(err)
 		}
-		if len(listed.Artifacts) != 1 || listed.Artifacts[0].Name != "other" {
-			t.Fatalf("artifact list shows %+v, want only other", listed.Artifacts)
+		if len(listed.Artifacts) != 2 || listed.Artifacts[0].ID == launcher.Artifact.ID || listed.Artifacts[1].ID == launcher.Artifact.ID {
+			t.Fatalf("artifact list shows %+v, want the neighbor's launcher and other", listed.Artifacts)
+		}
+		setSetting(t, app, "artifacts_enabled", "false")
+		if err := w.Client().RunCommand("artifact withdraw", protocol.SessionID(agent), map[string]any{"artifact": "other"}, &withdrawn); err != nil {
+			t.Fatalf("withdraw with artifacts off answered %v, want the way out to stay open", err)
 		}
 	})
 }

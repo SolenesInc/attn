@@ -2,7 +2,7 @@
 
 An agent publishes one self-contained HTML file to the home, and an ask links to
 it. The home keeps every version. Each artifact has its own web origin,
-`art-<id>.localhost` on the daemon's port, under a policy that blocks every
+`<id>.localhost` on the daemon's port, where the id starts `art-`, under a policy that blocks every
 request off the artifact. An outpost's daemon answers the same address by
 fetching from the home over the bridge and keeps no copy. Off by default behind
 `artifacts_enabled`.
@@ -10,7 +10,7 @@ fetching from the home over the bridge and keeps no copy. Off by default behind
 ## Sub-features
 
 - `artifact-publish`: fold a file's relative images, stylesheets, scripts, audio and video into one file and publish it, or a new version of it. The same bytes add nothing. A publish with no states or width keeps the last version's. Above 12 MiB is refused, above 2 MiB warns.
-- `artifact-list`, `artifact-show`: the profile's artifacts with their sizes; one artifact with its versions.
+- `artifact-list`, `artifact-show`: the profile's artifacts with their sizes; one artifact with its versions. Both, and withdraw, work with the setting off, so the user can reclaim the bytes.
 - `artifact-withdraw`: the publisher, the tender of the owner seed or the user withdraws an artifact and its bytes.
 - `artifact-host`: `/` serves the latest version, `/v/<n>` version n, `/events` an event stream with one `version` event per new version and `withdrawn` at the end.
 
@@ -22,8 +22,7 @@ fetching from the home over the bridge and keeps no copy. Off by default behind
 
 ### People
 
-- A browser at `http://<address id>.localhost:<daemon port>/` on the home or an outpost.
-- Their own shell: `attn settings set artifacts_enabled true|false`.
+- A browser at `http://<id>.localhost:<daemon port>/` on the home or an outpost.
 
 ### Triggers
 
@@ -33,8 +32,8 @@ fetching from the home over the bridge and keeps no copy. Off by default behind
 
 Preconditions: a named instance (`make install INSTANCE=<name>`), `./attn settings set artifacts_enabled true`, and an agent session to publish from, since an artifact belongs to the seed the session tends or to the session.
 
-1. From the agent's session, `attn artifact publish page.html --states a,b` prints the name, the address `attn://artifact/art-<id>`, the version and the size.
-2. `curl -sI -H "Host: art-<id>.localhost:<port>" http://127.0.0.1:<port>/` answers 200 with `Content-Security-Policy: default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'`.
+1. From the agent's session, `attn artifact publish page.html --states a,b` prints the name, the address `attn://artifact/<id>`, the version and the size.
+2. `curl -sI -H "Host: <id>.localhost:<port>" http://127.0.0.1:<port>/` answers 200 with `Content-Security-Policy: default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'`.
 3. Publishing the same file again prints `unchanged`; changing it and publishing prints version 2, and a held `curl -N .../events` prints `event: version` with `data: 2`.
 4. `attn artifact withdraw <name>` makes the address answer 410.
 

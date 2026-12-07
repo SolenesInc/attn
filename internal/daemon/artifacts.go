@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,7 +54,6 @@ type artifactChanged struct {
 
 type artifactPublish struct {
 	Session protocol.SessionID `json:"session"`
-	Profile string             `json:"profile"`
 	Name    string             `json:"name"`
 	States  []string           `json:"states"`
 	Width   int                `json:"width"`
@@ -136,9 +136,6 @@ func artifactStates(given string) []string {
 }
 
 func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a command.ArtifactPublishArgs) (any, error) {
-	if !d.on(setting.ArtifactsEnabled) {
-		return nil, setting.ArtifactsEnabled.Refusal()
-	}
 	path, found, err := d.callerPath(ctx, c, callerFile("path", a.Path))
 	if err != nil {
 		return nil, err
@@ -157,7 +154,7 @@ func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a com
 	if len(body) > artifactsnap.WarnBytes {
 		warnings = append(warnings, fmt.Sprintf("the artifact holds %.1f MiB, so it reaches a phone slowly", float64(len(body))/(1<<20)))
 	}
-	request := artifactPublish{Session: c.Session, Profile: c.Profile, Name: name, States: artifactStates(a.States), Width: int(protocol.Deref(a.Width))}
+	request := artifactPublish{Session: c.Session, Name: name, States: artifactStates(a.States), Width: int(protocol.Deref(a.Width))}
 	var result protocol.ArtifactPublishResult
 	if d.enrollmentStatus().IsOutpost() {
 		result, err = d.publishArtifactOnHome(ctx, request, body)
@@ -171,24 +168,40 @@ func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a com
 	return found.explain(result, nil)
 }
 
-func (d *Daemon) artifactOwner(session protocol.SessionID) (store.ArtifactOwner, error) {
+// callerOwners lists who may own the session's artifacts, the owner of a new one first: the seed it tends, then the
+// session, whose artifacts from before it tended the seed keep their names.
+func (d *Daemon) callerOwners(session protocol.SessionID) ([]store.ArtifactOwner, error) {
 	if session == "" {
-		return store.ArtifactOwner{}, command.Refuse(command.CodeUsage, "an artifact belongs to the seed a session tends or to the session; run this from an agent's session, or pass --session")
+		return nil, command.Refuse(command.CodeUsage, "an artifact belongs to the seed a session tends or to the session; run this from an agent's session, or pass --session")
 	}
+	owners := []store.ArtifactOwner{}
 	if seed, ok := d.tendedStakeOf(session); ok {
-		return store.ArtifactOwner{SeedID: seed.ID}, nil
+		owners = append(owners, store.ArtifactOwner{SeedID: seed.ID})
 	}
-	return store.ArtifactOwner{SessionID: string(session)}, nil
+	return append(owners, store.ArtifactOwner{SessionID: string(session)}), nil
+}
+
+func (d *Daemon) liveArtifactNamed(session protocol.SessionID, name string) (store.Artifact, store.ArtifactOwner, error) {
+	owners, err := d.callerOwners(session)
+	if err != nil {
+		return store.Artifact{}, store.ArtifactOwner{}, err
+	}
+	for _, owner := range owners {
+		a, err := d.store.LiveArtifact(d.profileOfSession(session), owner, name)
+		if !errors.Is(err, store.ErrArtifactNotFound) {
+			return a, owner, err
+		}
+	}
+	return store.Artifact{}, owners[0], store.ErrArtifactNotFound
 }
 
 func (d *Daemon) publishArtifact(p artifactPublish, body []byte) (protocol.ArtifactPublishResult, error) {
-	owner, err := d.artifactOwner(p.Session)
-	if err != nil {
-		return protocol.ArtifactPublishResult{}, err
+	if !d.on(setting.ArtifactsEnabled) {
+		return protocol.ArtifactPublishResult{}, setting.ArtifactsEnabled.Refusal()
 	}
-	profile := p.Profile
-	if profile == "" {
-		profile = d.profileOfSession(p.Session)
+	_, owner, err := d.liveArtifactNamed(p.Session, p.Name)
+	if err != nil && !errors.Is(err, store.ErrArtifactNotFound) {
+		return protocol.ArtifactPublishResult{}, err
 	}
 	id, err := shortid.New(artifactIDPrefix)
 	if err != nil {
@@ -207,16 +220,19 @@ func (d *Daemon) publishArtifact(p artifactPublish, body []byte) (protocol.Artif
 		return os.Rename(staged, artifactFile(id, sha))
 	}
 	artifact, unchanged, err := d.store.PublishArtifact(store.ArtifactPublish{
-		NewID: id, ProfileID: profile, Owner: owner, Name: p.Name, SHA256: sha, Bytes: len(body),
+		NewID: id, ProfileID: d.profileOfSession(p.Session), Owner: owner, Name: p.Name, SHA256: sha, Bytes: len(body),
 		States: p.States, Width: p.Width, By: string(p.Session), At: time.Now(),
 	}, keep, artifactChangedFact)
 	if err != nil {
 		return protocol.ArtifactPublishResult{}, err
 	}
+	warnings := []string{}
 	if !unchanged {
 		d.announceCommitted()
+	} else if latest := artifact.Latest(); p.States != nil && !slices.Equal(p.States, latest.States) || p.Width != 0 && p.Width != latest.Width {
+		warnings = append(warnings, "the page is the latest version's, so its states and width stay as they were; a version of new bytes takes new ones")
 	}
-	return protocol.ArtifactPublishResult{Artifact: artifactSummary(artifact), Unchanged: unchanged, Warnings: []string{}}, nil
+	return protocol.ArtifactPublishResult{Artifact: artifactSummary(artifact), Unchanged: unchanged, Warnings: warnings}, nil
 }
 
 func artifactChangedFact(a store.Artifact) store.BusEvent {
@@ -232,15 +248,7 @@ func (d *Daemon) callerArtifact(c command.Caller, named string) (store.Artifact,
 		}
 		return a, err
 	}
-	owner, err := d.artifactOwner(c.Session)
-	if err != nil {
-		return store.Artifact{}, err
-	}
-	profile := c.Profile
-	if profile == "" {
-		profile = d.profileOfSession(c.Session)
-	}
-	a, err := d.store.LiveArtifact(profile, owner, named)
+	a, _, err := d.liveArtifactNamed(c.Session, named)
 	if errors.Is(err, store.ErrArtifactNotFound) {
 		return store.Artifact{}, notFound
 	}
@@ -248,9 +256,6 @@ func (d *Daemon) callerArtifact(c command.Caller, named string) (store.Artifact,
 }
 
 func (d *Daemon) runArtifactList(_ context.Context, c command.Caller, _ command.ArtifactListArgs) (any, error) {
-	if !d.on(setting.ArtifactsEnabled) {
-		return nil, setting.ArtifactsEnabled.Refusal()
-	}
 	profile := c.Profile
 	if profile == "" {
 		profile = d.profileOfSession(c.Session)
@@ -267,9 +272,6 @@ func (d *Daemon) runArtifactList(_ context.Context, c command.Caller, _ command.
 }
 
 func (d *Daemon) runArtifactShow(_ context.Context, c command.Caller, a command.ArtifactShowArgs) (any, error) {
-	if !d.on(setting.ArtifactsEnabled) {
-		return nil, setting.ArtifactsEnabled.Refusal()
-	}
 	artifact, err := d.callerArtifact(c, a.Artifact)
 	if err != nil {
 		return nil, err
@@ -301,9 +303,6 @@ func (d *Daemon) mayWithdrawArtifact(session protocol.SessionID, a store.Artifac
 }
 
 func (d *Daemon) runArtifactWithdraw(_ context.Context, c command.Caller, a command.ArtifactWithdrawArgs) (any, error) {
-	if !d.on(setting.ArtifactsEnabled) {
-		return nil, setting.ArtifactsEnabled.Refusal()
-	}
 	artifact, err := d.callerArtifact(c, a.Artifact)
 	if err != nil {
 		return nil, err
@@ -377,7 +376,7 @@ func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string
 	switch {
 	case r.URL.Path == "/":
 	case r.URL.Path == "/events":
-		d.serveArtifactEvents(w, r, artifact)
+		d.serveArtifactEvents(w, r, artifact.ID)
 		return
 	case strings.HasPrefix(r.URL.Path, "/v/"):
 		n, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/v/"))
@@ -404,10 +403,10 @@ func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string
 	}
 }
 
-func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, artifact store.Artifact) {
+func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id string) {
 	changes := make(chan artifactChanged, 8)
 	unsubscribe := d.eventBus.Subscribe(bus.Filter{FactArtifactChanged}, func(ev bus.Event) {
-		if ev.Subject != artifact.ID {
+		if ev.Subject != id {
 			return
 		}
 		if change, ok := decodeFact[artifactChanged](d, ev); ok {
@@ -428,7 +427,8 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, art
 		_, err := fmt.Fprintf(w, "event: %s\ndata: %d\n\n", event, change.Version)
 		return err == nil && flusher.Flush() == nil && !change.Withdrawn
 	}
-	if !send(artifactChanged{Version: artifact.Latest().Version}) {
+	artifact, err := d.store.Artifact(id)
+	if err != nil || !send(artifactChanged{Version: artifact.Latest().Version, Withdrawn: !artifact.WithdrawnAt.IsZero()}) {
 		return
 	}
 	for {
