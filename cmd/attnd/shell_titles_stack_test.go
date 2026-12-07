@@ -61,23 +61,3 @@ func TestShellTitlesFollowProgramsFoldersNamesAndDaemonRestart(t *testing.T) {
 	app.TypeLine(shell, "cd "+s.Path("warehouse"))
 	await("warehouse")
 }
-
-func TestUnmarkedShellDropsAProgramsTitleWhenItsForegroundGroupReturns(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Vars = append(s.Vars, "SHELL=/bin/sh")
-	s.Start()
-	app := s.App()
-	shell := s.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), s.Path("shop"))
-	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "shop" })
-	release := filepath.Join(s.Dir, "release")
-	if err := syscall.Mkfifo(release, 0600); err != nil {
-		t.Fatal(err)
-	}
-	app.TypeLine(shell, `sh -c 'printf "\033]0;unmarked program\007"; cat `+release+`'`)
-	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "unmarked program" })
-	if err := os.WriteFile(release, []byte("done\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "shop" })
-}

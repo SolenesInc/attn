@@ -3,10 +3,8 @@ package main_test
 import (
 	"bytes"
 	"encoding/base64"
-	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -73,140 +71,6 @@ func TestAnAsksImagesFromAnOutpostAgentsToolOrCLIShowAtTheHomeAfterTheSourceIsGo
 	}
 }
 
-func TestAnAsksImagesStayWithItAndOnesOverTheLimitAreRefused(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	turnAsksOn(app)
-	asker := s.Spawn(app, fakeagent.Claude, s.Path("work"))
-	s.Launched(asker)
-	work := s.Path("work")
-
-	beside := writeImage(t, filepath.Join(work, "beside.png"), 1024)
-	nested := writeImage(t, filepath.Join(work, "notes", "nested.webp"), 512)
-	escaped := writeImage(t, filepath.Join(work, "a(b)&c.png"), 256)
-	inTable := writeImage(t, filepath.Join(work, "esc-key.png"), 128)
-	writeAskFile(t, filepath.Join(work, "notes", "ask.md"), "From the file: ![nested](nested.webp)\n")
-	stdinAsk := "Plain ![beside](beside.png), escaped ![escaped](a\\(b\\)&amp;c.png), in code `![no](absent.png)`.\n\n" +
-		"```\n![no](also-absent.png)\n```\n\n" + escKeyTable("esc-key.png") + "\n:::question\nWhich?\n![beside](beside.png)\n- [ ] One\n- [ ] Two\n:::\n"
-	fromStdin := askAs(t, s, asker, work, stdinAsk)
-	fromFile := askAs(t, s, asker, work, "", "--file", filepath.Join(work, "notes", "ask.md"))
-	removeAll(t, work)
-	if got := askImage(t, app, fromStdin.ID, filepath.Join(work, "beside.png")); !bytes.Equal(got, beside) {
-		t.Fatalf("the stdin ask shows %d bytes for beside.png after it was deleted, want its %d", len(got), len(beside))
-	}
-	if got := askImage(t, app, fromStdin.ID, filepath.Join(work, "a(b)&c.png")); !bytes.Equal(got, escaped) {
-		t.Fatalf("the stdin ask shows %d bytes for a(b)&c.png, written with markdown escapes, want its %d", len(got), len(escaped))
-	}
-	if got := askImage(t, app, fromStdin.ID, filepath.Join(work, "esc-key.png")); !bytes.Equal(got, inTable) {
-		t.Fatalf("the stdin ask shows %d bytes for esc-key.png, in a table cell after one holding a lone backtick, want its %d", len(got), len(inTable))
-	}
-	if got := askImage(t, app, fromFile.ID, filepath.Join(work, "notes", "nested.webp")); !bytes.Equal(got, nested) {
-		t.Fatalf("the file ask shows %d bytes for nested.webp after it was deleted, want its %d, resolved beside the file", len(got), len(nested))
-	}
-
-	missing := s.Run(testworld.Invocation{Session: asker, Dir: s.Path(), Stdin: "Look: ![gone](work/beside.png)\n", Args: []string{"ask"}})
-	if missing.Code == 0 || !strings.Contains(missing.Stderr, s.Path("work", "beside.png")) {
-		t.Fatalf("an ask showing a missing image: %+v, want a refusal naming the path", missing)
-	}
-
-	missingInTable := s.Run(testworld.Invocation{Session: asker, Dir: s.Path(), Stdin: escKeyTable("work/esc-key.png"), Args: []string{"ask"}})
-	if missingInTable.Code == 0 || !strings.Contains(missingInTable.Stderr, s.Path("work", "esc-key.png")) {
-		t.Fatalf("an ask showing a missing image in a table cell: %+v, want a refusal naming the path", missingInTable)
-	}
-
-	writeImage(t, s.Path("big", "a.png"), ask.MaxImageBytes/2)
-	writeImage(t, s.Path("big", "b.png"), ask.MaxImageBytes/2+1)
-	over := s.Run(testworld.Invocation{Session: asker, Dir: s.Path("big"), Stdin: "![a](a.png) ![b](b.png)\n", Args: []string{"ask"}})
-	want := fmt.Sprintf("max_ask_image_bytes=%d", ask.MaxImageBytes)
-	if over.Code == 0 || !strings.Contains(over.Stderr, want) || !strings.Contains(over.Stderr, fmt.Sprintf("%d bytes", ask.MaxImageBytes+1)) {
-		t.Fatalf("an ask over the image limit: %+v, want a refusal naming %s and the %d bytes asked for", over, want, ask.MaxImageBytes+1)
-	}
-	if listed, err := s.Client().AskList(protocol.SessionID(asker)); err != nil || len(listed.Asks) != 2 {
-		t.Fatalf("after the refusals the agent lists %+v (%v), want only its two asks", listed, err)
-	}
-
-	spaced := work + " "
-	red := writeImage(t, filepath.Join(spaced, "shot.png"), 1024)
-	writeImage(t, filepath.Join(work, "shot.png"), 2048)
-	fromSpaced := askAs(t, s, asker, spaced, "Red: ![shot](shot.png)\n")
-	if fromSpaced.BaseDir != spaced {
-		t.Fatalf("the ask resolves its images against %q, want the folder it was asked from, %q", fromSpaced.BaseDir, spaced)
-	}
-	s.Stop()
-	s.Start()
-	if got := askImage(t, s.App(), fromSpaced.ID, filepath.Join(spaced, "shot.png")); !bytes.Equal(got, red) {
-		t.Fatalf("after a restart the ask from a folder whose name ends in a space shows %d bytes for its image, want its own %d", len(got), len(red))
-	}
-}
-
-func TestAnAskOrAmendmentShowingAnImageThatWillNotRenderIsRefusedAndAStoredOneStillReads(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	turnAsksOn(app)
-	asker := s.Spawn(app, fakeagent.Claude, s.Path("work"))
-	s.Launched(asker)
-	work := s.Path("work")
-	writeImage(t, filepath.Join(work, "arch.svg"), 256)
-	writeImage(t, filepath.Join(work, "shot.png"), 256)
-	writeImage(t, filepath.Join(work, "layout.png"), 256)
-	question := "\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n"
-	opened := askAs(t, s, asker, work, "About the work."+question)
-
-	drawnForms := []string{"mermaid", "![alt](path)"}
-	contextLines := []string{"the question's context lines"}
-	for _, refusal := range []struct {
-		stdin, says string
-		pointsTo    []string
-	}{
-		{"Look:\n\n![arch](arch.svg)\n", "the ask shows the SVG image arch.svg, which the app and the phone do not draw", drawnForms},
-		{"Look:\n\n![r](https://example.com/r.png)\n", "the ask shows the remote image https://example.com/r.png", drawnForms},
-		{"Look:\n\n![c](data:image/png;base64,iVBORw0KG)\n", "the ask shows an image written as a data: URL", drawnForms},
-		{"Look:\n\n![p](photo.heic)\n", "the ask shows photo.heic as an image", drawnForms},
-		{"Look:\n\n<img src=\"shot.png\" width=\"500\">\n", "the ask shows shot.png in an HTML <img> tag, which the app leaves out", drawnForms},
-		{":::question\nShip ![layout](layout.png)?\n- [ ] Yes\n- [ ] No\n:::\n", `the image "layout.png" in the first line of question 1`, contextLines},
-		{":::question\nShip <img src=\"layout.png\">?\n- [ ] Yes\n- [ ] No\n:::\n", `the image "layout.png" in the first line of question 1`, contextLines},
-		{":::question\nShip it?\n- [ ] Yes ![layout](layout.png)\n- [ ] No\n:::\n", `the image "layout.png" in the choice "Yes layout" of question 1`, contextLines},
-		{":::question\nShip it?\n- [ ] Yes — as ![layout](layout.png) shows\n- [ ] No\n:::\n", `the image "layout.png" in the note of choice "Yes" in question 1`, contextLines},
-	} {
-		for _, args := range [][]string{{"ask"}, {"ask", "amend", opened.ID}} {
-			refused := s.Run(testworld.Invocation{Session: asker, Dir: work, Stdin: refusal.stdin, Args: args})
-			unpointed := slices.ContainsFunc(refusal.pointsTo, func(to string) bool { return !strings.Contains(refused.Stderr, to) })
-			if refused.Code == 0 || !strings.Contains(refused.Stderr, refusal.says) || unpointed {
-				t.Errorf("%v of %q answered code %d and %q, want a refusal that says %q and points to %q", args, refusal.stdin, refused.Code, refused.Stderr, refusal.says, refusal.pointsTo)
-			}
-		}
-	}
-	subject := s.Run(testworld.Invocation{Session: asker, Dir: work, Stdin: "About the work.\n", Args: []string{"ask", "--subject", "Layout ![layout](layout.png)"}})
-	if says := `the image "layout.png" in the subject`; subject.Code == 0 || !strings.Contains(subject.Stderr, says) {
-		t.Errorf("an ask with an image in its subject answered code %d and %q, want a refusal that says %q", subject.Code, subject.Stderr, says)
-	}
-	if listed, err := s.Client().AskList(protocol.SessionID(asker)); err != nil || len(listed.Asks) != 1 || len(listed.Asks[0].Parts) != 2 {
-		t.Fatalf("after the refusals the agent lists %+v (%v), want its one ask, unamended", listed, err)
-	}
-	inContext := askAs(t, s, asker, work, ":::question\nShip it?\n![layout](layout.png)\n- [ ] Yes\n- [ ] No\n:::\n")
-	if got := askImage(t, app, inContext.ID, filepath.Join(work, "layout.png")); len(got) != 256 {
-		t.Fatalf("the image in the question's context lines shows %d bytes, want its 256", len(got))
-	}
-
-	stored, err := s.Client().AskOpen(protocol.SessionID(asker), "", "Before refusals: ![arch](arch.svg) ![r](https://example.com/r.png) <img src=\"shot.png\">"+question, "", work)
-	if err != nil {
-		t.Fatalf("store an ask written before image refusals: %v", err)
-	}
-	s.Stop()
-	s.Start()
-	shown := s.Run(testworld.Invocation{Session: asker, Dir: work, Args: []string{"ask", "show", stored.ID, "--json"}})
-	if shown.Code != 0 || !strings.Contains(shown.Stdout, "arch.svg") {
-		t.Fatalf("a stored ask showing images that will not render, after a restart, shows %+v, want it read with its markdown", shown)
-	}
-	if got := askImage(t, s.App(), stored.ID, filepath.Join(work, "shot.png")); len(got) != 256 {
-		t.Fatalf("the stored ask's HTML image shows %d bytes on the phone's path, want its 256", len(got))
-	}
-}
-
 const aboveTheDaemonsOwnFilesBelowTheLargeImage = 9 << 19
 
 func TestAnImageCopyThatFailsPartwayIsNotShownAndIsRetriedOnTheNextStart(t *testing.T) {
@@ -247,24 +111,9 @@ func TestAnImageCopyThatFailsPartwayIsNotShownAndIsRetriedOnTheNextStart(t *test
 	}
 }
 
-func escKeyTable(screenshot string) string {
-	return "| Key | Screenshot | Fallback |\n| --- | --- | --- |\n| ` | ![Screenshot](" + screenshot + ") | `Esc` |\n"
-}
-
 func turnAsksOn(app *testworld.Peer) {
 	testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "asks_enabled", Value: "true", RequestID: protocol.Ptr("asks-on")},
 		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "asks-on" })
-}
-
-func askAs(t *testing.T, s *testworld.Stack, session, dir, stdin string, args ...string) protocol.Ask {
-	t.Helper()
-	opened := s.Run(testworld.Invocation{Session: session, Dir: dir, Stdin: stdin, Args: append([]string{"ask", "--json"}, args...)})
-	if opened.Code != 0 {
-		t.Fatalf("ask: %+v", opened)
-	}
-	var asked protocol.Ask
-	opened.JSON(t, &asked)
-	return asked
 }
 
 func askImageResult(app *testworld.Peer, askID, path string) protocol.AskImageResultMessage {

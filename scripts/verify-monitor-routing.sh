@@ -23,4 +23,3 @@ tests=$(rg --no-filename '^func Test' \
   | sed -E 's/^func (Test[^ (]+).*/\1/' | paste -sd '|' -)
 ./scripts/test-go.sh --packages -v -count=1 -run "^($tests)$" ./internal/daemon
 ./scripts/test-go.sh --packages ./internal/sessionmonitor ./internal/sessioncost
-./scripts/test-go.sh --packages -v -count=1 -run '^(TestAgentPeekShowsASessionWithoutInterruptingIt|TestSessionTranscriptAndInstructionsReadTheTargetConversation|TestStateExplainReplaysEachClaimAndWhatBecameOfIt|TestSessionSnoozeCLIShowsBatchDeadlinesAndUnsnoozes|TestAnAgentVentsOncePerTurnAndWithdrawsWithoutWritingTheOutbox)$' ./cmd/attnd

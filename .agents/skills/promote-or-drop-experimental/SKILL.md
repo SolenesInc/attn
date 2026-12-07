@@ -97,7 +97,7 @@ assumes off.
 
 | Surface | Where |
 |---|---|
-| Registry | `internal/setting/settings.go`; `internal/prompttest/testdata/settings-registry.json` and `settings-help.json` |
+| Registry | `internal/setting/settings.go` |
 | Generated | `make generate-types` rewrites `cli/protocol/src/go_values.rs` and `cli/testdata/` |
 | Daemon | Reads in `internal/daemon` and `internal/store`, `Refusal()` errors, and the session launch environment in `cmd/attn` and `internal/config` |
 | App | `setting::on` callers in `native/`, its page or nav entry in `native/crates/attn-app/src/settings/sections.rs` and `pages.rs`, and the palette commands that `native/crates/attn-app/src/palette/commands.rs` builds from `FEATURES` |

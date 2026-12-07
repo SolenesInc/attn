@@ -78,7 +78,7 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `native/crates/attn-app/tests/wire/app_actions.rs`, `native/crates/attn-app/tests/wire/connection.rs` (a failed start), `internal/daemon/analytics_wire_test.go`, `internal/daemon/analytics_enrich_wire_test.go`, `internal/daemon/analytics_mirror_wire_test.go`, `internal/daemon/analytics_ship_wire_test.go`, `internal/daemon/analytics_streams_wire_test.go`, `internal/daemon/analytics_runs_wire_test.go`, `internal/daemon/notice_runs_wire_test.go`.
-- Stack: `cmd/attnd/analytics_stack_test.go`, `cmd/attnd/analytics_outpost_stack_test.go`, `cmd/attnd/daemon_runs_stack_test.go`, `internal/daemon/analytics_mirror_stack_test.go`, `internal/daemon/analytics_samples_stack_test.go`, `cmd/attn-ingest/ingest_stack_test.go`.
+- Stack: `cmd/attnd/analytics_outpost_stack_test.go`, `cmd/attnd/daemon_runs_stack_test.go`, `internal/daemon/analytics_mirror_stack_test.go`, `internal/daemon/analytics_samples_stack_test.go`, `cmd/attn-ingest/ingest_stack_test.go`.
 - Kernel: `internal/analytics/redact_test.go`, `internal/daemon/daemon_run_test.go`.
 
 ## Gotchas

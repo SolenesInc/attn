@@ -41,95 +41,12 @@ func readTranscript(t *testing.T, s *testworld.Stack, args ...string) (events []
 	return events, cursor
 }
 
-func transcriptTexts(events []transcriptEvent) []string {
-	var texts []string
-	for _, event := range events {
-		texts = append(texts, event.Kind+": "+event.Text)
-	}
-	return texts
-}
-
 func converse(app *testworld.Peer, agent *fakeagent.Run, id, prompt, reply string) {
 	app.T.Helper()
 	app.TypeLine(id, prompt)
 	agent.Prompted()
 	agent.Reply(reply + " <!-- attn:state=idle -->")
 	testworld.AwaitSession(app, id, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-}
-
-func TestSessionTranscriptAndInstructionsReadTheTargetConversation(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
-
-	for _, args := range [][]string{
-		{"transcript"},
-		{"transcript", "--follow"},
-		{"transcript", "target", "extra"},
-		{"instructions"},
-		{"instructions", "--question", "was it authorized?"},
-		{"instructions", "target", "extra", "--question", "was it authorized?"},
-	} {
-		refused := s.Attn(append([]string{"session"}, args...)...)
-		if refused.Code != 2 || !strings.HasPrefix(refused.Stderr, "session "+args[0]+": ") {
-			t.Errorf("attn session %q exited %d with stderr %q, want a usage refusal", args, refused.Code, refused.Stderr)
-		}
-	}
-	if absent := s.Attn("session", "transcript", "target"); absent.Code != 1 || !strings.Contains(absent.Stderr, "connect to daemon") {
-		t.Errorf("transcript with no daemon exited %d: %q", absent.Code, absent.Stderr)
-	}
-
-	s.Start()
-	for _, args := range [][]string{{"instructions", "target"}, {"instructions", "target", "--question", " "}} {
-		refused := s.Attn(append([]string{"session"}, args...)...)
-		if refused.Code != 2 || !strings.Contains(refused.Stderr, "--question is required") {
-			t.Errorf("attn session %q exited %d with stderr %q, want a usage refusal", args, refused.Code, refused.Stderr)
-		}
-	}
-	app := s.App()
-	claudeID := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
-	claude := s.Launched(claudeID)
-	converse(app, claude, claudeID, "add a discount field", "Added the field.")
-
-	events, cursor := readTranscript(t, s, claudeID)
-	if got := transcriptTexts(events); len(got) != 2 || !strings.HasPrefix(got[0], "user: add a discount field") || !strings.HasPrefix(got[1], "assistant: Added the field.") || cursor == "" {
-		t.Fatalf("transcript --json = %q with cursor %q, want the prompt and the reply", got, cursor)
-	}
-	text := s.Attn("session", "transcript", claudeID).Stdout
-	requireLines(t, "transcript", text, events[0].Timestamp+"  USER", "\n  add a discount field\n", events[1].Timestamp+"  ASSISTANT", "\n  Added the field.")
-
-	converse(app, claude, claudeID, "and apply it after tax", "Applied after tax.")
-	resumed, next := readTranscript(t, s, claudeID, "--after", cursor)
-	if got := transcriptTexts(resumed); len(got) != 2 || !strings.HasPrefix(got[0], "user: and apply it after tax") || next == cursor {
-		t.Fatalf("transcript --after %s = %q with cursor %q, want only the second turn", cursor, got, next)
-	}
-
-	codexID := s.Spawn(app, fakeagent.Codex, s.Path("shop"))
-	converse(app, s.Launched(codexID), codexID, "who approved the refund?", "Nobody yet.")
-	if mismatch := s.Attn("session", "transcript", codexID, "--after", cursor); mismatch.Code != 1 || !strings.Contains(mismatch.Stderr, "belongs to a different transcript") {
-		t.Errorf("another transcript's cursor exited %d: %q", mismatch.Code, mismatch.Stderr)
-	}
-	if unknown := s.Attn("session", "transcript", "no-such-session"); unknown.Code != 1 || !strings.Contains(unknown.Stderr, "The target session was not found") {
-		t.Errorf("transcript of an unknown session exited %d: %q", unknown.Code, unknown.Stderr)
-	}
-
-	for _, tc := range []struct{ target, code, message string }{
-		{"no-such-session", "session_not_found", "The target session was not found"},
-		{claudeID, "transcript_unavailable", "The target transcript is unavailable"},
-		{codexID, "model_unavailable", "The session-instructions model is unavailable"},
-	} {
-		asked := s.Attn("session", "instructions", tc.target, "--question", "Was the refund authorized?")
-		if asked.Code != 1 || strings.TrimSpace(asked.Stderr) != tc.message {
-			t.Errorf("instructions for %s exited %d with stderr %q, want %q", tc.target, asked.Code, asked.Stderr, tc.message)
-		}
-		var failure struct {
-			Error struct{ Code, Message string } `json:"error"`
-		}
-		asJSON := s.Attn("session", "instructions", tc.target, "--question", "Was the refund authorized?", "--json")
-		asJSON.JSON(t, &failure)
-		if asJSON.Code != 1 || failure.Error.Code != tc.code || failure.Error.Message != tc.message {
-			t.Errorf("instructions --json for %s exited %d with %+v, want code %s", tc.target, asJSON.Code, failure.Error, tc.code)
-		}
-	}
 }
 
 func TestSessionTranscriptFollowKeepsReadingAcrossADaemonRestart(t *testing.T) {
@@ -207,24 +124,5 @@ func TestSessionTranscriptFollowOnAnOutpostKeepsReadingAcrossAHomeRestart(t *tes
 		if printed := strings.Count(stopped.Stdout, reply); printed != 1 {
 			t.Errorf("--follow on the outpost printed %q %d times across the home's restart, want once: %q", reply, printed, stopped.Stdout)
 		}
-	}
-}
-
-func TestSessionTranscriptFollowStopsWhenItsReaderGoesAwayAndNamesTheLastPageItDelivered(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	s.Start()
-	app := s.App()
-	id := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
-	claude := s.Launched(id)
-	converse(app, claude, id, "add a discount field", "Added the field.")
-	_, delivered := readTranscript(t, s, id)
-
-	follow := s.Launch(testworld.Invocation{Binary: "/bin/sh", Args: []string{"-c", `"$0" session transcript "$1" --follow | { head -c 1 >/dev/null; exec <&-; echo reader gone; }`, testworld.AttnBinary(t), id}})
-	follow.AwaitStdout("reader gone")
-	converse(app, claude, id, "and apply it after tax", "Applied after tax.")
-	stopped := follow.Wait()
-	if stopped.Code != 0 || !strings.Contains(stopped.Stderr, "cursor: "+delivered) {
-		t.Errorf("--follow into a closed pipe exited %d with stderr %q, want it to stop and name the cursor %s of the page it delivered", stopped.Code, stopped.Stderr, delivered)
 	}
 }

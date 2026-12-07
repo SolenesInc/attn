@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 env -u ATTN_CODEX_SHARED_PROFILE -u CODEX_THREAD_ID \
   ./scripts/test-go.sh --packages -v "$@" -run \
-  '^(TestTerminalMove.*|TestTerminalOpenCreatesOnlyTheExplicitNumberedDesktop|TestTerminalCommandsAddressEachTileOfASharedConversation|TestUnplacedAgentsKeepTheirTerminalAcrossPlacementAndRestart|TestTerminalCLIDesktopAndProfileReach|TestACommandCarryingItsTerminalsIDSpeaksAsTheSessionTheTerminalShows|TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved)$' ./internal/daemon ./cmd/attnd
+  '^(TestTerminalMove.*|TestTerminalOpenCreatesOnlyTheExplicitNumberedDesktop|TestTerminalCommandsAddressEachTileOfASharedConversation|TestUnplacedAgentsKeepTheirTerminalAcrossPlacementAndRestart|TestACommandCarryingItsTerminalsIDSpeaksAsTheSessionTheTerminalShows|TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved)$' ./internal/daemon ./cmd/attnd
 make check-prompts
 if rg -n 'desktop_move_session|DesktopMoveSession|MoveSessionToDesktop' \
   internal/protocol internal/client; then

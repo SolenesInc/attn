@@ -126,7 +126,6 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/browser.rs`, `internal/daemon/browser_wire_test.go`, `internal/daemon/agent_tools_browser_wire_test.go` (the tools).
-- Stack: `cmd/attnd/agent_commands_stack_test.go`.
 - Scenario: `native-browser`, `native-browser-session-cookies`.
 - Kernel: `native/crates/attn-app/tests/page_keys.rs`.
 

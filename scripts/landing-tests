@@ -56,18 +56,14 @@ go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndI
 go ./internal/ptybackend TestSharedHost_InterruptedProbeLeavesNoTerminalBehind
 
 group prompts \.go$|^go\.(mod|sum)$|^internal/prompts/
-go ./cmd/attnd TestAPlotPayloadPlacesItsPlotAndOrdersItsChildren
-go ./cmd/attnd TestHelpListsEveryCommandAndReferenceAndEachCommandExplainsItself
+go ./internal/prompts TestEverySourceIsRegistered
+go ./internal/prompts TestEveryEventRendersAcrossItsConditions
 
 group agent-tools ^internal/daemon/agent_(tools|script)
 go ./internal/daemon TestTheServerOffersExactlyFourToolsEachWholeInTheFirstRequest
 
-group cli-help ^cli/|^internal/prompttest/
-go ./cmd/attnd TestPRWaitReadyReportsEachActionableUpdateOnceAcrossInvocations
-go ./cmd/attnd TestSettingsCLIDiscoversReadsAndSavesDaemonSettings
+group cli-help ^cli/
 go ./cmd/attnd TestTheCLINamesThePathItSearchedWhenAttndIsMissing
-go ./cmd/attnd TestAgentMessagesCarryTheSenderAndTheDaemonsVerdict
-go ./cmd/attnd TestTheCommandsAnAgentRunsFromItsSessionActOnThatSession
 go ./cmd/attnd TestInsideASessionAttnReportsPresenceAndRefusesWhatItCannotLaunch
 
 group clickhouse ^internal/daemon/analytics|^internal/analytics/|^internal/ingest/|^cmd/attn-ingest/|^internal/testworld/ingest\.go$|^internal/fakeclickhouse/

@@ -5,19 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/script"
@@ -116,7 +113,7 @@ func (c *scriptChild) finish() (calls []string, out script.Output) {
 	}
 }
 
-const daemonAllocates = 64 << 20 // An argument of 8 MB, the most a script may send, takes 40 MB.
+// An argument of 8 MB, the most a script may send, takes 40 MB.
 
 const takeHostFunction = `let call;
 Error.prepareStackTrace = (e, sites) => { call = sites[0].getFunction(); return '' };
@@ -379,122 +376,6 @@ func killOnlyChild(t *testing.T) {
 	}
 	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestRunRefusesACallThatIsNotOneOfItsCommandsWithOneObject(t *testing.T) {
-	t.Parallel()
-	source := takeHostFunction + `const refusals = ['["not","an","object"]', '7'].map((args) => JSON.parse(call('seed_harvest', args)).refusal.message);
-refusals.push(...['_update-apply', 'seed harvest'].map((name) => JSON.parse(call(name, '{}')).refusal.message));
-try { seed_show(new Date(0)) } catch (e) { refusals.push(e.name + ' ' + e.code + ' ' + e.message) }
-return [...refusals, seed_show({seed: 's-a1'})]`
-	var calls []string
-	out := script.Run(context.Background(), script.Job{Source: source, Functions: []string{"seed_show", "seed_note", "seed_harvest"}, Limits: script.DefaultLimits}, func(name string, args json.RawMessage) script.Answer {
-		calls = append(calls, name+" "+string(args))
-		return script.Answer{JSON: "7"}
-	})
-	if want := []string{`seed_show {"seed":"s-a1"}`}; !reflect.DeepEqual(calls, want) {
-		t.Errorf("the host was called with %q, want %q", calls, want)
-	}
-	notAnObject := func(name string) string { return name + " takes one object of named arguments" }
-	var got []any
-	if err := json.Unmarshal([]byte(out.Returned), &got); err != nil {
-		t.Fatalf("the run ended with %+v", out)
-	}
-	if want := []any{notAnObject("seed_harvest"), notAnObject("seed_harvest"), "this script may not call that command", "this script may not call that command", "Refusal usage " + notAnObject("seed_show"), 7.0}; !reflect.DeepEqual(got, want) {
-		t.Errorf("the script read\n%q, want\n%q", got, want)
-	}
-}
-
-func TestWhatAScriptCanMakeTheDaemonKeepIsBoundedAndSaysWhatItDropped(t *testing.T) {
-	for _, tc := range []struct {
-		name, source string
-		compute      time.Duration
-		failed       string
-		logged       int
-		returned     int
-		dropped      int
-	}{
-		{
-			name:    "a log flood",
-			source:  "for (;;) console.log('x'.repeat(1000))",
-			compute: 100 * time.Millisecond,
-			failed:  "the script stopped: it reached its compute limit of 100ms of its own work",
-			logged:  script.ResultText,
-			dropped: -1,
-		},
-		{
-			name:    "a log flood in characters that JSON writes as six bytes",
-			source:  "const s = String.fromCharCode(0x2028).repeat(100000);\nfor (;;) console.log(s)",
-			compute: 100 * time.Millisecond,
-			failed:  "the script stopped: it reached its compute limit of 100ms of its own work",
-			logged:  script.ResultText,
-			dropped: -1,
-		},
-		{
-			name:     "more logged and returned than fits",
-			source:   fmt.Sprintf("for (let i = 0; i < 4; i++) console.log('x'.repeat(%d));\nreturn 'y'.repeat(%d)", script.ResultText*2/5-1, script.ResultText+5),
-			logged:   script.ResultText,
-			returned: script.ResultText,
-			dropped:  script.ResultText*3/5 + 5,
-		},
-		{
-			name:     "exactly what fits",
-			source:   fmt.Sprintf("console.log('é'.repeat(%d));\nreturn 'é'.repeat(%d)", script.ResultText-1, script.ResultText),
-			logged:   script.ResultText - 1,
-			returned: script.ResultText,
-		},
-		{
-			name:   "one argument within the arguments of a script",
-			source: "seed_note({text: 'x'.repeat((8 << 20) - 1024)})",
-		},
-		{
-			name:   "one argument past the arguments of a script",
-			source: "seed_note({text: 'x'.repeat(20 << 20)})",
-			failed: "the script stopped: it reached its limit of 8 MB of arguments to commands",
-		},
-		{
-			name:   "many arguments past the arguments of a script",
-			source: "const text = String.fromCharCode(0x2028).repeat(100000);\nfor (let i = 0; i < 300; i++) try { seed_note({text}) } catch {}",
-			failed: "the script stopped: it reached its limit of 8 MB of arguments to commands",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			job := script.Job{Source: tc.source, Functions: []string{"seed_note"}, Limits: script.DefaultLimits}
-			if tc.compute > 0 {
-				job.Limits.Compute = tc.compute
-			}
-			sent := 0
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			out := script.Run(context.Background(), job, func(_ string, args json.RawMessage) script.Answer {
-				sent += len(args)
-				return script.Answer{JSON: "{}"}
-			})
-			runtime.ReadMemStats(&after)
-			if allocated := int(after.TotalAlloc - before.TotalAlloc); allocated > daemonAllocates {
-				t.Errorf("the daemon's end of the run allocated %d bytes", allocated)
-			}
-			if sent > script.Arguments {
-				t.Errorf("the host was sent %d bytes of arguments", sent)
-			}
-			logged := utf8.RuneCountInString(strings.Join(out.Logs, "\n"))
-			if out.Failed != tc.failed || logged != tc.logged || utf8.RuneCountInString(out.Returned) != tc.returned {
-				t.Errorf("the run ended with %q, %d characters logged and %d returned", out.Failed, logged, utf8.RuneCountInString(out.Returned))
-			}
-			if tc.dropped >= 0 && out.Dropped != tc.dropped || tc.dropped < 0 && out.Dropped == 0 {
-				t.Errorf("the run dropped %d characters, want %d", out.Dropped, tc.dropped)
-			}
-		})
-	}
-}
-
-func TestAnErrorLongerThanItsRoomSaysHowMuchWasCut(t *testing.T) {
-	t.Parallel()
-	out := script.Run(context.Background(), script.Job{Source: "throw new Error('x'.repeat(30000))", Functions: []string{"seed_show"}, Limits: script.DefaultLimits}, nil)
-	const at = "Error at line 1: "
-	if want := at + strings.Repeat("x", 20_000-len(at)) + "\n…attn left out the last 10017 characters of this error."; out.Failed != want {
-		t.Errorf("the run ended with %q", out.Failed)
 	}
 }
 

@@ -56,7 +56,6 @@ printf 'PNG pixels' > $P/shot.png
 
 ## Tests
 
-- Stack: `cmd/attnd/vision_check_stack_test.go`.
 
 ## Gotchas
 

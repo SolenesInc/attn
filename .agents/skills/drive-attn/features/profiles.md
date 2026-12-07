@@ -71,7 +71,6 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/profile.rs` (the switcher), `internal/daemon/profiles_protocol_test.go`, `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/garden_profile*_wire_test.go`, `internal/daemon/profile_migration_wire_test.go` and `internal/daemon/launch_desktop_wire_test.go` (an upgraded home opens finished).
-- Stack: `cmd/attnd/automation_profile_stack_test.go`.
 - Kernel: `internal/profilemigration/*_test.go`, `internal/store/profile*_test.go`.
 
 ## Gotchas

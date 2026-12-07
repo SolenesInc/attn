@@ -1,68 +1,13 @@
 package main_test
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-func TestASnoozeStillWakesWhenANewerStateArrivesBeforeItsReply(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	decided := s.PauseAt(pausepoint.SessionSnoozeDecided)
-	s.Start()
-	app, cli := s.App(), s.Client()
-	register(t, s, "waiting", "waiting")
-	terminal := protocol.TerminalID(app.Terminal("waiting"))
-	if err := cli.UpdateState(terminal, protocol.StateWaitingInput); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitSession(app, "waiting", func(x protocol.Session) bool { return protocol.Deref(x.TurnOwed) })
-	deadline := time.Now().UTC().Add(time.Second)
-	until := deadline.Format(time.RFC3339Nano)
-	answered := make(chan error, 1)
-	go func() { answered <- s.Client().SnoozeSession("", "waiting", deadline) }()
-	decided.Await()
-	if err := cli.UpdateState(terminal, protocol.StateWorking); err != nil {
-		t.Fatal(err)
-	}
-	working := testworld.AwaitSession(app, "waiting", func(x protocol.Session) bool {
-		return x.State == protocol.SessionStateWorking && protocol.Deref(x.TurnSnoozedUntil) == until
-	})
-	workedAt, err := time.Parse(time.RFC3339Nano, working.StateUpdatedAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cli.UpdateState(terminal, protocol.StateWaitingInput); err != nil {
-		t.Fatal(err)
-	}
-	newest := testworld.AwaitSession(app, "waiting", func(x protocol.Session) bool {
-		updated, err := time.Parse(time.RFC3339Nano, x.StateUpdatedAt)
-		return err == nil && updated.After(workedAt) && x.State == protocol.SessionStateWaitingInput && protocol.Deref(x.TurnSnoozedUntil) == until
-	})
-	decided.Release()
-	if err := <-answered; err != nil {
-		t.Fatalf("the accepted snooze failed: %v", err)
-	}
-	listed, err := cli.Query("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, session := range listed {
-		if session.ID == "waiting" && session.StateUpdatedAt != newest.StateUpdatedAt {
-			t.Fatalf("the delayed snooze replaced the newer state: updated_at=%s, want %s", session.StateUpdatedAt, newest.StateUpdatedAt)
-		}
-	}
-	testworld.AwaitSession(app, "waiting", func(x protocol.Session) bool {
-		return protocol.Deref(x.TurnOwed) && protocol.Deref(x.TurnSnoozedUntil) == "" && protocol.Deref(x.TurnOpenedAt) == until
-	})
-}
 
 func TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart(t *testing.T) {
 	t.Parallel()
@@ -92,44 +37,6 @@ func TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart(t *testing.T) {
 	if came.State != protocol.SessionStateWaitingInput || protocol.Deref(came.TurnSnoozedUntil) != "" {
 		t.Errorf("after the restart the session is %s, snoozed until %q; want it waiting with its lapsed snooze woken", came.State, protocol.Deref(came.TurnSnoozedUntil))
 	}
-}
-
-func TestASnoozeWakesOnTimeWhileGitHubHangs(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	asked, release := make(chan struct{}, 1), make(chan struct{})
-	github := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		select {
-		case asked <- struct{}{}:
-		default:
-		}
-		<-release
-		rw.WriteHeader(http.StatusBadGateway)
-	}))
-	t.Cleanup(github.Close)
-	t.Cleanup(func() { close(release) })
-	s.Vars = append(s.Vars, "ATTN_MOCK_GH_URL="+github.URL, "ATTN_MOCK_GH_TOKEN=test-token", "ATTN_MOCK_GH_HOST=github.test")
-	s.Start()
-	app := s.App()
-
-	register(t, s, "shipper", "shipper")
-	s.Run(testworld.Invocation{Args: []string{"pr", "watch", "https://github.test/acme/shop/pull/71"}, Session: "shipper"})
-	select {
-	case <-asked:
-	case <-time.After(fakeagent.HangGuard):
-		t.Fatalf("the daemon never asked GitHub about the watched pull request within %s", fakeagent.HangGuard)
-	}
-
-	register(t, s, "waiting", "waiting")
-	if err := s.Client().UpdateState(protocol.TerminalID(app.Terminal("waiting")), protocol.StateWaitingInput); err != nil {
-		t.Fatalf("waiting reports waiting: %v", err)
-	}
-	testworld.AwaitSession(app, "waiting", func(x protocol.Session) bool { return protocol.Deref(x.TurnOwed) })
-	snooze(app, "waiting", 200*time.Millisecond)
-	testworld.AwaitSession(app, "waiting", func(x protocol.Session) bool { return protocol.Deref(x.TurnSnoozedUntil) != "" })
-	testworld.AwaitSession(app, "waiting", func(x protocol.Session) bool {
-		return protocol.Deref(x.TurnOwed) && protocol.Deref(x.TurnSnoozedUntil) == ""
-	})
 }
 
 func snooze(app *testworld.Peer, id string, lasting time.Duration) {

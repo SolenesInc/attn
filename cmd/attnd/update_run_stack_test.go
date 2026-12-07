@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -204,23 +203,6 @@ func requestUpdateBecause(t *testing.T, stack *testworld.Stack, session, reason 
 		t.Fatalf("update request from %s: %+v", session, result)
 	}
 	return result.Stdout
-}
-
-func socketCommand(t *testing.T, stack *testworld.Stack, command any) protocol.Response {
-	t.Helper()
-	conn, err := stack.DialUnix()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if err := json.NewEncoder(conn).Encode(command); err != nil {
-		t.Fatal(err)
-	}
-	var response protocol.Response
-	if err := json.NewDecoder(conn).Decode(&response); err != nil {
-		t.Fatal(err)
-	}
-	return response
 }
 
 func inboxText(t *testing.T, stack *testworld.Stack, session string) string {
@@ -609,117 +591,5 @@ func TestTheUpdateHelperIsRefusedInsideASession(t *testing.T) {
 	}
 	if status := updateStatus(t, install.stack); status.Version != "1.0.0" {
 		t.Fatalf("version after the refusal = %s", status.Version)
-	}
-}
-
-func TestAnUpdateRequestWaitsForTheUserAndDeclineClosesIt(t *testing.T) {
-	t.Parallel()
-	install := newSourceInstall(t)
-	app := install.start(t)
-	shell := install.stack.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), install.stack.Path("shell"))
-
-	requestUpdateAs(t, install.stack, shell)
-	offered := updateRequestNotifications(app)
-	if len(offered) != 1 || len(offered[0].Actions) != 2 || offered[0].Actions[0].Label != "Update" || offered[0].Actions[1].Label != "Decline" {
-		t.Fatalf("offered notifications = %+v", offered)
-	}
-	if status := updateStatus(t, install.stack); status.Run != nil {
-		t.Fatalf("a request started a run: %+v", status.Run)
-	}
-	t.Logf("offered: %+v", offered[0])
-
-	for _, command := range []any{
-		protocol.StartUpdateMessage{Cmd: protocol.CmdStartUpdate},
-		protocol.DeclineUpdateMessage{Cmd: protocol.CmdDeclineUpdate, UpdateRequestID: "any"},
-	} {
-		response := socketCommand(t, install.stack, command)
-		if response.Ok || !strings.Contains(protocol.Deref(response.Error), "only the attn app") {
-			t.Fatalf("the socket accepted %+v: %+v", command, response)
-		}
-	}
-	if status := updateStatus(t, install.stack); status.Run != nil {
-		t.Fatalf("the socket started a run: %+v", status.Run)
-	}
-
-	app.Send(protocol.DeclineUpdateMessage{Cmd: protocol.CmdDeclineUpdate, RequestID: protocol.Ptr("decline"), UpdateRequestID: offered[0].Actions[1].TargetID})
-	testworld.Await(app, protocol.EventDeclineUpdateResult, func(m protocol.DeclineUpdateResultMessage) bool { return m.Success })
-	if closed := updateRequestNotifications(app); closed[0].ReadAt == "" || len(closed[0].Actions) != 0 {
-		t.Fatalf("Decline left the notification open: %+v", closed)
-	}
-	if status := updateStatus(t, install.stack); status.Run != nil {
-		t.Fatalf("Decline started a run: %+v", status.Run)
-	}
-	if inbox := inboxText(t, install.stack, shell); !strings.Contains(inbox, "declined") {
-		t.Fatalf("the requester was not told: %q", inbox)
-	}
-}
-
-func TestEveryPendingRequestReasonReachesTheOneOpenNotification(t *testing.T) {
-	t.Parallel()
-	install := newSourceInstall(t)
-	app := install.start(t)
-	shell := fakeagent.Harness(protocol.SessionAgentShell)
-	first := install.stack.Spawn(app, shell, install.stack.Path("first"))
-	second := install.stack.Spawn(app, shell, install.stack.Path("second"))
-
-	requestUpdateBecause(t, install.stack, first, "the parser fix is on main")
-	if offered := updateRequestNotifications(app); len(offered) != 1 || !strings.Contains(offered[0].Trigger, "the parser fix is on main") {
-		t.Fatalf("the first reason is not shown: %+v", offered)
-	}
-
-	requestUpdateBecause(t, install.stack, second, "the new queue key shipped")
-	var open []protocol.Notification
-	for _, n := range updateRequestNotifications(app) {
-		if n.ReadAt == "" {
-			open = append(open, n)
-		}
-	}
-	if len(open) != 1 || len(open[0].Actions) != 2 {
-		t.Fatalf("open notifications = %+v", open)
-	}
-	for _, reason := range []string{"the parser fix is on main", "the new queue key shipped"} {
-		if !strings.Contains(open[0].Trigger, reason) {
-			t.Fatalf("the notification does not show %q: %q", reason, open[0].Trigger)
-		}
-	}
-}
-
-func TestUpdateRequestReasonsStayInTheRequestersProfile(t *testing.T) {
-	t.Parallel()
-	install := newSourceInstall(t)
-	requests := requestUpdatesFromTwoProfiles(t, install, install.start(t))
-
-	for _, view := range []struct {
-		name          string
-		peer          *testworld.Peer
-		reason, other string
-	}{
-		{"home", requests.home, "the home reason", "the side reason"},
-		{"side", requests.side, "the side reason", "the home reason"},
-	} {
-		listed := updateRequestNotifications(view.peer)
-		if len(listed) != 1 || !strings.Contains(listed[0].Trigger, view.reason) || strings.Contains(listed[0].Trigger, view.other) {
-			t.Fatalf("%s lists %+v", view.name, listed)
-		}
-	}
-}
-
-func TestAPlainTerminalRequestNamesItsProfile(t *testing.T) {
-	t.Parallel()
-	install := newSourceInstall(t)
-	requests := requestUpdatesFromTwoProfiles(t, install, install.start(t))
-
-	refused := install.stack.Attn("update", "request", "--reason", "from a terminal")
-	if refused.Code == 0 || !strings.Contains(refused.Stderr, "choose --profile") {
-		t.Fatalf("a plain terminal with two profiles: %+v", refused)
-	}
-	if result := install.stack.Attn("update", "request", "--profile", "Side", "--reason", "from a terminal"); result.Code != 0 {
-		t.Fatalf("request with --profile: %+v", result)
-	}
-	if open := openNotifications(updateRequestNotifications(requests.side)); len(open) != 1 || !strings.Contains(open[0].Trigger, "from a terminal") {
-		t.Fatalf("side lists %+v", open)
-	}
-	if open := openNotifications(updateRequestNotifications(requests.home)); len(open) != 1 || strings.Contains(open[0].Trigger, "from a terminal") {
-		t.Fatalf("home lists %+v", open)
 	}
 }

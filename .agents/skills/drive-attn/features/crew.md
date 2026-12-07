@@ -147,7 +147,7 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/crew.rs`, `native/crates/attn-app/tests/wire/crew_start.rs`, `native/crates/attn-app/tests/wire/chief.rs`, `internal/daemon/crew_*_wire_test.go` (create, retire and restore in `crew_retire_wire_test.go`), `internal/daemon/agent_tools_notebook_crew_wire_test.go` (each `crew_<verb>` tool), `internal/daemon/crew_wire_test.go`, `internal/daemon/crew_resume_wire_test.go` (a member's earlier session brought back), `internal/daemon/chief_member_wire_test.go`, `internal/daemon/seed_send_to_chief_wire_test.go`, `internal/daemon/garden_handoff_wire_test.go`, `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/crew_start_test.go`, `internal/daemon/conversation_keep_crew_wire_test.go`.
-- Stack: `cmd/attnd/crew_stack_test.go` (`TestCrewCreateRetireAndRestoreCommands`, `TestAClearedMemberKeepsItsDayAcrossADaemonCrash`), `internal/daemon/crew_retired_clear_stack_test.go`, `cmd/attnd/handoff_stack_test.go`, `cmd/attnd/crew_day_transcript_stack_test.go`, `scripts/verify-handoff.mjs`, `scripts/verify-crew-operating-model.mjs`.
+- Stack: `cmd/attnd/crew_stack_test.go` (`TestAClearedMemberKeepsItsDayAcrossADaemonCrash`), `internal/daemon/crew_retired_clear_stack_test.go`, `cmd/attnd/handoff_stack_test.go`, `cmd/attnd/crew_day_transcript_stack_test.go`, `scripts/verify-handoff.mjs`, `scripts/verify-crew-operating-model.mjs`.
 - Kernel: `internal/crew/priming_test.go`.
 
 ## Gotchas

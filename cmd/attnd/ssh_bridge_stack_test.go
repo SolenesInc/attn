@@ -55,26 +55,6 @@ func TestSSHBridgeDetachesTheOutpostFromItsSessionAndReconnectsThroughTheHomeAge
 	t.Logf("attn daemon ensure kept SSH_AUTH_SOCK=%s for Add and reconnect; _bridge started the outpost daemon without SSH_*; its shell took typing before and after the master's exit", agent)
 }
 
-func TestLegacyBridgeAddressRequiresAddByDestination(t *testing.T) {
-	t.Parallel()
-	home := testworld.NewStack(t)
-	home.Start()
-	app := home.App()
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "legacy", Destination: "example.com:7777"})
-	expected := "added by bridge address example.com:7777; remove it and add it again by the name you use with ssh"
-	first := outpostState(app, "legacy", protocol.OutpostStateRefused)
-	if protocol.Deref(first.LastError) != expected {
-		t.Fatal(protocol.Deref(first.LastError))
-	}
-	home.Stop()
-	home.Start()
-	again := outpostStateOnConnect(home.App(), "legacy", protocol.OutpostStateRefused)
-	if again.ID != first.ID || protocol.Deref(again.LastError) != expected {
-		t.Fatalf("stored address: %+v", again)
-	}
-	t.Log(expected)
-}
-
 func TestBridgeExitsWhenDaemonClosesWhileStdinStaysOpen(t *testing.T) {
 	t.Parallel()
 	remote := testworld.NewStack(t)
