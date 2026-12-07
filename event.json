@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Deleting the launch-failure wake tests leaves a delegation launch failure able to leave a waiting dispatcher asleep unnoticed",
+  "at": "2026-12-07T23:16:58.333Z",
+  "detail": "673a80c86 deleted TestALaunchFailureWakesTheClosedDispatcherWaitingOnThePlot and TestALaunchFailureBeforeTheTendReachesADispatcherWithNoStake. Trigger: a dispatcher delegates, seed_waits on the child with seed_closes and closes; the delegate's launch fails. With appendSeedNote(..., true, \"\") at internal/daemon/delegation_operation.go:471 changed to false, the failure note is written but nobody is rung; the child stays open so the seed_closes path never fires (seed_wait.go:614) and the dispatcher sleeps silently until its wait deadline; the no-stake caller also gets no inbox news. Surviving tests (assertOneFailureNote users, cmd/attnd delegate_restart_stack_test.go) only check that the note exists. Mutation: daemon and cmd/attnd Delegat|Wait|Failure|Resume|Handover stay green; the two restored tests fail. Verified by a fresh subagent. Fix (smallest guard): one assertion in a surviving launch-failure test (for example the seed_handover_wire_test.go:212 failure case): after the failure, the caller's inbox (or the waiter) holds the garden_seed news for the child. Do not restore the deleted files."
+}
