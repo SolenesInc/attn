@@ -303,6 +303,12 @@ git rm -q internal/example/other.go internal/removed/removed.go
 gate 'Go deletions'
 expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
 
+mkdir -p internal/example/testdata/fixture
+printf 'package fixture\n' >internal/example/testdata/fixture/fixture_test.go
+printf '\n' >>internal/example/example.go
+gate 'Go change with a testdata fixture'
+expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
+
 printf '\n' >>go.mod
 gate 'Module change'
 expect_checks "${go_choice[0]}" 'check-types' 'check-go GO_PACKAGES=./...' "${go_choice[1]}" sync

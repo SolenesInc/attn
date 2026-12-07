@@ -196,7 +196,7 @@ run_checks() {
             fi
             ;;
         esac
-      done <<<"$changed" | sort -u | paste -sd ' ' -)"
+      done < <(grep -v '/testdata/' <<<"$changed") | sort -u | paste -sd ' ' -)"
       packages="${packages:-./...}"
     fi
     go_checks=(check-go "GO_PACKAGES=$packages")
