@@ -947,6 +947,42 @@ func awaitPhoneEvent[T any](t *testing.T, sock *testworld.PhoneSocket, event str
 	}
 }
 
+// The home sends the result and the push_prefs event from different paths, so either can come first.
+func awaitPushPrefsSet(t *testing.T, sock *testworld.PhoneSocket, requestID string, announced func(homegateway.HomeGatewayPushPrefsEvent) bool) {
+	t.Helper()
+	var answered, announcedSeen bool
+	for !answered || !announcedSeen {
+		raw, err := sock.Next()
+		if err != nil {
+			t.Fatalf("waiting for push_prefs_set %s and its push_prefs event: %v", requestID, err)
+		}
+		var head struct {
+			Event     string `json:"event"`
+			RequestID string `json:"request_id"`
+		}
+		if err := json.Unmarshal(raw, &head); err != nil {
+			continue
+		}
+		switch {
+		case head.Event == "push_prefs_set_result" && head.RequestID == requestID:
+			var result homegateway.HomeGatewayPushPrefsSetResult
+			if err := json.Unmarshal(raw, &result); err != nil {
+				t.Fatalf("decoding push_prefs_set_result: %v (%s)", err, raw)
+			}
+			if result.Error != nil {
+				t.Fatalf("push_prefs_set %s: %s", requestID, *result.Error)
+			}
+			answered = true
+		case head.Event == "push_prefs":
+			var event homegateway.HomeGatewayPushPrefsEvent
+			if err := json.Unmarshal(raw, &event); err != nil {
+				t.Fatalf("decoding push_prefs: %v (%s)", err, raw)
+			}
+			announcedSeen = announcedSeen || announced(event)
+		}
+	}
+}
+
 func openPushFrom(t *testing.T, push testworld.Push, phones map[string]*testworld.Phone) (string, testworld.PushNote) {
 	t.Helper()
 	for name, phone := range phones {
@@ -1072,11 +1108,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	// Set phoneA default=attention via Home Gateway, phoneB default=none via desktop WS.
 	attnLevel := homegateway.HomeGatewayPushLevelAttention
 	sockA.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: "prefs-a", DefaultLevel: &attnLevel})
-	prefsARes := awaitPhoneEvent(t, sockA, "push_prefs_set_result", func(m homegateway.HomeGatewayPushPrefsSetResult) bool { return m.RequestID == "prefs-a" })
-	if prefsARes.Error != nil {
-		t.Fatalf("push_prefs_set A: %s", *prefsARes.Error)
-	}
-	awaitPhoneEvent(t, sockA, "push_prefs", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
+	awaitPushPrefsSet(t, sockA, "prefs-a", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
 		return m.PushPrefs.DefaultLevel == homegateway.HomeGatewayPushLevelAttention
 	})
 
@@ -1181,10 +1213,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	// Pause phoneB: pause beats session:all and per-phone:all!
 	pausedTrue := true
 	sockB.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: "pause-b", Paused: &pausedTrue})
-	if res := awaitPhoneEvent(t, sockB, "push_prefs_set_result", func(m homegateway.HomeGatewayPushPrefsSetResult) bool { return m.RequestID == "pause-b" }); res.Error != nil {
-		t.Fatalf("pause phoneB: %s", *res.Error)
-	}
-	awaitPhoneEvent(t, sockB, "push_prefs", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
+	awaitPushPrefsSet(t, sockB, "pause-b", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
 		return protocol.Deref(m.PushPrefs.Paused)
 	})
 
