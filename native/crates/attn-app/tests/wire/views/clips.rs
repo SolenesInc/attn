@@ -1,12 +1,10 @@
 //! A view's sound clips: read through the daemon while drawn, played, paused and moved by keys.
-//! Rune plays a clip only in a macOS build, so these tests ask the build's OS.
+//! Rune plays a clip only in a macOS build, so these tests build only there.
+#![cfg(target_os = "macos")]
 
-#[cfg(target_os = "macos")]
-const COMPARE: &str =
-    include_str!("../../../../../../internal/viewlang/testdata/v1/views/compare.json");
+use super::*;
 
 /// A WAV file of `seconds` of silence, 8 kHz mono 16-bit, as base64.
-#[cfg(target_os = "macos")]
 fn silent_wav(seconds: u32) -> String {
     use base64::Engine;
     let (rate, data) = (8000u32, 8000 * 2 * seconds);
@@ -27,7 +25,6 @@ fn silent_wav(seconds: u32) -> String {
     base64::engine::general_purpose::STANDARD.encode(wav)
 }
 
-#[cfg(target_os = "macos")]
 fn answer_clips(world: &mut World) {
     let wav = silent_wav(20);
     world.daemon.on("tile_asset_read", move |r| {
@@ -41,7 +38,6 @@ fn answer_clips(world: &mut World) {
     });
 }
 
-#[cfg(target_os = "macos")]
 fn shift(world: &mut World, key: Key) {
     world.gesture(|app| {
         app.key(KeyEvent {
@@ -55,7 +51,6 @@ fn shift(world: &mut World, key: Key) {
     world.settle();
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn space_plays_and_pauses_the_shown_clip_and_shift_arrows_move_it() {
     let mut world = start();
@@ -104,7 +99,6 @@ fn space_plays_and_pauses_the_shown_clip_and_shift_arrows_move_it() {
     );
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn a_clip_in_a_view_on_an_outpost_is_read_from_that_outpost() {
     let mut world = start();
@@ -127,14 +121,12 @@ fn a_clip_in_a_view_on_an_outpost_is_read_from_that_outpost() {
 }
 
 /// Whether the window wakes within a minute while nothing happens.
-#[cfg(target_os = "macos")]
 fn wakes_soon(world: &World) -> Option<f64> {
     let now = world.now().as_secs_f64();
     let wake = world.runtime().wake_deadline().map(|at| at - now);
     wake.filter(|s| *s <= 58.0)
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn a_clip_that_could_not_be_read_is_read_again_when_its_view_arrives_again() {
     let mut world = start();
@@ -166,7 +158,6 @@ fn a_clip_that_could_not_be_read_is_read_again_when_its_view_arrives_again() {
     assert_eq!(*asked.lock().unwrap(), 2);
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn a_clip_stops_when_the_user_leaves_its_desktop() {
     let mut world = start();
@@ -234,7 +225,6 @@ fn a_clip_stops_when_the_user_leaves_its_desktop() {
     assert_eq!(read_clips(&world).len(), 2);
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn a_clip_in_a_popped_out_tile_window_keeps_playing_when_the_main_window_switches_desktops() {
     let popped = |current: &str, revision: i64| {
@@ -345,4 +335,48 @@ fn a_clip_in_a_popped_out_tile_window_keeps_playing_when_the_main_window_switche
         1,
         "the popped-out clip stayed loaded without re-reading"
     );
+}
+
+/// The transcript check: one clip at a time, each with what the agent heard.
+fn check_transcripts() -> ViewDocument {
+    ViewDocument {
+        language: 1,
+        parts: parts_of(CHECK_TRANSCRIPTS),
+        sources: vec![source("clips.jsonl", false)],
+        values: vec![ViewValues {
+            source: "clips.jsonl".into(),
+            kind: "file".into(),
+            values: json!([
+                {"id": "clip-03", "file": "clips/03.wav", "transcript": "book a table for two"},
+                {"id": "clip-05", "file": "clips/05.wav", "transcript": "at eight"},
+            ]),
+        }],
+        ..ViewDocument::default()
+    }
+}
+
+/// The clip the one-by-one shows, as assistive tech reads it.
+fn clip(world: &World, item: usize) -> String {
+    let node = world
+        .screen()
+        .get(Target::key(format!("tile.m.view.1.{item}.0")));
+    format!(
+        "{}: {}",
+        node.name.unwrap_or_default(),
+        node.value.unwrap_or_default()
+    )
+}
+
+fn read_clips(world: &World) -> Vec<(Option<String>, String)> {
+    world
+        .daemon
+        .sent_of("tile_asset_read")
+        .iter()
+        .map(|r| {
+            (
+                r["host"].as_str().map(str::to_owned),
+                r["path"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
 }
