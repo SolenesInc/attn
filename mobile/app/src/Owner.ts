@@ -26,6 +26,7 @@ import {
   fromHomeGatewayCrewMemberBetweenSessions,
   fromHomeGatewaySession,
   hasChief,
+  isWaiting,
   type CrewMemberBetweenSessions,
   type Home,
 } from 'attn-phone-core/queue'
@@ -308,6 +309,41 @@ export class RegisterPush extends Command.Service<RegisterPush>()('attn/Register
   )
 }
 
+export class ReconcilePush extends Command.Service<ReconcilePush>()('attn/ReconcilePush', {
+  args: {
+    homeId: Schema.String,
+    profileId: Schema.String,
+    activeIds: Schema.Array(Schema.String),
+  },
+  success: Schema.Void,
+  mode: 'queue',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ homeId, profileId, activeIds }) => phone.reconcilePush(homeId, profileId, activeIds)
+    }),
+  )
+}
+
+const reconcilePush = (homeId: string, profileId: string, activeIds: ReadonlyArray<string>) =>
+  ReconcilePush.make({ homeId, profileId, activeIds }).pipe(Command.asNoop)
+
+export const activePushIds = (home: Home): ReadonlyArray<string> => [
+  ...home.sessions.filter((session) => isWaiting(session.state)).map((session) => `s:${session.id}`),
+  ...home.asks.filter((ask) => ask.reply === null).map((ask) => `a:${ask.id}`),
+]
+
+const markPushSync = (
+  sync: OwnerModel['pushSync'],
+  pairingId: string,
+  part: 'sessions' | 'asks',
+): { readonly sync: OwnerModel['pushSync']; readonly ready: boolean } => {
+  const prev = sync[pairingId] ?? { sessions: false, asks: false }
+  const next = { ...prev, [part]: true }
+  return { sync: { ...sync, [pairingId]: next }, ready: next.sessions && next.asks }
+}
+
 const registerWith = (homes: ReadonlyArray<PushHome>, pushToken: PushToken) =>
   [
     ...new Map(
@@ -320,6 +356,7 @@ type AppCommand =
   | ReturnType<typeof LoadImage.make>
   | ReturnType<typeof SendAnswer.make>
   | ReturnType<typeof EndWait.make>
+  | ReturnType<typeof reconcilePush>
 
 type Out = { readonly model: OwnerModel; readonly commands?: ReadonlyArray<AppCommand> }
 
@@ -403,6 +440,7 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     pushRefusals: Object.fromEntries(
       Object.entries(model.pushRefusals).filter(([key]) => pushHomes.has(key)),
     ),
+    pushSync: withKey(model.pushSync, pairingId, null),
     forgets: withKey(model.forgets, pairingId, null),
     crewStarts: withoutPrefix(model.crewStarts, crewRowKey(pairingId, '')),
     images: withoutPrefix(model.images, imagesOf(pairingId)),
@@ -414,6 +452,13 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     drafts: withoutPrefix(model.drafts, askKey(pairingId, '')),
     answering: withoutPrefix(model.answering, askKey(pairingId, '')),
   }
+}
+
+const forgetCommands = (model: OwnerModel, homes: ReadonlyArray<Home>, pairingId: string) => {
+  const removed = model.homes.find((home) => home.pairing.id === pairingId)
+  return removed
+    ? [save(homes), reconcilePush(removed.pairing.homeId, removed.pairing.profileId, [])]
+    : [save(homes)]
 }
 
 const keepsNotifying = (home: Home) =>
@@ -586,16 +631,25 @@ const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<P
       }
     }
   }
+  const synced = markPushSync(model.pushSync, pairingId, 'asks')
+  const updatedHome = synced.ready ? homes.find((home) => home.pairing.id === pairingId) : undefined
+  const commands: Array<AppCommand> = loads.map((load) => LoadImage.make(load))
+  if (updatedHome) {
+    commands.push(
+      reconcilePush(updatedHome.pairing.homeId, updatedHome.pairing.profileId, activePushIds(updatedHome)),
+    )
+  }
   return {
     model: {
       ...model,
       homes,
+      pushSync: synced.sync,
       images,
       diagrams: wantDiagrams(model.diagrams, visualsOf(markdowns).diagrams),
       drafts: ofListed(model.drafts),
       answering: ofListed(model.answering),
     },
-    commands: loads.map((load) => LoadImage.make(load)),
+    commands,
   }
 }
 
@@ -740,6 +794,7 @@ export const initialModel: OwnerModel = {
   pushToken: null,
   pushNote: '',
   pushRefusals: {},
+  pushSync: {},
 }
 
 export const Owner = Native.component({
@@ -769,6 +824,7 @@ export const Owner = Native.component({
         ? $.model
         : $.evolve({
             foreground,
+            pushSync: (sync) => (foreground ? {} : sync),
             homes: (homes) =>
               foreground
                 ? homes.map((home) => ({
@@ -799,25 +855,43 @@ export const Owner = Native.component({
         pairing: { ...home.pairing, homeName, profileName },
       }))
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
-      return $.evolve({ homes, forgets: (forgets) => withKey(forgets, pairingId, null) }).run(
+      return $.evolve({
+        homes,
+        forgets: (forgets) => withKey(forgets, pairingId, null),
+        pushSync: (sync) => withKey(sync, pairingId, null),
+      }).run(
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
       )
     },
-    ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [] }) =>
-      $.evolve({
-        homes: (homes) =>
-          updateHome(homes, pairingId, (home) => ({
-            ...home,
-            status: 'online',
-            reason: '',
-            revoked: false,
-            sessions,
-            crewBetweenSessions,
-            listed: true,
-          })),
+    ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [] }) => {
+      const homes = updateHome($.model.homes, pairingId, (home) => ({
+        ...home,
+        status: 'online',
+        reason: '',
+        revoked: false,
+        sessions,
+        crewBetweenSessions,
+        listed: true,
+      }))
+      const synced = markPushSync($.model.pushSync, pairingId, 'sessions')
+      const updatedHome = synced.ready ? homes.find((home) => home.pairing.id === pairingId) : undefined
+      return $.evolve({
+        homes,
+        pushSync: synced.sync,
         crewStarts: (starts) => startsStillBetweenSessions(starts, pairingId, crewBetweenSessions),
-      }),
+      }).run(
+        ...(updatedHome
+          ? [
+              reconcilePush(
+                updatedHome.pairing.homeId,
+                updatedHome.pairing.profileId,
+                activePushIds(updatedHome),
+              ),
+            ]
+          : []),
+      )
+    },
     ReceivedAsks: ($, { pairingId, asks }) => {
       const out = receiveAsks($.model, pairingId, asks)
       return $.set(out.model).run(...(out.commands ?? []))
@@ -869,6 +943,7 @@ export const Owner = Native.component({
       return $.evolve({
         homes,
         forgets: (forgets) => withKey(forgets, pairing.id, null),
+        pushSync: (sync) => withKey(sync, pairing.id, null),
         pairingFlow: 'idle',
         pairingMessage: `Paired with ${pairing.homeName} · ${pairing.profileName}`,
         typedCode: '',
@@ -879,7 +954,7 @@ export const Owner = Native.component({
       const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
       if (!home || (home.status === 'closed' && home.revoked)) {
         const fields = forgotten($.model, pairingId)
-        return $.evolve(fields).run(save(fields.homes))
+        return $.evolve(fields).run(...forgetCommands($.model, fields.homes, pairingId))
       }
       if ($.model.forgets[pairingId]?.status === 'revoking') return $.model
       return home.status === 'online' && home.api >= homeForgetApi
@@ -893,13 +968,13 @@ export const Owner = Native.component({
     },
     PressedForgetAnyway: ($, { pairingId }) => {
       const fields = forgotten($.model, pairingId)
-      return $.evolve(fields).run(save(fields.homes))
+      return $.evolve(fields).run(...forgetCommands($.model, fields.homes, pairingId))
     },
     PressedKeepPairing: ($, { pairingId }) =>
       $.evolve({ forgets: (forgets) => withKey(forgets, pairingId, null) }),
     SucceededRevokePairing: ($, { pairingId }) => {
       const fields = forgotten($.model, pairingId)
-      return $.evolve(fields).run(save(fields.homes))
+      return $.evolve(fields).run(...forgetCommands($.model, fields.homes, pairingId))
     },
     FailedRevokePairing: ($, { pairingId, message }) => {
       const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)

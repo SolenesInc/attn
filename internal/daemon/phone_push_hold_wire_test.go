@@ -229,7 +229,10 @@ func TestAReleasedTurnTheAgentOpenedDoesNotPushAgainForANotificationsStop(t *tes
 	stopped := testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 	h.awaitHeld()
 	h.releasesAtTheLimit("waiting", "The migration needs your call.")
-	notificationRunStops(t, h.app, h.cli, agent, session, stopped, "the review is in", "Noted. <!-- attn:state=waiting_input -->")
+	notifWorking, _ := notificationRunStarts(t, h.app, h.cli, agent, session, stopped, "the review is in")
+	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
+	agent.Reply("Noted. <!-- attn:state=waiting_input -->")
+	testworld.AwaitStateAfter(h.app, notifWorking, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 	h.ask("reviewer", "Still here?")
 	h.phone.expect("ask", "Still here?")
 }

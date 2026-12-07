@@ -86,6 +86,32 @@ func readCloudError(res *http.Response) error {
 	return &body.Error
 }
 
+type relayVersion struct {
+	Commit          string `json:"commit"`
+	EnvelopeVersion int    `json:"envelope_version"`
+	PushSilent      bool   `json:"push_silent"`
+}
+
+func fetchVersion(ctx context.Context, client *http.Client, cloudURL string) (relayVersion, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloudURL+"/v1/version", nil)
+	if err != nil {
+		return relayVersion{}, err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return relayVersion{}, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return relayVersion{}, readCloudError(res)
+	}
+	var out relayVersion
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&out); err != nil {
+		return relayVersion{}, err
+	}
+	return out, nil
+}
+
 func register(ctx context.Context, client *http.Client, cloudURL string, id Identity, name string) (string, error) {
 	pub := b64(id.SignPub())
 	sig := ed25519.Sign(id.SignKey, []byte("attn-cloud/v1 register\n"+pub+"\n"+name))

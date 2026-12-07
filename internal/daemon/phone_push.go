@@ -46,14 +46,29 @@ const (
 	phonePushFallbackNameBytes = 64
 )
 
+// sentPhonePushRetention bounds how long orphaned sent_phone_pushes rows stay on disk when no clear fact runs.
+// Active rows are deleted on clear, pairing revoke, and profile delete; 30 days covers extended absences and matches
+// APNs/FCM's 28-30 day push TTL window.
+const sentPhonePushRetention = 30 * 24 * time.Hour
+
 const (
-	phonePushTypeNote = "note"
+	phonePushTypeNote  = "note"
+	phonePushTypeClear = "clear"
 
 	phonePushWaiting       = "waiting"
 	phonePushRunFailed     = "run_failed"
 	phonePushNeedsApproval = "needs_approval"
 	phonePushAsk           = "ask"
 )
+
+type phonePushClear struct {
+	V         int      `json:"v"`
+	Type      string   `json:"type"`
+	HomeID    string   `json:"home_id"`
+	ProfileID string   `json:"profile_id"`
+	IDs       []string `json:"ids"`
+	Time      int64    `json:"time"`
+}
 
 type phonePushNote struct {
 	V           int    `json:"v"`
@@ -112,7 +127,15 @@ func newPhonePushes(d *Daemon, link *cloudlink.Link) *phonePushes {
 	}
 }
 
-var phonePushFacts = bus.Filter{FactSessionStateChanged, FactAskOpened}
+var phonePushFacts = bus.Filter{
+	FactSessionStateChanged,
+	FactAskOpened,
+	FactAskClosed,
+	FactSessionClosed,
+	FactSessionUnregistered,
+	FactSessionTerminated,
+	FactWorktreeSessionsRemoved,
+}
 
 func (d *Daemon) registerPhonePush(pushes *phonePushes) {
 	if d.eventBus == nil {
@@ -162,6 +185,10 @@ func (p *phonePushes) handle(ctx context.Context, ev bus.Event) error {
 }
 
 func (p *phonePushes) run(ctx context.Context) {
+	cutoff := p.d.clock.Now().Add(-sentPhonePushRetention).UnixMilli()
+	if err := p.d.store.PruneSentPhonePushesBefore(cutoff); err != nil {
+		p.d.logf("phone push: pruning sent pushes: %v", err)
+	}
 	if held, err := p.d.store.HeldPhonePushes(); err != nil {
 		p.d.logf("phone push: reading held pushes: %v", err)
 	} else if len(held) > 0 {
@@ -194,7 +221,115 @@ func (p *phonePushes) pushWithin(link context.Context, fact phonePushFact) error
 	ctx, cancel := context.WithCancel(fact.ctx)
 	defer cancel()
 	defer context.AfterFunc(link, cancel)()
-	return p.push(ctx, fact.ev)
+	return p.handleFact(ctx, fact.ev)
+}
+
+func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
+	switch ev.Name {
+	case FactAskClosed:
+		p.forget(FactAskOpened, ev.Subject)
+		return p.clearID(ctx, "a:"+ev.Subject, p.d.clock.Now().UnixMilli())
+	case FactSessionClosed, FactSessionUnregistered, FactSessionTerminated:
+		sessionID := protocol.SessionID(ev.Subject)
+		delete(p.pushedEpisode, sessionID)
+		delete(p.pushedAgentTurn, sessionID)
+		p.forget(FactSessionStateChanged, ev.Subject)
+		return p.clearID(ctx, "s:"+ev.Subject, p.d.clock.Now().UnixMilli())
+	case FactWorktreeSessionsRemoved:
+		return p.sweepRemovedSessions(ctx, p.d.clock.Now().UnixMilli())
+	case FactSessionStateChanged:
+		sessionID := protocol.SessionID(ev.Subject)
+		session, view, hasView := p.d.phonePushSession(sessionID)
+		if i := p.heldAt(FactSessionStateChanged, ev.Subject); i >= 0 {
+			if session == nil || (hasView && !heldSessionValid(p.held[i], session, view, p.d.clock.Now())) {
+				p.forget(FactSessionStateChanged, ev.Subject)
+			}
+		}
+		if shouldClearSessionPush(session) {
+			if session == nil || !protocol.Deref(session.TurnOwed) {
+				delete(p.pushedEpisode, sessionID)
+				delete(p.pushedAgentTurn, sessionID)
+			}
+			return p.clearID(ctx, "s:"+ev.Subject, p.d.clock.Now().UnixMilli())
+		}
+		return p.push(ctx, ev)
+	case FactAskOpened:
+		return p.push(ctx, ev)
+	default:
+		return nil
+	}
+}
+
+func shouldClearSessionPush(session *protocol.Session) bool {
+	if session == nil || !protocol.Deref(session.TurnOwed) {
+		return true
+	}
+	switch session.State {
+	case protocol.SessionStateWorking, protocol.SessionStateLaunching, protocol.SessionStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *phonePushes) sweepRemovedSessions(ctx context.Context, clearTimeMs int64) error {
+	for i := len(p.held) - 1; i >= 0; i-- {
+		h := p.held[i]
+		if h.Fact == FactSessionStateChanged && p.d.store.Get(protocol.SessionID(h.Subject)) == nil {
+			p.forget(h.Fact, h.Subject)
+		}
+	}
+	rows, err := p.d.store.SentSessionPhonePushes()
+	if err != nil {
+		p.d.logf("phone push: reading sent session pushes: %v", err)
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if seen[row.ID] {
+			continue
+		}
+		seen[row.ID] = true
+		sessionID := protocol.SessionID(row.SessionID)
+		if p.d.store.Get(sessionID) != nil {
+			continue
+		}
+		delete(p.pushedEpisode, sessionID)
+		delete(p.pushedAgentTurn, sessionID)
+		if err := p.clearID(ctx, row.ID, clearTimeMs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *phonePushes) clearID(ctx context.Context, id string, clearTimeMs int64) error {
+	d := p.d
+	deadline := d.clock.Now().Add(phonePushFreshFor)
+	for {
+		rows, err := d.store.SentPhonePushesForID(id)
+		if err != nil {
+			d.logf("phone push: reading sent ledger for %s: %v", id, err)
+			return nil
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		nextConnect := p.link.NextConnect()
+		linkDown := d.sendClear(p.link, id, rows, clearTimeMs)
+		if linkDown == nil {
+			return nil
+		}
+		d.logf("phone push: waiting up to %s for the link to clear %s: %v", deadline.Sub(d.clock.Now()), id, linkDown)
+		if err := d.awaitConnect(ctx, nextConnect, deadline); err != nil {
+			if errors.Is(err, errPhonePushExpired) {
+				d.logf("phone push: dropped clear %s: the link stayed down past the %s freshness limit: %v", id, phonePushFreshFor, linkDown)
+				d.deleteSentPhonePushRows(rows)
+				return nil
+			}
+			return err
+		}
+	}
 }
 
 func (p *phonePushes) releaseAt() time.Time {
@@ -335,14 +470,7 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 	}
 	sessionID := protocol.SessionID(h.Subject)
 	session, view, ok := d.phonePushSession(sessionID)
-	if session == nil || !ok {
-		return phonePushNote{}, false
-	}
-	if h.Kind == phonePushNeedsApproval {
-		if episode, _ := sessionEpisode(session); session.State != protocol.SessionStatePendingApproval || episode != h.Episode {
-			return phonePushNote{}, false
-		}
-	} else if !stillOwed(h, view) {
+	if !ok || !heldSessionValid(h, session, view, d.clock.Now()) {
 		return phonePushNote{}, false
 	}
 	note := d.sessionNote(ctx, session, h.Kind, h.Episode)
@@ -350,6 +478,17 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 		note.agentTurn = protocol.Deref(session.TurnOpenedAt)
 	}
 	return note, true
+}
+
+func heldSessionValid(h store.HeldPhonePush, session *protocol.Session, view sessionmonitor.View, now time.Time) bool {
+	if session == nil || turnSnoozedAt(session, now) {
+		return false
+	}
+	if h.Kind == phonePushNeedsApproval {
+		episode, _ := sessionEpisode(session)
+		return session.State == protocol.SessionStatePendingApproval && episode == h.Episode
+	}
+	return stillOwed(h, view)
 }
 
 func stillOwed(h store.HeldPhonePush, view sessionmonitor.View) bool {
@@ -408,6 +547,23 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 		if pairing.ProfileID != note.ProfileID || reached[pairing.PhoneID] {
 			continue
 		}
+		if pairing.PushKey == nil {
+			d.logf("phone push: %s %s for phone %s: phone %s has no push key yet; it gets one when it next connects", note.Kind, note.SessionID, pairing.PhoneID, pairing.PhoneID)
+			reached[pairing.PhoneID] = true
+			continue
+		}
+		if connected, _ := link.PushCapabilities(); !connected {
+			return cloudlink.ErrLinkDown
+		}
+		if err := d.store.RecordSentPhonePush(store.SentPhonePush{
+			ID:        note.ID,
+			ProfileID: note.ProfileID,
+			SessionID: note.SessionID,
+			PhoneID:   pairing.PhoneID,
+			SentAtMs:  note.Time,
+		}); err != nil {
+			d.logf("phone push: recording sent push %s for phone %s: %v", note.ID, pairing.PhoneID, err)
+		}
 		err := link.Push(pairing, plaintext, collapseID)
 		switch {
 		case errors.Is(err, cloudlink.ErrLinkDown):
@@ -420,6 +576,87 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 		reached[pairing.PhoneID] = true
 	}
 	return nil
+}
+
+type phonePairingKey struct {
+	profileID string
+	phoneID   string
+}
+
+func (d *Daemon) sendClear(link *cloudlink.Link, id string, rows []store.SentPhonePush, clearTimeMs int64) error {
+	connected, pushSilent := link.PushCapabilities()
+	if !connected {
+		return cloudlink.ErrLinkDown
+	}
+	if !pushSilent {
+		d.logf("phone push: skipped silent clear %s: the Cloud Relay does not advertise push_silent", id)
+		d.deleteSentPhonePushRows(rows)
+		return nil
+	}
+	pairings, err := phoneHome{d}.Pairings()
+	if err != nil {
+		d.logf("phone push: reading pairings for clear %s: %v", id, err)
+		return nil
+	}
+	byKey := make(map[phonePairingKey]cloudlink.Pairing, len(pairings))
+	for _, pairing := range pairings {
+		byKey[phonePairingKey{pairing.ProfileID, pairing.PhoneID}] = pairing
+	}
+	homeID := link.Status().HomeID
+	var currentProfile, collapseID string
+	var plaintext []byte
+	for i, row := range rows {
+		pairing, ok := byKey[phonePairingKey{row.ProfileID, row.PhoneID}]
+		if !ok || pairing.PushKey == nil {
+			d.deleteSentPhonePushRow(row)
+			continue
+		}
+		if plaintext == nil || row.ProfileID != currentProfile {
+			encoded, err := json.Marshal(phonePushClear{
+				V:         1,
+				Type:      phonePushTypeClear,
+				HomeID:    homeID,
+				ProfileID: row.ProfileID,
+				IDs:       []string{id},
+				Time:      clearTimeMs,
+			})
+			if err != nil {
+				d.logf("phone push: encoding clear %s: %v", id, err)
+				d.deleteSentPhonePushRow(row)
+				continue
+			}
+			currentProfile = row.ProfileID
+			plaintext = encoded
+			collapseID = phonePushCollapseID(row.ProfileID, "clear:"+id)
+		}
+		err := link.PushSilent(pairing, plaintext, collapseID)
+		switch {
+		case errors.Is(err, cloudlink.ErrLinkDown):
+			return err
+		case errors.Is(err, cloudlink.ErrSilentPushUnsupported):
+			d.logf("phone push: skipped silent clear %s: the Cloud Relay does not advertise push_silent", id)
+			d.deleteSentPhonePushRows(rows[i:])
+			return nil
+		case err != nil:
+			d.logf("phone push: clear %s for phone %s: %v", id, pairing.PhoneID, err)
+		default:
+			d.logf("phone push: sent silent clear %s to phone %s", id, pairing.PhoneID)
+		}
+		d.deleteSentPhonePushRow(row)
+	}
+	return nil
+}
+
+func (d *Daemon) deleteSentPhonePushRow(row store.SentPhonePush) {
+	if err := d.store.DeleteSentPhonePush(row.ID, row.ProfileID, row.PhoneID); err != nil {
+		d.logf("phone push: deleting sent ledger row %s for phone %s: %v", row.ID, row.PhoneID, err)
+	}
+}
+
+func (d *Daemon) deleteSentPhonePushRows(rows []store.SentPhonePush) {
+	for _, row := range rows {
+		d.deleteSentPhonePushRow(row)
+	}
 }
 
 func (d *Daemon) phonePushSession(id protocol.SessionID) (*protocol.Session, sessionmonitor.View, bool) {

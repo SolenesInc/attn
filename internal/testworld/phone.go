@@ -359,6 +359,16 @@ type PushNote struct {
 	Truncated   bool   `json:"truncated"`
 }
 
+// PushClear is what a phone opens from a silent clear push.
+type PushClear struct {
+	V         int      `json:"v"`
+	Type      string   `json:"type"`
+	HomeID    string   `json:"home_id"`
+	ProfileID string   `json:"profile_id"`
+	IDs       []string `json:"ids"`
+	Time      int64    `json:"time"`
+}
+
 func (p *Phone) SignPub() string { return b64(p.sign.Public().(ed25519.PublicKey)) }
 
 // RegisterForPush registers an APNs token as the phone does once the home has allowed it. Pushes are visible only
@@ -405,6 +415,20 @@ func (p *Phone) OpenPush(push Push) (PushNote, error) {
 	}
 	var note PushNote
 	return note, json.Unmarshal(plaintext, &note)
+}
+
+// OpenPushClear decrypts a silent clear push addressed to this phone.
+func (p *Phone) OpenPushClear(push Push) (PushClear, error) {
+	sealed, err := base64.RawURLEncoding.DecodeString(push.Ciphertext)
+	if err != nil {
+		return PushClear{}, err
+	}
+	plaintext, err := p.openWithPushKey(sealed)
+	if err != nil {
+		return PushClear{}, fmt.Errorf("opening the push clear: %w", err)
+	}
+	var clear PushClear
+	return clear, json.Unmarshal(plaintext, &clear)
 }
 
 const pushKeyIDBytes = 8

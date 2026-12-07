@@ -86,6 +86,9 @@ export type Composer = typeof Composer.Type
 export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
 export type OpenSession = typeof OpenSession.Type
 
+export const PushSync = Schema.Struct({ sessions: Schema.Boolean, asks: Schema.Boolean })
+export type PushSync = typeof PushSync.Type
+
 export const OwnerModel = Schema.Struct({
   composers: Schema.Record(Schema.String, Composer),
   dark: Schema.Boolean,
@@ -112,6 +115,7 @@ export const OwnerModel = Schema.Struct({
   pushToken: Schema.NullOr(PushToken),
   pushNote: Schema.String,
   pushRefusals: Schema.Record(Schema.String, Schema.String),
+  pushSync: Schema.Record(Schema.String, PushSync),
 })
 export type OwnerModel = typeof OwnerModel.Type
 

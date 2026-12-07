@@ -345,6 +345,11 @@ const makeWorld = (options: Options) =>
     let saveFailure: string | null = null
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
+    const reconciled: Array<{
+      readonly homeId: string
+      readonly profileId: string
+      readonly activeIds: ReadonlyArray<string>
+    }> = []
     const terminals: Array<Terminal> = []
     const posted: Array<{ readonly node: unknown; readonly message: unknown }> = []
     const links = new Map<string, Queue.Queue<LinkEvent>>()
@@ -405,6 +410,10 @@ const makeWorld = (options: Options) =>
       pushTokens: Stream.fromQueue(pushEvents),
       notificationTaps: Stream.fromQueue(taps),
       registerPush: (home, token) => pending((answer) => ({ kind: 'registerPush', home, token, ...answer })),
+      reconcilePush: (homeId, profileId, activeIds) =>
+        Effect.sync(() => {
+          reconciled.push({ homeId, profileId, activeIds })
+        }),
       fetchImage: (pairingId, askId, src) =>
         pending<string, PhoneError | ImageRefusedError>((answer) => ({
           kind: 'fetchImage',
@@ -601,6 +610,7 @@ const makeWorld = (options: Options) =>
         ),
       pending: () => calls.map(describeCall),
       sent: (cmd?: string) => sent.filter((entry) => cmd === undefined || entry.command.cmd === cmd),
+      reconciled: () => reconciled,
       saves: () => saves,
       failSaves: (message: string | null) => {
         saveFailure = message

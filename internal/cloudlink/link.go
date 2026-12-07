@@ -452,34 +452,41 @@ func (l *Link) homeID(ctx context.Context, forceRegister bool) (string, error) {
 	return id, nil
 }
 
-func (l *Link) dial(ctx context.Context) (*websocket.Conn, error) {
+func (l *Link) dial(ctx context.Context) (*websocket.Conn, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, connectWithin)
 	defer cancel()
 	homeID, err := l.homeID(ctx, false)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	conn, err := dialHome(ctx, l.cfg.HTTP, l.cfg.CloudURL, l.cfg.Identity, homeID)
 	if errors.Is(err, errUnknownHome) {
 		if homeID, err = l.homeID(ctx, true); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		conn, err = dialHome(ctx, l.cfg.HTTP, l.cfg.CloudURL, l.cfg.Identity, homeID)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, fmt.Errorf("the Cloud Relay at %s did not answer within %s", l.cfg.CloudURL, connectWithin)
+		return nil, false, fmt.Errorf("the Cloud Relay at %s did not answer within %s", l.cfg.CloudURL, connectWithin)
 	}
-	return conn, err
+	if err != nil {
+		return nil, false, err
+	}
+	ver, verErr := fetchVersion(ctx, l.cfg.HTTP, l.cfg.CloudURL)
+	if verErr != nil {
+		l.cfg.Home.Logf("cloudlink: reading Cloud Relay version (silent pushes disabled): %v", verErr)
+	}
+	return conn, verErr == nil && ver.PushSilent, nil
 }
 
 func (l *Link) connect(ctx context.Context) (time.Duration, error) {
-	conn, err := l.dial(ctx)
+	conn, pushSilent, err := l.dial(ctx)
 	if err != nil {
 		return 0, err
 	}
 	began := time.Now()
 	ctx, cancel := context.WithCancelCause(ctx)
-	s := &session{link: l, conn: conn, ctx: ctx, lost: cancel, phones: map[uint32]*phoneConn{}, allowChanged: make(chan struct{})}
+	s := &session{link: l, conn: conn, pushSilent: pushSilent, ctx: ctx, lost: cancel, phones: map[uint32]*phoneConn{}, allowChanged: make(chan struct{})}
 	defer func() {
 		cancel(nil)
 		conn.CloseNow()
@@ -504,10 +511,11 @@ func (l *Link) connect(ctx context.Context) (time.Duration, error) {
 }
 
 type session struct {
-	link *Link
-	conn *websocket.Conn
-	ctx  context.Context
-	lost context.CancelCauseFunc
+	link       *Link
+	conn       *websocket.Conn
+	pushSilent bool
+	ctx        context.Context
+	lost       context.CancelCauseFunc
 
 	pongMu     sync.Mutex
 	pingUnseen bool

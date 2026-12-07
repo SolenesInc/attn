@@ -108,6 +108,9 @@ func (s *Store) RemovePhonePairing(phoneID, profileID string, facts ...BusEvent)
 	if err != nil {
 		return false, err
 	}
+	if _, err := tx.Exec(`DELETE FROM sent_phone_pushes WHERE phone_id = ? AND profile_id = ?`, phoneID, profileID); err != nil {
+		return false, err
+	}
 	if n > 0 {
 		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
 			return false, err

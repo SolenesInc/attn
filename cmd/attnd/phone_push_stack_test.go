@@ -171,6 +171,9 @@ func TestEveryApprovalAnAgentNeedsPushesOnItsOwn(t *testing.T) {
 
 	app.TypeLine(session, "run the migration")
 	codex.Prompted()
+	if clear := awaitClearPush(t, cloud, phones); clear.phone != phones[0].PhoneID() || !slices.Equal(clear.clear.IDs, []string{"s:" + session}) {
+		t.Fatalf("entering working pushed %+v, want silent clear for s:%s", clear, session)
+	}
 	codex.AskApproval()
 	if note := next(); note.Kind != "needs_approval" || note.Text != "" {
 		t.Fatalf("the first approval pushed %+v, want needs_approval without the earlier question", note)
@@ -182,6 +185,9 @@ func TestEveryApprovalAnAgentNeedsPushesOnItsOwn(t *testing.T) {
 		t.Fatal("the first approval took no answer")
 	}
 	testworld.AwaitSessionSince(app, answered, session, func(x protocol.Session) bool { return x.State != protocol.SessionStatePendingApproval })
+	if clear := awaitClearPush(t, cloud, phones); clear.phone != phones[0].PhoneID() || !slices.Equal(clear.clear.IDs, []string{"s:" + session}) {
+		t.Fatalf("answering approval pushed %+v, want silent clear for s:%s", clear, session)
+	}
 	codex.AskApproval()
 	if note := next(); note.Kind != "needs_approval" || note.SessionID != session {
 		t.Fatalf("the second approval in the same turn pushed %+v, want its own needs_approval push", note)
@@ -266,5 +272,93 @@ func TestADaemonKilledDuringAnOutageKeepsThePendingPush(t *testing.T) {
 	note := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { return true })[0].note
 	if note.Kind != "ask" || note.AskID != askID {
 		t.Fatalf("the push after the kill and restart = %+v, want ask %s", note, askID)
+	}
+}
+
+type openedClear struct {
+	phone string
+	push  testworld.Push
+	clear testworld.PushClear
+}
+
+func awaitClearPush(t *testing.T, cloud *testworld.Cloud, phones []*testworld.Phone) openedClear {
+	t.Helper()
+	var push testworld.Push
+	select {
+	case push = <-cloud.Pushes():
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("no clear push reached the Cloud Relay within fakeagent.HangGuard=%s", fakeagent.HangGuard)
+	}
+	if !push.Silent {
+		t.Fatalf("expected silent push frame, got %+v", push)
+	}
+	i := slices.IndexFunc(phones, func(p *testworld.Phone) bool { return p.SignPub() == push.Device })
+	if i < 0 {
+		t.Fatalf("a clear went to phone %s, which no test phone owns", push.Device)
+	}
+	clear, err := phones[i].OpenPushClear(push)
+	if err != nil {
+		t.Fatalf("%s could not open its clear push: %v", phones[i].PhoneID(), err)
+	}
+	if clear.V != 1 || clear.Type != "clear" || clear.HomeID == "" || clear.ProfileID == "" || clear.Time <= 0 {
+		t.Fatalf("malformed clear push: %+v", clear)
+	}
+	return openedClear{phone: phones[i].PhoneID(), push: push, clear: clear}
+}
+
+func TestPhonePushSilentClearReachesOnlyPreviouslyNotifiedPhones(t *testing.T) {
+	t.Parallel()
+	s, app, cloud, phones, session := startPhoneHome(t)
+	profileID := app.SelectedProfile()
+
+	firstAsk := openAsk(t, s, session, "Ship v1?")
+	first := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { return true })[0]
+	if first.phone != phones[0].PhoneID() || first.note.ID != "a:"+firstAsk {
+		t.Fatalf("first push = %+v, want a:%s to first phone", first, firstAsk)
+	}
+
+	latePhone := pairPhone(t, app, cloud, profileID, "iPad")
+	phones = append(phones, latePhone)
+
+	answered := testworld.Request(app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: "answer-first", AskID: firstAsk, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Yes"}}},
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "answer-first" })
+	if answered.Error != nil {
+		t.Fatalf("ask_answer: %s", *answered.Error)
+	}
+
+	gotClear := awaitClearPush(t, cloud, phones)
+	if gotClear.phone != phones[0].PhoneID() || gotClear.clear.ProfileID != profileID || !slices.Equal(gotClear.clear.IDs, []string{"a:" + firstAsk}) {
+		t.Fatalf("clear = %+v, want a:%s to %s only", gotClear, firstAsk, phones[0].PhoneID())
+	}
+
+	secondAsk := openAsk(t, s, session, "Ship v2?")
+	seen := 0
+	next := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { seen++; return seen == 2 })
+	for _, p := range next {
+		if p.note.Type != "note" || p.note.ID != "a:"+secondAsk {
+			t.Fatalf("unexpected push after clear: %+v, want note a:%s", p, secondAsk)
+		}
+	}
+
+	s.Stop()
+	s.Start()
+	app = s.App()
+	answeredSecond := testworld.Request(app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: "answer-second", AskID: secondAsk, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Yes"}}},
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "answer-second" })
+	if answeredSecond.Error != nil {
+		t.Fatalf("ask_answer after restart: %s", *answeredSecond.Error)
+	}
+	clearedPhones := map[string]bool{}
+	for range 2 {
+		c := awaitClearPush(t, cloud, phones)
+		if !slices.Equal(c.clear.IDs, []string{"a:" + secondAsk}) {
+			t.Fatalf("post-restart clear = %+v, want a:%s", c, secondAsk)
+		}
+		clearedPhones[c.phone] = true
+	}
+	if len(clearedPhones) != 2 {
+		t.Fatalf("post-restart clears went to %v, want both phones", clearedPhones)
 	}
 }

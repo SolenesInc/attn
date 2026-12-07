@@ -34,6 +34,7 @@ CREATE INDEX idx_peer_messages_sender_created ON peer_messages(sender, created_a
 CREATE UNIQUE INDEX idx_profiles_live_name ON profiles(name) WHERE deleted_at = '';
 CREATE UNIQUE INDEX idx_prs_host_repo_number ON prs(host, repo, number);
 CREATE INDEX idx_pull_request_watches_pr ON pull_request_watches(pr_id,address);
+CREATE INDEX idx_sent_phone_pushes_session ON sent_phone_pushes(profile_id, session_id);
 CREATE INDEX idx_session_pull_requests_session ON session_pull_requests(session_id, created_at DESC);
 CREATE INDEX idx_session_runtime_repository ON session_runtime(repository);
 CREATE INDEX idx_sessions_closed_at ON sessions(closed_at, id);
@@ -131,6 +132,7 @@ CREATE TABLE reviews ( id TEXT PRIMARY KEY, branch TEXT NOT NULL, pr_number INTE
 CREATE TABLE schema_migrations ( version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL );
 CREATE TABLE secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE seed_waits ( seed_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, tender TEXT NOT NULL, note TEXT NOT NULL, deadline INTEGER NOT NULL, conditions TEXT NOT NULL DEFAULT '[]', set_at TEXT NOT NULL, set_by TEXT NOT NULL, ended TEXT NOT NULL DEFAULT '' );
+CREATE TABLE sent_phone_pushes ( id TEXT NOT NULL, profile_id TEXT NOT NULL, session_id TEXT NOT NULL, phone_id TEXT NOT NULL, sent_at_ms INTEGER NOT NULL, PRIMARY KEY (id, profile_id, phone_id) );
 CREATE TABLE session_annotation_drafts ( session_id TEXT PRIMARY KEY, annotations_json TEXT NOT NULL, generation INTEGER NOT NULL, tombstone_generation INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL , note TEXT NOT NULL DEFAULT '');
 CREATE TABLE session_exit_screens ( session_id TEXT PRIMARY KEY, text TEXT NOT NULL DEFAULT '', cols INTEGER NOT NULL DEFAULT 0, rows INTEGER NOT NULL DEFAULT 0, exit_code INTEGER NOT NULL DEFAULT 0, exit_signal TEXT NOT NULL DEFAULT '', exited_at TEXT NOT NULL );
 CREATE TABLE session_focus (session_id TEXT PRIMARY KEY, focused_at TEXT NOT NULL);

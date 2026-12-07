@@ -1215,6 +1215,95 @@ describe('push notifications', () => {
       }),
     ),
   )
+
+  it.effect(
+    'reconciles delivered notifications once both sessions and asks arrive, on later updates, after reconnect, and on forget',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          const openAsk = {
+            id: 'a-open',
+            sessionId: 's-wait',
+            subject: 'Ship it?',
+            parts: [],
+            createdAt: minutesAgo(3),
+            seedSlug: null,
+            seedTitle: null,
+            crewMember: null,
+            chief: false,
+            stranded: false,
+            re: null,
+            reply: null,
+            tooLarge: null,
+            files: [],
+            commands: [],
+            runsAt: null,
+          }
+          const answeredAsk = {
+            ...openAsk,
+            id: 'a-done',
+            reply: { answers: [], note: '', files: [], answeredAt: minutesAgo(1) },
+          }
+
+          yield* w.home(personal).welcome(13)
+          yield* w
+            .home(personal)
+            .sessions([
+              session('s-wait', 'Waiter', 'waiting', minutesAgo(2)),
+              session('s-approve', 'Approver', 'needs_approval', minutesAgo(1)),
+              session('s-work', 'Worker', 'working'),
+              session('s-idle', 'Idler', 'idle'),
+            ])
+          assert.deepStrictEqual(w.reconciled(), [])
+
+          yield* w.home(personal).asks([openAsk, answeredAsk])
+          assert.deepStrictEqual(w.reconciled(), [
+            {
+              homeId: personal.homeId,
+              profileId: personal.profileId,
+              activeIds: ['s:s-wait', 's:s-approve', 'a:a-open'],
+            },
+          ])
+
+          yield* w
+            .home(personal)
+            .sessions([
+              session('s-wait', 'Waiter', 'working'),
+              session('s-approve', 'Approver', 'needs_approval', minutesAgo(1)),
+            ])
+          assert.deepStrictEqual(w.reconciled().at(-1), {
+            homeId: personal.homeId,
+            profileId: personal.profileId,
+            activeIds: ['s:s-approve', 'a:a-open'],
+          })
+
+          yield* w.home(personal).asks([{ ...openAsk, reply: answeredAsk.reply }])
+          assert.deepStrictEqual(w.reconciled().at(-1), {
+            homeId: personal.homeId,
+            profileId: personal.profileId,
+            activeIds: ['s:s-approve'],
+          })
+
+          const countBeforeReconnect = w.reconciled().length
+          yield* w.home(personal).welcome(13)
+          yield* w
+            .home(personal)
+            .sessions([session('s-approve', 'Approver', 'needs_approval', minutesAgo(1))])
+          assert.strictEqual(w.reconciled().length, countBeforeReconnect)
+          yield* w.home(personal).asks([])
+          assert.strictEqual(w.reconciled().length, countBeforeReconnect + 1)
+
+          yield* w.home(personal).closed('revoked', true)
+          yield* w.press(role('tab', 'Pairings'))
+          yield* w.press(role('button', 'Forget'))
+          assert.deepStrictEqual(w.reconciled().at(-1), {
+            homeId: personal.homeId,
+            profileId: personal.profileId,
+            activeIds: [],
+          })
+        }),
+      ),
+  )
 })
 
 describe('answering an agent from the phone', () => {

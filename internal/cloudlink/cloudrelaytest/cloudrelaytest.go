@@ -440,9 +440,10 @@ func (r cloudRelay) version(t *testing.T) {
 	var body struct {
 		Commit          string `json:"commit"`
 		EnvelopeVersion *int   `json:"envelope_version"`
+		PushSilent      *bool  `json:"push_silent"`
 	}
-	if err := json.Unmarshal(got.body, &body); err != nil || got.status != http.StatusOK || body.Commit == "" || body.EnvelopeVersion == nil || *body.EnvelopeVersion != 1 {
-		t.Fatalf("GET /v1/version = %d %s (%v), want 200 with a commit and envelope_version 1", got.status, got.body, err)
+	if err := json.Unmarshal(got.body, &body); err != nil || got.status != http.StatusOK || body.Commit == "" || body.EnvelopeVersion == nil || *body.EnvelopeVersion != 1 || body.PushSilent == nil || !*body.PushSilent {
+		t.Fatalf("GET /v1/version = %d %s (%v), want 200 with a commit, envelope_version 1, and push_silent true", got.status, got.body, err)
 	}
 	r.request(t, http.MethodPost, "/v1/version", nil, "{}").refusedWith(t, http.StatusMethodNotAllowed, "method_not_allowed")
 }
@@ -1084,10 +1085,16 @@ func (r cloudRelay) pushFrames(t *testing.T) {
 	h.expectError("bad_push")
 	send(phone, "AQ", strings.Repeat("c", 65))
 	h.expectError("bad_push")
+	h.sendJSON(push, map[string]any{"device": phone.pub, "ciphertext": "AQ", "collapse_id": "c", "silent": "yes"})
+	h.expectError("bad_push")
 
 	send(newKey(t), "AQ", "c")
 	h.expectError("push_refused")
 	send(phone, "AQ", "c")
+	h.expectError("push_no_token")
+	h.sendJSON(push, map[string]any{"device": phone.pub, "ciphertext": "AQ", "collapse_id": "c", "silent": true})
+	h.expectError("push_no_token")
+	h.sendJSON(push, map[string]any{"device": phone.pub, "ciphertext": "AQ", "collapse_id": "c", "silent": false})
 	h.expectError("push_no_token")
 
 	got := r.request(t, http.MethodPost, "/v1/homes/"+h.id+"/push-token", nil, tokenBody(h.id, phone, "sandbox", pushToken))

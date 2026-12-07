@@ -64,6 +64,7 @@ type Push struct {
 	Device     string `json:"device"`
 	Ciphertext string `json:"ciphertext"`
 	CollapseID string `json:"collapse_id"`
+	Silent     bool   `json:"silent,omitempty"`
 }
 
 func StartCloud(t *testing.T) *Cloud {
@@ -91,6 +92,16 @@ func (c *Cloud) Pushes() <-chan Push {
 		c.t.Skip("pushes are visible only through the fake Cloud Relay; this run uses ATTN_TEST_CLOUD_URL")
 	}
 	return c.cloudRelay.pushes
+}
+
+// SetPushSilent configures whether the stand-in Cloud Relay advertises push_silent on GET /v1/version.
+func (c *Cloud) SetPushSilent(enabled bool) {
+	if c.cloudRelay == nil {
+		c.t.Skip("push_silent simulation is only available through the fake Cloud Relay; this run uses ATTN_TEST_CLOUD_URL")
+	}
+	c.cloudRelay.mu.Lock()
+	c.cloudRelay.pushSilent = enabled
+	c.cloudRelay.mu.Unlock()
 }
 
 func (c *Cloud) Dials() <-chan struct{} { return c.proxy.dials }
@@ -281,9 +292,10 @@ func decodeEnvelope(data []byte) (envelope, error) {
 }
 
 type fakeCloudRelay struct {
-	mu     sync.Mutex
-	homes  map[string]*fakeHome
-	pushes chan Push
+	mu         sync.Mutex
+	homes      map[string]*fakeHome
+	pushes     chan Push
+	pushSilent bool
 }
 
 type fakeHome struct {
@@ -310,7 +322,7 @@ type fakeDevice struct {
 }
 
 func newFakeCloudRelay() *fakeCloudRelay {
-	return &fakeCloudRelay{homes: map[string]*fakeHome{}, pushes: make(chan Push, 64)}
+	return &fakeCloudRelay{homes: map[string]*fakeHome{}, pushes: make(chan Push, 64), pushSilent: true}
 }
 
 func (r *fakeCloudRelay) handler() http.Handler {
@@ -342,7 +354,14 @@ func (r *fakeCloudRelay) version(w http.ResponseWriter, req *http.Request) {
 		cloudRefusal(w, 405, "method_not_allowed", "use GET /v1/version")
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]any{"commit": "stand-in", "envelope_version": 1})
+	r.mu.Lock()
+	pushSilent := r.pushSilent
+	r.mu.Unlock()
+	body := map[string]any{"commit": "stand-in", "envelope_version": 1}
+	if pushSilent {
+		body["push_silent"] = true
+	}
+	json.NewEncoder(w).Encode(body)
 }
 
 func (r *fakeCloudRelay) register(w http.ResponseWriter, req *http.Request) {
@@ -615,7 +634,9 @@ func (r *fakeCloudRelay) pushFromHome(ctx context.Context, h *fakeHome, payload 
 		return
 	}
 	maxCiphertextChars := 3985 // APNs 4,096 B cap minus 111 B alert JSON wrapper (docs/internal/cloud-relay-contract.md)
-	if platform == "fcm" {
+	if platform == "apns" && push.Silent {
+		maxCiphertextChars = 4055 // APNs 4,096 B cap minus 41 B silent JSON wrapper
+	} else if platform == "fcm" {
 		maxCiphertextChars = 4092 // FCM 4,096 B data cap minus 4 B "attn" key
 	}
 	if len(push.Ciphertext) > maxCiphertextChars {

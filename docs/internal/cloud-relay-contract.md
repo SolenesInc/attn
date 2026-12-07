@@ -82,10 +82,10 @@ GET /v1/version
 Response `200`:
 
 ```json
-{ "commit": "28fd33201b5f4c7e8a9d0c1b2a3f4e5d6c7b8a90", "envelope_version": 1 }
+{ "commit": "28fd33201b5f4c7e8a9d0c1b2a3f4e5d6c7b8a90", "envelope_version": 1, "push_silent": true }
 ```
 
-`commit` is the Git commit of the running Cloud Relay. `envelope_version` is the envelope version the Cloud Relay speaks. No authentication.
+`commit` is the Git commit of the running Cloud Relay. `envelope_version` is the envelope version the Cloud Relay speaks. `push_silent` is optional and defaults to `false`; when `true`, the Cloud Relay honors `"silent": true` on `push` frames. A home checks `push_silent` before sending a silent push so an older Cloud Relay does not deliver it as an audible alert. No authentication.
 
 ## Registration
 
@@ -340,23 +340,47 @@ The home sends a `push` frame with `conn_id` `0`:
 { "device": "<device_sign_pub>", "ciphertext": "<base64url>", "collapse_id": "session-1" }
 ```
 
+With optional `"silent": true` (default `false`; a non-boolean value gets `bad_push`):
+
+```json
+{ "device": "<device_sign_pub>", "ciphertext": "<base64url>", "collapse_id": "clear-1", "silent": true }
+```
+
 `ciphertext` is opaque, non-empty base64url without padding. `collapse_id` is 1 to 64 bytes; the phone shows only the newest notification with a given id. The device does not need to be connected.
 
-For an `apns` token, the Cloud Relay sends APNs, in the environment the device registered, a notification with topic `codes.attn.mobile`, the `collapse_id` as its collapse id, and this payload:
+When `silent` is omitted or `false`:
+
+- For an `apns` token, the Cloud Relay sends APNs, in the environment the device registered, a notification with topic `codes.attn.mobile`, the `collapse_id` as its `apns-collapse-id`, and this payload:
 
 ```json
 {"aps":{"alert":{"title":"attn","body":"An agent is waiting"},"mutable-content":1,"sound":"default"},"attn":"<ciphertext>"}
 ```
 
-The phone's extension replaces the alert with the decrypted content; the alert in the payload is what the phone shows when it cannot decrypt. The payload with the ciphertext must fit in APNs's 4096 bytes, which leaves 3985 characters of base64url: 2988 bytes of ciphertext.
+  The phone's extension replaces the alert with the decrypted content; the alert in the payload is what the phone shows when it cannot decrypt. The payload with the ciphertext must fit in APNs's 4096 bytes, which leaves 3985 characters of base64url: 2988 bytes of ciphertext.
 
-For an `fcm` token, the Cloud Relay sends FCM's HTTP v1 API, for the Firebase project its credentials name, a data message with Android priority `HIGH` and the `collapse_id` as its collapse key:
+- For an `fcm` token, the Cloud Relay sends FCM's HTTP v1 API, for the Firebase project its credentials name, a data message with Android priority `HIGH` and the `collapse_id` as its collapse key:
 
 ```json
 {"message":{"token":"<token>","data":{"attn":"<ciphertext>"},"android":{"priority":"HIGH","collapse_key":"<collapse_id>"}}}
 ```
 
-The message has no notification part, so the app runs and shows the decrypted content itself, tagged with the collapse key, or "An agent is waiting" when it cannot decrypt. FCM counts the data's keys and values against its 4096 bytes, which leaves 4092 characters of base64url: 3069 bytes of ciphertext. A home that keeps its notes within APNs's 2988 bytes fits both.
+  The message has no notification part, so the app runs and shows the decrypted content itself, tagged with the collapse key, or "An agent is waiting" when it cannot decrypt. FCM counts the data's keys and values against its 4096 bytes, which leaves 4092 characters of base64url: 3069 bytes of ciphertext. A home that keeps its notes within APNs's 2988 bytes fits both.
+
+When `silent` is `true` (only sent when `GET /v1/version` reports `"push_silent": true`):
+
+- For an `apns` token, the Cloud Relay sends APNs with `apns-push-type: background`, `apns-priority: 5`, topic `codes.attn.mobile`, the `collapse_id` as its `apns-collapse-id`, and this payload:
+
+```json
+{"aps":{"content-available":1},"attn":"<ciphertext>"}
+```
+
+  The payload with the ciphertext must fit in APNs's 4096 bytes, which leaves 4055 characters of base64url: 3041 bytes of ciphertext.
+
+- For an `fcm` token, the Cloud Relay sends the same data-only message with Android priority `NORMAL`:
+
+```json
+{"message":{"token":"<token>","data":{"attn":"<ciphertext>"},"android":{"priority":"NORMAL","collapse_key":"<collapse_id>"}}}
+```
 
 A delivered `push` gets no answer. A refused one gets an `error` frame naming the device: `bad_push`, `push_refused`, `push_no_token`, `push_unconfigured`, `push_too_large` or `push_failed`. The Cloud Relay also deletes the device's token, and later pushes get `push_no_token` until the device registers again, when APNs answers `410`, or `400` with the reason `BadDeviceToken` or `DeviceTokenNotForTopic`, and when FCM answers with the error code `UNREGISTERED` or `SENDER_ID_MISMATCH`.
 
@@ -403,3 +427,4 @@ Additions to version 1:
 - A Cloud Relay deletes itself after 180 days with no home connection, closing its sockets with `4410`.
 - Relay tokens: `pairings` in the allowlist, and a 96-byte `auth` payload on a device socket.
 - Push token platform `fcm`, delivered through Firebase Cloud Messaging.
+- Optional `"silent": true` on the `push` frame (type 10) and optional `"push_silent": true` on `GET /v1/version`.

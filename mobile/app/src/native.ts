@@ -39,6 +39,7 @@ type AttnPush = {
   readonly requestPermission: () => Promise<{ readonly granted: boolean }>
   readonly token: () => Promise<string>
   readonly launchTap: () => NativeTap | null
+  readonly reconcile?: (homeId: string, profileId: string, activeIds: ReadonlyArray<string>) => Promise<void>
   readonly addListener: {
     (event: 'onToken', listener: (event: { readonly token: string }) => void): NativeSubscription
     (event: 'onTap', listener: (event: NativeTap) => void): NativeSubscription

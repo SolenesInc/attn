@@ -25,22 +25,46 @@ struct StoredPushKey: Decodable {
 
 enum SealedNote {
   static let keyIDBytes = 8
+  static let service = "codes.attn.mobile"
+  static let pushKeysAccount = "push-keys"
+  static let tombstonesAccount = "push-tombstones"
+  static let tombstoneTTLMs: Int64 = 3_600_000
+
+  private static func keychainQuery(account: String) -> [CFString: Any]? {
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "AttnKeychainGroup") as? String else { return nil }
+    return [
+      kSecClass: kSecClassGenericPassword,
+      kSecAttrService: service,
+      kSecAttrAccount: account,
+      kSecAttrAccessGroup: group,
+    ]
+  }
+
+  private static func readKeychain(account: String) -> Data? {
+    guard var query = keychainQuery(account: account) else { return nil }
+    query[kSecReturnData] = true
+    query[kSecMatchLimit] = kSecMatchLimitOne
+    var found: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
+      return nil
+    }
+    return data
+  }
 
   static func pushKeys() -> [String: StoredPushKey] {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "AttnKeychainGroup") as? String else { return [:] }
-    let query: [CFString: Any] = [
-      kSecClass: kSecClassGenericPassword,
-      kSecAttrService: "codes.attn.mobile",
-      kSecAttrAccount: "push-keys",
-      kSecAttrAccessGroup: group,
-      kSecReturnData: true,
-      kSecMatchLimit: kSecMatchLimitOne,
-    ]
-    var found: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data,
+    guard let data = readKeychain(account: pushKeysAccount),
       let keys = try? JSONDecoder().decode([String: StoredPushKey].self, from: data)
     else { return [:] }
     return keys
+  }
+
+  static func tombstone(for key: String, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Int64? {
+    guard let data = readKeychain(account: tombstonesAccount),
+      let raw = try? JSONDecoder().decode([String: Int64].self, from: data),
+      let clearedAt = raw[key],
+      nowMs - clearedAt <= tombstoneTTLMs
+    else { return nil }
+    return clearedAt
   }
 
   static func open(_ userInfo: [AnyHashable: Any], pushKeys: [String: StoredPushKey]) -> PushNote? {
@@ -75,6 +99,13 @@ class NotificationService: UNNotificationServiceExtension {
     if let id = note.id, !id.isEmpty { userInfo["id"] = id }
     if let time = note.time { userInfo["time"] = time }
     content.userInfo = userInfo
+    if let id = note.id, !id.isEmpty, let time = note.time,
+      let clearedAt = SealedNote.tombstone(for: note.home_id + "/" + id),
+      clearedAt >= time
+    {
+      content.sound = nil
+      content.interruptionLevel = .passive
+    }
     contentHandler(content)
   }
 

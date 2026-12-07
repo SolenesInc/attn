@@ -90,4 +90,37 @@ describe('the phone registers its push token as the Cloud Relay contract specifi
       }),
     )
   })
+
+  it.effect('forwards reconcilePush to AttnPush.reconcile and no-ops when absent', () =>
+    Effect.gen(function* () {
+      const calls: Array<{ homeId: string; profileId: string; activeIds: ReadonlyArray<string> }> = []
+      vi.stubGlobal('expo', {
+        modules: {
+          AttnCrypto: {},
+          AttnKeychain: { get: async () => null, set: async () => {} },
+          AttnPush: {
+            reconcile: async (homeId: string, profileId: string, activeIds: ReadonlyArray<string>) => {
+              calls.push({ homeId, profileId, activeIds })
+            },
+          },
+        },
+      })
+      yield* Effect.gen(function* () {
+        const phone = yield* Phone
+        yield* phone.reconcilePush('mac', 'p-1', ['s:1', 'a:a-1'])
+      }).pipe(Effect.provide(Phone.layer))
+      assert.deepStrictEqual(calls, [{ homeId: 'mac', profileId: 'p-1', activeIds: ['s:1', 'a:a-1'] }])
+
+      vi.stubGlobal('expo', {
+        modules: {
+          AttnCrypto: {},
+          AttnKeychain: { get: async () => null, set: async () => {} },
+        },
+      })
+      yield* Effect.gen(function* () {
+        const phone = yield* Phone
+        yield* phone.reconcilePush('mac', 'p-1', [])
+      }).pipe(Effect.provide(Phone.layer))
+    }),
+  )
 })

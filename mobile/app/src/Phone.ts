@@ -81,6 +81,11 @@ export class Phone extends Context.Service<
     readonly pushTokens: Stream.Stream<PushEvent>
     readonly notificationTaps: Stream.Stream<PushTap>
     readonly registerPush: (home: PushHome, token: PushToken) => Effect.Effect<void, PhoneError>
+    readonly reconcilePush: (
+      homeId: string,
+      profileId: string,
+      activeIds: ReadonlyArray<string>,
+    ) => Effect.Effect<void>
     readonly fetchImage: (
       pairingId: string,
       askId: string,
@@ -351,6 +356,10 @@ export class Phone extends Context.Service<
             },
             catch: phoneError,
           }),
+        reconcilePush: (homeId, profileId, activeIds) =>
+          Effect.tryPromise(() =>
+            Promise.resolve(native.push()?.reconcile?.(homeId, profileId, activeIds)),
+          ).pipe(Effect.asVoid, Effect.ignore),
         attachTerminal: (pairingId, terminalId, request, sink) => {
           const attachment: Attachment = { pairingId, terminalId, request, sink, open: null }
           attachments.add(attachment)

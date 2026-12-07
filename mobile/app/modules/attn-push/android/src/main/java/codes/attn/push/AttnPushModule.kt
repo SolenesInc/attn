@@ -54,6 +54,10 @@ class AttnPushModule : Module() {
     }
 
     Function("launchTap") { Tap.takeKept() }
+
+    AsyncFunction("reconcile") { homeId: String, profileId: String, activeIds: List<String> ->
+      AttnMessagingService.reconcile(context, homeId, profileId, activeIds)
+    }
   }
 }
 

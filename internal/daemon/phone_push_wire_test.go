@@ -58,8 +58,36 @@ func (p *pushedPhone) next() testworld.PushNote {
 
 func (p *pushedPhone) expect(kind, text string) {
 	p.t.Helper()
-	if note := p.next(); note.Kind != kind || note.Text != text {
-		p.t.Fatalf("the next push is %s %q, want %s %q", note.Kind, note.Text, kind, text)
+	push, note := p.nextFrame()
+	if push.Silent || note.Kind != kind || note.Text != text {
+		p.t.Fatalf("the next push is silent=%t type=%s %s %q, want silent=false %s %q", push.Silent, note.Type, note.Kind, note.Text, kind, text)
+	}
+}
+
+func (p *pushedPhone) expectClear(profileID, id string) testworld.PushClear {
+	p.t.Helper()
+	select {
+	case push := <-p.cloud.Pushes():
+		if !push.Silent {
+			note, _ := p.phone.OpenPush(push)
+			p.t.Fatalf("the next push is non-silent %+v, want silent clear for %s", note, id)
+		}
+		clear, err := p.phone.OpenPushClear(push)
+		if err != nil {
+			p.t.Fatalf("the phone could not open its clear push: %v", err)
+		}
+		sum := sha256.Sum256([]byte(profileID + "\n" + "clear:" + id))
+		wantCollapse := hex.EncodeToString(sum[:16])
+		if clear.V != 1 || clear.Type != "clear" || clear.HomeID == "" || clear.ProfileID != profileID || clear.Time <= 0 || len(clear.IDs) != 1 || clear.IDs[0] != id {
+			p.t.Fatalf("clear push = %+v, want v=1 type=clear profile=%s ids=[%s] time>0", clear, profileID, id)
+		}
+		if push.CollapseID != wantCollapse {
+			p.t.Fatalf("clear collapse_id = %q, want %q", push.CollapseID, wantCollapse)
+		}
+		return clear
+	case <-time.After(fakeagent.HangGuard):
+		p.t.Fatalf("no clear push for %s reached the Cloud Relay within fakeagent.HangGuard=%s", id, fakeagent.HangGuard)
+		return testworld.PushClear{}
 	}
 }
 
@@ -144,7 +172,9 @@ func TestARunANotificationStartedPushesItsApprovalButNotItsStop(t *testing.T) {
 				stopped = notificationRunStops(t, app, cli, agent, session, stopped, "the second review is in", "Still nothing. <!-- attn:state=waiting_input -->")
 				landing := userRunStops(app, agent, stopped, "anything to land?", "Should I land this? <!-- attn:state=waiting_input -->")
 				phone.expect("waiting", "Should I land this?")
-				working, _ = notificationRunStarts(t, app, cli, agent, session, settleFromApp(app, landing), "rebase onto main")
+				settledLanding := settleFromApp(app, landing)
+				phone.expectClear(app.SelectedProfile(), "s:"+session)
+				working, _ = notificationRunStarts(t, app, cli, agent, session, settledLanding, "rebase onto main")
 				agent.AskApproval()
 				testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 				phone.expect("needs_approval", "")
@@ -209,7 +239,9 @@ func TestARunThatDiesOnAnErrorPushesThatItFailedWithoutAnEarlierAnswer(t *testin
 					failed := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 					phone.expect("run_failed", "")
 
-					userRunStops(app, agent, settleFromApp(app, failed), "try again", "Rebased. <!-- attn:state=waiting_input -->")
+					settledFailed := settleFromApp(app, failed)
+					phone.expectClear(app.SelectedProfile(), "s:"+session)
+					userRunStops(app, agent, settledFailed, "try again", "Rebased. <!-- attn:state=waiting_input -->")
 					phone.expect("waiting", "Rebased.")
 				})
 			}
@@ -233,7 +265,10 @@ func TestAStopAfterAttnTurnOpenPushesThoughANotificationStartedTheRun(t *testing
 				agent.Reply(text + " <!-- attn:state=" + marker + " -->")
 				stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 				phone.expect("waiting", text)
-				stopped = notificationRunStops(t, app, cli, agent, session, stopped, fmt.Sprintf("migration %d note", i+1), "Noted. <!-- attn:state="+marker+" -->")
+				notifWorking, _ := notificationRunStarts(t, app, cli, agent, session, stopped, fmt.Sprintf("migration %d note", i+1))
+				phone.expectClear(app.SelectedProfile(), "s:"+session)
+				agent.Reply("Noted. <!-- attn:state=" + marker + " -->")
+				stopped = testworld.AwaitStateAfter(app, notifWorking, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 				if closed, err := cli.AgentTurn(protocol.SessionID(session), protocol.AgentTurnActionSettle); err != nil || closed.Outcome != protocol.AgentTurnOutcomeSettled {
 					t.Fatalf("attn turn settle = %+v, %v; want settled", closed, err)
 				}
@@ -271,11 +306,15 @@ func TestAnOpenTurnAnnouncedAfterTheUsersPromptDoesNotPushAgainForANotifications
 			stopped := stops(working, "The migration needs your call.")
 			phone.expect("waiting", "The migration needs your call.")
 
-			stopped = notificationRunStops(t, app, cli, agent, session, stopped, "the review is in", "Noted. <!-- attn:state=waiting_input -->")
+			notifWorking, _ := notificationRunStarts(t, app, cli, agent, session, stopped, "the review is in")
+			phone.expectClear(app.SelectedProfile(), "s:"+session)
+			stopped = stops(notifWorking, "Noted.")
 			stopped = stops(captureRun(stopped, "still there?"), "Yes.")
 			phone.expect("waiting", "Yes.")
 
-			stopped = notificationRunStops(t, app, cli, agent, session, stopped, "the second review is in", "Noted again. <!-- attn:state=waiting_input -->")
+			notifWorking, _ = notificationRunStarts(t, app, cli, agent, session, stopped, "the second review is in")
+			phone.expectClear(app.SelectedProfile(), "s:"+session)
+			stopped = stops(notifWorking, "Noted again.")
 			stops(captureRun(stopped, "and now?"), "Still here.")
 			phone.expect("waiting", "Still here.")
 		})
@@ -312,6 +351,7 @@ func TestASnoozedAgentStillWaitingPushesAgainWhenItWakes(t *testing.T) {
 		t.Fatalf("snooze: %v", err)
 	}
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TurnSnoozedUntil != nil })
+	phone.expectClear(app.SelectedProfile(), "s:"+session)
 	app.Send(protocol.WakeTurnMessage{Cmd: protocol.CmdWakeTurn, SessionID: protocol.SessionID(session)})
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TurnSnoozedUntil == nil && protocol.Deref(s.TurnOwed) })
 	phone.expect("waiting", "Should I land this?")
@@ -411,6 +451,7 @@ func TestPhonePushUsesStableEnvelopeIDsAndCollapseIDsAcrossTurns(t *testing.T) {
 	app.TypeLine(session, "run the migration")
 	agent.Prompted()
 	working := testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	phone.expectClear(profileID, "s:"+session)
 	agent.AskApproval()
 	pending := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 	frame2, note2 := phone.nextFrame()
@@ -425,6 +466,7 @@ func TestPhonePushUsesStableEnvelopeIDsAndCollapseIDsAcrossTurns(t *testing.T) {
 	app.TypeLine(session, "1")
 	agent.Answered()
 	running := testworld.AwaitStateAfter(app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	phone.expectClear(profileID, "s:"+session)
 	agent.Reply("Migration complete. <!-- attn:state=waiting_input -->")
 	testworld.AwaitStateAfter(app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	frame3, note3 := phone.nextFrame()
@@ -488,7 +530,9 @@ func TestAnAutomationsQueueAgentThatOpensItsTurnReachesThePhoneAtOnceOrAfterAHol
 	stopped := stops(working, "Triage needs your call.")
 	h.phone.expect("waiting", "Triage needs your call.")
 
-	stopped = notificationRunStops(t, h.app, h.cli, agent, session, stopped, "the review is in", "Noted. <!-- attn:state=waiting_input -->")
+	notifWorking, _ := notificationRunStarts(t, h.app, h.cli, agent, session, stopped, "the review is in")
+	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
+	stopped = stops(notifWorking, "Noted.")
 	h.ask(session, "Still here?")
 	h.phone.expect("ask", "Still here?")
 
@@ -511,6 +555,7 @@ func TestAnAutomationsQueueAgentThatStopsAfterThePromptReachesThePhoneAtOnceOrAf
 	h.app.TypeLine(session, "1")
 	agent.Answered()
 	running := testworld.AwaitStateAfter(h.app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
 	agent.Reply("Routine triage finished. <!-- attn:state=waiting_input -->")
 	stopped := testworld.AwaitStateAfter(h.app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 
@@ -520,6 +565,7 @@ func TestAnAutomationsQueueAgentThatStopsAfterThePromptReachesThePhoneAtOnceOrAf
 	h.app.TypeLine(session, "delete them")
 	agent.Prompted()
 	working = testworld.AwaitStateAfter(h.app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
 	agent.AskApproval()
 	pending = testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 	h.phone.expect("needs_approval", "")
@@ -527,11 +573,13 @@ func TestAnAutomationsQueueAgentThatStopsAfterThePromptReachesThePhoneAtOnceOrAf
 	h.app.TypeLine(session, "1")
 	agent.Answered()
 	running = testworld.AwaitStateAfter(h.app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
 	agent.Reply("Deleted. <!-- attn:state=waiting_input -->")
 	stopped = testworld.AwaitStateAfter(h.app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	h.phone.expect("waiting", "Deleted.")
 
 	settled := settleFromApp(h.app, stopped)
+	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
 	h.typeAtTheComputer()
 	userRunStops(h.app, agent, settled, "anything else?", "Nothing more. <!-- attn:state=waiting_input -->")
 	h.awaitHeld()
@@ -561,6 +609,7 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 	app.TypeLine(session, "1")
 	agent.Answered()
 	running := testworld.AwaitStateAfter(app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	phone.expectClear(app.SelectedProfile(), "s:"+session)
 	agent.Reply("Applied. <!-- attn:state=waiting_input -->")
 	stopped = testworld.AwaitStateAfter(app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	if note := phone.next(); note.Kind != "waiting" || note.SessionID != session {
@@ -570,6 +619,7 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 	app.TypeLine(session, "verify build")
 	agent.Prompted()
 	working = testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	phone.expectClear(app.SelectedProfile(), "s:"+session)
 	agent.ProgramStatus("state=error:app=claude-code")
 	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	if note := phone.next(); note.Kind != "run_failed" || note.SessionID != session {
@@ -677,4 +727,157 @@ func TestPhonePushTruncatesOversizedMultiBytePayloadsToFitAPNs(t *testing.T) {
 			t.Fatalf("fallback floor title = %q (len=%d), want capped non-bare title ending in ellipsis", note.Title, len(note.Title))
 		}
 	})
+}
+
+func TestPhonePushSilentClearsOnAskCloseTurnSettleAndDoesNotClearOnDesktopFocus(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	profileID := app.SelectedProfile()
+
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+	stopped := userRunStops(app, agent, settleFromApp(app, owed), "check status", "Ready for review. <!-- attn:state=waiting_input -->")
+	phone.expect("waiting", "Ready for review.")
+
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
+	setSetting(t, app, "phone_hold_at_computer", "false")
+	answeredAsk, err := cli.AskOpen("reviewer", "", ":::question\nShip step one?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("reviewer"))
+	if err != nil {
+		t.Fatalf("ask 1: %v", err)
+	}
+	phone.expect("ask", "Ship step one?")
+
+	res := testworld.Request(app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: "ans-1", AskID: answeredAsk.ID, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Yes"}}},
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "ans-1" })
+	if res.Error != nil {
+		t.Fatalf("ask_answer: %s", *res.Error)
+	}
+	phone.expectClear(profileID, "a:"+answeredAsk.ID)
+
+	withdrawnAsk, err := cli.AskOpen("reviewer", "", ":::question\nShip step two?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("reviewer"))
+	if err != nil {
+		t.Fatalf("ask 2: %v", err)
+	}
+	phone.expect("ask", "Ship step two?")
+	if err := cli.AskClose("reviewer", withdrawnAsk.ID, ""); err != nil {
+		t.Fatalf("ask close: %v", err)
+	}
+	phone.expectClear(profileID, "a:"+withdrawnAsk.ID)
+
+	settleFromApp(app, stopped)
+	phone.expectClear(profileID, "s:"+session)
+}
+
+func TestPhonePushSessionCloseClearsSessionButLeavesOpenSeedAsk(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	profileID := app.SelectedProfile()
+
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+	userRunStops(app, agent, settleFromApp(app, owed), "check migration", "Ready. <!-- attn:state=waiting_input -->")
+	phone.expect("waiting", "Ready.")
+
+	planted, err := cli.SeedPlant(protocol.SessionID(session), "Keep open ask", "Seed ask survives session close.", "", "")
+	if err != nil {
+		t.Fatalf("seed plant: %v", err)
+	}
+	if _, err := cli.SeedTransition(protocol.SessionID(session), planted.ID, "tend", "", true, client.SeedTransitionOptions{}); err != nil {
+		t.Fatalf("seed tend: %v", err)
+	}
+	seedAsk, err := cli.AskOpen(protocol.SessionID(session), planted.ID, ":::question\nProceed after close?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path(session))
+	if err != nil {
+		t.Fatalf("seed ask: %v", err)
+	}
+	phone.expect("ask", "Proceed after close?")
+
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool {
+		return string(m.Session.ID) == session
+	})
+	phone.expectClear(profileID, "s:"+session)
+
+	if _, err := cli.AskOpen("reviewer", "", ":::question\nSentinel?\n- [ ] Yes\n:::\n", "", w.Path("reviewer")); err != nil {
+		t.Fatalf("sentinel ask: %v", err)
+	}
+	phone.expect("ask", "Sentinel?")
+
+	answered := testworld.Request(app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: "ans-seed", AskID: seedAsk.ID, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Yes"}}},
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "ans-seed" })
+	if answered.Error != nil {
+		t.Fatalf("answering seed ask: %s", *answered.Error)
+	}
+	phone.expectClear(profileID, "a:"+seedAsk.ID)
+}
+
+func TestPhonePushSkipsSilentClearsWhenRelayLacksCapability(t *testing.T) {
+	cloud := testworld.StartCloud(t)
+	cloud.SetPushSilent(false)
+	w := &world{World: prepareWorld(t, fakeagent.Claude)}
+	t.Setenv(config.CloudURLEnv, cloud.HomeURL)
+	w.start()
+	app, cli := w.TrustedApp(), w.Client()
+	setSetting(t, app, "asks_enabled", "true")
+	setSetting(t, app, "phone_access_enabled", "true")
+	testworld.Await(app, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State == protocol.PhoneLinkStateConnected
+	})
+	phone := &pushedPhone{t: t, cloud: cloud, phone: testworld.NewPhone(t, cloud, "iPhone")}
+	phone.pair(app, pairHybrid).RegisterForPush()
+	registerSessions(t, w, cli, "reviewer")
+	profileID := app.SelectedProfile()
+
+	first, err := cli.AskOpen("reviewer", "", ":::question\nFirst?\n- [ ] Yes\n:::\n", "", w.Path("reviewer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone.expect("ask", "First?")
+	if err := cli.AskClose("reviewer", first.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := cli.AskOpen("reviewer", "", ":::question\nSecond?\n- [ ] Yes\n:::\n", "", w.Path("reviewer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone.expect("ask", "Second?")
+
+	cloud.SetPushSilent(true)
+	before := len(app.Log())
+	cloud.Cut()
+	testworld.AwaitSince(app, before, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State != protocol.PhoneLinkStateConnected
+	})
+	down := len(app.Log())
+	testworld.AwaitSince(app, down, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State == protocol.PhoneLinkStateConnected
+	})
+	if err := cli.AskClose("reviewer", second.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	phone.expectClear(profileID, "a:"+second.ID)
+}
+
+func TestPhonePushSentLedgerSurvivesRestart(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	profileID := app.SelectedProfile()
+
+	asker, _ := mailIdleAgent(w, app, "docs")
+	asked, err := cli.AskOpen(protocol.SessionID(asker), "", ":::question\nSurvives restart?\n- [ ] Yes\n:::\n", "", w.Path("docs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone.expect("ask", "Survives restart?")
+
+	w.restart()
+	app = w.TrustedApp()
+
+	answered := testworld.Request(app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: "ans-restart", AskID: asked.ID, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Yes"}}},
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "ans-restart" })
+	if answered.Error != nil {
+		t.Fatalf("ask_answer after restart: %s", *answered.Error)
+	}
+	phone.expectClear(profileID, "a:"+asked.ID)
 }
