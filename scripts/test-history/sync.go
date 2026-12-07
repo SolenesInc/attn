@@ -75,6 +75,9 @@ func syncHistory(args []string) int {
 		return 1
 	}
 	report, err := runSync(spool, &state)
+	if err == nil {
+		err = pruneSpool(spool, time.Now())
+	}
 	state.LastAttempt = time.Now().UTC()
 	state.LastError = ""
 	if err != nil {
@@ -103,6 +106,35 @@ func syncHistory(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// pruneSlack keeps files a day past the window, so a main ref a day behind the clock still reads its whole window.
+const pruneSlack = 24 * time.Hour
+
+func pruneSpool(spool testhistory.Spool, now time.Time) error {
+	cutoff := now.Add(-testhistory.Window - pruneSlack)
+	for _, dir := range []string{spool.ReceiptsDir(), spool.UploadedDir(), spool.MirrorDir()} {
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+				continue
+			}
+			info, err := entry.Info()
+			if err == nil && info.ModTime().Before(cutoff) {
+				err = os.Remove(filepath.Join(dir, entry.Name()))
+			}
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func waitForSyncTurn(spool testhistory.Spool) (*os.File, error) {

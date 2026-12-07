@@ -25,7 +25,9 @@ const usage = `usage: go tool test-history <command>
   sync
       Upload sealed receipts the history service has not acknowledged, then
       download the receipts it holds for this repository into the spool's
-      mirror directory. Prints how many receipts it uploaded and downloaded
+      mirror directory, then delete spool files (sealed receipts, upload
+      markers, mirror) last modified more than the 14-day window and a day
+      ago. Prints how many receipts it uploaded and downloaded
       and how many wait to upload, and each warning the service sends, such
       as storage past its daily tripwire. When the sync fails, it also prints
       when a sync last succeeded. Exits 1 when the sync fails or a receipt is
@@ -40,7 +42,7 @@ const usage = `usage: go tool test-history <command>
       Run sync, then choose the landing tests for HEAD's change against <ref>
       (default origin/main), as scripts/land-gate.sh does, for the groups it
       matched: their baseline units, the tests the change touches, and every
-      test that failed on main and has since passed there, until it passes on
+      test that failed on main within the window and has since passed there, until it passes on
       30 later main revisions; one still red on main is listed, not run.
       Writes the units to run, one per line, to <file>, and prints each
       added, red, missing or unavailable test with its reason. When the sync fails,
@@ -67,6 +69,10 @@ const usage = `usage: go tool test-history <command>
       and the landing rule would have selected from the receipts that
       existed when it was committed, and which failures observed on that
       commit each included.
+
+Every command except capture, recover, summary and spool reads only receipts
+that started within 14 days before the head commit of --main: a failure with
+no rerun in that time no longer counts, and replay sees only that span.
 
 The spool is $ATTN_TEST_HISTORY_DIR, or attn-test-history in the Git common directory.
 `

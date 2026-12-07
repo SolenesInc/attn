@@ -240,7 +240,7 @@ self-contained for a reader with no context.
     `scripts/test-go.sh --packages`, `scripts/landing-tests.sh --unit`, or app
     test commands. Stop and report if the failure will not reproduce.
   - Add the catching test to `scripts/landing-tests` only when it runs in
-    seconds and needs coverage beyond `test-history`'s 30-revision window.
+    seconds and needs coverage beyond `test-history`'s 30-revision clearing span.
   - For a revert, revert only the culprit (`git revert <culprit>`), name the
     run and failure in the commit message, and report the landed revert SHA.
   - Land with `land` (`land guide` and [land-on-main](../land-on-main/SKILL.md)),

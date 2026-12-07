@@ -26,6 +26,16 @@ go tool test-history recover                                  # seal receipts fr
   or selection misbehaves, never to skip a failing test.
 - `ATTN_TEST_HISTORY_URL` overrides the service URL.
 
+## Retention
+
+Commands read only receipts whose `Command.StartedAt` falls within
+`testhistory.Window` (14 days) before the main ref's head commit; the
+constant's comment holds the measurement behind it. A failure nobody reruns
+within the window stops counting. `sync` deletes spool files (`receipts/`,
+`uploaded/`, `mirror/`) last modified more than the window and a day ago.
+`testhistory.ClearedAfter` is a separate rule that counts main revisions, not
+days.
+
 ## Provisioning the service token
 
 `sync` reads `${XDG_CONFIG_HOME:-~/.config}/attn-test-history/token` from
@@ -49,5 +59,5 @@ mkdir -p "$dir"
   upgrade, regenerate fixture output with
   `internal/testhistory/testdata/regenerate.sh`.
 - **Lane clearing:** Only fresh (non-cached) passes in the failing lane clear a
-  failure (`testhistory.ClearedAfter = 30`). Selection ignores other-OS lanes
+  failure (`testhistory.ClearedAfter = 30`, within the window in Retention). Selection ignores other-OS lanes
   (and macOS scenario failures, since landings run scenarios on Linux).

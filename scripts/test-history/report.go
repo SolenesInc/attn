@@ -42,16 +42,20 @@ func reportCommand(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	since, err := historySince(*mainRef)
+	if err != nil {
+		return fail(err)
+	}
 	var loaded history
 	if *receipts != "" {
-		loaded, err = loadReceipts(*receipts)
+		loaded, err = loadReceipts(since, *receipts)
 		if *source == "" {
 			*source = "receipts under " + *receipts
 		}
 	} else {
 		var dir string
 		if dir, err = spoolDir(); err == nil {
-			loaded, err = loadHistory(dir)
+			loaded, err = loadHistory(dir, since)
 		}
 		if *source == "" {
 			*source = "this machine's spool " + dir + ": its own receipts and those sync downloaded"

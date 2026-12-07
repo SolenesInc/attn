@@ -66,30 +66,38 @@ func HealthEvidence(receipt Receipt, main Mainline) (int, bool) {
 }
 
 func BuildHealth(receipts []Receipt, main Mainline) Health {
-	health := Health{main: main, units: map[string]map[string]map[int]*revisionOutcome{}}
+	health := NewHealth(main)
 	for _, receipt := range receipts {
-		position, ok := HealthEvidence(receipt, main)
-		if !ok {
-			continue
-		}
-		lane := receipt.Lane.String()
-		for _, result := range receipt.Results {
-			if !schedulable(result.Unit) {
-				continue
-			}
-			outcome := health.outcome(result.Unit, lane, position)
-			outcome.reported[result.Case] = true
-			switch {
-			case result.Outcome == Fail:
-				outcome.failedCases[result.Case] = true
-				outcome.failedIn = appendOnce(outcome.failedIn, receipt.InvocationID)
-			case result.Outcome == Pass && !result.Cached:
-				outcome.passedCases[result.Case] = true
-				outcome.passedWhole = outcome.passedWhole || result.Case == "" && wholeUnits(receipt.Runner, receipt.Command.Argv)
-			}
-		}
+		health.Add(receipt)
 	}
 	return health
+}
+
+func NewHealth(main Mainline) Health {
+	return Health{main: main, units: map[string]map[string]map[int]*revisionOutcome{}}
+}
+
+func (h Health) Add(receipt Receipt) {
+	position, ok := HealthEvidence(receipt, h.main)
+	if !ok {
+		return
+	}
+	lane := receipt.Lane.String()
+	for _, result := range receipt.Results {
+		if !schedulable(result.Unit) {
+			continue
+		}
+		outcome := h.outcome(result.Unit, lane, position)
+		outcome.reported[result.Case] = true
+		switch {
+		case result.Outcome == Fail:
+			outcome.failedCases[result.Case] = true
+			outcome.failedIn = appendOnce(outcome.failedIn, receipt.InvocationID)
+		case result.Outcome == Pass && !result.Cached:
+			outcome.passedCases[result.Case] = true
+			outcome.passedWhole = outcome.passedWhole || result.Case == "" && wholeUnits(receipt.Runner, receipt.Command.Argv)
+		}
+	}
 }
 
 func schedulable(unit string) bool {

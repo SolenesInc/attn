@@ -33,41 +33,75 @@ type history struct {
 	skipped  map[string]int
 }
 
-func loadHistory(spool string) (history, error) {
-	return loadReceipts(filepath.Join(spool, "receipts"), testhistory.Spool{Dir: spool}.MirrorDir())
+func loadHistory(spool string, since time.Time) (history, error) {
+	return loadReceipts(since, filepath.Join(spool, "receipts"), testhistory.Spool{Dir: spool}.MirrorDir())
 }
 
-func loadReceipts(dirs ...string) (history, error) {
+func loadReceipts(since time.Time, dirs ...string) (history, error) {
+	var loaded history
+	skipped, err := foldReceipts(dirs, since, func(receipt testhistory.Receipt) {
+		loaded.receipts = append(loaded.receipts, receipt)
+	})
+	loaded.skipped = skipped
+	return loaded, err
+}
+
+func foldHistory(spool string, since time.Time, add func(testhistory.Receipt)) (map[string]int, error) {
+	return foldReceipts([]string{filepath.Join(spool, "receipts"), testhistory.Spool{Dir: spool}.MirrorDir()}, since, add)
+}
+
+func historySince(ref string) (time.Time, error) {
+	out, err := git("log", "-1", "--format=%ct", ref)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("git log %s: %v", ref, err)
+	}
+	unix, err := strconv.ParseInt(out, 10, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("commit time of %s: %v", ref, err)
+	}
+	return time.Unix(unix, 0).Add(-testhistory.Window), nil
+}
+
+func foldReceipts(dirs []string, since time.Time, add func(testhistory.Receipt)) (map[string]int, error) {
 	paths, err := receiptPaths(dirs)
 	if err != nil {
-		return history{}, err
+		return nil, err
 	}
-	reads := make([]receiptRead, len(paths))
-	var group errgroup.Group
-	group.SetLimit(runtime.GOMAXPROCS(0))
-	for i, path := range paths {
-		group.Go(func() (err error) {
-			reads[i], err = readReceipt(path)
-			return err
-		})
-	}
-	if err := group.Wait(); err != nil {
-		return history{}, err
-	}
-	loaded := history{skipped: map[string]int{}}
+	skipped := map[string]int{}
 	seen := map[string]bool{}
-	for _, read := range reads {
-		switch {
-		case read.unreadable:
-			loaded.skipped["unreadable"]++
-		case read.receipt.Schema != testhistory.Schema:
-			loaded.skipped["schema "+read.receipt.Schema]++
-		case !seen[read.receipt.InvocationID]:
-			seen[read.receipt.InvocationID] = true
-			loaded.receipts = append(loaded.receipts, read.receipt)
+	workers := runtime.GOMAXPROCS(0)
+	reads := make([]receiptRead, 4*workers)
+	for start := 0; start < len(paths); start += len(reads) {
+		batch := paths[start:min(start+len(reads), len(paths))]
+		var group errgroup.Group
+		group.SetLimit(workers)
+		for i, path := range batch {
+			group.Go(func() (err error) {
+				reads[i], err = readReceipt(path)
+				return err
+			})
+		}
+		if err := group.Wait(); err != nil {
+			return nil, err
+		}
+		for i := range batch {
+			read := reads[i]
+			reads[i] = receiptRead{}
+			switch {
+			case read.pruned:
+			case read.unreadable:
+				skipped["unreadable"]++
+			case read.receipt.Schema != testhistory.Schema:
+				skipped["schema "+read.receipt.Schema]++
+			case read.receipt.Command.StartedAt.Before(since):
+				skipped["older than the window"]++
+			case !seen[read.receipt.InvocationID]:
+				seen[read.receipt.InvocationID] = true
+				add(read.receipt)
+			}
 		}
 	}
-	return loaded, nil
+	return skipped, nil
 }
 
 func receiptPaths(dirs []string) ([]string, error) {
@@ -95,10 +129,14 @@ func receiptPaths(dirs []string) ([]string, error) {
 type receiptRead struct {
 	receipt    testhistory.Receipt
 	unreadable bool
+	pruned     bool
 }
 
 func readReceipt(path string) (receiptRead, error) {
 	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return receiptRead{pruned: true}, nil
+	}
 	if err != nil {
 		return receiptRead{}, err
 	}
@@ -113,7 +151,7 @@ func readReceipt(path string) (receiptRead, error) {
 func (h history) availableAt(at time.Time) []testhistory.Receipt {
 	var available []testhistory.Receipt
 	for _, receipt := range h.receipts {
-		if finished := receipt.Command.FinishedAt; finished != nil && !finished.After(at) {
+		if finished := receipt.Command.FinishedAt; finished != nil && !finished.After(at) && !receipt.Command.StartedAt.Before(at.Add(-testhistory.Window)) {
 			available = append(available, receipt)
 		}
 	}

@@ -19,21 +19,60 @@ type selectionContext struct {
 	mainRef  string
 	spool    string
 	lastSync *time.Time
-	history  history
 	key      testhistory.CostKey
-	receipts []testhistory.Receipt
+	health   testhistory.Health
+	evidence evidence
+}
+
+type evidence struct {
+	receipts int
+	skipped  map[string]int
+	newest   int
+}
+
+func (e *evidence) add(receipt testhistory.Receipt, main testhistory.Mainline) {
+	e.receipts++
+	if position, ok := testhistory.HealthEvidence(receipt, main); ok && position > e.newest {
+		e.newest = position
+	}
+}
+
+func evidenceOf(receipts []testhistory.Receipt, main testhistory.Mainline) evidence {
+	e := evidence{newest: -1}
+	for _, receipt := range receipts {
+		e.add(receipt, main)
+	}
+	return e
 }
 
 func loadContext(mainRef string) (selectionContext, error) {
+	return loadContextLearning(mainRef, func(receipt testhistory.Receipt) testhistory.Receipt { return receipt })
+}
+
+func loadContextLearning(mainRef string, learn func(testhistory.Receipt) testhistory.Receipt) (selectionContext, error) {
+	context, err := loadBase(mainRef)
+	if err != nil {
+		return selectionContext{}, err
+	}
+	context.health = testhistory.NewHealth(context.main)
+	context.evidence = evidence{newest: -1}
+	since, err := historySince(mainRef)
+	if err != nil {
+		return selectionContext{}, err
+	}
+	context.evidence.skipped, err = foldHistory(context.spool, since, func(receipt testhistory.Receipt) {
+		context.evidence.add(receipt, context.main)
+		context.health.Add(learn(receipt))
+	})
+	return context, err
+}
+
+func loadBase(mainRef string) (selectionContext, error) {
 	main, err := mainline(mainRef)
 	if err != nil {
 		return selectionContext{}, err
 	}
 	dir, err := spoolDir()
-	if err != nil {
-		return selectionContext{}, err
-	}
-	loaded, err := loadHistory(dir)
 	if err != nil {
 		return selectionContext{}, err
 	}
@@ -48,7 +87,7 @@ func loadContext(mainRef string) (selectionContext, error) {
 	if err := os.Chdir(root); err != nil {
 		return selectionContext{}, err
 	}
-	return selectionContext{main: main, mainRef: mainRef, spool: dir, lastSync: state.LastSuccess, history: loaded, key: selectionKey(), receipts: loaded.receipts}, nil
+	return selectionContext{main: main, mainRef: mainRef, spool: dir, lastSync: state.LastSuccess, key: selectionKey()}, nil
 }
 
 func (c selectionContext) request(at tree, base string, groupNames []string) (testhistory.SelectRequest, error) {
@@ -72,7 +111,7 @@ func (c selectionContext) request(at tree, base string, groupNames []string) (te
 	}
 	return testhistory.SelectRequest{
 		Groups: groups, ChangedTests: changed.tests, Inventory: inventory,
-		Health: testhistory.BuildHealth(c.receipts, c.main), HostOS: c.key.Lane.OS,
+		Health: c.health, HostOS: c.key.Lane.OS,
 	}, nil
 }
 
@@ -89,17 +128,11 @@ type freshness struct {
 }
 
 func (c selectionContext) freshness() freshness {
-	f := freshness{Receipts: len(c.receipts), Skipped: c.history.skipped, MainRef: c.mainRef, Machine: c.key.Machine, Lane: c.key.Lane.String(), BehindHead: c.main.Len(), LastSync: c.lastSync}
+	f := freshness{Receipts: c.evidence.receipts, Skipped: c.evidence.skipped, MainRef: c.mainRef, Machine: c.key.Machine, Lane: c.key.Lane.String(), BehindHead: c.main.Len(), LastSync: c.lastSync}
 	if c.main.Len() > 0 {
 		f.MainHead = c.main.Commit(c.main.Len() - 1)
 	}
-	newest := -1
-	for _, receipt := range c.receipts {
-		if position, ok := testhistory.HealthEvidence(receipt, c.main); ok && position > newest {
-			newest = position
-		}
-	}
-	if newest >= 0 {
+	if newest := c.evidence.newest; newest >= 0 {
 		f.NewestEvidence = c.main.Commit(newest)
 		f.BehindHead = c.main.Len() - 1 - newest
 	}
@@ -248,7 +281,12 @@ func explainCommand(args []string) int {
 		fmt.Fprint(os.Stderr, usage)
 		return 2
 	}
-	context, err := loadContext(*mainRef)
+	costs := testhistory.NewCosts(selectionKey())
+	context, err := loadContextLearning(*mainRef, func(receipt testhistory.Receipt) testhistory.Receipt {
+		costs.Add(receipt)
+		receipt.Results = resultsOf(receipt.Results, *unit)
+		return receipt
+	})
 	if err != nil {
 		return fail(err)
 	}
@@ -256,11 +294,10 @@ func explainCommand(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	costs := testhistory.BuildCosts(context.receipts, context.key)
 	result := explanation{Unit: *unit, ClearedAfter: testhistory.ClearedAfter, Command: testhistory.RecipeCommand(*unit), Freshness: context.freshness()}
 	result.Note = inventory.Unavailable(*unit)
 	result.Available = result.Note == ""
-	if standing, ok := testhistory.BuildHealth(context.receipts, context.main).Standing(*unit, context.key.Lane.OS); ok {
+	if standing, ok := context.health.Standing(*unit, context.key.Lane.OS); ok {
 		result.Standing = &standing
 	}
 	if cost, ok := costs.UnitMS(*unit); ok {
@@ -308,6 +345,16 @@ func explainCommand(args []string) int {
 	return 0
 }
 
+func resultsOf(results []testhistory.Result, unit string) []testhistory.Result {
+	var kept []testhistory.Result
+	for _, result := range results {
+		if result.Unit == unit {
+			kept = append(kept, result)
+		}
+	}
+	return kept
+}
+
 type replayPoint struct {
 	Commit     string                     `json:"commit"`
 	SelectedAt time.Time                  `json:"selected_at"`
@@ -347,18 +394,26 @@ func replayCommand(args []string) int {
 		fmt.Fprint(os.Stderr, usage)
 		return 2
 	}
-	context, err := loadContext(*mainRef)
+	context, err := loadBase(*mainRef)
 	if err != nil {
 		return fail(err)
 	}
 	if *machine != "" {
 		context.key.Machine = *machine
 	}
+	since, err := historySince(*mainRef)
+	if err != nil {
+		return fail(err)
+	}
+	loaded, err := loadHistory(context.spool, since)
+	if err != nil {
+		return fail(err)
+	}
 	log, err := git("log", "--first-parent", "--reverse", "--format=%H %ct", *from+".."+*mainRef)
 	if err != nil {
 		return fail(err)
 	}
-	observed := testhistory.BuildHealth(context.receipts, context.main)
+	observed := testhistory.BuildHealth(loaded.receipts, context.main)
 	encoder := json.NewEncoder(os.Stdout)
 	for _, line := range strings.Split(log, "\n") {
 		fields := strings.Fields(line)
@@ -366,7 +421,7 @@ func replayCommand(args []string) int {
 			continue
 		}
 		unix, _ := strconv.ParseInt(fields[1], 10, 64)
-		point, err := context.replayAt(observed, fields[0], time.Unix(unix, 0).UTC())
+		point, err := context.replayAt(loaded, observed, fields[0], time.Unix(unix, 0).UTC())
 		if err != nil {
 			return fail(fmt.Errorf("replay at %s: %w", short(fields[0]), err))
 		}
@@ -377,12 +432,12 @@ func replayCommand(args []string) int {
 	return 0
 }
 
-func (c selectionContext) replayAt(observed testhistory.Health, commit string, at time.Time) (replayPoint, error) {
+func (c selectionContext) replayAt(loaded history, observed testhistory.Health, commit string, at time.Time) (replayPoint, error) {
 	point := replayPoint{Commit: commit, SelectedAt: at, Selections: map[string]replaySelection{}}
 	position, _ := c.main.Position(commit)
 	point.Failures = observed.FailedAt(position)
 	var landed []testhistory.Receipt
-	for _, receipt := range c.receipts {
+	for _, receipt := range loaded.receipts {
 		evidence, ok := testhistory.HealthEvidence(receipt, c.main)
 		if !ok || evidence != position {
 			continue
@@ -390,15 +445,18 @@ func (c selectionContext) replayAt(observed testhistory.Health, commit string, a
 		point.Observed++
 		landed = append(landed, receipt)
 	}
-	before := selectionContext{main: c.main.Before(commit), mainRef: commit + "^", spool: c.spool, history: c.history, key: c.key, receipts: c.history.availableAt(at)}
-	point.Available = len(before.receipts)
+	available := loaded.availableAt(at)
+	beforeMain := c.main.Before(commit)
+	before := selectionContext{main: beforeMain, mainRef: commit + "^", spool: c.spool, key: c.key, health: testhistory.BuildHealth(available, beforeMain), evidence: evidenceOf(available, beforeMain)}
+	before.evidence.skipped = loaded.skipped
+	point.Available = len(available)
 	point.Freshness = before.freshness()
 	recent, err := before.request(tree{revision: commit}, commit+"^", nil)
 	if err != nil {
 		return replayPoint{}, err
 	}
 	point.Changed = recent.ChangedTests
-	costs := testhistory.BuildCosts(before.receipts, c.key)
+	costs := testhistory.BuildCosts(available, c.key)
 	baseline := testhistory.SelectRequest{Groups: recent.Groups, Inventory: recent.Inventory}
 	for name, request := range map[string]testhistory.SelectRequest{"baseline": baseline, "landing": recent} {
 		selection := testhistory.Select(request)

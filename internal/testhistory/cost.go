@@ -18,19 +18,27 @@ type Costs struct {
 }
 
 func BuildCosts(receipts []Receipt, key CostKey) Costs {
-	costs := &Costs{key: key, packages: map[string][]int64{}, units: map[string][]int64{}}
+	costs := NewCosts(key)
 	for _, receipt := range receipts {
-		exit := receipt.Command.Exit
-		if receipt.Lane != key.Lane || receipt.Diagnostics.MachineClass != key.Machine || receipt.Command.WallMS == nil || exit == nil || exit.Code != 0 || exit.Signal != "" {
-			continue
-		}
-		if receipt.Runner == RunnerGo {
-			costs.addGo(receipt)
-		} else {
-			costs.addCommand(receipt)
-		}
+		costs.Add(receipt)
 	}
 	return *costs
+}
+
+func NewCosts(key CostKey) *Costs {
+	return &Costs{key: key, packages: map[string][]int64{}, units: map[string][]int64{}}
+}
+
+func (c *Costs) Add(receipt Receipt) {
+	exit := receipt.Command.Exit
+	if receipt.Lane != c.key.Lane || receipt.Diagnostics.MachineClass != c.key.Machine || receipt.Command.WallMS == nil || exit == nil || exit.Code != 0 || exit.Signal != "" {
+		return
+	}
+	if receipt.Runner == RunnerGo {
+		c.addGo(receipt)
+	} else {
+		c.addCommand(receipt)
+	}
 }
 
 func wholeUnits(runner Runner, argv []string) bool {

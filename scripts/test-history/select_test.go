@@ -379,3 +379,50 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailureThatStartedBeforeTheWindowNoLongerCounts(t *testing.T) {
+	repo := newCheckout(t)
+	head := time.Now().Truncate(time.Second)
+	repo.write("scripts/landing-tests", "group go \\.go$\ngo ./p TestA\n")
+	repo.write("p/p_test.go", fmt.Sprintf(testSource, "p", "Old", "x", "Recent"))
+	tested := repo.commit("main three weeks ago", head.Add(-21*24*time.Hour))
+	repo.write("p/notes.txt", "later\n")
+	repo.commit("main now", head)
+	repo.receive(ciFailure("ci-old-fails", tested, "go ./p TestOld", head.Add(-testhistory.Window-time.Hour)))
+	repo.receive(ciFailure("ci-recent-fails", tested, "go ./p TestRecent", head.Add(-testhistory.Window+time.Hour)))
+
+	out, code := repo.history("select", "--main", "main", "--group", "go", "--json")
+	if code != 0 {
+		t.Fatalf("select exited %d", code)
+	}
+	selection := decode[testhistory.Selection](t, out)
+	if recent := choiceOf(t, selection, "go ./p TestRecent"); recent.Status != testhistory.Red {
+		t.Fatalf("a failure inside the window stopped counting: %+v", recent)
+	}
+	for _, choice := range selection.Choices {
+		if choice.Unit == "go ./p TestOld" {
+			t.Fatalf("a failure that started before the window still counts: %+v", choice)
+		}
+	}
+}
+
+func TestAReceiptPrunedWhileTheHistoryLoadsIsSkipped(t *testing.T) {
+	repo := newCheckout(t)
+	head := time.Now().Truncate(time.Second)
+	repo.write("scripts/landing-tests", "group go \\.go$\ngo ./p TestA\n")
+	repo.write("p/p_test.go", fmt.Sprintf(testSource, "p", "Fails", "x", "Other"))
+	main := repo.commit("main", head)
+	repo.receive(ciFailure("ci-fails", main, "go ./p TestFails", head))
+	pruned := testhistory.Spool{Dir: repo.spool}.MirrorPath("pruned-by-another-sync")
+	if err := os.Symlink(filepath.Join(repo.spool, "deleted"), pruned); err != nil {
+		t.Fatal(err)
+	}
+
+	out, code := repo.history("select", "--main", "main", "--group", "go", "--json")
+	if code != 0 {
+		t.Fatalf("select exited %d when a listed receipt was gone by the time it was read", code)
+	}
+	if fails := choiceOf(t, decode[testhistory.Selection](t, out), "go ./p TestFails"); fails.Status != testhistory.Red {
+		t.Fatalf("the receipts still present stopped counting: %+v", fails)
+	}
+}

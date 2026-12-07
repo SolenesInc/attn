@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/testhistory"
 )
@@ -539,4 +542,35 @@ func TestASyncKilledMidDownloadLeavesTheNextSyncToFinishTheMirror(t *testing.T) 
 		t.Fatalf("sync after a killed sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	w.assertCompleteCompressedMirror(3)
+}
+
+func TestSyncForgetsReceiptsOlderThanTheWindow(t *testing.T) {
+	t.Parallel()
+	w := newSyncWorld(t)
+	mine := w.captureReceipt()
+	repo := w.receiptRepo(mine)
+	w.service.add(repo, "ci-old", []byte(`{"invocation_id":"ci-old"}`))
+	w.service.add(repo, "ci-recent", []byte(`{"invocation_id":"ci-recent"}`))
+	if out, errOut, code := w.sync(); code != 0 {
+		t.Fatalf("first sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	spool := testhistory.Spool{Dir: w.spool}
+	aged := time.Now().Add(-testhistory.Window - 2*24*time.Hour)
+	for _, path := range []string{spool.MirrorPath("ci-old"), spool.ReceiptPath(mine), filepath.Join(spool.UploadedDir(), mine)} {
+		if err := os.Chtimes(path, aged, aged); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, errOut, code := w.sync(); code != 0 {
+		t.Fatalf("second sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if w.shared("ci-old") != nil {
+		t.Error("kept a downloaded receipt older than the window")
+	}
+	if w.shared("ci-recent") == nil {
+		t.Error("forgot a downloaded receipt inside the window")
+	}
+	if _, err := os.Stat(spool.ReceiptPath(mine)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("kept this machine's receipt older than the window: %v", err)
+	}
 }
