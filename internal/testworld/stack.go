@@ -273,13 +273,15 @@ func (s *Stack) failStart(reason string) {
 	s.T.Errorf("attn daemon %s", reason)
 	s.logPressure()
 	_ = s.daemon.Signal(syscall.SIGQUIT)
+	var exit error
 	select {
-	case <-s.exited:
+	case exit = <-s.exited:
 	case <-time.After(fakeagent.HangGuard):
 		s.T.Errorf("attn daemon (pid %d) outlived SIGQUIT by %s", s.daemon.Pid, fakeagent.HangGuard)
 		_ = s.daemon.Kill()
-		<-s.exited
+		exit = <-s.exited
 	}
+	s.T.Logf("attn daemon exited: %v", exit)
 	s.daemon, s.exited = nil, nil
 	s.LogDaemonTail()
 	stderr, _ := os.ReadFile(s.stderrPath())
