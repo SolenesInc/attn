@@ -144,9 +144,14 @@ func (d *Daemon) effectiveTileParams(tile layouttree.TileLeaf, requested string)
 		return tile.TileParams, nil
 	}
 	if tile.TileKind == string(layouttree.TileKindMarkdown) {
-		want, wantErr := d.markdownTileDocument(requested)
-		if shown, err := d.markdownTileDocument(tile.TileParams); wantErr == nil && err == nil && shown == want {
-			return d.storedTileParams(shown), nil
+		want, wantMode, wantErr := d.parseMarkdownTileParams(requested)
+		if shown, _, err := d.parseMarkdownTileParams(tile.TileParams); wantErr == nil && err == nil && shown == want {
+			if wantMode == markdownModeEdit {
+				if err := d.checkMarkdownEditAllowed(shown); err != nil {
+					return "", err
+				}
+			}
+			return d.storedTileParamsWithMode(shown, wantMode), nil
 		}
 		return "", profiles.Errorf(profiles.CodeInvalid, "markdown tile %s keeps its file %s; dock a new tile for another file", tile.TileID, tile.TileParams)
 	}
@@ -176,11 +181,16 @@ func (d *Daemon) validatedNewTileParams(profileID, kind, params string) (string,
 		if view, named := profiles.ViewNamed(params); named {
 			return d.storedViewTileParams(profileID, view)
 		}
-		document, err := d.markdownTileDocument(params)
+		document, mode, err := d.parseMarkdownTileParams(params)
 		if err != nil {
 			return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
 		}
-		return d.storedTileParams(document), nil
+		if mode == markdownModeEdit {
+			if err := d.checkMarkdownEditAllowed(document); err != nil {
+				return "", err
+			}
+		}
+		return d.storedTileParamsWithMode(document, mode), nil
 	case layouttree.TileKindBrowser:
 		if params == "" {
 			return "", nil
@@ -216,6 +226,7 @@ func (d *Daemon) validatedTileParams(kind, params string) (string, error) {
 
 type desktopTileUpdate struct {
 	tileID    string
+	tileKind  string
 	params    string
 	hasParams bool
 	sessionID protocol.SessionID
@@ -233,6 +244,7 @@ func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUp
 	if !found {
 		return update, profiles.Errorf(profiles.CodeNotFound, "tile %s does not belong to desktop %s", update.tileID, desktopID)
 	}
+	update.tileKind = tile.TileKind
 	if err := d.checkedTileSession(desktop, update.sessionID); err != nil {
 		return update, err
 	}
@@ -283,6 +295,12 @@ func (d *Daemon) handleDesktopUpdateTile(client *wsClient, msg *protocol.Desktop
 		desktop, err := d.store.EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 			return applyDesktopTileUpdate(desktop, update)
 		})
+		if err == nil && update.hasParams && update.tileKind == string(layouttree.TileKindMarkdown) {
+			if doc, mode, parseErr := d.parseMarkdownTileParams(update.params); parseErr == nil && mode == "" {
+				d.flushLiveDocForDocument(desktop.ProfileID, doc)
+				d.bumpLocalTileDocument(doc)
+			}
+		}
 		return d.desktopChanged(desktop), err
 	})
 }

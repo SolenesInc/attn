@@ -16,6 +16,7 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "seed", cli: Cli::Shares("path", "s-"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "mode", cli: Cli::Choice(&[("read", "read"), ("edit", "edit")]), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
 ];

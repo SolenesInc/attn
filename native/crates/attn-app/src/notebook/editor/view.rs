@@ -140,6 +140,11 @@ pub(crate) fn view(
             {
                 return true;
             }
+            if crate::notebook::agent::is_send_key(state, ev, tx)
+                && crate::notebook::agent::send_active(state, tx)
+            {
+                return true;
+            }
             if tx
                 .focused()
                 .is_some_and(|f| super::margin::holds(&key_for_keys, f))
@@ -204,6 +209,7 @@ pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
             .rposition(|k| matches!(k, LineKind::FrontMatter { first: true, .. }))
             .unwrap_or(line),
         Some(LineKind::Table { lines, .. }) if !editor.touches(lines) => lines.start,
+        Some(LineKind::Mermaid { lines, .. }) if !editor.touches(lines) => lines.start,
         _ => line,
     }
 }
@@ -267,16 +273,25 @@ fn line_row(
                 el().key(row_key).h(0.0)
             }
         }
+        LineKind::Mermaid { first, lines, .. } if !editor.touches(lines) => {
+            if *first {
+                mermaid_block(editor, key, &row_key, lines.clone(), access, t)
+                    .key(row_key)
+                    .children(hidden_mark(editor, lines.clone(), false, t))
+            } else {
+                el().key(row_key).h(0.0)
+            }
+        }
         LineKind::Image { alt, src } if !editor.active(i) => {
             image_row(editor, (pictures, place), alt, src, t)
                 .key(row_key)
                 .children(hidden_mark(editor, i..i + 1, false, t))
                 .with_press(key, i, access)
         }
-        LineKind::Fence { .. } | LineKind::Code => {
+        LineKind::Fence { .. } | LineKind::Code | LineKind::Mermaid { .. } => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
             let color = match editor.kinds()[i] {
-                LineKind::Fence { .. } => t.text_tertiary,
+                LineKind::Fence { .. } | LineKind::Mermaid { fence: true, .. } => t.text_tertiary,
                 _ => t.text_primary,
             };
             let band = el()
@@ -634,6 +649,48 @@ fn table_grid(editor: &Editor, key: &str, start: usize, access: Access, t: &Toke
         .role("table")
         .label("Table")
         .w_full()
+}
+
+fn mermaid_block(
+    editor: &Editor,
+    key: &str,
+    row_key: &str,
+    lines: std::ops::Range<usize>,
+    access: Access,
+    t: &Tokens,
+) -> El {
+    let width = if editor.width > 1.0 {
+        editor.width
+    } else {
+        WRITTEN_MEASURE
+    };
+    let slice = &editor.doc.lines()[lines.clone()];
+    let memo_key = format!("{row_key}.mermaid");
+    let bars = format!("{row_key}.mermaid.");
+    let diagram = rune::memo(memo_key, (slice, width.to_bits(), *t), || {
+        let source = slice.join("\n");
+        let read = crate::markdown::diagrams(rune_kit::Markdown::new(source), bars.clone(), t);
+        let style = attn_ui::system::laid_out(
+            attn_ui::system::read_alone_style(t.text_secondary, t),
+            Some(width),
+            None,
+        );
+        read.style(style).build(attn_ui::kit(t))
+    });
+    let enter = (lines.start + 1).min(lines.end.saturating_sub(1));
+    let key = key.to_owned();
+    col()
+        .w_full()
+        .label("Edit Mermaid diagram")
+        .child(diagram)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            if let Some(editor) = access(state, &key) {
+                editor.focused = true;
+                editor.move_to(Pos::new(enter, 0), false);
+                tx.focus(key.clone(), false);
+            }
+            crate::notebook::edited_editor(state, &key, tx);
+        })
 }
 
 /// An image alone on its line: the picture, fitted to the note's width, or what it is and that

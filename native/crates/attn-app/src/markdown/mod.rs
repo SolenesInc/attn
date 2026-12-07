@@ -13,7 +13,7 @@ mod gallery;
 pub(crate) mod ids;
 pub(crate) mod images;
 pub(crate) mod links;
-mod marks;
+pub(crate) mod marks;
 mod passages;
 mod reel;
 pub(crate) mod sending;
@@ -111,11 +111,17 @@ pub(crate) fn body(
         (f32::INFINITY, PROSE_MEASURE)
     };
     let (padding, text_width) = card_fit(kept.width, widest);
+    let notebook_root = if host.is_none() {
+        crate::notebook::notebook_root_for_path(servers.settings, &content.path)
+    } else {
+        None
+    };
     let version = (
         *revision,
         title,
         session,
         away.clone(),
+        notebook_root.clone(),
         pictures.revision,
         (marks.clone(), kept.clone()),
         *t,
@@ -155,6 +161,7 @@ pub(crate) fn body(
         part: None,
         ids: kept.ids.clone(),
         placed: Vec::new(),
+        notebook_root,
     };
     let read_source = |source: &str, part: Option<usize>, marking: Marking| {
         let pictures = pictures.of(host);
@@ -259,6 +266,7 @@ pub(crate) fn still(
                 part: None,
                 ids: ids.clone(),
                 placed: Vec::new(),
+                notebook_root: None,
             },
             pictures.of(host),
             annotating::Kept::default(),
@@ -729,4 +737,169 @@ fn message(t: &Tokens, message: &str, error: bool) -> El {
         read_aside(text(message), Reading::Text).color(t.text_tertiary)
     };
     Surface::gutter(col().w_full().h_full().child(said.wrap()))
+}
+
+#[derive(serde::Deserialize)]
+struct MarkdownParams<'a> {
+    #[serde(borrow)]
+    path: Option<std::borrow::Cow<'a, str>>,
+    #[serde(borrow)]
+    host: Option<std::borrow::Cow<'a, str>>,
+    #[serde(borrow)]
+    mode: Option<std::borrow::Cow<'a, str>>,
+    view: Option<serde::de::IgnoredAny>,
+}
+
+fn parse_params(params: &str) -> Option<MarkdownParams<'_>> {
+    let trimmed = params.trim();
+    trimmed
+        .starts_with('{')
+        .then(|| serde_json::from_str(trimmed).ok())
+        .flatten()
+}
+
+pub(crate) fn is_edit_mode(params: &str) -> bool {
+    parse_params(params).is_some_and(|p| p.mode.as_deref() == Some("edit"))
+}
+
+pub(crate) fn params_with_mode(path: &str, edit: bool) -> String {
+    if edit {
+        serde_json::json!({ "path": path, "mode": "edit" }).to_string()
+    } else {
+        path.to_owned()
+    }
+}
+
+pub(crate) fn path_from_params(params: &str) -> Option<String> {
+    let trimmed = params.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with('{') {
+        let parsed = serde_json::from_str::<MarkdownParams<'_>>(trimmed).ok()?;
+        if parsed.view.is_some() {
+            return None;
+        }
+        return parsed
+            .path
+            .filter(|s| !s.is_empty())
+            .map(std::borrow::Cow::into_owned);
+    }
+    Some(trimmed.to_owned())
+}
+
+pub(crate) fn host_from_params(params: &str) -> Option<String> {
+    parse_params(params)?
+        .host
+        .filter(|s| !s.is_empty())
+        .map(std::borrow::Cow::into_owned)
+}
+
+pub(crate) fn editable_local_tile(
+    params: &str,
+    content: Option<&attn_client::TileContent>,
+) -> Option<String> {
+    if let Some(c) = content {
+        if c.message.view.is_some()
+            || c.message.review.is_some()
+            || c.message.host.as_deref().is_some_and(|h| !h.is_empty())
+        {
+            return None;
+        }
+        return (!c.message.path.is_empty()).then(|| c.message.path.clone());
+    }
+    if !is_edit_mode(params) || host_from_params(params).is_some() {
+        return None;
+    }
+    path_from_params(params)
+}
+
+pub(crate) fn set_mode(
+    state: &mut State,
+    desktop_id: String,
+    tile_id: String,
+    path: String,
+    edit: bool,
+    tx: &mut Tx,
+) {
+    let flush_tile = tile_id.clone();
+    let send = move |state: &mut State, tx: &mut Tx| {
+        if edit {
+            let has_passage_composer = state
+                .readings
+                .tiles
+                .get(&tile_id)
+                .and_then(|r| r.composer.as_ref())
+                .is_some_and(|c| c.about.is_some());
+            if has_passage_composer {
+                annotating::close_composer(state, &tile_id, tx);
+            }
+            if let Some(reading) = state.readings.tiles.get_mut(&tile_id) {
+                reading.pending = None;
+                reading.picking = false;
+            }
+            state.readings.finds.remove(&keys::view(&tile_id));
+        }
+        let next = params_with_mode(&path, edit);
+        let (desktop, tile) = (desktop_id.clone(), tile_id.clone());
+        state.act(
+            move |request_id| attn_protocol::DesktopUpdateTileMessage {
+                request_id,
+                desktop_id: desktop,
+                tile_id: tile,
+                tile_params: Some(next),
+                ..attn_protocol::DesktopUpdateTileMessage::new()
+            },
+            crate::requests::Refused::Prefixed("Could not switch document mode"),
+            move |state, _, tx| {
+                if edit {
+                    tx.focus_when_shown(format!("notebook.tile.{tile_id}.editor"), false);
+                } else {
+                    crate::desktop::show_leaf(state, &desktop_id, &tile_id, tx);
+                }
+            },
+            tx,
+        );
+    };
+    if edit {
+        send(state, tx);
+    } else {
+        crate::notebook::flush_before(state, &flush_tile, tx, send);
+    }
+}
+
+fn acting_editable_tile(
+    state: &State,
+    allow_palette: bool,
+) -> Option<(String, String, String, bool)> {
+    let palette_over_tiles = allow_palette
+        && state.window.layer == Some(crate::shell::Layer::Palette(crate::shell::Palette::Search))
+        && (state.window.view == crate::shell::View::Desktop || state.window.search.tile.is_some());
+    if state.window.tile.is_none() && !state.window.tiles_in_front() && !palette_over_tiles {
+        return None;
+    }
+    let (desktop, leaf_id) = state.window.acting(&state.facts)?;
+    let leaf = desktop.leaves().into_iter().find(|l| l.id == leaf_id)?;
+    let ("markdown", params) = leaf.tile()? else {
+        return None;
+    };
+    let desktop_id = desktop.id.clone();
+    let key = attn_client::TileKey {
+        desktop: desktop_id.clone(),
+        tile: leaf_id.clone(),
+    };
+    let path = editable_local_tile(params, state.facts.tile_contents.get(&key))?;
+    Some((desktop_id, leaf_id, path, is_edit_mode(params)))
+}
+
+pub(crate) fn acting_edit_mode(state: &State) -> Option<bool> {
+    acting_editable_tile(state, true).map(|(_, _, _, edit)| edit)
+}
+
+pub(crate) fn toggle_active_mode(state: &mut State, tx: &mut Tx) -> bool {
+    let Some((desktop_id, tile_id, path, edit)) = acting_editable_tile(state, false) else {
+        return false;
+    };
+    set_mode(state, desktop_id, tile_id, path, !edit, tx);
+    true
 }

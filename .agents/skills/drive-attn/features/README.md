@@ -336,7 +336,7 @@ whose recipe ran live says so here. A Linux audit pass at `5cb276c3a`, on a name
 - [Markdown tiles](markdown.md) (both): Open a markdown file in a tile, rendered and live as the file changes.
 - [Notebook](notebook.md) (both): The user's notebook and daily journal, edited in a tile or fullscreen. The chief keeps the notebook too.
 - [In-app browser](browser.md) (both): A browser tile that the user and their agents open and drive.
-- [Annotations](annotations.md) (both): Select text in a live terminal or a rendered markdown file, comment on it, and send the batch to a session as one message.
+- [Annotations](annotations.md) (both): Select text in a live terminal, a markdown tile (in Read or Edit mode), an editor tile, or the fullscreen Notebook, comment on it, and send the batch to a session as one message.
 - [Callouts](callouts.md) (both): An agent points at part of the app window with a short text, like a guided tour.
 
 ### Coordination

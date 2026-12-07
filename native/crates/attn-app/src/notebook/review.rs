@@ -31,7 +31,7 @@ pub(crate) fn is_next_key(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
 
 /// Moves the notebook the keys act on to its next edit waiting for review.
 pub(crate) fn next(state: &mut State, tx: &mut Tx) -> bool {
-    let Some(id) = finder::target(state) else {
+    let Some(id) = finder::active_surface(state) else {
         return false;
     };
     next_in(state, &view::key(&id, "editor"), tx)

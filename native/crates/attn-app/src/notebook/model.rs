@@ -8,6 +8,11 @@ use rune::TextEdit;
 
 use super::file_kind::FileKind;
 
+/// Tripwire cap on per-surface back/forward note history (sized past typical multi-hour browsing sessions; ~16 KB worst-case path memory).
+const HISTORY_LIMIT: usize = 200;
+/// Tripwire cap on per-profile visited note paths in memory (2× the 50-row finder display cap in `finder.rs`).
+const VISITED_LIMIT: usize = 100;
+
 /// Every notebook surface of the window, and the edits of tiles that left the screen.
 #[derive(Default)]
 pub struct Notebook {
@@ -17,6 +22,8 @@ pub struct Notebook {
     pub(crate) shelf: Shelf,
     /// The file the fullscreen notebook showed last, which it opens again.
     pub(crate) last_path: Option<String>,
+    /// Per-profile absolute paths of notes opened in this window with wall-clock ms, newest first, for finder recency.
+    pub(crate) visited: BTreeMap<String, Vec<(String, i64)>>,
     /// The roots this window watches, as asked, with the root the daemon resolved.
     pub(crate) watches: BTreeMap<String, Option<String>>,
     /// The connection the watches were asked on: a new one asks again.
@@ -52,6 +59,9 @@ pub(crate) struct Surface {
     pub(crate) root: Option<String>,
     /// The profile's notebook folder when the surface opened on it.
     pub(crate) notebook: Option<String>,
+    /// True when hosted inside a single-file `markdown` tile in Edit mode.
+    pub(crate) pinned: bool,
+    pub(crate) history: History,
     /// How tall its save notice's actions stood as last laid out: a narrow note wraps them.
     pub(crate) notice_actions: f32,
     pub(crate) tree: Tree,
@@ -62,6 +72,73 @@ pub(crate) struct Surface {
     pub(crate) changes: u64,
     /// Rises with each file it starts to open, so a late answer for another file is dropped.
     pub(crate) load: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct History {
+    back: Vec<String>,
+    forward: Vec<String>,
+}
+
+impl History {
+    pub(crate) fn visit(&mut self, previous: String, next: &str) {
+        if previous == next || previous.is_empty() {
+            return;
+        }
+        if self.back.last().map(String::as_str) != Some(previous.as_str()) {
+            self.back.push(previous);
+            if self.back.len() > HISTORY_LIMIT {
+                self.back.remove(0);
+            }
+        }
+        self.forward.clear();
+    }
+
+    pub(crate) fn go_back(&mut self, current: Option<String>) -> Option<String> {
+        let target = self.back.pop()?;
+        if let Some(current) = current.filter(|c| !c.is_empty() && *c != target) {
+            self.forward.push(current);
+            if self.forward.len() > HISTORY_LIMIT {
+                self.forward.remove(0);
+            }
+        }
+        Some(target)
+    }
+
+    pub(crate) fn go_forward(&mut self, current: Option<String>) -> Option<String> {
+        let target = self.forward.pop()?;
+        if let Some(current) = current.filter(|c| !c.is_empty() && *c != target) {
+            self.back.push(current);
+            if self.back.len() > HISTORY_LIMIT {
+                self.back.remove(0);
+            }
+        }
+        Some(target)
+    }
+
+    pub(crate) fn back_target(&self) -> Option<&str> {
+        self.back.last().map(String::as_str)
+    }
+
+    pub(crate) fn forward_target(&self) -> Option<&str> {
+        self.forward.last().map(String::as_str)
+    }
+}
+
+impl Notebook {
+    pub(crate) fn record_visited(&mut self, profile: &str, abs_path: String, at_ms: i64) {
+        if abs_path.is_empty() {
+            return;
+        }
+        let entries = self.visited.entry(profile.to_owned()).or_default();
+        entries.retain(|(p, _)| p != &abs_path);
+        entries.insert(0, (abs_path, at_ms));
+        entries.truncate(VISITED_LIMIT);
+    }
+
+    pub(crate) fn visited_for(&self, profile: &str) -> &[(String, i64)] {
+        self.visited.get(profile).map_or(&[], Vec::as_slice)
+    }
 }
 
 #[derive(Default)]
@@ -147,6 +224,8 @@ impl Surface {
         Surface {
             notebook: notebook.filter(|_| root.is_none()),
             root,
+            pinned: false,
+            history: History::default(),
             notice_actions: 0.0,
             tree: Tree::default(),
             doc: Doc::Empty,

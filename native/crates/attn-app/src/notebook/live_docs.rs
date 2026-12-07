@@ -79,6 +79,12 @@ impl LiveDocs {
         self.slots.get(&key).is_none_or(|s| s.client.settled())
     }
 
+    pub(crate) fn stopped(&self, key: u64) -> bool {
+        self.slots
+            .get(&key)
+            .is_some_and(|s| matches!(s.link, Link::Stopped { .. }))
+    }
+
     /// The stopped slot of note `path` in Notebook folder `notebook` whose text the user has
     /// not seen yet.
     fn unseen(&self, path: &str, notebook: &Option<String>) -> Option<u64> {
@@ -567,6 +573,25 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             }
         }
     }
+    let ready: Vec<SurfaceId> = state
+        .notebook
+        .after_save
+        .keys()
+        .filter(|id| {
+            state
+                .notebook
+                .surface(id)
+                .and_then(Surface::open)
+                .and_then(|o| o.live)
+                .is_some_and(|key| state.notebook.live.settled(key))
+        })
+        .cloned()
+        .collect();
+    for id in ready {
+        if let Some(then) = state.notebook.after_save.remove(&id) {
+            then(state, tx);
+        }
+    }
 }
 
 fn wire_op(op: super::live::Op) -> LiveDocOp {
@@ -786,6 +811,9 @@ fn stop(state: &mut State, key: u64, why: &str, tx: &mut Tx) {
         why: why.to_owned(),
         seen: editor.is_some(),
     };
+    if let Some(id) = editor.as_ref() {
+        state.notebook.after_save.remove(id);
+    }
     let said = unkept(&slot.path, why);
     match editor {
         Some(id) => {

@@ -138,19 +138,24 @@ fn surface_view(
     bar: Bar,
     t: &Tokens,
 ) -> El {
-    let files_open = surface.folds.tree.unwrap_or(false);
+    let files_open = !surface.pinned && surface.folds.tree.unwrap_or(false);
     let surface_el = row().key(key(id, "surface"));
     let surface_el = match id {
         SurfaceId::Tile(_) => surface_el.fill(t.bg_panel),
         SurfaceId::Fullscreen => surface_el,
     };
+    let now_ms = bar.now_ms;
     surface_el
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .children(files_open.then(|| files_pane(id, surface, t)))
         .child(document(id, surface, files_open, bar, t))
-        .children(super::finder::view(notebook, id, t))
+        .children(
+            (!surface.pinned)
+                .then(|| super::finder::view(notebook, id, now_ms, t))
+                .flatten(),
+        )
 }
 
 /// The button at the bar's start that shows the files pane and hides it again.
@@ -308,15 +313,22 @@ fn toggle_folder(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
 fn document(id: &SurfaceId, surface: &Surface, files_open: bool, mut bar: Bar, t: &Tokens) -> El {
     let open = surface.open();
     let title = open.map_or_else(|| root_name(surface), |o| note_title(&o.path));
-    let mut sheet = Sheet::new(key(id, "document.sheet"), title.clone())
-        .manuscript()
-        .head(path_bar(
-            id,
-            surface,
-            (files_open, bar.keys.files.as_deref()),
-            t,
-        ))
-        .aside(search_button(id, bar.keys.find.clone(), t));
+    let mut sheet = Sheet::new(key(id, "document.sheet"), title.clone()).manuscript();
+    if !surface.pinned {
+        sheet = sheet
+            .head(path_bar(
+                id,
+                surface,
+                (
+                    files_open,
+                    bar.keys.files.as_deref(),
+                    bar.keys.back.as_deref(),
+                    bar.keys.forward.as_deref(),
+                ),
+                t,
+            ))
+            .aside(search_button(id, bar.keys.find.clone(), t));
+    }
     for aside in std::mem::take(&mut bar.aside) {
         sheet = sheet.aside(aside);
     }
@@ -348,12 +360,44 @@ fn document(id: &SurfaceId, surface: &Surface, files_open: bool, mut bar: Bar, t
         .child(sheet.build(t))
 }
 
-/// The bar's path: the files button, then the folder the surface reads, the note's folders and
-/// the note, quiet but for the note.
+fn history_button(
+    id: &SurfaceId,
+    back: bool,
+    target: Option<&str>,
+    chord: Option<&str>,
+    t: &Tokens,
+) -> El {
+    let (part, verb, glyph) = if back {
+        ("history.back", "Back", &attn_ui::icon::COLLAPSE)
+    } else {
+        ("history.forward", "Forward", &attn_ui::icon::EXPAND)
+    };
+    let label = match target {
+        Some(path) => format!("{verb} to {}", note_title(path)),
+        None => verb.to_owned(),
+    };
+    let help = match chord {
+        Some(chord) => format!("{label} ({chord})"),
+        None => label.clone(),
+    };
+    let id = id.clone();
+    let delta = if back { -1 } else { 1 };
+    icon_button(key(&id, part), label, glyph, IconSize::Small)
+        .disabled(target.is_none())
+        .help(help)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            super::walk_history_in(state, &id, delta, tx);
+        })
+        .build(t)
+        .into()
+}
+
+/// The bar's path: the files button, history buttons, then the folder the surface reads, the
+/// note's folders and the note, quiet but for the note.
 fn path_bar(
     id: &SurfaceId,
     surface: &Surface,
-    (files_open, keys): (bool, Option<&str>),
+    (files_open, keys, back_key, forward_key): (bool, Option<&str>, Option<&str>, Option<&str>),
     t: &Tokens,
 ) -> El {
     let quiet = |said: String| words(said, Type::Small, t.text_tertiary).truncate();
@@ -361,6 +405,20 @@ fn path_bar(
     let mut path = Inline::tight()
         .min_w(0.0)
         .child(files_button(id, files_open, keys, t))
+        .child(history_button(
+            id,
+            true,
+            surface.history.back_target(),
+            back_key,
+            t,
+        ))
+        .child(history_button(
+            id,
+            false,
+            surface.history.forward_target(),
+            forward_key,
+            t,
+        ))
         .child(quiet(root_name(surface)).key(key(id, "title")));
     if let Some(note) = surface.path() {
         let mut folders: Vec<&str> = note.split('/').collect();
@@ -527,19 +585,20 @@ fn page(
         n => format!("{n} words"),
     };
     let talk = &bar.agent;
-    let chip = super::agent::chip(
-        id,
-        talk.name.as_deref(),
-        talk.sent.as_ref(),
-        keys.choose_agent.as_deref(),
-        t,
-    );
+    let chip = (!surface.pinned).then(|| {
+        super::agent::chip(
+            id,
+            talk,
+            (keys.choose_agent.as_deref(), keys.send_marks.as_deref()),
+            t,
+        )
+    });
     let commenting = talk
         .comment
         .as_ref()
         .map(|c| super::agent::bar(id, c, talk.name.as_deref(), t));
     let line = Inline::loose()
-        .child(chip)
+        .children(chip)
         .child(words(counted, Type::Small, t.text_tertiary).key(key(id, "words")))
         .children(status(open).map(|s| {
             words(s, Type::Small, t.text_tertiary)

@@ -401,24 +401,26 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .shortcut(Some(Action::NotebookOpenFullscreen)),
     );
     if crate::notebook::keys_act_on_one(state) {
-        commands.push(
-            Command::new(
-                "notebook-files",
-                "Toggle Notebook files",
-                &[
-                    "notebook",
-                    "files",
-                    "tree",
-                    "outline",
-                    "headings",
-                    "page",
-                    "backlinks",
-                ],
-                Action::NotebookToggleFiles,
-            )
-            .describe("The note's folder, its headings and the notes that link to it")
-            .shortcut(Some(Action::NotebookToggleFiles)),
-        );
+        if crate::notebook::can_browse_files(state) {
+            commands.push(
+                Command::new(
+                    "notebook-files",
+                    "Toggle Notebook files",
+                    &[
+                        "notebook",
+                        "files",
+                        "tree",
+                        "outline",
+                        "headings",
+                        "page",
+                        "backlinks",
+                    ],
+                    Action::NotebookToggleFiles,
+                )
+                .describe("The note's folder, its headings and the notes that link to it")
+                .shortcut(Some(Action::NotebookToggleFiles)),
+            );
+        }
         commands.push(
             Command::new(
                 "notebook-next-review",
@@ -435,34 +437,60 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         commands.push(
             Command::new(
                 "notebook-comment",
-                "Comment on the selection to the note's agent",
+                "Add comment on selection",
                 &[
                     "comment",
                     "annotate",
                     "agent",
-                    "send",
-                    "selection",
+                    "draft",
                     "note",
+                    "selection",
                     "notebook",
                 ],
                 Action::NotebookComment,
             )
-            .describe(
-                "Sends a comment on the selected passage to the agent the note's status line names",
-            )
+            .describe("Adds a comment on the selected passage to the document's annotation draft")
             .shortcut(Some(Action::NotebookComment)),
         );
+        if crate::notebook::can_browse_files(state) {
+            commands.push(
+                Command::new(
+                    "notebook-choose-agent",
+                    "Choose the note's agent",
+                    &[
+                        "agent", "session", "send", "comment", "to", "note", "notebook",
+                    ],
+                    Action::NotebookChooseAgent,
+                )
+                .describe("Picks the live session the note's annotations go to")
+                .shortcut(Some(Action::NotebookChooseAgent)),
+            );
+        }
+    }
+    if let Some(editing) = crate::markdown::acting_edit_mode(state) {
+        let (title, desc) = if editing {
+            (
+                "Switch document to Read mode",
+                "Show the rendered document for reading and quick-label annotations",
+            )
+        } else {
+            (
+                "Switch document to Edit mode",
+                "Edit the markdown document in place while keeping its annotation draft",
+            )
+        };
         commands.push(
             Command::new(
-                "notebook-choose-agent",
-                "Choose the note's agent",
+                "markdown-toggle-mode",
+                title,
                 &[
-                    "agent", "session", "send", "comment", "to", "note", "notebook",
+                    "markdown", "document", "read", "edit", "annotate", "mode", "notebook",
+                    "switch",
                 ],
-                Action::NotebookChooseAgent,
+                Action::MarkdownToggleMode,
             )
-            .describe("Picks the live session the note's comments go to")
-            .shortcut(Some(Action::NotebookChooseAgent)),
+            .describe(desc)
+            .shortcut(Some(Action::MarkdownToggleMode)),
         );
     }
     commands.push(

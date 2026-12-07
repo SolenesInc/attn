@@ -46,7 +46,7 @@ fn held(state: &State) -> Option<Doc> {
     let leaf = desktop.leaves().into_iter().find(|l| l.id == holder.pane)?;
     match leaf.tile()? {
         ("seed", seed) => Some(crate::garden::tile_doc(&holder.pane, seed)),
-        ("markdown", _) => {
+        ("markdown", params) if !super::is_edit_mode(params) => {
             let key = attn_client::TileKey {
                 desktop: holder.desktop.clone(),
                 tile: holder.pane.clone(),

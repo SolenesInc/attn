@@ -301,13 +301,13 @@ fn cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
             focused: true,
             el: ask_card(key, None, asking, t),
         });
-    } else if let Some(range) = selection(editor).filter(|_| editor.focused || margin.menu) {
+    } else if let Some(range) = selected_range(editor).filter(|_| editor.focused || margin.menu) {
         placed.push(Placed {
             key: chip_key(key),
             anchor: editor.doc.pos(range.start).line,
             under: last_line(editor, &range),
             focused: true,
-            el: chip(key, t),
+            el: chip(key, editor.margin.live, t),
         });
     }
     if let Some((line, el)) = super::attribution::card(editor, key, now_ms, t) {
@@ -323,15 +323,20 @@ fn cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
     placed
 }
 
-/// The selection, in bytes of the editor's text, when the note is live and something is
-/// selected.
-fn selection(editor: &Editor) -> Option<Range<usize>> {
+/// The non-empty selection in bytes of the editor's text.
+fn selected_range(editor: &Editor) -> Option<Range<usize>> {
     let (a, mut b) = editor.doc.range();
     while b.col == 0 && b.line > a.line {
         b = Pos::new(b.line - 1, editor.doc.line(b.line - 1).len());
     }
     let range = editor.doc.offset(a)..editor.doc.offset(b);
-    (editor.margin.live && !range.is_empty()).then_some(range)
+    (!range.is_empty()).then_some(range)
+}
+
+/// The selection, in bytes of the editor's text, when the note is live and something is
+/// selected.
+fn selection(editor: &Editor) -> Option<Range<usize>> {
+    editor.margin.live.then(|| selected_range(editor)).flatten()
 }
 
 /// The tops of cards of `heights` anchored at `anchors`, in order: each at its anchor unless
@@ -430,18 +435,21 @@ pub(crate) fn under(
     })
 }
 
-/// The chip over the selection that opens the refinements menu, beside the one that comments on
-/// it to the note's agent.
-fn chip(key: &str, t: &Tokens) -> El {
+/// The chip over the selection: `Refine` on live Notebook notes, and `Comment` on every note.
+fn chip(key: &str, live: bool, t: &Tokens) -> El {
     let (opened, commented) = (key.to_owned(), key.to_owned());
-    let refine = Button::new("Refine")
-        .size(Size::Compact)
-        .look(Look::Quiet)
-        .trailing(keycaps([refine_keys()], t))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            open_menu(state, &opened, tx);
-        })
-        .build(t);
+    let refine = live.then(|| {
+        El::from(
+            Button::new("Refine")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .trailing(keycaps([refine_keys()], t))
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    open_menu(state, &opened, tx);
+                })
+                .build(t),
+        )
+    });
     let comment = Button::new("Comment")
         .size(Size::Compact)
         .look(Look::Quiet)
@@ -450,7 +458,7 @@ fn chip(key: &str, t: &Tokens) -> El {
         })
         .build(t);
     Inline::joined()
-        .child(El::from(refine))
+        .children(refine)
         .child(El::from(comment).key(format!("{key}.comment-chip")))
         .key(chip_key(key))
 }

@@ -17,6 +17,17 @@ fn serve_index(world: &World, disk: &Disk) {
         json!({ "event": "fs_index_result", "request_id": r["request_id"], "success": true,
             "root": NOTEBOOK, "files": files, "truncated": false })
     });
+    world.daemon.on("open_markdown", |r| {
+        let path = r["path"].as_str().unwrap_or_default();
+        json!({
+            "event": "open_markdown_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "path": path,
+            "desktop_id": DESKTOP,
+            "tile_id": "tile-md-note"
+        })
+    });
 }
 
 fn run(world: &mut World, action: &str) {
@@ -40,22 +51,35 @@ fn name_note(world: &mut World, title: &str) {
     world.settle();
 }
 
-/// The editor tile the app asked the daemon to dock, placed as the daemon places it.
-fn place_docked(world: &mut World, revision: i64) -> (String, Value) {
-    let docked = world
+fn markdown_edit_tile(id: &str, path: &str, session: &str) -> Value {
+    json!({
+        "type": "tile",
+        "tile_id": id,
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": path, "mode": "edit" }).to_string(),
+        "tile_session_id": session,
+    })
+}
+
+/// The markdown tile in edit mode the app asked the daemon to open, placed on the desktop.
+fn place_opened(world: &mut World, id: &str, revision: i64) -> (String, Value) {
+    let opened = world
         .daemon
-        .sent_of("desktop_dock_tile")
+        .sent_of("open_markdown")
         .pop()
-        .expect("a tile is docked");
-    let id = docked["tile_id"].as_str().unwrap().to_owned();
-    let mut tile = editor_tile(&id, docked["tile_params"].as_str().unwrap());
-    tile["tile_session_id"] = docked["tile_session_id"].clone();
-    arrange(world, row(vec![pane("a"), tile]), revision);
-    (id, docked)
+        .expect("a markdown tile is opened");
+    let path = opened["path"].as_str().unwrap();
+    let session = opened["session_id"].as_str().unwrap_or("s-a");
+    arrange(
+        world,
+        row(vec![pane("a"), markdown_edit_tile(id, path, session)]),
+        revision,
+    );
+    (id.to_owned(), opened)
 }
 
 #[test]
-fn a_note_named_in_the_launcher_is_written_to_the_inbox_and_opens_beside_the_session_with_the_caret_under_its_title()
+fn a_note_named_in_the_launcher_is_written_to_the_inbox_and_opens_in_edit_mode_with_the_caret_under_its_title()
  {
     let disk = Disk::with(&[
         ("knowledge/index.md", INDEX),
@@ -83,14 +107,28 @@ fn a_note_named_in_the_launcher_is_written_to_the_inbox_and_opens_beside_the_ses
     );
     assert!(world.screen().find(Target::key("new-session")).is_none());
 
-    let (tile, docked) = place_docked(&mut world, 2);
-    assert_eq!(docked["tile_session_id"], json!("s-a"));
-    assert_eq!(docked["anchor_id"], json!("a"));
-    let chip = world
-        .screen()
-        .find(Target::key(format!("notebook.tile.{tile}.agent")))
-        .and_then(|n| n.name);
-    assert_eq!(chip.as_deref(), Some("Agent: Agent a"));
+    let (tile, opened) = place_opened(&mut world, "tile-md-note", 2);
+    assert_eq!(
+        opened["path"],
+        json!(format!("{NOTEBOOK}/writing-inbox/launch-post.md"))
+    );
+    assert_eq!(opened["mode"], json!("edit"));
+    assert_eq!(opened["session_id"], json!("s-a"));
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key(format!("tile.{tile}.document.send.to")))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Annotation destination: Agent a")
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!("notebook.tile.{tile}.agent")))
+            .is_none(),
+        "pinned document tile uses the header destination picker, not a duplicate footer chip"
+    );
     world.gesture(|d| d.type_text("We ship next week."));
     world.settle();
     assert_eq!(
@@ -110,21 +148,20 @@ fn a_title_that_names_an_existing_note_opens_it_without_writing_a_file() {
     run(&mut world, "note.new");
     name_note(&mut world, "Index");
     assert!(world.daemon.sent_of("fs_write").is_empty());
-    let (_, docked) = place_docked(&mut world, 2);
+    let (_, opened) = place_opened(&mut world, "tile-md-index", 2);
     assert_eq!(
-        docked["tile_params"]
-            .as_str()
-            .map(|p| p.contains("knowledge/index.md")),
-        Some(true)
+        opened["path"],
+        json!(format!("{NOTEBOOK}/knowledge/index.md"))
     );
+    assert_eq!(opened["mode"], json!("edit"));
 
     run(&mut world, "note.new");
     name_note(&mut world, "index");
     assert!(world.daemon.sent_of("fs_write").is_empty());
     assert_eq!(
-        world.daemon.sent_of("desktop_dock_tile").len(),
+        world.daemon.sent_of("open_markdown").len(),
         1,
-        "the note already beside the session is shown, not docked twice"
+        "the note already beside the session is shown, not reopened twice"
     );
 }
 
@@ -171,17 +208,16 @@ fn a_note_written_meanwhile_under_the_same_name_opens_and_stays_as_it_was() {
         disk.get("writing-inbox/launch-post.md").as_deref(),
         Some("# Launch post\n\nAlready here.\n")
     );
-    let docked = world
+    let opened = world
         .daemon
-        .sent_of("desktop_dock_tile")
+        .sent_of("open_markdown")
         .pop()
         .expect("the note opens");
     assert_eq!(
-        docked["tile_params"]
-            .as_str()
-            .map(|p| p.contains("writing-inbox/launch-post.md")),
-        Some(true)
+        opened["path"],
+        json!(format!("{NOTEBOOK}/writing-inbox/launch-post.md"))
     );
+    assert_eq!(opened["mode"], json!("edit"));
 }
 
 #[test]
@@ -232,11 +268,7 @@ fn an_empty_desktops_launcher_writes_a_note_and_goes_back_to_places() {
         world.daemon.sent_of("fs_write")[0]["path"],
         json!("writing-inbox/launch-post.md")
     );
-    assert_eq!(
-        world.daemon.sent_of("desktop_dock_tile").len()
-            + world.daemon.sent_of("desktop_open_tile").len(),
-        1
-    );
+    assert_eq!(world.daemon.sent_of("open_markdown").len(), 1);
     assert!(
         world
             .screen()

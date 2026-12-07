@@ -63,6 +63,22 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
             Outcome::Unavailable
         };
     }
+    if action == Action::MarkdownToggleMode {
+        return if crate::markdown::toggle_active_mode(state, tx) {
+            Outcome::Ran
+        } else {
+            Outcome::Unavailable
+        };
+    }
+    if action == Action::SessionHistoryBack && crate::notebook::walk_history(state, -1, tx) {
+        return Outcome::Ran;
+    }
+    if action == Action::SessionHistoryForward && crate::notebook::walk_history(state, 1, tx) {
+        return Outcome::Ran;
+    }
+    if action == Action::MarkdownSendAnnotations && crate::notebook::agent::send_active(state, tx) {
+        return Outcome::Ran;
+    }
     if action == Action::NotebookToggleFiles {
         return if crate::notebook::toggle_files(state, tx) {
             Outcome::Ran

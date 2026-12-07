@@ -3401,11 +3401,17 @@ model OpenSentFilesMessage {
 // a call forwarded from an outpost takes the outpost it came from instead.
 // request_id correlates the websocket reply (OpenMarkdownResultMessage) and
 // is unused on the unix-socket path.
+enum MarkdownTileMode {
+  read,
+  edit,
+}
+
 @extension("x-on", #{ home: true })
 model OpenMarkdownMessage {
   cmd: "open_markdown";
   host?: string;
   path: string;
+  mode?: MarkdownTileMode;
   session_id?: SessionID;
   request_id?: string;
 }

@@ -9670,6 +9670,11 @@ type MarkdownAnnotationsSubmitResultMessage struct {
 	TargetSessionID *SessionID `json:"target_session_id,omitempty,omitzero"`
 }
 
+type MarkdownTileMode string
+
+const MarkdownTileModeEdit MarkdownTileMode = "edit"
+const MarkdownTileModeRead MarkdownTileMode = "read"
+
 type MergePRMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -10298,6 +10303,9 @@ type OpenMarkdownMessage struct {
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode *MarkdownTileMode `json:"mode,omitempty,omitzero"`
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`

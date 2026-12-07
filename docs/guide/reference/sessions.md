@@ -68,9 +68,9 @@ Cmd+N (Ctrl+Shift+N on Linux) inside the Notebook.
 
 Type a title and press Enter. Attn writes a note named after the title, such
 as `writing-inbox/launch-post.md` for "Launch post", with the title as its
-heading. It opens the note in an editor tile beside the agent you were on. The
-caret waits under the heading, and the editor sends your comments to that
-agent ([In a Notebook note](annotations.md#in-a-notebook-note)).
+heading. It opens the note in a markdown tile in Edit mode beside the agent you
+were on. The caret waits under the heading, and the tile binds annotations to
+that agent ([In a Notebook note](annotations.md#in-a-notebook-note)).
 
 - The chip before the field shows the folder the note goes in,
   `writing-inbox/` at first. Tab and Shift+Tab move to the next Notebook

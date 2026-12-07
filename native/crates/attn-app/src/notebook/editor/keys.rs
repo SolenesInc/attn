@@ -94,26 +94,26 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         Key::Command('y') if rune::KeyPlatform::current() != rune::KeyPlatform::Mac => {
             editor.doc.redo();
         }
-        Key::Command('z') => {
+        Key::Command('z') if !m.alt => {
             editor.doc.undo();
         }
-        Key::Command('c') if !shift => {
+        Key::Command('c') if !shift && !m.alt => {
             if editor.doc.has_selection() {
                 tx.copy(editor.doc.selected_text());
             }
         }
-        Key::Command('x') if !shift => {
+        Key::Command('x') if !shift && !m.alt => {
             if editor.doc.has_selection() {
                 tx.copy(editor.doc.selected_text());
                 editor.doc.replace("", Kind::Other, now);
             }
         }
-        Key::Command('g') if editor.find.is_some() => {
+        Key::Command('g') if !m.alt && editor.find.is_some() => {
             editor.find_next(shift);
         }
-        Key::Command('b') if !shift => toggle(editor, "**", now),
-        Key::Command('i') if !shift => toggle(editor, "*", now),
-        Key::Command('e') if !shift => toggle(editor, "`", now),
+        Key::Command('b') if !shift && !m.alt => toggle(editor, "**", now),
+        Key::Command('i') if !shift && !m.alt => toggle(editor, "*", now),
+        Key::Command('e') if !shift && !m.alt => toggle(editor, "`", now),
         _ => return false,
     }
     editor.refresh();

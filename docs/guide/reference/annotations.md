@@ -7,7 +7,7 @@ each quote with your label and comment beside it, instead of a reply that
 says "the third point, the one about caching".
 
 You can annotate what an agent wrote in its terminal, a markdown file or seed
-shown in a tile, and a Notebook note you write with an agent.
+shown in a tile (in Read or Edit mode), an editor tile, or the Notebook.
 
 ## Labels and comments
 
@@ -47,13 +47,18 @@ or a turn that has scrolled out of reach, Attn shows a short notice instead.
 
 ## In a markdown file or seed
 
-A markdown tile shows a file rendered. Open a markdown tile by Cmd-clicking (Ctrl-clicking
-on Linux) a markdown path in a terminal, or with `attn open <file.md>`, which
-is how agents show you a file. `attn open <seed-id>` shows a seed the same
-way. A file inside your profile's Notebook opens in an editor tile instead, as
-[In a Notebook note](#in-a-notebook-note) describes.
+A markdown tile shows a file rendered in Read mode by default. Open a markdown
+tile by Cmd-clicking (Ctrl-clicking on Linux) a markdown path in a terminal, or
+with `attn open <file.md>`, which is how agents show you a file. Pass `--edit`
+to open a local plain markdown file in Edit mode. `attn open <seed-id>` shows a
+seed the same way. Every local plain markdown tile has a **Read | Edit** switch
+in its header (Cmd+Option+E, or Ctrl+Alt+Shift+E on Linux) that switches
+between rendered reading and in-place editing without losing your draft
+annotations. `.md` notes inside your profile's Notebook connect as live
+co-written documents in Edit mode. Outpost files, review documents, and views
+stay in Read mode.
 
-Select text in the tile. No modifier is needed. A toolbar opens with the
+In Read mode, select text in the tile. No modifier is needed. A toolbar opens with the
 three labels, ⚡ for more, a comment button and a delete button, which marks
 the passage for removal. With the toolbar open:
 
@@ -68,7 +73,7 @@ file, in order. If the file changes and a passage moves, its note is marked
 
 The send button in the tile header shows where the batch goes. A markdown
 tile sends to its agent, the session that opened the file. **To** and ▾ pick
-another agent on the same desktop. A seed tile sends to the agent tending the
+another live agent in the same profile (current desktop first). A seed tile sends to the agent tending the
 seed, and ▾ offers **Note on seed**, which adds the batch to the seed's log
 instead. A seed nobody tends offers only the note. Cmd+Enter (Ctrl+Shift+Enter
 on Linux) sends while the tile is active.
@@ -77,28 +82,38 @@ The agent receives a message headed "Markdown Annotations" that gives the file's
 
 ## In a Notebook note
 
-An editor tile, and the Notebook itself, edit a note live. The status line
-under the note names the agent your comments go to, as **→ name**. It is the
-agent the note opened beside, or the agent that ran `attn open` on it. In the
-Notebook, it is the agent the window shows.
+A markdown tile in Edit mode, an editor tile, and the fullscreen Notebook edit a
+note in place. Comments made there share the same batch annotation draft as Read
+mode:
 
-Click the name, or press Cmd+Option+T (Ctrl+Alt+Shift+T on Linux), to pick another
-live agent of your profile. An editor tile stays with the agent you pick.
+- Select a passage and click **Comment** (beside **Refine** on live Notebook
+  notes), or press Cmd+Option+/ (Ctrl+Alt+/ on Linux).
+- Write the comment and press Enter, or Cmd+Enter (Ctrl+Enter on Linux), to add
+  it to the file's batch draft. Escape drops the unsaved comment.
+- Send the whole batch with **Send** (showing the mark count) or Cmd+Enter
+  (Ctrl+Shift+Enter on Linux).
 
-To comment, select a passage and click **Comment** beside **Refine**, or press
-Cmd+Option+/ (Ctrl+Alt+/ on Linux). Write the comment and press Enter. Escape
-drops it. Each comment goes at once, as its own "Markdown Annotations" message
-with the note's path, and the status line says **Sent ✓**. When the note has no
-agent, Enter asks you to pick one, then sends. When the agent waits on an
-approval prompt, the status line says **Waiting for approval — not sent** and
-the comment stays in its bar. Answer the prompt, then press Enter again.
+Where you manage marks and pick the destination depends on the surface:
+
+- In a single-file markdown tile in Edit mode, **Overall note**, **Notes**,
+  **Send**, and the profile-scoped destination menu stay in the tile header
+  across Read and Edit modes. With no agent chosen, **Send** stays disabled
+  until you pick one from the header menu.
+- In an editor tile and the fullscreen Notebook, the status line shows **Notes**
+  (to inspect, remove, or clear queued marks) and **Send** beside **→ name**.
+  Click **→ name** or press Cmd+Option+T (Ctrl+Alt+Shift+T on Linux) to pick
+  another live agent in your profile. When no agent is chosen, sending opens the
+  session list first and sends once you pick one.
+
+When you switch a markdown tile from Edit back to Read, Attn saves pending edits
+before reloading the rendered view and keeps your unsent draft marks.
 
 ## Details
 
 <details>
 <summary>Why wasn't my batch sent?</summary>
 
-Attn holds a batch in two cases. A held batch stays as it is, and the panel or tile header says why.
+Attn holds a batch in two cases. A held batch stays as it is, and the panel, tile header, or status line says why.
 
 **The agent waits on an approval prompt.** Typed into a terminal, the Enter that submits the batch would answer the prompt. So during an approval, Attn sends a batch only to an agent whose harness takes it without answering the prompt, and holds it everywhere else. Answer the prompt, then send again. Each harness's page says when it takes a batch during an approval: [the Claude mod](using-claude-mod.md#what-you-see), [Sigma](using-sigma.md#messages) and [harness plugins](writing-harness-plugins.md) (`safeDuringQuestion`). A harness whose page doesn't say so takes none.
 

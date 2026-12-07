@@ -127,18 +127,21 @@ plan or a letter, write it in the Notebook so you both work in one file:
 
 1. Create the note with Write in `<root>/writing-inbox/`, with a short
    file name and `# <title>` as its first line.
-2. Run `attn open <root>/writing-inbox/<name>.md`. The note opens in a live
-   editor beside your session, and your session is its agent.
+2. Run `attn open <root>/writing-inbox/<name>.md --edit`. The note opens as a
+   live document in Edit mode in a markdown tile beside your session, bound to
+   your session. Without `--edit`, `attn open` opens in Read mode for reading
+   and annotating. The user can switch between Read and Edit at any time.
 3. Propose each change with `attn notebook edit`, as above, so the user sees
    it as yours.
 
-The live editor is at the home. On an outpost, `attn open` shows the note in
-a markdown tile instead.
+Edit mode is at the home. On an outpost, `attn open` shows the note in Read
+mode instead.
 
 The user types in the note while you work, and may start the note from the
-launcher instead. A comment the user sends from the note reaches you as a
-"Markdown Annotations" message with the note's path, the quoted passage and
-the comment.
+launcher instead. Comments the user leaves in Edit or Read mode queue into the
+note's annotation draft and reach you together when sent as a "Markdown
+Annotations" message with the note's path, each quoted passage, and the user's
+notes.
 
 `writing-inbox/` holds plain markdown: no frontmatter and no `sources:`. When
 a document becomes durable knowledge, such as a project's plan, move it into

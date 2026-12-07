@@ -392,6 +392,7 @@ actions! {
     ArrangeToggle = "arrange.toggle", Panes, "Arrange tiles";
 
     MarkdownSendAnnotations = "markdown.sendAnnotations", Markdown, "Send annotations to session";
+    MarkdownToggleMode = "markdown.toggleMode", Markdown, "Switch document between Read and Edit";
     TerminalSendAnnotations = "terminal.sendAnnotations", Markdown, "Send terminal annotations to session";
 
     SessionRefreshPrs = "session.refreshPRs", Review, "Refresh PRs";
@@ -409,7 +410,7 @@ actions! {
     NotebookOpenFullscreen = "notebook.openFullscreen", App, "Open Notebook fullscreen";
     NotebookToggleFiles = "notebook.toggleFiles", App, "Toggle Notebook files";
     NotebookNextReview = "notebook.nextReview", App, "Next edit or suggestion to review";
-    NotebookComment = "notebook.comment", App, "Comment on the selection to the note's agent";
+    NotebookComment = "notebook.comment", App, "Add comment on selection";
     NotebookChooseAgent = "notebook.chooseAgent", App, "Choose the note's agent";
     NoteNew = "note.new", App, "New note";
     FileOpen = "file.open", App, "Open a markdown file";
@@ -454,7 +455,8 @@ impl Action {
                     | Action::MachinesOpen
                     | Action::MachinesRoute
             ),
-            Category::Panes | Category::Markdown => false,
+            Category::Markdown => matches!(self, Action::MarkdownToggleMode),
+            Category::Panes => false,
         }
     }
 

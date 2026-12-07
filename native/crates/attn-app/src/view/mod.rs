@@ -465,6 +465,7 @@ pub(crate) fn body(
         part: None,
         ids: Default::default(),
         placed: Vec::new(),
+        notebook_root: None,
     };
     let place = TileKey {
         desktop: content.message.desktop_id.clone(),

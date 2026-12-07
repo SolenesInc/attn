@@ -31,17 +31,29 @@ fn key(tile: &str, part: &str) -> String {
     format!("tile.{tile}.document.{part}")
 }
 
-/// The sessions on `desktop` a tile on it can send to, in pane order.
-fn desktop_sessions<'a>(desktop: &Desktop, sessions: &'a [Session]) -> Vec<&'a Session> {
-    desktop
+fn same_profile(desktop: &Desktop, session: &Session) -> bool {
+    desktop.profile_id.is_empty() || session.profile_id == desktop.profile_id
+}
+
+/// The live sessions in `desktop`'s profile: those on `desktop` in pane order, then the rest.
+fn profile_sessions<'a>(desktop: &Desktop, sessions: &'a [Session]) -> Vec<&'a Session> {
+    let mut seen = std::collections::HashSet::with_capacity(desktop.panes.len());
+    let mut out: Vec<&'a Session> = desktop
         .panes
         .iter()
         .filter_map(|p| sessions.iter().find(|s| s.id == p.session_id))
-        .collect()
+        .filter(|s| same_profile(desktop, s) && seen.insert(s.id.as_str()))
+        .collect();
+    for session in sessions {
+        if same_profile(desktop, session) && seen.insert(session.id.as_str()) {
+            out.push(session);
+        }
+    }
+    out
 }
 
 /// Where tile `tile` sends: the session picked here until the desktop says it is bound to it,
-/// else the session it is bound to, while that session is on the desktop.
+/// else the session it is bound to, while that session is live in the desktop's profile.
 fn destination<'a>(
     readings: &super::Readings,
     desktop: &Desktop,
@@ -51,9 +63,9 @@ fn destination<'a>(
 ) -> Option<&'a Session> {
     let picked = readings.tiles.get(tile).and_then(|r| r.picked.as_deref());
     let id = picked.or(bound)?;
-    desktop_sessions(desktop, sessions)
-        .into_iter()
-        .find(|s| s.id == id)
+    sessions
+        .iter()
+        .find(|s| s.id == id && same_profile(desktop, s))
 }
 
 /// Whose marks a document tile holds, and where they go.
@@ -119,7 +131,7 @@ pub(crate) fn controls(
         || "No session".to_owned(),
         |s| crate::sidebar::model::display_name(s, harnesses),
     );
-    let any = !desktop_sessions(desktop, sessions).is_empty();
+    let any = sessions.iter().any(|s| same_profile(desktop, s));
     let noting = matches!(kind, Kind::Seed { tender: None, .. });
     let room = Room::of(tile);
     let quiet = |words: String| UiButton::new(words).look(Look::Quiet).size(Size::Compact);
@@ -306,6 +318,60 @@ pub(crate) fn controls(
     Inline::joined().key(key(tile, "controls")).children(parts)
 }
 
+pub(crate) fn mode_switch(
+    desktop_id: &str,
+    tile: &str,
+    path: &str,
+    editing: bool,
+    shortcut: Option<&str>,
+    t: &Tokens,
+) -> El {
+    let hint = |label: &str| match shortcut {
+        Some(chord) => format!("{label} ({chord})"),
+        None => label.to_owned(),
+    };
+    let (rd, rt, rp) = (desktop_id.to_owned(), tile.to_owned(), path.to_owned());
+    let read = El::from(
+        UiButton::new("Read")
+            .size(Size::Compact)
+            .look(if editing { Look::Quiet } else { Look::Plain })
+            .help(hint("Read and annotate"))
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                if editing {
+                    super::set_mode(state, rd.clone(), rt.clone(), rp.clone(), false, tx);
+                }
+            })
+            .build(t)
+            .key(key(tile, "mode.read")),
+    );
+    let read = if editing {
+        read
+    } else {
+        read.a11y_value("active")
+    };
+    let (ed, et, ep) = (desktop_id.to_owned(), tile.to_owned(), path.to_owned());
+    let edit = El::from(
+        UiButton::new("Edit")
+            .size(Size::Compact)
+            .look(if editing { Look::Plain } else { Look::Quiet })
+            .joined(Join::Previous)
+            .help(hint("Edit document in place"))
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                if !editing {
+                    super::set_mode(state, ed.clone(), et.clone(), ep.clone(), true, tx);
+                }
+            })
+            .build(t)
+            .key(key(tile, "mode.edit")),
+    );
+    let edit = if editing {
+        edit.a11y_value("active")
+    } else {
+        edit
+    };
+    attn_ui::system::split(read, edit).key(key(tile, "mode"))
+}
+
 /// Words of a header control in `ink`, as long as they run.
 fn words_in(said: impl Into<Said>, ink: rune::Color) -> El {
     attn_ui::system::words(said, Type::Control, ink).truncate()
@@ -344,15 +410,34 @@ fn tile_of<'a>(state: &'a State, tile: &str) -> Option<Tiled<'a>> {
         });
     }
     state.facts.desktops.iter().find_map(|desktop| {
-        let id = desktop
-            .leaves()
-            .into_iter()
-            .find_map(|leaf| match leaf.tile() {
-                Some(("seed", params)) if leaf.id == tile && !params.is_empty() => {
-                    Some(params.to_owned())
+        let found = desktop.leaves().into_iter().find_map(|leaf| {
+            if leaf.id != tile {
+                return None;
+            }
+            match leaf.tile()? {
+                ("seed", params) if !params.is_empty() => Some((true, params.to_owned())),
+                ("markdown", params) if super::is_edit_mode(params) => {
+                    Some((false, super::path_from_params(params)?))
                 }
                 _ => None,
-            })?;
+            }
+        })?;
+        if !found.0 {
+            let bound = crate::desktop::tile_session(desktop, tile);
+            return Some(Tiled {
+                desktop,
+                uri: drafts::Source::File {
+                    path: found.1,
+                    host: None,
+                }
+                .uri(),
+                kind: Kind::File {
+                    bound,
+                    review: false,
+                },
+            });
+        }
+        let id = found.1;
         let seed =
             crate::garden::shown_seed(&state.window.garden, crate::garden::seeds(state), &id)?;
         Some(Tiled {
@@ -607,7 +692,7 @@ pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
                     .map(|s| s.id.clone());
                     menu(
                         tile,
-                        desktop_sessions(desktop, &state.facts.sessions),
+                        profile_sessions(desktop, &state.facts.sessions),
                         &state.facts.harnesses,
                         current.as_deref(),
                         t,

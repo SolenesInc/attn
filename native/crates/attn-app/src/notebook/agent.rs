@@ -6,7 +6,7 @@
 use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotationAnchor, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Stack};
-use attn_ui::system::{Type, keycaps, words};
+use attn_ui::system::{Button, Look, Size, Type, keycaps, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 use rune_kit::{Menu, MenuItem, Placement, TextInput};
 
@@ -15,7 +15,9 @@ use attn_client::Facts;
 use super::model::{Draft, Home, Notebook, Open, SurfaceId};
 use super::{back_to_the_note, finder, view};
 use crate::State;
-use crate::markdown::drafts::{Sent, Source, To};
+use crate::action::Action;
+use crate::keymap::Binding;
+use crate::markdown::drafts::{Drafts, Review, Sent, Source, To};
 use crate::markdown::sending::SENT_SECONDS;
 
 const MENU_W: f32 = 260.0;
@@ -30,6 +32,9 @@ pub(crate) struct Agent {
     /// The session picked here, until the tile's binding names it.
     picked: Option<String>,
     menu: bool,
+    notes: bool,
+    /// Send found no agent: the batch goes once one is picked.
+    waiting_send: bool,
     pub(crate) comment: Option<Comment>,
     pub(crate) sent: Option<Sent>,
 }
@@ -40,10 +45,10 @@ pub(crate) struct Comment {
     anchor: MarkdownAnnotationAnchor,
     quote: String,
     pub(crate) words: TextEdit,
-    /// Enter found no agent: the comment goes once one is picked.
-    waiting: bool,
-    /// The mark an earlier send left in the draft, which sending again replaces.
-    mark: Option<String>,
+}
+
+fn of_selected_profile<'a>(facts: &'a Facts, session: &'a Session) -> bool {
+    facts.profiles.selected.is_empty() || session.profile_id == facts.profiles.selected
 }
 
 /// The session editor surface `id` talks to.
@@ -60,22 +65,55 @@ fn session_of<'a>(
 ) -> Option<&'a Session> {
     let picked = notebook.agents.get(id).and_then(|a| a.picked.clone());
     let session = picked.or(placed)?;
-    facts.sessions.iter().find(|s| s.id == session)
+    facts
+        .sessions
+        .iter()
+        .find(|s| s.id == session && of_selected_profile(facts, s))
+}
+
+fn open_file_uri(facts: &Facts, notebook: &Notebook, id: &SurfaceId) -> Option<String> {
+    let open = notebook.surface(id)?.open()?;
+    let root = match &open.home {
+        Home::Folder(root) => Some(root.clone()),
+        Home::Notebook(root) => root.clone().or_else(|| super::notebook_root_of(facts)),
+    }?;
+    Some(
+        Source::File {
+            path: format!("{}/{}", root.trim_end_matches('/'), open.path),
+            host: None,
+        }
+        .uri(),
+    )
 }
 
 /// What the status line of surface `id` shows of its agent, whose place names `placed`.
 pub(crate) fn shown(
     facts: &Facts,
     notebook: &Notebook,
+    drafts: &Drafts,
     id: &SurfaceId,
     placed: Option<String>,
 ) -> Shown {
     let agent = notebook.agents.get(id);
+    let pinned = notebook.surface(id).is_some_and(|s| s.pinned);
+    let draft_count = if pinned {
+        0
+    } else {
+        open_file_uri(facts, notebook, id)
+            .and_then(|uri| drafts.get(&uri))
+            .map_or(0, |d| d.marks.len())
+    };
+    let name = if pinned && agent.is_none_or(|a| a.comment.is_none()) {
+        None
+    } else {
+        session_of(facts, notebook, id, placed)
+            .map(|s| crate::sidebar::model::display_name(s, &facts.harnesses))
+    };
     Shown {
-        name: session_of(facts, notebook, id, placed)
-            .map(|s| crate::sidebar::model::display_name(s, &facts.harnesses)),
+        name,
         sent: agent.and_then(|a| a.sent.clone()),
         comment: agent.and_then(|a| a.comment.clone()),
+        draft_count,
     }
 }
 
@@ -83,12 +121,14 @@ pub(crate) fn shown(
 pub(crate) fn shown_in_tile(
     facts: &Facts,
     notebook: &Notebook,
+    drafts: &Drafts,
     tile: &str,
     bound: Option<&str>,
 ) -> Shown {
     shown(
         facts,
         notebook,
+        drafts,
         &SurfaceId::Tile(tile.to_owned()),
         bound.map(str::to_owned),
     )
@@ -97,7 +137,13 @@ pub(crate) fn shown_in_tile(
 /// What the fullscreen notebook's status line shows of its agent.
 pub(crate) fn shown_fullscreen(state: &State) -> Shown {
     let id = SurfaceId::Fullscreen;
-    shown(&state.facts, &state.notebook, &id, placed(state, &id))
+    shown(
+        &state.facts,
+        &state.notebook,
+        &state.drafts,
+        &id,
+        placed(state, &id),
+    )
 }
 
 /// An editor's agent as its status line shows it.
@@ -106,6 +152,7 @@ pub(crate) struct Shown {
     pub(crate) name: Option<String>,
     pub(crate) sent: Option<Sent>,
     pub(crate) comment: Option<Comment>,
+    pub(crate) draft_count: usize,
 }
 
 /// The session the place of surface `id` names: a tile's binding, or the session the window
@@ -155,24 +202,28 @@ pub(crate) fn follow(state: &mut State, now: f64) -> bool {
     changed
 }
 
-/// The chip in the status line of surface `id`, naming its agent.
+/// The chip in the status line of surface `id`, naming its agent and sending its queued draft.
 pub(crate) fn chip(
     id: &SurfaceId,
-    name: Option<&str>,
-    sent: Option<&Sent>,
-    chord: Option<&str>,
+    shown: &Shown,
+    (choose_chord, send_chord): (Option<&str>, Option<&str>),
     t: &Tokens,
 ) -> El {
+    let name = shown.name.as_deref();
+    let sent = shown.sent.as_ref();
+    let count = shown.draft_count;
     let pressed = id.clone();
     let said = match name {
         Some(name) => format!("→ {name}"),
         None => "→ Choose an agent".to_owned(),
     };
-    let help = match (name, chord) {
-        (Some(name), Some(chord)) => format!("Comments go to {name}. Change the agent ({chord})"),
-        (Some(name), None) => format!("Comments go to {name}. Change the agent"),
-        (None, Some(chord)) => format!("Choose the agent comments go to ({chord})"),
-        (None, None) => "Choose the agent comments go to".to_owned(),
+    let help = match (name, choose_chord) {
+        (Some(name), Some(chord)) => {
+            format!("Annotations go to {name}. Change the agent ({chord})")
+        }
+        (Some(name), None) => format!("Annotations go to {name}. Change the agent"),
+        (None, Some(chord)) => format!("Choose the agent annotations go to ({chord})"),
+        (None, None) => "Choose the agent annotations go to".to_owned(),
     };
     let label = match name {
         Some(name) => format!("Agent: {name}"),
@@ -194,6 +245,41 @@ pub(crate) fn chip(
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .on_press_tx(move |state: &mut State, tx: &mut Tx| open_menu(state, &pressed, tx));
+    let notes_button = (count > 0).then(|| {
+        let notes_id = id.clone();
+        El::from(
+            Button::new(format!("Notes {count}"))
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .help("Show or remove queued annotations")
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    toggle_notes_menu(state, &notes_id, tx)
+                })
+                .build(t)
+                .key(view::key(id, "notes")),
+        )
+        .label(format!("Notes {count}"))
+    });
+    let send_button = (count > 0 && !matches!(sent, Some(Sent::Sending))).then(|| {
+        let send_id = id.clone();
+        let send_label = match name {
+            Some(name) => format!("Send {count} to {name}"),
+            None => format!("Send {count}"),
+        };
+        let send_help = match send_chord {
+            Some(chord) => format!("{send_label} ({chord})"),
+            None => send_label.clone(),
+        };
+        let mut button = Button::new(format!("Send {count}"))
+            .size(Size::Compact)
+            .look(Look::Primary)
+            .help(send_help)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| send_draft(state, &send_id, tx));
+        if let Some(chord) = send_chord {
+            button = button.trailing(keycaps([chord], t));
+        }
+        El::from(button.build(t).key(view::key(id, "send"))).label(send_label)
+    });
     let status = sent.map(|sent| match sent {
         Sent::Sending => ("Sending…".to_owned(), t.text_tertiary),
         Sent::Done { .. } => ("Sent ✓".to_owned(), t.success),
@@ -201,12 +287,42 @@ pub(crate) fn chip(
         Sent::Warning(why) | Sent::Failed(why) => (why.clone(), t.warning),
     });
     Inline::joined()
+        .children(notes_button)
+        .children(send_button)
         .child(chip)
         .children(status.map(|(said, ink)| {
             words(said, Type::Small, ink)
                 .key(view::key(id, "agent.sent"))
                 .role("status")
         }))
+}
+
+pub(crate) fn is_send_key(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
+    matches!(
+        state.keymap.binding(&Action::MarkdownSendAnnotations),
+        Some(Binding::Chord(chord)) if state.keymap.matches(&chord, ev, tx)
+    )
+}
+
+/// Sends the annotation draft of the active notebook surface, if one holds the keyboard.
+pub(crate) fn send_active(state: &mut State, tx: &mut Tx) -> bool {
+    let Some(id) = keyed(state, tx) else {
+        return false;
+    };
+    if let SurfaceId::Tile(tile) = &id
+        && state.notebook.surface(&id).is_some_and(|s| s.pinned)
+    {
+        crate::markdown::sending::send(state, tile, tx);
+        return true;
+    }
+    let has_marks = open_file_uri(&state.facts, &state.notebook, &id)
+        .and_then(|uri| state.drafts.get(&uri))
+        .is_some_and(|d| !d.marks.is_empty());
+    if !has_marks {
+        return true;
+    }
+    send_draft(state, &id, tx);
+    true
 }
 
 /// The notebook surface a key acts on: the one holding the keyboard, else the one the window
@@ -219,12 +335,14 @@ fn keyed(state: &State, tx: &Tx) -> Option<SurfaceId> {
     });
     in_focus
         .filter(|id| state.notebook.surface(id).is_some())
-        .or_else(|| finder::target(state))
+        .or_else(|| finder::active_surface(state))
 }
 
 /// The key that lists the sessions: the list of the notebook the keys act on opens.
 pub(crate) fn choose(state: &mut State, tx: &mut Tx) -> bool {
-    let Some(id) = keyed(state, tx) else {
+    let Some(id) =
+        keyed(state, tx).filter(|id| state.notebook.surface(id).is_some_and(|s| !s.pinned))
+    else {
         return false;
     };
     open_menu(state, &id, tx);
@@ -232,9 +350,62 @@ pub(crate) fn choose(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 fn open_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    state.notebook.agents.entry(id.clone()).or_default().menu = true;
+    let agent = state.notebook.agents.entry(id.clone()).or_default();
+    agent.menu = true;
+    agent.notes = false;
     state.notebook.revision += 1;
     tx.focus_when_shown(format!("{}-menu", view::key(id, "agent.menu")), false);
+}
+
+fn toggle_notes_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let agent = state.notebook.agents.entry(id.clone()).or_default();
+    agent.notes = !agent.notes;
+    if agent.notes {
+        agent.menu = false;
+        tx.focus_when_shown(format!("{}-menu", view::key(id, "notes.menu")), false);
+    } else {
+        back_to_the_note(state, &view::key(id, "editor"), tx);
+    }
+    state.notebook.revision += 1;
+}
+
+fn close_notes_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let Some(agent) = state.notebook.agents.get_mut(id) else {
+        return;
+    };
+    agent.notes = false;
+    state.notebook.revision += 1;
+    back_to_the_note(state, &view::key(id, "editor"), tx);
+}
+
+fn remove_marks(state: &mut State, id: &SurfaceId, mark_ids: &[String], tx: &mut Tx) {
+    let Some(uri) = open_file_uri(&state.facts, &state.notebook, id) else {
+        return;
+    };
+    let now = tx.clock();
+    let mut removed = false;
+    if let Some(draft) = state.drafts.get_mut(&uri) {
+        let before = draft.marks.len();
+        draft
+            .marks
+            .retain(|m| !mark_ids.iter().any(|id| id == &m.id));
+        if draft.marks.len() != before {
+            draft.changed(now);
+            removed = true;
+        }
+    }
+    if removed {
+        state.drafts.revision += 1;
+        crate::markdown::drafts::save_now(state, &uri, tx);
+    }
+    let empty = state.drafts.get(&uri).is_none_or(|d| d.marks.is_empty());
+    if empty && let Some(agent) = state.notebook.agents.get_mut(id) {
+        agent.notes = false;
+    }
+    state.notebook.revision += 1;
+    if empty {
+        back_to_the_note(state, &view::key(id, "editor"), tx);
+    }
 }
 
 fn close_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
@@ -242,24 +413,22 @@ fn close_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         return;
     };
     agent.menu = false;
+    agent.waiting_send = false;
     state.notebook.revision += 1;
     match agent.comment.as_mut() {
-        Some(comment) => {
-            comment.waiting = false;
-            tx.focus(view::key(id, "comment.field"), false);
-        }
+        Some(_) => tx.focus(view::key(id, "comment.field"), false),
         None => back_to_the_note(state, &view::key(id, "editor"), tx),
     }
 }
 
-/// Makes `session` the agent of surface `id`: a tile is bound to it, and a comment waiting for
-/// an agent goes.
+/// Makes `session` the agent of surface `id`: a tile is bound to it, and a batch waiting for an
+/// agent goes.
 fn pick(state: &mut State, id: &SurfaceId, session: &str, tx: &mut Tx) {
     let agent = state.notebook.agents.entry(id.clone()).or_default();
     agent.picked = Some(session.to_owned());
     agent.menu = false;
     agent.sent = None;
-    let waiting = agent.comment.as_ref().is_some_and(|c| c.waiting);
+    let waiting = std::mem::take(&mut agent.waiting_send);
     state.notebook.revision += 1;
     if let SurfaceId::Tile(tile) = id
         && let Some(desktop_id) = state
@@ -283,7 +452,7 @@ fn pick(state: &mut State, id: &SurfaceId, session: &str, tx: &mut Tx) {
         );
     }
     match waiting {
-        true => send(state, id, tx),
+        true => send_draft(state, id, tx),
         false
             if state
                 .notebook
@@ -327,45 +496,22 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
         return false;
     };
     let agent = state.notebook.agents.entry(id.clone()).or_default();
-    let held = agent.comment.take().and_then(|c| c.mark);
     agent.comment = Some(Comment {
         anchor,
         quote,
         words: TextEdit::default(),
-        waiting: false,
-        mark: None,
     });
     agent.menu = false;
+    agent.notes = false;
     agent.sent = None;
-    drop_held(state, id, held, tx);
     state.notebook.revision += 1;
     tx.focus_when_shown(view::key(id, "comment.field"), false);
     true
 }
 
-/// Forgets the agent state of surface `id`, which is leaving, taking a held comment out of
-/// the note's draft with it.
-pub(crate) fn forget(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    let held = state
-        .notebook
-        .agents
-        .remove(id)
-        .and_then(|agent| agent.comment)
-        .and_then(|c| c.mark);
-    drop_held(state, id, held, tx);
-}
-
-/// A comment held back from its agent leaves the note's draft with its bar, so it never goes
-/// out with a later comment.
-fn drop_held(state: &mut State, id: &SurfaceId, mark: Option<String>, tx: &mut Tx) {
-    let file = state
-        .notebook
-        .surface(id)
-        .and_then(|s| s.open())
-        .and_then(|open| file_of(state, open));
-    if let (Some(mark), Some(path)) = (mark, file) {
-        crate::markdown::drafts::drop_mark(state, Source::File { path, host: None }, mark, tx);
-    }
+/// Forgets the agent state of surface `id`, which is leaving.
+pub(crate) fn forget(state: &mut State, id: &SurfaceId, _tx: &mut Tx) {
+    state.notebook.agents.remove(id);
 }
 
 /// The passage as the bar quotes it: on one line, cut at about `QUOTE_CHARS`.
@@ -386,9 +532,8 @@ fn file_of(state: &State, open: &Open) -> Option<String> {
     Some(format!("{}/{}", root.trim_end_matches('/'), open.path))
 }
 
-/// Sends the comment of surface `id` to its agent; with none, the sessions list opens first.
-fn send(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    let to = of(state, id).map(|s| s.id.clone());
+/// Saves the comment of surface `id` into the note's batch annotation draft without sending.
+fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let file = state
         .notebook
         .surface(id)
@@ -404,33 +549,72 @@ fn send(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     if said.is_empty() {
         return;
     }
-    let Some(to) = to else {
-        comment.waiting = true;
-        open_menu(state, id, tx);
-        return;
-    };
     let Some(file) = file else {
         return;
     };
     let written = agent.comment.take().expect("found above");
-    agent.sent = Some(Sent::Sending);
-    let mut mark = crate::markdown::comment(written.anchor.clone(), said, state.wall_ms());
-    if let Some(earlier) = &written.mark {
-        mark.id = earlier.clone();
-    }
-    let kept = Comment {
-        mark: Some(mark.id.clone()),
-        ..written
-    };
+    agent.sent = None;
+    let mark = crate::markdown::comment(written.anchor.clone(), said, state.wall_ms());
     let answered = id.clone();
-    crate::markdown::drafts::send_mark(
+    crate::markdown::drafts::add_mark(
         state,
         Source::File {
             path: file,
             host: None,
         },
         mark,
+        move |state, result, tx| {
+            let Err(why) = result else {
+                state.notebook.revision += 1;
+                return;
+            };
+            let pinned = state.notebook.surface(&answered).is_some_and(|s| s.pinned);
+            if let Some(agent) = state.notebook.agents.get_mut(&answered) {
+                if agent.comment.is_none() {
+                    agent.comment = Some(written);
+                }
+                agent.sent = Some(Sent::Failed(why.clone()));
+            }
+            if pinned {
+                state.window.notify(why, tx);
+            }
+            state.notebook.revision += 1;
+        },
+        tx,
+    );
+    back_to_the_note(state, &view::key(id, "editor"), tx);
+}
+
+/// Sends surface `id`'s queued annotation draft to its agent; with none, opens the session menu.
+pub(crate) fn send_draft(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let Some(uri) = open_file_uri(&state.facts, &state.notebook, id) else {
+        return;
+    };
+    if state.drafts.get(&uri).is_none_or(|d| d.marks.is_empty()) {
+        return;
+    }
+    let to = of(state, id).map(|s| s.id.clone());
+    let Some(to) = to else {
+        state
+            .notebook
+            .agents
+            .entry(id.clone())
+            .or_default()
+            .waiting_send = true;
+        open_menu(state, id, tx);
+        return;
+    };
+    let agent = state.notebook.agents.entry(id.clone()).or_default();
+    agent.waiting_send = false;
+    agent.notes = false;
+    agent.sent = Some(Sent::Sending);
+    state.notebook.revision += 1;
+    let answered = id.clone();
+    crate::markdown::drafts::submit_review(
+        state,
+        &uri,
         To::Session(to),
+        Review::default(),
         move |state, sent, tx| {
             let sent = match sent {
                 Sent::Done { noted, kept, .. } => {
@@ -440,17 +624,10 @@ fn send(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
                 }
                 other => other,
             };
-            let Some(agent) = state.notebook.agents.get_mut(&answered) else {
-                return;
-            };
-            if matches!(sent, Sent::Failed(_) | Sent::Skipped) && agent.comment.is_none() {
-                agent.comment = Some(Comment {
-                    waiting: false,
-                    ..kept
-                });
+            if let Some(agent) = state.notebook.agents.get_mut(&answered) {
+                agent.sent = Some(sent);
+                state.notebook.revision += 1;
             }
-            agent.sent = Some(sent);
-            state.notebook.revision += 1;
         },
         tx,
     );
@@ -458,11 +635,10 @@ fn send(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
 }
 
 fn cancel(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    let held = state.notebook.agents.get_mut(id).and_then(|agent| {
+    if let Some(agent) = state.notebook.agents.get_mut(id) {
+        agent.comment = None;
         agent.menu = false;
-        agent.comment.take().and_then(|c| c.mark)
-    });
-    drop_held(state, id, held, tx);
+    }
     state.notebook.revision += 1;
     back_to_the_note(state, &view::key(id, "editor"), tx);
 }
@@ -502,7 +678,7 @@ pub(crate) fn bar(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: &Tok
         .child(
             Inline::tight()
                 .child(keycaps(["⏎"], t))
-                .child(words("send", Type::Small, t.text_tertiary))
+                .child(words("add note", Type::Small, t.text_tertiary))
                 .child(keycaps(["Esc"], t))
                 .child(words("cancel", Type::Small, t.text_tertiary))
                 .a11y_hidden(),
@@ -511,8 +687,9 @@ pub(crate) fn bar(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: &Tok
 
 fn bar_key(state: &mut State, id: &SurfaceId, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift);
+    let submit = (ev.mods.cmd || ev.mods.ctrl) && !ev.mods.alt && !ev.mods.shift;
     match &ev.key {
-        Key::Enter if plain => send(state, id, tx),
+        Key::Enter if plain || submit => save_comment(state, id, tx),
         Key::Escape if plain => cancel(state, id, tx),
         _ => return false,
     }
@@ -523,11 +700,73 @@ fn bar_key(state: &mut State, id: &SurfaceId, ev: &KeyEvent, tx: &mut Tx) -> boo
 pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
     let mut layer = Vec::new();
     for (id, agent) in &state.notebook.agents {
-        if !agent.menu || state.notebook.surface(id).is_none() {
+        let Some(surface) = state.notebook.surface(id) else {
+            continue;
+        };
+        if surface.pinned {
+            continue;
+        }
+        if agent.notes
+            && let Some(uri) = open_file_uri(&state.facts, &state.notebook, id)
+            && let Some(draft) = state.drafts.get(&uri)
+            && !draft.marks.is_empty()
+        {
+            let mut marks = draft.marks.clone();
+            crate::markdown::marks::reading_order(&mut marks);
+            let all_ids: Vec<String> = marks.iter().map(|m| m.id.clone()).collect();
+            let mut menu = Menu::new(view::key(id, "notes.menu"))
+                .anchor(view::key(id, "notes"))
+                .placement(Placement::TopStart)
+                .min_width(MENU_W)
+                .label("Queued annotations")
+                .open(true)
+                .on_close_tx({
+                    let closed = id.clone();
+                    move |state: &mut State, tx: &mut Tx| close_notes_menu(state, &closed, tx)
+                });
+            for mark in marks {
+                let target = id.clone();
+                let mark_id = mark.id.clone();
+                let said = mark.text.as_deref().unwrap_or("").trim();
+                let text = match (
+                    mark.anchor.as_ref().map(|a| quoted(&a.exact)),
+                    said.is_empty(),
+                ) {
+                    (Some(q), false) => format!("Remove “{q}”: {}", quoted(said)),
+                    (Some(q), true) => format!("Remove “{q}”"),
+                    (None, false) => format!("Remove note: {}", quoted(said)),
+                    (None, true) => "Remove note".to_owned(),
+                };
+                menu = menu.item(
+                    MenuItem::new(text)
+                        .key(view::key(id, &format!("notes.remove.{}", mark.id)))
+                        .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                            remove_marks(state, &target, std::slice::from_ref(&mark_id), tx)
+                        }),
+                );
+            }
+            let clear_target = id.clone();
+            menu = menu.item(
+                MenuItem::new("Clear all")
+                    .key(view::key(id, "notes.clear"))
+                    .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                        remove_marks(state, &clear_target, &all_ids, tx)
+                    }),
+            );
+            menu.build(attn_ui::kit(t), &mut layer);
+        }
+        if !agent.menu {
             continue;
         }
         let current = of(state, id).map(|s| s.id.clone());
-        let items = state.facts.sessions.iter().map(|s| {
+        let visible: Vec<&Session> = state
+            .facts
+            .sessions
+            .iter()
+            .filter(|s| of_selected_profile(&state.facts, s))
+            .collect();
+        let empty = visible.is_empty();
+        let items = visible.into_iter().map(|s| {
             let (chosen, session) = (id.clone(), s.id.clone());
             MenuItem::new(crate::sidebar::model::display_name(
                 s,
@@ -537,7 +776,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
             .checked(current.as_deref() == Some(s.id.as_str()))
             .on_select_tx(move |state: &mut State, tx: &mut Tx| pick(state, &chosen, &session, tx))
         });
-        let none = state.facts.sessions.is_empty().then(|| {
+        let none = empty.then(|| {
             MenuItem::new("No live sessions")
                 .key(view::key(id, "agent.none"))
                 .disabled(true)

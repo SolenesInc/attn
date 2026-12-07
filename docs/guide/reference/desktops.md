@@ -79,15 +79,15 @@ when the desktop has none. A desktop has one browser tile.
 Drag a tile to rearrange it on the desktop. Drag it over a desktop in the
 sidebar to switch to that desktop and drop it there.
 
-In a markdown tile or a seed tile, Cmd+F (Ctrl+Shift+F on Linux) finds text in
+In a markdown tile in Read mode or a seed tile, Cmd+F (Ctrl+Shift+F on Linux) finds text in
 the document, or in the seed's plan. Enter and Shift+Enter step to the next and
 previous match and give the keys back to the document, and Esc closes the find
-bar.
+bar. Switching a markdown tile to Edit mode closes the find bar.
 
 To read documents with vim keys, turn on **Read documents with vim keys** in
 **Settings → Appearance**, or run "Turn on vim keys for documents" from the
 command palette, or `attn settings set vim_mode_enabled true`. It is off by
-default. Then, in the markdown or seed tile that has the keyboard, j and k scroll
+default. Then, in the markdown tile (in Read mode) or seed tile that has the keyboard, j and k scroll
 a line, Ctrl+D and Ctrl+U scroll half a page, gg and G go to the top and the
 bottom, and ]] and [[ go to the next and previous heading, a seed's sections
 included. / opens the find bar, and n and N step through its matches. In a seed
@@ -198,7 +198,7 @@ You can also have it open while you hold the keys that move between tiles. Turn 
 
 - **Opening a tile.** Cmd+D, Cmd+N and Cmd+T (Ctrl+Shift+D, N and T on Linux) open beside the active column and take focus, even when the row is full. A tile on the far side leaves the screen. Cmd+Shift+D (Ctrl+Alt+D on Linux) opens a shell below the active tile, in the same column, and Cmd+Shift+N (Ctrl+Alt+N on Linux) does the same for a new session. A stack takes any number of tiles, and they share the column's height.
 - **What agents open.** A terminal an agent starts goes to the row's end and takes no focus. It shows if there is room. If not, its entry on the shelf flashes and your screen stays as it is. `attn terminal open --down` still stacks the terminal below the agent. A document or browser tile an agent opens goes beside that agent and takes no focus. It slides into view when the active tile can stay on screen. Otherwise its entry shows that it needs you, and Cmd+J (Ctrl+Shift+J on Linux) goes to it first. Closing the document puts your screen back. An agent that opens a tile already off screen gets the same treatment. A browser tile off screen keeps its page loaded, and the agent can go on driving it without changing your screen.
-- **Going to a tile.** Cmd+J (Ctrl+Shift+J on Linux), moving on to the next waiting agent, queue steps, a click on a shelf entry, a sidebar click, the palette, and Cmd+[ and Cmd+] (Ctrl+Shift+[ and ] on Linux) move you, not your tiles: the row slides to show the tile and focuses it, and its order stays as it was. A tile on another desktop switches desktop and reorders nothing. On macOS, while you are typing in a browser tile's page, Cmd+[ and Cmd+] go back and forward in the page instead, as in a browser, and Cmd+=, Cmd+- and Cmd+0 zoom the page rather than Attn's text. Click outside the page to get the tile keys back.
+- **Going to a tile.** Cmd+J (Ctrl+Shift+J on Linux), moving on to the next waiting agent, queue steps, a click on a shelf entry, a sidebar click, the palette, and Cmd+[ and Cmd+] (Ctrl+Shift+[ and ] on Linux) move you, not your tiles: the row slides to show the tile and focuses it, and its order stays as it was. A tile on another desktop switches desktop and reorders nothing. On macOS, while you are typing in a browser tile's page, Cmd+[ and Cmd+] go back and forward in the page instead, as in a browser, and Cmd+=, Cmd+- and Cmd+0 zoom the page rather than Attn's text. Click outside the page to get the tile keys back. In the fullscreen Notebook and in folder editor tiles, Cmd+[ and Cmd+] (Ctrl+Shift+[ and Ctrl+Shift+] on Linux) walk that surface's note history first (falling through to tile history when an editor tile's note history is empty). Single-file markdown tiles open followed links in a new tile so the open file stays put.
 - **Closing a tile.** Attn goes back to the tile you used most recently, and the row slides to show it if it is off screen.
 - **Sending to the shelf.** A stacked tile leaves its stack for the row's end. A single tile moves past the screen's far side. If nothing else is off screen, the tile stays off screen although it would fit. It comes back with its entry, Cmd+J (Ctrl+Shift+J on Linux) or an app restart.
 - **Peeking.** Hover the entry of a column off screen to read its terminal's latest text. A stack's entry shows the tile you used last: hover a dot to read that dot's tile instead. Type in the box and press Enter to reply without moving anything. The panel's Open button goes to the tile.

@@ -30,6 +30,12 @@ pub(crate) enum LineKind {
         first: bool,
         lines: std::ops::Range<usize>,
     },
+    /// A line of a closed Mermaid fenced block; the first draws the diagram when the caret is outside.
+    Mermaid {
+        first: bool,
+        fence: bool,
+        lines: std::ops::Range<usize>,
+    },
     /// An image alone on its line.
     Image {
         alt: String,
@@ -52,7 +58,7 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
         }
         start = close + 1;
     }
-    let mut fence: Option<(char, usize)> = None;
+    let mut fence: Option<(char, usize, usize, bool)> = None;
     let mut i = start;
     while i < lines.len() {
         let line = &lines[i];
@@ -69,15 +75,35 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
             continue;
         }
         match (fence_of(line), fence) {
-            (Some((c, n)), None) => {
-                fence = Some((c, n));
+            (Some((c, n, info)), None) => {
+                let is_mermaid = info
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|lang| lang.eq_ignore_ascii_case("mermaid"));
+                fence = Some((c, n, i, is_mermaid));
                 kinds[i] = LineKind::Fence { open: true };
             }
-            (Some((c, n)), Some((open, len)))
-                if c == open && n >= len && line.trim_start()[n..].trim().is_empty() =>
+            (Some((c, n, info)), Some((open, len, open_at, is_mermaid)))
+                if c == open && n >= len && info.is_empty() =>
             {
                 fence = None;
-                kinds[i] = LineKind::Fence { open: false };
+                if is_mermaid {
+                    let block = open_at..i + 1;
+                    for (j, slot) in kinds
+                        .iter_mut()
+                        .enumerate()
+                        .take(block.end)
+                        .skip(block.start)
+                    {
+                        *slot = LineKind::Mermaid {
+                            first: j == block.start,
+                            fence: j == block.start || j == i,
+                            lines: block.clone(),
+                        };
+                    }
+                } else {
+                    kinds[i] = LineKind::Fence { open: false };
+                }
             }
             (_, Some(_)) => kinds[i] = LineKind::Code,
             (None, None) => {
@@ -115,11 +141,11 @@ fn front_matter_end(lines: &[String]) -> Option<usize> {
     None
 }
 
-fn fence_of(line: &str) -> Option<(char, usize)> {
+fn fence_of(line: &str) -> Option<(char, usize, &str)> {
     let rest = line.trim_start_matches([' ', '\t']);
     let c = rest.chars().next().filter(|c| matches!(c, '`' | '~'))?;
     let n = rest.chars().take_while(|&x| x == c).count();
-    (n >= 3).then_some((c, n))
+    (n >= 3).then(|| (c, n, rest[n..].trim()))
 }
 
 fn is_rule(line: &str) -> bool {

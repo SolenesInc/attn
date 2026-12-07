@@ -14,10 +14,29 @@ type agentLocation struct {
 }
 
 func (d *Daemon) currentAgent(callerSessionID protocol.SessionID) (agentLocation, error) {
+	return d.currentAgentInProfile(callerSessionID, "")
+}
+
+func (d *Daemon) currentAgentInProfile(callerSessionID protocol.SessionID, selectedProfile string) (agentLocation, error) {
 	if sessionID := protocol.TrimID(callerSessionID); sessionID != "" {
-		return d.agentLocation(sessionID)
+		location, err := d.agentLocation(sessionID)
+		if err != nil {
+			return agentLocation{}, err
+		}
+		if selectedProfile != "" && location.profileID != selectedProfile {
+			return agentLocation{}, profiles.Errorf(profiles.CodeCrossProfile, "session %s belongs to profile %q, not %q", sessionID, location.profileID, selectedProfile)
+		}
+		return location, nil
 	}
-	profile, err := d.store.MostRecentlyUsedProfile()
+	var (
+		profile profiles.Profile
+		err     error
+	)
+	if selectedProfile != "" {
+		profile, err = d.store.GetProfile(selectedProfile)
+	} else {
+		profile, err = d.store.MostRecentlyUsedProfile()
+	}
 	if err != nil {
 		return agentLocation{}, err
 	}
@@ -64,10 +83,11 @@ func (d *Daemon) agentLocation(sessionID protocol.SessionID) (agentLocation, err
 }
 
 type agentTile struct {
-	tileID    string
-	tileKind  string
-	params    string
-	sessionID protocol.SessionID
+	tileID     string
+	tileKind   string
+	params     string
+	keepParams bool
+	sessionID  protocol.SessionID
 }
 
 func (d *Daemon) openAgentTile(location agentLocation, tile agentTile, focus bool) (profiles.Desktop, string, error) {
@@ -97,14 +117,6 @@ func (d *Daemon) openAgentTile(location agentLocation, tile agentTile, focus boo
 }
 
 func (d *Daemon) openTileID(desktop profiles.Desktop, tile agentTile) string {
-	if tile.tileKind == string(layouttree.TileKindNotebook) {
-		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
-			if leaf.TileKind == tile.tileKind && leaf.TileParams == tile.params {
-				return leaf.TileID
-			}
-		}
-		return tile.tileID
-	}
 	if tile.tileKind != string(layouttree.TileKindMarkdown) {
 		return tile.tileID
 	}
@@ -125,11 +137,20 @@ func (d *Daemon) openTileID(desktop profiles.Desktop, tile agentTile) string {
 
 func (d *Daemon) agentTileEdit(desktop profiles.Desktop, anchorPaneID string, tile agentTile, tileID string, takesFocus bool) (func(profiles.Desktop) (profiles.Desktop, error), error) {
 	if _, docked := tileLeafByID(desktop.Tree, tileID); docked {
-		update, err := d.checkedDesktopTileUpdate(desktop.ID, desktopTileUpdate{tileID: tileID, params: tile.params, hasParams: tile.params != "", sessionID: tile.sessionID})
+		hasParams := !tile.keepParams && tile.params != ""
+		var update desktopTileUpdate
+		var err error
+		if hasParams || tile.sessionID != "" {
+			update, err = d.checkedDesktopTileUpdate(desktop.ID, desktopTileUpdate{tileID: tileID, params: tile.params, hasParams: hasParams, sessionID: tile.sessionID})
+		}
 		return func(desktop profiles.Desktop) (profiles.Desktop, error) {
-			updated, err := applyDesktopTileUpdate(desktop, update)
-			if err != nil {
-				return updated, err
+			updated := desktop
+			if hasParams || tile.sessionID != "" {
+				var applyErr error
+				updated, applyErr = applyDesktopTileUpdate(desktop, update)
+				if applyErr != nil {
+					return updated, applyErr
+				}
 			}
 			updated.Tree, _ = layouttree.UpdateTileSessionID(updated.Tree, tileID, tile.sessionID)
 			updated.Tree, _ = layouttree.RequestTileShow(updated.Tree, tileID)

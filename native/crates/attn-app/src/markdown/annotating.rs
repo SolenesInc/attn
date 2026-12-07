@@ -42,7 +42,7 @@ pub(crate) struct Pending {
 /// The box a comment, or a note on the whole document, is written in.
 pub(crate) struct Composer {
     /// The passage it comments on; none for a note on the whole document.
-    about: Option<Pending>,
+    pub(crate) about: Option<Pending>,
     pub(crate) text: TextEdit,
 }
 
@@ -418,7 +418,7 @@ fn close_if_empty(state: &mut State, tile: &str, tx: &mut Tx) {
     }
 }
 
-fn close_composer(state: &mut State, tile: &str, tx: &mut Tx) {
+pub(crate) fn close_composer(state: &mut State, tile: &str, tx: &mut Tx) {
     let Some(reading) = state.readings.tiles.get_mut(tile) else {
         return;
     };

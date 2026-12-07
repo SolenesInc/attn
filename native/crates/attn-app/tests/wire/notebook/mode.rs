@@ -1,0 +1,510 @@
+use super::*;
+
+#[test]
+fn mermaid_fence_draws_as_a_diagram_in_the_editor_and_expands_on_click() {
+    let source = "# Architecture\n\n```mermaid\n%%{init: {\"theme\": \"neutral\"}}%%\nflowchart LR\n  A[Start] --> B[End]\n```\n\nClosing line.\n";
+    let disk = Disk::with(&[("knowledge/arch.md", source)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "knowledge/arch.md")])),
+    );
+
+    assert!(
+        world
+            .screen()
+            .find(Target::role("figure").name("Diagram"))
+            .is_some(),
+        "closed mermaid fence draws a diagram figure when caret is outside: {}",
+        world.screen()
+    );
+    assert!(
+        !shows_line(&world, "flowchart LR"),
+        "raw mermaid source stays hidden while the caret is outside"
+    );
+
+    world.gesture(|d| d.click(Target::role("figure").name("Diagram")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::role("figure").name("Diagram"))
+            .is_none(),
+        "clicking the drawn diagram moves the caret inside"
+    );
+    assert!(
+        shows_line(&world, "flowchart LR"),
+        "raw mermaid source is revealed when the caret moves inside"
+    );
+
+    world.gesture(|d| d.press("mod+down"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::role("figure").name("Diagram"))
+            .is_some(),
+        "moving the caret back outside re-renders the diagram"
+    );
+    assert!(!shows_line(&world, "flowchart LR"));
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_links_pinned() {
+    let rel = "writing-inbox/plan.md";
+    let full = format!("{NOTEBOOK}/{rel}");
+    let body = "# Plan\n\nShip the unified tile with [other](/knowledge/other.md).\n";
+    let disk = Disk::with(&[(rel, body), ("knowledge/other.md", "# Other\n")]);
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": full,
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
+    let existing_read_mark = json!({
+        "id": "m-read-1",
+        "type": "comment",
+        "text": "Earlier read-mode note.",
+        "created_at": 1,
+        "anchor": {
+            "block_id": "b1-paragraph",
+            "exact": "Ship the unified tile",
+            "prefix": "",
+            "suffix": " with",
+            "start_line": 3,
+            "end_line": 3,
+            "start": 0,
+            "end": 21,
+            "content_hash": "hash-read-1"
+        }
+    });
+    let _drafts = super::agent::serve_annotations_with(&world, vec![existing_read_mark]);
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: full.clone(),
+        content: body.into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.mode.read"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.mode.edit"))
+            .is_some()
+    );
+
+    world.gesture(|d| d.click(Target::key("tile.m.document.mode.edit")));
+    world.settle();
+    let switched = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    assert_eq!(switched["tile_id"], json!("m"));
+    let switched_params: Value =
+        serde_json::from_str(switched["tile_params"].as_str().unwrap()).unwrap();
+    assert_eq!(switched_params, json!({ "path": full, "mode": "edit" }));
+
+    let edit_tree = row(vec![
+        pane("a"),
+        json!({
+            "type": "tile",
+            "tile_id": "m",
+            "tile_kind": "markdown",
+            "tile_params": json!({ "path": full, "mode": "edit" }).to_string(),
+            "tile_session_id": "s-a",
+        }),
+    ]);
+    let mut edit_desktop = desktop(edit_tree, 2);
+    edit_desktop.active_pane_id = "m".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![edit_desktop],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.editor"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.fold.tree"))
+            .is_none(),
+        "pinned markdown tile hides the duplicate folder breadcrumb bar"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor"));
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("shift+end");
+        d.press("mod+alt+/");
+    });
+    world.settle();
+    world.gesture(|d| {
+        d.type_text("Check this wording.");
+        d.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Send 2 to Agent a")
+    );
+    assert!(
+        world
+            .daemon
+            .sent_of("markdown_annotations_submit")
+            .is_empty()
+    );
+
+    let is_mac = rune::KeyPlatform::current() == rune::KeyPlatform::Mac;
+    let toggle_chord = if is_mac {
+        "mod+alt+e"
+    } else {
+        "mod+alt+shift+e"
+    };
+    world.gesture(|d| {
+        d.press(toggle_chord);
+    });
+    world.settle();
+    let toggled = world.daemon.sent_of("desktop_update_tile");
+    assert!(
+        toggled.iter().any(|m| m["tile_params"] == json!(full)),
+        "toggleMode chord switches back to Read instead of inserting backticks"
+    );
+
+    world
+        .automate("run", json!({ "name": "file.open" }))
+        .unwrap();
+    world.settle();
+    assert!(
+        world.screen().find(Target::key("opener.field")).is_some(),
+        "file.open in an active pinned document tile opens the global recent-files opener"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.finder.field"))
+            .is_none()
+    );
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+
+    world.gesture(|d| d.click(Target::key("tile.m.document.mode.read")));
+    world.settle();
+    let back_to_read = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    assert_eq!(back_to_read["tile_params"], json!(full));
+
+    arrange(
+        &mut world,
+        row(vec![
+            pane("a"),
+            json!({
+                "type": "tile",
+                "tile_id": "m",
+                "tile_kind": "markdown",
+                "tile_params": full,
+                "tile_session_id": "s-a",
+            }),
+        ]),
+        3,
+    );
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Send 2 to Agent a"),
+        "both Read-mode and Edit-mode marks stay in the shared draft after returning to Read mode"
+    );
+    world.gesture(|d| d.click(Target::role("link").name("other")));
+    world.settle();
+    let opened = world.daemon.sent_of("open_markdown");
+    assert!(
+        opened
+            .iter()
+            .any(|m| m["path"] == json!(format!("{NOTEBOOK}/knowledge/other.md"))),
+        "root-absolute Notebook link resolves against notebook.root in Read mode: {opened:?}"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn notebook_tracks_back_forward_history_and_ranks_recent_notes_first_in_finder() {
+    let disk = Disk::with(&[
+        ("aaa-first.md", "# First\n"),
+        ("bbb-visited.md", "# Visited\n"),
+        ("knowledge/agent-plan.md", "# Agent plan\n"),
+        ("mmm-older.md", "# Older frequent\n"),
+        ("zzz-other.md", "# Other\n"),
+    ]);
+    let tree = row(vec![pane("a"), editor_tile("n", "bbb-visited.md")]);
+    let mut world = start_with(&disk, Some(tree.clone()));
+    let mut active = desktop(tree, 2);
+    active.active_pane_id = "n".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![active],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    world.daemon.on("fs_index", |r| {
+        json!({
+            "event": "fs_index_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "root": NOTEBOOK,
+            "files": [
+                "aaa-first.md",
+                "bbb-visited.md",
+                "knowledge/agent-plan.md",
+                "mmm-older.md",
+                "zzz-other.md"
+            ],
+            "truncated": false
+        })
+    });
+    world.daemon.on("recent_files", |r| {
+        json!({
+            "event": "recent_files_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "files": [
+                {
+                    "path": format!("{NOTEBOOK}/mmm-older.md"),
+                    "source": "opened",
+                    "count": 4,
+                    "last_at": "2026-11-12T08:50:00Z"
+                },
+                {
+                    "path": format!("{NOTEBOOK}/knowledge/agent-plan.md"),
+                    "source": "edited",
+                    "count": 1,
+                    "last_at": "2026-11-12T08:58:00Z"
+                }
+            ]
+        })
+    });
+
+    let back = world
+        .screen()
+        .get(Target::key("notebook.tile.n.history.back"));
+    assert!(back.states.iter().any(|s| s == "disabled"));
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.surface")));
+    world.settle();
+    world
+        .automate("run", json!({ "name": "file.open" }))
+        .unwrap();
+    world.settle();
+    world.gesture(|d| {
+        d.type_text("zzz");
+        d.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("zzz-other")
+    );
+
+    world
+        .automate("run", json!({ "name": "file.open" }))
+        .unwrap();
+    world.settle();
+    let finder_rows: Vec<String> = world
+        .screen()
+        .descendants(Target::key("notebook.finder.list"))
+        .into_iter()
+        .filter_map(|n| n.key)
+        .filter(|k| k.starts_with("notebook.finder.row.") && k.ends_with(".md"))
+        .collect();
+    assert_eq!(
+        finder_rows,
+        vec![
+            "notebook.finder.row.bbb-visited.md",
+            "notebook.finder.row.knowledge/agent-plan.md",
+            "notebook.finder.row.mmm-older.md",
+            "notebook.finder.row.zzz-other.md",
+            "notebook.finder.row.aaa-first.md",
+        ],
+        "empty query orders in-window visit, then daemon recents newest-first, then current note, then alphabetical files"
+    );
+    let edited_badge = world
+        .screen()
+        .find(Target::key(
+            "notebook.finder.row.knowledge/agent-plan.md.touched",
+        ))
+        .and_then(|n| n.name);
+    assert!(
+        edited_badge
+            .as_deref()
+            .is_some_and(|s| s.starts_with("edited ")),
+        "recent edited row shows its edited touch badge, got {edited_badge:?}"
+    );
+    let opened_badge = world
+        .screen()
+        .find(Target::key("notebook.finder.row.mmm-older.md.touched"))
+        .and_then(|n| n.name);
+    assert!(
+        opened_badge
+            .as_deref()
+            .is_some_and(|s| s.starts_with("opened ")),
+        "recent opened row shows its opened touch badge, got {opened_badge:?}"
+    );
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.history.back")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("bbb-visited")
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.history.forward")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("zzz-other")
+    );
+
+    world
+        .automate("run", json!({ "name": "session.historyBack" }))
+        .unwrap();
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("bbb-visited")
+    );
+    world
+        .automate("run", json!({ "name": "session.historyForward" }))
+        .unwrap();
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("zzz-other")
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn fullscreen_notebook_handles_history_key_chords_through_layer_routing() {
+    let disk = Disk::with(&[
+        ("knowledge/index.md", "# Index\n"),
+        ("knowledge/second.md", "# Second\n"),
+    ]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    world.daemon.on("fs_index", |r| {
+        json!({
+            "event": "fs_index_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "root": NOTEBOOK,
+            "files": ["knowledge/index.md", "knowledge/second.md"],
+            "truncated": false
+        })
+    });
+    open_fullscreen(&mut world);
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("index")
+    );
+    world
+        .automate("run", json!({ "name": "file.open" }))
+        .unwrap();
+    world.settle();
+    world.gesture(|d| {
+        d.type_text("second");
+        d.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("second")
+    );
+    let (back_chord, fwd_chord) = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+        ("mod+[", "mod+]")
+    } else {
+        ("mod+shift+[", "mod+shift+]")
+    };
+    world.gesture(|d| d.press(back_chord));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("index")
+    );
+    world.gesture(|d| d.press(fwd_chord));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notebook.document.title"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("second")
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}

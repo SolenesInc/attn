@@ -548,6 +548,7 @@ struct HeaderKeys {
     focus: Option<String>,
     send_annotations: Option<String>,
     send_marks: Option<String>,
+    toggle_mode: Option<String>,
     notebook: crate::notebook::Keys,
     machines: crate::machines::Keys,
 }
@@ -560,6 +561,7 @@ fn header_keys(state: &State) -> HeaderKeys {
         keep: key_of(&crate::action::Action::SessionCancelCountdown),
         pop_out: key_of(&crate::action::Action::TilePopOut),
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
+        toggle_mode: key_of(&crate::action::Action::MarkdownToggleMode),
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
         send_annotations: key_of(&crate::action::Action::TerminalSendAnnotations),
         notebook: crate::notebook::Keys::of(&state.keymap),
@@ -1213,41 +1215,76 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             t,
         ),
         (LeafKind::Pane, _) => empty(t, "Starting…"),
-        (LeafKind::Tile { kind, session, .. }, _) if kind == "markdown" => {
+        (
+            LeafKind::Tile {
+                kind,
+                params,
+                session,
+                ..
+            },
+            _,
+        ) if kind == "markdown" => {
             let key = attn_client::TileKey {
                 desktop: desktop.id.clone(),
                 tile: leaf.id.clone(),
             };
-            let machines = crate::machine::Machines::of(cx.facts);
-            match cx.contents.get(&key) {
-                Some(content) if let Some(view) = content.message.view.as_ref() => {
-                    crate::view::body(
-                        (&leaf.id, held, &title),
-                        (session.as_deref(), cx.keys.send_marks.as_deref()),
-                        (content, view),
-                        machines,
-                        (cx.view_tiles, cx.pictures),
-                        (cx.now_ms, cx.following, cx.reduced),
-                        t,
-                    )
-                }
-                content => crate::markdown::body(
-                    (&leaf.id, held),
-                    &title,
+            let content = cx.contents.get(&key);
+            let raw_params = params.as_deref().unwrap_or("");
+            let edit_mode = crate::markdown::is_edit_mode(raw_params)
+                && crate::markdown::editable_local_tile(raw_params, content).is_some();
+            if edit_mode {
+                let agent = crate::notebook::agent::shown_in_tile(
+                    cx.facts,
+                    cx.notebook,
+                    cx.marks.0,
+                    &leaf.id,
                     session.as_deref(),
-                    content,
-                    (
-                        machines,
-                        crate::review::setup::Servers {
-                            sessions: &cx.facts.sessions,
-                            settings: &cx.facts.settings,
-                            harnesses: &cx.facts.harnesses,
-                            now_ms: cx.now_ms,
-                        },
-                    ),
-                    (cx.pictures, cx.marks.0, cx.marks.1),
+                );
+                let body = crate::notebook::tile_body(
+                    cx.notebook,
+                    &leaf.id,
+                    (&cx.keys.notebook, agent),
+                    cx.now_ms,
                     t,
-                ),
+                );
+                col()
+                    .key(format!("tile.{}.document", leaf.id))
+                    .w_full()
+                    .h_full()
+                    .min_h(0.0)
+                    .child(body)
+            } else {
+                let machines = crate::machine::Machines::of(cx.facts);
+                match content {
+                    Some(content) if let Some(view) = content.message.view.as_ref() => {
+                        crate::view::body(
+                            (&leaf.id, held, &title),
+                            (session.as_deref(), cx.keys.send_marks.as_deref()),
+                            (content, view),
+                            machines,
+                            (cx.view_tiles, cx.pictures),
+                            (cx.now_ms, cx.following, cx.reduced),
+                            t,
+                        )
+                    }
+                    content => crate::markdown::body(
+                        (&leaf.id, held),
+                        &title,
+                        session.as_deref(),
+                        content,
+                        (
+                            machines,
+                            crate::review::setup::Servers {
+                                sessions: &cx.facts.sessions,
+                                settings: &cx.facts.settings,
+                                harnesses: &cx.facts.harnesses,
+                                now_ms: cx.now_ms,
+                            },
+                        ),
+                        (cx.pictures, cx.marks.0, cx.marks.1),
+                        t,
+                    ),
+                }
             }
         }
         (LeafKind::Tile { kind, params, .. }, _) if kind == "seed" => crate::garden::tile_body(
@@ -1262,6 +1299,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             let agent = crate::notebook::agent::shown_in_tile(
                 cx.facts,
                 cx.notebook,
+                cx.marks.0,
                 &leaf.id,
                 session.as_deref(),
             );
@@ -1355,23 +1393,34 @@ fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
     };
     let (uri, to) = match kind.as_str() {
         "markdown" => {
+            let raw_params = params.as_deref().unwrap_or("");
             let content = cx.contents.get(&attn_client::TileKey {
                 desktop: cx.desktop.id.clone(),
                 tile: leaf.id.clone(),
-            })?;
-            if content.message.path.is_empty() || content.message.view.is_some() {
-                return None;
-            }
-            let uri = crate::markdown::drafts::Source::File {
-                path: content.message.path.clone(),
-                host: content.message.host.clone().filter(|h| !h.is_empty()),
-            }
-            .uri();
+            });
+            let (path, host, review) = match content {
+                Some(content) => {
+                    if content.message.path.is_empty() || content.message.view.is_some() {
+                        return None;
+                    }
+                    (
+                        content.message.path.clone(),
+                        content.message.host.clone().filter(|h| !h.is_empty()),
+                        content.message.review.is_some(),
+                    )
+                }
+                None if crate::markdown::is_edit_mode(raw_params) => {
+                    let path = crate::markdown::path_from_params(raw_params)?;
+                    (path, None, false)
+                }
+                None => return None,
+            };
+            let uri = crate::markdown::drafts::Source::File { path, host }.uri();
             (
                 uri,
                 crate::markdown::sending::Kind::File {
                     bound: session.clone(),
-                    review: content.message.review.is_some(),
+                    review,
                 },
             )
         }
@@ -1611,6 +1660,26 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                     params.as_deref().unwrap_or(""),
                     t,
                 ))
+            }
+            _ => None,
+        })
+        .push_all(match &leaf.kind {
+            LeafKind::Tile { kind, params, .. } if kind == "markdown" => {
+                let raw = params.as_deref().unwrap_or("");
+                let content = cx.contents.get(&attn_client::TileKey {
+                    desktop: cx.desktop.id.clone(),
+                    tile: leaf.id.clone(),
+                });
+                crate::markdown::editable_local_tile(raw, content).map(|path| {
+                    crate::markdown::sending::mode_switch(
+                        &cx.desktop.id,
+                        &leaf.id,
+                        &path,
+                        crate::markdown::is_edit_mode(raw),
+                        cx.keys.toggle_mode.as_deref(),
+                        t,
+                    )
+                })
             }
             _ => None,
         })

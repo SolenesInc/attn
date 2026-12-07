@@ -1,11 +1,12 @@
 # Annotations
 
-Select text in a live terminal or a rendered markdown file, comment on it,
-and send the batch to a session as one message. The user marks an agent's
-reply while reading it, or a plan an agent opened in a markdown tile, with a
-comment, a quick label or a deletion, adds a note, and sends everything at
-once. The agent receives the batch as the user's message. The message
-quotes each marked passage with what the user said about it.
+Select text in a live terminal, a markdown tile (in Read or Edit mode), an
+editor tile, or the fullscreen Notebook, comment on it, and send the batch to a
+session as one message. The user marks an agent's reply while reading it, or a
+document in a tile, with a comment, a quick label, or a deletion (comments in
+Edit mode), adds a note, and sends everything at once. The agent receives the
+batch as the user's message. The message quotes each marked passage with what
+the user said about it.
 
 ## Sub-features
 
@@ -15,17 +16,17 @@ quotes each marked passage with what the user said about it.
 - `annotation-drafts`: attn saves marks as drafts, and the drafts survive an app relaunch and the agent's next turn. Two seed tiles showing one seed share its draft mark by mark.
 - `review-notes`: the list of a tile's marks, to open a mark again, edit it or remove it.
 - `send-batch`: ⌘↩ or the send button sends every mark, with the note, as one message, and clears the marks it sent.
-- `note-comments`: a comment on a selection in a live Notebook note goes at once to the agent its status line names, as its own markdown annotations message ([notebook.md](notebook.md), `note-agent`).
-- `send-destination`: a markdown tile sends to its bound session or another session on the desktop. A seed tile sends to the seed's tender, or leaves a note on the seed when nobody tends it (see [garden.md](garden.md) for the seed).
+- `note-comments`: a comment on a selection in an editor surface (a markdown tile in Edit mode, a folder editor tile, or fullscreen Notebook) saves into the same `attn://file/<path>` batch annotation draft. `Enter` saves the mark, and `⌘↩` or `Send <n>` submits the batch ([notebook.md](notebook.md), `note-agent`).
+- `send-destination`: a markdown tile sends to its bound session or another live session in the same profile (current desktop first, then the rest of the profile). A seed tile sends to the seed's tender, or leaves a note on the seed when nobody tends it (see [garden.md](garden.md) for the seed).
 
 ## How to get to it
 
 ### People
 
-- Keys (`native/crates/attn-app/src/keymap.rs`): ⌘↩ sends a terminal's marks (`terminal.sendAnnotations`) or a markdown tile's (`markdown.sendAnnotations`), whichever tile holds the keyboard. Inside a comment box, ⌘↩ saves the comment instead.
+- Keys (`native/crates/attn-app/src/keymap.rs`): ⌘↩ sends a terminal's marks (`terminal.sendAnnotations`) or a markdown tile's, editor tile's, or fullscreen Notebook's draft (`markdown.sendAnnotations`), whichever holds the keyboard. Inside a comment box, ⌘↩ saves the comment instead (and in an editor surface's comment bar, `Enter` saves too).
 - In an agent's terminal (`native/crates/attn-app/src/desktop/annotating.rs`): ⌥-drag across its message. The mark's popup has "More labels", "Write a comment" and "Remove this annotation", and, once a comment is being written, the comment box with its Comment button. The panel at the terminal's bottom right lists the marks, each with a remove button, and has "Note sent with these annotations" and "Send all".
-- In a markdown or seed tile (`native/crates/attn-app/src/markdown/annotating.rs`): select text, then press Delete, Comment, Quick label or a label's emoji on the toolbar.
-- The tile header (`native/crates/attn-app/src/markdown/sending.rs`): "Overall note", "Notes <n>", which opens the "Review notes" list, the send button ("Send <n>" to the bound session, or "Note on seed <n>"; "Review <n>" on a review document, which opens the send sheet ([markdown.md](markdown.md))), and "Change annotation destination" with its menu of this desktop's sessions.
+- In a markdown tile in Read mode or a seed tile (`native/crates/attn-app/src/markdown/annotating.rs`): select text, then press Delete, Comment, Quick label, or a label's emoji on the toolbar. In Edit mode, select text and choose Comment (see [notebook.md](notebook.md)).
+- The tile header (`native/crates/attn-app/src/markdown/sending.rs`): "Overall note", "Notes <n>", which opens the "Review notes" list, the send button ("Send <n>" to the bound session, or "Note on seed <n>"; "Review <n>" on a review document, which opens the send sheet ([markdown.md](markdown.md))), and "Change annotation destination" with its menu of this profile's live sessions (current desktop first).
 - Where people see what agents do: the batch arrives in the agent's conversation as the user's message, and the agent's reply follows in its terminal.
 
 ### Agents
@@ -63,7 +64,7 @@ Steps:
 - **Note and send.** Press `terminal.<agent>.annotation.note.field` and type `Keep it short.`. `terminal-view:<agent>` shows the note once the typing pauses. Press `ctrl+Enter` in the note, `ctrl+shift+Enter` from the terminal on Linux, or `mod+Enter` on macOS, or press `terminal.<agent>.annotation.send`. `annotations.outcome` reads `{"kind":"sent","count":1}` for about two seconds, and the stored draft is empty. The mock's terminal does not draw a reply that arrives through its app server, so read it with `wsctl request --json '{"cmd":"session_messages_get","request_id":"r2","session_id":"anno-agent"}' --event session_messages_get_result`, which holds `got terminal feedback`.
 - **Mark a document.** Widen the window as [markdown.md](markdown.md) says, and run `wsctl input --id <agent> --text "show-plan" --enter`. `<doc>` is `tile.<tile_id>.document`, and the document's blocks are keyed `b1`, `b2` and on. A block's box spans the tile, so aim a drag at the start of its text: `bridge drag '{"target":{"key":"b1"},"at":[0.01,0.5],"by":[100,0]}'`. `<doc>.toolbar` appears. Press `<doc>.toolbar.label.clarify-this`: the header's `Notes 1` button counts it. Select again, press `<doc>.toolbar.comment`, type with `bridge type` and press `ctrl+Enter` (`mod+Enter` on macOS): `Notes 2`. Typing over a selection opens the comment box with what was typed. Select a third passage and press `<doc>.toolbar.delete`: a line runs through its words and the header reads `Notes 3`. Scroll the document under an open toolbar or comment box: they move with their passage.
 - **Overall note and review notes.** Press `<doc>.overall`, type `Looks right overall.` and press `ctrl+Enter`: `Notes 4`. Press `<doc>.notes`: `<doc>.notes.dialog` lists the marks in reading order. Escape closes it.
-- **Change the destination.** Press `<doc>.send.menu`: `<doc>.send.menu.list-menu` is a menu of this desktop's sessions, keyed `<doc>.send.menu.<n>`, the bound one checked. Down reaches the first. Escape closes it.
+- **Change the destination.** Press `<doc>.send.menu`: `<doc>.send.menu.list-menu` is a menu of this profile's live sessions (current desktop first), keyed `<doc>.send.menu.<n>`, the bound one checked. Down reaches the first. Escape closes it.
 - **Send the document's marks.** Press `<doc>.send`, labelled `Send 4 to anno-agent`: it reads `Sent ✓`, the stored draft is empty in `wsctl request --json '{"cmd":"markdown_annotations_get","request_id":"d1","document_uri":"attn://file/<plan.md's absolute path, percent-encoded>","source_kind":"file","path":"<plan.md's absolute path>"}' --event markdown_annotations_get_result`, and peek shows `got markdown feedback`. With a new mark and the document pressed, `ctrl+shift+Enter` (`mod+Enter` on macOS) does the same.
 - **Mark inside a block.** After the send, append `- A list item takes a quick label.`, `> A quoted line.` and a `<details open><summary>Summary words</summary>` block with a body paragraph and `</details>` to `plan.md`. A list's `bN` box spans the tile, so aim at the item's own text: `bridge drag '{"target":{"role":"label","name":"A list item takes a quick label."},"at":[0.01,0.5],"by":[100,0]}'`. `<doc>.toolbar` appears. Press `<doc>.toolbar.label.clarify-this`: `Notes 1`, and once the draft saves, `markdown_annotations_get` holds a mark whose `anchor.block_id` ends in `-list-item`. A passage in a quote, an alert, a footnote or the summary marks the same way, anchored to its own block.
 - **Mark a seed.** Show a seed whose body has a paragraph with `./attn open <seed id>`. `<doc>` is the seed tile's `tile.<tile_id>.document`, and the plan's blocks are keyed as a file's. Mark a passage as above. Untended, the header's button reads `Note on seed 1`. Pressing it leaves the batch on the seed's log (`./attn seed notes <seed id>`) and reads `Noted ✓`. With the seed tended (`./attn seed tend <seed id>` from an agent on the desktop), it reads `Send 1` and goes to that agent, and `<doc>.send.menu` offers `Note on seed`. The draft's document URI is `attn://seed/<seed id>`.
@@ -92,5 +93,5 @@ The label emoji draw from the system's emoji font, so a Linux machine without on
 - ⌘↩ sends only from the tile that holds the keyboard. With focus elsewhere it does nothing. Press into the tile or use the send button.
 - attn removes a mark that has no label or comment when the mark's popup closes. Give a mark a label before you mark the next passage.
 - A reply whose text repeats an earlier reply in the same conversation cannot be marked: the drag shows "Only what the agent wrote can be annotated". The mock's fixed replies repeat, so mark each reply text once per session, or start another session.
-- Working but wrong: the destination menu lists only sessions on the tile's desktop, so a session on another desktop cannot receive a document's marks without moving the session first. A mark made while a send is in flight stays behind with a notice, on purpose. The mark is not a lost send.
+- Working but wrong: a mark made while a send is in flight stays behind with a notice, on purpose. The mark is not a lost send.
 - A tile 720 points across or less has no room for "Overall note" in its header. Widen the window before you press `<doc>.overall`.

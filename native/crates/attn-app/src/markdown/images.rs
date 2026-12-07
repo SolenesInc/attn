@@ -216,7 +216,7 @@ pub(super) fn pictures_of_ask(ask: &Ask) -> Vec<(String, String)> {
                 .iter()
                 .chain(part.question.iter().filter_map(|q| q.context.as_ref()))
         })
-        .flat_map(|source| pictures_in(&document, source))
+        .flat_map(|source| pictures_in(&document, None, source))
         .filter(|(path, _)| seen.insert(path.clone()))
         .collect()
 }
@@ -233,21 +233,21 @@ fn images_of_seed(body: &str) -> Vec<String> {
 }
 
 /// The local image files `source`, a document at `document`, shows.
-fn images_in(document: &str, source: &str) -> Vec<String> {
-    pictures_in(document, source)
+fn images_in(document: &str, notebook_root: Option<&str>, source: &str) -> Vec<String> {
+    pictures_in(document, notebook_root, source)
         .into_iter()
         .map(|(path, _)| path)
         .collect()
 }
 
 /// The local image files `source`, a document at `document`, shows, each with its alt text.
-fn pictures_in(document: &str, source: &str) -> Vec<(String, String)> {
+fn pictures_in(document: &str, notebook_root: Option<&str>, source: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut open: Option<(String, String)> = None;
     for event in Parser::new_ext(source, super::anchors::OPTIONS) {
         match event {
             Event::Start(Tag::Image { dest_url, .. }) => {
-                open = match links::resolve(document, &dest_url) {
+                open = match links::resolve_with_root(document, notebook_root, &dest_url) {
                     Some(Target::Local(path)) if links::is_image(&path) => {
                         Some((path, String::new()))
                     }
@@ -274,6 +274,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         .then(|| state.window.asks.selected.clone())
         .flatten();
     let notebook = crate::notebook::images(state);
+    let nb_root = crate::notebook::notebook_root(state);
     let seeds = crate::garden::read_bodies(state);
     let panel = crate::asks::panel::shown_markdown(state);
     let followed = hash(&(
@@ -284,6 +285,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         std::sync::Arc::as_ptr(&state.facts.asks) as usize,
         &shown_ask,
         &notebook,
+        &nb_root,
     ));
     if state.pictures.followed != Some(followed) {
         state.pictures.followed = Some(followed);
@@ -302,7 +304,12 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             let stops = c.review.as_ref().map_or_else(Vec::new, |bundle| {
                 crate::review::documents(&state.readings.reviews, &key.tile, bundle)
             });
-            let read = hash(&(&c.path, &host, &c.content, &stops));
+            let tile_nb_root = if host.is_none() {
+                crate::notebook::notebook_root_for_path(&state.facts.settings, &c.path)
+            } else {
+                None
+            };
+            let read = hash(&(&c.path, &host, &tile_nb_root, &c.content, &stops));
             let fresh = state.pictures.documents.get(key) != Some(&read);
             documents.insert(key.clone(), read);
             let source: std::borrow::Cow<str> = match &c.view {
@@ -314,7 +321,9 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                     .iter()
                     .map(|(path, text)| (path.as_str(), text.as_str())),
             );
-            for path in shown.flat_map(|(document, source)| images_in(document, source)) {
+            for path in shown
+                .flat_map(|(document, source)| images_in(document, tile_nb_root.as_deref(), source))
+            {
                 let source = Source {
                     reader: Reader::Tile { host: host.clone() },
                     path,
@@ -327,7 +336,12 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         }
         state.pictures.documents = documents;
         if let Some((host, document, source)) = &panel {
-            for path in images_in(document, source) {
+            let panel_nb_root = if host.is_none() {
+                crate::notebook::notebook_root_for_path(&state.facts.settings, document)
+            } else {
+                None
+            };
+            for path in images_in(document, panel_nb_root.as_deref(), source) {
                 let source = Source {
                     reader: Reader::Tile { host: host.clone() },
                     path,

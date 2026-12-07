@@ -198,8 +198,12 @@ impl Editor {
         t: Option<&attn_ui::Tokens>,
     ) -> (Shown, Vec<Span>, Reading) {
         match self.kinds()[i] {
-            LineKind::Fence { .. } => (self.fence(i), Vec::new(), Reading::Code),
-            LineKind::Code | LineKind::FrontMatter { .. } => {
+            LineKind::Fence { .. } | LineKind::Mermaid { fence: true, .. } => {
+                (self.fence(i), Vec::new(), Reading::Code)
+            }
+            LineKind::Code
+            | LineKind::Mermaid { fence: false, .. }
+            | LineKind::FrontMatter { .. } => {
                 (Shown::raw(self.doc.line(i)), Vec::new(), Reading::Code)
             }
             _ => {
@@ -235,6 +239,9 @@ impl Editor {
     /// runs to the note's end.
     pub(crate) fn code_block(&self, i: usize) -> std::ops::Range<usize> {
         let kinds = self.kinds();
+        if let LineKind::Mermaid { lines, .. } = &kinds[i] {
+            return lines.clone();
+        }
         let opening = |j: usize| matches!(kinds[j], LineKind::Fence { open: true });
         let start = match kinds[i] {
             LineKind::Fence { open: true } => i,
@@ -333,7 +340,7 @@ impl Editor {
     /// code block's band.
     pub(crate) fn edge_before(&self, i: usize) -> f32 {
         match self.kinds()[i] {
-            LineKind::Fence { .. } | LineKind::Code => CODE_BAND_INSET,
+            LineKind::Fence { .. } | LineKind::Code | LineKind::Mermaid { .. } => CODE_BAND_INSET,
             _ => 0.0,
         }
     }

@@ -3,12 +3,14 @@ package daemon
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 )
 
 func (d *Daemon) journalCommands() map[string]command.Handler {
@@ -31,7 +33,7 @@ func (d *Daemon) runJournalAppend(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, fail(err)
 	}
-	store, err := d.notebookStoreFor(profileID)
+	nbStore, err := d.notebookStoreFor(profileID)
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -39,15 +41,25 @@ func (d *Daemon) runJournalAppend(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, fail(err)
 	}
-	hash, live, err := d.appendLiveJournal(store.Root(), rel, date, entry, d.sessionAuthor(c.Session))
+	record := func() {
+		d.store.RecordFileActivity(store.FileActivity{
+			Host:      d.store.MachineID(),
+			Path:      filepath.Join(nbStore.Root(), filepath.FromSlash(rel)),
+			Source:    store.FileActivitySourceEdited,
+			SessionID: c.Session,
+			At:        time.Now(),
+		})
+	}
+	hash, live, err := d.appendLiveJournal(nbStore.Root(), rel, date, entry, d.sessionAuthor(c.Session))
 	if err != nil {
 		return nil, fail(err)
 	}
 	if live {
+		record()
 		return protocol.JournalAppendResult{RelPath: rel, Hash: hash}, nil
 	}
-	d.mutateRoot(store.Root(), func() []notebook.SelfWrite {
-		if rel, hash, err = store.AppendJournal(date, entry); err != nil {
+	d.mutateRoot(nbStore.Root(), func() []notebook.SelfWrite {
+		if rel, hash, err = nbStore.AppendJournal(date, entry); err != nil {
 			return nil
 		}
 		return []notebook.SelfWrite{{Rel: rel, Hash: hash}}
@@ -55,6 +67,7 @@ func (d *Daemon) runJournalAppend(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, fail(err)
 	}
-	d.broadcastFsChanged(store.Root(), originAgent, rel)
+	record()
+	d.broadcastFsChanged(nbStore.Root(), originAgent, rel)
 	return protocol.JournalAppendResult{RelPath: rel, Hash: hash}, nil
 }

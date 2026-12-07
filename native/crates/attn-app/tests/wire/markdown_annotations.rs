@@ -954,6 +954,44 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
         DOC,
         holding(vec![held("m1", "comment", "first paint", Some("hm"))]),
     );
+    world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
+        sessions: Some(vec![
+            attn_protocol::Session {
+                id: "s-a".into(),
+                label: "Agent a".into(),
+                directory: "/work/a".into(),
+                profile_id: "work".into(),
+                state: "idle".into(),
+                ..attn_protocol::Session::default()
+            },
+            attn_protocol::Session {
+                id: "s-b".into(),
+                label: "Agent b".into(),
+                directory: "/work/b".into(),
+                profile_id: "work".into(),
+                state: "pending_approval".into(),
+                ..attn_protocol::Session::default()
+            },
+            attn_protocol::Session {
+                id: "s-c".into(),
+                label: "Agent c".into(),
+                directory: "/work/c".into(),
+                profile_id: "work".into(),
+                state: "idle".into(),
+                ..attn_protocol::Session::default()
+            },
+            attn_protocol::Session {
+                id: "s-other-profile".into(),
+                label: "Other profile".into(),
+                directory: "/personal/a".into(),
+                profile_id: "personal".into(),
+                state: "idle".into(),
+                ..attn_protocol::Session::default()
+            },
+        ]),
+        ..attn_protocol::SessionsUpdatedMessage::new()
+    });
+    world.settle();
     click(&mut world, "send.menu");
     let items: Vec<(String, Vec<String>)> = world
         .screen()
@@ -964,7 +1002,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
         .collect();
     assert_eq!(
         items.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
-        ["Agent a", "Agent b"]
+        ["Agent a", "Agent b", "Agent c"]
     );
     assert!(items[0].1.iter().any(|s| s == "checked"));
     let waiting = world

@@ -632,6 +632,7 @@ const MAC: &[(Action, &str)] = &[
     (Action::MachinesSort, "alt+s"),
     (Action::MachinesRoute, "alt+r"),
     (Action::MarkdownSendAnnotations, "mod+enter"),
+    (Action::MarkdownToggleMode, "mod+alt+e"),
     (Action::TerminalSendAnnotations, "mod+enter"),
 ];
 
@@ -734,5 +735,6 @@ const LINUX: &[(Action, &str)] = &[
     (Action::MachinesSort, "mod+shift+s"),
     (Action::MachinesRoute, "mod+alt+shift+r"),
     (Action::MarkdownSendAnnotations, "mod+shift+enter"),
+    (Action::MarkdownToggleMode, "mod+alt+shift+e"),
     (Action::TerminalSendAnnotations, "mod+shift+enter"),
 ];

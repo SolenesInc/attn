@@ -7,7 +7,6 @@ use attn_protocol::{FsIndexMessage, FsIndexResultMessage, FsWriteMessage, FsWrit
 use rune::{Key, KeyEvent, Tx};
 
 use crate::State;
-use crate::notebook::{Beside, Params};
 use crate::picker::Which;
 
 /// Where a new note goes until the user picks another folder.
@@ -263,11 +262,11 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
     );
 }
 
-/// The agent the user was on in `desktop`, and the leaf to dock beside: the active pane's
-/// session, or the session an active tile is bound to, docked beside that session's pane.
-fn agent_beside(desktop: &attn_client::Desktop) -> (Option<String>, Option<String>) {
+/// The agent the user was on in `desktop`: the active tile's session, or the session an active
+/// tile is bound to.
+fn agent_beside(desktop: &attn_client::Desktop) -> Option<String> {
     let active = desktop.active_pane_id.as_str();
-    let session = match desktop
+    match desktop
         .leaves()
         .into_iter()
         .find(|l| l.id == active)
@@ -280,16 +279,7 @@ fn agent_beside(desktop: &attn_client::Desktop) -> (Option<String>, Option<Strin
             .find(|p| p.pane_id == active)
             .map(|p| p.session_id.clone())
             .filter(|s| !s.is_empty()),
-    };
-    let pane = session.as_ref().and_then(|s| {
-        desktop
-            .panes
-            .iter()
-            .find(|p| &p.session_id == s)
-            .map(|p| p.pane_id.clone())
-    });
-    let anchor = pane.or_else(|| (!active.is_empty()).then(|| active.to_owned()));
-    (anchor, session)
+    }
 }
 
 /// Opens the Notebook's note `path` in a live editor beside the session the launcher opened
@@ -305,26 +295,18 @@ fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx:
     else {
         return;
     };
-    let (anchor, session) = state
+    let session = state
         .facts
         .desktops
         .iter()
         .find(|d| d.id == desktop)
-        .map(agent_beside)
-        .unwrap_or_default();
-    let beside = Beside {
-        anchor,
-        session,
-        desktop,
-    };
+        .and_then(agent_beside);
     if let Some(line) = caret {
         crate::notebook::land_caret(state, path.clone(), line);
     }
     let shown = crate::notebook::show_note(state, &path, tx);
-    let params = Params {
-        root: None,
-        path: Some(path),
-    };
+    let full = crate::notebook::notebook_root(state)
+        .map(|root| format!("{}/{}", root.trim_end_matches('/'), path));
     match which {
         Which::Dialog => crate::picker::close(state, tx),
         Which::Inline => {
@@ -334,7 +316,14 @@ fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx:
             }
         }
     }
-    if !shown {
-        crate::notebook::open_beside(state, params, beside, tx);
+    if !shown && let Some(full) = full {
+        crate::opener::open_markdown_with_mode(
+            state,
+            full,
+            None,
+            Some("edit".to_owned()),
+            session,
+            tx,
+        );
     }
 }

@@ -313,6 +313,8 @@ impl Layer {
                     | Action::NotebookChooseAgent
                     | Action::NoteNew
                     | Action::SessionNew
+                    | Action::SessionHistoryBack
+                    | Action::SessionHistoryForward
             ) | (Layer::Overview, Action::DesktopOverview)
                 | (Layer::ProfileSwitcher, Action::ProfileSwitch)
                 | (Layer::Asks, Action::DockAsks)

@@ -913,6 +913,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                     part: None,
                     ids: state.readings.ids.clone(),
                     placed: Vec::new(),
+                    notebook_root: None,
                 },
                 std::rc::Rc::default(),
                 state.readings.kept(&view),

@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 mod agent;
 mod links;
 mod live;
+mod mode;
 mod new_note;
 mod refine;
 mod review;

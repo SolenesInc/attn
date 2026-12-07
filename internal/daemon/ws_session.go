@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -76,10 +77,58 @@ func (d *Daemon) handleRecentFilesWS(client *wsClient, msg *protocol.RecentFiles
 	}
 	d.sendToClient(client, &protocol.RecentFilesResultMessage{
 		Event:     protocol.EventRecentFilesResult,
-		Files:     d.openableRecentFiles(limit),
+		Files:     d.openableRecentFiles(limit, client.selectedProfile()),
 		RequestID: strings.TrimSpace(protocol.Deref(msg.RequestID)),
 		Success:   true,
 	})
+}
+
+func (d *Daemon) otherProfileNotebookRoots(selectedProfile string) []string {
+	if selectedProfile == "" {
+		return nil
+	}
+	ownRoot, _ := d.notebookRoot(selectedProfile)
+	ownClean := filepath.Clean(ownRoot)
+	all, err := d.store.ListProfiles(false)
+	if err != nil {
+		return nil
+	}
+	var others []string
+	for _, profile := range all {
+		if profile.ID == selectedProfile {
+			continue
+		}
+		root, err := d.notebookRoot(profile.ID)
+		if err != nil || root == "" {
+			continue
+		}
+		clean := filepath.Clean(root)
+		if ownRoot != "" && clean == ownClean {
+			continue
+		}
+		others = append(others, clean)
+	}
+	return others
+}
+
+func (d *Daemon) visibleRecentFileForProfile(file protocol.FileActivity, selectedProfile string, otherRoots []string) bool {
+	if selectedProfile == "" {
+		return true
+	}
+	if sid := protocol.TrimID(protocol.Deref(file.SessionID)); sid != "" {
+		if pid, err := d.store.SessionProfileID(sid); err == nil && pid != "" && pid != selectedProfile {
+			return false
+		}
+	}
+	if protocol.Deref(file.Host) == "" {
+		for _, root := range otherRoots {
+			rel, err := filepath.Rel(root, file.Path)
+			if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 const recentFileStatDeadline = 500 * time.Millisecond
@@ -88,10 +137,13 @@ const recentFileStatDeadline = 500 * time.Millisecond
 // round trip, 35-89ms in the checkout_inspect receipts.
 const outpostMissingFilesBudget = time.Second
 
-func (d *Daemon) openableRecentFiles(limit int) []protocol.FileActivity {
+func (d *Daemon) openableRecentFiles(limit int, selectedProfile string) []protocol.FileActivity {
 	d.recentFilePruneGate <- struct{}{}
 	defer func() { <-d.recentFilePruneGate }()
-	ranked := d.store.GetRecentFiles()
+	otherRoots := d.otherProfileNotebookRoots(selectedProfile)
+	ranked := slices.DeleteFunc(d.store.GetRecentFiles(), func(file protocol.FileActivity) bool {
+		return !d.visibleRecentFileForProfile(file, selectedProfile, otherRoots)
+	})
 	byMachine := map[string][]string{}
 	for _, file := range ranked {
 		host := protocol.Deref(file.Host)

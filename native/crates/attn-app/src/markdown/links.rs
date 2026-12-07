@@ -27,6 +27,14 @@ const SAFE_IMAGES: [&str; 8] = ["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff
 /// What `href` in the document at `document` points at; `None` for a link the reader shows as
 /// text: an unknown scheme, a link to another host, or a relative link with no document.
 pub(crate) fn resolve(document: &str, href: &str) -> Option<Target> {
+    resolve_with_root(document, None, href)
+}
+
+pub(crate) fn resolve_with_root(
+    document: &str,
+    notebook_root: Option<&str>,
+    href: &str,
+) -> Option<Target> {
     let href = href.trim();
     if href.is_empty() || href.starts_with("//") {
         return None;
@@ -45,8 +53,11 @@ pub(crate) fn resolve(document: &str, href: &str) -> Option<Target> {
         return None;
     }
     let relative = decoded(path_part(href));
-    let joined = if relative.starts_with('/') {
-        relative
+    let joined = if let Some(rest) = relative.strip_prefix('/') {
+        match notebook_root {
+            Some(root) => format!("{}/{rest}", root.trim_end_matches('/')),
+            None => relative,
+        }
     } else {
         let dir = document.rsplit_once('/').map_or("", |(dir, _)| dir);
         format!("{dir}/{relative}")
@@ -117,6 +128,8 @@ pub(crate) struct Document {
     pub(crate) ids: crate::terminal::Known,
     /// The links whose file the daemon already placed on a machine.
     pub(crate) placed: Vec<Placed>,
+    /// The profile's Notebook root when the document is a local Notebook file.
+    pub(crate) notebook_root: Option<String>,
 }
 
 /// A link whose file the daemon placed: the link as written, its absolute path, the `host` the
@@ -183,7 +196,7 @@ impl Document {
             );
         }
         verdict(
-            resolve(&self.path, href).as_ref(),
+            resolve_with_root(&self.path, self.notebook_root.as_deref(), href).as_ref(),
             self.away.as_ref().map(|o| o.name.as_str()),
         )
     }
@@ -203,7 +216,7 @@ impl Document {
         if let Some(placed) = self.placed(href) {
             return placed.path.clone();
         }
-        match resolve(&self.path, href) {
+        match resolve_with_root(&self.path, self.notebook_root.as_deref(), href) {
             Some(Target::External(url)) => url,
             Some(Target::Local(path)) => path,
             _ => href.trim().to_owned(),
@@ -216,7 +229,7 @@ impl Document {
 
     /// The picture an image's `src` shows, by the path the document's pictures are read by.
     pub(crate) fn picture(&self, src: &str) -> Option<String> {
-        let path = match resolve(&self.path, src) {
+        let path = match resolve_with_root(&self.path, self.notebook_root.as_deref(), src) {
             Some(Target::Local(file)) if !self.path.is_empty() => Some(file),
             Some(_) => None,
             None => self.seed_file(src),
@@ -346,7 +359,7 @@ fn follow_as(
         }
         return;
     }
-    let target = resolve(&document.path, href);
+    let target = resolve_with_root(&document.path, document.notebook_root.as_deref(), href);
     match (target, document.away.as_ref()) {
         (Some(Target::Fragment(fragment)), _) => {
             let id = decoded(&fragment);
@@ -364,9 +377,13 @@ fn follow_as(
                     .notify(format!("Could not open {url}: {why}"), tx);
             }
         }
-        (Some(Target::Local(path)), away) if is_markdown(&path) && crate::asks::is_open(state) => {
+        (Some(Target::Local(path)), away)
+            if is_markdown(&path)
+                && (crate::asks::is_open(state) || document.notebook_root.is_some()) =>
+        {
             let host = match away {
                 Some(away) => away.host.clone(),
+                None if document.notebook_root.is_some() => None,
                 None => crate::machine::Machines::of(&state.facts).app_host(),
             };
             open_markdown(state, path, host, document.session.clone(), tx)
@@ -510,7 +527,7 @@ fn open_markdown(
 
 /// Opens the file at `path`: here with the system's opener, or in a tile from the machine `away`
 /// names, for the session the document's tile was opened for.
-fn open_file(
+pub(crate) fn open_file(
     state: &mut State,
     path: String,
     away: Option<&Away>,

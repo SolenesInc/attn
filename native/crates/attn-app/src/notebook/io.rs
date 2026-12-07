@@ -97,12 +97,23 @@ pub(crate) fn list(state: &mut State, id: &SurfaceId, folder: &str, tx: &mut Tx)
     );
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Nav {
+    Initial,
+    Visit,
+    History,
+}
+
 /// Opens `path` in the surface once its unsaved edit is saved; a save that conflicts or fails
 /// keeps the surface where it is.
 pub(crate) fn open(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx) {
+    open_with(state, id, path, Nav::Visit, tx);
+}
+
+pub(crate) fn open_with(state: &mut State, id: &SurfaceId, path: String, nav: Nav, tx: &mut Tx) {
     let id = id.clone();
     leave_then(state, &id.clone(), tx, move |state, tx| {
-        read(state, &id, path, tx)
+        read_with(state, &id, path, nav, tx)
     });
 }
 
@@ -134,15 +145,38 @@ pub(crate) fn leave_then(
 
 /// Reads `path` into the surface: a file it cannot show opens without a read.
 pub(crate) fn read(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx) {
+    read_with(state, id, path, Nav::Initial, tx);
+}
+
+pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Nav, tx: &mut Tx) {
     if matches!(id, SurfaceId::Fullscreen) {
         state.notebook.last_path = Some(path.clone());
     }
     remember_path(state, id, &path, tx);
     let root = root_of(state, id);
     let home = home_of(state, id);
+    let abs_root = match &home {
+        Home::Folder(r) => Some(r.clone()),
+        Home::Notebook(r) => r.clone().or_else(|| super::notebook_root(state)),
+    };
+    if let Some(abs_root) = abs_root {
+        let now_ms = state.wall_ms();
+        let profile = state.facts.profiles.selected.clone();
+        state.notebook.record_visited(
+            &profile,
+            format!("{}/{}", abs_root.trim_end_matches('/'), path),
+            now_ms,
+        );
+    }
     let Some(surface) = state.notebook.surface_mut(id) else {
         return;
     };
+    if nav == Nav::Visit
+        && !surface.pinned
+        && let Some(previous) = surface.path().map(str::to_owned)
+    {
+        surface.history.visit(previous, &path);
+    }
     surface.load += 1;
     surface.backlinks = Backlinks::None;
     let kind = file_kind(&path);
@@ -257,6 +291,9 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
 
 /// Asks for the notes that link to `path`, dropping an answer for a file the surface left.
 pub(crate) fn backlinks(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx) {
+    if state.notebook.surface(id).is_some_and(|s| s.pinned) {
+        return;
+    }
     let Some(surface) = state.notebook.surface_mut(id) else {
         return;
     };

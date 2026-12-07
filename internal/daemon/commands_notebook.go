@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 )
 
 const agentEditActivity = "Notebook edit"
@@ -74,17 +75,17 @@ func (d *Daemon) runNotebookEdit(_ context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, fail(err)
 	}
-	store, err := d.notebookStoreFor(profileID)
+	nbStore, err := d.notebookStoreFor(profileID)
 	if err != nil {
 		return nil, fail(err)
 	}
-	rel, err := notebookNote(store.Root(), d.callerDirectory(c), a.Path)
+	rel, err := notebookNote(nbStore.Root(), d.callerDirectory(c), a.Path)
 	if err != nil {
 		return nil, err
 	}
 	author, policy := d.sessionAuthor(c.Session), d.agentEditPolicy()
 	result := protocol.NotebookEditResult{RelPath: rel, Outcome: protocol.NotebookEditOutcomeApplied}
-	hash, _, err := d.changeLiveDocForAgent(store.Root(), rel, true, func(ld *liveDoc) error {
+	hash, _, err := d.changeLiveDocForAgent(nbStore.Root(), rel, true, func(ld *liveDoc) error {
 		suggestion, err := ld.agentEdit(a.Old, protocol.Deref(a.New), author, policy)
 		if suggestion != "" {
 			result.Outcome, result.Suggestion = protocol.NotebookEditOutcomeSuggested, protocol.Ptr(suggestion)
@@ -101,6 +102,13 @@ func (d *Daemon) runNotebookEdit(_ context.Context, c command.Caller, a command.
 	if result.Outcome == protocol.NotebookEditOutcomeApplied {
 		result.Hash = protocol.Ptr(hash)
 	}
+	d.store.RecordFileActivity(store.FileActivity{
+		Host:      d.store.MachineID(),
+		Path:      filepath.Join(nbStore.Root(), filepath.FromSlash(rel)),
+		Source:    store.FileActivitySourceEdited,
+		SessionID: c.Session,
+		At:        time.Now(),
+	})
 	return result, nil
 }
 
