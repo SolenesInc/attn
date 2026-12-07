@@ -232,8 +232,7 @@ func TestAnAPIErrorAfterRealClaudesGoalRefusedAStopKeepsShowingTheErrorUntilTheN
 func TestAnOutpostClaudesStopReachesTheHomeFromItsMod(t *testing.T) {
 	m := newOutpostMod(t)
 	app := m.pair.App
-	m.workingOn(t, app, "deploy to staging")
-	turnRunning := testworld.AwaitSession(app, m.session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	turnRunning := m.workingOn(t, app, "deploy to staging")
 	m.run.Reply("Deployed.")
 	testworld.AwaitStateAfter(app, turnRunning, notWorking)
 }

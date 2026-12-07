@@ -110,13 +110,13 @@ func (m *outpostMod) sendMail(t *testing.T, to, text string) {
 	}
 }
 
-func (m *outpostMod) workingOn(t *testing.T, app *testworld.Peer, prompt string) {
+func (m *outpostMod) workingOn(t *testing.T, app *testworld.Peer, prompt string) protocol.Session {
 	t.Helper()
 	m.run.Input(prompt)
 	if got := m.run.Prompted(); got != prompt {
 		t.Fatalf("the agent took %q, want %q", got, prompt)
 	}
-	testworld.AwaitSession(app, m.session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	return testworld.AwaitSession(app, m.session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 }
 
 func (m *outpostMod) ringHeld(t *testing.T) {
