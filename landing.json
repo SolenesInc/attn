@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "564603dae6ad39b33842259b82a53ab3166fd716",
+  "head": "e95fb84d7da76bb9a3d9cafbf7b3c261c9a1343a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 614.977,
+    "ranOn": "d2a571eb4068c7ce3050915fcfbad3f1b93f9110"
+  },
+  "fixesBugs": [
+    "16d567a",
+    "9a2ffc8"
+  ],
+  "noMediaReason": "daemon and harness change; proof is wire tests and CLI output",
+  "recordings": []
+}
