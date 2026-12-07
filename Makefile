@@ -168,7 +168,21 @@ ingest-clickhouse-stop:
 
 SCRIPT_TESTS ?= $(sort $(wildcard scripts/*_test.sh))
 test-scripts:
-	@set -e; for script_test in $(SCRIPT_TESTS); do bash "$$script_test"; done
+	@bash -euo pipefail -c ' \
+		[ "$$#" -eq 0 ] && exit 0; \
+		work="$$(mktemp -d "$${TMPDIR:-/tmp}/attn-script-tests.XXXXXX")"; trap "rm -rf \"$$work\"" EXIT; \
+		pids=(); names=(); logs=(); i=0; \
+		for script_test in "$$@"; do \
+			log="$$work/$$i.log"; \
+			bash "$$script_test" >"$$log" 2>&1 & \
+			pids+=("$$!"); names+=("$$script_test"); logs+=("$$log"); i=$$((i + 1)); \
+		done; \
+		failed=0; \
+		for idx in "$${!pids[@]}"; do \
+			if wait "$${pids[$$idx]}"; then cat "$${logs[$$idx]}"; \
+			else cat "$${logs[$$idx]}" >&2; echo "script test failed: $${names[$$idx]}" >&2; failed=1; fi; \
+		done; \
+		exit "$$failed"' _ $(SCRIPT_TESTS)
 
 # Verbose test output (shows all test names as they run)
 test-v: $(NATIVE_VT_DEP)

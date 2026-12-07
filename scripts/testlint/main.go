@@ -88,7 +88,6 @@ var allowedInternalDaemonTests = map[string]string{
 	"internal/daemon/startup_migration_test.go":                "legacy internal test; move to package daemon_test when rewritten",
 	"internal/daemon/support_snapshot_test.go":                 "legacy internal test; move to package daemon_test when rewritten",
 	"internal/daemon/synctest_test.go":                         "legacy internal test helper",
-	"internal/daemon/tilecontent_test.go":                      "legacy internal test; move to package daemon_test when rewritten",
 	"internal/daemon/worktree_naming_test.go":                  "legacy internal test; move to package daemon_test when rewritten",
 	"internal/daemon/ws_pty_logging_bench_test.go":             "legacy internal benchmark",
 }

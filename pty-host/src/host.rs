@@ -1111,7 +1111,8 @@ fn handle_request(host: &Arc<Host>, connection: &mut Connection, request: Reques
             } else {
                 params.subscriber_id
             };
-            let result = session.attach(
+            match session.attach(
+                &request.id,
                 subscriber_id.clone(),
                 connection.id.clone(),
                 connection.sender.clone(),
@@ -1120,9 +1121,15 @@ fn handle_request(host: &Arc<Host>, connection: &mut Connection, request: Reques
                     .try_clone()
                     .expect("connection clone already succeeded"),
                 params.omit_replay,
-            );
-            connection.subscriber_id = subscriber_id;
-            connection.send(&response(&request.id, result))
+            ) {
+                Some(sent) => {
+                    if sent {
+                        connection.subscriber_id = subscriber_id;
+                    }
+                    sent
+                }
+                None => connection.fail(&request.id, ERR_SESSION_NOT_FOUND, "session not found"),
+            }
         }
         "detach" => {
             if connection.selected.is_none() {

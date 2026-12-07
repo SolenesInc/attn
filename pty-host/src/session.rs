@@ -688,28 +688,14 @@ impl Session {
 
     pub fn attach(
         &self,
+        request_id: &str,
         subscriber_id: String,
         connection_id: String,
         sender: Outbox,
         shutdown: UnixStream,
         omit_replay: bool,
-    ) -> Value {
+    ) -> Option<bool> {
         let model = self.model.lock().expect("model mutex poisoned");
-        let replaced = self
-            .subscribers
-            .lock()
-            .expect("subscribers mutex poisoned")
-            .insert(
-                subscriber_id,
-                Subscriber {
-                    connection_id,
-                    sender,
-                    shutdown,
-                },
-            );
-        if let Some(replaced) = replaced {
-            let _ = replaced.shutdown.shutdown(std::net::Shutdown::Both);
-        }
         let lifecycle = self.lifecycle.lock().expect("lifecycle mutex poisoned");
         let mut result = json!({
             "last_seq": model.seq,
@@ -729,7 +715,30 @@ impl Session {
             }
         }
         add_exit_fields(&mut result, &lifecycle);
-        result
+        drop(lifecycle);
+        let mut subscribers = self.subscribers.lock().expect("subscribers mutex poisoned");
+        if self.cleaned.load(Ordering::Acquire) {
+            return None;
+        }
+        let sent = sender.send(&crate::protocol::response(request_id, result));
+        let replaced = if sent {
+            subscribers.insert(
+                subscriber_id,
+                Subscriber {
+                    connection_id,
+                    sender,
+                    shutdown,
+                },
+            )
+        } else {
+            None
+        };
+        drop(subscribers);
+        drop(model);
+        if let Some(replaced) = replaced {
+            let _ = replaced.shutdown.shutdown(std::net::Shutdown::Both);
+        }
+        Some(sent)
     }
 
     pub fn detach(&self, subscriber_id: &str, connection_id: &str) {
@@ -1477,6 +1486,13 @@ impl Session {
         }
         self.master.lock().expect("master mutex poisoned").take();
         self.input_queue.stop();
+        let mut subscribers = self.subscribers.lock().expect("subscribers mutex poisoned");
+        for (_, subscriber) in subscribers.drain() {
+            if !subscriber.sender.close_after_queued() {
+                let _ = subscriber.shutdown.shutdown(std::net::Shutdown::Both);
+            }
+        }
+        drop(subscribers);
         let _ = fs::remove_file(&self.registry_path);
         if !self.cleanup_dir.is_empty() {
             let _ = fs::remove_dir_all(&self.cleanup_dir);

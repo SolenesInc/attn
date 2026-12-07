@@ -431,6 +431,10 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 		if got := protocol.Deref(registered.ResolvedModel); got != want.roster {
 			t.Errorf("%s: roster resolved model = %q, want %q", step, got, want.roster)
 		}
+		if run.Harness == fakeagent.Codex {
+			run.Prompted()
+			run.Reply("Ready. <!-- attn:state=idle -->")
+		}
 		if err := cli.Unregister(woken.SessionID); err != nil {
 			t.Fatal(err)
 		}
@@ -472,9 +476,12 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 
 	setCrew(t, cli, "alder", protocol.CrewSetMessage{Effort: protocol.Ptr("high")})
 	codexDay := startCrew(t, cli, "alder", "")
-	if run := w.Launched(string(codexDay.SessionID)); !slices.Contains(run.Argv, `model_reasoning_effort="high"`) {
-		t.Errorf("a codex member's effort did not reach its launch: argv %q", run.Argv)
+	codexRun := w.Launched(string(codexDay.SessionID))
+	if !slices.Contains(codexRun.Argv, `model_reasoning_effort="high"`) {
+		t.Errorf("a codex member's effort did not reach its launch: argv %q", codexRun.Argv)
 	}
+	codexRun.Prompted()
+	codexRun.Reply("Ready. <!-- attn:state=idle -->")
 	if err := cli.Unregister(codexDay.SessionID); err != nil {
 		t.Fatal(err)
 	}

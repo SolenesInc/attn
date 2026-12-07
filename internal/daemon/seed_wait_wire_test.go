@@ -389,8 +389,11 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 		stillClosed(t, cli, delegated, "the old deadline of a canceled wait")
 		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCanceled, false)
 
-		w.advance(25 * time.Hour)
-		endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCanceled, false)
+		w.stop()
+		w.elapse(25 * time.Hour)
+		w.start()
+		w.advance(time.Minute)
+		endedBy(t, w.Client(), delegated.SeedID, protocol.SeedWaitEndCauseCanceled, false)
 	})
 }
 

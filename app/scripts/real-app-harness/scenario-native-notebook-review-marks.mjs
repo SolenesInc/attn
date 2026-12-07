@@ -209,7 +209,9 @@ try {
       const startedAt = Date.now();
       await new Promise((resolve) => setTimeout(resolve, IDLE_MS));
       const after = cpuTicks(pid);
-      windows.push({ ms: Date.now() - startedAt, ticks: after.ticks - before.ticks, perSecond: after.perSecond });
+      const ticks = after.ticks - before.ticks;
+      windows.push({ ms: Date.now() - startedAt, ticks, perSecond: after.perSecond });
+      if (ticks <= QUIET_TICKS) break;
     }
     runner.writeJson('idle-cpu.json', { pid, windows });
     const quietest = Math.min(...windows.map((w) => w.ticks));

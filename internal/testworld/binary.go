@@ -85,7 +85,7 @@ func buildPair(dir, ldflags string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	build := exec.Command("go", "build", "-ldflags", ldflags, "-o", filepath.Join(dir, "attnd"), "github.com/victorarias/attn/cmd/attnd")
+	build := exec.Command("go", "build", "-buildvcs=false", "-ldflags", ldflags, "-o", filepath.Join(dir, "attnd"), "github.com/victorarias/attn/cmd/attnd")
 	if output, err := build.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("build attnd in %s: %w\n%s", dir, err, output)
 	}

@@ -9,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/logging"
-	"github.com/victorarias/attn/internal/protocol"
 )
 
 func newStartableDaemon(t *testing.T) (*Daemon, *fakeSpawnBackend, func() string) {
@@ -46,81 +45,72 @@ func newStartableDaemon(t *testing.T) (*Daemon, *fakeSpawnBackend, func() string
 	}
 }
 
-func giveMemberAHarness(t *testing.T, d *Daemon, member string) {
-	t.Helper()
-	if _, _, err := d.crewSet(&protocol.CrewSetMessage{Member: member, ProfileID: protocol.Ptr(defaultProfileID(t, d.store)), Agent: protocol.Ptr("claude")}); err != nil {
-		t.Fatalf("crew set %s --agent claude: %v", member, err)
+func TestCrewSet_RefusesForeignInstanceCrewPaths(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, userHome string) (cwd string, checkCanonical bool)
+	}{
+		{
+			name: "existing directory inside another instance's crew homes",
+			setup: func(t *testing.T, userHome string) (string, bool) {
+				foreign := filepath.Join(userHome, ".attn-fixture", crew.HomesDirName, "ember", "project")
+				if err := os.MkdirAll(foreign, 0o755); err != nil {
+					t.Fatalf("create foreign crew cwd: %v", err)
+				}
+				return foreign, false
+			},
+		},
+		{
+			name: "missing path inside another instance's crew homes",
+			setup: func(t *testing.T, userHome string) (string, bool) {
+				foreignRoot := filepath.Join(userHome, ".attn-fixture", crew.HomesDirName)
+				if err := os.MkdirAll(foreignRoot, 0o755); err != nil {
+					t.Fatalf("create foreign crew root: %v", err)
+				}
+				return filepath.Join(foreignRoot, "quartz", "moved-project"), false
+			},
+		},
+		{
+			name: "symlinked foreign instance root",
+			setup: func(t *testing.T, userHome string) (string, bool) {
+				foreignTarget := filepath.Join(t.TempDir(), "foreign-instance")
+				foreign := filepath.Join(foreignTarget, crew.HomesDirName, "quartz", "project")
+				if err := os.MkdirAll(foreign, 0o755); err != nil {
+					t.Fatalf("create symlinked foreign crew cwd: %v", err)
+				}
+				instanceLink := filepath.Join(userHome, ".attn-fixture")
+				if err := os.Symlink(foreignTarget, instanceLink); err != nil {
+					t.Fatalf("symlink foreign instance: %v", err)
+				}
+				return filepath.Join(instanceLink, crew.HomesDirName, "quartz", "project"), true
+			},
+		},
 	}
-}
 
-func TestCrewSet_ACwdInsideAnotherInstancesCrewIsRefused(t *testing.T) {
-	d, _, _ := newStartableDaemon(t)
-	userHome := t.TempDir()
-	foreign := filepath.Join(userHome, ".attn-fixture", crew.HomesDirName, "ember", "project")
-	if err := os.MkdirAll(foreign, 0o755); err != nil {
-		t.Fatalf("create foreign crew cwd: %v", err)
-	}
-
-	_, err := d.resolveCrewWorkDirForHome(foreign, userHome)
-	if err == nil {
-		t.Fatal("a cwd inside another instance's crew homes was accepted")
-	}
-	for _, want := range []string{foreign, filepath.Join(userHome, ".attn-fixture", crew.HomesDirName), filepath.Join(d.dataRoot, crew.HomesDirName)} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("refusal %q does not name %q", err, want)
-		}
-	}
-}
-
-func TestCrewSet_AMissingPathInsideAnotherInstancesCrewIsRefused(t *testing.T) {
-	d, _, _ := newStartableDaemon(t)
-	userHome := t.TempDir()
-	foreignRoot := filepath.Join(userHome, ".attn-fixture", crew.HomesDirName)
-	if err := os.MkdirAll(foreignRoot, 0o755); err != nil {
-		t.Fatalf("create foreign crew root: %v", err)
-	}
-	missing := filepath.Join(foreignRoot, "quartz", "moved-project")
-
-	_, err := d.resolveCrewWorkDirForHome(missing, userHome)
-	if err == nil {
-		t.Fatal("a missing path inside another instance's crew homes was accepted")
-	}
-	for _, want := range []string{missing, foreignRoot, filepath.Join(d.dataRoot, crew.HomesDirName)} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("refusal %q does not name %q", err, want)
-		}
-	}
-}
-
-func TestCrewSet_ASymlinkedForeignInstanceRootIsRefused(t *testing.T) {
-	d, _, _ := newStartableDaemon(t)
-	userHome := t.TempDir()
-	foreignTarget := filepath.Join(t.TempDir(), "foreign-instance")
-	foreign := filepath.Join(foreignTarget, crew.HomesDirName, "quartz", "project")
-	if err := os.MkdirAll(foreign, 0o755); err != nil {
-		t.Fatalf("create symlinked foreign crew cwd: %v", err)
-	}
-	instanceLink := filepath.Join(userHome, ".attn-fixture")
-	if err := os.Symlink(foreignTarget, instanceLink); err != nil {
-		t.Fatalf("symlink foreign instance: %v", err)
-	}
-	linkedCWD := filepath.Join(instanceLink, crew.HomesDirName, "quartz", "project")
-
-	_, err := d.resolveCrewWorkDirForHome(linkedCWD, userHome)
-	if err == nil {
-		t.Fatal("a cwd under a symlinked foreign instance root was accepted")
-	}
-	for _, want := range []string{linkedCWD, filepath.Join(userHome, ".attn-fixture", crew.HomesDirName), filepath.Join(d.dataRoot, crew.HomesDirName)} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("refusal %q does not name %q", err, want)
-		}
-	}
-	canonicalCWD, err := filepath.EvalSymlinks(linkedCWD)
-	if err != nil {
-		t.Fatalf("canonicalize linked cwd: %v", err)
-	}
-	if _, err := d.resolveCrewWorkDirForHome(canonicalCWD, userHome); err == nil {
-		t.Fatal("the canonical target of a symlinked foreign instance root was accepted")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _, _ := newStartableDaemon(t)
+			userHome := t.TempDir()
+			cwd, checkCanonical := tc.setup(t, userHome)
+			_, err := d.resolveCrewWorkDirForHome(cwd, userHome)
+			if err == nil {
+				t.Fatalf("foreign crew cwd %q was accepted", cwd)
+			}
+			for _, want := range []string{cwd, filepath.Join(userHome, ".attn-fixture", crew.HomesDirName), filepath.Join(d.dataRoot, crew.HomesDirName)} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("refusal %q does not name %q", err, want)
+				}
+			}
+			if checkCanonical {
+				canonicalCWD, err := filepath.EvalSymlinks(cwd)
+				if err != nil {
+					t.Fatalf("canonicalize linked cwd: %v", err)
+				}
+				if _, err := d.resolveCrewWorkDirForHome(canonicalCWD, userHome); err == nil {
+					t.Fatal("the canonical target of a symlinked foreign instance root was accepted")
+				}
+			}
+		})
 	}
 }
 
@@ -156,29 +146,4 @@ func newCrewDaemon(t *testing.T) *Daemon {
 	d.ensureCrewCollections()
 	d.importCrewHomes()
 	return d
-}
-
-func TestCrewStart_RefusesAMemberOfAnotherProfile(t *testing.T) {
-	d, backend, _ := newStartableDaemon(t)
-	work := createTestProfile(t, d.store, "Work")
-	d.store.Add(&protocol.Session{ID: "work-agent", Label: "Work agent", Agent: "codex", Directory: t.TempDir(), ProfileID: work.ID})
-
-	for _, msg := range []*protocol.CrewStartMessage{
-		{Member: "trellis", ProfileID: protocol.Ptr(work.ID)},
-		{Member: "trellis", SourceSessionID: protocol.Ptr(protocol.SessionID("work-agent"))},
-		{Member: "trellis", SourceSessionID: protocol.Ptr(protocol.SessionID("work-agent")), ProfileID: protocol.Ptr(defaultProfileID(t, d.store))},
-	} {
-		if _, err := d.crewStartAsked(msg, crewStartRequest{}); err == nil || !strings.Contains(err.Error(), `profile "Work"`) {
-			t.Fatalf("wake %+v = %v, want a refusal naming profile Work", msg, err)
-		}
-	}
-	if spawnCount(backend) != 0 {
-		t.Fatal("a refused wake spawned a session")
-	}
-
-	giveMemberAHarness(t, d, "trellis")
-	result, err := d.crewStartAsked(&protocol.CrewStartMessage{Member: "trellis", ProfileID: protocol.Ptr(defaultProfileID(t, d.store))}, crewStartRequest{})
-	if err != nil || result.ProfileID != defaultProfileID(t, d.store) {
-		t.Fatalf("wake from the member's own profile = %+v, %v", result, err)
-	}
 }

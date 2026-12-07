@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -13,6 +14,9 @@ import (
 
 func TestTheNativeAppListsADaemonSessionAndTakesKeysOverAutomation(t *testing.T) {
 	t.Parallel()
+	if os.Getenv("ATTN_NATIVE_APP_BIN") == "" && os.Getenv("CI") != "" {
+		t.Skip("CI's Native job runs native app stack tests, with ATTN_NATIVE_APP_BIN")
+	}
 	s := testworld.NewStack(t)
 	s.Start()
 	session := s.Spawn(s.App(), fakeagent.Harness(protocol.SessionAgentShell), s.Path("shop"))

@@ -7,15 +7,3 @@ func reversed(ids []string) []string {
 	}
 	return out
 }
-
-func sameOrder(got, want []string) bool {
-	if len(got) != len(want) {
-		return false
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			return false
-		}
-	}
-	return true
-}

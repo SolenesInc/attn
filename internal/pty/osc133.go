@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-var osc133Prefix = []byte{0x1b, 0x5d, 0x31, 0x33, 0x33, 0x3b}
-
 const (
 	oscBEL       = 0x07
 	oscESC       = 0x1b

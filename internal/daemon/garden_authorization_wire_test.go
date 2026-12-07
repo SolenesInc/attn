@@ -260,19 +260,32 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 		day := string(startCrew(t, cli, "trellis", "plain").SessionID)
 		run := plain.launched()
 		seed := memberTendsASeed(t, w, protocol.SessionID(day))
-		typed := func(seq uint64, words string) []string {
+		typed := func(seq uint64, words, wantSubstring string) []string {
 			t.Helper()
 			if err := plain.state(run, seq, protocol.StateWaitingInput); err != nil {
 				t.Fatal(err)
 			}
 			testworld.AwaitSession(app, day, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-			authorize(app, seed, words)
+			requestID := "authorize: " + words
+			request := protocol.SeedAuthorizationMessage{Cmd: protocol.CmdSeedAuthorization, RequestID: protocol.Ptr(requestID), SeedID: seed, Text: protocol.Ptr(words)}
+			if words == "" {
+				request.Text, request.Clear = nil, protocol.Ptr(true)
+			}
+			mark := app.EventCount()
+			app.Send(request)
 			var message deliveredMessage
 			plain.answer(plain.asked("driver.deliver_message", &message), map[string]bool{"ok": true})
+			changed := testworld.AwaitSince(app, mark, protocol.EventSeedAuthorizationResult, func(m protocol.SeedAuthorizationResultMessage) bool { return m.RequestID == requestID })
+			if !changed.Success {
+				t.Fatalf("setting the authorization to %q: %+v", words, changed)
+			}
+			if !strings.Contains(message.Text, wantSubstring) {
+				t.Fatalf("delivered %q, want %q", message.Text, wantSubstring)
+			}
 			return []string{message.Text}
 		}
-		judge(t, typed(1, "Ask before releasing."), false, "set")
-		judge(t, typed(2, ""), false, "cleared")
+		judge(t, typed(1, "Ask before releasing.", "Ask before releasing."), false, "set")
+		judge(t, typed(2, "", "removed the authorization"), false, "cleared")
 	})
 	t.Run("a member the change starts", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
