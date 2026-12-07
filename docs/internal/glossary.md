@@ -179,8 +179,9 @@ address                 who an item is for: a session or a mailbox
 │  └─ item (0..n)       peer message, seed update, user input,
 │     │                 PR watch update or notice
 │     └─ turn use (1)   how a working agent takes a peer message
-│        ├─ turn queue  the message waits for the running turn to end;
-│        │              the default; like a queued message in a chat app
+│        ├─ turn queue  the message waits for the running turn to end, or
+│        │              joins a run in overtime at its next step; the
+│        │              default; like a queued message in a chat app
 │        ├─ steer       joins the running turn at its next step
 │        └─ interrupt   stops the running turn; the message starts the next one
 └─ ask (0..n)           a question an agent sends the user, who answers in
@@ -260,6 +261,9 @@ run                       one stretch of agent work, from the moment the
 overtime                  the state of a run that will not end soon, because
                           the run lasted past a time limit; ends with the
                           run; like a long-running job
+grace period              the start of a turn, in which a harness that can
+                          hold the user's words holds them for the turn's
+                          end; a refused agent stop ends it early
 notification run          a run that attn's own input started, such as a ring;
                           with quiet notifications its agent stop opens no turn
 notice run                a notification run whose ring delivers only notices
