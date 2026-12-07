@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Working-state clear drops the push for a still-owed turn",
+  "at": "2026-12-07T14:08:13.852Z",
+  "detail": "shouldClearSessionPush (internal/daemon/phone_push.go:263, used at :248) clears on working/launching/scheduled even when TurnOwed is true.\nTrigger: an agent opens a turn (attn turn open) and the phone gets the \"waiting\" push. Any attn notification (a delegate's report, say) then starts a run and the home clears s:<session>. When that run stops, waitingNote (phone_push.go ~700-707) pushes nothing because a notification-started stop sends nothing and the turn counts as announced (pushedAgentTurn is deleted only when the turn is not owed, :249-252). The desktop still owes the turn; the phone never hears about it again. Before 8a05f8225 the push stayed. The commit's tests encode it: phone_push_wire_test.go ~268-275 expects the clear, then no push after the stop.\nFix: clear only when the turn is no longer owed, or when the session goes working because the user answered; a working run that does not close the turn must keep the push, or the notification-stop run must re-announce the still-owed turn. Update the test expectations.\n"
+}
