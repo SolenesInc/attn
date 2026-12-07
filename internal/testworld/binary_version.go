@@ -2,14 +2,12 @@ package testworld
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
-	"syscall"
 	"testing"
 
 	"github.com/victorarias/attn/internal/buildinfo"
@@ -166,6 +164,7 @@ func (s *Stack) InstallBuild(attn, host string) {
 		replaceFile(s.T, daemon, filepath.Join(dir, "attnd"))
 	}
 	replaceFile(s.T, attn, installed)
+	firstRun(s.T, installed, s.env())
 	if host != "" {
 		replaceFile(s.T, host, filepath.Join(dir, ptyhost.BinaryName))
 	}
@@ -180,38 +179,23 @@ func (s *Stack) InstallBuild(attn, host string) {
 	s.binary = installed
 }
 
+// firstRun runs a fresh install of attn, and through it attnd, once. macOS scans a new executable on its first run,
+// 5 to 9.5 s under a landing's load (2026-12-08), so the scan happens while the test installs and not inside a
+// deadline of what the test runs next.
+func firstRun(t testing.TB, attn string, env []string) {
+	t.Helper()
+	cmd := exec.Command(attn, "--version")
+	cmd.Env = env
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("run %s --version: %v\n%s", attn, err, output)
+	}
+}
+
 func replaceFile(t testing.TB, from, to string) {
 	t.Helper()
 	if err := replaceFileErr(from, to); err != nil {
 		t.Fatal(err)
 	}
-}
-
-var localLinkCache sync.Map
-
-func cachedLocalBinary(from string, info os.FileInfo) (string, error) {
-	if processDir == "" {
-		return "", errors.New("no processDir")
-	}
-	key := fmt.Sprintf("%s|%d|%d", from, info.Size(), info.ModTime().UnixNano())
-	once, _ := localLinkCache.LoadOrStore(key, sync.OnceValues(func() (string, error) {
-		dir := filepath.Join(processDir, "bin", "linkcache")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", err
-		}
-		dst := filepath.Join(dir, fmt.Sprintf("%x-%s", sha256.Sum256([]byte(key)), filepath.Base(from)))
-		tmp := dst + ".tmp"
-		_ = os.Remove(tmp)
-		if err := copyFileToStaged(from, tmp); err != nil {
-			return "", err
-		}
-		if err := os.Rename(tmp, dst); err != nil {
-			_ = os.Remove(tmp)
-			return "", err
-		}
-		return dst, nil
-	}))
-	return once.(func() (string, error))()
 }
 
 func copyFileToStaged(from, staged string) error {
@@ -243,29 +227,13 @@ func copyFileToStaged(from, staged string) error {
 func replaceFileErr(from, to string) error {
 	staged := to + ".new"
 	_ = os.Remove(staged)
-	linked := false
-	if info, err := os.Stat(from); err == nil && info.Mode()&0o111 == 0o111 {
-		err := os.Link(from, staged)
-		if err == nil {
-			linked = true
-		} else if errors.Is(err, syscall.EXDEV) && processDir != "" {
-			if local, cacheErr := cachedLocalBinary(from, info); cacheErr == nil {
-				if os.Link(local, staged) == nil {
-					linked = true
-				}
-			}
-		}
-	}
-	if !linked {
-		if err := copyFileToStaged(from, staged); err != nil {
-			return err
-		}
+	if err := copyFileToStaged(from, staged); err != nil {
+		return err
 	}
 	if err := os.Rename(staged, to); err != nil {
 		_ = os.Remove(staged)
 		return err
 	}
-	_ = os.Remove(staged)
 	return nil
 }
 

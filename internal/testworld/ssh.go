@@ -424,6 +424,7 @@ func (s *SSH) InstallBinary(remote *Stack, binary string) {
 		replaceFile(s.t, daemon, filepath.Join(filepath.Dir(target), "attnd"))
 	}
 	replaceFile(s.t, binary, target)
+	firstRun(s.t, target, remote.env())
 }
 
 func isFile(path string) bool {
