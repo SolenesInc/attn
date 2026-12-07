@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "673a80c86a5ee4eed824891ebb51481d2d458934",
+  "head": "fedfc03a4698ee69a53ab686feffa2f61038ec54",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 68.499,
+    "ranOn": "fedfc03a4698ee69a53ab686feffa2f61038ec54"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords",
+    "owner": "s-embf7q"
+  },
+  "recordings": []
+}

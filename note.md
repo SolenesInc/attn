@@ -1,0 +1,1 @@
+Test history now reads only the last 14 days, and `land`, `select` and `explain` fold receipts as they read them instead of holding every receipt in memory. On the Mac's spool, `explain` went from 13.5 GB to 55 MB and `select` from 12.3 GB to 3 GB, and `sync` now deletes spool files older than the window. A failure nobody reruns within 14 days stops counting.
