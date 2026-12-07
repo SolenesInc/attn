@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Removing scenario native-notebook-link-nav leaves following links in a notebook editor tile with no test",
+  "at": "2026-12-07T20:39:47.820Z",
+  "detail": "Commit 1c57f6e80 deleted the packaged-app scenario native-notebook-link-nav and said the promises stay covered by native wire tests. That is false for this one.\n\nTrigger: in a notebook editor tile, Cmd/Ctrl+press on a link (a sibling note, a note in another folder, a #heading, then a note whose relative image draws). Shipped, no feature gate.\nCode: native/crates/attn-app/src/notebook/editor/view.rs:541-556 -> notebook::follow_link (notebook/mod.rs:874-909; scroll_to_heading ~912; io::open). The only remaining related test is the pure resolver unit test notebook/links.rs:99. No wire test in native/crates/attn-app/tests/wire holds Cmd/Ctrl (world.gesture(|app| app.hold(..)), as in terminal_ids.rs and browser.rs:1516) and clicks notebook.tile.*.editor.line.* on a link. The markdown, asks and browser Cmd-click tests cover other components. Verified by a fresh subagent.\n\nFix: add one wire test in tests/wire/notebook that holds Cmd/Ctrl, clicks a link line, and asserts notebook.tile.n.document.title changes (sibling and other folder) and the caret or scroll lands on an anchor. Or restore the scenario."
+}
