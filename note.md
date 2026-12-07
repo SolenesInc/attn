@@ -1,0 +1,1 @@
+Add structured `reason=<reason>` tags on suppressed phone pushes and `bytes=<N> truncated=<bool> inline_reply=<bool>` tags on sent phone pushes in `daemon.log` so truncation, inline-reply, and bell/pause/automations-queue suppression hit rates can be audited directly from logs without logging message content.
