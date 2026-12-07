@@ -48,11 +48,11 @@ func everySessionOn(t *testing.T, s *testworld.Stack) map[protocol.SessionID]str
 	return out
 }
 
-func outpostLedgerRows(t *testing.T, s *testworld.Stack, all, closed bool) []string {
+func outpostLedgerRows(t *testing.T, s *testworld.Stack, profile string, all, closed bool) []string {
 	t.Helper()
 	app := s.App()
 	defer app.Close()
-	result := testworld.Request(app, protocol.SessionListMessage{Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr("ledger"), All: &all, Closed: &closed}, protocol.EventSessionListResult,
+	result := testworld.Request(app, protocol.SessionListMessage{Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr("ledger"), ProfileID: &profile, All: &all, Closed: &closed}, protocol.EventSessionListResult,
 		func(r protocol.SessionListResultMessage) bool { return r.RequestID == "ledger" })
 	if !result.Success || result.Result == nil {
 		t.Fatalf("outpost ledger: %+v", result)
@@ -148,7 +148,7 @@ func TestOutpostCopyFollowsTheHomeForItsTerminalsOnly(t *testing.T) {
 	}
 	closeRemote(remoteShell)
 	awaitCopy()
-	if closed := outpostLedgerRows(t, remote, false, true); len(closed) != 0 {
+	if closed := outpostLedgerRows(t, remote, p.SelectedProfile(), false, true); len(closed) != 0 {
 		t.Fatalf("a closed shell stayed in the outpost's copy: %v", closed)
 	}
 	kept := spawnRemote("kept shell", "kept")
@@ -165,7 +165,7 @@ func TestOutpostCopyFollowsTheHomeForItsTerminalsOnly(t *testing.T) {
 	stopRetries()
 	staged.Release()
 	awaitCopy()
-	if copied := outpostLedgerRows(t, remote, true, false); !reflect.DeepEqual(copied, []string{string(kept)}) {
+	if copied := outpostLedgerRows(t, remote, p.SelectedProfile(), true, false); !reflect.DeepEqual(copied, []string{string(kept)}) {
 		t.Fatalf("after a reconnect with 31 closed shells the outpost holds %v, want only the open shell %s", copied, kept)
 	}
 
@@ -277,7 +277,7 @@ func TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening(t *testing.
 	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool { return s.TerminalExit != nil && s.TerminalExit.Code == 0 })
 	testworld.AwaitSince(app, mark, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool { return e.Session != nil && string(e.Session.ID) == id })
 	requireStdout(t, home.Attn("session", "show", id), "state      closed", " by itself", "because    exited normally")
-	if rows := outpostLedgerRows(t, remote, false, true); slices.Contains(rows, id) {
+	if rows := outpostLedgerRows(t, remote, app.SelectedProfile(), false, true); slices.Contains(rows, id) {
 		t.Fatalf("the outpost closed its copy of %s itself: %v", id, rows)
 	}
 }
@@ -305,13 +305,13 @@ func TestARemoteShellThatOutlivesItsCloseEndsOnlyOnItsOutpost(t *testing.T) {
 		func(r protocol.SessionCloseResultMessage) bool { return string(r.SessionID) == id })
 	for {
 		applied.Await()
-		live := slices.Contains(outpostLedgerRows(t, remote, false, false), id)
+		live := slices.Contains(outpostLedgerRows(t, remote, app.SelectedProfile(), false, false), id)
 		applied.Release()
 		if !live {
 			break
 		}
 	}
-	if copied := outpostLedgerRows(t, remote, true, false); slices.Contains(copied, id) {
+	if copied := outpostLedgerRows(t, remote, app.SelectedProfile(), true, false); slices.Contains(copied, id) {
 		t.Fatalf("the outpost kept its copy of %s after the home closed it: %v", id, copied)
 	}
 	handled.Await()
@@ -393,7 +393,7 @@ func TestARemoteShellExitingAsItsHomeClosesItEndsOnlyOnItsOutpost(t *testing.T) 
 		func(r protocol.SessionCloseResultMessage) bool { return string(r.SessionID) == id })
 	for {
 		applied.Await()
-		copied := slices.Contains(outpostLedgerRows(t, remote, true, false), id)
+		copied := slices.Contains(outpostLedgerRows(t, remote, app.SelectedProfile(), true, false), id)
 		applied.Release()
 		if !copied {
 			break

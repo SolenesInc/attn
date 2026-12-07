@@ -71,6 +71,7 @@ go ./cmd/attnd TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart
 go ./cmd/attnd TestADaemonThatStartsWhileEnsureLooksKeepsItsSocket
 go ./cmd/attnd TestAnOutpostThatRejectedTheFolderListSyncsOnceTheCauseClears
 go ./cmd/attnd TestLauncherReadsRunOnTheNamedOutpost
+go ./cmd/attnd TestOutpostCopyFollowsTheHomeForItsTerminalsOnly
 go ./cmd/attnd TestEveryCommandStartsWithoutPayingForInitItNeverUses
 go ./cmd/attnd TestTerminalCLIWithoutShellIntegration
 go ./scripts/test-history TestSelectChoosesTheCheckoutsTestsFromItsHistory
