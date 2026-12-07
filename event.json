@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Old Android apps raise an audible alert on every silent clear (the daemon never checks the phone app's capability)",
+  "at": "2026-12-07T14:08:25.930Z",
+  "detail": "sendClear (internal/daemon/phone_push.go ~582) gates silent clears only on the relay's push_silent and the pairing having a push key; cloudlink.Pairing (link.go:36-43) carries no phone version/api and no api level was bumped. A pre-8a05f8225 Android app (AttnMessagingService.onMessageReceived) opens the clear payload; PushNote's constructor throws on missing home_name, PushNote.open returns null, and show(..., collapseKey, null) posts \"attn / An agent is waiting\" on the IMPORTANCE_HIGH channel.\nTrigger: upgraded daemon plus a phone app not yet updated, the normal upgrade order. Every session settle, return to working and ask close buzzes the phone. Old iOS is not affected (background push, no alert).\nFix: record the phone app's api/capability at hello (or add a push-capability field to the pairing) and send clears only to phones that declare they handle type \"clear\"; or send the clear in a form old apps drop.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/phone_push.go",
+    "line": 582
+  },
+  "culprit": "8a05f8225ef9087bde6b274e66d7594ccf6ee450"
+}
