@@ -1,0 +1,1 @@
+Trimmed packaged-app scenarios from 36 to 12 (removing 24 automation-API-only Linux scenarios whose checks belong in wire and stack tests) and cut Linux `app-acceptance` shards from 8 to 2 (~415 s → ~72 s Linux scenario sum).
