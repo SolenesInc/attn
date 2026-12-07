@@ -1,0 +1,1 @@
+Removed 28 dead/duplicate Go tests and 3 fuzz targets and fixed confirmed real-time waits (~139 test-s across Go and scenarios, 3.2x faster parallel `make test-scripts`), including draining `pty-host` subscribers on `finish_cleanup` (synchronized with `Session::attach`) so closed sessions end attached clients immediately instead of waiting 45 s.
