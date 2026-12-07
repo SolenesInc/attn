@@ -242,8 +242,7 @@ attention queue           agents outside the automations queue, in order of
    ├─ checkpoint (0..n)     a moment the supervisor judges one agent
    ├─ facts (1 per checkpoint)  what attn knows of the agent at that moment:
    │                        state, waits, wakes, delegates, seeds, PR watches
-   │                        and its automation: the next run, or that a newer
-   │                        session replaced this one
+   │                        and its automation
    ├─ verdict (1 per checkpoint)  open, quiet or finished, and the decider
    │                        (a rule or a model) that gave it
    └─ finished mark (at most 1 per agent)  the supervisor's mark that an agent
