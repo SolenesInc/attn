@@ -1,0 +1,1 @@
+Adds back the one check the 673a80c86 test trim dropped: a queued vent that the user files under "tools" must leave the upload outbox. Without it, a regression in SetVentKind would keep uploading the text while the app says it stays on this machine. Test only, no product change.
