@@ -87,7 +87,17 @@ fn start(daemon: Daemon) -> World {
 }
 
 pub(super) fn start_as(daemon: Daemon, session: Session) -> World {
-    let daemon = daemon.state(InitialStateMessage {
+    let mut world = start_with(daemon, session, |state| state);
+    world.open_desktop();
+    world
+}
+
+fn start_with(
+    daemon: Daemon,
+    session: Session,
+    shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
+) -> World {
+    let daemon = daemon.state(shape(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
             id: "work".into(),
@@ -98,10 +108,8 @@ pub(super) fn start_as(daemon: Daemon, session: Session) -> World {
         sessions: Some(vec![session]),
         desktops: Some(vec![desktop(pane("c"), 1)]),
         ..InitialStateMessage::new()
-    });
-    let mut world = World::start_sized(daemon, (1400.0, 900.0));
-    world.open_desktop();
-    world
+    }));
+    World::start_sized(daemon, (1400.0, 900.0))
 }
 
 pub(super) fn emit(world: &mut World, n: i64, fresh: bool, load: Value) {
@@ -2196,7 +2204,7 @@ fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_a
     assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
     assert_eq!(composed(&world), "pasted into chat");
 
-    press_chord(&mut world, "mod+shift+e");
+    press_chord(&mut world, "mod+alt+f");
     assert_eq!(
         focused(&world).as_deref(),
         Some("settings.route-picker.filter")
@@ -2208,7 +2216,7 @@ fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_a
         .unwrap_or_default();
     assert!(
         active_after_chord.starts_with("settings.route-picker.effort."),
-        "mod+shift+e jumps directly to effort selection, got {active_after_chord:?}"
+        "mod+alt+f jumps directly to effort selection, got {active_after_chord:?}"
     );
     press(&mut world, Key::Down);
     press(&mut world, Key::Enter);
@@ -2229,6 +2237,30 @@ fn many_turns(count: usize) -> Vec<Value> {
         entry += 1;
     }
     out
+}
+
+#[test]
+fn the_settle_chord_settles_the_chat_from_its_composer_and_the_chat_chords_leave_it_alone() {
+    let owed = Session {
+        turn_owed: Some(true),
+        ..sigma(None)
+    };
+    let mut world = start_with(Daemon::scripted(), owed, super::queue::queue);
+    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
+    world.settle();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.key(super::sidebar::chord(attn_app::Action::SessionSettle)));
+    world.settle();
+
+    assert_eq!(super::queue::sent_ids(&world, "settle_turn"), [SESSION]);
+    assert_ne!(
+        focused(&world).as_deref(),
+        Some("settings.route-picker.filter"),
+        "the settle chord does not open the model picker"
+    );
 }
 
 #[test]
