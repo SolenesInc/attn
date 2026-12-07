@@ -1,0 +1,1 @@
+Codex's Standard tier now names gpt-6.1-terra, the current Terra (gpt-5.6-terra's replacement; there is no gpt-6-terra). The attention supervisor's headless call and tier model calls on Codex fall back to it when the catalog names no Standard model, and attn prices it from OpenAI's model page ($1 in, $5 out per 1M tokens, half of gpt-5.6-terra or less).
