@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting TestATaskThatFailsForGoodLeavesOneWarningInItsProfile leaves task-failure notifications able to leak into other profiles' feeds unnoticed",
+  "at": "2026-12-07T23:16:47.508Z",
+  "detail": "673a80c86 deleted TestATaskThatFailsForGoodLeavesOneWarningInItsProfileWhoseRetryRequeuesIt. internal/daemon/notifications.go:268 and :280 (record.ProfileID = session.profileID in renderSessionActivityFailure / renderSessionTitleFailure). Trigger: a session in a non-default profile whose title or activity job dies for good (for example a 529). Without those lines the row is stored with profile_id='' and internal/store/notifications.go:144 (notificationsSeenBy = profile_id IN ('', ?)) shows it to every profile: Couldn't name \"<label>\" plus an open_session action leak into other profiles' feeds, and other profiles can mark it read. Silent. No other test fails a task in a non-default profile and lists notifications; mutating both lines leaves Notification|Task|Profile|Title|Activity tests green; the restored test fails. Verified by a fresh subagent. Fix (smallest guard): a profile-scoped feed assertion in a surviving test that fails a task (tasks_restart_wire_test.go or the headless task test): second profile, fail a task for its session, assert the default profile's feed is empty and the second profile's holds one warning. Do not restore the deleted file.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/notifications.go",
+    "line": 268
+  },
+  "culprit": "673a80c86a5ee4eed824891ebb51481d2d458934"
+}
