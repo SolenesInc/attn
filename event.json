@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Deleting TestForgetCrewLetterTranscriptRequiresConsent leaves 'conversation forget --unlink-crew-letters' able to delete a crew handoff letter unnoticed",
+  "at": "2026-12-07T23:03:03.737Z",
+  "detail": "53f32eef4 deleted TestForgetCrewLetterTranscriptRequiresConsent. Dropping the +\".json\" from the removal under --unlink-crew-letters at internal/daemon/conversation_ledger.go:331 makes 'attn conversation forget --unlink-crew-letters' delete the crew handoff letter (.md) while the CLI says \"letters are unchanged\". Every surviving caller passes unlinkCrewLetters=false, so no test fails. Verified by a fresh subagent. Fix (smallest guard): one wire test in conversation_ledger_wire_test.go with the flag true. Do not restore the deleted file."
+}
