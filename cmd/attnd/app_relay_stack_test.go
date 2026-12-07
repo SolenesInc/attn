@@ -167,6 +167,7 @@ func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpe
 	if health := healthOf(t, w.home); health["home"] != nil {
 		t.Fatalf("/health on the home names a home elsewhere: %v", health["home"])
 	}
+	awaitMachineNotebook(t, w.app, row.ID, protocol.OutpostNotebookStateInSync)
 	relayed := w.laptop.TrustedApp()
 	seed := plant(t, w.home, "Laptop files", "-m", "Files the laptop's app brings in and takes out")
 	transfer := func(msg protocol.SeedArtifactTransferMessage) protocol.SeedArtifactTransferResultMessage {
