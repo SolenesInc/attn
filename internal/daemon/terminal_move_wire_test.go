@@ -185,6 +185,10 @@ func TestTerminalMoveReachesShellsAcrossDesktopsAndHonorsProfiles(t *testing.T) 
 		}
 	}
 	terminalDo[protocol.TerminalMoveResult](t, cli, "terminal move", caller, map[string]any{"terminal": string(shell.TerminalID), "desktop": "1"})
+	err := cli.RunCommand("terminal send", caller, map[string]any{"terminal": string(opener), "text": "never typed"}, new(map[string]any))
+	if err == nil || !strings.Contains(err.Error(), "delegation-chain rule") {
+		t.Fatalf("typing into an agent outside the caller's chain: %v", err)
+	}
 	startConfiguredChief(t, w, cli)
 	chief := chiefSession(t, cli)
 	terminalDo[protocol.TerminalMoveResult](t, cli, "terminal move", chief, map[string]any{"terminal": string(caller), "desktop": "8"})
@@ -192,7 +196,7 @@ func TestTerminalMoveReachesShellsAcrossDesktopsAndHonorsProfiles(t *testing.T) 
 	profile := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Other"}, id).Profile
 	otherApp := w.AppOn(profile.ID)
 	foreign := w.Spawn(otherApp, fakeagent.Claude, w.Path("foreign"))
-	err := cli.RunCommand("terminal move", caller, map[string]any{"terminal": otherApp.Terminal(foreign), "desktop": "8"}, new(protocol.TerminalMoveResult))
+	err = cli.RunCommand("terminal move", caller, map[string]any{"terminal": otherApp.Terminal(foreign), "desktop": "8"}, new(protocol.TerminalMoveResult))
 	if err == nil || !strings.Contains(err.Error(), "not found in the caller's profile") {
 		t.Fatalf("foreign terminal must not be found: %v", err)
 	}

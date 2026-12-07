@@ -74,6 +74,19 @@ func TestClosedCrewDaysKeepTheirTranscripts(t *testing.T) {
 			s.Start()
 			read = s.Attn("session", "transcript", target)
 			requireStdout(t, read, "Keep the reasons beside the decision.")
+			if agent == fakeagent.Claude {
+				filed, err := os.ReadFile(handoff.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				requireStdout(t, s.Attn("conversation", "forget", target, "--unlink-crew-letters"), "trellis "+letter, "letters are unchanged")
+				if kept, err := os.ReadFile(handoff.Path); err != nil || string(kept) != string(filed) {
+					t.Fatalf("forgetting the transcript changed the letter: %q, %v", kept, err)
+				}
+				if _, err := os.Stat(handoff.Path + ".json"); !os.IsNotExist(err) {
+					t.Fatalf("the letter's session record survived the unlink: %v", err)
+				}
+			}
 		})
 	}
 }

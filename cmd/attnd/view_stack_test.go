@@ -111,4 +111,11 @@ func TestAKeptViewThatRunsNothingDrawsFromTheHomeWhileTheOutpostItWasKeptFromIsO
 	if !strings.HasPrefix(read.Path, home.Dir) || len(read.Commands) != 1 {
 		t.Fatalf("where, once an edit on the home gave it a command again, reads %+v; want it with its command from the home's folder %s", read, home.Dir)
 	}
+
+	requireStdout(t, home.Attn("view", "export", "where", "--to", exported))
+	unsaved := fileText(t, filepath.Join(exported, "view.md")) + "\nWords an export must not replace.\n"
+	writeView(t, exported, unsaved, map[string]string{})
+	if refused := home.Attn("view", "export", "where", "--to", exported); refused.Code == 0 || !strings.Contains(refused.Stderr, "wrote nothing") || fileText(t, filepath.Join(exported, "view.md")) != unsaved {
+		t.Fatalf("exporting over a folder holding unsaved words exited %d with %q and left %q; want a refusal that leaves them", refused.Code, refused.Stderr, fileText(t, filepath.Join(exported, "view.md")))
+	}
 }

@@ -86,10 +86,13 @@ func TestAFramedSessionIsAKnownSessionOfTheAskingProfile(t *testing.T) {
 			return fmt.Sprint(result), err
 		}
 
-		for name, args := range map[string]map[string]any{"agent list": {}, "session list": {"all": true}} {
-			listed, err := run("closer", name, args)
+		for _, call := range []struct {
+			name string
+			args map[string]any
+		}{{"agent list", map[string]any{}}, {"session list", map[string]any{"all": true}}, {"session list", map[string]any{"tree": true}}} {
+			listed, err := run("closer", call.name, call.args)
 			if err != nil || strings.Contains(listed, "stranger") || !strings.Contains(listed, "neighbour") {
-				t.Errorf("%s as a closed session of the profile = %v, %v, want neighbour and not stranger", name, listed, err)
+				t.Errorf("%s %v as a closed session of the profile = %v, %v, want neighbour and not stranger", call.name, call.args, listed, err)
 			}
 		}
 		if _, err := run("closer", "agent peek", map[string]any{"target": "stranger"}); client.ErrorCode(err) != "session_not_found" {
