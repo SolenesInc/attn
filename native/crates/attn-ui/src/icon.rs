@@ -211,6 +211,30 @@ outline!(
 );
 outline!(PLUS, 16.0, "1.6", r#"<path d="M8 3v10M3 8h10"/>"#);
 outline!(
+    REPOSITORY,
+    16.0,
+    "1.4",
+    r#"<path d="M3.5 2.5h8.5v10H5a1.5 1.5 0 0 0-1.5 1.5z"/><path d="M3.5 14V3.5"/><path d="M6 5.5h3.5"/>"#
+);
+outline!(
+    CLONE,
+    16.0,
+    "1.4",
+    r#"<circle cx="5" cy="4" r="1.5"/><circle cx="5" cy="12" r="1.5"/><circle cx="11" cy="6" r="1.5"/><path d="M5 5.5v5M11 7.5c0 2-2 2.5-6 3"/>"#
+);
+outline!(
+    ROUTE,
+    16.0,
+    "1.4",
+    r#"<circle cx="3.5" cy="8" r="1.6"/><path d="M5 8h3M8 8c2 0 2-4 4.5-4M8 8c2 0 2 4 4.5 4"/><path d="m11 2.6 1.6 1.4L11 5.4M11 10.6l1.6 1.4-1.6 1.4"/>"#
+);
+outline!(
+    PIN,
+    16.0,
+    "1.4",
+    r#"<path d="M9.6 2.4l4 4-1.7.7-2.4 2.4.2 2.5-1 1-5.7-5.7 1-1 2.5.2 2.4-2.4z"/><path d="M5.2 10.8 2.4 13.6"/>"#
+);
+outline!(
     MAIN_BRANCH,
     16.0,
     "1.6",

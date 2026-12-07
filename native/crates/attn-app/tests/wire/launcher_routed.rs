@@ -347,29 +347,57 @@ fn rows(world: &World) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Each place's name and what it draws, under the headings the list draws.
+/// How many lines of text the element keyed `key` draws, by where its words stand.
+fn text_lines(world: &World, key: &str) -> usize {
+    let all = world.runtime().elements();
+    let Some(outer) = all.iter().find(|e| e.key.as_deref() == Some(key)) else {
+        return 0;
+    };
+    let mut middles: Vec<f32> = all
+        .iter()
+        .filter(|e| e.text.as_deref().is_some_and(|t| !t.trim().is_empty()))
+        .filter(|e| {
+            std::iter::successors(Some(*e), |e| e.parent.map(|p| &all[p]))
+                .any(|a| a.path == outer.path)
+        })
+        .map(|e| e.rect[1] + e.rect[3] / 2.0)
+        .collect();
+    middles.sort_by(f32::total_cmp);
+    middles.dedup_by(|a, b| (*a - *b).abs() < 4.0);
+    middles.len()
+}
+
+/// Each place's name and what it draws, under the headings the list draws, a pinned machine's
+/// heading ending in "pinned".
 fn places(world: &World) -> Vec<String> {
     const ROW: &str = "new-session.places.row.";
     const HEADING: &str = "new-session.places.machine.";
-    world
-        .runtime()
-        .elements()
-        .iter()
-        .filter_map(|e| {
-            let key = e.key.as_deref()?;
-            let row = key.strip_prefix(ROW).is_some_and(|i| !i.contains('.'));
-            let heading = key.starts_with(HEADING);
-            (row || heading).then(|| {
-                let drawn = super::drawn_words(world, key).unwrap_or_default();
-                let words = drawn
-                    .split(' ')
-                    .filter(|w| !is_age(w))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                if heading { format!("# {words}") } else { words }
-            })
-        })
-        .collect()
+    let mut listed: Vec<String> = Vec::new();
+    for e in world.runtime().elements() {
+        let Some(key) = e.key.as_deref() else {
+            continue;
+        };
+        let row = key.strip_prefix(ROW).is_some_and(|i| !i.contains('.'));
+        let heading = key.strip_prefix(HEADING);
+        if heading.is_some_and(|i| i.ends_with(".pin")) {
+            if let Some(last) = listed.last_mut() {
+                last.push_str(" pinned");
+            }
+            continue;
+        }
+        let heading = heading.is_some_and(|i| !i.contains('.'));
+        if !(row || heading) {
+            continue;
+        }
+        let drawn = super::drawn_words(world, key).unwrap_or_default();
+        let words = drawn
+            .split(' ')
+            .filter(|w| !w.is_empty() && !is_age(w))
+            .collect::<Vec<_>>()
+            .join(" ");
+        listed.push(if heading { format!("# {words}") } else { words });
+    }
+    listed
 }
 
 /// The age a clone's last start shows, which depends on the wall clock.
@@ -404,6 +432,17 @@ fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it()
         ["attn", "notes"],
         "attn on two machines and notes on two machines are one row each: {listed:?}"
     );
+    assert!(
+        listed[0].1.starts_with("attn acme/attn") && listed[1].1.starts_with("notes ~/notes"),
+        "a repository says its owner/name and a folder its path, after its name: {listed:?}"
+    );
+    for (i, (name, _)) in listed.iter().enumerate() {
+        assert_eq!(
+            text_lines(&world, &format!("new-session.row.{i}")),
+            1,
+            "{name} draws on one line"
+        );
+    }
     for (name, drawn) in &listed {
         for machine in ["ai-sandbox", "Mac", super::this_machine_title()] {
             assert!(!drawn.contains(machine), "{name} names a machine: {drawn}");
@@ -458,14 +497,14 @@ fn right_lists_auto_each_clone_under_its_machine_and_clone_here_and_typing_filte
         places(&world),
         [
             "Auto",
-            "# MAC",
-            "attn main",
-            "attn-automations automations",
-            "# AI-SANDBOX",
-            "attn main",
-            "# LAB",
+            "# Mac",
+            "attn ~/projects/attn · main ›",
+            "attn-automations ~/projects/attn-automations · automations ›",
+            "# ai-sandbox",
+            "attn /home/me/projects/attn · main ›",
+            "# lab",
             "clone here",
-            "# FIELD-LAB",
+            "# field-lab",
             "lost",
         ]
     );
@@ -477,13 +516,22 @@ fn right_lists_auto_each_clone_under_its_machine_and_clone_here_and_typing_filte
     );
 
     type_text(&mut world, "sandbox");
-    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+    assert_eq!(
+        places(&world),
+        ["# ai-sandbox", "attn /home/me/projects/attn · main ›"]
+    );
 
     for _ in 0.."sandbox".len() {
         press(&mut world, Key::Backspace);
     }
     type_text(&mut world, "automations");
-    assert_eq!(places(&world), ["# MAC", "attn-automations automations"]);
+    assert_eq!(
+        places(&world),
+        [
+            "# Mac",
+            "attn-automations ~/projects/attn-automations · automations ›"
+        ]
+    );
     press(&mut world, Key::Enter);
 
     let sent = spawns(&world);
@@ -500,7 +548,7 @@ fn clone_here_starts_the_repository_on_that_machine() {
     type_text(&mut world, "lab");
     assert_eq!(
         places(&world),
-        ["# LAB", "clone here", "# FIELD-LAB", "lost"]
+        ["# lab", "clone here", "# field-lab", "lost"]
     );
 
     press(&mut world, Key::Enter);
@@ -526,7 +574,10 @@ fn right_on_a_clone_opens_its_worktrees_on_its_machine_and_escape_comes_back() {
     assert!(!options(&world, "new-session.where.row.").is_empty());
 
     press(&mut world, Key::Escape);
-    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+    assert_eq!(
+        places(&world),
+        ["# ai-sandbox", "attn /home/me/projects/attn · main ›"]
+    );
 }
 
 #[test]
@@ -541,13 +592,25 @@ fn the_pin_and_the_default_clone_are_sent_and_marked_and_undone_by_the_same_chor
         (pins[0]["identity"].as_str(), pins[0]["machine"].as_str()),
         (Some(IDENTITY), Some(SANDBOX))
     );
-    assert_eq!(places(&world), ["# AI-SANDBOX ◆", "attn main"]);
+    assert_eq!(
+        places(&world),
+        [
+            "# ai-sandbox pinned",
+            "attn /home/me/projects/attn · main ›"
+        ]
+    );
 
     chord(&mut world, default_chord());
     let defaults = world.daemon.sent_of("repository_default_clone");
     assert_eq!(defaults[0]["machine"], SANDBOX);
     assert_eq!(defaults[0]["path"], ATTN);
-    assert_eq!(places(&world), ["# AI-SANDBOX ◆", "attn ★ main"]);
+    assert_eq!(
+        places(&world),
+        [
+            "# ai-sandbox pinned",
+            "attn /home/me/projects/attn · main ★ ›"
+        ]
+    );
 
     chord(&mut world, pin_chord());
     chord(&mut world, default_chord());
@@ -565,7 +628,10 @@ fn the_pin_and_the_default_clone_are_sent_and_marked_and_undone_by_the_same_chor
         "the second press clears: {:?}",
         defaults[1]
     );
-    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+    assert_eq!(
+        places(&world),
+        ["# ai-sandbox", "attn /home/me/projects/attn · main ›"]
+    );
 
     press(&mut world, Key::Escape);
     chord(&mut world, pin_chord());
@@ -609,7 +675,7 @@ fn a_mixed_case_owner_and_name_pinned_from_its_places_shows_the_pin_and_unpins_w
     type_text(&mut world, "sandbox");
 
     chord(&mut world, pin_chord());
-    assert_eq!(places(&world), ["# AI-SANDBOX ◆", "clone here"]);
+    assert_eq!(places(&world), ["# ai-sandbox pinned", "clone here"]);
 
     chord(&mut world, pin_chord());
     let pins = world.daemon.sent_of("repository_pin");
@@ -619,7 +685,7 @@ fn a_mixed_case_owner_and_name_pinned_from_its_places_shows_the_pin_and_unpins_w
         "the second press unpins: {:?}",
         pins[1]
     );
-    assert_eq!(places(&world), ["# AI-SANDBOX", "clone here"]);
+    assert_eq!(places(&world), ["# ai-sandbox", "clone here"]);
 }
 
 #[test]
@@ -632,7 +698,10 @@ fn a_machine_prefix_sends_that_machine_and_lists_only_its_places() {
     );
 
     press(&mut world, Key::Right);
-    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+    assert_eq!(
+        places(&world),
+        ["# ai-sandbox", "attn /home/me/projects/attn · main ›"]
+    );
     press(&mut world, Key::Escape);
 
     press(&mut world, Key::Enter);

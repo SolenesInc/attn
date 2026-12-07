@@ -64,6 +64,7 @@ pub struct ListRow {
     value: Option<String>,
     subtitle: Option<El>,
     subtitle_key: Option<String>,
+    detail: Option<Said>,
     tags: Vec<El>,
     asides: Vec<El>,
     badges: Vec<El>,
@@ -126,6 +127,7 @@ impl ListRow {
             value: None,
             subtitle: None,
             subtitle_key: None,
+            detail: None,
             tags: Vec::new(),
             asides: Vec::new(),
             badges: Vec::new(),
@@ -489,6 +491,13 @@ impl ListRow {
     ) -> Self {
         self.subtitle_key = Some(key.into());
         self.subtitle(subtitle, t)
+    }
+
+    /// What the row is, in quiet ink after the title on its line, such as a repository's
+    /// `owner/name` or a folder's path: cut short, it gives way before the title.
+    pub fn detail(mut self, detail: impl Into<Said>) -> Self {
+        self.detail = Some(detail.into());
+        self
     }
 
     /// A tag or a badge right after the title, on its line.
@@ -863,7 +872,21 @@ impl ListRow {
                 one_line(words(said, kind, ink).key(title_key))
             }
         });
-        let title = title.map(|title| title.min_w(TITLE_FLOOR));
+        let title = match self.detail {
+            Some(_) => title,
+            None => title.map(|title| title.min_w(TITLE_FLOOR)),
+        };
+        let detail_key = format!("{}.detail", self.key);
+        let detail_ink = if self.dimmed {
+            t.text_tertiary
+        } else {
+            t.text_muted
+        };
+        let detail = self.detail.map(|said| {
+            one_line(words(said, Type::Small, detail_ink).key(detail_key))
+                .shrink_first()
+                .min_w(0.0)
+        });
         let titled = title.is_some();
         let subtitle_key = self
             .subtitle_key
@@ -909,7 +932,11 @@ impl ListRow {
                 None,
             ),
             (false, true, true) => (
-                title_line.h(band).items_center().children(title),
+                title_line
+                    .h(band)
+                    .items_center()
+                    .children(title)
+                    .children(detail),
                 Some(part(
                     door::gap(row().items_center(), Space::S6).children(self.tags),
                     "tags",
@@ -922,10 +949,18 @@ impl ListRow {
                     .children(
                         title.map(|title| part(on_band(title).shrink().min_w(0.0), "title-band")),
                     )
+                    .children(detail)
                     .children(self.tags),
                 None,
             ),
-            (false, false, _) => (title_line.h(band).items_center().children(title), None),
+            (false, false, _) => (
+                title_line
+                    .h(band)
+                    .items_center()
+                    .children(title)
+                    .children(detail),
+                None,
+            ),
         };
         let gives_way = |e: El| {
             if hovering {

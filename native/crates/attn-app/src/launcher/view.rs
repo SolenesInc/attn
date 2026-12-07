@@ -455,6 +455,45 @@ fn section_of(key: String, parts: &[(String, bool)], t: &Tokens) -> El {
     finder::heading(GroupHead::new(key, label).name_el(line).heading().build(t))
 }
 
+/// A routed list's heading, small and quiet as its words are written, such as Recent or a
+/// machine's name, with a pin after the machine the repository is pinned to.
+fn quiet_section(key: String, title: &str, pinned: bool, t: &Tokens) -> El {
+    let said = Inline::joined()
+        .child(
+            words(title.to_owned(), Type::Small, t.text_tertiary)
+                .single_line()
+                .truncate()
+                .shrink(),
+        )
+        .children(pinned.then(|| pin(format!("{key}.pin"), t)));
+    let label = if pinned {
+        format!("{title}, pinned")
+    } else {
+        title.to_owned()
+    };
+    finder::heading(GroupHead::new(key, label).name_el(said).heading().build(t))
+}
+
+/// The mark of a repository pinned to a machine, in the accent.
+fn pin(key: String, t: &Tokens) -> El {
+    icon(&icon::PIN, IconSize::Small, t.accent)
+        .key(key)
+        .label("pinned")
+}
+
+/// The end of a routed row: › when → opens it further, else the room it would take, so the
+/// marks before it line up.
+fn chevron(opens: bool, t: &Tokens) -> El {
+    row()
+        .w(CHEVRON_W)
+        .justify_end()
+        .children(opens.then(|| words("›", Type::Small, t.text_dimmed).single_line()))
+        .a11y_hidden()
+}
+
+/// The chevron column: one `›` in `Small`.
+const CHEVRON_W: f32 = 10.0;
+
 /// How tall the list under the field gets before it scrolls: seven rows of two lines.
 const LIST_H: f32 = 340.0;
 
@@ -546,7 +585,19 @@ fn locations(
     };
     let mut children = Vec::new();
     for (i, r) in rows.iter().enumerate() {
-        if i == 0 || grouped(rows[i - 1].kind) != grouped(r.kind) {
+        let recent = matches!(grouped(r.kind), Kind::Recent);
+        if launcher.routed() && recent {
+            if (i == 0 || grouped(rows[i - 1].kind) != Kind::Recent)
+                && launcher.query.text.is_empty()
+            {
+                children.push(quiet_section(
+                    format!("{w}.section.{i}"),
+                    "Recent",
+                    false,
+                    t,
+                ));
+            }
+        } else if i == 0 || grouped(rows[i - 1].kind) != grouped(r.kind) {
             let parts = match r.kind {
                 Kind::Recent | Kind::Repository => vec![("Recent".to_owned(), false)],
                 Kind::Machine => vec![("Browse a machine".to_owned(), false)],
@@ -555,9 +606,6 @@ fn locations(
             };
             children.push(section_of(format!("{w}.section.{i}"), &parts, t));
         }
-        let dup = rows
-            .iter()
-            .any(|o| o.name == r.name && o.kind == r.kind && o.path != r.path);
         children.push(location_row(
             state,
             launcher,
@@ -565,7 +613,6 @@ fn locations(
             r,
             selected == Some(i),
             terminal,
-            dup,
             t,
         ));
     }
@@ -702,12 +749,12 @@ fn location_row(
     r: &Row,
     highlighted: bool,
     terminal: bool,
-    dup: bool,
     t: &Tokens,
 ) -> El {
     let which = launcher.which;
     let w = which.key();
     let outposts = outposts(state);
+    let routed = launcher.routed();
     let host = r.host.as_deref();
     let identity = r.identity.as_deref().unwrap_or_default();
     let cold = r.kind == Kind::Repository && routed::cold(launcher, identity);
@@ -716,6 +763,7 @@ fn location_row(
         _ => r.name.clone(),
     };
     let detail = match r.kind {
+        Kind::Recent if routed => Some(Said::from(launcher.display(state, &r.path, host))),
         Kind::Recent => Some(Said::parts([Part::Code(
             launcher.display(state, &r.path, host),
         )])),
@@ -736,8 +784,7 @@ fn location_row(
             )),
         ])),
         Kind::Folder => None,
-        Kind::Repository => (dup || cold || identity.rsplit('/').next() != Some(r.name.as_str()))
-            .then(|| Said::parts([Part::Text(routed::short(identity))])),
+        Kind::Repository => Some(Said::from(routed::short(identity))),
     };
     let badge_key = format!("{w}.row.{i}.badge");
     let lacks = r.kind == Kind::Repository
@@ -745,8 +792,13 @@ fn location_row(
             || matches!(launcher.address(state), Address::Search { machine: Some(m), .. }
                 if routed::lacks(launcher, identity, m.host.as_deref(), state)));
     let pinned = (r.kind == Kind::Repository && launcher.pinned_to(identity).is_some())
-        .then(|| quiet("◆".to_owned(), t).key(format!("{w}.row.{i}.pin")));
-    let clone = lacks.then(|| quiet("clone".to_owned(), t).key(badge_key.clone()));
+        .then(|| pin(format!("{w}.row.{i}.pin"), t));
+    let clone = lacks.then(|| {
+        words("clone", Type::Small, t.accent)
+            .key(badge_key.clone())
+            .label("clone")
+            .single_line()
+    });
     let badge = r.repo_root.as_ref().and_then(|root| {
         if !terminal && (r.kind == Kind::Recent || highlighted) {
             Some(match memory(state, root, host) {
@@ -760,15 +812,15 @@ fn location_row(
     let reach = host.map(|h| outpost(outposts, h).map(|o| o.reach.clone()));
     let machine = (matches!(r.kind, Kind::Recent | Kind::Elsewhere)
         && offered(state, outposts).several()
-        && !launcher.routed())
-    .then(|| {
-        machine_tag(
-            format!("{w}.row.{i}.machine"),
-            &offered(state, outposts),
-            host,
-            t,
-        )
-    });
+        && !routed)
+        .then(|| {
+            machine_tag(
+                format!("{w}.row.{i}.machine"),
+                &offered(state, outposts),
+                host,
+                t,
+            )
+        });
     let unreachable = r.kind != Kind::Machine
         && reach
             .as_ref()
@@ -779,23 +831,31 @@ fn location_row(
         .map(|seen| age(seen, state.window.now_ms))
         .filter(|a| !a.is_empty());
     let mark = match r.kind {
+        Kind::Recent if routed => &icon::FOLDER,
         Kind::Recent => &icon::RECENT,
         Kind::Folder if r.repo_root.is_some() => &icon::REPO,
         Kind::Folder => &icon::FOLDER,
         Kind::Machine => &icon::MACHINE,
         Kind::Elsewhere => &icon::ELSEWHERE,
-        Kind::Repository => &icon::REPO,
+        Kind::Repository if cold => &icon::DOWNLOAD,
+        Kind::Repository => &icon::REPOSITORY,
     };
     let mut line = list_row(format!("{w}.row.{i}"), &name, highlighted)
         .lead(glyph(mark, highlighted, t))
         .dimmed(unreachable);
-    if let Some(detail) = &detail {
-        line = line.subtitle(detail.clone(), t);
-    }
+    line = match (&detail, routed) {
+        (Some(detail), true) => line.detail(detail.clone()),
+        (Some(detail), false) => line.subtitle(detail.clone(), t),
+        (None, _) => line,
+    };
     for aside in badge.into_iter().chain(clone).chain(pinned).chain(machine) {
         line = line.aside(aside);
     }
-    if let Some(age) = age {
+    if routed {
+        line = line
+            .aside(age_column(age.unwrap_or_default(), t))
+            .aside(chevron(r.kind == Kind::Repository, t));
+    } else if let Some(age) = age {
         line = line.aside(age_column(age, t));
     }
     let picked = r.clone();
@@ -833,34 +893,52 @@ fn places_list(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         if let Some(spot) = spot
             && (i == 0 || rows[i - 1].spot().map(|s| &s.id) != Some(&spot.id))
         {
-            let mut title = spot.name.clone();
-            if pinned == Some(spot.id.as_str()) {
-                title.push_str(" ◆");
-            }
-            children.push(section(format!("{w}.places.machine.{i}"), &title, t));
+            children.push(quiet_section(
+                format!("{w}.places.machine.{i}"),
+                &spot.name,
+                pinned == Some(spot.id.as_str()),
+                t,
+            ));
         }
         let on = highlighted == Some(i);
         let key = format!("{w}.places.row.{i}");
         let line = match r {
             PlaceRow::Auto => {
-                let line = list_row(key.clone(), "Auto", on).lead(glyph(&icon::MACHINES, on, t));
-                match pinned.and_then(|id| {
+                let line = list_row(key.clone(), "Auto", on).lead(glyph(&icon::ROUTE, on, t));
+                let line = match pinned.and_then(|id| {
                     launcher
                         .repositories()
                         .iter()
                         .flat_map(|r| &r.places)
                         .find(|p| p.machine == id)
                 }) {
-                    Some(place) => line.aside(quiet(format!("◆ {}", place.name), t)),
+                    Some(place) => line.aside(
+                        Inline::joined()
+                            .key(format!("{key}.pinned"))
+                            .label(format!("pinned to {}", place.name))
+                            .child(pin(format!("{key}.pin"), t))
+                            .child(quiet(place.name.clone(), t)),
+                    ),
                     None => line,
-                }
+                };
+                line.aside(chevron(false, t))
             }
             PlaceRow::Clone { spot, path, branch } => {
+                let shown = launcher.display(state, path, spot.host.as_deref());
+                let detail = match branch.as_str() {
+                    "" => shown,
+                    branch => format!("{shown} · {branch}"),
+                };
                 let mut line = list_row(key.clone(), paths::basename(path), on)
-                    .lead(glyph(&icon::BRANCH, on, t))
-                    .subtitle(Said::parts([Part::Text(branch.clone())]), t);
+                    .lead(glyph(&icon::CLONE, on, t))
+                    .detail(detail);
                 if launcher.default_clone(&places.identity, &spot.id) == Some(path.as_str()) {
-                    line = line.aside(quiet("★".to_owned(), t).key(format!("{key}.default")));
+                    line = line.aside(
+                        words("★", Type::Small, t.accent)
+                            .key(format!("{key}.default"))
+                            .label("default clone")
+                            .single_line(),
+                    );
                 }
                 let seen = recents
                     .iter()
@@ -871,17 +949,19 @@ fn places_list(state: &State, launcher: &Launcher, t: &Tokens) -> El {
                     .map(|l| l.last_seen.as_str())
                     .max()
                     .map(|seen| age(seen, state.window.now_ms))
-                    .filter(|a| !a.is_empty());
-                match seen {
-                    Some(seen) => line.aside(age_column(seen, t)),
-                    None => line,
-                }
+                    .unwrap_or_default();
+                line.aside(age_column(seen, t)).aside(chevron(true, t))
             }
-            PlaceRow::CloneHere { .. } => {
-                list_row(key.clone(), "clone here", on).lead(glyph(&icon::PLUS, on, t))
-            }
+            PlaceRow::CloneHere { .. } => list_row(key.clone(), "clone here", on)
+                .title_el(words("clone here", Type::Body, t.text_muted).single_line())
+                .lead(glyph(&icon::DOWNLOAD, on, t)),
             PlaceRow::Away { why, .. } => list_row(key.clone(), why, on)
-                .lead(glyph(&icon::MACHINE, on, t))
+                .title_el(words(why.clone(), Type::Body, t.text_dimmed).single_line())
+                .lead(icon(
+                    &icon::MACHINE,
+                    IconSize::Regular,
+                    if on { t.accent } else { t.text_dimmed },
+                ))
                 .dimmed(true),
         };
         let picked = r.clone();
@@ -1180,7 +1260,7 @@ fn status_line(state: &State, launcher: &Launcher, address: &Address) -> Option<
                 "asking the machines for their repositories".to_owned(),
                 false,
             )),
-            _ => launcher.unanswered().map(|note| (note, true)),
+            _ => launcher.unanswered().map(|note| (note, false)),
         };
     }
     match address {

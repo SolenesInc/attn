@@ -4081,6 +4081,19 @@ fn launcher_routed(dark: bool, step: Routed) {
                 ],
                 ..RepositoriesReadResultMessage::new()
             })
+        })
+        .on("browse_directory", |r: &Request| {
+            let home = if r["host"].as_str().is_some_and(|h| !h.is_empty()) {
+                OMA
+            } else {
+                AIR
+            };
+            message(BrowseDirectoryResultMessage {
+                success: true,
+                directory: home.into(),
+                home_path: Some(home.into()),
+                ..BrowseDirectoryResultMessage::new()
+            })
         });
     let mut world = start(daemon);
     press(&mut world, Action::SessionNew);
