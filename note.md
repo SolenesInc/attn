@@ -1,0 +1,3 @@
+Adds experimental focus-gated desktop audio channels (`desktop_audio_enabled`, off by default) for approvals, errors, asks, owed turns, and finished delegations or automations, with zero protocol changes and zero idle timers or repaints.
+
+Cues follow process-wide window focus (including popped-out tile windows) and screen lock state, coalesce back-to-back transitions by priority within a 250ms wall-clock window, play via embedded `subtle`/`crisp` WAV packs or system/custom sounds (`NSSound` on macOS, `pw-play`/`paplay` on Linux), and can be configured and previewed in Settings → Attention queue.
