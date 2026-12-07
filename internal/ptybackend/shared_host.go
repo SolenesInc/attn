@@ -21,8 +21,6 @@ import (
 	"github.com/victorarias/attn/internal/ptyworker"
 )
 
-var sharedHostIdleTimeout time.Duration
-
 type hostIncarnation struct {
 	socketPath   string
 	controlToken string
@@ -740,8 +738,8 @@ func (b *WorkerBackend) prepareSharedHostLaunch(artifact ptyhost.Artifact) (shar
 		"--host-registry-path", registryPath,
 		"--control-token", token,
 	}
-	if sharedHostIdleTimeout > 0 {
-		args = append(args, "--idle-timeout-ms", strconv.FormatInt(sharedHostIdleTimeout.Milliseconds(), 10))
+	if b.cfg.sharedHostIdleTimeout > 0 {
+		args = append(args, "--idle-timeout-ms", strconv.FormatInt(b.cfg.sharedHostIdleTimeout.Milliseconds(), 10))
 	}
 	cmd := exec.Command(artifact.Path, args...)
 	logPath := ptyhost.LogPath(b.cfg.DataRoot, b.cfg.DaemonInstanceID)

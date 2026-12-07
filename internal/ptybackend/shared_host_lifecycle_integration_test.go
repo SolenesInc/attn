@@ -93,11 +93,8 @@ func TestSharedHost_RetiredHostRelaunchAcceptsInputAndResize(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-retire-")
 	stopHostsAtCleanup(t, root)
-	previousIdle := sharedHostIdleTimeout
-	sharedHostIdleTimeout = 2 * time.Second
-	t.Cleanup(func() { sharedHostIdleTimeout = previousIdle })
 
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-retire", BinaryPath: binary})
+	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-retire", BinaryPath: binary, sharedHostIdleTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,10 +268,7 @@ func TestSharedHost_UnusedHostRetiresOnItsOwn(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-unused-")
 	stopHostsAtCleanup(t, root)
-	previousIdle := sharedHostIdleTimeout
-	sharedHostIdleTimeout = 2 * time.Second
-	t.Cleanup(func() { sharedHostIdleTimeout = previousIdle })
-	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-unused", BinaryPath: binary})
+	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-unused", BinaryPath: binary, sharedHostIdleTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

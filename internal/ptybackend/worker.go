@@ -52,6 +52,8 @@ type WorkerBackendConfig struct {
 	OnTerminalBuild  func(id harness.TerminalID)
 
 	OnSharedArtifactRejected func(SharedArtifactRejection) error
+
+	sharedHostIdleTimeout time.Duration
 }
 
 type workerSession struct {
