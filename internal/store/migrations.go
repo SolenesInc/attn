@@ -325,9 +325,27 @@ func OpenDBAtSchemaVersion(dbPath string, version int) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	history, err := readMigrationHistory(db)
+	empty, err := isEmptyDatabase(db)
+	if err == nil && empty {
+		image, ok, imgErr := schemaImageAt(version)
+		if imgErr != nil {
+			db.Close()
+			return nil, imgErr
+		}
+		if ok {
+			if err := copySchemaImage(db, image); err != nil {
+				db.Close()
+				return nil, err
+			}
+			return db, nil
+		}
+	}
 	if err == nil {
-		err = applyPendingMigrations(db, history, version)
+		var history migrationHistory
+		history, err = readMigrationHistory(db)
+		if err == nil {
+			err = applyPendingMigrations(db, history, version)
+		}
 	}
 	if err != nil {
 		db.Close()

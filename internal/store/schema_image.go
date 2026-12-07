@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	"io"
@@ -52,16 +53,87 @@ var committedImage = sync.OnceValues(func() (schemaImage, error) {
 
 var replayedImages sync.Map
 
+func isCommittedPrefix(committed, current []int) bool {
+	return len(current) <= len(committed) && slices.Equal(committed[:len(current)], current)
+}
+
 func migratedSchemaImage() ([]byte, error) {
 	committed, err := committedImage()
 	if err != nil {
 		return nil, err
 	}
-	if slices.Equal(committed.versions, migrationVersions()) {
+	versions := migrationVersions()
+	if slices.Equal(committed.versions, versions) {
 		return committed.image, nil
 	}
-	build, _ := replayedImages.LoadOrStore(LatestSchemaVersion(), sync.OnceValues(replaySchemaImage))
-	return build.(func() ([]byte, error))()
+	if !isCommittedPrefix(committed.versions, versions) {
+		return replaySchemaImage()
+	}
+	image, ok, err := schemaImageAt(LatestSchemaVersion())
+	if err != nil || ok {
+		return image, err
+	}
+	return replaySchemaImage()
+}
+
+func schemaImageAt(version int) ([]byte, bool, error) {
+	committed, err := committedImage()
+	if err != nil {
+		return nil, false, err
+	}
+	versions := migrationVersions()
+	if !isCommittedPrefix(committed.versions, versions) {
+		return nil, false, nil
+	}
+	effective := 0
+	for _, v := range versions {
+		if v <= version {
+			effective = v
+		}
+	}
+	if effective == 0 {
+		return nil, false, nil
+	}
+	if len(committed.versions) > 0 && effective == committed.versions[len(committed.versions)-1] {
+		return committed.image, true, nil
+	}
+	build, _ := replayedImages.LoadOrStore(effective, sync.OnceValues(func() ([]byte, error) {
+		return buildSchemaImageThrough(effective)
+	}))
+	image, err := build.(func() ([]byte, error))()
+	return image, err == nil, err
+}
+
+func buildSchemaImageThrough(effective int) ([]byte, error) {
+	closest := 0
+	replayedImages.Range(func(key, _ any) bool {
+		if lower := key.(int); lower < effective && lower > closest {
+			closest = lower
+		}
+		return true
+	})
+	db, _ := connectSQLite(":memory:")
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if closest > 0 {
+		if build, ok := replayedImages.Load(closest); ok {
+			lower, err := build.(func() ([]byte, error))()
+			if err != nil {
+				return nil, err
+			}
+			if err := withImage(lower, func(src *sql.DB) error { return backup(src, db) }); err != nil {
+				return nil, err
+			}
+		}
+	}
+	history, err := readMigrationHistory(db)
+	if err != nil {
+		return nil, err
+	}
+	if err := applyPendingMigrations(db, history, effective); err != nil {
+		return nil, err
+	}
+	return serialize(db)
 }
 
 func migrationVersions() []int {
@@ -153,6 +225,10 @@ func copyMigratedSchema(dst *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("building migrated schema: %w", err)
 	}
+	return copySchemaImage(dst, image)
+}
+
+func copySchemaImage(dst *sql.DB, image []byte) error {
 	homeTree, err := homeTreeJSON()
 	if err != nil {
 		return err
@@ -193,22 +269,36 @@ func stampIdentity(db *sql.DB, profileID, machineID, machineName string, now tim
 	}
 	defer func() { _ = tx.Rollback() }()
 	var seeded string
-	if err := tx.QueryRow(`SELECT id FROM profiles`).Scan(&seeded); err != nil {
-		return fmt.Errorf("finding the seeded Default profile: %w", err)
+	hasProfile := false
+	var profilesTable int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='profiles'`).Scan(&profilesTable); err != nil {
+		return fmt.Errorf("checking profiles table: %w", err)
+	}
+	if profilesTable > 0 {
+		if err := tx.QueryRow(`SELECT id FROM profiles`).Scan(&seeded); err == nil {
+			hasProfile = true
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("finding the seeded Default profile: %w", err)
+		}
 	}
 	stamp := now.UTC().Format(sortableTimeFormat)
-	statements := []string{
-		`UPDATE profiles SET id = :new, current_desktop_id = replace(current_desktop_id, :old, :new), created_at = :stamp`,
-		`UPDATE desktops SET id = replace(id, :old, :new), profile_id = :new, created_at = :stamp, updated_at = :stamp`,
-		`UPDATE profile_migration SET imported_groups = replace(imported_groups, :old, :new)`,
-		`UPDATE schema_migrations SET applied_at = :applied`,
+	var statements []string
+	if hasProfile {
+		statements = append(statements,
+			`UPDATE profiles SET id = :new, current_desktop_id = replace(current_desktop_id, :old, :new), created_at = :stamp`,
+			`UPDATE desktops SET id = replace(id, :old, :new), profile_id = :new, created_at = :stamp, updated_at = :stamp`,
+			`UPDATE profile_migration SET imported_groups = replace(imported_groups, :old, :new)`,
+		)
 	}
-	homeStored, err := desktopKindsStored(tx)
-	if err != nil {
-		return err
-	}
-	if homeStored {
-		statements = append(statements, `UPDATE desktops SET tree_json = :home WHERE kind = 'home'`)
+	statements = append(statements, `UPDATE schema_migrations SET applied_at = :applied`)
+	if hasProfile {
+		homeStored, err := desktopKindsStored(tx)
+		if err != nil {
+			return err
+		}
+		if homeStored {
+			statements = append(statements, `UPDATE desktops SET tree_json = :home WHERE kind = 'home'`)
+		}
 	}
 	if machinesTableExists(tx) {
 		statements = append(statements, `UPDATE machines SET id = :machine, name = :name, added_at = :stamp WHERE transport = 'self'`)

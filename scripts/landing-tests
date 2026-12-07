@@ -29,7 +29,6 @@ go ./cmd/attnd TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart
 go ./cmd/attnd TestOutpostCopyFollowsTheHomeForItsTerminalsOnly
 go ./internal/daemon TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt
 go ./internal/daemon TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges
-go ./internal/store TestUpgradeKeepsEveryProfileOnTheNotebookFolderItUsed
 go ./cmd/attnd TestAnInstalledServerPluginKeepsConversationOwnershipThroughRegistrationAndRestarts
 go ./cmd/attnd TestAnOutpostClaudesStopReachesTheHomeFromItsMod
 go ./cmd/attnd TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts

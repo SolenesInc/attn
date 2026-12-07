@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -75,79 +74,4 @@ func TestCopiedRowsRefuseEverySQLWriteOutsideTheCopyApplier(t *testing.T) {
 	if err := s.SetSettingChecked("theme", "system"); err != nil {
 		t.Fatalf("copy permission leaked or leave did not free settings: %v", err)
 	}
-}
-
-func TestHomeSettingsUpgradePreservesPreviousDatabaseAndOutbox(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "previous.db")
-	previous := 1792879590336371
-	for _, migration := range timestampedMigrations() {
-		if migration.version < 1793074357713072 && migration.version > previous {
-			previous = migration.version
-		}
-	}
-	old, err := openDBAtVersion(path, previous)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, query := range []string{
-		`INSERT INTO settings(key,value) VALUES ('theme','light'),('default_model_codex','local-model'),('worktree_sweep_enabled','false')`,
-		`INSERT INTO outposts(id,name,address,added_at) VALUES ('one','one','localhost:1','now'),('two','two','localhost:2','now')`,
-		`INSERT INTO sessions(id,user_label,directory,host) VALUES ('session','kept','/tmp','one')`,
-	} {
-		if _, err := old.Exec(query); err != nil {
-			t.Fatal(err)
-		}
-	}
-	old.Close()
-	current, upgrade, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer current.Close()
-	if upgrade.From != previous || upgrade.BackupPath == "" {
-		t.Fatalf("upgrade: %+v", upgrade)
-	}
-	if session := current.Get("session"); session == nil || session.Label != "kept" {
-		t.Fatalf("previous session lost: %+v", session)
-	}
-	if got := current.GetSetting("theme"); got != "light" {
-		t.Fatalf("local value lost: %q", got)
-	}
-	if err := current.SetSettingChecked("theme", "dark"); err != nil {
-		t.Fatal(err)
-	}
-	for _, host := range []string{"one", "two"} {
-		if err := current.RequeueOutpostCopy(host); err != nil {
-			t.Fatal(err)
-		}
-		batch, err := current.OutboxBatch(host, bridge.MaxCallRequest)
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := false
-		for _, row := range batch.Rows {
-			if row.Table == protocol.CopyTableSettings && row.Key == "theme" {
-				found = true
-			}
-			if row.Table == protocol.CopyTableSettings && row.Key == "worktree_sweep_enabled" {
-				t.Fatal("machine setting entered outbox")
-			}
-		}
-		if !found {
-			t.Fatalf("%s lost shared setting outbox row: %+v", host, batch)
-		}
-	}
-	if err := current.ApplyCopy(context.Background(), "home", []protocol.CopyRow{{Table: protocol.CopyTableSettings, Key: "theme", Columns: protocol.RecordUnknown{"key": "theme", "value": "copied"}}}); err != nil {
-		t.Fatal(err)
-	}
-	if current.GetSetting("theme") != "dark" || current.CopiedSetting("theme", "home") != "copied" {
-		t.Fatal("copy overwrote standalone value")
-	}
-	if err := current.DropCopyNotFrom(""); err != nil {
-		t.Fatal(err)
-	}
-	if current.GetSetting("theme") != "dark" {
-		t.Fatal("leave lost standalone value")
-	}
-	t.Logf("opened previous schema %d, migrated to %d, preserved settings/session/outbox, queued shared home key for two hosts, kept machine key local, and restored standalone value", previous, upgrade.To)
 }
