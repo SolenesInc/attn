@@ -1,0 +1,1 @@
+attn-workflow Planning: when a plan builds a chosen visual prototype, the build seed carries a side-by-side check (prototype state beside the built screen, remaining differences listed with reasons). Behavior-only checks let the routed launcher land with its old look.
