@@ -18,6 +18,7 @@ type PhonePairing struct {
 	PushDefault     string
 	PushPaused      bool
 	PushPausedUntil time.Time
+	API             int
 }
 
 type PhonePushKey struct {
@@ -53,7 +54,7 @@ func (s *Store) scanPhonePairings(now time.Time) ([]PhonePairing, []expiredPhone
 	if s.db == nil {
 		return nil, nil, sql.ErrConnDone
 	}
-	rows, err := s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until
+	rows, err := s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
 		FROM phone_pairings ORDER BY created_at, device_id, profile_id`)
 	if err != nil {
 		return nil, nil, err
@@ -66,7 +67,7 @@ func (s *Store) scanPhonePairings(now time.Time) ([]PhonePairing, []expiredPhone
 		var created, seen, pausedUntil string
 		var pushKeyID, pushKey []byte
 		var paused int
-		if err := rows.Scan(&p.PhoneID, &p.ProfileID, &p.PhoneSignPub, &p.PhoneNoisePub, &p.Name, &created, &seen, &pushKeyID, &pushKey, &p.PushDefault, &paused, &pausedUntil); err != nil {
+		if err := rows.Scan(&p.PhoneID, &p.ProfileID, &p.PhoneSignPub, &p.PhoneNoisePub, &p.Name, &created, &seen, &pushKeyID, &pushKey, &p.PushDefault, &paused, &pausedUntil, &p.API); err != nil {
 			return nil, nil, err
 		}
 		if pushKeyID != nil {
@@ -149,8 +150,17 @@ func (s *Store) AddPhonePairing(p PhonePairing) error {
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(device_id, profile_id) DO UPDATE SET device_sign_pub = excluded.device_sign_pub,
 			device_noise_pub = excluded.device_noise_pub, name = excluded.name, created_at = excluded.created_at, last_seen_at = excluded.last_seen_at,
-			push_key_id = NULL, push_key = NULL`,
+			push_key_id = NULL, push_key = NULL, api = 0`,
 		p.PhoneID, p.ProfileID, p.PhoneSignPub, p.PhoneNoisePub, p.Name, now, now)
+	return err
+}
+
+// SetPhonePairingAPI records the Home Gateway api the phone spoke at its last hello, so the home knows what a phone
+// handles while it is offline.
+func (s *Store) SetPhonePairingAPI(phoneID, profileID string, api int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE phone_pairings SET api = ? WHERE device_id = ? AND profile_id = ?`, api, phoneID, profileID)
 	return err
 }
 

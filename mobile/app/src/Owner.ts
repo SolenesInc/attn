@@ -19,7 +19,7 @@ import {
 import { keepParsed, visualsOf } from 'attn-phone-core/asks/markdown'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
-import { homeForgetApi, type LinkEvent } from 'attn-phone-core/link'
+import { homeForgetApi, homePushReconcileApi, type LinkEvent } from 'attn-phone-core/link'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
   KnownPushBellScope,
@@ -30,7 +30,6 @@ import {
   fromHomeGatewayPushPrefs,
   fromHomeGatewaySession,
   hasChief,
-  isWaiting,
   type CrewMemberBetweenSessions,
   type Home,
 } from 'attn-phone-core/queue'
@@ -437,7 +436,7 @@ const reconcilePush = (homeId: string, profileId: string, activeIds: ReadonlyArr
   ReconcilePush.make({ homeId, profileId, activeIds }).pipe(Command.asNoop)
 
 export const activePushIds = (home: Home): ReadonlyArray<string> => [
-  ...home.sessions.filter((session) => isWaiting(session.state)).map((session) => `s:${session.id}`),
+  ...home.sessions.filter((session) => session.turnOwed).map((session) => `s:${session.id}`),
   ...home.asks.filter((ask) => ask.reply === null).map((ask) => `a:${ask.id}`),
 ]
 
@@ -742,7 +741,9 @@ const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<P
     }
   }
   const synced = markPushSync(model.pushSync, pairingId, 'asks')
-  const updatedHome = synced.ready ? homes.find((home) => home.pairing.id === pairingId) : undefined
+  const updatedHome = synced.ready
+    ? homes.find((home) => home.pairing.id === pairingId && home.api >= homePushReconcileApi)
+    : undefined
   const commands: Array<AppCommand> = loads.map((load) => LoadImage.make(load))
   if (updatedHome) {
     commands.push(
@@ -1006,7 +1007,9 @@ export const Owner = Native.component({
         listed: true,
       }))
       const synced = markPushSync($.model.pushSync, pairingId, 'sessions')
-      const updatedHome = synced.ready ? homes.find((home) => home.pairing.id === pairingId) : undefined
+      const updatedHome = synced.ready
+        ? homes.find((home) => home.pairing.id === pairingId && home.api >= homePushReconcileApi)
+        : undefined
       return $.evolve({
         homes,
         pushSync: synced.sync,

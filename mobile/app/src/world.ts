@@ -82,6 +82,7 @@ export const session = (
   launch: null,
   scrollToBottom: null,
   pushBell: null,
+  turnOwed: false,
 })
 
 export const testId = (id: string): Locator.Locator => ({
@@ -216,6 +217,7 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
           ...(session.pushBell.until === null ? {} : { until: date(session.pushBell.until) }),
         },
       }),
+  ...(session.turnOwed ? { turn_owed: true } : {}),
 })
 
 const gatewayMember = (member: CrewMemberBetweenSessions): HomeGatewayCrewMemberBetweenSessions => ({

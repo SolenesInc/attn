@@ -81,6 +81,9 @@ const homeGatewayAskConditionalAPI = 15
 
 const homeGatewayPushBellAPI = 16
 
+// homeGatewayPushClearAPI is the first phone api whose app handles a silent clear push and reads turn_owed.
+const homeGatewayPushClearAPI = 17
+
 func homeGatewayLaunch(steps []protocol.LaunchStep) *homegateway.HomeGatewayLaunch {
 	for _, step := range steps {
 		if step.State != protocol.LaunchStepStateDone {
@@ -334,6 +337,9 @@ func (d *Daemon) homeGatewayWelcome(conn *homeGatewayConn) error {
 		return d.homeGatewayRefuse(conn, fmt.Sprintf("profile %s is gone from this home; pair the phone again", conn.phone.ProfileID))
 	}
 	conn.api = min(hello.API, homegateway.APIVersion)
+	if err := d.store.SetPhonePairingAPI(conn.phone.PhoneID, conn.phone.ProfileID, conn.api); err != nil {
+		d.logf("Home Gateway: recording phone %s's api: %v", conn.phone.PhoneID, err)
+	}
 	welcome := homegateway.HomeGatewayWelcome{
 		Event:    "welcome",
 		API:      conn.api,
@@ -508,6 +514,10 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		}
 		if api >= homeGatewayLaunchAPI {
 			out.Launch = homeGatewayLaunch(launch.Steps)
+		}
+		d.decorateSessionWithTurn(session)
+		if api >= homeGatewayPushClearAPI && protocol.Deref(session.TurnOwed) {
+			out.TurnOwed = protocol.Ptr(true)
 		}
 		if bottom := d.harnessOf(session.Agent).Facts().ScrollToBottom; bottom != "" {
 			out.ScrollToBottom = protocol.Ptr(bottom)

@@ -1013,6 +1013,7 @@ export interface HomeGatewaySession {
     state:             HomeGatewaySessionState;
     terminal_id?:      string;
     title:             string;
+    turn_owed?:        boolean;
     waiting_since?:    Date;
     [property: string]: any;
 }
@@ -1073,6 +1074,7 @@ export interface SessionElement {
     state:             HomeGatewaySessionState;
     terminal_id?:      string;
     title:             string;
+    turn_owed?:        boolean;
     waiting_since?:    Date;
     [property: string]: any;
 }
@@ -2678,6 +2680,7 @@ const typeMap: any = {
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
+        { json: "turn_owed", js: "turn_owed", typ: u(undefined, true) },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
     ], "any"),
     "Launch": o([
@@ -2713,6 +2716,7 @@ const typeMap: any = {
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
+        { json: "turn_owed", js: "turn_owed", typ: u(undefined, true) },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
     ], "any"),
     "HomeGatewayUnserved": o([

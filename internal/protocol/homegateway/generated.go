@@ -929,6 +929,9 @@ type HomeGatewaySession struct {
 	// Title corresponds to the JSON schema field "title".
 	Title string `json:"title"`
 
+	// TurnOwed corresponds to the JSON schema field "turn_owed".
+	TurnOwed *bool `json:"turn_owed,omitempty,omitzero"`
+
 	// WaitingSince corresponds to the JSON schema field "waiting_since".
 	WaitingSince *time.Time `json:"waiting_since,omitempty,omitzero"`
 }

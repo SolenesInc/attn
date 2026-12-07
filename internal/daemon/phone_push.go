@@ -248,7 +248,7 @@ func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
 				p.forget(FactSessionStateChanged, ev.Subject)
 			}
 		}
-		if shouldClearSessionPush(session) {
+		if p.shouldClearSessionPush(sessionID, session, view) {
 			if session == nil || !protocol.Deref(session.TurnOwed) {
 				delete(p.pushedEpisode, sessionID)
 				delete(p.pushedAgentTurn, sessionID)
@@ -263,16 +263,20 @@ func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
 	}
 }
 
-func shouldClearSessionPush(session *protocol.Session) bool {
+func (p *phonePushes) shouldClearSessionPush(sessionID protocol.SessionID, session *protocol.Session, view sessionmonitor.View) bool {
 	if session == nil || !protocol.Deref(session.TurnOwed) {
 		return true
 	}
 	switch session.State {
 	case protocol.SessionStateWorking, protocol.SessionStateLaunching, protocol.SessionStateScheduled:
-		return true
+		return p.pushedApproval(sessionID) || view.UserRun.V
 	default:
 		return false
 	}
+}
+
+func (p *phonePushes) pushedApproval(sessionID protocol.SessionID) bool {
+	return strings.HasPrefix(p.pushedEpisode[sessionID], string(protocol.SessionStatePendingApproval)+"@")
 }
 
 func (p *phonePushes) sweepRemovedSessions(ctx context.Context, clearTimeMs int64) error {
@@ -635,7 +639,7 @@ func (d *Daemon) sendClear(link *cloudlink.Link, id string, rows []store.SentPho
 	var plaintext []byte
 	for i, row := range rows {
 		pairing, ok := byKey[phonePairingKey{row.ProfileID, row.PhoneID}]
-		if !ok || pairing.PushKey == nil {
+		if !ok || pairing.PushKey == nil || pairing.API < homeGatewayPushClearAPI {
 			d.deleteSentPhonePushRow(row)
 			continue
 		}

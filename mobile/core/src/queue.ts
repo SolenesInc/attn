@@ -79,6 +79,7 @@ export const QueueSession = Schema.Struct({
   launch: Schema.NullOr(SessionLaunch),
   scrollToBottom: Schema.NullOr(Schema.String),
   pushBell: Schema.NullOr(SessionPushBell),
+  turnOwed: Schema.Boolean,
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -132,6 +133,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
         scope: session.push_bell.scope,
       }
     : null,
+  turnOwed: session.turn_owed ?? false,
 })
 
 export const fromHomeGatewayPushPrefs = (prefs: HomeGatewayPushPrefs): PushPrefs => ({

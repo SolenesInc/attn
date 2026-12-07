@@ -267,7 +267,6 @@ func TestAStopAfterAttnTurnOpenPushesThoughANotificationStartedTheRun(t *testing
 				stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 				phone.expect("waiting", text)
 				notifWorking, _ := notificationRunStarts(t, app, cli, agent, session, stopped, fmt.Sprintf("migration %d note", i+1))
-				phone.expectClear(app.SelectedProfile(), "s:"+session)
 				agent.Reply("Noted. <!-- attn:state=" + marker + " -->")
 				stopped = testworld.AwaitStateAfter(app, notifWorking, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
 				if closed, err := cli.AgentTurn(protocol.SessionID(session), protocol.AgentTurnActionSettle); err != nil || closed.Outcome != protocol.AgentTurnOutcomeSettled {
@@ -276,6 +275,7 @@ func TestAStopAfterAttnTurnOpenPushesThoughANotificationStartedTheRun(t *testing
 				settled = testworld.AwaitSession(app, session, func(s protocol.Session) bool {
 					return s.StateSince == stopped.StateSince && !protocol.Deref(s.TurnOwed)
 				})
+				phone.expectClear(app.SelectedProfile(), "s:"+session)
 			}
 		})
 	}
@@ -308,15 +308,15 @@ func TestAnOpenTurnAnnouncedAfterTheUsersPromptDoesNotPushAgainForANotifications
 			phone.expect("waiting", "The migration needs your call.")
 
 			notifWorking, _ := notificationRunStarts(t, app, cli, agent, session, stopped, "the review is in")
-			phone.expectClear(app.SelectedProfile(), "s:"+session)
 			stopped = stops(notifWorking, "Noted.")
 			stopped = stops(captureRun(stopped, "still there?"), "Yes.")
+			phone.expectClear(app.SelectedProfile(), "s:"+session)
 			phone.expect("waiting", "Yes.")
 
 			notifWorking, _ = notificationRunStarts(t, app, cli, agent, session, stopped, "the second review is in")
-			phone.expectClear(app.SelectedProfile(), "s:"+session)
 			stopped = stops(notifWorking, "Noted again.")
 			stops(captureRun(stopped, "and now?"), "Still here.")
+			phone.expectClear(app.SelectedProfile(), "s:"+session)
 			phone.expect("waiting", "Still here.")
 		})
 	}
@@ -532,12 +532,12 @@ func TestAnAutomationsQueueAgentThatOpensItsTurnReachesThePhoneAtOnceOrAfterAHol
 	h.phone.expect("waiting", "Triage needs your call.")
 
 	notifWorking, _ := notificationRunStarts(t, h.app, h.cli, agent, session, stopped, "the review is in")
-	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
 	stopped = stops(notifWorking, "Noted.")
 	h.ask(session, "Still here?")
 	h.phone.expect("ask", "Still here?")
 
 	settled := settleFromApp(h.app, stopped)
+	h.phone.expectClear(h.app.SelectedProfile(), "s:"+session)
 	h.typeAtTheComputer()
 	working, _ = notificationRunStarts(t, h.app, h.cli, agent, session, settled, "the build went red")
 	openTurn()
@@ -767,6 +767,45 @@ func TestPhonePushSilentClearsOnAskCloseTurnSettleAndDoesNotClearOnDesktopFocus(
 
 	settleFromApp(app, stopped)
 	phone.expectClear(profileID, "s:"+session)
+}
+
+func TestPhonePushSendsNoSilentClearToAPhoneThatSpeaksAnOlderApi(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	profileID := app.SelectedProfile()
+	reconnectAt := func(api int) {
+		t.Helper()
+		resumed, err := phone.phone.Dial(phone.qr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := resumed.Resume(phone.qr); err != nil {
+			t.Fatal(err)
+		}
+		resumed.HelloAt(api)
+	}
+	openAsk := func(subject string) *protocol.Ask {
+		t.Helper()
+		opened, err := cli.AskOpen("reviewer", "", ":::question\n"+subject+"\n- [ ] Yes\n:::\n", "", w.Path("reviewer"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		phone.expect("ask", subject)
+		return opened
+	}
+
+	reconnectAt(16)
+	first := openAsk("First?")
+	if err := cli.AskClose("reviewer", first.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	second := openAsk("Second?")
+
+	reconnectAt(17)
+	if err := cli.AskClose("reviewer", second.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	phone.expectClear(profileID, "a:"+second.ID)
 }
 
 func TestPhonePushSessionCloseClearsSessionButLeavesOpenSeedAsk(t *testing.T) {

@@ -27,7 +27,7 @@ func (d *Daemon) monitorRuntimeFacts(session protocol.SessionID, previous, view 
 	if stateChanged && !state.Quiet {
 		broadcast = broadcast || state.Broadcast
 	}
-	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) {
+	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) || userRunBegan(previous, view) {
 		broadcast = true
 	}
 	if settler := settledBy(previous.Turn.V, turn); settler != "" {
@@ -36,6 +36,10 @@ func (d *Daemon) monitorRuntimeFacts(session protocol.SessionID, previous, view 
 		facts = append(facts, busFact(FactSessionStateChanged, string(session)))
 	}
 	return facts
+}
+
+func userRunBegan(previous, view sessionmonitor.View) bool {
+	return view.UserRun.V && !previous.UserRun.V
 }
 
 func hasCommittedFact(names []string, name string) bool {
@@ -74,7 +78,7 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 	if stateChanged && !state.Quiet {
 		broadcast = broadcast || state.Broadcast
 	}
-	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) {
+	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) || userRunBegan(previous, view) {
 		broadcast = true
 	}
 	if becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || initialPromptTaken(previous, view) || previous.RunRecord.V.ID != view.RunRecord.V.ID || previous.Conversation.V.NativeID != view.Conversation.V.NativeID {

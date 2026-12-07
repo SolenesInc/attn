@@ -22,6 +22,7 @@ export const homeGardenApi = 6
 export const homeAskMentionsApi = 9
 export const homeForgetApi = 13
 export const homePushBellApi = 16
+export const homePushReconcileApi = 17
 const outputFrame = 0x01
 const firstRetryMs = 100
 const maxRetryMs = 10_000

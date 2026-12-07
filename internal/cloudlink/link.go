@@ -40,6 +40,8 @@ type Pairing struct {
 	PhoneNoisePub []byte
 	Name          string
 	PushKey       *PushKey
+	// API is the Home Gateway api the phone spoke at its last hello; 0 before it first connects.
+	API int
 }
 
 type Phone struct {

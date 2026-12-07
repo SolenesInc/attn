@@ -326,7 +326,13 @@ func (s *PhoneSocket) Next() (json.RawMessage, error) {
 
 func (s *PhoneSocket) Hello() homegateway.HomeGatewayWelcome {
 	s.t.Helper()
-	s.Send(homegateway.HomeGatewayHello{Cmd: "hello", API: homegateway.APIVersion, DeviceID: s.phone.PhoneID()})
+	return s.HelloAt(homegateway.APIVersion)
+}
+
+// HelloAt opens as a phone app that speaks api.
+func (s *PhoneSocket) HelloAt(api int) homegateway.HomeGatewayWelcome {
+	s.t.Helper()
+	s.Send(homegateway.HomeGatewayHello{Cmd: "hello", API: api, DeviceID: s.phone.PhoneID()})
 	raw, err := s.Next()
 	if err != nil {
 		s.t.Fatalf("waiting for welcome: %v", err)

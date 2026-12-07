@@ -131,7 +131,7 @@ type View struct {
 	CostInitialized     Value[bool]                                `fact:"session.cost.changed"`
 	Cost                KeyedSet[string, sessioncost.SourceTotals] `fact:"session.cost.changed"`
 	Run                 Value[uint64]                              `fact:"-"`
-	UserRun             Value[bool]                                `fact:"-"`
+	UserRun             Value[bool]                                `fact:"session.state.changed"`
 	LastUserRunAt       Value[time.Time]                           `fact:"-"`
 	NotificationRun     Value[bool]                                `fact:"-"`
 	NotificationStop    Value[bool]                                `fact:"-"`

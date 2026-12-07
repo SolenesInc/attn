@@ -264,6 +264,29 @@ func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *te
 	}
 }
 
+func TestHomeGatewayTellsAnAPI17PhoneWhichSessionsOweATurnInAnyState(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	session, _, owed := owingIdleAgent(t, w, app, cli)
+	if owed.State != protocol.SessionStateIdle {
+		t.Fatalf("the agent is %s, want idle", owed.State)
+	}
+	for _, api := range []int{16, 17} {
+		phone := connectPhone(t, w, fmt.Sprintf("phone-api%d", api), app.SelectedProfile())
+		phone.hello(api)
+		var welcome homegateway.HomeGatewayWelcome
+		phone.next("welcome", &welcome)
+		sessions := phone.sessions()
+		if len(sessions) != 1 || sessions[0].ID != session || sessions[0].State != homegateway.HomeGatewaySessionStateIdle {
+			t.Fatalf("api %d sessions = %+v, want the idle session %s", api, sessions, session)
+		}
+		if got, want := protocol.Deref(sessions[0].TurnOwed), api >= 17; got != want {
+			t.Fatalf("api %d phone sees turn_owed=%t, want %t", api, got, want)
+		}
+	}
+}
+
 func TestHomeGatewayRefusesPhonesItCannotServe(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()

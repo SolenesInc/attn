@@ -112,7 +112,7 @@ func (d *Daemon) cloudLink() *cloudlink.Link {
 type phoneHome struct{ d *Daemon }
 
 func cloudlinkPairing(p store.PhonePairing) cloudlink.Pairing {
-	pairing := cloudlink.Pairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: p.Name}
+	pairing := cloudlink.Pairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: p.Name, API: p.API}
 	if p.PushKey != nil {
 		pairing.PushKey = &cloudlink.PushKey{ID: p.PushKey.ID, Key: p.PushKey.Key}
 	}

@@ -1542,6 +1542,9 @@
       "title": {
         "type": "string"
       },
+      "turn_owed": {
+        "type": "boolean"
+      },
       "waiting_since": {
         "format": "date-time",
         "type": "string"

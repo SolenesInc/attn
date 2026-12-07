@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 16;
+const HOME_GATEWAY_API_VERSION = 17;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -133,6 +133,9 @@ model HomeGatewaySession {
   // Since api 16: the active push notification override governing this phone
   // for this session (phone-scoped beats session-scoped). Absent when none is active.
   push_bell?: HomeGatewayPushBell;
+  // Since api 17: true while the session owes you a turn, in any state. The
+  // home keeps a session's push notification on the phone until this is false.
+  turn_owed?: boolean;
 }
 
 // Since api 16: phone push notification level for a pairing default or session override.

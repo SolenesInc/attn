@@ -1246,14 +1246,15 @@ describe('push notifications', () => {
             reply: { answers: [], note: '', files: [], answeredAt: minutesAgo(1) },
           }
 
-          yield* w.home(personal).welcome(13)
+          yield* w.home(personal).welcome(17)
           yield* w
             .home(personal)
             .sessions([
-              session('s-wait', 'Waiter', 'waiting', minutesAgo(2)),
-              session('s-approve', 'Approver', 'needs_approval', minutesAgo(1)),
-              session('s-work', 'Worker', 'working'),
-              session('s-idle', 'Idler', 'idle'),
+              { ...session('s-wait', 'Waiter', 'waiting', minutesAgo(2)), turnOwed: true },
+              { ...session('s-approve', 'Approver', 'needs_approval', minutesAgo(1)), turnOwed: true },
+              { ...session('s-work', 'Worker', 'working'), turnOwed: true },
+              { ...session('s-idle', 'Idler', 'idle'), turnOwed: true },
+              session('s-quiet', 'Quiet', 'idle'),
             ])
           assert.deepStrictEqual(w.reconciled(), [])
 
@@ -1262,7 +1263,7 @@ describe('push notifications', () => {
             {
               homeId: personal.homeId,
               profileId: personal.profileId,
-              activeIds: ['s:s-wait', 's:s-approve', 'a:a-open'],
+              activeIds: ['s:s-wait', 's:s-approve', 's:s-work', 's:s-idle', 'a:a-open'],
             },
           ])
 
@@ -1270,7 +1271,7 @@ describe('push notifications', () => {
             .home(personal)
             .sessions([
               session('s-wait', 'Waiter', 'working'),
-              session('s-approve', 'Approver', 'needs_approval', minutesAgo(1)),
+              { ...session('s-approve', 'Approver', 'needs_approval', minutesAgo(1)), turnOwed: true },
             ])
           assert.deepStrictEqual(w.reconciled().at(-1), {
             homeId: personal.homeId,
@@ -1286,10 +1287,12 @@ describe('push notifications', () => {
           })
 
           const countBeforeReconnect = w.reconciled().length
-          yield* w.home(personal).welcome(13)
+          yield* w.home(personal).welcome(17)
           yield* w
             .home(personal)
-            .sessions([session('s-approve', 'Approver', 'needs_approval', minutesAgo(1))])
+            .sessions([
+              { ...session('s-approve', 'Approver', 'needs_approval', minutesAgo(1)), turnOwed: true },
+            ])
           assert.strictEqual(w.reconciled().length, countBeforeReconnect)
           yield* w.home(personal).asks([])
           assert.strictEqual(w.reconciled().length, countBeforeReconnect + 1)
@@ -1302,6 +1305,21 @@ describe('push notifications', () => {
             profileId: personal.profileId,
             activeIds: [],
           })
+        }),
+      ),
+  )
+})
+
+describe('push reconciliation with an older home', () => {
+  it.effect(
+    'leaves delivered notifications alone while the home does not report which sessions owe a turn',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(16)
+          yield* w.home(personal).sessions([session('s-idle', 'Idler', 'idle')])
+          yield* w.home(personal).asks([])
+          assert.deepStrictEqual(w.reconciled(), [])
         }),
       ),
   )
