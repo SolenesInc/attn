@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/setting"
@@ -435,6 +436,7 @@ func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 		if linkDown == nil {
 			p.sent(note)
 			p.forget(ev.Name, ev.Subject)
+			pausepoint.At(pausepoint.PhonePushSent)
 			return nil
 		}
 		d.logf("phone push: waiting up to %s for the link to send %s %s: %v", note.freshUntil.Sub(d.clock.Now()), note.Kind, note.SessionID, linkDown)

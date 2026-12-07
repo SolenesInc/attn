@@ -173,6 +173,7 @@ const (
 	AskFilesDiscarding             = "ask-files-discarding"
 	ChatWatchCarried               = "chat-watch-carried"
 	ViewStartedTaking              = "view-started-taking"
+	PhonePushSent                  = "phone-push-sent"
 )
 
 type armed struct {

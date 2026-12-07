@@ -745,12 +745,19 @@ func TestPhonePushSendsNoSilentClearToAPhoneThatSpeaksAnOlderApi(t *testing.T) {
 		phone.pair(app, pairHybrid).RegisterForPush()
 		registerSessions(t, w, cli, "reviewer")
 		profileID := app.SelectedProfile()
+		sent := w.PauseEvery(pausepoint.PhonePushSent)
+		pushed := func(subject string) {
+			t.Helper()
+			phone.expect("ask", subject)
+			sent.Await()
+			sent.Release()
+		}
 
 		first, err := cli.AskOpen("reviewer", "", ":::question\nFirst?\n- [ ] Yes\n:::\n", "", w.Path("reviewer"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		phone.expect("ask", "First?")
+		pushed("First?")
 		if err := cli.AskClose("reviewer", first.ID, ""); err != nil {
 			t.Fatal(err)
 		}
@@ -759,7 +766,7 @@ func TestPhonePushSendsNoSilentClearToAPhoneThatSpeaksAnOlderApi(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		phone.expect("ask", "Second?")
+		pushed("Second?")
 
 		cloud.SetPushSilent(true)
 		before := len(app.Log())

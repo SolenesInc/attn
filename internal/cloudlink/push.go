@@ -63,8 +63,9 @@ func (l *Link) PushCapabilities() (connected, pushSilent bool) {
 
 // Push asks Attn Cloud to deliver plaintext, sealed under the pairing's push key, as a notification. A pairing with
 // no push key, which has not connected since its phone could take one, gets nothing. It returns ErrLinkDown
-// when the frame did not reach the socket; the caller decides whether to wait for NextConnect. The Cloud Relay reports its
-// own refusals as error frames.
+// when the link closed before the write returned, even if the frame already reached the Cloud Relay; the caller decides
+// whether to wait for NextConnect and send again under the same collapse id. The Cloud Relay reports its own refusals as
+// error frames.
 func (l *Link) Push(p Pairing, plaintext []byte, collapseID string) error {
 	return l.push(p, plaintext, collapseID, false)
 }
