@@ -1,0 +1,1 @@
+The chat tile's effort chord was Cmd+Shift+E, which is also the macOS default for Settle turn, and chat chords run before the keymap. With a chat tile holding the keyboard, Cmd+Shift+E opened the effort picker instead of settling. The effort chord is now Cmd+Alt+F (Ctrl+Alt+F on Linux), and a wire test settles a chat from its focused composer with the platform's settle chord.
