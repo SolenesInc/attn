@@ -136,10 +136,6 @@ func buildEnv(req harness.LaunchRequest, tools *harness.AgentTools, mod claudeMo
 	return env
 }
 
-func BuildArgsForPromptTest(req harness.LaunchRequest, hookSettings string) []string {
-	return buildArgs(claudeDefaultExecutable, req, hookSettings, nil, nil, claudeModSpec{})
-}
-
 func HeadlessArgs(request headless.TaskRequest, instructionsPath string) []string {
 	return claudeHeadlessArgs(request, instructionsPath)
 }

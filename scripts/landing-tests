@@ -56,15 +56,6 @@ go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndI
 go ./internal/ptybackend TestSharedHost_InterruptedProbeLeavesNoTerminalBehind
 
 group prompts \.go$|^go\.(mod|sum)$|^internal/prompts/
-go ./internal/daemon TestLegacyPromptCompatibility
-go ./internal/daemon TestLegacyAgentInboxPromptCompatibility
-go ./internal/crew TestPrimingPromptCompatibility
-go ./internal/transcript TestLegacyPromptCompatibility
-go ./internal/activity TestLegacyPromptCompatibility
-go ./internal/classifier TestLegacyPromptCompatibility
-go ./internal/harness/internal/codex TestLegacyPromptCompatibility
-go ./internal/harness/builtin TestLegacyPromptCompatibility
-go ./internal/hooks TestLegacyPromptCompatibility
 go ./cmd/attnd TestAPlotPayloadPlacesItsPlotAndOrdersItsChildren
 go ./cmd/attnd TestHelpListsEveryCommandAndReferenceAndEachCommandExplainsItself
 

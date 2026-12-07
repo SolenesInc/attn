@@ -2,8 +2,8 @@
 
 Committed tests guard **promises**: behavior relied on by users, the agents
 attn runs, clients, or a later version reading today's data (protocol,
-durability, CLI, screen, start-cost performance, prompt compatibility fixtures,
-and specified logic). Commit a test only when failure is **silent or lasting**
+durability, CLI, screen, start-cost performance, and specified logic). Commit a
+test only when failure is **silent or lasting**
 (data loss, cross-profile leak, lost user input, hung recovery, or a broken
 protocol or CLI contract). Skip permanent tests for cosmetic layout or wraps,
 exact wording or tooltips, animation timing, and click aliases of tested

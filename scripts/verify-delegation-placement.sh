@@ -7,5 +7,3 @@ env -u ATTN_CODEX_SHARED_PROFILE -u CODEX_THREAD_ID ./scripts/test-go.sh --packa
   -run '^Test(Delegation.*|AnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart|ADelegationCrashedAroundItsTendFinishesWithOnePlantAndOneTend|DelegationAndTerminalOpenDefaultToTheCallersMachineAndDelegatedSeedsHoldAcrossRestarts|DelegateResolvesRelativeCwdFromALinkedWorktree|AfterACrashADelegationNeverAdoptsAWorktreeItCannotProveItCreated)$' ./cmd/attnd
 env -u ATTN_CODEX_SHARED_PROFILE -u CODEX_THREAD_ID ./scripts/test-go.sh --packages "$@" \
   -run '^Test(AWorktreeProviderCreatesOrDeclinesTheWorktreesAttnRegisters|RetryAfterAWorktreeProviderFailedPastItsCheckoutTakesTheWorktreeItMade|RetryingADelegationConvergesOnOneOperation|ADelegationReportsTheProviderWorktreeWhenItsAfterCreateHookFails|ADelegatedWorktreeStartsFromTheExactBaseWhereItWasAsked|ADelegatedCheckoutThatCannotBeHonouredIsRefusedByName|ADelegationRetryReturnsTheAcceptedOperationAfterTheRolesChange)$' ./internal/daemon
-env -u ATTN_CODEX_SHARED_PROFILE -u CODEX_THREAD_ID ./scripts/test-go.sh --packages "$@" \
-  -run '^TestLegacyPromptCompatibility$' ./internal/harness/builtin

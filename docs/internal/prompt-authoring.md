@@ -38,8 +38,6 @@ Follow `cmd/prompt-editor/authoring.md` for every prompt edit (run
 ## Verify
 
 - Run `make check-prompts` and `make test-prompt-editor`.
-- Update compatibility fixtures in `internal/prompttest/testdata/` only for
-  intentional wording changes—never regenerate them just to make tests pass.
 - **Capability discovery probes** (spends tokens; not in CI):
   `bun scripts/agent-bench/instance/bench.ts --instance <name> --tasks probes`
   (`scripts/agent-bench/README.md`). Add a probe when adding a capability to

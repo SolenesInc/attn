@@ -24,6 +24,13 @@ func TestLedgerAdd(t *testing.T) {
 	if ledger.Add(AgentKey("gpt-5.5"), Usage{InputTokens: -1}) {
 		t.Fatal("negative usage was accepted")
 	}
+	overflow := Ledger{AgentKey("model"): {InputTokens: math.MaxInt64, OutputTokens: 7}}
+	if overflow.Add(AgentKey("model"), Usage{InputTokens: 1, OutputTokens: 2}) {
+		t.Fatal("overflowing usage was accepted")
+	}
+	if got := overflow[AgentKey("model")]; got.InputTokens != math.MaxInt64 || got.OutputTokens != 7 {
+		t.Fatalf("overflow partially changed usage: %+v", got)
+	}
 }
 
 func TestSummarizeKeepsPartialCostAndPerModelReceipts(t *testing.T) {
@@ -49,16 +56,6 @@ func TestSummarizeKeepsPartialCostAndPerModelReceipts(t *testing.T) {
 	}
 	if summary.Models[2].Model != "future-model" || summary.Models[2].CostUSD != nil {
 		t.Fatalf("unknown model row = %+v", summary.Models[2])
-	}
-}
-
-func TestLedgerAddRejectsOverflowAtomically(t *testing.T) {
-	ledger := Ledger{AgentKey("model"): {InputTokens: math.MaxInt64, OutputTokens: 7}}
-	if ledger.Add(AgentKey("model"), Usage{InputTokens: 1, OutputTokens: 2}) {
-		t.Fatal("overflowing usage was accepted")
-	}
-	if got := ledger[AgentKey("model")]; got.InputTokens != math.MaxInt64 || got.OutputTokens != 7 {
-		t.Fatalf("overflow partially changed usage: %+v", got)
 	}
 }
 
@@ -400,37 +397,24 @@ func TestHarnessReportedCostPricesModelsAttnHasNoCardFor(t *testing.T) {
 	if summary.CostUSD == nil || math.Abs(*summary.CostUSD-0.00155738) > 1e-12 {
 		t.Fatalf("total = %v, want the agent and guardian rows summed", summary.CostUSD)
 	}
-}
-
-func TestRateCardWinsOverTheHarnessReportedCost(t *testing.T) {
-	ledger := Ledger{AgentKey("priced-model"): {InputTokens: 1_000_000, ReportedCostUSD: 99}}
-	settings := map[string]string{
-		SessionCostPricePrefix + "priced-model": `{"input_usd_per_mtok":2,"output_usd_per_mtok":0,"cache_read_usd_per_mtok":0,"cache_write_5m_usd_per_mtok":0,"cache_write_1h_usd_per_mtok":0}`,
-	}
-	summary := Summarize(ledger, settings)
-	if len(summary.Models) != 1 || summary.Models[0].CostUSD == nil || *summary.Models[0].CostUSD != 2 {
-		t.Fatalf("summary = %+v, want the configured card, not the harness price", summary)
-	}
-	if summary.HasUnpricedUsage {
-		t.Fatalf("priced row reported unpriced usage: %+v", summary.Models[0])
-	}
-}
-func TestInvalidPriceOverrideIsReportedRatherThanBilledAtTheHarnessPrice(t *testing.T) {
-	ledger := Ledger{AgentKey("priced-model"): {
-		InputTokens: 1_000, UnclassifiedCacheWriteTokens: 400, ReportedCostUSD: 99,
-	}}
-	settings := map[string]string{SessionCostPricePrefix + "priced-model": `{"input_usd_per_mtok":`}
-	summary := Summarize(ledger, settings)
-	if len(summary.Models) != 1 {
-		t.Fatalf("summary = %+v", summary)
-	}
-	row := summary.Models[0]
-	if row.CostUSD != nil {
-		t.Fatalf("row = %+v, want no price while the override is broken", row)
-	}
-	if !row.HasUnpricedUsage || row.UnpricedReason != "Price override is invalid." {
-		t.Fatalf("row = %+v, want the broken override surfaced", row)
-	}
+	t.Run("rate card wins over harness reported cost", func(t *testing.T) {
+		summary := Summarize(
+			Ledger{AgentKey("priced-model"): {InputTokens: 1_000_000, ReportedCostUSD: 99}},
+			map[string]string{SessionCostPricePrefix + "priced-model": `{"input_usd_per_mtok":2,"output_usd_per_mtok":0,"cache_read_usd_per_mtok":0,"cache_write_5m_usd_per_mtok":0,"cache_write_1h_usd_per_mtok":0}`},
+		)
+		if len(summary.Models) != 1 || summary.Models[0].CostUSD == nil || *summary.Models[0].CostUSD != 2 || summary.HasUnpricedUsage {
+			t.Fatalf("summary = %+v", summary)
+		}
+	})
+	t.Run("invalid override beats harness reported cost", func(t *testing.T) {
+		summary := Summarize(
+			Ledger{AgentKey("priced-model"): {InputTokens: 1_000, UnclassifiedCacheWriteTokens: 400, ReportedCostUSD: 99}},
+			map[string]string{SessionCostPricePrefix + "priced-model": `{"input_usd_per_mtok":`},
+		)
+		if len(summary.Models) != 1 || summary.Models[0].CostUSD != nil || !summary.Models[0].HasUnpricedUsage || summary.Models[0].UnpricedReason != "Price override is invalid." {
+			t.Fatalf("summary = %+v", summary)
+		}
+	})
 }
 
 func TestOpenAIRequestsPastTheLongContextThresholdArePricedAtTheLongContextRate(t *testing.T) {

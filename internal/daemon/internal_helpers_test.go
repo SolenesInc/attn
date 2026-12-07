@@ -66,21 +66,6 @@ func newDaemonForTest(t *testing.T) *Daemon {
 	return NewForTesting(t, filepath.Join(t.TempDir(), "test.sock"))
 }
 
-func mdAnchor(startLine, endLine, start int, exact string) *protocol.MarkdownAnnotationAnchor {
-	return &protocol.MarkdownAnnotationAnchor{
-		BlockID:   "b",
-		StartLine: startLine,
-		EndLine:   endLine,
-		Start:     start,
-		End:       start + len(exact),
-		Exact:     exact,
-	}
-}
-
-func fileAnnotationSource(path string) annotationDocumentSource {
-	return annotationDocumentSource{kind: annotationSourceFile, path: path}
-}
-
 var shippedSessionInputSubmitDelay = sessionmonitor.SubmitDelay
 
 func TestMain(m *testing.M) {

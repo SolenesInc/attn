@@ -8,97 +8,75 @@ import (
 	"time"
 )
 
-func TestExtractLastAssistantMessage_ClaudeCodeFormat(t *testing.T) {
-	content := `{"type":"user","message":{"role":"user","content":"test"}}
+func TestExtractLastAssistantMessage(t *testing.T) {
+	cases := []struct {
+		name      string
+		content   string
+		afterUser bool
+		minTS     time.Time
+		want      string
+	}{
+		{
+			name: "claude format skips thinking",
+			content: `{"type":"user","message":{"role":"user","content":"test"}}
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Let me think..."},{"type":"text","text":"How would you like to proceed with the video description feature? I need your input on next steps."}]}}
-`
-	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "transcript.jsonl")
-	os.WriteFile(path, []byte(content), 0644)
-
-	result, err := ExtractLastAssistantMessage(path, 500)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	expected := "How would you like to proceed with the video description feature? I need your input on next steps."
-	if result != expected {
-		t.Errorf("got %q, want %q", result, expected)
-	}
-}
-
-func TestExtractLastAssistantMessage_CodexEventMessage(t *testing.T) {
-	content := `{"type":"event_msg","payload":{"type":"user_message","message":"Hi"}}
+`,
+			want: "How would you like to proceed with the video description feature? I need your input on next steps.",
+		},
+		{
+			name: "codex event_msg returns last",
+			content: `{"type":"event_msg","payload":{"type":"user_message","message":"Hi"}}
 {"type":"event_msg","payload":{"type":"agent_message","message":"Codex reply one."}}
 {"type":"event_msg","payload":{"type":"agent_message","message":"Codex reply two."}}
-`
-	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "transcript.jsonl")
-	os.WriteFile(path, []byte(content), 0644)
-
-	result, err := ExtractLastAssistantMessage(path, 500)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	expected := "Codex reply two."
-	if result != expected {
-		t.Errorf("got %q, want %q", result, expected)
-	}
-}
-
-func TestExtractLastAssistantMessage_CodexResponseItemOutputText(t *testing.T) {
-	content := `{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"First output."}]}}
+`,
+			want: "Codex reply two.",
+		},
+		{
+			name: "codex response_item returns last",
+			content: `{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"First output."}]}}
 {"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Second output."}]}}
-`
-	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "transcript.jsonl")
-	os.WriteFile(path, []byte(content), 0644)
-
-	result, err := ExtractLastAssistantMessage(path, 500)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	expected := "Second output."
-	if result != expected {
-		t.Errorf("got %q, want %q", result, expected)
-	}
-}
-
-func TestExtractLastAssistantTurnAfterLastUserSince_Claude_StaleAssistantIgnored(t *testing.T) {
-	content := `{"type":"user","message":{"content":"hello"}}
+`,
+			want: "Second output.",
+		},
+		{
+			name: "claude stale assistant after later user ignored",
+			content: `{"type":"user","message":{"content":"hello"}}
 {"type":"assistant","message":{"content":"Hi! How can I help?"}}
 {"type":"user","message":{"content":"show me what this bot does"}}
-`
-	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "transcript.jsonl")
-	os.WriteFile(path, []byte(content), 0644)
-
-	turn, err := ExtractLastAssistantTurnAfterLastUserSince(path, 500, time.Time{})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if turn.Content != "" {
-		t.Fatalf("expected empty result, got %q", turn.Content)
-	}
-}
-
-func TestExtractLastAssistantTurnAfterLastUserSince_Claude_StaleByTimestampIgnored(t *testing.T) {
-	content := `{"type":"user","timestamp":"2026-02-11T23:57:15.222Z","message":{"role":"user","content":"hhello!"}}
+`,
+			afterUser: true,
+		},
+		{
+			name: "claude stale assistant by timestamp ignored",
+			content: `{"type":"user","timestamp":"2026-02-11T23:57:15.222Z","message":{"role":"user","content":"hhello!"}}
 {"type":"assistant","timestamp":"2026-02-11T23:57:18.631Z","message":{"role":"assistant","content":[{"type":"text","text":"Hey! How can I help you today?"}]}}
-`
-	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "transcript.jsonl")
-	os.WriteFile(path, []byte(content), 0644)
-
-	minTS := time.Date(2026, 2, 11, 23, 57, 30, 0, time.UTC)
-	turn, err := ExtractLastAssistantTurnAfterLastUserSince(path, 500, minTS)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+`,
+			afterUser: true,
+			minTS:     time.Date(2026, 2, 11, 23, 57, 30, 0, time.UTC),
+		},
 	}
-	if turn.Content != "" {
-		t.Fatalf("expected empty result for stale assistant, got %q", turn.Content)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "transcript.jsonl")
+			if err := os.WriteFile(path, []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			var err error
+			if tc.afterUser {
+				var turn AssistantTurn
+				turn, err = ExtractLastAssistantTurnAfterLastUserSince(path, 500, tc.minTS)
+				got = turn.Content
+			} else {
+				got, err = ExtractLastAssistantMessage(path, 500)
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -22,14 +22,9 @@ protocol_outputs=(
   cli/attn/src/commands/seed/help_generated.rs
   internal/prompts/content/skills/attn/references/garden.md
   internal/prompts/tool_families_generated.go
-  cli/testdata/duration_string.jsonl
-  cli/testdata/flag.jsonl
-  cli/testdata/flag_spec.json
-  cli/testdata/json_indent.jsonl
-  cli/testdata/local_time.jsonl
-  cli/testdata/parse_duration.jsonl
-  cli/testdata/quote.jsonl
-  cli/testdata/tabwriter.jsonl
+  cli/testdata/check_id.jsonl
+  cli/testdata/instance.jsonl
+  cli/testdata/step_slug.jsonl
 )
 prompt_outputs=(
   internal/prompts/catalog.generated.json

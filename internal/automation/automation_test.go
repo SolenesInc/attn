@@ -101,17 +101,72 @@ location: {type: directory, path: "` + t.TempDir() + `"}
 	}
 }
 
-func TestDefinitionRejectsUnknownFields(t *testing.T) {
-	_, _, err := ParseDefinitionYAML([]byte(`api_version: attn.dev/automations/v1alpha1
+func TestDefinitionRejections(t *testing.T) {
+	dir := t.TempDir()
+	manualBase := strings.ReplaceAll(`api_version: attn.dev/automations/v1alpha1
 id: 1
-name: Bad
+name: Manual
 trigger: {type: manual}
-prompt: x
-launch: {driver: codex, approval: yolo}
-location: {type: directory, path: /tmp}
-`))
-	if err == nil || !strings.Contains(err.Error(), "field approval not found") {
-		t.Fatalf("err=%v", err)
+prompt: Inspect.
+launch: {driver: codex}
+location: {type: directory, path: PATH}
+`, "PATH", dir)
+	githubBase := `api_version: attn.dev/automations/v1alpha1
+id: 1
+name: Requested review
+trigger: {type: github_review_requested, repositories: {mode: all_accessible}}
+prompt: Review locally.
+launch: {driver: codex}
+location:
+  type: repository_worktree
+  repository_sources: {default: {type: managed_cache}}
+`
+	for name, tc := range map[string]struct {
+		raw     string
+		wantErr string
+	}{
+		"unknown field": {
+			raw:     strings.Replace(manualBase, "driver: codex", "driver: codex, approval: yolo", 1),
+			wantErr: "field approval not found",
+		},
+		"worktree with directory path": {
+			raw:     strings.Replace(githubBase, "type: repository_worktree\n  repository_sources:", "type: repository_worktree\n  path: /tmp\n  repository_sources:", 1),
+			wantErr: "cannot configure path",
+		},
+		"manual schedule": {
+			raw:     strings.Replace(manualBase, "trigger: {type: manual}", "trigger:\n  type: manual\n  schedule: {cron: \"0 3 * * *\", time_zone: UTC}", 1),
+			wantErr: "cannot configure schedule",
+		},
+		"github schedule": {
+			raw:     strings.Replace(githubBase, "repositories: {mode: all_accessible}}", "repositories: {mode: all_accessible}, schedule: {cron: \"0 3 * * *\", time_zone: UTC}}", 1),
+			wantErr: "cannot configure schedule",
+		},
+		"manual continuity": {
+			raw:     strings.Replace(manualBase, "trigger: {type: manual}", "trigger: {type: manual, continuity: fresh}", 1),
+			wantErr: "does not configure trigger.continuity",
+		},
+		"manual catch_up": {
+			raw:     strings.Replace(manualBase, "trigger: {type: manual}", "trigger: {type: manual, catch_up: skip}", 1),
+			wantErr: "does not configure trigger.catch_up",
+		},
+		"github continuity": {
+			raw:     strings.Replace(githubBase, "repositories: {mode: all_accessible}}", "repositories: {mode: all_accessible}, continuity: per_subject}", 1),
+			wantErr: "does not configure trigger.continuity",
+		},
+		"github catch_up": {
+			raw:     strings.Replace(githubBase, "repositories: {mode: all_accessible}}", "repositories: {mode: all_accessible}, catch_up: latest}", 1),
+			wantErr: "does not configure trigger.catch_up",
+		},
+		"github directory location": {
+			raw:     strings.Replace(githubBase, "type: repository_worktree\n  repository_sources: {default: {type: managed_cache}}", "type: directory\n  path: /tmp", 1),
+			wantErr: "requires repository_worktree location",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, _, err := ParseDefinitionYAML([]byte(tc.raw)); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
+			}
+		})
 	}
 }
 
@@ -139,23 +194,6 @@ location:
 	}
 	if strings.Contains(string(canonical), "GitHub.COM") {
 		t.Fatalf("canonical definition retained display identity: %s", canonical)
-	}
-}
-
-func TestRepositoryWorktreeDefinitionRejectsDirectoryPath(t *testing.T) {
-	raw := `api_version: attn.dev/automations/v1alpha1
-id: 1
-name: PR review
-trigger: {type: manual}
-prompt: Review.
-launch: {driver: codex}
-location:
-  type: repository_worktree
-  path: /tmp
-  repository_sources: {default: {type: managed_cache}}
-`
-	if _, _, err := ParseDefinitionYAML([]byte(raw)); err == nil || !strings.Contains(err.Error(), "cannot configure path") {
-		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -189,42 +227,6 @@ location:
 	}
 	if strings.Contains(string(canonical), "GitHub.COM") {
 		t.Fatalf("canonical definition retained display identity: %s", canonical)
-	}
-}
-
-func TestGitHubReviewDefinitionRejectsPolicyAndRequiresWorktree(t *testing.T) {
-	base := `api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Requested review
-trigger: {type: github_review_requested, repositories: {mode: all_accessible}}
-prompt: Review locally.
-launch: {driver: codex}
-location:
-  type: repository_worktree
-  repository_sources: {default: {type: managed_cache}}
-`
-	for name, tc := range map[string]struct {
-		raw     string
-		wantErr string
-	}{
-		"continuity present": {
-			raw:     strings.Replace(base, "repositories: {mode: all_accessible}}", "repositories: {mode: all_accessible}, continuity: per_subject}", 1),
-			wantErr: "does not configure trigger.continuity",
-		},
-		"catch_up present": {
-			raw:     strings.Replace(base, "repositories: {mode: all_accessible}}", "repositories: {mode: all_accessible}, catch_up: latest}", 1),
-			wantErr: "does not configure trigger.catch_up",
-		},
-		"directory location": {
-			raw:     strings.Replace(base, "type: repository_worktree\n  repository_sources: {default: {type: managed_cache}}", "type: directory\n  path: /tmp", 1),
-			wantErr: "requires repository_worktree location",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, _, err := ParseDefinitionYAML([]byte(tc.raw)); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
-			}
-		})
 	}
 }
 
@@ -278,70 +280,6 @@ location: {type: directory, path: PATH}
 			raw := strings.Replace(base, "continuity: fresh", "continuity: "+continuity, 1)
 			if _, _, err := ParseDefinitionYAML([]byte(raw)); err != nil {
 				t.Fatalf("continuity=%s rejected: %v", continuity, err)
-			}
-		})
-	}
-}
-
-func TestManualAndGitHubTriggersRejectSchedule(t *testing.T) {
-	dir := t.TempDir()
-	manual := strings.ReplaceAll(`api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Manual
-trigger:
-  type: manual
-  schedule: {cron: "0 3 * * *", time_zone: UTC}
-prompt: Inspect.
-launch: {driver: codex}
-location: {type: directory, path: PATH}
-`, "PATH", dir)
-	if _, _, err := ParseDefinitionYAML([]byte(manual)); err == nil || !strings.Contains(err.Error(), "cannot configure schedule") {
-		t.Fatalf("err = %v", err)
-	}
-	github := `api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Requested review
-trigger:
-  type: github_review_requested
-  repositories: {mode: all_accessible}
-  schedule: {cron: "0 3 * * *", time_zone: UTC}
-prompt: Review locally.
-launch: {driver: codex}
-location:
-  type: repository_worktree
-  repository_sources: {default: {type: managed_cache}}
-`
-	if _, _, err := ParseDefinitionYAML([]byte(github)); err == nil || !strings.Contains(err.Error(), "cannot configure schedule") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestManualTriggerRejectsContinuityAndCatchUp(t *testing.T) {
-	dir := t.TempDir()
-	base := strings.ReplaceAll(`api_version: attn.dev/automations/v1alpha1
-id: 1
-name: Manual
-trigger: {type: manual}
-prompt: Inspect.
-launch: {driver: codex}
-location: {type: directory, path: PATH}
-`, "PATH", dir)
-	for name, tc := range map[string]struct {
-		raw     string
-		wantErr string
-	}{
-		"continuity present": {
-			raw:     strings.Replace(base, "trigger: {type: manual}", "trigger: {type: manual, continuity: fresh}", 1),
-			wantErr: "does not configure trigger.continuity",
-		},
-		"catch_up present": {
-			raw:     strings.Replace(base, "trigger: {type: manual}", "trigger: {type: manual, catch_up: skip}", 1),
-			wantErr: "does not configure trigger.catch_up",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, _, err := ParseDefinitionYAML([]byte(tc.raw)); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
 			}
 		})
 	}

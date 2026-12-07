@@ -36,6 +36,12 @@ func TestParseRoundTrip(t *testing.T) {
 			wantFM:   map[string]any{"type": "journal"},
 			wantBody: "",
 		},
+		{
+			name:     "no closing fence is body",
+			raw:      "---\nnot really frontmatter\nstill body\n",
+			wantFM:   nil,
+			wantBody: "---\nnot really frontmatter\nstill body\n",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,20 +65,37 @@ func TestParseRoundTrip(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestParsePermissiveOnMalformedYAML(t *testing.T) {
-	raw := "---\ntype: note\n  bad: : indentation\n: nope\n---\nbody\n"
-	if _, err := Parse([]byte(raw)); err == nil {
-		t.Fatal("Parse should report malformed YAML as an error")
-	}
-	doc := ParsePermissive([]byte(raw))
-	if doc.Frontmatter != nil {
-		t.Fatalf("permissive parse should yield nil frontmatter on malformed YAML, got %#v", doc.Frontmatter)
-	}
-	if doc.Body != raw {
-		t.Fatalf("permissive parse should keep raw content as body, got %q", doc.Body)
-	}
+	t.Run("byte-faithful round-trip", func(t *testing.T) {
+		raw := "---\ntype: note\nticket: 007\nver: 1.10\n# a human note\nzeta: last\nalpha: first\n---\n\n# Body\n"
+		doc, err := Parse([]byte(raw))
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if out := string(doc.Bytes()); doc.Type() != "note" || out != raw {
+			t.Fatalf("got type=%q bytes=%q, want note and %q", doc.Type(), out, raw)
+		}
+	})
+	t.Run("malformed YAML permissive fallback", func(t *testing.T) {
+		raw := "---\ntype: note\n  bad: : indentation\n: nope\n---\nbody\n"
+		if _, err := Parse([]byte(raw)); err == nil {
+			t.Fatal("Parse should report malformed YAML as an error")
+		}
+		doc := ParsePermissive([]byte(raw))
+		if doc.Frontmatter != nil || doc.Body != raw {
+			t.Fatalf("permissive parse = (%#v, %q), want (nil, %q)", doc.Frontmatter, doc.Body, raw)
+		}
+	})
+	t.Run("accessors and legacy kind", func(t *testing.T) {
+		doc, _ := Parse([]byte("---\ntype: note\nsummary: S\nupdated: 2026-06-13T00:00:00Z\n---\n# T\n\nbody\n"))
+		if doc.Type() != "note" || doc.Title() != "T" || doc.Summary() != "S" || doc.Updated() != "2026-06-13T00:00:00Z" {
+			t.Fatalf("accessors = (%q,%q,%q,%q)", doc.Type(), doc.Title(), doc.Summary(), doc.Updated())
+		}
+		legacy, _ := Parse([]byte("---\nkind: memory\n---\n"))
+		both, _ := Parse([]byte("---\ntype: note\nkind: memory\n---\n"))
+		if legacy.Type() != "memory" || both.Type() != "note" || (Document{}).Type() != "" || (Document{}).Title() != "" {
+			t.Fatalf("types = (%q, %q)", legacy.Type(), both.Type())
+		}
+	})
 }
 
 func TestTitleFromH1(t *testing.T) {
@@ -99,55 +122,5 @@ func TestTitleFromH1(t *testing.T) {
 				t.Fatalf("Title() = %q, want %q", got, c.want)
 			}
 		})
-	}
-}
-
-func TestTypeReadsLegacyKind(t *testing.T) {
-	legacy, _ := Parse([]byte("---\nkind: memory\n---\n"))
-	if legacy.Type() != "memory" {
-		t.Fatalf("Type() should fall back to legacy kind, got %q", legacy.Type())
-	}
-	both, _ := Parse([]byte("---\ntype: note\nkind: memory\n---\n"))
-	if both.Type() != "note" {
-		t.Fatalf("Type() should prefer type over legacy kind, got %q", both.Type())
-	}
-}
-
-func TestNoClosingFenceIsBody(t *testing.T) {
-	raw := "---\nnot really frontmatter\nstill body\n"
-	doc, err := Parse([]byte(raw))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if doc.Frontmatter != nil {
-		t.Fatalf("expected no frontmatter, got %#v", doc.Frontmatter)
-	}
-	if doc.Body != raw {
-		t.Fatalf("Body = %q, want full raw", doc.Body)
-	}
-}
-
-func TestParseRoundTripIsByteFaithful(t *testing.T) {
-	raw := "---\ntype: note\nticket: 007\nver: 1.10\n# a human note\nzeta: last\nalpha: first\n---\n\n# Body\n"
-	doc, err := Parse([]byte(raw))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if doc.Type() != "note" {
-		t.Fatalf("Type = %q, want note", doc.Type())
-	}
-	if out := string(doc.Bytes()); out != raw {
-		t.Fatalf("round-trip not byte-faithful:\n got: %q\nwant: %q", out, raw)
-	}
-}
-
-func TestDocumentAccessors(t *testing.T) {
-	doc, _ := Parse([]byte("---\ntype: note\nsummary: S\nupdated: 2026-06-13T00:00:00Z\n---\n# T\n\nbody\n"))
-	if doc.Type() != "note" || doc.Title() != "T" || doc.Summary() != "S" || doc.Updated() != "2026-06-13T00:00:00Z" {
-		t.Fatalf("accessors = (%q,%q,%q,%q)", doc.Type(), doc.Title(), doc.Summary(), doc.Updated())
-	}
-	empty := Document{}
-	if empty.Type() != "" || empty.Title() != "" {
-		t.Fatal("accessors on empty document should return empty strings")
 	}
 }
