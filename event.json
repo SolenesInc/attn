@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Deleting TestAViewExportRefusesToReplaceTextAnEditChangedAndWritesNothing leaves 'attn view export --to' able to overwrite unsaved edits unnoticed",
+  "at": "2026-12-07T23:03:25.148Z",
+  "detail": "53f32eef4 deleted TestAViewExportRefusesToReplaceTextAnEditChangedAndWritesNothing. If holds_export at cli/attn/src/commands/view/mod.rs:263,287 always returned true, 'attn view export --to <folder>' would silently overwrite a folder holding the user's unsaved edits and print \"wrote version N\". No Rust test, and the surviving Go callers only export over matching text. Only the unsaved working copy is lost, not a saved version. Verified by a fresh subagent. Fix (smallest guard): a Rust unit test of holds_export, or one refusal case in view_stack_test.go. Do not restore the deleted file."
+}
