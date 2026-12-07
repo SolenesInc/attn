@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Parallel make test-scripts races rustup's auto-install of the pinned toolchain",
+  "at": "2026-12-07T20:46:05.377Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "Makefile",
+    "line": 171
+  },
+  "culprit": "3a9672a4882e2f52016cb37e973ccbea24b31b2a"
+}
