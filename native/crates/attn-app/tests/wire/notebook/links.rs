@@ -1,0 +1,94 @@
+use super::*;
+use rune::Mods;
+
+fn command() -> Mods {
+    Mods {
+        cmd: true,
+        logo: mac(),
+        ctrl: !mac(),
+        ..Mods::default()
+    }
+}
+
+fn title(world: &World) -> Option<String> {
+    world
+        .screen()
+        .get(Target::key("notebook.tile.n.document.title"))
+        .name
+}
+
+/// Presses at the start of editor line `line`, where a link alone on its line begins.
+fn press_line(world: &mut World, line: usize, mods: Mods) {
+    let [x, y, _, height] = world
+        .screen()
+        .bounds(Target::key(format!("notebook.tile.n.editor.line.{line}")))
+        .expect("the line is on screen");
+    world.gesture(|d| d.hold(mods));
+    world.gesture(|d| d.click_at((x + 2.0, y + height / 2.0)));
+    world.gesture(|d| d.hold(Mods::default()));
+    world.settle();
+}
+
+/// `# Anchor`, a link to its own heading on line 2, then sixty lines, `## Down below` on line 64 and sixty more.
+fn anchor_note() -> String {
+    let filler: String = (0..60).map(|i| format!("Detail {i}.\n")).collect();
+    format!("# Anchor\n\n[down](#down-below)\n\n{filler}## Down below\n\n{filler}")
+}
+
+#[test]
+fn a_command_press_on_a_link_in_an_editor_tile_opens_the_note_it_names_or_scrolls_to_its_heading_and_a_plain_press_follows_nothing()
+ {
+    let disk = Disk::with(&[
+        ("knowledge/start.md", "# Start\n\n[sibling](sibling.md)\n"),
+        (
+            "knowledge/sibling.md",
+            "# Sibling\n\n[deep](deep/anchor.md)\n",
+        ),
+        ("knowledge/deep/anchor.md", &anchor_note()),
+    ]);
+    let params = r#"{"path":"knowledge/start.md"}"#;
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+    assert_eq!(title(&world).as_deref(), Some("start"));
+
+    press_line(&mut world, 2, Mods::default());
+    assert_eq!(
+        title(&world).as_deref(),
+        Some("start"),
+        "a plain press puts the caret in the link and follows nothing"
+    );
+    press_line(&mut world, 0, Mods::default());
+
+    press_line(&mut world, 2, command());
+    assert_eq!(
+        title(&world).as_deref(),
+        Some("sibling"),
+        "a link to a note beside this one opens it in the tile"
+    );
+
+    press_line(&mut world, 2, command());
+    assert_eq!(
+        title(&world).as_deref(),
+        Some("anchor"),
+        "a link into a folder opens that note in the tile"
+    );
+
+    let viewport = top_of(&world, "notebook.tile.n.scroll");
+    press_line(&mut world, 2, command());
+    assert_eq!(
+        title(&world).as_deref(),
+        Some("anchor"),
+        "a link to a heading of this note stays in it"
+    );
+    assert_eq!(
+        top_of(&world, "notebook.tile.n.editor.line.64"),
+        viewport,
+        "the heading is scrolled to the top of the tile"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.n.editor"),
+        "the editor takes the keyboard"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}

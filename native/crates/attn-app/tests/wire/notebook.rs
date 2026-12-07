@@ -13,6 +13,7 @@ use attn_testkit::{Answer, Daemon, Target, World, key_event};
 use serde_json::{Value, json};
 
 mod agent;
+mod links;
 mod live;
 mod new_note;
 mod refine;
