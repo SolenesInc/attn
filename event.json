@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting the notebook_edit half of agent_tools_notebook_crew_wire_test.go leaves an agent able to overwrite the user's typed text unnoticed",
+  "at": "2026-12-07T23:04:14.586Z",
+  "detail": "673a80c86 deleted agent_tools_notebook_crew_wire_test.go (notebook_edit half). Regression: internal/daemon/commands_notebook.go:20-47,86-90 (doc.HoldsUserText, default suggest_on_yours) stops holding, so an agent's notebook_edit overwrites the user's own typed text instead of returning outcome=suggested and writing nothing. Only apply_all survives (livedoc_wire_test.go:502). Verified by a fresh subagent. Fix (smallest guard): a default-policy case next to it. Do not restore the deleted file.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/commands_notebook.go",
+    "line": 20
+  },
+  "culprit": "673a80c86a5ee4eed824891ebb51481d2d458934"
+}
