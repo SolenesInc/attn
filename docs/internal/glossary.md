@@ -535,6 +535,4 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - Prompts say hold, held and holder for a claimed seed
   (internal/prompts/content/garden.md, the delegation reference). Say claim and
   tender.
-- The ledger may list every profile when a request has no profile. Check, and
-  fix.
 - The Ledger button and action say Reopen. Rename them to Resume.

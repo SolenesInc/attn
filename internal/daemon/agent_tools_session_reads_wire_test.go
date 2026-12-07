@@ -103,14 +103,14 @@ func TestAnotherProfilesSessionDoesNotExistForTheSessionAndAgentCommands(t *test
 	if listed, err := run(planter, "agent list", map[string]any{}); err != nil || strings.Contains(fmt.Sprint(listed), "stranger") || !strings.Contains(fmt.Sprint(listed), "neighbour") {
 		t.Errorf("agent list from planter = %v, %v, want neighbour and not stranger", listed, err)
 	}
-	if _, err := run(cli, "session list", map[string]any{"before": "stranger", "all": true}); err != nil {
-		t.Errorf("session list before any profile's session from outside attn: %v", err)
+	if _, err := run(cli, "session list", map[string]any{"before": "stranger", "all": true, "profile": side.ID}); err != nil {
+		t.Errorf("session list before a named profile's session from outside attn: %v", err)
 	}
 	if _, err := run(cli, "session show", map[string]any{"id": "stranger"}); err != nil {
 		t.Errorf("session show of any profile's session from outside attn: %v", err)
 	}
-	if listed, err := run(cli, "session list", map[string]any{"all": true}); err != nil || !strings.Contains(fmt.Sprint(listed), "stranger") {
-		t.Errorf("session list from outside attn = %v, %v, want every profile", listed, err)
+	if listed, err := run(cli, "session list", map[string]any{"all": true, "profile": side.ID}); err != nil || !strings.Contains(fmt.Sprint(listed), "stranger") {
+		t.Errorf("session list naming a profile from outside attn = %v, %v, want that profile's sessions", listed, err)
 	}
 	if everyone, err := run(cli, "agent list", map[string]any{}); err != nil || !strings.Contains(fmt.Sprint(everyone), "stranger") {
 		t.Errorf("agent list from outside attn = %v, %v, want every profile", everyone, err)

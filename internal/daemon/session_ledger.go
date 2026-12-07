@@ -65,7 +65,16 @@ func ledgerInstantArg(name, raw string) (time.Time, error) {
 }
 
 func (d *Daemon) sessionLedgerPage(msg *protocol.SessionListMessage, wantFacets bool) (*protocol.SessionListResult, error) {
-	query, err := ledgerQuery(msg, wantFacets)
+	req := *msg
+	if strings.TrimSpace(protocol.Deref(req.ProfileID)) == "" {
+		profile, err := d.store.MostRecentlyUsedProfile()
+		if err != nil {
+			d.logf("session ledger profile lookup failed: %v", err)
+			return nil, errors.New("session ledger unavailable")
+		}
+		req.ProfileID = protocol.Ptr(profile.ID)
+	}
+	query, err := ledgerQuery(&req, wantFacets)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +175,9 @@ func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessa
 }
 
 func (d *Daemon) sendSessionListWSResult(client *wsClient, msg *protocol.SessionListMessage) {
-	result, err := d.sessionLedgerPage(msg, true)
+	req := *msg
+	req.ProfileID = client.profileOr(req.ProfileID)
+	result, err := d.sessionLedgerPage(&req, true)
 	reply := protocol.SessionListResultMessage{
 		Event:     protocol.EventSessionListResult,
 		RequestID: protocol.Deref(msg.RequestID),

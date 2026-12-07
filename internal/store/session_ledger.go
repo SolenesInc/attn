@@ -458,6 +458,10 @@ func (s *Store) sessionLedgerDB(query SessionLedgerQuery, limit int) (SessionLed
 
 func (s *Store) ledgerFacetsDB(query SessionLedgerQuery) (*protocol.SessionLedgerFacets, error) {
 	where, args := query.scopeAndWindow()
+	if profileID := strings.TrimSpace(query.ProfileID); profileID != "" {
+		where = append(where, "profile_id = ?")
+		args = append(args, profileID)
+	}
 	clause := whereClause(where)
 
 	count := func(column string) ([]protocol.SessionLedgerFacet, error) {
@@ -597,7 +601,16 @@ func (s *Store) sessionLedgerMemory(query SessionLedgerQuery, limit int) (Sessio
 	}
 	page := finishLedgerPage(SessionLedgerPage{Entries: entries}, matching)
 	if query.Facets {
-		page.Facets = ledgerFacetsMemory(windowed)
+		inProfile := windowed
+		if profileID := strings.TrimSpace(query.ProfileID); profileID != "" {
+			inProfile = nil
+			for _, entry := range windowed {
+				if entry.ProfileID == profileID {
+					inProfile = append(inProfile, entry)
+				}
+			}
+		}
+		page.Facets = ledgerFacetsMemory(inProfile)
 	}
 	return page, nil
 }
