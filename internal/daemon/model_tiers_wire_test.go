@@ -51,7 +51,7 @@ func TestModelTiersAndDefaultsFollowReportedOrderAndOverridesWithoutRediscovery(
 		t.Errorf("Claude defaults = %+v", claude.TierDefaults)
 	}
 	codex := harnessCatalog(app, "codex", false)
-	if !codex.Success || protocol.Deref(codex.TierDefaults.Light) != "gpt-6-luna" || protocol.Deref(codex.TierDefaults.Standard) != "gpt-5.6-terra" || protocol.Deref(codex.TierDefaults.Deep) != "gpt-6.1-sol" {
+	if !codex.Success || protocol.Deref(codex.TierDefaults.Light) != "gpt-6-luna" || protocol.Deref(codex.TierDefaults.Standard) != "gpt-6.1-terra" || protocol.Deref(codex.TierDefaults.Deep) != "gpt-6.1-sol" {
 		t.Errorf("Codex catalog = %+v", codex)
 	}
 	executable := filepath.Join(w.Dir, "bin", "claude")

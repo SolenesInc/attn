@@ -28,6 +28,8 @@ var builtInRateCards = map[string]RateCard{
 	"gpt-6-luna":  openAIRates(0.1, 0.5, 0.01, 0.125),
 	// https://developers.openai.com/api/docs/models/gpt-6.1-sol (2026-09-29).
 	"gpt-6.1-sol": openAIRates(2, 10, 0.1, 2.5),
+	// https://developers.openai.com/api/docs/models/gpt-6.1-terra (2026-12-07).
+	"gpt-6.1-terra": openAIRates(1, 5, 0.05, 1.25),
 }
 
 var fastRateMultipliers = map[string]float64{
@@ -41,6 +43,7 @@ var fastRateMultipliers = map[string]float64{
 
 	// https://developers.openai.com/api/docs/pricing (2026-09-29), Fast table.
 	"gpt-6.1-sol":   2,
+	"gpt-6.1-terra": 2,
 	"gpt-6-astra":   2,
 	"gpt-6-sol":     2,
 	"gpt-6-luna":    2,
@@ -83,6 +86,7 @@ var openAILongContextModels = map[string]bool{
 	"gpt-6-sol":     true,
 	"gpt-6-luna":    true,
 	"gpt-6.1-sol":   true,
+	"gpt-6.1-terra": true,
 }
 
 func longContextRates(card RateCard) RateCard {

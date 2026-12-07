@@ -18,6 +18,7 @@ const PRICE_PREFIX: &str = "session_cost.price.";
 const BILLED_AS: &str = "session_cost.billed_as.codex-auto-review";
 const AUTO_REVIEW_DEFAULT: &str = "gpt-6-luna";
 const BILLING_MODELS: &[&str] = &[
+    "gpt-6.1-terra",
     "gpt-6-luna",
     "gpt-6-sol",
     "gpt-6-astra",
