@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting session_ledger_test.go and file_activity_test.go leaves ledger profile names after profile deletion and late file-activity counting untested",
+  "at": "2026-12-07T21:21:20.476Z",
+  "detail": "168c32d7b deleted session_ledger_test.go and file_activity_test.go. Nothing tests the ledger keeping each row's ProfileName and ProfileDeleted after its profile is deleted (store/session_ledger.go:755-789; the reopen test reads GetProfile, not the ledger row), nor RecordFileActivity counting a late touch at its own time while keeping last_at at the newest (store/file_activity.go:84-90; remaining tests only record forward in time). Verified by a fresh subagent.\nFix: restore both tests.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/store/session_ledger.go",
+    "line": 755
+  },
+  "culprit": "168c32d7bcf2f996481dfbc930cb999db7c90e21"
+}
