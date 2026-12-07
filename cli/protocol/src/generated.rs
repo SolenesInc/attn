@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "59a68e8bb12b";
+pub const PROTOCOL_VERSION: &str = "e305e3a84cd1";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2707,6 +2707,8 @@ impl ClaudeModReachReportMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ClaudeModReachResult {
     pub reachable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ClearAnalyticsRecordsMessage {

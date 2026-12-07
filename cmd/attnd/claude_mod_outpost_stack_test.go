@@ -402,7 +402,7 @@ func TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks(
 	var waits *testworld.Pause
 	m := newOutpostModPrepared(t, func(_, outpost *testworld.Stack) {
 		outpost.Vars = append(outpost.Vars, "ATTN_HEADLESS_TASKS=on")
-		waits = outpost.PauseEvery(pausepoint.ClaudeModReturnWaits)
+		waits = outpost.PauseEvery(pausepoint.ReturnedInputWaits)
 	})
 	app := m.pair.App
 	m.workingOn(t, app, "deploy to staging")

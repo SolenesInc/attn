@@ -9,6 +9,6 @@ type Channel interface {
 
 type Reach struct {
 	Up bool
-	// Reason, on a channel that is not up, is why it never came up, in words the user reads.
+	// Reason, on a channel that is not up, says why in words the user reads. On a Reach event it says the channel never came up.
 	Reason string
 }

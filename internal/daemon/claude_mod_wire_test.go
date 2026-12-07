@@ -41,7 +41,7 @@ func moddedClaude(t *testing.T, w *world, app *testworld.Peer) (string, *fakeage
 
 const (
 	claudeModNotConnected       = "the Claude Code mod is not connected"
-	claudeModNotConnectedDetail = "is not connected; lands once it connects"
+	claudeModNotConnectedDetail = "is not connected in this session; lands once it connects"
 )
 
 func modLost(w *world, run *fakeagent.Run) {
@@ -301,7 +301,7 @@ func TestLosingTheModReturnsWhatItHeldInTheOrderItAcceptedIt(t *testing.T) {
 	}{
 		{"a reload", func(w *world, run *fakeagent.Run) { run.ModReload() }},
 		{"a mod that stops polling until it reloads", func(w *world, run *fakeagent.Run) {
-			waits := w.PauseAt(pausepoint.ClaudeModReturnWaits)
+			waits := w.PauseAt(pausepoint.ReturnedInputWaits)
 			run.ModStopPolling()
 			w.awaitTimer(claudemod.ReachTimer)
 			w.advance(claudeModReachWindow)

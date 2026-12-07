@@ -66,7 +66,7 @@ func (d *Daemon) placeReturnedNow(session protocol.SessionID) {
 		}
 		if d.stopPlacingReturned(session) {
 			d.logf("returned input %s waits for session %s to change state: %v", head.ID, session, attempt.Err)
-			pausepoint.At(pausepoint.ClaudeModReturnWaits)
+			pausepoint.At(pausepoint.ReturnedInputWaits)
 			return
 		}
 	}

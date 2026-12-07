@@ -68,19 +68,30 @@ func (d *Daemon) hasChannel(agent harness.ID) bool {
 	return ok
 }
 
-func (d *Daemon) channelUp(sessionID protocol.SessionID) bool {
+func (d *Daemon) channelReach(sessionID protocol.SessionID) harness.Reach {
 	result, err := Call[protocol.ClaudeModReachResult](d.life.Context(), d.router(), protocol.ClaudeModReachMessage{Cmd: protocol.CmdClaudeModReach, SessionID: sessionID})
-	return err == nil && result.Reachable
+	if err != nil {
+		return harness.Reach{Reason: err.Error()}
+	}
+	return harness.Reach{Up: result.Reachable, Reason: protocol.Deref(result.Reason)}
 }
 
-func (d *Daemon) localChannelUp(ctx context.Context, sessionID protocol.SessionID) bool {
+func (d *Daemon) localChannelReach(ctx context.Context, sessionID protocol.SessionID) harness.Reach {
 	facts := d.sessionFacts(sessionID)
 	channel, ok := harness.As[harness.Channel](d.harnessOf(facts.Harness))
-	return ok && channel.Reach(ctx, facts).Up
+	if !ok {
+		return harness.Reach{}
+	}
+	return channel.Reach(ctx, facts)
 }
 
 func (d *Daemon) readClaudeModReach(ctx context.Context, msg protocol.ClaudeModReachMessage) (protocol.ClaudeModReachResult, error) {
-	return protocol.ClaudeModReachResult{Reachable: d.localChannelUp(ctx, msg.SessionID)}, nil
+	reach := d.localChannelReach(ctx, msg.SessionID)
+	result := protocol.ClaudeModReachResult{Reachable: reach.Up}
+	if reach.Reason != "" {
+		result.Reason = protocol.Ptr(reach.Reason)
+	}
+	return result, nil
 }
 
 func (d *Daemon) receiveClaudeModReachReport(_ context.Context, msg protocol.ClaudeModReachReportMessage) (struct{}, error) {

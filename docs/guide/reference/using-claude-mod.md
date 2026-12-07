@@ -68,7 +68,8 @@ Code 2.1.337.
 - **Claude asks permission during a turn.** The mod takes Attn's messages. It
   takes your words too while the turn has run less than 5 minutes and no goal
   keeps it going. Claude draws no band while the question replaces the prompt,
-  so nothing shows in the terminal until you answer. If you approve, the message
+  so nothing shows in the terminal until you answer. An annotation batch the mod
+  takes leaves the panel or tile as sent. If you approve, the message
   follows the rules for a working Claude. If you refuse, with "No" or with Esc,
   the turn ends but the session is not stopped, the same as in Claude itself:
   the message starts a new turn, and so does any message that arrives later.
@@ -113,7 +114,9 @@ takes no input from Attn, and Attn does not learn when its turns end, so the
 session can go on showing as working after Claude has stopped.
 
 A session that was running when you upgraded to a version of Attn with the mod
-always on has no mod, so it takes no input from Attn until you reload it.
+always on has no mod, so it takes no input from Attn until you reload it. A
+session that Attn resumes when its seed's wait ends loads the mod, even if the
+session that set the wait ran without it, and its mail goes through the mod.
 
 A session that was running when you upgraded to a version of Attn that shows a
 `/goal` session as working until its turn ends keeps the earlier behavior

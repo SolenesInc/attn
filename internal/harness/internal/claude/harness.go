@@ -77,7 +77,10 @@ func Facts() harness.Facts {
 }
 
 func (h claudeHarness) Reach(_ context.Context, s harness.SessionFacts) harness.Reach {
-	return harness.Reach{Up: h.mod.reachable(s.Terminal)}
+	if !h.mod.reachable(s.Terminal) {
+		return harness.Reach{Reason: claudeModNotConnected}
+	}
+	return harness.Reach{Up: true}
 }
 
 func (claudeHarness) Terminal(harness.TerminalID, harness.TerminalEvent) {}

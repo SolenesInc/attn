@@ -11441,7 +11441,7 @@ model ClaudeModReachMessage {
   cmd: "claude_mod_reach";
   session_id: SessionID;
 }
-model ClaudeModReachResult { reachable: boolean; }
+model ClaudeModReachResult { reachable: boolean; reason?: string; }
 
 enum ClaudeModReachChange { Changed: "changed", FirstPollMissed: "first_poll_missed" }
 

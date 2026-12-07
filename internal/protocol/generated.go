@@ -3121,6 +3121,9 @@ type ClaudeModReachReportMessage struct {
 type ClaudeModReachResult struct {
 	// Reachable corresponds to the JSON schema field "reachable".
 	Reachable bool `json:"reachable"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
 }
 
 type ClearAnalyticsRecordsMessage struct {

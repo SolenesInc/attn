@@ -273,7 +273,7 @@ func (h hostSessions) PrimaryTerminal(id harness.SessionID) harness.TerminalID {
 	return h.d.primaryTerminal(id)
 }
 func (h hostSessions) Showing(t harness.TerminalID) (harness.SessionID, bool) { return h.d.shownIn(t) }
-func (h hostSessions) ChannelUp(id harness.SessionID) bool                    { return h.d.channelUp(id) }
+func (h hostSessions) ChannelUp(id harness.SessionID) bool                    { return h.d.channelReach(id).Up }
 
 func (h hostSessions) Evidence(id harness.SessionID) (harness.SessionEvidence, bool) {
 	monitor := h.d.sessionMonitor(id)

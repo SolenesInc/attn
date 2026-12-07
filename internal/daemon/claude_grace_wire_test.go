@@ -77,7 +77,7 @@ func TestAPermissionQuestionOpenWhenAClaudeTurnPassesFiveMinutesHoldsTheUsersWor
 	delivered(t, app, session, "check the rounding")
 	modEvent(t, run, fakeagent.ModEventHeld, "check the rounding")
 	permissionQuestion(t, w, app, session)
-	waits := w.PauseAt(pausepoint.ClaudeModReturnWaits)
+	waits := w.PauseAt(pausepoint.ReturnedInputWaits)
 
 	advanceWhileTheModPolls(w, usersWordsGrace)
 	waits.Await()

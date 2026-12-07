@@ -538,10 +538,7 @@ belongs to your profile and is on by default. Off, or
 the wait stays in the seed's mailbox, and the wait stays open. A crew member
 that tends the seed gets a session either way.
 
-Attn delivers a resumed Claude Code session's mail through the
-[Claude mod](using-claude-mod.md) and never types it into the terminal. The
-resumed session loads the mod, even if the session that set the wait ran
-without it.
+A resumed agent takes its mail the same way as an agent that never closed.
 
 `attn seed wait` shrinks the conversation before it closes the session when
 the session can compact, as `attn agent close --self --compact` does. Attn
@@ -563,12 +560,8 @@ on the machine that runs the session drops a close that still waits for its
 compact, and the session stays open. If the home is offline or unreachable when
 the compact ends on an outpost, the session closes when the link returns.
 
-Claude Code sessions with the [Claude mod](using-claude-mod.md) connected and
-Codex sessions on [shared Codex](using-shared-codex.md) compact on your home
-machine and on an outpost. [Sigma](using-sigma.md) sessions compact through
-the Sigma server. Plugin sessions compact on your home machine when
-their driver supports native compaction. `attn seed wait` closes a session
-without a compaction path without compacting, and
+[Harnesses](harnesses.md) lists which harnesses can compact, and where. A
+session whose harness can't compact closes without compacting, and
 `attn agent close --self --compact` refuses it, saying why. Compacting does not
 help a crew member: mail starts a new session from its latest letter, and Attn
 refuses to close a crew member's session, so `attn seed wait` leaves it open.
@@ -578,7 +571,7 @@ restarts when the daemon restarts. Sessions started for a crew member's seed by
 mail to the seed count against the seed's 48. When Attn can't resume the
 tender, it adds a note to the seed that names the reason and the mail, and
 shows you a critical notification that opens the seed. The reasons are a
-removed worktree, a conversation that is gone, a Claude session whose mod
+removed worktree, a conversation that is gone, a session whose harness channel
 doesn't connect after the resume, and the limit of 48. The mail stays unread,
 and the wait stays open.
 

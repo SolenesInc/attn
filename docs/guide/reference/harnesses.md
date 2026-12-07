@@ -26,7 +26,7 @@ Attn hosts coding agent CLIs as they are. Claude Code, Codex, and Sigma are buil
 | Folder trust pre-check | Yes | Yes | No | No |
 <!-- END GENERATED HARNESS TABLE -->
 
-Compact on close (`attn agent close --self --compact`, and `attn seed wait` when it closes a session) runs over a harness's direct channel or server: the [Claude mod](using-claude-mod.md) for Claude Code, [shared Codex](using-shared-codex.md) for Codex, the [Sigma](using-sigma.md) server for Sigma, a plugin that declares `message_delivery` and `compaction`, or a server-backed plugin that declares the `compact` ability.
+Compact on close (`attn agent close --self --compact`, and `attn seed wait` when it closes a session) runs over a harness's direct channel or server: the [Claude mod](using-claude-mod.md) for Claude Code, [shared Codex](using-shared-codex.md) for Codex, the [Sigma](using-sigma.md) server for Sigma, a plugin that declares `message_delivery` and `compaction`, or a server-backed plugin that declares the `compact` ability. Claude Code and Codex sessions compact on your home machine and on an outpost, and plugin sessions on your home machine only.
 
 Kept conversation copies in the Ledger are supported for Claude Code (see [Sessions](sessions.md)).
 

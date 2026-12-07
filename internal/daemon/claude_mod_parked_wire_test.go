@@ -37,7 +37,7 @@ func annotationReturnedWhileWorking(t *testing.T, w *world, app *testworld.Peer,
 	workingOn(t, app, run, session, "deploy to staging")
 	delivered(t, app, session, "check the rollout")
 	modEvent(t, run, fakeagent.ModEventHeld, "check the rollout")
-	waits := w.PauseEvery(pausepoint.ClaudeModReturnWaits)
+	waits := w.PauseEvery(pausepoint.ReturnedInputWaits)
 	run.ModReload()
 	waits.Await()
 	waits.Release()

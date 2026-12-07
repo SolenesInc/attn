@@ -51,7 +51,7 @@ const (
 	SessionInputPlacing            = "session-input-placing"
 	SessionInputPasteGap           = "session-input-paste-gap"
 	SessionInputHanded             = "session-input-handed"
-	ClaudeModReturnWaits           = "claude-mod-return-waits"
+	ReturnedInputWaits             = "returned-input-waits"
 	ClaudeModEnqueuing             = "claude-mod-enqueuing"
 	ModelCallReportKept            = "model-call-report-kept"
 	NoticeRunReportKept            = "notice-run-report-kept"

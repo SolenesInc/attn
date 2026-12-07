@@ -124,7 +124,7 @@ func ReturnedUserInput(key string, text string, joinsTurn bool) Delivery {
 		placement = WhenWorkingOrPromptReady
 	}
 	delivery := UserConversationInput(key, text, placement)
-	delivery.ID = NewAttemptID("claude-return", key)
+	delivery.ID = NewAttemptID("returned-input", key)
 	delivery.AllowUserComposer = true
 	return delivery
 }
