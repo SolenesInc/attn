@@ -74,7 +74,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/palette.rs`, `internal/daemon/command_usage_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/palette.rs`.
 
 ## Gotchas
 

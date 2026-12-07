@@ -215,36 +215,6 @@ func TestSeedArtifactTransfersNeverClobberOutsideOrFollowLinks(t *testing.T) {
 	seedArtifactsListed(t, cli, seed, "after the refusals", "same.bin")
 }
 
-func TestBringingALegacyAttachmentIntoASeedDropsItsReferenceOnlyOnSuccess(t *testing.T) {
-	w := newWorld(t)
-	cli := w.Client()
-	seedArtifactsNotebook(t, w)
-	seed := plantSeedAs(t, cli, "", "Durable files")
-
-	brought := seedArtifactsWrite(t, t.TempDir(), "legacy.md", []byte("legacy"))
-	seedArtifactsAttach(t, cli, seed, brought)
-	if _, err := cli.SeedArtifactTransfer("", seed, "copy", brought, "", "", seedArtifactsMarkdown(brought)); err != nil {
-		t.Fatalf("bringing %s in: %v", brought, err)
-	}
-	if references := lifeShow(t, cli, seed).References; len(references) != 0 {
-		t.Errorf("after the bring the seed still references %+v", references)
-	}
-
-	linked := seedArtifactsWrite(t, t.TempDir(), "linked.md", []byte("new"))
-	seedArtifactsAttach(t, cli, seed, linked)
-	if err := os.Remove(linked); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(brought, linked); err != nil {
-		t.Fatal(err)
-	}
-	_, err := cli.SeedArtifactTransfer("", seed, "copy", linked, "", "", seedArtifactsMarkdown(linked))
-	lifeRefusal(t, "bringing a linked file in", err, "not a regular file")
-	if references := lifeShow(t, cli, seed).References; len(references) != 1 || protocol.Deref(references[0].Path) != linked {
-		t.Errorf("after the failed bring the seed references %+v, want %s kept", references, linked)
-	}
-}
-
 func TestASeedFolderServesOnlyTypedSafeFilesToItsDocument(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

@@ -121,7 +121,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/home_pull_requests.rs` (Home's Pull Requests card), `native/crates/attn-app/tests/wire/tile_header.rs` (the pull request on the tile header), `native/crates/attn-app/tests/wire/settings/hygiene.rs` (muted repositories and authors), `native/crates/attn-app/tests/wire/settings/agents.rs` (the own comments switch), `internal/daemon/launch_worktree_wire_test.go` (a second checkout of the same branch), `internal/daemon/agent_tools_pr_wire_test.go` (the pr tools), `internal/daemon/session_pull_request*_wire_test.go`, `internal/daemon/pr_*_wire_test.go` (`pr_host_discovery_wire_test.go` for several hosts), `internal/daemon/github_polling_wire_test.go`, `internal/daemon/gh_warning_wire_test.go`. Shared with [automations.md](automations.md): `internal/daemon/automation_review_demand_wire_test.go`, `internal/daemon/automation_review_origin_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/home_pull_requests.rs` (Home's Pull Requests card), `native/crates/attn-app/tests/wire/tile_header.rs` (the pull request on the tile header), `native/crates/attn-app/tests/wire/settings/hygiene.rs` (muted repositories and authors), `native/crates/attn-app/tests/wire/settings/agents.rs` (the own comments switch), `internal/daemon/launch_worktree_wire_test.go` (a second checkout of the same branch), `internal/daemon/session_pull_request*_wire_test.go`, `internal/daemon/pr_*_wire_test.go` (`pr_host_discovery_wire_test.go` for several hosts), `internal/daemon/automation_review_origin_wire_test.go`.
 - Kernel: `internal/github/*_test.go`, `internal/prreadiness/*_test.go`, `cli/attn/src/hooks/detect.rs`.
 
 ## Gotchas

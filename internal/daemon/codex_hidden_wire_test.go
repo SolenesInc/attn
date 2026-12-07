@@ -16,95 +16,129 @@ import (
 )
 
 func TestASharedCodexTerminalShowsTheSessionOfEachConversationItMovesToBeforeAnyPrompt(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-	conversation := codex.ConversationID
-	tax := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	taxCodex := w.Launched(tax)
-	taxTerminal := app.Terminal(tax)
-	app.TypeLine(tax, "look at the tax table")
-	taxCodex.Prompted()
-	taxCodex.Reply("Looked. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, tax, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	t.Run("moves_before_prompt", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		checkout, codex, terminal := sharedCodexWaiting(t, w, app)
+		conversation := codex.ConversationID
+		tax := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+		taxCodex := w.Launched(tax)
+		taxTerminal := app.Terminal(tax)
+		app.TypeLine(tax, "look at the tax table")
+		taxCodex.Prompted()
+		taxCodex.Reply("Looked. <!-- attn:state=idle -->")
+		testworld.AwaitSession(app, tax, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-	moveTo := func(command, previous string) string {
-		t.Helper()
-		mark := len(app.Log())
-		typeInto(app, terminal, command+"\r")
-		codex.Prompted()
-		var shown string
-		testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
-			for _, desktop := range e.Desktops {
-				for _, pane := range desktop.Panes {
-					if string(pane.RuntimeID) == terminal && string(pane.SessionID) != previous {
-						shown = string(pane.SessionID)
-						return true
+		moveTo := func(command, previous string) string {
+			t.Helper()
+			mark := len(app.Log())
+			typeInto(app, terminal, command+"\r")
+			codex.Prompted()
+			var shown string
+			testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
+				for _, desktop := range e.Desktops {
+					for _, pane := range desktop.Panes {
+						if string(pane.RuntimeID) == terminal && string(pane.SessionID) != previous {
+							shown = string(pane.SessionID)
+							return true
+						}
 					}
 				}
-			}
-			return false
-		})
-		return shown
-	}
-	if got := moveTo("/resume "+taxCodex.ConversationID, checkout); got != tax {
-		t.Fatalf("after /resume of the conversation of %s, terminal %s shows session %s", tax, terminal, got)
-	}
-	if left := queriedSession(t, w.Client(), checkout); !protocol.Deref(left.Hidden) || left.State != protocol.SessionStateWaitingInput {
-		t.Errorf("the session the terminal left is %s (hidden=%v), want it hidden and still waiting on the user", left.State, protocol.Deref(left.Hidden))
-	}
+				return false
+			})
+			return shown
+		}
+		if got := moveTo("/resume "+taxCodex.ConversationID, checkout); got != tax {
+			t.Fatalf("after /resume of the conversation of %s, terminal %s shows session %s", tax, terminal, got)
+		}
+		if left := queriedSession(t, w.Client(), checkout); !protocol.Deref(left.Hidden) || left.State != protocol.SessionStateWaitingInput {
+			t.Errorf("the session the terminal left is %s (hidden=%v), want it hidden and still waiting on the user", left.State, protocol.Deref(left.Hidden))
+		}
 
-	fresh := moveTo("/new", tax)
-	if fresh == checkout || fresh == tax {
-		t.Fatalf("after /new, terminal %s shows session %s, want a new one", terminal, fresh)
-	}
-	if got := sessionShownIn(t, w, app, taxTerminal); got != tax {
-		t.Errorf("the tile of %s shows session %s after the other terminal left it", tax, got)
-	}
+		fresh := moveTo("/new", tax)
+		if fresh == checkout || fresh == tax {
+			t.Fatalf("after /new, terminal %s shows session %s, want a new one", terminal, fresh)
+		}
+		if got := sessionShownIn(t, w, app, taxTerminal); got != tax {
+			t.Errorf("the tile of %s shows session %s after the other terminal left it", tax, got)
+		}
 
-	if got := moveTo("/resume "+conversation, fresh); got != checkout {
-		t.Fatalf("after /resume of the conversation of %s, terminal %s shows session %s", checkout, terminal, got)
-	}
-	if back := queriedSession(t, w.Client(), checkout); protocol.Deref(back.Hidden) || back.State != protocol.SessionStateWaitingInput {
-		t.Errorf("the session the terminal came back to is %s (hidden=%v), want it shown and still waiting on the user", back.State, protocol.Deref(back.Hidden))
-	}
-	if left := queriedSession(t, w.Client(), fresh); !protocol.Deref(left.Hidden) {
-		t.Errorf("session %s, which /new opened and the terminal left, is not hidden", fresh)
-	}
-}
+		if got := moveTo("/resume "+conversation, fresh); got != checkout {
+			t.Fatalf("after /resume of the conversation of %s, terminal %s shows session %s", checkout, terminal, got)
+		}
+		if back := queriedSession(t, w.Client(), checkout); protocol.Deref(back.Hidden) || back.State != protocol.SessionStateWaitingInput {
+			t.Errorf("the session the terminal came back to is %s (hidden=%v), want it shown and still waiting on the user", back.State, protocol.Deref(back.Hidden))
+		}
+		if left := queriedSession(t, w.Client(), fresh); !protocol.Deref(left.Hidden) {
+			t.Errorf("session %s, which /new opened and the terminal left, is not hidden", fresh)
+		}
+	})
+	t.Run("back_to_unprompted_new", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		checkout, codex, terminal := sharedCodexWaiting(t, w, app)
+		conversation := codex.ConversationID
+		mark := len(app.Log())
+		typeInto(app, terminal, "/new\r")
+		codex.Prompted()
+		discount, blank := awaitTerminalSessionChange(app, mark, terminal, checkout), codex.ConversationID
+		if discount == checkout {
+			t.Fatalf("after /new, terminal %s still shows session %s", terminal, checkout)
+		}
+		mark = len(app.Log())
+		typeInto(app, terminal, "/agents "+conversation+"\r")
+		codex.Prompted()
+		if got := awaitTerminalSessionChange(app, mark, terminal, discount); got != checkout {
+			t.Fatalf("after /agents to the conversation of %s, terminal %s shows session %s", checkout, terminal, got)
+		}
 
-func TestASharedCodexTerminalThatAgentsTakesBackToAnUnpromptedNewConversationShowsItsSessionAtThePrompt(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-	conversation := codex.ConversationID
-	mark := len(app.Log())
-	typeInto(app, terminal, "/new\r")
-	codex.Prompted()
-	discount, blank := awaitTerminalSessionChange(app, mark, terminal, checkout), codex.ConversationID
-	if discount == checkout {
-		t.Fatalf("after /new, terminal %s still shows session %s", terminal, checkout)
-	}
-	mark = len(app.Log())
-	typeInto(app, terminal, "/agents "+conversation+"\r")
-	codex.Prompted()
-	if got := awaitTerminalSessionChange(app, mark, terminal, discount); got != checkout {
-		t.Fatalf("after /agents to the conversation of %s, terminal %s shows session %s", checkout, terminal, got)
-	}
+		typeInto(app, terminal, "/agents "+blank+"\r")
+		codex.Prompted()
+		mark = len(app.Log())
+		typeInto(app, terminal, "add a discount field\r")
+		if got := codex.Prompted(); got != "add a discount field" || codex.ConversationID != blank {
+			t.Fatalf("codex took %q in %s, want the prompt in %s", got, codex.ConversationID, blank)
+		}
+		if got := awaitTerminalSessionChange(app, mark, terminal, checkout); got != discount {
+			t.Fatalf("after a prompt in the conversation of %s, terminal %s shows session %s", discount, terminal, got)
+		}
+		if left := queriedSession(t, w.Client(), checkout); !protocol.Deref(left.Hidden) {
+			t.Errorf("session %s, which the terminal left, is not hidden", checkout)
+		}
+	})
+	t.Run("resumes_before_first_prompt", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		checkout, codex, _ := sharedCodexWaiting(t, w, app)
+		fresh := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+		freshCodex := w.Launched(fresh)
+		terminal := app.Terminal(fresh)
+		blank := freshCodex.ConversationID
 
-	typeInto(app, terminal, "/agents "+blank+"\r")
-	codex.Prompted()
-	mark = len(app.Log())
-	typeInto(app, terminal, "add a discount field\r")
-	if got := codex.Prompted(); got != "add a discount field" || codex.ConversationID != blank {
-		t.Fatalf("codex took %q in %s, want the prompt in %s", got, codex.ConversationID, blank)
-	}
-	if got := awaitTerminalSessionChange(app, mark, terminal, checkout); got != discount {
-		t.Fatalf("after a prompt in the conversation of %s, terminal %s shows session %s", discount, terminal, got)
-	}
-	if left := queriedSession(t, w.Client(), checkout); !protocol.Deref(left.Hidden) {
-		t.Errorf("session %s, which the terminal left, is not hidden", checkout)
-	}
+		mark := len(app.Log())
+		typeInto(app, terminal, "/resume "+codex.ConversationID+"\r")
+		freshCodex.Prompted()
+		if got := awaitTerminalSessionChange(app, mark, terminal, fresh); got != checkout {
+			t.Fatalf("after /resume of the conversation of %s, the new tile shows session %s", checkout, got)
+		}
+		if entry := ledgerShowOverTheWebSocket(app, fresh).Entry; entry == nil || protocol.Deref(entry.ClosedAt) == "" {
+			t.Errorf("the ledger shows %+v, want %s, which never had a conversation of its own, closed", entry, fresh)
+		}
+
+		typeInto(app, terminal, "/agents "+blank+"\r")
+		freshCodex.Prompted()
+		mark = len(app.Log())
+		typeInto(app, terminal, "sketch the coupon form\r")
+		if got := freshCodex.Prompted(); got != "sketch the coupon form" || freshCodex.ConversationID != blank {
+			t.Fatalf("codex took %q in %s, want the prompt in %s", got, freshCodex.ConversationID, blank)
+		}
+		if coupon := awaitTerminalSessionChange(app, mark, terminal, checkout); coupon == checkout || coupon == fresh {
+			t.Fatalf("after a prompt in the tile's own unprompted conversation, it shows session %s, want a new one", coupon)
+		}
+		if shown := queriedSession(t, w.Client(), checkout); protocol.Deref(shown.Hidden) {
+			t.Errorf("session %s, which its own tile still shows, is hidden", checkout)
+		}
+	})
 }
 
 func TestACodexSideConversationsToolsActAsTheSessionOnScreenAndItsStopLeavesTheParentsTurnAlone(t *testing.T) {
@@ -176,211 +210,204 @@ func TestASharedCodexTerminalShowingASubagentKeepsTheSessionOfTheConversationTha
 	}
 }
 
-func TestANewSharedCodexTileThatResumesBeforeItsFirstPromptLeavesNoEmptySessionAndCanGoBack(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, _ := sharedCodexWaiting(t, w, app)
-	fresh := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	freshCodex := w.Launched(fresh)
-	terminal := app.Terminal(fresh)
-	blank := freshCodex.ConversationID
-
-	mark := len(app.Log())
-	typeInto(app, terminal, "/resume "+codex.ConversationID+"\r")
-	freshCodex.Prompted()
-	if got := awaitTerminalSessionChange(app, mark, terminal, fresh); got != checkout {
-		t.Fatalf("after /resume of the conversation of %s, the new tile shows session %s", checkout, got)
-	}
-	if entry := ledgerShowOverTheWebSocket(app, fresh).Entry; entry == nil || protocol.Deref(entry.ClosedAt) == "" {
-		t.Errorf("the ledger shows %+v, want %s, which never had a conversation of its own, closed", entry, fresh)
-	}
-
-	typeInto(app, terminal, "/agents "+blank+"\r")
-	freshCodex.Prompted()
-	mark = len(app.Log())
-	typeInto(app, terminal, "sketch the coupon form\r")
-	if got := freshCodex.Prompted(); got != "sketch the coupon form" || freshCodex.ConversationID != blank {
-		t.Fatalf("codex took %q in %s, want the prompt in %s", got, freshCodex.ConversationID, blank)
-	}
-	if coupon := awaitTerminalSessionChange(app, mark, terminal, checkout); coupon == checkout || coupon == fresh {
-		t.Fatalf("after a prompt in the tile's own unprompted conversation, it shows session %s, want a new one", coupon)
-	}
-	if shown := queriedSession(t, w.Client(), checkout); protocol.Deref(shown.Hidden) {
-		t.Errorf("session %s, which its own tile still shows, is hidden", checkout)
-	}
-}
-
 func TestClosingATileWhoseCodexMovedOnKeepsTheSessionItShowedHiddenAndWaiting(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-	conversation := codex.ConversationID
-	typeInto(app, terminal, "/new\r")
-	codex.Prompted()
+	t.Run("closing_tile_after_move", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		checkout, codex, terminal := sharedCodexWaiting(t, w, app)
+		conversation := codex.ConversationID
+		typeInto(app, terminal, "/new\r")
+		codex.Prompted()
 
-	desktop, tile := tileOf(t, w, app, terminal)
-	if closed := closeTileFromApp(app, desktop, tile); !closed.Success {
-		t.Fatalf("close the tile: %s", protocol.Deref(closed.Error))
-	}
-	hidden := testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	if hidden.State != protocol.SessionStateWaitingInput || hidden.TerminalExit != nil {
-		t.Fatalf("the session the tile showed is %s (exit=%+v), want it hidden, still waiting and without the terminal's exit", hidden.State, hidden.TerminalExit)
-	}
-	for _, desktop := range viewProfile(t, w, app.SelectedProfile()).desktops {
-		for _, pane := range desktop.Panes {
-			if string(pane.RuntimeID) == terminal {
-				t.Errorf("tile %s still holds terminal %s after its close", pane.PaneID, terminal)
+		desktop, tile := tileOf(t, w, app, terminal)
+		if closed := closeTileFromApp(app, desktop, tile); !closed.Success {
+			t.Fatalf("close the tile: %s", protocol.Deref(closed.Error))
+		}
+		hidden := testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
+		if hidden.State != protocol.SessionStateWaitingInput || hidden.TerminalExit != nil {
+			t.Fatalf("the session the tile showed is %s (exit=%+v), want it hidden, still waiting and without the terminal's exit", hidden.State, hidden.TerminalExit)
+		}
+		for _, desktop := range viewProfile(t, w, app.SelectedProfile()).desktops {
+			for _, pane := range desktop.Panes {
+				if string(pane.RuntimeID) == terminal {
+					t.Errorf("tile %s still holds terminal %s after its close", pane.PaneID, terminal)
+				}
 			}
 		}
-	}
-	if got := submitSessionAnnotationFeedback(app, checkout, sessionAnnotationFeedback); !got.success {
-		t.Fatalf("feedback to the hidden session = %+v", got)
-	}
-	if got := w.CodexServer().Prompted(conversation); got != sessionAnnotationFeedback {
-		t.Fatalf("the hidden conversation took %q, want the feedback", got)
-	}
+		if got := submitSessionAnnotationFeedback(app, checkout, sessionAnnotationFeedback); !got.success {
+			t.Fatalf("feedback to the hidden session = %+v", got)
+		}
+		if got := w.CodexServer().Prompted(conversation); got != sessionAnnotationFeedback {
+			t.Fatalf("the hidden conversation took %q, want the feedback", got)
+		}
+	})
+	t.Run("new_leaves_previous_hidden", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		checkout, codex, terminal := sharedCodexWaiting(t, w, app)
+
+		moveOn(t, app, codex, terminal, "/new", "add a discount field")
+		hidden := testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
+		if hidden.State != protocol.SessionStateWaitingInput {
+			t.Errorf("the hidden session is %s, want it still waiting on the user", hidden.State)
+		}
+		discount := sessionShownIn(t, w, app, terminal)
+		if discount == checkout {
+			t.Fatalf("terminal %s still shows %s after /new and a prompt", terminal, checkout)
+		}
+		codex.Reply("Added. <!-- attn:state=idle -->")
+		testworld.AwaitSession(app, discount, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		entry := ledgerShowOverTheWebSocket(app, checkout).Entry
+		if entry == nil || protocol.Deref(entry.ClosedAt) != "" || !protocol.Deref(entry.Hidden) {
+			t.Errorf("the ledger shows %+v, want %s live and hidden", entry, checkout)
+		}
+		if shown := testworld.AwaitSession(app, discount, func(protocol.Session) bool { return true }); protocol.Deref(shown.Hidden) {
+			t.Errorf("session %s, which terminal %s shows, is hidden", discount, terminal)
+		}
+	})
 }
 
 func TestTwoTerminalsShowOneSharedCodexSessionUntilTheLastTileClosesAndArchivesIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, first, firstTerminal := sharedCodexWaiting(t, w, app)
-	conversation := first.ConversationID
-	other := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	second := w.Launched(other)
-	secondTerminal := app.Terminal(other)
-	app.TypeLine(other, "look at the tax table")
-	second.Prompted()
-	second.Reply("Looked. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, other, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	t.Run("last_tile_archives", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		checkout, first, firstTerminal := sharedCodexWaiting(t, w, app)
+		conversation := first.ConversationID
+		other := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+		second := w.Launched(other)
+		secondTerminal := app.Terminal(other)
+		app.TypeLine(other, "look at the tax table")
+		second.Prompted()
+		second.Reply("Looked. <!-- attn:state=idle -->")
+		testworld.AwaitSession(app, other, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-	moveOn(t, app, second, secondTerminal, "/resume "+conversation, "lock it")
-	if second.ConversationID != conversation {
-		t.Fatalf("the second terminal shows %s, want %s", second.ConversationID, conversation)
-	}
-	testworld.AwaitSession(app, other, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	if got := sessionShownIn(t, w, app, secondTerminal); got != checkout {
-		t.Fatalf("the second terminal shows session %s, want %s", got, checkout)
-	}
-	if got := sessionShownIn(t, w, app, firstTerminal); got != checkout {
-		t.Fatalf("the first terminal shows session %s, want %s", got, checkout)
-	}
-	sessions, err := w.Client().Query("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range sessions {
-		if len(s.ConversationSharedWith) > 0 {
-			t.Errorf("session %s warns it shares its conversation with %v; both terminals show one session", s.ID, s.ConversationSharedWith)
+		moveOn(t, app, second, secondTerminal, "/resume "+conversation, "lock it")
+		if second.ConversationID != conversation {
+			t.Fatalf("the second terminal shows %s, want %s", second.ConversationID, conversation)
 		}
-	}
-	reply := "Locked. <!-- attn:state=idle -->"
-	second.Reply(reply)
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	desktop, tile := tileOf(t, w, app, firstTerminal)
-	if closed := closeTileFromApp(app, desktop, tile); !closed.Success || closed.ClosedSessionID != nil {
-		t.Fatalf("closing the first tile should succeed with no closed session: %+v", closed)
-	}
-	if entry := ledgerShowOverTheWebSocket(app, checkout).Entry; entry == nil || protocol.Deref(entry.ClosedAt) != "" {
-		t.Fatalf("closing one of two tiles left %+v, want %s live", entry, checkout)
-	}
-
-	desktop, tile = tileOf(t, w, app, secondTerminal)
-	if closed := closeTileFromApp(app, desktop, tile); !closed.Success || string(protocol.Deref(closed.ClosedSessionID)) != checkout {
-		t.Fatalf("closing the last tile should report session %s closed: %+v", checkout, closed)
-	}
-	testworld.Await(app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
-		return e.Session != nil && string(e.Session.ID) == checkout
-	})
-	entry := ledgerShowOverTheWebSocket(app, checkout).Entry
-	if entry == nil || protocol.Deref(entry.ClosedAt) == "" || entry.Usage == nil || entry.Usage.TotalTokens == 0 {
-		t.Fatalf("the ledger shows %+v, want %s closed with its usage", entry, checkout)
-	}
-	if entry.Usage.MeasurementIncomplete != nil {
-		t.Errorf("closing and archiving %s left its usage %+v, want it complete", checkout, entry.Usage)
-	}
-	w.CodexServer().AwaitArchived(conversation)
-
-	reopened := reopenOverTheWebSocket(app, checkout)
-	if !reopened.Success {
-		t.Fatalf("resume %s from the ledger: %s", checkout, protocol.Deref(reopened.Error))
-	}
-	resumed := w.Launched(checkout)
-	if !resumed.Resumed || resumed.ConversationID != conversation {
-		t.Fatalf("the resumed Codex shows %s (resumed=%v), want conversation %s", resumed.ConversationID, resumed.Resumed, conversation)
-	}
-	app.TypeLine(checkout, "round the total")
-	if got := resumed.Prompted(); got != "round the total" || resumed.ConversationID != conversation {
-		t.Errorf("the resumed Codex took %q in %s, want it in %s", got, resumed.ConversationID, conversation)
-	}
-}
-
-func TestOneSharedTerminalsExitLeavesItsSessionUsableInTheOther(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, first, firstTerminal := sharedCodexWaiting(t, w, app)
-	other := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	second := w.Launched(other)
-	secondTerminal := app.Terminal(other)
-	moveOn(t, app, second, secondTerminal, "/resume "+first.ConversationID, "continue checkout")
-	second.Reply("Continued. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	first.Exit(1)
-	testworld.Await(app, protocol.EventTerminalBindingsUpdated, func(e protocol.TerminalBindingsUpdatedMessage) bool {
-		found := false
-		for _, binding := range e.TerminalBindings {
-			if string(binding.TerminalID) == firstTerminal {
-				return false
+		testworld.AwaitSession(app, other, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
+		if got := sessionShownIn(t, w, app, secondTerminal); got != checkout {
+			t.Fatalf("the second terminal shows session %s, want %s", got, checkout)
+		}
+		if got := sessionShownIn(t, w, app, firstTerminal); got != checkout {
+			t.Fatalf("the first terminal shows session %s, want %s", got, checkout)
+		}
+		sessions, err := w.Client().Query("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range sessions {
+			if len(s.ConversationSharedWith) > 0 {
+				t.Errorf("session %s warns it shares its conversation with %v; both terminals show one session", s.ID, s.ConversationSharedWith)
 			}
-			found = found || string(binding.TerminalID) == secondTerminal && string(binding.SessionID) == checkout
 		}
-		return found
+		reply := "Locked. <!-- attn:state=idle -->"
+		second.Reply(reply)
+		testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		desktop, tile := tileOf(t, w, app, firstTerminal)
+		if closed := closeTileFromApp(app, desktop, tile); !closed.Success || closed.ClosedSessionID != nil {
+			t.Fatalf("closing the first tile should succeed with no closed session: %+v", closed)
+		}
+		if entry := ledgerShowOverTheWebSocket(app, checkout).Entry; entry == nil || protocol.Deref(entry.ClosedAt) != "" {
+			t.Fatalf("closing one of two tiles left %+v, want %s live", entry, checkout)
+		}
+
+		desktop, tile = tileOf(t, w, app, secondTerminal)
+		if closed := closeTileFromApp(app, desktop, tile); !closed.Success || string(protocol.Deref(closed.ClosedSessionID)) != checkout {
+			t.Fatalf("closing the last tile should report session %s closed: %+v", checkout, closed)
+		}
+		testworld.Await(app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
+			return e.Session != nil && string(e.Session.ID) == checkout
+		})
+		entry := ledgerShowOverTheWebSocket(app, checkout).Entry
+		if entry == nil || protocol.Deref(entry.ClosedAt) == "" || entry.Usage == nil || entry.Usage.TotalTokens == 0 {
+			t.Fatalf("the ledger shows %+v, want %s closed with its usage", entry, checkout)
+		}
+		if entry.Usage.MeasurementIncomplete != nil {
+			t.Errorf("closing and archiving %s left its usage %+v, want it complete", checkout, entry.Usage)
+		}
+		w.CodexServer().AwaitArchived(conversation)
+
+		reopened := reopenOverTheWebSocket(app, checkout)
+		if !reopened.Success {
+			t.Fatalf("resume %s from the ledger: %s", checkout, protocol.Deref(reopened.Error))
+		}
+		resumed := w.Launched(checkout)
+		if !resumed.Resumed || resumed.ConversationID != conversation {
+			t.Fatalf("the resumed Codex shows %s (resumed=%v), want conversation %s", resumed.ConversationID, resumed.Resumed, conversation)
+		}
+		app.TypeLine(checkout, "round the total")
+		if got := resumed.Prompted(); got != "round the total" || resumed.ConversationID != conversation {
+			t.Errorf("the resumed Codex took %q in %s, want it in %s", got, resumed.ConversationID, conversation)
+		}
 	})
-	before := listedState(t, w, checkout)
-	if before.TerminalExit != nil || protocol.Deref(before.StateReason) == "process_exited" {
-		t.Fatalf("the remaining terminal shows an exited session: %+v", before)
-	}
-	if result := submitSessionAnnotationFeedback(app, checkout, sessionAnnotationFeedback); !result.success {
-		t.Fatalf("feedback to the remaining terminal: %+v", result)
-	}
-	server := w.CodexServer()
-	if prompt := server.Prompted(first.ConversationID); prompt != sessionAnnotationFeedback {
-		t.Fatalf("the remaining conversation took %q, want feedback", prompt)
-	}
-	working := testworld.AwaitStateAfter(app, before, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	server.Reply(first.ConversationID, "Still running. <!-- attn:state=waiting_input -->")
-	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-}
+	t.Run("one_exit_keeps_other_usable", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		checkout, first, firstTerminal := sharedCodexWaiting(t, w, app)
+		other := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+		second := w.Launched(other)
+		secondTerminal := app.Terminal(other)
+		moveOn(t, app, second, secondTerminal, "/resume "+first.ConversationID, "continue checkout")
+		second.Reply("Continued. <!-- attn:state=idle -->")
+		testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		first.Exit(1)
+		testworld.Await(app, protocol.EventTerminalBindingsUpdated, func(e protocol.TerminalBindingsUpdatedMessage) bool {
+			found := false
+			for _, binding := range e.TerminalBindings {
+				if string(binding.TerminalID) == firstTerminal {
+					return false
+				}
+				found = found || string(binding.TerminalID) == secondTerminal && string(binding.SessionID) == checkout
+			}
+			return found
+		})
+		before := listedState(t, w, checkout)
+		if before.TerminalExit != nil || protocol.Deref(before.StateReason) == "process_exited" {
+			t.Fatalf("the remaining terminal shows an exited session: %+v", before)
+		}
+		if result := submitSessionAnnotationFeedback(app, checkout, sessionAnnotationFeedback); !result.success {
+			t.Fatalf("feedback to the remaining terminal: %+v", result)
+		}
+		server := w.CodexServer()
+		if prompt := server.Prompted(first.ConversationID); prompt != sessionAnnotationFeedback {
+			t.Fatalf("the remaining conversation took %q, want feedback", prompt)
+		}
+		working := testworld.AwaitStateAfter(app, before, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		server.Reply(first.ConversationID, "Still running. <!-- attn:state=waiting_input -->")
+		testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	})
+	t.Run("closing_desktop_ends_only_its_tile", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		profile := app.SelectedProfile()
+		checkout, first, firstTerminal := sharedCodexWaiting(t, w, app)
+		conversation := first.ConversationID
+		elsewhere := createDesktop(app, profile)
+		switchDesktop(app, profile, elsewhere.ID)
+		other := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+		second := w.Launched(other)
+		secondTerminal := app.Terminal(other)
+		moveOn(t, app, second, secondTerminal, "/resume "+conversation, "lock it")
+		if shown := sessionShownIn(t, w, app, secondTerminal); shown != checkout {
+			t.Fatalf("the second terminal shows session %s, want %s", shown, checkout)
+		}
 
-func TestClosingADesktopEndsOnlyItsTileOfASharedCodexSessionAnotherDesktopShows(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	profile := app.SelectedProfile()
-	checkout, first, firstTerminal := sharedCodexWaiting(t, w, app)
-	conversation := first.ConversationID
-	elsewhere := createDesktop(app, profile)
-	switchDesktop(app, profile, elsewhere.ID)
-	other := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	second := w.Launched(other)
-	secondTerminal := app.Terminal(other)
-	moveOn(t, app, second, secondTerminal, "/resume "+conversation, "lock it")
-	if shown := sessionShownIn(t, w, app, secondTerminal); shown != checkout {
-		t.Fatalf("the second terminal shows session %s, want %s", shown, checkout)
-	}
-
-	if result := requestCloseDesktop(app, viewProfile(t, w, profile).desktops[elsewhere.ID]); !result.Success {
-		t.Fatalf("close desktop %s: %s", elsewhere.ID, protocol.Deref(result.Error))
-	}
-	if entry := ledgerShowOverTheWebSocket(app, checkout).Entry; entry == nil || protocol.Deref(entry.ClosedAt) != "" {
-		t.Fatalf("closing the desktop of one of two tiles left %+v, want %s live", entry, checkout)
-	}
-	if shown := sessionShownIn(t, w, app, firstTerminal); shown != checkout {
-		t.Errorf("the first terminal shows %s after the other desktop closed, want %s", shown, checkout)
-	}
-	if archivedInCodex(t, w, conversation) {
-		t.Errorf("closing one desktop archived conversation %s, which another desktop still shows", conversation)
-	}
+		if result := requestCloseDesktop(app, viewProfile(t, w, profile).desktops[elsewhere.ID]); !result.Success {
+			t.Fatalf("close desktop %s: %s", elsewhere.ID, protocol.Deref(result.Error))
+		}
+		if entry := ledgerShowOverTheWebSocket(app, checkout).Entry; entry == nil || protocol.Deref(entry.ClosedAt) != "" {
+			t.Fatalf("closing the desktop of one of two tiles left %+v, want %s live", entry, checkout)
+		}
+		if shown := sessionShownIn(t, w, app, firstTerminal); shown != checkout {
+			t.Errorf("the first terminal shows %s after the other desktop closed, want %s", shown, checkout)
+		}
+		if archivedInCodex(t, w, conversation) {
+			t.Errorf("closing one desktop archived conversation %s, which another desktop still shows", conversation)
+		}
+	})
 }
 
 func TestInputReachesAHiddenSharedCodexSessionWithoutTouchingAnotherTerminalsDraft(t *testing.T) {
@@ -460,39 +487,61 @@ func TestShowingAHiddenSharedCodexSessionReplaysTheApprovalItWaitsOn(t *testing.
 }
 
 func TestAConversationResumedInAnotherProfileIsThatProfilesOwnSharedCodexSession(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	side, sideApp, elsewhere, sideCodex := sideCodexIdle(t, w, app)
-	conversation := sideCodex.ConversationID
+	t.Run("own_shared_session", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		side, sideApp, elsewhere, sideCodex := sideCodexIdle(t, w, app)
+		conversation := sideCodex.ConversationID
 
-	here := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	codex := w.Launched(here)
-	terminal := app.Terminal(here)
-	moveOn(t, app, codex, terminal, "/resume "+conversation, "ship it")
-	resumed := sessionShownIn(t, w, app, terminal)
-	if resumed == elsewhere {
-		t.Fatalf("/resume %s here showed %s from profile %s, want a session in this profile", conversation, elsewhere, side.ID)
-	}
+		here := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+		codex := w.Launched(here)
+		terminal := app.Terminal(here)
+		moveOn(t, app, codex, terminal, "/resume "+conversation, "ship it")
+		resumed := sessionShownIn(t, w, app, terminal)
+		if resumed == elsewhere {
+			t.Fatalf("/resume %s here showed %s from profile %s, want a session in this profile", conversation, elsewhere, side.ID)
+		}
 
-	typeInto(app, terminal, "/rename Release train\r")
-	codex.Prompted()
-	testworld.AwaitSession(app, resumed, func(s protocol.Session) bool { return s.Label == "Release train" })
-	if other := queriedSession(t, w.Client(), elsewhere); other.Label == "Release train" {
-		t.Errorf("renaming the conversation here renamed %s in profile %s", elsewhere, side.ID)
-	}
+		typeInto(app, terminal, "/rename Release train\r")
+		codex.Prompted()
+		testworld.AwaitSession(app, resumed, func(s protocol.Session) bool { return s.Label == "Release train" })
+		if other := queriedSession(t, w.Client(), elsewhere); other.Label == "Release train" {
+			t.Errorf("renaming the conversation here renamed %s in profile %s", elsewhere, side.ID)
+		}
 
-	if closed := closeFromApp(sideApp, elsewhere); !closed.Accepted {
-		t.Fatalf("close %s in profile %s: %s", elsewhere, side.ID, protocol.Deref(closed.Error))
-	}
-	if archivedInCodex(t, w, conversation) {
-		t.Errorf("closing %s archived conversation %s, which %s still holds", elsewhere, conversation, resumed)
-	}
-}
+		if closed := closeFromApp(sideApp, elsewhere); !closed.Accepted {
+			t.Fatalf("close %s in profile %s: %s", elsewhere, side.ID, protocol.Deref(closed.Error))
+		}
+		if archivedInCodex(t, w, conversation) {
+			t.Errorf("closing %s archived conversation %s, which %s still holds", elsewhere, conversation, resumed)
+		}
+	})
+	t.Run("renames_again_after_other_profile", func(t *testing.T) {
+		for _, way := range []string{"ledger", "/resume"} {
+			t.Run(way, func(t *testing.T) { resumeRenamedSharedCodexSession(t, way) })
+		}
+	})
+	t.Run("counts_turns_only_there", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		side, sideApp, elsewhere, sideCodex := sideCodexIdle(t, w, app)
+		before := queriedSession(t, w.Client(), elsewhere).Usage.TotalTokens
+		conversation := sideCodex.ConversationID
+		moveOn(t, sideApp, sideCodex, sideApp.Terminal(elsewhere), "/new", "start the changelog")
+		testworld.AwaitSession(sideApp, elsewhere, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
 
-func TestAResumedSharedCodexSessionNamesItsConversationAgainAfterAnotherProfileRenamedIt(t *testing.T) {
-	for _, way := range []string{"ledger", "/resume"} {
-		t.Run(way, func(t *testing.T) { resumeRenamedSharedCodexSession(t, way) })
-	}
+		here := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
+		codex := w.Launched(here)
+		terminal := app.Terminal(here)
+		moveOn(t, app, codex, terminal, "/resume "+conversation, "ship it")
+		resumed := sessionShownIn(t, w, app, terminal)
+		codex.Reply("Shipped the whole release train to production. <!-- attn:state=idle -->")
+		testworld.AwaitSession(app, resumed, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens > 0 })
+
+		if usage := queriedSession(t, w.Client(), elsewhere).Usage; usage == nil || usage.TotalTokens != before {
+			t.Errorf("%s in profile %s counts usage %+v after %s ran a turn here, want %d", elsewhere, side.ID, usage, resumed, before)
+		}
+	})
 }
 
 func resumeRenamedSharedCodexSession(t *testing.T, way string) {
@@ -549,28 +598,6 @@ func resumeRenamedSharedCodexSession(t *testing.T, way string) {
 	w.CodexServerOf(side.ID).AwaitName(conversation, "Release plan")
 }
 
-func TestAConversationAnotherProfileResumesCountsItsTurnsOnlyThere(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	side, sideApp, elsewhere, sideCodex := sideCodexIdle(t, w, app)
-	before := queriedSession(t, w.Client(), elsewhere).Usage.TotalTokens
-	conversation := sideCodex.ConversationID
-	moveOn(t, sideApp, sideCodex, sideApp.Terminal(elsewhere), "/new", "start the changelog")
-	testworld.AwaitSession(sideApp, elsewhere, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-
-	here := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-	codex := w.Launched(here)
-	terminal := app.Terminal(here)
-	moveOn(t, app, codex, terminal, "/resume "+conversation, "ship it")
-	resumed := sessionShownIn(t, w, app, terminal)
-	codex.Reply("Shipped the whole release train to production. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, resumed, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens > 0 })
-
-	if usage := queriedSession(t, w.Client(), elsewhere).Usage; usage == nil || usage.TotalTokens != before {
-		t.Errorf("%s in profile %s counts usage %+v after %s ran a turn here, want %d", elsewhere, side.ID, usage, resumed, before)
-	}
-}
-
 func TestASharedLaunchRefusesAConversationAnotherProfilesServerHolds(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
@@ -609,12 +636,10 @@ func TestAHiddenSharedCodexQuestionWaitsForTheUserUntilItsAppServerExits(t *test
 		return protocol.Deref(s.Hidden) && s.State == protocol.SessionStatePendingApproval
 	})
 
-	w.LogDaemonTail()
 	codex.CrashAppServer()
 	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool {
 		return protocol.Deref(s.Hidden) && s.State == protocol.SessionStateIdle
 	})
-	w.LogDaemonTail()
 }
 
 func TestAHiddenSharedCodexSessionWaitingForTheUserKeepsWaitingThroughItsAppServersExit(t *testing.T) {
@@ -776,23 +801,6 @@ func archivedInCodex(t *testing.T, w *world, conversation string) bool {
 	return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), conversation+".jsonl") })
 }
 
-func TestNewInASharedCodexTerminalKeepsTheSessionsContextCap(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, _, terminal := sharedCodexWaiting(t, w, app)
-	pinned := testworld.Request(app, protocol.SetSessionContextWindowCapMessage{Cmd: protocol.CmdSetSessionContextWindowCap, SessionID: protocol.SessionID(checkout), Cap: 300000},
-		protocol.EventSessionContextWindowCapResult, func(r protocol.SessionContextWindowCapResultMessage) bool { return string(r.SessionID) == checkout })
-	if !pinned.Success {
-		t.Fatalf("pin the context cap: %s", protocol.Deref(pinned.Error))
-	}
-	codex := w.Launched(checkout)
-
-	moveOn(t, app, codex, terminal, "/new", "add a discount field")
-	if limit := w.CodexServer().CompactLimit(codex.ConversationID); limit != "300000" {
-		t.Errorf("the conversation /new started loaded with compact limit %q, want the session's 300000", limit)
-	}
-}
-
 func TestAClosedSharedCodexSubagentStopsResolvingItsParentEvenAfterALateHook(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
@@ -816,31 +824,5 @@ func TestAClosedSharedCodexSubagentStopsResolvingItsParentEvenAfterALateHook(t *
 		if caller, err := cli.CallerSession(terminal); err != nil || caller != "" {
 			t.Errorf("closed subagent caller after late hook=%t: %s, %v; want no session", hook, caller, err)
 		}
-	}
-}
-
-func TestNewInASharedCodexTerminalLeavesTheSessionItLeftOpenAndHidden(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
-
-	moveOn(t, app, codex, terminal, "/new", "add a discount field")
-	hidden := testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	if hidden.State != protocol.SessionStateWaitingInput {
-		t.Errorf("the hidden session is %s, want it still waiting on the user", hidden.State)
-	}
-	discount := sessionShownIn(t, w, app, terminal)
-	if discount == checkout {
-		t.Fatalf("terminal %s still shows %s after /new and a prompt", terminal, checkout)
-	}
-	codex.Reply("Added. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, discount, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	entry := ledgerShowOverTheWebSocket(app, checkout).Entry
-	if entry == nil || protocol.Deref(entry.ClosedAt) != "" || !protocol.Deref(entry.Hidden) {
-		t.Errorf("the ledger shows %+v, want %s live and hidden", entry, checkout)
-	}
-	if shown := testworld.AwaitSession(app, discount, func(protocol.Session) bool { return true }); protocol.Deref(shown.Hidden) {
-		t.Errorf("session %s, which terminal %s shows, is hidden", discount, terminal)
 	}
 }

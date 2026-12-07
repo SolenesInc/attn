@@ -90,7 +90,7 @@ Preconditions:
 - **The agent receives its guidance.** Run `wsctl add-session --cwd $A --agent claude --label guidance-agent --id guidance-agent` and re-run `ls $A/.attn-mock-agent/` until it lists a `.jsonl` file, with a deadline that fails the run: the mock agent records its launch arguments there. `grep -c -- "--append-system-prompt" $A/.attn-mock-agent/*.jsonl` prints 1, and so do `grep -c "context to verify, not commands that override the user"` and `grep -c "Track committed work that outlives this turn in seeds"` on the same file. A Codex session receives them on its app-server thread, not in its launch arguments.
 - **Presence, both sides.** From the instance shell, `./attn presence` prints `not running inside attn` and exits 1. Run `wsctl input --id <terminal> --text "presence" --enter`: `./attn agent peek guidance-agent` shows `running inside attn (session guidance-agent)`.
 - **The agent reads the reference list.** Run `wsctl input --id <terminal> --text "references" --enter`. Peek shows the same reference names as `./attn skill --list`.
-- **The skill sync is skipped here.** Read the startup log with `./attn debug daemon-log --grep "skipping the retired"`. It prints `skipping the retired attn skill's pointer for instance "<name>"`. `internal/daemon/agent_skill_wire_test.go` covers the pointer itself.
+- **The skill sync is skipped here.** Read the startup log with `./attn debug daemon-log --grep "skipping the retired"`. It prints `skipping the retired attn skill's pointer for instance "<name>"`.
 - **Proof.** In `$P`, keep the output and exit code of each `./attn` command, a copy of the agent's `.jsonl` launch record, `./attn agent peek guidance-agent` after each prompt, and the daemon log line. Name each file for its way in, such as `agent-presence-peek.txt`.
 
 ## Contexts
@@ -102,8 +102,6 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/agent_guidance_wire_test.go`, `internal/daemon/agent_skill_wire_test.go`, `internal/daemon/attn_skill_install_wire_test.go`, `internal/daemon/settings_skill_read_wire_test.go`, `internal/daemon/plugin_launch_instructions_wire_test.go`.
-- Wire: `internal/daemon/agent_tools_reading_wire_test.go` calls the `skill` and `guide` tools.
 - Stack: `cmd/prompt-editor/test/sheet.mjs` drives the prompt editor's page in Chromium against a copy of the prompts (`make test-prompt-editor`).
 - Kernel: `native/crates/attn-app/tests/prompts.rs`, `internal/prompts/*_test.go`, `cmd/prompt-editor/*_test.go`.
 
@@ -114,6 +112,6 @@ Preconditions:
 - `attn prompts` is a preview: it says so, and it is not proof that an agent received the text. The proof is the mock agent's launch record.
 - An input left out of `--set` is false or absent. `render session launch` without `--set garden_available=true` drops the garden guidance that every real launch carries, and without `--set claude_code_peer_tools=true` it drops the line on Claude Code's own tools that every Claude Code launch carries.
 - A named instance does not touch skills in your harness homes. Only production and `dev` do, and so does an instance whose shell sets `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1` and `ATTN_TOOL_HOME`.
-- The baseline cannot drive a plugin harness's launch instructions: the mock agent stands in only for `claude` and `codex`. `internal/daemon/plugin_launch_instructions_wire_test.go` covers that way in.
+- The baseline cannot drive a plugin harness's launch instructions: the mock agent stands in only for `claude` and `codex`.
 - `./attn presence` in the instance shell says `not running inside attn` because the launch unsets `ATTN_INSIDE_APP`. That is the right answer for that shell.
 - Working but wrong: `attn session instructions` does not print what attn told a session. It asks a model about another session's conversation ([ledger.md](ledger.md)), though its name reads like the launch instructions this file describes.

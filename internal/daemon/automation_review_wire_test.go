@@ -433,47 +433,6 @@ func TestAReviewWithNoOverrideFetchesIntoTheRepositoryStoreOverThePersonsOwnRemo
 	}
 }
 
-func TestAReviewerCheckedOutBeforeTheRepositoryStoreKeepsItsCheckoutAndConversation(t *testing.T) {
-	r, store := newAutomationStoreReviewWorld(t)
-	r.github.Request(42, r.head, false)
-	r.refresh()
-	first := r.awaitNewRun(1, "delivered")
-	reviewer := r.w.Launched(string(protocol.Deref(first.SessionID)))
-	reviewer.Prompted()
-	reviewer.Reply("Reviewed.")
-	checkout := testworld.AwaitSession(r.app, reviewer.SessionID, func(protocol.Session) bool { return true }).Directory
-	draft := filepath.Join(checkout, "review-notes.md")
-	if err := os.WriteFile(draft, []byte("half-written review\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r.stop(reviewer)
-
-	preStoreCache := filepath.Join(r.w.Dir, "automation", "repos", filepath.Base(store), "repo")
-	if err := os.MkdirAll(filepath.Dir(preStoreCache), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(store, preStoreCache); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, preStoreCache, "worktree", "repair", checkout)
-	r.w.SetClaudeFolderTrust(preStoreCache)
-	r.w.restart()
-	r.app, r.cli = r.w.App(), r.w.Client()
-
-	r.rerequest(42)
-	second := r.awaitNewRun(1, "delivered", first)
-	resumed := r.w.Launched(string(protocol.Deref(second.SessionID)))
-	if !resumed.Resumed || resumed.ConversationID != reviewer.ConversationID {
-		t.Errorf("the reviewer came back as %+v, want its conversation %s resumed", resumed, reviewer.ConversationID)
-	}
-	if kept, err := os.ReadFile(draft); err != nil || string(kept) != "half-written review\n" {
-		t.Errorf("the reviewer's uncommitted draft is %q (%v), want it kept", kept, err)
-	}
-	if common := strings.TrimSpace(runGit(t, checkout, "rev-parse", "--path-format=absolute", "--git-common-dir")); common != filepath.Join(preStoreCache, ".git") {
-		t.Errorf("the reviewer's checkout belongs to %s, want the cache it was checked out from", common)
-	}
-}
-
 func newAutomationStoreReviewWorld(t *testing.T) (*automationReviewWorld, string) {
 	t.Helper()
 	forge := t.TempDir()

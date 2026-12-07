@@ -61,11 +61,6 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 	return d
 }
 
-func newDaemonForTest(t *testing.T) *Daemon {
-	t.Helper()
-	return NewForTesting(t, filepath.Join(t.TempDir(), "test.sock"))
-}
-
 var shippedSessionInputSubmitDelay = sessionmonitor.SubmitDelay
 
 func TestMain(m *testing.M) {
@@ -80,18 +75,4 @@ func TestMain(m *testing.M) {
 		"ATTN_MOCK_GH_URL=http://127.0.0.1:1",
 		"ATTN_MOCK_GH_TOKEN=",
 	))
-}
-
-func shortTempDir(t *testing.T) string {
-	t.Helper()
-	base := "/tmp"
-	if _, err := os.Stat(base); err != nil {
-		base = ""
-	}
-	dir, err := os.MkdirTemp(base, "attn-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return dir
 }

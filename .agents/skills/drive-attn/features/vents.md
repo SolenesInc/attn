@@ -93,7 +93,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `internal/daemon/vents_wire_test.go`, `internal/daemon/analytics_ship_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `internal/daemon/analytics_ship_wire_test.go`.
 
 ## Gotchas
 

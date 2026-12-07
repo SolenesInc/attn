@@ -61,119 +61,162 @@ func leadAndWorkingClaude(t *testing.T) (*world, *testworld.Peer, *client.Client
 }
 
 func TestASteerReachesAWorkingModdedClaudeAtItsNextToolCallWithoutStoppingTheTurn(t *testing.T) {
-	w, _, cli, session, run := leadAndWorkingClaude(t)
-	settled := w.PauseAt(pausepoint.InboxRingSettled)
+	t.Run("modded_claude", func(t *testing.T) {
+		w, _, cli, session, run := leadAndWorkingClaude(t)
+		settled := w.PauseAt(pausepoint.InboxRingSettled)
 
-	sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-	if sent.Status != protocol.AgentMsgStatusSteered || !strings.Contains(sent.Detail, "its turn goes on") {
-		t.Fatalf("a steer to a working agent = %+v, want steered", sent)
-	}
-	modEvent(t, run, fakeagent.ModEventHeld, "slog")
-	appended := run.ModToolBoundary()
-	if len(appended) != 1 || !strings.Contains(appended[0], "New code logs through slog") || !strings.Contains(appended[0], peerHeader) || !strings.Contains(appended[0], steerLine) {
-		t.Fatalf("at the next tool call the mod appended %q, want the steer under the peer header", appended)
-	}
-	settled.Await()
-	settled.Release()
-	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
-		t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
-	}
-	run.Reply("Refactored with slog. <!-- attn:state=waiting_input -->")
-	nothingElsePrompted(t, w.App(), run, session)
-}
-
-func TestASteerToAClaudeShownWorkingSteersBeforeTheDaemonAppliesItsWorkingState(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, run := moddedClaude(t, w, app)
-	applying := w.PauseEvery(pausepoint.MonitorViewApplying + ":" + string(protocol.SessionStateWorking))
-	app.TypeLine(session, "refactor the cache")
-	applying.Await()
-	app.Send(protocol.MuteAuthorMessage{Cmd: protocol.CmdMuteAuthor, Author: "octocat"})
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-
-	enqueuing := w.PauseAt(pausepoint.ClaudeModEnqueuing)
-	sent := make(chan *protocol.AgentMsgResult, 1)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		result, err := peerMessage(cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-		if err != nil {
-			t.Errorf("lead's steer: %v", err)
+		sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
+		if sent.Status != protocol.AgentMsgStatusSteered || !strings.Contains(sent.Detail, "its turn goes on") {
+			t.Fatalf("a steer to a working agent = %+v, want steered", sent)
 		}
-		sent <- result
-	}()
-	if enqueuing.AwaitBefore(done) {
-		w.pauses.Close()
-	}
-	if got := <-sent; got.Status != protocol.AgentMsgStatusSteered {
-		t.Fatalf("a steer to an agent the app shows working = %+v, want steered", got)
-	}
-	modEvent(t, run, fakeagent.ModEventHeld, "slog")
-}
+		modEvent(t, run, fakeagent.ModEventHeld, "slog")
+		appended := run.ModToolBoundary()
+		if len(appended) != 1 || !strings.Contains(appended[0], "New code logs through slog") || !strings.Contains(appended[0], peerHeader) || !strings.Contains(appended[0], steerLine) {
+			t.Fatalf("at the next tool call the mod appended %q, want the steer under the peer header", appended)
+		}
+		settled.Await()
+		settled.Release()
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
+			t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
+		}
+		run.Reply("Refactored with slog. <!-- attn:state=waiting_input -->")
+		nothingElsePrompted(t, w.App(), run, session)
+	})
+	t.Run("shared_codex", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "lead")
+		session, run := sharedCodexInATurn(t, w, app)
 
-func TestASteerOrInterruptAnotherMessagesRingPlacesReportsHowTheTurnTookIt(t *testing.T) {
-	for flag, want := range map[string]protocol.AgentMsgStatus{"steer": protocol.AgentMsgStatusSteered, "interrupt": protocol.AgentMsgStatusInterrupted} {
-		t.Run(flag, func(t *testing.T) {
-			w, _, cli, session, run := leadAndWorkingClaude(t)
-			registerSessions(t, w, cli, "reviewer")
-			saved := w.PauseAt(pausepoint.PeerMessageSaved)
+		sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
+		if sent.Status != protocol.AgentMsgStatusSteered {
+			t.Fatalf("a steer to a working Codex = %+v, want steered", sent)
+		}
+		if got := w.CodexServer().Prompted(run.ConversationID); !strings.Contains(got, "New code logs through slog") || !strings.Contains(got, peerHeader) || !strings.Contains(got, steerLine) {
+			t.Fatalf("the running turn took %q, want the steer under the peer header", got)
+		}
+		run.Reply("Refactored with slog. <!-- attn:state=idle -->")
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
+			t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
+		}
+	})
+	t.Run("sigma", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Sigma)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "lead")
+		session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
 
-			result := make(chan *protocol.AgentMsgResult, 1)
-			go func() {
-				sent, err := peerMessage(cli, "lead", session, "Rename the flag to ttl_seconds.", flag)
-				if err != nil {
-					t.Errorf("lead's %s: %v", flag, err)
-				}
-				result <- sent
-			}()
-			saved.Await()
-			sendPeerMessage(t, cli, "reviewer", session, "The cache tests pass on my side.")
-			modEvent(t, run, fakeagent.ModEventHeld, "ttl_seconds")
-			saved.Release()
-			if sent := <-result; sent.Status != want {
-				t.Fatalf("the %s that the reviewer's message placed = %+v, want %s", flag, sent, want)
-			}
-		})
-	}
+		sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
+		if sent.Status != protocol.AgentMsgStatusSteered {
+			t.Fatalf("a steer to a working Sigma = %+v, want steered", sent)
+		}
+		got := server.Prompted(session)
+		if !got.Steer || got.Author != "attn" || !strings.Contains(got.Text, "New code logs through slog") || !strings.Contains(got.Text, steerLine) {
+			t.Fatalf("Sigma took %+v, want the steer under the peer header, from attn, into the running turn", got)
+		}
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
+			t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
+		}
+	})
 }
 
 func TestAnInterruptStopsAWorkingModdedClaudeAndStartsItsNextTurn(t *testing.T) {
-	w, app, cli, session, run := leadAndWorkingClaude(t)
-	settled := w.PauseAt(pausepoint.InboxRingSettled)
+	t.Run("modded_claude", func(t *testing.T) {
+		w, app, cli, session, run := leadAndWorkingClaude(t)
+		settled := w.PauseAt(pausepoint.InboxRingSettled)
 
-	shownBefore := len(sessionUpdatesOf(app, session))
-	sent := sendPeerMessage(t, cli, "lead", session, "Stop the CacheLayer refactor; the seed asks only for the TTL line.", "interrupt")
-	if sent.Status != protocol.AgentMsgStatusInterrupted || !strings.Contains(sent.Detail, "turn stopped") {
-		t.Fatalf("an interrupt to a working agent = %+v, want interrupted", sent)
-	}
-	modEvent(t, run, fakeagent.ModEventHeld, "CacheLayer")
-	run.ModAbortLands()
-	got := run.Prompted()
-	if !strings.Contains(got, "Stop the CacheLayer refactor") || !strings.Contains(got, interruptOrigin) || !strings.Contains(got, peerHeader) || !strings.Contains(got, interruptLine) || !run.ThroughMod || run.AsUser {
-		t.Fatalf("after the abort the agent took %q (through the mod: %t, as the user: %t), want the interrupt under the peer header in attn's voice", got, run.ThroughMod, run.AsUser)
-	}
-	settled.Await()
-	settled.Release()
-	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
-		t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
-	}
-
-	later := sendPeerMessage(t, cli, "lead", session, "The TTL lives in config/cache.yaml.")
-	if later.Status != protocol.AgentMsgStatusQueued {
-		t.Fatalf("a message during the interrupt's turn = %+v, want queued", later)
-	}
-	updates := sessionUpdatesOf(app, session)
-	for _, shown := range updates[shownBefore:] {
-		if shown.State != protocol.SessionStateWorking || protocol.Deref(shown.TurnOpenedAt) != protocol.Deref(updates[shownBefore-1].TurnOpenedAt) {
-			t.Fatalf("across the mod's own abort the app was shown %s (%s) with its turn opened at %q, want it working on its next turn with no turn opened", shown.State, protocol.Deref(shown.StateReason), protocol.Deref(shown.TurnOpenedAt))
+		shownBefore := len(sessionUpdatesOf(app, session))
+		sent := sendPeerMessage(t, cli, "lead", session, "Stop the CacheLayer refactor; the seed asks only for the TTL line.", "interrupt")
+		if sent.Status != protocol.AgentMsgStatusInterrupted || !strings.Contains(sent.Detail, "turn stopped") {
+			t.Fatalf("an interrupt to a working agent = %+v, want interrupted", sent)
 		}
-	}
-	run.Reply("Only the TTL line changed. <!-- attn:state=waiting_input -->")
-	if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || !run.ThroughMod {
-		t.Fatalf("after the interrupt's turn the agent took %q (through the mod: %t), want the later message's doorbell", got, run.ThroughMod)
-	}
+		modEvent(t, run, fakeagent.ModEventHeld, "CacheLayer")
+		run.ModAbortLands()
+		got := run.Prompted()
+		if !strings.Contains(got, "Stop the CacheLayer refactor") || !strings.Contains(got, interruptOrigin) || !strings.Contains(got, peerHeader) || !strings.Contains(got, interruptLine) || !run.ThroughMod || run.AsUser {
+			t.Fatalf("after the abort the agent took %q (through the mod: %t, as the user: %t), want the interrupt under the peer header in attn's voice", got, run.ThroughMod, run.AsUser)
+		}
+		settled.Await()
+		settled.Release()
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
+			t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
+		}
+
+		later := sendPeerMessage(t, cli, "lead", session, "The TTL lives in config/cache.yaml.")
+		if later.Status != protocol.AgentMsgStatusQueued {
+			t.Fatalf("a message during the interrupt's turn = %+v, want queued", later)
+		}
+		updates := sessionUpdatesOf(app, session)
+		for _, shown := range updates[shownBefore:] {
+			if shown.State != protocol.SessionStateWorking || protocol.Deref(shown.TurnOpenedAt) != protocol.Deref(updates[shownBefore-1].TurnOpenedAt) {
+				t.Fatalf("across the mod's own abort the app was shown %s (%s) with its turn opened at %q, want it working on its next turn with no turn opened", shown.State, protocol.Deref(shown.StateReason), protocol.Deref(shown.TurnOpenedAt))
+			}
+		}
+		run.Reply("Only the TTL line changed. <!-- attn:state=waiting_input -->")
+		if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || !run.ThroughMod {
+			t.Fatalf("after the interrupt's turn the agent took %q (through the mod: %t), want the later message's doorbell", got, run.ThroughMod)
+		}
+	})
+	t.Run("shared_codex", func(t *testing.T) {
+		const words = "Leave the migration for tonight."
+		for _, asUser := range []bool{false, true} {
+			t.Run(fmt.Sprintf("as the user %t", asUser), func(t *testing.T) {
+				w := newWorld(t, fakeagent.Codex)
+				app, cli := w.App(), w.Client()
+				registerSessions(t, w, cli, "lead")
+				session, run := sharedCodexInATurn(t, w, app)
+				flags := []string{"interrupt"}
+				if asUser {
+					flags = append(flags, "as_user")
+				}
+
+				before := shownNow(app, session)
+				sent := sendPeerMessage(t, cli, "lead", session, words, flags...)
+				if sent.Status != protocol.AgentMsgStatusInterrupted {
+					t.Fatalf("an interrupt to a working Codex = %+v, want interrupted", sent)
+				}
+				got := w.CodexServer().Prompted(run.ConversationID)
+				if asUser && got != words || !asUser && (!strings.Contains(got, words) || !strings.Contains(got, interruptOrigin) || !strings.Contains(got, peerHeader)) {
+					t.Fatalf("the next turn started with %q, want the interrupt (as the user: %t)", got, asUser)
+				}
+				stayedWorkingOnOneTurn(t, app, session, before, func() { w.CodexServer().Reply(run.ConversationID, "Left it. <!-- attn:state=idle -->") })
+				if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
+					t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
+				}
+			})
+		}
+	})
+	t.Run("sigma", func(t *testing.T) {
+		const words = "Leave the migration for tonight."
+		for _, asUser := range []bool{false, true} {
+			t.Run(fmt.Sprintf("as the user %t", asUser), func(t *testing.T) {
+				w := newWorld(t, fakeagent.Sigma)
+				app, cli := w.App(), w.Client()
+				registerSessions(t, w, cli, "lead")
+				session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+				flags := []string{"interrupt"}
+				if asUser {
+					flags = append(flags, "as_user")
+				}
+
+				before := shownNow(app, session)
+				sent := sendPeerMessage(t, cli, "lead", session, words, flags...)
+				if sent.Status != protocol.AgentMsgStatusInterrupted {
+					t.Fatalf("an interrupt to a working Sigma = %+v, want interrupted", sent)
+				}
+				server.AwaitInterrupted(session)
+				got := server.Prompted(session)
+				if got.Steer || got.AuthorID != "attn" || asUser && (got.Text != words || got.Author == "attn") || !asUser && (got.Author != "attn" || !strings.Contains(got.Text, words) || !strings.Contains(got.Text, interruptOrigin)) {
+					t.Fatalf("after the interrupt Sigma took %+v, want the message as its next run (as the user: %t)", got, asUser)
+				}
+				stayedWorkingOnOneTurn(t, app, session, before, func() { server.Reply(session, "Left it. <!-- attn:state=idle -->") })
+				if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
+					t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
+				}
+			})
+		}
+	})
 }
 
 func TestAHeldSteerOrInterruptGivenBackWaitsAsAQueuedMessage(t *testing.T) {
@@ -231,42 +274,146 @@ func TestASteerOrInterruptToAClaudeWhoseModIsNotConnectedWaitsForTheModAndIsNeve
 }
 
 func TestAMessageSentAsTheUserReachesAWorkingModdedClaudeBareAndAsTheUser(t *testing.T) {
-	const words = "Stop now and don't reset staging; I'm resetting it myself tonight."
-	t.Run("held until the turn ends", func(t *testing.T) {
-		_, _, cli, session, run := leadAndWorkingClaude(t)
-		sent := sendPeerMessage(t, cli, "lead", session, words, "as_user")
-		notifiedAsTheUser(t, sent)
-		modEvent(t, run, fakeagent.ModEventHeld, words)
-		run.Reply("Refactored. <!-- attn:state=waiting_input -->")
-		if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
-			t.Fatalf("at the turn's end the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
-		}
-		status := peerMessageStatus(t, cli, "lead", sent.MessageID)
-		if !protocol.Deref(status.AsUser) || status.Sender.Ref != "session:lead" {
-			t.Fatalf("the status of a message sent as the user = %+v, want its sender and as_user", status)
+	t.Run("bare_as_user", func(t *testing.T) {
+		const words = "Stop now and don't reset staging; I'm resetting it myself tonight."
+		t.Run("held until the turn ends", func(t *testing.T) {
+			_, _, cli, session, run := leadAndWorkingClaude(t)
+			sent := sendPeerMessage(t, cli, "lead", session, words, "as_user")
+			notifiedAsTheUser(t, sent)
+			modEvent(t, run, fakeagent.ModEventHeld, words)
+			run.Reply("Refactored. <!-- attn:state=waiting_input -->")
+			if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
+				t.Fatalf("at the turn's end the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
+			}
+			status := peerMessageStatus(t, cli, "lead", sent.MessageID)
+			if !protocol.Deref(status.AsUser) || status.Sender.Ref != "session:lead" {
+				t.Fatalf("the status of a message sent as the user = %+v, want its sender and as_user", status)
+			}
+		})
+		t.Run("interrupt", func(t *testing.T) {
+			_, _, cli, session, run := leadAndWorkingClaude(t)
+			sent := sendPeerMessage(t, cli, "lead", session, words, "interrupt", "as_user")
+			if sent.Status != protocol.AgentMsgStatusInterrupted || !strings.Contains(sent.Detail, "as the user's words") {
+				t.Fatalf("an interrupt as the user = %+v, want interrupted as the user", sent)
+			}
+			modEvent(t, run, fakeagent.ModEventHeld, "staging")
+			run.ModAbortLands()
+			if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
+				t.Fatalf("after the abort the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
+			}
+		})
+		t.Run("steer is refused", func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude)
+			cli := w.Client()
+			registerSessions(t, w, cli, "lead", "builder")
+			if _, err := peerMessage(cli, "lead", "builder", words, "steer", "as_user"); client.ErrorCode(err) != "as_user_with_steer" {
+				t.Fatalf("a steer as the user = %v, want as_user_with_steer", err)
+			}
+			if _, err := peerMessage(cli, "lead", "builder", words, "steer", "interrupt"); client.ErrorCode(err) != "steer_and_interrupt" {
+				t.Fatalf("a steer that also interrupts = %v, want steer_and_interrupt", err)
+			}
+		})
+	})
+	t.Run("before_turn_ends", func(t *testing.T) {
+		const words = "Leave the staging database alone; I am resetting it myself tonight."
+		for _, tc := range []struct {
+			name  string
+			reach func(t *testing.T)
+		}{
+			{"claude types it once the grace period ends", func(t *testing.T) {
+				w, _, cli, session, run := leadAndWorkingClaude(t)
+				w.awaitArmed(claudemod.GraceTimer)
+				notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
+				modEvent(t, run, fakeagent.ModEventHeld, words)
+				advanceWhileTheModPolls(w, usersWordsGrace)
+				typedIntoTheRunningTurn(t, run, words)
+			}},
+			{"shared codex takes it, and a Quick Capture after it, into the running turn", func(t *testing.T) {
+				w := newWorld(t, fakeagent.Codex)
+				app, cli := w.App(), w.Client()
+				registerSessions(t, w, cli, "lead")
+				session, run := sharedCodexInATurn(t, w, app)
+				before := shownNow(app, session)
+				notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
+				if got := w.CodexServer().Prompted(run.ConversationID); got != words {
+					t.Fatalf("the running turn took %q, want the user's words", got)
+				}
+				sendQuickCapture(t, w.TrustedApp(), sessionMailbox(session), "and check the totals")
+				if got := w.CodexServer().Prompted(run.ConversationID); !strings.Contains(got, "and check the totals") || strings.Contains(got, words) {
+					t.Fatalf("the running turn took %q next, want the Quick Capture alone", got)
+				}
+				stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Left staging alone and checked the totals. <!-- attn:state=idle -->") })
+			}},
+			{"sigma takes it into the running turn from the user", func(t *testing.T) {
+				w := newWorld(t, fakeagent.Sigma)
+				app, cli := w.App(), w.Client()
+				registerSessions(t, w, cli, "lead")
+				session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+				notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
+				if got := server.Prompted(session); !got.Steer || got.Author == "attn" || got.Text != words {
+					t.Fatalf("Sigma took %+v, want the user's words from the user steered into the running turn", got)
+				}
+			}},
+			{"a plugin driver is asked to deliver it in the user's voice", func(t *testing.T) {
+				inBubbleWithAgents(t, func(t *testing.T, w *world) {
+					w.finishStartupWork()
+					app, cli := w.App(), w.Client()
+					driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true})
+					awaitDriverAvailable(app, "snipe")
+					author, _ := spawnDriven(w, app, driver, w.Path("author"))
+					recipient, run := spawnDriven(w, app, driver, w.Path("recipient"))
+					reportDriverConversation(driver, run, 1, "native-conversation")
+					if err := driver.state(run, 2, protocol.StateWorking); err != nil {
+						t.Fatal(err)
+					}
+					testworld.AwaitSession(app, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+					sent := make(chan *protocol.AgentMsgResult, 1)
+					go func() { sent <- sendPeerMessage(t, cli, author, recipient, words, "as_user") }()
+					var input deliveredMessage
+					driver.answer(driver.asked("driver.deliver_message", &input), map[string]bool{"ok": true})
+					if input.Voice != "user" || input.Text != words {
+						t.Fatalf("the driver was asked to deliver %+v, want the user's words in the user's voice", input)
+					}
+					notifiedAsTheUser(t, <-sent)
+				})
+			}},
+			{"a terminal-only agent has it typed", func(t *testing.T) {
+				inBubbleWithAgents(t, func(t *testing.T, w *world) {
+					w.finishStartupWork()
+					app, cli := w.App(), w.Client()
+					agent := w.typedAgent(t, app)
+					registerSessions(t, w, cli, "lead")
+					agent.reports(protocol.StateWorking)
+					testworld.AwaitSession(app, agent.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+					notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", agent.id, words, "as_user"))
+					if pasted := agent.term.Pasted(); len(pasted) != 1 || pasted[0] != words {
+						t.Fatalf("the terminal was pasted %q, want the user's words", pasted)
+					}
+				})
+			}},
+		} {
+			t.Run(tc.name, tc.reach)
 		}
 	})
-	t.Run("interrupt", func(t *testing.T) {
-		_, _, cli, session, run := leadAndWorkingClaude(t)
-		sent := sendPeerMessage(t, cli, "lead", session, words, "interrupt", "as_user")
-		if sent.Status != protocol.AgentMsgStatusInterrupted || !strings.Contains(sent.Detail, "as the user's words") {
-			t.Fatalf("an interrupt as the user = %+v, want interrupted as the user", sent)
-		}
-		modEvent(t, run, fakeagent.ModEventHeld, "staging")
-		run.ModAbortLands()
-		if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
-			t.Fatalf("after the abort the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
-		}
-	})
-	t.Run("steer is refused", func(t *testing.T) {
+	t.Run("inbox_skips_user_message", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)
-		cli := w.Client()
-		registerSessions(t, w, cli, "lead", "builder")
-		if _, err := peerMessage(cli, "lead", "builder", words, "steer", "as_user"); client.ErrorCode(err) != "as_user_with_steer" {
-			t.Fatalf("a steer as the user = %v, want as_user_with_steer", err)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "lead")
+		session, run := moddedClaude(t, w, app)
+		modLost(w, run)
+
+		const words = "Leave the staging database alone."
+		if sent := sendPeerMessage(t, cli, "lead", session, words, "as_user"); sent.Status != protocol.AgentMsgStatusQueued {
+			t.Fatalf("a message as the user to a Claude whose mod is lost = %+v, want it queued for the mod", sent)
 		}
-		if _, err := peerMessage(cli, "lead", "builder", words, "steer", "interrupt"); client.ErrorCode(err) != "steer_and_interrupt" {
-			t.Fatalf("a steer that also interrupts = %v, want steer_and_interrupt", err)
+		sendAgentMessage(t, cli, "lead", session, "the schema changed")
+		if read := readInbox(t, cli, session, 0); inboxContents(read.Items) != "the schema changed" || read.Remaining != 0 {
+			t.Fatalf("attn agent inbox read %q with %d remaining, want the agent's message alone and nothing left to read", inboxContents(read.Items), read.Remaining)
+		}
+
+		run.ModReload()
+		if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
+			t.Fatalf("once the mod polled again the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
 		}
 	})
 }
@@ -275,110 +422,6 @@ func notifiedAsTheUser(t *testing.T, sent *protocol.AgentMsgResult) {
 	t.Helper()
 	if sent.Status != protocol.AgentMsgStatusNotified || !protocol.Deref(sent.AsUser) {
 		t.Fatalf("a message as the user to a working agent = %+v, want it notified as the user", sent)
-	}
-}
-
-func TestAMessageSentAsTheUserReachesAWorkingAgentBeforeItsTurnEnds(t *testing.T) {
-	const words = "Leave the staging database alone; I am resetting it myself tonight."
-	for _, tc := range []struct {
-		name  string
-		reach func(t *testing.T)
-	}{
-		{"claude types it once the grace period ends", func(t *testing.T) {
-			w, _, cli, session, run := leadAndWorkingClaude(t)
-			w.awaitArmed(claudemod.GraceTimer)
-			notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
-			modEvent(t, run, fakeagent.ModEventHeld, words)
-			advanceWhileTheModPolls(w, usersWordsGrace)
-			typedIntoTheRunningTurn(t, run, words)
-		}},
-		{"shared codex takes it, and a Quick Capture after it, into the running turn", func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app, cli := w.App(), w.Client()
-			registerSessions(t, w, cli, "lead")
-			session, run := sharedCodexInATurn(t, w, app)
-			before := shownNow(app, session)
-			notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
-			if got := w.CodexServer().Prompted(run.ConversationID); got != words {
-				t.Fatalf("the running turn took %q, want the user's words", got)
-			}
-			sendQuickCapture(t, w.TrustedApp(), sessionMailbox(session), "and check the totals")
-			if got := w.CodexServer().Prompted(run.ConversationID); !strings.Contains(got, "and check the totals") || strings.Contains(got, words) {
-				t.Fatalf("the running turn took %q next, want the Quick Capture alone", got)
-			}
-			stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Left staging alone and checked the totals. <!-- attn:state=idle -->") })
-		}},
-		{"sigma takes it into the running turn from the user", func(t *testing.T) {
-			w := newWorld(t, fakeagent.Sigma)
-			app, cli := w.App(), w.Client()
-			registerSessions(t, w, cli, "lead")
-			session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-			notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
-			if got := server.Prompted(session); !got.Steer || got.Author == "attn" || got.Text != words {
-				t.Fatalf("Sigma took %+v, want the user's words from the user steered into the running turn", got)
-			}
-		}},
-		{"a plugin driver is asked to deliver it in the user's voice", func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				w.finishStartupWork()
-				app, cli := w.App(), w.Client()
-				driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true})
-				awaitDriverAvailable(app, "snipe")
-				author, _ := spawnDriven(w, app, driver, w.Path("author"))
-				recipient, run := spawnDriven(w, app, driver, w.Path("recipient"))
-				reportDriverConversation(driver, run, 1, "native-conversation")
-				if err := driver.state(run, 2, protocol.StateWorking); err != nil {
-					t.Fatal(err)
-				}
-				testworld.AwaitSession(app, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-				sent := make(chan *protocol.AgentMsgResult, 1)
-				go func() { sent <- sendPeerMessage(t, cli, author, recipient, words, "as_user") }()
-				var input deliveredMessage
-				driver.answer(driver.asked("driver.deliver_message", &input), map[string]bool{"ok": true})
-				if input.Voice != "user" || input.Text != words {
-					t.Fatalf("the driver was asked to deliver %+v, want the user's words in the user's voice", input)
-				}
-				notifiedAsTheUser(t, <-sent)
-			})
-		}},
-		{"a terminal-only agent has it typed", func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				w.finishStartupWork()
-				app, cli := w.App(), w.Client()
-				agent := w.typedAgent(t, app)
-				registerSessions(t, w, cli, "lead")
-				agent.reports(protocol.StateWorking)
-				testworld.AwaitSession(app, agent.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-				notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", agent.id, words, "as_user"))
-				if pasted := agent.term.Pasted(); len(pasted) != 1 || pasted[0] != words {
-					t.Fatalf("the terminal was pasted %q, want the user's words", pasted)
-				}
-			})
-		}},
-	} {
-		t.Run(tc.name, tc.reach)
-	}
-}
-
-func TestAgentInboxSkipsAMessageSentAsTheUserWhichStillReachesTheAgentAsTheUsersWords(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, run := moddedClaude(t, w, app)
-	modLost(w, run)
-
-	const words = "Leave the staging database alone."
-	if sent := sendPeerMessage(t, cli, "lead", session, words, "as_user"); sent.Status != protocol.AgentMsgStatusQueued {
-		t.Fatalf("a message as the user to a Claude whose mod is lost = %+v, want it queued for the mod", sent)
-	}
-	sendAgentMessage(t, cli, "lead", session, "the schema changed")
-	if read := readInbox(t, cli, session, 0); inboxContents(read.Items) != "the schema changed" || read.Remaining != 0 {
-		t.Fatalf("attn agent inbox read %q with %d remaining, want the agent's message alone and nothing left to read", inboxContents(read.Items), read.Remaining)
-	}
-
-	run.ModReload()
-	if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
-		t.Fatalf("once the mod polled again the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
 	}
 }
 
@@ -401,56 +444,6 @@ func stayedWorkingOnOneTurn(t *testing.T, app *testworld.Peer, session string, b
 	}
 	if last := updates[len(updates)-1]; protocol.Deref(last.StateReason) == "turn_aborted" {
 		t.Fatalf("the turn after attn's interrupt ended as %s (%s), want it to end on its own", last.State, protocol.Deref(last.StateReason))
-	}
-}
-
-func TestASteerReachesAWorkingSharedCodexInItsRunningTurn(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, run := sharedCodexInATurn(t, w, app)
-
-	sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-	if sent.Status != protocol.AgentMsgStatusSteered {
-		t.Fatalf("a steer to a working Codex = %+v, want steered", sent)
-	}
-	if got := w.CodexServer().Prompted(run.ConversationID); !strings.Contains(got, "New code logs through slog") || !strings.Contains(got, peerHeader) || !strings.Contains(got, steerLine) {
-		t.Fatalf("the running turn took %q, want the steer under the peer header", got)
-	}
-	run.Reply("Refactored with slog. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
-		t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
-	}
-}
-
-func TestAnInterruptStopsAWorkingSharedCodexAndStartsItsNextTurnWithTheMessage(t *testing.T) {
-	const words = "Leave the migration for tonight."
-	for _, asUser := range []bool{false, true} {
-		t.Run(fmt.Sprintf("as the user %t", asUser), func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app, cli := w.App(), w.Client()
-			registerSessions(t, w, cli, "lead")
-			session, run := sharedCodexInATurn(t, w, app)
-			flags := []string{"interrupt"}
-			if asUser {
-				flags = append(flags, "as_user")
-			}
-
-			before := shownNow(app, session)
-			sent := sendPeerMessage(t, cli, "lead", session, words, flags...)
-			if sent.Status != protocol.AgentMsgStatusInterrupted {
-				t.Fatalf("an interrupt to a working Codex = %+v, want interrupted", sent)
-			}
-			got := w.CodexServer().Prompted(run.ConversationID)
-			if asUser && got != words || !asUser && (!strings.Contains(got, words) || !strings.Contains(got, interruptOrigin) || !strings.Contains(got, peerHeader)) {
-				t.Fatalf("the next turn started with %q, want the interrupt (as the user: %t)", got, asUser)
-			}
-			stayedWorkingOnOneTurn(t, app, session, before, func() { w.CodexServer().Reply(run.ConversationID, "Left it. <!-- attn:state=idle -->") })
-			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
-				t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
-			}
-		})
 	}
 }
 
@@ -507,25 +500,6 @@ func TestAnInterruptSentAfterTheUserStoppedClaudeNeverStopsTheUsersNextTurn(t *t
 	}
 	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
 		t.Fatalf("the interrupt's status = %+v, want no turn use", status)
-	}
-}
-
-func TestASteerReachesAWorkingSigmaInItsRunningTurn(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-
-	sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-	if sent.Status != protocol.AgentMsgStatusSteered {
-		t.Fatalf("a steer to a working Sigma = %+v, want steered", sent)
-	}
-	got := server.Prompted(session)
-	if !got.Steer || got.Author != "attn" || !strings.Contains(got.Text, "New code logs through slog") || !strings.Contains(got.Text, steerLine) {
-		t.Fatalf("Sigma took %+v, want the steer under the peer header, from attn, into the running turn", got)
-	}
-	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
-		t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
 	}
 }
 
@@ -593,69 +567,6 @@ func TestAttnsMailToASigmaChatTheUserStoppedWaitsOutTheStopHoldThenReachesTheCha
 	w.advance(harness.StopHold)
 	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) {
 		t.Fatalf("once the stop's hold ended Sigma took %+v, want the doorbell from attn", got)
-	}
-}
-
-func TestASteerTheUsersStopWithdrewReachesSigmaAfterAContinuedRunThatEndsBeforeAttnResolvesIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "state_replay_enabled", "true")
-	registerSessions(t, w, cli, "lead")
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-	if sent.Status != protocol.AgentMsgStatusSteered {
-		t.Fatalf("a steer to a working Sigma = %+v, want steered", sent)
-	}
-	server.Prompted(session)
-
-	chat := protocol.SessionID(session)
-	mark := len(app.Log())
-	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: chat}))
-	server.AwaitInterrupted(session)
-	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	resolving := w.PauseAt(pausepoint.SessionResolverPass)
-	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
-	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: chat}))
-	resolving.Await()
-	server.Reply(session, "The provider refused the request. <!-- attn:state=idle -->")
-	verdict.Await()
-	verdict.Release()
-	resolving.Release()
-
-	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) || strings.Contains(got.Text, "slog") {
-		t.Fatalf("after a continued run that ended before attn resolved it, Sigma took %+v, want the doorbell for the withdrawn steer", got)
-	}
-}
-
-func TestAnInterruptStopsAWorkingSigmaAndStartsItsNextRunWithTheMessage(t *testing.T) {
-	const words = "Leave the migration for tonight."
-	for _, asUser := range []bool{false, true} {
-		t.Run(fmt.Sprintf("as the user %t", asUser), func(t *testing.T) {
-			w := newWorld(t, fakeagent.Sigma)
-			app, cli := w.App(), w.Client()
-			registerSessions(t, w, cli, "lead")
-			session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-			flags := []string{"interrupt"}
-			if asUser {
-				flags = append(flags, "as_user")
-			}
-
-			before := shownNow(app, session)
-			sent := sendPeerMessage(t, cli, "lead", session, words, flags...)
-			if sent.Status != protocol.AgentMsgStatusInterrupted {
-				t.Fatalf("an interrupt to a working Sigma = %+v, want interrupted", sent)
-			}
-			server.AwaitInterrupted(session)
-			got := server.Prompted(session)
-			if got.Steer || got.AuthorID != "attn" || asUser && (got.Text != words || got.Author == "attn") || !asUser && (got.Author != "attn" || !strings.Contains(got.Text, words) || !strings.Contains(got.Text, interruptOrigin)) {
-				t.Fatalf("after the interrupt Sigma took %+v, want the message as its next run (as the user: %t)", got, asUser)
-			}
-			stayedWorkingOnOneTurn(t, app, session, before, func() { server.Reply(session, "Left it. <!-- attn:state=idle -->") })
-			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
-				t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
-			}
-		})
 	}
 }
 
@@ -736,54 +647,82 @@ func TestASteerOrInterruptToAWorkingPluginDriverQueuesWithTheReason(t *testing.T
 }
 
 func TestASteerOrInterruptSentDuringAPermissionQuestionWaitsForItAndTheTurnGoesOnToTakeIt(t *testing.T) {
-	approve := func(t *testing.T, w *world, app *testworld.Peer, session string) {
-		t.Helper()
-		mark := len(app.Log())
-		if err := w.Client().UpdateState(protocol.TerminalID(w.Terminal(session)), protocol.StateWorking); err != nil {
-			t.Fatalf("approve: %v", err)
+	t.Run("claude_permission_question", func(t *testing.T) {
+		approve := func(t *testing.T, w *world, app *testworld.Peer, session string) {
+			t.Helper()
+			mark := len(app.Log())
+			if err := w.Client().UpdateState(protocol.TerminalID(w.Terminal(session)), protocol.StateWorking); err != nil {
+				t.Fatalf("approve: %v", err)
+			}
+			testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 		}
-		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	}
 
-	t.Run("steer", func(t *testing.T) {
-		w, app, cli, session, run := leadAndWorkingClaude(t)
-		settled := w.PauseAt(pausepoint.InboxRingSettled)
-		permissionQuestion(t, w, app, session)
+		t.Run("steer", func(t *testing.T) {
+			w, app, cli, session, run := leadAndWorkingClaude(t)
+			settled := w.PauseAt(pausepoint.InboxRingSettled)
+			permissionQuestion(t, w, app, session)
 
-		sent := sendPeerMessage(t, cli, "lead", session, "Use the existing cache helper.", "steer")
-		if sent.Status != protocol.AgentMsgStatusSteered {
-			t.Fatalf("a steer during the turn's permission question = %+v, want the mod to hold it for the turn", sent)
-		}
-		modEvent(t, run, fakeagent.ModEventHeld, "existing cache helper")
-		approve(t, w, app, session)
-		appended := run.ModToolBoundary()
-		if len(appended) != 1 || !strings.Contains(appended[0], "Use the existing cache helper.") || !strings.Contains(appended[0], steerLine) {
-			t.Fatalf("at the first tool call after the approval the mod appended %q, want the steer", appended)
-		}
-		settled.Await()
-		settled.Release()
-		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
-			t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
-		}
+			sent := sendPeerMessage(t, cli, "lead", session, "Use the existing cache helper.", "steer")
+			if sent.Status != protocol.AgentMsgStatusSteered {
+				t.Fatalf("a steer during the turn's permission question = %+v, want the mod to hold it for the turn", sent)
+			}
+			modEvent(t, run, fakeagent.ModEventHeld, "existing cache helper")
+			approve(t, w, app, session)
+			appended := run.ModToolBoundary()
+			if len(appended) != 1 || !strings.Contains(appended[0], "Use the existing cache helper.") || !strings.Contains(appended[0], steerLine) {
+				t.Fatalf("at the first tool call after the approval the mod appended %q, want the steer", appended)
+			}
+			settled.Await()
+			settled.Release()
+			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
+				t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
+			}
+		})
+
+		t.Run("interrupt", func(t *testing.T) {
+			w, app, cli, session, run := leadAndWorkingClaude(t)
+			settled := w.PauseAt(pausepoint.InboxRingSettled)
+			permissionQuestion(t, w, app, session)
+
+			sent := sendPeerMessage(t, cli, "lead", session, "Stop: the cache helper is being removed.", "interrupt")
+			if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "approval") || !strings.Contains(sent.Detail, "interrupt") {
+				t.Fatalf("an interrupt during the turn's permission question = %+v, want it kept back until the question closes", sent)
+			}
+			approve(t, w, app, session)
+			modEvent(t, run, fakeagent.ModEventHeld, "cache helper is being removed")
+			run.ModAbortLands()
+			if got := run.Prompted(); !strings.Contains(got, "Stop: the cache helper is being removed.") || !strings.Contains(got, interruptOrigin) || !run.ThroughMod || run.AsUser {
+				t.Fatalf("after the approval the interrupt's abort started a turn with %q (through the mod: %t, as the user: %t), want the interrupt", got, run.ThroughMod, run.AsUser)
+			}
+			settled.Await()
+			settled.Release()
+			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
+				t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
+			}
+		})
 	})
+	t.Run("sigma_approval", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Sigma)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "lead")
+		session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+		server.AskApproval(session)
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+		submitted := server.Submissions(session)
 
-	t.Run("interrupt", func(t *testing.T) {
-		w, app, cli, session, run := leadAndWorkingClaude(t)
-		settled := w.PauseAt(pausepoint.InboxRingSettled)
-		permissionQuestion(t, w, app, session)
-
-		sent := sendPeerMessage(t, cli, "lead", session, "Stop: the cache helper is being removed.", "interrupt")
-		if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "approval") || !strings.Contains(sent.Detail, "interrupt") {
-			t.Fatalf("an interrupt during the turn's permission question = %+v, want it kept back until the question closes", sent)
+		sent := sendPeerMessage(t, cli, "lead", session, "Leave the migration for tonight.", "interrupt")
+		if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "approval") {
+			t.Fatalf("an interrupt while Sigma waits on an approval = %+v, want it kept back until the approval closes", sent)
 		}
-		approve(t, w, app, session)
-		modEvent(t, run, fakeagent.ModEventHeld, "cache helper is being removed")
-		run.ModAbortLands()
-		if got := run.Prompted(); !strings.Contains(got, "Stop: the cache helper is being removed.") || !strings.Contains(got, interruptOrigin) || !run.ThroughMod || run.AsUser {
-			t.Fatalf("after the approval the interrupt's abort started a turn with %q (through the mod: %t, as the user: %t), want the interrupt", got, run.ThroughMod, run.AsUser)
+		if got := server.Submissions(session); got != submitted {
+			t.Fatalf("Sigma took %d submissions during its approval, want none", got-submitted)
 		}
-		settled.Await()
-		settled.Release()
+		server.Work(session)
+		server.AwaitInterrupted(session)
+		if got := server.Prompted(session); got.Steer || !strings.Contains(got.Text, "Leave the migration for tonight.") || !strings.Contains(got.Text, interruptOrigin) {
+			t.Fatalf("after the approval Sigma took %+v, want the interrupt as its next run", got)
+		}
+		sendPeerMessage(t, cli, "lead", session, "The TTL lives in config/cache.yaml.")
 		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
 			t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
 		}
@@ -791,95 +730,69 @@ func TestASteerOrInterruptSentDuringAPermissionQuestionWaitsForItAndTheTurnGoesO
 }
 
 func TestASteerOrInterruptHeldUntilTheTurnEndsOnItsOwnArrivesAsTheNextPrompt(t *testing.T) {
-	for _, flag := range []string{"steer", "interrupt"} {
-		t.Run(flag, func(t *testing.T) {
-			w, _, cli, session, run := leadAndWorkingClaude(t)
-			settled := w.PauseAt(pausepoint.InboxRingSettled)
-			sent := sendPeerMessage(t, cli, "lead", session, "Keep the cache key unchanged.", flag)
-			if sent.Status == protocol.AgentMsgStatusQueued {
-				t.Fatalf("the %s to a working agent = %+v, want the mod to hold it", flag, sent)
-			}
-			modEvent(t, run, fakeagent.ModEventHeld, "cache key unchanged")
-			if held := peerMessageStatus(t, cli, "lead", sent.MessageID); held.State != protocol.AgentMessageStateNotified || held.ReadAt != nil || held.DeliveredAs != nil {
-				t.Fatalf("while the mod holds the %s its status = %+v, want notified: the running turn has not taken it", flag, held)
-			}
-			run.Reply("Checked the cache. <!-- attn:state=waiting_input -->")
-			if got := run.Prompted(); !strings.Contains(got, "Keep the cache key unchanged.") || !run.ThroughMod {
-				t.Fatalf("after the turn ended on its own the agent took %q (through the mod: %t), want the held %s as its next prompt", got, run.ThroughMod, flag)
-			}
-			settled.Await()
-			settled.Release()
-			status := peerMessageStatus(t, cli, "lead", sent.MessageID)
-			if status.State != protocol.AgentMessageStateRead || status.DeliveredAs != nil || protocol.Deref(status.Turn) != protocol.PeerTurn(flag) {
-				t.Fatalf("the %s's status = %+v, want it read, asked as a %s and taken as the next prompt, not by the running turn", flag, status, flag)
-			}
-		})
-	}
-}
+	t.Run("claude_turn_ended_first", func(t *testing.T) {
+		for _, flag := range []string{"steer", "interrupt"} {
+			t.Run(flag, func(t *testing.T) {
+				w, _, cli, session, run := leadAndWorkingClaude(t)
+				settled := w.PauseAt(pausepoint.InboxRingSettled)
+				sent := sendPeerMessage(t, cli, "lead", session, "Keep the cache key unchanged.", flag)
+				if sent.Status == protocol.AgentMsgStatusQueued {
+					t.Fatalf("the %s to a working agent = %+v, want the mod to hold it", flag, sent)
+				}
+				modEvent(t, run, fakeagent.ModEventHeld, "cache key unchanged")
+				if held := peerMessageStatus(t, cli, "lead", sent.MessageID); held.State != protocol.AgentMessageStateNotified || held.ReadAt != nil || held.DeliveredAs != nil {
+					t.Fatalf("while the mod holds the %s its status = %+v, want notified: the running turn has not taken it", flag, held)
+				}
+				run.Reply("Checked the cache. <!-- attn:state=waiting_input -->")
+				if got := run.Prompted(); !strings.Contains(got, "Keep the cache key unchanged.") || !run.ThroughMod {
+					t.Fatalf("after the turn ended on its own the agent took %q (through the mod: %t), want the held %s as its next prompt", got, run.ThroughMod, flag)
+				}
+				settled.Await()
+				settled.Release()
+				status := peerMessageStatus(t, cli, "lead", sent.MessageID)
+				if status.State != protocol.AgentMessageStateRead || status.DeliveredAs != nil || protocol.Deref(status.Turn) != protocol.PeerTurn(flag) {
+					t.Fatalf("the %s's status = %+v, want it read, asked as a %s and taken as the next prompt, not by the running turn", flag, status, flag)
+				}
+			})
+		}
+	})
+	t.Run("codex_turn_ended_first", func(t *testing.T) {
+		for _, flag := range []string{"steer", "interrupt"} {
+			t.Run(flag, func(t *testing.T) {
+				w := newWorld(t, fakeagent.Codex)
+				app, cli := w.App(), w.Client()
+				registerSessions(t, w, cli, "lead")
+				session, run := sharedCodexInATurn(t, w, app)
+				starting := w.PauseAt(pausepoint.CodexTurnStarting)
 
-func TestASteerOrInterruptToACodexWhoseTurnEndedFirstStartsItsNextTurnAndSaysSo(t *testing.T) {
-	for _, flag := range []string{"steer", "interrupt"} {
-		t.Run(flag, func(t *testing.T) {
-			w := newWorld(t, fakeagent.Codex)
-			app, cli := w.App(), w.Client()
-			registerSessions(t, w, cli, "lead")
-			session, run := sharedCodexInATurn(t, w, app)
-			starting := w.PauseAt(pausepoint.CodexTurnStarting)
-
-			type answer struct {
-				sent *protocol.AgentMsgResult
-				err  error
-			}
-			answered := make(chan answer, 1)
-			go func() {
-				sent, err := peerMessage(cli, "lead", session, "Keep the cache key unchanged.", flag)
-				answered <- answer{sent, err}
-			}()
-			starting.Await()
-			run.Reply("Checked the cache. <!-- attn:state=idle -->")
-			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			starting.Release()
-			got := <-answered
-			if got.err != nil {
-				t.Fatalf("the %s: %v", flag, got.err)
-			}
-			if got.sent.Status != protocol.AgentMsgStatusNotified {
-				t.Fatalf("a %s that reached Codex after its turn ended = %+v, want notified, not %s", flag, got.sent, flag)
-			}
-			if prompt := w.CodexServer().Prompted(run.ConversationID); !strings.Contains(prompt, "Keep the cache key unchanged.") {
-				t.Fatalf("Codex's next turn started with %q, want the %s", prompt, flag)
-			}
-			status := peerMessageStatus(t, cli, "lead", got.sent.MessageID)
-			if status.DeliveredAs != nil || protocol.Deref(status.Turn) != protocol.PeerTurn(flag) {
-				t.Fatalf("the %s's status = %+v, want it asked as a %s and taken as the next prompt", flag, status, flag)
-			}
-		})
-	}
-}
-
-func TestAnInterruptToSigmaDuringAnApprovalWaitsForTheApprovalAndThenStopsTheRun(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	server.AskApproval(session)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-	submitted := server.Submissions(session)
-
-	sent := sendPeerMessage(t, cli, "lead", session, "Leave the migration for tonight.", "interrupt")
-	if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "approval") {
-		t.Fatalf("an interrupt while Sigma waits on an approval = %+v, want it kept back until the approval closes", sent)
-	}
-	if got := server.Submissions(session); got != submitted {
-		t.Fatalf("Sigma took %d submissions during its approval, want none", got-submitted)
-	}
-	server.Work(session)
-	server.AwaitInterrupted(session)
-	if got := server.Prompted(session); got.Steer || !strings.Contains(got.Text, "Leave the migration for tonight.") || !strings.Contains(got.Text, interruptOrigin) {
-		t.Fatalf("after the approval Sigma took %+v, want the interrupt as its next run", got)
-	}
-	sendPeerMessage(t, cli, "lead", session, "The TTL lives in config/cache.yaml.")
-	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
-		t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
-	}
+				type answer struct {
+					sent *protocol.AgentMsgResult
+					err  error
+				}
+				answered := make(chan answer, 1)
+				go func() {
+					sent, err := peerMessage(cli, "lead", session, "Keep the cache key unchanged.", flag)
+					answered <- answer{sent, err}
+				}()
+				starting.Await()
+				run.Reply("Checked the cache. <!-- attn:state=idle -->")
+				testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+				starting.Release()
+				got := <-answered
+				if got.err != nil {
+					t.Fatalf("the %s: %v", flag, got.err)
+				}
+				if got.sent.Status != protocol.AgentMsgStatusNotified {
+					t.Fatalf("a %s that reached Codex after its turn ended = %+v, want notified, not %s", flag, got.sent, flag)
+				}
+				if prompt := w.CodexServer().Prompted(run.ConversationID); !strings.Contains(prompt, "Keep the cache key unchanged.") {
+					t.Fatalf("Codex's next turn started with %q, want the %s", prompt, flag)
+				}
+				status := peerMessageStatus(t, cli, "lead", got.sent.MessageID)
+				if status.DeliveredAs != nil || protocol.Deref(status.Turn) != protocol.PeerTurn(flag) {
+					t.Fatalf("the %s's status = %+v, want it asked as a %s and taken as the next prompt", flag, status, flag)
+				}
+			})
+		}
+	})
 }

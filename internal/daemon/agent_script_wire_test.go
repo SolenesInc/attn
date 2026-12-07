@@ -151,12 +151,6 @@ func (s *toolShapes) call(tool string, args map[string]any) *mcp.CallToolResult 
 	return result
 }
 
-func (s *toolShapes) object(tool string, args map[string]any) map[string]any {
-	s.t.Helper()
-	object, _ := s.call(tool, args).StructuredContent.(map[string]any)
-	return object
-}
-
 func (s *toolShapes) compareWithCLI(cmd *catalog.Command, args map[string]any, result *mcp.CallToolResult) {
 	s.t.Helper()
 	var caller protocol.PresenceResult

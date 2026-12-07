@@ -139,7 +139,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/desktops.rs`, `desktop_order.rs`, `desktop_close.rs`, `shelf_entries.rs`, `shelf_layout.rs`, `shelf_drags.rs`, `shelf_peek.rs`, `overview.rs` and `tile_header.rs`, `internal/daemon/desktop_*_wire_test.go`, `internal/daemon/launch_desktop_wire_test.go`, `internal/daemon/terminal_move_wire_test.go`, `internal/daemon/desktop_tiles_protocol_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/desktops.rs`, `desktop_order.rs`, `desktop_close.rs`, `shelf_entries.rs`, `shelf_layout.rs`, `shelf_drags.rs`, `shelf_peek.rs`, `overview.rs` and `tile_header.rs`, `internal/daemon/desktop_*_wire_test.go`, `internal/daemon/launch_desktop_wire_test.go`, `internal/daemon/terminal_move_wire_test.go`.
 - Stack: `scripts/verify-terminal-move.sh`.
 - Scenario: `native-tile-windows` and `native-row-overview`.
 - Kernel: `internal/layouttree/*_test.go`.

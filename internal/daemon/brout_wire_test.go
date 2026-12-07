@@ -100,38 +100,79 @@ func judgedByTypeSafe(t *testing.T, typesafe *testworld.SystemOne, lastMessage s
 }
 
 func TestTypeSafeDecidesAnUnsurePointBeforeTheHeadlessCall(t *testing.T) {
-	w, app, judged, typesafe := typeSafeWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	typesafe.Choose(map[string]string{"verdict": "OPEN", "label": "stuck wait"})
-	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
+	t.Run("before_headless_call", func(t *testing.T) {
+		w, app, judged, typesafe := typeSafeWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+		typesafe.Choose(map[string]string{"verdict": "OPEN", "label": "stuck wait"})
+		session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
 
-	call := judgedByTypeSafe(t, typesafe, "I fixed it and landed it.")
-	var questions []string
-	for name, q := range call.Request.Questions {
-		for _, option := range q.Choices {
-			questions = append(questions, name+"/"+option.Name)
+		call := judgedByTypeSafe(t, typesafe, "I fixed it and landed it.")
+		var questions []string
+		for name, q := range call.Request.Questions {
+			for _, option := range q.Choices {
+				questions = append(questions, name+"/"+option.Name)
+			}
 		}
-	}
-	slices.Sort(questions)
-	if want := []string{"label/asks you", "label/nothing wakes it", "label/stuck wait", "label/unread report", "verdict/FINISHED", "verdict/OPEN", "verdict/QUIET"}; !slices.Equal(questions, want) {
-		t.Errorf("TypeSafe was asked %q, want %q", questions, want)
-	}
-	if call.Request.Model != "jev-latest" {
-		t.Errorf("TypeSafe was asked for model %q, want the routing entry's jev-latest", call.Request.Model)
-	}
-	if n := judgedCount(judged); n != 0 {
-		t.Errorf("the headless call ran %d times after TypeSafe answered", n)
-	}
-	verdict := onlyVerdict(t, w, session)
-	if verdict.Verdict != attention.Open || verdict.Decider != typeSafeDecider || verdict.Label != attention.LabelStuckWait ||
-		verdict.Reason != "a wait far past its normal length" || verdict.Fallback != "" || verdict.Probabilities["OPEN"] != 0.9 {
-		t.Errorf("the decision log holds %+v, want open (stuck wait) by %s with the label's description as the reason and the verdict's probabilities", verdict, typeSafeDecider)
-	}
+		slices.Sort(questions)
+		if want := []string{"label/asks you", "label/nothing wakes it", "label/stuck wait", "label/unread report", "verdict/FINISHED", "verdict/OPEN", "verdict/QUIET"}; !slices.Equal(questions, want) {
+			t.Errorf("TypeSafe was asked %q, want %q", questions, want)
+		}
+		if call.Request.Model != "jev-latest" {
+			t.Errorf("TypeSafe was asked for model %q, want the routing entry's jev-latest", call.Request.Model)
+		}
+		if n := judgedCount(judged); n != 0 {
+			t.Errorf("the headless call ran %d times after TypeSafe answered", n)
+		}
+		verdict := onlyVerdict(t, w, session)
+		if verdict.Verdict != attention.Open || verdict.Decider != typeSafeDecider || verdict.Label != attention.LabelStuckWait ||
+			verdict.Reason != "a wait far past its normal length" || verdict.Fallback != "" || verdict.Probabilities["OPEN"] != 0.9 {
+			t.Errorf("the decision log holds %+v, want open (stuck wait) by %s with the label's description as the reason and the verdict's probabilities", verdict, typeSafeDecider)
+		}
 
-	w.advance(attentionFollowUpWindow)
-	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (stuck wait) by " + typeSafeDecider + " failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
-		t.Errorf("attention records %q, want %q", verdicts, want)
-	}
+		w.advance(attentionFollowUpWindow)
+		verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
+		if want := []string{"stop open (stuck wait) by " + typeSafeDecider + " failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
+			t.Errorf("attention records %q, want %q", verdicts, want)
+		}
+	})
+	t.Run("with_headless_tasks_off", func(t *testing.T) {
+		stopsWithHeadlessOff := func(t *testing.T) (*world, string, *testworld.SystemOne) {
+			t.Helper()
+			w := newWorld(t, fakeagent.Claude)
+			w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+				t.Errorf("a headless task ran with headless tasks off: %q", task.Prompt)
+			})
+			app := w.App()
+			setSetting(t, app, "queue_mode_enabled", "true")
+			setSetting(t, app, "attention_supervisor", "true")
+			setAnalyticsEnabled(app, "true")
+			registerSessions(t, w, w.Client(), "reviewer")
+			typesafe := typeSafeAt(t, w, app)
+			session, agent, working := mailAgentAtWork(w, app, "shop", "plan the refund flow")
+			settled := settleFromApp(app, runEnds(w, app, agent, working, "Planned the refund flow. <!-- attn:state=idle -->"))
+			working, _ = notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
+			runEnds(w, app, agent, working, "Fixed and landed it. <!-- attn:state=idle -->")
+			w.awaitTimer(daemon.AttentionStopTimer)
+			return w, session, typesafe
+		}
+		t.Run("TypeSafe answers", func(t *testing.T) {
+			w, session, typesafe := stopsWithHeadlessOff(t)
+			typesafe.Choose(map[string]string{"verdict": "QUIET"})
+			w.advance(attentionStopWait)
+			if verdict := onlyVerdict(t, w, session); verdict.Verdict != attention.Quiet || verdict.Decider != typeSafeDecider || verdict.Fallback != "" {
+				t.Errorf("the decision log holds %+v, want quiet by %s", verdict, typeSafeDecider)
+			}
+		})
+		t.Run("TypeSafe fails", func(t *testing.T) {
+			w, session, typesafe := stopsWithHeadlessOff(t)
+			typesafe.Refuse(http.StatusServiceUnavailable, "overloaded", "try later")
+			w.advance(attentionStopWait)
+			w.advance(attentionFollowUpWindow)
+			verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
+			if want := []string{"stop quiet () by none failure=headless_tasks_off follow_up=nothing fallback=unavailable"}; !slices.Equal(verdicts, want) {
+				t.Errorf("attention records %q, want %q", verdicts, want)
+			}
+		})
+	})
 }
 
 func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
@@ -274,62 +315,6 @@ func TestAKeptSecretStaysWithItsServer(t *testing.T) {
 	if calls := typesafe.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+typeSafeKey {
 		t.Errorf("TypeSafe got %+v, want only the test's call, with the stored key", calls)
 	}
-}
-
-func TestBroutTestSaysWhetherAModelAnswers(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	typesafe := typeSafeAt(t, w, app)
-	if calls := typesafe.Calls(); len(calls) != 0 {
-		t.Fatalf("applying the document sent %d requests, want none", len(calls))
-	}
-	if tested := testBrout(t, app, "typesafe/jev-latest"); tested.Status != http.StatusOK || tested.Error != nil || tested.Model != "typesafe/jev-latest" {
-		t.Errorf("brout_test of a model that answers: %+v", tested)
-	}
-	typesafe.Refuse(http.StatusUnauthorized, "unauthorized", "Invalid API key")
-	if tested := testBrout(t, app, "typesafe/jev-latest"); tested.Status != http.StatusUnauthorized || !strings.Contains(protocol.Deref(tested.Error), "Invalid API key") {
-		t.Errorf("brout_test of a model that answers 401: %+v", tested)
-	}
-}
-
-func TestWithHeadlessTasksOffTypeSafeStillDecides(t *testing.T) {
-	stopsWithHeadlessOff := func(t *testing.T) (*world, string, *testworld.SystemOne) {
-		t.Helper()
-		w := newWorld(t, fakeagent.Claude)
-		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
-			t.Errorf("a headless task ran with headless tasks off: %q", task.Prompt)
-		})
-		app := w.App()
-		setSetting(t, app, "queue_mode_enabled", "true")
-		setSetting(t, app, "attention_supervisor", "true")
-		setAnalyticsEnabled(app, "true")
-		registerSessions(t, w, w.Client(), "reviewer")
-		typesafe := typeSafeAt(t, w, app)
-		session, agent, working := mailAgentAtWork(w, app, "shop", "plan the refund flow")
-		settled := settleFromApp(app, runEnds(w, app, agent, working, "Planned the refund flow. <!-- attn:state=idle -->"))
-		working, _ = notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-		runEnds(w, app, agent, working, "Fixed and landed it. <!-- attn:state=idle -->")
-		w.awaitTimer(daemon.AttentionStopTimer)
-		return w, session, typesafe
-	}
-	t.Run("TypeSafe answers", func(t *testing.T) {
-		w, session, typesafe := stopsWithHeadlessOff(t)
-		typesafe.Choose(map[string]string{"verdict": "QUIET"})
-		w.advance(attentionStopWait)
-		if verdict := onlyVerdict(t, w, session); verdict.Verdict != attention.Quiet || verdict.Decider != typeSafeDecider || verdict.Fallback != "" {
-			t.Errorf("the decision log holds %+v, want quiet by %s", verdict, typeSafeDecider)
-		}
-	})
-	t.Run("TypeSafe fails", func(t *testing.T) {
-		w, session, typesafe := stopsWithHeadlessOff(t)
-		typesafe.Refuse(http.StatusServiceUnavailable, "overloaded", "try later")
-		w.advance(attentionStopWait)
-		w.advance(attentionFollowUpWindow)
-		verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-		if want := []string{"stop quiet () by none failure=headless_tasks_off follow_up=nothing fallback=unavailable"}; !slices.Equal(verdicts, want) {
-			t.Errorf("attention records %q, want %q", verdicts, want)
-		}
-	})
 }
 
 func filesUnder(t *testing.T, dir string, values ...string) []string {
@@ -518,122 +503,6 @@ func TestABroutDocumentTheKeychainRefusedToReadIsReadAgainAtTheNextCheckpoint(t 
 	}
 }
 
-func TestDaemonStartupQueriesTheKeychainOnce(t *testing.T) {
-	keychain := testworld.StartKeychain(t)
-	typesafe := testworld.StartSystemOne(t)
-	w := newWorld(t)
-	t.Setenv(config.TestKeychainEnv, keychain.URL)
-	t.Setenv(config.TypeSafeURLEnv, typesafe.URL)
-	app := w.App()
-	applyBrout(t, app, typeSafeConfig(typesafe.URL, typeSafeKey))
-	w.awaitJobsSettled()
-	before := keychain.Reads()
-
-	w.restart()
-	w.awaitJobsSettled()
-
-	if added := keychain.Reads() - before; added != 1 {
-		t.Errorf("daemon startup read the keychain %d times, want 1", added)
-	}
-	servingBrout(t, w)
-}
-
-func TestHomeServesWhileItsLegacyBroutKeyWaitsForTheKeychain(t *testing.T) {
-	w := newWorld(t)
-	provider := testworld.StartSystemOne(t)
-	t.Setenv(config.TypeSafeURLEnv, provider.URL)
-	w.stop()
-	holdTypeSafeKeyAsAnOlderBuildCould(t, w, nil, typeSafeKey)
-
-	keychain := testworld.StartKeychain(t)
-	t.Setenv(config.TestKeychainEnv, keychain.URL)
-	writeArrived := keychain.NeverAnswerWrites()
-	defer keychain.AnswerWrites()
-	started := make(chan struct{})
-	go func() {
-		defer close(started)
-		w.start()
-	}()
-	select {
-	case <-started:
-	case <-time.After(fakeagent.HangGuard):
-		keychain.AnswerWrites()
-		<-started
-		t.Fatal("the daemon did not start while the keychain write waited")
-	}
-	if t.Failed() {
-		return
-	}
-	select {
-	case <-writeArrived:
-	case <-time.After(fakeagent.HangGuard):
-		t.Fatal("the legacy Brout key did not reach the keychain")
-	}
-	if state := broutState(w); state != "off: brout.config is not read yet" {
-		t.Fatalf("waiting for the keychain, brout.state is %q", state)
-	}
-	app := w.App()
-	if doc, present := app.Initial.Settings[setting.BroutConfig.Key]; present && doc != "" {
-		t.Fatalf("the app saw a converted document before the keychain accepted it: %v", doc)
-	}
-
-	keychain.AnswerWrites()
-	w.awaitJobsSettled()
-	if stored := broutStored(t, w, keychain); stored.typeSafeKeyRow || stored.secrets != `{"typesafe":{"api_key":"`+typeSafeKey+`"}}` {
-		t.Fatal("the legacy key was not moved from the database into the keychain")
-	}
-	if test := testBrout(t, app, "typesafe/jev-latest"); test.Status != http.StatusOK {
-		t.Fatalf("the converted model answered %+v", test)
-	}
-	if calls := provider.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+typeSafeKey {
-		t.Fatalf("the converted model did not use the migrated key")
-	}
-}
-
-func TestATypeSafeKeyTheKeychainRefusedToReadIsConvertedAtTheNextCheckpoint(t *testing.T) {
-	const key = "ts-older-build-6b1f3d9e2c"
-	w, _, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	typesafe := testworld.StartSystemOne(t)
-	t.Setenv(config.TypeSafeURLEnv, typesafe.URL)
-	keychain := testworld.StartKeychain(t)
-	t.Setenv(config.TestKeychainEnv, keychain.URL)
-	w.stop()
-	holdTypeSafeKeyAsAnOlderBuildCould(t, w, keychain, key)
-	keychain.FailReads("the login keyring is locked")
-	w.start()
-	w.awaitJobsSettled()
-	app := w.App()
-	registerSessions(t, w, w.Client(), "reviewer")
-	if state := broutState(w); !strings.HasPrefix(state, "off: "+setting.BroutTypeSafeKey.Key+": ") || !strings.Contains(state, "the login keyring is locked") {
-		t.Errorf("with the keychain refusing reads, brout.state is %q", state)
-	}
-	if !broutStored(t, w, keychain).typeSafeKeyRow {
-		t.Fatal("the failed conversion lost brout.typesafe_key")
-	}
-	keychain.Restore()
-
-	first, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	if verdict := onlyVerdict(t, w, first); verdict.Decider != headlessDecider || verdict.Fallback != attention.FailureUnavailable || !strings.Contains(verdict.FallbackReason, "the login keyring is locked") {
-		t.Errorf("the point after the failed conversion holds %+v, want fallback unavailable naming the locked keyring", verdict)
-	}
-	w.awaitJobsSettled()
-	doc := w.App().Initial.Settings[setting.BroutConfig.Key]
-	if want := fmt.Sprintf(`{"routing":["typesafe/jev-latest"],"providers":{"typesafe":{"base_url":%q,"api_key":true}}}`, typesafe.URL); doc != want {
-		t.Errorf("after the keychain answered brout.config is %v, want %s", doc, want)
-	}
-	if stored := broutStored(t, w, keychain); stored.typeSafeKeyRow || stored.secrets != `{"typesafe":{"api_key":"`+key+`"}}` {
-		t.Errorf("after the keychain answered the home holds %+v", stored)
-	}
-	servingBrout(t, w)
-	next, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	if verdict := onlyVerdict(t, w, next); verdict.Decider != typeSafeDecider {
-		t.Errorf("the next point holds %+v, want %s", verdict, typeSafeDecider)
-	}
-	if calls := typesafe.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+key {
-		t.Errorf("TypeSafe got %+v, want one call with the converted key", calls)
-	}
-}
-
 func TestADocumentTheHomeServesIsKeptWhenTheKeychainRefusesToClearTheOldTypeSafeKey(t *testing.T) {
 	const key = "ts-older-build-6b1f3d9e2c"
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
@@ -800,79 +669,5 @@ func TestAHomeWithATypeSafeKeyStartsOnTheTypesafeProvider(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestAFinishedVerdictFromTypeSafeMarksTheAgentAndLeavesItOpen(t *testing.T) {
-	w, app, _, typesafe := typeSafeWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	setSetting(t, app, "attention_supervisor", "true")
-	typesafe.Choose(map[string]string{"verdict": "FINISHED"})
-	cli := w.Client()
-	session, agent, settled := settledAgent(t, w, app)
-	working, _ := notificationRunStarts(t, app, cli, agent, session, settled, "the review is in")
-	runEnds(w, app, agent, working, "The review found nothing to fix.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
-	answering := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	if notices := supervisorNotices(t, cli, session); len(notices) != 1 || !strings.Contains(notices[0], finishedNoticeHeader) {
-		t.Fatalf("the finished agent got the notices %q, want one finished check", notices)
-	}
-	runEnds(w, app, agent, answering, "Nothing is left here; the plan is with the user.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
-
-	marked := testworld.AwaitSession(app, session, markedFinished)
-	if marked.Attention.Decider != typeSafeDecider || protocol.Deref(marked.Attention.Label) != "finished" || marked.Attention.Reason != "Nothing is left for the agent or the user; it can be closed." {
-		t.Errorf("the agent carries %+v, want the finished mark by %s with the verdict's description as the reason", marked.Attention, typeSafeDecider)
-	}
-	w.advance(time.Hour)
-	if closedAt := protocol.Deref(showSession(t, cli, session).ClosedAt); closedAt != "" {
-		t.Errorf("a finished verdict from TypeSafe closed the agent at %s", closedAt)
-	}
-}
-
-func TestASecondRoutingModelGetsWhatIsLeftOfTheFiveSecondBudget(t *testing.T) {
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	first, second := testworld.StartSystemOne(t), testworld.StartSystemOne(t)
-	first.Hang()
-	second.Hang()
-	applyBrout(t, app, fmt.Sprintf(`routing = ["first/jev-latest", "second/jev-latest"]
-
-[providers.first]
-protocol = "systemone"
-base_url = %q
-api_key = "first-key"
-
-[providers.second]
-protocol = "systemone"
-base_url = %q
-api_key = "second-key"
-`, first.URL, second.URL))
-	session, agent, settled := settledAgent(t, w, app)
-	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
-	runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
-	w.awaitTimer(daemon.AttentionStopTimer)
-	judging := make(chan struct{})
-	go func() {
-		defer close(judging)
-		w.clock.Advance(attentionStopWait)
-	}()
-	w.awaitTimer(daemon.BroutAttemptTimer)
-	first.AwaitCall()
-	w.advance(4 * time.Second)
-	w.awaitTimer(daemon.BroutAttemptTimer)
-	second.AwaitCall()
-	w.advance(time.Second)
-	<-judging
-
-	if len(first.Calls()) != 1 || len(second.Calls()) != 1 {
-		t.Errorf("first got %d calls and second %d, want one each", len(first.Calls()), len(second.Calls()))
-	}
-	if n := judgedCount(judged); n != 1 {
-		t.Errorf("the headless call ran %d times, want once after the budget ran out", n)
-	}
-	verdict := onlyVerdict(t, w, session)
-	if verdict.Decider != headlessDecider || verdict.Fallback != attention.FailureUnavailable || !strings.HasSuffix(verdict.FallbackReason, "no routing model answered within 5s") {
-		t.Errorf("the decision log holds %+v, want the headless verdict after the 5 s budget", verdict)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -16,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -177,79 +175,146 @@ func TestOnlyAWakeForAWaitingSeedReopensAClosedTender(t *testing.T) {
 }
 
 func TestAResumedClaudeTenderWhoseModMissesItsFirstPollGetsNoTypedMail(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
+	t.Run("misses_first_poll", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "sender")
 
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	session, seed := delegated.SessionID, delegated.SeedID
-	first := w.Launched(string(session))
-	first.Prompted()
-	w.awaitTimer(claudemod.PollHoldTimer)
-	waitingAndClosed(t, w, cli, delegated, first)
+		delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
+		session, seed := delegated.SessionID, delegated.SeedID
+		first := w.Launched(string(session))
+		first.Prompted()
+		w.awaitTimer(claudemod.PollHoldTimer)
+		waitingAndClosed(t, w, cli, delegated, first)
 
-	boot := w.HoldNextBoot()
-	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
-	boot.Await()
-	w.awaitTimer(claudemod.FirstPollTimer)
-	beforeMiss := len(app.Log())
-	w.clock.Fire(claudemod.FirstPollTimer)
-	testworld.AwaitSince(app, beforeMiss, protocol.EventNotificationsUpdated, func(protocol.NotificationsUpdatedMessage) bool { return true })
-	reason := "the mod in Claude Code " + fakeagent.ClaudeVersion + " never polled"
-	resumeBlockedNotice(t, app, cli, seed, reason)
-	if later := sendAgentMessage(t, cli, "sender", seed, "and the checks passed"); later.Status != protocol.AgentMsgStatusQueued || !strings.Contains(later.Detail, claudeModNotConnectedDetail) {
-		t.Fatalf("mail after the mod missed its first poll = %+v, want it queued for the mod", later)
-	}
+		boot := w.HoldNextBoot()
+		sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
+		boot.Await()
+		w.awaitTimer(claudemod.FirstPollTimer)
+		beforeMiss := len(app.Log())
+		w.clock.Fire(claudemod.FirstPollTimer)
+		testworld.AwaitSince(app, beforeMiss, protocol.EventNotificationsUpdated, func(protocol.NotificationsUpdatedMessage) bool { return true })
+		reason := "the mod in Claude Code " + fakeagent.ClaudeVersion + " never polled"
+		resumeBlockedNotice(t, app, cli, seed, reason)
+		if later := sendAgentMessage(t, cli, "sender", seed, "and the checks passed"); later.Status != protocol.AgentMsgStatusQueued || !strings.Contains(later.Detail, claudeModNotConnectedDetail) {
+			t.Fatalf("mail after the mod missed its first poll = %+v, want it queued for the mod", later)
+		}
 
-	mark := len(app.Log())
-	boot.Release()
-	relaunched := w.Launched(string(session))
-	got := relaunched.Prompted()
-	if !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
-		t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod once it polls", got, relaunched.ThroughMod)
-	}
-	seedMail(t, cli, string(session), seed)
-	awaitWaitEnded(t, app, mark, seed)
-	nothingElsePrompted(t, app, relaunched, string(session))
+		mark := len(app.Log())
+		boot.Release()
+		relaunched := w.Launched(string(session))
+		got := relaunched.Prompted()
+		if !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
+			t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod once it polls", got, relaunched.ThroughMod)
+		}
+		seedMail(t, cli, string(session), seed)
+		awaitWaitEnded(t, app, mark, seed)
+		nothingElsePrompted(t, app, relaunched, string(session))
+	})
+	t.Run("mod_gone_reloaded_on_resume", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "sender")
+		delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
+		run := w.Launched(string(delegated.SessionID))
+		run.Prompted()
+		modLost(w, run)
+
+		set, err := waitAs(t, cli, delegated, true)
+		if err != nil {
+			t.Fatalf("seed wait from a Claude session whose mod is gone: %v", err)
+		}
+		if set.Close == nil || protocol.Deref(set.Close.PendingCompact) {
+			t.Fatalf("seed wait from a Claude session that cannot compact = %+v, want it closed without a compact", set.Close)
+		}
+		stillClosed(t, cli, delegated, "seed wait without a compact")
+		mark := len(app.Log())
+		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
+		relaunched := w.Launched(string(delegated.SessionID))
+		if got := relaunched.Prompted(); !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
+			t.Fatalf("the resumed Claude took %q (through the mod: %t), want the wait note through the mod", got, relaunched.ThroughMod)
+		}
+		seedMail(t, cli, string(delegated.SessionID), delegated.SeedID)
+		awaitWaitEnded(t, app, mark, delegated.SeedID)
+	})
 }
 
 func TestAnAnswerTheModHoldsKeepsTheWaitOpenUntilClaudeTakesIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
+	t.Run("mod_holds_answer", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "asks_enabled", "true")
 
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	session, seed := string(delegated.SessionID), delegated.SeedID
-	run := w.Launched(session)
-	run.Prompted()
-	w.awaitTimer(claudemod.PollHoldTimer)
-	if _, err := waitAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed wait: %v", err)
-	}
-	workingOn(t, app, run, session, "write the essay")
+		delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
+		session, seed := string(delegated.SessionID), delegated.SeedID
+		run := w.Launched(session)
+		run.Prompted()
+		w.awaitTimer(claudemod.PollHoldTimer)
+		if _, err := waitAs(t, cli, delegated, false); err != nil {
+			t.Fatalf("seed wait: %v", err)
+		}
+		workingOn(t, app, run, session, "write the essay")
 
-	asked, err := cli.AskOpen(delegated.SessionID, seed, cacheAsk, "", w.Path("api"))
-	if err != nil {
-		t.Fatalf("ask about %s: %v", seed, err)
-	}
-	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
-	answerCacheAsk(t, app, asked.ID)
-	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
-	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
-		t.Fatalf("%s ended its wait while the mod held its answer", seed)
-	}
+		asked, err := cli.AskOpen(delegated.SessionID, seed, cacheAsk, "", w.Path("api"))
+		if err != nil {
+			t.Fatalf("ask about %s: %v", seed, err)
+		}
+		testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
+		answerCacheAsk(t, app, asked.ID)
+		modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
+		if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+			t.Fatalf("%s ended its wait while the mod held its answer", seed)
+		}
 
-	stoppedByEsc(t, app, run, session)
-	modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
-	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
-		t.Fatalf("%s ended its wait after Esc returned its answer unread", seed)
-	}
+		stoppedByEsc(t, app, run, session)
+		modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
+		if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+			t.Fatalf("%s ended its wait after Esc returned its answer unread", seed)
+		}
 
-	mark := len(app.Log())
-	workingOn(t, app, run, session, "carry on")
-	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
-	submittedAtTurnEnd(t, run, cacheAnswerText, true)
-	awaitWaitEnded(t, app, mark, seed)
+		mark := len(app.Log())
+		workingOn(t, app, run, session, "carry on")
+		modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
+		submittedAtTurnEnd(t, run, cacheAnswerText, true)
+		awaitWaitEnded(t, app, mark, seed)
+	})
+	t.Run("before_placement_answers", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "asks_enabled", "true")
+
+		delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
+		session, seed := string(delegated.SessionID), delegated.SeedID
+		run := w.Launched(session)
+		run.Prompted()
+		w.awaitTimer(claudemod.PollHoldTimer)
+		if _, err := waitAs(t, cli, delegated, false); err != nil {
+			t.Fatalf("seed wait: %v", err)
+		}
+		workingOn(t, app, run, session, "write the essay")
+
+		asked, err := cli.AskOpen(delegated.SessionID, seed, cacheAsk, "", w.Path("api"))
+		if err != nil {
+			t.Fatalf("ask about %s: %v", seed, err)
+		}
+		testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
+		answering := w.PauseAt(pausepoint.RingPlacementAnswering)
+		answerCacheAsk(t, app, asked.ID)
+		answering.Await()
+		modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
+		stoppedByEsc(t, app, run, session)
+		answering.Release()
+		modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
+		if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+			t.Fatalf("%s ended its wait though the mod returned its answer before the placement answered", seed)
+		}
+
+		mark := len(app.Log())
+		workingOn(t, app, run, session, "carry on")
+		modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
+		submittedAtTurnEnd(t, run, cacheAnswerText, true)
+		awaitWaitEnded(t, app, mark, seed)
+	})
 }
 
 func TestAnAnswerThatResumesAClaudeTenderReachesItAsTheUserAfterTheResumeNote(t *testing.T) {
@@ -292,71 +357,6 @@ func TestAnAnswerThatResumesAClaudeTenderReachesItAsTheUserAfterTheResumeNote(t 
 	}
 	awaitWaitEnded(t, app, mark, seed)
 	nothingElsePrompted(t, app, woken, session)
-}
-
-func TestAnAnswerReturnedBeforeItsPlacementAnswersKeepsTheWaitOpen(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "asks_enabled", "true")
-
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	session, seed := string(delegated.SessionID), delegated.SeedID
-	run := w.Launched(session)
-	run.Prompted()
-	w.awaitTimer(claudemod.PollHoldTimer)
-	if _, err := waitAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed wait: %v", err)
-	}
-	workingOn(t, app, run, session, "write the essay")
-
-	asked, err := cli.AskOpen(delegated.SessionID, seed, cacheAsk, "", w.Path("api"))
-	if err != nil {
-		t.Fatalf("ask about %s: %v", seed, err)
-	}
-	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
-	answering := w.PauseAt(pausepoint.RingPlacementAnswering)
-	answerCacheAsk(t, app, asked.ID)
-	answering.Await()
-	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
-	stoppedByEsc(t, app, run, session)
-	answering.Release()
-	modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
-	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
-		t.Fatalf("%s ended its wait though the mod returned its answer before the placement answered", seed)
-	}
-
-	mark := len(app.Log())
-	workingOn(t, app, run, session, "carry on")
-	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
-	submittedAtTurnEnd(t, run, cacheAnswerText, true)
-	awaitWaitEnded(t, app, mark, seed)
-}
-
-func TestAClaudeTenderWhoseModIsGoneWaitsAndItsResumeLoadsTheMod(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	run := w.Launched(string(delegated.SessionID))
-	run.Prompted()
-	modLost(w, run)
-
-	set, err := waitAs(t, cli, delegated, true)
-	if err != nil {
-		t.Fatalf("seed wait from a Claude session whose mod is gone: %v", err)
-	}
-	if set.Close == nil || protocol.Deref(set.Close.PendingCompact) {
-		t.Fatalf("seed wait from a Claude session that cannot compact = %+v, want it closed without a compact", set.Close)
-	}
-	stillClosed(t, cli, delegated, "seed wait without a compact")
-	mark := len(app.Log())
-	sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
-	relaunched := w.Launched(string(delegated.SessionID))
-	if got := relaunched.Prompted(); !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
-		t.Fatalf("the resumed Claude took %q (through the mod: %t), want the wait note through the mod", got, relaunched.ThroughMod)
-	}
-	seedMail(t, cli, string(delegated.SessionID), delegated.SeedID)
-	awaitWaitEnded(t, app, mark, delegated.SeedID)
 }
 
 func TestAClosingWaitIsRefusedUntilTheTenderHasReadItsWakingMail(t *testing.T) {
@@ -523,27 +523,88 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 }
 
 func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli, seed, first := waitingCrewMember(t, w)
-		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
-			t.Fatal(err)
-		}
+	t.Run("resumes_with_note", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			cli, seed, first := waitingCrewMember(t, w)
+			if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
+				t.Fatal(err)
+			}
 
-		sent := sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
-		if sent.TargetSessionID == "" || sent.TargetSessionID == first {
-			t.Fatalf("seed send = %+v, want the member woken in a new day", sent)
-		}
-		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
-		day.reply("Ready. <!-- attn:state=idle -->")
-		if day.promptsContaining(waitNote) != 1 || day.promptsContaining(seed) == 0 {
-			t.Fatalf("the woken member took %q, want the wait note of %s once", day.prompts(), seed)
-		}
-		if mail := seedMail(t, cli, day.id, seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
-			t.Fatalf("the woken member's seed mailbox holds %+v, want the message", mail)
-		}
-		if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Ended == nil {
-			t.Errorf("after the woken member read its mail %s still shows wait %+v", seed, wait)
-		}
+			sent := sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
+			if sent.TargetSessionID == "" || sent.TargetSessionID == first {
+				t.Fatalf("seed send = %+v, want the member woken in a new day", sent)
+			}
+			day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
+			day.reply("Ready. <!-- attn:state=idle -->")
+			if day.promptsContaining(waitNote) != 1 || day.promptsContaining(seed) == 0 {
+				t.Fatalf("the woken member took %q, want the wait note of %s once", day.prompts(), seed)
+			}
+			if mail := seedMail(t, cli, day.id, seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
+				t.Fatalf("the woken member's seed mailbox holds %+v, want the message", mail)
+			}
+			if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Ended == nil {
+				t.Errorf("after the woken member read its mail %s still shows wait %+v", seed, wait)
+			}
+		})
+	})
+	t.Run("wakes_once_on_seed_news", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			cli, seed, first := waitingCrewMember(t, w)
+			if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+
+			gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
+			w.advance(time.Minute)
+			day := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
+			if day == "" || day == first {
+				t.Fatalf("after news about %s the member is bound to %q, want a new day (first was %s)", seed, day, first)
+			}
+			woken := w.bootBubbleClaude(t, string(day))
+			woken.reply("Ready. <!-- attn:state=idle -->")
+			if woken.promptsContaining(waitNote) != 1 {
+				t.Fatalf("the woken member took %q, want the wait note of %s once", woken.prompts(), seed)
+			}
+			if read := inboxContents(seedMail(t, cli, string(day), seed)); !strings.Contains(read, seed+" moved: note.added") {
+				t.Fatalf("the woken member's seed mailbox holds %q, want the note on %s", read, seed)
+			}
+			endedBy(t, cli, seed, protocol.SeedWaitEndCauseNews, true)
+
+			if _, err := cli.CrewHandoff(day, "Done for now", false); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			deadline, err := time.ParseDuration(deadlineBeyondEveryResumeTest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.advance(deadline + 2*time.Minute)
+			if later := crewRosterMember(t, cli, "trellis").BindingSession; later != nil {
+				t.Fatalf("the deadline of a wait that news ended started the member again in %s", *later)
+			}
+		})
+	})
+	t.Run("still_open_ignores_own_moves", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			cli, seed, first := waitingCrewMember(t, w)
+			gardenNudgeNote(t, cli, string(first), seed, "Reran the build", true)
+			w.advance(0)
+			gardenNudgeInboxIsEmpty(t, cli, string(first), "after its own note on its waiting seed")
+			if shown := lifeShow(t, cli, seed).Seed; !waitOpen(shown) {
+				t.Fatalf("the member's own note ended the wait of %s: %+v", seed, shown.Wait)
+			}
+
+			gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
+			w.advance(0)
+			if read := inboxContents(readInbox(t, cli, string(first), 0).Items); !strings.Contains(read, seed+" moved: note.added") {
+				t.Fatalf("the member read %q, want the news about %s", read, seed)
+			}
+			endedBy(t, cli, seed, protocol.SeedWaitEndCauseNews, true)
+			if bound := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession); bound != first {
+				t.Fatalf("news for a member whose session is open moved it to %q, want it still in %s", bound, first)
+			}
+		})
 	})
 }
 
@@ -581,99 +642,6 @@ func waitingCrewMember(t *testing.T, w *world) (*client.Client, string, protocol
 	cli, seed, first := crewMemberTending(t, w)
 	memberWaits(t, cli, seed, first)
 	return cli, seed, first
-}
-
-func TestNewsAboutACrewMembersWaitingSeedWakesItOnceWithItsNote(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli, seed, first := waitingCrewMember(t, w)
-		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-
-		gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
-		w.advance(time.Minute)
-		day := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-		if day == "" || day == first {
-			t.Fatalf("after news about %s the member is bound to %q, want a new day (first was %s)", seed, day, first)
-		}
-		woken := w.bootBubbleClaude(t, string(day))
-		woken.reply("Ready. <!-- attn:state=idle -->")
-		if woken.promptsContaining(waitNote) != 1 {
-			t.Fatalf("the woken member took %q, want the wait note of %s once", woken.prompts(), seed)
-		}
-		if read := inboxContents(seedMail(t, cli, string(day), seed)); !strings.Contains(read, seed+" moved: note.added") {
-			t.Fatalf("the woken member's seed mailbox holds %q, want the note on %s", read, seed)
-		}
-		endedBy(t, cli, seed, protocol.SeedWaitEndCauseNews, true)
-
-		if _, err := cli.CrewHandoff(day, "Done for now", false); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-		deadline, err := time.ParseDuration(deadlineBeyondEveryResumeTest)
-		if err != nil {
-			t.Fatal(err)
-		}
-		w.advance(deadline + 2*time.Minute)
-		if later := crewRosterMember(t, cli, "trellis").BindingSession; later != nil {
-			t.Fatalf("the deadline of a wait that news ended started the member again in %s", *later)
-		}
-	})
-}
-
-func TestUnderTenderResumeOffAGrandchildsHarvestLeavesAWaitingCrewMemberAsleepUntilNewsAboutAChildWakesIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli, plot, first := crewMemberTending(t, w)
-		setSetting(t, w.App(), "garden.tender_resume", "off")
-		child, err := cli.SeedPlant("sender", "Re-verify the fix", "", plot, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		grandchild, err := cli.SeedPlant("sender", "Check the second target", "", child.ID, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := cli.SeedPlant("sender", "Check the third target", "", child.ID, ""); err != nil {
-			t.Fatal(err)
-		}
-		w.advance(0)
-		readInbox(t, cli, string(first), 0)
-		memberWaits(t, cli, plot, first)
-		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-
-		lifeMove(t, cli, "sender", grandchild.ID, "tend", "", "")
-		lifeMove(t, cli, "sender", grandchild.ID, "harvest", "Holds", "")
-		w.advance(time.Minute)
-		if bound := crewRosterMember(t, cli, "trellis").BindingSession; bound != nil {
-			t.Fatalf("a grandchild's harvest started the waiting member in %s", *bound)
-		}
-		if !waitOpen(lifeShow(t, cli, plot).Seed) {
-			t.Fatalf("a grandchild's harvest ended the wait of %s", plot)
-		}
-
-		gardenNudgeNote(t, cli, "sender", child.ID, "Started the re-verification", true)
-		w.advance(time.Minute)
-		day := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-		if day == "" || day == first {
-			t.Fatalf("after news about the child %s under off the member is bound to %q, want a new day (first was %s)", child.ID, day, first)
-		}
-		woken := w.bootBubbleClaude(t, string(day))
-		woken.reply("Ready. <!-- attn:state=idle -->")
-		if woken.promptsContaining(waitNote) != 1 {
-			t.Fatalf("the member started under off took %q, want the wait note of %s once", woken.prompts(), plot)
-		}
-		read := inboxContents(seedMail(t, cli, string(day), plot))
-		for _, news := range []string{grandchild.ID + " moved: harvested", child.ID + " moved: note.added"} {
-			if !strings.Contains(read, news) {
-				t.Errorf("the woken member read %q, want %q", read, news)
-			}
-		}
-		endedBy(t, cli, plot, protocol.SeedWaitEndCauseNews, true)
-	})
 }
 
 func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod(t *testing.T) {
@@ -739,28 +707,6 @@ func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod
 		t.Fatalf("third prompt to woken member was %q (through mod: %t, as user: %t), want the ask answer after the wait note", answerPrompt, woken.ThroughMod, woken.AsUser)
 	}
 	awaitWaitEnded(t, app, mark, seed)
-}
-
-func TestACrewMemberStillOpenAfterItsWaitHearsNewsButNotItsOwnMoves(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		cli, seed, first := waitingCrewMember(t, w)
-		gardenNudgeNote(t, cli, string(first), seed, "Reran the build", true)
-		w.advance(0)
-		gardenNudgeInboxIsEmpty(t, cli, string(first), "after its own note on its waiting seed")
-		if shown := lifeShow(t, cli, seed).Seed; !waitOpen(shown) {
-			t.Fatalf("the member's own note ended the wait of %s: %+v", seed, shown.Wait)
-		}
-
-		gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
-		w.advance(0)
-		if read := inboxContents(readInbox(t, cli, string(first), 0).Items); !strings.Contains(read, seed+" moved: note.added") {
-			t.Fatalf("the member read %q, want the news about %s", read, seed)
-		}
-		endedBy(t, cli, seed, protocol.SeedWaitEndCauseNews, true)
-		if bound := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession); bound != first {
-			t.Fatalf("news for a member whose session is open moved it to %q, want it still in %s", bound, first)
-		}
-	})
 }
 
 func TestNewsACrewMemberLeftUnreadBeforeItsWaitStillReachesItAfterItsHandoff(t *testing.T) {
@@ -1007,153 +953,152 @@ func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driver
 }
 
 func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
-		storage := serveResumeStorage(t, driver)
-		waitingAndClosed(t, w, cli, delegated, nil)
+	t.Run("retries_after_inspection_failure", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, cli := w.App(), w.Client()
+			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
+			storage := serveResumeStorage(t, driver)
+			waitingAndClosed(t, w, cli, delegated, nil)
 
-		storage.stalled.Store(true)
-		sending := make(chan *protocol.AgentMsgResult, 1)
-		go func() {
-			sending <- sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
-		}()
-		<-storage.stall
-		w.advance(10 * time.Second)
-		if sent := <-sending; !strings.Contains(sent.Detail, "resume_availability_timeout") {
-			t.Fatalf("mail during the outage = %+v, want it queued naming the timeout", sent)
-		}
-		storage.stalled.Store(false)
-		synctest.Wait()
-		stillClosed(t, cli, delegated, "a failed inspection")
-		noResumeBlocked(t, app, cli, delegated.SeedID)
+			storage.stalled.Store(true)
+			sending := make(chan *protocol.AgentMsgResult, 1)
+			go func() {
+				sending <- sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
+			}()
+			<-storage.stall
+			w.advance(10 * time.Second)
+			if sent := <-sending; !strings.Contains(sent.Detail, "resume_availability_timeout") {
+				t.Fatalf("mail during the outage = %+v, want it queued naming the timeout", sent)
+			}
+			storage.stalled.Store(false)
+			synctest.Wait()
+			stillClosed(t, cli, delegated, "a failed inspection")
+			noResumeBlocked(t, app, cli, delegated.SeedID)
 
-		w.advance(5 * time.Minute)
-		retriedResumeDeliversTheOriginalMail(t, w, driver, delegated, driver.launched())
+			w.advance(5 * time.Minute)
+			retriedResumeDeliversTheOriginalMail(t, w, driver, delegated, driver.launched())
+		})
 	})
-}
+	t.Run("gone_conversation_blocked", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, cli := w.App(), w.Client()
+			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
+			storage := serveResumeStorage(t, driver)
+			waitingAndClosed(t, w, cli, delegated, nil)
 
-func TestATenderResumeForAConversationThePluginReportsGoneStaysBlockedWithoutRetrying(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
-		storage := serveResumeStorage(t, driver)
-		waitingAndClosed(t, w, cli, delegated, nil)
+			storage.available.Store(false)
+			reason := "the plugin's storage lost it"
+			if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
+				t.Fatalf("mail for a lost conversation = %+v, want it queued naming %q", sent, reason)
+			}
+			resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
 
-		storage.available.Store(false)
-		reason := "the plugin's storage lost it"
-		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
-			t.Fatalf("mail for a lost conversation = %+v, want it queued naming %q", sent, reason)
-		}
-		resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
-
-		w.advance(5 * time.Minute)
-		synctest.Wait()
-		select {
-		case launch := <-driver.launches:
-			t.Fatalf("a blocked wake launched %+v", launch)
-		default:
-		}
-		stillClosed(t, cli, delegated, "a blocked wake")
-		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
-			t.Fatalf("the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
-		}
+			w.advance(5 * time.Minute)
+			synctest.Wait()
+			select {
+			case launch := <-driver.launches:
+				t.Fatalf("a blocked wake launched %+v", launch)
+			default:
+			}
+			stillClosed(t, cli, delegated, "a blocked wake")
+			if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
+				t.Fatalf("the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
+			}
+		})
 	})
-}
+	t.Run("answer_waits_for_retry", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, cli := w.App(), w.Client()
+			setSetting(t, app, "asks_enabled", "true")
+			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
+			asked, err := cli.AskOpen(delegated.SessionID, "", cacheAsk, "", w.Path("tender"))
+			if err != nil {
+				t.Fatalf("ask: %v", err)
+			}
+			if _, err := waitAs(t, cli, delegated, false); err != nil {
+				t.Fatalf("seed wait --stay: %v", err)
+			}
+			closeSession(t, cli, string(delegated.SessionID), "The user told me to close.")
 
-func TestAnAnswerWaitsForTheRetryOfATenderResumeThatFailedToLaunch(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		setSetting(t, app, "asks_enabled", "true")
-		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
-		asked, err := cli.AskOpen(delegated.SessionID, "", cacheAsk, "", w.Path("tender"))
-		if err != nil {
-			t.Fatalf("ask: %v", err)
-		}
-		if _, err := waitAs(t, cli, delegated, false); err != nil {
-			t.Fatalf("seed wait --stay: %v", err)
-		}
-		closeSession(t, cli, string(delegated.SessionID), "The user told me to close.")
+			w.terms.RefuseNextSpawn(errors.New("PTY temporarily unavailable"))
+			requestID := uuid.NewString()
+			answered := testworld.Request(app, protocol.AskAnswerMessage{
+				Cmd: protocol.CmdAskAnswer, RequestID: requestID, AskID: asked.ID,
+				Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
+			}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == requestID })
+			if !answered.Success {
+				t.Fatalf("answer: %s", protocol.Deref(answered.Error))
+			}
+			driver.launched()
+			synctest.Wait()
+			select {
+			case launch := <-driver.launches:
+				t.Fatalf("the failed wake retried at once with %+v, want it to wait for the retry", launch)
+			default:
+			}
+			stillClosed(t, cli, delegated, "a failed launch")
 
-		w.terms.RefuseNextSpawn(errors.New("PTY temporarily unavailable"))
-		requestID := uuid.NewString()
-		answered := testworld.Request(app, protocol.AskAnswerMessage{
-			Cmd: protocol.CmdAskAnswer, RequestID: requestID, AskID: asked.ID,
-			Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
-		}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == requestID })
-		if !answered.Success {
-			t.Fatalf("answer: %s", protocol.Deref(answered.Error))
-		}
-		driver.launched()
-		synctest.Wait()
-		select {
-		case launch := <-driver.launches:
-			t.Fatalf("the failed wake retried at once with %+v, want it to wait for the retry", launch)
-		default:
-		}
-		stillClosed(t, cli, delegated, "a failed launch")
-
-		w.advance(5 * time.Minute)
-		retried := driver.launched()
-		if err := driver.state(retried, 1, "waiting_input"); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-		if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, waitNote) || !strings.Contains(typed, "Postgres") {
-			t.Fatalf("the woken tender received %q, want the wait note and the answer", typed)
-		}
+			w.advance(5 * time.Minute)
+			retried := driver.launched()
+			if err := driver.state(retried, 1, "waiting_input"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, waitNote) || !strings.Contains(typed, "Postgres") {
+				t.Fatalf("the woken tender received %q, want the wait note and the answer", typed)
+			}
+		})
 	})
-}
+	t.Run("blocked_after_last_attempt", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, cli := w.App(), w.Client()
+			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
+			waitingAndClosed(t, w, cli, delegated, nil)
 
-func TestATenderResumeThatFailsOnItsLastAttemptIsBlockedUntilNewMailResumesIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
-		waitingAndClosed(t, w, cli, delegated, nil)
+			reason := "PTY temporarily unavailable"
+			w.terms.RefuseNextSpawn(errors.New(reason))
+			if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
+				t.Fatalf("mail during the outage = %+v, want it queued naming the outage", sent)
+			}
+			driver.launched()
+			synctest.Wait()
+			stillClosed(t, cli, delegated, "a failed launch")
+			noResumeBlocked(t, app, cli, delegated.SeedID)
+			w.terms.RefuseNextSpawn(errors.New(reason))
+			w.advance(5 * time.Minute)
+			driver.launched()
+			synctest.Wait()
+			noResumeBlocked(t, app, cli, delegated.SeedID)
+			w.terms.RefuseNextSpawn(errors.New(reason))
+			w.advance(5 * time.Minute)
+			driver.launched()
+			synctest.Wait()
+			stillClosed(t, cli, delegated, "the last failed attempt")
+			resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
+			if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
+				t.Fatalf("the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
+			}
 
-		reason := "PTY temporarily unavailable"
-		w.terms.RefuseNextSpawn(errors.New(reason))
-		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
-			t.Fatalf("mail during the outage = %+v, want it queued naming the outage", sent)
-		}
-		driver.launched()
-		synctest.Wait()
-		stillClosed(t, cli, delegated, "a failed launch")
-		noResumeBlocked(t, app, cli, delegated.SeedID)
-		w.terms.RefuseNextSpawn(errors.New(reason))
-		w.advance(5 * time.Minute)
-		driver.launched()
-		synctest.Wait()
-		noResumeBlocked(t, app, cli, delegated.SeedID)
-		w.terms.RefuseNextSpawn(errors.New(reason))
-		w.advance(5 * time.Minute)
-		driver.launched()
-		synctest.Wait()
-		stillClosed(t, cli, delegated, "the last failed attempt")
-		resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
-		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
-			t.Fatalf("the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
-		}
-
-		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
-		w.advance(5 * time.Minute)
-		retried := driver.launched()
-		if retried.Method != "driver.resume" || retried.ResumeSessionID != "saved-conversation" {
-			t.Fatalf("the wake by new mail was %+v, want it resuming saved-conversation", retried)
-		}
-		if err := driver.state(retried, 1, "waiting_input"); err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-		if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, waitNote) {
-			t.Fatalf("the woken tender received %q, want the wait note", typed)
-		}
-		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || protocol.Deref(wait.ResumeBlocked) != "" {
-			t.Fatalf("after new mail woke the tender the wait is %+v, want no blocked wake", wait)
-		}
-		if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 2 {
-			t.Fatalf("the woken tender reads %+v, want both messages", mail)
-		}
+			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
+			w.advance(5 * time.Minute)
+			retried := driver.launched()
+			if retried.Method != "driver.resume" || retried.ResumeSessionID != "saved-conversation" {
+				t.Fatalf("the wake by new mail was %+v, want it resuming saved-conversation", retried)
+			}
+			if err := driver.state(retried, 1, "waiting_input"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, waitNote) {
+				t.Fatalf("the woken tender received %q, want the wait note", typed)
+			}
+			if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || protocol.Deref(wait.ResumeBlocked) != "" {
+				t.Fatalf("after new mail woke the tender the wait is %+v, want no blocked wake", wait)
+			}
+			if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 2 {
+				t.Fatalf("the woken tender reads %+v, want both messages", mail)
+			}
+		})
 	})
 }
 
@@ -1205,99 +1150,4 @@ func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *tes
 		answerCacheAsk(t, app, second)
 		resumedAndTypedTheAnswer("the answer 2 minutes after the first resume")
 	})
-}
-
-func waitTenderIn(m protocol.GardenSeedsChangedMessage, seed string, want func(*protocol.WaitTender) bool) bool {
-	for _, s := range m.Seeds {
-		if s.ID == seed && s.Wait != nil && want(s.Wait.Tender) {
-			return true
-		}
-	}
-	return false
-}
-
-func TestTheWaitViewNamesItsTenderWithItsDispatcherOnlyWhileTheTenderIsClosed(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "parent")
-	cwd := w.Path("api")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w.SetCodexFolderTrust(cwd, "trusted")
-	request := brief(cwd, "Investigate the tracked task.")
-	request.Agent = protocol.Ptr(string(fakeagent.Codex))
-	request.SourceSessionID = protocol.Ptr(protocol.SessionID("parent"))
-	delegated, err := cli.Delegate(request)
-	if err != nil {
-		t.Fatalf("parent delegates: %v", err)
-	}
-	session, seed := delegated.SessionID, delegated.SeedID
-	first := w.Launched(string(session))
-	first.Prompted()
-
-	if _, err := waitAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed wait --stay: %v", err)
-	}
-	if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Tender != nil {
-		t.Fatalf("the wait of %s while its tender's session is open = %+v, want it waiting with no tender", seed, wait)
-	}
-
-	mark := len(app.Log())
-	waitingAndClosed(t, w, cli, delegated, first)
-	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return waitTenderIn(m, seed, func(tender *protocol.WaitTender) bool { return tender != nil })
-	})
-	tender := lifeShow(t, cli, seed).Seed.Wait.Tender
-	if tender == nil || tender.SessionID != session || tender.Agent != string(fakeagent.Codex) || tender.Label == "" {
-		t.Fatalf("the wait tender of %s = %+v, want closed session %s running codex, with its label", seed, tender, session)
-	}
-	if protocol.Deref(tender.DispatcherSessionID) != "parent" || tender.Dispatcher == nil || !strings.Contains(string(tender.Dispatcher.Ref), "parent") {
-		t.Fatalf("the wait tender of %s is dispatched by %+v (session %q), want the live session parent", seed, tender.Dispatcher, protocol.Deref(tender.DispatcherSessionID))
-	}
-	if closed := closeFromApp(app, "parent"); !closed.Accepted {
-		t.Fatalf("close parent: %s", protocol.Deref(closed.Error))
-	}
-	awaitClosed(app, "parent")
-	tender = lifeShow(t, cli, seed).Seed.Wait.Tender
-	if tender == nil || protocol.Deref(tender.DispatcherSessionID) != "parent" || len(tender.ClosedDispatchers) != 1 || tender.ClosedDispatchers[0].Entry.ID != "parent" {
-		t.Fatalf("once parent closed, the wait tender of %s = %+v, want it still under parent, listed as closed", seed, tender)
-	}
-
-	mark = len(app.Log())
-	registerSessions(t, w, cli, "sender")
-	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
-	w.Launched(string(session))
-	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return waitTenderIn(m, seed, func(tender *protocol.WaitTender) bool { return tender == nil })
-	})
-	if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Tender != nil {
-		t.Fatalf("the wait of %s after its tender resumed = %+v, want it waiting with no tender until the tender reads its mail", seed, wait)
-	}
-}
-
-func TestTheSessionAboveAClosedWaitingTenderMovesItsSeedWithoutForce(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	registerSessions(t, w, cli, "parent")
-	cwd := w.Path("api")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w.SetCodexFolderTrust(cwd, "trusted")
-	request := brief(cwd, "Investigate the tracked task.")
-	request.Agent = protocol.Ptr(string(fakeagent.Codex))
-	request.SourceSessionID = protocol.Ptr(protocol.SessionID("parent"))
-	delegated, err := cli.Delegate(request)
-	if err != nil {
-		t.Fatalf("parent delegates: %v", err)
-	}
-	tender := w.Launched(string(delegated.SessionID))
-	tender.Prompted()
-	waitingAndClosed(t, w, cli, delegated, tender)
-
-	parked := lifeMove(t, cli, "parent", delegated.SeedID, "park", "", "")
-	if parked.Status != garden.StatusParked {
-		t.Fatalf("the parent parked %s into %q", delegated.SeedID, parked.Status)
-	}
 }

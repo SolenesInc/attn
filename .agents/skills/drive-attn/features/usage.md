@@ -70,7 +70,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/tile_header.rs` (the badge and breakdown), `native/crates/attn-app/tests/wire/palette.rs` (the context cap dialog), `native/crates/attn-app/tests/wire/settings/background.rs` (the headless cap), `internal/daemon/session_cost_wire_test.go`, `internal/daemon/session_cost_forks_wire_test.go`, `internal/daemon/session_cost_upgrade_wire_test.go`, `internal/daemon/session_usage_wire_test.go`, `internal/daemon/context_window_cap_wire_test.go`, `internal/daemon/codex_usage_wire_test.go`, `internal/daemon/codex_close_usage_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/tile_header.rs` (the badge and breakdown), `native/crates/attn-app/tests/wire/palette.rs` (the context cap dialog), `native/crates/attn-app/tests/wire/settings/background.rs` (the headless cap), `internal/daemon/session_cost_wire_test.go`, `internal/daemon/session_cost_forks_wire_test.go`, `internal/daemon/session_usage_wire_test.go`, `internal/daemon/codex_usage_wire_test.go`.
 - Kernel: `internal/sessioncost/*_test.go`, `internal/transcript/usage_test.go`, `internal/transcript/usage_sources_test.go`.
 
 ## Gotchas

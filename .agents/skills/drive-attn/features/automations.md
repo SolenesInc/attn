@@ -225,7 +225,7 @@ EOF
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/automations.rs`, `native/crates/attn-app/tests/wire/automations/form.rs`, `native/crates/attn-app/tests/wire/automations/runs.rs`, `internal/daemon/automation_*_wire_test.go`, `internal/daemon/automations_queue_wire_test.go` (`automations_queue` on runs and delegates, and the Sessions data set's turns), `internal/daemon/agent_tools_automation_wire_test.go` (each `automation_<verb>` tool, a second profile's caller, a tool run delivered after its answer, an id below 1), `internal/daemon/automation_wire_test.go`, `internal/daemon/automations_test.go`, `internal/daemon/garden_profile_automations_wire_test.go`, `internal/daemon/sigma_wire_test.go` (a Sigma run).
+- Wire: `native/crates/attn-app/tests/wire/automations.rs`, `native/crates/attn-app/tests/wire/automations/form.rs`, `native/crates/attn-app/tests/wire/automations/runs.rs`, `internal/daemon/automation_*_wire_test.go`, `internal/daemon/automations_queue_wire_test.go` (`automations_queue` on runs and delegates, and the Sessions data set's turns), `internal/daemon/automation_wire_test.go`, `internal/daemon/garden_profile_automations_wire_test.go`, `internal/daemon/sigma_wire_test.go` (a Sigma run).
 - Stack: `internal/daemon/automation_codex_launch_stack_test.go`.
 - Kernel: `internal/automation/automation_test.go`, `internal/automation/schedule_test.go`.
 

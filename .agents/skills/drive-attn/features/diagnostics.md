@@ -85,9 +85,9 @@ The report's `diagnostics.input` holds the app's input trace (`frontend`), each 
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/migration_failure.rs`, `native/crates/attn-app/tests/wire/diagnostic_report.rs`, `native/crates/attn-app/tests/wire/settings/bus.rs`, `native/crates/attn-app/tests/wire/settings/tasks.rs`, `internal/daemon/bus_status_wire_test.go`, `internal/daemon/daemon_warnings_wire_test.go`, `internal/daemon/diag_wire_test.go`, `internal/daemon/support_snapshot_wire_test.go`, `internal/daemon/backup_wire_test.go`, `internal/daemon/backup_rotation_wire_test.go`, `internal/daemon/tasks_wire_test.go`, `internal/daemon/tasks_protocol_wire_test.go`, `internal/daemon/tasks_restart_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/migration_failure.rs`, `native/crates/attn-app/tests/wire/diagnostic_report.rs`, `native/crates/attn-app/tests/wire/settings/bus.rs`, `native/crates/attn-app/tests/wire/settings/tasks.rs`, `internal/daemon/diag_wire_test.go`, `internal/daemon/support_snapshot_wire_test.go`, `internal/daemon/backup_wire_test.go`, `internal/daemon/backup_rotation_wire_test.go`, `internal/daemon/tasks_restart_wire_test.go`.
 - Stack: `cmd/attnd/db_stack_test.go`.
-- Kernel: `internal/daemon/bus_pin_alarm_test.go`, `internal/bus/*_test.go`, `internal/jobs/*_test.go`.
+- Kernel: `internal/bus/*_test.go`, `internal/jobs/*_test.go`.
 
 ## Gotchas
 

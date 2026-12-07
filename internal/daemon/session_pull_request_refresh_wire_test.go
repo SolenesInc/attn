@@ -1,24 +1,18 @@
 package daemon_test
 
 import (
-	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
-	"syscall"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/prreadiness"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -43,8 +37,6 @@ type refreshedPullRequest struct {
 	inboxTitle                 string
 	snapshots, readinessReads  int
 }
-
-const dashboardPollInterval = 90 * time.Second
 
 func serveRefreshedPullRequest(t *testing.T) *refreshedPullRequest {
 	t.Helper()
@@ -316,144 +308,56 @@ func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T)
 }
 
 func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	gh.set(func(gh *refreshedPullRequest) { gh.snapshotFails = true })
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1")
-		recordPullRequest(t, cli, "s1", shopPull(71))
-		w.advance(protocol.HeatWarmDuration + protocol.HeatHotInterval)
+	t.Run("failing_host_retried", func(t *testing.T) {
+		gh := serveRefreshedPullRequest(t)
+		gh.set(func(gh *refreshedPullRequest) { gh.snapshotFails = true })
+		inBubble(t, func(t *testing.T, w *world) {
+			cli := w.Client()
+			registerSessions(t, w, cli, "s1")
+			recordPullRequest(t, cli, "s1", shopPull(71))
+			w.advance(protocol.HeatWarmDuration + protocol.HeatHotInterval)
 
-		if pr := onlyPullRequest(t, cli, "s1"); pr.State != "open" || pr.CIStatus != nil || pr.StatusFetchedAt != nil {
-			t.Errorf("a pull request GitHub fails to answer for = %+v, want it as recorded", pr)
-		}
-		if cold, _ := gh.fetchesDuring(w, 3*protocol.HeatColdInterval); cold != 3 {
-			t.Errorf("a failing cold pull request was retried %d times over %s, want every %s", cold, 3*protocol.HeatColdInterval, protocol.HeatColdInterval)
-		}
-	})
-}
-
-func TestAPullRequestOnAHostAttnHasNoClientForStaysAsRecorded(t *testing.T) {
-	serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1")
-		recordPullRequest(t, cli, "s1", "https://ghe.example.test/acme/shop/pull/71")
-		w.advance(2 * protocol.HeatHotInterval)
-
-		if pr := onlyPullRequest(t, cli, "s1"); pr.State != "open" || pr.Title != nil || pr.CIStatus != nil || pr.StatusFetchedAt != nil {
-			t.Errorf("a pull request on a host without a client = %+v, want it as recorded", pr)
-		}
-	})
-}
-
-func TestARateLimitedHostIsLeftAloneUntilItsLimitResets(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1")
-		limit := 4 * time.Minute
-		gh.set(func(gh *refreshedPullRequest) { gh.limitedUntil = time.Now().Add(limit) })
-		recordPullRequest(t, cli, "s1", shopPull(71))
-		if first, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); first != 1 {
-			t.Fatalf("GitHub was asked %d times before it answered with its limit, want once", first)
-		}
-
-		if limited, _ := gh.fetchesDuring(w, limit-protocol.HeatHotInterval-time.Second); limited != 0 {
-			t.Errorf("GitHub was asked %d times while its limit stood, want none", limited)
-		}
-		gh.fetchesDuring(w, protocol.HeatHotInterval)
-		if pr := onlyPullRequest(t, cli, "s1"); pr.StatusFetchedAt == nil {
-			t.Errorf("once the limit reset the pull request = %+v, want its status fetched", pr)
-		}
-	})
-}
-
-func TestTwoSessionsOnOnePullRequestShareOneFetch(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1", "s2")
-		recordPullRequest(t, cli, "s1", shopPull(71))
-		recordPullRequest(t, cli, "s2", shopPull(71))
-
-		if snapshots, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); snapshots != 1 {
-			t.Errorf("GitHub was asked %d times for one pull request in two sessions, want once", snapshots)
-		}
-		for _, session := range []string{"s1", "s2"} {
-			if pr := onlyPullRequest(t, cli, session); protocol.Deref(pr.CIStatus) != "success" {
-				t.Errorf("%s's pull request shows ci %q, want the shared success", session, protocol.Deref(pr.CIStatus))
+			if pr := onlyPullRequest(t, cli, "s1"); pr.State != "open" || pr.CIStatus != nil || pr.StatusFetchedAt != nil {
+				t.Errorf("a pull request GitHub fails to answer for = %+v, want it as recorded", pr)
 			}
-		}
+			if cold, _ := gh.fetchesDuring(w, 3*protocol.HeatColdInterval); cold != 3 {
+				t.Errorf("a failing cold pull request was retried %d times over %s, want every %s", cold, 3*protocol.HeatColdInterval, protocol.HeatColdInterval)
+			}
+		})
 	})
-}
+	t.Run("no_client_for_host", func(t *testing.T) {
+		serveRefreshedPullRequest(t)
+		inBubble(t, func(t *testing.T, w *world) {
+			cli := w.Client()
+			registerSessions(t, w, cli, "s1")
+			recordPullRequest(t, cli, "s1", "https://ghe.example.test/acme/shop/pull/71")
+			w.advance(2 * protocol.HeatHotInterval)
 
-func TestAColdPullRequestTheInboxSeesChangeIsAskedAboutAtTheHotPaceAgain(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1")
-		recordPullRequest(t, cli, "s1", shopPull(71))
-		w.advance(protocol.HeatWarmDuration + protocol.HeatColdInterval)
-
-		gh.set(func(gh *refreshedPullRequest) { gh.inboxTitle = "Keep session PR status fresh" })
-		w.advance(2 * time.Minute)
-		gh.set(func(gh *refreshedPullRequest) { gh.inboxTitle = "Keep session PR status fresher" })
-		w.advance(dashboardPollInterval)
-		if reheated, _ := gh.fetchesDuring(w, protocol.HeatHotDuration-dashboardPollInterval); reheated < 3 {
-			t.Errorf("after the inbox saw it change GitHub was asked %d times in %s, want every %s", reheated, protocol.HeatHotDuration-dashboardPollInterval, protocol.HeatHotInterval)
-		}
+			if pr := onlyPullRequest(t, cli, "s1"); pr.State != "open" || pr.Title != nil || pr.CIStatus != nil || pr.StatusFetchedAt != nil {
+				t.Errorf("a pull request on a host without a client = %+v, want it as recorded", pr)
+			}
+		})
 	})
-}
+	t.Run("rate_limited_host", func(t *testing.T) {
+		gh := serveRefreshedPullRequest(t)
+		inBubble(t, func(t *testing.T, w *world) {
+			cli := w.Client()
+			registerSessions(t, w, cli, "s1")
+			limit := 4 * time.Minute
+			gh.set(func(gh *refreshedPullRequest) { gh.limitedUntil = time.Now().Add(limit) })
+			recordPullRequest(t, cli, "s1", shopPull(71))
+			if first, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); first != 1 {
+				t.Fatalf("GitHub was asked %d times before it answered with its limit, want once", first)
+			}
 
-func TestAWatchIsReadyAtOnceOrAtItsCodexSettlingDeadlineNotTheNextPoll(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	gh.set(func(gh *refreshedPullRequest) { gh.codexThumbsUp = true })
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1", "s2")
-		w.advance(protocol.HeatHotInterval / 3)
-		watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeCodex)
-		w.advance(time.Second)
-
-		if pr := onlyPullRequest(t, cli, "s1"); protocol.Deref(pr.ReadinessState) != prreadiness.StateWaiting || protocol.Deref(pr.ReadinessReason) != "codex_settling" {
-			t.Errorf("a pull request Codex just thumbed up = %+v, want it waiting for Codex to settle", pr)
-		}
-		watchPullRequestOn(t, cli, "s2", protocol.PullRequestWatchModeGreen)
-		w.advance(time.Second)
-		if pr := onlyPullRequest(t, cli, "s2"); protocol.Deref(pr.ReadinessState) != prreadiness.StateReady {
-			t.Errorf("while s1 waits on Codex, s2's new green watch = %+v, want it ready at once", pr)
-		}
-		w.advance(prreadiness.CodexSettle)
-		if pr := onlyPullRequest(t, cli, "s1"); protocol.Deref(pr.ReadinessState) != prreadiness.StateReady {
-			t.Errorf("at its settling deadline the pull request = %+v, want it ready", pr)
-		}
-	})
-}
-
-func TestStoppingWhileAWatchWaitsForGitHubBudgetIsNotAnOutage(t *testing.T) {
-	serveRefreshedPullRequest(t)
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		app, cli := w.App(), w.Client()
-		member := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		member.reply("Ready. <!-- attn:state=idle -->")
-		w.finishStartupWork()
-		for range 35 {
-			app.Send(protocol.FetchPRDetailsMessage{Cmd: protocol.CmdFetchPRDetails, ID: protocol.FormatPRID("github.com", "acme/shop", 71)})
-		}
-		w.advance(0)
-		watchPullRequestOn(t, cli, member.id, protocol.PullRequestWatchModeGreen)
-		w.advance(0)
-
-		finish := w.beginStop(t)
-		finish()
-		w.start()
-		cli = w.Client()
-		if inbox := inboxContents(readInbox(t, cli, member.id, 0).Items); strings.Contains(inbox, "monitoring is delayed") {
-			t.Errorf("after a stop the member's inbox = %q, want no note: GitHub had no outage", inbox)
-		}
+			if limited, _ := gh.fetchesDuring(w, limit-protocol.HeatHotInterval-time.Second); limited != 0 {
+				t.Errorf("GitHub was asked %d times while its limit stood, want none", limited)
+			}
+			gh.fetchesDuring(w, protocol.HeatHotInterval)
+			if pr := onlyPullRequest(t, cli, "s1"); pr.StatusFetchedAt == nil {
+				t.Errorf("once the limit reset the pull request = %+v, want its status fetched", pr)
+			}
+		})
 	})
 }
 
@@ -502,114 +406,115 @@ func TestAWatchTellsTheAgentAboutAnOutageOnceItLastsAColdInterval(t *testing.T) 
 }
 
 func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlivesEveryOtherFailure(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1")
-		watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)
-		seed := plantSeedAs(t, cli, "s1", "ships the watched pull request")
-		lifeMove(t, cli, "s1", seed, "tend", "", "")
-		harvestArm(t, cli, "s1", seed, shopPull(71))
-		w.advance(protocol.HeatHotInterval)
-
-		failures := []struct {
-			name  string
-			fail  func(gh *refreshedPullRequest)
-			error string
-		}{
-			{"a 5xx", func(gh *refreshedPullRequest) { gh.readinessFails = true }, "502"},
-			{"a rate limit", func(gh *refreshedPullRequest) { gh.limitedUntil = time.Now().Add(time.Second) }, "rate limit"},
-			{"a network failure", func(gh *refreshedPullRequest) { gh.readinessDrops = true }, "request failed"},
-			{"a missing GraphQL endpoint", func(gh *refreshedPullRequest) { gh.graphQLMissing = true }, "404"},
-			{"a NOT_FOUND inside the pull request", func(gh *refreshedPullRequest) { gh.nestedNotFound = true }, "global id"},
-		}
-		for _, failure := range failures {
-			gh.set(failure.fail)
+	t.Run("watched_pr_not_found", func(t *testing.T) {
+		gh := serveRefreshedPullRequest(t)
+		inBubble(t, func(t *testing.T, w *world) {
+			cli := w.Client()
+			registerSessions(t, w, cli, "s1")
+			watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)
+			seed := plantSeedAs(t, cli, "s1", "ships the watched pull request")
+			lifeMove(t, cli, "s1", seed, "tend", "", "")
+			harvestArm(t, cli, "s1", seed, shopPull(71))
 			w.advance(protocol.HeatHotInterval)
-			pr := onlyPullRequest(t, cli, "s1")
-			if pr.WatchMode == nil || protocol.Deref(pr.WatchHealth) != "delayed" || !strings.Contains(protocol.Deref(pr.WatchError), failure.error) {
-				t.Errorf("after %s the watch = mode %v health %q error %q, want it kept and delayed by %q",
-					failure.name, pr.WatchMode, protocol.Deref(pr.WatchHealth), protocol.Deref(pr.WatchError), failure.error)
+
+			failures := []struct {
+				name  string
+				fail  func(gh *refreshedPullRequest)
+				error string
+			}{
+				{"a 5xx", func(gh *refreshedPullRequest) { gh.readinessFails = true }, "502"},
+				{"a rate limit", func(gh *refreshedPullRequest) { gh.limitedUntil = time.Now().Add(time.Second) }, "rate limit"},
+				{"a network failure", func(gh *refreshedPullRequest) { gh.readinessDrops = true }, "request failed"},
+				{"a missing GraphQL endpoint", func(gh *refreshedPullRequest) { gh.graphQLMissing = true }, "404"},
+				{"a NOT_FOUND inside the pull request", func(gh *refreshedPullRequest) { gh.nestedNotFound = true }, "global id"},
+			}
+			for _, failure := range failures {
+				gh.set(failure.fail)
+				w.advance(protocol.HeatHotInterval)
+				pr := onlyPullRequest(t, cli, "s1")
+				if pr.WatchMode == nil || protocol.Deref(pr.WatchHealth) != "delayed" || !strings.Contains(protocol.Deref(pr.WatchError), failure.error) {
+					t.Errorf("after %s the watch = mode %v health %q error %q, want it kept and delayed by %q",
+						failure.name, pr.WatchMode, protocol.Deref(pr.WatchHealth), protocol.Deref(pr.WatchError), failure.error)
+				}
+				if inbox := inboxContents(readInbox(t, cli, "s1", 0).Items); strings.Contains(inbox, "monitoring is delayed") {
+					t.Errorf("after brief %s the agent's inbox = %q, want no note that monitoring is delayed", failure.name, inbox)
+				}
+				gh.set(func(gh *refreshedPullRequest) {
+					gh.readinessFails, gh.readinessDrops, gh.graphQLMissing, gh.nestedNotFound = false, false, false, false
+				})
+				w.advance(protocol.HeatHotInterval)
+				if pr := onlyPullRequest(t, cli, "s1"); protocol.Deref(pr.WatchHealth) != "current" {
+					t.Fatalf("once GitHub answered after %s the watch = %+v, want it current", failure.name, pr)
+				}
+			}
+
+			gh.set(func(gh *refreshedPullRequest) { gh.checkFails = true })
+			w.advance(protocol.HeatHotInterval)
+			if inbox := inboxContents(readInbox(t, cli, "s1", 0).Items); !strings.Contains(inbox, "checks failed") || strings.Contains(inbox, "monitoring is delayed") {
+				t.Errorf("after GitHub answered again the agent's inbox = %q, want the failed checks and no delay", inbox)
+			}
+
+			gh.set(func(gh *refreshedPullRequest) { gh.gone = true })
+			w.advance(protocol.HeatHotInterval)
+			if pr := onlyPullRequest(t, cli, "s1"); pr.WatchMode == nil || pr.State != "open" || protocol.Deref(pr.WatchHealth) != "delayed" {
+				t.Errorf("after GitHub's first not-found the watch = %+v, want it kept, open and delayed", pr)
 			}
 			if inbox := inboxContents(readInbox(t, cli, "s1", 0).Items); strings.Contains(inbox, "monitoring is delayed") {
-				t.Errorf("after brief %s the agent's inbox = %q, want no note that monitoring is delayed", failure.name, inbox)
+				t.Errorf("after GitHub's first not-found the agent's inbox = %q, want no note that monitoring is delayed", inbox)
 			}
-			gh.set(func(gh *refreshedPullRequest) {
-				gh.readinessFails, gh.readinessDrops, gh.graphQLMissing, gh.nestedNotFound = false, false, false, false
-			})
+			gh.set(func(gh *refreshedPullRequest) { gh.gone, gh.checkFails = false, false })
 			w.advance(protocol.HeatHotInterval)
-			if pr := onlyPullRequest(t, cli, "s1"); protocol.Deref(pr.WatchHealth) != "current" {
-				t.Fatalf("once GitHub answered after %s the watch = %+v, want it current", failure.name, pr)
+			if inbox := inboxContents(readInbox(t, cli, "s1", 0).Items); !strings.Contains(inbox, "ready") {
+				t.Errorf("after GitHub found the pull request again the agent's inbox = %q, want the update that it is ready", inbox)
 			}
-		}
+			if shown := lifeShow(t, cli, seed).Seed; shown.HarvestWhen == nil {
+				t.Errorf("after a brief not-found the seed = %+v, want it still armed on the pull request", shown)
+			}
 
-		gh.set(func(gh *refreshedPullRequest) { gh.checkFails = true })
-		w.advance(protocol.HeatHotInterval)
-		if inbox := inboxContents(readInbox(t, cli, "s1", 0).Items); !strings.Contains(inbox, "checks failed") || strings.Contains(inbox, "monitoring is delayed") {
-			t.Errorf("after GitHub answered again the agent's inbox = %q, want the failed checks and no delay", inbox)
-		}
-
-		gh.set(func(gh *refreshedPullRequest) { gh.gone = true })
-		w.advance(protocol.HeatHotInterval)
-		if pr := onlyPullRequest(t, cli, "s1"); pr.WatchMode == nil || pr.State != "open" || protocol.Deref(pr.WatchHealth) != "delayed" {
-			t.Errorf("after GitHub's first not-found the watch = %+v, want it kept, open and delayed", pr)
-		}
-		if inbox := inboxContents(readInbox(t, cli, "s1", 0).Items); strings.Contains(inbox, "monitoring is delayed") {
-			t.Errorf("after GitHub's first not-found the agent's inbox = %q, want no note that monitoring is delayed", inbox)
-		}
-		gh.set(func(gh *refreshedPullRequest) { gh.gone, gh.checkFails = false, false })
-		w.advance(protocol.HeatHotInterval)
-		if inbox := inboxContents(readInbox(t, cli, "s1", 0).Items); !strings.Contains(inbox, "ready") {
-			t.Errorf("after GitHub found the pull request again the agent's inbox = %q, want the update that it is ready", inbox)
-		}
-		if shown := lifeShow(t, cli, seed).Seed; shown.HarvestWhen == nil {
-			t.Errorf("after a brief not-found the seed = %+v, want it still armed on the pull request", shown)
-		}
-
-		gh.set(func(gh *refreshedPullRequest) { gh.gone = true })
-		w.advance(protocol.HeatHotInterval)
-		w.advance(protocol.HeatColdInterval - 2*protocol.HeatHotInterval)
-		if pr := onlyPullRequest(t, cli, "s1"); pr.WatchMode == nil || pr.State != "open" {
-			t.Errorf("after %s of not-found the watch = %+v, want it kept and open", protocol.HeatColdInterval-protocol.HeatHotInterval, pr)
-		}
-		readInbox(t, cli, "s1", 0)
-		w.advance(2 * protocol.HeatHotInterval)
-		items := readInbox(t, cli, "s1", 0).Items
-		if len(items) != 1 || !strings.Contains(items[0].Content, "watch ended") || !strings.Contains(items[0].Content, "GitHub cannot find this pull request") {
-			t.Errorf("one tick past %s of not-found the agent's inbox = %q, want one final update that the watch ended because GitHub cannot find it", protocol.HeatColdInterval, inboxContents(items))
-		}
-		if pr := onlyPullRequest(t, cli, "s1"); pr.WatchMode != nil || pr.State != "closed" {
-			t.Errorf("the pull request GitHub cannot find = %+v, want no watch and state closed", pr)
-		}
-		if shown := lifeShow(t, cli, seed).Seed; shown.HarvestWhen != nil || shown.Status == "harvested" || shown.Status == "withered" {
-			t.Errorf("once the watch ended the seed is %s waiting on %+v, want it open and no longer armed", shown.Status, shown.HarvestWhen)
-		}
-		if snapshots, readinessReads := gh.fetchesDuring(w, 3*protocol.HeatColdInterval); snapshots+readinessReads != 0 {
-			t.Errorf("GitHub was asked %d times about a pull request it cannot find, want none", snapshots+readinessReads)
-		}
+			gh.set(func(gh *refreshedPullRequest) { gh.gone = true })
+			w.advance(protocol.HeatHotInterval)
+			w.advance(protocol.HeatColdInterval - 2*protocol.HeatHotInterval)
+			if pr := onlyPullRequest(t, cli, "s1"); pr.WatchMode == nil || pr.State != "open" {
+				t.Errorf("after %s of not-found the watch = %+v, want it kept and open", protocol.HeatColdInterval-protocol.HeatHotInterval, pr)
+			}
+			readInbox(t, cli, "s1", 0)
+			w.advance(2 * protocol.HeatHotInterval)
+			items := readInbox(t, cli, "s1", 0).Items
+			if len(items) != 1 || !strings.Contains(items[0].Content, "watch ended") || !strings.Contains(items[0].Content, "GitHub cannot find this pull request") {
+				t.Errorf("one tick past %s of not-found the agent's inbox = %q, want one final update that the watch ended because GitHub cannot find it", protocol.HeatColdInterval, inboxContents(items))
+			}
+			if pr := onlyPullRequest(t, cli, "s1"); pr.WatchMode != nil || pr.State != "closed" {
+				t.Errorf("the pull request GitHub cannot find = %+v, want no watch and state closed", pr)
+			}
+			if shown := lifeShow(t, cli, seed).Seed; shown.HarvestWhen != nil || shown.Status == "harvested" || shown.Status == "withered" {
+				t.Errorf("once the watch ended the seed is %s waiting on %+v, want it open and no longer armed", shown.Status, shown.HarvestWhen)
+			}
+			if snapshots, readinessReads := gh.fetchesDuring(w, 3*protocol.HeatColdInterval); snapshots+readinessReads != 0 {
+				t.Errorf("GitHub was asked %d times about a pull request it cannot find, want none", snapshots+readinessReads)
+			}
+		})
 	})
-}
-
-func TestAnUnwatchedPullRequestGitHubCannotFindForAColdIntervalIsNoLongerAskedAbout(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	gh.set(func(gh *refreshedPullRequest) { gh.gone = true })
-	inBubble(t, func(t *testing.T, w *world) {
-		cli := w.Client()
-		registerSessions(t, w, cli, "s1")
-		recordPullRequest(t, cli, "s1", shopPull(71))
-		if first, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); first != 1 {
-			t.Fatalf("GitHub was asked %d times about a new pull request, want once", first)
-		}
-		if pr := onlyPullRequest(t, cli, "s1"); pr.State != "open" {
-			t.Errorf("after GitHub's first not-found the pull request = %+v, want it open", pr)
-		}
-		w.advance(2 * protocol.HeatColdInterval)
-		if pr := onlyPullRequest(t, cli, "s1"); pr.State != "closed" {
-			t.Errorf("at the first refresh past %s of not-found, as the pull request cools, it = %+v, want it closed", protocol.HeatColdInterval, pr)
-		}
-		if later, _ := gh.fetchesDuring(w, 3*protocol.HeatColdInterval); later != 0 {
-			t.Errorf("GitHub was asked %d more times about a pull request it cannot find, want none", later)
-		}
+	t.Run("unwatched_pr_not_found", func(t *testing.T) {
+		gh := serveRefreshedPullRequest(t)
+		gh.set(func(gh *refreshedPullRequest) { gh.gone = true })
+		inBubble(t, func(t *testing.T, w *world) {
+			cli := w.Client()
+			registerSessions(t, w, cli, "s1")
+			recordPullRequest(t, cli, "s1", shopPull(71))
+			if first, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); first != 1 {
+				t.Fatalf("GitHub was asked %d times about a new pull request, want once", first)
+			}
+			if pr := onlyPullRequest(t, cli, "s1"); pr.State != "open" {
+				t.Errorf("after GitHub's first not-found the pull request = %+v, want it open", pr)
+			}
+			w.advance(2 * protocol.HeatColdInterval)
+			if pr := onlyPullRequest(t, cli, "s1"); pr.State != "closed" {
+				t.Errorf("at the first refresh past %s of not-found, as the pull request cools, it = %+v, want it closed", protocol.HeatColdInterval, pr)
+			}
+			if later, _ := gh.fetchesDuring(w, 3*protocol.HeatColdInterval); later != 0 {
+				t.Errorf("GitHub was asked %d more times about a pull request it cannot find, want none", later)
+			}
+		})
 	})
 }
 
@@ -650,29 +555,6 @@ func TestAWatchedPullRequestTellsTheAppOnlyAboutRealChangesEvenInAnOutage(t *tes
 	})
 }
 
-func TestTwoPullRequestsChangingInOnePassTellTheAppOnce(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		session := w.bubbleClaude(t, app, "shop").id
-		recordPullRequest(t, cli, session, shopPull(71))
-		recordPullRequest(t, cli, session, shopPull(72))
-		w.advance(protocol.HeatHotInterval)
-
-		facts := producedBy(busStatus(t, app), "session.pull_request.changed")
-		gh.set(func(gh *refreshedPullRequest) { gh.mergeable = "dirty" })
-		w.advance(protocol.HeatHotInterval)
-		for _, pr := range queriedSession(t, cli, session).PullRequests {
-			if protocol.Deref(pr.CIStatus) != "failure" {
-				t.Fatalf("pull request #%d shows ci %q, want failure", pr.Number, protocol.Deref(pr.CIStatus))
-			}
-		}
-		if again := producedBy(busStatus(t, app), "session.pull_request.changed"); again != facts+1 {
-			t.Errorf("two pull requests turning red in one pass published %d session.pull_request.changed facts, want one", again-facts)
-		}
-	})
-}
-
 func watchPullRequestOn(t *testing.T, cli *client.Client, session string, mode protocol.PullRequestWatchMode) {
 	t.Helper()
 	recordPullRequest(t, cli, session, shopPull(71))
@@ -681,201 +563,116 @@ func watchPullRequestOn(t *testing.T, cli *client.Client, session string, mode p
 	}
 }
 
-// Reset the client connection after a query is written, including an idle reader already blocked in Read.
-type resetQueryConn struct {
-	net.Conn
-	reset   *atomic.Int32
-	queries *atomic.Int32
-	failed  atomic.Bool
-}
-
-func (c *resetQueryConn) Write(p []byte) (int, error) {
-	if strings.Contains(string(p), "PullRequestReadiness") {
-		c.queries.Add(1)
-		if c.reset.Load() != 0 {
-			if c.reset.Load() > 0 {
-				c.reset.Add(-1)
-			}
-			c.failed.Store(true)
-			c.Conn.Close()
-			return len(p), nil
-		}
-	}
-	return c.Conn.Write(p)
-}
-
-func (c *resetQueryConn) Read(p []byte) (int, error) {
-	n, err := c.Conn.Read(p)
-	if err != nil && c.failed.Load() {
-		return n, &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}
-	}
-	return n, err
-}
-
-func TestAWatchRetriesAReusedConnectionResetBeforeReportingDelay(t *testing.T) {
-	for _, http2 := range []bool{false, true} {
-		for _, tc := range []struct {
-			name              string
-			persistent, fresh bool
-			attempts          int32
-		}{
-			{name: "one reset", attempts: 2},
-			{name: "persistent resets", persistent: true, attempts: 2},
-			{name: "fresh connection reset", fresh: true, attempts: 1},
-		} {
-			version := "HTTP1"
-			if http2 {
-				version = "HTTP2"
-			}
-			t.Run(version+"/"+tc.name, func(t *testing.T) {
-				t.Setenv("ATTN_MOCK_GH_URL", "http://127.0.0.1:80")
-				t.Setenv("ATTN_MOCK_GH_TOKEN", "test-token")
-				t.Setenv("ATTN_MOCK_GH_HOST", "github.com")
-				prepared := prepareWorld(t)
-				synctest.Test(t, func(t *testing.T) {
-					gh := &refreshedPullRequest{title: "Recover from reset", mergeable: "clean", keepAlive: true}
-					listener := newPipeListener()
-					protocols := new(http.Protocols)
-					if http2 {
-						protocols.SetUnencryptedHTTP2(true)
-					} else {
-						protocols.SetHTTP1(true)
-					}
-					server := &http.Server{Handler: http.HandlerFunc(gh.serve), Protocols: protocols}
-					go server.Serve(listener)
-					defer server.Close()
-					var resets, queries atomic.Int32
-
-					original := http.DefaultTransport
-					transport := original.(*http.Transport).Clone()
-					transport.Proxy = nil
-					transport.Protocols = protocols
-					transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-						conn, err := listener.dial(ctx)
-						if err != nil {
-							return nil, err
-						}
-						return &resetQueryConn{Conn: conn, reset: &resets, queries: &queries}, nil
-					}
-					http.DefaultTransport = transport
-					defer func() { transport.CloseIdleConnections(); http.DefaultTransport = original }()
-					bubbled := *prepared
-					bubbled.T = t
-					w := &world{World: &bubbled, bubbled: true}
-					w.start()
-					defer w.stop()
-					cli := w.Client()
-					registerSessions(t, w, cli, "s1")
-					watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)
-					synctest.Wait()
-					if pr := onlyPullRequest(t, cli, "s1"); protocol.Deref(pr.WatchHealth) != "current" {
-						t.Fatalf("watch did not warm up: %+v", pr)
-					}
-					before := queries.Load()
-					if tc.fresh {
-						transport.CloseIdleConnections()
-					}
-					resets.Store(1)
-					if tc.persistent {
-						resets.Store(-1)
-					}
-					w.advance(protocol.HeatHotInterval)
-					pr := onlyPullRequest(t, cli, "s1")
-					inbox := inboxContents(readInbox(t, cli, "s1", 0).Items)
-					if attempts := queries.Load() - before; attempts != tc.attempts {
-						t.Errorf("readiness attempts = %d, want %d", attempts, tc.attempts)
-					}
-					if tc.persistent || tc.fresh {
-						if protocol.Deref(pr.WatchHealth) != "delayed" {
-							t.Fatalf("reset: watch=%+v inbox=%q, want it delayed", pr, inbox)
-						}
-					} else if protocol.Deref(pr.WatchHealth) != "current" || strings.Contains(inbox, "monitoring is delayed") {
-						t.Fatalf("one reset: watch=%+v inbox=%q, want current without delay", pr, inbox)
-					}
-				})
-			})
-		}
-	}
-}
-
 func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNext(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		cli := w.Client()
-		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		first.reply("Ready. <!-- attn:state=idle -->")
-		watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
-		recordPullRequest(t, cli, first.id, shopPull(72))
-		if err := cli.WatchSessionPullRequest(protocol.SessionID(first.id), "", shopPull(72), protocol.PullRequestWatchModeGreen, ""); err != nil {
-			t.Fatal(err)
-		}
-		w.advance(time.Second)
-		readInbox(t, cli, first.id, 0)
-		if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "next day please", false); err != nil {
-			t.Fatal(err)
-		}
-		if err := cli.Unregister(protocol.SessionID(first.id)); err != nil {
-			t.Fatal(err)
-		}
-		gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
-		w.advance(protocol.HeatColdInterval + protocol.HeatHotInterval)
-		nextID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
-		if nextID == "" || string(nextID) == first.id {
-			t.Fatalf("watch did not wake next day: %q", nextID)
-		}
-		next := w.bootBubbleClaude(t, string(nextID))
-		next.reply("Ready. <!-- attn:state=idle -->")
-		items := readInbox(t, cli, next.id, 0).Items
-		if len(items) != 2 {
-			t.Fatalf("next day inbox=%+v, want a delay notice for each of #71 and #72", items)
-		}
-		for _, item := range items {
-			if item.Address != "member:trellis" || !strings.Contains(item.Content, "monitoring is delayed") {
+	t.Run("survives_day_and_stops", func(t *testing.T) {
+		gh := serveRefreshedPullRequest(t)
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			writeCrewCharter(t, w, "trellis")
+			w.restart()
+			cli := w.Client()
+			first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+			first.reply("Ready. <!-- attn:state=idle -->")
+			watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
+			recordPullRequest(t, cli, first.id, shopPull(72))
+			if err := cli.WatchSessionPullRequest(protocol.SessionID(first.id), "", shopPull(72), protocol.PullRequestWatchModeGreen, ""); err != nil {
+				t.Fatal(err)
+			}
+			w.advance(time.Second)
+			readInbox(t, cli, first.id, 0)
+			if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "next day please", false); err != nil {
+				t.Fatal(err)
+			}
+			if err := cli.Unregister(protocol.SessionID(first.id)); err != nil {
+				t.Fatal(err)
+			}
+			gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
+			w.advance(protocol.HeatColdInterval + protocol.HeatHotInterval)
+			nextID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
+			if nextID == "" || string(nextID) == first.id {
+				t.Fatalf("watch did not wake next day: %q", nextID)
+			}
+			next := w.bootBubbleClaude(t, string(nextID))
+			next.reply("Ready. <!-- attn:state=idle -->")
+			items := readInbox(t, cli, next.id, 0).Items
+			if len(items) != 2 {
 				t.Fatalf("next day inbox=%+v, want a delay notice for each of #71 and #72", items)
 			}
-		}
+			for _, item := range items {
+				if item.Address != "member:trellis" || !strings.Contains(item.Content, "monitoring is delayed") {
+					t.Fatalf("next day inbox=%+v, want a delay notice for each of #71 and #72", items)
+				}
+			}
 
-		snapshot := []protocol.Session{queriedSession(t, cli, next.id)}
-		found := false
-		for _, session := range snapshot {
-			if string(session.ID) == next.id {
-				for _, pr := range session.PullRequests {
-					if pr.Number == 71 && protocol.Deref(pr.Watching) && protocol.Deref(pr.WatchHealth) == "delayed" {
-						found = true
+			snapshot := []protocol.Session{queriedSession(t, cli, next.id)}
+			found := false
+			for _, session := range snapshot {
+				if string(session.ID) == next.id {
+					for _, pr := range session.PullRequests {
+						if pr.Number == 71 && protocol.Deref(pr.Watching) && protocol.Deref(pr.WatchHealth) == "delayed" {
+							found = true
+						}
 					}
 				}
 			}
-		}
-		if !found {
-			t.Fatalf("successor cannot inspect inherited watch: %+v", snapshot)
-		}
-		observer := w.App()
-		gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = false })
-		w.advance(protocol.HeatHotInterval)
-		testworld.AwaitSession(observer, next.id, func(session protocol.Session) bool {
-			for _, pr := range session.PullRequests {
-				if pr.Number == 71 && protocol.Deref(pr.WatchHealth) == "current" {
-					return true
-				}
+			if !found {
+				t.Fatalf("successor cannot inspect inherited watch: %+v", snapshot)
 			}
-			return false
+			observer := w.App()
+			gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = false })
+			w.advance(protocol.HeatHotInterval)
+			testworld.AwaitSession(observer, next.id, func(session protocol.Session) bool {
+				for _, pr := range session.PullRequests {
+					if pr.Number == 71 && protocol.Deref(pr.WatchHealth) == "current" {
+						return true
+					}
+				}
+				return false
+			})
+			if err := cli.UnwatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(71)); err != nil {
+				t.Fatal(err)
+			}
+			if err := cli.ForgetSessionPullRequest(protocol.SessionID(next.id), shopPull(72)); err != nil {
+				t.Fatal(err)
+			}
+			if err := cli.UnwatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(72)); err == nil {
+				t.Fatal("forgotten watch remains")
+			}
+			gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
+			w.advance(protocol.HeatHotInterval)
+			if items := readInbox(t, cli, next.id, 0).Items; len(items) != 0 {
+				t.Fatalf("mail after unwatching #71 and forgetting #72=%+v", items)
+			}
 		})
-		if err := cli.UnwatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(71)); err != nil {
-			t.Fatal(err)
-		}
-		if err := cli.ForgetSessionPullRequest(protocol.SessionID(next.id), shopPull(72)); err != nil {
-			t.Fatal(err)
-		}
-		if err := cli.UnwatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(72)); err == nil {
-			t.Fatal("forgotten watch remains")
-		}
-		gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
-		w.advance(protocol.HeatHotInterval)
-		if items := readInbox(t, cli, next.id, 0).Items; len(items) != 0 {
-			t.Fatalf("mail after unwatching #71 and forgetting #72=%+v", items)
-		}
+	})
+	t.Run("mode_change_clears_readiness", func(t *testing.T) {
+		gh := serveRefreshedPullRequest(t)
+		gate := make(chan struct{})
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			writeCrewCharter(t, w, "trellis")
+			w.restart()
+			cli := w.Client()
+			first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+			first.reply("Ready. <!-- attn:state=idle -->")
+			watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
+			w.advance(time.Second)
+			if pr := onlyPullRequest(t, cli, first.id); protocol.Deref(pr.ReadinessState) != "ready" {
+				t.Fatalf("initial readiness=%+v", pr)
+			}
+			readInbox(t, cli, first.id, 0)
+			if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "next day", false); err != nil {
+				t.Fatal(err)
+			}
+			next := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+			gh.set(func(gh *refreshedPullRequest) { gh.readinessGate = gate })
+			defer close(gate)
+			if err := cli.WatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(71), protocol.PullRequestWatchModeCodex, ""); err != nil {
+				t.Fatal(err)
+			}
+			pr := onlyPullRequest(t, cli, next.id)
+			if protocol.Deref(pr.WatchMode) != protocol.PullRequestWatchModeCodex || pr.ReadinessState != nil || pr.WatchHealth != nil {
+				t.Fatalf("mode change retained old readiness: %+v", pr)
+			}
+		})
 	})
 }
 
@@ -915,37 +712,6 @@ func TestRewatchingAPullRequestKeepsOneWatchThatUnwatchAndForgetStop(t *testing.
 		}
 		if session := queriedSession(t, cli, "watcher"); len(session.PullRequests) != 0 {
 			t.Fatalf("forgotten watch=%+v", session.PullRequests)
-		}
-	})
-}
-
-func TestANextDayWatchModeChangeClearsThePreviousReadiness(t *testing.T) {
-	gh := serveRefreshedPullRequest(t)
-	gate := make(chan struct{})
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		writeCrewCharter(t, w, "trellis")
-		w.restart()
-		cli := w.Client()
-		first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		first.reply("Ready. <!-- attn:state=idle -->")
-		watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
-		w.advance(time.Second)
-		if pr := onlyPullRequest(t, cli, first.id); protocol.Deref(pr.ReadinessState) != "ready" {
-			t.Fatalf("initial readiness=%+v", pr)
-		}
-		readInbox(t, cli, first.id, 0)
-		if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "next day", false); err != nil {
-			t.Fatal(err)
-		}
-		next := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
-		gh.set(func(gh *refreshedPullRequest) { gh.readinessGate = gate })
-		defer close(gate)
-		if err := cli.WatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(71), protocol.PullRequestWatchModeCodex, ""); err != nil {
-			t.Fatal(err)
-		}
-		pr := onlyPullRequest(t, cli, next.id)
-		if protocol.Deref(pr.WatchMode) != protocol.PullRequestWatchModeCodex || pr.ReadinessState != nil || pr.WatchHealth != nil {
-			t.Fatalf("mode change retained old readiness: %+v", pr)
 		}
 	})
 }

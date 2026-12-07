@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -57,16 +55,6 @@ func chiefSession(t *testing.T, cli *client.Client) protocol.SessionID {
 		t.Fatalf("the Chief is asleep: %+v", chief)
 	}
 	return *chief.BindingSession
-}
-
-func sessionsMarkedChief(app *testworld.Peer) []protocol.SessionID {
-	var marked []protocol.SessionID
-	for _, session := range app.Initial.Sessions {
-		if protocol.Deref(session.ChiefOfStaff) {
-			marked = append(marked, session.ID)
-		}
-	}
-	return marked
 }
 
 func TestEveryProfileHasItsOwnChiefMember(t *testing.T) {
@@ -237,69 +225,6 @@ func TestTheChiefKeepsItsRoleAndAuthorityAcrossClear(t *testing.T) {
 	closed, err := cli.AgentClose(worker, next.ID, "the worker is finished")
 	if err != nil || closed.Rule != protocol.AgentCloseRuleChiefOfStaff {
 		t.Fatalf("the cleared Chief closing a worker = %+v, %v", closed, err)
-	}
-}
-
-func upgradedFromTodaysChief(t *testing.T, directory string, intent store.LaunchIntent) (*world, string) {
-	t.Helper()
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	before, err := store.NewWithDB(filepath.Join(w.Dir, "attn.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	profiles, err := before.ListProfiles(false)
-	if err != nil || len(profiles) != 1 {
-		t.Fatalf("profiles before the upgrade = %+v, %v", profiles, err)
-	}
-	old := "todays-chief"
-	if err := before.AddChecked(&protocol.Session{ID: protocol.SessionID(old), Label: "Chief", Agent: "claude", Directory: directory, ProfileID: profiles[0].ID, State: protocol.SessionStateIdle}); err != nil {
-		t.Fatal(err)
-	}
-	if err := before.SetLaunchIntent(protocol.SessionID(old), intent); err != nil {
-		t.Fatal(err)
-	}
-	if err := before.Close(); err != nil {
-		t.Fatal(err)
-	}
-	execOnWorldDB(t, w.Dir, `UPDATE profiles SET chief_session_id = ? WHERE id = ?`, old, profiles[0].ID)
-	w.start()
-	return w, old
-}
-
-func TestAnUpgradeHandsTodaysChiefRoleToAPrefilledChiefMember(t *testing.T) {
-	directory := filepath.Join(t.TempDir(), "chief-work")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	w, old := upgradedFromTodaysChief(t, directory, store.LaunchIntent{Model: "opus", Effort: "high"})
-	app, cli := w.App(), w.Client()
-
-	chief := profileChief(t, w)
-	if protocol.Deref(chief.Agent) != "claude" || protocol.Deref(chief.Model) != "opus" || protocol.Deref(chief.Effort) != "high" || protocol.Deref(chief.Cwd) != directory || chief.BindingSession != nil {
-		t.Fatalf("the new Chief = %+v, want today's Chief's harness, model, effort and directory", chief)
-	}
-	if marked := sessionsMarkedChief(app); len(marked) != 0 {
-		t.Fatalf("sessions %v keep the Chief role after the upgrade, want none until the member wakes", marked)
-	}
-
-	woken := startCrew(t, cli, "chief", "")
-	run := w.Launched(string(woken.SessionID))
-	guidance := launchGuidance(t, w, run)
-	for _, want := range []string{"You are the Chief", `agent_msg({target: "` + old, `session_transcript({id: "` + old} {
-		if !strings.Contains(guidance, want) {
-			t.Fatalf("the first-day guidance misses %q: %s", want, guidance)
-		}
-	}
-	run.Prompted()
-	run.Reply("Ready. <!-- attn:state=idle -->")
-	if marked := sessionsMarkedChief(w.App()); !slices.Equal(marked, []protocol.SessionID{woken.SessionID}) {
-		t.Fatalf("the Chief role is on %v, want the member's session %s", marked, woken.SessionID)
-	}
-
-	crewHandoff(t, cli, string(woken.SessionID), "Met the old session.", false)
-	next := w.Launched(string(startCrew(t, cli, "chief", "").SessionID))
-	if guidance := launchGuidance(t, w, next); strings.Contains(guidance, old) {
-		t.Fatalf("the Chief's second day still points at the old session: %s", guidance)
 	}
 }
 

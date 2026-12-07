@@ -147,10 +147,6 @@ func (n layoutNode) split(id string) (layoutNode, bool) {
 	return layoutNode{}, false
 }
 
-func (n layoutNode) columnShares() []float64 {
-	return n.sharesAlong("vertical")
-}
-
 func (n layoutNode) stackShares() []float64 {
 	return n.sharesAlong("horizontal")
 }

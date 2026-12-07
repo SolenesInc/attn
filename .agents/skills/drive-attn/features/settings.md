@@ -100,7 +100,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/agent_tools_settings_wire_test.go` (each `settings_<verb>` tool, and a second profile's caller), `internal/daemon/settings_ack_wire_test.go`, `internal/daemon/settings_validation_wire_test.go`, `native/crates/attn-app/tests/wire/settings.rs` and `native/crates/attn-app/tests/wire/settings/*.rs` (the dialog and each section, including the scheme list and Reset), `native/crates/attn-app/tests/wire/colors.rs` (the window and terminals repaint on a scheme or override, and a saved scheme attn no longer has draws attn), `native/crates/attn-app/tests/wire/update_run.rs` (the update band and Update attn), `internal/daemon/harness_catalog_wire_test.go` (each CLI harness's provider and its mark).
+- Wire: `internal/daemon/settings_ack_wire_test.go`, `internal/daemon/settings_validation_wire_test.go`, `native/crates/attn-app/tests/wire/settings.rs` and `native/crates/attn-app/tests/wire/settings/*.rs` (the dialog and each section, including the scheme list and Reset), `native/crates/attn-app/tests/wire/colors.rs` (the window and terminals repaint on a scheme or override, and a saved scheme attn no longer has draws attn), `native/crates/attn-app/tests/wire/update_run.rs` (the update band and Update attn).
 - Scenario images: the screenshot tour's `picker-activity-provider-{none,ready,setup}` (Background agents' provider rows).
 - Stack: `cmd/attnd/update_run_stack_test.go`, `cmd/attnd/update_status_stack_test.go` (the release check and the release offer), `cmd/attnd/update_release_stack_test.go`, `cmd/attnd/settings_stack_test.go`, `cmd/attnd/settings_outpost_stack_test.go`, `cmd/attnd/agent_tools_outpost_stack_test.go` (the settings tool from an outpost).
 - Scenario: `native-self-update`.

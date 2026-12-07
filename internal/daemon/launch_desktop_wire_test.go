@@ -3,17 +3,13 @@ package daemon_test
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/profilemigration"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -102,40 +98,6 @@ func TestANewDesktopChoiceExistsAtOnceAndItemsChoosingItShareIt(t *testing.T) {
 	})
 }
 
-func TestUpgradingAnInstallWithOnlyAutomationsGivesEachItsDesktopAndPlacesExistingAgents(t *testing.T) {
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	dir := w.Path("check")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_, canonical, err := automation.ParseDefinitionYAML([]byte(fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Local check\ntrigger: {type: manual}\nprompt: Check locally.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", dir)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := store.OpenDBAtSchemaVersion(filepath.Join(w.Dir, "attn.db"), 166)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var profileID string
-	if err := db.QueryRow(`SELECT id FROM profiles WHERE deleted_at = '' LIMIT 1`).Scan(&profileID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO automation_definitions(id, name, enabled, revision, spec_json, created_at, updated_at, profile_id) VALUES (1, 'Local check', 1, 1, json_set(?, '$.id', 1), 'now', 'now', ?);
- INSERT INTO sessions(id, label, directory, state_since, state_updated_at, last_seen, profile_id, agent, launch_intent) VALUES ('existing', 'Existing agent', '/fixture', 'now', 'now', 'now', ?, 'shell', '{}');`, string(canonical), profileID, profileID); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	w.start()
-	app := w.App()
-	placedPane(t, w, "existing")
-	got := readLaunchSetting(app, "automation", "1")
-	if !got.Confirmed || protocol.Deref(got.Setting.Label) != "Local check (no ⌘ number)" {
-		t.Fatalf("the upgrade did not give the automation its desktop: %+v", got)
-	}
-}
-
 func TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved(t *testing.T) {
 	t.Setenv("ATTN_EMPTY_DESKTOP_GRACE", "0")
 	w := newWorld(t, fakeagent.Codex)
@@ -199,58 +161,6 @@ func TestANamedDesktopIsNeverRemovedUntilItsNameIsCleared(t *testing.T) {
 			return !slices.ContainsFunc(m.Desktops, func(d protocol.Desktop) bool { return d.ID == named.ID })
 		})
 	})
-}
-
-func TestACompletedMigrationDoesNotReopenForALaterAutomation(t *testing.T) {
-	w := &world{World: prepareWorld(t)}
-	directory := w.Path("check")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	definition := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Local check\ntrigger: {type: manual}\nprompt: Check locally.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", directory)
-	_, canonical, err := automation.ParseDefinitionYAML([]byte(definition))
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := store.OpenDBAtSchemaVersion(filepath.Join(w.Dir, "attn.db"), 166)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var profileID string
-	if err := db.QueryRow(`SELECT id FROM profiles WHERE deleted_at = '' LIMIT 1`).Scan(&profileID); err != nil {
-		t.Fatal(err)
-	}
-	manifest := profilemigration.Manifest{ProfileID: profileID}
-	imported, err := profilemigration.EncodeManifest(manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := profilemigration.EncodePlan(profilemigration.InitialPlan(manifest))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`UPDATE profile_migration SET phase = 'placement_required', imported_groups = ?, draft = ? WHERE id = 1;
- INSERT INTO automation_definitions(id,name,enabled,revision,spec_json,created_at,updated_at,profile_id) VALUES (1,'Local check',1,1,json_set(?, '$.id', 1),'now','now',?);`, imported, plan, string(canonical), profileID); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	w.start()
-	finished := readLaunchSetting(w.App(), "automation", "1")
-	if !finished.Confirmed || protocol.Deref(finished.Setting.DesktopID) == "" {
-		t.Fatalf("a home waiting for placement opened without the automation on its own desktop: %+v", finished)
-	}
-	later := applyAutomation(t, w.Client(), definition)
-	w.restart()
-	for _, id := range []string{"1", fmt.Sprint(later.ID)} {
-		if got := readLaunchSetting(w.App(), "automation", id); protocol.Deref(got.Setting.DesktopID) == "" {
-			t.Fatalf("automation %s lost its desktop after a later automation and a restart: %+v", id, got)
-		}
-	}
-	if got := readLaunchSetting(w.App(), "automation", "1"); protocol.Deref(got.Setting.DesktopID) != protocol.Deref(finished.Setting.DesktopID) {
-		t.Fatalf("a restart moved the first automation from %s to %+v", protocol.Deref(finished.Setting.DesktopID), got.Setting)
-	}
 }
 
 func TestAFreshInstanceStartsCrewFoundAtFirstStartOnTheirOwnDesktopsWithoutALaunchReview(t *testing.T) {

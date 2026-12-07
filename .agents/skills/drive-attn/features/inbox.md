@@ -102,9 +102,9 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/agent_msg_wire_test.go`, `internal/daemon/agent_mailbox_wire_test.go`, `internal/daemon/inbox_attempts_wire_test.go`, `internal/daemon/inbox_doorbell_wire_test.go` (one doorbell per session), `internal/daemon/garden_nudges_wire_test.go`, `internal/daemon/garden_bells_wire_test.go`, `internal/daemon/automation_bells_wire_test.go`, `internal/daemon/plugin_inbox_wire_test.go`.
+- Wire: `internal/daemon/agent_msg_wire_test.go`, `internal/daemon/agent_mailbox_wire_test.go`, `internal/daemon/inbox_attempts_wire_test.go`, `internal/daemon/inbox_doorbell_wire_test.go` (one doorbell per session), `internal/daemon/garden_nudges_wire_test.go`, `internal/daemon/garden_bells_wire_test.go`, `internal/daemon/plugin_inbox_wire_test.go`.
 - Wire, with a fake mod: `internal/daemon/claude_mod_wire_test.go`, `internal/daemon/claude_mod_unconnected_wire_test.go` (a mod that has not polled, or was lost), `internal/daemon/claude_grace_wire_test.go` (the user's words typed once a turn has run 5 minutes), `internal/daemon/agent_msg_turn_wire_test.go` (steer, interrupt and as-user), `internal/daemon/overtime_wire_test.go` (overtime on Claude, shared Codex, Sigma and a plugin driver, and every way it ends).
-- Stack: `cmd/attnd/mailbox_restart_stack_test.go`, `cmd/attnd/overtime_stack_test.go` (overtime across a daemon restart and for a Codex on an outpost), `internal/daemon/conversation_drop_delivery_stack_test.go`.
+- Stack: `cmd/attnd/mailbox_restart_stack_test.go`, `cmd/attnd/overtime_stack_test.go` (overtime across a daemon restart and for a Codex on an outpost).
 - Stack, with the real mod in the real `claude` against a mock model API: `cmd/attnd/claude_mod_stack_test.go`, on the home and on an outpost, and `cmd/attnd/claude_grace_stack_test.go` (the user's words typed once a turn has run 5 minutes, and, with a fake mod, the 5 minutes counted again after a daemon restart). They skip when `claude` is not on `PATH`.
 - Stack, with a fake mod on an outpost: `cmd/attnd/claude_mod_outpost_stack_test.go`.
 

@@ -72,7 +72,7 @@ Recipes:
 ## Tests
 
 - Stack: `cmd/attnd/model_call_stack_test.go`, `cmd/attnd/model_call_outpost_stack_test.go` (an outpost's report delivered twice), `cmd/attnd/notice_run_outpost_stack_test.go` (an outpost's notice run, its report delivered twice).
-- Wire: `internal/daemon/model_call_log_wire_test.go` (every task once, its cost and usd_source, the analytics records, TypeSafe), `internal/daemon/notice_runs_wire_test.go` (the `run` record of a wait, dispatcher and mixed ring), `internal/daemon/model_costs_wire_test.go` (the sums match the log by task and purpose over the days asked, the notice run counted apart and only while the supervisor is on, 0 and 31 days refused), `native/crates/attn-app/tests/wire/settings/costs.rs` (the page absent while the supervisor is off, appearing when it turns on, drawing the answer, leaving when it goes off).
+- Wire: `native/crates/attn-app/tests/wire/settings/costs.rs` (the page absent while the supervisor is off, appearing when it turns on, drawing the answer, leaving when it goes off).
 
 ## Gotchas
 

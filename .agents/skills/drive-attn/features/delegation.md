@@ -143,7 +143,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/delegate*_wire_test.go`, `internal/daemon/agent_tools_delegate_wire_test.go`, `internal/daemon/delegation*_wire_test.go`, `internal/daemon/garden_authorization_wire_test.go`, `internal/daemon/session_delegation_roles_wire_test.go`, `internal/daemon/seed_handover_wire_test.go`, `internal/daemon/garden_profile_delegation_delete_wire_test.go`, `internal/daemon/attn_stack_wire_test.go`, `native/crates/attn-app/tests/wire/settings/delegation.rs`, `native/crates/attn-app/tests/wire/settings/attn_stack.rs` and the chain tests in `native/crates/attn-app/tests/wire/tile_header.rs`.
+- Wire: `internal/daemon/delegate*_wire_test.go`, `internal/daemon/delegation*_wire_test.go`, `internal/daemon/garden_authorization_wire_test.go`, `internal/daemon/seed_handover_wire_test.go`, `internal/daemon/garden_profile_delegation_delete_wire_test.go`, `native/crates/attn-app/tests/wire/settings/delegation.rs`, `native/crates/attn-app/tests/wire/settings/attn_stack.rs` and the chain tests in `native/crates/attn-app/tests/wire/tile_header.rs`.
 - Stack: `cmd/attnd/delegate_restart_stack_test.go`, `cmd/attnd/delegate_outpost_stack_test.go`, `cmd/attnd/agent_tools_delegate_outpost_stack_test.go`, `cmd/attnd/attn_stack_outpost_stack_test.go`, `scripts/verify-delegation-placement.sh`.
 - Kernel: `internal/prompts/delegation_preferences_test.go`, `internal/prompts/skill_links_test.go` (every link in an installed skill resolves, and each Attn Stack skill starts only when the user types it).
 

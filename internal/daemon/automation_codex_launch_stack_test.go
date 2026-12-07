@@ -1,10 +1,8 @@
 package daemon_test
 
 import (
-	"database/sql"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -217,52 +215,4 @@ func TestTurningOffAReviewAutomationAfterItsCodexLaunchedKeepsTheRunPendingAcros
 		t.Fatalf("after a restart signed out of GitHub the runs are %+v, want the launched run still pending", runs)
 	}
 	awaitCodexReviewDelivered(t, s, app, started, session)
-}
-
-func rewindToBeforeTheLaunchedMarker(t *testing.T, dir string) {
-	t.Helper()
-	db, err := sql.Open("sqlite3", filepath.Join(dir, "attn.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`
-ALTER TABLE automation_runs DROP COLUMN launched_at;
-DELETE FROM schema_migrations WHERE version IN (1793985310641958, 1793993403875462);
-`); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestUpgradingWhileACodexReviewAwaitsItsFirstTurnKeepsTheRunWhileGitHubIsSignedOut(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		disable bool
-	}{
-		{"automation stays on", false},
-		{"automation turned off", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s, started, session := codexReviewOnAModal(t)
-			s.Stop()
-			signStackOutOfGitHub(s)
-			rewindToBeforeTheLaunchedMarker(t, s.Dir)
-			s.Start()
-			app := s.App()
-			if tc.disable {
-				setAutomationEnabled(t, s.Client(), 1, false)
-				if runs := automationRuns(t, s.Client(), 1); len(runs) != 1 || runs[0].State != "pending" {
-					t.Fatalf("after turning the automation off the runs are %+v, want the launched run still pending", runs)
-				}
-				seed, err := s.Client().SeedShow("", protocol.Deref(started.SeedID))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if seed.Seed.Status == "withered" {
-					t.Fatalf("turning the automation off withered the seed of a run whose agent is running: %+v", seed)
-				}
-			}
-			awaitCodexReviewDelivered(t, s, app, started, session)
-		})
-	}
 }

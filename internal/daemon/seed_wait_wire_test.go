@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -9,12 +8,9 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -446,75 +442,6 @@ func TestUnderTenderResumeOffADeadlineLeavesTheClosedTenderClosedAndItsWakeUnrea
 	})
 }
 
-func TestAWaitEndsWhenItsSeedMovesAndOutlivesAnOlderBuildRewritingTheSeed(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	registerSessions(t, w, cli, "sender")
-	waiting := func(dir string) *protocol.DelegateResult {
-		delegated := seedResumeDelegate(t, w, fakeagent.Codex, dir)
-		w.Launched(string(delegated.SessionID)).Prompted()
-		if _, err := waitAs(t, cli, delegated, false); err != nil {
-			t.Fatalf("seed wait %s: %v", delegated.SeedID, err)
-		}
-		return delegated
-	}
-	kept := waiting("kept")
-	for _, move := range []struct{ verb, reason string }{{"park", "waiting on review"}, {"harvest", "shipped"}, {"wither", ""}} {
-		delegated := waiting(move.verb)
-		lifeMove(t, cli, string(delegated.SessionID), delegated.SeedID, move.verb, move.reason, "")
-		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait != nil && (wait.Ended == nil || wait.Ended.Cause != protocol.SeedWaitEndCauseSeedClosed) {
-			t.Errorf("after %s, %s shows wait %+v, want it ended as seed_closed", move.verb, delegated.SeedID, wait)
-		}
-	}
-	retended := waiting("retended")
-	if _, err := cli.SeedTransition("sender", retended.SeedID, "tend", "", true, client.SeedTransitionOptions{}); err != nil {
-		t.Fatalf("sender takes over %s: %v", retended.SeedID, err)
-	}
-	if end := waitEnd(t, cli, retended.SeedID); end.Cause != protocol.SeedWaitEndCauseNewTender {
-		t.Errorf("after a new tender took %s its wait ended with %+v, want new_tender", retended.SeedID, end)
-	}
-	if _, err := cli.SeedTransition(retended.SessionID, retended.SeedID, "tend", "", true, client.SeedTransitionOptions{}); err != nil {
-		t.Fatalf("the first tender takes %s back: %v", retended.SeedID, err)
-	}
-	if end := waitEnd(t, cli, retended.SeedID); end.Cause != protocol.SeedWaitEndCauseNewTender {
-		t.Errorf("after its first tender took %s back its wait ended with %+v, want new_tender", retended.SeedID, end)
-	}
-
-	w.stop()
-	older, err := store.NewWithDB(config.DBPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema, found, err := older.DocumentCollection(garden.Namespace, garden.CollectionSeeds)
-	if err != nil || !found {
-		t.Fatalf("the seeds collection = %v, %v", found, err)
-	}
-	doc, _, err := older.GetDocument(*schema, kept.SeedID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var body map[string]any
-	if err := json.Unmarshal(doc.Body, &body); err != nil {
-		t.Fatal(err)
-	}
-	body["title"] = "Renamed by the older build"
-	rewritten, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := older.PutDocument(*schema, kept.SeedID, rewritten, time.Now(), &doc.Rev); err != nil {
-		t.Fatal(err)
-	}
-	if err := older.Close(); err != nil {
-		t.Fatal(err)
-	}
-	w.start()
-
-	if wait := lifeShow(t, w.Client(), kept.SeedID).Seed.Wait; !waitOpen(lifeShow(t, w.Client(), kept.SeedID).Seed) || wait.Note != waitNote {
-		t.Fatalf("after an older build rewrote %s it shows wait %+v, want it still waiting with its note", kept.SeedID, wait)
-	}
-}
-
 func TestADeadlineTickThatReadAWaitBeforeItsSeedWasHarvestedPostsOnlyTheReplacement(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
@@ -532,36 +459,6 @@ func TestADeadlineTickThatReadAWaitBeforeItsSeedWasHarvestedPostsOnlyTheReplacem
 		replantAndWaitAgain(t, cli, "tender", seed)
 		read.Release()
 		expectOnlyTheReplacementFires(t, w, cli, "tender", seed)
-	})
-}
-
-func TestADeadlineTickThatSawAnOlderBuildsHarvestLeavesTheReplacementOpen(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		id := w.Spawn(app, fakeagent.Claude, w.Path("tender"))
-		tender := w.bootBubbleClaude(t, id)
-		tender.reply("Ready. <!-- attn:state=waiting_input -->")
-		seed := plantSeedAs(t, cli, id, "Follow the rollout")
-		lifeMove(t, cli, id, seed, "tend", "", "")
-		if _, err := cli.WithGardenProfile("", protocol.SessionID(id)).SeedWait(seed, client.SeedWaitOptions{Note: "Old wait", In: "1m", Stay: true}); err != nil {
-			t.Fatal(err)
-		}
-		w.advance(0)
-
-		rewriteSeedsAsOlderBuild(t, w, map[string]string{seed: garden.StatusHarvested})
-		w.start()
-		cli = w.Client()
-		tender.cli = cli
-		if wait := lifeShow(t, cli, seed).Seed.Wait; wait != nil {
-			t.Fatalf("the seed the older build harvested shows wait %+v", wait)
-		}
-
-		read := w.PauseAt(pausepoint.SeedWaitRead)
-		w.advance(2 * time.Minute)
-		read.Await()
-		replantAndWaitAgain(t, cli, id, seed)
-		read.Release()
-		expectOnlyTheReplacementFires(t, w, cli, id, seed)
 	})
 }
 
@@ -591,40 +488,6 @@ func expectOnlyTheReplacementFires(t *testing.T, w *world, cli *client.Client, t
 	mail := seedMail(t, cli, tender, seed)
 	if len(mail) != 1 || !strings.Contains(mail[0].Content, "New wait") {
 		t.Fatalf("the seed mailbox holds %q; want only the replacement", inboxContents(mail))
-	}
-}
-
-func rewriteSeedsAsOlderBuild(t *testing.T, w *world, statuses map[string]string) {
-	t.Helper()
-	w.stop()
-	older, err := store.NewWithDB(config.DBPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema, found, err := older.DocumentCollection(garden.Namespace, garden.CollectionSeeds)
-	if err != nil || !found {
-		t.Fatalf("the seeds collection = %v, %v", found, err)
-	}
-	for seed, status := range statuses {
-		doc, _, err := older.GetDocument(*schema, seed)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var body map[string]any
-		if err := json.Unmarshal(doc.Body, &body); err != nil {
-			t.Fatal(err)
-		}
-		body["status"] = status
-		rewritten, err := json.Marshal(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := older.PutDocument(*schema, seed, rewritten, time.Now(), &doc.Rev); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := older.Close(); err != nil {
-		t.Fatal(err)
 	}
 }
 

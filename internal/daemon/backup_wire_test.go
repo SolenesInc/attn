@@ -15,16 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func awaitStartupBackup(app *testworld.Peer) {
-	if backedUpAt, _ := app.Initial.Settings["db.last_backup_at"].(string); backedUpAt != "" {
-		return
-	}
-	testworld.Await(app, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		backedUpAt, _ := m.Settings["db.last_backup_at"].(string)
-		return backedUpAt != ""
-	})
-}
-
 func TestBackupsTakenWithinOneSecondKeepTheLaterStateThroughRotation(t *testing.T) {
 	var backups string
 	var earlier []string
