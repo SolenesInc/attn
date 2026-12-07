@@ -168,6 +168,7 @@ ingest-clickhouse-stop:
 
 SCRIPT_TESTS ?= $(sort $(wildcard scripts/*_test.sh))
 test-scripts:
+	@rustup --quiet toolchain install --no-self-update
 	@bash -euo pipefail -c ' \
 		[ "$$#" -eq 0 ] && exit 0; \
 		work="$$(mktemp -d "$${TMPDIR:-/tmp}/attn-script-tests.XXXXXX")"; trap "rm -rf \"$$work\"" EXIT; \
