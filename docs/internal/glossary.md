@@ -197,6 +197,9 @@ address                 who an item is for: a session or a mailbox
    ├─ reference (0..n)  a file a link names, or a folder a code block names,
    │                    resolved to its machine when the ask opens; like a
    │                    resolved link. Written as a machine path
+   ├─ artifact (0..n)   a web page an agent published to the home that the
+   │                    ask links to; each publish of new bytes adds a
+   │                    version; like a hosted prototype
    ├─ terminal (0..n)   a shell the ask holds in place of a tile; it ends when
    │                    the ask closes
    ├─ answer (at most 1) the user's reply, typed into the conversation of
