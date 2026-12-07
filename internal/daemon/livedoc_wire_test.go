@@ -152,13 +152,14 @@ func (e *liveEditor) confirm(id string) int {
 }
 
 // closeWritten types a keystroke and closes, and waits until the close has written it out, which
-// the daemon does after it evicts the document.
+// the daemon does after it evicts the document, and until the watcher has passed that write.
 func (e *liveEditor) closeWritten(root string) {
 	e.t.Helper()
 	e.send("typed", insertAt(len(e.confirmed.Text)-1, " typed"))
 	e.confirm("typed")
 	e.close()
 	liveAwaitWrittenOut(e.t, e.p, root, e.path)
+	liveAwaitWatcherCaughtUp(e.t, e.p, root)
 }
 
 func (e *liveEditor) close() {
@@ -189,6 +190,24 @@ func liveWrite(t *testing.T, path, content string) {
 	if err := os.Rename(staged, path); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// liveAwaitWatcherCaughtUp waits until the Notebook watcher has reported, or taken as attn's own,
+// every change made under root before it. It creates a file of its own and waits for the watcher
+// to report it, which it does only after the changes it read before it.
+func liveAwaitWatcherCaughtUp(t *testing.T, p *testworld.Peer, root string) {
+	t.Helper()
+	marker, err := os.CreateTemp(root, "caught-up-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := marker.Close(); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Base(marker.Name())
+	fsAwaitChanged(p, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "external" && slices.Contains(m.Paths, name)
+	})
 }
 
 func liveFile(t *testing.T, root, path string) string {
@@ -520,6 +539,7 @@ func TestAClosedDocumentKeepsItsAttributionOnlyWithItsFile(t *testing.T) {
 	plain, kept := filepath.Join(root, "plain.md"), filepath.Join(root, "kept.md")
 	fsWriteFile(t, plain, []byte("nobody else wrote here\n"))
 	fsWriteFile(t, kept, []byte("one two\n"))
+	liveAwaitWatcherCaughtUp(t, app, root)
 
 	liveOpen(t, app, "plain.md").closeWritten(root)
 	liveWrite(t, plain, "written while closed\n")
@@ -616,9 +636,7 @@ func TestTypingAfterAWriteOutWhoseRowWasNotStoredIsNotAnOutsideEdit(t *testing.T
 	w.closeWatchWindows()
 	app := w.App()
 	fsWriteFile(t, filepath.Join(root, "row.md"), []byte("hello\n"))
-	fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
-		return m.Root == root && m.Origin == "external" && slices.Contains(m.Paths, "row.md")
-	})
+	liveAwaitWatcherCaughtUp(t, app, root)
 	editor := liveOpen(t, app, "row.md")
 	editor.send("typed", insertAt(len("hello"), " world"))
 	editor.confirm("typed")
