@@ -154,6 +154,7 @@ func newPhonePushes(d *Daemon, link *cloudlink.Link) *phonePushes {
 var phonePushFacts = bus.Filter{
 	FactSessionStateChanged,
 	FactAskOpened,
+	FactAskAmended,
 	FactAskClosed,
 	FactSessionClosed,
 	FactSessionUnregistered,
@@ -277,6 +278,8 @@ func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
 			return p.clearID(ctx, "s:"+ev.Subject, p.d.clock.Now().UnixMilli())
 		}
 		return p.push(ctx, ev)
+	case FactAskAmended:
+		return p.clearID(ctx, "a:"+ev.Subject, p.d.clock.Now().UnixMilli())
 	case FactAskOpened:
 		return p.push(ctx, ev)
 	default:

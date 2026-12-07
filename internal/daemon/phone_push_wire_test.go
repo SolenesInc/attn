@@ -385,6 +385,7 @@ func TestAnAmendedAskSendsThePhoneNoSecondPush(t *testing.T) {
 	if _, err := cli.AskAmend("asker", asked.ID, "The cache now holds sessions too.", w.Path("asker")); err != nil {
 		t.Fatalf("amend: %v", err)
 	}
+	phone.expectClear(app.SelectedProfile(), "a:"+asked.ID)
 	if _, err := cli.AskOpen("reviewer", "", ":::question\nShip the review?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("reviewer")); err != nil {
 		t.Fatalf("second ask: %v", err)
 	}
@@ -1608,4 +1609,27 @@ func TestPhonePushHeldAskAmendedOrStrandedDisablesInlineReply(t *testing.T) {
 	if strandedNote.AskID != stranded.ID || strandedNote.InlineReply || (strandedNote.Ask != nil && strandedNote.Ask.InlineReply) {
 		t.Fatalf("stranded held ask = %+v (ask=%+v), want inline_reply=false", strandedNote, strandedNote.Ask)
 	}
+}
+
+func TestPhonePushAmendingAnAskClearsItsInlineReplyNotification(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	session, _, owed := owingIdleAgent(t, w, app, cli)
+	dir := w.Path(session)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settleFromApp(app, owed)
+
+	opened, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nDeploy to staging?\n- [ ] Yes\n- [ ] No\n:::\n", "", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note := phone.next(); note.AskID != opened.ID || !note.InlineReply {
+		t.Fatalf("ask push = %+v, want inline_reply=true", note)
+	}
+	if _, err := cli.AskAmend(protocol.SessionID(session), opened.ID, "The migration lock changed; do not deploy yet.", dir); err != nil {
+		t.Fatal(err)
+	}
+	phone.expectClear(app.SelectedProfile(), "a:"+opened.ID)
 }
