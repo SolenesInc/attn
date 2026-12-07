@@ -9,7 +9,7 @@ you run reads. While the routing list has an entry, two things use it:
 
 - While `attention_supervisor` is on, the [attention supervisor](queue.md)
   asks the routing list's models about an agent before it asks your harness's
-  small model.
+  `standard` tier model.
 - Other programs on any of your Attn machines send System One requests to
   Attn, the way they would to a brout you run yourself.
 

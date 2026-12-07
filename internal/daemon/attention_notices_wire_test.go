@@ -244,7 +244,7 @@ func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
 		owed := queriedSession(t, agent.cli, agent.id)
 		if owed.State != protocol.SessionStateWorking || !protocol.Deref(owed.TurnOwed) || owed.Attention == nil ||
 			owed.Attention.Verdict != "open" || protocol.Deref(owed.Attention.Label) != "stuck wait" ||
-			owed.Attention.Decider != "headless/claude-haiku-fake" {
+			owed.Attention.Decider != "headless/claude-sonnet-fake" {
 			t.Fatalf("20 minutes into a stuck foreground tool the session is %+v (attention %+v), want working with turn_owed and the open verdict", owed, owed.Attention)
 		}
 	})
@@ -572,7 +572,7 @@ func TestADelegateWithNoLiveDispatcherGetsTheVerdictsActionAtOnce(t *testing.T) 
 			}
 			d.judged()
 			owed := testworld.AwaitSession(d.app, d.delegate, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
-			if owed.Attention.Decider != "headless/claude-haiku-fake" {
+			if owed.Attention.Decider != "headless/claude-sonnet-fake" {
 				t.Errorf("the delegate's turn carries %+v, want the verdict itself", owed.Attention)
 			}
 		})

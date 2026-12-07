@@ -61,7 +61,7 @@ func TestStateExplainNamesTheFallbackWhenTypeSafeRefusedTheLatestVerdict(t *test
 	home.FirePending(daemon.AttentionStopTimer)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 	text := home.Attn("state", "explain", session).Stdout
-	if !strings.Contains(text, "latest verdict: open (unread report) by headless/claude-haiku-fake") ||
+	if !strings.Contains(text, "latest verdict: open (unread report) by headless/claude-sonnet-fake") ||
 		!strings.Contains(text, "after brout fell back (rejected): typesafe/jev-latest answered 400: invalid_request: criteria too long") {
 		t.Errorf("state explain does not name the fallback:\n%s", text)
 	}

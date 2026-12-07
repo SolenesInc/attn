@@ -16,13 +16,14 @@ import (
 	"github.com/victorarias/attn/internal/classifier"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
+	"github.com/victorarias/attn/internal/modeltiers"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/brout/decision"
 )
 
-// Cold headless claude --print starts in 1.2 to 4 s (docs/internal/harnesses/claude.md) plus one structured model turn; matches the turn classifier's 30 s budget (internal/sessionmonitor/classify.go).
+// The Standard tier answered the supervisor's eval (seed s-56bgcw, C54) in at most 5.9 s on Claude sonnet (108 calls, median 4.1 s) and 10.1 s on Codex gpt-5.6-terra (78 calls, median 4.9 s).
 const attentionHeadlessTimeout = 30 * time.Second
 
 const attentionVerdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["OPEN","QUIET","FINISHED"]},"label":{"type":["string","null"],"enum":["unread report","asks you","nothing wakes it","stuck wait","finished",null]},"reason":{"type":"string"}},"required":["verdict","label","reason"],"additionalProperties":false}`
@@ -181,7 +182,8 @@ func (d *Daemon) attentionHeadless(ctx context.Context, session protocol.Session
 	}
 	ctx, cancel := context.WithTimeout(ctx, attentionHeadlessTimeout)
 	defer cancel()
-	choice := d.classifierChoice(ctx, id)
+	standard := d.factsOrNone(id).Tiers[modeltiers.Standard]
+	choice := harness.ModelChoice{Model: d.resolveTierModel(ctx, id, modeltiers.Standard, "", standard.Model), Effort: standard.Effort}
 	result, made, err := call.run(ctx, harness.OneShotRequest{
 		Model:  choice.Model,
 		Effort: choice.Effort,

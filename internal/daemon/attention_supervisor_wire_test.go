@@ -37,13 +37,21 @@ func supervisorWorldOf(t *testing.T, harness fakeagent.Harness, answer func(*fak
 func withSupervisor(t *testing.T, w *world, answer func(*fakeagent.HeadlessTask)) (*testworld.Peer, chan string) {
 	t.Helper()
 	judged := make(chan string, 8)
+	app := withSupervisorAnswering(t, w, func(task *fakeagent.HeadlessTask) {
+		judged <- task.Prompt
+		answer(task)
+	}, func(task *fakeagent.HeadlessTask) { task.Answer(`{"verdict":"DONE"}`) })
+	return app, judged
+}
+
+func withSupervisorAnswering(t *testing.T, w *world, supervisor, classifier func(*fakeagent.HeadlessTask)) *testworld.Peer {
+	t.Helper()
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
-			judged <- task.Prompt
-			answer(task)
+			supervisor(task)
 		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
-			task.Answer(`{"verdict":"DONE"}`)
+			classifier(task)
 		default:
 			task.Answer("Refund flow")
 		}
@@ -53,7 +61,7 @@ func withSupervisor(t *testing.T, w *world, answer func(*fakeagent.HeadlessTask)
 	setSetting(t, app, "attention_supervisor", "true")
 	setAnalyticsEnabled(app, "true")
 	registerSessions(t, w, w.Client(), "reviewer")
-	return app, judged
+	return app
 }
 
 type attentionVerdictRecord struct {
@@ -191,7 +199,7 @@ func TestAQuietStopIsJudgedOnceFifteenMinutesAfterTheLastStop(t *testing.T) {
 	}
 	w.advance(30 * time.Minute)
 	verdicts, quietStops := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
+	if want := []string{"stop open (unread report) by headless/claude-sonnet-fake failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
 		t.Errorf("attention records %q, want %q", verdicts, want)
 	}
 	if quietStops != 0 {
@@ -303,7 +311,7 @@ func TestAVerdictsFollowUpStaysTypedWhenTheUserSnoozesBeforeTypingAndSettlesAfte
 	}
 	settleFromApp(app, stopped)
 	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=typed"}; !slices.Equal(verdicts, want) {
+	if want := []string{"stop open (unread report) by headless/claude-sonnet-fake failure= follow_up=typed"}; !slices.Equal(verdicts, want) {
 		t.Errorf("attention records %q, want %q", verdicts, want)
 	}
 }
@@ -336,7 +344,7 @@ func TestAnAgentSettlingItsOwnTurnIsNotTheFollowUpOfAVerdict(t *testing.T) {
 	})
 	w.advance(attentionFollowUpWindow)
 	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
+	if want := []string{"stop open (unread report) by headless/claude-sonnet-fake failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
 		t.Errorf("attention records %q, want %q", verdicts, want)
 	}
 }
@@ -450,5 +458,45 @@ func TestBackgroundFactsAreUnknownWhenTheHarnessDoesNotSay(t *testing.T) {
 	testworld.AwaitSession(app, delegate, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if _, raw := attentionFactsOf(t, cli, delegate); !strings.Contains(raw, `"background":"unknown"`) {
 		t.Errorf("a Codex agent's facts are %s, want its background unknown", raw)
+	}
+}
+
+func TestTheSupervisorJudgesWithTheStandardTierWhileTheTurnClassifierKeepsLight(t *testing.T) {
+	w := newTitlingWorld(t, fakeagent.Claude)
+	supervisorModels, classifierModels := make(chan string, 8), make(chan string, 8)
+	app := withSupervisorAnswering(t, w, func(task *fakeagent.HeadlessTask) {
+		supervisorModels <- task.Model
+		task.Answer(`{"verdict":"QUIET","label":null,"reason":"a watched pull request will wake it"}`)
+	}, func(task *fakeagent.HeadlessTask) {
+		classifierModels <- task.Model
+		task.Answer(`{"verdict":"DONE"}`)
+	})
+	session, agent, settled := settledAgent(t, w, app)
+	quietStop := func(prompt string, since protocol.Session) protocol.Session {
+		t.Helper()
+		working, _ := notificationRunStarts(t, app, w.Client(), agent, session, since, prompt)
+		stopped := runEnds(w, app, agent, working, "Pushed the fix; watching the pull request.")
+		w.awaitTimer(daemon.AttentionStopTimer)
+		w.advance(attentionStopWait)
+		return stopped
+	}
+	judgedBy := func(want string) {
+		t.Helper()
+		if got := judgedSoFar(supervisorModels); !slices.Equal(got, []string{want}) {
+			t.Errorf("the supervisor asked for %q, want %q", got, want)
+		}
+		if logged := decisionLog(t, w, session); len(logged) == 0 || logged[len(logged)-1].Decider != "headless/"+want {
+			t.Errorf("the decision log holds %+v, want its last verdict by headless/%s", logged, want)
+		}
+	}
+
+	stopped := quietStop("the review is in", settled)
+	judgedBy("claude-sonnet-fake")
+	setSetting(t, app, "model_tier_overrides", `[{"harness":"claude","model":"claude-opus-fake","tier":"standard"}]`)
+	quietStop("the deploy is in", stopped)
+	judgedBy("claude-opus-fake")
+	classified := judgedSoFar(classifierModels)
+	if len(classified) == 0 || slices.ContainsFunc(classified, func(model string) bool { return model != "claude-haiku-fake" }) {
+		t.Errorf("the turn classifier asked for %q, want only the light tier's claude-haiku-fake", classified)
 	}
 }

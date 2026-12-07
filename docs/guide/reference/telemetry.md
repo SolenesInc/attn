@@ -185,9 +185,9 @@ the agent's answers to the supervisor's notices, and none of these 20-minute,
 Its rules decide first. With `attention_supervisor` on and no rule deciding,
 while the home's [brout document](using-brout.md) has a routing entry, Attn
 asks its models, in order, through brout, and gives them 5 seconds in all to
-answer. When none gives an answer, or the routing list is empty, Attn makes one call to the small model that judges your sessions'
-states, through the session's harness or, for a harness with no classifier,
-Claude Code, on your harness account. Each call sends what Attn knows of the
+answer. When none gives an answer, or the routing list is empty, Attn makes one call to the `standard` tier model of
+the session's harness or, for a harness that does not answer model calls,
+of Claude Code, on your harness account. Each call sends what Attn knows of the
 agent at that moment and at most 4,000 characters of its last message, to
 the routing models' providers or to your harness's model provider. Attn
 writes the record once it knows what you did next: when you start a run of the

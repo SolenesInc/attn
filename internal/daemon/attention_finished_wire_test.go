@@ -84,7 +84,7 @@ func markedAfterAnsweringItsFinishedCheck(t *testing.T) (*world, *testworld.Peer
 	w.advance(attentionStopWait)
 
 	marked := testworld.AwaitSession(app, session, markedFinished)
-	if protocol.Deref(marked.TurnOwed) || marked.Attention.Decider != "headless/claude-haiku-fake" || protocol.Deref(marked.Attention.Label) != "finished" {
+	if protocol.Deref(marked.TurnOwed) || marked.Attention.Decider != "headless/claude-sonnet-fake" || protocol.Deref(marked.Attention.Label) != "finished" {
 		t.Errorf("the second finished verdict left %+v owed=%v, want the finished mark and no turn", marked.Attention, protocol.Deref(marked.TurnOwed))
 	}
 	if again := supervisorNotices(t, cli, session); len(again) != 0 {

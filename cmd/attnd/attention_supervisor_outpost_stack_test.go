@@ -67,7 +67,7 @@ func TestTheSupervisorOpensTheTurnOfAnOutpostAgentThatStoppedQuietly(t *testing.
 		t.Errorf("the outpost agent's turn carries %+v, want the open verdict and its reason", got)
 	}
 	text := home.Attn("state", "explain", session).Stdout
-	if !strings.Contains(text, "latest verdict: open (unread report) by headless/claude-haiku-fake") || !strings.Contains(text, "supervisor") {
+	if !strings.Contains(text, "latest verdict: open (unread report) by headless/claude-sonnet-fake") || !strings.Contains(text, "supervisor") {
 		t.Errorf("state explain does not print the verdict and the surface:\n%s", text)
 	}
 }

@@ -29,7 +29,7 @@ import (
 const (
 	typeSafeKey     = "typesafe-test-key"
 	typeSafeDecider = "brout/typesafe/" + testworld.SystemOneModel
-	headlessDecider = "headless/claude-haiku-fake"
+	headlessDecider = "headless/claude-sonnet-fake"
 )
 
 func tryApplyBrout(app *testworld.Peer, format protocol.BroutFormat, document string) protocol.BroutResultMessage {

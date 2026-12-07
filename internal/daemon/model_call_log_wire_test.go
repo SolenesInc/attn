@@ -174,7 +174,7 @@ func TestEveryModelCallAttnMakesIsInTheModelCallLogOnceWithItsTaskAndCost(t *tes
 		"classifier":           "classifier about the session " + codex,
 		"session-title":        "session-title about the session " + codex,
 		"session-activity":     "session-activity about the session " + codex,
-		"attention-supervisor": "attention-supervisor about the session " + codex,
+		"attention-supervisor": fmt.Sprintf("attention-supervisor about the session by codex/gpt-5.6-terra: %d in, %d out, $0.0003860 priced, answered", fakeagent.FakeTokensIn, fakeagent.FakeTokensOut),
 		"paired-sender":        fmt.Sprintf("paired-sender about nothing by claude/claude-haiku-fake: %d in, %d out, $%.7f reported, answered", fakeagent.FakeTokensIn, fakeagent.FakeTokensOut, fakeagent.FakeCostUSD),
 	}
 	if !maps.Equal(paid, want) {
@@ -217,7 +217,7 @@ func TestEveryModelCallAttnMakesIsInTheModelCallLogOnceWithItsTaskAndCost(t *tes
 	if recorded != len(calls) {
 		t.Errorf("the run stream holds %d model_call records, want one for each of the %d calls", recorded, len(calls))
 	}
-	if len(verdicts) != 1 || !strings.Contains(verdicts[0], fmt.Sprintf(`"tokens_in":%d,"tokens_out":%d,"usd":0.0000181`, fakeagent.FakeTokensIn, fakeagent.FakeTokensOut)) ||
+	if len(verdicts) != 1 || !strings.Contains(verdicts[0], fmt.Sprintf(`"tokens_in":%d,"tokens_out":%d,"usd":0.000386,`, fakeagent.FakeTokensIn, fakeagent.FakeTokensOut)) ||
 		!strings.Contains(verdicts[0], `"usd_source":"priced"`) {
 		t.Errorf("the attention_verdict records = %q, want one with the supervisor call's tokens and priced cost", verdicts)
 	}
@@ -261,7 +261,7 @@ func TestATypeSafeCallIsAModelCallAndItsVerdictCarriesWhatItsCallsCost(t *testin
 			supervised = append(supervised, paidCall(call))
 		}
 		want := []string{
-			fmt.Sprintf("attention-supervisor about the session by claude/claude-haiku-fake: %d in, %d out, $%.7f reported, answered", fakeagent.FakeTokensIn, fakeagent.FakeTokensOut, fakeagent.FakeCostUSD),
+			fmt.Sprintf("attention-supervisor about the session by claude/claude-sonnet-fake: %d in, %d out, $%.7f reported, answered", fakeagent.FakeTokensIn, fakeagent.FakeTokensOut, fakeagent.FakeCostUSD),
 			"attention-supervisor about the session by brout/: 0 in, 0 out, $none unpriced, failed",
 		}
 		if !slices.Equal(supervised, want) {

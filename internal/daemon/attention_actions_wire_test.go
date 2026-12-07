@@ -72,7 +72,7 @@ func attentionLine(a protocol.SessionAttention) string {
 	return a.Verdict.(string) + " (" + protocol.Deref(a.Label) + ") by " + a.Decider + ": " + a.Reason
 }
 
-const openLine = "open (unread report) by headless/claude-haiku-fake: the fix landed and only this session reports it"
+const openLine = "open (unread report) by headless/claude-sonnet-fake: the fix landed and only this session reports it"
 
 func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
@@ -97,7 +97,7 @@ func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 		t.Errorf("settling the turn an open verdict opened closed the agent at %s", closedAt)
 	}
 	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
-	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=settled"}; !slices.Equal(verdicts, want) {
+	if want := []string{"stop open (unread report) by headless/claude-sonnet-fake failure= follow_up=settled"}; !slices.Equal(verdicts, want) {
 		t.Errorf("attention records %q, want %q", verdicts, want)
 	}
 }
