@@ -1,0 +1,1 @@
+Three test-only guards for promises the daemon test trim left unprotected: a handover cannot widen a seed's authorization from outside the delegation chain, a task failure in one profile stays out of the other profiles' notification feeds, and a launch failure after the seed is planted still rings its caller. Each case was checked to fail under its one-line regression.
