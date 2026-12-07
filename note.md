@@ -1,0 +1,1 @@
+Main's macOS clippy step compiles again. d4b10391e removed the `use super::*` and helpers that the remaining macOS-only clip tests in `tests/wire/views/clips.rs` still call; Linux never compiles those tests, so the trim looked clean there. The `clips` module is now gated on macOS as a whole, so Linux no longer sees helpers it can't use.
