@@ -2,6 +2,12 @@ import * as Native from '@effect/ui-native/Native'
 import { ImageRefused, fetchAskImageData } from 'attn-phone-core/asks/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import {
+  inlineReplyCommand,
+  sendInlineReply,
+  type InlineReplyAction,
+  type InlineReplyOutcome,
+} from 'attn-phone-core/inlineReply'
+import {
   pairWithHome,
   runLink,
   type Link,
@@ -12,9 +18,17 @@ import {
   type TerminalRequest,
   type TerminalSink,
 } from 'attn-phone-core/link'
-import { Pairing, pairingFromCode, readPairingCode, type LinkTarget } from 'attn-phone-core/pairing'
+import {
+  Pairing,
+  linkTarget,
+  pairingFromCode,
+  pairingId as pairingIdOf,
+  readPairingCode,
+  type LinkTarget,
+} from 'attn-phone-core/pairing'
 import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
+import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import * as native from './native'
 import {
   pushTokenBody,
@@ -69,6 +83,202 @@ const keysKey = 'device-keys'
 const pushKeysKey = 'push-keys'
 type StoredPushKeys = Record<string, { readonly key: string; readonly pairing: string }>
 
+export const inlineReplyTaskKey = 'AttnInlineReply'
+
+let pushKeysWritten = Promise.resolve()
+
+const updateStoredPushKeys = (
+  keychain: native.AttnKeychain,
+  update: (stored: StoredPushKeys) => StoredPushKeys,
+) =>
+  (pushKeysWritten = pushKeysWritten
+    .catch(() => {})
+    .then(async () => {
+      const stored = await keychain.get(pushKeysKey)
+      const current: StoredPushKeys = stored === null ? {} : JSON.parse(stored)
+      const next = update(current)
+      if (JSON.stringify(next) !== JSON.stringify(current)) {
+        await keychain.set(pushKeysKey, JSON.stringify(next))
+      }
+    }))
+
+const keepStoredPushKey = (keychain: native.AttnKeychain, pairingId: string, pushKey: PushKey) =>
+  updateStoredPushKeys(keychain, (stored) => ({
+    ...Object.fromEntries(Object.entries(stored).filter(([, entry]) => entry.pairing !== pairingId)),
+    [pushKey.id]: { key: pushKey.key, pairing: pairingId },
+  }))
+
+const readExistingDeviceKeys = async (
+  keychain: native.AttnKeychain,
+  deviceName: string,
+): Promise<PhoneKeys | null> => {
+  const stored = await keychain.get(keysKey)
+  if (stored === null) return null
+  const { sign, noise } = JSON.parse(stored) as { sign: string; noise: string }
+  return phoneKeysFromSecrets(fromBase64Url(sign), fromBase64Url(noise), deviceName)
+}
+
+const readStoredPairings = async (
+  keychain: native.AttnKeychain,
+): Promise<{ readonly pairings: ReadonlyArray<Pairing>; readonly merged: boolean }> => {
+  const lists = keychain.getPairings
+    ? await keychain.getPairings()
+    : [await keychain.get(pairingsKey)].filter((stored) => stored !== null)
+  const decoded = lists.map((stored) => Schema.decodeSync(StoredPairings)(stored))
+  const pairings = decoded
+    .flat()
+    .filter((pairing, index, all) => all.findIndex((first) => first.id === pairing.id) === index)
+  return { pairings, merged: lists.length > 1 }
+}
+
+const stringField = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+const parseInlineReplyAction = (
+  raw: Partial<native.NativeInlineReply> | null | undefined,
+): InlineReplyAction | { readonly error: string } => {
+  const kind = stringField(raw?.action_kind)
+  switch (kind) {
+    case 'ask_choice':
+      return {
+        kind: 'ask_choice',
+        askId: stringField(raw?.ask_id),
+        questionKey: stringField(raw?.question_key),
+        choice: stringField(raw?.choice),
+      }
+    case 'ask_text':
+      return {
+        kind: 'ask_text',
+        askId: stringField(raw?.ask_id),
+        questionKey: stringField(raw?.question_key),
+        text: stringField(raw?.text),
+      }
+    case 'waiting_text':
+      return {
+        kind: 'waiting_text',
+        sessionId: stringField(raw?.session_id),
+        text: stringField(raw?.text),
+      }
+    default:
+      return { error: `unsupported notification reply action ${kind || '(empty)'}` }
+  }
+}
+
+export const handleInlineReply = async (
+  raw: native.NativeInlineReply,
+  options?: { readonly timeoutMs?: number },
+): Promise<InlineReplyOutcome> => {
+  const replyId = stringField(raw?.reply_id)
+  let outcome: InlineReplyOutcome
+  try {
+    const action = parseInlineReplyAction(raw)
+    if ('error' in action) {
+      outcome = { status: 'error', message: action.error }
+    } else {
+      const built = inlineReplyCommand(action)
+      if (!built.ok) {
+        outcome = { status: 'error', message: built.message }
+      } else {
+        const homeId = stringField(raw?.home_id).trim()
+        const profileId = stringField(raw?.profile_id).trim()
+        if (homeId === '' || profileId === '') {
+          outcome = { status: 'error', message: 'the notification is missing the home or profile id' }
+        } else {
+          const keychain = native.keychain()
+          const targetId = pairingIdOf(homeId, profileId)
+          const { pairings } = await readStoredPairings(keychain)
+          const pairing = pairings.find((candidate) => candidate.id === targetId)
+          if (pairing === undefined) {
+            outcome = {
+              status: 'error',
+              message: 'this home is no longer paired; open attn to check pairings',
+            }
+          } else {
+            const keys = await readExistingDeviceKeys(keychain, 'Phone')
+            if (keys === null) {
+              outcome = {
+                status: 'error',
+                message: 'this phone has no pairing keys; open attn to pair again',
+              }
+            } else {
+              let pushKeyWrite: Promise<void> | undefined
+              outcome = await sendInlineReply(
+                native.noiseCrypto(native.crypto()),
+                linkTarget(pairing),
+                keys,
+                action,
+                {
+                  ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+                  onPushKey: (pushKey) => {
+                    pushKeyWrite = keepStoredPushKey(keychain, pairing.id, pushKey)
+                  },
+                },
+              )
+              await pushKeyWrite?.catch(() => {})
+            }
+          }
+        }
+      }
+    }
+  } catch (error: unknown) {
+    outcome = { status: 'error', message: error instanceof Error ? error.message : String(error) }
+  }
+  if (replyId !== '') {
+    await Promise.resolve(
+      native
+        .push()
+        ?.completeInlineReply?.(replyId, outcome.status, outcome.status === 'ok' ? '' : outcome.message),
+    ).catch(() => {})
+  }
+  return outcome
+}
+
+type HeadlessGlobal = {
+  readonly RN$registerCallableModule?: (name: string, factory: () => object) => void
+  readonly RN$AppRegistry?: {
+    readonly runApplication?: (appKey: string, params: unknown) => void
+    readonly setSurfaceProps?: (appKey: string, params: unknown) => void
+  }
+  readonly RN$stopSurface?: (rootTag: number) => void
+}
+
+type HeadlessJsTaskSupport = {
+  readonly notifyTaskFinished: (taskId: number) => void
+}
+
+export const installInlineReplyHandler = (
+  run: (reply: native.NativeInlineReply) => Promise<InlineReplyOutcome> = handleInlineReply,
+): (() => void) => {
+  const headless = globalThis as HeadlessGlobal
+  headless.RN$registerCallableModule?.('AppRegistry', () => ({
+    runApplication: (appKey: string, params: unknown) =>
+      headless.RN$AppRegistry?.runApplication?.(appKey, params),
+    setSurfaceProps: (appKey: string, params: unknown) =>
+      headless.RN$AppRegistry?.setSurfaceProps?.(appKey, params),
+    unmountApplicationComponentAtRootTag: (rootTag: number) => headless.RN$stopSurface?.(rootTag),
+    startHeadlessTask: (taskId: number, taskKey: string, data: unknown) => {
+      const done = () =>
+        TurboModuleRegistry.get<HeadlessJsTaskSupport>('HeadlessJsTaskSupport')?.notifyTaskFinished(taskId)
+      if (taskKey !== inlineReplyTaskKey) {
+        done()
+        return
+      }
+      void Promise.resolve(run(data as native.NativeInlineReply))
+        .catch(() => {})
+        .finally(done)
+    },
+  }))
+  const push = native.push()
+  if (push === undefined) return () => {}
+  const pending = push.takePendingInlineReplies?.() ?? []
+  const subscription = push.addListener('onInlineReply', (reply) => {
+    void run(reply)
+  })
+  for (const reply of pending) {
+    void run(reply)
+  }
+  return () => subscription.remove()
+}
+
 export class Phone extends Context.Service<
   Phone,
   {
@@ -116,11 +326,8 @@ export class Phone extends Context.Service<
         [...attachments].filter((attachment) => attachment.pairingId === pairingId)
 
       const loadOrCreateKeys = async (): Promise<PhoneKeys> => {
-        const stored = await keychain.get(keysKey)
-        if (stored !== null) {
-          const { sign, noise } = JSON.parse(stored) as { sign: string; noise: string }
-          return phoneKeysFromSecrets(fromBase64Url(sign), fromBase64Url(noise), deviceName)
-        }
+        const existing = await readExistingDeviceKeys(keychain, deviceName)
+        if (existing !== null) return existing
         const { signSecret, noiseSecret } = randomPhoneKeySecrets()
         await keychain.set(
           keysKey,
@@ -135,25 +342,10 @@ export class Phone extends Context.Service<
           throw error
         }))
 
-      let pushKeysWritten = Promise.resolve()
-      const updatePushKeys = (update: (stored: StoredPushKeys) => StoredPushKeys) =>
-        (pushKeysWritten = pushKeysWritten
-          .catch(() => {})
-          .then(async () => {
-            const stored = await keychain.get(pushKeysKey)
-            const current: StoredPushKeys = stored === null ? {} : JSON.parse(stored)
-            const next = update(current)
-            if (JSON.stringify(next) !== JSON.stringify(current)) {
-              await keychain.set(pushKeysKey, JSON.stringify(next))
-            }
-          }))
       const keepPushKey = (pairingId: string, pushKey: PushKey) =>
-        updatePushKeys((stored) => ({
-          ...Object.fromEntries(Object.entries(stored).filter(([, entry]) => entry.pairing !== pairingId)),
-          [pushKey.id]: { key: pushKey.key, pairing: pairingId },
-        }))
+        keepStoredPushKey(keychain, pairingId, pushKey)
       const forgetPushKeysOutside = (pairings: ReadonlyArray<Pairing>) =>
-        updatePushKeys((stored) =>
+        updateStoredPushKeys(keychain, (stored) =>
           Object.fromEntries(
             Object.entries(stored).filter(([, entry]) =>
               pairings.some((pairing) => pairing.id === entry.pairing),
@@ -181,20 +373,11 @@ export class Phone extends Context.Service<
 
       return {
         loadPairings: Effect.gen(function* () {
-          const lists = yield* Effect.tryPromise({
-            try: async () =>
-              keychain.getPairings
-                ? keychain.getPairings()
-                : [await keychain.get(pairingsKey)].filter((stored) => stored !== null),
+          const { pairings, merged } = yield* Effect.tryPromise({
+            try: () => readStoredPairings(keychain),
             catch: phoneError,
           })
-          const decoded = yield* Effect.forEach(lists, (stored) =>
-            Schema.decodeEffect(StoredPairings)(stored).pipe(Effect.mapError(phoneError)),
-          )
-          const pairings = decoded
-            .flat()
-            .filter((pairing, index, all) => all.findIndex((first) => first.id === pairing.id) === index)
-          if (lists.length > 1) yield* savePairings(pairings)
+          if (merged) yield* savePairings(pairings)
           return pairings
         }),
         savePairings,

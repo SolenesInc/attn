@@ -347,22 +347,41 @@ func (s *PhoneSocket) HelloAt(api int) homegateway.HomeGatewayWelcome {
 	return welcome
 }
 
+// PushAskChoice is one choice carried inside a push note's ask metadata.
+type PushAskChoice struct {
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+// PushAskMeta is the single-question metadata carried inside an ask push note.
+type PushAskMeta struct {
+	QuestionKey   string          `json:"question_key,omitempty"`
+	QuestionKind  string          `json:"question_kind,omitempty"`
+	Prompt        string          `json:"prompt,omitempty"`
+	Choices       []PushAskChoice `json:"choices,omitempty"`
+	Recommended   string          `json:"recommended,omitempty"`
+	QuestionCount int             `json:"question_count"`
+	InlineReply   bool            `json:"inline_reply,omitempty"`
+}
+
 // PushNote is what a phone's Notification Service Extension reads after it opens a push.
 type PushNote struct {
-	V           int    `json:"v"`
-	Type        string `json:"type"`
-	ID          string `json:"id"`
-	Time        int64  `json:"time"`
-	HomeID      string `json:"home_id"`
-	HomeName    string `json:"home_name"`
-	ProfileID   string `json:"profile_id"`
-	ProfileName string `json:"profile_name"`
-	SessionID   string `json:"session_id"`
-	Title       string `json:"title"`
-	Kind        string `json:"kind"`
-	Text        string `json:"text"`
-	AskID       string `json:"ask_id"`
-	Truncated   bool   `json:"truncated"`
+	V           int          `json:"v"`
+	Type        string       `json:"type"`
+	ID          string       `json:"id"`
+	Time        int64        `json:"time"`
+	HomeID      string       `json:"home_id"`
+	HomeName    string       `json:"home_name"`
+	ProfileID   string       `json:"profile_id"`
+	ProfileName string       `json:"profile_name"`
+	SessionID   string       `json:"session_id"`
+	Title       string       `json:"title"`
+	Kind        string       `json:"kind"`
+	Text        string       `json:"text"`
+	AskID       string       `json:"ask_id"`
+	Ask         *PushAskMeta `json:"ask,omitempty"`
+	InlineReply bool         `json:"inline_reply"`
+	Truncated   bool         `json:"truncated"`
 }
 
 // PushClear is what a phone opens from a silent clear push.

@@ -107,6 +107,9 @@ type HomeGatewayAskAnswerResult struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
+	// Gone corresponds to the JSON schema field "gone".
+	Gone *bool `json:"gone,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 }

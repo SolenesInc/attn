@@ -464,6 +464,7 @@ export const runLink = (
   let retryMs = firstRetryMs
   let retry: ReturnType<typeof setTimeout> | undefined
   let socket: Socket | undefined
+  let closed = false
   let api = 0
   const terminals = new Map<string, Attached>()
 
@@ -515,8 +516,10 @@ export const runLink = (
       onTerminal,
       (reason, final, revoked) => {
         api = 0
+        if (closed) return
         if (final) return onEvent({ _tag: 'Closed', reason, revoked })
         onEvent({ _tag: 'Lost', reason })
+        if (closed) return
         retry = setTimeout(attempt, retryMs)
         retryMs = Math.min(retryMs * 2, maxRetryMs)
       },
@@ -525,6 +528,7 @@ export const runLink = (
   attempt()
   return {
     close: () => {
+      closed = true
       clearTimeout(retry)
       terminals.clear()
       socket?.close()

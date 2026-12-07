@@ -472,18 +472,18 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 		t.Fatalf("the phone shows the question %+v, want it still q1", amended[0].Parts[1].Question)
 	}
 
-	if crossed := phone.answer(sideAsk.ID, nil, "from the phone"); crossed.Error == nil {
-		t.Fatal("the phone answered an ask of another profile")
+	if crossed := phone.answer(sideAsk.ID, nil, "from the phone"); crossed.Error == nil || !protocol.Deref(crossed.Gone) {
+		t.Fatalf("the phone answered an ask of another profile: %+v, want error with gone=true", crossed)
 	}
-	if result := phone.answer(asked.ID, []homegateway.HomeGatewayAskAnswer{{Key: "q1", Picked: []string{"Postgres"}}}, "Keep it boring."); result.Error != nil {
-		t.Fatalf("answering from the phone failed: %s", *result.Error)
+	if result := phone.answer(asked.ID, []homegateway.HomeGatewayAskAnswer{{Key: "q1", Picked: []string{"Postgres"}}}, "Keep it boring."); result.Error != nil || result.Gone != nil {
+		t.Fatalf("answering from the phone failed: %+v", result)
 	}
 	replied := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 && asks[0].Reply != nil })
 	if !slices.Equal(replied[0].Reply.Answers[0].Picked, []string{"Postgres"}) || protocol.Deref(replied[0].Reply.Note) != "Keep it boring." || replied[0].Reply.AnsweredAt.IsZero() {
 		t.Fatalf("after the answer the phone shows %+v, want the reply with Postgres and the note", replied)
 	}
-	if again := phone.answer(asked.ID, nil, "twice"); again.Error == nil || *again.Error != "this ask was already answered or withdrawn" {
-		t.Fatalf("a second answer got %+v, want the desktop's refusal", again)
+	if again := phone.answer(asked.ID, nil, "twice"); again.Error == nil || *again.Error != "this ask was already answered or withdrawn" || !protocol.Deref(again.Gone) {
+		t.Fatalf("a second answer got %+v, want the desktop's refusal with gone=true", again)
 	}
 
 	typed := agent.Prompted()

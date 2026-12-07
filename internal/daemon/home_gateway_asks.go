@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -213,6 +214,9 @@ func (d *Daemon) homeGatewayAnswerAsk(conn *homeGatewayConn, command homegateway
 	if err != nil {
 		d.logf("asks: answer to %s from the phone refused: %v", command.AskID, err)
 		result.Error = protocol.Ptr(err.Error())
+		if errors.Is(err, errAskGone) {
+			result.Gone = protocol.Ptr(true)
+		}
 	}
 	return homeGatewaySend(conn, result)
 }

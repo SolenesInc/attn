@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"reflect"
 	"regexp"
 	"slices"
 	"testing"
@@ -139,8 +140,32 @@ func TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly(t *testing.T) 
 	seen := 0
 	asks := awaitPushesUntil(t, cloud, phones, func(openedPush) bool { seen++; return seen == 2 })
 	for _, p := range asks {
-		if wantAsk := (testworld.PushNote{V: 1, Type: "note", ID: "a:" + askID[1], Time: p.note.Time, HomeID: p.note.HomeID, HomeName: p.note.HomeName, ProfileID: home, ProfileName: p.note.ProfileName, SessionID: builder, Title: "builder", Kind: "ask", Text: "Which store keeps the cache?", AskID: askID[1]}); p.note != wantAsk || p.note.Time <= 0 || p.phone == phones[2].PhoneID() {
-			t.Errorf("ask push to %s = %+v, want %+v to a phone of the asking session's profile", p.phone, p.note, wantAsk)
+		wantAsk := testworld.PushNote{
+			V:           1,
+			Type:        "note",
+			ID:          "a:" + askID[1],
+			Time:        p.note.Time,
+			HomeID:      p.note.HomeID,
+			HomeName:    p.note.HomeName,
+			ProfileID:   home,
+			ProfileName: p.note.ProfileName,
+			SessionID:   builder,
+			Title:       "builder",
+			Kind:        "ask",
+			Text:        "Which store keeps the cache?",
+			AskID:       askID[1],
+			InlineReply: true,
+			Ask: &testworld.PushAskMeta{
+				QuestionKey:   "q1",
+				QuestionKind:  "one",
+				Prompt:        "Which store keeps the cache?",
+				Choices:       []testworld.PushAskChoice{{Label: "Postgres"}, {Label: "Redis"}},
+				QuestionCount: 1,
+				InlineReply:   true,
+			},
+		}
+		if !reflect.DeepEqual(p.note, wantAsk) || p.note.Time <= 0 || p.phone == phones[2].PhoneID() {
+			t.Errorf("ask push to %s = %+v (ask=%+v), want %+v (ask=%+v) to a phone of the asking session's profile", p.phone, p.note, p.note.Ask, wantAsk, wantAsk.Ask)
 		}
 	}
 	if asks[0].phone == asks[1].phone {

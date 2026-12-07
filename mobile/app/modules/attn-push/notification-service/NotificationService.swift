@@ -3,11 +3,27 @@ import Foundation
 import Security
 import UserNotifications
 
+struct PushAskChoice: Decodable {
+  let label: String
+  let description: String?
+}
+
+struct PushAskMeta: Decodable {
+  let question_key: String?
+  let question_kind: String?
+  let prompt: String?
+  let choices: [PushAskChoice]?
+  let recommended: String?
+  let question_count: Int?
+  let inline_reply: Bool?
+}
+
 struct PushNote: Decodable {
   let type: String?
   let id: String?
   let time: Int64?
   let truncated: Bool?
+  let inline_reply: Bool?
   let home_id: String
   let home_name: String
   let profile_id: String
@@ -17,6 +33,7 @@ struct PushNote: Decodable {
   let kind: String
   let text: String
   let ask_id: String?
+  let ask: PushAskMeta?
 }
 
 struct StoredPushKey: Decodable {
@@ -80,14 +97,19 @@ enum SealedNote {
 }
 
 class NotificationService: UNNotificationServiceExtension {
+  private static let categoryTextReply = "ATTN_TEXT_REPLY"
+  private static let categoryAskYesNo = "ATTN_ASK_YES_NO"
+  private static let categoryAskRecommended = "ATTN_ASK_RECOMMENDED"
+  private static let maxInlineChoices = 3
+
   override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
     guard let note = SealedNote.open(request.content.userInfo, pushKeys: SealedNote.pushKeys()),
       let content = request.content.mutableCopy() as? UNMutableNotificationContent
     else { return contentHandler(request.content) }
     content.title = note.title.isEmpty ? "attn" : note.title
     content.subtitle = [note.home_name, note.profile_name].filter { !$0.isEmpty }.joined(separator: " · ")
-    content.body = Self.body(note)
     content.threadIdentifier = note.home_id + "/" + note.profile_id
+    content.categoryIdentifier = ""
     var userInfo: [AnyHashable: Any] = [
       "home_id": note.home_id,
       "profile_id": note.profile_id,
@@ -98,18 +120,96 @@ class NotificationService: UNNotificationServiceExtension {
     if let type = note.type, !type.isEmpty { userInfo["type"] = type }
     if let id = note.id, !id.isEmpty { userInfo["id"] = id }
     if let time = note.time { userInfo["time"] = time }
-    content.userInfo = userInfo
-    if let id = note.id, !id.isEmpty, let time = note.time,
-      let clearedAt = SealedNote.tombstone(for: note.home_id + "/" + id),
-      clearedAt >= time
-    {
+    let tombstoned: Bool = {
+      guard let id = note.id, !id.isEmpty, let time = note.time,
+        let clearedAt = SealedNote.tombstone(for: note.home_id + "/" + id)
+      else { return false }
+      return clearedAt >= time
+    }()
+    if tombstoned {
       content.sound = nil
       content.interruptionLevel = .passive
+    } else {
+      Self.configureInlineReply(note: note, content: content, userInfo: &userInfo)
     }
+    content.body = Self.body(note, categoryIdentifier: content.categoryIdentifier)
+    content.userInfo = userInfo
     contentHandler(content)
   }
 
-  static func body(_ note: PushNote) -> String {
+  static func configureInlineReply(
+    note: PushNote,
+    content: UNMutableNotificationContent,
+    userInfo: inout [AnyHashable: Any]
+  ) {
+    content.categoryIdentifier = ""
+    guard note.truncated != true, note.inline_reply == true else { return }
+    switch note.kind {
+    case "waiting":
+      guard !note.session_id.isEmpty else { return }
+      content.categoryIdentifier = categoryTextReply
+      userInfo["inline_action_kind"] = "waiting_text"
+    case "ask":
+      guard let askId = note.ask_id, !askId.isEmpty,
+        let ask = note.ask,
+        ask.inline_reply == true,
+        ask.question_count == 1,
+        let questionKey = ask.question_key, !questionKey.isEmpty,
+        let questionKind = ask.question_kind
+      else { return }
+      switch questionKind {
+      case "text":
+        content.categoryIdentifier = categoryTextReply
+        userInfo["inline_action_kind"] = "ask_text"
+        userInfo["question_key"] = questionKey
+      case "one":
+        let choices = ask.choices ?? []
+        guard !choices.isEmpty, choices.count <= maxInlineChoices else { return }
+        if let pair = yesNoLabels(choices) {
+          content.categoryIdentifier = categoryAskYesNo
+          userInfo["inline_action_kind"] = "ask_choice"
+          userInfo["question_key"] = questionKey
+          userInfo["yes_label"] = pair.yes
+          userInfo["no_label"] = pair.no
+        } else if let recommended = recommendedChoiceLabel(ask.recommended, in: choices) {
+          content.categoryIdentifier = categoryAskRecommended
+          userInfo["inline_action_kind"] = "ask_choice"
+          userInfo["question_key"] = questionKey
+          userInfo["recommended_label"] = recommended
+        }
+      default:
+        return
+      }
+    default:
+      return
+    }
+  }
+
+  private static func yesNoLabels(_ choices: [PushAskChoice]) -> (yes: String, no: String)? {
+    guard choices.count == 2 else { return nil }
+    var yesLabel: String?
+    var noLabel: String?
+    for choice in choices {
+      switch choice.label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+      case "yes": yesLabel = choice.label
+      case "no": noLabel = choice.label
+      default: return nil
+      }
+    }
+    guard let yes = yesLabel, let no = noLabel else { return nil }
+    return (yes, no)
+  }
+
+  private static func recommendedChoiceLabel(_ recommended: String?, in choices: [PushAskChoice]) -> String? {
+    guard let raw = recommended?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+      return nil
+    }
+    return choices.first {
+      $0.label.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(raw) == .orderedSame
+    }?.label
+  }
+
+  static func body(_ note: PushNote, categoryIdentifier: String = "") -> String {
     let label: String
     switch note.kind {
     case "needs_approval": label = "needs approval"
@@ -117,7 +217,40 @@ class NotificationService: UNNotificationServiceExtension {
     case "run_failed": label = "run failed"
     default: label = "waiting"
     }
-    return note.text.isEmpty ? label : label + ": " + note.text
+    guard note.kind == "ask",
+      note.truncated != true,
+      note.inline_reply == true,
+      let ask = note.ask,
+      ask.inline_reply == true
+    else {
+      return note.text.isEmpty ? label : label + ": " + note.text
+    }
+    var lines: [String] = []
+    let prompt = ask.prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !prompt.isEmpty && prompt != note.text {
+      if note.text.isEmpty || (note.text.hasSuffix("…") && prompt.hasPrefix(String(note.text.dropLast()))) {
+        lines.append(label + ": " + prompt)
+      } else {
+        lines.append(label + ": " + note.text)
+        lines.append(prompt)
+      }
+    } else {
+      lines.append(note.text.isEmpty ? label : label + ": " + note.text)
+    }
+    if let choices = ask.choices {
+      for choice in choices {
+        if let desc = choice.description?.trimmingCharacters(in: .whitespacesAndNewlines), !desc.isEmpty {
+          lines.append("\(choice.label): \(desc)")
+        }
+      }
+    }
+    if categoryIdentifier == categoryAskRecommended,
+      let choices = ask.choices,
+      let recommended = recommendedChoiceLabel(ask.recommended, in: choices)
+    {
+      lines.append("Recommended: \(recommended)")
+    }
+    return lines.joined(separator: "\n")
   }
 }
 

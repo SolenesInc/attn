@@ -9,7 +9,7 @@ type AttnCrypto = {
   readonly open: (key: Uint8Array, nonce: Uint8Array, ad: Uint8Array, sealed: Uint8Array) => Uint8Array
 }
 
-type AttnKeychain = {
+export type AttnKeychain = {
   readonly get: (key: string) => Promise<string | null>
   readonly set: (key: string, value: string) => Promise<void>
   readonly getPairings?: () => Promise<ReadonlyArray<string>>
@@ -34,15 +34,41 @@ export type PushTarget =
 
 export type NativeTap = Readonly<Record<'home_id' | 'profile_id' | 'session_id' | 'ask_id', string>>
 
+export type NativeInlineReplyStatus = 'ok' | 'gone' | 'error'
+
+export type NativeInlineReply = Readonly<
+  Record<
+    | 'reply_id'
+    | 'notification_id'
+    | 'home_id'
+    | 'profile_id'
+    | 'session_id'
+    | 'ask_id'
+    | 'action_kind'
+    | 'question_key'
+    | 'choice'
+    | 'text'
+    | 'title',
+    string
+  >
+>
+
 type AttnPush = {
   readonly target: () => Promise<PushTarget>
   readonly requestPermission: () => Promise<{ readonly granted: boolean }>
   readonly token: () => Promise<string>
   readonly launchTap: () => NativeTap | null
+  readonly takePendingInlineReplies?: () => ReadonlyArray<NativeInlineReply>
+  readonly completeInlineReply?: (
+    replyId: string,
+    status: NativeInlineReplyStatus,
+    message: string,
+  ) => Promise<void>
   readonly reconcile?: (homeId: string, profileId: string, activeIds: ReadonlyArray<string>) => Promise<void>
   readonly addListener: {
     (event: 'onToken', listener: (event: { readonly token: string }) => void): NativeSubscription
     (event: 'onTap', listener: (event: NativeTap) => void): NativeSubscription
+    (event: 'onInlineReply', listener: (event: NativeInlineReply) => void): NativeSubscription
   }
 }
 

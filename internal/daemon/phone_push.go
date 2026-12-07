@@ -41,9 +41,13 @@ const phonePushFreshFor = 2 * time.Minute
 // cloudlink.MaxPushPlaintextBytes, enforced by fitPhonePushNote.
 // phonePushFallbackNameBytes caps title, home_name, and profile_name in the hard fallback floor (3 * 64 = 192 B
 // of JSON string content, leaving >2.5 KB for core IDs and envelope fields).
+// phonePushInlineMaxChoices matches Android's 3-button notification action row.
+// phonePushInlineChoiceMaxRunes bounds inline choice labels to short phrases that stay readable on action buttons.
 const (
-	phonePushWaitingTextRunes  = 300
-	phonePushFallbackNameBytes = 64
+	phonePushWaitingTextRunes     = 300
+	phonePushFallbackNameBytes    = 64
+	phonePushInlineMaxChoices     = 3
+	phonePushInlineChoiceMaxRunes = 40
 )
 
 // sentPhonePushRetention bounds how long orphaned sent_phone_pushes rows stay on disk when no clear fact runs.
@@ -70,21 +74,38 @@ type phonePushClear struct {
 	Time      int64    `json:"time"`
 }
 
+type phonePushAskChoice struct {
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+type phonePushAskMeta struct {
+	QuestionKey   string               `json:"question_key,omitempty"`
+	QuestionKind  string               `json:"question_kind,omitempty"`
+	Prompt        string               `json:"prompt,omitempty"`
+	Choices       []phonePushAskChoice `json:"choices,omitempty"`
+	Recommended   string               `json:"recommended,omitempty"`
+	QuestionCount int                  `json:"question_count"`
+	InlineReply   bool                 `json:"inline_reply,omitempty"`
+}
+
 type phonePushNote struct {
-	V           int    `json:"v"`
-	Type        string `json:"type"`
-	ID          string `json:"id"`
-	Time        int64  `json:"time"`
-	HomeID      string `json:"home_id"`
-	HomeName    string `json:"home_name"`
-	ProfileID   string `json:"profile_id"`
-	ProfileName string `json:"profile_name"`
-	SessionID   string `json:"session_id"`
-	Title       string `json:"title"`
-	Kind        string `json:"kind"`
-	Text        string `json:"text"`
-	AskID       string `json:"ask_id,omitempty"`
-	Truncated   bool   `json:"truncated,omitempty"`
+	V           int               `json:"v"`
+	Type        string            `json:"type"`
+	ID          string            `json:"id"`
+	Time        int64             `json:"time"`
+	HomeID      string            `json:"home_id"`
+	HomeName    string            `json:"home_name"`
+	ProfileID   string            `json:"profile_id"`
+	ProfileName string            `json:"profile_name"`
+	SessionID   string            `json:"session_id"`
+	Title       string            `json:"title"`
+	Kind        string            `json:"kind"`
+	Text        string            `json:"text"`
+	AskID       string            `json:"ask_id,omitempty"`
+	Ask         *phonePushAskMeta `json:"ask,omitempty"`
+	InlineReply bool              `json:"inline_reply,omitempty"`
+	Truncated   bool              `json:"truncated,omitempty"`
 
 	freshUntil       time.Time
 	episode          string
@@ -807,18 +828,36 @@ func phonePushCollapseID(profileID, id string) string {
 
 func (d *Daemon) sessionNote(ctx context.Context, session *protocol.Session, kind, episode string) phonePushNote {
 	var text string
+	inlineReply := false
 	if kind == phonePushWaiting {
 		text = lastParagraphTail(d.lastAssistantMessage(ctx, session.ID), phonePushWaitingTextRunes)
+		inlineReply = d.sessionInlineReplyEligible(session)
 	}
 	return phonePushNote{
-		ID:        "s:" + string(session.ID),
-		ProfileID: session.ProfileID,
-		SessionID: string(session.ID),
-		Title:     strings.TrimSpace(d.phoneSessionTitle(session)),
-		Kind:      kind,
-		Text:      text,
-		episode:   episode,
+		ID:          "s:" + string(session.ID),
+		ProfileID:   session.ProfileID,
+		SessionID:   string(session.ID),
+		Title:       strings.TrimSpace(d.phoneSessionTitle(session)),
+		Kind:        kind,
+		Text:        text,
+		InlineReply: inlineReply,
+		episode:     episode,
 	}
+}
+
+func (d *Daemon) sessionInlineReplyEligible(session *protocol.Session) bool {
+	if session == nil || d.store.GetSessionExit(session.ID) != nil {
+		return false
+	}
+	if host := protocol.Deref(session.Host); host != "" {
+		if _, _, err := d.outpostConn(host); err != nil {
+			return false
+		}
+	}
+	if _, launching := d.store.SessionLaunches()[session.ID]; launching {
+		return false
+	}
+	return d.primaryTerminal(session.ID) != ""
 }
 
 func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
@@ -842,17 +881,82 @@ func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
 		}
 		title = d.phoneSessionTitle(session)
 	}
+	askMeta, inlineReply := phonePushAskMetadata(shown)
 	return phonePushNote{
-		ID:         "a:" + askID,
-		ProfileID:  shown.profileID,
-		SessionID:  string(stored.SessionID),
-		Title:      strings.TrimSpace(title),
-		Kind:       phonePushAsk,
-		Text:       strings.TrimSpace(ask.Plain(stored.Subject)),
-		AskID:      askID,
-		freshUntil: created.Add(phonePushFreshFor),
-		attention:  true,
+		ID:          "a:" + askID,
+		ProfileID:   shown.profileID,
+		SessionID:   string(stored.SessionID),
+		Title:       strings.TrimSpace(title),
+		Kind:        phonePushAsk,
+		Text:        strings.TrimSpace(ask.Plain(stored.Subject)),
+		AskID:       askID,
+		Ask:         askMeta,
+		InlineReply: inlineReply,
+		freshUntil:  created.Add(phonePushFreshFor),
+		attention:   true,
 	}, true
+}
+
+func phonePushAskMetadata(shown shownAsk) (*phonePushAskMeta, bool) {
+	questions := ask.Questions(shown.wire.Parts)
+	meta := &phonePushAskMeta{QuestionCount: len(questions)}
+	if len(questions) != 1 {
+		return meta, false
+	}
+	q := questions[0]
+	meta.QuestionKey = q.Key
+	meta.QuestionKind = string(q.Kind)
+	meta.Prompt = strings.TrimSpace(ask.Plain(q.Prompt))
+	meta.Recommended = strings.TrimSpace(protocol.Deref(q.Recommended))
+	if len(q.Choices) > 0 {
+		meta.Choices = make([]phonePushAskChoice, 0, len(q.Choices))
+		for _, choice := range q.Choices {
+			meta.Choices = append(meta.Choices, phonePushAskChoice{
+				Label:       choice.Label,
+				Description: strings.TrimSpace(ask.Plain(protocol.Deref(choice.Description))),
+			})
+		}
+	}
+	eligible := askInlineReplyEligible(shown, q)
+	meta.InlineReply = eligible
+	return meta, eligible
+}
+
+func askInlineReplyEligible(shown shownAsk, q protocol.AskQuestion) bool {
+	if protocol.Deref(shown.wire.Stranded) || shown.wire.Re != nil || len(shown.wire.References) > 0 {
+		return false
+	}
+	if len(ask.ImagePaths(shown.wire.Parts, shown.stored.BaseDir)) > 0 {
+		return false
+	}
+	if strings.TrimSpace(protocol.Deref(q.Context)) != "" {
+		return false
+	}
+	for _, part := range shown.wire.Parts {
+		if part.Markdown != nil && strings.TrimSpace(*part.Markdown) != "" {
+			return false
+		}
+	}
+	if q.Key == "" || strings.TrimSpace(q.Prompt) == "" {
+		return false
+	}
+	switch q.Kind {
+	case protocol.AskQuestionKindText:
+		return true
+	case protocol.AskQuestionKindOne:
+		if len(q.Choices) == 0 || len(q.Choices) > phonePushInlineMaxChoices {
+			return false
+		}
+		for _, choice := range q.Choices {
+			label := strings.TrimSpace(choice.Label)
+			if label == "" || utf8.RuneCountInString(label) > phonePushInlineChoiceMaxRunes {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func (d *Daemon) phoneSessionTitle(session *protocol.Session) string {
@@ -883,15 +987,100 @@ func lastParagraphTail(text string, limit int) string {
 	return "…" + strings.TrimSpace(string(runes[len(runes)-limit+1:]))
 }
 
+func clonePhonePushAsk(note phonePushNote) phonePushNote {
+	if note.Ask == nil {
+		return note
+	}
+	copied := *note.Ask
+	if len(copied.Choices) > 0 {
+		copied.Choices = append([]phonePushAskChoice(nil), copied.Choices...)
+	}
+	note.Ask = &copied
+	return note
+}
+
+func clearPhonePushInlineReply(note *phonePushNote) bool {
+	changed := note.InlineReply
+	note.InlineReply = false
+	if note.Ask != nil && note.Ask.InlineReply {
+		note.Ask.InlineReply = false
+		changed = true
+	}
+	return changed
+}
+
 func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
+	if note.Truncated && (note.InlineReply || (note.Ask != nil && note.Ask.InlineReply)) {
+		note = clonePhonePushAsk(note)
+		clearPhonePushInlineReply(&note)
+	}
 	raw, err := json.Marshal(note)
 	if err != nil || len(raw) <= maxBytes {
 		return raw, err
 	}
 
+	note = clonePhonePushAsk(note)
+	note.Truncated = true
+
+	if clearPhonePushInlineReply(&note) {
+		raw, err = json.Marshal(note)
+		if err != nil || len(raw) <= maxBytes {
+			return raw, err
+		}
+	}
+
+	if note.Ask != nil && len(note.Ask.Choices) > 0 {
+		droppedDesc := false
+		for i := range note.Ask.Choices {
+			if note.Ask.Choices[i].Description != "" {
+				note.Ask.Choices[i].Description = ""
+				droppedDesc = true
+			}
+		}
+		if droppedDesc {
+			raw, err = json.Marshal(note)
+			if err != nil || len(raw) <= maxBytes {
+				return raw, err
+			}
+		}
+	}
+
 	if note.Kind == phonePushWaiting && note.Text != "" {
 		note.Text = ""
-		note.Truncated = true
+		raw, err = json.Marshal(note)
+		if err != nil || len(raw) <= maxBytes {
+			return raw, err
+		}
+	}
+
+	if note.Ask != nil && note.Ask.Prompt != "" {
+		originalPrompt := note.Ask.Prompt
+		note.Ask.Prompt = "x"
+		withOne, err := json.Marshal(note)
+		if err != nil {
+			return nil, err
+		}
+		note.Ask.Prompt = ""
+		if avail := maxBytes - (len(withOne) - 1); avail > 0 {
+			note.Ask.Prompt = clipToJSONBytes(originalPrompt, avail)
+		}
+		raw, err = json.Marshal(note)
+		if err != nil || len(raw) <= maxBytes {
+			return raw, err
+		}
+	}
+
+	if note.Ask != nil && len(note.Ask.Choices) > 0 {
+		note.Ask.Choices = nil
+		note.Ask.Recommended = ""
+		raw, err = json.Marshal(note)
+		if err != nil || len(raw) <= maxBytes {
+			return raw, err
+		}
+	}
+
+	if note.Ask != nil && note.Ask.Recommended != "" {
+		note.Ask.Recommended = ""
 		raw, err = json.Marshal(note)
 		if err != nil || len(raw) <= maxBytes {
 			return raw, err
@@ -901,7 +1090,6 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 	if note.Kind != phonePushWaiting && note.Text != "" {
 		originalText := note.Text
 		note.Text = ""
-		note.Truncated = true
 		base, err := json.Marshal(note)
 		if err != nil {
 			return nil, err
@@ -916,7 +1104,7 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 	}
 
 	note.Text = ""
-	note.Truncated = true
+	note.Ask = nil
 	note.Title = clipToJSONBytes(note.Title, phonePushFallbackNameBytes)
 	note.HomeName = clipToJSONBytes(note.HomeName, phonePushFallbackNameBytes)
 	note.ProfileName = clipToJSONBytes(note.ProfileName, phonePushFallbackNameBytes)

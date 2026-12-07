@@ -17,15 +17,22 @@ class AttnPushModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("AttnPush")
 
-    Events("onToken", "onTap")
+    Events("onToken", "onTap", "onInlineReply")
 
     OnCreate { AttnMessagingService.onToken = { token -> sendEvent("onToken", mapOf("token" to token)) } }
 
-    OnDestroy { AttnMessagingService.onToken = null }
+    OnDestroy {
+      AttnMessagingService.onToken = null
+      InlineReply.listen(null)
+    }
 
     OnStartObserving("onTap") { Tap.listen { tap -> sendEvent("onTap", tap) } }
 
     OnStopObserving("onTap") { Tap.listen(null) }
+
+    OnStartObserving("onInlineReply") { InlineReply.listen { reply -> sendEvent("onInlineReply", reply) } }
+
+    OnStopObserving("onInlineReply") { InlineReply.listen(null) }
 
     AsyncFunction("target") { mapOf("platform" to "fcm") }
 
@@ -55,6 +62,10 @@ class AttnPushModule : Module() {
 
     Function("launchTap") { Tap.takeKept() }
 
+    AsyncFunction("completeInlineReply") { replyId: String, status: String, message: String ->
+      InlineReply.complete(context, replyId, status, message)
+    }
+
     AsyncFunction("reconcile") { homeId: String, profileId: String, activeIds: List<String> ->
       AttnMessagingService.reconcile(context, homeId, profileId, activeIds)
     }
@@ -82,11 +93,15 @@ internal object Tap {
   @Synchronized fun takeKept() = kept.also { kept = null }
 
   fun put(intent: Intent, note: PushNote) {
+    put(intent, note.homeId, note.profileId, note.sessionId, note.askId)
+  }
+
+  fun put(intent: Intent, homeId: String, profileId: String, sessionId: String, askId: String) {
     intent.putExtra(marker, true)
-    intent.putExtra("home_id", note.homeId)
-    intent.putExtra("profile_id", note.profileId)
-    intent.putExtra("session_id", note.sessionId)
-    intent.putExtra("ask_id", note.askId)
+    intent.putExtra("home_id", homeId)
+    intent.putExtra("profile_id", profileId)
+    intent.putExtra("session_id", sessionId)
+    intent.putExtra("ask_id", askId)
   }
 
   fun from(intent: Intent): Map<String, String>? {

@@ -6,9 +6,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import codes.attn.crypto.PushSeal
 import codes.attn.keychain.SealedFiles
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -49,6 +51,8 @@ class AttnMessagingService : FirebaseMessagingService() {
     private const val extraProfileId = "codes.attn.push.profile_id"
     private const val extraId = "codes.attn.push.id"
 
+    private const val maxInlineChoices = 3
+
     fun show(context: Context, tag: String, note: PushNote?) {
       val manager = context.getSystemService(NotificationManager::class.java) ?: return
       val notificationTag = note?.let { n -> n.id?.let { id -> "${n.homeId}/$id" } } ?: tag
@@ -88,6 +92,9 @@ class AttnMessagingService : FirebaseMessagingService() {
         .setAutoCancel(true)
         .setContentIntent(tap)
       if (note != null) {
+        if (note.expandedBody != note.body) {
+          builder.setStyle(NotificationCompat.BigTextStyle().bigText(note.expandedBody))
+        }
         builder.addExtras(
           Bundle().apply {
             putString(extraHomeId, note.homeId)
@@ -96,8 +103,122 @@ class AttnMessagingService : FirebaseMessagingService() {
             if (incomingTime != null) putLong(extraTime, incomingTime)
           },
         )
+        addInlineReplyActions(context, builder, notificationTag, note)
       }
       manager.notify(notificationTag, 0, builder.build())
+    }
+
+    private fun addInlineReplyActions(
+      context: Context,
+      builder: NotificationCompat.Builder,
+      notificationTag: String,
+      note: PushNote,
+    ) {
+      if (note.truncated || !note.inlineReply) return
+      when (note.kind) {
+        "waiting" -> {
+          if (note.sessionId.isEmpty()) return
+          builder.addAction(textReplyAction(context, notificationTag, note, "waiting_text", ""))
+        }
+        "ask" -> {
+          val ask = note.ask ?: return
+          if (!ask.inlineReply || ask.questionCount != 1 || note.askId.isEmpty()) return
+          val questionKey = ask.questionKey ?: return
+          when (ask.questionKind) {
+            "text" -> {
+              builder.addAction(textReplyAction(context, notificationTag, note, "ask_text", questionKey))
+            }
+            "one" -> {
+              if (ask.choices.isEmpty() || ask.choices.size > maxInlineChoices) return
+              for ((index, choice) in ask.choices.withIndex()) {
+                val intent = Intent(context, InlineReplyReceiver::class.java).apply {
+                  setPackage(context.packageName)
+                  data = Uri.parse("attn-push://reply/${Uri.encode(notificationTag)}/choice/$index")
+                  InlineReply.putActionExtras(this, notificationTag, note, "ask_choice", questionKey, choice.label)
+                }
+                val pending = PendingIntent.getBroadcast(
+                  context,
+                  "$notificationTag#choice#$index".hashCode(),
+                  intent,
+                  PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val action = NotificationCompat.Action.Builder(0, choice.label, pending)
+                  .setShowsUserInterface(false)
+                  .build()
+                builder.addAction(action)
+              }
+            }
+          }
+        }
+      }
+    }
+
+    private fun textReplyAction(
+      context: Context,
+      notificationTag: String,
+      note: PushNote,
+      actionKind: String,
+      questionKey: String,
+    ): NotificationCompat.Action {
+      val intent = Intent(context, InlineReplyReceiver::class.java).apply {
+        setPackage(context.packageName)
+        data = Uri.parse("attn-push://reply/${Uri.encode(notificationTag)}/text")
+        InlineReply.putActionExtras(this, notificationTag, note, actionKind, questionKey, "")
+      }
+      val pending = PendingIntent.getBroadcast(
+        context,
+        "$notificationTag#text".hashCode(),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+      )
+      val remoteInput = RemoteInput.Builder(InlineReply.remoteInputKey)
+        .setLabel("Reply…")
+        .build()
+      return NotificationCompat.Action.Builder(0, "Reply", pending)
+        .addRemoteInput(remoteInput)
+        .setAllowGeneratedReplies(false)
+        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+        .setShowsUserInterface(false)
+        .build()
+    }
+
+    fun cancelNotification(context: Context, notificationTag: String) {
+      if (notificationTag.isEmpty()) return
+      context.getSystemService(NotificationManager::class.java)?.cancel(notificationTag, 0)
+    }
+
+    fun showInlineReplyError(context: Context, request: InlineReplyRequest, message: String) {
+      val manager = context.getSystemService(NotificationManager::class.java) ?: return
+      manager.createNotificationChannel(NotificationChannel(channel, "Agents waiting", NotificationManager.IMPORTANCE_HIGH))
+      val open = Intent(context, TapActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Tap.put(this, request.homeId, request.profileId, request.sessionId, request.askId)
+      }
+      val tag = request.notificationId.ifEmpty { "attn-reply-error" }
+      val tap = PendingIntent.getActivity(
+        context,
+        tag.hashCode(),
+        open,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+      val reason = message.trim()
+      val text = if (reason.isEmpty()) "Reply not sent; open attn to check." else "Reply not sent: $reason"
+      val builder = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(context.applicationInfo.icon)
+        .setContentTitle(request.title.ifEmpty { "attn" })
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setContentIntent(tap)
+        .addExtras(
+          Bundle().apply {
+            putString(extraHomeId, request.homeId)
+            putString(extraProfileId, request.profileId)
+            if (request.noteId.isNotEmpty()) putString(extraId, request.noteId)
+          },
+        )
+      manager.notify(tag, 0, builder.build())
     }
 
     fun clear(context: Context, clear: PushClear) {
@@ -224,28 +345,95 @@ class PushClear(
   }
 }
 
+class PushAskChoice(
+  val label: String,
+  val description: String?,
+)
+
+class PushAskMeta(
+  val questionKey: String?,
+  val questionKind: String?,
+  val prompt: String?,
+  val choices: List<PushAskChoice>,
+  val recommended: String?,
+  val questionCount: Int,
+  val inlineReply: Boolean,
+) {
+  companion object {
+    fun from(json: JSONObject?): PushAskMeta? {
+      if (json == null) return null
+      val rawChoices = json.optJSONArray("choices")
+      val choices = ArrayList<PushAskChoice>(rawChoices?.length() ?: 0)
+      if (rawChoices != null) {
+        for (i in 0 until rawChoices.length()) {
+          val item = rawChoices.optJSONObject(i) ?: continue
+          val label = item.optionalString("label") ?: continue
+          choices.add(PushAskChoice(label = label, description = item.optionalString("description")))
+        }
+      }
+      return PushAskMeta(
+        questionKey = json.optionalString("question_key"),
+        questionKind = json.optionalString("question_kind"),
+        prompt = json.optionalString("prompt"),
+        choices = choices,
+        recommended = json.optionalString("recommended"),
+        questionCount = json.optInt("question_count", 0),
+        inlineReply = json.optBoolean("inline_reply", false),
+      )
+    }
+  }
+}
+
 class PushNote(json: JSONObject) {
   val type: String? = json.optionalString("type")
   val id: String? = json.optionalString("id")
   val time: Long? = json.optionalLong("time")
   val truncated: Boolean = json.optBoolean("truncated", false)
+  val inlineReply: Boolean = json.optBoolean("inline_reply", false)
   val homeId: String = json.getString("home_id")
   val homeName: String = json.getString("home_name")
   val profileId: String = json.getString("profile_id")
   val profileName: String = json.getString("profile_name")
   val sessionId: String = json.getString("session_id")
   val title: String = json.getString("title")
+  val kind: String = json.getString("kind")
+  val rawText: String = json.getString("text")
   val askId: String = json.optString("ask_id", "")
+  val ask: PushAskMeta? = PushAskMeta.from(json.optJSONObject("ask"))
   val subText: String? = listOf(homeName, profileName).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
   val body: String = run {
-    val label = when (json.getString("kind")) {
+    val label = when (kind) {
       "needs_approval" -> "needs approval"
       "ask" -> "asks"
       "run_failed" -> "run failed"
       else -> "waiting"
     }
-    val text = json.getString("text")
-    if (text.isEmpty()) label else "$label: $text"
+    if (rawText.isEmpty()) label else "$label: $rawText"
+  }
+  val expandedBody: String = run {
+    val meta = ask
+    if (kind != "ask" || truncated || !inlineReply || meta == null || !meta.inlineReply) {
+      return@run body
+    }
+    val lines = ArrayList<String>()
+    val prompt = meta.prompt?.trim().orEmpty()
+    if (prompt.isNotEmpty() && prompt != rawText) {
+      if (rawText.isEmpty() || (rawText.endsWith("…") && prompt.startsWith(rawText.dropLast(1)))) {
+        lines.add("asks: $prompt")
+      } else {
+        lines.add(body)
+        lines.add(prompt)
+      }
+    } else {
+      lines.add(body)
+    }
+    for (choice in meta.choices) {
+      val desc = choice.description?.trim().orEmpty()
+      if (desc.isNotEmpty()) {
+        lines.add("${choice.label}: $desc")
+      }
+    }
+    lines.joinToString("\n")
   }
 }
 

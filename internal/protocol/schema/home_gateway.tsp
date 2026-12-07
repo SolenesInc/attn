@@ -451,6 +451,8 @@ model HomeGatewayAskAnswerResult {
   request_id: string;
   ask_id: string;
   error?: string;
+  // Additive: true when the ask was already answered, withdrawn, or no longer in this profile.
+  gone?: boolean;
 }
 
 // Reads one chunk of an ask's image, from offset. The home answers with

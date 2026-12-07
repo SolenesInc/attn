@@ -154,6 +154,9 @@
         "const": "ask_answer_result",
         "type": "string"
       },
+      "gone": {
+        "type": "boolean"
+      },
       "request_id": {
         "type": "string"
       }

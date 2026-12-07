@@ -4,6 +4,7 @@ import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import { Layer } from 'effect'
 import { App } from './App'
 import * as native from './native'
+import { installInlineReplyHandler } from './Phone'
 import { AppRoute } from './routes'
 import { TileProof } from './TileProof'
 import { tileProof } from './tileProof/proof.generated'
@@ -18,3 +19,5 @@ NativeApp.register(
         Layer.provide(NativeRouter.layer({ routes: AppRoute })),
       ),
 )
+
+if (!tileProof) installInlineReplyHandler()

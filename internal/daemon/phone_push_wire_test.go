@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -1427,4 +1428,184 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 			t.Fatalf("got push %+v, want only sentinel ask %s", note, sentinel.ID)
 		}
 	})
+}
+
+func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
+	w, app, cli, phone := phonePushWorld(t, true, true)
+	setSetting(t, app, "asks_enabled", "true")
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+	dir := w.Path(session)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settled := settleFromApp(app, owed)
+
+	// Online waiting session with live terminal is eligible.
+	stopped := userRunStops(app, agent, settled, "check status", "Ready to ship. <!-- attn:state=waiting_input -->")
+	waitNote := phone.next()
+	if waitNote.Kind != "waiting" || !waitNote.InlineReply || waitNote.Truncated || waitNote.Ask != nil {
+		t.Fatalf("waiting push = %+v, want inline_reply=true truncated=false ask=nil", waitNote)
+	}
+	settled = settleFromApp(app, stopped)
+	phone.expectClear(app.SelectedProfile(), "s:"+session)
+
+	// needs_approval is never eligible.
+	app.TypeLine(session, "run migration")
+	agent.Prompted()
+	working := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.AskApproval()
+	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	if note := phone.next(); note.Kind != "needs_approval" || note.InlineReply {
+		t.Fatalf("needs_approval push = %+v, want inline_reply=false", note)
+	}
+
+	// run_failed is never eligible.
+	agent.ProgramStatus("state=error:app=claude-code")
+	failed := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	if note := phone.next(); note.Kind != "run_failed" || note.InlineReply {
+		t.Fatalf("run_failed push = %+v, want inline_reply=false", note)
+	}
+	settleFromApp(app, failed)
+	phone.expectClear(app.SelectedProfile(), "s:"+session)
+
+	// Clean single yes/no one ask is eligible and carries canonical metadata.
+	yesNo, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nDeploy to staging?\n- [ ] Yes\n- [ ] No\n:::\n", "", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yesNoNote := phone.next()
+	if !yesNoNote.InlineReply || yesNoNote.Truncated || yesNoNote.Ask == nil || !yesNoNote.Ask.InlineReply ||
+		yesNoNote.Ask.QuestionCount != 1 || yesNoNote.Ask.QuestionKey != "q1" || yesNoNote.Ask.QuestionKind != "one" ||
+		yesNoNote.Ask.Prompt != "Deploy to staging?" || len(yesNoNote.Ask.Choices) != 2 ||
+		yesNoNote.Ask.Choices[0].Label != "Yes" || yesNoNote.Ask.Choices[1].Label != "No" {
+		t.Fatalf("yes/no ask push = %+v (ask=%+v), want eligible one ask metadata", yesNoNote, yesNoNote.Ask)
+	}
+
+	// Clean single one ask with 3 choices, descriptions, and Recommended is eligible.
+	recAsk, err := cli.AskOpen(protocol.SessionID(session), "", ":::question store\nWhich cache store?\n- [ ] Postgres — Reuse primary DB\n- [ ] Redis\n- [ ] SQLite\nRecommended: Postgres\n:::\n", "", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recNote := phone.next()
+	if !recNote.InlineReply || recNote.Ask == nil || !recNote.Ask.InlineReply ||
+		recNote.Ask.QuestionKey != "store" || recNote.Ask.Recommended != "Postgres" ||
+		len(recNote.Ask.Choices) != 3 || recNote.Ask.Choices[0].Description != "Reuse primary DB" {
+		t.Fatalf("recommended ask push = %+v (ask=%+v), want eligible 3-choice ask with recommendation", recNote, recNote.Ask)
+	}
+
+	// Clean single text ask is eligible.
+	if _, err := cli.AskOpen(protocol.SessionID(session), "", ":::question-text tag\nWhat release tag?\n:::\n", "", dir); err != nil {
+		t.Fatal(err)
+	}
+	textNote := phone.next()
+	if !textNote.InlineReply || textNote.Ask == nil || !textNote.Ask.InlineReply ||
+		textNote.Ask.QuestionKey != "tag" || textNote.Ask.QuestionKind != "text" || textNote.Ask.QuestionCount != 1 {
+		t.Fatalf("text ask push = %+v (ask=%+v), want eligible text ask", textNote, textNote.Ask)
+	}
+
+	// Ineligible asks: multi-question, >3 choices, long choice label, non-one/text kinds, hidden markdown,
+	// question context, file reference, local image, follow-up thread, and over-budget payload.
+	if err := os.WriteFile(dir+"/shot.png", []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/notes.md", []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ineligible := []struct {
+		name      string
+		markdown  string
+		wantCount int
+		wantTrunc bool
+	}{
+		{"two questions", ":::question\nFirst?\n- [ ] Yes\n- [ ] No\n:::\n\n:::question\nSecond?\n- [ ] Yes\n- [ ] No\n:::\n", 2, false},
+		{"four choices", ":::question\nPick?\n- [ ] A\n- [ ] B\n- [ ] C\n- [ ] D\n:::\n", 1, false},
+		{"long choice label", ":::question\nPick?\n- [ ] " + strings.Repeat("x", 41) + "\n- [ ] No\n:::\n", 1, false},
+		{"multi-select kind", ":::question-multi\nPick any?\n- [ ] A\n- [ ] B\n:::\n", 1, false},
+		{"number kind", ":::question-int\nHow many?\n:::\n", 1, false},
+		{"file kind", ":::question-file\nAttach log\n:::\n", 1, false},
+		{"hidden markdown prose", "Migration lock held on primary.\n\n:::question\nProceed?\n- [ ] Yes\n- [ ] No\n:::\n", 1, false},
+		{"question context", ":::question\nProceed?\nDrops staging tables.\n- [ ] Yes\n- [ ] No\n:::\n", 1, false},
+		{"file reference", ":::question\nApprove [notes.md](notes.md)?\n- [ ] Yes\n- [ ] No\n:::\n", 1, false},
+		{"local image", "![shot](shot.png)\n\n:::question\nLooks good?\n- [ ] Yes\n- [ ] No\n:::\n", 1, false},
+		{"oversized prompt drops inline_reply", ":::question\n" + strings.Repeat("Long question text ", 220) + "?\n- [ ] Yes\n- [ ] No\n:::\n", 1, true},
+	}
+	for _, tc := range ineligible {
+		if _, err := cli.AskOpen(protocol.SessionID(session), "", tc.markdown, "", dir); err != nil {
+			t.Fatalf("%s: AskOpen: %v", tc.name, err)
+		}
+		note := phone.next()
+		if note.InlineReply || (note.Ask != nil && note.Ask.InlineReply) {
+			t.Fatalf("%s: push = %+v (ask=%+v), want inline_reply=false", tc.name, note, note.Ask)
+		}
+		if note.Truncated != tc.wantTrunc {
+			t.Fatalf("%s: truncated = %v, want %v", tc.name, note.Truncated, tc.wantTrunc)
+		}
+		if !tc.wantTrunc && (note.Ask == nil || note.Ask.QuestionCount != tc.wantCount) {
+			t.Fatalf("%s: ask = %+v, want question_count=%d", tc.name, note.Ask, tc.wantCount)
+		}
+	}
+
+	// Follow-up ask (--re) has prior thread context, so never eligible.
+	var followUp protocol.Ask
+	if err := cli.RunCommand("ask", protocol.SessionID(session), command.AskArgs{
+		Markdown: ":::question\nConfirm again?\n- [ ] Yes\n- [ ] No\n:::\n",
+		Re:       yesNo.ID,
+		BaseDir:  dir,
+	}, &followUp); err != nil {
+		t.Fatalf("follow-up ask: %v", err)
+	}
+	if note := phone.next(); note.AskID != followUp.ID || note.InlineReply || (note.Ask != nil && note.Ask.InlineReply) {
+		t.Fatalf("follow-up ask push = %+v, want inline_reply=false", note)
+	}
+
+	// Answering via Home Gateway using the push metadata succeeds, and a duplicate answer reports gone: true.
+	gw := connectPhone(t, w, "phone-inline", app.SelectedProfile())
+	gw.welcomed()
+	if res := gw.answer(yesNoNote.AskID, []homegateway.HomeGatewayAskAnswer{{Key: yesNoNote.Ask.QuestionKey, Picked: []string{yesNoNote.Ask.Choices[0].Label}}}, ""); res.Error != nil || res.Gone != nil {
+		t.Fatalf("inline answer = %+v, want success without gone", res)
+	}
+	phone.expectClear(app.SelectedProfile(), "a:"+yesNo.ID)
+	if dup := gw.answer(yesNoNote.AskID, []homegateway.HomeGatewayAskAnswer{{Key: yesNoNote.Ask.QuestionKey, Picked: []string{"No"}}}, ""); dup.Error == nil || !protocol.Deref(dup.Gone) {
+		t.Fatalf("duplicate answer = %+v, want error with gone=true", dup)
+	}
+	// Invalid choice on an open ask refuses without gone: true.
+	if bad := gw.answer(recAsk.ID, []homegateway.HomeGatewayAskAnswer{{Key: "store", Picked: []string{"Memcached"}}}, ""); bad.Error == nil || protocol.Deref(bad.Gone) {
+		t.Fatalf("invalid choice answer = %+v, want error with gone=false", bad)
+	}
+}
+
+func TestPhonePushHeldAskAmendedOrStrandedDisablesInlineReply(t *testing.T) {
+	h := newHoldWorld(t)
+	setSetting(t, h.app, "asks_enabled", "true")
+	session, _ := mailIdleAgent(h.world, h.app, "holder")
+	seed := plantSeedAs(t, h.cli, session, "Release check")
+	moveDelegationSeed(t, h.cli, session, seed, "tend", "")
+
+	h.typeAtTheComputer()
+	amendedID := h.ask(session, "Ship patch?")
+	h.awaitHeld()
+	if _, err := h.cli.AskAmend(protocol.SessionID(session), amendedID, "Wait for smoke tests first.", h.Path(session)); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(holdIdleLimit + time.Second)
+	amendedNote := h.phone.next()
+	if amendedNote.AskID != amendedID || amendedNote.InlineReply || (amendedNote.Ask != nil && amendedNote.Ask.InlineReply) {
+		t.Fatalf("amended held ask = %+v (ask=%+v), want inline_reply=false", amendedNote, amendedNote.Ask)
+	}
+
+	h.typeAtTheComputer()
+	stranded, err := h.cli.AskOpen(protocol.SessionID(session), seed, ":::question\nProceed with cut?\n- [ ] Yes\n- [ ] No\n:::\n", "", h.Path(session))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.awaitHeld()
+	if closed := closeFromApp(h.app, session); !closed.Accepted {
+		t.Fatalf("close holder: %+v", closed)
+	}
+	h.phone.expectClear(h.app.SelectedProfile(), "a:"+amendedID)
+	h.advance(holdIdleLimit + time.Second)
+	strandedNote := h.phone.next()
+	if strandedNote.AskID != stranded.ID || strandedNote.InlineReply || (strandedNote.Ask != nil && strandedNote.Ask.InlineReply) {
+		t.Fatalf("stranded held ask = %+v (ask=%+v), want inline_reply=false", strandedNote, strandedNote.Ask)
+	}
 }

@@ -318,6 +318,31 @@ describe('decodeHomeGatewayEvent', () => {
     ).toMatchObject({ event: 'push_prefs_set_result', request_id: 'r3' })
   })
 
+  it('decodes optional gone on ask_answer_result', () => {
+    expect(
+      decodeHomeGatewayEvent(
+        JSON.stringify({
+          event: 'ask_answer_result',
+          request_id: 'r-gone',
+          ask_id: 'a-1',
+          error: 'this ask was already answered or withdrawn',
+          gone: true,
+        }),
+      ),
+    ).toMatchObject({
+      event: 'ask_answer_result',
+      request_id: 'r-gone',
+      ask_id: 'a-1',
+      error: 'this ask was already answered or withdrawn',
+      gone: true,
+    })
+
+    const ok = decodeHomeGatewayEvent(
+      JSON.stringify({ event: 'ask_answer_result', request_id: 'r-ok', ask_id: 'a-1' }),
+    )
+    expect(ok).toEqual({ event: 'ask_answer_result', request_id: 'r-ok', ask_id: 'a-1' })
+  })
+
   it('skips an event this build does not know', () => {
     expect(decodeHomeGatewayEvent(JSON.stringify({ event: 'terminal_mood', terminal_id: 't1' }))).toBeNull()
   })

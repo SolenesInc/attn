@@ -246,6 +246,7 @@ export interface HomeGatewayAskAnswerResult {
     ask_id:     string;
     error?:     string;
     event:      HomeGatewayAskAnswerResultEvent;
+    gone?:      boolean;
     request_id: string;
     [property: string]: any;
 }
@@ -2257,6 +2258,7 @@ const typeMap: any = {
         { json: "ask_id", js: "ask_id", typ: "" },
         { json: "error", js: "error", typ: u(undefined, "") },
         { json: "event", js: "event", typ: r("HomeGatewayAskAnswerResultEvent") },
+        { json: "gone", js: "gone", typ: u(undefined, true) },
         { json: "request_id", js: "request_id", typ: "" },
     ], "any"),
     "HomeGatewayAskChoice": o([

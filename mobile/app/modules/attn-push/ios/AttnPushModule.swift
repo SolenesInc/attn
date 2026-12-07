@@ -9,10 +9,15 @@ public class AttnPushModule: Module {
   public func definition() -> ModuleDefinition {
     Name("AttnPush")
 
-    Events("onToken", "onTap")
+    Events("onToken", "onTap", "onInlineReply")
 
     OnStartObserving("onTap") { Pushes.shared.listenForTaps { [weak self] tap in self?.sendEvent("onTap", tap) } }
     OnStopObserving("onTap") { Pushes.shared.listenForTaps(nil) }
+
+    OnStartObserving("onInlineReply") {
+      Pushes.shared.listenForInlineReplies { [weak self] reply in self?.sendEvent("onInlineReply", reply) }
+    }
+    OnStopObserving("onInlineReply") { Pushes.shared.listenForInlineReplies(nil) }
 
     AsyncFunction("target") { () -> [String: String] in
       ["platform": "apns", "environment": apnsEnvironment()]
@@ -28,6 +33,12 @@ public class AttnPushModule: Module {
     }
 
     Function("launchTap") { Pushes.shared.takeLaunchTap() }
+
+    Function("takePendingInlineReplies") { Pushes.shared.takePendingInlineReplies() }
+
+    AsyncFunction("completeInlineReply") { (replyId: String, status: String, message: String) in
+      Pushes.shared.completeInlineReply(replyId: replyId, status: status, message: message)
+    }
 
     AsyncFunction("reconcile") { (homeId: String, profileId: String, activeIds: [String]) async in
       let center = UNUserNotificationCenter.current()
@@ -51,8 +62,54 @@ public class AttnPushModule: Module {
 
 public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationCenterDelegate {
   public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-    UNUserNotificationCenter.current().delegate = self
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    registerNotificationCategories(center)
     return true
+  }
+
+  private func registerNotificationCategories(_ center: UNUserNotificationCenter) {
+    let replyAction = UNTextInputNotificationAction(
+      identifier: PushAction.textReply,
+      title: "Reply",
+      options: [.authenticationRequired],
+      textInputButtonTitle: "Send",
+      textInputPlaceholder: "Reply…"
+    )
+    let textReplyCategory = UNNotificationCategory(
+      identifier: PushCategory.textReply,
+      actions: [replyAction],
+      intentIdentifiers: [],
+      options: []
+    )
+    let yesAction = UNNotificationAction(
+      identifier: PushAction.askYes,
+      title: "Yes",
+      options: [.authenticationRequired]
+    )
+    let noAction = UNNotificationAction(
+      identifier: PushAction.askNo,
+      title: "No",
+      options: [.authenticationRequired]
+    )
+    let yesNoCategory = UNNotificationCategory(
+      identifier: PushCategory.askYesNo,
+      actions: [yesAction, noAction],
+      intentIdentifiers: [],
+      options: []
+    )
+    let recommendedAction = UNNotificationAction(
+      identifier: PushAction.askRecommended,
+      title: "Accept recommended",
+      options: [.authenticationRequired]
+    )
+    let recommendedCategory = UNNotificationCategory(
+      identifier: PushCategory.askRecommended,
+      actions: [recommendedAction],
+      intentIdentifiers: [],
+      options: []
+    )
+    center.setNotificationCategories([textReplyCategory, yesNoCategory, recommendedCategory])
   }
 
   public func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
@@ -115,13 +172,190 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
     return [.banner, .list, .sound]
   }
 
-  public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+  public func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if response.actionIdentifier == UNNotificationDismissActionIdentifier {
+      completionHandler()
+      return
+    }
+    if PushAction.all.contains(response.actionIdentifier) {
+      handleInlineAction(response: response, completionHandler: completionHandler)
+      return
+    }
     let info = response.notification.request.content.userInfo
-    let tap = ["home_id", "profile_id", "session_id", "ask_id"].reduce(into: [String: String]()) { tap, field in
+    let tap = tapInfo(from: info)
+    if tap["home_id"] != "" {
+      Pushes.shared.tapped(tap)
+    }
+    completionHandler()
+  }
+
+  private func tapInfo(from info: [AnyHashable: Any]) -> [String: String] {
+    ["home_id", "profile_id", "session_id", "ask_id"].reduce(into: [String: String]()) { tap, field in
       tap[field] = info[field] as? String ?? ""
     }
-    guard tap["home_id"] != "" else { return }
-    Pushes.shared.tapped(tap)
+  }
+
+  private func handleInlineAction(
+    response: UNNotificationResponse,
+    completionHandler: @escaping () -> Void
+  ) {
+    let request = response.notification.request
+    let content = request.content
+    let info = content.userInfo
+    let tap = tapInfo(from: info)
+    let notificationId = request.identifier
+    let noteId = info["id"] as? String ?? ""
+    let title = content.title
+    let fail = { (message: String) in
+      postInlineReplyError(
+        notificationId: notificationId,
+        noteId: noteId,
+        title: title,
+        tap: tap,
+        message: message,
+        completion: completionHandler
+      )
+    }
+
+    guard (info["truncated"] as? NSNumber)?.boolValue != true else {
+      completionHandler()
+      return
+    }
+    let homeId = tap["home_id"] ?? ""
+    let profileId = tap["profile_id"] ?? ""
+    let sessionId = tap["session_id"] ?? ""
+    let askId = tap["ask_id"] ?? ""
+    let actionKind = info["inline_action_kind"] as? String ?? ""
+    let questionKey = info["question_key"] as? String ?? ""
+    guard !homeId.isEmpty, !profileId.isEmpty else {
+      fail("Could not send reply from this notification; open attn to reply.")
+      return
+    }
+
+    var choice = ""
+    var text = ""
+    switch response.actionIdentifier {
+    case PushAction.textReply:
+      guard let textResponse = response as? UNTextInputNotificationResponse else {
+        fail("Could not read reply text; open attn to reply.")
+        return
+      }
+      text = textResponse.userText.trimmingCharacters(in: .whitespacesAndNewlines)
+      if text.isEmpty {
+        fail("Reply was empty and was not sent.")
+        return
+      }
+      let validWaiting = actionKind == "waiting_text" && !sessionId.isEmpty
+      let validAsk = actionKind == "ask_text" && !askId.isEmpty && !questionKey.isEmpty
+      guard validWaiting || validAsk else {
+        fail("Could not send reply from this notification; open attn to reply.")
+        return
+      }
+    case PushAction.askYes:
+      choice = info["yes_label"] as? String ?? ""
+      guard actionKind == "ask_choice", !askId.isEmpty, !questionKey.isEmpty, !choice.isEmpty else {
+        fail("Could not send reply from this notification; open attn to reply.")
+        return
+      }
+    case PushAction.askNo:
+      choice = info["no_label"] as? String ?? ""
+      guard actionKind == "ask_choice", !askId.isEmpty, !questionKey.isEmpty, !choice.isEmpty else {
+        fail("Could not send reply from this notification; open attn to reply.")
+        return
+      }
+    case PushAction.askRecommended:
+      choice = info["recommended_label"] as? String ?? ""
+      guard actionKind == "ask_choice", !askId.isEmpty, !questionKey.isEmpty, !choice.isEmpty else {
+        fail("Could not send reply from this notification; open attn to reply.")
+        return
+      }
+    default:
+      completionHandler()
+      return
+    }
+
+    let replyId = UUID().uuidString
+    let payload: [String: String] = [
+      "reply_id": replyId,
+      "notification_id": notificationId,
+      "home_id": homeId,
+      "profile_id": profileId,
+      "session_id": sessionId,
+      "ask_id": askId,
+      "action_kind": actionKind,
+      "question_key": questionKey,
+      "choice": choice,
+      "text": text,
+      "title": title,
+    ]
+    Pushes.shared.enqueueInlineReply(
+      replyId: replyId,
+      notificationId: notificationId,
+      noteId: noteId,
+      title: title,
+      tap: tap,
+      payload: payload,
+      completionHandler: completionHandler
+    )
+  }
+}
+
+private enum PushCategory {
+  static let textReply = "ATTN_TEXT_REPLY"
+  static let askYesNo = "ATTN_ASK_YES_NO"
+  static let askRecommended = "ATTN_ASK_RECOMMENDED"
+}
+
+private enum PushAction {
+  static let textReply = "ATTN_ACTION_TEXT_REPLY"
+  static let askYes = "ATTN_ACTION_ASK_YES"
+  static let askNo = "ATTN_ACTION_ASK_NO"
+  static let askRecommended = "ATTN_ACTION_ASK_RECOMMENDED"
+  static let all: Set<String> = [textReply, askYes, askNo, askRecommended]
+}
+
+// Below iOS's 30 s UNUserNotificationCenter background callback window and above JS's 10 s inlineReplyTimeoutMs.
+private let inlineReplyWatchdogSeconds: TimeInterval = 25.0
+
+private struct PendingInlineReply {
+  let notificationId: String
+  let noteId: String
+  let title: String
+  let tap: [String: String]
+  let completionHandler: () -> Void
+  let watchdog: DispatchWorkItem
+}
+
+private func postInlineReplyError(
+  notificationId: String,
+  noteId: String,
+  title: String,
+  tap: [String: String],
+  message: String,
+  completion: @escaping () -> Void
+) {
+  let content = UNMutableNotificationContent()
+  content.title = title.isEmpty ? "attn" : title
+  let reason = message.trimmingCharacters(in: .whitespacesAndNewlines)
+  content.body = reason.isEmpty ? "Reply not sent; open attn to check." : "Reply not sent: \(reason)"
+  content.sound = .default
+  content.categoryIdentifier = ""
+  if let homeId = tap["home_id"], !homeId.isEmpty, let profileId = tap["profile_id"], !profileId.isEmpty {
+    content.threadIdentifier = homeId + "/" + profileId
+  }
+  var userInfo: [AnyHashable: Any] = tap
+  if !noteId.isEmpty {
+    userInfo["id"] = noteId
+  }
+  content.userInfo = userInfo
+  let identifier = notificationId.isEmpty ? "attn-reply-error-" + UUID().uuidString : notificationId
+  let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+  UNUserNotificationCenter.current().add(request) { _ in
+    DispatchQueue.main.async { completion() }
   }
 }
 
@@ -257,6 +491,9 @@ final class Pushes: @unchecked Sendable {
   private var tokenWaiters: [Promise] = []
   private var launchTap: [String: String]?
   private var tapListener: (([String: String]) -> Void)?
+  private var queuedInlineReplies: [[String: String]] = []
+  private var inlineReplyListener: (([String: String]) -> Void)?
+  private var pendingInlineReplies: [String: PendingInlineReply] = [:]
 
   func listenForTaps(_ listener: (([String: String]) -> Void)?) {
     let missed = lock.withLock { () -> [String: String]? in
@@ -266,6 +503,86 @@ final class Pushes: @unchecked Sendable {
       return launchTap
     }
     if let missed { listener?(missed) }
+  }
+
+  func listenForInlineReplies(_ listener: (([String: String]) -> Void)?) {
+    let missed = lock.withLock { () -> [[String: String]] in
+      inlineReplyListener = listener
+      guard listener != nil else { return [] }
+      defer { queuedInlineReplies = [] }
+      return queuedInlineReplies
+    }
+    for reply in missed {
+      listener?(reply)
+    }
+  }
+
+  func takePendingInlineReplies() -> [[String: String]] {
+    lock.withLock {
+      defer { queuedInlineReplies = [] }
+      return queuedInlineReplies
+    }
+  }
+
+  func enqueueInlineReply(
+    replyId: String,
+    notificationId: String,
+    noteId: String,
+    title: String,
+    tap: [String: String],
+    payload: [String: String],
+    completionHandler: @escaping () -> Void
+  ) {
+    let watchdog = DispatchWorkItem { [weak self] in
+      self?.completeInlineReply(
+        replyId: replyId,
+        status: "error",
+        message: "attn did not finish sending your reply in time; open attn to check."
+      )
+    }
+    let listener = lock.withLock { () -> (([String: String]) -> Void)? in
+      pendingInlineReplies[replyId] = PendingInlineReply(
+        notificationId: notificationId,
+        noteId: noteId,
+        title: title,
+        tap: tap,
+        completionHandler: completionHandler,
+        watchdog: watchdog
+      )
+      if inlineReplyListener == nil {
+        queuedInlineReplies.append(payload)
+      }
+      return inlineReplyListener
+    }
+    DispatchQueue.global(qos: .userInitiated).asyncAfter(
+      deadline: .now() + inlineReplyWatchdogSeconds,
+      execute: watchdog
+    )
+    listener?(payload)
+  }
+
+  func completeInlineReply(replyId: String, status: String, message: String) {
+    let entry = lock.withLock { () -> PendingInlineReply? in
+      queuedInlineReplies.removeAll { $0["reply_id"] == replyId }
+      return pendingInlineReplies.removeValue(forKey: replyId)
+    }
+    guard let entry else { return }
+    entry.watchdog.cancel()
+    if status == "ok" || status == "gone" {
+      if !entry.notificationId.isEmpty {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [entry.notificationId])
+      }
+      DispatchQueue.main.async { entry.completionHandler() }
+      return
+    }
+    postInlineReplyError(
+      notificationId: entry.notificationId,
+      noteId: entry.noteId,
+      title: entry.title,
+      tap: entry.tap,
+      message: message,
+      completion: entry.completionHandler
+    )
   }
 
   func awaitToken(_ promise: Promise) {

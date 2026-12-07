@@ -109,11 +109,15 @@ type Listener = {
 export class FakeCloudRelay {
   readonly homeStatic = x25519.utils.randomSecretKey()
   readonly sockets: Array<FakeSocket> = []
+  homeOnline = true
   homeAnswersPings = true
   handshake: 'answers' | 'refuses' | 'predates hybrid handshakes' = 'answers'
   homePings = 0
   welcomeApi: number | undefined
   pushKey: { readonly id: string; readonly key: string } | undefined
+  onCommand:
+    | ((socket: FakeSocket, message: { readonly cmd: string; readonly [field: string]: unknown }) => void)
+    | undefined
   readonly images = new Map<string, { mimeType: string; bytes: Uint8Array }>()
   readonly heldImageRequests: Array<() => void> = []
   holdImageReplies = false
@@ -176,7 +180,7 @@ export class FakeSocket implements Listener {
     const payload = data.subarray(6)
     if (type === 2) {
       this.deliver(frame(3, this.connId))
-      this.deliver(frame(8, this.connId, Uint8Array.of(1)))
+      this.deliver(frame(8, this.connId, Uint8Array.of(this.cloudRelay.homeOnline ? 1 : 0)))
       return
     }
     if (!this.transport) {
@@ -214,6 +218,7 @@ export class FakeSocket implements Listener {
       this.cloudRelay.homePings++
       if (this.cloudRelay.homeAnswersPings) this.toPhone({ event: 'pong' })
     }
+    this.cloudRelay.onCommand?.(this, message)
   }
 
   private answerImage(message: { request_id: string; ask_id: string; src: string; offset: number }) {
