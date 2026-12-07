@@ -44,20 +44,31 @@ func awaitPushesUntil(t *testing.T, cloud *testworld.Cloud, phones []*testworld.
 		case <-guard:
 			t.Fatalf("the awaited push did not reach the Cloud Relay within fakeagent.HangGuard=%s; pushes so far %+v", fakeagent.HangGuard, opened)
 		}
-		i := slices.IndexFunc(phones, func(p *testworld.Phone) bool { return p.SignPub() == push.Device })
-		if i < 0 {
-			t.Fatalf("a push went to phone %s, which no test phone owns", push.Device)
-		}
-		note, err := phones[i].OpenPush(push)
-		if err != nil {
-			t.Fatalf("%s could not open its push: %v", phones[i].PhoneID(), err)
-		}
-		got := openedPush{phone: phones[i].PhoneID(), note: note}
+		got := openNote(t, phones, push)
 		opened = append(opened, got)
 		if last(got) {
 			return opened
 		}
 	}
+}
+
+func openNote(t *testing.T, phones []*testworld.Phone, push testworld.Push) openedPush {
+	t.Helper()
+	phone := pushedPhone(t, phones, push)
+	note, err := phone.OpenPush(push)
+	if err != nil {
+		t.Fatalf("%s could not open its push: %v", phone.PhoneID(), err)
+	}
+	return openedPush{phone: phone.PhoneID(), note: note}
+}
+
+func pushedPhone(t *testing.T, phones []*testworld.Phone, push testworld.Push) *testworld.Phone {
+	t.Helper()
+	i := slices.IndexFunc(phones, func(p *testworld.Phone) bool { return p.SignPub() == push.Device })
+	if i < 0 {
+		t.Fatalf("a push went to phone %s, which no test phone owns", push.Device)
+	}
+	return phones[i]
 }
 
 func TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly(t *testing.T) {
@@ -281,29 +292,37 @@ type openedClear struct {
 	clear testworld.PushClear
 }
 
+func nextPush(t *testing.T, cloud *testworld.Cloud) testworld.Push {
+	t.Helper()
+	select {
+	case push := <-cloud.Pushes():
+		return push
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("no push reached the Cloud Relay within fakeagent.HangGuard=%s", fakeagent.HangGuard)
+		return testworld.Push{}
+	}
+}
+
 func awaitClearPush(t *testing.T, cloud *testworld.Cloud, phones []*testworld.Phone) openedClear {
 	t.Helper()
-	var push testworld.Push
-	select {
-	case push = <-cloud.Pushes():
-	case <-time.After(fakeagent.HangGuard):
-		t.Fatalf("no clear push reached the Cloud Relay within fakeagent.HangGuard=%s", fakeagent.HangGuard)
-	}
+	push := nextPush(t, cloud)
 	if !push.Silent {
 		t.Fatalf("expected silent push frame, got %+v", push)
 	}
-	i := slices.IndexFunc(phones, func(p *testworld.Phone) bool { return p.SignPub() == push.Device })
-	if i < 0 {
-		t.Fatalf("a clear went to phone %s, which no test phone owns", push.Device)
-	}
-	clear, err := phones[i].OpenPushClear(push)
+	return openClear(t, phones, push)
+}
+
+func openClear(t *testing.T, phones []*testworld.Phone, push testworld.Push) openedClear {
+	t.Helper()
+	phone := pushedPhone(t, phones, push)
+	clear, err := phone.OpenPushClear(push)
 	if err != nil {
-		t.Fatalf("%s could not open its clear push: %v", phones[i].PhoneID(), err)
+		t.Fatalf("%s could not open its clear push: %v", phone.PhoneID(), err)
 	}
 	if clear.V != 1 || clear.Type != "clear" || clear.HomeID == "" || clear.ProfileID == "" || clear.Time <= 0 {
 		t.Fatalf("malformed clear push: %+v", clear)
 	}
-	return openedClear{phone: phones[i].PhoneID(), push: push, clear: clear}
+	return openedClear{phone: phone.PhoneID(), push: push, clear: clear}
 }
 
 func TestPhonePushSilentClearReachesOnlyPreviouslyNotifiedPhones(t *testing.T) {
@@ -351,12 +370,23 @@ func TestPhonePushSilentClearReachesOnlyPreviouslyNotifiedPhones(t *testing.T) {
 		t.Fatalf("ask_answer after restart: %s", *answeredSecond.Error)
 	}
 	clearedPhones := map[string]bool{}
-	for range 2 {
-		c := awaitClearPush(t, cloud, phones)
+	resentTo := map[string]bool{}
+	for clears := 0; clears < 2; {
+		push := nextPush(t, cloud)
+		if !push.Silent {
+			resent := openNote(t, phones, push)
+			if clears > 0 || resent.note.ID != "a:"+secondAsk || resentTo[resent.phone] {
+				t.Fatalf("post-restart note = %+v after %d clears, want at most one resend of a:%s per phone, before its clears, from a daemon stopped before it recorded that note as handled", resent, clears, secondAsk)
+			}
+			resentTo[resent.phone] = true
+			continue
+		}
+		c := openClear(t, phones, push)
 		if !slices.Equal(c.clear.IDs, []string{"a:" + secondAsk}) {
 			t.Fatalf("post-restart clear = %+v, want a:%s", c, secondAsk)
 		}
 		clearedPhones[c.phone] = true
+		clears++
 	}
 	if len(clearedPhones) != 2 {
 		t.Fatalf("post-restart clears went to %v, want both phones", clearedPhones)
