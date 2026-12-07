@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Opening the app removes the push for an owed idle turn (reconcile cancels it; the session shows under no waiting heading)",
+  "at": "2026-12-07T14:08:17.548Z",
+  "detail": "The daemon pushes a \"waiting\" note for an Idle session with an unannounced agent-opened turn (phone_push.go ~707; documented in drive-attn/features/phones.md). The phone sees state 'idle' (home_gateway.go ~64) and isWaiting accepts only waiting/needs_approval (mobile/core/src/queue.ts:132), so the session lands in \"rest\". Once both snapshots arrive, activePushIds (mobile/app/src/Owner.ts:332-335) leaves it out and AttnPush.reconcile cancels the notification on Android and iOS. The push was the only signal for that owed turn. App.play.test.ts asserts idle is excluded, so it encodes this.\nFix: activePushIds must list every session the daemon can push for (expose turn-owed / pushed in the sessions frame), or reconcile only cancels ids it knows are dead (cleared or closed), not ids absent from the waiting list.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "mobile/app/src/Owner.ts",
+    "line": 332
+  },
+  "culprit": "8a05f8225ef9087bde6b274e66d7594ccf6ee450"
+}
