@@ -8,7 +8,7 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/pty"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 )
 
 func TestAHookReportedStateReachesTheAppOnTheEdge(t *testing.T) {
@@ -96,22 +96,36 @@ func TestAnOpenTurnThatStopsMovingGoesStuckOnTime(t *testing.T) {
 	}
 }
 
+func TestAGuardedApprovalSurfacesExactlyAfterItsDwell(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "auto_approve_enabled", "true")
+	codex, _, working := codexAtWork(t, w, app)
+
+	if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
+		t.Fatalf("permission request: %v", err)
+	}
+	w.awaitArmed(sessionmonitor.ReviewerDwellTimer)
+	w.advance(time.Minute - time.Nanosecond)
+	if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
+		t.Fatalf("inside the dwell the approval already shows as %s", s.State)
+	}
+	w.advance(time.Nanosecond)
+	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+}
+
 func TestWhatCodexShowsTheUserSurfacesAtOnceDespiteItsReviewer(t *testing.T) {
 	for _, c := range []struct {
-		claim, fields   string
+		name, fields    string
 		approvalInDwell bool
 	}{
-		{pty.ProgramBlocked, "state=blocked", false},
-		{pty.ProgramBlockedQuestion, "state=blocked:kind=question", false},
-		{pty.ProgramBlockedAuth, "state=blocked:kind=auth", false},
-		{pty.ProgramBlockedPermission, "state=blocked:kind=permission", false},
-		{pty.ProgramBlockedPermission, "state=blocked:kind=permission", true},
+		{"blocked", "state=blocked", false},
+		{"a question", "state=blocked:kind=question", false},
+		{"a login", "state=blocked:kind=auth", false},
+		{"a permission prompt", "state=blocked:kind=permission", false},
+		{"a permission prompt after a permission request", "state=blocked:kind=permission", true},
 	} {
-		name := c.claim
-		if c.approvalInDwell {
-			name += " after a permission request"
-		}
-		t.Run(name, func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			w := newWorld(t, fakeagent.Codex)
 			app, cli := w.App(), w.Client()
 			setSetting(t, app, "auto_approve_enabled", "true")
@@ -121,17 +135,14 @@ func TestWhatCodexShowsTheUserSurfacesAtOnceDespiteItsReviewer(t *testing.T) {
 				if err := cli.UpdateState(protocol.TerminalID(w.Terminal(codex)), protocol.StatePendingApproval); err != nil {
 					t.Fatalf("permission request: %v", err)
 				}
+				w.awaitArmed(sessionmonitor.ReviewerDwellTimer)
 				if s := queriedSession(t, cli, codex); s.State != protocol.SessionStateWorking {
 					t.Fatalf("while the reviewer decides the approval already shows as %s", s.State)
 				}
 			}
 
-			asked := time.Now()
 			run.ProgramStatus(c.fields + ":app=codex")
-			surfaced := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-			if dwellEnds := asked.Add(time.Minute); !stateSince(t, surfaced).Before(dwellEnds) {
-				t.Fatalf("a Codex %s surfaced at %s, want at once, before the reviewer's dwell ends at %s", c.claim, surfaced.StateSince, dwellEnds)
-			}
+			testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 		})
 	}
 }

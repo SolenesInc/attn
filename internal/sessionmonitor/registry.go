@@ -412,6 +412,7 @@ func (m *Monitor) Stop() {
 		m.silence.Stop()
 		m.silence = nil
 	}
+	m.clearDwellLocked()
 	if m.wakeTimer != nil {
 		m.wakeTimer.Stop()
 		m.wakeTimer = nil

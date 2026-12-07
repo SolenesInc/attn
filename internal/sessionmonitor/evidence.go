@@ -291,7 +291,7 @@ func (m *Monitor) Begin(launch Launch) {
 	}
 	m.firstReportAt = time.Time{}
 	m.reason = ""
-	m.dwell = dwellPending{}
+	m.clearDwellLocked()
 	view := m.viewLocked()
 	m.mu.Unlock()
 	m.publish(view)
@@ -647,7 +647,7 @@ func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun ses
 		}
 		return resolverOwnsState
 	}
-	if !m.dwellReady(resolution.State, dwell, now) {
+	if !m.dwellReady(resolution.State, dwell) {
 		m.traceResolutionSkip(resolution, "dwell")
 		return true
 	}

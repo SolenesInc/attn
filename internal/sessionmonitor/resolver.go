@@ -94,8 +94,5 @@ func (m *Monitor) resolve(now time.Time) time.Time {
 		return time.Time{}
 	}
 	next, _ := sessionstate.NextChange(evidence.TerminalEvidence, evidence.ConversationEvidence, policy, now)
-	if dwellEnds := m.dwellDeadline(); dwellEnds.After(now) && (next.IsZero() || dwellEnds.Before(next)) {
-		next = dwellEnds
-	}
 	return next
 }
