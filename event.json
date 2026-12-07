@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting TestSessionTree* leaves 'session list --tree' able to show other profiles' sessions unnoticed",
+  "at": "2026-12-07T23:03:07.262Z",
+  "detail": "53f32eef4 deleted TestSessionTree* (both). The callerProfileID clause in inView at internal/daemon/commands_session_tree.go:22-25 is the only profile gate on 'session list --tree', and d.store.List(\"\") returns every profile. Dropping the clause shows other profiles' sessions, labels and waiting-seed slugs with no error. No surviving Go test sets Tree. Verified by a fresh subagent. Fix (smallest guard): one two-profile case in a surviving wire test. Do not restore the deleted file.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/commands_session_tree.go",
+    "line": 22
+  },
+  "culprit": "53f32eef4c31d4f38e252633e1b5a11ea1ae573b"
+}
