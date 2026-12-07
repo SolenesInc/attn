@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Deleting agent_skill_wire_test.go leaves a user-edited attn skill open to silent deletion at startup",
+  "at": "2026-12-07T23:04:03.382Z",
+  "detail": "673a80c86 deleted agent_skill_wire_test.go (4 tests) and the user-edit cases of attn_stack_wire_test.go. Regression: internal/attnskill/attnskill.go:333 (bytes.Equal keep), :158 (installed-all-of-it match) or :108 (instance gate) stops holding, so startup or turn-off deletes or overwrites a user-edited ~/.claude/skills/attn or a-*/SKILL.md (or extra files), or a verification instance writes the real skills. internal/attnskill has no tests; survivors only check unmodified install and remove. Verified by a fresh subagent. Fix (smallest guard): one case in cmd/attnd/attn_stack_outpost_stack_test.go with an edited leaf and an extra file, plus one for the retired-attn-skill pointer replace/keep. Do not restore the deleted files."
+}
