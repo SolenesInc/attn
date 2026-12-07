@@ -1,0 +1,3 @@
+The test for "filing a queued vent under tools keeps it out of the upload" could not fail. It read the outbox through the listing query, which hides a vent once `SetVentKind` nulls its `outbox_seq`, so it passed with the outbox `DELETE` (`internal/store/vents.go`) removed while the upload path (`UnsentAnalyticsRecords`) would still ship the record.
+
+It now runs the real upload against the fake ingest and asserts that no vent-stream record arrives, and that an upload happened at all. Removing the `DELETE` fails it with the vent record in the batch; with the `DELETE` it passes. Test-only; no production change.
