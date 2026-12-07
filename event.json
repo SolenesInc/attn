@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting profiles_test.go leaves leaf-group move rollback, corrupt arrangement refusal and ProfileID stability untested",
+  "at": "2026-12-07T21:21:12.130Z",
+  "detail": "168c32d7b deleted profiles_test.go. Nothing covers (a) MoveLeafGroup rolling back so the source desktop is untouched when the target write fails (store/profiles.go:1674-1760; daemon tests fail before any write), (b) corrupt arrangements being refused rather than normalized (profiles.go:1267,1280; all remaining uses are positive), (c) re-adding an existing session never changing its ProfileID (store/store.go:339-346). profiles_property_test.go asserts none of them. Verified by a fresh subagent.\nFix: restore those three tests.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/store/profiles.go",
+    "line": 1674
+  },
+  "culprit": "168c32d7bcf2f996481dfbc930cb999db7c90e21"
+}
