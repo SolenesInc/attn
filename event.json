@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An ask amended after its phone push was sent keeps its inline reply actions",
+  "at": "2026-12-07T15:34:40.575Z",
+  "detail": "An ask amended after its phone push was sent keeps its inline reply actions.\n\nTrigger: an agent opens a clean single-question ask and the push goes out at once with inline_reply=true. The agent then runs ask amend (internal/ask asks.go:210, FactAskAmended), for example \"wait, the migration lock changed, don't deploy\".\n\nphonePushFacts (internal/daemon/phone_push.go:153-160) has no FactAskAmended, and handleFact (:250-285) falls to default. Nothing re-pushes or clears a:<askID>; the only clear is on FactAskClosed (:253-255). The delivered notification keeps its Yes/No or reply-text actions. A tap sends ask_answer, and answerAsk (asks.go:442-470) accepts it for the amended ask. The user answers from the lock screen without seeing the amendment.\n\nThe commit's own rule contradicts this: askInlineReplyEligible (phone_push.go:925-946) rejects amended asks, and TestPhonePushHeldAskAmendedOrStrandedDisablesInlineReply asserts that, but only for a push still held when the amendment lands.\n\nFix: handle FactAskAmended in phonePushFacts and handleFact: either clear a:<askID>, or rebuild the note (which now yields inline_reply=false) and re-push it under the same collapse id. Add a wire test: open the ask, wait for the push, amend, then expect a clear or a replacement note with inline_reply=false.\n"
+}
