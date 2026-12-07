@@ -52,6 +52,8 @@ A check is one numbered statement (C1, C2) that a seed must prove. A check names
 
 Put each check on the seed that proves it. Put a check that every child must prove on the plot once, with `"shared": true`, and have each child prove it with its own report. Put a check that only one child owns on that child. Put a check that the plot proves as a whole, such as a recording after every child delivers, on the plot without `shared`. Ids are unique across the plot tree, so C5 names one statement wherever a body, note, or report cites it. In each child's body, cite the child's checks by id and give the detail behind them, such as the cases its tests cover.
 
+When you plan work from a chosen visual prototype, add a check to the seed that builds the screens. Require side-by-side screenshots of the prototype and the built screen for each state, with similar data. Have the implementer list every difference that remains and its reason. Behavior checks alone can pass while the screens keep the old look, so nobody notices until the user opens the product.
+
 ## Findings
 
 A plan built on a spike contains what the spike showed. Spike code, branches, transcripts, reports, and notes are evidence behind the plan, not a substitute for it. An implementer works from the plan, and a learning recorded only in an artifact gets relearned, often wrongly. Link the artifacts as supporting evidence and write the learnings themselves into the body. The same holds for consequential discoveries from investigation.
