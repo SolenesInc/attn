@@ -1073,6 +1073,20 @@ describe('asks on the phone', () => {
                   number: { integer: false, min: -5, max: 5 },
                 },
               },
+              {
+                markdown: null,
+                question: {
+                  key: 'ratio',
+                  kind: 'number',
+                  prompt: 'Cache ratio?',
+                  context: null,
+                  choices: [],
+                  recommended: null,
+                  default: null,
+                  when: [],
+                  number: { integer: false, min: 0, max: 1 },
+                },
+              },
             ],
             'Tuning',
           )
@@ -1082,6 +1096,10 @@ describe('asks on the phone', () => {
           assert.strictEqual(yield* w.prop(textbox('How many workers?'), 'keyboardType'), 'number-pad')
           assert.strictEqual(
             yield* w.prop(textbox('Drift offset?'), 'keyboardType'),
+            'numbers-and-punctuation',
+          )
+          assert.strictEqual(
+            yield* w.prop(textbox('Cache ratio?'), 'keyboardType'),
             'numbers-and-punctuation',
           )
 

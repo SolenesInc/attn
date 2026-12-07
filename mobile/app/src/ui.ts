@@ -194,7 +194,7 @@ export const Field = (
     readonly value: string
     readonly disabled: boolean
     readonly lines: number
-    readonly keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'number-pad' | 'numbers-and-punctuation'
+    readonly keyboardType?: 'default' | 'numeric' | 'number-pad' | 'numbers-and-punctuation'
     readonly invalid?: boolean
     readonly onInput: (value: string) => AppMessage
   },

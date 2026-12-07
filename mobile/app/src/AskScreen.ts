@@ -203,11 +203,7 @@ const Numeric = (
   const hint = numberHint(question)
   const nonNegative =
     question.number?.min !== null && question.number?.min !== undefined && question.number.min >= 0
-  const keyboardType = nonNegative
-    ? question.number?.integer
-      ? 'number-pad'
-      : 'decimal-pad'
-    : 'numbers-and-punctuation'
+  const keyboardType = nonNegative && question.number?.integer ? 'number-pad' : 'numbers-and-punctuation'
   return h.view.style({ gap: 8 }).children(
     Field(h, palette, {
       label: plainInline(question.prompt),
