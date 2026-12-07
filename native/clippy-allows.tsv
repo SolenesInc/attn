@@ -7,5 +7,5 @@ native/crates/attn-app/src/terminal/input_trace.rs	a key's hops are timed on the
 native/crates/attn-app/src/whats_new/scenes.rs	an illustration painted in its own viewBox, not a layout
 native/crates/attn-term/src/font.rs	the terminal's cell font, which the design system does not set
 native/crates/attn-term/src/render.rs	the terminal's cell font, which the design system does not set
-native/crates/attn-ui/tests/rules.rs	the tests state the type roles apart from the library
+native/crates/attn-ui/tests/ui/rules.rs	the tests state the type roles apart from the library
 native/crates/attn-app/tests/wire/update_run.rs	the test states the bar's type role apart from the library

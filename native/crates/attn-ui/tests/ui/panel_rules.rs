@@ -24,6 +24,7 @@ fn view(_: &(), _: &mut Cx<()>) -> El {
 }
 
 fn story(name: &str, variant: &str) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -276,6 +277,7 @@ fn a_scrolling_list_s_key_names_the_node_that_scrolls() {
         (3, "files", "navigation"),
     ] {
         SCROLLING.store(variant, std::sync::atomic::Ordering::Relaxed);
+        crate::no_system_fonts();
         let mut rt = App::new(AppSpec {
             fonts: attn_ui::FONTS,
             families: attn_ui::FAMILIES,

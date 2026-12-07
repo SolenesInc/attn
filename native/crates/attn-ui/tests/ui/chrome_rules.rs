@@ -27,6 +27,7 @@ fn view(_: &(), _: &mut Cx<()>) -> El {
 }
 
 fn story(dark: bool, name: &str, variant: &str) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -685,6 +686,7 @@ fn row_with_asides(asides: &f32, _: &mut Cx<f32>) -> El {
 const ROW_WIDTH: f32 = 477.0;
 
 fn asides_width(asides: fn() -> f32) -> (f32, f32) {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -742,6 +744,7 @@ fn one_line_rows(_: &(), _: &mut Cx<()>) -> El {
 
 #[test]
 fn a_one_line_row_with_a_tag_stands_as_tall_as_one_without() {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -806,6 +809,7 @@ fn accessible(node: &serde_json::Value, key: &str) -> Option<serde_json::Value> 
 #[test]
 fn a_select_rows_button_is_checked_or_unchecked_only_when_told_and_says_what_it_is_in_every_state()
 {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -934,6 +938,7 @@ fn rows_that_change(shown: &u8, _: &mut Cx<u8>) -> El {
 
 #[test]
 fn a_focused_kept_control_keeps_the_focus_while_its_rows_other_parts_come_and_go() {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,

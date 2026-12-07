@@ -9,6 +9,7 @@ fn view(_: &(), _: &mut Cx<()>) -> El {
 }
 
 fn story(dark: bool, variant: &str) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,

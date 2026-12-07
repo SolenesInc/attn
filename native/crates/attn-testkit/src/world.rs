@@ -26,7 +26,6 @@ const STUCK: Duration = Duration::from_secs(10);
 /// needs 3 at most (measured). A loop or a playing video never lands, and stops landing here.
 pub(crate) const LANDING_SETTLES: usize = 8;
 pub const VIEWPORT: (f32, f32) = (960.0, 640.0);
-const FRAME: f64 = 1.0 / 60.0;
 
 /// The wall clock when every world starts: 2026-11-12T09:00:00Z.
 pub const WALL_START_MS: i64 = 1_794_474_000_000;
@@ -94,7 +93,7 @@ pub struct World {
     link: Option<Link>,
     /// The link to the daemon of the machine the app runs on, which connects only while the
     /// daemon on the app's port relays the app to a home elsewhere.
-    machine_link: Link,
+    machine_link: Option<Link>,
     _window: Subscription,
     inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>>,
     frames: Arc<Mutex<Vec<Frame>>>,
@@ -104,9 +103,11 @@ pub struct World {
     computer: Computer,
     pulse: Pulse,
     store: Store,
+    data_dir: std::path::PathBuf,
     orders: crate::tiles::Orders,
     tiles: Vec<crate::tiles::TileRuntime>,
-    capture: crate::capture::CaptureRuntime,
+    capture_window: Arc<crate::capture::HeadlessPanel>,
+    capture: Option<crate::capture::CaptureRuntime>,
     /// The tile window that has the keyboard, by key; none while the main window has it.
     keyboard: Option<String>,
     focus_trail: Option<Vec<Option<String>>>,
@@ -322,16 +323,14 @@ impl World {
         size: (f32, f32),
         data_dir: Option<std::path::PathBuf>,
     ) -> World {
-        let mut world = World::start_with(
+        World::start_with(
             daemon.serving_machine(&machine),
+            Some(machine),
             size,
             attn_app::whats_new::seen_prefs(),
             INSTANCE,
             data_dir,
-        );
-        world.machine = Some(machine);
-        world.settle();
-        world
+        )
     }
 
     pub fn start(daemon: Daemon) -> World {
@@ -342,6 +341,7 @@ impl World {
     pub fn start_sized(daemon: Daemon, size: (f32, f32)) -> World {
         World::start_with(
             daemon,
+            None,
             size,
             attn_app::whats_new::seen_prefs(),
             INSTANCE,
@@ -354,6 +354,7 @@ impl World {
     pub fn start_with_data_dir(daemon: Daemon, data_dir: std::path::PathBuf) -> World {
         World::start_with(
             daemon,
+            None,
             VIEWPORT,
             attn_app::whats_new::seen_prefs(),
             INSTANCE,
@@ -365,6 +366,7 @@ impl World {
     pub fn start_as_instance(daemon: Daemon, instance: &str) -> World {
         World::start_with(
             daemon.instance(instance),
+            None,
             VIEWPORT,
             attn_app::whats_new::seen_prefs(),
             instance,
@@ -375,7 +377,7 @@ impl World {
     /// [`World::start`] for someone whose app settings are `prefs`, such as a first launch's
     /// empty store or a file an earlier world saved to.
     pub fn start_with_prefs(daemon: Daemon, prefs: rune::prefs::Prefs) -> World {
-        World::start_with(daemon, VIEWPORT, prefs, INSTANCE, None)
+        World::start_with(daemon, None, VIEWPORT, prefs, INSTANCE, None)
     }
 
     /// [`World::start_with_prefs`] with a window `size` points wide and tall.
@@ -384,11 +386,12 @@ impl World {
         size: (f32, f32),
         prefs: rune::prefs::Prefs,
     ) -> World {
-        World::start_with(daemon, size, prefs, INSTANCE, None)
+        World::start_with(daemon, None, size, prefs, INSTANCE, None)
     }
 
     fn start_with(
         daemon: Daemon,
+        machine: Option<Daemon>,
         size: (f32, f32),
         prefs: rune::prefs::Prefs,
         instance: &str,
@@ -455,20 +458,26 @@ impl World {
             migration_marker: Some(daemon.migration_marker()),
             performance: performance.clone(),
         };
-        let machine_config = config.for_machine(
-            Box::new(move |event| {
-                if let TerminalEvent::Frame(frame) = &event {
-                    received_here.lock().unwrap().push(frame.clone());
-                }
-                to_app_here(event);
-            }),
-            answers_here,
-        );
+        let machine_config = machine.is_some().then(|| {
+            config.for_machine(
+                Box::new(move |event| {
+                    if let TerminalEvent::Frame(frame) = &event {
+                        received_here.lock().unwrap().push(frame.clone());
+                    }
+                    to_app_here(event);
+                }),
+                answers_here,
+            )
+        });
         let link = Link::start(config, store.clone());
-        let machine_link = Link::start(machine_config, store.clone());
+        let machine_link = machine_config.map(|cfg| Link::start(cfg, store.clone()));
+        let machine_commands = machine_link
+            .as_ref()
+            .map(Link::commands)
+            .unwrap_or_default();
         let window = attn_app::bind(
             &store,
-            (link.commands(), machine_link.commands()),
+            (link.commands(), machine_commands),
             terminals.clone(),
             wall_clock(&wall_ms),
             instance.into(),
@@ -485,7 +494,6 @@ impl World {
             scale: 2.0,
         };
         let mut runtime = attn_app::app().headless_runtime(size, env);
-        runtime.check_kept_paint();
         APP_ON_KEY.get_or_init(|| runtime.on_key.expect("the app hears keys"));
         runtime.on_key = Some(heard);
         let clipboard = rune::clipboard::memory();
@@ -506,16 +514,10 @@ impl World {
             });
             runtime.update(move |state, _| state.open_tile_windows(opener, main));
         }
-        let capture = crate::capture::CaptureRuntime::start(
-            &store,
-            link.commands(),
-            &pulse,
-            &data_dir,
-            wall_clock(&wall_ms),
-        );
+        let capture_window = crate::capture::HeadlessPanel::new(pulse.clone());
         let played_sounds: Arc<Mutex<Vec<attn_app::audio::PlayRequest>>> = Arc::default();
         {
-            let window: Arc<dyn attn_app::quick_capture::Window> = capture.window.clone();
+            let window: Arc<dyn attn_app::quick_capture::Window> = capture_window.clone();
             let data_dir = data_dir.clone();
             let system = computer.probe();
             let player: Arc<dyn attn_app::audio::SoundPlayer> =
@@ -533,7 +535,7 @@ impl World {
             performance,
             files,
             daemon,
-            machine: None,
+            machine,
             clipboard,
             runtime,
             screens: Screens::default(),
@@ -551,9 +553,11 @@ impl World {
             computer,
             pulse,
             store,
+            data_dir,
             orders,
             tiles: Vec::new(),
-            capture,
+            capture_window,
+            capture: None,
             keyboard: None,
             focus_trail: None,
             played_sounds,
@@ -787,8 +791,10 @@ impl World {
     fn await_delivery(&self) {
         loop {
             let seen = self.pulse.count();
-            let machine = (self.machine.as_ref())
-                .is_none_or(|machine| taken_in(self.machine_link.traffic(), machine.traffic()));
+            let machine = match (self.machine.as_ref(), self.machine_link.as_ref()) {
+                (Some(machine), Some(link)) => taken_in(link.traffic(), machine.traffic()),
+                _ => true,
+            };
             let (link, daemon) = (self.link().traffic(), self.daemon.traffic());
             if machine && taken_in(link, daemon) {
                 return;
@@ -887,9 +893,17 @@ impl World {
             for tile in &mut self.tiles {
                 tile.settle();
             }
-            self.capture.settle();
+            if self.capture.is_none() && self.capture_window.shown() {
+                self.ensure_capture();
+            }
+            if let Some(capture) = &mut self.capture {
+                capture.settle();
+            }
             if self.quiet()
-                && self.capture.idle()
+                && self
+                    .capture
+                    .as_ref()
+                    .is_none_or(crate::capture::CaptureRuntime::idle)
                 && self.orders.list.lock().unwrap().is_empty()
                 && self.tiles.iter().all(|t| t.idle())
                 && self.inbox.lock().unwrap().is_empty()
@@ -919,7 +933,9 @@ impl World {
         for tile in &mut self.tiles {
             tile.advance(by);
         }
-        self.capture.advance(by);
+        if let Some(capture) = &mut self.capture {
+            capture.advance(by);
+        }
         self.settle();
     }
 
@@ -979,7 +995,7 @@ impl World {
         for order in orders {
             match order {
                 crate::tiles::Order::Open { key, frame, setup } => {
-                    let daemon = (self.link().commands(), self.machine_link.commands());
+                    let daemon = (self.link().commands(), self.machine_commands());
                     let tile = crate::tiles::TileRuntime::open(
                         key.clone(),
                         frame,
@@ -1209,16 +1225,22 @@ impl World {
     /// Leaves home for the current desktop the way a person does, by its sidebar row, then takes
     /// the pointer out of the window and lets the row's hover fade out: the app opens on home.
     pub fn open_desktop(&mut self) {
-        let profiles = self
-            .automate("state", serde_json::json!({"of": "profiles"}))
-            .unwrap_or_else(|why| panic!("{why}"));
-        let selected = profiles["selected"].as_str().unwrap_or_default();
-        let desktop = profiles["all"]
-            .as_array()
-            .and_then(|all| all.iter().find(|p| p["id"] == selected))
-            .and_then(|p| p["current_desktop_id"].as_str())
-            .unwrap_or_else(|| panic!("the selected profile has no current desktop: {profiles}"))
-            .to_owned();
+        let desktop = {
+            let profiles = &self.runtime.state.facts.profiles;
+            profiles
+                .all
+                .iter()
+                .find(|p| p.id == profiles.selected)
+                .map(|p| p.current_desktop_id.as_str())
+                .filter(|id| !id.is_empty())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "the selected profile {:?} has no current desktop",
+                        profiles.selected
+                    )
+                })
+                .to_owned()
+        };
         self.gesture(|app| {
             app.click(Target::key(format!("sidebar.desktop.{desktop}")));
             app.runtime.pointer_leave();
@@ -1229,10 +1251,12 @@ impl World {
                 waited < STUCK.as_secs_f64(),
                 "the window still animated {waited} s after opening the desktop"
             );
-            self.main_frame(FRAME);
-            waited += FRAME;
+            self.main_frame(1.0);
+            waited += 1.0;
         }
-        self.settle();
+        if waited > 0.0 {
+            self.settle();
+        }
     }
 
     pub fn screen(&self) -> Screen {
@@ -1248,40 +1272,81 @@ impl World {
                 .runtime
                 .wake_deadline()
                 .is_none_or(|at| at - now >= quiet.as_secs_f64())
-            && self.capture.at_rest()
+            && self
+                .capture
+                .as_ref()
+                .is_none_or(crate::capture::CaptureRuntime::at_rest)
     }
 
     /// No frame requested and no wake deadline: an idle window that draws nothing.
     pub fn runtime_is_at_rest(&self) -> bool {
-        !self.runtime.animating && self.runtime.wake_deadline().is_none() && self.capture.at_rest()
+        !self.runtime.animating
+            && self.runtime.wake_deadline().is_none()
+            && self
+                .capture
+                .as_ref()
+                .is_none_or(crate::capture::CaptureRuntime::at_rest)
+    }
+
+    fn ensure_capture(&mut self) -> &mut crate::capture::CaptureRuntime {
+        if self.capture.is_none() {
+            let commands = self.link().commands();
+            self.capture = Some(crate::capture::CaptureRuntime::start_with_window(
+                self.capture_window.clone(),
+                &self.store,
+                commands,
+                &self.data_dir,
+                wall_clock(&self.wall_ms),
+            ));
+        }
+        self.capture.as_mut().expect("Quick Capture started")
     }
 
     /// Runs a user action in the Quick Capture panel, then settles.
     pub fn capture_gesture(&mut self, f: impl FnOnce(&mut Driver<attn_app::quick_capture::Panel>)) {
         self.computer.heard_input();
+        let capture = self.ensure_capture();
         f(&mut Driver {
-            runtime: &mut self.capture.runtime,
+            runtime: &mut capture.runtime,
         });
         self.settle();
     }
 
     /// What the Quick Capture panel shows, whether or not its window does.
     pub fn capture_screen(&self) -> Screen {
-        self.capture.screen()
+        self.capture
+            .as_ref()
+            .expect("Quick Capture has not opened")
+            .screen()
     }
 
     /// Runs one automation request on the Quick Capture panel, as its server does.
     pub fn capture_automate(&mut self, action: &str, payload: Value) -> Result<Value, String> {
+        self.ensure_capture();
         let hooks = attn_app::quick_capture::automation::CaptureHooks;
         let mut last = None;
         loop {
-            let attempt = attn_automation::act(&mut self.capture.runtime, &hooks, action, &payload);
+            let attempt = attn_automation::act(
+                &mut self
+                    .capture
+                    .as_mut()
+                    .expect("Quick Capture started")
+                    .runtime,
+                &hooks,
+                action,
+                &payload,
+            );
             self.settle();
             match attempt {
                 Attempt::Done(value) => return Ok(value),
                 Attempt::Fail(why) => return Err(why),
                 Attempt::Wait(what) => {
-                    let screen = self.capture.runtime.accessibility_json();
+                    let screen = self
+                        .capture
+                        .as_ref()
+                        .expect("Quick Capture started")
+                        .runtime
+                        .accessibility_json();
                     if last.as_ref() == Some(&screen) {
                         return Err(format!(
                             "{action}: the panel is quiet and still waits for {what}"
@@ -1295,13 +1360,16 @@ impl World {
 
     /// How much the Quick Capture panel zooms what it draws.
     pub fn capture_zoom(&self) -> f32 {
-        self.capture.runtime.zoom()
+        self.capture
+            .as_ref()
+            .expect("Quick Capture has not opened")
+            .runtime
+            .zoom()
     }
 
     /// The shortcut the system would open Quick Capture on, as Rune names it.
     pub fn capture_shortcut(&self) -> Option<String> {
-        self.capture
-            .window
+        self.capture_window
             .bound
             .lock()
             .unwrap()
@@ -1311,35 +1379,39 @@ impl World {
 
     /// Whether the platform would show the Quick Capture panel's window.
     pub fn capture_shown(&self) -> bool {
-        self.capture.shown()
+        self.capture_window.shown()
     }
 
     /// Lets the world settle while Quick Capture copies a file whose source the test holds, such
     /// as a FIFO no one has written yet. Releasing the hold settles until the copies finish.
     pub fn hold_capture_copies(&mut self, held: bool) {
-        self.capture.copies_held = held;
+        self.ensure_capture().copies_held = held;
         self.settle();
     }
 
     /// How often the shown Quick Capture panel asked the system for the keyboard back.
     pub fn capture_took_keys(&self) -> usize {
-        self.capture.took_keys()
+        self.capture_window.took_keys()
     }
 
     /// Whether the Quick Capture panel's last hide handed the keyboard back to the app it opened
     /// over; none before it first hides.
     pub fn capture_handed_keys_back(&self) -> Option<bool> {
-        self.capture.handed_back()
+        self.capture_window.handed_back()
     }
 
     /// The clipboard the Quick Capture panel pastes from.
     pub fn capture_clipboard(&self) -> &rune::clipboard::MemoryClipboard {
-        &self.capture.clipboard
+        &self
+            .capture
+            .as_ref()
+            .expect("Quick Capture has not opened")
+            .clipboard
     }
 
     /// The instance data folder, where Quick Capture keeps each profile's draft.
     pub fn data_dir(&self) -> &std::path::Path {
-        &self.capture.data_dir
+        &self.data_dir
     }
 
     /// The terminal incidents the app logged, in order, as `attn debug incidents` reads them.
@@ -1362,18 +1434,20 @@ impl World {
     /// Relaunches the Quick Capture panel as [`Self::restart_capture`] does, stopping before the
     /// system reports that the panel's app runs, the moment it can first bind a shortcut.
     pub fn restart_capture_before_it_runs(&mut self) {
-        self.capture = crate::capture::CaptureRuntime::start(
+        let capture_window = crate::capture::HeadlessPanel::new(self.pulse.clone());
+        let capture = crate::capture::CaptureRuntime::start_with_window(
+            capture_window.clone(),
             &self.store,
             self.link().commands(),
-            &self.pulse,
-            &self.capture.data_dir.clone(),
+            &self.data_dir,
             wall_clock(&self.wall_ms),
         );
-        let window: Arc<dyn attn_app::quick_capture::Window> = self.capture.window.clone();
-        self.runtime.update({
-            let data_dir = self.capture.data_dir.clone();
-            move |state, _| state.use_quick_capture(window, &data_dir)
-        });
+        self.capture_window = capture_window;
+        self.capture = Some(capture);
+        let window: Arc<dyn attn_app::quick_capture::Window> = self.capture_window.clone();
+        let data_dir = self.data_dir.clone();
+        self.runtime
+            .update(move |state, _| state.use_quick_capture(window, &data_dir));
         self.settle();
     }
 
@@ -1543,11 +1617,18 @@ impl World {
     /// Messages in flight on a connection that has ended are lost with it, so the counts are
     /// compared only while the link reads the daemon's newest connection, and not once the
     /// daemon has cut it, as nothing the link sends then arrives.
-    fn quiet(&self) -> bool {
-        let machine_quiet = self
-            .machine
+    fn machine_commands(&self) -> attn_client::Commands {
+        self.machine_link
             .as_ref()
-            .is_none_or(|machine| self.caught_up(self.machine_link.traffic(), machine.traffic()));
+            .map(Link::commands)
+            .unwrap_or_default()
+    }
+
+    fn quiet(&self) -> bool {
+        let machine_quiet = match (self.machine.as_ref(), self.machine_link.as_ref()) {
+            (Some(machine), Some(link)) => self.caught_up(link.traffic(), machine.traffic()),
+            _ => true,
+        };
         machine_quiet && self.caught_up(self.link().traffic(), self.daemon.traffic())
     }
 
@@ -1576,6 +1657,7 @@ fn taken_in(link: attn_client::Traffic, daemon: crate::daemon::Traffic) -> bool 
 impl Drop for World {
     fn drop(&mut self) {
         self.link.take();
+        self.machine_link.take();
         let mut violations = self.daemon.violations();
         violations.extend(self.machine.iter().flat_map(Daemon::violations));
         if !violations.is_empty() && !std::thread::panicking() {

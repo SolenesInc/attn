@@ -1,9 +1,14 @@
-use attn_protocol::{AttachResultMessage, Desktop, InitialStateMessage};
-use attn_testkit::allocations::made_here;
-use attn_testkit::{Daemon, World, message, tree};
-use serde_json::Value;
+#[global_allocator]
+static ALLOCATOR: attn_testkit::allocations::Counting = attn_testkit::allocations::Counting;
 
-use super::terminal::{attached, output, pane, profile};
+use attn_app::{Action, Binding, Keymap};
+use attn_protocol::{
+    Ask, AskPart, AskQuestion, AttachResultMessage, Desktop, DesktopPane, InitialStateMessage,
+    Profile, Session,
+};
+use attn_testkit::allocations::made_here;
+use attn_testkit::{Daemon, Target, World, key_event, message, tree};
+use serde_json::Value;
 
 const OTHER_DESKTOPS: usize = 20;
 /// The allocations a streamed frame may add for each desktop the window does not show. Reading
@@ -12,6 +17,47 @@ const OTHER_DESKTOPS: usize = 20;
 const PER_OTHER_DESKTOP: u64 = 2;
 /// Lines that fill the terminal before the agent starts redrawing its rows.
 const FILLING_LINES: u32 = 60;
+
+fn profile() -> Profile {
+    Profile {
+        id: "work".into(),
+        name: "Work".into(),
+        current_desktop_id: "d1".into(),
+        ..Profile::default()
+    }
+}
+
+fn pane(id: &str, runtime: &str) -> DesktopPane {
+    DesktopPane {
+        desktop_id: "d1".into(),
+        pane_id: id.into(),
+        runtime_id: runtime.into(),
+        title: format!("Agent {id}"),
+        kind: "agent".into(),
+        ..DesktopPane::default()
+    }
+}
+
+fn desktop(panes: Vec<DesktopPane>) -> Desktop {
+    Desktop {
+        id: "d1".into(),
+        name: "d1".into(),
+        active_pane_id: panes.first().map(|p| p.pane_id.clone()).unwrap_or_default(),
+        tree_json: tree::panes_in_a_row(
+            &panes.iter().map(|p| p.pane_id.as_str()).collect::<Vec<_>>(),
+        ),
+        panes,
+        profile_id: "work".into(),
+        ..Desktop::default()
+    }
+}
+
+fn output(world: &World, seq: u32, data: &[u8]) {
+    let mut frame = vec![0x01, 2, b'r', b'1'];
+    frame.extend_from_slice(&seq.to_be_bytes());
+    frame.extend_from_slice(data);
+    world.daemon.emit_frame(frame);
+}
 
 fn other_desktop(n: usize) -> Desktop {
     let id = |kind: &str| format!("{kind}{n}");
@@ -41,7 +87,7 @@ struct Streamed {
 }
 
 fn per_streamed_frame(others: usize) -> Streamed {
-    let mut desktops = vec![super::terminal::desktop(vec![pane("t1", "r1")])];
+    let mut desktops = vec![desktop(vec![pane("t1", "r1")])];
     desktops.extend((0..others).map(other_desktop));
     let daemon = Daemon::scripted().state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
@@ -53,7 +99,9 @@ fn per_streamed_frame(others: usize) -> Streamed {
     daemon.on("attach_session", |request| {
         message(AttachResultMessage {
             id: request["id"].as_str().unwrap().into(),
-            ..attached()
+            success: true,
+            running: Some(true),
+            ..AttachResultMessage::new()
         })
     });
     daemon.on("pty_resize", |_| ());
@@ -107,6 +155,11 @@ fn a_streaming_terminal_frame_does_no_work_for_the_desktops_off_screen() {
 
 #[test]
 fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
+    let open_asks =
+        match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::DockAsks) {
+            Some(Binding::Chord(chord)) => key_event(&chord),
+            other => panic!("{} has no single chord: {other:?}", Action::DockAsks.id()),
+        };
     let measure = |paragraphs: usize| -> u64 {
         let mut body = String::from("# Details\n\n");
         for i in 0..paragraphs {
@@ -114,19 +167,47 @@ fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
                 "Paragraph {i} with **bold**, `code`, and [a link](https://example.test/{i}).\n\n"
             ));
         }
-        let ask = super::asks::ask(
-            "a-prose",
-            "api",
-            "Review",
-            5,
-            vec![
-                super::asks::prose(&body),
-                super::asks::question("q1", "text", "Your thoughts?", &[]),
+        let ask = Ask {
+            id: "a-prose".into(),
+            session_id: "api".into(),
+            subject: "Review".into(),
+            base_dir: "/tmp/api".into(),
+            created_at: "2026-11-12T08:55:00Z".into(),
+            parts: vec![
+                AskPart {
+                    markdown: Some(body),
+                    ..AskPart::default()
+                },
+                AskPart {
+                    question: Some(AskQuestion {
+                        key: "q1".into(),
+                        kind: "text".into(),
+                        prompt: "Your thoughts?".into(),
+                        ..AskQuestion::default()
+                    }),
+                    ..AskPart::default()
+                },
             ],
-        );
-        let mut world = super::asks::start(vec![ask], vec![super::asks::api_working()]);
-        super::asks::open_sheet(&mut world);
-        world.gesture(|app| app.click(attn_testkit::Target::key("asks.q.q1.text.field")));
+            ..Ask::default()
+        };
+        let session = Session {
+            id: "api".into(),
+            label: "api".into(),
+            state: "working".into(),
+            profile_id: "work".into(),
+            ..Session::default()
+        };
+        let daemon = Daemon::scripted().state(InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![profile()]),
+            desktops: Some(vec![desktop(vec![pane("p-api", "api")])]),
+            sessions: Some(vec![session]),
+            asks: Some(vec![ask]),
+            ..InitialStateMessage::new()
+        });
+        let mut world = World::start(daemon);
+        world.gesture(|app| app.key(open_asks.clone()));
+        world.gesture(|app| app.click(Target::key("asks.q.q1.text.field")));
         world.settle();
         world.gesture(|app| app.type_text("a"));
         world.settle();

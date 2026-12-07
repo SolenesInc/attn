@@ -54,6 +54,7 @@ fn opening_view(state: &Opening, _: &mut rune::Cx<Opening>) -> rune::El {
 }
 
 fn opening(mark_alone: bool, reduced_motion: bool) -> Runtime<Opening> {
+    crate::no_system_fonts();
     let mut rt = rune::App::new(rune::AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,

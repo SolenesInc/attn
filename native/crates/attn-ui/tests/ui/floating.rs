@@ -11,6 +11,7 @@ fn view(_: &(), _: &mut Cx<()>) -> El {
 }
 
 fn story(name: &str, variant: &str) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -122,6 +123,7 @@ fn asking(asking: &Asking, _: &mut Cx<Asking>) -> El {
 
 fn asked(case: Asking) -> Runtime<Asking> {
     ASKED.with(|a| a.set(Some(case)));
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -262,6 +264,7 @@ fn a_focused_field_at_either_end_of_a_dialogs_body_has_its_whole_ring() {
         for lines in [0, 40] {
             let lead = lines > 0;
             FIELDED.with(|f| f.set(Some(Fielding { size, lines, lead })));
+            crate::no_system_fonts();
             let mut rt = App::new(AppSpec {
                 fonts: attn_ui::FONTS,
                 families: attn_ui::FAMILIES,
@@ -391,6 +394,7 @@ fn refusing(state: &Refusing, _: &mut Cx<Refusing>) -> El {
 
 #[test]
 fn a_fields_error_is_whole_on_the_frame_it_appears() {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,

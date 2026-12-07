@@ -1,6 +1,3 @@
-#[global_allocator]
-static ALLOCATOR: attn_testkit::allocations::Counting = attn_testkit::allocations::Counting;
-
 mod wire {
     /// The title bar's leading points macOS's traffic lights take: what a run acting as Linux
     /// gives the title bar beyond a Mac's.
@@ -203,7 +200,6 @@ mod wire {
     mod diagnostic_report;
     mod dock;
     mod field_keys;
-    mod frame_cost;
     mod garden;
     mod harness_logos;
     mod home;

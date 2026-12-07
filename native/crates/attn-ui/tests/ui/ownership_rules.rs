@@ -47,6 +47,7 @@ fn settled<S: 'static>(mut rt: Runtime<S>) -> Runtime<S> {
 
 #[test]
 fn every_control_under_a_list_row_lies_inside_that_rows_item() {
+    crate::no_system_fonts();
     let rt = settled(
         App::new(AppSpec {
             fonts: attn_ui::FONTS,
@@ -118,6 +119,7 @@ fn opening_view(state: &Opening, cx: &mut Cx<Opening>) -> El {
 }
 
 fn opened() -> Runtime<Opening> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -221,6 +223,7 @@ fn beside_view(_: &(), cx: &mut Cx<()>) -> El {
 
 #[test]
 fn an_inspector_in_a_page_scrolls_with_the_page_and_tab_shows_its_last_control_whole() {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,

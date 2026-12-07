@@ -26,6 +26,7 @@ fn story(dark: bool, name: &str, variant: &str) -> Runtime<()> {
 }
 
 fn story_at(dark: bool, name: &str, variant: Option<&str>) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -1016,6 +1017,7 @@ fn a_long_link_elides_inside_its_bar_with_its_ring_whole_and_its_name_whole() {
                     name.starts_with("Go to ") && shown.chars().count() >= 40,
                     "dark={dark}: {key} is announced as {name:?}, not by its whole name"
                 );
+                crate::no_system_fonts();
                 let (whole, _) = rune::text::measure(shown, &[], roles::NAME, None);
                 assert!(
                     focused.rect[2] + 0.5 < whole,
@@ -1111,6 +1113,7 @@ fn buttons_in(scheme: &ColorScheme, dark: bool, variant: &str) -> Runtime<()> {
         other => panic!("no button variant {other}"),
     };
     BOARD.with(|cell| cell.set(Some((t, disabled, unavailable))));
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -1250,6 +1253,7 @@ fn every_schemes_tags_settle_and_verdict_chips_chosen_controls_focus_rings_and_s
             let id = scheme.id;
             let t = scheme.colors(dark).ui;
             BOARD.with(|cell| cell.set(Some((t, false, false))));
+            crate::no_system_fonts();
             let mut rt = App::new(AppSpec {
                 fonts: attn_ui::FONTS,
                 families: attn_ui::FAMILIES,
@@ -1452,6 +1456,7 @@ fn ring_around<'a>(rt: &'a Runtime<()>, e: &ElementInfo) -> Option<&'a Instance>
 const BLOCK_WINDOW: (f32, f32) = (1500.0, 1100.0);
 
 fn block_story(dark: bool, name: &str, variant: &str) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,

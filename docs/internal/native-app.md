@@ -45,7 +45,7 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
 - Build views from `attn_ui::blocks` (`Page`, `Section`, `SettingRow`, `Field`,
   `Notice`, `Table`, `Banner`, …) and `attn_ui::system` controls. Add missing
   controls or blocks to `attn-ui` with a gallery story and a rule test in
-  `attn-ui/tests/rules.rs` or `chrome_rules.rs`.
+  `attn-ui/tests/ui/rules.rs` or `chrome_rules.rs`.
 - `attn_ui::system::door` is the only module allowed to call raw Rune spacing,
   font, corner, icon, color or `Kit` constructors (`native/clippy.toml`). Only
   files listed in `native/clippy-allows.tsv` may carry

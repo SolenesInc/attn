@@ -14,6 +14,7 @@ fn view(_: &(), _: &mut Cx<()>) -> El {
 }
 
 fn block_story(name: &str, variant: &str) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -133,6 +134,7 @@ fn sibling_view(state: &Sibling, cx: &mut Cx<Sibling>) -> El {
 }
 
 fn sibling(dark: bool) -> Runtime<Sibling> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -212,6 +214,7 @@ fn sections_view(_: &(), cx: &mut Cx<()>) -> El {
 }
 
 fn sections() -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -505,6 +508,7 @@ fn every_block_view(_: &(), cx: &mut Cx<()>) -> El {
 #[test]
 fn every_block_draws_and_reads_text_from_data_as_written_and_parses_its_own_copy() {
     let size = (900.0, 9000.0);
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,

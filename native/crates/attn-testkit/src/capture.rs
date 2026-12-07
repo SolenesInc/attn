@@ -1,7 +1,7 @@
 //! The Quick Capture panel in a wire test: a windowless runtime bound to the world's store, in
 //! a window that records whether the platform would show it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -14,6 +14,7 @@ use crate::screen::Screen;
 
 /// The panel's window as the platform would hold it.
 pub(crate) struct HeadlessPanel {
+    active: AtomicBool,
     shown: AtomicBool,
     /// Whether the last hide handed the keyboard back to the app the panel opened over.
     handed_back: Mutex<Option<bool>>,
@@ -24,6 +25,33 @@ pub(crate) struct HeadlessPanel {
     pulse: Pulse,
     /// The shortcut the system would open the panel on.
     pub(crate) bound: Mutex<Option<rune::Shortcut>>,
+}
+
+impl HeadlessPanel {
+    pub(crate) fn new(pulse: Pulse) -> Arc<HeadlessPanel> {
+        Arc::new(HeadlessPanel {
+            active: AtomicBool::new(false),
+            shown: AtomicBool::new(false),
+            handed_back: Mutex::default(),
+            took_keys: Default::default(),
+            inbox: Mutex::default(),
+            decoders: Decoders::default(),
+            pulse,
+            bound: Mutex::default(),
+        })
+    }
+
+    pub(crate) fn shown(&self) -> bool {
+        self.shown.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn took_keys(&self) -> usize {
+        self.took_keys.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn handed_back(&self) -> Option<bool> {
+        *self.handed_back.lock().unwrap()
+    }
 }
 
 /// The thread Rune decodes pictures on, which wakes the panel once a picture has decoded.
@@ -81,6 +109,7 @@ const STUCK: Duration = Duration::from_secs(10);
 
 impl quick_capture::Window for HeadlessPanel {
     fn show(&self) {
+        self.active.store(true, Ordering::Release);
         self.shown.store(true, Ordering::Release);
         self.pulse.beat();
     }
@@ -96,6 +125,9 @@ impl quick_capture::Window for HeadlessPanel {
     }
 
     fn update(&self, update: Update) {
+        if !self.active.load(Ordering::Acquire) {
+            return;
+        }
         self.inbox.lock().unwrap().push(update);
         self.pulse.beat();
     }
@@ -114,37 +146,28 @@ impl quick_capture::Window for HeadlessPanel {
 pub(crate) struct CaptureRuntime {
     pub runtime: Runtime<Panel>,
     pub window: Arc<HeadlessPanel>,
-    pub data_dir: PathBuf,
     pub clipboard: rune::clipboard::MemoryClipboard,
     pub copies_held: bool,
     _bound: Subscription,
 }
 
 impl CaptureRuntime {
-    pub(crate) fn start(
+    pub(crate) fn start_with_window(
+        window: Arc<HeadlessPanel>,
         store: &Store,
         daemon: Commands,
-        pulse: &Pulse,
         data_dir: &Path,
         wall: attn_app::WallClock,
     ) -> CaptureRuntime {
+        window.active.store(true, Ordering::Release);
         let env = Env {
             system_dark: true,
             scale: 2.0,
         };
         let mut runtime = quick_capture::app().headless_runtime(quick_capture::SIZE, env);
-        runtime.check_kept_paint();
         let clipboard = rune::clipboard::memory();
         runtime.use_clipboard(&clipboard);
-        let window = Arc::new(HeadlessPanel {
-            shown: AtomicBool::new(false),
-            handed_back: Mutex::default(),
-            took_keys: Default::default(),
-            inbox: Mutex::default(),
-            decoders: Decoders::default(),
-            pulse: pulse.clone(),
-            bound: Mutex::default(),
-        });
+        let pending = std::mem::take(&mut *window.inbox.lock().unwrap());
         let bound = {
             let window = window.clone();
             quick_capture::bind(
@@ -165,26 +188,16 @@ impl CaptureRuntime {
                 },
             )
         };
+        if !pending.is_empty() {
+            window.inbox.lock().unwrap().extend(pending);
+        }
         CaptureRuntime {
             runtime,
             window,
-            data_dir: data_dir.to_owned(),
             clipboard,
             copies_held: false,
             _bound: bound,
         }
-    }
-
-    pub(crate) fn shown(&self) -> bool {
-        self.window.shown.load(Ordering::Acquire)
-    }
-
-    pub(crate) fn took_keys(&self) -> usize {
-        self.window.took_keys.load(Ordering::Acquire)
-    }
-
-    pub(crate) fn handed_back(&self) -> Option<bool> {
-        *self.window.handed_back.lock().unwrap()
     }
 
     pub(crate) fn screen(&self) -> Screen {

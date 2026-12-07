@@ -28,6 +28,7 @@ fn story(dark: bool, variant: &str) -> Runtime<()> {
 }
 
 fn story_of(dark: bool, name: &str, variant: &str) -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -201,6 +202,7 @@ fn narrow_board(_: &(), _: &mut Cx<()>) -> El {
 }
 
 fn narrow_shelf() -> Runtime<()> {
+    crate::no_system_fonts();
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -440,6 +442,7 @@ struct Board {
 impl Board {
     fn new(t: Tokens, dark: bool) -> Board {
         SHELF_TOKENS.with(|cell| cell.set(Some(t)));
+        crate::no_system_fonts();
         let mut rt = App::new(AppSpec {
             fonts: attn_ui::FONTS,
             families: attn_ui::FAMILIES,
