@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/testhistory"
@@ -29,14 +28,6 @@ const (
 	syncConnectBudget = 10 * time.Second
 )
 
-type syncState struct {
-	LastSuccess *time.Time `json:"last_success,omitempty"`
-	LastAttempt time.Time  `json:"last_attempt"`
-	LastError   string     `json:"last_error,omitempty"`
-	Cursor      int64      `json:"cursor"`
-	CursorOf    string     `json:"cursor_of,omitempty"`
-}
-
 type historyService struct {
 	base   string
 	token  string
@@ -44,8 +35,8 @@ type historyService struct {
 }
 
 type syncReport struct {
-	uploaded, alreadyStored, downloaded int
-	refused, warnings                   []string
+	uploaded, alreadyStored int
+	refused, warnings       []string
 }
 
 func syncHistory(args []string) int {
@@ -59,34 +50,9 @@ func syncHistory(args []string) int {
 		return 1
 	}
 	spool := testhistory.Spool{Dir: dir}
-	if err := os.MkdirAll(spool.Dir, 0o755); err != nil {
-		warn("%v", err)
-		return 1
-	}
-	turn, err := waitForSyncTurn(spool)
-	if err != nil {
-		warn("%v", err)
-		return 1
-	}
-	defer turn.Close()
-	state, err := readSyncState(spool)
-	if err != nil {
-		warn("%v", err)
-		return 1
-	}
-	report, err := runSync(spool, &state)
+	report, err := upload(spool)
 	if err == nil {
 		err = pruneSpool(spool, time.Now())
-	}
-	state.LastAttempt = time.Now().UTC()
-	state.LastError = ""
-	if err != nil {
-		state.LastError = err.Error()
-	} else {
-		state.LastSuccess = &state.LastAttempt
-	}
-	if werr := writeSyncState(spool, state); werr != nil && err == nil {
-		err = werr
 	}
 	pending, _ := pendingUploads(spool)
 	for _, refusal := range report.refused {
@@ -97,23 +63,22 @@ func syncHistory(args []string) int {
 	}
 	if err != nil {
 		warn("sync failed: %v", err)
-		warn("%d receipts wait to upload; %s", len(pending), lastSyncSummary(state))
+		warn("%d receipts wait to upload", len(pending))
 		return 1
 	}
-	fmt.Printf("test-history: uploaded %d (%d already stored), downloaded %d; %d receipts wait to upload\n",
-		report.uploaded, report.alreadyStored, report.downloaded, len(pending))
+	fmt.Printf("test-history: uploaded %d (%d already stored); %d receipts wait to upload\n", report.uploaded, report.alreadyStored, len(pending))
 	if len(report.refused) > 0 {
 		return 1
 	}
 	return 0
 }
 
-// pruneSlack keeps files a day past the window, so a main ref a day behind the clock still reads its whole window.
+// pruneSlack keeps this machine's receipts a day past the window, as the service does.
 const pruneSlack = 24 * time.Hour
 
 func pruneSpool(spool testhistory.Spool, now time.Time) error {
 	cutoff := now.Add(-testhistory.Window - pruneSlack)
-	for _, dir := range []string{spool.ReceiptsDir(), spool.UploadedDir(), spool.MirrorDir()} {
+	for _, dir := range []string{spool.ReceiptsDir(), spool.UploadedDir()} {
 		entries, err := os.ReadDir(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -137,31 +102,7 @@ func pruneSpool(spool testhistory.Spool, now time.Time) error {
 	return nil
 }
 
-func waitForSyncTurn(spool testhistory.Spool) (*os.File, error) {
-	turn, err := os.OpenFile(spool.SyncLockPath(), os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	err = syscall.Flock(int(turn.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
-		warn("waiting for another sync of %s to finish", spool.Dir)
-		err = syscall.Flock(int(turn.Fd()), syscall.LOCK_EX)
-	}
-	if err != nil {
-		_ = turn.Close()
-		return nil, err
-	}
-	return turn, nil
-}
-
-func lastSyncSummary(state syncState) string {
-	if state.LastSuccess == nil {
-		return "no sync has succeeded yet"
-	}
-	return fmt.Sprintf("last successful sync %s (%s ago)", state.LastSuccess.Format(time.RFC3339), time.Since(*state.LastSuccess).Round(time.Minute))
-}
-
-func runSync(spool testhistory.Spool, state *syncState) (syncReport, error) {
+func upload(spool testhistory.Spool) (syncReport, error) {
 	var report syncReport
 	service, err := newHistoryService()
 	if err != nil {
@@ -187,9 +128,14 @@ func runSync(spool testhistory.Spool, state *syncState) (syncReport, error) {
 			report.refused = append(report.refused, fmt.Sprintf("%s: repo %q is not host/owner/name; it was captured outside a checkout with an origin remote", id, envelope.Repo))
 			continue
 		}
-		stored, refusal, err := service.put(envelope.Repo, id, body)
+		stored, refusal, warnings, err := service.put(envelope.Repo, id, body)
 		if err != nil {
 			return report, err
+		}
+		for _, warning := range warnings {
+			if !slices.Contains(report.warnings, warning) {
+				report.warnings = append(report.warnings, warning)
+			}
 		}
 		if refusal != "" {
 			report.refused = append(report.refused, fmt.Sprintf("%s: %s", id, refusal))
@@ -204,7 +150,7 @@ func runSync(spool testhistory.Spool, state *syncState) (syncReport, error) {
 			report.alreadyStored++
 		}
 	}
-	return report, service.download(spool, repository(), state, &report)
+	return report, nil
 }
 
 func newHistoryService() (historyService, error) {
@@ -275,123 +221,51 @@ func (s historyService) request(method, path string, body []byte) (int, []byte, 
 		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+s.token)
-	req.Header.Set("Accept-Encoding", "zstd")
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	reply, err := io.ReadAll(resp.Body)
-	if err == nil && resp.Header.Get("Content-Encoding") == "zstd" {
-		reply, err = testhistory.Decompress(reply)
-	}
 	return resp.StatusCode, reply, err
 }
 
-func (s historyService) put(repo, id string, body []byte) (stored bool, refusal string, err error) {
+func (s historyService) put(repo, id string, body []byte) (stored bool, refusal string, warnings []string, err error) {
 	status, reply, err := s.request(http.MethodPut, "/v1/receipts/"+repo+"/"+url.PathEscape(id), body)
 	if err != nil {
-		return false, "", err
+		return false, "", nil, err
 	}
 	switch {
-	case status == http.StatusCreated:
-		return true, "", nil
-	case status == http.StatusOK:
-		return false, "", nil
-	case status == http.StatusBadRequest || status == http.StatusConflict || status == http.StatusUnprocessableEntity || status == http.StatusRequestEntityTooLarge:
-		return false, fmt.Sprintf("%d %s", status, strings.TrimSpace(string(reply))), nil
-	default:
-		return false, "", fmt.Errorf("PUT %s: %d %s", id, status, strings.TrimSpace(string(reply)))
-	}
-}
-
-func (s historyService) download(spool testhistory.Spool, repo string, state *syncState, report *syncReport) error {
-	if mirror := s.base + " " + strings.ToLower(repo); state.CursorOf != mirror {
-		if err := os.RemoveAll(spool.MirrorDir()); err != nil {
-			return err
-		}
-		state.Cursor, state.CursorOf, state.LastSuccess = 0, mirror, nil
-	}
-	if err := os.MkdirAll(spool.MirrorDir(), 0o755); err != nil {
-		return err
-	}
-	for {
-		status, reply, err := s.request(http.MethodGet, fmt.Sprintf("/v1/receipts?repo=%s&after=%d", url.QueryEscape(repo), state.Cursor), nil)
-		if err != nil {
-			return err
-		}
-		if status != http.StatusOK {
-			return fmt.Errorf("GET receipts after %d: %d %s", state.Cursor, status, strings.TrimSpace(string(reply)))
-		}
-		var page struct {
-			Receipts []struct {
-				ID      string          `json:"id"`
-				Receipt json.RawMessage `json:"receipt"`
-			} `json:"receipts"`
-			Next     int64    `json:"next"`
-			More     bool     `json:"more"`
+	case status == http.StatusCreated || status == http.StatusOK:
+		var acknowledged struct {
 			Warnings []string `json:"warnings"`
 		}
-		if err := json.Unmarshal(reply, &page); err != nil {
-			return fmt.Errorf("GET receipts after %d: %w", state.Cursor, err)
-		}
-		for _, r := range page.Receipts {
-			if err := writeAtomically(spool.MirrorPath(r.ID), testhistory.Compress(r.Receipt)); err != nil {
-				return err
-			}
-			report.downloaded++
-		}
-		for _, warning := range page.Warnings {
-			if !slices.Contains(report.warnings, warning) {
-				report.warnings = append(report.warnings, warning)
-			}
-		}
-		state.Cursor = page.Next
-		if err := writeSyncState(spool, *state); err != nil {
-			return err
-		}
-		if !page.More {
-			return nil
-		}
+		_ = json.Unmarshal(reply, &acknowledged)
+		return status == http.StatusCreated, "", acknowledged.Warnings, nil
+	case status == http.StatusBadRequest || status == http.StatusConflict || status == http.StatusUnprocessableEntity || status == http.StatusRequestEntityTooLarge:
+		return false, fmt.Sprintf("%d %s", status, strings.TrimSpace(string(reply))), nil, nil
+	default:
+		return false, "", nil, fmt.Errorf("PUT %s: %d %s", id, status, strings.TrimSpace(string(reply)))
 	}
 }
 
-func readSyncState(spool testhistory.Spool) (syncState, error) {
-	var state syncState
-	data, err := os.ReadFile(spool.SyncStatePath())
-	if errors.Is(err, fs.ErrNotExist) {
-		return state, nil
-	}
+func (s historyService) get(path string, reply any) error {
+	status, body, err := s.request(http.MethodGet, path, nil)
 	if err != nil {
-		return state, err
+		return err
 	}
-	if err := json.Unmarshal(data, &state); err != nil {
-		return state, fmt.Errorf("%s: %w", spool.SyncStatePath(), err)
+	if status != http.StatusOK {
+		return fmt.Errorf("GET %s: %d %s", path, status, strings.TrimSpace(string(body)))
 	}
-	return state, nil
+	return json.Unmarshal(body, reply)
 }
 
-func writeSyncState(spool testhistory.Spool, state syncState) error {
-	data, err := json.MarshalIndent(state, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomically(spool.SyncStatePath(), data)
+func (s historyService) failures(repo string) (testhistory.MainFailures, error) {
+	var reply testhistory.MainFailures
+	return reply, s.get("/v1/failures?repo="+url.QueryEscape(repo), &reply)
 }
 
-func writeAtomically(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+func (s historyService) unit(repo, unit string) (testhistory.UnitHistory, error) {
+	var reply testhistory.UnitHistory
+	return reply, s.get("/v1/unit?repo="+url.QueryEscape(repo)+"&unit="+url.QueryEscape(unit), &reply)
 }

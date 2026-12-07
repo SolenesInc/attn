@@ -2,8 +2,7 @@
 #
 # Rank the tests that failed in GitHub Actions CI (ci.yml and ci-macos.yml), separating flakes from
 # breakage, from the test receipts CI's jobs upload as artifacts. The ranking
-# is `go tool test-history report`'s; run that to rank this machine's spool,
-# which sync fills with every machine's receipts.
+# is `go tool test-history report`'s, over the artifacts this downloads.
 #
 # Run it from a checkout whose --main ref (default origin/main) holds the
 # commits CI tested. Artifacts never change once uploaded, so each is
@@ -37,7 +36,7 @@ while [ $# -gt 0 ]; do
     --main) main="$2"; shift 2 ;;
     --dormant-after) dormant_after="$2"; shift 2 ;;
     --cache) cache="$2"; shift 2 ;;
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done

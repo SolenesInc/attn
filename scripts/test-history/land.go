@@ -22,11 +22,15 @@ func landCommand(args []string) int {
 		return 2
 	}
 	if syncHistory(nil) != 0 {
-		warn("choosing landing tests from the history already synced")
+		warn("choosing landing tests without the receipts that did not upload")
 	}
-	context, err := loadContext(*mainRef)
+	fallback := ""
+	context, err := loadContext()
 	if err != nil {
-		return fail(err)
+		fallback = "no shared history: " + err.Error()
+		if context, err = checkoutContext(); err != nil {
+			return fail(err)
+		}
 	}
 	head, err := git("rev-parse", "HEAD")
 	if err != nil {
@@ -39,11 +43,6 @@ func landCommand(args []string) int {
 	request, err := context.request(tree{revision: head}, base, groups)
 	if err != nil {
 		return fail(err)
-	}
-	fallback := ""
-	if context.lastSync == nil {
-		request = testhistory.SelectRequest{Groups: request.Groups, Inventory: request.Inventory}
-		fallback = "no shared history: no sync has succeeded into " + context.spool + "; run go tool test-history sync"
 	}
 	selection := testhistory.Select(request)
 	units := landingUnits(selection)
@@ -70,10 +69,12 @@ func landingUnits(selection testhistory.Selection) []string {
 func printLanding(out io.Writer, report selectReport, head, fallback string) {
 	rule := fmt.Sprintf("the baseline, the tests it changes, and each test that failed on main until it passes on %d main revisions", report.ClearedAfter)
 	if fallback != "" {
-		rule = "the baseline, " + fallback
+		rule = "the baseline and the tests it changes; " + fallback
 	}
 	fmt.Fprintf(out, "landing tests for %s: %s; groups %s\n", short(head), rule, joinOrNone(report.Groups))
-	printHistory(out, report.Freshness)
+	if fallback == "" {
+		printHistory(out, report.Freshness)
+	}
 	baseline, cleared, missing := 0, 0, 0
 	for _, choice := range report.Choices {
 		switch {

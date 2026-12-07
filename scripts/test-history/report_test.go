@@ -32,20 +32,28 @@ func TestTheLedgerListsATestWhoseLatestCIPassesSitOutTheSameWait(t *testing.T) {
 	cancelled.Complete = false
 	repo.receive(cancelled)
 	repo.receive(pass("pull-request", "ci", "./p", strings.Repeat("0", 40), "go ./p TestOther", 1_000, start.Add(31*time.Hour)))
+	beforeTheWindow := pass("before-the-window", "ci", "./p", commit, "go ./p TestFailedLongAgo", 1_000, start.Add(-testhistory.Window-time.Hour))
+	beforeTheWindow.Results[0].Outcome = testhistory.Fail
+	repo.receive(beforeTheWindow)
 	for i := range 20 {
 		repo.receive(pass(fmt.Sprintf("local-%d", i), "local", "./t", commit, "go ./t TestWaitsOnlyOnThisMachine", 30_000, start.Add(time.Duration(i)*time.Hour)))
 	}
 
-	out, code := repo.history("report", "--main", "main", "--format", "json")
+	out, code := repo.history("report", "--main", "main", "--receipts", repo.received, "--format", "json")
 	if code != 0 {
 		t.Fatalf("report exited %d:\n%s", code, out)
 	}
 	report := decode[failureReport](t, out)
+	for _, failure := range report.Failures {
+		if failure.Unit == "go ./p TestFailedLongAgo" {
+			t.Fatalf("a failure that started before the window counts: %+v", failure)
+		}
+	}
 	want := []testhistory.FixedWait{{Lane: "linux/amd64", Unit: "go ./p TestWaitsOutATimer", Passes: 20, MedianMS: 90_110, FastestMS: 90_100, SlowestMS: 90_119}}
 	if fmt.Sprint(report.FixedWaits) != fmt.Sprint(want) {
 		t.Fatalf("fixed waits = %+v, want %+v", report.FixedWaits, want)
 	}
-	markdown, code := repo.history("report", "--main", "main", "--format", "markdown")
+	markdown, code := repo.history("report", "--main", "main", "--receipts", repo.received, "--format", "markdown")
 	row := "| 90.1s | 90.1s to 90.1s | 20 | linux/amd64 | go ./p TestWaitsOutATimer |\n"
 	if code != 0 || !strings.Contains(markdown, "## Fixed waits\n") || !strings.Contains(markdown, row) {
 		t.Fatalf("the ledger's markdown (exit %d) lacks the fixed-wait row %q:\n%s", code, row, markdown)

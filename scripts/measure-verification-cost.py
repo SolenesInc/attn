@@ -33,11 +33,11 @@ package cold, as a real land does, instead of reusing the shared build cache.
 
 Lands never reach the real origin or the shared test history. They run in a
 scratch clone of HEAD, beside this checkout, whose origin is a local bare
-repository. Every worktree of the clone shares a scratch test-history spool
-seeded with a copy of this checkout's mirror, so lands choose landing tests as a
-real land would. Lands see an empty XDG_CONFIG_HOME, so test-history finds no
-service token and sync stops before it connects. The suites record receipts
-into the scratch spool, and nothing syncs it.
+repository. Every worktree of the clone shares a scratch test-history spool.
+Lands see an empty XDG_CONFIG_HOME, so test-history finds no service token:
+sync stops before it connects, and each land runs its baseline and the tests
+its change touches, without the tests that failed on main. The suites record
+receipts into the scratch spool, and nothing uploads them.
 
 The acceptance baseline runs on Linux in this checkout, not a scratch clone,
 because it drives installed packaged apps: install instances acc1..accN from
@@ -137,7 +137,7 @@ class Scratch:
         (root / "state").mkdir(exist_ok=True)
         with measurement("scratch setup"):
             self.make_origin()
-            self.make_spool()
+            (root / "spool").mkdir()
             self.worktrees = [self.make_worktree(i) for i in range(worktrees)]
 
     def make_origin(self):
@@ -150,16 +150,6 @@ class Scratch:
         git("config", "user.name", "verification cost", cwd=self.root / "clone")
         git("config", "user.email", "verification-cost@localhost", cwd=self.root / "clone")
         self.origin = origin
-
-    def make_spool(self):
-        real = Path(subprocess.run(["go", "tool", "test-history", "spool"], cwd=self.source, check=True, capture_output=True, text=True).stdout.strip())
-        spool = self.root / "spool"
-        spool.mkdir()
-        if (real / "mirror").is_dir():
-            shutil.copytree(real / "mirror", spool / "mirror")
-            shutil.copy2(real / "mirror.json", spool / "mirror.json")
-        else:
-            log(f"no mirror in {real}; lands choose only the baseline groups")
 
     def make_worktree(self, i):
         path = self.root / f"wt{i + 1}"

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,13 +16,22 @@ import (
 )
 
 type checkoutRepo struct {
-	t     *testing.T
-	dir   string
-	spool string
+	t        *testing.T
+	dir      string
+	spool    string
+	config   string
+	received string
+	service  *fakeHistoryService
 }
 
 func newCheckout(t *testing.T) *checkoutRepo {
-	repo := &checkoutRepo{t: t, dir: t.TempDir(), spool: t.TempDir()}
+	repo := &checkoutRepo{t: t, dir: t.TempDir(), spool: t.TempDir(), config: t.TempDir(), received: t.TempDir(), service: newFakeHistoryService(t)}
+	if err := os.MkdirAll(filepath.Join(repo.config, "attn-test-history"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo.config, "attn-test-history", "token"), []byte(serviceToken), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	repo.git("init", "-q", "-b", "main")
 	repo.write("go.mod", "module example.invalid/selection\n\ngo 1.22\n")
 	return repo
@@ -63,10 +73,27 @@ func (r *checkoutRepo) commit(message string, when time.Time) string {
 	return r.git("rev-parse", "HEAD")
 }
 
+func (r *checkoutRepo) command(dir string, args ...string) *exec.Cmd {
+	r.t.Helper()
+	cmd := historyCommand(r.t, r.spool, dir, args...)
+	cmd.Env = append(cmd.Env, "GOWORK=off", "GOFLAGS=", "ATTN_TEST_HISTORY_URL="+r.service.server.URL, "XDG_CONFIG_HOME="+r.config, "GITHUB_REPOSITORY="+checkoutRepository)
+	return cmd
+}
+
+func (r *checkoutRepo) followMain() {
+	r.t.Helper()
+	commits, err := exec.Command("git", "-C", r.dir, "rev-list", "--first-parent", "--reverse", "main").Output()
+	if err != nil {
+		return
+	}
+	unix, _ := strconv.ParseInt(r.git("log", "-1", "--format=%ct", "main"), 10, 64)
+	r.service.follow(strings.Fields(string(commits)), time.Unix(unix, 0))
+}
+
 func (r *checkoutRepo) history(args ...string) (string, int) {
 	r.t.Helper()
-	cmd := historyCommand(r.t, r.spool, r.dir, args...)
-	cmd.Env = append(cmd.Env, "GOWORK=off", "GOFLAGS=")
+	r.followMain()
+	cmd := r.command(r.dir, args...)
 	out, err := cmd.Output()
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		r.t.Logf("%s stderr:\n%s", strings.Join(args, " "), exitErr.Stderr)
@@ -79,19 +106,27 @@ func (r *checkoutRepo) runTests(packages ...string) {
 	if out, code := r.history(append([]string{"capture", "go", "--", "-count=1"}, packages...)...); code != 0 {
 		r.t.Fatalf("capture exited %d:\n%s", code, out)
 	}
+	r.sync()
 }
 
+func (r *checkoutRepo) sync() {
+	r.t.Helper()
+	if out, code := r.history("sync"); code != 0 {
+		r.t.Fatalf("sync exited %d:\n%s", code, out)
+	}
+}
+
+// receive is a receipt another machine uploaded; it is also kept as a CI
+// artifact would be, for the commands that read --receipts.
 func (r *checkoutRepo) receive(receipt testhistory.Receipt) {
 	r.t.Helper()
+	receipt.Repo = "github.com/" + checkoutRepository
 	data, err := json.Marshal(receipt)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	spool := testhistory.Spool{Dir: r.spool}
-	if err := os.MkdirAll(spool.MirrorDir(), 0o755); err != nil {
-		r.t.Fatal(err)
-	}
-	if err := os.WriteFile(spool.MirrorPath(receipt.InvocationID), testhistory.Compress(data), 0o644); err != nil {
+	r.service.add(receipt.Repo, receipt.InvocationID, data)
+	if err := os.WriteFile(filepath.Join(r.received, receipt.InvocationID+".json"), data, 0o644); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -188,6 +223,7 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 	if out, code := repo.history("capture", "go", "--unit", "go ./q TestC", "--", "-count=1", "-run", "^TestC$", "./q"); code != 0 {
 		t.Fatalf("TestC run exited %d:\n%s", code, out)
 	}
+	repo.sync()
 
 	repo.git("checkout", "-q", "-b", "change")
 	repo.write("p/p_test.go", fmt.Sprintf(testSource, "p", "A", "changed", "B")+"\nfunc TestNew(t *testing.T) {}\n")
@@ -240,7 +276,7 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 	})
 
 	t.Run("the same from a subdirectory", func(t *testing.T) {
-		cmd := historyCommand(t, repo.spool, filepath.Join(repo.dir, "q"), "select", "--main", "main", "--json")
+		cmd := repo.command(filepath.Join(repo.dir, "q"), "select", "--main", "main", "--json")
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatal(err)
@@ -262,7 +298,7 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 	})
 
 	t.Run("explain", func(t *testing.T) {
-		out, code := repo.history("explain", "--main", "main", "--test", "go ./q TestC", "--json")
+		out, code := repo.history("explain", "--test", "go ./q TestC", "--json")
 		explained := decode[explanation](t, out)
 		if code != 0 || explained.Standing == nil || len(explained.Standing.Lanes) != 1 || explained.CostMS == nil || explained.CostSamples != 3 {
 			t.Fatalf("explain exited %d: %+v", code, explained)
@@ -270,7 +306,7 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 		if evidence := explained.Standing.Anchor.Evidence; len(evidence) != 1 || evidence[0] != "ci-c-fails" {
 			t.Fatalf("evidence = %v", evidence)
 		}
-		out, _ = repo.history("explain", "--main", "main", "--test", "go ./q TestD", "--json")
+		out, _ = repo.history("explain", "--test", "go ./q TestD", "--json")
 		if offMain := decode[explanation](t, out); offMain.Standing != nil {
 			t.Fatalf("a failure on a merged branch's own commit counted as main evidence: %+v", offMain.Standing)
 		}
@@ -278,7 +314,10 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 
 	t.Run("replay", func(t *testing.T) {
 		repo.write("q/q_test.go", "package q\n")
-		out, code := repo.history("replay", "--main", "main", "--from", firstMain)
+		for _, receipt := range sealedReceipts(t, repo.spool) {
+			repo.receive(receipt)
+		}
+		out, code := repo.history("replay", "--main", "main", "--from", firstMain, "--receipts", repo.received)
 		lines := strings.Split(strings.TrimSpace(out), "\n")
 		point := decode[replayPoint](t, lines[len(lines)-1])
 		if code != 0 || len(lines) != 2 || point.Commit != landed {
@@ -293,8 +332,8 @@ func TestSelectChoosesTheCheckoutsTestsFromItsHistory(t *testing.T) {
 		if failures := point.Failures["go ./p TestA"]; len(failures) != 1 || failures[0] != hostLane().String() {
 			t.Fatalf("failures at the landed commit = %v", point.Failures)
 		}
-		shared, _ := filepath.Glob(filepath.Join(testhistory.Spool{Dir: repo.spool}.MirrorDir(), "*"+testhistory.MirrorSuffix))
-		if want := len(sealedReceipts(t, repo.spool)) + len(shared) - 2; point.Available != want {
+		received, _ := filepath.Glob(filepath.Join(repo.received, "*.json"))
+		if want := len(received) - 2; point.Available != want {
 			t.Fatalf("replay used %d receipts, want %d: all but ci-a-fails, which finished after the commit, and the recovered receipt, whose finish is unknown", point.Available, want)
 		}
 		if merge := decode[replayPoint](t, lines[0]); strings.Join(merge.Selections["baseline"].Unpriced, " ") != "go ./p TestA" {
@@ -345,8 +384,9 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	repo.commit("a failing native test", start)
 	native := filepath.Join(repo.dir, "native")
 	captureCargo := func() string {
-		cmd := historyCommand(t, repo.spool, native, "capture", "cargo", "--", "--no-fail-fast")
-		out, _ := cmd.CombinedOutput()
+		repo.followMain()
+		out, _ := repo.command(native, "capture", "cargo", "--", "--no-fail-fast").CombinedOutput()
+		repo.sync()
 		return string(out)
 	}
 	if out := captureCargo(); !strings.Contains(out, "test tests::holds ... FAILED") || strings.Contains(out, `"reason"`) {
@@ -377,52 +417,5 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 		if choice.Unit == "cargo good --test wire" {
 			t.Fatalf("a native test that never failed is not a candidate of its own: %+v", choice)
 		}
-	}
-}
-
-func TestAFailureThatStartedBeforeTheWindowNoLongerCounts(t *testing.T) {
-	repo := newCheckout(t)
-	head := time.Now().Truncate(time.Second)
-	repo.write("scripts/landing-tests", "group go \\.go$\ngo ./p TestA\n")
-	repo.write("p/p_test.go", fmt.Sprintf(testSource, "p", "Old", "x", "Recent"))
-	tested := repo.commit("main three weeks ago", head.Add(-21*24*time.Hour))
-	repo.write("p/notes.txt", "later\n")
-	repo.commit("main now", head)
-	repo.receive(ciFailure("ci-old-fails", tested, "go ./p TestOld", head.Add(-testhistory.Window-time.Hour)))
-	repo.receive(ciFailure("ci-recent-fails", tested, "go ./p TestRecent", head.Add(-testhistory.Window+time.Hour)))
-
-	out, code := repo.history("select", "--main", "main", "--group", "go", "--json")
-	if code != 0 {
-		t.Fatalf("select exited %d", code)
-	}
-	selection := decode[testhistory.Selection](t, out)
-	if recent := choiceOf(t, selection, "go ./p TestRecent"); recent.Status != testhistory.Red {
-		t.Fatalf("a failure inside the window stopped counting: %+v", recent)
-	}
-	for _, choice := range selection.Choices {
-		if choice.Unit == "go ./p TestOld" {
-			t.Fatalf("a failure that started before the window still counts: %+v", choice)
-		}
-	}
-}
-
-func TestAReceiptPrunedWhileTheHistoryLoadsIsSkipped(t *testing.T) {
-	repo := newCheckout(t)
-	head := time.Now().Truncate(time.Second)
-	repo.write("scripts/landing-tests", "group go \\.go$\ngo ./p TestA\n")
-	repo.write("p/p_test.go", fmt.Sprintf(testSource, "p", "Fails", "x", "Other"))
-	main := repo.commit("main", head)
-	repo.receive(ciFailure("ci-fails", main, "go ./p TestFails", head))
-	pruned := testhistory.Spool{Dir: repo.spool}.MirrorPath("pruned-by-another-sync")
-	if err := os.Symlink(filepath.Join(repo.spool, "deleted"), pruned); err != nil {
-		t.Fatal(err)
-	}
-
-	out, code := repo.history("select", "--main", "main", "--group", "go", "--json")
-	if code != 0 {
-		t.Fatalf("select exited %d when a listed receipt was gone by the time it was read", code)
-	}
-	if fails := choiceOf(t, decode[testhistory.Selection](t, out), "go ./p TestFails"); fails.Status != testhistory.Red {
-		t.Fatalf("the receipts still present stopped counting: %+v", fails)
 	}
 }

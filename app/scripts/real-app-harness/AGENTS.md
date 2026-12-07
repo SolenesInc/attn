@@ -42,8 +42,10 @@ repository root.
 
 - New scenario files get a `scenarioCatalog.mjs` entry. `scenario-durations.json`
   weighs each scenario for the shard plan. Give a new scenario a weight by hand
-  until CI has run it, then regenerate the file from CI's receipts:
-  `go tool test-history sync && node app/scripts/real-app-harness/measure-scenario-durations.mjs`.
+  until CI has run it, then regenerate the file from CI's receipts.
+  `scripts/ci-flake-report.sh` downloads them into its cache, and its report
+  output is not needed here:
+  `scripts/ci-flake-report.sh --format json >/dev/null && node app/scripts/real-app-harness/measure-scenario-durations.mjs`.
   CI's shards run on Linux, so a scenario Linux skips keeps its hand weight.
 - A scenario shares its instance with the scenarios before it in the shard, and
   which ones those are changes with the recorded durations. Leave no tile behind,

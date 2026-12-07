@@ -33,21 +33,13 @@ type history struct {
 	skipped  map[string]int
 }
 
-func loadHistory(spool string, since time.Time) (history, error) {
-	return loadReceipts(since, filepath.Join(spool, "receipts"), testhistory.Spool{Dir: spool}.MirrorDir())
-}
-
-func loadReceipts(since time.Time, dirs ...string) (history, error) {
+func loadReceipts(since time.Time, dir string) (history, error) {
 	var loaded history
-	skipped, err := foldReceipts(dirs, since, func(receipt testhistory.Receipt) {
+	skipped, err := foldReceipts(dir, since, func(receipt testhistory.Receipt) {
 		loaded.receipts = append(loaded.receipts, receipt)
 	})
 	loaded.skipped = skipped
 	return loaded, err
-}
-
-func foldHistory(spool string, since time.Time, add func(testhistory.Receipt)) (map[string]int, error) {
-	return foldReceipts([]string{filepath.Join(spool, "receipts"), testhistory.Spool{Dir: spool}.MirrorDir()}, since, add)
 }
 
 func historySince(ref string) (time.Time, error) {
@@ -62,8 +54,8 @@ func historySince(ref string) (time.Time, error) {
 	return time.Unix(unix, 0).Add(-testhistory.Window), nil
 }
 
-func foldReceipts(dirs []string, since time.Time, add func(testhistory.Receipt)) (map[string]int, error) {
-	paths, err := receiptPaths(dirs)
+func foldReceipts(dir string, since time.Time, add func(testhistory.Receipt)) (map[string]int, error) {
+	paths, err := receiptPaths(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +80,6 @@ func foldReceipts(dirs []string, since time.Time, add func(testhistory.Receipt))
 			read := reads[i]
 			reads[i] = receiptRead{}
 			switch {
-			case read.pruned:
 			case read.unreadable:
 				skipped["unreadable"]++
 			case read.receipt.Schema != testhistory.Schema:
@@ -104,47 +95,32 @@ func foldReceipts(dirs []string, since time.Time, add func(testhistory.Receipt))
 	return skipped, nil
 }
 
-func receiptPaths(dirs []string) ([]string, error) {
+func receiptPaths(dir string) ([]string, error) {
 	var paths []string
-	for _, dir := range dirs {
-		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if errors.Is(err, fs.ErrNotExist) && path == dir {
-				return fs.SkipDir
-			}
-			if err != nil || entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-				return err
-			}
-			if strings.HasSuffix(entry.Name(), testhistory.MirrorSuffix) || strings.HasSuffix(entry.Name(), ".json") {
-				paths = append(paths, path)
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			return err
 		}
-	}
-	return paths, nil
+		if strings.HasSuffix(entry.Name(), ".json") {
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	return paths, err
 }
 
 type receiptRead struct {
 	receipt    testhistory.Receipt
 	unreadable bool
-	pruned     bool
 }
 
 func readReceipt(path string) (receiptRead, error) {
 	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return receiptRead{pruned: true}, nil
-	}
 	if err != nil {
 		return receiptRead{}, err
 	}
-	if strings.HasSuffix(path, testhistory.MirrorSuffix) {
-		data, err = testhistory.Decompress(data)
-	}
 	var read receiptRead
-	read.unreadable = err != nil || json.Unmarshal(data, &read.receipt) != nil
+	read.unreadable = json.Unmarshal(data, &read.receipt) != nil
 	return read, nil
 }
 

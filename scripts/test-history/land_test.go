@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,16 +20,7 @@ func ciRun(id, commit, unit string, outcome testhistory.Outcome, finished time.T
 }
 
 func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
-	t.Setenv("GITHUB_REPOSITORY", checkoutRepository)
 	repo := newCheckout(t)
-	service := newFakeHistoryService(t)
-	config := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(config, "attn-test-history"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(config, "attn-test-history", "token"), []byte(serviceToken), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	start := time.Now().Add(-time.Hour).Truncate(time.Second)
 	repo.write("scripts/landing-tests", "group go \\.go$\ngo ./p TestA\ngo ./p TestRenamed\n")
 	repo.write("p/p_test.go", "package p\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
@@ -40,11 +30,7 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 	shareIn := func(lane testhistory.Lane, id, commit, unit string, outcome testhistory.Outcome) {
 		run := ciRun(id, commit, unit, outcome, start.Add(time.Minute))
 		run.Lane = lane
-		body, err := json.Marshal(run)
-		if err != nil {
-			t.Fatal(err)
-		}
-		service.add("github.com/"+checkoutRepository, id, body)
+		repo.receive(run)
 	}
 	share := func(id, commit, unit string, outcome testhistory.Outcome) {
 		shareIn(hostLane(), id, commit, unit, outcome)
@@ -70,8 +56,9 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 		}
 	}
 	repo.git("checkout", "-q", "-b", "change")
-	repo.write("README.md", "docs only\n")
-	head := repo.commit("change the docs", start.Add(time.Hour))
+	repo.write("README.md", "docs\n")
+	repo.write("p/p_test.go", "package p\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n\nfunc TestNew(t *testing.T) {}\n")
+	head := repo.commit("change the docs and add a test", start.Add(time.Hour))
 
 	var landErr string
 	land := func(groups ...string) (string, string, int) {
@@ -81,8 +68,8 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 		for _, group := range groups {
 			args = append(args, "--group", group)
 		}
-		cmd := historyCommand(t, repo.spool, repo.dir, args...)
-		cmd.Env = append(cmd.Env, "GOWORK=off", "GOFLAGS=", "ATTN_TEST_HISTORY_URL="+service.server.URL, "XDG_CONFIG_HOME="+config)
+		repo.followMain()
+		cmd := repo.command(repo.dir, args...)
 		var out, errOut bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &errOut
 		code := exitCode(cmd.Run())
@@ -93,24 +80,20 @@ func TestLandRunsTheNamedGroupsAndEachFailureUntilItClears(t *testing.T) {
 		return out.String(), strings.Join(chosen, ", "), code
 	}
 
-	olderVersion := `{"last_success":"2026-10-31T12:00:00Z","last_attempt":"2026-10-31T12:00:00Z","cursor":20,"cursor_of":"` + service.server.URL + ` github.com/` + checkoutRepository + ` .json.zst"}`
-	if err := os.WriteFile(filepath.Join(repo.spool, "sync.json"), []byte(olderVersion), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	service.mu.Lock()
-	service.down = true
-	service.mu.Unlock()
+	repo.service.mu.Lock()
+	repo.service.down = true
+	repo.service.mu.Unlock()
 	out, units, code := land("go")
-	if code != 0 || units != "go ./p TestA, go ./p TestRenamed" || !strings.Contains(out, "the baseline, no shared history") || !strings.Contains(landErr, "choosing landing tests from the history already synced") {
-		t.Fatalf("offline, with only an older version's sync in the spool, land exited %d and chose %s:\n%s\nstderr: %s", code, units, out, landErr)
+	if code != 0 || units != "go ./p TestA, go ./p TestNew, go ./p TestRenamed" || !strings.Contains(out, "the baseline and the tests it changes; no shared history") || !strings.Contains(out, "ADDED       go ./p TestNew") {
+		t.Fatalf("with the service down, land exited %d and chose %s:\n%s\nstderr: %s", code, units, out, landErr)
 	}
 
-	service.mu.Lock()
-	service.down = false
-	service.mu.Unlock()
+	repo.service.mu.Lock()
+	repo.service.down = false
+	repo.service.mu.Unlock()
 	out, units, code = land("go")
-	if code != 0 || units != "go ./p TestA, go ./p TestRenamed, go ./q TestRecent, native native-chief-slot" {
-		t.Fatalf("land --group go exited %d and chose %s, want the go group's baseline, though the change touches only docs, and the uncleared failures on this host's platform, the native scenario that failed on Linux included and the one that failed only on macOS left out, for land-gate.sh's scenario step on Linux:\n%s", code, units, out)
+	if code != 0 || units != "go ./p TestA, go ./p TestNew, go ./p TestRenamed, go ./q TestRecent, native native-chief-slot" {
+		t.Fatalf("land --group go exited %d and chose %s, want the go group's baseline, the test the change adds, and the uncleared failures on this host's platform, the native scenario that failed on Linux included and the one that failed only on macOS left out, for land-gate.sh's scenario step on Linux:\n%s", code, units, out)
 	}
 	for _, want := range []string{
 		"landing tests for " + short(head) + ":",

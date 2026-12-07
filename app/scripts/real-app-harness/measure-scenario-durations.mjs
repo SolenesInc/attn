@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { scenarioSkipReason } from './matrixDigest.mjs';
 import { resolveScenarios } from './scenarioCatalog.mjs';
 import { durationsPath, readRecordedDurations } from './shardPlan.mjs';
@@ -11,18 +10,26 @@ import { durationsPath, readRecordedDurations } from './shardPlan.mjs';
 const JOB = 'app-acceptance-shard';
 const DEFAULT_RUNS = 50;
 
-const USAGE = `Usage: node scripts/real-app-harness/measure-scenario-durations.mjs [--runs <count>]
+const REGENERATE = 'scripts/ci-flake-report.sh --format json >/dev/null && node app/scripts/real-app-harness/measure-scenario-durations.mjs';
+const DEFAULT_RECEIPTS = path.join(process.env.ATTN_FLAKE_CACHE ?? path.join(process.env.TMPDIR ?? os.tmpdir(), 'attn-ci-receipts'), 'artifacts');
 
-Rewrites scenario-durations.json from CI's receipts in the test-history spool:
-the median seconds of each scenario's passing first attempt over the newest
-<count> CI runs of the ${JOB} job (default ${DEFAULT_RUNS}).
-Run \`go tool test-history sync\` first so the spool holds CI's latest runs.`;
+const USAGE = `Usage: node scripts/real-app-harness/measure-scenario-durations.mjs [--runs <count>] [--receipts <dir>]
+
+Rewrites scenario-durations.json from CI's receipt artifacts under <dir>
+(default the cache scripts/ci-flake-report.sh downloads them into,
+${DEFAULT_RECEIPTS}): the median seconds of each scenario's passing first
+attempt over the newest <count> CI runs of the ${JOB} job (default ${DEFAULT_RUNS}).
+Run scripts/ci-flake-report.sh first so the cache holds CI's latest runs.`;
 
 function parseArgs(argv) {
   let runs = DEFAULT_RUNS;
+  let receipts = DEFAULT_RECEIPTS;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--runs') {
       runs = Number(argv[i + 1]);
+      i += 1;
+    } else if (argv[i] === '--receipts') {
+      receipts = argv[i + 1];
       i += 1;
     } else {
       throw new Error(`${USAGE}\n\nUnknown argument: ${argv[i]}`);
@@ -31,18 +38,13 @@ function parseArgs(argv) {
   if (!Number.isInteger(runs) || runs < 1) {
     throw new Error(`${USAGE}\n\n--runs takes a positive integer`);
   }
-  return { runs };
+  return { runs, receipts };
 }
 
-function spoolDir() {
-  const repoRoot = path.resolve(path.dirname(durationsPath), '../../..');
-  return execFileSync('go', ['tool', 'test-history', 'spool'], { cwd: repoRoot, encoding: 'utf8' }).trim();
-}
-
-function* shardReceipts(spool) {
-  const mirror = path.join(spool, 'mirror');
-  for (const name of fs.readdirSync(mirror)) {
-    const receipt = JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(path.join(mirror, name))));
+function* shardReceipts(dir) {
+  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    const receipt = JSON.parse(fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8'));
     if (receipt.runner === 'native' && receipt.source?.kind === 'ci' && receipt.source.job === JOB) {
       yield receipt;
     }
@@ -83,10 +85,10 @@ function passingFirstAttempts(runs) {
 }
 
 function main() {
-  const { runs: runCount } = parseArgs(process.argv.slice(2));
-  const runs = newestRuns(shardReceipts(spoolDir()), runCount);
+  const { runs: runCount, receipts } = parseArgs(process.argv.slice(2));
+  const runs = newestRuns(shardReceipts(receipts), runCount);
   if (runs.length < runCount) {
-    throw new Error(`The spool holds ${runs.length} CI runs of ${JOB}, fewer than the ${runCount} asked for; run go tool test-history sync`);
+    throw new Error(`${receipts} holds ${runs.length} CI runs of ${JOB}, fewer than the ${runCount} asked for; run scripts/ci-flake-report.sh`);
   }
   const samples = passingFirstAttempts(runs);
   const catalog = resolveScenarios([]);
@@ -111,7 +113,7 @@ function main() {
       from: runs.at(-1).startedAt,
       to: runs[0].startedAt,
       matrixSeconds: Math.round(Object.values(seconds).reduce((sum, value) => sum + value, 0) * 10) / 10,
-      regenerate: 'go tool test-history sync && node app/scripts/real-app-harness/measure-scenario-durations.mjs',
+      regenerate: REGENERATE,
     },
     seconds,
   };

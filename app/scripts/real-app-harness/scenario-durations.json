@@ -56,7 +56,7 @@
     "from": "2026-11-18T08:55:39.212903569Z",
     "to": "2026-11-19T11:19:03.341823986Z",
     "matrixSeconds": 2057.2,
-    "regenerate": "go tool test-history sync && node app/scripts/real-app-harness/measure-scenario-durations.mjs"
+    "regenerate": "scripts/ci-flake-report.sh --format json >/dev/null && node app/scripts/real-app-harness/measure-scenario-durations.mjs"
   },
   "seconds": {
     "native-agent-queue": 4.5,

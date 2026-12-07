@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -13,7 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -33,16 +31,15 @@ type storedReceipt struct {
 }
 
 type fakeHistoryService struct {
-	mu                      sync.Mutex
-	receipts                []storedReceipt
-	puts                    int
-	down                    bool
-	refuse                  map[string]bool
-	warnings                []string
-	ignoresAcceptEncoding   bool
-	pageAcceptEncodings     []string
-	slowNetworkBeforeAnswer func(*http.Request)
-	server                  *httptest.Server
+	mu       sync.Mutex
+	receipts []storedReceipt
+	main     []string
+	head     time.Time
+	puts     int
+	down     bool
+	refuse   map[string]bool
+	warnings []string
+	server   *httptest.Server
 }
 
 func newFakeHistoryService(t *testing.T) *fakeHistoryService {
@@ -58,16 +55,17 @@ func (s *fakeHistoryService) add(repo, id string, body []byte) {
 	s.receipts = append(s.receipts, storedReceipt{strings.ToLower(repo), id, bytes.TrimSpace(body)})
 }
 
-func (s *fakeHistoryService) serve(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	hold, down := s.slowNetworkBeforeAnswer, s.down
-	s.mu.Unlock()
-	if hold != nil {
-		hold(r)
-	}
+// follow is the collector following main: oldest commit first, and the head's commit time.
+func (s *fakeHistoryService) follow(main []string, head time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if down {
+	s.main, s.head = main, head
+}
+
+func (s *fakeHistoryService) serve(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.down {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -86,53 +84,72 @@ func (s *fakeHistoryService) serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"conflict"}`, http.StatusConflict)
 			return
 		}
+		status, word := http.StatusCreated, "stored"
 		for _, existing := range s.receipts {
 			if existing.repo == repo && existing.id == id {
-				if bytes.Equal(existing.body, body) {
-					w.WriteHeader(http.StatusOK)
-				} else {
+				if !bytes.Equal(existing.body, body) {
 					w.WriteHeader(http.StatusConflict)
+					return
 				}
-				return
+				status, word = http.StatusOK, "already-stored"
 			}
 		}
-		s.receipts = append(s.receipts, storedReceipt{repo, id, body})
-		w.WriteHeader(http.StatusCreated)
-	case r.Method == http.MethodGet && r.URL.Path == "/v1/receipts":
-		s.pageAcceptEncodings = append(s.pageAcceptEncodings, r.Header.Get("Accept-Encoding"))
-		var after int
-		fmt.Sscan(r.URL.Query().Get("after"), &after)
-		repo := strings.ToLower(r.URL.Query().Get("repo"))
-		var page bytes.Buffer
-		page.WriteString(`{"receipts":[`)
-		next, written, more := after, 0, false
-		for i := after; i < len(s.receipts); i++ {
-			if s.receipts[i].repo != repo {
-				next = i + 1
-				continue
-			}
-			if written == 2 {
-				more = true
-				break
-			}
-			if written > 0 {
-				page.WriteByte(',')
-			}
-			fmt.Fprintf(&page, `{"cursor":%d,"id":%q,"receipt":%s}`, i+1, s.receipts[i].id, s.receipts[i].body)
-			written++
-			next = i + 1
+		if status == http.StatusCreated {
+			s.receipts = append(s.receipts, storedReceipt{repo, id, body})
 		}
-		warnings, _ := json.Marshal(s.warnings)
-		fmt.Fprintf(&page, `],"next":%d,"more":%t,"warnings":%s}`, next, more, warnings)
-		if !s.ignoresAcceptEncoding && r.Header.Get("Accept-Encoding") == "zstd" {
-			w.Header().Set("Content-Encoding", "zstd")
-			w.Write(testhistory.Compress(page.Bytes()))
+		w.WriteHeader(status)
+		json.NewEncoder(w).Encode(map[string]any{"status": word, "warnings": s.warnings})
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/failures":
+		state, health, _, ok := s.summary(r.URL.Query().Get("repo"))
+		if !ok {
+			http.Error(w, "main not followed yet", http.StatusServiceUnavailable)
 			return
 		}
-		w.Write(page.Bytes())
+		lanes := health.Failures().Lanes()
+		for i := range lanes {
+			lanes[i].PassRevisions = nil
+		}
+		json.NewEncoder(w).Encode(testhistory.MainFailures{HistoryState: state, Lanes: lanes})
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/unit":
+		unit := r.URL.Query().Get("unit")
+		state, health, costs, ok := s.summary(r.URL.Query().Get("repo"))
+		if !ok {
+			http.Error(w, "main not followed yet", http.StatusServiceUnavailable)
+			return
+		}
+		lanes := health.Failures()[unit]
+		sort.Slice(lanes, func(i, j int) bool { return lanes[i].Lane < lanes[j].Lane })
+		json.NewEncoder(w).Encode(testhistory.UnitHistory{HistoryState: state, Unit: unit, Lanes: lanes, Costs: costs.Unit(unit)})
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// summary answers as the service does, with attn's own rules over the
+// receipts that started inside the window before main's head.
+func (s *fakeHistoryService) summary(repo string) (testhistory.HistoryState, testhistory.Health, testhistory.CostBook, bool) {
+	if len(s.main) == 0 {
+		return testhistory.HistoryState{}, testhistory.Health{}, nil, false
+	}
+	main := testhistory.NewMainline(s.main)
+	since := s.head.Add(-testhistory.Window)
+	var receipts []testhistory.Receipt
+	costs := testhistory.CostBook{}
+	for _, stored := range s.receipts {
+		var receipt testhistory.Receipt
+		if stored.repo != strings.ToLower(repo) || json.Unmarshal(stored.body, &receipt) != nil || receipt.Command.StartedAt.Before(since) {
+			continue
+		}
+		receipts = append(receipts, receipt)
+		costs.Add(receipt)
+	}
+	state := testhistory.HistoryState{MainHead: s.main[len(s.main)-1], MainCommits: len(s.main), Receipts: len(receipts), WindowStart: since, BehindHead: len(s.main)}
+	for _, receipt := range receipts {
+		if position, ok := testhistory.HealthEvidence(receipt, main); ok && len(s.main)-1-position < state.BehindHead {
+			state.NewestEvidence, state.BehindHead = receipt.Revision.Commit, len(s.main)-1-position
+		}
+	}
+	return state, testhistory.BuildHealth(receipts, main), costs, true
 }
 
 func (s *fakeHistoryService) putCount() int {
@@ -206,70 +223,24 @@ func (w *syncWorld) sync() (stdout, stderr string, code int) {
 	return out.String(), errOut.String(), code
 }
 
-func (w *syncWorld) receiptRepo(id string) string {
-	w.t.Helper()
-	for _, r := range sealedReceipts(w.t, w.spool) {
-		if r.InvocationID == id {
-			return r.Repo
-		}
-	}
-	w.t.Fatalf("no sealed receipt %s", id)
-	return ""
-}
-
-func (w *syncWorld) shared(id string) []byte {
-	data, err := os.ReadFile(testhistory.Spool{Dir: w.spool}.MirrorPath(id))
-	if err != nil {
-		return nil
-	}
-	data, err = testhistory.Decompress(data)
-	if err != nil {
-		w.t.Fatalf("shared %s: %v", id, err)
-	}
-	return data
-}
-
-func TestSyncUploadsEachReceiptOnceAndDownloadsTheSharedHistory(t *testing.T) {
+func TestSyncUploadsEachReceiptOnce(t *testing.T) {
 	t.Parallel()
 	w := newSyncWorld(t)
 	mine := w.captureReceipt()
-	repo := w.receiptRepo(mine)
-	for i := range 3 {
-		w.service.add(repo, fmt.Sprintf("ci-%d", i), []byte(fmt.Sprintf(`{"invocation_id":"ci-%d"}`, i)))
-	}
-	w.service.add("github.com/other/repo", "elsewhere", []byte(`{"invocation_id":"elsewhere"}`))
 
 	out, errOut, code := w.sync()
-	if code != 0 || !strings.Contains(out, "uploaded 1 (0 already stored), downloaded 4; 0 receipts wait to upload") {
+	if code != 0 || !strings.Contains(out, "uploaded 1 (0 already stored); 0 receipts wait to upload") {
 		t.Fatalf("first sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	sealed, _ := os.ReadFile(filepath.Join(w.spool, "receipts", mine+".json"))
 	if !bytes.Equal(w.service.stored(mine), bytes.TrimSpace(sealed)) {
 		t.Fatal("the service did not receive the sealed receipt's bytes")
 	}
-	for _, id := range []string{"ci-0", "ci-1", "ci-2", mine} {
-		if w.shared(id) == nil {
-			t.Errorf("shared history is missing %s", id)
-		}
-	}
-	if w.shared("elsewhere") != nil {
-		t.Error("downloaded another repository's receipt")
-	}
 
 	puts := w.service.putCount()
 	out, errOut, code = w.sync()
-	if code != 0 || !strings.Contains(out, "uploaded 0 (0 already stored), downloaded 0") || w.service.putCount() != puts {
+	if code != 0 || !strings.Contains(out, "uploaded 0 (0 already stored)") || w.service.putCount() != puts {
 		t.Fatalf("second sync exited %d, %d new uploads\nstdout: %s\nstderr: %s", code, w.service.putCount()-puts, out, errOut)
-	}
-	w.service.add(repo, "ci-3", []byte(`{"invocation_id":"ci-3"}`))
-	if out, _, _ = w.sync(); !strings.Contains(out, "downloaded 1;") || w.shared("ci-3") == nil {
-		t.Fatalf("third sync: %s", out)
-	}
-
-	w.service = newFakeHistoryService(t)
-	w.service.add(repo, "ci-elsewhere", []byte(`{"invocation_id":"ci-elsewhere"}`))
-	if out, errOut, code := w.sync(); code != 0 || w.shared("ci-elsewhere") == nil {
-		t.Fatalf("a cursor advanced on another service skipped this one's history\nstdout: %s\nstderr: %s", out, errOut)
 	}
 }
 
@@ -296,7 +267,7 @@ func TestReceiptsThatCannotUploadAreReportedAndOfferedAgain(t *testing.T) {
 	}
 	orphanRefused := "refused: " + orphan.InvocationID + `: repo "unknown"`
 	id := w.captureReceipt()
-	w.service.add(w.receiptRepo(id), "ci-0", []byte(`{"invocation_id":"ci-0"}`))
+	other := w.captureReceipt()
 	w.service.mu.Lock()
 	w.service.refuse[id] = true
 	w.service.mu.Unlock()
@@ -305,13 +276,13 @@ func TestReceiptsThatCannotUploadAreReportedAndOfferedAgain(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, orphanRefused) || !strings.Contains(errOut, "refused: "+id+": 409") {
 		t.Fatalf("refused sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	if w.shared("ci-0") == nil {
-		t.Fatalf("the refused receipts stopped the rest of the sync\nstdout: %s\nstderr: %s", out, errOut)
+	if w.service.stored(other) == nil {
+		t.Fatalf("the refused receipts stopped the rest of the upload\nstdout: %s\nstderr: %s", out, errOut)
 	}
 
 	w.setDown(true)
 	_, errOut, code = w.sync()
-	if code != 1 || !strings.Contains(errOut, "sync failed") || !strings.Contains(errOut, "2 receipts wait to upload; last successful sync ") {
+	if code != 1 || !strings.Contains(errOut, "sync failed") || !strings.Contains(errOut, "2 receipts wait to upload") {
 		t.Fatalf("sync against an unavailable service exited %d\nstderr: %s", code, errOut)
 	}
 
@@ -325,108 +296,20 @@ func TestReceiptsThatCannotUploadAreReportedAndOfferedAgain(t *testing.T) {
 	}
 }
 
-func repetitiveReceipt(id string) []byte {
-	return []byte(`{"invocation_id":"` + id + `","results":[` + strings.Repeat(`{"unit":"go ./internal/daemon TestStateExplain","outcome":"pass"},`, 100) + `{}]}`)
-}
-
-func TestSyncAsksForCompressedPagesAndPrintsEachServiceWarningOnce(t *testing.T) {
+func TestSyncPrintsEachServiceWarningOnce(t *testing.T) {
 	t.Parallel()
 	w := newSyncWorld(t)
-	for i := range 3 {
-		id := fmt.Sprintf("ci-%d", i)
-		w.service.add("github.com/"+checkoutRepository, id, repetitiveReceipt(id))
-	}
+	w.captureReceipt()
+	w.captureReceipt()
 	warning := "attn-test-history stored 300 bytes of receipts in the last 24 h, past its tripwire of 200 bytes"
 	w.service.mu.Lock()
 	w.service.warnings = []string{warning}
 	w.service.mu.Unlock()
 
 	out, errOut, code := w.sync()
-	if code != 0 || !strings.Contains(out, "downloaded 3;") || strings.Count(errOut, warning) != 1 {
+	if code != 0 || !strings.Contains(out, "uploaded 2 ") || strings.Count(errOut, warning) != 1 {
 		t.Fatalf("sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	w.service.mu.Lock()
-	encodings := w.service.pageAcceptEncodings
-	w.service.mu.Unlock()
-	if len(encodings) < 2 || slices.ContainsFunc(encodings, func(e string) bool { return e != "zstd" }) {
-		t.Fatalf("page requests sent Accept-Encoding %q, want zstd on every page", encodings)
-	}
-	for i := range 3 {
-		id := fmt.Sprintf("ci-%d", i)
-		if !bytes.Equal(w.shared(id), repetitiveReceipt(id)) {
-			t.Fatalf("shared %s = %q, want the receipt's bytes", id, w.shared(id))
-		}
-		if info, err := os.Stat(testhistory.Spool{Dir: w.spool}.MirrorPath(id)); err != nil || info.Size()*5 > int64(len(repetitiveReceipt(id))) {
-			t.Fatalf("shared %s takes %v bytes on disk for a %d-byte receipt (%v)", id, info.Size(), len(repetitiveReceipt(id)), err)
-		}
-	}
-}
-
-func (w *syncWorld) serviceHolds(receipts int) {
-	for i := range receipts {
-		w.service.add("github.com/"+checkoutRepository, fmt.Sprintf("ci-%d", i), []byte(fmt.Sprintf(`{"invocation_id":"ci-%d"}`, i)))
-	}
-}
-
-func (w *syncWorld) syncAsAnOlderVersion(cursor int) {
-	w.t.Helper()
-	shared := filepath.Join(w.spool, "shared")
-	if err := os.RemoveAll(shared); err != nil {
-		w.t.Fatal(err)
-	}
-	if err := os.MkdirAll(shared, 0o755); err != nil {
-		w.t.Fatal(err)
-	}
-	for i := range cursor {
-		if err := os.WriteFile(filepath.Join(shared, fmt.Sprintf("ci-%d.json", i)), []byte(fmt.Sprintf(`{"invocation_id":"ci-%d"}`, i)), 0o644); err != nil {
-			w.t.Fatal(err)
-		}
-	}
-	state := fmt.Sprintf(`{"last_success":"2026-10-31T12:00:00Z","last_attempt":"2026-10-31T12:00:00Z","cursor":%d,"cursor_of":"%s github.com/%s"}`, cursor, w.service.server.URL, checkoutRepository)
-	if err := os.WriteFile(filepath.Join(w.spool, "sync.json"), []byte(state), 0o644); err != nil {
-		w.t.Fatal(err)
-	}
-}
-
-func TestASpoolAnOlderVersionSyncedDownloadsItsOwnMirrorAndLeavesTheOldOneAlone(t *testing.T) {
-	t.Parallel()
-	w := newSyncWorld(t)
-	w.serviceHolds(3)
-	w.syncAsAnOlderVersion(3)
-
-	w.setDown(true)
-	if _, errOut, code := w.sync(); code != 1 || !strings.Contains(errOut, "no sync has succeeded yet") {
-		t.Fatalf("an interrupted first download of the mirror exited %d and must not count as a success\nstderr: %s", code, errOut)
-	}
-	w.setDown(false)
-	if out, errOut, code := w.sync(); code != 0 || !strings.Contains(out, "downloaded 3;") {
-		t.Fatalf("sync of a spool an older version synced exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
-	}
-	w.assertCompleteCompressedMirror(3)
-	if old, _ := filepath.Glob(filepath.Join(w.spool, "shared", "*.json")); len(old) != 3 {
-		t.Fatalf("the older version's mirror changed under it: %v", old)
-	}
-}
-
-type heldRequest struct {
-	method  string
-	after   string
-	release chan struct{}
-}
-
-func (w *syncWorld) holdRequests(hold func(method, after string) bool) <-chan heldRequest {
-	held := make(chan heldRequest)
-	w.service.mu.Lock()
-	w.service.slowNetworkBeforeAnswer = func(r *http.Request) {
-		if !hold(r.Method, r.URL.Query().Get("after")) {
-			return
-		}
-		h := heldRequest{r.Method, r.URL.Query().Get("after"), make(chan struct{})}
-		held <- h
-		<-h.release
-	}
-	w.service.mu.Unlock()
-	return held
 }
 
 func (w *syncWorld) setDown(down bool) {
@@ -435,128 +318,17 @@ func (w *syncWorld) setDown(down bool) {
 	w.service.mu.Unlock()
 }
 
-type runningSync struct {
-	cmd            *exec.Cmd
-	stdout, stderr bytes.Buffer
-	exited         chan int
-}
-
-func (w *syncWorld) startSync(stderrLine string) (r *runningSync, printed <-chan struct{}) {
-	w.t.Helper()
-	r = &runningSync{cmd: w.syncCommand(), exited: make(chan int, 1)}
-	r.cmd.Stdout = &r.stdout
-	pipe, err := r.cmd.StderrPipe()
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	if err := r.cmd.Start(); err != nil {
-		w.t.Fatal(err)
-	}
-	seen := make(chan struct{})
-	go func() {
-		lines := bufio.NewScanner(pipe)
-		for lines.Scan() {
-			r.stderr.WriteString(lines.Text() + "\n")
-			if stderrLine != "" && strings.Contains(lines.Text(), stderrLine) {
-				close(seen)
-				stderrLine = ""
-			}
-		}
-		r.exited <- exitCode(r.cmd.Wait())
-	}()
-	return r, seen
-}
-
-func (w *syncWorld) assertCompleteCompressedMirror(receipts int) {
-	w.t.Helper()
-	for i := range receipts {
-		if w.shared(fmt.Sprintf("ci-%d", i)) == nil {
-			w.t.Errorf("ci-%d missing from the compressed mirror", i)
-		}
-	}
-}
-
-func TestOverlappingFirstSyncsKeepEveryReceipt(t *testing.T) {
-	t.Parallel()
-	w := newSyncWorld(t)
-	w.captureReceipt()
-	w.serviceHolds(3)
-	held := w.holdRequests(func(method, after string) bool { return method == http.MethodPut || after == "2" })
-
-	first, _ := w.startSync("")
-	firstUpload := <-held
-	second, waiting := w.startSync("waiting for another sync of " + w.spool + " to finish")
-	var secondUpload *heldRequest
-	select {
-	case <-waiting:
-	case h := <-held:
-		secondUpload = &h
-	}
-	close(firstUpload.release)
-	firstLastPage := <-held
-	w.setDown(true)
-	if secondUpload != nil {
-		close(secondUpload.release)
-		<-second.exited
-	}
-	close(firstLastPage.release)
-	if code := <-first.exited; code != 0 {
-		t.Fatalf("first sync exited %d\nstdout: %s\nstderr: %s", code, first.stdout.String(), first.stderr.String())
-	}
-	if secondUpload == nil {
-		if code := <-second.exited; code != 1 || !strings.Contains(second.stderr.String(), "last successful sync ") {
-			t.Fatalf("second sync against the unavailable service exited %d and must report the first sync's success\nstderr: %s", code, second.stderr.String())
-		}
-	}
-	w.assertCompleteCompressedMirror(3)
-
-	w.setDown(false)
-	if out, errOut, code := w.sync(); code != 0 || !strings.Contains(out, "downloaded 0;") {
-		t.Fatalf("the next sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
-	}
-	w.assertCompleteCompressedMirror(3)
-}
-
-func TestASyncKilledMidDownloadLeavesTheNextSyncToFinishTheMirror(t *testing.T) {
-	t.Parallel()
-	w := newSyncWorld(t)
-	w.serviceHolds(3)
-	var once sync.Once
-	held := w.holdRequests(func(method, after string) bool {
-		first := false
-		if after == "2" {
-			once.Do(func() { first = true })
-		}
-		return first
-	})
-
-	killed, _ := w.startSync("")
-	lastPage := <-held
-	defer close(lastPage.release)
-	if err := killed.cmd.Process.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	<-killed.exited
-
-	if out, errOut, code := w.sync(); code != 0 || !strings.Contains(out, "downloaded 1;") {
-		t.Fatalf("sync after a killed sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
-	}
-	w.assertCompleteCompressedMirror(3)
-}
-
 func TestSyncForgetsReceiptsOlderThanTheWindow(t *testing.T) {
 	t.Parallel()
 	w := newSyncWorld(t)
-	mine := w.captureReceipt()
-	repo := w.receiptRepo(mine)
-	w.service.add(repo, "ci-old", []byte(`{"invocation_id":"ci-old"}`))
-	w.service.add(repo, "ci-recent", []byte(`{"invocation_id":"ci-recent"}`))
+	old := w.captureReceipt()
+	recent := w.captureReceipt()
 	if out, errOut, code := w.sync(); code != 0 {
 		t.Fatalf("first sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	spool := testhistory.Spool{Dir: w.spool}
 	aged := time.Now().Add(-testhistory.Window - 2*24*time.Hour)
-	for _, path := range []string{spool.MirrorPath("ci-old"), spool.ReceiptPath(mine), filepath.Join(spool.UploadedDir(), mine)} {
+	for _, path := range []string{spool.ReceiptPath(old), filepath.Join(spool.UploadedDir(), old)} {
 		if err := os.Chtimes(path, aged, aged); err != nil {
 			t.Fatal(err)
 		}
@@ -564,13 +336,12 @@ func TestSyncForgetsReceiptsOlderThanTheWindow(t *testing.T) {
 	if out, errOut, code := w.sync(); code != 0 {
 		t.Fatalf("second sync exited %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	if w.shared("ci-old") != nil {
-		t.Error("kept a downloaded receipt older than the window")
+	for _, path := range []string{spool.ReceiptPath(old), filepath.Join(spool.UploadedDir(), old)} {
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("kept %s, older than the window: %v", path, err)
+		}
 	}
-	if w.shared("ci-recent") == nil {
-		t.Error("forgot a downloaded receipt inside the window")
-	}
-	if _, err := os.Stat(spool.ReceiptPath(mine)); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("kept this machine's receipt older than the window: %v", err)
+	if _, err := os.Stat(spool.ReceiptPath(recent)); err != nil {
+		t.Errorf("forgot this machine's receipt inside the window: %v", err)
 	}
 }

@@ -11,8 +11,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/klauspost/compress/zstd"
 )
 
 type Spool struct {
@@ -33,33 +31,11 @@ type Working struct {
 
 func (s Spool) ReceiptsDir() string { return filepath.Join(s.Dir, "receipts") }
 func (s Spool) UploadedDir() string { return filepath.Join(s.Dir, "uploaded") }
-func (s Spool) MirrorDir() string   { return filepath.Join(s.Dir, "mirror") }
-func (s Spool) SyncStatePath() string {
-	return filepath.Join(s.Dir, "mirror.json")
-}
-func (s Spool) SyncLockPath() string {
-	return filepath.Join(s.Dir, "mirror.lock")
-}
 func (s Spool) workingRoot() string { return filepath.Join(s.Dir, "working") }
 
 func (s Spool) ReceiptPath(id string) string {
 	return filepath.Join(s.ReceiptsDir(), id+".json")
 }
-
-const MirrorSuffix = ".json.zst"
-
-func (s Spool) MirrorPath(id string) string {
-	return filepath.Join(s.MirrorDir(), filepath.Base(id)+MirrorSuffix)
-}
-
-var (
-	sharedEncoder, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBetterCompression))
-	sharedDecoder, _ = zstd.NewReader(nil, zstd.WithDecoderConcurrency(1))
-)
-
-func Compress(data []byte) []byte { return sharedEncoder.EncodeAll(data, nil) }
-
-func Decompress(data []byte) ([]byte, error) { return sharedDecoder.DecodeAll(data, nil) }
 
 func resultsFile(runner Runner) string {
 	switch runner {

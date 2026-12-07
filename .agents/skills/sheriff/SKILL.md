@@ -153,12 +153,12 @@ gathered through fast reads without reproducing bugs or burning context.
   For App acceptance failures, note the evidence artifact
   (`app-acceptance-evidence-native-<attempt>-shard-<n>` or
   `app-acceptance-macos-native-evidence-<attempt>`).
-- Check `CI flake ledger`, or run `go tool test-history sync` and
-  `go tool test-history report` to inspect every lane (`go tool test-history
-  explain --test '<unit>'` checks only this host's OS lane and Linux native
-  scenarios). Use that history to see whether the failure is recurring or
-  already tracked. Step 2 owns the decision to dispatch every unowned flake
-  without waiting for it to repeat.
+- Check `CI flake ledger`, or run `scripts/ci-flake-report.sh` to inspect
+  every lane from CI's receipts. `go tool test-history explain --test
+  '<unit>'` asks the history service, but shows only this host's OS lane
+  and Linux native scenarios. Use that history to see whether the failure is
+  recurring or already tracked. Step 2 owns the decision to dispatch every
+  unowned flake without waiting for it to repeat.
 - The ledger's `Fixed waits` section lists tests that pass but sit out the same
   timer on every CI run; they are slow, not red, so plant a seed for a new
   entry instead of a repair.
