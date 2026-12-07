@@ -26,7 +26,7 @@ type NativeApp struct {
 // once its automation server listens. The binary comes from ATTN_NATIVE_APP_BIN, which
 // scripts/test-go.sh sets for a run that selects a test named TestTheNativeApp…, the prefix
 // it selects by. CI's Daemon jobs have no Rust for the native workspace, so there the test
-// skips and the Native job runs it.
+// skips and the App acceptance build job runs it.
 func (s *Stack) StartNativeApp() *NativeApp {
 	s.T.Helper()
 	if !strings.HasPrefix(s.T.Name(), nativeAppTestPrefix) {
@@ -34,7 +34,7 @@ func (s *Stack) StartNativeApp() *NativeApp {
 	}
 	binary := os.Getenv("ATTN_NATIVE_APP_BIN")
 	if binary == "" && os.Getenv("CI") != "" {
-		s.T.Skip("CI's Native job runs native app stack tests, with ATTN_NATIVE_APP_BIN")
+		s.T.Skip("CI's App acceptance build runs native app stack tests, with ATTN_NATIVE_APP_BIN")
 	}
 	if binary == "" {
 		s.T.Fatal("ATTN_NATIVE_APP_BIN is unset: run native app tests through scripts/test-go.sh, which provides attn-app")

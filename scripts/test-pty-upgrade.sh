@@ -65,9 +65,14 @@ fi
 echo "Previous release under test: $("$ATTN_UPGRADE_RELEASE_BIN" --version)"
 if [ -z "${ATTN_E2E_BIN:-}" ]; then
   mkdir -p "$test_root/current"
-  go build -ldflags "-X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(bash scripts/snapshot-format.sh) -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=$(bash scripts/source-fingerprint.sh --field fingerprint)" \
+  go build -buildvcs=false -ldflags "-X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(bash scripts/snapshot-format.sh) -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=$(bash scripts/source-fingerprint.sh --field fingerprint)" \
     -o "$test_root/current/attnd" ./cmd/attnd
   bash scripts/rust-cli.sh build --out "$test_root/current/attn"
   export ATTN_E2E_BIN="$test_root/current/attn"
 fi
-go test ./cmd/attnd -run '^(TestSessionsSurviveDaemonRestartsAndSharedHostGenerations|TestAnUpdateFromTheRelease.*|TestAFreshInstallFindsItsHost.*|TestAfterAnUpdateAReboot.*|TestDirectLaunchStartsAgents.*|TestTerminalTextSurvivesAnUpgrade|TestAPhoneThatReconnectsWhileTheHomeStartsOpensItsTerminalOnceTheHomeHasRecovered|TestKillingTheDaemonDuringAHostMove.*|TestAnOutpostOnTheRelease.*|TestAnOutpostAddedByAddress.*)$' -count=1 -timeout=180s -v "$@"
+if [ "${CI:-}" = true ] && [ "$(go env GOOS)" = linux ]; then
+  go test ./cmd/attnd -run '^(TestAnUpdateFromTheRelease.*|TestAfterAnUpdateAReboot.*|TestAnOutpostOnTheRelease.*|TestAnOutpostAddedByAddress.*)$' -count=1 -timeout=180s -v "$@"
+  go test ./cmd/attnd -run '^TestDirectLaunchStartsAgentsThroughTheUsersLoginShell$/^the_login_shell_is_fish$' -count=1 -timeout=180s -v "$@"
+else
+  go test ./cmd/attnd -run '^(TestSessionsSurviveDaemonRestartsAndSharedHostGenerations|TestAnUpdateFromTheRelease.*|TestAFreshInstallFindsItsHost.*|TestAfterAnUpdateAReboot.*|TestDirectLaunchStartsAgents.*|TestTerminalTextSurvivesAnUpgrade|TestAPhoneThatReconnectsWhileTheHomeStartsOpensItsTerminalOnceTheHomeHasRecovered|TestKillingTheDaemonDuringAHostMove.*|TestAnOutpostOnTheRelease.*|TestAnOutpostAddedByAddress.*)$' -count=1 -timeout=180s -v "$@"
+fi

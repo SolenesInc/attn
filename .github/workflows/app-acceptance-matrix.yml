@@ -55,6 +55,24 @@ jobs:
         with:
           instance: ${{ env.ATTN_INSTANCE }}
 
+      - name: Native app stack tests
+        if: runner.os == 'Linux'
+        run: |
+          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
+          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
+          mkdir -p "$RUNNER_TEMP/no-pty-host-variants"
+          ATTN_NATIVE_APP_BIN="$bin_dir/attn-app" \
+          ATTN_E2E_BIN="$bin_dir/attn" \
+          ATTN_TEST_PTY_HOST="$bin_dir/attn-pty-host" \
+          ATTN_TEST_PTY_HOST_VARIANTS="$RUNNER_TEMP/no-pty-host-variants" \
+            ./scripts/test-go.sh --packages -run '^TestTheNativeApp' -v ./cmd/attnd
+
+      - name: Upload native app stack receipts
+        if: always() && runner.os == 'Linux'
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: native-app-stack-${{ inputs.os }}
+
       - name: Upload the app tree
         uses: actions/upload-artifact@v4
         with:

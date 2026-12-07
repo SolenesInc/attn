@@ -90,33 +90,20 @@ jobs:
         if: runner.os == 'Linux'
         env:
           RUNE_PLATFORM: linux
-        run: go tool test-history capture cargo --shard linux-platform -- --locked --no-fail-fast -p attn-app --test wire
-
-      - name: Ensure ghostty-vt artifacts
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/cache-ghostty-vt
-
-      - name: Ensure native VT library
-        if: runner.os == 'Linux'
-        working-directory: .
-        run: ./scripts/build-libghostty-vt.sh
-
-      - name: Ensure the attn CLI
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/cache-attn-cli
-        with:
-          out: ${{ runner.temp }}/attn-cli-out/attn
-
-      - name: Build the native app for stack tests
-        if: runner.os == 'Linux'
-        run: cargo build --locked -p attn-app
-
-      - name: Native app stack tests
-        if: runner.os == 'Linux'
-        working-directory: .
-        env:
-          ATTN_NATIVE_APP_BIN: ${{ github.workspace }}/native/target/debug/attn-app
-        run: ./scripts/test-go.sh --packages -run '^TestTheNativeApp' -v ./cmd/attnd
+          FULL_EVENT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [ "$FULL_EVENT" = true ]; then
+            go tool test-history capture cargo --shard linux-platform -- --locked --no-fail-fast -p attn-app --test wire
+            exit 0
+          fi
+          tests=native/crates/attn-app/tests
+          mapfile -t modules < <(
+            git -C .. grep -lE '\bmac\(\)|this_machine|KeyPlatform::Mac' -- "$tests/wire" |
+              sed -e "s#^$tests/##" -e 's#\.rs$#::#' -e 's#/#::#g' |
+              sort -u
+          )
+          [ "${#modules[@]}" -gt 0 ] || exit 0
+          go tool test-history capture cargo --shard linux-platform -- --locked --no-fail-fast -p attn-app --test wire -- "${modules[@]}"
 
       - name: Upload test receipts
         if: always()

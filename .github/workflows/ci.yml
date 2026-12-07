@@ -36,6 +36,7 @@ jobs:
       carried: ${{ steps.select.outputs.carried }}
       cli: ${{ steps.select.outputs.cli }}
       generated: ${{ steps.select.outputs.generated }}
+      script_tests: ${{ steps.select.outputs.script_tests }}
       daemon: ${{ steps.select.outputs.daemon }}
       js_tools: ${{ steps.select.outputs.js_tools }}
       mobile: ${{ steps.select.outputs.mobile }}
@@ -90,6 +91,13 @@ jobs:
         with:
           group: generated
           key: ${{ steps.keys.outputs.generated }}
+
+      - name: Look up script_tests's pass record
+        if: steps.keys.outputs.script_tests
+        uses: ./.github/actions/ci-pass-record
+        with:
+          group: script_tests
+          key: ${{ steps.keys.outputs.script_tests }}
 
       - name: Look up daemon's pass record
         if: steps.keys.outputs.daemon
@@ -168,6 +176,8 @@ jobs:
 
   script-tests:
     name: Script tests
+    needs: changes
+    if: needs.changes.outputs.script_tests != 'carried'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -347,6 +357,7 @@ jobs:
           bun-version: ${{ steps.bun.outputs.version }}
 
       - name: Start ClickHouse for the analytics tests
+        if: contains(matrix.jobs, 'packages')
         run: |
           url="$(./scripts/ingest-clickhouse.sh start)"
           echo "ATTN_TEST_CLICKHOUSE_URL=$url" >> "$GITHUB_ENV"
@@ -361,6 +372,10 @@ jobs:
           job_args=()
           for job in ${{ matrix.jobs }}; do job_args+=(--job "$job"); done
           ./scripts/test-go.sh "${job_args[@]}"
+          if [[ " ${{ matrix.jobs }} " == *" packages "* ]]; then
+            ship_regex="$(awk '/^func Test/ { sub(/^func /, ""); sub(/\(.*/, ""); if (r != "") r = r "|"; r = r $0 } END { print "^(" r ")$" }' internal/daemon/analytics_ship_wire_test.go)"
+            ./scripts/test-go.sh --packages -count=1 -run "$ship_regex" ./internal/daemon
+          fi
 
       - name: Upload test receipts
         if: always()
@@ -619,6 +634,7 @@ jobs:
       JOB_GROUPS: >-
         {"attn-cli": ["cli"],
         "generated-types": ["generated"],
+        "script-tests": ["script_tests"],
         "go-lint": ["daemon"], "backend": ["daemon"], "pty-compatibility": ["daemon"],
         "js-tools": ["js_tools"],
         "mobile": ["mobile"],
@@ -652,6 +668,14 @@ jobs:
         with:
           group: generated
           key: ${{ steps.passed.outputs.generated }}
+          write: 'true'
+
+      - name: Record script_tests's pass
+        if: '!cancelled() && steps.passed.outputs.script_tests'
+        uses: ./.github/actions/ci-pass-record
+        with:
+          group: script_tests
+          key: ${{ steps.passed.outputs.script_tests }}
           write: 'true'
 
       - name: Record daemon's pass

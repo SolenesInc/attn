@@ -15,7 +15,7 @@ import (
 func TestTheNativeAppListsADaemonSessionAndTakesKeysOverAutomation(t *testing.T) {
 	t.Parallel()
 	if os.Getenv("ATTN_NATIVE_APP_BIN") == "" && os.Getenv("CI") != "" {
-		t.Skip("CI's Native job runs native app stack tests, with ATTN_NATIVE_APP_BIN")
+		t.Skip("CI's App acceptance build runs native app stack tests, with ATTN_NATIVE_APP_BIN")
 	}
 	s := testworld.NewStack(t)
 	s.Start()
