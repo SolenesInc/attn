@@ -16,7 +16,7 @@ func (delivery Delivery) Message(session protocol.SessionID) protocol.SessionPla
 		origin = protocol.SessionPlaceOriginUserConversation
 	}
 	msg := protocol.SessionPlaceMessage{Cmd: protocol.CmdSessionPlace, SessionID: session, DeliveryID: delivery.ID.String(), Text: delivery.Text, Phase: phases[delivery.Placement], Origin: origin, Source: protocol.Ptr(string(delivery.origin.source)), BypassInitialGate: protocol.Ptr(delivery.BypassInitialGate), AllowUserComposer: protocol.Ptr(delivery.AllowUserComposer), Compact: protocol.Ptr(delivery.Compact), Ring: delivery.Ring}
-	if delivery.UserWords {
+	if delivery.voice == harness.VoiceUser && delivery.origin.kind == originMaintenance {
 		msg.UserWords = protocol.Ptr(true)
 	}
 	msg.Turn = PeerTurn(delivery.Turn)
@@ -33,10 +33,14 @@ func DeliveryFromMessage(msg protocol.SessionPlaceMessage) Delivery {
 	domain, key, _ := strings.Cut(msg.DeliveryID, "/")
 	phases := map[protocol.SessionPlacePhase]Placement{protocol.SessionPlacePhasePromptReady: WhenPromptReady, protocol.SessionPlacePhaseWorkingOrPromptReady: WhenWorkingOrPromptReady, protocol.SessionPlacePhaseTurnBoundary: AtTurnBoundary}
 	origin := inputOrigin{kind: originMaintenance, source: Maintenance(protocol.Deref(msg.Source))}
+	voice := harness.VoiceAttn
 	if msg.Origin == protocol.SessionPlaceOriginUserConversation {
 		origin.kind = originUserConversation
 	}
-	return Delivery{UserWords: protocol.Deref(msg.UserWords), Turn: TurnUse(msg.Turn), ID: NewAttemptID(domain, key), Text: msg.Text, Placement: phases[msg.Phase], origin: origin, BypassInitialGate: protocol.Deref(msg.BypassInitialGate), AllowUserComposer: protocol.Deref(msg.AllowUserComposer), Compact: protocol.Deref(msg.Compact), Ring: msg.Ring, ExpectedDriverRun: protocol.Deref(msg.ExpectedDriverRun), ExpectedConversation: protocol.Deref(msg.ExpectedConversation)}
+	if origin.kind == originUserConversation || protocol.Deref(msg.UserWords) {
+		voice = harness.VoiceUser
+	}
+	return Delivery{voice: voice, Turn: TurnUse(msg.Turn), ID: NewAttemptID(domain, key), Text: msg.Text, Placement: phases[msg.Phase], origin: origin, BypassInitialGate: protocol.Deref(msg.BypassInitialGate), AllowUserComposer: protocol.Deref(msg.AllowUserComposer), Compact: protocol.Deref(msg.Compact), Ring: msg.Ring, ExpectedDriverRun: protocol.Deref(msg.ExpectedDriverRun), ExpectedConversation: protocol.Deref(msg.ExpectedConversation)}
 }
 
 func (attempt Attempt) Result() protocol.SessionPlaceResult {

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bus"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/prompts"
@@ -529,9 +530,8 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 				}
 			}
 		}
-		input := sessionmonitor.MaintenanceInput(sessionmonitor.InboxRing, uuid.NewString(), paste.text, paste.when())
+		input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
 		input.BypassInitialGate = !finishingStart || opening.memberID == ""
-		input.UserWords = paste.userWords
 		input.Turn = sessionmonitor.TurnUse(paste.turn)
 		at := time.Now()
 		input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
@@ -796,6 +796,13 @@ type inboxPaste struct {
 	userWords       bool
 	turn            *protocol.PeerTurn
 	notice          *protocol.SupervisorNotice
+}
+
+func (p inboxPaste) voice() harness.Voice {
+	if p.userWords {
+		return harness.VoiceUser
+	}
+	return harness.VoiceAttn
 }
 
 func (p inboxPaste) when() sessionmonitor.Placement {

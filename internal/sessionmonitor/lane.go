@@ -50,13 +50,6 @@ type inputOrigin struct {
 	source Maintenance
 }
 
-func (o inputOrigin) voice() harness.Voice {
-	if o.kind == originMaintenance {
-		return harness.VoiceAttn
-	}
-	return harness.VoiceUser
-}
-
 type AttemptID struct {
 	domain string
 	key    string
@@ -74,7 +67,7 @@ func (id AttemptID) String() string {
 }
 
 type Delivery struct {
-	UserWords            bool
+	voice                harness.Voice
 	Turn                 harness.TurnUse
 	ExpectedDriverRun    string
 	ExpectedConversation string
@@ -92,9 +85,16 @@ func MaintenanceInput(domain Maintenance, key string, text string, placement Pla
 	return Delivery{
 		ID:        NewAttemptID(string(domain), key),
 		Text:      text,
+		voice:     harness.VoiceAttn,
 		origin:    inputOrigin{kind: originMaintenance, source: domain},
 		Placement: placement,
 	}
+}
+
+func InboxRingInput(key string, text string, placement Placement, voice harness.Voice) Delivery {
+	delivery := MaintenanceInput(InboxRing, key, text, placement)
+	delivery.voice = voice
+	return delivery
 }
 
 func CompactInput(key string) Delivery {
@@ -107,6 +107,7 @@ func UserConversationInput(key string, text string, placement Placement) Deliver
 	return Delivery{
 		ID:        NewAttemptID("user-conversation", key),
 		Text:      text,
+		voice:     harness.VoiceUser,
 		origin:    inputOrigin{kind: originUserConversation},
 		Placement: placement,
 	}
@@ -129,14 +130,7 @@ func ReturnedUserInput(key string, text string, joinsTurn bool) Delivery {
 	return delivery
 }
 
-func (delivery Delivery) voice() harness.Voice {
-	if delivery.UserWords {
-		return harness.VoiceUser
-	}
-	return delivery.origin.voice()
-}
-
-func (delivery Delivery) speaksForUser() bool {
+func (delivery Delivery) userAwaitsReply() bool {
 	return delivery.origin.kind == originUserConversation || delivery.carriesCapture()
 }
 
@@ -394,7 +388,7 @@ func (m *Monitor) placeLocked(ctx context.Context, delivery Delivery) (Attempt, 
 	if !handled && duringQuestion {
 		return deferred(ErrBlockedByApproval)
 	}
-	typedAsTheUsers := delivery.Turn == harness.Queue || (delivery.Turn == harness.Steer && delivery.voice() == harness.VoiceUser)
+	typedAsTheUsers := delivery.Turn == harness.Queue || (delivery.Turn == harness.Steer && delivery.voice == harness.VoiceUser)
 	if !handled && !typedAsTheUsers {
 		return Attempt{Stage: Failed, Err: ErrTurnUseNotTyped, harnessRefusedTurnUse: true}, runRef{}
 	}
@@ -471,7 +465,7 @@ func (l *lane) unlockedWhilePlacing(work func()) {
 }
 
 func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Delivery, duringQuestion bool) (Attempt, bool) {
-	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Voice: delivery.voice(), Ring: delivery.Ring, Turn: delivery.Turn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
+	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Voice: delivery.voice, Ring: delivery.Ring, Turn: delivery.Turn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
 	facts := l.monitor.sessionFactsLocked()
 	var custody harness.Custody
 	l.unlockedWhilePlacing(func() {
@@ -502,7 +496,7 @@ func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Deliver
 
 // tookLocked credits the user's words to the run going, or to the next turn start when none has started since placing began.
 func (l *lane) tookLocked(delivery Delivery, epochAtPlacing uint64) runRef {
-	if !delivery.speaksForUser() {
+	if !delivery.userAwaitsReply() {
 		return runRef{}
 	}
 	l.titleLocked(delivery)

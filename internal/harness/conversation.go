@@ -13,9 +13,9 @@ import (
 type Voice uint8
 
 const (
-	// VoiceUser is the user's words: annotations and user conversation.
+	// VoiceUser is the user's words: annotations, prompts the user sends, user input items (Quick Captures, ask answers, authorizations, view answers) and peer messages sent --as-user.
 	VoiceUser Voice = iota
-	// VoiceAttn is attn's own: rings, heartbeats, nudges, maintenance.
+	// VoiceAttn is attn's own: agent mail, heartbeats, nudges, maintenance.
 	VoiceAttn
 )
 
