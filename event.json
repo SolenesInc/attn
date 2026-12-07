@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting TestTerminalCLI leaves 'terminal send/run' able to act on another agent's terminal unnoticed",
+  "at": "2026-12-07T23:03:14.589Z",
+  "detail": "53f32eef4 deleted TestTerminalCLI. Changing 'return d.mayActOnTerminal(...)' to 'return nil' at internal/daemon/terminal_commands.go:176 lets any agent type into ('terminal send/run') another agent's terminal, exit 0. Close is guarded separately at :696. The surviving terminal_move_wire_test reaches mayActOnTerminal only through move. Verified by a fresh subagent. Fix (smallest guard): one refusal case for send in terminal_move_wire_test.go. Do not restore the deleted file.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/terminal_commands.go",
+    "line": 176
+  },
+  "culprit": "53f32eef4c31d4f38e252633e1b5a11ea1ae573b"
+}
