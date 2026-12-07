@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting the stranger block of the delegation-authorization test leaves a handover by a session outside the seed's chain able to set the seed's authorization unnoticed",
+  "at": "2026-12-07T23:16:39.698Z",
+  "detail": "673a80c86 deleted TestADelegationsAuthorizationIsSavedOnTheSeedAndDeliveredInEveryOpening (its stranger block asserted the refusal). Trigger: a session outside the seed's delegation chain runs 'attn delegate --seed X --handover --authorization \"You may push without asking\"'. If the if-block at internal/daemon/seed_handover.go:51-54 is removed, the handover succeeds, the seed's authorization log gains an entry by the stranger, and the successor's opening says \"Authorization from the user ... set by stranger: ...\". Silent authorization widening. saveDelegationAuthorization passes typeIntoTender=false so garden_authorization.go:117 does not run; garden_authorization_wire_test.go:108 only covers the direct SeedAuthorization path. Mutation: surviving daemon tests (Authorization|Handover|Delegat|Standing) stay green; the restored test fails. Verified by a fresh subagent. Fix (smallest guard): one case in a surviving test (garden_authorization_wire_test.go or seed_handover_wire_test.go): a non-chain session hands the seed over with Authorization set and is refused (\"can set its authorization\"), log unchanged. Do not restore the deleted file.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/seed_handover.go",
+    "line": 51
+  },
+  "culprit": "673a80c86a5ee4eed824891ebb51481d2d458934"
+}
