@@ -46,6 +46,25 @@ These are not P1, unless they lose data or open a security hole:
 - A finding in a commit that fixes an earlier finding, when the new trigger
   is less likely than the one the commit fixed.
 
+A test deleted on purpose is not a weakened test. The author chose to stop
+guarding that promise, so do not list the promises that lost their test. A
+deleted test is a P1 only when all of these hold:
+
+- The promise is live at `<head>`, and breaking it loses data, leaks one
+  profile's content into another, loses user input, hangs recovery, opens a
+  security hole, or breaks a protocol, CLI or stored-data contract that another
+  process or a later version reads (`docs/internal/testing.md`).
+- You can name the one-line regression, and no surviving test of any kind and
+  no lint fails on it.
+- Whoever hits the regression gets no error and sees nothing wrong when it
+  happens.
+
+A click, key or command that stops sending its message, a setting that stops
+saving, and a notice that stops showing are visible, so they are not findings.
+A fix for a deleted-test finding is the smallest guard: a type or lint that
+rules the regression out, a move onto code that a surviving test covers, or one
+case added to a surviving test. Never restore the deleted file.
+
 Look in this order:
 
 1. Design. Does the change fit attn's model (`docs/internal/glossary.md`)? For
