@@ -291,6 +291,31 @@ func TestTheUserSendsOrKeepsOneVentAndAWithdrawnVentIsNeverSent(t *testing.T) {
 	}
 }
 
+func TestFilingAQueuedVentUnderToolsTakesItOutOfTheUpload(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	setSetting(t, app, "analytics.enabled", "true")
+	setSetting(t, app, "analytics.sharing_enabled", "true")
+	setSetting(t, app, "analytics.share_vents", "true")
+	vent := recordInjectedVent(t, w, "the ship-pr skill links a missing skill")
+	if vent.Send == nil || *vent.Send != protocol.VentSendQueued {
+		t.Fatalf("with sharing and Send vents on a new vent's send state is %v, want queued", vent.Send)
+	}
+	if got := streamOutbox(t, app, analytics.StreamVent); len(got) != 1 {
+		t.Fatalf("the queued vent left %d vent records in the outbox, want 1", len(got))
+	}
+
+	if refiled := setVentKind(app, vent.ID, protocol.VentKindTools); !refiled.Success {
+		t.Fatalf("filing the queued vent under tools: %s", protocol.Deref(refiled.Error))
+	}
+	testworld.Await(app, protocol.EventVentsUpdated, func(m protocol.VentsUpdatedMessage) bool {
+		return len(m.Vents) == 1 && m.Vents[0].Kind == protocol.VentKindTools && m.Vents[0].Send == nil
+	})
+	if got := streamOutbox(t, app, analytics.StreamVent); len(got) != 0 {
+		t.Fatalf("after filing the vent under tools the outbox holds vent records %v", got)
+	}
+}
+
 func TestAQueuedVentsRecordIsListedOnlyInItsProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
