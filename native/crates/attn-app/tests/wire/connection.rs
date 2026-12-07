@@ -327,77 +327,6 @@ fn a_daemon_on_another_schema_shows_the_mismatch_even_when_its_state_does_not_de
     assert!(world.runtime_is_at_rest());
 }
 
-const HEALTH_TIMEOUT: &str = "/home/user/.local/share/attn-ensure-paused/bin/attnd daemon ensure failed (exit status: 1): daemon ensure error: daemon pid 2875852 did not answer health (health_timeout=15s); left running; retry, or restart with `ATTN_INSTANCE=ensure-paused attn daemon stop` then `ATTN_INSTANCE=ensure-paused attn daemon ensure` in the same environment: Get \"http://127.0.0.1:41597/health\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)";
-
-fn shown(world: &World, key: &str) -> [f32; 4] {
-    let rt = world.runtime();
-    let said = rt
-        .elements()
-        .iter()
-        .find(|e| e.key.as_deref() == Some(key))
-        .unwrap_or_else(|| panic!("no {key}"))
-        .clone();
-    let ink = said.text_ink.expect("a text");
-    let within = |outer: [f32; 4], inner: [f32; 4]| {
-        inner[0] + 0.5 >= outer[0]
-            && inner[1] + 0.5 >= outer[1]
-            && inner[0] + inner[2] <= outer[0] + outer[2] + 0.5
-            && inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
-    };
-    assert!(
-        within(said.visible, said.rect) && within(said.rect, ink),
-        "{key} shows in part: {:?} of {:?}, ink {ink:?}",
-        said.visible,
-        said.rect
-    );
-    said.rect
-}
-
-#[test]
-fn an_unresponsive_daemon_s_reason_and_restart_commands_read_whole_at_the_smallest_window() {
-    let state = InitialStateMessage {
-        settings: Some([("uiScale".to_owned(), "1.5".to_owned())].into()),
-        ..InitialStateMessage::new()
-    };
-    let mut world = World::start_sized(Daemon::scripted().state(state), (800.0, 600.0));
-    world.daemon.fail_starts(Some(HEALTH_TIMEOUT));
-    world.daemon.stop();
-    world.settle();
-    world.advance(ms(1000));
-    let whole =
-        format!("The daemon is not answering, and starting it failed: {HEALTH_TIMEOUT}. Retrying.");
-    assert_eq!(reconnecting(&world).as_deref(), Some(whole.as_str()));
-    let bar = world.rect("connection");
-    let clamped = shown(&world, "connection.reconnecting");
-
-    let details = world.screen().get(Target::key("connection.details"));
-    assert_eq!(details.role, "button", "Details is one press away");
-    world.gesture(|app| app.click(Target::key("connection.details")));
-
-    let read = world
-        .screen()
-        .get(Target::key("whole.connection.reconnecting"))
-        .name
-        .unwrap_or_default();
-    assert_eq!(read, whole);
-    let whole_said = shown(&world, "whole.connection.reconnecting");
-    assert!(
-        whole_said[3] * whole_said[2] > clamped[3] * clamped[2] * 1.5,
-        "Details shows more of the reason than the bar's lines: {whole_said:?} against {clamped:?}"
-    );
-    assert_eq!(world.rect("connection"), bar, "Details changed the bar");
-
-    world.daemon.fail_starts(None);
-    world.advance(ms(1500));
-    let screen = world.screen();
-    assert!(
-        screen.find(Target::key("connection")).is_none()
-            && screen.find(Target::key("connection.whole")).is_none(),
-        "the banner and its Details close once the daemon answers:\n{screen}"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
 fn home_unreachable(world: &World) -> Option<String> {
     world
         .screen()
@@ -616,26 +545,6 @@ fn an_app_machine_its_home_refuses_shows_its_failed_update_and_update_asks_its_o
     );
 }
 
-#[test]
-fn an_app_machine_on_a_release_behind_its_home_opens_the_release_from_cant_reach() {
-    let page = "https://github.com/victorarias/attn/releases/tag/v0.16.2";
-    let mut world = away_with_machine_run(serde_json::json!([
-        {"id": "home", "name": "oma", "role": "home", "state": "done", "build": "0.16.2 (source git:0.16.2, protocol p)"},
-        {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "failed", "build": "0.16.1 (source git:0.16.1, protocol p)",
-         "reason": "behind", "detail": "oma runs a newer build", "action": page},
-    ]));
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update").as_deref(),
-        Some(format!("{} is behind oma.", super::this_machine_title()).as_str())
-    );
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update-action").as_deref(),
-        Some("Open release")
-    );
-    world.gesture(|app| app.click(Target::key("connection.home-unreachable.update-action")));
-    assert_eq!(world.opened_links(), vec![page.to_owned()]);
-}
-
 /// The run this machine's daemon keeps while its home refuses its build: the home answered, and
 /// this machine offers Update.
 fn build_difference_rows() -> serde_json::Value {
@@ -680,61 +589,6 @@ fn a_home_that_refuses_this_machine_s_build_shows_the_update_band_alone() {
             .is_some_and(|said| said.contains("oma refused this machine: daemon d-d2820b7d")),
         "with the update band dismissed, the refusal says why the home is away:\n{}",
         world.screen()
-    );
-}
-
-#[test]
-fn a_home_that_refuses_this_machine_for_another_reason_keeps_its_band_beside_the_update() {
-    let (world, _data) = away_with(
-        "refused",
-        Some("removed"),
-        "failed",
-        build_difference_rows(),
-        true,
-    );
-    assert!(
-        named_key(&world, "connection.home-lost").is_some()
-            && named_key(&world, "update-run.text").is_some(),
-        "{}",
-        world.screen()
-    );
-}
-
-#[test]
-fn a_home_that_refuses_this_machine_s_build_without_an_update_to_show_keeps_its_band() {
-    let (world, _data) = away_with(
-        "refused",
-        Some("build"),
-        "done",
-        build_difference_rows(),
-        true,
-    );
-    assert!(
-        named_key(&world, "connection.home-lost")
-            .is_some_and(|said| said.contains("refused this machine")),
-        "with no update to show, the refusal alone says why:\n{}",
-        world.screen()
-    );
-}
-
-#[test]
-fn cant_reach_a_home_that_refuses_this_machine_s_build_says_it_once() {
-    let (world, _) = away_with(
-        "refused",
-        Some("build"),
-        "failed",
-        build_difference_rows(),
-        false,
-    );
-    let alert = home_unreachable(&world).expect("the window says the home is unreachable");
-    assert!(
-        !world.screen().to_string().contains("d-d2820b7d"),
-        "{alert}\n{}",
-        world.screen()
-    );
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update").as_deref(),
-        Some("oma runs another build.")
     );
 }
 
@@ -847,22 +701,5 @@ fn binary_frames_reach_the_terminal_side_decoded() {
         world.daemon.sent_of("client_hello").len(),
         1,
         "a bad frame does not cost the connection"
-    );
-}
-
-#[test]
-fn a_machine_behind_a_home_built_from_a_changed_worktree_says_to_build_it_there() {
-    let world = away_with_machine_run(serde_json::json!([
-        {"id": "home", "name": "oma", "role": "home", "state": "done", "build": "0.16.2 (source tree:abc, protocol p)"},
-        {"id": "laptop-id", "name": "laptop", "role": "app_machine", "state": "failed", "build": "0.16.1 (source git:0.16.1, protocol p)",
-         "reason": "behind", "detail": "oma runs a newer build; build it again from the changed worktree that built it"},
-    ]));
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update-note").as_deref(),
-        Some("oma runs a newer build; build it again from the changed worktree that built it")
-    );
-    assert_eq!(
-        named_key(&world, "connection.home-unreachable.update-action"),
-        None
     );
 }

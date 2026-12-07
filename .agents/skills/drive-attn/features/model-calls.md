@@ -72,7 +72,6 @@ Recipes:
 ## Tests
 
 - Stack: `cmd/attnd/model_call_stack_test.go`, `cmd/attnd/model_call_outpost_stack_test.go` (an outpost's report delivered twice), `cmd/attnd/notice_run_outpost_stack_test.go` (an outpost's notice run, its report delivered twice).
-- Wire: `native/crates/attn-app/tests/wire/settings/costs.rs` (the page absent while the supervisor is off, appearing when it turns on, drawing the answer, leaving when it goes off).
 
 ## Gotchas
 

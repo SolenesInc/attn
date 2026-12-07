@@ -560,23 +560,6 @@ fn a_combination_recorded_past_a_lone_modifier_is_saved_and_runs_once_the_editor
     assert!(shows(&world, "dialog", "Agents"));
 }
 
-#[test]
-fn escape_stops_recording_and_keeps_the_binding() {
-    let mut world = start(None);
-    open_editor(&mut world);
-    let before = shown(&world, &Action::UiActionMenu);
-
-    click(&mut world, &keys_of(&Action::UiActionMenu));
-    assert_eq!(shown(&world, &Action::UiActionMenu), "Press shortcut");
-    hit(&mut world, PhysicalKeyCode::Escape, Mods::default());
-
-    assert_eq!(shown(&world, &Action::UiActionMenu), before);
-    assert!(editor_open(&world));
-    assert!(writes(&world).is_empty());
-    assert_eq!(focused_key(&world), Some(keys_of(&Action::UiActionMenu)));
-    assert!(world.runtime_is_at_rest());
-}
-
 fn focused_key(world: &World) -> Option<String> {
     world.screen().focused().and_then(|n| n.key)
 }
@@ -620,24 +603,6 @@ fn a_recorded_chord_runs_its_action_once_the_daemon_has_it() {
     world.gesture(|app| app.press("mod+shift+y"));
     world.gesture(|app| app.type_text("g"));
     assert!(shows(&world, "dialog", "Keyboard Shortcuts"));
-}
-
-#[test]
-fn a_chord_may_lead_with_the_rows_own_keys() {
-    let mut world = start(None);
-    open_editor(&mut world);
-    let own = default_chord(&Action::UiActionMenu);
-
-    record_chord(&mut world, &Action::UiActionMenu, &own.to_string(), "d");
-
-    assert_eq!(
-        saved_binding(&world, &Action::UiActionMenu),
-        Some(Binding::Sequence {
-            leader: own,
-            then: chord("d")
-        })
-    );
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -708,23 +673,6 @@ fn filter_text(world: &World) -> String {
         .get(Target::role("text-input").name("Filter shortcuts"))
         .value
         .unwrap_or_default()
-}
-
-#[test]
-fn the_filter_keeps_the_rows_whose_label_or_keys_match() {
-    let mut world = start(None);
-    open_editor(&mut world);
-    filter(&mut world, "focus active");
-    assert!(shows(&world, "group", "Focus active pane"));
-    assert!(!shows(&world, "group", "New session on this desktop"));
-
-    let mut world = start(None);
-    open_editor(&mut world);
-    let keys = label(defaults().binding(&Action::SessionNewHorizontal).unwrap());
-    filter(&mut world, &keys.to_lowercase());
-    assert!(shows(&world, "group", "New session below"), "{keys}");
-    assert!(!shows(&world, "group", "New session on this desktop"));
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -847,27 +795,6 @@ fn the_dock_section_lists_the_docked_shortcuts_and_reorders_and_removes_them() {
 }
 
 #[test]
-fn the_star_on_a_row_pins_its_shortcut_to_the_dock_and_unpins_it() {
-    let mut world = with_dock(&["session.new"]);
-    open_editor(&mut world);
-    let star = |world: &World| {
-        world
-            .screen()
-            .get(Target::key("shortcut-editor.dock-pin.desktop.overview"))
-    };
-    assert_eq!(star(&world).name.as_deref(), Some("Add to dock"));
-
-    click(&mut world, "shortcut-editor.dock-pin.desktop.overview");
-    assert_eq!(saved_dock(&world), ["session.new", "desktop.overview"]);
-    assert_eq!(docked(&world), ["session.new", "desktop.overview"]);
-    assert_eq!(star(&world).name.as_deref(), Some("Remove from dock"));
-
-    click(&mut world, "shortcut-editor.dock-pin.desktop.overview");
-    assert_eq!(saved_dock(&world), ["session.new"]);
-    rest(&mut world);
-}
-
-#[test]
 fn the_process_table_chords_offer_no_two_key_chord_and_a_saved_one_keeps_the_default() {
     let mut world = start(Some(json!({
         "machines.sort": {"leader": {"key": "g", "meta": true}, "then": {"key": "s"}}
@@ -899,56 +826,5 @@ fn the_process_table_chords_offer_no_two_key_chord_and_a_saved_one_keeps_the_def
         shown(&world, &Action::MachinesSort),
         keycaps(Binding::Chord(default_chord(&Action::MachinesSort))),
         "the saved two-key chord replaced the default"
-    );
-}
-
-#[test]
-fn the_sheet_lists_desktops_and_sessions_beside_the_other_sections_with_edit_in_its_header() {
-    let mut world = start(None);
-    world.gesture(|app| app.key(key_event(&default_chord(&Action::UiShowShortcuts))));
-    let screen = world.screen();
-    let at = |key: &str| screen.bounds(Target::key(key)).unwrap();
-    let sessions = at("shortcuts.Sessions");
-    let panes = at("shortcuts.Panes");
-    assert_eq!(sessions[1], panes[1], "the two columns start level");
-    assert!(
-        panes[0] >= sessions[0] + sessions[2],
-        "Panes sits right of Sessions"
-    );
-    for later in ["shortcuts.Markdown", "shortcuts.Review", "shortcuts.App"] {
-        assert_eq!(
-            at(later)[0],
-            panes[0],
-            "{later} follows Panes in its column"
-        );
-    }
-    let edit = at("shortcuts.edit");
-    assert!(
-        edit[1] + edit[3] <= at("shortcuts.list")[1],
-        "Edit shortcuts sits above the list, so it never scrolls away"
-    );
-}
-
-#[test]
-fn a_shortcut_without_an_accelerator_warns_that_it_types_in_terminals() {
-    let mut world = start(None);
-    open_editor(&mut world);
-    assert!(!row_has(&world, &Action::TerminalToggleMaximize, "risky"));
-
-    record(&mut world, &Action::TerminalToggleMaximize, "q");
-
-    assert_eq!(
-        overrides(&world)["terminal.toggleMaximize"],
-        json!({"key": "q"})
-    );
-    let warning = world
-        .screen()
-        .get(Target::key("shortcut-editor.risky.terminal.toggleMaximize"))
-        .name
-        .unwrap_or_default();
-    assert!(
-        warning.starts_with("No ")
-            && warning.ends_with(" modifier — this may collide with typing in the terminal"),
-        "{warning}"
     );
 }

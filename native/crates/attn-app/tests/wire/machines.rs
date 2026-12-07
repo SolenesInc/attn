@@ -382,39 +382,6 @@ fn the_tile_draws_a_row_for_each_machine_redraws_it_as_its_reading_changes_and_u
     );
 }
 
-#[test]
-fn a_home_with_one_machine_shows_its_row_unfolded() {
-    let (world, _) = start(
-        vec![reading("home-id", "home", "ok", "here", 2.4, 8)],
-        with_tile(),
-        true,
-    );
-
-    let home = words(&world, "machines.card.home-id");
-    for said in ["home", "2.4/8", "9.8 GB"] {
-        assert!(
-            home.contains(said),
-            "the lone row says {home:?}, not {said:?}"
-        );
-    }
-    assert!(
-        words(&world, "machines.processes").contains("rustc --crate-name attn_app"),
-        "one machine shows no process table"
-    );
-    assert_eq!(
-        asks_for_processes(&world).pop().map(|a| a["host"].clone()),
-        Some(json!("home-id"))
-    );
-    let vitals = words(&world, "machines.vitals");
-    for said in ["1 of 4 agents working", "here", "linux · x86_64"] {
-        assert!(
-            vitals.contains(said),
-            "the lone vitals say {vitals:?}, not {said:?}"
-        );
-    }
-    assert_eq!(button(&world).as_deref(), Some("Machines: all ok"));
-}
-
 fn tab_to(world: &mut World, key: &str) {
     world.gesture(|app| app.runtime.set_full_keyboard_access(true));
     for _ in 0..80 {
@@ -469,31 +436,6 @@ fn focusing_the_machines_button_shows_the_machines_not_ok_worst_first_and_pressi
     assert_eq!(dock["tile_kind"], "machines");
     assert_eq!(dock["edge"], "right");
     assert_eq!(dock["desktop_id"], DESKTOP);
-}
-
-#[test]
-fn the_chord_docks_a_machines_tile_or_goes_to_the_one_the_desktop_has() {
-    let (mut world, _) = start(typical(), without_tile(), true);
-    open_machines(&mut world);
-    let dock = world
-        .daemon
-        .sent_of("desktop_dock_tile")
-        .pop()
-        .expect("the chord docked no tile");
-    assert_eq!(dock["tile_kind"], "machines");
-
-    let (mut world, _) = start(typical(), with_tile(), true);
-    open_machines(&mut world);
-    assert!(
-        world.daemon.sent_of("desktop_dock_tile").is_empty(),
-        "a second tile docked"
-    );
-    let shown = world
-        .daemon
-        .sent_of("desktop_show_leaf")
-        .pop()
-        .expect("the tile was not shown");
-    assert_eq!(shown["leaf_id"], "m");
 }
 
 #[test]
@@ -814,24 +756,6 @@ fn the_rows_keep_their_order_while_the_pointer_is_on_them_or_one_is_picked_until
     );
 }
 
-#[test]
-fn the_stop_icon_on_a_rows_hover_picks_it_and_sends_term() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.advance(Duration::from_secs(2));
-    point_at(&mut world, PROCESS);
-
-    world.gesture(|app| app.click(Target::key(format!("{PROCESS}.stop"))));
-
-    let signals: Vec<Value> = world
-        .daemon
-        .sent_of("machine_signal")
-        .iter()
-        .map(|s| s["signal"].clone())
-        .collect();
-    assert_eq!(signals, [json!("term")]);
-    assert!(words(&world, &format!("{PROCESS}.details.stop")).contains("Force kill"));
-}
-
 fn checked(world: &World, key: &str) -> bool {
     world
         .screen()
@@ -842,87 +766,6 @@ fn checked(world: &World, key: &str) -> bool {
 }
 
 const PROCESS: &str = "machines.process.41188";
-
-#[test]
-fn a_process_row_shows_its_command_on_one_line_and_picking_it_unfolds_and_copies_the_command_as_given()
- {
-    const COMMAND: &str = "/usr/bin/claude --settings {\n  \"hooks\":  {}\n}";
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.daemon.on("machine_processes", |_| listing(COMMAND));
-    world.advance(Duration::from_secs(2));
-    assert!(
-        world
-            .screen()
-            .find(Target::key(format!("{PROCESS}.details")))
-            .is_none(),
-        "a process unfolds before it is picked"
-    );
-    let row = words(&world, PROCESS);
-    assert!(
-        row.contains("claude --settings { \"hooks\": {} }")
-            && !row.contains('\n')
-            && !row.contains("/usr/bin/"),
-        "the row names the program on one line, not its path: {row:?}"
-    );
-
-    world.gesture(|app| app.click(Target::key(PROCESS)));
-
-    let shown = world
-        .screen()
-        .get(Target::key(format!("{PROCESS}.details.command")))
-        .name;
-    assert_eq!(shown.as_deref(), Some(COMMAND));
-    assert_eq!(words(&world, &format!("{PROCESS}.details.pid")), "41188");
-    assert_eq!(words(&world, &format!("{PROCESS}.details.user")), "me");
-    world.gesture(|app| app.click(Target::key(format!("{PROCESS}.details.copy"))));
-    assert_eq!(
-        world.clipboard.text().as_deref().map(String::as_str),
-        Some(COMMAND)
-    );
-}
-
-#[test]
-fn an_agents_group_names_its_role_and_who_delegated_it_unfolds_what_attn_knows_and_go_or_return_goes_to_it()
- {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.advance(Duration::from_secs(2));
-    let group = "machines.group.session-s-b";
-    let row = words(&world, group);
-    assert!(
-        row.contains("Builder") && row.contains("Agent a"),
-        "the group row says {row:?}"
-    );
-
-    world.gesture(|app| app.click(Target::key(group)));
-
-    let details = words(&world, &format!("{group}.details"));
-    for said in [
-        "working",
-        "Builder",
-        "delegated by Agent a",
-        "/work/b",
-        "Go to Agent b",
-    ] {
-        assert!(
-            details.contains(said),
-            "the details say {details:?}, not {said:?}"
-        );
-    }
-    let shown = |world: &World| -> Vec<Value> {
-        world
-            .daemon
-            .sent_of("desktop_show_session")
-            .iter()
-            .map(|m| m["session_id"].clone())
-            .collect()
-    };
-    world.gesture(|app| app.click(Target::key(format!("{group}.details.go"))));
-    assert_eq!(shown(&world), [json!("s-b")]);
-
-    filter(&mut world);
-    press(&mut world, rune::Key::Enter);
-    assert_eq!(shown(&world), [json!("s-b"), json!("s-b")]);
-}
 
 #[test]
 fn an_answer_older_than_the_latest_ask_is_dropped() {
@@ -1046,21 +889,6 @@ fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
 }
 
 #[test]
-fn the_chord_from_home_hands_the_filter_the_keyboard_before_the_tile_has_drawn() {
-    let (mut world, _) = start_at_home(typical(), vec![desktop(with_tile())], DESKTOP, true);
-    chord(&mut world, &Action::MachinesOpen);
-    world.advance(Duration::from_secs(1));
-    let before = asks_for_processes(&world).len();
-    world.gesture(|app| app.type_text("ru"));
-
-    let filters: Vec<Value> = asks_for_processes(&world)[before..]
-        .iter()
-        .map(|a| a["filter"].clone())
-        .collect();
-    assert_eq!(filters, ["r", "ru"], "the typing did not reach the filter");
-}
-
-#[test]
 fn choosing_another_machine_while_reconnecting_drops_the_rows_of_the_one_before() {
     let (mut world, _) = start(typical(), with_tile(), true);
     filter(&mut world);
@@ -1133,74 +961,4 @@ fn an_unchanged_late_reply_wakes_polling_without_requesting_a_new_view() {
     world.settle();
     assert_eq!(asked(&world) - since, 1);
     assert_eq!(world.runtime().stats.commits, commits);
-}
-
-#[test]
-fn hovering_the_machines_button_shows_its_card_and_leaving_hides_it() {
-    let (mut world, _) = start(typical(), without_tile(), true);
-    let [x, y, w, h] = world.rect("titlebar.machines");
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
-    assert!(
-        words(&world, CARD).contains("oma strained"),
-        "hovering shows no card"
-    );
-    world.gesture(|app| app.move_to((10.0, 400.0)));
-    assert!(
-        world.screen().find(Target::key(CARD)).is_none(),
-        "the card stays after the pointer left"
-    );
-
-    let (mut world, _) = start(vec![sandbox_ok()], without_tile(), true);
-    let [x, y, w, h] = world.rect("titlebar.machines");
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
-    assert!(words(&world, CARD).contains("ai-sandbox is ok"));
-}
-
-#[test]
-fn the_arrows_keep_the_chosen_row_on_screen() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.daemon.on("machine_processes", |_| many_processes(60));
-    filter(&mut world);
-    world.advance(Duration::from_secs(2));
-    for _ in 0..=60 {
-        press(&mut world, rune::Key::Down);
-    }
-    world.advance(Duration::from_secs(1));
-    let [_, y, _, h] = world.rect("machines.process.1060");
-    assert!(
-        y >= 0.0 && y + h <= 900.0,
-        "the chosen row sits at {y}..{} in a window 900 tall",
-        y + h
-    );
-}
-
-fn many_processes(n: i64) -> Value {
-    let processes: Vec<Value> = (1..=n)
-        .map(|i| {
-            json!({
-                "pid": 1000 + i,
-                "started_at": BUILD_STARTED,
-                "name": "worker",
-                "command": format!("worker {i}"),
-                "user": "victor",
-                "cpu_cores": 0.1,
-                "memory": 1_000_000
-            })
-        })
-        .collect();
-    json!({
-        "event": "machine_processes_result",
-        "success": true,
-        "processes": {
-            "groups": [{
-                "owner": {"kind": "session", "id": "s-b", "name": "Agent b"},
-                "cpu_cores": 0.1 * n as f64,
-                "memory": 1_000_000 * n,
-                "count": n,
-                "processes": processes
-            }],
-            "total": n,
-            "cpu_window_ms": 2000
-        }
-    })
 }

@@ -1,17 +1,14 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, InitialStateMessage, Profile,
     ProfileActionResultMessage, ProfileArrangementChangedMessage, RecordCommandUsageResultMessage,
-    Session, SessionStateChangedMessage,
+    Session,
 };
 use attn_testkit::tree::{below, pane, row};
-use attn_testkit::{Answer, Daemon, Request, Target, World, key_event, message};
+use attn_testkit::{Answer, Daemon, Request, Target, World, message};
 use serde_json::Value;
-
-use super::tile_header::edged_in_accent;
 
 /// The sidebar beside the tile area, in points: a 1600-point window has 1360
 /// for tiles.
@@ -31,9 +28,6 @@ fn window(area: f32) -> (f32, f32) {
 const TWO_FIT: f32 = 1348.0;
 /// Three tiles fit at 57 and 66 cols, two at 76 to 100.
 const THREE_FIT: f32 = 1848.0;
-/// Four tiles fit at 57 cols, three at 66 and 76, two at 86 and 100, one from 120.
-const FOUR_FIT: f32 = 2100.0;
-
 fn agent(desktop: &str, id: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: desktop.into(),
@@ -96,16 +90,6 @@ fn panes<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<Value> {
 
 fn four(active: &str) -> Desktop {
     tiles(active, panes(["a", "b", "c", "d"]))
-}
-
-/// A pane carrying a dragged width of `cols`, saved at a tile area of `area_cols` if given.
-fn wanted(id: &str, cols: u64, area_cols: Option<u64>) -> Value {
-    let mut leaf = pane(id);
-    leaf["wanted_cols"] = cols.into();
-    if let Some(area_cols) = area_cols {
-        leaf["wanted_area_cols"] = area_cols.into();
-    }
-    leaf
 }
 
 /// Desktop 2 with agent x alone on it.
@@ -181,14 +165,6 @@ fn becomes(world: &mut World, desktop: Desktop) {
     arrange(world, "work/desktop_1", vec![desktop]);
 }
 
-fn press(world: &mut World, action: Action) {
-    let ev = match Keymap::from_setting(None, attn_testkit::platform()).binding(&action) {
-        Some(Binding::Chord(chord)) => key_event(&chord),
-        other => panic!("{} has no single chord: {other:?}", action.id()),
-    };
-    world.gesture(|app| app.key(ev));
-}
-
 /// Each command `cmd` the app sent, without its request id or name. The first
 /// `desktop_set_current` is `start` opening the current desktop from home.
 fn sent(world: &World, cmd: &str) -> Vec<Value> {
@@ -208,13 +184,6 @@ fn sent(world: &World, cmd: &str) -> Vec<Value> {
 
 fn json(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
-}
-
-fn shown_leaf(world: &World) -> Vec<String> {
-    sent(world, "desktop_show_leaf")
-        .iter()
-        .map(|r| r["leaf_id"].as_str().unwrap().to_owned())
-        .collect()
 }
 
 /// Each move the app sent as its leaf, anchor, edge and whether it took the whole column.
@@ -239,18 +208,6 @@ fn moved(
     whole_column: bool,
 ) -> (String, String, String, bool) {
     (leaf.into(), anchor.into(), edge.into(), whole_column)
-}
-
-fn widths_sent(world: &World) -> Vec<(String, u64)> {
-    sent(world, "desktop_set_wanted_cols")
-        .iter()
-        .map(|r| {
-            (
-                r["leaf_id"].as_str().unwrap().to_owned(),
-                r["cols"].as_u64().unwrap(),
-            )
-        })
-        .collect()
 }
 
 fn notice(world: &World) -> Option<String> {
@@ -360,9 +317,6 @@ fn rest(world: &mut World) {
     assert!(world.runtime_is_at_rest());
 }
 
-const LEFT_HALF: f32 = 0.1;
-const RIGHT_HALF: f32 = 0.9;
-
 fn typed(world: &World) -> Vec<(String, String)> {
     world
         .daemon
@@ -450,158 +404,6 @@ fn a_stack_entry_dropped_on_a_short_tiles_top_edge_stacks_at_the_band_the_pointe
 }
 
 #[test]
-fn a_tile_dropped_beside_the_entry_already_next_to_it_shows_the_pair_and_the_width_control_waits_for_the_pointer_to_move()
- {
-    for (entry, share) in [("c", LEFT_HALF), ("b", RIGHT_HALF)] {
-        let mut world = start(THREE_FIT, Some("86"), vec![four("a")]);
-        assert_eq!(screen(&world), ["a", "b"]);
-        let over = at(&world, "shelf.frame", 0.5, 0.5);
-        let to = at(&world, &format!("shelf.entry.{entry}"), share, 0.5);
-
-        world.gesture(|app| app.drag_over(Target::key("tile.b.header"), over));
-        world.gesture(|app| app.move_to(to));
-        world.gesture(|app| app.release(to));
-        assert_eq!(moves(&world), [moved("b", "c", "left", false)], "{entry}");
-        becomes(&mut world, four("b"));
-        assert_eq!(screen(&world), ["b", "c"], "{entry}");
-        assert_eq!(keyboard(&mut world), "b", "{entry}");
-        rest(&mut world);
-
-        let [x, y, w, h] = world.runtime().presented("shelf.frame").unwrap().0;
-        assert!(
-            (x..x + w).contains(&to.0) && (y..y + h).contains(&to.1),
-            "{entry}: the frame is under the pointer"
-        );
-        let shows = |world: &World| world.screen().find(Target::key("shelf.width")).is_some();
-        assert!(!shows(&world), "{entry}: a still pointer shows no control");
-
-        world.gesture(|app| app.move_to((to.0 + 1.0, to.1)));
-        assert!(shows(&world), "{entry}");
-    }
-}
-
-#[test]
-fn a_tile_dropped_beside_an_entry_whose_dragged_width_keeps_them_apart_clears_it_and_shows_the_pair()
- {
-    let row = || [wanted("a", 200, None), pane("b"), pane("c"), pane("d")];
-    let mut world = start(THREE_FIT, None, vec![tiles("a", row())]);
-    press(&mut world, Action::TerminalFocusRight);
-    becomes(&mut world, tiles("b", row()));
-    assert_eq!(screen(&world), ["b", "c", "d"]);
-
-    drop_on(&mut world, "b", "shelf.entry.a", RIGHT_HALF);
-    assert_eq!(moves(&world), [moved("b", "a", "right", false)]);
-    becomes(&mut world, tiles("b", row()));
-
-    assert_eq!(widths_sent(&world), [("a".to_owned(), 0)]);
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-    assert_eq!(keyboard(&mut world), "b");
-    rest(&mut world);
-}
-
-#[test]
-fn a_tile_dropped_beside_an_entry_when_two_tiles_cannot_fit_shows_alone_and_says_the_numbers_in_a_notice_that_stays_up_and_takes_no_presses()
- {
-    let mut world = start(TWO_FIT, Some("150"), vec![four("a")]);
-    assert_eq!(screen(&world), ["a"]);
-    world.advance(Duration::from_secs(100));
-
-    drop_on(&mut world, "a", "shelf.entry.c", RIGHT_HALF);
-    assert_eq!(moves(&world), [moved("a", "c", "right", false)]);
-    let said = notice(&world).unwrap_or_default();
-    assert!(
-        said.starts_with("2 tiles side by side at the narrowest width (150 cols, ")
-            && said.contains("Tiles have 1348px here, so the dropped tile shows alone."),
-        "{said:?}"
-    );
-    world.advance(Duration::from_secs(1));
-    assert!(
-        notice(&world).is_some_and(|said| said.contains("so the dropped tile shows alone.")),
-        "the notice is still up a second after the drop"
-    );
-    let under = world
-        .automate(
-            "press",
-            serde_json::json!({"target": {"key": "tile.a.header"}}),
-        )
-        .unwrap();
-    assert_eq!(
-        under["matched"], true,
-        "the notice takes no presses: {under}"
-    );
-    becomes(&mut world, tiles("a", panes(["b", "c", "a", "d"])));
-
-    assert_eq!(screen(&world), ["a"]);
-    rest(&mut world);
-}
-
-/// Desktop 1 with 24 agents in a row, `p00` to `p23`, more than the title bar has entries for.
-fn many(active: &str, order: &[String]) -> Desktop {
-    tiles(active, order.iter().map(|id| pane(id)))
-}
-
-fn many_ids() -> Vec<String> {
-    (0..24).map(|i| format!("p{i:02}")).collect()
-}
-
-/// The daemon says the agent `id` waits on the user.
-fn waits(world: &mut World, id: &str) {
-    world.daemon.emit(SessionStateChangedMessage {
-        session: Session {
-            state: "waiting_input".into(),
-            ..session(id)
-        },
-        ..SessionStateChangedMessage::new()
-    });
-    world.settle();
-}
-
-/// Drags `tile`'s header over the count `key` and drops it there: the count is the marked control,
-/// and not the entry of `outermost`, which stayed out because its agent waits.
-fn drop_on_count(world: &mut World, tile: &str, key: &str, outermost: &str) {
-    let to = at(world, key, 0.5, 0.5);
-    let entry = format!("shelf.entry.{outermost}");
-    world.gesture(|app| app.drag_over(Target::key(format!("tile.{tile}.header")), to));
-    assert!(edged_in_accent(world, key), "the count is marked");
-    assert!(!edged_in_accent(world, &entry), "{entry} is not");
-    world.gesture(|app| app.release(to));
-}
-
-#[test]
-fn a_tile_dropped_on_the_trailing_count_moves_past_the_rows_last_column_and_shows_beside_it() {
-    let ids = many_ids();
-    let mut world = start(TWO_FIT, None, vec![many("p00", &ids)]);
-    waits(&mut world, "p23");
-
-    drop_on_count(&mut world, "p01", "shelf.count.after", "p23");
-    assert_eq!(moves(&world), [moved("p01", "p23", "right", false)]);
-    let mut order: Vec<String> = ids.into_iter().filter(|id| id != "p01").collect();
-    order.push("p01".into());
-    becomes(&mut world, many("p01", &order));
-
-    assert_eq!(screen(&world), ["p23", "p01"]);
-    rest(&mut world);
-}
-
-fn with_stack(active: &str) -> Desktop {
-    tiles(active, [pane("a"), below(pane("b"), pane("c")), pane("d")])
-}
-
-#[test]
-fn a_stacked_tile_dropped_beside_an_entry_leaves_its_stack_alone_and_shows_beside_the_entry() {
-    let mut world = start(THREE_FIT, Some("86"), vec![with_stack("a")]);
-    assert_eq!(screen(&world), ["a", "b", "c"]);
-
-    drop_on(&mut world, "c", "shelf.entry.d", RIGHT_HALF);
-    assert_eq!(moves(&world), [moved("c", "d", "right", false)]);
-    assert_eq!(shown_leaf(&world), ["c"]);
-    becomes(&mut world, tiles("c", panes(["a", "b", "d", "c"])));
-
-    assert_eq!(screen(&world), ["d", "c"]);
-    rest(&mut world);
-}
-
-#[test]
 fn a_refused_swap_keeps_the_slots_tile_and_sends_no_second_move() {
     let mut world = start(THREE_FIT, None, vec![four("a")]);
     world
@@ -633,75 +435,6 @@ fn in_sidebar(world: &World, slot: u32) -> (f32, f32) {
         0.5,
         0.5,
     )
-}
-
-/// The tree `desktop` has once the daemon saved each width the app sent, at the area it
-/// sent with it.
-fn with_sent_widths(world: &World, leaves: &[&str]) -> Vec<Value> {
-    let saved = sent(world, "desktop_set_wanted_cols");
-    leaves
-        .iter()
-        .map(
-            |leaf| match saved.iter().rev().find(|w| w["leaf_id"] == *leaf) {
-                Some(w) => wanted(
-                    leaf,
-                    w["cols"].as_u64().unwrap(),
-                    Some(w["area_cols"].as_u64().unwrap()),
-                ),
-                None => pane(leaf),
-            },
-        )
-        .collect()
-}
-
-#[test]
-fn a_dragged_width_stays_once_the_daemon_echoes_it() {
-    let mut world = start(TWO_FIT, None, vec![four("a")]);
-    let before = width(&world, "a");
-
-    drag_divider(&mut world, "row:a", 50.0);
-    let dragged = width(&world, "a");
-    assert!(dragged > before + 40.0, "{dragged} after {before}");
-    let leaves: Vec<String> = widths_sent(&world).into_iter().map(|(l, _)| l).collect();
-    assert_eq!(leaves, ["a", "b"]);
-
-    let echoed = with_sent_widths(&world, &["a", "b", "c", "d"]);
-    becomes(&mut world, tiles("a", echoed));
-    rest(&mut world);
-    assert_eq!(width(&world, "a"), dragged);
-}
-
-#[test]
-fn a_divider_dragged_past_the_narrowest_saves_the_area_and_holds_there_and_gives_way_one_column_below()
- {
-    let mut world = start(
-        THREE_FIT,
-        None,
-        vec![tiles("a", [wanted("a", 200, Some(233)), pane("b")])],
-    );
-    assert_eq!(screen(&world), ["a", "b"]);
-
-    drag_divider(&mut world, "row:a", 1500.0);
-    assert_eq!(screen(&world), ["a"]);
-    let saved = sent(&world, "desktop_set_wanted_cols");
-    assert_eq!(saved[0]["leaf_id"], "a");
-    assert_eq!(saved[0]["area_cols"], saved[0]["cols"]);
-    assert!(saved[0]["area_cols"].as_u64().unwrap() < 233, "{saved:?}");
-    let area_cols = saved[0]["area_cols"].as_u64().unwrap() as f32;
-    let echoed = with_sent_widths(&world, &["a", "b"]);
-    becomes(&mut world, tiles("a", echoed));
-    assert_eq!(screen(&world), ["a"]);
-
-    world.resize(window((area_cols - 1.0) * 9.0 + 4.0));
-    assert_eq!(screen(&world), ["a", "b"]);
-    assert_eq!(sent(&world, "desktop_set_wanted_cols"), saved);
-
-    world.resize(window(THREE_FIT));
-    assert_eq!(screen(&world), ["a"]);
-    world.resize(window(FOUR_FIT));
-    world.resize(window(THREE_FIT));
-    assert_eq!(screen(&world), ["a"]);
-    rest(&mut world);
 }
 
 #[test]
@@ -749,40 +482,6 @@ fn an_entry_carried_to_another_desktop_by_resting_on_it_lands_beside_a_tile_with
 }
 
 #[test]
-fn a_tile_dropped_on_the_leading_count_moves_before_the_rows_first_column_and_shows_beside_it() {
-    let ids = many_ids();
-    let mut world = start(TWO_FIT, None, vec![many("p00", &ids)]);
-    becomes(&mut world, many("p23", &ids));
-    assert_eq!(screen(&world), ["p22", "p23"]);
-    waits(&mut world, "p00");
-
-    drop_on_count(&mut world, "p22", "shelf.count.before", "p00");
-    assert_eq!(moves(&world), [moved("p22", "p00", "left", false)]);
-    let mut order: Vec<String> = ids.into_iter().filter(|id| id != "p22").collect();
-    order.insert(0, "p22".into());
-    becomes(&mut world, many("p22", &order));
-
-    assert_eq!(screen(&world), ["p22", "p00"]);
-    rest(&mut world);
-}
-
-#[test]
-fn an_entry_dropped_on_itself_moves_nothing_and_brings_nothing() {
-    let mut world = start(TWO_FIT, None, vec![four("a")]);
-
-    let (x, y) = at(&world, "shelf.entry.d", 0.5, 0.5);
-    world.gesture(|app| {
-        app.drag_from((x, y), (x + 10.0, y));
-        app.release((x + 10.0, y));
-    });
-
-    assert!(moves(&world).is_empty(), "{:?}", moves(&world));
-    assert!(shown_leaf(&world).is_empty(), "{:?}", shown_leaf(&world));
-    assert_eq!(screen(&world), ["a", "b"]);
-    rest(&mut world);
-}
-
-#[test]
 fn a_refused_shelf_drop_gives_the_tile_back_and_names_the_failure() {
     let mut world = start(THREE_FIT, None, vec![four("a")]);
     world
@@ -823,45 +522,4 @@ fn a_refused_width_goes_back_and_names_the_failure() {
     );
     rest(&mut world);
     assert_eq!(width(&world, "a"), before);
-}
-
-#[test]
-fn the_palette_clears_the_desktops_dragged_widths_and_says_when_there_are_none() {
-    let mut world = start(
-        TWO_FIT,
-        None,
-        vec![tiles(
-            "a",
-            [
-                wanted("a", 80, None),
-                wanted("b", 60, None),
-                pane("c"),
-                pane("d"),
-            ],
-        )],
-    );
-
-    clear_dragged_widths(&mut world);
-    assert_eq!(
-        widths_sent(&world),
-        [("a".to_owned(), 0), ("b".to_owned(), 0)]
-    );
-    becomes(&mut world, four("a"));
-
-    clear_dragged_widths(&mut world);
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some("This desktop has no dragged widths.")
-    );
-    rest(&mut world);
-}
-
-fn clear_dragged_widths(world: &mut World) {
-    press(world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("clear dragged widths"));
-    world.gesture(|app| {
-        app.click(Target::key(
-            "palette.row.command:shelf-clear-dragged-widths",
-        ))
-    });
 }

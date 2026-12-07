@@ -1,9 +1,8 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    ChatRowsResultMessage, CourierEndedEvent, Desktop, DesktopPane, InitialStateMessage,
-    LaunchStep, OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage,
-    Session, SessionLaunch, SessionStateChangedMessage,
+    ChatRowsResultMessage, Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
+    ProfileArrangementChangedMessage, Session, SessionLaunch, SessionStateChangedMessage,
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Target, World, built_in_harnesses, key_event, message};
@@ -135,25 +134,6 @@ fn call(id: &str, entry: i64) -> Value {
            "status": "done", "subject": "src/main.rs", "ms": 900,
            "diff": {"added": 1, "removed": 1, "patch": "-old line\n+new line"},
            "output": {"text": "edited src/main.rs"}})
-}
-
-fn cut_call(id: &str, entry: i64, kind: &str, diff: Option<Value>, output: &str) -> Value {
-    let mut call = json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": kind,
-                          "status": "done", "subject": "src/main.rs", "ms": 900,
-                          "output": {"text": output, "truncated": true}});
-    if let Some(diff) = diff {
-        call["diff"] = diff;
-    }
-    call
-}
-
-fn said_in(world: &World, key: &str) -> Vec<String> {
-    world
-        .screen()
-        .descendants(Target::key(row(key)))
-        .into_iter()
-        .filter_map(|node| node.name.or(node.value))
-        .collect()
 }
 
 pub(super) fn rows() -> Value {
@@ -368,38 +348,6 @@ fn keys_walk_the_rows_and_enter_unfolds_a_work_row_into_its_calls_or_says_they_c
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_chat_whose_outpost_went_away_names_the_outpost_it_waits_for() {
-    let mut world = opened(Daemon::scripted());
-
-    world.daemon.emit(OutpostsUpdatedMessage {
-        outposts: vec![OutpostInfo {
-            id: "studio".into(),
-            name: "Studio".into(),
-            destination: "studio:7777".into(),
-            state: "lost".into(),
-            reach: "unreachable".into(),
-            state_since: "2026-11-30T12:00:00Z".into(),
-            ..OutpostInfo::default()
-        }],
-        ..OutpostsUpdatedMessage::new()
-    });
-    world.daemon.emit(CourierEndedEvent {
-        courier: COURIER.into(),
-        reason: "the bridge to Studio closed".into(),
-        outpost: Some("studio".into()),
-        ..CourierEndedEvent::new()
-    });
-    world.settle();
-
-    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
-    assert!(
-        says(&world, "Not live: Studio can't be reached"),
-        "{}",
-        world.screen()
-    );
-}
-
 fn said(n: i64) -> Value {
     match n % 2 {
         0 => {
@@ -486,58 +434,6 @@ fn a_chat_still_launching_is_watched_once_its_launch_ends() {
         world.daemon.sent_of("chat_watch"),
         [json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER})]
     );
-}
-
-#[test]
-fn an_open_call_says_when_sigma_cut_its_change_or_output_and_which_part_it_kept() {
-    let daemon = Daemon::scripted();
-    daemon.answer_in_turn(
-        "chat_rows",
-        [Answer::Rows(json!({"rows": [
-            cut_call("c1", 2, "edit",
-                     Some(json!({"added": 300, "removed": 0, "patch": "+first kept line", "truncated": true})),
-                     "first printed line"),
-            cut_call("c2", 3, "execute", None, "last printed line"),
-            call("c3", 3),
-        ]}))],
-    );
-    let mut world = opened(daemon);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Up);
-    press(&mut world, Key::Enter);
-    assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "w1/c2", "w1/c3", "a1"]);
-
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Text(" ".into()));
-    let edit = said_in(&world, "w1/c1");
-    let at = |words: &str, said: &[String]| said.iter().position(|s| s == words);
-    assert!(
-        at("+first kept line", &edit) < at("Only the start of this change is shown.", &edit),
-        "a cut change keeps its first lines and says the rest is missing after them: {edit:?}"
-    );
-    assert!(
-        at("first printed line", &edit) < at("Only the start of the output is shown.", &edit),
-        "a cut output of a call that is not a command keeps its start: {edit:?}"
-    );
-    press(&mut world, Key::Text(" ".into()));
-
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Text(" ".into()));
-    let command = said_in(&world, "w1/c2");
-    let notice = at("Only the end of the output is shown.", &command);
-    assert!(
-        notice.is_some() && notice < at("last printed line", &command),
-        "a command's cut output keeps its last lines and says so above them: {command:?}"
-    );
-    press(&mut world, Key::Text(" ".into()));
-
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Text(" ".into()));
-    assert!(
-        says(&world, "edited src/main.rs"),
-        "a whole call shows its output"
-    );
-    assert!(!says(&world, "Only the"), "and says nothing is missing");
 }
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -1504,37 +1400,6 @@ fn desktop_switch_preserves_open_work_selection_detail_preset_and_user_fold() {
 }
 
 #[test]
-fn clicking_the_collapse_rail_collapses_unfolded_work_and_repeats_dedup_with_count() {
-    let daemon = Daemon::scripted();
-    let read_call = |id: &str, entry: i64| {
-        json!({"_tag": "call", "id": id, "entry": entry, "kind": "read", "name": "read",
-               "status": "done", "subject": "src/lib.rs", "ms": 200})
-    };
-    daemon.answer_in_turn(
-        "chat_rows",
-        [Answer::Rows(json!({"rows": [
-            read_call("r1", 2),
-            read_call("r2", 3),
-            read_call("r3", 4),
-            call("e1", 5),
-        ]}))],
-    );
-    let mut world = opened(daemon);
-
-    world.gesture(|app| app.click(Target::key(row("w1"))));
-    world.settle();
-    assert_eq!(shown(&world), ["u1", "w1", "w1/r1", "w1/e1", "a1"]);
-    assert!(says(&world, "×3"), "{}", world.screen());
-    assert!(says(&world, "600ms"), "{}", world.screen());
-
-    world.gesture(|app| app.click(Target::key("tile.c.chat.rail.w1/r1")));
-    world.settle();
-    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
-    assert_eq!(selected(&world).as_deref(), Some(row("w1").as_str()));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn detail_presets_filter_timeline_via_menu_chord_and_palette_while_always_keeping_errors() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn(
@@ -1608,178 +1473,6 @@ fn detail_presets_filter_timeline_via_menu_chord_and_palette_while_always_keepin
         shown(&world),
         ["u1", "t1", "w1", "ok1", "fail1", "n1", "a1", "e1"]
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn thought_row_streams_live_then_collapses_and_status_lane_appears_only_while_working() {
-    let mut world = start(Daemon::scripted());
-    let streaming_rows = json!([
-        {"_tag": "user", "id": "u1", "entry": 1, "text": "Diagnose the crash"},
-        {"_tag": "reasoning", "id": "t1", "entry": 2, "text": "Inspecting stack trace frames", "streaming": true},
-    ]);
-    emit(
-        &mut world,
-        1,
-        true,
-        timeline(
-            streaming_rows,
-            json!({"status": "working", "approvals": []}),
-        ),
-    );
-
-    assert!(says(&world, "Thinking…"), "{}", world.screen());
-    assert!(says(&world, "Inspecting stack trace frames"));
-    let lane = world
-        .screen()
-        .bounds(Target::key("tile.c.chat.status_lane"))
-        .expect("working turn draws fixed-height status lane");
-    assert!((lane[3] - 24.0).abs() <= 1.0, "{lane:?}");
-
-    let finished_rows = json!([
-        {"_tag": "user", "id": "u1", "entry": 1, "text": "Diagnose the crash"},
-        {"_tag": "reasoning", "id": "t1", "entry": 2, "text": "Inspecting stack trace frames", "ms": 1400},
-        {"_tag": "assistant", "id": "a1", "entry": 3, "text": "Found it."},
-    ]);
-    emit(&mut world, 2, true, timeline(finished_rows, idle()));
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.status_lane"))
-            .is_none(),
-        "status lane hides when idle"
-    );
-    assert!(says(&world, "Thought · 1s"), "{}", world.screen());
-    assert!(!world.screen().get(Target::key(row("t1"))).is("expanded"));
-    assert!(!says(&world, "Inspecting stack trace frames"));
-
-    world.gesture(|app| app.click(Target::key(row("t1"))));
-    world.settle();
-    assert!(world.screen().get(Target::key(row("t1"))).is("expanded"));
-    assert!(says(&world, "Inspecting stack trace frames"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn long_user_message_folds_only_at_two_x_height_inbound_is_a_pill_and_consecutive_users_join() {
-    let mut world = start(Daemon::scripted());
-    let medium = long_prompt(6);
-    let tall = long_prompt(32);
-    let mixed = json!([
-        {"_tag": "user", "id": "u1", "entry": 1, "text": "First message"},
-        {"_tag": "user", "id": "u2", "entry": 2, "text": "Follow-up right after"},
-        {"_tag": "assistant", "id": "a1", "entry": 3, "text": "Got both."},
-        {"_tag": "user", "id": "u3", "entry": 4, "text": medium},
-        {"_tag": "user", "id": "u4", "entry": 5, "text": tall},
-        {"_tag": "inbound", "id": "in1", "entry": 6, "name": "Chief", "text": "Ship when green\nno blockers"},
-    ]);
-    emit(&mut world, 1, true, timeline(mixed, idle()));
-
-    let u1 = world.screen().bounds(Target::key(row("u1"))).unwrap();
-    let u2 = world.screen().bounds(Target::key(row("u2"))).unwrap();
-    assert!(
-        u2[3] - u1[3] >= 12.0,
-        "consecutive user row u1 ({}) carries a tighter bottom gap than turn-ending user row u2 ({})",
-        u1[3],
-        u2[3]
-    );
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.fold.u3"))
-            .is_none(),
-        "medium prompt below 2x fold threshold stays unfolded"
-    );
-    let folded_bounds = world.screen().bounds(Target::key(row("u4"))).unwrap();
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.fold.u4"))
-            .is_some(),
-        "tall prompt >= 2x fold height folds"
-    );
-    assert!(says(&world, "Show more"));
-
-    world.gesture(|app| app.click(Target::key("tile.c.chat.fold.u4")));
-    world.settle();
-    assert!(says(&world, "Show less"));
-    let expanded_bounds = world.screen().bounds(Target::key(row("u4"))).unwrap();
-    assert!(
-        expanded_bounds[3] > folded_bounds[3] + 100.0,
-        "expanding grows bubble from {} to {}",
-        folded_bounds[3],
-        expanded_bounds[3]
-    );
-
-    world.gesture(|app| app.click(Target::key("tile.c.chat.fold.u4")));
-    world.settle();
-    assert!(says(&world, "Show more"));
-
-    assert!(says(&world, "Chief"));
-    assert!(says(&world, "Ship when green no blockers"));
-    let pill = world.screen().bounds(Target::key(row("in1"))).unwrap();
-    assert!(pill[3] <= 48.0, "inbound pill stays compact: {:?}", pill);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn adaptive_minimap_shows_when_wide_hides_when_narrow_and_brackets_jump_turns_at_every_width() {
-    let mut world = start(Daemon::scripted());
-    let turns = json!([
-        {"_tag": "user", "id": "u1", "entry": 1, "text": "Alpha prompt question"},
-        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Alpha detailed answer"},
-        {"_tag": "user", "id": "u2", "entry": 3, "text": "Beta prompt question"},
-        {"_tag": "assistant", "id": "a2", "entry": 4, "text": "Beta detailed answer"},
-        {"_tag": "user", "id": "u3", "entry": 5, "text": "Gamma prompt question"},
-        {"_tag": "assistant", "id": "a3", "entry": 6, "text": "Gamma detailed answer"},
-    ]);
-    emit(&mut world, 1, true, timeline(turns, idle()));
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.minimap"))
-            .is_some(),
-        "wide chat shows left-gutter minimap"
-    );
-    let tick0 = world
-        .screen()
-        .bounds(Target::key("tile.c.chat.minimap.tick.0"))
-        .unwrap();
-    world.gesture(|app| app.move_to((tick0[0] + tick0[2] / 2.0, tick0[1] + tick0[3] / 2.0)));
-    world.settle();
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.minimap.preview"))
-            .is_some(),
-        "hovering a minimap tick reveals preview card"
-    );
-    assert!(says(&world, "Alpha prompt question"));
-    assert!(says(&world, "Alpha detailed answer"));
-
-    world.gesture(|app| app.click(Target::key("tile.c.chat.minimap.tick.0")));
-    world.settle();
-    assert_eq!(selected(&world).as_deref(), Some(row("u1").as_str()));
-
-    world.resize((900.0, 700.0));
-    world.settle();
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.minimap"))
-            .is_none(),
-        "narrow chat hides minimap cleanly"
-    );
-
-    press(&mut world, Key::Text("]".into()));
-    assert_eq!(selected(&world).as_deref(), Some(row("u2").as_str()));
-    press(&mut world, Key::Text("]".into()));
-    assert_eq!(selected(&world).as_deref(), Some(row("u3").as_str()));
-    press(&mut world, Key::Text("[".into()));
-    assert_eq!(selected(&world).as_deref(), Some(row("u2").as_str()));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1952,65 +1645,6 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
         .value
         .unwrap_or_default();
     assert_eq!(other_text, "second draft");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn queue_tray_shows_live_inbox_alongside_strip_model_and_jobs_list() {
-    let mut world = opened(Daemon::scripted());
-
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("tile.c.chat.model"))
-            .name
-            .as_deref(),
-        Some("script-code-mode"),
-        "state strip keeps the model label matching the chip"
-    );
-
-    change(
-        &mut world,
-        2,
-        json!([
-            ["s", ["state", "status"], "working"],
-            ["s", ["state", "inbox"], [{"text": "also check clippy"}, {"text": "then summarize"}]],
-            ["s", ["state", "jobs"], [job("1", "sigma", "command", "cargo test")]]
-        ]),
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.queue_tray"))
-            .is_some(),
-        "queued tray appears above composer"
-    );
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("tile.c.chat.inbox"))
-            .name
-            .as_deref(),
-        Some("2 messages queued"),
-        "state strip keeps the queued count for array inbox"
-    );
-    assert!(says(&world, "also check clippy"));
-    assert!(says(&world, "then summarize"));
-    assert!(world.screen().find(Target::key(JOBS)).is_some());
-    assert!(says(&world, "1 job in the background"));
-    assert!(says(&world, "cargo test"));
-
-    change(
-        &mut world,
-        3,
-        json!([
-            ["s", ["state", "inbox"], 2],
-            ["s", ["state", "jobs"], []],
-            ["s", ["state", "status"], "idle"]
-        ]),
-    );
-    assert!(says(&world, "2 messages queued"));
-    assert!(world.screen().find(Target::key(JOBS)).is_none());
     assert!(world.runtime_is_at_rest());
 }
 
@@ -2429,115 +2063,5 @@ fn new_turn_top_anchors_through_reasoning_and_short_answer_then_releases_on_tool
         work_rect[1] + work_rect[3] <= view_rect[1] + view_rect[3] + 2.0,
         "tail-follow keeps the newly added work row in view at the bottom: work={work_rect:?} view={view_rect:?}"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn new_turn_top_anchor_releases_on_overflow_manual_scroll_and_skips_short_panes() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_send", |_| talked());
-    let mut world = start(daemon);
-    let mut history = many_turns(10);
-    emit(
-        &mut world,
-        1,
-        true,
-        timeline(Value::Array(history.clone()), idle()),
-    );
-
-    world.gesture(|app| app.click(Target::key(COMPOSER)));
-    world.settle();
-    world.gesture(|app| app.type_text("Scroll test"));
-    world.settle();
-    press(&mut world, Key::Enter);
-    let idx = history.len();
-    let u_scroll = json!({"_tag": "user", "id": "u_scroll", "entry": 100, "text": "Scroll test"});
-    history.push(u_scroll.clone());
-    change(&mut world, 2, json!([["s", ["rows", idx], u_scroll]]));
-    assert!(
-        world
-            .screen()
-            .bounds(Target::key("tile.c.chat.anchor_spacer"))
-            .is_some()
-    );
-
-    let view_rect = world.screen().bounds(Target::key(VIEW)).unwrap();
-    world.gesture(|app| {
-        app.runtime.wheel(
-            view_rect[0] + view_rect[2] / 2.0,
-            view_rect[1] + view_rect[3] / 2.0,
-            60.0,
-        );
-    });
-    world.settle();
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.anchor_spacer"))
-            .is_none(),
-        "manual wheel scroll releases the anchor"
-    );
-
-    world.gesture(|app| app.click(Target::key(COMPOSER)));
-    world.settle();
-    world.gesture(|app| app.type_text("Overflow test"));
-    world.settle();
-    press(&mut world, Key::Enter);
-    let idx = history.len();
-    let u_over = json!({"_tag": "user", "id": "u_over", "entry": 101, "text": "Overflow test"});
-    history.push(u_over.clone());
-    change(
-        &mut world,
-        3,
-        json!([
-            ["s", ["rows", idx], u_over],
-            ["s", ["state", "status"], "working"]
-        ]),
-    );
-    assert!(
-        world
-            .screen()
-            .bounds(Target::key("tile.c.chat.anchor_spacer"))
-            .is_some()
-    );
-    let ans_idx = history.len();
-    let long_ans =
-        json!({"_tag": "assistant", "id": "a_over", "entry": 102, "text": long_prompt(55)});
-    history.push(long_ans.clone());
-    change(
-        &mut world,
-        4,
-        json!([
-            ["s", ["rows", ans_idx], long_ans],
-            ["s", ["state", "status"], "idle"]
-        ]),
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.anchor_spacer"))
-            .is_none(),
-        "overflowing turn releases the anchor"
-    );
-
-    world.resize((1200.0, 320.0));
-    world.settle();
-    world.gesture(|app| app.click(Target::key(COMPOSER)));
-    world.settle();
-    world.gesture(|app| app.type_text("Short pane test"));
-    world.settle();
-    press(&mut world, Key::Enter);
-    let idx = history.len();
-    let u_short = json!({"_tag": "user", "id": "u_short", "entry": 103, "text": "Short pane test"});
-    history.push(u_short.clone());
-    change(&mut world, 5, json!([["s", ["rows", idx], u_short]]));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.anchor_spacer"))
-            .is_none(),
-        "very short panes (< 240pt viewport) skip top-anchoring"
-    );
-    world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }

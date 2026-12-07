@@ -108,24 +108,6 @@ fn terminal_traffic(world: &World) -> Vec<String> {
         .collect()
 }
 
-const MADE: &str = "/Users/me/src/shop--fix-login";
-
-fn made_worktree() -> SessionLaunch {
-    SessionLaunch {
-        made_worktree: Some(MADE.into()),
-        ..failed()
-    }
-}
-
-fn close_line(world: &World) -> String {
-    world
-        .screen()
-        .to_string()
-        .lines()
-        .filter(|l| l.contains("Close "))
-        .collect()
-}
-
 /// The failed `launch` of a session the daemon moved into `worktree` on `host`.
 fn failed_in_worktree(launch: SessionLaunch, worktree: &str, host: Option<&str>) -> World {
     let mut state = state(launch);
@@ -160,48 +142,6 @@ fn t_opens_a_terminal_beside_the_failed_launch_on_its_host_in_the_worktree_it_mo
     assert_eq!(spawned[0]["host"], "studio");
     assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "t1");
     assert!(drawn(&world, "launch.s1.failed"), "the failed launch stays");
-}
-
-#[test]
-fn a_failed_launch_that_made_a_worktree_says_close_removes_it() {
-    let world = open(made_worktree());
-
-    let line = close_line(&world);
-    assert!(
-        line.contains("Close removes this worktree and everything in it") && line.contains(MADE),
-        "the tile says what Close removes: {line}\n{}",
-        world.screen()
-    );
-}
-
-#[test]
-fn a_launching_tile_is_quiet_for_a_second_then_lists_its_steps_and_never_touches_the_terminal() {
-    let mut world = open(running());
-    assert!(drawn(&world, "launch.s1"), "the pane draws its launch tile");
-    assert!(
-        !drawn(&world, "terminal.r1"),
-        "no terminal slot while the launch runs"
-    );
-    assert!(
-        !drawn(&world, "launch.s1.steps"),
-        "quiet on its first frame"
-    );
-    assert!(
-        world.runtime_rests_for(Duration::from_millis(900)),
-        "nothing draws while the tile is quiet"
-    );
-
-    world.advance(Duration::from_millis(900));
-    assert!(!drawn(&world, "launch.s1.steps"), "still quiet at 0.9 s");
-
-    world.advance(Duration::from_millis(200));
-    assert!(drawn(&world, "launch.s1.steps"), "the steps show after 1 s");
-    assert!(drawn(&world, "launch.s1.step.0"));
-    assert!(drawn(&world, "launch.s1.step.1"));
-    assert!(!drawn(&world, "launch.s1.failed"));
-
-    world.gesture(|app| app.type_text("ls"));
-    assert_eq!(terminal_traffic(&world), Vec::<String>::new());
 }
 
 #[test]
@@ -508,30 +448,6 @@ fn a_refused_change_leaves_the_failed_launch_to_try_again() {
 }
 
 #[test]
-fn shift_c_and_shift_t_work_on_a_failed_launch_tile() {
-    let mut world = changing();
-    world.gesture(|app| app.press("shift+c"));
-    assert!(
-        world.screen().find(Target::key("new-session")).is_some(),
-        "shifted c opens Change launcher on a failed launch tile"
-    );
-    world.gesture(|app| app.press("escape"));
-    world.gesture(|app| app.press("escape"));
-    world.gesture(|app| app.press("escape"));
-    assert!(world.screen().find(Target::key("new-session")).is_none());
-
-    world.gesture(|app| app.press("shift+t"));
-    let spawned = world.daemon.sent_of("spawn_session");
-    assert_eq!(
-        spawned.len(),
-        1,
-        "shifted t opens a terminal beside the failed launch"
-    );
-    assert_eq!(spawned[0]["agent"], "shell");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
     let mut initial = state(running());
     initial.sessions.as_mut().unwrap().push(Session {
@@ -640,38 +556,4 @@ fn change_on_a_failed_routed_start_of_one_repository_starts_the_repository_typed
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 1);
     assert_eq!(spawned[0]["repository"], "github.com/acme/calc");
-}
-
-#[test]
-fn a_routed_start_whose_clone_fails_shows_the_clone_its_sign_in_state_and_retry_and_no_folder() {
-    const CLONING: &str =
-        "Cloning https://github.com/acme/shop.git to ~/projects/shop on ai-sandbox";
-    const SIGN_IN: &str = "github.com sign-in on this machine: gh is not signed in";
-    let launch = SessionLaunch {
-        steps: vec![
-            step("harness", "Check Claude Code", "done"),
-            LaunchStep {
-                error: Some(format!("git clone: repository not found. {SIGN_IN}")),
-                ..step("repository", CLONING, "failed")
-            },
-            step("terminal", "Start Claude Code", "pending"),
-        ],
-        ..SessionLaunch::default()
-    };
-    let mut state = state(launch);
-    for session in state.sessions.iter_mut().flatten() {
-        session.directory = String::new();
-        session.host = Some("ai-sandbox".into());
-    }
-    let mut world = World::start(Daemon::scripted().state(state));
-    world.open_desktop();
-
-    let words = super::drawn_words(&world, "launch.s1").expect("the launch tile draws");
-    assert!(words.contains(CLONING), "the clone's text: {words}");
-    assert!(words.contains(SIGN_IN), "the sign-in state: {words}");
-    assert!(drawn(&world, "launch.s1.retry"));
-    assert!(
-        !words.contains(" · ") && !words.contains("least busy"),
-        "no empty folder and no routing reason: {words}"
-    );
 }

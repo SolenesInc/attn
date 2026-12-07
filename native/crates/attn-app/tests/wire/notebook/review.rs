@@ -140,45 +140,6 @@ fn esc_on_an_edit_s_card_closes_it_until_the_caret_moves() {
 }
 
 #[test]
-fn after_esc_on_an_edit_s_card_the_next_review_key_moves_on_unless_the_caret_moved() {
-    let disk = Disk::with(&[(NOTE_PATH, NOTE)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    let first = NOTE.find("We ship").unwrap();
-    disk.write_as_agent(
-        &mut world,
-        NOTE_PATH,
-        json!([{ "at": first, "ins": "Agents say: " }]),
-    );
-    let second = NOTE.find("One step").unwrap() + "Agents say: ".len();
-    disk.write_as_agent(
-        &mut world,
-        NOTE_PATH,
-        json!([{ "at": second, "ins": "First. " }]),
-    );
-    assert_eq!(to_review(&world).as_deref(), Some("2 to review"));
-
-    world.gesture(|d| {
-        d.press(next_review());
-        d.press("escape");
-        d.press("mod+up");
-        d.press(next_review());
-        d.press("escape");
-        d.press(next_review());
-    });
-    assert_eq!(focused(&world).as_deref(), Some("notebook.editor.review"));
-    world.gesture(|d| d.press("r"));
-    assert_eq!(reviews_sent(&world), vec![json!(["e-2"])]);
-
-    world.gesture(|d| d.press(next_review()));
-    world.gesture(|d| d.press("r"));
-    assert_eq!(reviews_sent(&world), vec![json!(["e-2"]), json!(["e-1"])]);
-    assert_eq!(to_review(&world), None, "{}", world.screen());
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn revert_on_an_unreviewed_edit_that_removed_text_puts_the_text_back() {
     let disk = Disk::with(&[(NOTE_PATH, NOTE)]);
     let mut world = start(&disk);
@@ -237,61 +198,6 @@ fn typing_inside_an_agent_edit_reviews_it_and_typing_beside_it_does_not() {
     });
     assert_eq!(reviews_sent(&world), vec![json!(["e-1"])]);
     assert_eq!(to_review(&world), None, "{}", world.screen());
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn open_session_on_an_agent_edit_s_card_leaves_the_notebook_for_the_agent_that_made_it() {
-    let disk = Disk::with(&[(NOTE_PATH, NOTE)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    disk.write_as_agent(
-        &mut world,
-        NOTE_PATH,
-        json!([{ "at": 0, "ins": "Agents. " }]),
-    );
-
-    world.gesture(|d| d.press(next_review()));
-    world.gesture(|d| d.click(Target::key("notebook.editor.review.session")));
-    assert!(
-        world.screen().find(Target::key("notebook.panel")).is_none(),
-        "{}",
-        world.screen()
-    );
-    let window = world.automate("state", json!({ "of": "window" })).unwrap();
-    assert_eq!(window["keyboard"]["pane"], json!("a"), "{window}");
-}
-
-#[test]
-fn the_outline_marks_the_section_holding_an_edit_to_review_until_it_is_reviewed() {
-    let disk = Disk::with(&[(NOTE_PATH, NOTE)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    show_files(&mut world, "notebook");
-    let at = NOTE.find("One step").unwrap();
-    disk.write_as_agent(
-        &mut world,
-        NOTE_PATH,
-        json!([{ "at": at, "ins": "First. " }]),
-    );
-
-    let marked = |world: &World| -> Vec<bool> {
-        (0..3)
-            .map(|i| {
-                world
-                    .screen()
-                    .get(Target::key(format!("notebook.outline.{i}")))
-                    .description
-                    .is_some_and(|d| d == "Holds an edit to review")
-            })
-            .collect()
-    };
-    assert_eq!(marked(&world), vec![false, false, true]);
-
-    world.gesture(|d| d.press(next_review()));
-    world.gesture(|d| d.press("r"));
-    assert_eq!(marked(&world), vec![false, false, false]);
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
 }

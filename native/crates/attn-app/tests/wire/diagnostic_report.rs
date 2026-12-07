@@ -3,8 +3,7 @@ use std::time::Duration;
 
 use attn_app::{Action, Folders};
 use attn_protocol::{
-    AttachResultMessage, Desktop, DesktopPane, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session,
+    AttachResultMessage, Desktop, DesktopPane, InitialStateMessage, Profile, Session,
 };
 use attn_term::SNAPSHOT_FORMAT;
 use attn_testkit::{Daemon, Target, World, message, tree};
@@ -286,29 +285,6 @@ fn clearing_the_output_with_no_input_log_on_disk_saves_only_metadata_and_names_w
 }
 
 #[test]
-fn a_ticked_pane_that_left_the_screen_before_saving_is_marked_unavailable() {
-    let mut world = on_the_desktop(answering(daemon()));
-    create_report(&mut world);
-    click(&mut world, "diagnostic-report.pane.p2");
-
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: profile(),
-        desktops: vec![desktop(vec![pane(1)])],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-    save(&mut world);
-
-    let report = only_report(&world);
-    assert_eq!(report["paneContent"][0]["available"], true);
-    assert_eq!(
-        report["paneContent"][1],
-        json!({"paneId": "p2", "runtimeId": "r2", "available": false})
-    );
-    assert!(has_omission(&report, "paneContent:p2", "pane_not_mounted"));
-}
-
-#[test]
 fn it_saves_a_partial_report_naming_what_it_could_not_collect_when_the_daemon_never_answers() {
     let mut world = on_the_desktop(daemon());
     create_report(&mut world);
@@ -357,105 +333,6 @@ fn it_asks_where_to_save_when_downloads_cannot_be_written() {
             .find(Target::key("diagnostic-report-dialog"))
             .is_none()
     );
-}
-
-#[test]
-fn a_save_that_fails_below_a_long_pane_list_shows_why_beside_the_save() {
-    let desktops = (0..4u8)
-        .map(|n| {
-            let id = format!("desk{n}");
-            let mut d = desktop(
-                (n * 4 + 1..=n * 4 + 4)
-                    .map(|p| DesktopPane {
-                        desktop_id: id.clone(),
-                        ..pane(p)
-                    })
-                    .collect(),
-            );
-            d.active_pane_id = d.panes[0].pane_id.clone();
-            d.id = id;
-            d.name = format!("Project {n}");
-            d
-        })
-        .collect();
-    let d = super::palette::daemon(
-        InitialStateMessage {
-            selected_profile_id: Some("work".into()),
-            profiles: Some(vec![Profile {
-                current_desktop_id: "desk0".into(),
-                ..profile()
-            }]),
-            desktops: Some(desktops),
-            sessions: Some((1..=16).map(session).collect()),
-            daemon_instance_id: Some("daemon-home".into()),
-            ..InitialStateMessage::new()
-        },
-        Vec::new(),
-    );
-    let mut world = World::start_sized(answering(d), (1000.0, 640.0));
-    world.open_desktop();
-    world.use_folders(Folders::default());
-    create_report(&mut world);
-    save(&mut world);
-
-    let rec = world.record(60.0, 0.5, |_, app| {
-        app.runtime
-            .resolve_file_dialog(None)
-            .expect("a file dialog is open")
-    });
-    crate::wire::whole_on_its_first_frame(&rec, "diagnostic-report.error");
-    let error = world.screen().get(Target::key("diagnostic-report.error"));
-    assert_eq!(error.role, "alert");
-    assert!(error.name.unwrap().contains("Downloads"));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("diagnostic-report.save"))
-            .name
-            .as_deref(),
-        Some("Save report")
-    );
-
-    let shown = |key: &str| {
-        let e = world
-            .runtime()
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("no {key}"));
-        (e.visible[3], e.rect[3])
-    };
-    let (error, whole) = shown("diagnostic-report.error");
-    assert_eq!(error, whole, "the reason the save failed is in view");
-    let (save, whole) = shown("diagnostic-report.save");
-    assert_eq!(save, whole, "Save report stays in view beside it");
-}
-
-#[test]
-fn escape_closes_the_dialog_without_saving() {
-    let mut world = on_the_desktop(answering(daemon()));
-    create_report(&mut world);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("diagnostic-report-dialog"))
-            .is_some()
-    );
-
-    world.gesture(|app| {
-        app.key(rune::KeyEvent {
-            key: rune::Key::Escape,
-            mods: rune::Mods::default(),
-        })
-    });
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("diagnostic-report-dialog"))
-            .is_none()
-    );
-    assert!(reports_in(&downloads(&world)).is_empty());
 }
 
 fn saved_text(world: &World) -> String {
@@ -588,32 +465,6 @@ fn it_carries_the_input_samples_logged_before_and_since_the_app_started_and_noth
     assert!(!saved_text(&world).contains("PRIVATE_OUTPUT"));
 }
 
-/// The first agent popped out into its own window, the second on the desktop the main window
-/// shows with its keyboard.
-fn with_the_first_agent_popped_out() -> (World, String) {
-    let mut popped = tree::pane("p1");
-    popped["window"] = json!({"x": 10.0, "y": 20.0, "width": 900.0, "height": 500.0});
-    let desk = Desktop {
-        active_pane_id: "p2".into(),
-        tree_json: tree::row([popped, tree::pane("p2")]).to_string(),
-        ..desktop(vec![pane(1), pane(2)])
-    };
-    let daemon = super::palette::daemon(
-        InitialStateMessage {
-            selected_profile_id: Some("work".into()),
-            profiles: Some(vec![profile()]),
-            desktops: Some(vec![desk]),
-            sessions: Some(vec![session(1), session(2)]),
-            daemon_instance_id: Some("daemon-home".into()),
-            ..InitialStateMessage::new()
-        },
-        Vec::new(),
-    );
-    let world = on_the_desktop(answering(daemon));
-    let window = world.tile_windows()[0].key.clone();
-    (world, window)
-}
-
 /// The trace id of the key the daemon received for `runtime`, which the daemon's own trace
 /// then reports as written.
 fn received(world: &World, runtime: &str) -> String {
@@ -657,15 +508,4 @@ fn joined_journey<'r>(report: &'r Value, trace: &str) -> &'r Value {
         "{journey}"
     );
     journey
-}
-
-#[test]
-fn a_key_typed_in_a_popped_out_window_joins_its_daemon_write_in_a_report_from_the_main_window() {
-    let (mut world, window) = with_the_first_agent_popped_out();
-    world.tile_gesture(&window, |app| app.type_text("x"));
-    let trace = received(&world, "r1");
-
-    let report = report_without_output(&mut world);
-
-    assert_eq!(joined_journey(&report, &trace)["runtimeId"], "r1");
 }

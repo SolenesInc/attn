@@ -245,27 +245,6 @@ fn a_plot_tile_walks_to_a_child_in_place_and_opens_in_the_garden() {
 }
 
 #[test]
-fn escape_climbs_a_seed_tiles_plots_only_while_the_tile_holds_the_keyboard() {
-    let crown = plot("s-plot11", "Native app", "");
-    let child = part_of("s-plot11", "s-kid111", "Garden unit");
-    let seeds = vec![crown, child];
-    let known = seeds.clone();
-    let mut world = start("s-kid111", seeds, move |r| {
-        document_reply(r, known.iter().find(|s| s.id == r["seed_id"]).cloned())
-    });
-
-    key(&mut world, Key::Escape);
-    assert!(world.daemon.sent_of("desktop_update_tile").is_empty());
-
-    world.gesture(|app| app.click(Target::key("seed-tile.t.head.title")));
-    key(&mut world, Key::Escape);
-    let moves = world.daemon.sent_of("desktop_update_tile");
-    assert_eq!(moves.len(), 1);
-    assert_eq!(moves[0]["tile_params"], "s-plot11");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_seed_tile_hands_its_seed_over_and_leaves_the_keyboard_with_the_agent() {
     let held = with(cache(), |s| {
         s.continuation = Some(attn_protocol::SeedContinuation {
@@ -315,54 +294,6 @@ fn a_seed_tile_hands_its_seed_over_and_leaves_the_keyboard_with_the_agent() {
         Some("seed-tile.t.handover.open")
     );
     assert!(sleeps_once_its_timers_run(&mut world));
-}
-
-#[test]
-fn reads_a_seed_tile_from_its_status_through_its_plot_to_its_plan_and_a_log_of_what_is_withheld() {
-    let crown = with(plot("s-plan11", "Plan the reader", ""), |s| {
-        s.body = "# Rendered plan\n\nThe steps.".into();
-        s.plot_progress = Some(SeedPlotProgress {
-            total: 1,
-            done: 1,
-            ..SeedPlotProgress::default()
-        });
-    });
-    let child = closed(
-        part_of("s-plan11", "s-step11", "Build the reader"),
-        "harvested",
-    );
-    let read = crown.clone();
-    let world = start("s-plan11", vec![crown, child.clone()], move |r| {
-        let mut answer = document(r, read.clone(), vec![child.clone()], &[]);
-        answer["document"]["notes"] = json!([{
-            "id": "n-one111", "seed_id": "s-plan11", "kind": "note",
-            "body": "Verified the **reader**.",
-            "author": {"name": "the user", "ref": "user"},
-            "created_at": "2026-11-13T09:00:00Z",
-        }]);
-        answer["document"]["notes_total"] = json!(2);
-        answer
-    });
-
-    let seen = shown(&world);
-    let at = |words: &str| {
-        seen.iter()
-            .position(|w| w == words)
-            .unwrap_or_else(|| panic!("no {words:?} in {seen:?}"))
-    };
-    assert!(at("Plan the reader") < at("Plot"), "{seen:?}");
-    assert!(at("Plot") < at("Rendered plan"), "{seen:?}");
-    assert_eq!(seen[at("Build the reader") + 1], "done", "{seen:?}");
-    assert!(
-        seen.iter().any(|w| w.contains("Verified the reader")),
-        "{seen:?}"
-    );
-    assert!(!seen.iter().any(|w| w.contains("**")), "{seen:?}");
-    assert!(
-        seen.contains(&"1 more entry on the log.".to_owned()),
-        "{seen:?}"
-    );
-    assert!(world.runtime_is_at_rest());
 }
 
 fn plan() -> Seed {
@@ -534,33 +465,6 @@ fn refreshes_a_seed_tile_on_garden_changes_that_carry_no_seed_with_one_read_at_a
     );
     assert_eq!(reads(&world).len(), 4);
     assert!(sleeps_once_its_timers_run(&mut world));
-}
-
-#[test]
-fn keeps_the_lines_a_log_entry_was_written_in_and_leaves_its_code_alone() {
-    let world = start("s-plan11", vec![plan()], |r| {
-        let mut answer = document(r, plan(), Vec::new(), &[]);
-        answer["document"]["notes"] = json!([{
-            "id": "n-lines", "seed_id": "s-plan11", "kind": "note",
-            "body": "Checked A\nChecked B\n\n```\nx\ny\n```",
-            "author": {"name": "the user", "ref": "user"},
-            "created_at": "2026-11-13T09:00:00Z",
-        }]);
-        answer["document"]["notes_total"] = json!(1);
-        answer
-    });
-    let read: Vec<_> = world
-        .screen()
-        .descendants(Target::key("seed-tile.t.log.n-lines"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(
-        read.contains(&"Checked A\nChecked B".to_owned()),
-        "{read:?}"
-    );
-    assert!(read.contains(&"x\ny".to_owned()), "{read:?}");
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

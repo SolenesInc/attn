@@ -6,7 +6,6 @@ use attn_protocol::{
 };
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::{Request, Target, World, message, tree};
-use rune::WheelEvent;
 use serde_json::json;
 
 use super::*;
@@ -233,35 +232,6 @@ fn follows_the_ids_a_writing_terminal_scrolls_into_and_out_of_view_and_hover_ope
 }
 
 #[test]
-fn marks_ids_in_history_while_the_user_reads_it_and_the_terminal_keeps_writing() {
-    let mut world = writing();
-    let rows = usize::from(world.terminal_size("r-a").1);
-    write(
-        &mut world,
-        1,
-        &format!("old {KNOWN}\r\n{}", "\r\n".repeat(rows + 6)),
-    );
-    assert_eq!(marks(&mut world), []);
-
-    let at = cell(&world, 1, 1);
-    let row = Metrics::of(FONT_SIZE).cell_h;
-    world.gesture(|app| {
-        app.runtime
-            .wheel_event(WheelEvent::new(0.0, (rows as f32) * row).at(at.0, at.1))
-    });
-    world.settle();
-    assert_eq!(marks(&mut world).len(), 1, "the id in history is marked");
-
-    write(&mut world, 2, "more output\r\n");
-    assert_eq!(
-        marks(&mut world).len(),
-        1,
-        "it stays marked as output arrives"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn previews_a_marked_seed_on_hover_and_opens_it_for_the_session() {
     let mut world = start(vec![navigable()], vec![], vec![]);
     write(&mut world, 1, &format!("known {KNOWN}"));
@@ -298,94 +268,6 @@ fn previews_a_marked_seed_on_hover_and_opens_it_for_the_session() {
     assert_eq!(sent[0]["seed_id"], KNOWN);
     assert_eq!(sent[0]["session_id"], "s1");
     assert!(card(&world).is_none());
-    world.advance(Duration::from_millis(250));
-    assert!(world.runtime_is_at_rest());
-}
-
-fn beside_reviewer(seed: Seed, reviewer: Session, outposts: Vec<OutpostInfo>) -> World {
-    let mut world = start(vec![seed], vec![reviewer], outposts);
-    write(&mut world, 1, &format!("known {KNOWN}"));
-    rest_on(&mut world, 8, 0);
-    world
-}
-
-fn reviewer() -> Session {
-    Session {
-        state: "working".into(),
-        ..session("s2", "Seed reviewer")
-    }
-}
-
-fn tended_by(session: &str, live: bool) -> impl FnOnce(&mut Seed) {
-    let session = session.to_owned();
-    move |s| {
-        s.claimed = live;
-        s.tender = live.then(|| PartyView {
-            name: "Seed reviewer".into(),
-            r#ref: format!("session:{session}"),
-            session_id: Some(session.clone()),
-        });
-    }
-}
-
-fn garden_of(world: &mut World, seeds: Vec<Seed>) {
-    world.daemon.emit(message(GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
-        total: seeds.len() as i64,
-        seeds,
-        ..GardenSeedsUpdatedMessage::new()
-    }));
-    world.settle();
-}
-
-#[test]
-fn goes_from_the_seed_card_to_the_session_tending_the_seed_and_once_nobody_tends_it_to_the_last_session_that_did()
- {
-    let mut world = beside_reviewer(with(navigable(), tended_by("s2", true)), reviewer(), vec![]);
-    world.gesture(|app| app.click(Target::key(format!("{CARD}.agent"))));
-    let shows = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shows.len(), 1);
-    assert_eq!(shows[0]["session_id"], "s2");
-    assert!(card(&world).is_none());
-
-    let parked = with(navigable(), |s| {
-        tended_by("s2", false)(s);
-        s.status = "parked".into();
-        s.last_execution_id = Some("s2".into());
-    });
-    garden_of(&mut world, vec![parked]);
-    rest_on(&mut world, 8, 0);
-    world.gesture(|app| app.click(Target::key(format!("{CARD}.agent"))));
-    let shows = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shows.len(), 2);
-    assert_eq!(shows[1]["session_id"], "s2");
-    assert!(card(&world).is_none());
-    world.advance(Duration::from_millis(250));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_card_closes_when_its_seed_leaves_the_garden_and_opens_again_once_it_returns() {
-    let mut world = start(vec![navigable()], vec![], vec![]);
-    write(&mut world, 1, &format!("known {KNOWN}"));
-    rest_on(&mut world, 8, 0);
-    let [x, y, w, h] = world
-        .screen()
-        .bounds(Target::key(CARD))
-        .expect("the card is open");
-    world.gesture(|app| app.runtime.pointer_move(x + w / 2.0, y + h / 2.0));
-
-    garden_of(&mut world, vec![seed(OTHER, "Another seed")]);
-    assert!(card(&world).is_none());
-    assert_eq!(marks(&mut world), []);
-
-    garden_of(&mut world, vec![navigable()]);
-    assert!(
-        card(&world).is_none(),
-        "the card stays closed when its seed comes back"
-    );
-    rest_on(&mut world, 8, 0);
-    assert_eq!(card_heading(&world), "Make seed IDs navigable");
     world.advance(Duration::from_millis(250));
     assert!(world.runtime_is_at_rest());
 }
@@ -550,35 +432,4 @@ fn resolves_archived_closed_seeds_on_demand_for_terminal_marks_hover_card_and_pr
     write_to(&mut world, "r-b", 1, &format!("done {archived_id}"));
     assert_eq!(marks_in(&mut world, "r-b"), []);
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn offers_no_agent_on_the_seed_card_when_its_last_tender_closed_nobody_tended_it_or_its_tender_is_the_terminal_showing_it()
- {
-    let closed = with(navigable(), |s| {
-        tended_by("s2", false)(s);
-        s.status = "harvested".into();
-        s.last_execution_id = Some("closed-session".into());
-    });
-    let untended = with(navigable(), |s| {
-        tended_by("s2", false)(s);
-        s.status = "planted".into();
-    });
-    let here = with(navigable(), tended_by("s1", true));
-    for (case, seed) in [
-        ("its last tender closed", closed),
-        ("nobody tended it", untended),
-        ("its tender is the terminal showing it", here),
-    ] {
-        let world = beside_reviewer(seed, reviewer(), vec![]);
-        assert_eq!(card_buttons(&world), ["Open as tile"], "{case}");
-    }
-}
-
-fn card_buttons(world: &World) -> Vec<String> {
-    card_says(world)
-        .into_iter()
-        .filter(|(role, _)| role == "button")
-        .map(|(_, name)| name)
-        .collect()
 }

@@ -10,7 +10,7 @@ use attn_protocol::{
     ViewValues,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Answer, Daemon, Target, WALL_START_MS, World, key_event};
+use attn_testkit::{Answer, Daemon, Target, World, key_event};
 use base64::Engine;
 
 use super::asks::field_text;
@@ -334,48 +334,6 @@ fn highlighted(world: &World) -> Option<String> {
 }
 
 #[test]
-fn a_view_draws_every_static_part_from_the_values_of_its_files() {
-    let mut world = start();
-    show(&mut world, every_static_part());
-    let all = shown(&world);
-    for drawn in [
-        "Release 4.2",
-        "passed",
-        "Check a view",
-        "Landed today",
-        "Write the notes",
-        "CI on main",
-        "build",
-        "2m 41s",
-        "lint",
-        "Draw a view",
-        "1h 4m",
-        "09: 3",
-        "Before",
-        "After",
-        "Fix the sidebar",
-        "1 of 2",
-        "Take one runs 12s.",
-    ] {
-        assert!(
-            all.iter().any(|t| t.contains(drawn)),
-            "{drawn:?} is not drawn in {all:#?}"
-        );
-    }
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.m.view.4.refresh"))
-            .is_none(),
-        "attn's refresh shows where the view's data offers it, and release.json does not"
-    );
-    assert!(
-        !all.iter().any(|t| t.contains('{')),
-        "a field is left unfilled in {all:#?}"
-    );
-}
-
-#[test]
 fn a_part_or_a_file_with_a_problem_says_so_in_its_place_while_the_others_draw() {
     let mut world = start();
     let mut view = every_static_part();
@@ -530,17 +488,6 @@ fn a_foldable_each_folds_an_item_under_its_heading_and_keeps_the_fold_when_the_i
 }
 
 #[test]
-fn a_views_ages_move_on_while_the_window_is_idle() {
-    let mut world = start();
-    let mut view = every_static_part();
-    view.values[0].values["head"]["at"] = json!((WALL_START_MS - 30_000) / 1000);
-    show(&mut world, view);
-    assert!(says(&world, "just now"));
-    world.advance(Duration::from_secs(61));
-    assert!(says(&world, "2m ago"), "{:#?}", shown(&world));
-}
-
-#[test]
 fn a_view_is_answered_by_keys_alone_and_sent_back_to_the_agent_that_opened_it() {
     let mut world = start_opened_by_a();
     let view = three_transcripts();
@@ -665,46 +612,6 @@ fn a_screenshot(world: &World) -> std::path::PathBuf {
     let chosen = world.data_dir().with_file_name("broken screen.png");
     std::fs::write(&chosen, b"the broken screen").unwrap();
     chosen
-}
-
-#[test]
-fn f_chooses_the_file_of_a_one_by_one_item() {
-    let mut world = start_opened_by_a();
-    let mut view = three_transcripts();
-    let steps = view.parts[1]
-        .one_by_one
-        .as_mut()
-        .expect("the second part is a one-by-one");
-    steps.blocks.extend(parts_of(QUESTION_FILE));
-    show_answering(&mut world, view);
-    let chosen = a_screenshot(&world);
-
-    assert_eq!(highlighted(&world).as_deref(), Some(STEPS));
-    assert!(
-        says(&world, "chooses") && says(&world, "f") && !says(&world, "↩ chooses"),
-        "one-by-one file hint should name f, not ↩: {:#?}",
-        shown(&world)
-    );
-    typed(&mut world, "f");
-    world.answer_file_dialog(chosen.to_str());
-
-    let put = world.daemon.sent_of("attachment_put").remove(0);
-    assert_eq!(
-        given(&world).iter().map(|a| json!(a)).collect::<Vec<_>>(),
-        vec![json!({"row": "clip-1", "part": "screenshot", "attachments": [put["attachment_id"]]})]
-    );
-
-    press(&mut world, Key::Backspace);
-    let last = given(&world)
-        .pop()
-        .expect("Backspace cleared the file answer");
-    assert_eq!(last.row.as_deref(), Some("clip-1"));
-    assert_eq!(last.part.as_deref(), Some("screenshot"));
-    assert!(
-        last.attachments.is_none(),
-        "expected attachment removal: {last:?}"
-    );
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

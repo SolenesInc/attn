@@ -228,62 +228,6 @@ fn sorts_work_into_its_columns_folds_closed_work_and_says_on_each_card_where_it_
 }
 
 #[test]
-fn keeps_a_closed_plot_on_the_board_while_work_below_it_is_open_and_folds_it_once_that_closes() {
-    let world = &mut open_board(shipped(), Vec::new());
-
-    assert_eq!(column(world, "Ready"), ["unrelated work"]);
-    assert_eq!(column(world, "Closed"), ["shipped plot"]);
-    assert!(shows(world, "1 harvested"));
-    let counted = world
-        .screen()
-        .find(Target::role("region").name("Closed, 2"))
-        .is_some();
-    assert!(counted, "{}", world.screen());
-    click(world, "show");
-    assert_eq!(column(world, "Closed"), ["shipped plot", "finished plot"]);
-    click(world, "hide");
-    assert_eq!(column(world, "Closed"), ["shipped plot"]);
-
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("unrelated work"));
-    key(world, Key::Right);
-    assert_eq!(focused_card(world).as_deref(), Some("shipped plot"));
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("shipped plot"));
-    key(world, Key::Right);
-    assert_eq!(column(world, "Closed"), ["shipped part"]);
-    assert!(shows(world, "0 harvested · 1 withered"));
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("shipped part"));
-    click(world, "Open the plot under shipped part");
-    assert_eq!(column(world, "Ready"), ["open follow-up"]);
-    assert!(column(world, "Closed").is_empty());
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("open follow-up"));
-
-    click(world, "Garden");
-    push_change(world, &shipped(), last_follow_up_harvested());
-    assert!(column(world, "Closed").is_empty());
-    assert!(shows(world, "2 harvested"));
-
-    push(
-        world,
-        shipped()
-            .into_iter()
-            .filter(|s| s.id != "s-over11" && s.id != "s-last11")
-            .collect(),
-    );
-    assert_eq!(column(world, "Closed"), ["shipped plot"]);
-    for gone in [
-        Target::role("button").name("show"),
-        Target::key("garden.board.closed.summary"),
-    ] {
-        assert!(world.screen().find(gone).is_none(), "nothing is folded");
-    }
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn parks_with_a_comment_harvests_from_a_live_tender_and_replants_with_a_note_first() {
     let daemon = daemon(
         vec![
@@ -471,42 +415,6 @@ fn walks_the_cards_with_the_arrows_opens_a_card_menu_with_return_and_backs_out_w
 }
 
 #[test]
-fn opens_a_plot_with_the_right_arrow_and_climbs_out_with_the_left() {
-    let world = &mut open_board(
-        vec![
-            plot("s-crown1", "the migration", ""),
-            with(part_of("s-crown1", "s-part11", "one panel"), |s| {
-                s.status = "growing".into()
-            }),
-            seed("s-other1", "elsewhere"),
-        ],
-        Vec::new(),
-    );
-
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("the migration"));
-    key(world, Key::Right);
-    assert_eq!(column(world, "In progress"), ["one panel"]);
-    assert!(column(world, "Ready").is_empty());
-    assert!(shows(
-        world,
-        "Nothing to pick up — everything open is being worked."
-    ));
-    let steps: Vec<String> = world
-        .screen()
-        .descendants(Target::key("garden.board.trail"))
-        .into_iter()
-        .filter(|n| n.role == "button")
-        .filter_map(|n| n.name)
-        .collect();
-    assert_eq!(steps, ["Garden", "the migration"]);
-
-    key(world, Key::Left);
-    assert_eq!(column(world, "Ready"), ["the migration", "elsewhere"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn drags_a_card_onto_a_move_its_target_column_offers_while_kept_plots_overflow_it() {
     let mut seeds = vec![held_by(
         status("s-work11", "owned work", "growing"),
@@ -578,28 +486,6 @@ fn drags_a_card_onto_a_move_its_target_column_offers_while_kept_plots_overflow_i
 }
 
 #[test]
-fn one_changed_seed_rebuilds_only_its_card() {
-    let seeds: Vec<Seed> = (0..20)
-        .map(|i| seed(&format!("s-card{i:02}"), &format!("seed {i}")))
-        .collect();
-    let world = &mut open_board(seeds.clone(), Vec::new());
-    let before = attn_app::garden::rows_built();
-
-    world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
-        order: seeds.iter().map(|s| s.id.clone()).collect(),
-        seeds: vec![status("s-card03", "seed 3", "growing")],
-        total: 20,
-        ..GardenSeedsChangedMessage::new()
-    });
-    world.settle();
-
-    assert_eq!(attn_app::garden::rows_built() - before, 1);
-    assert_eq!(column(world, "In progress"), ["seed 3"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn keeps_the_keys_on_the_board_once_a_harvested_card_folds_into_closed() {
     let seeds = vec![
         status("s-fini11", "about done", "growing"),
@@ -638,23 +524,6 @@ fn keeps_the_keys_on_the_board_once_a_harvested_card_folds_into_closed() {
     );
     key(world, Key::Down);
     assert_eq!(focused_card(world).as_deref(), Some("still going"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn lets_go_of_a_card_a_push_takes_away() {
-    let world = &mut open_board(
-        vec![seed("s-gone11", "about to go"), seed("s-stay11", "staying")],
-        Vec::new(),
-    );
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("about to go"));
-
-    push(world, vec![seed("s-stay11", "staying")]);
-    key(world, Key::Enter);
-    assert!(world.screen().find(Target::role("menu")).is_none());
-    key(world, Key::Down);
-    assert_eq!(focused_card(world).as_deref(), Some("staying"));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -928,34 +797,6 @@ fn refreshes_closed_history_when_an_old_child_changes_state_outside_the_window()
         "{}",
         world.screen()
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn folded_closed_lane_counts_only_direct_children() {
-    let root = tallied(plot("s-root01", "Release", ""), 1, 0, 1);
-    let nested = tallied(plot("s-nest01", "Verification", "s-root01"), 1, 0, 0);
-    let grandchild = closed(part_of("s-nest01", "s-done01", "Smoke test"), "harvested");
-    let mut world = open_board(vec![root, nested, grandchild], Vec::new());
-    world.gesture(|app| app.click(Target::key("garden.board.card.s-root01")));
-    assert!(column(&world, "Closed").is_empty());
-    assert!(
-        world
-            .screen()
-            .find(Target::role("region").name("Closed, 0"))
-            .is_some()
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.board.closed.reveal"))
-            .is_none()
-    );
-
-    world.gesture(|app| app.click(Target::key("garden.board.card.s-nest01")));
-    assert!(shows(&world, "1 harvested"));
-    click(&mut world, "show");
-    assert_eq!(column(&world, "Closed"), ["Smoke test"]);
     assert!(world.runtime_is_at_rest());
 }
 

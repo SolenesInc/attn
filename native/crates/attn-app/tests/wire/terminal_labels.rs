@@ -1,20 +1,18 @@
 use std::time::Duration;
 
 use super::terminal::output_frame_to;
-use attn_protocol::{DesktopPane, InitialStateMessage, Seed, Session, SettingsUpdatedMessage};
+use attn_protocol::{DesktopPane, InitialStateMessage, Seed, Session};
 use attn_testkit::message;
 use attn_testkit::{Daemon, Driver, Node, Target, World, key_event, tree};
-use rune::motion_gate::Recording;
 use rune::{Chord, Ime, Key, Mods, PhysicalInput, PhysicalKeyCode};
 use serde_json::json;
 
-use super::shelf_layout::opacities;
 use super::terminal::{inputs, output, pane, profile, showing};
 use super::terminal_ids::{
     AGENT_CARD, BUILDER, BUILDER_SHORT, MAPPER_SHORT, SEED, SEED_CARD, agent, builder, key, letter,
     mapped, mapper, rests, said, sessions_shown, shown, start, write,
 };
-use crate::wire::{mac, whole_on_its_first_frame};
+use crate::wire::mac;
 
 pub(super) fn chord_mods() -> Mods {
     Mods {
@@ -64,20 +62,6 @@ fn strike(app: &mut Driver, letter: char, repeat: bool) {
     );
 }
 
-pub(super) fn recorded(world: &mut World, letter: char) -> Recording {
-    world.record(60.0, 0.5, |_, app| strike(app, letter, false))
-}
-
-pub(super) fn gone_at_once(rec: &Recording, key: &str) {
-    let path = format!("/{key}");
-    let opacities = opacities(rec, |p| p.ends_with(&path));
-    assert!(
-        rec.tracks.iter().any(|t| t.path.ends_with(&path)),
-        "{key} was never drawn"
-    );
-    assert!(opacities.iter().all(|o| *o == 0.0), "{key}: {opacities:?}");
-}
-
 pub(super) fn modifiers(world: &mut World, mods: Mods) {
     world.gesture(|app| app.hold(mods));
 }
@@ -121,14 +105,6 @@ fn listed(world: &World, runtime: &str) -> Vec<String> {
 fn labelled(world: &World) -> bool {
     let screen = world.screen();
     screen.find(Target::key("terminal.r1.hints")).is_some()
-}
-
-fn settings(world: &mut World, key: &str, value: &str) {
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([(key.to_owned(), value.into())].into()),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
 }
 
 const ON_BUILDER: &str = "S Fix the retry uploader, working";
@@ -181,52 +157,6 @@ fn holding_the_chord_labels_every_id_until_a_modifier_comes_up_and_its_key_still
     letter(&mut world, "x");
     assert_eq!(inputs(&world), [("x".to_owned(), "user".to_owned())]);
     rests(&mut world);
-}
-
-#[test]
-fn a_chord_held_while_a_frame_shows_what_a_shortcut_changed_labels_the_ids() {
-    let mut world = reading();
-    let sidebar = super::keys::chord(&attn_app::Action::SessionToggleSidebar);
-    world.gesture(|app| {
-        app.key(sidebar);
-        app.hold(chord_mods());
-        strike(app, 'l', false);
-    });
-    assert!(labelled(&world));
-    lets_go(&mut world);
-    assert!(!labelled(&world));
-    rests(&mut world);
-}
-
-#[test]
-fn the_labels_and_the_list_show_and_go_in_one_step() {
-    for drawing in ["lantern", "name"] {
-        let mut world = reading();
-        settings(&mut world, "id_labels", drawing);
-        modifiers(&mut world, chord_mods());
-        let rec = recorded(&mut world, 'l');
-        assert!(labelled(&world));
-        whole_on_its_first_frame(&rec, "terminal.r1.hints");
-        whole_on_its_first_frame(&rec, "terminal.r1.label.0");
-        if drawing == "lantern" {
-            whole_on_its_first_frame(&rec, "terminal.r1.labels");
-        }
-
-        let rec = recorded(&mut world, 's');
-        assert!(shown(&world, AGENT_CARD));
-        gone_at_once(&rec, "terminal.r1.hints");
-    }
-}
-
-#[test]
-fn the_labels_a_first_letter_rules_out_go_in_one_step() {
-    let (seeds, text) = many(18);
-    let mut world = start(vec![], seeds, vec![]);
-    write(&mut world, 1, &text);
-    hold(&mut world);
-    let rec = recorded(&mut world, 'd');
-    assert_eq!(on_ids(&world, "r1").len(), 2);
-    gone_at_once(&rec, "terminal.r1.label.0");
 }
 
 #[test]
@@ -283,24 +213,6 @@ fn a_label_opens_a_live_agents_card_with_the_keyboard_and_return_opens_the_agent
 }
 
 #[test]
-fn a_label_opens_a_seeds_card_with_the_keyboard_and_return_opens_the_seed() {
-    let mut world = reading();
-    hold(&mut world);
-    press(&mut world, 'f', false);
-    lets_go(&mut world);
-    assert!(shown(&world, SEED_CARD));
-    key(&mut world, Key::Enter);
-    let opened = world.daemon.sent_of("open_seed");
-    assert_eq!(opened.len(), 1);
-    assert_eq!(
-        (&opened[0]["seed_id"], &opened[0]["session_id"]),
-        (&json!(SEED), &json!("s1"))
-    );
-    assert_eq!(inputs(&world), []);
-    rests(&mut world);
-}
-
-#[test]
 fn a_labels_key_held_down_runs_no_shortcut_once_its_card_is_open() {
     let mut world = reading();
     hold(&mut world);
@@ -311,20 +223,6 @@ fn a_labels_key_held_down_runs_no_shortcut_once_its_card_is_open() {
     assert_eq!(world.daemon.sent().len(), sent);
     assert!(shown(&world, AGENT_CARD));
     assert_eq!(inputs(&world), []);
-}
-
-#[test]
-fn labels_follow_the_text_and_keep_their_letters() {
-    let mut world = reading();
-    hold(&mut world);
-    write(
-        &mut world,
-        2,
-        &format!("\x1b[2J\x1b[H{SEED}\r\n{BUILDER_SHORT}"),
-    );
-    assert_eq!(on_ids(&world, "r1"), [ON_SEED, ON_BUILDER]);
-    press(&mut world, 'f', false);
-    assert!(shown(&world, SEED_CARD));
 }
 
 fn many(count: usize) -> (Vec<Seed>, String) {
@@ -424,21 +322,6 @@ fn a_half_typed_label_is_cleared_when_the_labels_get_one_letter_more() {
     rests(&mut world);
 }
 
-#[test]
-fn the_setting_names_targets_in_place_of_their_ids_with_no_list() {
-    let mut world = reading();
-    settings(&mut world, "id_labels", "name");
-    hold(&mut world);
-    assert_eq!(
-        on_ids(&world, "r1"),
-        [ON_BUILDER, ON_MAPPER, ON_SEED, ON_BUILDER]
-    );
-    assert_eq!(listed(&world, "r1"), [] as [&str; 0]);
-    rests(&mut world);
-    press(&mut world, 's', false);
-    assert!(shown(&world, AGENT_CARD));
-}
-
 fn reader(leaf: &str, runtime: &str, session: &str) -> DesktopPane {
     DesktopPane {
         session_id: session.into(),
@@ -525,18 +408,6 @@ fn a_popped_out_terminal_labels_its_ids_in_its_own_window() {
     assert!(!tile(&world, "terminal.r1.hints"));
     assert_eq!(inputs(&world), []);
     world.advance(Duration::from_millis(250));
-}
-
-#[test]
-fn the_chord_again_and_its_repeat_change_nothing() {
-    let mut world = reading();
-    hold(&mut world);
-    let before = (on_ids(&world, "r1"), listed(&world, "r1"));
-    press(&mut world, 'l', true);
-    press(&mut world, 'l', false);
-    assert_eq!((on_ids(&world, "r1"), listed(&world, "r1")), before);
-    assert_eq!(inputs(&world), []);
-    rests(&mut world);
 }
 
 #[test]

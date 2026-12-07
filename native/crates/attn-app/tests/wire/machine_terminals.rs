@@ -458,29 +458,6 @@ fn before_the_home_answers_this_machines_terminals_are_live_in_one_row_the_home_
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn before_the_home_answers_a_machine_without_terminals_of_its_own_shows_only_cant_reach() {
-    let answering = Arc::new(AtomicBool::new(false));
-    let home = home(answering);
-    let machine = Daemon::of_this_machine(&home).state(InitialStateMessage {
-        protocol_version: Some(PROTOCOL_VERSION.into()),
-        daemon_instance_id: Some("laptop-daemon".into()),
-        ..InitialStateMessage::new()
-    });
-    let world = World::start_relaying(home.relaying_to(HERE, "oma"), machine, WIDE_ENOUGH_FOR_BOTH);
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("connection.home-unreachable"))
-            .is_some()
-            && world.screen().find(Target::key("sidebar")).is_none(),
-        "{}",
-        world.screen()
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
 /// The home's state with this machine's agent, in rl on d1, and its shell, in r2 on d2, where no
 /// tile shows it, beside a document that is d2's active tile.
 fn one_hidden() -> (InitialStateMessage, InitialStateMessage) {

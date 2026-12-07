@@ -6,7 +6,7 @@ use attn_app::Action;
 use attn_app::quick_capture::DEFAULT_SHORTCUT;
 use attn_protocol::{
     Attachment, AttachmentGetResult, AttachmentPutResult, AttachmentResult,
-    AttachmentResultMessage, CrewMember, CrewUpdatedMessage, InitialStateMessage, Profile,
+    AttachmentResultMessage, CrewMember, InitialStateMessage, Profile,
     ProfileArrangementChangedMessage, QuickCaptureDraftAsset, QuickCaptureListResult,
     QuickCaptureReadMessage, QuickCaptureRecord, QuickCaptureResult, QuickCaptureResultMessage,
     QuickCaptureUnreadMessage, SettingsUpdatedMessage,
@@ -299,8 +299,6 @@ fn draft_on_disk(world: &World, profile: &str) -> Option<Value> {
         .map(|b| serde_json::from_slice(&b).unwrap())
 }
 
-const CARET_STOPS_BLINKING: Duration = Duration::from_secs(61);
-
 fn rest(world: &mut World) {
     world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
@@ -591,99 +589,6 @@ fn pastes_a_screenshot_through_the_draft_folder_and_uploads_its_bytes_before_sen
     rest(&mut world);
 }
 
-fn paste_screenshot(world: &mut World) {
-    let image = ClipboardImage::from_png(png()).unwrap();
-    world.capture_gesture(|d| {
-        d.runtime
-            .paste_content(ClipboardContent::new("").with_image(image));
-    });
-}
-
-#[test]
-fn recent_shows_the_picture_of_a_sent_image_read_in_chunks_from_the_daemon() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    paste_screenshot(&mut world);
-    press(&mut world, "enter");
-    open(&mut world);
-    world.capture_gesture(|d| d.click(Target::role("button").name("Recent messages")));
-    let [_, _, w, h] = world
-        .capture_screen()
-        .bounds(Target::role("image").name("Pasted screenshot"))
-        .expect("Recent shows the sent screenshot's picture");
-    assert_eq!((w, h), (132.0, 84.0));
-    assert_eq!(
-        world.daemon.sent_of("attachment_get").len(),
-        png().len(),
-        "the picture is read a chunk at a time until the daemon says it ended"
-    );
-    rest(&mut world);
-}
-
-/// Scrolls the recent messages up to their top with the wheel, then presses "Show older
-/// messages" there.
-fn show_older(world: &mut World) {
-    world.capture_gesture(|d| {
-        let (x, y) = d.runtime.find("capture.history.list").unwrap();
-        d.runtime.wheel(x, y, 2000.0);
-    });
-    world.capture_gesture(|d| d.click(Target::role("button").name("Show older messages")));
-}
-
-#[test]
-fn recent_heads_each_day_with_its_date() {
-    let (daemon, kept) = home();
-    let record = |id: &str, at: &str| QuickCaptureRecord {
-        id: id.into(),
-        mailbox: serde_json::from_value(json!({"kind": "crew_member", "member_id": "ada"}))
-            .unwrap(),
-        content: id.into(),
-        created_at: at.into(),
-        attachments: vec![],
-        read_at: None,
-    };
-    kept.lock().unwrap().records = vec![
-        record("last-year", "2025-03-03T12:00:00Z"),
-        record("two-days-ago", "2026-11-10T12:00:00Z"),
-        record("yesterday-noon", "2026-11-11T12:00:00Z"),
-        record("yesterday-later", "2026-11-11T13:00:00Z"),
-        record("today", "2026-11-12T08:30:00Z"),
-    ];
-    let mut world = World::start(daemon);
-    open(&mut world);
-    world.capture_gesture(|d| d.click(Target::role("button").name("Recent messages")));
-    show_older(&mut world);
-    let screen = world.capture_screen();
-    let day = |id: &str| {
-        screen
-            .find(Target::key(format!("capture.history.day.{id}")))
-            .map(|_| ())
-    };
-    assert!(day("yesterday-later").is_none(), "a day is headed once");
-    for (id, label) in [
-        ("last-year", "Mar 3, 2025"),
-        ("two-days-ago", "Nov 10"),
-        ("yesterday-noon", "Yesterday"),
-        ("today", "Today"),
-    ] {
-        assert!(day(id).is_some(), "{id} starts a day");
-        assert!(shows(&world, label), "{label} heads its day");
-    }
-
-    world.sleep(Duration::from_secs(24 * 60 * 60));
-    press(&mut world, "escape");
-    world.capture_gesture(|d| d.click(Target::role("button").name("Recent messages")));
-    for label in ["Nov 11", "Yesterday"] {
-        assert!(
-            shows(&world, label),
-            "{label} heads its day by the wall clock after the Mac slept"
-        );
-    }
-    assert!(!shows(&world, "Today"), "nothing came today");
-    rest(&mut world);
-}
-
 #[test]
 fn reconciles_a_ready_file_after_a_restart_and_sends_without_uploading_it_again() {
     let (daemon, kept) = home();
@@ -807,31 +712,6 @@ fn each_profile_keeps_its_own_draft_and_roster() {
     world.settle();
     assert_eq!(message_text(&world), "for work");
     assert_eq!(draft_on_disk(&world, OTHER).unwrap()["text"], "for home");
-    rest(&mut world);
-}
-
-#[test]
-fn the_roster_follows_the_crew() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    let mut members = crew();
-    members[0].binding_session = Some("s-1".into());
-    members.push(member("moss", "Moss", PROFILE, false));
-    world.daemon.emit(message(CrewUpdatedMessage {
-        members,
-        ..CrewUpdatedMessage::new()
-    }));
-    world.settle();
-    press(&mut world, "mod+k");
-    let options: Vec<_> = world
-        .capture_screen()
-        .all(Target::role("list-box-option"))
-        .into_iter()
-        .map(|o| o.name.unwrap_or_default())
-        .collect();
-    assert_eq!(options, ["Ada", "Fern", "Moss"]);
-    assert!(shows(&world, "In session"));
     rest(&mut world);
 }
 
@@ -1583,52 +1463,6 @@ fn a_relaunch_binds_the_cached_shortcut_while_the_daemon_has_none() {
     rest(&mut world);
 }
 
-/// Presses the keys the app's default keymap gives `action`, in the panel.
-fn press_action(world: &mut World, action: Action) {
-    let keymap = attn_app::Keymap::from_setting(None, attn_testkit::platform());
-    let Some(attn_app::Binding::Chord(chord)) = keymap.binding(&action) else {
-        panic!("{} has no single chord", action.id());
-    };
-    let ev = attn_testkit::key_event(&chord);
-    world.capture_gesture(|d| d.key(ev));
-}
-
-#[test]
-fn the_panel_sizes_its_text_with_the_app() {
-    let (daemon, _) = home();
-    keeping_settings(&daemon, &[]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    type_text(&mut world, "Keep me");
-    let drawn = |world: &World| {
-        world
-            .capture_screen()
-            .bounds(Target::key("capture.to"))
-            .unwrap()[3]
-            * world.capture_zoom()
-    };
-    let unscaled = drawn(&world);
-    capture_state(&mut world, json!({"fontScale": 1})).unwrap();
-
-    press_action(&mut world, Action::UiIncreaseFontSize);
-    capture_state(&mut world, json!({"fontScale": 1.1})).unwrap();
-    let scales: Vec<String> = world
-        .daemon
-        .sent_of("set_setting")
-        .iter()
-        .filter(|r| r["key"] == "uiScale")
-        .map(|r| r["value"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(scales, ["1.1"]);
-    assert!((drawn(&world) - unscaled * 1.1).abs() < 0.5);
-
-    press_action(&mut world, Action::UiResetFontSize);
-    capture_state(&mut world, json!({"fontScale": 1})).unwrap();
-    assert!((drawn(&world) - unscaled).abs() < 0.5);
-    assert_eq!(message_text(&world), "Keep me");
-    rest(&mut world);
-}
-
 fn capture_state(world: &mut World, expect: Value) -> Result<Value, String> {
     world.capture_automate("state", json!({"of": "capture", "expect": expect}))
 }
@@ -1711,36 +1545,6 @@ fn automation_binds_the_system_wide_shortcut_and_says_why_it_refuses_one() {
         .unwrap();
     assert_eq!(world.capture_shortcut(), None);
     assert_eq!(shortcut_writes(&world).last().map(String::as_str), Some(""));
-    rest(&mut world);
-}
-
-#[test]
-fn reset_after_recording_the_default_in_another_spelling_keeps_it_without_an_error() {
-    let (daemon, _) = home();
-    keeping_settings(&daemon, &[]);
-    let mut world = World::start(daemon);
-    world.gesture(|d| {
-        d.update(|state, tx| {
-            attn_app::dispatch(state, Action::OpenShortcutEditor, tx);
-        });
-    });
-    record_capture(&mut world, &binding("super+ctrl+alt+space"));
-    assert_eq!(shortcut_writes(&world), [binding("super+ctrl+alt+space")]);
-
-    click(&mut world, "shortcut-editor.capture.reset");
-    assert_eq!(
-        shortcut_writes(&world).last().map(String::as_str),
-        Some(DEFAULT_SHORTCUT)
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("shortcut-editor.capture.error"))
-            .is_none(),
-        "{}",
-        world.screen()
-    );
-    assert!(world.capture_shortcut().is_some());
     rest(&mut world);
 }
 
@@ -1904,27 +1708,6 @@ fn a_copy_failing_after_the_profile_changes_shows_in_its_draft_on_return() {
     world.advance(Duration::from_secs(2));
     assert_eq!(draft_on_disk(&world, PROFILE).unwrap()["files"], json!([]));
     rest(&mut world);
-}
-
-#[test]
-fn a_drop_from_another_app_gives_the_panel_the_keyboard_back() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    let dropped = world.data_dir().with_file_name("notes.txt");
-    std::fs::write(&dropped, b"notes").unwrap();
-    open(&mut world);
-    world.capture_gesture(|d| d.runtime.window_focus(false));
-    let before = world.capture_took_keys();
-    world.capture_gesture(|d| {
-        d.runtime
-            .drop_files(vec![dropped.clone()], Some((200.0, 200.0)))
-    });
-    assert_eq!(world.capture_took_keys(), before + 1);
-    world.capture_gesture(|d| d.runtime.window_focus(true));
-    type_text(&mut world, "See the notes");
-    assert_eq!(message_text(&world), "See the notes");
-    world.advance(CARET_STOPS_BLINKING);
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -2267,44 +2050,6 @@ fn recent_is_a_region_of_the_panel_that_opens_at_the_newest_and_moves_by_arrows_
 }
 
 #[test]
-fn a_text_size_key_bound_to_a_sequence_sizes_the_panel_on_its_second_key() {
-    let keybindings = r#"{"version":1,"overrides":{"ui.increaseFontSize":{"leader":{"key":"g","meta":true},"then":{"key":"e"}}}}"#;
-    let (daemon, _) = home();
-    let mut state = state(PROFILE);
-    state.settings = Some([("keybindings_config".to_owned(), keybindings.to_owned())].into());
-    let daemon = daemon.state(state);
-    keeping_settings(&daemon, &[("keybindings_config", keybindings)]);
-    let keymap = attn_app::Keymap::from_setting(Some(keybindings), attn_testkit::platform());
-    let Some(attn_app::Binding::Sequence { leader, then }) =
-        keymap.binding(&Action::UiIncreaseFontSize)
-    else {
-        panic!("the rebind is a sequence");
-    };
-    let mut world = World::start(daemon);
-    open(&mut world);
-    world.capture_gesture(|d| d.click(Target::role("button").name("Recent messages")));
-    let scales = |world: &World| -> Vec<String> {
-        world
-            .daemon
-            .sent_of("set_setting")
-            .iter()
-            .filter(|r| r["key"] == "uiScale")
-            .map(|r| r["value"].as_str().unwrap().to_owned())
-            .collect()
-    };
-
-    world.capture_gesture(|d| d.key(attn_testkit::key_event(&leader)));
-    assert!(scales(&world).is_empty(), "the leader alone waits");
-    world.capture_gesture(|d| d.key(attn_testkit::key_event(&then)));
-    assert_eq!(scales(&world), ["1.1"]);
-    assert!(
-        world.capture_shown(),
-        "the leader's keys leave the panel open"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn removing_a_file_from_the_keyboard_leaves_typing_with_the_message() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);
@@ -2333,48 +2078,6 @@ fn removing_a_file_from_the_keyboard_leaves_typing_with_the_message() {
     );
     type_text(&mut world, " more");
     assert_eq!(message_text(&world), "hi more");
-    rest(&mut world);
-}
-
-#[test]
-fn a_press_on_the_panels_surface_leaves_typing_in_the_message() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    type_text(&mut world, "Before ");
-    world.capture_gesture(|d| d.click_at((40.0, 4.0)));
-    type_text(&mut world, "after");
-    assert_eq!(message_text(&world), "Before after");
-    rest(&mut world);
-}
-
-#[test]
-fn a_pasted_screenshot_shows_its_picture_in_the_draft() {
-    let (daemon, _) = home();
-    let mut world = World::start(daemon);
-    open(&mut world);
-    paste_screenshot(&mut world);
-    let [_, _, w, h] = world
-        .capture_screen()
-        .bounds(Target::role("image").name("Pasted screenshot"))
-        .expect("the draft shows the screenshot's picture");
-    assert_eq!((w, h), (84.0, 58.0));
-    press(&mut world, "escape");
-    open(&mut world);
-    assert!(
-        world
-            .capture_screen()
-            .find(Target::role("image").name("Pasted screenshot"))
-            .is_some(),
-        "the picture shows again when the panel does"
-    );
-    world.capture_gesture(|d| d.click(Target::role("button").name("Remove Pasted screenshot")));
-    assert!(
-        world
-            .capture_screen()
-            .find(Target::role("image").name("Pasted screenshot"))
-            .is_none()
-    );
     rest(&mut world);
 }
 

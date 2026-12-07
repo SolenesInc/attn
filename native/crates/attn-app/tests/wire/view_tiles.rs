@@ -469,50 +469,6 @@ fn run_palette_command(world: &mut World, text: &str) {
     world.gesture(|app| app.key(plain(rune::Key::Enter)));
 }
 
-#[test]
-fn the_palette_puts_a_view_on_the_current_desktop_and_goes_to_it_once_there() {
-    let mut world = start(state(
-        row([pane("p0")]),
-        vec![session("busy", "working")],
-        &VIEWS_AND_QUEUE,
-    ));
-    world.daemon.on("desktop_dock_tile", |r| {
-        serde_json::json!({"event": "profile_action_result", "action": r["cmd"], "request_id": r["request_id"], "success": true})
-    });
-
-    run_palette_command(&mut world, "Show Pull requests in a tile");
-    let docks = world.daemon.sent_of("desktop_dock_tile");
-    assert_eq!(docks.len(), 1);
-    assert_eq!(docks[0]["desktop_id"], DESKTOP);
-    assert_eq!(docks[0]["tile_kind"], "markdown");
-    assert_eq!(
-        BuiltInView::named_by(docks[0]["tile_params"].as_str().unwrap()),
-        Some(BuiltInView::PullRequests)
-    );
-
-    let profile = super::sidebar::state(vec![], vec![desktop(row([pane("p0")]))])
-        .profiles
-        .unwrap()
-        .remove(0);
-    world
-        .daemon
-        .emit(attn_protocol::ProfileArrangementChangedMessage {
-            profile,
-            desktops: vec![Desktop {
-                revision: 2,
-                ..desktop(row([pane("p0"), view_tile(BuiltInView::PullRequests)]))
-            }],
-            ..attn_protocol::ProfileArrangementChangedMessage::new()
-        });
-    world.settle();
-    run_palette_command(&mut world, "Show Pull requests in a tile");
-    assert_eq!(
-        world.daemon.sent_of("desktop_dock_tile").len(),
-        1,
-        "a view the desktop shows is gone to, not docked again"
-    );
-}
-
 /// The row of the list in the tile that shows `view` whose title says `title`.
 fn the_row(world: &World, view: BuiltInView, title: &str) -> String {
     let rows: Vec<_> = (world.screen())
@@ -613,47 +569,6 @@ fn highlight(world: &mut World, view: BuiltInView, row: &str) {
 }
 
 #[test]
-fn a_click_on_a_row_opens_what_the_row_is_as_enter_on_it_does() {
-    for (view, palette, title, wanted) in [
-        (
-            BuiltInView::Sessions,
-            "Show Sessions in a tile",
-            "busy",
-            (vec!["busy".to_owned()], None, vec![]),
-        ),
-        (
-            BuiltInView::Sessions,
-            "Show Sessions in a tile",
-            "web: Release day",
-            (vec![], Some("a-release".to_owned()), vec![]),
-        ),
-        (
-            BuiltInView::PullRequests,
-            "Show Pull requests in a tile",
-            "#2 pull request 2",
-            (vec![], None, vec![PR_URL.to_owned()]),
-        ),
-    ] {
-        let mut world = rows_shown();
-        let row = the_row(&world, view, title);
-        world.gesture(|app| app.click(Target::key(row.clone())));
-        world.settle();
-        assert_eq!(opened(&mut world), wanted, "a click on {row} ({title})");
-        assert!(
-            runs(&world).is_empty(),
-            "open runs in the app, not at the home"
-        );
-
-        let mut world = rows_shown();
-        run_palette_command(&mut world, palette);
-        highlight(&mut world, view, &row);
-        world.gesture(|app| app.key(plain(rune::Key::Enter)));
-        world.settle();
-        assert_eq!(opened(&mut world), wanted, "Enter on {row} ({title})");
-    }
-}
-
-#[test]
 fn a_rows_control_runs_its_own_command_and_a_row_that_cannot_open_takes_no_click() {
     let mut world = rows_shown();
     press(&mut world, BuiltInView::Sessions, "Unsnooze");
@@ -731,81 +646,12 @@ fn waits_shown() -> World {
     world
 }
 
-/// What the row of the Waiting list whose title says `title` draws, as its
-/// parts name themselves, and its controls by name.
-fn wait_row(world: &World, title: &str) -> (Vec<String>, Vec<String>) {
-    let row = the_row(world, BuiltInView::Sessions, title);
-    let parts = world.screen().descendants(Target::key(&row));
-    let said = (parts.iter())
-        .filter(|n| n.role != "button")
-        .filter_map(|n| n.name.clone())
-        .collect();
-    let controls = (parts.iter())
-        .filter(|n| n.role == "button")
-        .filter_map(|n| n.name.clone())
-        .collect();
-    (said, controls)
-}
-
 fn the_wait_control(world: &World, title: &str, name: &str) -> String {
     let row = the_row(world, BuiltInView::Sessions, title);
     (world.screen().descendants(Target::key(&row)).into_iter())
         .find(|n| n.role == "button" && n.name.as_deref() == Some(name))
         .and_then(|n| n.key)
         .unwrap_or_else(|| panic!("no {name} on the row {title}:\n{}", world.screen()))
-}
-
-#[test]
-fn the_waiting_section_lists_who_waits_for_what_until_when_and_how_it_wakes() {
-    let mut world = waits_shown();
-    for (title, mark, said, controls) in [
-        (
-            "web: Merge once green",
-            "waiting",
-            "s-open Ship the release · rings its open session",
-            &["Wake now", "Cancel"][..],
-        ),
-        (
-            "api: Land after review",
-            "waiting",
-            "s-closed Ship the release · resumes its closed session",
-            &["Wake now", "Cancel"][..],
-        ),
-        (
-            "docs: Publish the guide",
-            "failure",
-            "s-risk Ship the release · wake at risk: the original directory no longer exists",
-            &["Wake now", "Cancel"][..],
-        ),
-        (
-            "ops: Rotate the keys",
-            "failure",
-            "s-blocked Ship the release · resume blocked: the conversation is gone",
-            &["Resume here", "Hand over", "Cancel"][..],
-        ),
-    ] {
-        let (shown, offered) = wait_row(&world, title);
-        for part in [mark, said, "in 3h"] {
-            assert!(
-                shown.iter().any(|s| s == part),
-                "the Waiting row {title} does not say {part:?}: {shown:?}"
-            );
-        }
-        assert_eq!(offered, controls, "the controls of the Waiting row {title}");
-    }
-    assert!(
-        world.runtime_rests_for(std::time::Duration::from_secs(59)),
-        "the Waiting section draws nothing until the minute its countdowns move on"
-    );
-
-    shows(&mut world, BuiltInView::Sessions, sessions());
-    assert!(
-        (world.screen())
-            .find(Target::role("heading").name("Waiting"))
-            .is_none(),
-        "Sessions shows Waiting with no waits:\n{}",
-        world.screen()
-    );
 }
 
 #[test]

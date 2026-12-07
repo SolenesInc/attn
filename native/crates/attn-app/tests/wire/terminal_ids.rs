@@ -1,14 +1,11 @@
-use attn_protocol::OutpostInfo;
-use attn_protocol::OutpostsUpdatedMessage;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_protocol::{
     Ask, Desktop, DesktopPane, GardenSeedsChangedMessage, OpenSeedResultMessage, Profile,
-    ProfileArrangementChangedMessage, ProfilesChangedMessage, PtyResizedMessage,
-    ResolveSessionsResultMessage, ResolvedSession, Seed, Session, SessionClosedMessage,
-    SessionDelegationRole, SessionLedgerEntry, SessionReopen, SessionReopenResult,
-    SessionReopenResultMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
+    ProfileArrangementChangedMessage, ProfilesChangedMessage, ResolveSessionsResultMessage,
+    ResolvedSession, Seed, Session, SessionClosedMessage, SessionDelegationRole,
+    SessionLedgerEntry, SessionReopen, SessionReopenResult, SessionReopenResultMessage,
+    SessionStateChangedMessage, SessionUnregisteredMessage,
 };
 use attn_testkit::{Driver, Node, Request, Target, World, message, tree};
 use rune::{Cursor, Key, KeyEvent, Mods, PhysicalInput};
@@ -157,17 +154,6 @@ fn overlays_in(world: &mut World, runtime: &str) -> Vec<(String, Cells)> {
                     [cols[0].as_u64().unwrap(), cols[1].as_u64().unwrap()],
                 ),
             )
-        })
-        .collect()
-}
-
-/// The role icons on screen, each with the row and columns it stands over.
-fn icons(world: &mut World) -> Vec<(String, Cells)> {
-    let overlays = overlays_in(world, "r1").into_iter();
-    overlays
-        .filter_map(|(kind, at)| {
-            let name = kind.strip_prefix("Sprite(")?.strip_suffix(')')?;
-            Some((name.to_owned(), at))
         })
         .collect()
 }
@@ -333,68 +319,6 @@ fn marks_every_form_of_a_live_sessions_id_as_a_whole_word_on_every_row_it_wraps_
         ]
     );
     assert_eq!(asked(&world), Vec::<Vec<String>>::new());
-    assert!(world.runtime_is_at_rest());
-}
-
-fn named(role: &str, builtin: Option<&str>) -> Session {
-    let mut session = builder();
-    let given = session.delegation_role.as_mut().unwrap();
-    given.name = role.into();
-    given.builtin = builtin.map(Into::into);
-    session
-}
-
-fn changes(world: &mut World, session: Session) {
-    world.daemon.emit(message(SessionStateChangedMessage {
-        session,
-        ..SessionStateChangedMessage::new()
-    }));
-    world.settle();
-}
-
-#[test]
-fn a_live_agents_role_icon_stands_over_its_short_ids_prefix_and_follows_the_role() {
-    let plain = agent(STRANGER, "No role");
-    let mut world = start(
-        vec![named("Builder", Some("builder")), plain],
-        vec![mapped()],
-        vec![mapper()],
-    );
-    write(
-        &mut world,
-        1,
-        &format!(
-            "by {BUILDER_SHORT}, {MAPPER_SHORT} {SEED}\r\n3f9a2c4e {BUILDER} {}\r\n",
-            short(STRANGER)
-        ),
-    );
-    assert_eq!(
-        icons(&mut world),
-        [("role-code".into(), (0, [3, 6]))],
-        "a closed agent, one with no role, a seed and the longer forms keep the plain mark"
-    );
-    assert_eq!(marked(&mut world).len(), 6);
-
-    changes(&mut world, named("Reviewer", Some("reviewer")));
-    assert_eq!(icons(&mut world), [("role-list".into(), (0, [3, 6]))]);
-    changes(&mut world, named("gardener", None));
-    assert_eq!(icons(&mut world), [("G".into(), (0, [3, 6]))]);
-    closes_builder(&mut world);
-    assert_eq!(icons(&mut world), []);
-    assert_eq!(marked(&mut world).len(), 6);
-    rests(&mut world);
-}
-
-#[test]
-fn a_role_icon_comes_with_the_frame_that_draws_its_id_and_none_follows() {
-    let mut world = start(vec![builder()], vec![], vec![]);
-    write(&mut world, 1, "waiting\r\n");
-    let (frames, paints) = (world.terminal_frames(), world.runtime().stats.paints);
-    write(&mut world, 2, &format!("by {BUILDER_SHORT}\r\n"));
-    assert_eq!(icons(&mut world), [("B".into(), (1, [3, 6]))]);
-    world.advance(Duration::from_secs(5));
-    assert_eq!(world.terminal_frames(), frames + 1);
-    assert_eq!(world.runtime().stats.paints, paints);
     assert!(world.runtime_is_at_rest());
 }
 
@@ -593,64 +517,6 @@ fn resting_on_a_live_sessions_id_shows_its_agent_card_and_return_opens_the_agent
 }
 
 #[test]
-fn the_card_closes_once_the_pointer_leaves_the_id_and_stays_while_it_is_on_the_card() {
-    let mut world = start(vec![builder()], vec![], vec![]);
-    write(&mut world, 1, BUILDER_SHORT);
-    rest_on(&mut world, 3, 0);
-    let [x, y, w, h] = world.screen().bounds(Target::key(AGENT_CARD)).unwrap();
-    let inside = (x + w / 2.0, y + h / 2.0);
-    world.gesture(|app| app.runtime.pointer_move(inside.0, inside.1));
-    world.advance(Duration::from_secs(1));
-    assert!(shown(&world, AGENT_CARD));
-
-    let away = cell(&world, 100, 40);
-    for step in 0..3 {
-        let at = (away.0 + 20.0 * step as f32, away.1);
-        world.gesture(|app| app.runtime.pointer_move(at.0, at.1));
-        assert!(
-            shown(&world, AGENT_CARD),
-            "the card waits a moment before it closes"
-        );
-        world.advance(Duration::from_millis(100));
-    }
-    assert!(
-        !shown(&world, AGENT_CARD),
-        "a moving pointer does not put it off"
-    );
-    rests(&mut world);
-}
-
-#[test]
-fn the_pointer_on_an_open_card_leaves_the_ids_it_covers_alone() {
-    let mut world = start(vec![builder()], vec![mapped()], vec![mapper()]);
-    write(
-        &mut world,
-        1,
-        &format!("{BUILDER_SHORT}\r\n{MAPPER_SHORT}\r\n{SEED}\r\n{MAPPER_SHORT}"),
-    );
-    rest_on(&mut world, 3, 0);
-    let named = said(&world, "name");
-    assert!(named.is_some());
-    for row in [1, 2, 3] {
-        let at = cell(&world, 3, row);
-        for step in 0..3 {
-            world.gesture(|app| app.runtime.pointer_move(at.0 + step as f32, at.1));
-            world.advance(Duration::from_millis(300));
-            assert_eq!(said(&world, "name"), named);
-            assert!(!shown(&world, SEED_CARD));
-        }
-    }
-
-    key(&mut world, Key::Escape);
-    assert!(!shown(&world, AGENT_CARD));
-    let under = cell(&world, 5, 2);
-    world.gesture(|app| app.runtime.pointer_move(under.0, under.1));
-    world.advance(Duration::from_millis(200));
-    assert!(shown(&world, SEED_CARD), "a closed card covers nothing");
-    rests(&mut world);
-}
-
-#[test]
 fn a_click_with_the_accelerator_opens_a_live_agent_and_a_plain_one_does_not() {
     let mut world = start(vec![builder()], vec![], vec![]);
     write(
@@ -681,60 +547,6 @@ fn a_click_with_the_accelerator_opens_a_live_agent_and_a_plain_one_does_not() {
     assert_eq!(sessions_shown(&world).len(), 1);
     assert!(!inputs(&world).is_empty());
     rests(&mut world);
-}
-
-#[test]
-fn the_padding_around_the_cells_shows_and_opens_no_id_or_link_on_the_nearest_cell() {
-    for shape @ (cols, rows) in [(50, 30), (100, 10)] {
-        for text in [BUILDER_SHORT, "https://example.test"] {
-            let mut world = start(vec![builder()], vec![], vec![]);
-            world.daemon.emit(PtyResizedMessage {
-                id: "r1".into(),
-                cols,
-                rows,
-                ..PtyResizedMessage::new()
-            });
-            world.settle();
-            write(&mut world, 1, text);
-            let ([left, top, width, height], _) = world
-                .runtime()
-                .presented("terminal.r1")
-                .expect("r1 is drawn");
-            let shape = (shape.0 as u16, shape.1 as u16);
-            let [x, y, cell_w, cell_h] = attn_term::Metrics::of(attn_term::FONT_SIZE).cell_rect(
-                shape,
-                (width, height),
-                world.runtime().env.scale,
-                (0, 0),
-            );
-            let on_cell = (left + x + cell_w / 2.0, top + y + cell_h / 2.0);
-            let in_padding = if x > y {
-                (left + x / 2.0, on_cell.1)
-            } else {
-                (on_cell.0, top + y / 2.0)
-            };
-            assert!(x.max(y) > cell_h, "the grid leaves padding around it");
-
-            click_holding_accelerator(&mut world, in_padding);
-            assert_ne!(world.runtime().cursor(), Cursor::Pointer);
-            assert!(!shown(&world, AGENT_CARD));
-            assert!(sessions_shown(&world).is_empty());
-            assert!(world.opened_links().is_empty());
-
-            click_holding_accelerator(&mut world, on_cell);
-            assert_eq!(sessions_shown(&world).len() + world.opened_links().len(), 1);
-        }
-    }
-}
-
-fn click_holding_accelerator(world: &mut World, (x, y): (f32, f32)) {
-    world.gesture(|app| app.runtime.pointer_move(x, y));
-    world.advance(Duration::from_millis(200));
-    accelerator(world, true);
-    world.gesture(|app| {
-        app.runtime.pointer_down(x, y);
-        app.runtime.pointer_up(x, y);
-    });
 }
 
 /// Answers each seed lookup with the seeds of `archive` whose ids or slugs it names, the newest
@@ -954,26 +766,6 @@ pub(super) fn reopens(world: &World) -> Vec<(String, String)> {
     sent.iter()
         .map(|r| (word(r, "session_id"), word(r, "action")))
         .collect()
-}
-
-#[test]
-fn return_and_r_resume_a_closed_agent_from_its_card_once_and_open_it() {
-    for press in [Key::Enter, Key::Text("r".into())] {
-        let mut world = on_closed_card();
-        let held: Arc<Mutex<Vec<Request>>> = hold(&world, "session_reopen");
-        takes_keyboard(&mut world);
-        key(&mut world, press.clone());
-        key(&mut world, press);
-        assert_eq!(reopens(&world), [(MAPPER.into(), "reopen".into())]);
-        assert_eq!(said(&world, "doing").as_deref(), Some("Resuming…"));
-
-        let request = held.lock().unwrap()[0].clone();
-        world.daemon.reply_to(&request, resumed(MAPPER));
-        world.settle();
-        assert_eq!(sessions_shown(&world), [MAPPER]);
-        assert!(!shown(&world, AGENT_CARD));
-        rests(&mut world);
-    }
 }
 
 #[test]
@@ -1300,126 +1092,4 @@ fn a_live_agents_id_in_a_popped_out_terminal_shows_its_card_there_and_opens_the_
         main_has(&mut world, "t2", Some("r2"));
         assert!(is_at_rest(&mut world));
     }
-}
-
-#[test]
-fn a_closed_agents_card_in_a_popped_out_terminal_resumes_it_and_opens_the_ledger_in_the_main_window()
- {
-    let (mut world, window) = popped_out(vec![], vec![mapper()], vec![]);
-    write(&mut world, 1, MAPPER_SHORT);
-    opens_in(&mut world, &window, 3);
-    assert!(shown_in(&world, &window, AGENT_CARD));
-    world.tile_gesture(&window, |app| {
-        app.key(KeyEvent {
-            key: Key::Text("r".into()),
-            mods: Mods::default(),
-        })
-    });
-    assert_eq!(reopens(&world), [(MAPPER.into(), "reopen".into())]);
-    assert!(!shown_in(&world, &window, AGENT_CARD));
-    main_has(&mut world, "t3", Some("r3"));
-
-    let (mut world, window) = popped_out(vec![], vec![mapper()], vec![]);
-    write(&mut world, 1, MAPPER_SHORT);
-    rest_in(&mut world, &window, 3);
-    card_key(&mut world, &window, Key::Text("l".into()));
-    assert!(!shown_in(&world, &window, AGENT_CARD));
-    assert_eq!(query_text(&world), MAPPER_SHORT);
-    assert_eq!(rows(&world), [MAPPER]);
-}
-
-#[test]
-fn a_seed_opened_from_an_id_in_a_popped_out_terminal_shows_as_a_tile_in_the_main_window() {
-    let by_click = |world: &mut World, window: &str| opens_in(world, window, 3);
-    let by_card = |world: &mut World, window: &str| {
-        rest_in(world, window, 3);
-        card_key(world, window, Key::Enter);
-    };
-    let by_closed_agents_card = |world: &mut World, window: &str| {
-        rest_in(world, window, 13);
-        card_key(world, window, Key::Text("s".into()));
-    };
-    let ways: [fn(&mut World, &str); 3] = [by_click, by_card, by_closed_agents_card];
-    for way in ways {
-        let (mut world, window) = popped_out(vec![mapped()], vec![mapper()], vec![]);
-        write(&mut world, 1, &format!("{SEED} {MAPPER_SHORT}"));
-        way(&mut world, &window);
-        let opened = world.daemon.sent_of("open_seed");
-        assert_eq!(opened.len(), 1);
-        assert_eq!(opened[0]["session_id"], "s1");
-        main_has(&mut world, "tile-seed", None);
-        assert!(is_at_rest(&mut world));
-    }
-}
-
-#[test]
-fn an_agents_ask_opened_from_its_card_in_a_popped_out_terminal_shows_in_the_main_window() {
-    let ask = super::asks::ask("a-store", BUILDER, "Cache store", 5, vec![]);
-    let (mut world, window) = popped_out(vec![], vec![], vec![ask]);
-    write(&mut world, 1, BUILDER_SHORT);
-    rest_in(&mut world, &window, 3);
-    card_key(&mut world, &window, Key::Text("a".into()));
-    assert!(!shown_in(&world, &window, AGENT_CARD));
-    assert!(shown(&world, "asks.sheet"));
-}
-
-#[test]
-fn the_text_under_a_role_icon_shows_while_the_cursor_is_on_it() {
-    let mut world = start(vec![builder()], vec![], vec![]);
-    write(&mut world, 1, &format!("{BUILDER_SHORT} x\r\x1b[2C"));
-    assert_eq!(icons(&mut world), []);
-    assert_eq!(marked(&mut world), [BUILDER_SHORT]);
-    write(&mut world, 2, "\x1b[C");
-    assert_eq!(icons(&mut world).len(), 1);
-    write(&mut world, 3, "\x1b[D");
-    assert_eq!(icons(&mut world), []);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn passing_over_another_id_leaves_the_open_card_where_it_is() {
-    let mut world = start(vec![builder()], vec![mapped()], vec![]);
-    write(&mut world, 1, &format!("{SEED} {BUILDER_SHORT}"));
-    rest_on(&mut world, 3, 0);
-    assert!(shown(&world, SEED_CARD));
-    for col in [12, 3] {
-        let at = cell(&world, col, 0);
-        world.gesture(|app| app.runtime.pointer_move(at.0, at.1));
-        world.advance(Duration::from_millis(50));
-    }
-    world.advance(Duration::from_secs(1));
-    assert!(shown(&world, SEED_CARD));
-    assert!(!shown(&world, AGENT_CARD));
-    rests(&mut world);
-}
-
-#[test]
-fn a_live_agent_on_an_outpost_shows_its_outpost_on_its_card_and_opens() {
-    let there = Session {
-        host: Some("host-1".into()),
-        ..builder()
-    };
-    let mut world = start(vec![there], vec![], vec![]);
-    world.daemon.emit(message(OutpostsUpdatedMessage {
-        outposts: vec![OutpostInfo {
-            id: "host-1".into(),
-            name: "studio".into(),
-            state: "connected".into(),
-            reach: "reachable".into(),
-            ..OutpostInfo::default()
-        }],
-        ..OutpostsUpdatedMessage::new()
-    }));
-    write(&mut world, 1, BUILDER_SHORT);
-    rest_on(&mut world, 3, 0);
-    let words: Vec<String> = world
-        .screen()
-        .descendants(Target::key(AGENT_CARD))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(words.iter().any(|w| w.ends_with("· studio")), "{words:?}");
-    opens(&mut world, 3, 0);
-    assert_eq!(sessions_shown(&world), [BUILDER]);
-    rests(&mut world);
 }

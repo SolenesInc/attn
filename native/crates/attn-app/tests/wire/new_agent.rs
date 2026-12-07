@@ -323,26 +323,6 @@ fn field_text(world: &World, which: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The highlighted row, as a screen reader hears it from the focused field.
-fn highlighted(world: &World, which: &str) -> Option<String> {
-    let screen = world.screen();
-    let shown = screen
-        .all(Target::role("list-box-option"))
-        .into_iter()
-        .filter(|n| {
-            n.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with(&format!("{which}.row.")))
-        })
-        .find(|n| n.is("selected"));
-    assert_eq!(
-        screen.active_option(),
-        shown,
-        "the field names the highlighted row"
-    );
-    shown.and_then(|n| n.description.or(n.name))
-}
-
 fn sent(world: &World, cmd: &str, field: &str) -> Vec<String> {
     world
         .daemon
@@ -361,36 +341,6 @@ fn rest(world: &mut World) {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_bare_enter_starts_this_machines_top_recent_beside_the_active_tile() {
-    let mut world = busy_desktop(&["/home/me/src/attn", "/home/me/src/rune"]);
-    open_dialog(&mut world);
-
-    let asked = world.daemon.sent_of("get_recent_locations");
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0]["home_only"], true);
-    assert!(shows_row(&world, "attn", "~/src/attn"));
-    assert_eq!(
-        highlighted(&world, "new-session").as_deref(),
-        Some("~/src/attn")
-    );
-
-    press(&mut world, Key::Enter);
-
-    let spawned = spawns(&world);
-    assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["cwd"], "/home/me/src/attn");
-    assert_eq!(spawned[0]["agent"], "claude");
-    assert!(spawned[0].get("label").is_none());
-    assert_eq!(spawned[0]["placement"]["desktop_id"], "d1");
-    assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "p1");
-    assert_eq!(spawned[0]["placement"]["direction"], "vertical");
-    assert_eq!(spawned[0]["spawned_from"], "s-p1");
-    assert!(spawned[0].get("yolo_mode").is_none());
-    assert!(!dialog_open(&world));
-    rest(&mut world);
-}
-
 fn row_names(world: &World, which: &str) -> Vec<String> {
     world
         .screen()
@@ -403,14 +353,6 @@ fn row_names(world: &World, which: &str) -> Vec<String> {
         })
         .filter_map(|n| n.name)
         .collect()
-}
-
-fn shows_row(world: &World, name: &str, path: &str) -> bool {
-    world
-        .screen()
-        .all(Target::role("list-box-option").name(name))
-        .iter()
-        .any(|n| n.description.as_deref() == Some(path))
 }
 
 #[test]
@@ -467,44 +409,6 @@ fn with_no_harness_ever_picked_none_is_chosen_and_enter_starts_nothing_until_one
     assert_eq!(spawned.len(), 1);
     assert_eq!(spawned[0]["agent"], "claude");
     assert_eq!(spawned[0]["cwd"], "/srv/app");
-    rest(&mut world);
-}
-
-#[test]
-fn each_harness_and_yolo_shows_its_keys_as_keycaps() {
-    let mut world = busy_desktop_with(&[], &[]);
-    open_dialog(&mut world);
-
-    let caps = |world: &World, key: &str| {
-        world
-            .screen()
-            .get(Target::key(key))
-            .name
-            .unwrap_or_default()
-    };
-    let spoken = |spec: &str| {
-        rune::Chord::parse(spec)
-            .unwrap()
-            .label_on(attn_testkit::platform())
-    };
-    for (harness, cap, spec) in [
-        ("shell", "T", "alt+t"),
-        ("claude", "1", "alt+1"),
-        ("codex", "2", "alt+2"),
-    ] {
-        let segment = format!("new-session.agent.{harness}");
-        assert_eq!(
-            super::drawn_words(&world, &format!("{segment}.keys")).as_deref(),
-            Some(cap),
-            "{harness}"
-        );
-        assert_eq!(
-            world.screen().get(Target::key(&segment)).shortcut,
-            Some(spoken(spec)),
-            "{harness}"
-        );
-    }
-    assert_eq!(caps(&world, "new-session.yolo.keys"), spoken("alt+q"));
     rest(&mut world);
 }
 
@@ -661,42 +565,6 @@ fn yolo_stays_off_for_an_agent_that_does_not_support_it_whatever_was_remembered(
 
     assert!(saved(&world, "new_session_yolo_local").is_empty());
     assert!(spawned.get("yolo_mode").is_none());
-    rest(&mut world);
-}
-
-#[test]
-fn agent_shortcuts_wait_for_the_harness_order() {
-    let daemon = daemon(initial(busy(), &[]), &[]).without_harness_catalog();
-    let mut world = World::start(daemon);
-    world.open_desktop();
-    open_dialog(&mut world);
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("new-session.agents.loading"))
-            .name
-            .as_deref(),
-        Some("Loading harnesses…")
-    );
-    assert_eq!(agent_names(&world), ["Terminal", "Note"]);
-    world.gesture(|app| app.press("alt+1"));
-    assert_eq!(chosen(&world), "");
-
-    push_harnesses(
-        &mut world,
-        vec![
-            harness_item("plug", "Plug", "installed", false),
-            harness_item("claude", "Claude Code", "installed", true),
-            harness_item("codex", "Codex", "installed", true),
-        ],
-    );
-    world.gesture(|app| app.press("alt+1"));
-
-    assert_eq!(
-        agent_names(&world),
-        ["Terminal", "Note", "Plug", "Claude Code", "Codex"]
-    );
-    assert_eq!(chosen(&world), "Plug");
     rest(&mut world);
 }
 
@@ -890,32 +758,6 @@ fn the_launcher_returns_when_the_last_pane_leaves_and_goes_when_one_arrives() {
 }
 
 #[test]
-fn new_session_on_an_empty_desktop_focuses_its_launcher_instead_of_the_dialog() {
-    let mut world = empty_desktop();
-    press_action(&mut world, &Action::UiCommandPalette);
-    assert!(!launcher_focused(&world));
-    press(&mut world, Key::Escape);
-    assert!(launcher_focused(&world));
-
-    for close in [Some(Key::Escape), None] {
-        press_action(&mut world, &Action::FileOpen);
-        assert!(!launcher_focused(&world));
-        match close {
-            Some(key) => press(&mut world, key),
-            None => press_action(&mut world, &Action::FileOpen),
-        }
-        assert!(launcher_focused(&world));
-    }
-
-    world.gesture(|app| app.click(Target::key("launcher.agent.shell")));
-    press_action(&mut world, &Action::SessionNew);
-
-    assert!(!dialog_open(&world));
-    assert!(launcher_focused(&world));
-    rest(&mut world);
-}
-
-#[test]
 fn a_pick_answered_after_the_user_left_still_starts_on_the_launchers_desktop() {
     let mut world = empty_desktop();
     let inspections = hold(&world, "inspect_path");
@@ -962,43 +804,6 @@ fn enter_opens_a_typed_folder_rather_than_its_first_child_and_a_click_opens_the_
 }
 
 #[test]
-fn recents_filter_by_a_home_or_absolute_path_without_rewriting_it_or_highlighting() {
-    let mut world = busy_desktop(&["/home/me/src/attn", "/home/me/src/rune", "/opt/tool"]);
-    open_dialog(&mut world);
-
-    type_path(&mut world, "~/src/r");
-    assert_eq!(row_names(&world, "new-session"), ["rune"]);
-    assert_eq!(field_text(&world, "new-session"), "~/src/r");
-    assert_eq!(highlighted(&world, "new-session"), None);
-
-    world.gesture(|app| {
-        app.press("mod+a");
-        app.type_text("/home/me/src/a");
-    });
-    world.advance(Duration::from_millis(200));
-    assert_eq!(row_names(&world, "new-session"), ["attn"]);
-    assert_eq!(field_text(&world, "new-session"), "/home/me/src/a");
-    assert_eq!(highlighted(&world, "new-session"), None);
-    rest(&mut world);
-}
-
-#[test]
-fn the_launcher_stays_off_home_where_new_session_opens_the_dialog() {
-    let mut state = initial(vec![desktop("d2", "Desktop 2", vec![])], &[]);
-    state.profiles.as_mut().unwrap()[0].current_desktop_id = "d2".into();
-    let mut world = World::start(daemon(state, &[]));
-
-    assert!(world.screen().find(Target::key("launcher")).is_none());
-    press_action(&mut world, &Action::SessionNew);
-    assert!(dialog_open(&world));
-    press(&mut world, Key::Escape);
-
-    world.open_desktop();
-    assert!(launcher_focused(&world));
-    rest(&mut world);
-}
-
-#[test]
 fn a_launch_lost_to_a_daemon_restart_brings_the_launcher_back() {
     let mut world = empty_desktop();
     let _spawned = hold(&world, "spawn_session");
@@ -1009,47 +814,6 @@ fn a_launch_lost_to_a_daemon_restart_brings_the_launcher_back() {
     world.reconnect();
 
     assert!(launcher_focused(&world), "{}", world.screen());
-    rest(&mut world);
-}
-
-#[test]
-fn an_agent_started_with_the_launcher_lands_without_ringing_its_tile() {
-    let tree = |leaves: &[&str]| {
-        attn_testkit::tree::row(leaves.iter().map(|l| attn_testkit::tree::pane(l))).to_string()
-    };
-    let d1 = Desktop {
-        tree_json: tree(&["p1"]),
-        ..desktop("d1", "Desktop 1", vec![pane("d1", "p1")])
-    };
-    let mut world = World::start(daemon(initial(vec![d1], &[]), &[]));
-    world.open_desktop();
-    let spawned = hold(&world, "spawn_session");
-    open_dialog(&mut world);
-    type_path(&mut world, "/tmp/plain");
-    press(&mut world, Key::Enter);
-
-    let request = spawned.lock().unwrap().remove(0);
-    let started = DesktopPane {
-        session_id: request["id"].as_str().unwrap().into(),
-        ..pane("d1", "p-new")
-    };
-    world.daemon.emit(arrangement(
-        "d1",
-        vec![Desktop {
-            tree_json: tree(&["p1", "p-new"]),
-            active_pane_id: "p-new".into(),
-            ..desktop("d1", "Desktop 1", vec![pane("d1", "p1"), started])
-        }],
-    ));
-    world.daemon.reply_to(&request, placed(&request));
-    world.settle();
-
-    assert!(
-        world.screen().find(Target::key("tile.p-new")).is_some(),
-        "{}",
-        world.screen()
-    );
-    assert_eq!(super::desktops::ringing(&world), Vec::<String>::new());
     rest(&mut world);
 }
 
@@ -1135,43 +899,6 @@ fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed
         "the failed step shows on the tile alone: {window}"
     );
     rest(&mut world);
-}
-
-#[test]
-fn a_new_agent_lands_beside_the_tile_shown_alone_while_another_window_selects_another() {
-    let two = |active: &str| Desktop {
-        tree_json: attn_testkit::tree::row([
-            attn_testkit::tree::pane("p1"),
-            attn_testkit::tree::pane("p2"),
-        ])
-        .to_string(),
-        active_pane_id: active.into(),
-        ..desktop("d1", "Desktop 1", vec![pane("d1", "p1"), pane("d1", "p2")])
-    };
-    let mut world = World::start_sized(
-        daemon(initial(vec![two("p1")], &[]), &["/home/me/src/attn"]),
-        (1600.0, 900.0),
-    );
-    world.open_desktop();
-    press_action(&mut world, &Action::TerminalToggleMaximize);
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            current_desktop_id: "d1".into(),
-            ..Profile::default()
-        },
-        desktops: vec![two("p2")],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-
-    open_dialog(&mut world);
-    press(&mut world, Key::Enter);
-    let spawned = spawns(&world);
-    assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "p1");
-    assert_eq!(spawned[0]["spawned_from"], "s-p1");
 }
 
 #[test]

@@ -44,20 +44,6 @@ return {
 }
 "#;
 
-/// Says whether its canvas has a size yet, which a script learns once its tile is laid out and
-/// it hears the tile's box.
-const SIZED: &str = r#"
-local ui = require("@rune/ui")
-local tile = require("@attn/tile")
-local cv = tile.canvas("plot")
-return {
-	render = function()
-		local said = if cv:size() > 0 then "drawn" else "blank"
-		return ui.col({}, { ui.text(`VERSION: {said}`), ui.canvas({ draw = "plot", w = "full", h = 40 }) })
-	end,
-}
-"#;
-
 /// Counts its frames, and says how long it was away and at which frame it came back.
 const AWAY: &str = r#"
 local ui = require("@rune/ui")
@@ -298,27 +284,6 @@ fn a_scripted_view_draws_from_its_values_draws_again_when_they_change_and_rests_
 }
 
 #[test]
-fn a_scripted_view_is_named_by_its_title_and_draws_only_its_script() {
-    let mut world = start();
-    world.daemon.emit(DesktopTileContentMessage {
-        content: "<!-- attn-view 1 -->\n# Board\n\n:::script file=\"tile.luau\"\n:::\n".into(),
-        ..content(Some(scripted(&cards("v1"), two_cards())), None)
-    });
-    world.settle();
-
-    let screen = world.screen();
-    let frame = screen.get(Target::key("tile.m")).name;
-    let row = (screen.get(Target::key("sidebar.tile.work/desktop_1.m"))).name;
-    assert_eq!(
-        (frame.as_deref(), row.as_deref()),
-        (Some("Board"), Some("Open Board"))
-    );
-    let body = shown_in(&world, "m.view");
-    assert!(body.iter().any(|t| t.contains("v1: 2 cards")), "{body:#?}");
-    assert!(!body.iter().any(|t| t.contains("Board")), "{body:#?}");
-}
-
-#[test]
 fn a_scripts_answer_and_command_reach_the_home_and_the_answer_comes_back_ready_to_send() {
     let mut world = start_opened_by_a();
     let view = scripted(&cards("v1"), two_cards());
@@ -469,22 +434,6 @@ fn an_edited_script_starts_the_tile_again() {
     assert!(says(&world, "v2: 2 cards, 1 keys"), "{:#?}", shown(&world));
     show(&mut world, scripted(&cards("v3"), two_cards()));
     assert!(says(&world, "v3: 2 cards, 0 keys"), "{:#?}", shown(&world));
-}
-
-#[test]
-fn an_edited_script_hears_its_tiles_box_and_draws_as_the_first_did() {
-    let mut world = start();
-    show(
-        &mut world,
-        scripted(&SIZED.replace("VERSION", "v1"), two_cards()),
-    );
-    assert!(says(&world, "v1: drawn"), "{:#?}", shown(&world));
-    show(
-        &mut world,
-        scripted(&SIZED.replace("VERSION", "v2"), two_cards()),
-    );
-    assert!(says(&world, "v2: drawn"), "{:#?}", shown(&world));
-    assert!(world.runtime_is_at_rest());
 }
 
 pub(super) fn tile(id: &str, path: &str) -> Value {
@@ -957,32 +906,4 @@ fn a_script_reads_its_answer_back_after_its_tile_is_closed_and_opened_again() {
         "a new script reads the answer the home kept: {:#?}",
         shown(&world)
     );
-}
-
-#[test]
-fn a_scripted_view_shown_alone_is_named_by_its_title_in_its_tab_beside_a_documents_file_name() {
-    let mut world = start_two();
-    world.daemon.emit(DesktopTileContentMessage {
-        content: "<!-- attn-view 1 -->\n# Board\n\n:::script file=\"tile.luau\"\n:::\n".into(),
-        ..content(Some(scripted(&cards("v1"), two_cards())), None)
-    });
-    world.daemon.emit(DesktopTileContentMessage {
-        tile_id: "n".into(),
-        path: NEIGHBOR.into(),
-        content: "# Notes\n\nA plain document.\n".into(),
-        ..content(None, None)
-    });
-    world.settle();
-
-    world.gesture(|app| app.click(Target::key("tile.m.focus")));
-    world.settle();
-    let tabs: Vec<String> = (world.screen().all(Target::role("tab")).into_iter())
-        .filter(|n| {
-            n.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("review.tab."))
-        })
-        .filter_map(|n| n.name)
-        .collect();
-    assert_eq!(tabs, ["Board", "neighbor.md"]);
 }

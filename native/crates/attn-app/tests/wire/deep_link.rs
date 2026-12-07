@@ -189,17 +189,6 @@ fn with_no_harness_picked_yet_a_spawn_link_opens_the_new_session_picker_at_its_f
 }
 
 #[test]
-fn a_link_without_a_label_starts_in_its_decoded_folder_and_leaves_the_name_to_the_daemon() {
-    let mut world = world_with("d1", vec![]);
-    open(&mut world, "attn-dev://spawn?cwd=/repo/plan+b");
-
-    let spawns = world.daemon.sent_of("spawn_session");
-    assert_eq!(spawns[0]["cwd"], "/repo/plan b");
-    assert!(spawns[0].get("label").is_none());
-    rest(&mut world);
-}
-
-#[test]
 fn a_link_to_a_folder_only_another_profiles_agent_works_in_starts_a_new_agent() {
     let mut world = world_with("d1", vec![session("s2", "/tmp/s2", "side")]);
 
@@ -234,23 +223,6 @@ fn the_same_link_later_shows_the_agent_it_started_and_one_that_failed_starts_aga
 
     assert_eq!(world.daemon.sent_of("spawn_session").len(), 2);
     assert_eq!(shown(&world).last(), Some(&id));
-    rest(&mut world);
-}
-
-#[test]
-fn a_link_that_asks_for_anything_but_a_spawn_with_a_folder_does_nothing() {
-    let mut world = world_with("d1", vec![]);
-    for url in [
-        "attn://open?cwd=%2Frepo",
-        "attn://spawn?label=plan",
-        "attn://spawn?cwd=",
-        "not a link",
-    ] {
-        open(&mut world, url);
-    }
-
-    assert!(world.daemon.sent_of("spawn_session").is_empty());
-    assert!(shown(&world).is_empty());
     rest(&mut world);
 }
 

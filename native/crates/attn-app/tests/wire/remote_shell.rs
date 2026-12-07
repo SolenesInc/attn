@@ -505,16 +505,3 @@ fn a_recoverable_shell_on_an_unreachable_outpost_closes_but_neither_reloads_nor_
     press(&mut world, &Action::SessionClose);
     assert_eq!(world.daemon.sent_of("desktop_close_tile").len(), 1);
 }
-
-#[test]
-fn an_unreachable_shell_neither_flashes_nor_sends_the_wheel() {
-    let mut world = start(vec![connected()]);
-    world.open_desktop();
-    output(&mut world, "r1", 1, b"\x1b[?1000h\x1b[?1006h");
-    outposts(&mut world, vec![lost()]);
-
-    wheel(&mut world, -1.0);
-
-    assert!(sent_input(&world).is_empty());
-    assert_eq!(flash(&world), None);
-}

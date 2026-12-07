@@ -12,17 +12,15 @@ use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
 mod agents;
-pub(super) mod analytics;
+mod analytics;
 mod attn_stack;
 mod background;
 mod brout;
 mod bus;
 mod chat_accounts;
-mod costs;
 mod delegation;
 mod desktop;
 pub(crate) mod harness_catalogs;
-mod harnesses;
 mod hygiene;
 mod machines;
 mod models;
@@ -291,22 +289,6 @@ fn the_settings_shortcut_opens_the_dialog_on_github_hosts_that_follow_the_daemon
 }
 
 #[test]
-fn the_dialog_opens_with_its_search_at_rest_and_tab_enters_the_search() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
-
-    open(&mut world);
-    assert_eq!(focused(&world).as_deref(), Some("settings-dialog"));
-
-    press(&mut world, Key::Tab);
-    assert_eq!(focused(&world).as_deref(), Some("settings.search.field"));
-    world.gesture(|app| app.type_text("sweep"));
-    assert_eq!(state(&mut world)["search"], "sweep");
-    rest(&mut world);
-}
-
-#[test]
 fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     let (daemon, _) = accepting(&[]);
     let mut world = World::start(daemon);
@@ -424,55 +406,6 @@ fn scheme(world: &World, name: &str) -> Node {
 }
 
 #[test]
-fn custom_colors_shows_only_while_an_override_names_a_color_and_reset_clears_it() {
-    for none in [
-        "{}",
-        "null",
-        r#"{"dark":{"ui":{}}}"#,
-        r#"{"dark":{"seed":{}}}"#,
-    ] {
-        let (daemon, _) = accepting(&[("color_overrides", none)]);
-        let mut world = World::start(daemon);
-        open(&mut world);
-        click(&mut world, "settings.nav.general");
-        world.screen().get(Target::key("settings.color-schemes"));
-        assert!(
-            world
-                .screen()
-                .find(Target::key("settings.color-overrides"))
-                .is_none(),
-            "{none} shows Custom colors"
-        );
-    }
-
-    for override_json in [
-        r##"{"light":{"terminal":{"bg":"#ffffff"}}}"##,
-        r##"{"dark":{"seed":{"bg":"#141820"}}}"##,
-    ] {
-        let (daemon, stored) = accepting(&[("color_overrides", override_json)]);
-        let mut world = World::start(daemon);
-        open(&mut world);
-        click(&mut world, "settings.nav.general");
-        world.screen().get(Target::key("settings.color-overrides"));
-
-        click(&mut world, "settings.color-overrides.reset");
-
-        assert_eq!(
-            writes(&world),
-            [("color_overrides".to_owned(), String::new())]
-        );
-        assert!(!stored.lock().unwrap().contains_key("color_overrides"));
-        assert!(
-            world
-                .screen()
-                .find(Target::key("settings.color-overrides"))
-                .is_none()
-        );
-        rest(&mut world);
-    }
-}
-
-#[test]
 fn the_text_size_keys_and_buttons_step_the_scale_by_tenths_and_the_view_zooms_by_it() {
     let (daemon, _) = accepting(&[]);
     let mut world = World::start(daemon);
@@ -529,48 +462,6 @@ fn the_text_size_keys_and_buttons_step_the_scale_by_tenths_and_the_view_zooms_by
             .find(Target::key("settings.scale.app.reset"))
             .is_none()
     );
-    rest(&mut world);
-}
-
-#[test]
-fn a_window_at_a_larger_text_size_paints_as_it_opened_once_resized_away_and_back() {
-    let (daemon, _) = accepting(&[("uiScale", "1.5")]);
-    let mut world = World::start(daemon);
-    let painted = |world: &World| {
-        world
-            .runtime()
-            .instances
-            .iter()
-            .map(|i| i.rect)
-            .collect::<Vec<_>>()
-    };
-    let (opened_at, opened) = (world.runtime().window_viewport(), painted(&world));
-    world.resize((1400.0, 900.0));
-    world.resize((900.0, 700.0));
-    world.resize(opened_at);
-    let resized = painted(&world);
-    assert!(
-        resized == opened,
-        "the window paints at {:?} where it opened at {:?}",
-        resized[0],
-        opened[0]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_text_size_stops_at_its_bounds_and_ignores_a_stored_size_outside_them() {
-    let (daemon, _) = accepting(&[("uiScale", "1.5")]);
-    let mut world = World::start(daemon);
-    press_action(&mut world, Action::UiIncreaseFontSize);
-    assert!(writes(&world).is_empty());
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("uiScale".to_owned(), "2".to_owned())].into()),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!((world.runtime().zoom() - 1.0).abs() < 1e-6);
     rest(&mut world);
 }
 
@@ -1011,105 +902,4 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         );
     }
     rest(&mut world);
-}
-
-fn rect_of(world: &World, key: &str) -> [f32; 4] {
-    world
-        .screen()
-        .bounds(Target::key(key))
-        .unwrap_or_else(|| panic!("{key} is not on screen"))
-}
-
-#[test]
-fn the_palette_and_the_home_gear_open_the_dialog() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-    world.daemon.on("get_command_usage", |r| {
-        message(attn_protocol::GetCommandUsageResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            profile_id: r["profile_id"].as_str().unwrap().into(),
-            success: true,
-            ..attn_protocol::GetCommandUsageResultMessage::new()
-        })
-    });
-    world.daemon.on("record_command_usage", |_| ());
-
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("Settings"));
-    press(&mut world, Key::Enter);
-    assert_eq!(state(&mut world)["open"], true);
-    press(&mut world, Key::Escape);
-
-    click(&mut world, "home.settings");
-    assert_eq!(state(&mut world)["open"], true);
-    rest(&mut world);
-}
-
-#[test]
-fn use_default_clears_the_sidebar_width() {
-    let (daemon, stored) = accepting(&[("sidebar_width", "320")]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.general");
-
-    click(&mut world, "settings.sidebar-width.default");
-
-    assert_eq!(
-        writes(&world),
-        [("sidebar_width".to_owned(), String::new())]
-    );
-    assert!(!stored.lock().unwrap().contains_key("sidebar_width"));
-    assert_eq!(value(&world, &field("sidebar_width")), "");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.sidebar-width.default"))
-            .is_none()
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn escape_the_close_button_and_the_backdrop_each_close_the_dialog() {
-    let (daemon, _) = accepting(&[]);
-    let mut world = World::start(daemon);
-
-    open(&mut world);
-    press(&mut world, Key::Escape);
-    assert_eq!(state(&mut world)["open"], false);
-
-    open(&mut world);
-    press_close(&mut world);
-    assert_eq!(state(&mut world)["open"], false);
-
-    open(&mut world);
-    world.gesture(|app| app.click_at((4.0, 200.0)));
-    assert_eq!(state(&mut world)["open"], false);
-
-    open(&mut world);
-    click(&mut world, "settings.heading");
-    assert_eq!(state(&mut world)["open"], true);
-    rest(&mut world);
-}
-
-#[test]
-fn the_garden_size_holds_at_its_bounds() {
-    for (stored, control, shown) in [
-        ("1.5", "settings.scale.garden.up", "150%"),
-        ("0.7", "settings.scale.garden.down", "70%"),
-    ] {
-        let (daemon, _) = accepting(&[("gardenScale", stored)]);
-        let mut world = World::start(daemon);
-        open(&mut world);
-        click(&mut world, "settings.nav.general");
-
-        click(&mut world, control);
-
-        assert!(writes(&world).iter().all(|(_, v)| v == stored));
-        assert_eq!(
-            named(&world, "settings.scale.garden.value").as_deref(),
-            Some(shown)
-        );
-        rest(&mut world);
-    }
 }

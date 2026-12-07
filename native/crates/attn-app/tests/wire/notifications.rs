@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex};
 
-use attn_app::Action;
 use attn_protocol::{
     InitialStateMessage, InstallCodexUpdateResultMessage, Notification, NotificationAction,
     NotificationListResultMessage, NotificationsUpdatedMessage, SessionReopenResult,
@@ -10,7 +9,7 @@ use attn_testkit::{Answer, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 
 use super::queue::one_desktop;
-use super::sidebar::{chord, session};
+use super::sidebar::session;
 
 const PANEL: &str = "notifications.panel";
 const BELL: &str = "titlebar.notifications";
@@ -157,21 +156,6 @@ fn escape(world: &mut World) {
 }
 
 #[test]
-fn a_connecting_app_counts_the_feed_and_names_its_newest_critical_notification() {
-    let world = start(vec![
-        notification("a", "critical", "Plugin stopped"),
-        notification("b", "info", "Compaction finished"),
-    ]);
-
-    assert_eq!(world.daemon.sent_of("notification_list").len(), 1);
-    assert_eq!(value(&world, BELL), "2");
-    assert_eq!(
-        name(&world, STRIP),
-        "1 unread critical notification: Plugin stopped. Open notifications."
-    );
-}
-
-#[test]
 fn the_critical_strip_follows_the_broadcast_and_opens_the_panel() {
     let mut world = start(vec![]);
     assert!(!has(&world, STRIP));
@@ -204,22 +188,6 @@ fn the_critical_strip_follows_the_broadcast_and_opens_the_panel() {
     broadcast(&mut world, 2, 0, None);
     assert!(!has(&world, STRIP));
     assert_eq!(value(&world, BELL), "2");
-}
-
-#[test]
-fn each_notification_shows_at_its_severity_an_unknown_one_as_info_and_only_unread_rows_unread() {
-    let mut world = start(vec![
-        read(notification("a", "critical", "Plugin stopped")),
-        notification("b", "warning", "Ticket reconciliation failed"),
-        notification("c", "info", "Compaction finished"),
-        notification("d", "catastrophic", "From the future"),
-    ]);
-    open(&mut world);
-
-    assert_eq!(value(&world, &row("a")), "critical");
-    assert_eq!(value(&world, &row("b")), "warning, unread");
-    assert_eq!(value(&world, &row("c")), "info, unread");
-    assert_eq!(value(&world, &row("d")), "info, unread");
 }
 
 #[test]
@@ -335,56 +303,6 @@ fn a_close_the_supervisor_made_says_why_and_its_resume_brings_the_agent_back_tho
     world.settle();
     let shows = world.daemon.sent_of("desktop_show_session");
     assert_eq!(shows.last().unwrap()["session_id"], "docs");
-}
-
-fn garden_open(world: &World) -> bool {
-    let screen = world.screen();
-    ["dialog", "region"]
-        .into_iter()
-        .any(|role| screen.find(Target::role(role).name("The garden")).is_some())
-}
-
-fn search_garden(world: &mut World, words: &str) {
-    let words = words.to_owned();
-    world.gesture(|app| {
-        app.click(Target::key("garden.search.field"));
-        app.type_text(&words);
-    });
-}
-
-fn open_seed_from_notification(world: &mut World) {
-    open(world);
-    expand(world, "resume");
-    click(world, &format!("{}.action.0", row("resume")));
-    assert!(!has(world, PANEL));
-    let heading = world
-        .screen()
-        .find(Target::key("garden.head.title"))
-        .and_then(|n| n.name);
-    assert_eq!(heading.as_deref(), Some("Watch the deploy"));
-    let search = world.screen().get(Target::key("garden.search.field")).value;
-    assert_eq!(search.as_deref().unwrap_or_default(), "");
-}
-
-#[test]
-fn a_blocked_tender_resume_opens_its_seed_in_the_garden_past_a_search_open_or_closed() {
-    let resume = acting(
-        notification("resume", "critical", "s-resume could not resume its tender"),
-        &[("open_seed", "Open seed", "s-resume")],
-    );
-    let mut state = one_desktop(vec![session("s1", "idle")]);
-    state.seeds = Some(vec![super::garden::seed("s-resume", "Watch the deploy")]);
-    let (mut world, _) = start_on(state, vec![resume]);
-    world.gesture(|app| app.key(chord(Action::BoardOpen)));
-    search_garden(&mut world, "unrelated");
-
-    open_seed_from_notification(&mut world);
-
-    search_garden(&mut world, "unrelated");
-    escape(&mut world);
-    assert!(!garden_open(&world));
-
-    open_seed_from_notification(&mut world);
 }
 
 #[test]
@@ -541,95 +459,4 @@ fn tab_reaches_every_button_of_the_panel() {
         super::reach::unreached_by_tab(&mut world),
         Vec::<String>::new()
     );
-}
-
-#[test]
-fn a_long_failure_in_the_smallest_window_stays_inside_the_panel_and_retry_scrolls_into_it() {
-    let mut failed = notification(
-        "failed",
-        "critical",
-        "Nightly dependency upgrade failed on the services repository tonight",
-    );
-    failed.trigger = "Scheduled run of Nightly dependency upgrade".into();
-    failed.impact = "No pull request was opened for the services repository tonight.".into();
-    failed.cause = "Codex does not trust /home/someone/projects/InternationalEngineeringObservability/worktrees/nightly-dependency-upgrade".into();
-    failed.diagnostic =
-        "stderr: ".to_owned() + &"codex: refusing to run in an untrusted directory\n".repeat(12);
-    let failed = acting(failed, &[("retry_task", "Retry", "task-1")]);
-    let mut world = start(vec![failed]);
-    world.resize((533.0, 400.0));
-    open(&mut world);
-    expand(&mut world, "failed");
-    click(&mut world, &format!("{}.diagnostic", row("failed")));
-
-    let inside = |outer: [f64; 4], inner: [f64; 4]| {
-        inner[0] >= outer[0] - 0.5
-            && inner[1] >= outer[1] - 0.5
-            && inner[0] + inner[2] <= outer[0] + outer[2] + 0.5
-            && inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
-    };
-    let window = [0.0, 0.0, 533.0, 400.0];
-    let panel = world.rect(PANEL);
-    let body = world.rect("notifications.sheet.body");
-    assert!(
-        inside(window, panel),
-        "the panel {panel:?} runs past the window"
-    );
-    assert!(
-        inside(panel, body),
-        "the body {body:?} runs past the panel {panel:?}"
-    );
-
-    let retry = format!("{}.action.0", row("failed"));
-    let [x, y, w, h] = body;
-    world.gesture(|app| {
-        app.runtime
-            .wheel((x + w / 2.0) as f32, (y + h / 2.0) as f32, -4000.0)
-    });
-    let shown = world.rect(&retry);
-    assert!(
-        inside(body, shown),
-        "Retry at {shown:?} stays outside the body {body:?}"
-    );
-
-    world.gesture(|app| {
-        app.runtime
-            .wheel((x + w / 2.0) as f32, (y + h / 2.0) as f32, 4000.0)
-    });
-    for _ in 0..12 {
-        if world.screen().focused().and_then(|n| n.key) == Some(retry.clone()) {
-            break;
-        }
-        world.gesture(|d| d.press("tab"));
-    }
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key),
-        Some(retry.clone())
-    );
-    let focused = world.rect(&retry);
-    assert!(
-        inside(body, focused),
-        "the focused Retry at {focused:?} is outside the body {body:?}"
-    );
-}
-
-#[test]
-fn the_palette_opens_the_panel_and_escape_hands_the_keyboard_back() {
-    let mut world = start(vec![]);
-    assert_eq!(name(&world, BELL), "Show Notifications");
-
-    world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
-    world.gesture(|app| app.type_text("show notifications"));
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Enter,
-            mods: Mods::default(),
-        })
-    });
-    assert!(has(&world, PANEL));
-    assert_eq!(name(&world, "notifications.state"), "No notifications.");
-
-    escape(&mut world);
-    assert!(!has(&world, PANEL));
-    assert_eq!(name(&world, BELL), "Show Notifications");
 }

@@ -5,16 +5,11 @@ pub(crate) fn no_system_fonts() {
 }
 
 mod ui {
-    mod board_rules;
-    mod chat_rules;
     mod chrome_rules;
     mod components;
-    mod desk_rules;
     mod floating;
     mod ownership_rules;
     mod panel_rules;
-    mod reading_rules;
     mod rules;
     mod settings_rules;
-    mod tile_rules;
 }

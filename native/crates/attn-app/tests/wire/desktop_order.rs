@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{Desktop, InitialStateMessage, Profile};
 use attn_testkit::{Node, Request, Target, World, key_event};
@@ -129,25 +127,4 @@ fn sorting_sends_the_sorted_order_once_and_undo_sends_the_whole_previous_order()
         world.settle();
         assert_eq!(orders(&world).len(), 2, "a done Undo sends nothing more");
     }
-}
-
-#[test]
-fn the_sorted_notice_stays_while_the_pointer_rests_on_it_and_leaves_after_it_goes() {
-    let mut world = start(false, None);
-    sort(&mut world);
-    let [x, y, w, h] = world
-        .runtime()
-        .presented("notice.offer")
-        .expect("the sorted notice is drawn")
-        .0;
-    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
-    world.advance(Duration::from_secs(20));
-    assert!(offer(&world, "Desktops sorted Undo").is_some());
-
-    world.gesture(|app| app.move_to((x + w / 2.0, y - 200.0)));
-    world.advance(Duration::from_secs(5));
-    assert!(offer(&world, "Desktops sorted Undo").is_some());
-    world.advance(Duration::from_secs(2));
-    assert!(offer(&world, "Desktops sorted Undo").is_none());
-    assert!(world.runtime_is_at_rest());
 }

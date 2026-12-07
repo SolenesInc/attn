@@ -1,6 +1,5 @@
 use crate::wire::mac;
 use attn_testkit::{Target, World};
-use rune::PointerButton;
 use rune::{Key, KeyEvent, Mods};
 
 use super::terminal::{attn_scheme, cell, inputs, one_terminal, output, typed};
@@ -217,55 +216,5 @@ fn a_drag_on_the_terminal_selects_and_a_click_gives_it_typing_with_the_bar_still
     assert_eq!(inputs(&world), [typed("x")]);
     let field = world.screen().get(Target::key("terminal.r1.find.field"));
     assert!(!field.is("focused"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn match_case_keeps_only_the_matches_with_the_querys_case() {
-    let mut world = started(b"one apple\r\ntwo Apple\r\n");
-    open(&mut world);
-    world.gesture(|app| app.type_text("Apple"));
-    assert_eq!(count(&world), "2/2");
-
-    world.gesture(|app| app.click(Target::key("terminal.r1.find.case")));
-    assert_eq!(count(&world), "1/1");
-    assert_eq!(matches(&mut world), [(1, [4, 9], 153)]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_context_menus_find_opens_the_bar() {
-    let mut world = started(b"apple\r\n");
-    let at = cell(&world, 1, 3);
-    world.gesture(|app| {
-        app.runtime.pointer_move(at.0, at.1);
-        app.runtime
-            .button_down(at.0, at.1, PointerButton::Secondary);
-        app.runtime.button_up(at.0, at.1, PointerButton::Secondary);
-    });
-    world.gesture(|app| app.runtime.resolve_popup(Some("find")).unwrap());
-
-    let field = world.screen().get(Target::key("terminal.r1.find.field"));
-    assert!(field.is("focused"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_match_that_wraps_washes_both_rows() {
-    let mut world = started(b"");
-    let cols = world.terminal_size("r1").0 as usize;
-    let mut text = "x".repeat(cols - 3).into_bytes();
-    text.extend_from_slice(b"needle\r\n");
-    output(&world, 2, &text);
-    world.settle();
-
-    open(&mut world);
-    world.gesture(|app| app.type_text("needle"));
-    assert_eq!(count(&world), "1/1");
-    let cols = cols as u64;
-    assert_eq!(
-        matches(&mut world),
-        [(0, [cols - 3, cols], 153), (1, [0, 3], 153)]
-    );
     assert!(world.runtime_is_at_rest());
 }

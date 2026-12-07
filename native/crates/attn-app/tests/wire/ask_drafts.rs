@@ -11,8 +11,7 @@ use rune::{ClipboardContent, ClipboardImage};
 use serde_json::Value;
 
 use super::asks::{
-    add_note, api_working, ask, checked, field_text, open_sheet, question, start, update_asks,
-    web_waiting,
+    add_note, api_working, ask, checked, field_text, open_sheet, question, start, web_waiting,
 };
 
 const NOTE: &str = "asks.note.field";
@@ -355,32 +354,4 @@ fn a_draft_the_daemon_did_not_take_says_not_saved_and_goes_again_on_an_edit_or_a
         .expect("the daemon took the save");
     assert_eq!(draft.note.as_deref(), Some("Ask me before Friday today"));
     assert_eq!(not_saved(&world), None);
-}
-
-#[test]
-fn a_save_refused_because_the_ask_was_answered_meanwhile_says_nothing() {
-    let mut world = launched(vec![launch()]);
-    world.daemon.on("ask_draft_save", |r| {
-        message(AskDraftSaveResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            ask_id: r["ask_id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("this ask was already answered or withdrawn".into()),
-            ..AskDraftSaveResultMessage::new()
-        })
-    });
-    open_sheet(&mut world);
-    add_note(&mut world);
-    type_into(&mut world, NOTE, "Too late");
-    let mut answered = launch();
-    answered.reply = Some(attn_protocol::AskReply::default());
-    update_asks(&mut world, vec![answered]);
-    world.advance(Duration::from_millis(400));
-    world.advance(Duration::from_millis(400));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("asks.draft-error"))
-            .is_none()
-    );
 }

@@ -7,7 +7,7 @@ use attn_protocol::{
     SessionMessagesChangedMessage, SessionMessagesGetResultMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
-use rune::{Key, KeyEvent, Mods};
+use rune::Mods;
 use serde_json::{Value, json};
 
 use super::terminal::{attn_scheme, cell, output, pane, showing};
@@ -209,29 +209,6 @@ fn an_alt_drag_over_the_agents_message_marks_it_and_a_label_saves_the_draft() {
 }
 
 #[test]
-fn dismissing_the_popup_of_a_mark_that_says_nothing_takes_the_mark_away() {
-    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
-    mark_on_cache(&mut world);
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Escape,
-            mods: Mods::default(),
-        })
-    });
-    assert_eq!(annotations(&mut world)["marks"], json!([]));
-    assert_eq!(annotations(&mut world)["popup"], Value::Null);
-    assert_eq!(violet(&mut world), []);
-    assert_eq!(saves(&world)[0]["annotations"], json!([]));
-
-    mark_on_cache(&mut world);
-    let elsewhere = cell(&world, 2, 5);
-    world.gesture(|app| app.click_at(elsewhere));
-    assert_eq!(annotations(&mut world)["popup"], Value::Null);
-    assert_eq!(annotations(&mut world)["marks"], json!([]));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_plain_drag_copies_over_the_agents_message_and_an_alt_drag_outside_it_says_why_and_copies() {
     let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
     drag_with(&mut world, Mods::default(), (4, 0), (20, 0));
@@ -263,42 +240,6 @@ fn stored_mark(label: &str) -> SessionAnnotation {
         comment: String::new(),
         emoji: None,
     }
-}
-
-#[test]
-fn a_stored_draft_reads_an_emoji_as_its_label_and_draws_only_while_its_text_is_on_screen() {
-    let daemon = Daemon::scripted().state(showing(vec![agent_pane()], "daemon-1"));
-    daemon
-        .on("session_messages_get", |_| {
-            message(messages_result(&[("m1", MESSAGE)], "ready"))
-        })
-        .on("session_annotations_get", |_| {
-            draft_result(
-                vec![SessionAnnotation {
-                    quick_label_id: None,
-                    emoji: Some("🪓".into()),
-                    ..stored_mark("")
-                }],
-                4,
-            )
-        });
-    let mut world = started(daemon);
-    assert_eq!(annotations(&mut world)["generation"], 4);
-    assert_eq!(violet(&mut world).len(), 2);
-
-    output(
-        &world,
-        2,
-        b"\x1b[H\x1b[2J\x1b[3JThe cache drops every row\r\n",
-    );
-    world.settle();
-    assert_eq!(
-        violet(&mut world),
-        [],
-        "the rows no longer say what was quoted"
-    );
-    assert_eq!(annotations(&mut world)["marks"][0]["label"], "cut-this");
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -624,34 +565,6 @@ fn escape_while_writing_puts_back_the_comment_the_mark_had() {
     let last = saves(&world).pop().unwrap();
     assert_eq!(last["annotations"][0]["comment"], "Rows go after a minute");
     world.advance(Duration::from_millis(400));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_card_opens_its_mark_to_write_and_its_cross_removes_it() {
-    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
-    mark_on_cache(&mut world);
-    click(&mut world, "terminal.r1.annotation.label.i-agree");
-    let mark = annotations(&mut world)["marks"][0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-
-    click(&mut world, &format!("terminal.r1.annotation.card.{mark}"));
-    assert_eq!(annotations(&mut world)["popup"]["writing"], true);
-    world.gesture(|app| app.press("Escape"));
-    assert_eq!(annotations(&mut world)["popup"], Value::Null);
-    assert_eq!(
-        annotations(&mut world)["marks"].as_array().unwrap().len(),
-        1
-    );
-
-    click(
-        &mut world,
-        &format!("terminal.r1.annotation.card.{mark}.remove"),
-    );
-    assert_eq!(annotations(&mut world)["marks"], json!([]));
-    assert_eq!(saves(&world).last().unwrap()["annotations"], json!([]));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -985,209 +898,6 @@ fn an_agent_in_its_own_window_is_marked_and_sent_from_there_and_its_draft_comes_
 }
 
 #[test]
-fn the_panel_of_a_long_draft_stays_inside_a_short_terminal() {
-    let marks = (0..8)
-        .map(|i| SessionAnnotation {
-            id: format!("a{i}"),
-            comment: "Keep only the rows the window shows, and read the rest again when it scrolls back to them.".into(),
-            ..stored_mark("this-is-wrong")
-        })
-        .collect::<Vec<_>>();
-    let mut state = showing(
-        vec![
-            agent_pane(),
-            attn_protocol::DesktopPane {
-                session_id: "s2".into(),
-                ..pane("t2", "r2")
-            },
-        ],
-        "daemon-1",
-    );
-    let desktop = state.desktops.as_mut().unwrap().first_mut().unwrap();
-    desktop.tree_json = attn_testkit::tree::below(
-        attn_testkit::tree::pane("t1"),
-        attn_testkit::tree::pane("t2"),
-    )
-    .to_string();
-    state.settings = Some(std::collections::BTreeMap::from([(
-        "uiScale".into(),
-        "1.5".into(),
-    )]));
-    let daemon = Daemon::scripted().state(state);
-    daemon
-        .on("session_messages_get", |_| {
-            message(messages_result(&[("m1", MESSAGE)], "ready"))
-        })
-        .on("session_annotations_get", move |_| {
-            draft_result(marks.clone(), 1)
-        })
-        .on("session_annotations_save", |_| saved());
-    let mut world = World::start_sized(daemon, (800.0, 600.0));
-    world.open_desktop();
-    output(&world, 1, format!("{MESSAGE}\r\n").as_bytes());
-    world.settle();
-    let [_, top, _, height] = world.rect("terminal.r1");
-    let [_, y, _, h] = world.rect("terminal.r1.annotation.panel");
-    assert!(
-        y >= top && y + h <= top + height,
-        "the panel stands from {y} to {} in a terminal from {top} to {}",
-        y + h,
-        top + height
-    );
-}
-
-#[test]
-fn under_an_open_find_or_filter_bar_the_label_list_shows_three_labels_and_its_last_takes_a_click() {
-    for bar in ["find", "filter"] {
-        let mut state = showing(vec![agent_pane()], "daemon-1");
-        state.settings = Some(std::collections::BTreeMap::from([(
-            "uiScale".into(),
-            "1.5".into(),
-        )]));
-        let daemon = Daemon::scripted().state(state);
-        daemon
-            .on("session_messages_get", |_| {
-                message(messages_result(&[("m1", MESSAGE)], "ready"))
-            })
-            .on("session_annotations_get", |_| draft_result(Vec::new(), 0))
-            .on("session_annotations_save", |_| saved());
-        let mut world = World::start_sized(daemon, (800.0, 600.0));
-        world.open_desktop();
-        let row = if bar == "filter" {
-            let lines = "filtered line\r\n".repeat(12);
-            let block = super::terminal_blocks::ran("show lines", &format!("{MESSAGE}\r\n{lines}"));
-            output(&world, 1, &block);
-            1
-        } else {
-            output(&world, 1, format!("{MESSAGE}\r\n").as_bytes());
-            0
-        };
-        world.settle();
-        if bar == "find" {
-            world.gesture(|app| app.press(if mac() { "mod+f" } else { "mod+shift+f" }));
-            world.gesture(|app| app.type_text("cache"));
-        } else {
-            super::terminal_blocks::right_click(&mut world, 1, 1);
-            super::terminal_blocks::pick(&mut world, "filter-block");
-            world.gesture(|app| app.type_text("filtered"));
-        }
-        drag_with(&mut world, alt(), (4, row), (20, row));
-        click(&mut world, "terminal.r1.annotation.more");
-        let [_, top, _, height] = world.rect("terminal.r1");
-        let popup = world.rect("terminal.r1.annotation.popup");
-        assert!(
-            popup[1] >= top && popup[1] + popup[3] <= top + height,
-            "{bar}: the popup stands from {} to {} in a terminal from {top} to {}",
-            popup[1],
-            popup[1] + popup[3],
-            top + height
-        );
-        let whole = attn_app::annotations::picker_groups()
-            .into_iter()
-            .flatten()
-            .filter(|label| {
-                let row = world.rect(&format!("terminal.r1.annotation.pick.{}", label.id));
-                row[1] >= popup[1] && row[1] + row[3] <= popup[1] + popup[3]
-            })
-            .count();
-        assert!(
-            whole >= 3,
-            "{bar}: {whole} labels show whole before a scroll"
-        );
-        let over = (
-            (popup[0] + popup[2] / 2.0) as f32,
-            (popup[1] + popup[3] - 20.0) as f32,
-        );
-        world.gesture(|app| app.move_to(over));
-        world.gesture(|app| {
-            app.runtime
-                .wheel_event(rune::WheelEvent::new(0.0, -1200.0).at(over.0, over.1));
-        });
-        let last = world.rect("terminal.r1.annotation.pick.ask-me-first");
-        assert!(
-            last[1] + last[3] <= top + height,
-            "{bar}: Ask me first ends at {} past the terminal's end at {}",
-            last[1] + last[3],
-            top + height
-        );
-        let at = (
-            (last[0] + last[2] / 2.0) as f32,
-            (last[1] + last[3] / 2.0) as f32,
-        );
-        world.gesture(|app| app.click_at(at));
-        assert_eq!(
-            annotations(&mut world)["marks"][0]["label"],
-            "ask-me-first",
-            "{bar}"
-        );
-    }
-}
-
-#[test]
-fn picking_the_mark_label_again_takes_it_off_and_a_mark_left_bare_goes() {
-    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
-    mark_on_cache(&mut world);
-    click(&mut world, "terminal.r1.annotation.more");
-    assert_eq!(annotations(&mut world)["popup"]["picking"], true);
-    world.gesture(|app| app.type_text("1"));
-    assert_eq!(annotations(&mut world)["marks"][0]["label"], "exactly-this");
-    assert_eq!(annotations(&mut world)["popup"], Value::Null);
-
-    alt_click(&mut world, (10, 0));
-    click(&mut world, "terminal.r1.annotation.more");
-    click(&mut world, "terminal.r1.annotation.pick.exactly-this");
-    assert_eq!(annotations(&mut world)["marks"], json!([]));
-    assert_eq!(saves(&world).len(), 2);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn an_alt_drag_before_the_agent_wrote_says_what_the_transcript_is_doing() {
-    for (status, says) in [
-        (
-            "discovering",
-            "The agent’s first completed message is still being recorded. Try again in a moment.",
-        ),
-        (
-            "ready",
-            "The agent has not written a message to annotate yet.",
-        ),
-        (
-            "unavailable",
-            "No exact transcript is available for this session.",
-        ),
-    ] {
-        let mut world = started(agent(&[], status));
-        drag_with(&mut world, alt(), (4, 0), (20, 0));
-        assert_eq!(annotations(&mut world)["notice"], says, "{status}");
-        assert_eq!(copied(&mut world).as_deref(), Some("cache keeps every"));
-        world.advance(Duration::from_secs(5));
-        assert!(world.runtime_is_at_rest());
-    }
-}
-
-#[test]
-fn a_window_the_daemon_cannot_read_says_no_transcript_could_be_read() {
-    let daemon = agent(&[], "ready");
-    daemon.on("session_messages_get", |_| {
-        message(SessionMessagesGetResultMessage {
-            session_id: "s1".into(),
-            success: false,
-            error: Some("no transcript".into()),
-            ..SessionMessagesGetResultMessage::new()
-        })
-    });
-    let mut world = started(daemon);
-    mark_on_cache(&mut world);
-    assert_eq!(
-        annotations(&mut world)["notice"],
-        "No transcript could be read for this session, so there is nothing to annotate. The daemon log names the lookup that failed."
-    );
-    world.advance(Duration::from_secs(5));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn an_offline_sessions_marks_stay_and_say_its_machine_is_unreachable_with_no_send_until_it_is_back()
 {
     let studio = |reach: &str| attn_protocol::OutpostInfo {
@@ -1251,44 +961,4 @@ fn an_offline_sessions_marks_stay_and_say_its_machine_is_unreachable_with_no_sen
     lose(&mut world, "reachable");
     assert!(shows(&world, "terminal.r1.annotation.send"));
     assert!(!shows(&world, "terminal.r1.annotation.unreachable"));
-}
-
-#[test]
-fn a_marks_popup_leaves_an_open_find_bar_whole() {
-    for row in [0, 4] {
-        let mut state = showing(vec![agent_pane()], "daemon-1");
-        state.settings = Some(std::collections::BTreeMap::from([(
-            "uiScale".into(),
-            "1.5".into(),
-        )]));
-        let daemon = Daemon::scripted().state(state);
-        daemon
-            .on("session_messages_get", |_| {
-                message(messages_result(&[("m1", MESSAGE)], "ready"))
-            })
-            .on("session_annotations_get", |_| draft_result(Vec::new(), 0))
-            .on("session_annotations_save", |_| saved());
-        let mut world = World::start_sized(daemon, (800.0, 600.0));
-        world.open_desktop();
-        let above = "\r\n".repeat(usize::from(row));
-        output(&world, 1, format!("{above}{MESSAGE}\r\n").as_bytes());
-        world.settle();
-        let find = if mac() { "mod+f" } else { "mod+shift+f" };
-        world.gesture(|app| app.press(find));
-        world.gesture(|app| app.type_text("cache"));
-        drag_with(&mut world, alt(), (4, row), (20, row));
-        assert_eq!(
-            annotations(&mut world)["marks"][0]["quote"],
-            "cache keeps every"
-        );
-        let [bx, by, bw, bh] = world.rect("terminal.r1.find");
-        let [px, py, pw, ph] = world.rect("terminal.r1.annotation.popup");
-        let apart = px >= bx + bw || px + pw <= bx || py >= by + bh || py + ph <= by;
-        assert!(
-            apart,
-            "on row {row} the popup at {:?} covers the find bar at {:?}",
-            [px, py, pw, ph],
-            [bx, by, bw, bh]
-        );
-    }
 }

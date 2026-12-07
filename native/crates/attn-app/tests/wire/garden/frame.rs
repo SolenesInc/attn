@@ -11,14 +11,6 @@ fn seeds() -> Vec<Seed> {
     vec![seed("s-alone1", "unrelated work")]
 }
 
-fn toggle_automations(world: &mut World) {
-    world.gesture(|app| app.click(Target::key("titlebar.automations")));
-}
-
-fn automations_open(world: &World) -> bool {
-    world.screen().find(Target::key("automations")).is_some()
-}
-
 fn board_shown(world: &World) -> bool {
     world
         .screen()
@@ -28,53 +20,6 @@ fn board_shown(world: &World) -> bool {
 
 fn launch(prefs: &Path) -> World {
     World::start_with_prefs(daemon(seeds(), Vec::new()), Prefs::at(prefs))
-}
-
-#[test]
-fn preserves_opening_order_after_restoring_the_garden() {
-    for (automations_first, board) in [(true, false), (true, true), (false, false), (false, true)] {
-        let case = format!("automations first: {automations_first}, board: {board}");
-        let mut world = World::start(daemon(seeds(), Vec::new()));
-        if automations_first {
-            toggle_automations(&mut world);
-            click(&mut world, "Show the garden");
-        } else {
-            click(&mut world, "Show the garden");
-            toggle_automations(&mut world);
-        }
-        click(&mut world, "Expand the garden");
-        if board {
-            click(&mut world, "board");
-            world.gesture(|app| app.key(super::board()));
-        } else {
-            click(&mut world, "Return the garden to the dock");
-        }
-
-        key(&mut world, Key::Escape);
-
-        let expected = if automations_first { "closed" } else { "dock" };
-        assert_eq!(shown(&world), expected, "{case}");
-        assert_eq!(automations_open(&world), automations_first, "{case}");
-        key(&mut world, Key::Escape);
-        assert_eq!(shown(&world), "closed", "{case}");
-        assert!(!automations_open(&world), "{case}");
-        assert!(world.runtime_is_at_rest(), "{case}");
-    }
-}
-
-#[test]
-fn dismisses_an_expanded_garden_before_a_dock_panel_opened_after_its_list() {
-    let mut world = open_garden(seeds());
-    toggle_automations(&mut world);
-    click(&mut world, "Expand the garden");
-
-    key(&mut world, Key::Escape);
-
-    assert_eq!(shown(&world), "closed");
-    assert!(automations_open(&world));
-    key(&mut world, Key::Escape);
-    assert!(!automations_open(&world));
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

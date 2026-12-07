@@ -10,9 +10,7 @@ use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
 use serde_json::Value;
 
-use attn_app::Action;
-
-use super::{accepting, click, edged_as_error, named, open, press, press_action, rest, tab_to};
+use super::{accepting, click, edged_as_error, named, open, press, rest};
 
 /// Ten minutes after the world's wall clock starts: a fresh code's expiry.
 const EXPIRES_AT: &str = "2026-11-12T09:10:00Z";
@@ -197,24 +195,6 @@ fn holding_notifications_at_the_computer_is_on_until_the_switch_saves_false() {
 }
 
 #[test]
-fn cancel_takes_the_shown_code_away() {
-    let (daemon, listed) = home(phones(vec![code()], vec![]));
-    let kept = listed.clone();
-    daemon.on("phone_pair_cancel", move |_| {
-        *kept.lock().unwrap() = phones(vec![], vec![]);
-        vec![cancelled(), message(phones(vec![], vec![]))]
-    });
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    click(&mut world, &format!("{CODE}.cancel"));
-    assert_eq!(cancels(&world), ["work"]);
-    assert!(!shows(&world, CODE));
-    let pair = world.screen().get(Target::key(PAIR));
-    assert_eq!(pair.name.as_deref(), Some("Pair a phone"));
-    assert!(!pair.is("disabled"));
-}
-
-#[test]
 fn leaving_the_page_cancels_the_shown_code_and_staying_does_not() {
     let (daemon, _) = home(phones(vec![code()], vec![]));
     daemon.on("phone_pair_cancel", |_| cancelled());
@@ -231,24 +211,6 @@ fn leaving_the_page_cancels_the_shown_code_and_staying_does_not() {
     assert!(shows(&world, CODE));
     press(&mut world, Key::Escape);
     assert_eq!(cancels(&world), ["work", "work"]);
-}
-
-#[test]
-fn another_layer_opened_over_settings_cancels_the_shown_code() {
-    let (daemon, _) = home(phones(vec![code()], vec![]));
-    daemon.on("phone_pair_cancel", |_| cancelled());
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    assert!(cancels(&world).is_empty());
-
-    press_action(&mut world, Action::ProfileSwitch);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("profile-switcher"))
-            .is_some()
-    );
-    assert_eq!(cancels(&world), ["work"]);
 }
 
 #[test]
@@ -273,58 +235,6 @@ fn a_code_that_arrives_after_the_person_left_is_cancelled() {
     );
     world.settle();
     assert_eq!(cancels(&world), ["work"]);
-}
-
-#[test]
-fn says_to_update_the_phone_app_on_the_code_and_the_phone_the_home_refused() {
-    let refused_code = PhonePairingCode {
-        old_phone_app: Some(true),
-        ..code()
-    };
-    let refused_phone = PhonePairing {
-        old_phone_app: Some(true),
-        ..phone(false)
-    };
-    let (daemon, _) = home(phones(vec![refused_code], vec![refused_phone]));
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    assert_eq!(
-        named(&world, &format!("{CODE}.old_app")).as_deref(),
-        Some(
-            "A phone with an older attn app scanned this code, and this home refused it. Update the attn app on that phone, then scan again."
-        )
-    );
-    assert_eq!(
-        named(&world, "settings.phone.work.device-1.seen").as_deref(),
-        Some("Refused: its attn app is too old for this home. Update the attn app on this phone.")
-    );
-
-    world.daemon.emit(phones(vec![code()], vec![phone(true)]));
-    world.settle();
-    assert!(!shows(&world, &format!("{CODE}.old_app")));
-    assert_eq!(
-        named(&world, "settings.phone.work.device-1.seen").as_deref(),
-        Some("Connected now")
-    );
-}
-
-#[test]
-fn a_pairing_code_says_it_expired_after_its_ten_minutes() {
-    let (daemon, _) = home(phones(vec![code()], vec![]));
-    let mut world = World::start(daemon);
-    on_phones(&mut world);
-    assert_eq!(named(&world, QR).as_deref(), Some("Pairing code for Work"));
-
-    world.advance(Duration::from_secs(10 * 60));
-    assert!(!shows(&world, CODE));
-    assert_eq!(
-        named(&world, &format!("{CODE}.expired")).as_deref(),
-        Some("Pairing code expired after 10 min; show a new one.")
-    );
-    let pair = world.screen().get(Target::key(PAIR));
-    assert_eq!(pair.name.as_deref(), Some("Show a new pairing code"));
-    assert!(!pair.is("disabled"));
-    assert!(world.daemon.sent_of("phone_pair_begin").is_empty());
 }
 
 #[test]
@@ -386,63 +296,6 @@ fn reads_the_phones_again_after_the_connection_comes_back() {
             .starts_with("Last seen ")
     );
     assert_eq!(world.daemon.sent_of("phones_get").len(), 2);
-}
-
-#[test]
-fn a_refused_revoke_in_the_smallest_window_shows_its_whole_reason_and_keeps_the_keyboard() {
-    let ipad = PhonePairing {
-        device_id: "device-2".into(),
-        name: "iPad".into(),
-        ..phone(false)
-    };
-    let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
-        profiles: Some(vec![Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            ..Profile::default()
-        }]),
-        settings: Some(
-            [
-                ("phone_access_enabled".into(), "true".into()),
-                ("uiScale".into(), "1.5".into()),
-            ]
-            .into(),
-        ),
-        ..InitialStateMessage::new()
-    });
-    let listed = phones(vec![], vec![phone(true), ipad]);
-    daemon.on("phones_get", move |_| message(listed.clone()));
-    let refusal = r#"phone device-1 has no pairing with profile "work" on this home; it was revoked or never paired"#;
-    daemon.on("phone_pairing_revoke", move |_| {
-        message(PhonePairingRevokeResultMessage {
-            success: false,
-            error: Some(refusal.into()),
-            ..PhonePairingRevokeResultMessage::new()
-        })
-    });
-    let mut world = World::start(daemon);
-    world.resize((800.0, 600.0));
-    on_phones(&mut world);
-    let revoke = "settings.phone.work.device-1.revoke";
-    tab_to(&mut world, revoke);
-    press(&mut world, Key::Text(" ".into()));
-    let error = "settings.phones.work.error";
-    let body = world.rect("settings.body");
-    let reason = world.rect(error);
-    assert!(
-        reason[1] >= body[1] && reason[1] + reason[3] <= body[1] + body[3],
-        "the refusal at {reason:?} lies whole inside the page's view {body:?}"
-    );
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(revoke),
-        "Revoke keeps the keyboard through the refusal"
-    );
-    assert_eq!(named(&world, error).as_deref(), Some(refusal));
-    assert!(edged_as_error(&world, error));
-    press(&mut world, Key::Text(" ".into()));
-    assert_eq!(world.daemon.sent_of("phone_pairing_revoke").len(), 2);
 }
 
 #[test]

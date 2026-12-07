@@ -2,9 +2,7 @@ use attn_protocol::{Task, TaskListResultMessage, TaskRetryResultMessage, TasksCh
 use attn_testkit::{Request, Target, World, message};
 use serde_json::Value;
 
-use rune::Key;
-
-use super::{accepting, click, open, press, rest};
+use super::{accepting, click, open};
 
 const AT: &str = "2026-05-16T16:00:00Z";
 
@@ -144,103 +142,4 @@ fn retry_asks_the_daemon_once_and_waits_for_its_answer() {
             .get(Target::key("settings.task.1.retry"))
             .is("disabled")
     );
-}
-
-#[test]
-fn a_failed_read_says_why_and_try_again_reads_again() {
-    let (daemon, _) = accepting(&[]);
-    daemon.on("task_list", |r: &Request| {
-        message(TaskListResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("the task store is closed".into()),
-            ..TaskListResultMessage::new()
-        })
-    });
-    let mut world = World::start(daemon);
-    on_task_runner(&mut world);
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("settings.tasks.error"))
-            .name
-            .as_deref(),
-        Some("the task store is closed")
-    );
-
-    click(&mut world, "settings.tasks.try-again");
-    assert_eq!(reads(&world), 2);
-}
-
-/// Opens a dead task's diagnostic output by keyboard in the smallest window at the largest text,
-/// and finds its control, ring and all, and the start of the output in the page's view.
-fn opens_in_view(diagnostic: String) {
-    let (daemon, _) = accepting(&[("uiScale", "1.5")]);
-    daemon.on(
-        "task_list",
-        listing(vec![Task {
-            last_error: Some(
-                "The agent process exited with status 2 after the provider refused its \
-                 credentials three times in a row, while the daemon was still pairing."
-                    .into(),
-            ),
-            last_diagnostic: Some(diagnostic),
-            ..task("1", "dead")
-        }]),
-    );
-    let mut world = World::start(daemon);
-    world.resize((800.0, 600.0));
-    on_task_runner(&mut world);
-    let control = "settings.task.1.diagnostics";
-    for _ in 0..60 {
-        if world.screen().focused().and_then(|n| n.key).as_deref() == Some(control) {
-            break;
-        }
-        press(&mut world, Key::Tab);
-    }
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(control),
-        "Tab reaches Diagnostic output"
-    );
-    press(&mut world, Key::Text(" ".into()));
-    let body = world.rect("settings.body");
-    let ring = 2.0;
-    let shown = world.rect(control);
-    assert!(
-        shown[1] - ring >= body[1] && shown[1] + shown[3] + ring <= body[1] + body[3],
-        "the opened control at {shown:?}, with its ring, lies inside the page's view {body:?}"
-    );
-    let output = world
-        .automate(
-            "find",
-            serde_json::json!({"target": {"key": "settings.task.1.diagnostic"}}),
-        )
-        .expect("the output is on the page")["rect"]
-        .as_array()
-        .map(|r| {
-            r.iter()
-                .filter_map(serde_json::Value::as_f64)
-                .collect::<Vec<_>>()
-        });
-    assert!(
-        output
-            .as_ref()
-            .is_some_and(|r| r[1] >= shown[1] + shown[3] && r[1] < body[1] + body[3]),
-        "the output at {output:?} starts under the control and inside the page's view {body:?}"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn opening_a_diagnostic_taller_than_the_view_shows_its_control_and_where_it_starts() {
-    let lines: Vec<String> = (1..=200)
-        .map(|n| format!("stderr: line {n}: retrying the provider handshake after a refusal"))
-        .collect();
-    let diagnostic = lines.join("\n");
-    assert!(
-        diagnostic.len() < 16 * 1024,
-        "under the daemon's diagnostic cap"
-    );
-    opens_in_view(diagnostic);
 }

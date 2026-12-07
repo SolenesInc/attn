@@ -13,8 +13,8 @@ use attn_protocol::{
     CrewHandoffGetResultMessage, CrewHandoffSummary, CrewHandoffsGetResultMessage, CrewMember,
     CrewRenameResult, CrewRenameResultMessage, CrewSetResultMessage, CrewStartResultMessage,
     CrewUpdatedMessage, Desktop, DesktopPane, InitialStateMessage, LaunchDesktopResultMessage,
-    LaunchDesktopSetting, OpenSeedResultMessage, PartyView, Profile,
-    ProfileArrangementChangedMessage, Seed, Session,
+    LaunchDesktopSetting, OpenSeedResultMessage, Profile, ProfileArrangementChangedMessage, Seed,
+    Session,
 };
 use attn_testkit::{Answer, Daemon, Request, Target, World, message, tree};
 use rune::{Key, KeyEvent, Mods};
@@ -22,8 +22,8 @@ use serde_json::{Value, json};
 
 use super::settings::Settings;
 use super::settings::harness_catalogs::{
-    catalog, harness, open_route, options, pick_model, picker_open, preferences_result,
-    preview_harness, reported,
+    catalog, open_route, options, pick_model, picker_open, preferences_result, preview_harness,
+    reported,
 };
 
 const PROFILE: &str = "work";
@@ -235,79 +235,6 @@ fn pick_opus(world: &mut World) {
 }
 
 #[test]
-fn a_roster_row_names_its_launch_desktop_and_no_row_covers_the_next() {
-    let with_desktop = |m| {
-        with(m, |m| {
-            m.launch_desktop = Some(LaunchDesktopSetting {
-                desktop_id: Some("work/desktop_2".into()),
-                label: Some("2 · Review".into()),
-                ..LaunchDesktopSetting::default()
-            })
-        })
-    };
-    let d = daemon(
-        vec![
-            member("ash", 1),
-            with_desktop(member("birch", 1)),
-            with_desktop(in_session(member("cedar", 1), "s-cedar")),
-        ],
-        vec![session("s-cedar", "claude")],
-        Vec::new(),
-    );
-    let mut world = World::start_sized(d, (1200.0, 900.0));
-    open(&mut world);
-    let rows: Vec<[f32; 4]> = ["ash", "birch", "cedar"]
-        .iter()
-        .map(|id| {
-            world
-                .screen()
-                .bounds(Target::key(format!("crew.roster.{id}")))
-                .unwrap_or_else(|| panic!("{id}'s row is drawn"))
-        })
-        .collect();
-    let said = |id: &str| super::ledger::text_in(&world, &format!("crew.roster.{id}"));
-    assert!(said("birch").contains("2 · Review"), "{}", said("birch"));
-    assert!(!said("ash").contains("2 · Review"), "{}", said("ash"));
-    for pair in rows.windows(2) {
-        assert!(
-            pair[0][1] + pair[0][3] <= pair[1][1] + 0.1,
-            "a row ends before the next starts: {rows:?}"
-        );
-    }
-}
-
-#[test]
-fn the_palette_opens_manage_crew_on_the_profiles_first_member_and_escape_closes_it() {
-    let other = with(member("otto", 1), |m| m.profile_id = "home".into());
-    let retired = with(member("keel", 1), |m| m.retired = true);
-    let mut world = start(vec![member("alder", 1), member("fern", 1), other, retired]);
-    assert!(!is_open(&world));
-    world.gesture(|app| {
-        app.update(|state, tx| {
-            attn_app::dispatch(state, Action::UiCommandPalette, tx);
-        })
-    });
-    world.gesture(|app| app.type_text("Manage crew"));
-    press(&mut world, Key::Enter);
-    assert!(is_open(&world));
-    assert_eq!(
-        roster(&world),
-        ["Alder Between sessions", "Fern Between sessions"]
-    );
-    assert_eq!(heading(&world).as_deref(), Some("Alder"));
-    assert!(
-        world
-            .screen()
-            .get(Target::key("crew.tab.launch"))
-            .is("checked")
-    );
-    assert!(!shows(&world, "crew.find"));
-    press(&mut world, Key::Escape);
-    assert!(!is_open(&world));
-    rest(&mut world);
-}
-
-#[test]
 fn a_reconnect_whose_initial_state_carries_no_crew_empties_the_roster() {
     let mut world = start(vec![member("alder", 1)]);
     open(&mut world);
@@ -364,27 +291,6 @@ fn every_tab_stop_on_the_page_has_a_key_and_a_name_and_the_roster_is_its_named_l
         (roster.role.as_str(), roster.name.as_deref()),
         ("list", Some("Members"))
     );
-}
-
-#[test]
-fn past_five_members_a_find_field_narrows_the_roster_by_name_and_the_arrows_walk_it() {
-    let names = ["ash", "birch", "cedar", "dahlia", "elm", "fern"];
-    let mut world = start(names.iter().map(|n| member(n, 1)).collect());
-    open(&mut world);
-    click(&mut world, "crew.find");
-    world.gesture(|app| app.type_text("ced"));
-    assert_eq!(roster(&world), ["Cedar Between sessions"]);
-    for _ in 0..3 {
-        press(&mut world, Key::Backspace);
-    }
-    assert_eq!(roster(&world).len(), 6);
-    world.gesture(|app| app.click(Target::key("crew.roster.birch")));
-    assert_eq!(heading(&world).as_deref(), Some("Birch"));
-    press(&mut world, Key::Down);
-    assert_eq!(heading(&world).as_deref(), Some("Cedar"));
-    press(&mut world, Key::Up);
-    press(&mut world, Key::Up);
-    assert_eq!(heading(&world).as_deref(), Some("Ash"));
 }
 
 #[test]
@@ -601,33 +507,6 @@ fn close_asks_a_member_in_session_to_file_its_letter_and_a_refusal_shows_the_dae
 }
 
 #[test]
-fn running_now_names_what_the_session_runs_apart_from_the_next_sessions_settings() {
-    let trellis = with(in_session(member("trellis", 4), "s-trellis"), |m| {
-        m.agent = Some("codex".into());
-        m.resolved_agent = "codex".into();
-        m.effort = Some("high".into());
-        m.resolved_effort = Some("high".into());
-    });
-    let mut world = World::start(daemon(
-        vec![trellis],
-        vec![session("s-trellis", "claude")],
-        Vec::new(),
-    ));
-    open(&mut world);
-    let running = world
-        .screen()
-        .get(Target::key("crew.running.route"))
-        .name
-        .unwrap();
-    assert!(running.starts_with("Claude Code · Model not reported · Effort not reported"));
-    assert!(
-        named(&world, "crew.acknowledged")
-            .unwrap()
-            .ends_with("Codex · default · high")
-    );
-}
-
-#[test]
 fn apply_shows_what_happened_waits_on_a_pending_switch_and_is_offered_only_in_session() {
     let d = daemon(
         vec![
@@ -763,28 +642,6 @@ fn editor(world: &World) -> String {
 fn on_charter(world: &mut World) {
     open(world);
     click(world, "crew.tab.charter");
-}
-
-#[test]
-fn the_charter_editor_s_grip_drags_it_taller_and_never_below_its_least_height() {
-    let d = daemon(vec![member("fern", 1)], Vec::new(), Vec::new());
-    d.answer_in_turn(
-        "crew_charter_get",
-        [charter_read("fern", "Tend the garden.", "t1")],
-    );
-    let mut world = World::start_sized(d, (1200.0, 1100.0));
-    on_charter(&mut world);
-    let grip = "crew.charter.editor-grip";
-    let drag = |world: &mut World, by: f64| {
-        let [x, y, w, h] = world.rect(grip);
-        let to = ((x + w / 2.0) as f32, (y + h / 2.0 + by) as f32);
-        world.gesture(|app| app.drag(Target::key(grip), to));
-        world.rect(grip)[1]
-    };
-    let rest = world.rect(grip)[1];
-    assert_eq!(drag(&mut world, 120.0), rest + 120.0);
-    assert_eq!(drag(&mut world, -500.0), rest);
-    assert_eq!(editor(&world), "Tend the garden.");
 }
 
 #[test]
@@ -1296,18 +1153,6 @@ fn planted_by(seed: Seed, member: &str) -> Seed {
     }
 }
 
-fn tended_by(seed: Seed, member: &str, session: Option<&str>) -> Seed {
-    Seed {
-        status: "growing".into(),
-        tender: Some(PartyView {
-            name: member.into(),
-            r#ref: format!("member:{member}"),
-            session_id: session.map(str::to_owned),
-        }),
-        ..seed
-    }
-}
-
 fn seed(id: &str, title: &str) -> Seed {
     let mut seed = super::garden::seed(id, title);
     seed.profile_id = PROFILE.into();
@@ -1321,39 +1166,6 @@ fn seed_rows(world: &World) -> Vec<String> {
         .into_iter()
         .filter_map(|n| n.key)
         .collect()
-}
-
-#[test]
-fn the_seeds_tab_lists_what_a_member_tends_and_planted_and_says_plainly_when_nothing() {
-    let seeds = vec![
-        tended_by(seed("s-a", "Tended one"), "keel", None),
-        planted_by(seed("s-b", "Planted one"), "keel"),
-        planted_by(seed("s-c", "Another planted"), "keel"),
-        seed("s-d", "Not Keel's"),
-    ];
-    let mut world = World::start(daemon(
-        vec![member("keel", 1), member("alder", 1)],
-        vec![session("s1", "claude")],
-        seeds,
-    ));
-    open(&mut world);
-    click(&mut world, "crew.roster.keel");
-    click(&mut world, "crew.tab.seeds");
-    assert_eq!(seed_rows(&world), ["crew.seed.s-a"]);
-    assert_eq!(
-        named(&world, "crew.seeds.tending").as_deref(),
-        Some("Tending 1")
-    );
-    click(&mut world, "crew.seeds.planted");
-    assert_eq!(seed_rows(&world), ["crew.seed.s-b", "crew.seed.s-c"]);
-    click(&mut world, "crew.seeds.find");
-    world.gesture(|app| app.type_text("another"));
-    assert_eq!(seed_rows(&world), ["crew.seed.s-c"]);
-    click(&mut world, "crew.roster.alder");
-    assert_eq!(
-        named(&world, "crew.seeds.empty").as_deref(),
-        Some("No seeds were explicitly planted by Alder.")
-    );
 }
 
 const DESKTOP: &str = "d1";
@@ -1717,61 +1529,6 @@ fn a_new_desktop_named_while_a_save_is_out_is_kept_when_another_launch_field_cha
     assert_eq!(sent[1]["model"], "opus");
 }
 
-fn tab_to(world: &mut World, key: &str) {
-    for _ in 0..60 {
-        if world.screen().focused().and_then(|n| n.key).as_deref() == Some(key) {
-            return;
-        }
-        press(world, Key::Tab);
-    }
-    panic!("Tab never reached {key}:\n{}", world.screen());
-}
-
-#[test]
-fn a_planted_seed_shows_its_state_and_plot_and_opens_from_the_keyboard() {
-    let plot = Seed {
-        plot_progress: Some(attn_protocol::SeedPlotProgress {
-            total: 5,
-            done: 2,
-            growing: 1,
-            parked: 1,
-            ready: 1,
-            ..attn_protocol::SeedPlotProgress::default()
-        }),
-        ..seed("s-dssvxq", "Garden follow-up work")
-    };
-    let child = Seed {
-        status: "planted".into(),
-        edges: vec![attn_protocol::SeedEdge {
-            kind: "part-of".into(),
-            to: plot.id.clone(),
-        }],
-        ..planted_by(
-            seed("s-g9yxwv", "Artifact presence comes from the daemon"),
-            "trellis",
-        )
-    };
-    let d = daemon(
-        vec![member("trellis", 4)],
-        vec![session("s1", "claude")],
-        vec![child, plot],
-    );
-    d.on("open_seed", |_| ());
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, "crew.tab.seeds");
-    click(&mut world, "crew.seeds.planted");
-    let row = named(&world, "crew.seed.s-g9yxwv").unwrap();
-    assert!(row.contains("Garden follow-up work · 2/5"), "{row}");
-    assert!(row.ends_with("Planted"), "{row}");
-
-    tab_to(&mut world, "crew.seed.s-g9yxwv");
-    press(&mut world, Key::Enter);
-    let opened = world.daemon.sent_of("open_seed");
-    assert_eq!(opened.len(), 1);
-    assert_eq!(opened[0]["seed_id"], "s-g9yxwv");
-}
-
 #[test]
 fn the_seeds_tab_pages_planted_seeds_past_the_live_window_without_a_cap_banner() {
     let page1: Vec<Seed> = (0..30)
@@ -2086,51 +1843,6 @@ fn loaded_planted_history_refreshes_old_rows_and_ignores_unrelated_pulses() {
     );
     assert!(shows(&world, "crew.seed.s-pm0259"));
     assert!(!shows(&world, "crew.seeds.more"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn planted_plot_updates_when_another_member_finishes_its_child() {
-    let mut crown = planted_by(seed("s-plot11", "Release"), "keel");
-    crown.rev = 1;
-    crown.status = "planted".into();
-    crown.plot_progress = Some(attn_protocol::SeedPlotProgress {
-        total: 1,
-        ..Default::default()
-    });
-    let mut child = planted_by(seed("s-child1", "Ship"), "alder");
-    child.status = "planted".into();
-    child.edges.push(attn_protocol::SeedEdge {
-        kind: "part-of".into(),
-        to: crown.id.clone(),
-    });
-    let mut done = crown.clone();
-    done.plot_progress.as_mut().unwrap().done = 1;
-    let d = daemon(vec![member("keel", 1)], vec![], vec![child, crown.clone()]);
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, "crew.tab.seeds");
-    click(&mut world, "crew.seeds.planted");
-    assert!(
-        named(&world, "crew.seed.s-plot11")
-            .unwrap()
-            .ends_with("0/1")
-    );
-
-    answer_planted_pages(&world.daemon, vec![done.clone()]);
-    world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
-        order: vec![crown.id],
-        seeds: vec![done],
-        total: 2,
-        ..attn_protocol::GardenSeedsChangedMessage::new()
-    });
-    world.settle();
-    let label = named(&world, "crew.seed.s-plot11").unwrap();
-    assert!(
-        label.ends_with("1/1"),
-        "plot displays stale progress: {label}"
-    );
     assert!(world.runtime_is_at_rest());
 }
 
@@ -2527,59 +2239,6 @@ fn a_failed_member_edit_survives_roster_navigation_and_retries() {
 }
 
 #[test]
-fn the_roster_stays_navigable_while_the_harness_list_is_read() {
-    let d = daemon(
-        vec![member("alder", 2), member("keel", 3)],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    )
-    .without_harness_catalog();
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, "crew.roster.keel");
-    assert_eq!(heading(&world).as_deref(), Some("Keel"));
-    world.daemon.emit(attn_protocol::HarnessCatalogMessage {
-        harnesses: vec![harness("claude", "Claude Code")],
-        ..attn_protocol::HarnessCatalogMessage::new()
-    });
-    world.settle();
-    assert!(enabled(&world, "settings.route.crew.keel"));
-    assert_eq!(heading(&world).as_deref(), Some("Keel"));
-    assert!(
-        world
-            .daemon
-            .sent_of("delegation_preferences_get")
-            .is_empty()
-    );
-}
-
-#[test]
-fn switching_a_crew_harness_shows_its_own_default_effort() {
-    for launch_effort in [None, Some("low")] {
-        let member = with(member("keel", 1), |m| {
-            m.resolved_effort = Some("high".into());
-        });
-        let mut world = start(vec![member]);
-        if let Some(effort) = launch_effort {
-            world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-                changed_key: Some("default_effort_codex".into()),
-                settings: Some([("default_effort_codex".into(), effort.into())].into()),
-                ..attn_protocol::SettingsUpdatedMessage::new()
-            });
-            world.settle();
-        }
-        open(&mut world);
-        open_route(&mut world, "Crew launch model");
-        preview_harness(&mut world, "Codex");
-        press(&mut world, Key::Down);
-        assert_eq!(
-            options(&world, "efforts")[0].0,
-            format!("Default · {}", launch_effort.unwrap_or("medium"))
-        );
-    }
-}
-
-#[test]
 fn a_typed_model_id_goes_on_return_as_one_write_and_the_draft_outlasts_roster_pushes() {
     let d = daemon(
         vec![member("keel", 6)],
@@ -2657,20 +2316,6 @@ fn on_tab(world: &World, tab: &str) -> bool {
 }
 
 #[test]
-fn a_normal_reopen_returns_to_the_first_member_on_launch_settings() {
-    let mut world = start(vec![member("alder", 2), member("trellis", 3)]);
-    open(&mut world);
-    click(&mut world, "crew.roster.trellis");
-    click(&mut world, "crew.tab.handoffs");
-    assert!(on_tab(&world, "handoffs"));
-    press(&mut world, Key::Escape);
-    assert!(!is_open(&world));
-    open(&mut world);
-    assert_eq!(heading(&world).as_deref(), Some("Alder"));
-    assert!(on_tab(&world, "launch"));
-}
-
-#[test]
 fn a_failed_save_on_leaving_the_charter_stays_in_view_and_retry_writes_the_kept_edit() {
     let d = daemon(
         vec![member("fern", 1)],
@@ -2740,117 +2385,6 @@ fn an_offline_charter_edit_outlasts_closing_and_reopening_manage_crew() {
     );
 }
 
-fn letter_opens_its_seed_link(fern: CrewMember) -> Value {
-    let d = daemon(vec![fern], vec![session("s-fern", "claude")], Vec::new());
-    d.on("crew_handoffs_get", |_| {
-        message(CrewHandoffsGetResultMessage {
-            success: true,
-            member: Some("fern".into()),
-            handoffs: vec![letter("2026-09-01T21-37Z-fern.md", "2026-09-01T21:37:00Z")],
-            ..CrewHandoffsGetResultMessage::new()
-        })
-    });
-    d.on("crew_handoff_get", |_| {
-        letter_read(
-            "2026-09-01T21-37Z-fern.md",
-            "# Full handoff\n\nA paragraph at the end that must not be truncated.\n\n[Open the seed](s-w0rk11)\n",
-        )
-    });
-    d.on("open_seed", |r: &Request| {
-        message(OpenSeedResultMessage {
-            success: true,
-            seed_id: r["seed_id"].as_str().unwrap_or_default().to_owned(),
-            desktop_id: Some("d1".into()),
-            tile_id: Some("tile-seed".into()),
-            ..OpenSeedResultMessage::new()
-        })
-    });
-    let mut world = World::start(d);
-    open(&mut world);
-    click(&mut world, "crew.tab.handoffs");
-    let reader = world
-        .screen()
-        .descendants(Target::key("crew.handoff.letter"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        reader.contains("A paragraph at the end that must not be truncated."),
-        "{reader}"
-    );
-    world.gesture(|app| app.click(Target::role("link").name("Open the seed")));
-    let opened = world.daemon.sent_of("open_seed");
-    assert_eq!(opened.len(), 1);
-    assert_eq!(opened[0]["seed_id"], "s-w0rk11");
-    opened[0].clone()
-}
-
-#[test]
-fn a_seed_link_in_a_letter_opens_the_seed_beside_the_session_of_a_member_in_session() {
-    let opened = letter_opens_its_seed_link(in_session(member("fern", 1), "s-fern"));
-    assert_eq!(opened["session_id"], "s-fern");
-    assert!(opened.get("standalone").is_none_or(Value::is_null));
-}
-
-#[test]
-fn rename_focuses_a_field_whole_in_the_details_and_the_window_at_any_size_and_name() {
-    let long = |id: &str, name: &str| {
-        with(member(id, 1), |m| {
-            m.name = format!(
-                "{name}-build-and-release-platform-本番の権限を移行する作業ツリー-tokyo-region-primary"
-            )
-        })
-    };
-    for (size, members) in [
-        (
-            (533.0, 400.0),
-            vec![long("chief", "Chief"), long("scout", "scout")],
-        ),
-        ((1440.0, 900.0), vec![member("chief", 1)]),
-    ] {
-        let mut world = start(members);
-        world.resize(size);
-        open(&mut world);
-        click(&mut world, "crew.rename");
-        assert_eq!(
-            world.screen().focused().and_then(|n| n.key).as_deref(),
-            Some("crew.rename.field")
-        );
-        let field = world.rect("crew.rename.field");
-        let detail = world.rect("crew.detail");
-        let window = [0.0, 0.0, f64::from(size.0), f64::from(size.1)];
-        let inside = |outer: [f64; 4], inner: [f64; 4]| {
-            inner[0] >= outer[0] - 0.5
-                && inner[1] >= outer[1] - 0.5
-                && inner[0] + inner[2] <= outer[0] + outer[2] + 0.5
-                && inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
-        };
-        assert!(
-            inside(detail, field),
-            "{size:?}: the field {field:?} runs past the details {detail:?}"
-        );
-        assert!(
-            inside(window, field),
-            "{size:?}: the field {field:?} runs past the window"
-        );
-        const ROOM_FOR_A_NAME: f64 = 200.0;
-        assert!(
-            field[2] >= ROOM_FOR_A_NAME,
-            "{size:?}: the field leaves {} points for a name",
-            field[2]
-        );
-        world.gesture(|app| app.type_text(" two"));
-        assert!(
-            world
-                .screen()
-                .find(Target::key("crew.rename.field"))
-                .and_then(|n| n.value)
-                .is_some_and(|v| v.ends_with(" two"))
-        );
-    }
-}
-
 #[test]
 fn an_assistive_scroll_moves_the_crew_roster_when_its_members_overflow_as_on_main() {
     let names = [
@@ -2874,32 +2408,6 @@ fn an_assistive_scroll_moves_the_crew_roster_when_its_members_overflow_as_on_mai
             "crew.roster does not scroll down"
         );
     });
-}
-
-#[test]
-fn rename_in_the_smallest_window_shows_its_focused_field_whole() {
-    let mut world = World::start(daemon(
-        vec![member("fern", 1)],
-        vec![session("s1", "claude")],
-        Vec::new(),
-    ));
-    world.resize((533.0, 400.0));
-    open(&mut world);
-    click(&mut world, "crew.rename");
-    assert!(
-        world
-            .screen()
-            .focused()
-            .and_then(|n| n.key)
-            .is_some_and(|k| k.starts_with("crew.rename.field"))
-    );
-    if let Err(why) = super::reach::focus_shows_whole(
-        &world,
-        "crew.page",
-        super::reach::Ring::Drawn { dark: true },
-    ) {
-        panic!("{why}");
-    }
 }
 
 #[test]

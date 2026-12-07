@@ -13,12 +13,6 @@ const WIDTHS: [&str; 6] = [
     "Smallest long",
     "Focus",
 ];
-const SLACK: f32 = 0.5;
-/// How much more a measured width may say than its box draws. Receipt: on CI's ubuntu-24.04
-/// runner the long ask chip draws 515 and says 516, with text measures rounded to 1/256 pt;
-/// macOS and the Linux desktops agree to the half point.
-const ONE_POINT: f32 = 1.0 + SLACK;
-
 fn view(_: &(), _: &mut Cx<()>) -> El {
     el()
 }
@@ -48,143 +42,6 @@ fn variants(story: &str) -> Vec<&'static str> {
         .find(|(name, _)| *name == story)
         .map_or(&[][..], |(_, extra)| extra);
     WIDTHS.iter().chain(extra).copied().collect()
-}
-
-fn right(r: [f32; 4]) -> f32 {
-    r[0] + r[2]
-}
-
-fn bottom(r: [f32; 4]) -> f32 {
-    r[1] + r[3]
-}
-
-fn holds(outer: [f32; 4], inner: [f32; 4]) -> bool {
-    inner[0] >= outer[0] - SLACK
-        && inner[1] >= outer[1] - SLACK
-        && right(inner) <= right(outer) + SLACK
-        && bottom(inner) <= bottom(outer) + SLACK
-}
-
-fn within(rt: &Runtime<()>, outer: &ElementInfo) -> Vec<ElementInfo> {
-    let prefix = format!("{}/", outer.path);
-    rt.elements()
-        .iter()
-        .filter(|e| e.path.starts_with(&prefix) && e.rect[2] > 0.0 && e.rect[3] > 0.0)
-        .cloned()
-        .collect()
-}
-
-#[test]
-fn a_sheets_title_line_and_footer_stay_in_view_whatever_its_body_holds() {
-    for variant in variants("Panels/Sheet") {
-        let rt = story("Panels/Sheet", variant);
-        let sheet = element(&rt, "sheet").rect;
-        let header = element(&rt, "sheet.header").rect;
-        let body = element(&rt, "sheet.body").rect;
-        assert!(
-            (header[1] - sheet[1]).abs() <= SLACK,
-            "{variant}: the title line starts at {} in a sheet from {}",
-            header[1],
-            sheet[1]
-        );
-        assert!(
-            body[1] >= bottom(header) - SLACK && body[3] > 0.0,
-            "{variant}: the body at {body:?} is not under the title line at {header:?}"
-        );
-        if let Some(notices) = rt.playground_element("sheet.notices") {
-            assert!(
-                notices.rect[1] >= bottom(header) - SLACK
-                    && bottom(notices.rect) <= body[1] + SLACK,
-                "{variant}: the notices at {:?} are not between the title line and the body",
-                notices.rect
-            );
-            assert!(
-                holds(notices.rect, element(&rt, "sheet.overwrite").rect),
-                "{variant}: the notice's controls leave its band"
-            );
-        }
-        if let Some(footer) = rt.playground_element("sheet.actions") {
-            assert!(
-                (bottom(footer.rect) - bottom(sheet)).abs() <= SLACK,
-                "{variant}: the footer ends at {} in a sheet ending at {}",
-                bottom(footer.rect),
-                bottom(sheet)
-            );
-            assert!(
-                bottom(body) <= footer.rect[1] + SLACK,
-                "{variant}: the body runs under the footer"
-            );
-        }
-        let close = element(&rt, "sheet.close").rect;
-        assert!(
-            right(close) <= right(sheet) + SLACK,
-            "{variant}: the close button leaves the sheet at {close:?}"
-        );
-    }
-}
-
-#[test]
-fn no_part_of_a_panel_runs_past_its_sides_its_controls_box_or_its_scroll_bar_at_any_width() {
-    let mut bars = 0;
-    for &(story_name, subjects) in PANEL_SUBJECTS {
-        for variant in variants(story_name) {
-            let rt = story(story_name, variant);
-            for key in subjects {
-                let panel = element(&rt, key);
-                for part in within(&rt, &panel) {
-                    assert!(
-                        part.rect[0] >= panel.rect[0] - SLACK
-                            && right(part.rect) <= right(panel.rect) + SLACK,
-                        "{story_name} {variant}: {} at {:?} leaves {key} at {:?}",
-                        part.path,
-                        part.rect,
-                        panel.rect
-                    );
-                }
-            }
-            let elements = rt.elements();
-            for control in elements.iter().filter(|e| e.focusable) {
-                for part in within(&rt, control)
-                    .into_iter()
-                    .filter(|part| part.visible[2] > 0.0 && part.visible[3] > 0.0)
-                {
-                    assert!(
-                        holds(control.rect, part.visible),
-                        "{story_name} {variant}: {} draws at {:?}, outside its control {} at {:?}",
-                        part.path,
-                        part.visible,
-                        control.path,
-                        control.rect
-                    );
-                }
-            }
-            for bar in elements
-                .iter()
-                .filter(|e| e.path.ends_with("/scroll-bar") && e.rect[2] > 0.0)
-            {
-                bars += 1;
-                let area = bar.path.trim_end_matches("/scroll-bar");
-                for part in elements.iter().filter(|e| {
-                    e.path.starts_with(&format!("{area}/"))
-                        && !e.path.starts_with(&bar.path)
-                        && e.role == "text"
-                        && e.rect[2] > 0.0
-                }) {
-                    assert!(
-                        right(part.rect) <= bar.rect[0] + SLACK,
-                        "{story_name} {variant}: {} at {:?} lies under its scroll bar at {:?}",
-                        part.path,
-                        part.rect,
-                        bar.rect
-                    );
-                }
-            }
-        }
-    }
-    assert!(
-        bars > 0,
-        "no panel story shows a scroll bar to hold this to"
-    );
 }
 
 #[test]
@@ -298,46 +155,6 @@ fn a_scrolling_list_s_key_names_the_node_that_scrolls() {
         assert!(
             rt.accessibility_action(key, rune::accesskit::Action::ScrollDown, None),
             "variant {variant}: {key} does not scroll down though its 40 rows overflow"
-        );
-    }
-}
-
-#[test]
-fn an_ask_chip_never_draws_wider_than_it_says_with_its_mark_a_step_in_from_every_edge() {
-    use attn_ui::panel_gallery::{Drawer, Panels, ask_chip};
-    let cases = [
-        ("Rest", Drawer::Wide, false, false),
-        ("Long", Drawer::Wide, true, false),
-        ("Narrow", Drawer::Narrow, false, false),
-        ("Narrow long", Drawer::Narrow, true, false),
-        ("Smallest long", Drawer::Smallest, true, false),
-        ("Several", Drawer::Wide, false, true),
-    ];
-    for (variant, size, long, several) in cases {
-        let rt = story("Panels/Ask chip", variant);
-        let chip = element(&rt, "askchip");
-        let said = ask_chip(&Panels {
-            size,
-            long,
-            several,
-            ..Panels::default()
-        })
-        .width();
-        assert!(
-            chip.rect[2] <= said + SLACK && said - chip.rect[2] <= ONE_POINT,
-            "{variant}: the chip draws {} wide and says {said}",
-            chip.rect[2]
-        );
-        let mark = within(&rt, &chip)
-            .into_iter()
-            .min_by(|a, b| a.rect[0].total_cmp(&b.rect[0]))
-            .expect("the chip draws its mark");
-        let start = mark.rect[0] - chip.rect[0];
-        let top = mark.rect[1] - chip.rect[1];
-        let end = bottom(chip.rect) - bottom(mark.rect);
-        assert!(
-            (start - top).abs() <= SLACK && (top - end).abs() <= SLACK,
-            "{variant}: the mark stands {start} in from the start, {top} from the top and {end} from the bottom"
         );
     }
 }

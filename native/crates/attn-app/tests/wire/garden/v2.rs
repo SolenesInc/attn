@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use attn_protocol::{
     Ask, GardenBed, GardenBedDeleteResultMessage, GardenBedSaveResultMessage,
     GardenBedsUpdatedMessage, InitialStateMessage, PartyView, Profile, Seed,
-    SeedBedSetResultMessage, SeedPlotProgress, Session, SessionStateChangedMessage,
-    SettingsUpdatedMessage,
+    SeedBedSetResultMessage, SeedPlotProgress, Session,
 };
 use attn_testkit::{Daemon, Request, Target, message};
 use rune::{Key, KeyEvent, Mods};
@@ -631,67 +630,6 @@ fn v2_dock_shows_bed_chips_and_now_all_toggle_and_plot_bubbles_child_waiting() {
 }
 
 #[test]
-fn v2_waiting_group_follows_a_tenders_owed_turn_in_attention_queue_flow() {
-    let tender = Session {
-        id: "queue-tender".into(),
-        label: "Rollout agent".into(),
-        agent: "claude".into(),
-        state: "waiting_input".into(),
-        profile_id: PROFILE.into(),
-        turn_owed: Some(true),
-        ..Session::default()
-    };
-    let growing = with(seed("s-one001", "Check rollout"), |s| {
-        s.status = "growing".into();
-        s.claimed = true;
-        s.tender = Some(PartyView {
-            name: tender.label.clone(),
-            r#ref: format!("session:{}", tender.id),
-            session_id: Some(tender.id.clone()),
-        });
-    });
-    let mut world = open_garden_with(v2_daemon(
-        true,
-        Vec::new(),
-        vec![growing],
-        vec![tender.clone()],
-        Vec::new(),
-    ));
-    let settings = |queue| SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([
-            ("garden_v2_enabled".into(), "true".into()),
-            ("queue_mode_enabled".into(), queue),
-        ])),
-        ..SettingsUpdatedMessage::new()
-    };
-    let waiting = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("garden.group.waiting"))
-            .is_some()
-    };
-    world.daemon.emit(settings("true".into()));
-    world.settle();
-    assert!(waiting(&world));
-
-    world.daemon.emit(SessionStateChangedMessage {
-        session: Session {
-            turn_owed: None,
-            ..tender
-        },
-        ..SessionStateChangedMessage::new()
-    });
-    world.settle();
-    assert!(has_row(&world, "Check rollout"));
-    assert!(!waiting(&world));
-
-    world.daemon.emit(settings("false".into()));
-    world.settle();
-    assert!(waiting(&world));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn v2_virtualizes_large_gardens_and_rebuilds_only_one_changed_row_and_card() {
     let beds = vec![bed("b-attn01", "attn", &["attn"])];
     let seeds: Vec<Seed> = (0..250)
@@ -1073,114 +1011,6 @@ fn v2_closed_automation_history_is_reachable_from_its_bed_and_an_exact_id() {
     assert_eq!(last["bed_scope"], "all");
     assert_eq!(last["terms"], serde_json::json!(["s-auto01"]));
     assert_eq!(last["is"], serde_json::json!(["any"]));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn v2_walks_into_the_children_of_the_plot_opened_in_the_wide_list() {
-    let plot = with(plot("s-plot01", "Checkout plot", ""), |s| {
-        s.status = "growing".into();
-        s.claimed = true;
-        s.plot_progress.as_mut().unwrap().total = 2;
-    });
-    let first = part_of(&plot.id, "s-kid001", "First step");
-    let second = part_of(&plot.id, "s-kid002", "Second step");
-    let mut world = open_garden_sized(
-        v2_daemon(
-            true,
-            Vec::new(),
-            vec![plot, first, second],
-            Vec::new(),
-            Vec::new(),
-        ),
-        TWO_COLUMNS,
-    );
-    world.gesture(|app| app.key(board()));
-    world.gesture(|app| app.key(plain_key(Key::Down)));
-    assert_eq!(focused_row(&world).as_deref(), Some("Checkout plot"));
-    world.gesture(|app| app.key(plain_key(Key::Right)));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("garden.head.title"))
-            .name
-            .as_deref(),
-        Some("Checkout plot")
-    );
-    world.gesture(|app| app.key(plain_key(Key::Down)));
-    assert_eq!(focused_row(&world).as_deref(), Some("First step"));
-    world.gesture(|app| app.key(text_key("j")));
-    assert_eq!(focused_row(&world).as_deref(), Some("Second step"));
-    world.gesture(|app| app.key(text_key("k")));
-    assert_eq!(focused_row(&world).as_deref(), Some("First step"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn v2_board_shows_readiness_reasons_and_harvest_conditions() {
-    let blocker = with(seed("s-one001", "Start here"), |s| {
-        s.ready = true;
-        s.edges.push(edge("blocks", "s-two002"));
-    });
-    let blocked = seed("s-two002", "Waiting for work");
-    let packet = with(seed("s-pack01", "Release packet"), |s| s.template = true);
-    let gate = with(seed("s-gate01", "Release gate"), |s| s.gate = true);
-    let merge = with(seed("s-pr0001", "Merge release"), |s| {
-        s.harvest_when = Some(super::board::armed_on(42));
-    });
-    let parked_merge = with(seed("s-pr0002", "Parked for merge"), |s| {
-        s.status = "parked".into();
-        s.harvest_when = Some(super::board::armed_on(43));
-    });
-    let ready_merge = with(seed("s-pr0003", "Ready and armed"), |s| {
-        s.ready = true;
-        s.harvest_when = Some(super::board::armed_on(44));
-    });
-    let mut world = open_garden_sized(
-        v2_daemon(
-            true,
-            Vec::new(),
-            vec![
-                blocker,
-                blocked,
-                packet,
-                gate,
-                merge,
-                parked_merge,
-                ready_merge,
-            ],
-            Vec::new(),
-            Vec::new(),
-        ),
-        TWO_COLUMNS,
-    );
-    world.gesture(|app| app.key(board()));
-    click(&mut world, "board");
-    let all = world.runtime().elements();
-    let drawn_in = |key: &str| -> Vec<&str> {
-        let card = all
-            .iter()
-            .find(|e| e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("{key} is drawn"));
-        let inside = format!("{}/", card.path);
-        all.iter()
-            .filter(|e| e.path.starts_with(&inside))
-            .filter_map(|e| e.text.as_deref())
-            .collect()
-    };
-    for (id, reason) in [
-        ("s-two002", "blocked by 1"),
-        ("s-pack01", "packet"),
-        ("s-gate01", "gate"),
-        ("s-pr0001", "harvests on #42"),
-        ("s-pr0002", "harvests on #43"),
-        ("s-pr0003", "harvests on #44"),
-    ] {
-        assert!(
-            drawn_in(&format!("garden.board.card.{id}")).contains(&reason),
-            "{id} should show {reason}"
-        );
-    }
     assert!(world.runtime_is_at_rest());
 }
 

@@ -79,7 +79,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/sidebar.rs`, `native/crates/attn-app/tests/wire/queue.rs`, `native/crates/attn-app/tests/wire/sidebar_width.rs`, `native/crates/attn-app/tests/wire/title_bar.rs`.
+- Wire: `native/crates/attn-app/tests/wire/sidebar.rs`, `native/crates/attn-app/tests/wire/queue.rs`.
 - Scenario: `native-sidebar-session` and `native-agent-queue`.
 
 ## Gotchas

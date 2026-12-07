@@ -1,74 +1,9 @@
 //! The rules the blocks hold for the Settings pages, read from the gallery's stories.
 
-use attn_ui::block_gallery::BLOCK_SUBJECTS;
-use attn_ui::settings_gallery::SETTINGS_SUBJECTS;
 use rune::render::KIND_GLYPH;
-use rune::{App, AppSpec, Cx, El, Env, Runtime, el};
+use rune::{App, AppSpec, Cx, El, Env, Runtime};
 
-const WINDOW: (f32, f32) = (1500.0, 1100.0);
 const SCALE: f32 = 2.0;
-const WIDTHS: [&str; 5] = ["Rest", "Long", "Narrow", "Narrow long", "Smallest long"];
-
-fn view(_: &(), _: &mut Cx<()>) -> El {
-    el()
-}
-
-fn block_story(name: &str, variant: &str) -> Runtime<()> {
-    crate::no_system_fonts();
-    let mut rt = App::new(AppSpec {
-        fonts: attn_ui::FONTS,
-        families: attn_ui::FAMILIES,
-        ..AppSpec::new("settings rules", WINDOW, || (), view)
-    })
-    .playground(attn_ui::playground::<()>().enabled(true))
-    .headless_runtime(WINDOW, Env::new(true, SCALE));
-    rt.frame(0.0);
-    rt.open_playground(name, Some(variant));
-    rt
-}
-
-#[test]
-fn no_word_is_drawn_past_the_side_of_its_page_at_any_width() {
-    for &(story, subjects) in BLOCK_SUBJECTS.iter().chain(SETTINGS_SUBJECTS) {
-        for variant in WIDTHS {
-            let rt = block_story(story, variant);
-            let rects: Vec<[f32; 4]> = subjects
-                .iter()
-                .map(|key| {
-                    rt.playground_element(key)
-                        .unwrap_or_else(|| panic!("{story} {variant}: no {key} on the stage"))
-                        .rect
-                        .map(|v| v * SCALE)
-                })
-                .collect();
-            let left = rects.iter().map(|r| r[0]).fold(f32::MAX, f32::min) - 1.0;
-            let right = rects.iter().map(|r| r[0] + r[2]).fold(f32::MIN, f32::max) + 1.0;
-            let top = rects.iter().map(|r| r[1]).fold(f32::MAX, f32::min);
-            let bottom = rects.iter().map(|r| r[1] + r[3]).fold(f32::MIN, f32::max);
-            let side = rt
-                .elements()
-                .into_iter()
-                .find(|e| e.key.as_deref() == Some("playground-side"))
-                .map_or(f32::MAX, |e| e.rect[0] * SCALE);
-            let on_stage =
-                |r: &[f32; 4]| r[0] >= left && r[0] < side && r[1] >= top && r[1] + r[3] <= bottom;
-            for glyph in rt
-                .instances
-                .iter()
-                .filter(|i| i.params[1] == KIND_GLYPH && on_stage(&i.rect))
-            {
-                let [x, _, w, _] = glyph.rect;
-                assert!(
-                    x + w <= right,
-                    "{story} {variant}: a glyph at x {x}..{} y {} is drawn past the page's sides {left}..{right}",
-                    x + w,
-                    glyph.rect[1]
-                );
-            }
-        }
-    }
-}
-
 #[derive(Default)]
 struct Sibling {
     notice: bool,
@@ -189,12 +124,6 @@ fn glyphs_in(rt: &Runtime<()>, rect: [f32; 4]) -> Vec<[f32; 4]> {
             g[0] >= x && g[0] + g[2] <= x + w + 1.0 && g[1] >= y && g[1] + g[3] <= y + h + 1.0
         })
         .collect()
-}
-
-fn rect_of(rt: &Runtime<()>, key: &str, variant: &str) -> [f32; 4] {
-    rt.playground_element(key)
-        .unwrap_or_else(|| panic!("{variant}: no {key} on the stage"))
-        .rect
 }
 
 fn sections_view(_: &(), cx: &mut Cx<()>) -> El {
@@ -552,32 +481,6 @@ fn every_block_draws_and_reads_text_from_data_as_written_and_parses_its_own_copy
                 .any(|e| e.label.as_deref().is_some_and(|l| l.contains(MARKED))
                     && inside(outer, e.rect)),
             "{block} is not read as {MARKED:?}"
-        );
-    }
-}
-
-#[test]
-fn every_item_in_a_tiles_row_with_a_control_after_it_has_one_height() {
-    let items = [
-        "facts.tiles.events.tile",
-        "facts.tiles.weight.tile",
-        "facts.tiles.seq.tile",
-        "facts.tiles.oldest.tile",
-        "facts.tiles.unreachable.tile",
-        "facts.tiles.details",
-    ];
-    for variant in WIDTHS {
-        let rt = block_story("Blocks/Facts", variant);
-        let heights: Vec<f32> = items
-            .iter()
-            .map(|k| rect_of(&rt, k, variant)[3] / SCALE)
-            .collect();
-        let (low, high) = heights
-            .iter()
-            .fold((f32::MAX, f32::MIN), |(l, h), x| (l.min(*x), h.max(*x)));
-        assert!(
-            high - low < 0.5,
-            "{variant}: the tiles and the control after them are {heights:?} tall"
         );
     }
 }

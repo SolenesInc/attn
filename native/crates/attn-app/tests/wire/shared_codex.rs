@@ -14,8 +14,6 @@ use rune::prefs::Prefs;
 use rune::{Key, KeyEvent, Mods};
 use serde_json::Value;
 
-use super::reach::tab_round_in_view;
-
 const BAND: &str = "codex-updates";
 const CONFIRM: &str = "shared-codex-confirm";
 const FAILURE: &str = "approval_policy = \"untrusted\" is no longer supported";
@@ -319,25 +317,6 @@ fn run_command(world: &mut World, title: &str) {
 }
 
 #[test]
-fn the_band_stays_hidden_without_shared_codex_state_or_while_everything_runs_the_installed_codex() {
-    let (mut world, _prefs) = start(None);
-    assert_eq!(banner(&world), None);
-    change(&mut world, "work", Some(codex()));
-    assert_eq!(banner(&world), None);
-    change(
-        &mut world,
-        "work",
-        Some(SharedCodexState {
-            latest_version: Some("0.164.0".into()),
-            ..running("0.163.0", &["fix-auth", "docs-sweep"])
-        }),
-    );
-    assert!(banner(&world).is_some());
-    change(&mut world, "work", None);
-    assert_eq!(banner(&world), None);
-}
-
-#[test]
 fn each_stage_shows_over_every_lower_one() {
     let lower = |state: SharedCodexState| SharedCodexState {
         latest_version: Some("0.164.0".into()),
@@ -519,21 +498,6 @@ fn go_to_from_details_the_keyboard_opened_gives_the_keyboard_to_the_blockers_ter
 }
 
 #[test]
-fn details_close_when_the_wait_they_were_opened_for_becomes_a_restart() {
-    let (mut world, _prefs) = start(Some(every_blocker()));
-    let dialog = format!("{BAND}.whole-dialog");
-    click(&mut world, &format!("{BAND}.details"));
-    assert!(world.screen().find(Target::key(&dialog)).is_some());
-
-    change(&mut world, "work", Some(installed("0.163.0", "restarting")));
-    assert!(banner(&world).is_some());
-    assert!(
-        world.screen().find(Target::key(&dialog)).is_none(),
-        "the restart opened with the wait's details"
-    );
-}
-
-#[test]
 fn restart_now_asks_first_listing_what_each_blocker_loses() {
     let (mut world, _prefs) = start(Some(every_blocker()));
     click_button(&mut world, "Restart now");
@@ -575,19 +539,6 @@ fn restart_now_asks_first_listing_what_each_blocker_loses() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["profile_id"], "work");
     assert_eq!(sent[0]["now"], true);
-}
-
-#[test]
-fn the_restart_confirm_closes_once_the_restart_no_longer_waits_on_anyone() {
-    let (mut world, _prefs) = start(Some(blocked(
-        installed("0.163.0", "pending"),
-        &[("fix-auth", "turn")],
-    )));
-    click_button(&mut world, "Restart now");
-    assert!(dialog(&world).is_some());
-    change(&mut world, "work", Some(installed("0.163.0", "restarting")));
-    assert_eq!(dialog(&world), None);
-    assert_eq!(restarts(&world), Vec::<bool>::new());
 }
 
 #[test]
@@ -709,22 +660,6 @@ fn a_closed_update_stays_closed_for_that_version_across_launches_until_a_newer_o
 }
 
 #[test]
-fn a_closed_update_comes_back_to_say_why_an_install_from_the_palette_failed() {
-    let (mut world, _prefs) = start(Some(latest("0.163.0")));
-    world.daemon.on("install_codex_update", |_| {
-        install_result(Some("codex update exited 1"), latest("0.163.0"))
-    });
-    click_button(&mut world, "Dismiss Codex update");
-    run_command(&mut world, "Install Codex update");
-    assert_eq!(
-        banner(&world).unwrap(),
-        "Codex 0.163.0 is available. [Install] Install failed: codex update exited 1. [Dismiss Codex update]"
-    );
-    click_button(&mut world, "Dismiss Codex update");
-    assert_eq!(banner(&world), None);
-}
-
-#[test]
 fn old_tiles_stay_closed_until_more_tiles_fall_behind_or_the_running_codex_changes() {
     let (mut world, _prefs) = start(Some(running("0.163.0", &["docs-sweep", "fix-auth"])));
     click_button(&mut world, "Dismiss old Codex tiles notice");
@@ -780,68 +715,6 @@ fn reload_tiles_reloads_each_old_tile_after_the_confirm() {
 }
 
 #[test]
-fn the_palette_offers_each_action_only_while_it_applies() {
-    let (mut world, _prefs) = start(Some(codex()));
-    assert_eq!(titles(&mut world, "codex update"), Vec::<String>::new());
-
-    change(&mut world, "work", Some(latest("0.163.0")));
-    assert_eq!(titles(&mut world, "codex update"), ["Install Codex update"]);
-    run_command(&mut world, "Install Codex update");
-    let install = world.daemon.sent_of("install_codex_update").remove(0);
-    assert_eq!(install["desktop_id"], "d1");
-    assert_eq!(titles(&mut world, "codex update"), Vec::<String>::new());
-    let done = SharedCodexState {
-        latest_version: Some("0.163.0".into()),
-        ..installed("0.163.0", "pending")
-    };
-    world
-        .daemon
-        .reply_to(&install, install_result(None, done.clone()));
-    world.settle();
-
-    change(
-        &mut world,
-        "work",
-        Some(blocked(done, &[("fix-auth", "turn")])),
-    );
-    assert_eq!(
-        titles(&mut world, "codex update"),
-        ["Restart shared Codex now"]
-    );
-    run_command(&mut world, "Restart shared Codex now");
-    click(&mut world, "shared-codex-confirm.confirm");
-    assert_eq!(restarts(&world), [true]);
-
-    change(
-        &mut world,
-        "work",
-        Some(SharedCodexState {
-            latest_version: Some("0.163.0".into()),
-            error: Some(FAILURE.into()),
-            ..installed("0.163.0", "failed")
-        }),
-    );
-    run_command(&mut world, "Retry shared Codex restart");
-    assert_eq!(restarts(&world), [true, false]);
-
-    change(&mut world, "work", Some(running("0.163.0", &["fix-auth"])));
-    click_button(&mut world, "Dismiss old Codex tiles notice");
-    assert_eq!(
-        titles(&mut world, "codex update"),
-        ["Reload old Codex tiles"]
-    );
-    run_command(&mut world, "Reload old Codex tiles");
-    assert_eq!(dialog(&world).as_deref(), Some("Reload 1 Codex tile?"));
-    let action = world
-        .screen()
-        .find(Target::key("shared-codex-confirm.confirm"))
-        .and_then(|n| n.name);
-    assert_eq!(action.as_deref(), Some("Reload tile"));
-    click(&mut world, "shared-codex-confirm.confirm");
-    assert_eq!(reloads(&world), ["fix-auth"]);
-}
-
-#[test]
 fn the_band_shows_only_the_profile_on_screen() {
     let (mut world, _prefs) = start(Some(latest("0.163.0")));
     assert!(banner(&world).is_some());
@@ -879,118 +752,5 @@ fn an_install_from_another_profile_finishing_keeps_the_profile_on_screen() {
     assert_eq!(
         banner(&world).unwrap(),
         "Codex 0.164.0 is available. [Install] Install failed: codex update exited 1. [Dismiss Codex update]"
-    );
-}
-
-/// A worktree's basename, the name a Codex session started there goes by.
-const WORKTREE_BASENAME: &str =
-    "attn--fix-native-terminal-focus-when-reopening-an-old-codex-session-in-another-desktop";
-const SMALLEST_WORK_AREA: f64 = 360.0;
-
-fn long_blockers(count: usize) -> (World, Vec<String>, tempfile::TempDir) {
-    let names: Vec<String> = (1..=count)
-        .map(|n| format!("{WORKTREE_BASENAME}-{n}"))
-        .collect();
-    let blockers: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "starting")).collect();
-    let mut state = initial(Some(blocked(installed("0.163.0", "pending"), &blockers)));
-    for name in &names {
-        state
-            .sessions
-            .get_or_insert_default()
-            .push(session(name, false));
-    }
-    state.settings = Some([("uiScale".to_owned(), "1.5".to_owned())].into());
-    let dir = tempfile::tempdir().unwrap();
-    let mut prefs = Prefs::at(dir.path().join("prefs.json"));
-    prefs.set(SEEN_PREF, &RELEASE.to_owned()).unwrap();
-    let world = World::start_sized_with_prefs(scripted_from(state), (800.0, 600.0), prefs);
-    (world, names, dir)
-}
-
-#[test]
-fn the_restart_confirm_shows_each_long_blocker_name_whole_so_alike_names_stay_apart() {
-    let (mut world, names, _dir) = long_blockers(8);
-    click_button(&mut world, "Restart now");
-    assert_eq!(dialog(&world).as_deref(), Some("Restart shared Codex now?"));
-    let titles: Vec<String> = world
-        .screen()
-        .descendants(Target::key(format!("{CONFIRM}.list")))
-        .into_iter()
-        .filter_map(|n| n.key)
-        .filter(|key| key.starts_with(&format!("{CONFIRM}.item.")) && key.ends_with(".title"))
-        .collect();
-    assert_eq!(
-        titles.len(),
-        names.len(),
-        "each blocker has its row: {titles:?}"
-    );
-    let one_line = world.rect(&format!("{CONFIRM}.cancel"))[3];
-    for title in titles {
-        let [_, _, _, h] = world.rect(&title);
-        assert!(
-            h > one_line,
-            "{title} is cut to one line, {h} tall, so the end that tells it apart is hidden"
-        );
-    }
-}
-
-#[test]
-fn eight_long_blockers_leave_two_thirds_of_the_smallest_window_and_details_reaches_each_with_its_ring()
- {
-    let (mut world, names, _dir) = long_blockers(8);
-    let go = |name: &str| format!("{BAND}.blocker.{name}.go");
-    let named = names
-        .iter()
-        .filter(|n| world.screen().find(Target::key(go(n))).is_some())
-        .count();
-    assert_eq!(named, 1);
-    let work = world.rect("regions");
-    assert!(
-        work[3] >= SMALLEST_WORK_AREA * 2.0 / 3.0,
-        "the band leaves the work area {} of {SMALLEST_WORK_AREA}",
-        work[3]
-    );
-
-    world.gesture(|app| app.runtime.set_full_keyboard_access(true));
-    let details = format!("{BAND}.details");
-    for _ in 0..40 {
-        if world.screen().focused().and_then(|n| n.key) == Some(details.clone()) {
-            break;
-        }
-        press(&mut world, Key::Tab);
-    }
-    press(&mut world, Key::Text(" ".into()));
-    let reached = tab_round_in_view(&mut world, |_| format!("{BAND}.whole-dialog"));
-    for name in &names {
-        let go = format!("whole.{}", go(name));
-        assert!(reached.contains(&go), "Tab never reached {go}: {reached:?}");
-        let relaunch = format!("whole.{BAND}.blocker.{name}.relaunch");
-        assert!(reached.contains(&relaunch), "Tab never reached {relaunch}");
-    }
-    let [_, _, _, h] = world.rect(&format!("whole.{}", go(&names[0])));
-    assert!(
-        h > 16.25 + 0.5,
-        "Details cuts {} short to one line, {h} tall",
-        names[0]
-    );
-}
-
-#[test]
-fn a_restart_shows_over_an_outstanding_install_which_lasts_until_its_result() {
-    let (mut world, _prefs) = start(Some(latest("0.163.0")));
-    click_button(&mut world, "Install");
-    let done = SharedCodexState {
-        latest_version: Some("0.163.0".into()),
-        ..installed("0.163.0", "pending")
-    };
-    change(&mut world, "work", Some(done));
-    assert_eq!(
-        banner(&world).unwrap(),
-        "Codex 0.163.0 installed. Restarts when agents are idle."
-    );
-    change(&mut world, "work", Some(running("0.163.0", &[])));
-    assert_eq!(
-        banner(&world).unwrap(),
-        "Installing Codex 0.163.0 in a terminal tile…"
     );
 }

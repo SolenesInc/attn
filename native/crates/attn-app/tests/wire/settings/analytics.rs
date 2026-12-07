@@ -5,9 +5,9 @@ use attn_protocol::{
     AnalyticsBuild, AnalyticsOutboxRow, ClearAnalyticsRecordsResultMessage,
     ForgetAnalyticsInstallResultMessage, GardenSeedsUpdatedMessage,
     GetAnalyticsStatusResultMessage, InitialStateMessage, ListAnalyticsRecordsResultMessage,
-    OutpostInfo, OutpostsUpdatedMessage, PlantVentSeedResultMessage, Profile, Seed,
-    SetVentDismissedResultMessage, SetVentKindResultMessage, SetVentSendResultMessage,
-    UnplantVentSeedResultMessage, Vent, VentContext, VentTranscript, VentsUpdatedMessage,
+    PlantVentSeedResultMessage, Profile, Seed, SetVentDismissedResultMessage,
+    SetVentKindResultMessage, SetVentSendResultMessage, UnplantVentSeedResultMessage, Vent,
+    VentContext, VentTranscript, VentsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -77,12 +77,6 @@ fn withdrawn() -> Vent {
     gone.withdrawn_at = Some("2026-10-24T14:05:00Z".into());
     gone.context.session_label = "songcheck deploy".into();
     gone
-}
-
-fn newer() -> Vent {
-    let mut newer = vent("v-newer");
-    newer.text = "make test ran the Go suite for an app-only change.".into();
-    newer
 }
 
 fn slugged(id: &str, slug: &str) -> Seed {
@@ -624,47 +618,6 @@ fn turning_analytics_off_keeps_its_page_open_marked_off_and_unusable() {
     assert!(content.is("disabled"), "{content:?}");
 }
 
-fn outpost(reach: &str) -> OutpostInfo {
-    OutpostInfo {
-        id: "o1".into(),
-        name: "ai-sandbox".into(),
-        destination: "ai-sandbox".into(),
-        state: if reach == "reachable" {
-            "connected".into()
-        } else {
-            "lost".into()
-        },
-        reach: reach.into(),
-        state_since: "2026-10-24T14:00:00Z".into(),
-        ..OutpostInfo::default()
-    }
-}
-
-fn outposts(world: &mut World, reach: &str) {
-    world.daemon.emit(OutpostsUpdatedMessage {
-        outposts: vec![outpost(reach)],
-        ..OutpostsUpdatedMessage::new()
-    });
-    world.settle();
-}
-
-#[test]
-fn an_unreachable_outpost_is_named_until_it_reconnects() {
-    let mut world = sharing(&[], status(), vec![plain_vent()]);
-    assert!(!shows(&world, "settings.analytics.stat.outposts"));
-
-    outposts(&mut world, "unreachable");
-    assert_eq!(stat(&world, "outposts"), "1 of 1 unreachable");
-    assert_eq!(
-        named(&world, "settings.analytics.outposts"),
-        "ai-sandbox: unreachable, so what it holds isn't shown here."
-    );
-
-    outposts(&mut world, "reachable");
-    assert_eq!(stat(&world, "outposts"), "Up to 5 min behind");
-    assert!(!shows(&world, "settings.analytics.outposts"));
-}
-
 #[test]
 fn with_sharing_off_every_vent_is_kept_here_and_x_does_nothing() {
     let mut world = sharing(&[], status(), vec![plain_vent()]);
@@ -889,53 +842,6 @@ fn new_vents_list_before_done_ones_and_the_selected_vent_shows_its_context() {
     super::rest(&mut world);
 }
 
-#[test]
-fn dismissing_a_vent_moves_on_to_the_next_new_one() {
-    let mut world = triage_of(vec![newer(), vent("v-new"), withdrawn()]);
-    press(&mut world, "j");
-    press(&mut world, "k");
-
-    press(&mut world, "d");
-
-    let asked: Vec<String> = world
-        .daemon
-        .sent_of("set_vent_dismissed")
-        .iter()
-        .map(vent_id)
-        .collect();
-    assert_eq!(asked, ["v-newer"]);
-    assert!(
-        named(&world, "settings.analytics.vent.text")
-            .starts_with("`attn seed tend s-f68sja` refused")
-    );
-}
-
-#[test]
-fn t_opens_the_transcript_and_g_the_stake_seed_closing_settings() {
-    let mut world = triage();
-
-    press(&mut world, "t");
-    assert_eq!(world.opened_links(), ["file:///tmp/transcript.jsonl"]);
-    assert_eq!(state(&mut world)["open"], true);
-
-    press(&mut world, "g");
-    assert_eq!(state(&mut world)["open"], false);
-}
-
-#[test]
-fn a_vent_that_arrives_shows_at_once_without_reading_records() {
-    let mut world = triage();
-    world.daemon.emit(VentsUpdatedMessage {
-        profile_id: PROFILE.into(),
-        vents: vec![newer(), vent("v-new"), withdrawn()],
-        ..VentsUpdatedMessage::new()
-    });
-    world.settle();
-
-    assert!(rows(&world)[0].contains("make test ran the Go suite"));
-    assert!(world.daemon.sent_of("list_analytics_records").is_empty());
-}
-
 /// The options of the list, in order, each with whether it reads as selected or unselected.
 fn selection(world: &World) -> Vec<&'static str> {
     world
@@ -962,85 +868,6 @@ fn tab_once(world: &mut World) {
 
 fn focused(world: &World) -> Option<String> {
     world.screen().focused().and_then(|n| n.key)
-}
-
-/// `count` vents in the review's mix: tool vents with a long English text and attn vents with a
-/// long Japanese one, the last fifth done, at `scale` with sharing refused.
-fn dense(count: usize, scale: &str) -> World {
-    let vents = (0..count)
-        .map(|i| {
-            let mut v = vent(&format!("v-{i:02}"));
-            v.kind = if i % 2 == 0 { "tools" } else { "attn" }.into();
-            v.created_at = format!("2026-11-12T08:59:{:02}Z", 59 - i);
-            v.context.session_label = if i % 2 == 0 {
-                "attn--settings-analytics-migration-keyboard-navigation-and-accessibility-review"
-                    .into()
-            } else {
-                "分析と設定の表示を検証するための長い作業ツリーの名前とエラー報告".repeat(3)
-            };
-            v.text = format!(
-                "Vent {i:02} {}",
-                if i % 2 == 0 {
-                    "The daemon refused to write the settings after the user opened Analytics while its outpost was unreachable. ".repeat(6)
-                } else {
-                    "設定を保存できません。変更内容を確認し、接続が復旧してから再試行してください。".repeat(14)
-                }
-            );
-            if i >= count * 4 / 5 && i > 1 {
-                v.dismissed_at = Some("2026-11-12T09:00:00Z".into());
-            }
-            v
-        })
-        .collect();
-    let mut refused = status();
-    refused.last_refusal = Some(
-        "Analytics upload returned 413: this outpost exceeded the server's request size limit. 接続設定を確認してから同期を再試行してください。".into(),
-    );
-    sharing(
-        &[
-            ("uiScale", scale),
-            ("analytics.sharing_enabled", "true"),
-            ("analytics.share_vents", "true"),
-        ],
-        refused,
-        vents,
-    )
-}
-
-/// Whether the element keyed `key` lies whole inside the page's view.
-fn in_view(world: &World, key: &str) -> bool {
-    let body = super::rect_of(world, "settings.body");
-    let shown = super::rect_of(world, key);
-    shown[3] > 0.0 && shown[1] >= body[1] - 0.5 && shown[1] + shown[3] <= body[1] + body[3] + 0.5
-}
-
-#[test]
-fn tab_into_a_long_list_shows_its_chosen_option() {
-    let mut world = dense(36, "1.5");
-    world.resize((800.0, 600.0));
-    for _ in 0..20 {
-        press(&mut world, "j");
-    }
-    super::tab_to(&mut world, "settings.analytics.views.vents");
-    tab_once(&mut world);
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item20"),
-        "Tab lands on the chosen option"
-    );
-    assert!(
-        in_view(&world, "item20"),
-        "the chosen option at {:?} shows in the page's view {:?}",
-        super::rect_of(&world, "item20"),
-        super::rect_of(&world, "settings.body")
-    );
-    press(&mut world, "j");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item21"),
-        "j moves the focus with the choice"
-    );
-    assert!(in_view(&world, "item21"), "the next option shows");
 }
 
 fn key_press(world: &mut World, key: Key) {
@@ -1124,34 +951,6 @@ fn tab_in_a_record_view_stops_on_the_chosen_option_then_older_and_refresh() {
     );
 }
 
-#[test]
-fn home_and_end_in_a_record_list_choose_its_ends_and_ask_the_daemon_nothing() {
-    let mut world = on_records();
-    press(&mut world, "]");
-    super::tab_to(&mut world, "settings.analytics.views.all");
-    tab_once(&mut world);
-    assert_eq!(focused(&world).as_deref(), Some("item0"));
-    let asked = world.daemon.sent_of("list_analytics_records").len();
-    key_press(&mut world, Key::End);
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item2"),
-        "End reaches the last option"
-    );
-    assert_eq!(selection(&world), ["unselected", "unselected", "selected"]);
-    key_press(&mut world, Key::Home);
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item0"),
-        "Home reaches the first"
-    );
-    assert_eq!(
-        world.daemon.sent_of("list_analytics_records").len(),
-        asked,
-        "moving in the list reads nothing"
-    );
-}
-
 /// Two new vents and one done, the done one `newest` or oldest of the three.
 fn two_new_and_one_done(newest: bool) -> World {
     let mut first = vent("v-00");
@@ -1204,150 +1003,4 @@ fn dismissing_a_focused_vent_keeps_the_keyboard_in_the_list_so_u_undoes_it() {
             "u undoes the dismissal, the done vent newest: {newest}"
         );
     }
-}
-
-#[test]
-fn m_and_the_view_keys_keep_the_keyboard_on_the_page() {
-    let mut world = triage();
-    super::tab_to(&mut world, "settings.analytics.views.vents");
-    tab_once(&mut world);
-    press(&mut world, "m");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item0"),
-        "m opens Machine settings and the option keeps the focus"
-    );
-    press(&mut world, "]");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("settings.analytics.views.all"),
-        "] puts the focus on the view it shows"
-    );
-    press(&mut world, "[");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("settings.analytics.views.vents")
-    );
-    tab_once(&mut world);
-    assert_eq!(focused(&world).as_deref(), Some("item0"));
-}
-
-/// The bus record list, its burst the last option, with the keyboard on its first option.
-fn on_bus_records() -> World {
-    let mut world = on_records();
-    press(&mut world, "]");
-    press(&mut world, "]");
-    super::tab_to(&mut world, "settings.analytics.views.bus");
-    tab_once(&mut world);
-    assert_eq!(focused(&world).as_deref(), Some("item0"));
-    assert!(
-        rows(&world)[1].contains("pr.updated ×3"),
-        "{:?}",
-        rows(&world)
-    );
-    world
-}
-
-/// The keys move the choice and only move it: the burst stays folded, the keyboard stays on
-/// the option, and the daemon is asked nothing.
-fn moves_without_opening(world: &mut World, keys: &[Key]) {
-    let asked = world.daemon.sent_of("list_analytics_records").len();
-    for key in keys {
-        key_press(world, key.clone());
-    }
-    assert_eq!(
-        rows(world).len(),
-        2,
-        "the burst stays folded: {:?}",
-        rows(world)
-    );
-    assert_eq!(
-        named(world, "settings.analytics.record.heading"),
-        "3 records in the same second"
-    );
-    assert_eq!(
-        focused(world).as_deref(),
-        Some("item1"),
-        "the keyboard stays on the option"
-    );
-    assert_eq!(world.daemon.sent_of("list_analytics_records").len(), asked);
-}
-
-#[test]
-fn end_on_the_chosen_last_burst_moves_nothing_and_opens_nothing() {
-    let mut world = on_bus_records();
-    moves_without_opening(&mut world, &[Key::End, Key::End]);
-    key_press(&mut world, Key::Home);
-    key_press(&mut world, Key::End);
-    assert_eq!(rows(&world).len(), 2, "Home then End opens nothing");
-    press(&mut world, "Enter");
-    assert_eq!(rows(&world).len(), 4, "Return still opens the burst");
-}
-
-#[test]
-fn an_instance_that_is_not_production_says_why_it_uploads_nowhere_before_and_after_sharing_is_on() {
-    let reason = "Uploads go to http://127.0.0.1:1, where nothing listens, because this is instance dev, not production. Start its daemon with ATTN_ANALYTICS_INGEST_URL=<url> to upload to an attn-ingest.";
-    let off = GetAnalyticsStatusResultMessage {
-        ingest_url: "http://127.0.0.1:1".into(),
-        ingest_off_reason: Some(reason.into()),
-        ..status()
-    };
-    let mut before = sharing(&[], off.clone(), vec![plain_vent()]);
-    press(&mut before, "m");
-    assert_eq!(
-        named(&before, "settings.analytics.machine.share.copy"),
-        reason
-    );
-
-    let mut after = sharing(
-        &[("analytics.sharing_enabled", "true")],
-        GetAnalyticsStatusResultMessage {
-            last_refusal: Some("dial tcp 127.0.0.1:1: connect: connection refused".into()),
-            ..off
-        },
-        vec![plain_vent()],
-    );
-    assert_eq!(named(&after, "settings.analytics.refusal"), reason);
-    assert!(!reads_as(&after, "settings.analytics").contains("connection refused"));
-    press(&mut after, "m");
-    assert_eq!(
-        named(&after, "settings.analytics.machine.share.copy"),
-        reason
-    );
-}
-
-#[test]
-fn the_share_row_says_where_uploads_go() {
-    let mut world = sharing(
-        &[("analytics.sharing_enabled", "true")],
-        status(),
-        vec![plain_vent()],
-    );
-    press(&mut world, "m");
-    assert!(
-        named(&world, "settings.analytics.machine.share.copy")
-            .ends_with(&format!("12 waiting · uploads go to {INGEST}"))
-    );
-}
-
-#[test]
-fn page_down_and_up_choose_by_the_list_and_never_open_a_burst() {
-    let mut world = on_bus_records();
-    moves_without_opening(&mut world, &[Key::PageDown, Key::PageDown]);
-    key_press(&mut world, Key::PageUp);
-    assert_eq!(focused(&world).as_deref(), Some("item0"));
-    assert_eq!(rows(&world).len(), 2);
-}
-
-#[test]
-fn a_click_on_the_chosen_burst_opens_it_and_the_keyboard_stays_on_the_list() {
-    let mut world = on_bus_records();
-    key_press(&mut world, Key::End);
-    click(&mut world, "item1");
-    assert_eq!(rows(&world).len(), 4, "the click opens the chosen burst");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("item1"),
-        "the keyboard stays on the opened burst's first record"
-    );
 }

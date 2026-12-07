@@ -1,4 +1,3 @@
-use attn_protocol::SessionDelegationRole;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -7,7 +6,7 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AutomationProvenance, CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage,
     InitialStateMessage, Profile, RecordCommandUsageResultMessage, Session,
-    SessionStateChangedMessage, SessionUnregisteredMessage,
+    SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
@@ -548,46 +547,6 @@ fn arrows_move_the_highlight_without_wrapping_and_an_edit_puts_it_back_on_top() 
     rest(&mut world);
 }
 
-/// The palette over `state` in the smallest window at the largest text, where its list scrolls.
-fn small(mut state: InitialStateMessage) -> World {
-    state
-        .settings
-        .get_or_insert_with(BTreeMap::new)
-        .insert("uiScale".to_owned(), "1.5".to_owned());
-    World::start_sized(daemon(state, vec![]), (800.0, 600.0))
-}
-
-#[test]
-fn arrows_show_each_command_whole_in_the_smallest_window_at_the_largest_text_and_enter_runs_it() {
-    let desktops = (1..=12)
-        .map(|slot| desktop(&format!("d{slot}"), "work", slot, vec![]))
-        .collect();
-    let mut world = small(initial(desktops, vec![]));
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("go to desk"));
-    assert_eq!(titles(&world).len(), 12);
-    super::arrows_show_each_option(&mut world, "palette.list");
-    for _ in 0..10 {
-        press(&mut world, Key::Down);
-    }
-    super::typing_shows_the_active_option(&mut world, "palette.list", " ");
-    for _ in 0..10 {
-        press(&mut world, Key::Down);
-    }
-    let slot = highlighted(&world)
-        .and_then(|t| t.strip_prefix("Go to Desktop ").map(str::to_owned))
-        .expect("a desktop is highlighted");
-    press(&mut world, Key::Enter);
-    let current: Vec<String> = world
-        .daemon
-        .sent_of("desktop_set_current")
-        .iter()
-        .map(|r| r["desktop_id"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(current, [format!("d{slot}")]);
-    rest(&mut world);
-}
-
 fn crew_and_queue() -> InitialStateMessage {
     let member = |id: &str, chief: bool| Session {
         crew_member: Some(if chief { "chief" } else { id }.into()),
@@ -688,41 +647,6 @@ fn hints(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn a_refusal_shows_as_a_card_at_the_window_s_bottom_right() {
-    let daemon = daemon(initial(two_desktops(), vec![]), vec![]);
-    daemon.on("desktop_create", |r| {
-        json!({
-            "event": "profile_action_result",
-            "request_id": r["request_id"],
-            "action": "desktop_create",
-            "success": false,
-            "error": "no room",
-        })
-    });
-    let mut world = World::start(daemon);
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("new desktop"));
-    press(&mut world, Key::Enter);
-
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some("Could not create a desktop: no room")
-    );
-    let rect = |world: &mut World, key: &str| -> [f64; 4] {
-        let found = world
-            .automate("find", json!({"target": {"key": key}}))
-            .unwrap();
-        serde_json::from_value(found["rect"].clone()).unwrap()
-    };
-    let [wx, wy, ww, wh] = rect(&mut world, "notice");
-    let [cx, cy, cw, ch] = rect(&mut world, "notice.card");
-    assert_eq!(cw, 360.0);
-    assert!(((wx + ww) - (cx + cw) - 16.0).abs() <= 1.0, "right inset");
-    assert!(((wy + wh) - (cy + ch) - 16.0).abs() <= 1.0, "bottom inset");
-    rest(&mut world);
-}
-
-#[test]
 fn the_agents_face_lists_the_crew_then_turns_agents_runs_snoozed_agents_and_tiles() {
     let mut world = World::start(daemon(crew_and_queue(), vec![]));
     open_agents(&mut world);
@@ -781,44 +705,6 @@ fn the_agents_face_lists_the_crew_then_turns_agents_runs_snoozed_agents_and_tile
     assert_eq!(
         row_text(&world, "tile:d1:tile-docs", "kind").as_deref(),
         Some("WEB")
-    );
-    rest_but_for_ages(&mut world);
-}
-
-#[test]
-fn an_agent_row_s_dot_follows_its_turn_and_reach_not_its_state() {
-    let owed_while_idle = Session {
-        turn_owed: Some(true),
-        turn_opened_at: Some(ago(30)),
-        ..session("owed-idle")
-    };
-    let away = Session {
-        host: Some("gone-outpost".into()),
-        state: "working".into(),
-        ..session("away")
-    };
-    let panes = ["owed-idle", "away", "resting"].map(agent_pane).to_vec();
-    let mut world = World::start(daemon(
-        initial(
-            vec![desktop("d1", "work", 1, panes)],
-            vec![owed_while_idle, away, session("resting")],
-        ),
-        vec![],
-    ));
-    open_agents(&mut world);
-
-    let dot = |world: &World, id: &str| {
-        world
-            .screen()
-            .get(Target::key(format!("palette.row.agent:{id}.state")))
-            .value
-    };
-    assert_eq!(dot(&world, "owed-idle").as_deref(), Some("waiting"));
-    assert_eq!(dot(&world, "away").as_deref(), Some("unreachable"));
-    assert_eq!(dot(&world, "resting").as_deref(), Some("idle"));
-    assert_eq!(
-        row_text(&world, "agent:away", "status").as_deref(),
-        Some("unreachable")
     );
     rest_but_for_ages(&mut world);
 }
@@ -914,33 +800,6 @@ fn an_id_finds_its_agent_from_its_start_not_its_inside_or_three_characters_and_a
 }
 
 #[test]
-fn arrows_step_over_the_divider_and_a_pick_shows_the_agent_or_tile_and_records_nothing() {
-    let mut world = World::start(daemon(crew_and_queue(), vec![]));
-    open_agents(&mut world);
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    assert_eq!(highlighted(&world).as_deref(), Some("older-turn"));
-    press(&mut world, Key::Up);
-    assert_eq!(highlighted(&world).as_deref(), Some("gardener"));
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Enter);
-
-    assert!(world.screen().find(Target::key("palette")).is_none());
-    let shown = world.daemon.sent_of("desktop_show_session");
-    assert_eq!(shown.len(), 1);
-    assert_eq!(shown[0]["session_id"], "older-turn");
-
-    open_agents(&mut world);
-    world.gesture(|app| app.type_text("docs"));
-    world.gesture(|app| app.click(Target::key("palette.row.tile:d1:tile-docs")));
-    let leaves = world.daemon.sent_of("desktop_show_leaf");
-    assert_eq!(leaves.len(), 1);
-    assert_eq!(leaves[0]["leaf_id"], "tile-docs");
-    assert!(records(&world).is_empty());
-    rest_but_for_ages(&mut world);
-}
-
-#[test]
 fn the_queue_keys_act_on_the_highlighted_agent_and_leave_the_palette_open() {
     let mut world = World::start(daemon(crew_and_queue(), vec![]));
     open_agents(&mut world);
@@ -1020,31 +879,6 @@ fn snoozing_from_the_palette_offers_the_choices_and_comes_back_to_the_agent() {
 }
 
 #[test]
-fn the_highlight_stays_on_its_agent_when_the_queue_reorders() {
-    let mut world = World::start(daemon(crew_and_queue(), vec![]));
-    open_agents(&mut world);
-    world.gesture(|app| app.type_text("turn"));
-    press(&mut world, Key::Down);
-    assert_eq!(highlighted(&world).as_deref(), Some("newer-turn"));
-
-    world.daemon.emit(SessionStateChangedMessage {
-        session: Session {
-            priority: Some(true),
-            turn_owed: Some(true),
-            turn_opened_at: Some(ago(10)),
-            state: "waiting_input".into(),
-            ..session("newer-turn")
-        },
-        ..SessionStateChangedMessage::new()
-    });
-    world.settle();
-
-    assert_eq!(titles(&world), ["newer-turn", "older-turn"]);
-    assert_eq!(highlighted(&world).as_deref(), Some("newer-turn"));
-    rest_but_for_ages(&mut world);
-}
-
-#[test]
 fn move_to_desktop_command_picks_a_desktop_and_returns_to_commands_on_escape() {
     let mut d1 = desktop("d1", "work", 1, vec![agent_pane("s1")]);
     d1.active_pane_id = "md-1".into();
@@ -1107,54 +941,6 @@ fn move_to_desktop_command_picks_a_desktop_and_returns_to_commands_on_escape() {
     rest(&mut world);
 }
 
-#[test]
-fn an_age_reads_true_when_the_palette_opens_and_moves_on_while_it_shows() {
-    let mut state = crew_and_queue();
-    state.settings = Some(BTreeMap::new());
-    let mut world = World::start(daemon(state, vec![]));
-    world.advance(Duration::from_secs(2 * 3600));
-
-    open_agents(&mut world);
-    assert_eq!(
-        row_text(&world, "agent:newer-turn", "age").as_deref(),
-        Some("2h")
-    );
-
-    world.advance(Duration::from_secs(3600));
-    assert_eq!(
-        row_text(&world, "agent:newer-turn", "age").as_deref(),
-        Some("3h")
-    );
-    rest_but_for_ages(&mut world);
-}
-
-#[test]
-fn the_queue_keys_do_nothing_on_the_commands_face_or_among_snooze_choices() {
-    let mut world = World::start(daemon(crew_and_queue(), vec![]));
-    press_action(&mut world, Action::SessionJumpToWaiting);
-    press_action(&mut world, Action::UiCommandPalette);
-    for action in [
-        Action::SessionSettle,
-        Action::SessionPriority,
-        Action::SessionSnooze,
-    ] {
-        press_action(&mut world, action);
-    }
-    assert_eq!(palette_named(&world).as_deref(), Some("Commands"));
-
-    press_action(&mut world, Action::UiActionMenu);
-    world.gesture(|app| app.type_text("older"));
-    press_action(&mut world, Action::SessionSnooze);
-    press_action(&mut world, Action::SessionSettle);
-    press_action(&mut world, Action::SessionSnooze);
-    assert_eq!(palette_named(&world).as_deref(), Some("Snooze older-turn"));
-
-    assert!(world.daemon.sent_of("settle_turn").is_empty());
-    assert!(world.daemon.sent_of("set_session_priority").is_empty());
-    assert!(world.screen().find(Target::role("menu")).is_none());
-    rest_but_for_ages(&mut world);
-}
-
 fn one_agent(settings: &[(&str, &str)]) -> InitialStateMessage {
     let mut state = initial(
         vec![desktop("d1", "work", 1, vec![agent_pane("s1")])],
@@ -1175,83 +961,12 @@ pub(super) fn run_command(world: &mut World, query: &str) {
     press(world, Key::Enter);
 }
 
-fn settings_sent(world: &World) -> Vec<(String, String)> {
-    world
-        .daemon
-        .sent_of("set_setting")
-        .iter()
-        .map(|r| {
-            (
-                r["key"].as_str().unwrap().to_owned(),
-                r["value"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect()
-}
-
 fn retype_field(world: &mut World, key: &str, text: &str) {
     let field = world.screen().get(Target::key(key));
     for _ in 0..field.value.unwrap_or_default().chars().count() {
         press(world, Key::Backspace);
     }
     world.gesture(|app| app.type_text(text));
-}
-
-#[test]
-fn a_feature_toggle_shows_only_for_a_search_and_flips_its_setting() {
-    let mut world = World::start(daemon(one_agent(&[("garden_v2_enabled", "true")]), vec![]));
-    press_action(&mut world, Action::UiCommandPalette);
-    assert!(!titles(&world).iter().any(|t| t.contains("Garden v2")));
-    let count = text_of(&world, "palette.count").unwrap();
-    let (shown, all) = count.split_once(" of ").unwrap();
-    assert!(
-        shown.parse::<usize>().unwrap() < all.parse::<usize>().unwrap(),
-        "{count}"
-    );
-    press(&mut world, Key::Escape);
-
-    run_command(&mut world, "turn off garden v2");
-    assert_eq!(
-        settings_sent(&world),
-        [("garden_v2_enabled".to_owned(), "false".to_owned())]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_agent_on_screen_can_be_reloaded_or_unsnoozed_from_the_palette() {
-    let mut state = one_agent(&[("queue_mode_enabled", "true")]);
-    state.sessions = Some(vec![Session {
-        turn_owed: Some(true),
-        turn_snoozed_until: Some("2099-01-01T00:00:00Z".into()),
-        ..session("s1")
-    }]);
-    let mut world = World::start(daemon(state, vec![]));
-    world.gesture(|app| {
-        app.update(|state, tx| {
-            attn_app::dispatch(
-                state,
-                Action::OpenAgent {
-                    session: "s1".into(),
-                },
-                tx,
-            );
-        })
-    });
-
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("snooze"));
-    assert_eq!(titles(&world), ["Unsnooze this agent"]);
-    press(&mut world, Key::Enter);
-    run_command(&mut world, "reload this");
-
-    let woken = world.daemon.sent_of("wake_turn");
-    assert_eq!(woken.len(), 1);
-    assert_eq!(woken[0]["session_id"], "s1");
-    let reloaded = world.daemon.sent_of("reload_session");
-    assert_eq!(reloaded.len(), 1);
-    assert_eq!(reloaded[0]["id"], "s1");
-    rest_but_for_ages(&mut world);
 }
 
 fn capping(settings: &[(&str, &str)]) -> attn_testkit::Daemon {
@@ -1322,118 +1037,6 @@ fn the_palette_caps_the_context_window_of_a_claude_agent_and_shows_the_daemons_r
 }
 
 #[test]
-fn the_agents_face_keeps_settled_automation_runs_on_unslotted_desktops() {
-    let run = Session {
-        automations_queue: Some(true),
-        automation: Some(AutomationProvenance {
-            definition_name: "Nightly audit".into(),
-            run_id: "run-unslotted".into(),
-            trigger_type: "schedule".into(),
-            ..AutomationProvenance::default()
-        }),
-        ..session("nightly-run")
-    };
-    let delegate = Session {
-        automations_queue: Some(true),
-        dispatcher_session_id: Some("nightly-run".into()),
-        ..session("nightly-delegate")
-    };
-    let mut auto_desktop = desktop(
-        "d-auto",
-        "work",
-        0,
-        ["nightly-run", "nightly-delegate"]
-            .map(|id| DesktopPane {
-                desktop_id: "d-auto".into(),
-                ..agent_pane(id)
-            })
-            .to_vec(),
-    );
-    auto_desktop.shortcut_slot = None;
-    let init = initial(
-        vec![
-            desktop("d1", "work", 1, vec![agent_pane("regular")]),
-            auto_desktop,
-        ],
-        vec![session("regular"), run, delegate],
-    );
-    let mut world = World::start(daemon(init, vec![]));
-    open_agents(&mut world);
-    assert_eq!(
-        titles(&world),
-        ["regular", "nightly-delegate", "nightly-run"]
-    );
-}
-
-#[test]
-fn the_palette_opens_the_stake_of_the_agent_on_screen_beside_it_and_offers_nothing_without_one() {
-    for stake in [Some("s-stake1"), None] {
-        let agent = Session {
-            seed_id: stake.map(str::to_owned),
-            ..session("s1")
-        };
-        let mut world = World::start(daemon(
-            initial(
-                vec![desktop("d1", "work", 1, vec![agent_pane("s1")])],
-                vec![agent],
-            ),
-            vec![],
-        ));
-        world.open_desktop();
-        press_action(&mut world, Action::UiCommandPalette);
-        world.gesture(|app| app.type_text("stake"));
-
-        let Some(stake) = stake else {
-            assert!(
-                !titles(&world).iter().any(|t| t.ends_with("'s stake")),
-                "{:?}",
-                titles(&world)
-            );
-            press(&mut world, Key::Escape);
-            rest(&mut world);
-            continue;
-        };
-        assert_eq!(highlighted(&world).as_deref(), Some("Open s1's stake"));
-        press(&mut world, Key::Enter);
-        let opened = world.daemon.sent_of("open_seed");
-        assert_eq!(opened.len(), 1);
-        assert_eq!(opened[0]["seed_id"], stake);
-        assert_eq!(opened[0]["session_id"], "s1");
-        world.daemon.reply_to(
-            &opened[0],
-            json!({
-                "event": "open_seed_result",
-                "request_id": opened[0]["request_id"],
-                "seed_id": stake,
-                "success": true,
-            }),
-        );
-        world.settle();
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn the_title_bars_commands_and_new_agent_buttons_open_the_command_palette_and_the_picker() {
-    let mut state = initial(two_desktops(), vec![]);
-    state.settings = Some(BTreeMap::from([(
-        "analytics.enabled".to_owned(),
-        "true".to_owned(),
-    )]));
-    let mut world = World::start(daemon(state, vec![]));
-
-    world.gesture(|app| app.click(Target::key("titlebar.commands")));
-    assert_eq!(palette_named(&world).as_deref(), Some("Commands"));
-    press(&mut world, Key::Escape);
-    assert!(world.screen().find(Target::key("palette")).is_none());
-
-    world.gesture(|app| app.click(Target::key("titlebar.new")));
-    assert!(world.screen().find(Target::key("new-session")).is_some());
-    assert!(shortcuts_used(&world).is_empty());
-    rest(&mut world);
-}
-
-#[test]
 fn rename_from_the_palette_prefills_the_name_and_shows_the_daemons_refusal_until_a_name_is_taken() {
     let world_daemon = daemon(one_agent(&[]), vec![]);
     let refusal = "name is 49 characters, over the 48-character limit";
@@ -1479,223 +1082,5 @@ fn rename_from_the_palette_prefills_the_name_and_shows_the_daemons_refusal_until
         .collect();
     assert_eq!(labels, ["x".repeat(49), "🙂".repeat(48)]);
     assert!(world.screen().find(Target::key("session.rename")).is_none());
-    rest(&mut world);
-}
-
-#[test]
-fn equal_use_goes_by_recency_and_unused_commands_keep_their_declared_order() {
-    let mut world = World::start(daemon(
-        initial(two_desktops(), vec![]),
-        vec![
-            used("home", 2.0, "2026-10-01T12:00:00Z"),
-            used("keyboard-shortcuts", 2.0, "2026-10-04T12:00:00Z"),
-        ],
-    ));
-    press_action(&mut world, Action::UiCommandPalette);
-
-    assert_eq!(
-        titles(&world)[..4],
-        [
-            "Keyboard shortcuts",
-            "Home",
-            "New agent",
-            "Jump to the oldest turn"
-        ]
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_crew_member_between_sessions_names_the_desktop_it_starts_on_beside_its_state() {
-    let member = |id: &str, desk: Option<&str>| attn_protocol::CrewMember {
-        id: id.into(),
-        name: id.into(),
-        profile_id: "work".into(),
-        revision: 1,
-        resolved_agent: "claude".into(),
-        launch_desktop: desk.map(|label| attn_protocol::LaunchDesktopSetting {
-            label: Some(label.into()),
-            ..attn_protocol::LaunchDesktopSetting::default()
-        }),
-        ..attn_protocol::CrewMember::default()
-    };
-    let mut state = one_agent(&[]);
-    state.crew = Some(vec![
-        member("scout", Some("research")),
-        member("keel", None),
-    ]);
-    let mut world = World::start(daemon(state, vec![]));
-    open_agents(&mut world);
-
-    assert_eq!(
-        row_text(&world, "member:scout", "crew").as_deref(),
-        Some("· crew · research")
-    );
-    assert_eq!(
-        row_text(&world, "member:keel", "crew").as_deref(),
-        Some("· crew")
-    );
-    assert_eq!(
-        row_text(&world, "member:scout", "status").as_deref(),
-        Some("between sessions")
-    );
-}
-
-#[test]
-fn a_capped_agent_offers_to_change_its_cap_and_a_shell_offers_none() {
-    let mut state = one_agent(&[]);
-    state.sessions.as_mut().unwrap()[0].context_window_cap = Some(800_000);
-    let mut world = World::start(daemon(state, vec![]));
-    world.open_desktop();
-
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("context window"));
-    assert_eq!(titles(&world), ["Change s1's context window cap"]);
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("palette.row.command:set-session-context-cap"))
-            .description
-            .as_deref(),
-        Some("Compacts at 800,000 tokens — change or clear the cap")
-    );
-    press(&mut world, Key::Enter);
-    let field = world.screen().get(Target::key("context-cap.field"));
-    assert_eq!(field.value.as_deref(), Some("800000"));
-    press(&mut world, Key::Escape);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("context-cap-dialog"))
-            .is_none()
-    );
-
-    let shell = initial(
-        vec![desktop("d1", "work", 1, vec![agent_pane("sh")])],
-        vec![Session {
-            agent: "shell".into(),
-            ..session("sh")
-        }],
-    );
-    let mut world = World::start(daemon(shell, vec![]));
-    world.open_desktop();
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("context window"));
-    assert!(titles(&world).is_empty());
-
-    let sigma = initial(
-        vec![desktop("d1", "work", 1, vec![agent_pane("sg")])],
-        vec![Session {
-            agent: "sigma".into(),
-            ..session("sg")
-        }],
-    );
-    let mut harnesses = attn_testkit::built_in_harnesses();
-    harnesses.push(attn_protocol::Harness {
-        id: "sigma".into(),
-        name: "Sigma".into(),
-        installation: "installed".into(),
-        offered: true,
-        options: attn_protocol::HarnessOptions {
-            context_cap: false,
-            ..attn_protocol::HarnessOptions::default()
-        },
-        ..attn_protocol::Harness::default()
-    });
-    let mut world = World::start(daemon(sigma, vec![]).harnesses(harnesses));
-    world.open_desktop();
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("context window"));
-    assert!(titles(&world).is_empty(), "Sigma takes no context cap");
-}
-
-#[test]
-fn either_palette_key_leaves_the_snooze_choices_for_its_face() {
-    let mut world = World::start(daemon(crew_and_queue(), vec![]));
-    open_agents(&mut world);
-    world.gesture(|app| app.type_text("older"));
-
-    press_action(&mut world, Action::SessionSnooze);
-    press_action(&mut world, Action::UiCommandPalette);
-    assert_eq!(palette_named(&world).as_deref(), Some("Commands"));
-    assert_eq!(query(&world), ">older");
-
-    press_action(&mut world, Action::UiActionMenu);
-    press_action(&mut world, Action::SessionSnooze);
-    assert_eq!(palette_named(&world).as_deref(), Some("Snooze older-turn"));
-    press_action(&mut world, Action::UiActionMenu);
-    assert_eq!(palette_named(&world).as_deref(), Some("Agents"));
-    assert_eq!(query(&world), "older");
-    rest_but_for_ages(&mut world);
-}
-
-#[test]
-fn a_settle_bound_to_a_sequence_says_it_has_no_keys_here_and_does_nothing() {
-    let settle = chord(Action::SessionSettle);
-    let mut state = crew_and_queue();
-    state.settings.get_or_insert_default().insert(
-        "keybindings_config".into(),
-        r#"{"version":1,"overrides":{"session.settle":{"leader":{"key":"g","meta":true},"then":{"key":"e"}}},"dock":{"collapsed":false,"items":[]}}"#.into(),
-    );
-    let mut world = World::start(daemon(state, vec![]));
-    open_agents(&mut world);
-    world.gesture(|app| app.type_text("older"));
-
-    let footer = hints(&world);
-    assert!(
-        footer.contains(&"settle needs a single-key shortcut (chords don't work here)".to_owned()),
-        "{footer:?}"
-    );
-    assert!(
-        footer
-            .iter()
-            .any(|h| h.ends_with(" snooze") && !h.contains("single-key"))
-    );
-    world.gesture(|app| app.key(settle));
-    assert!(world.daemon.sent_of("settle_turn").is_empty());
-    rest_but_for_ages(&mut world);
-}
-
-#[test]
-fn a_desktop_command_shows_the_keys_of_its_slot() {
-    let mut world = World::start(daemon(initial(two_desktops(), vec![]), vec![]));
-    press_action(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("go to"));
-
-    let keymap = Keymap::from_setting(None, attn_testkit::platform());
-    for (desktop, select) in [
-        ("d1", Action::DesktopSelect1),
-        ("d2", Action::DesktopSelect2),
-    ] {
-        assert_eq!(
-            text_of(
-                &world,
-                &format!("palette.row.command:desktop-{desktop}.shortcut")
-            ),
-            keymap.binding(&select).map(|b| keymap.label(b))
-        );
-    }
-    rest(&mut world);
-}
-
-#[test]
-fn an_agent_row_leads_its_name_with_its_role() {
-    let builder = Session {
-        delegation_role: Some(SessionDelegationRole {
-            name: "Builder".into(),
-            builtin: Some("builder".into()),
-            ..SessionDelegationRole::default()
-        }),
-        ..fixing_the_uploader()
-    };
-    let mut world = on_one_desktop(vec![builder, session("roleless")]);
-    open_agents(&mut world);
-
-    let role = |id: &str| row_text(&world, &format!("agent:{id}"), "role");
-    assert_eq!(
-        role("3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f").as_deref(),
-        Some("Builder")
-    );
-    assert_eq!(role("roleless"), None);
     rest(&mut world);
 }

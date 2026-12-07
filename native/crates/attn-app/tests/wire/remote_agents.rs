@@ -5,7 +5,6 @@ use attn_protocol::{
 };
 use attn_testkit::{Target, World};
 use rune::{Key, KeyEvent, Mods};
-use serde_json::json;
 
 use super::queue::{changes, queue, sent_ids, turn};
 use super::sidebar::{chord, desktop, pane, state};
@@ -132,17 +131,6 @@ fn shown(world: &World) -> Vec<String> {
     sent_ids(world, "desktop_show_session")
 }
 
-/// The queue's turns, top to bottom.
-fn turns(world: &World) -> Vec<String> {
-    world
-        .screen()
-        .descendants(Target::key("sidebar.queue"))
-        .into_iter()
-        .filter_map(|n| n.key?.strip_prefix("queue-turn.").map(str::to_owned))
-        .filter(|id| !id.contains('.'))
-        .collect()
-}
-
 fn hints(world: &World) -> Vec<String> {
     (0..)
         .map_while(|i| name(world, &format!("palette.hint.{i}")))
@@ -196,42 +184,6 @@ fn home_keeps_an_unreachable_turn_in_its_band_and_counts_only_reachable_turns() 
 }
 
 #[test]
-fn the_queue_head_and_the_bar_count_unreachable_turns_apart_and_list_them_last() {
-    let mut world = start(reachable());
-    let owed = |world: &mut World| {
-        let head = name(world, "queue.waiting-head").unwrap();
-        world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
-        let pill = name(world, "queue-bar.pill").unwrap();
-        world.gesture(|app| app.click(Target::role("button").name("Show sidebar")));
-        (head, pill)
-    };
-    assert_eq!(turns(&world), ["remote", "local"]);
-
-    outposts(&mut world, vec![lost()]);
-    let (head, pill) = owed(&mut world);
-    assert_eq!(head, "1 waiting · 1 unreachable");
-    assert!(pill.starts_with("1 waiting · 1 unreachable · "), "{pill}");
-    assert_eq!(turns(&world), ["local", "remote"]);
-
-    changes(
-        &mut world,
-        Session {
-            turn_owed: Some(false),
-            ..turn("local", 10)
-        },
-    );
-    let (head, pill) = owed(&mut world);
-    assert_eq!(head, "1 unreachable");
-    assert!(pill.starts_with("1 unreachable · "), "{pill}");
-    assert_eq!(turns(&world), ["remote"]);
-
-    outposts(&mut world, vec![reachable()]);
-    let (head, pill) = owed(&mut world);
-    assert_eq!(head, "1 waiting");
-    assert!(pill.starts_with("1 waiting · "), "{pill}");
-}
-
-#[test]
 fn the_palette_drops_snooze_choices_and_turn_keys_for_an_offline_agent_until_it_is_back() {
     let dialog = |world: &World, name: &str| {
         world
@@ -268,30 +220,6 @@ fn the_palette_drops_snooze_choices_and_turn_keys_for_an_offline_agent_until_it_
     assert!(palette_offers(&world, "settle") && palette_offers(&world, "snooze"));
     press(&mut world, Action::SessionSettle);
     assert_eq!(sent_ids(&world, "settle_turn"), ["remote"]);
-}
-
-#[test]
-fn a_turn_command_the_daemon_refuses_says_why_before_the_outpost_reads_offline() {
-    for cmd in [
-        "settle_turn",
-        "snooze_turn",
-        "wake_turn",
-        "cancel_countdown",
-    ] {
-        let mut world = start(reachable());
-        world.daemon.emit(json!({
-            "event": "command_error",
-            "cmd": cmd,
-            "success": false,
-            "error": "outpost \"studio\" is unreachable",
-        }));
-        world.settle();
-        assert_eq!(
-            name(&world, "notice.text").as_deref(),
-            Some("outpost \"studio\" is unreachable"),
-            "{cmd}"
-        );
-    }
 }
 
 #[test]

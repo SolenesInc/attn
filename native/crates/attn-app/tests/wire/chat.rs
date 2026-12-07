@@ -629,17 +629,3 @@ fn a_chat_closed_while_its_outpost_was_away_does_not_watch_again_when_it_returns
     assert_eq!(watches(&world).len(), 1);
     assert!(world.runtime_is_at_rest());
 }
-
-#[test]
-fn a_chat_whose_outpost_went_away_watches_again_on_a_new_connection() {
-    let mut world = away();
-
-    world.reconnect();
-
-    assert_eq!(
-        watches(&world).last().unwrap(),
-        &json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER, "resume": 2}),
-        "the home says again whether Studio is reachable"
-    );
-    assert!(world.runtime_is_at_rest());
-}

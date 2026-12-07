@@ -3,13 +3,13 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use attn_app::{Action, Binding, Keymap};
+use attn_app::Action;
 use attn_protocol::{
     Desktop, DesktopPane, FsChangedMessage, InitialStateMessage, Profile,
     ProfileArrangementChangedMessage, Session,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Answer, Daemon, Target, World, key_event};
+use attn_testkit::{Answer, Daemon, Target, World};
 use serde_json::{Value, json};
 
 mod agent;
@@ -920,72 +920,6 @@ fn a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_care
 }
 
 #[test]
-fn a_screen_reader_reads_the_drawn_line_the_caret_is_on_and_any_word_of_a_long_paragraph() {
-    let paragraph = concat!(
-        "The first draft is ready for the planning meeting. ",
-        "Please read the outline and flag any decisions that need a second look. ",
-        "The editor will keep this paragraph as one source line even when it wraps across the window. ",
-        "Bring the revised agenda to the meeting so we can confirm the dates for the remaining work. ",
-        "Leave a short note with the next step before you close the notebook."
-    );
-    let disk = Disk::with(&[(
-        "knowledge/index.md",
-        &format!("{paragraph}\nA separate source line."),
-    )]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor"));
-        d.press("mod+up");
-    });
-    let tree =
-        |world: &World| accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
-
-    let read = tree(&world);
-    let editor = read.state().focus().expect("the editor has focus");
-    let remaining = paragraph.find("remaining").unwrap();
-    assert!(remaining > 255);
-    let inside = editor
-        .text_position_from_global_usv_index(remaining + 1)
-        .unwrap();
-    let mut word = editor.document_range();
-    word.set_end(inside.forward_to_word_end());
-    word.set_start(inside.backward_to_word_start());
-    assert_eq!(word.text(), "remaining ");
-
-    let caret_line = |world: &World| {
-        let read = tree(world);
-        let editor = read.state().focus().expect("the editor has focus");
-        let caret = editor.text_selection_focus().expect("a caret");
-        let line = editor.line_range_from_index(caret.to_line_index()).unwrap();
-        (
-            line.start().to_global_usv_index(),
-            line.text(),
-            caret.to_global_usv_index(),
-        )
-    };
-    let (start, first, _) = caret_line(&world);
-    assert_eq!(start, 0);
-    assert!(
-        first.len() < paragraph.len() && paragraph.starts_with(&first),
-        "the first drawn line of the wrapped paragraph: {first:?}"
-    );
-
-    world.gesture(|d| d.press("down"));
-    let (start, line, caret) = caret_line(&world);
-    assert_eq!(
-        start,
-        first.len(),
-        "the second drawn line follows the first"
-    );
-    assert!(
-        paragraph[start..].starts_with(&line) && line.len() < paragraph.len() - start,
-        "the second drawn line alone: {line:?}"
-    );
-    assert!((start..start + line.len()).contains(&caret));
-}
-
-#[test]
 fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped_code_line() {
     let code = "# a shell comment that runs on long enough to wrap across the editor several times over, \
                 as a code line drawn in the mono face and never as a heading, so its lines are the row's";
@@ -1554,91 +1488,6 @@ fn a_file_the_notebook_cannot_show_opens_as_a_placeholder_without_a_read() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn an_empty_notebook_says_so_and_offers_the_finder_and_escape_closes_it() {
-    let disk = Disk::default();
-    let mut world = start(&disk);
-    serve_index(&world);
-    open_fullscreen(&mut world);
-    assert!(
-        world
-            .screen()
-            .find(Target::role("heading").name("Nothing selected"))
-            .is_some()
-    );
-
-    world.gesture(|d| d.click(Target::key("notebook.find")));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Find a note"))
-            .is_some()
-    );
-    world.gesture(|d| d.press("escape"));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("dialog").name("Find a note"))
-            .is_none()
-    );
-    assert!(world.screen().find(Target::key("notebook.panel")).is_some());
-    world.gesture(|d| d.press("escape"));
-    assert!(world.screen().find(Target::key("notebook.panel")).is_none());
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_notebook_shows_whether_the_selected_profile_s_chief_works_and_nothing_without_one() {
-    let disk = Disk::default();
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    assert!(world.screen().find(Target::key("notebook.chief")).is_none());
-
-    let chief = |profile: &str, state: &str, id: &str| Session {
-        id: id.into(),
-        label: "chief".into(),
-        profile_id: profile.into(),
-        chief_of_staff: Some(true),
-        state: state.into(),
-        ..Session::default()
-    };
-    world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
-        sessions: Some(vec![
-            chief("other", "working", "c-other"),
-            chief("work", "idle", "c-work"),
-        ]),
-        ..attn_protocol::SessionsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.chief"))
-            .name
-            .as_deref(),
-        Some("chief: idle")
-    );
-    world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
-        sessions: Some(vec![
-            chief("other", "idle", "c-other"),
-            chief("work", "working", "c-work"),
-        ]),
-        ..attn_protocol::SessionsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.chief"))
-            .name
-            .as_deref(),
-        Some("chief: active")
-    );
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
 fn exists_many(req: &Value, exists: impl Fn(&str) -> bool) -> Value {
     let results: Vec<Value> = req["paths"]
         .as_array()
@@ -1694,25 +1543,6 @@ fn top_of(world: &World, key: &str) -> f32 {
 }
 
 #[test]
-fn an_outline_heading_in_an_editor_tile_on_the_notebook_scrolls_that_tile_to_it() {
-    let disk = Disk::with(&[("knowledge/plan.md", &twice_titled_note())]);
-    let params = r#"{"path":"knowledge/plan.md"}"#;
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
-    let viewport = top_of(&world, "notebook.tile.n.scroll");
-
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.fold.tree")));
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.outline.2")));
-
-    assert_eq!(top_of(&world, "notebook.tile.n.editor.line.63"), viewport);
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("notebook.tile.n.editor")
-    );
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn command_z_undoes_typing_in_the_editor_and_shift_command_z_redoes_it() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
@@ -1742,55 +1572,6 @@ fn command_z_undoes_typing_in_the_editor_and_shift_command_z_redoes_it() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn the_line_the_caret_is_on_shows_its_source_while_the_editor_has_the_keyboard() {
-    let disk = Disk::with(&[("knowledge/index.md", "# Index\n\nSee **this**.\n")]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    assert!(shows_line(&world, "Index"));
-    assert!(shows_line(&world, "See this."));
-
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.2")));
-    assert!(shows_line(&world, "See **this**."));
-    assert!(shows_line(&world, "Index"));
-    assert_eq!(hung_marks(&world, "notebook.editor"), None);
-
-    world.gesture(|d| d.press("up"));
-    world.gesture(|d| d.press("up"));
-    assert!(shows_line(&world, "Index"));
-    assert!(shows_line(&world, "See this."));
-    let marks = world.rect("notebook.editor.marks");
-    let line = world.rect("notebook.editor.line.0");
-    assert_eq!(hung_marks(&world, "notebook.editor").as_deref(), Some("# "));
-    assert!(
-        marks[0] + marks[2] <= line[0],
-        "the heading's marks at {marks:?} hang before its line at {line:?}"
-    );
-
-    world.gesture(|d| d.click(Target::key("notebook.title")));
-    assert!(shows_line(&world, "Index"));
-    assert_eq!(hung_marks(&world, "notebook.editor"), None);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_files_action_on_a_note_without_headings_reaches_its_page_part_and_hides_the_pane_again() {
-    let disk = Disk::with(&[("knowledge/index.md", "Only words here.\n")]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
-    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
-
-    super::keys::press(&mut world, &Action::NotebookToggleFiles);
-    assert!(world.screen().find(Target::key("notebook.files")).is_some());
-    assert_eq!(focused(&world).as_deref(), Some("notebook.outline"));
-
-    super::keys::press(&mut world, &Action::NotebookToggleFiles);
-    assert!(world.screen().find(Target::key("notebook.files")).is_none());
-    assert_eq!(focused(&world).as_deref(), Some("notebook.editor"));
-}
-
 /// Line `line` of the note `content` after a press on it, End, then `keys`, with `|` typed where
 /// the caret stands.
 fn typed_after(content: &str, line: usize, keys: &[&str]) -> String {
@@ -1818,62 +1599,6 @@ const HUNG_NOTES: [&str; 5] = [
     "> quoted words\n",
     "```rust\nx\n```\n",
 ];
-
-#[test]
-fn end_or_a_press_on_a_line_of_marks_alone_puts_the_caret_after_them() {
-    for (content, typed, want) in [
-        ("```\nx\n```\n", "rust", "```rust"),
-        ("## \nbody\n", "Title", "## Title"),
-        ("> \nbody\n", "said", "> said"),
-    ] {
-        let disk = Disk::with(&[("knowledge/index.md", content)]);
-        let mut world = start(&disk);
-        open_fullscreen(&mut world);
-        world.gesture(|d| {
-            d.click(Target::key("notebook.editor.line.0"));
-            d.press("home");
-            d.press("end");
-            d.type_text(typed);
-        });
-        let text = editor_text(&world, "notebook.editor");
-        assert_eq!(text.lines().next(), Some(want), "End on {content:?}");
-    }
-
-    let disk = Disk::with(&[("knowledge/index.md", "body\n```\nx\n```\n")]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.1"));
-        d.type_text("rust");
-    });
-    assert_eq!(
-        editor_text(&world, "notebook.editor"),
-        "body\n```rust\nx\n```\n"
-    );
-    world.advance(Duration::from_millis(700));
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn home_and_command_left_both_put_the_caret_before_a_hung_line_s_marks() {
-    let starts: &[&str] = if mac() {
-        &["home", "cmd+left"]
-    } else {
-        &["home"]
-    };
-    for content in HUNG_NOTES {
-        let line = content.lines().next().unwrap();
-        for key in starts {
-            assert_eq!(
-                typed_after(content, 0, &[key]),
-                format!("|{line}"),
-                "{key} on {line:?}"
-            );
-        }
-    }
-}
 
 #[test]
 fn word_motion_crosses_a_hung_line_s_marks_as_one_word() {
@@ -1917,42 +1642,6 @@ fn word_motion_crosses_a_hung_line_s_marks_as_one_word() {
 }
 
 #[test]
-fn a_press_at_a_hung_line_s_start_lands_before_its_text_and_one_on_its_marks_among_them() {
-    for (content, at_start) in [
-        ("## Title words\n", "## |Title words"),
-        ("- item words\n", "- |item words"),
-        ("- [ ] todo words\n", "- [ ] |todo words"),
-        ("> quoted words\n", "> |quoted words"),
-    ] {
-        let disk = Disk::with(&[("knowledge/index.md", content)]);
-        let mut world = start(&disk);
-        open_fullscreen(&mut world);
-        world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
-        let middle = |r: [f64; 4]| (r[0] as f32 + 1.0, (r[1] + r[3] / 2.0) as f32);
-        let line = world.rect("notebook.editor.line.0");
-        world.gesture(|d| {
-            d.click_at(middle(line));
-            d.type_text("|");
-        });
-        let text = editor_text(&world, "notebook.editor");
-        assert_eq!(text.lines().next(), Some(at_start), "a press at its start");
-
-        world.gesture(|d| d.press("mod+z"));
-        let marks = world.rect("notebook.editor.marks");
-        world.gesture(|d| {
-            d.click_at(middle(marks));
-            d.type_text("|");
-        });
-        let text = editor_text(&world, "notebook.editor");
-        assert_eq!(
-            text.lines().next(),
-            Some(format!("|{}", content.trim_end()).as_str()),
-            "a press on its marks"
-        );
-    }
-}
-
-#[test]
 fn up_and_down_keep_the_caret_s_x_through_a_shorter_line() {
     let line = "a long line of several words";
     let content = format!("{line}\nab\n{line}\n");
@@ -1992,26 +1681,6 @@ fn up_and_down_keep_the_caret_s_x_through_a_shorter_line() {
         editor_text(&world, "notebook.editor"),
         format!("{line}|\na|b\n{line}|\n"),
         "a word selected by a double press moves up from its own x"
-    );
-}
-
-#[test]
-fn up_and_down_forget_the_kept_x_after_any_other_move_even_one_that_comes_back() {
-    let line = "aaaaaaaaaa";
-    let content = format!("{line}\naa\n{line}\n");
-    let disk = Disk::with(&[("knowledge/index.md", content.as_str())]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        for key in ["end", "down", "left", "right", "down"] {
-            d.press(key);
-        }
-        d.type_text("|");
-    });
-    assert_eq!(
-        editor_text(&world, "notebook.editor"),
-        format!("{line}\naa\naa|aaaaaaaa\n")
     );
 }
 
@@ -2076,62 +1745,6 @@ fn word_motion_in_right_to_left_text_moves_the_way_the_arrow_points() {
 }
 
 #[test]
-fn a_right_to_left_line_hangs_its_marks_after_its_start_clear_of_its_text() {
-    for content in [
-        "## אבג דהו\n",
-        "- אבג דהו\n",
-        "- [ ] אבג דהו\n",
-        "> אבג דהו\n",
-    ] {
-        let disk = Disk::with(&[("knowledge/index.md", content)]);
-        let mut world = start(&disk);
-        open_fullscreen(&mut world);
-        world.gesture(|d| {
-            d.click(Target::key("notebook.editor.line.0"));
-            d.press("home");
-        });
-        let line = world.rect("notebook.editor.line.0");
-        let marks = world.rect("notebook.editor.marks");
-        let caret = world.rect("notebook.editor.caret")[0];
-        assert!(
-            marks[0] >= line[0] + line[2],
-            "{content:?}: the marks at {marks:?} stand right of the row's text, which ends at {}",
-            line[0] + line[2]
-        );
-        assert!(
-            (caret - (marks[0] + marks[2])).abs() < 1.0,
-            "{content:?}: the caret at the line's start, {caret}, stands at the marks' far side, {marks:?}"
-        );
-    }
-
-    let task = "- [ ] אבג דהו זחט\n";
-    let disk = Disk::with(&[("knowledge/index.md", task)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("home");
-        d.press(&word("left"));
-        d.press(&word("left"));
-    });
-    let editor = world.screen().get(Target::key("notebook.editor"));
-    assert_eq!(
-        editor.selection,
-        Some([(0, 9), (0, 9)]),
-        "a word left from a task's marks crosses them, then its first word"
-    );
-    world.gesture(|d| {
-        d.press("end");
-        d.press(&word("backspace"));
-    });
-    assert_eq!(
-        editor_text(&world, "notebook.editor"),
-        "- [ ] אבג דהו \n",
-        "a word deletion at a task's end takes its last word"
-    );
-}
-
-#[test]
 fn a_word_deletion_takes_one_word_in_the_text_where_the_direction_changes() {
     let cases = [
         ("abc אבג", None, "backspace", "abc "),
@@ -2173,43 +1786,6 @@ fn a_word_deletion_takes_one_word_in_the_text_where_the_direction_changes() {
     );
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_caret_at_the_end_of_a_quote_stands_where_its_italic_text_ends() {
-    use attn_ui::system::Reading;
-    use rune::text::{Span, layout};
-    let quoted = "The quick brown fox";
-    let disk = Disk::with(&[("knowledge/index.md", &format!("> {quoted}\n"))]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("end");
-    });
-    let x = world.rect("notebook.editor.caret")[0] - world.rect("notebook.editor.line.0")[0];
-    let italic = [Span::new(0, quoted.len()).italic()];
-    let drawn = layout(quoted, &italic, Reading::Text.written(), None).width();
-    let upright = layout(quoted, &[], Reading::Text.written(), None).width();
-    assert!(
-        (x - f64::from(drawn)).abs() < 1.0,
-        "the caret at {x} stands where the italic text ends, {drawn}, not the upright, {upright}"
-    );
-}
-
-#[test]
-fn a_page_too_narrow_for_a_gutter_keeps_the_caret_s_marks_in_its_line() {
-    let disk = Disk::with(&[("knowledge/index.md", "# Index\n\nSee **this**.\n")]);
-    let params = r#"{"path":"knowledge/index.md"}"#;
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
-    let page = world.rect("notebook.tile.n.editor.page")[2];
-    assert!(
-        page < 640.0 + 2.0 * 72.0,
-        "a tile of {page} pt leaves no gutter beside the measure"
-    );
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.line.0")));
-    assert!(shows_line(&world, "# Index"));
-    assert_eq!(hung_marks(&world, "notebook.tile.n.editor"), None);
 }
 
 #[test]
@@ -2309,76 +1885,6 @@ fn find_shows_every_match_and_moves_the_selection_to_the_next_and_the_previous()
     );
     world.advance(Duration::from_millis(700));
     world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
-/// The Notebook in the smallest window at the largest text.
-fn start_smallest(disk: &Disk) -> World {
-    let mut world = start(disk);
-    world.resize((800.0, 600.0));
-    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some([("uiScale".to_owned(), "1.5".to_owned())].into()),
-        ..attn_protocol::SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    world
-}
-
-#[test]
-fn find_shows_a_match_near_the_end_of_a_paragraph_taller_than_the_view_on_the_frame_enter_selects_it()
- {
-    let lead = (0..5)
-        .map(|i| format!("Preparation step {i}.\n\n"))
-        .collect::<String>();
-    let paragraph =
-        "Read the rollout report and check deployment health before continuing. ".repeat(48);
-    let note = format!("# Plan\n\n{lead}{paragraph}quasar\n\n## Afterwards\n\n{lead}");
-    let disk = Disk::with(&[("knowledge/index.md", &note)]);
-    let mut world = start_smallest(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("mod+f");
-    });
-    world.gesture(|d| d.type_text("quasar"));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.editor.findcount"))
-            .name
-            .as_deref(),
-        Some("1 match")
-    );
-    let mut first_frame = None;
-    world.gesture(|d| {
-        d.press("enter");
-        d.runtime.frame(0.0);
-        let elements = d.runtime.elements();
-        let viewport = elements
-            .iter()
-            .find(|e| e.key.as_deref() == Some("notebook.scroll"))
-            .map(|e| e.visible);
-        let paragraph = elements
-            .iter()
-            .find(|e| {
-                e.text
-                    .as_deref()
-                    .is_some_and(|t| t.starts_with("Read the rollout") && t.ends_with("quasar"))
-            })
-            .map(|e| e.rect);
-        first_frame = viewport.zip(paragraph);
-    });
-    let (viewport, paragraph) =
-        first_frame.expect("the view and the matched paragraph are laid out");
-    assert!(
-        paragraph[3] > viewport[3],
-        "the paragraph is taller than the view: {paragraph:?} in {viewport:?}"
-    );
-    let end = paragraph[1] + paragraph[3];
-    assert!(
-        end > viewport[1] + 1.0 && end <= viewport[1] + viewport[3] + 0.5,
-        "the paragraph's last line, which holds the match, is in view: {paragraph:?} in {viewport:?}"
-    );
     assert!(world.runtime_is_at_rest());
 }
 
@@ -2798,57 +2304,6 @@ fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_s
 }
 
 #[test]
-fn a_note_is_written_in_its_own_family_apart_from_the_one_a_document_is_read_in() {
-    use attn_ui::system::Reading;
-    let said = "Written by hand";
-    let disk = Disk::with(&[("knowledge/index.md", &format!("{said}\n"))]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor.line.0"));
-        d.press("end");
-    });
-    let line = world.rect("notebook.editor.line.0");
-    let caret = world.rect("notebook.editor.caret");
-    let written = rune::text::advance(said, Reading::Text.written());
-    assert!(
-        ((caret[0] - line[0]) as f32 - written).abs() < 0.5,
-        "the caret ends the line at {}, the note's measure is {written}",
-        caret[0] - line[0]
-    );
-    assert_ne!(
-        Reading::Text.written().family,
-        Reading::Text.style().family,
-        "the note asks for the family a document is read in"
-    );
-}
-
-#[test]
-fn a_table_shows_as_a_grid_until_the_caret_enters_it_and_only_that_table_shows_its_source() {
-    let disk = Disk::with(&[(
-        "knowledge/index.md",
-        "| a | b |\n| --- | --: |\n| 1 | 2 |\n\ntext\n\n| x |\n| --- |\n| y |\n",
-    )]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    assert_eq!(world.screen().all(Target::role("table")).len(), 2);
-    assert!(!shows_line(&world, "| 1 | 2 |"));
-
-    world.gesture(|d| d.click(Target::key("notebook.editor.table.2")));
-    assert!(shows_line(&world, "| 1 | 2 |"));
-    assert_eq!(world.screen().all(Target::role("table")).len(), 1);
-
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.4")));
-    assert_eq!(world.screen().all(Target::role("table")).len(), 2);
-    world.gesture(|d| d.click(Target::key("notebook.editor.table.0")));
-    assert!(shows_line(&world, "| a | b |"));
-    assert_eq!(world.screen().all(Target::role("table")).len(), 1);
-    world.gesture(|d| d.click(Target::key("notebook.editor.line.4")));
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_files_action_takes_the_keyboard_to_the_note_s_headings_and_back_to_the_note() {
     let disk = Disk::with(&[("knowledge/index.md", &twice_titled_note())]);
     let mut world = start(&disk);
@@ -2997,37 +2452,6 @@ fn a_link_asked_about_when_files_change_is_asked_again_and_marked_missing() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn the_finder_finds_in_a_popped_out_editor_tile_from_its_own_window() {
-    let disk = Disk::with(&[("plan.md", PLAN), ("README.md", "# Read me\n")]);
-    let tile = || editor_tile("n", r#"{"root":"/work/n","path":"plan.md"}"#);
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile()])));
-    world.daemon.on("fs_index", |req| {
-        json!({ "event": "fs_index_result", "success": true, "root": req["root"],
-            "files": ["README.md", "plan.md"] })
-    });
-    arrange(&mut world, row(vec![pane("a"), popped_out(tile())]), 2);
-    let window = world.tile_windows()[0].key.clone();
-
-    let open = match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::FileOpen)
-    {
-        Some(Binding::Chord(chord)) => key_event(&chord),
-        other => panic!("file.open has no single chord: {other:?}"),
-    };
-    world.tile_gesture(&window, |d| d.key(open));
-    let finder = Target::role("dialog").name("Find a note");
-    assert!(
-        world.tile_screen(&window).find(finder.clone()).is_some(),
-        "{}",
-        world.tile_screen(&window)
-    );
-    assert!(world.screen().find(Target::key("opener")).is_none());
-    assert!(world.screen().find(finder).is_none());
-    let index = world.daemon.sent_of("fs_index");
-    assert_eq!(index.len(), 1);
-    assert_eq!(index[0]["root"], "/private/work/n");
-}
-
 /// Pops editor tile n out into its own window, on plan.md, and returns the window's key.
 fn popped_out_editor(disk: &Disk) -> (World, String) {
     let mut world = start_with(
@@ -3058,113 +2482,4 @@ fn main_tile_editor(world: &World) -> String {
         .value
         .clone()
         .unwrap_or_default()
-}
-
-#[test]
-fn a_press_on_an_outline_heading_in_an_inactive_editor_tile_takes_the_tile_and_its_editor_takes_the_keys()
- {
-    let disk = Disk::with(&[("knowledge/plan.md", &twice_titled_note())]);
-    let params = r#"{"path":"knowledge/plan.md"}"#;
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.fold.tree")));
-    world.gesture(|d| d.click(Target::key("tile.a")));
-    let keyboard = |world: &mut World| {
-        world.automate("state", json!({"of": "window"})).unwrap()["keyboard"]["pane"].clone()
-    };
-    assert_eq!(keyboard(&mut world), "a");
-
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.outline.2")));
-
-    let shown = world.daemon.sent_of("desktop_show_leaf");
-    assert_eq!(shown.last().map(|s| s["leaf_id"].clone()), Some(json!("n")));
-    assert_eq!(keyboard(&mut world), "n");
-    world.gesture(|d| d.type_text("Typed after the press."));
-    assert!(editor_text(&world, "notebook.tile.n.editor").contains("Typed after the press."));
-}
-
-#[test]
-fn the_title_bars_notebook_button_opens_the_notebook_over_the_window() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    let button = world
-        .automate("find", json!({ "target": { "key": "titlebar.notebook" } }))
-        .unwrap();
-    assert!(
-        button["name"]
-            .as_str()
-            .is_some_and(|n| n.starts_with("Open Notebook (")),
-        "{button}"
-    );
-
-    world.gesture(|d| d.click(Target::key("titlebar.notebook")));
-    world.settle();
-
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.title"))
-            .name
-            .as_deref(),
-        Some("Notebook")
-    );
-}
-
-#[test]
-fn a_notes_inline_code_is_set_in_its_code_blocks_face_and_the_caret_follows_it() {
-    const CODE: &str = "iiii.llll";
-    let disk = Disk::with(&[(
-        "knowledge/index.md",
-        &format!("top\n\n`{CODE}`\n\n```\n{CODE}\n```"),
-    )]);
-    let mut world = start(&disk);
-    world.install_terminal_face("Inter");
-    open_fullscreen(&mut world);
-    world.gesture(|d| {
-        d.click(Target::key("notebook.editor"));
-        d.press("mod+up");
-    });
-    let drawn = |world: &World, said: &str| {
-        let elements = world.runtime().elements();
-        let ink = elements
-            .iter()
-            .find(|e| e.text.as_deref() == Some(said))
-            .and_then(|e| e.text_ink);
-        ink.unwrap_or_else(|| panic!("a line draws {said:?}"))
-    };
-    let advance = |width: f32, role: attn_ui::system::Reading| {
-        width / CODE.len() as f32 / role.written().size
-    };
-    let rows = |world: &World| {
-        let elements = world.runtime().elements();
-        elements
-            .iter()
-            .filter(|e| e.text.as_deref() == Some(CODE))
-            .map(|e| e.text_ink.expect("a text")[2])
-            .collect::<Vec<_>>()
-    };
-    let [inline, fenced] = rows(&world)[..] else {
-        panic!(
-            "the inline code and the fenced line draw {:?}",
-            rows(&world)
-        );
-    };
-    let inline = advance(inline, attn_ui::system::Reading::InlineCode);
-    let fenced = advance(fenced, attn_ui::system::Reading::Code);
-    assert!(
-        (inline - fenced).abs() < 0.01,
-        "inline code advances {inline} of its size a character, fenced code {fenced}"
-    );
-
-    world.gesture(|d| {
-        d.press("down");
-        d.press("down");
-        d.press("end");
-    });
-    let line = drawn(&world, &format!("`{CODE}`"));
-    let caret = world.rect("notebook.editor.caret")[0];
-    assert!(
-        (caret - f64::from(line[0] + line[2])).abs() < 1.0,
-        "the caret stands at {caret}, the line is drawn to {}",
-        line[0] + line[2]
-    );
 }

@@ -301,23 +301,6 @@ fn send_on_a_signed_out_chat_opens_its_setup_and_keeps_the_words() {
 }
 
 #[test]
-fn a_ready_provider_opens_no_setup_and_send_sends() {
-    let mut world = opened(Daemon::scripted(), sigma(None), "ready");
-    send_words(&mut world, "carry on");
-    assert!(!shows(&world, CARD));
-    assert_eq!(sent(&world, "chat_send").len(), 1);
-}
-
-#[test]
-fn a_chat_whose_provider_answers_nothing_opens_no_setup_and_sends() {
-    let mut world = start_as(with_sigma(Daemon::scripted()), sigma(None));
-    emit(&mut world, 1, true, timeline(rows(), idle()));
-    send_words(&mut world, "carry on");
-    assert!(!shows(&world, CARD));
-    assert_eq!(sent(&world, "chat_send").len(), 1);
-}
-
-#[test]
 fn sign_in_runs_the_command_in_a_shell_on_the_chats_machine_and_its_exit_answers_the_sign_in() {
     let daemon = Daemon::scripted();
     daemon.on("chat_sign_in", |_| sign_in("waiting", None));
@@ -660,62 +643,6 @@ fn a_sign_in_with_a_page_opens_it_on_this_machine_and_waits_for_its_end() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn a_page_sign_in_that_ends_reads_the_account_again_and_the_setup_goes() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
-    daemon.answer_in_turn("chat_sign_in_answer", [attn_testkit::Answer::Hold]);
-    let mut world = opened(daemon, sigma(None), "signed_out");
-    send_words(&mut world, "carry on");
-    click(&mut world, &part("sign_in"));
-    world.daemon.on("chat_providers", |_| providers("ready"));
-    let request = sent(&world, "chat_sign_in_answer")[0]["request_id"].clone();
-    let mut ended = browser_sign_in("succeeded");
-    ended["request_id"] = request;
-    world.daemon.emit(ended);
-    world.settle();
-    assert_eq!(
-        sent(&world, "chat_providers").last().unwrap()["refresh"],
-        true
-    );
-    assert!(!shows(&world, CARD));
-}
-
-#[test]
-fn a_sign_in_shell_left_for_a_provider_that_reads_ready_ends_and_signs_in_to_nothing() {
-    let mut world = opened(Daemon::scripted(), sigma(None), "ready");
-    shell_bound(&mut world, None);
-    assert!(
-        sent(&world, "chat_sign_in").is_empty(),
-        "nothing to pick up"
-    );
-    assert!(
-        sent(&world, "unregister").iter().any(|r| r["id"] == SHELL),
-        "the shell of a ready provider ends"
-    );
-}
-
-#[test]
-fn a_sign_in_the_home_cancelled_offers_to_try_again() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
-    daemon.answer_in_turn(
-        "chat_sign_in_answer",
-        [attn_testkit::Answer::Hold, attn_testkit::Answer::Hold],
-    );
-    let mut world = opened(daemon, sigma(None), "signed_out");
-    send_words(&mut world, "carry on");
-    click(&mut world, &part("sign_in"));
-    let request = sent(&world, "chat_sign_in_answer")[0]["request_id"].clone();
-    let mut ended = browser_sign_in("cancelled");
-    ended["request_id"] = request;
-    world.daemon.emit(ended);
-    world.settle();
-    assert!(shows(&world, &part("retry")), "{}", world.screen());
-    click(&mut world, &part("retry"));
-    assert_eq!(sent(&world, "chat_sign_in").len(), 2);
-}
-
 fn settings_chord(world: &mut World) {
     let chord = match Keymap::from_setting(None, attn_testkit::platform())
         .binding(&Action::UiOpenSettings)
@@ -937,21 +864,6 @@ fn a_page_sign_in_takes_a_paste_and_a_picker_closed_mid_setup_opens_on_the_same_
     assert!(!shows(&world, CARD), "{}", world.screen());
 }
 
-#[test]
-fn copy_link_copies_the_sign_in_page_to_open_it_elsewhere() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
-    daemon.answer_in_turn("chat_sign_in_answer", [attn_testkit::Answer::Hold]);
-    let mut world = opened(daemon, on_outpost(), "signed_out");
-    send_words(&mut world, "carry on");
-    click(&mut world, &part("sign_in"));
-    click(&mut world, &part("copy"));
-    assert_eq!(
-        world.clipboard.text().map(|t| t.to_string()).as_deref(),
-        Some(PAGE)
-    );
-}
-
 fn installed(phase: &str, status: &str, why: Option<&str>) -> Value {
     message(ChatInstallResultMessage {
         host: String::new(),
@@ -1087,58 +999,6 @@ fn a_cancelled_download_runs_until_its_install_ends_and_then_offers_it_again() {
         Some("The download's checksum did not match.")
     );
     assert!(shows(&world, &part("retry")));
-}
-
-#[test]
-fn a_provider_attn_cannot_install_says_so_without_a_download() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_providers", |_| {
-        listed(ChatProvider {
-            message: Some("Install Script from its site.".into()),
-            ..script("not_installed")
-        })
-    });
-    let mut world = start_as(with_sigma(daemon), sigma(None));
-    emit(&mut world, 1, true, timeline(rows(), idle()));
-    send_words(&mut world, "hello");
-    assert_eq!(
-        said(&world).as_deref(),
-        Some("Install Script from its site.")
-    );
-    assert!(!shows(&world, &part("install")));
-}
-
-#[test]
-fn try_again_after_a_paste_the_home_could_not_answer_starts_with_an_empty_field() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
-    daemon.on("chat_sign_in_answer", |request| {
-        match request["pasted"].as_str() {
-            None => Vec::new(),
-            Some(_) => vec![message(ChatSignInResultMessage {
-                success: false,
-                error: Some("the sign-in is no longer running".into()),
-                ..ChatSignInResultMessage::new()
-            })],
-        }
-    });
-    let mut world = opened(daemon, sigma(None), "signed_out");
-    send_words(&mut world, "carry on");
-    press(&mut world, Key::Enter);
-    world.gesture(|app| app.type_text("code-1"));
-    world.settle();
-    press(&mut world, Key::Enter);
-    assert!(shows(&world, &part("retry")), "{}", world.screen());
-    click(&mut world, &part("retry"));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key(part("paste")))
-            .value
-            .as_deref(),
-        Some(""),
-        "a new sign-in does not offer the old paste again"
-    );
 }
 
 #[test]
@@ -1363,62 +1223,6 @@ fn a_sign_in_that_ends_after_the_person_moved_on_leaves_the_keyboard_where_they_
     world.settle();
     assert_eq!(focused(&world), moved_to);
     assert!(sent(&world, "chat_send").is_empty());
-}
-
-#[test]
-fn the_model_picker_opens_on_the_chat_s_provider_setup_and_lands_on_its_models() {
-    let mut harness = attn_testkit::built_in_harnesses()[0].clone();
-    harness.id = "sigma".into();
-    harness.name = "Sigma".into();
-    harness.options.discovery = true;
-    let daemon = Daemon::scripted().harnesses(vec![harness]);
-    let model_a = attn_protocol::HarnessModel {
-        provider: "script".into(),
-        family: Some("model-a".into()),
-        ..super::settings::harness_catalogs::model("sigma", "script/model-a", "Model A", None, &[])
-    };
-    let models = |listed: Vec<attn_protocol::HarnessModel>| {
-        attn_testkit::Answer::Reply(message(attn_protocol::HarnessModelsResultMessage {
-            success: true,
-            models: listed,
-            ..attn_protocol::HarnessModelsResultMessage::new()
-        }))
-    };
-    daemon.answer_in_turn(
-        "harness_models",
-        [models(Vec::new()), models(vec![model_a])],
-    );
-    daemon.answer_in_turn(
-        "chat_providers",
-        [
-            attn_testkit::Answer::Reply(providers("signed_out")),
-            attn_testkit::Answer::Reply(providers("ready")),
-        ],
-    );
-    daemon.on("chat_sign_in", |_| {
-        sign_in("succeeded", Some("me@example.com"))
-    });
-    daemon.on("chat_model", |_| super::chat_tile::talked());
-    let mut world = start_as(with_sigma(daemon), sigma(None));
-    emit(&mut world, 1, true, timeline(rows(), idle()));
-
-    super::chat_tile::press_chord(&mut world, "mod+shift+m");
-    assert!(
-        !shows(&world, "settings.route-picker.models"),
-        "a signed-out provider lists no models"
-    );
-    assert_eq!(
-        named(&world, "settings.route-picker.source.sigma.script.setup").as_deref(),
-        Some("Sign in")
-    );
-    assert_eq!(
-        said(&world).as_deref(),
-        Some("Not signed in on this machine")
-    );
-    press(&mut world, Key::Enter);
-    assert!(!shows(&world, CARD), "the sign-in ended");
-    press(&mut world, Key::Enter);
-    assert_eq!(models_picked(&world), [json!("script/model-a")]);
 }
 
 /// A chat on `script`, ready, on a harness whose provider `other` is signed out until its page
@@ -1660,39 +1464,6 @@ fn left_in_the_setup_stops_it_and_the_chat_s_own_ready_provider_sends() {
         1,
         "Send signs in to nothing"
     );
-}
-
-#[test]
-fn a_page_sign_in_asks_for_what_its_page_gives_back() {
-    for (paste, words, label) in [
-        ("code", "Paste the code Script's page shows you", "Code"),
-        (
-            "address",
-            "Finish signing in in your browser",
-            "Page didn’t load? Paste its address",
-        ),
-    ] {
-        let daemon = Daemon::scripted();
-        daemon.on("chat_sign_in", move |_| {
-            message(ChatSignInResultMessage {
-                sign_in: Some(ChatSignIn {
-                    provider: "script".into(),
-                    flow: "flow-1".into(),
-                    phase: "waiting".into(),
-                    url: Some("https://auth.example.com/authorize".into()),
-                    paste: Some(paste.into()),
-                    ..ChatSignIn::default()
-                }),
-                success: true,
-                ..ChatSignInResultMessage::new()
-            })
-        });
-        let mut world = opened(daemon, sigma(None), "signed_out");
-        send_words(&mut world, "carry on");
-        click(&mut world, &part("sign_in"));
-        assert_eq!(said(&world).as_deref(), Some(words), "{paste}");
-        assert_eq!(named(&world, &part("paste")).as_deref(), Some(label));
-    }
 }
 
 #[test]

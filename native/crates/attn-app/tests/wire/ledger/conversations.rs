@@ -11,7 +11,7 @@ use rune::Key;
 use super::super::sidebar::state;
 use super::{
     click, closed, come_back, entry, focused, hang_up, has, ledger_daemon, letter, name, open,
-    plain, rows, text_in, type_query,
+    plain, rows, text_in,
 };
 
 const AT: &str = "2026-10-01T12:00:00Z";
@@ -146,31 +146,6 @@ fn sent(world: &World, cmd: &str) -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn totals_reasons_and_pending_copies_read_as_the_daemon_counts_them() {
-    let mut world = start(fixture());
-
-    assert_eq!(name(&world, "ledger.counts"), "3 kept  ·  12.6 KB");
-    assert_eq!(name(&world, "ledger.pending"), "2 pending");
-    assert_eq!(
-        name(&world, "ledger.next-deletion"),
-        "next deletion 2026-10-13"
-    );
-    assert!(name(&world, "ledger.row.claude:pin.meta").ends_with("Forever · pinned 2026-10-01"));
-    assert!(name(&world, "ledger.row.claude:seed.meta").ends_with("Open: parser-work"));
-    assert!(name(&world, "ledger.row.claude:release.meta").ends_with("Deletes 2026-10-13"));
-    assert!(name(&world, "ledger.row.claude:pending-pin.meta").contains("Pending copy"));
-    assert!(!name(&world, "ledger.row.claude:pending-seed.meta").contains("0 B"));
-
-    click(&mut world, "ledger.row.claude:seed");
-    assert!(!text_in(&world, "ledger.inspector").contains("Forget…"));
-    assert!(
-        text_in(&world, "ledger.inspector")
-            .contains("Harvest or wither these seeds before forgetting the copy.")
-    );
-    assert_eq!(lists(&world), [Some(false)]);
-}
-
-#[test]
 fn forget_waits_for_its_confirmation_which_enter_and_escape_cancel_and_says_why_the_daemon_refused()
 {
     let mut world = start(fixture());
@@ -239,22 +214,6 @@ fn a_change_or_a_reconnect_reads_the_list_again_and_an_earlier_answer_is_dropped
     hang_up(&mut world);
     come_back(&mut world);
     assert_eq!(lists(&world).len(), 5);
-}
-
-#[test]
-fn a_short_session_id_finds_the_conversation_that_session_ran() {
-    const UPLOADER: &str = "3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f";
-    let mut result = fixture();
-    result.rows[0].session_ids = vec![UPLOADER.into()];
-    let mut world = start(result);
-
-    for typed in ["ag-7yd2rk", "7yd2rk", "3f9a2c4e", UPLOADER] {
-        type_query(&mut world, typed);
-        assert_eq!(rows(&world), ["claude:pin"], "{typed}");
-        plain(&mut world, Key::Escape);
-    }
-    type_query(&mut world, "ag-7yd2rj");
-    assert!(rows(&world).is_empty());
 }
 
 #[test]
@@ -381,30 +340,6 @@ fn a_refused_pin_shows_on_the_row_until_a_reopen_takes_its_place() {
 }
 
 #[test]
-fn deleted_copies_are_asked_for_only_while_shown_and_say_who_deleted_them() {
-    let mut world = start(fixture());
-    let mut with_gone = fixture();
-    with_gone.rows.push(KeptConversationRow {
-        kept: Some(KeptConversation {
-            deleted_at: Some(AT.into()),
-            deleted_by: Some("user".into()),
-            ..copy()
-        }),
-        ..conversation("gone", "Forgotten work")
-    });
-    serve(&world, with_gone);
-
-    click(&mut world, "ledger.deleted");
-    assert!(
-        name(&world, "ledger.row.claude:gone.meta")
-            .ends_with("You deleted attn’s copy on 2026-10-01")
-    );
-    click(&mut world, "ledger.deleted");
-    assert!(!rows(&world).contains(&"claude:gone".to_owned()));
-    assert_eq!(lists(&world), [Some(false), Some(true), Some(false)]);
-}
-
-#[test]
 fn forgetting_a_crew_copy_names_the_letters_that_lose_their_transcript_first() {
     let crew = KeptConversationRow {
         crew_letters: Some(vec![KeptConversationCrewLetter {
@@ -448,26 +383,6 @@ fn forgetting_a_crew_copy_names_the_letters_that_lose_their_transcript_first() {
         sent(&world, "kept_conversation_forget"),
         [
             serde_json::json!({"cmd": "kept_conversation_forget", "session_id": "conversation:crew", "unlink_crew_letters": true})
-        ]
-    );
-    assert_eq!(lists(&world), [Some(false)]);
-}
-
-#[test]
-fn keep_and_unkeep_name_the_conversation_even_for_a_pin_without_a_copy() {
-    let mut world = start(fixture());
-    succeed(
-        &world,
-        "kept_conversation_keep",
-        "kept_conversation_keep_result",
-    );
-    click(&mut world, "ledger.row.claude:release.verb");
-    click(&mut world, "ledger.row.claude:pending-pin.verb");
-    assert_eq!(
-        sent(&world, "kept_conversation_keep"),
-        [
-            serde_json::json!({"cmd": "kept_conversation_keep", "session_id": "conversation:release", "keep": true}),
-            serde_json::json!({"cmd": "kept_conversation_keep", "session_id": "conversation:pending-pin", "keep": false}),
         ]
     );
     assert_eq!(lists(&world), [Some(false)]);

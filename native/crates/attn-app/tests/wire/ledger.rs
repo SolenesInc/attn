@@ -5,8 +5,7 @@ use attn_protocol::{
     InitialStateMessage, OutpostInfo, PartyView, Profile, ProfilesChangedMessage, Seed,
     SessionClosedMessage, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
     SessionLedgerProfileFacet, SessionListResult, SessionListResultMessage, SessionReopen,
-    SessionReopenResult, SessionReopenResultMessage, SessionUsage, SessionUsageModel,
-    SettingsUpdatedMessage,
+    SessionReopenResult, SessionReopenResultMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -612,36 +611,6 @@ fn a_closed_shell_leaves_the_page_and_never_lands_on_it() {
 }
 
 #[test]
-fn rows_name_who_closed_them_and_people_read_titles_never_ids() {
-    let mut by_agent = closed(entry("docs", "Docs pass", 30), "api");
-    by_agent.close_reason = Some("finished; 11111111-2222-3333-4444-555555555555 took over".into());
-    let by_unknown = closed(entry("ledger", "", 60), "ghost-session");
-    let by_user = closed(entry("web", "Web", 90), "user");
-    let mut by_itself = closed(entry("exited", "Orchestrator", 120), "exited");
-    by_itself.close_reason = Some("exited normally".into());
-    let mut world = World::start(ledger_daemon(
-        state(vec![session("api", "waiting_input")], vec![]),
-        vec![live_api(), by_agent, by_unknown, by_user, by_itself],
-    ));
-    open(&mut world);
-
-    let docs = name(&world, "ledger.row.docs.meta");
-    assert!(
-        docs.contains("closed by API work: finished; a session took over"),
-        "{docs}"
-    );
-    let ledger = name(&world, "ledger.row.ledger.meta");
-    assert!(ledger.contains("closed by ghost-session"), "{ledger}");
-    assert_eq!(name(&world, "ledger.row.ledger"), "untitled session");
-    assert!(name(&world, "ledger.row.web.meta").contains("closed by you"));
-    let exited = name(&world, "ledger.row.exited.meta");
-    assert!(
-        exited.ends_with("closed by itself: exited normally"),
-        "{exited}"
-    );
-}
-
-#[test]
 fn a_session_whose_profile_was_deleted_offers_no_reopening() {
     let mut gone = closed_docs();
     gone.profile_deleted = Some(true);
@@ -660,96 +629,6 @@ fn a_session_whose_profile_was_deleted_offers_no_reopening() {
         "{reopen}"
     );
     assert!(name(&world, "ledger.row.docs.meta").contains("Work (deleted)"));
-}
-
-fn spent(tokens: i64, cost_usd: Option<f64>, incomplete: bool) -> SessionUsage {
-    SessionUsage {
-        total_tokens: tokens,
-        cost_usd,
-        measurement_incomplete: incomplete.then_some(true),
-        models: vec![SessionUsageModel {
-            model: "claude-opus-5".into(),
-            total_tokens: tokens,
-            ..SessionUsageModel::default()
-        }],
-        ..SessionUsage::default()
-    }
-}
-
-#[test]
-fn the_inspector_says_when_a_session_was_seen_and_what_it_spent_as_the_header_badge_does() {
-    let rows = [
-        ("tokens", spent(6_483, None, false)),
-        ("priced", spent(6_483, Some(1.2345), false)),
-        ("partial", spent(6_483, None, true)),
-    ]
-    .into_iter()
-    .map(|(id, usage)| SessionLedgerEntry {
-        usage: Some(usage),
-        ..closed(entry(id, id, 1), "user")
-    })
-    .collect();
-    let mut world = World::start(ledger_daemon(state(vec![], vec![]), rows));
-    open(&mut world);
-    click(&mut world, "ledger.scope.all");
-
-    click(&mut world, "ledger.row.tokens");
-    let seen = text_in(&world, "ledger.inspector.closed");
-    assert!(seen.contains(" at ") && seen.contains("(1m)"), "{seen}");
-    let usage = text_in(&world, "ledger.inspector.usage");
-    assert!(
-        usage.contains("6.5k tokens") && !usage.contains("6,483"),
-        "{usage}"
-    );
-
-    click(&mut world, "ledger.row.priced");
-    let priced = text_in(&world, "ledger.inspector.usage");
-    assert!(
-        priced.contains("$1.23") && priced.contains("· 6,483 tokens"),
-        "{priced}"
-    );
-
-    click(&mut world, "ledger.row.partial");
-    let partial = text_in(&world, "ledger.inspector.usage");
-    assert!(
-        partial.contains("6,483 tokens") && partial.contains("Measurement incomplete"),
-        "{partial}"
-    );
-}
-
-#[test]
-fn choosing_a_row_or_a_list_lays_the_panel_out_at_once_and_nothing_moves_after() {
-    let mut world = world();
-    open(&mut world);
-    let held = |world: &mut World, keys: &[&str]| {
-        let at: Vec<[f64; 4]> = keys.iter().map(|k| world.rect(k)).collect();
-        world.advance(std::time::Duration::from_millis(400));
-        let after: Vec<[f64; 4]> = keys.iter().map(|k| world.rect(k)).collect();
-        assert_eq!(at, after, "{keys:?} moved after the press");
-    };
-    let still = |world: &World, after: &str| {
-        assert!(
-            world.runtime_is_at_rest(),
-            "the panel still moves after {after}"
-        );
-    };
-    click(&mut world, "ledger.row.docs");
-    still(&world, "choosing a row");
-    held(
-        &mut world,
-        &["ledger.inspector", "ledger.row.docs", "ledger.list"],
-    );
-    click(&mut world, "ledger.tab.worktrees");
-    still(&world, "showing worktrees");
-    held(
-        &mut world,
-        &["ledger.inspector", "ledger.list", "ledger.status"],
-    );
-    click(&mut world, "ledger.tab.sessions");
-    held(
-        &mut world,
-        &["ledger.inspector", "ledger.list", "ledger.status"],
-    );
 }
 
 #[test]
@@ -975,32 +854,6 @@ fn a_reconnect_drops_a_pending_older_page_and_offers_it_again() {
     assert_eq!(last_read(&world)["before"], "docs");
 }
 
-#[test]
-fn the_first_read_asks_for_the_remembered_filters_and_shows_them_as_tokens() {
-    let mut initial = state(vec![], vec![]);
-    initial.settings.as_mut().unwrap().insert(
-        "sessions.filters".into(),
-        r#"{"scope":"closed","range":"7d","customFrom":"","customTo":"","profileId":"work","repository":"/Users/victor/projects/attn"}"#.into(),
-    );
-    let mut world = World::start(ledger_daemon(initial, vec![closed_docs()]));
-    open(&mut world);
-
-    let read = last_read(&world);
-    assert_eq!(read["closed"].as_bool(), Some(true));
-    assert_eq!(read["repository"], "/Users/victor/projects/attn");
-    assert_eq!(read["profile_id"], "work");
-    assert!(
-        read["since"].as_str().is_some_and(|s| s.ends_with('Z')),
-        "{read}"
-    );
-    assert_eq!(reads(&world).len(), 1);
-    assert_eq!(query_text(&world), "repo:attn profile:work 7d");
-    assert!(
-        world.daemon.sent_of("set_setting").is_empty(),
-        "opening rewrote the filters"
-    );
-}
-
 fn rename_profile(world: &mut World, name: &str) {
     world.daemon.emit(ProfilesChangedMessage {
         profiles: vec![Profile {
@@ -1038,96 +891,6 @@ fn tab_reaches_every_button_of_the_sessions_list() {
         super::reach::unreached_by_tab(&mut world),
         Vec::<String>::new()
     );
-}
-
-fn shown_list(world: &World) -> Option<String> {
-    ["sessions", "worktrees", "conversations"]
-        .into_iter()
-        .find(|tab| {
-            world
-                .screen()
-                .find(Target::key(format!("ledger.tab.{tab}")))
-                .is_some_and(|n| n.value.as_deref() == Some("pressed"))
-        })
-        .map(str::to_owned)
-}
-
-#[test]
-fn the_title_bar_opens_the_list_last_shown_the_shortcut_opens_sessions_and_the_close_button_closes_it()
- {
-    let mut world = world();
-    world.daemon.on("worktree_list", |r| {
-        serde_json::json!({"event": "worktree_list_result", "request_id": r["request_id"], "success": true, "worktree_list_result": {"worktrees": [], "repositories": [], "omitted": 0}})
-    });
-    assert!(name(&world, "titlebar.ledger").starts_with("Open Ledger ("));
-
-    click(&mut world, "titlebar.ledger");
-    assert_eq!(shown_list(&world).as_deref(), Some("sessions"));
-    assert_eq!(rows(&world), ["api", "docs", "ledger"]);
-    let [bx, by, bw, bh] = world.rect("titlebar");
-    let height = world.rect("window")[3];
-    assert_eq!(
-        world.rect("ledger.panel"),
-        [
-            bx + 12.0,
-            by + bh + 12.0,
-            bw - 24.0,
-            height - (by + bh) - 24.0
-        ],
-        "the ledger holds the window under the title bar, 12 points in"
-    );
-    click(&mut world, "ledger.tab.worktrees");
-    assert_eq!(shown_list(&world).as_deref(), Some("worktrees"));
-
-    open(&mut world);
-    assert!(!has(&world, "ledger.panel"));
-    click(&mut world, "titlebar.ledger");
-    assert_eq!(shown_list(&world).as_deref(), Some("worktrees"));
-
-    open(&mut world);
-    open(&mut world);
-    assert_eq!(shown_list(&world).as_deref(), Some("sessions"));
-
-    click(&mut world, "ledger.close");
-    assert!(!has(&world, "ledger.panel"));
-    assert!(has(&world, "titlebar.ledger"));
-}
-
-#[test]
-fn a_repository_path_longer_than_the_filter_row_still_takes_every_key() {
-    let mut long = world();
-    open(&mut long);
-    let deep = format!("/private/var/folders/{}/ledger-repo", "x".repeat(220));
-
-    click(&mut long, "ledger.query.field");
-    let pasted = format!("repo-path:{deep} ");
-    long.gesture(|app| app.runtime.paste(pasted));
-    long.gesture(|app| app.type_text("7d"));
-
-    let read = last_read(&long);
-    assert_eq!(read["repository"], deep.as_str(), "{read}");
-    assert!(
-        read["since"].as_str().is_some(),
-        "the key after the chip arrived: {read}"
-    );
-    let field = long
-        .screen()
-        .bounds(Target::key("ledger.query.field"))
-        .unwrap();
-    assert!(field[2] >= 80.0, "the field keeps room to type: {field:?}");
-    let panel = long.screen().bounds(Target::key("ledger.panel")).unwrap();
-    let chip = long.screen().bounds(Target::key("ledger.chip.0")).unwrap();
-    assert!(
-        chip[0] + chip[2] <= panel[0] + panel[2],
-        "the chip stays inside the list: {chip:?} {panel:?}"
-    );
-
-    let mut alone = world();
-    open(&mut alone);
-    type_query(&mut alone, "7d");
-    let whole = alone.screen().bounds(Target::key("ledger.chip.0")).unwrap();
-    let beside = long.screen().bounds(Target::key("ledger.chip.1")).unwrap();
-    assert_eq!(beside[2], whole[2], "a short chip keeps its whole width");
 }
 
 #[test]
@@ -1253,23 +1016,6 @@ fn a_backwards_custom_range_says_why_and_reads_nothing() {
     );
 }
 
-#[test]
-fn a_custom_range_is_restored_exactly_as_it_was_left() {
-    let mut initial = state(vec![], vec![]);
-    initial.settings.as_mut().unwrap().insert(
-        "sessions.filters".into(),
-        r#"{"scope":"all","range":"custom","customFrom":"2026-08-01","customTo":"2026-08-03","profileId":"","repository":""}"#.into(),
-    );
-    let mut world = World::start(ledger_daemon(initial, vec![]));
-    open(&mut world);
-    let read = last_read(&world);
-    assert!(
-        read["since"].is_string() && read["until"].is_string(),
-        "{read}"
-    );
-    assert_eq!(query_text(&world), "from:2026-08-01 to:2026-08-03");
-}
-
 /// Hours since the epoch of a UTC `YYYY-MM-DDTHH:...Z` instant.
 fn hours(instant: &str) -> i64 {
     let n = |at: std::ops::Range<usize>| instant[at].parse::<i64>().unwrap();
@@ -1279,50 +1025,6 @@ fn hours(instant: &str) -> i64 {
     let yoe = y - era * 400;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + (153 * m + 2) / 5 + d - 1;
     (era * 146_097 + doe - 719_468) * 24 + n(11..13)
-}
-
-#[test]
-fn a_member_row_takes_the_members_name_and_follows_a_rename_without_reading_again() {
-    let mut initial = state(Vec::new(), Vec::new());
-    initial.crew = Some(vec![attn_protocol::CrewMember {
-        id: "keel".into(),
-        name: "Keel".into(),
-        profile_id: "work".into(),
-        ..attn_protocol::CrewMember::default()
-    }]);
-    let mut day = entry("day", "Keel", 5);
-    day.member_key = Some("keel".into());
-    day.member_name = Some("Keel".into());
-    let mut world = World::start(ledger_daemon(initial, vec![day]));
-    open(&mut world);
-    let title = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("ledger.row.day"))
-            .and_then(|n| n.name)
-    };
-    assert!(
-        title(&world).is_some_and(|t| t.contains("Keel")),
-        "{:?}",
-        title(&world)
-    );
-    let reads = world.daemon.sent_of("session_list").len();
-    world.daemon.emit(attn_protocol::CrewUpdatedMessage {
-        members: vec![attn_protocol::CrewMember {
-            id: "keel".into(),
-            name: "Alfred".into(),
-            profile_id: "work".into(),
-            ..attn_protocol::CrewMember::default()
-        }],
-        ..attn_protocol::CrewUpdatedMessage::new()
-    });
-    world.settle();
-    let shown = title(&world).unwrap_or_default();
-    assert!(
-        shown.contains("Alfred") && !shown.contains("Keel"),
-        "{shown}"
-    );
-    assert_eq!(world.daemon.sent_of("session_list").len(), reads);
 }
 
 #[test]

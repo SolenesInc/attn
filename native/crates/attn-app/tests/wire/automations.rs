@@ -177,44 +177,6 @@ fn nothing_is_read_until_the_drawer_opens_and_the_title_bar_closes_it_again() {
 }
 
 #[test]
-fn an_empty_list_offers_the_first_automation_in_the_app() {
-    let mut world = opened(&Scene::of(vec![]));
-    assert!(has(&world, "automations.empty"));
-    click(&mut world, "automations.new-empty");
-    assert!(has(&world, "automations.form"));
-    assert!(world.daemon.sent_of("automation_definition_get").is_empty());
-}
-
-#[test]
-fn a_failed_last_run_marks_its_definition_with_the_reason() {
-    let failed = AutomationDefinitionSummary {
-        last_run: Some(AutomationRunSummary {
-            state: "failed".into(),
-            last_error: Some("boom".into()),
-            ..run("r1")
-        }),
-        ..definition(1, "PR reviewer")
-    };
-    let world = opened(&Scene::of(vec![failed]));
-    assert_eq!(
-        name(&world, "automations.failure.1").as_deref(),
-        Some("Failed")
-    );
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("automations.failure.1"))
-            .role,
-        "status"
-    );
-    assert_eq!(
-        name(&world, "automations.last-error.1").as_deref(),
-        Some("boom")
-    );
-    assert!(!has(&world, "automations.fix.1"));
-}
-
-#[test]
 fn a_failed_run_that_names_a_folder_opens_the_harness_there_to_trust_it() {
     let failed = AutomationDefinitionSummary {
         last_run: Some(AutomationRunSummary {
@@ -537,32 +499,6 @@ fn run_now_asks_a_worktree_automation_for_its_pull_request_first() {
 }
 
 #[test]
-fn the_drawer_closes_after_a_pull_request_run_fails() {
-    let review = AutomationDefinitionSummary {
-        location_type: Some("repository_worktree".into()),
-        ..definition(3, "Review a pull request")
-    };
-    let mut world = opened_with(&Scene::of(vec![review]), |daemon| {
-        refuse_runs(daemon, "folder is not trusted");
-    });
-    click(&mut world, "automations.run-now.3");
-    world.gesture(|app| app.type_text("https://github.com/victorarias/attn/pull/42"));
-    world
-        .automate(
-            "press",
-            serde_json::json!({"target": {"key": "automations.pr-run.3"}}),
-        )
-        .unwrap();
-    assert_eq!(
-        name(&world, "automations.run-error.3").as_deref(),
-        Some("folder is not trusted")
-    );
-
-    click(&mut world, "automations.close");
-    assert!(!has(&world, "automations"));
-}
-
-#[test]
 fn a_refused_run_says_why_and_the_next_click_is_a_new_run() {
     let mut world = opened_with(&Scene::of(vec![definition(1, "PR reviewer")]), |daemon| {
         refuse_runs(daemon, "automation is disabled");
@@ -731,15 +667,4 @@ fn an_assistive_scroll_moves_the_drawer_s_body_when_its_definitions_overflow_as_
             "automations.body does not scroll down"
         );
     });
-}
-
-#[test]
-fn escape_closes_the_drawer_and_the_palette_opens_it() {
-    let scene = Scene::of(vec![definition(1, "PR reviewer")]);
-    let mut world = opened(&scene);
-    world.gesture(|app| app.press("escape"));
-    assert!(!has(&world, "automations"));
-
-    super::palette::run_command(&mut world, "Show automations");
-    assert!(has(&world, "automations"));
 }

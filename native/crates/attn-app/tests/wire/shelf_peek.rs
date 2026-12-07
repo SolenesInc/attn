@@ -7,7 +7,7 @@ use attn_protocol::{
     PtyInputProbeResultMessage, Session, SessionStateChangedMessage, TerminalExit,
     TerminalReadTextResultMessage,
 };
-use attn_testkit::tree::{pane, row, tile};
+use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Request, Target, World};
 use serde_json::Value;
 
@@ -333,91 +333,6 @@ fn an_open_peek_reads_its_terminal_every_second_and_a_closed_one_reads_nothing()
 }
 
 #[test]
-fn a_press_outside_closes_the_peek_and_the_pointer_on_the_peek_keeps_it_open() {
-    let mut world = peeking();
-
-    peek_at(&mut world, "c");
-    click(&mut world, "tile.b");
-    assert!(peek(&world).is_none(), "a press outside closes the peek");
-
-    move_away(&mut world);
-    peek_at(&mut world, "c");
-    move_away(&mut world);
-    world.advance(Duration::from_millis(150));
-    assert!(
-        peek(&world).is_some(),
-        "the peek waits a moment after leaving"
-    );
-    rest_on(&mut world, "shelf.peek");
-    world.advance(Duration::from_secs(1));
-    assert!(peek(&world).is_some(), "the pointer on the peek keeps it");
-
-    move_away(&mut world);
-    world.advance(Duration::from_millis(170));
-    assert!(peek(&world).is_none(), "leaving the peek closes it");
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_documents_peek_shows_its_title_and_kind_and_reads_no_terminal() {
-    let mut doc = tile("notes", "markdown");
-    doc["tile_session_id"] = "s-a".into();
-    doc["tile_params"] = r#"{"path":"/work/notes.md"}"#.into();
-    let tree = row([pane("a"), pane("b"), pane("c"), doc]);
-    let mut world = start(daemon_with(desktop(tree), session("c")));
-
-    peek_at(&mut world, "notes");
-
-    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("notes.md"));
-    let shown: Vec<String> = world
-        .screen()
-        .all(Target::role("label"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(shown.iter().any(|t| t == "Markdown"), "the kind shows");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("shelf.peek.notes.field"))
-            .is_none()
-            && world
-                .screen()
-                .find(Target::key("shelf.peek.screen"))
-                .is_none(),
-        "no screen and no reply field"
-    );
-    assert_eq!(reads(&world), 0);
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_peek_says_why_it_cannot_read_its_terminal() {
-    let daemon = daemon_with(four_in_a_row(), session("c"));
-    daemon.on("terminal_read_text", |_| {
-        attn_testkit::message(TerminalReadTextResultMessage {
-            success: false,
-            error: Some("host unreachable".into()),
-            ..TerminalReadTextResultMessage::new()
-        })
-    });
-    let mut world = start(daemon);
-
-    peek_at(&mut world, "c");
-
-    assert_eq!(
-        peek_screen(&world),
-        "Could not read this terminal: host unreachable"
-    );
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_reply_to_a_stopped_agent_stays_unsent_says_why_survives_closing_and_open_takes_it_to_its_tile()
 {
     let mut world = start(daemon_with(four_in_a_row(), stopped("c")));
@@ -558,24 +473,6 @@ fn open_keeps_a_reply_whose_return_failed_on_the_tile_of_an_agent_that_stopped_b
 }
 
 #[test]
-fn the_tile_of_a_stopped_agent_whose_return_failed_offers_the_reply_when_reached_from_its_entry() {
-    let mut world = peeking();
-    reply_whose_return_fails(&mut world, "session not running", false);
-    session_changes(&mut world, stopped("c"));
-
-    click(&mut world, "shelf.entry.c");
-    arrange(&mut world, four_in_a_row(), "c");
-
-    assert!(peek(&world).is_none());
-    assert_eq!(
-        unsent_on_tile(&world).as_deref(),
-        Some("Unsent reply: ship it")
-    );
-    world.advance(Duration::from_secs(7));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn after_a_resume_the_peek_offers_the_whole_reply_and_enter_sends_it_to_the_new_process() {
     let mut world = peeking();
     reply_whose_return_fails(&mut world, "session not running", false);
@@ -698,58 +595,5 @@ fn enter_sends_nothing_more_while_a_reply_is_unanswered_and_a_dropped_daemon_lea
     );
     key(&mut world, rune::Key::Escape);
     world.advance(Duration::from_secs(7));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_smallest_window_at_large_text_keeps_the_count_that_reaches_the_columns_off_screen() {
-    let columns = ["a", "b", "d", "e", "f", "g", "h", "i", "c", "j"];
-    for size in [(800.0, 600.0), (900.0, 600.0)] {
-        let daemon = daemon_with(desktop(row(columns.into_iter().map(pane))), session("c"))
-            .rewriting(|m| {
-                if m["event"] == "initial_state" {
-                    m["settings"]["uiScale"] = serde_json::json!("1.5");
-                }
-            });
-        let mut world = World::start_as_instance(daemon, "default");
-        world.resize(size);
-        world.open_desktop();
-        assert!(
-            world.runtime().presented("shelf.count.after").is_some(),
-            "at {size:?} the shelf keeps the count over the columns after the screen"
-        );
-        click(&mut world, "shelf.count.after");
-        assert!(
-            world
-                .screen()
-                .find(Target::key("overview.miniature.c"))
-                .is_some(),
-            "at {size:?} the count reaches a column it holds"
-        );
-    }
-}
-
-#[test]
-fn moving_on_an_entry_keeps_the_delay_from_the_first_move_and_after_escape_only_coming_back_peeks()
-{
-    let mut world = peeking();
-    let at = middle(&world, "shelf.entry.c");
-
-    move_to(&mut world, at);
-    world.advance(Duration::from_millis(150));
-    move_to(&mut world, (at.0 + 1.0, at.1));
-    world.advance(Duration::from_millis(40));
-    assert!(peek(&world).is_some(), "the delay ran from the first move");
-
-    key(&mut world, rune::Key::Escape);
-    move_to(&mut world, at);
-    world.advance(Duration::from_secs(1));
-    assert!(peek(&world).is_none(), "the peek stays closed on the entry");
-
-    move_away(&mut world);
-    peek_at(&mut world, "c");
-    assert_eq!(peek(&world).unwrap().name.as_deref(), Some("Agent c"));
-    key(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }

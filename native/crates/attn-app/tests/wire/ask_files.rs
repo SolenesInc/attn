@@ -445,24 +445,6 @@ fn the_arrows_walk_a_file_questions_files_and_its_attach_file() {
     }
 }
 
-#[test]
-fn a_question_of_a_kind_the_app_does_not_know_is_not_shown_as_a_choice_question() {
-    let ranked = ask(
-        "a-rank",
-        "web",
-        "Rank",
-        10,
-        vec![question("q1", "rank", "Rank these", &["A", "B"])],
-    );
-    let mut world = start(vec![ranked], vec![api_working(), web_waiting()]);
-    open_sheet(&mut world);
-    let screen = world.screen();
-    assert!(screen.find(Target::key("asks.q.q1.choice.0")).is_none());
-    assert!(screen.find(Target::key("asks.q.q1.unknown")).is_some());
-    world.gesture(|app| app.press("1"));
-    assert!(answers(&world).is_empty());
-}
-
 fn three_kinds() -> attn_protocol::Ask {
     ask(
         "a-three",

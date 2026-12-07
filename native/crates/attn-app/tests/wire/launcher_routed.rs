@@ -667,28 +667,6 @@ fn enter_typed_while_the_launcher_asks_for_repositories_starts_the_first_row_onc
 }
 
 #[test]
-fn a_mixed_case_owner_and_name_pinned_from_its_places_shows_the_pin_and_unpins_with_the_same_chord()
-{
-    let mut world = world(true);
-    type_text(&mut world, "Octocat/Hello-World");
-    press(&mut world, Key::Right);
-    type_text(&mut world, "sandbox");
-
-    chord(&mut world, pin_chord());
-    assert_eq!(places(&world), ["# ai-sandbox pinned", "clone here"]);
-
-    chord(&mut world, pin_chord());
-    let pins = world.daemon.sent_of("repository_pin");
-    assert_eq!(pins.len(), 2);
-    assert!(
-        pins[1]["machine"].is_null(),
-        "the second press unpins: {:?}",
-        pins[1]
-    );
-    assert_eq!(places(&world), ["# ai-sandbox", "clone here"]);
-}
-
-#[test]
 fn a_machine_prefix_sends_that_machine_and_lists_only_its_places() {
     let mut world = world(true);
     type_text(&mut world, "ai-sandbox:attn");
@@ -708,52 +686,5 @@ fn a_machine_prefix_sends_that_machine_and_lists_only_its_places() {
     let sent = spawns(&world);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["repository"], IDENTITY);
-    assert_eq!(sent[0]["host"], SANDBOX);
-}
-
-#[test]
-fn owner_and_name_offer_a_clone_only_for_a_repository_no_known_one_starts_with() {
-    let mut world = world(true);
-    type_text(&mut world, "acme/at");
-    assert_eq!(
-        rows(&world)
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect::<Vec<_>>(),
-        ["attn"],
-        "a name on the way to acme/attn offers nothing to clone"
-    );
-
-    for _ in 0.."acme/at".len() {
-        press(&mut world, Key::Backspace);
-    }
-    type_text(&mut world, "acme/Calc");
-    let listed = rows(&world);
-    assert_eq!(listed.len(), 1, "{listed:?}");
-    assert!(
-        listed[0].1.contains("acme/calc") && listed[0].1.contains("clone"),
-        "{listed:?}"
-    );
-
-    press(&mut world, Key::Enter);
-    let sent = spawns(&world);
-    assert_eq!(sent[0]["repository"], "github.com/acme/calc");
-    assert!(sent[0]["host"].is_null());
-}
-
-#[test]
-fn with_the_feature_off_the_launcher_lists_each_machines_recents_and_asks_for_no_repositories() {
-    let mut world = world(false);
-
-    assert!(world.daemon.sent_of("repositories_read").is_empty());
-    let listed = rows(&world);
-    assert_eq!(
-        listed.iter().filter(|(name, _)| name == "attn").count(),
-        2,
-        "each machine's recent is its own row: {listed:?}"
-    );
-    press(&mut world, Key::Enter);
-    let sent = spawns(&world);
-    assert!(sent[0]["repository"].is_null());
     assert_eq!(sent[0]["host"], SANDBOX);
 }

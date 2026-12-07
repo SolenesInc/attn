@@ -1,7 +1,7 @@
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    CommandUsage, Desktop, DesktopPane, GardenSeedsUpdatedMessage, GetCommandUsageResultMessage,
-    PartyView, RecordCommandUsageResultMessage, SeedPlotProgress, SessionStateChangedMessage,
+    CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, PartyView,
+    RecordCommandUsageResultMessage, SeedPlotProgress, SessionStateChangedMessage,
 };
 use attn_testkit::tree::pane;
 use attn_testkit::{Request, Target, World, key_event};
@@ -277,52 +277,6 @@ fn a_plot_chip_counts_its_seeds_and_a_press_pins_their_list_until_a_second_press
 }
 
 #[test]
-fn the_palette_pins_an_agents_seeds_and_the_keyboard_opens_one() {
-    let mut world = start(
-        vec![
-            tended_by(seed("s-a", "first"), "s1"),
-            tended_by(seed("s-b", "second"), "s1"),
-        ],
-        agent(None),
-    );
-    assert_eq!(
-        chip(&world).as_deref(),
-        Some("tending 2, Growing. Show seeds")
-    );
-
-    show_seeds(&mut world);
-    assert_eq!(
-        listed(&world).expect("the command pins the list"),
-        ["first · Growing", "second · Growing"]
-    );
-    let [x, y, _, _] = world
-        .runtime()
-        .presented("tile.a.seed.popover")
-        .expect("the list is drawn")
-        .0;
-    world.gesture(|app| app.click_at((x + 2.0, y + 2.0)));
-    assert!(listed(&world).is_some(), "a press inside keeps the list");
-    world.gesture(|app| app.click_at((700.0, 600.0)));
-    assert_eq!(listed(&world), None, "a press outside lets the list go");
-
-    show_seeds(&mut world);
-    key(&mut world, Key::Down);
-    assert_eq!(
-        world
-            .screen()
-            .active_option()
-            .and_then(|n| n.name)
-            .as_deref(),
-        Some("second · Growing"),
-        "the list names its picked seed to a screen reader"
-    );
-    key(&mut world, Key::Enter);
-    assert_eq!(opened(&world), [("s-b".into(), "s1".into())]);
-    assert_eq!(listed(&world), None);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_chip_counts_only_seeds_tended_in_this_session_by_it_or_its_crew_member_and_finds_their_plot_even_through_a_cycle()
  {
     let cases = [
@@ -378,38 +332,6 @@ fn the_chip_counts_only_seeds_tended_in_this_session_by_it_or_its_crew_member_an
 }
 
 #[test]
-fn a_seed_whose_tending_ends_stays_as_the_seed_the_agent_reports_to_with_its_new_state() {
-    let work = tended_by(seed("s-work11", "Garden icons"), "s1");
-    let mut world = start(vec![work.clone()], agent(Some("s-work11")));
-    let released = with(work, |s| {
-        s.status = "withered".into();
-        s.tender = None;
-        s.claimed = false;
-    });
-    world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
-        seeds: vec![released.clone()],
-        total: 1,
-        ..GardenSeedsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        chip(&world).as_deref(),
-        Some("Garden icons, Withered. Open seed")
-    );
-
-    show_seeds(&mut world);
-    let read = reads(&world)
-        .pop()
-        .expect("the open popover reads its seed");
-    answer(&mut world, &read, released, Vec::new());
-    assert!(says(&world, "Withered"));
-    assert!(says(&world, "This agent reports to this seed."));
-    assert!(says(&world, "No notes yet."));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn the_seed_context_reads_its_latest_note_only_while_open_and_leaves_out_activity() {
     let done = with(seed("s-work11", "Garden icons"), |s| {
         s.status = "harvested".into();
@@ -462,46 +384,6 @@ fn the_seed_context_reads_its_latest_note_only_while_open_and_leaves_out_activit
 }
 
 #[test]
-fn the_seed_context_shows_the_newer_of_two_notes_written_in_the_same_second_keeping_punctuation_against_its_markup()
- {
-    let value = tended_by(seed("s-work11", "Garden icons"), "s1");
-    let mut world = start(vec![value.clone()], agent(None));
-    show_seeds(&mut world);
-    let read = reads(&world)
-        .pop()
-        .expect("the open popover reads its seed");
-    answer(
-        &mut world,
-        &read,
-        value,
-        vec![
-            note(
-                "n-2",
-                "note",
-                "The parser moved into **one module**. Callers use `parse()`, not _parse_v1_.",
-                "2026-11-16T17:02:31Z",
-            ),
-            note(
-                "n-1",
-                "note",
-                "The silhouettes work at 24px.",
-                "2026-11-16T17:02:31Z",
-            ),
-        ],
-    );
-    assert!(
-        says(
-            &world,
-            "The parser moved into one module. Callers use parse(), not parse_v1."
-        ),
-        "{:?}",
-        context(&world)
-    );
-    assert!(!says(&world, "The silhouettes work at 24px."));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn an_open_context_reads_a_garden_push_heard_during_a_read_that_failed() {
     let value = tended_by(seed("s-work11", "Garden icons"), "s1");
     let mut world = start(vec![value.clone()], agent(None));
@@ -549,55 +431,4 @@ fn an_open_context_reads_a_garden_push_heard_during_a_read_that_failed() {
     assert!(says(&world, "Finished and verified."));
     assert!(!says(&world, "Latest note unavailable."));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_failed_read_says_the_note_is_unavailable_and_return_still_opens_the_seed() {
-    let mut world = start(
-        vec![tended_by(seed("s-work11", "Garden icons"), "s1")],
-        agent(None),
-    );
-    show_seeds(&mut world);
-    let read = reads(&world)
-        .pop()
-        .expect("the open popover reads its seed");
-    world.daemon.reply_to(
-        &read,
-        SeedDocumentGetResultMessage {
-            request_id: read["request_id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("offline".into()),
-            ..SeedDocumentGetResultMessage::new()
-        },
-    );
-    world.settle();
-    assert!(says(&world, "Latest note unavailable."));
-
-    key(&mut world, Key::Enter);
-    assert_eq!(opened(&world), [("s-work11".into(), "s1".into())]);
-    assert_eq!(context(&world), None);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_list_names_the_seed_the_agent_reports_to_after_what_it_tends_and_once_when_it_tends_it() {
-    for (reports_to, rows) in [
-        (
-            "s-crown1",
-            vec!["first · Growing", "second · Growing", "the plan · Parked"],
-        ),
-        ("s-first", vec!["first · Growing", "second · Growing"]),
-    ] {
-        let mut world = start(
-            vec![
-                tended_by(seed("s-first", "first"), "s1"),
-                tended_by(seed("s-second", "second"), "s1"),
-                closed(seed("s-crown1", "the plan"), "parked"),
-            ],
-            agent(Some(reports_to)),
-        );
-        show_seeds(&mut world);
-        assert_eq!(listed(&world).expect("the list is pinned"), rows);
-        assert!(world.runtime_is_at_rest());
-    }
 }

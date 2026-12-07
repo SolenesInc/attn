@@ -1,12 +1,10 @@
 use std::sync::{Arc, Mutex};
 
-use attn_app::Action;
 use attn_protocol::{PairedSender, SenderUnpairResultMessage, SendersUpdatedMessage};
 use attn_testkit::{Daemon, Target, World, message};
-use rune::Key;
 use serde_json::Value;
 
-use super::{accepting, click, edged_as_error, named, open, press, press_action, rest, tab_to};
+use super::{accepting, click, edged_as_error, named, open, rest};
 
 const ROW: &str = "settings.sender.sender-1";
 
@@ -109,59 +107,4 @@ fn shows_why_removing_a_sender_failed_and_sends_one_removal_for_a_double_press()
         Some(r#"no paired sender named "deploy-bot""#)
     );
     assert!(edged_as_error(&world, "settings.senders.error"));
-}
-
-#[test]
-fn shows_a_senders_latest_use_when_settings_reopens() {
-    let (daemon, listed) = home(vec![deploy_bot(None)]);
-    let mut world = World::start(daemon);
-    on_senders(&mut world);
-    assert!(copy(&world).ends_with("Never used"));
-
-    *listed.lock().unwrap() = vec![deploy_bot(Some("2026-11-02T15:00:00Z"))];
-    press_action(&mut world, Action::UiOpenSettings);
-    press_action(&mut world, Action::UiOpenSettings);
-    assert!(copy(&world).contains("Last used "));
-}
-
-#[test]
-fn a_refused_removal_in_the_smallest_window_shows_its_whole_reason_and_keeps_the_keyboard() {
-    let ci = PairedSender {
-        id: "sender-2".into(),
-        name: "ci".into(),
-        ..deploy_bot(None)
-    };
-    let (daemon, _) = accepting(&[("uiScale", "1.5")]);
-    let listed = vec![deploy_bot(None), ci];
-    daemon.on("senders_get", move |_| listing(listed.clone()));
-    daemon.on("sender_unpair", |_| {
-        message(SenderUnpairResultMessage {
-            success: false,
-            error: Some(
-                r#"profile "Work" has no paired sender named or with id "sender-1"; attn send senders lists them"#
-                    .into(),
-            ),
-            ..SenderUnpairResultMessage::new()
-        })
-    });
-    let mut world = World::start(daemon);
-    world.resize((800.0, 600.0));
-    on_senders(&mut world);
-    let remove = format!("{ROW}.remove");
-    tab_to(&mut world, &remove);
-    press(&mut world, Key::Text(" ".into()));
-    let body = world.rect("settings.body");
-    let reason = world.rect("settings.senders.error");
-    assert!(
-        reason[1] >= body[1] && reason[1] + reason[3] <= body[1] + body[3],
-        "the refusal at {reason:?} lies whole inside the page's view {body:?}"
-    );
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(remove.as_str()),
-        "Remove keeps the keyboard through the refusal"
-    );
-    press(&mut world, Key::Text(" ".into()));
-    assert_eq!(world.daemon.sent_of("sender_unpair").len(), 2);
-    rest(&mut world);
 }

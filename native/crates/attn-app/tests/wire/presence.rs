@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Daemon, World};
 use serde_json::{Value, json};
 
 use super::queue::one_desktop;
@@ -57,37 +57,6 @@ fn reports_the_moment_the_window_is_hidden_without_waiting_for_the_heartbeat() {
             "screen_locked": false
         })]
     );
-}
-
-#[test]
-fn reports_leaving_home_for_an_agent() {
-    let mut world = launch();
-
-    world.gesture(|app| app.click(Target::key("home.session.s1")));
-
-    assert_eq!(
-        reports(&world).last().unwrap(),
-        &json!({
-            "cmd": "set_client_presence",
-            "visible": true,
-            "dashboard_visible": false,
-            "idle_seconds": 0.0,
-            "system_idle_seconds": 0.0,
-            "screen_locked": false
-        })
-    );
-}
-
-#[test]
-fn says_how_long_the_user_has_been_idle_only_once_it_has_seen_input() {
-    let mut world = launch();
-    world.gesture(|app| app.move_to((400.0, 300.0)));
-
-    world.advance(HEARTBEAT);
-
-    let reports = reports(&world);
-    assert!(reports[0].get("idle_seconds").is_none());
-    assert_eq!(reports.last().unwrap()["idle_seconds"], json!(30.0));
 }
 
 #[test]

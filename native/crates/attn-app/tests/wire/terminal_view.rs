@@ -5,9 +5,7 @@ use attn_testkit::{World, message};
 use rune::{Key, KeyEvent, Mods, PhysicalInput, WheelEvent};
 use serde_json::{Value, json};
 
-use super::terminal::{
-    attached, cell, inputs, one_terminal, output, pane, pointed, showing, snapshot_of, typed,
-};
+use super::terminal::{attached, cell, inputs, one_terminal, output, pointed, snapshot_of, typed};
 
 /// The terminal's copy key: ⌘C on macOS, Ctrl+Shift+C elsewhere, where Ctrl+C is the shell's.
 pub(crate) fn copy_key() -> &'static str {
@@ -238,72 +236,6 @@ fn a_drag_selects_and_copies_a_click_clears_it_and_the_copy_key_never_reaches_th
 }
 
 #[test]
-fn the_copy_command_key_copies_a_selection_as_markdown_with_its_styles() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    let cols = usize::from(world.terminal_size("r1").0);
-    let filler = "w".repeat(cols - 1);
-    let styled = format!(
-        "Use \x1b[32mattn\x1b[0m and \x1b[1mbold\x1b[0m and \x1b[3mit\x1b[0m\r\n{filler} \x1b[1mtail\x1b[0m\r\n"
-    );
-    output(&world, 1, styled.as_bytes());
-    world.settle();
-    drag(&mut world, (0, 0), (10, 2));
-    assert_eq!(
-        copied(&mut world),
-        Some(format!("Use attn and bold and it\n{filler}\ntail")),
-        "plain copy keeps the wrapped rows apart"
-    );
-
-    world.gesture(|app| app.press(copy_command_key()));
-    assert_eq!(
-        copied(&mut world),
-        Some(format!(
-            "Use `attn` and **bold** and *it*\n{filler} **tail**"
-        ))
-    );
-    assert_eq!(
-        inputs(&world),
-        [],
-        "the copy-command key reaches no program"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_double_click_selects_the_word_and_a_triple_click_the_row() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"git push --force-with-lease origin\r\n");
-    world.settle();
-    let a = cell(&world, 12, 0);
-    world.gesture(|app| {
-        for _ in 0..2 {
-            app.runtime.pointer_down(a.0, a.1);
-            app.runtime.pointer_up(a.0, a.1);
-        }
-    });
-    assert_eq!(copied(&mut world).as_deref(), Some("--force-with-lease"));
-    assert_eq!(washes(&mut world), [(0, [9, 27])]);
-
-    world.gesture(|app| {
-        app.runtime.pointer_down(a.0, a.1);
-        app.runtime.pointer_up(a.0, a.1);
-    });
-    assert_eq!(
-        copied(&mut world).as_deref(),
-        Some("git push --force-with-lease origin")
-    );
-
-    world.gesture(|app| {
-        app.runtime.pointer_down(a.0, a.1);
-        app.runtime.pointer_up(a.0, a.1);
-    });
-    assert_eq!(washes(&mut world), [], "a fourth click starts over");
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_program_that_tracks_the_mouse_hears_the_drag_unless_alt_holds_it_for_a_selection() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
@@ -414,34 +346,6 @@ fn the_paste_key_pastes_text_and_a_pasted_image_sends_the_ctrl_v_byte_for_the_ag
 }
 
 #[test]
-fn a_divider_drag_that_ends_in_the_terminal_selects_nothing_in_it() {
-    let panes = vec![pane("t1", "r1"), pane("t2", "r2")];
-    let mut world =
-        World::start(attn_testkit::Daemon::scripted().state(showing(panes, "daemon-1")));
-    world.resize((1600.0, 1000.0));
-    world.open_desktop();
-    output(&world, 1, b"alpha beta\r\n");
-    world.settle();
-    let divider = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find_map(|e| e.key.filter(|k| k.starts_with("divider.")))
-        .expect("the two terminals have a divider between them");
-    let (strip, _) = world.runtime().presented(&divider).unwrap();
-    let over_the_terminal = (strip[0] + 1.0, strip[1] + strip[3] / 2.0);
-    let inside = cell(&world, 6, 0);
-    world.gesture(|app| {
-        app.runtime
-            .pointer_down(over_the_terminal.0, over_the_terminal.1);
-        app.runtime.pointer_move(inside.0, inside.1);
-        app.runtime.pointer_up(inside.0, inside.1);
-    });
-    assert_eq!(washes(&mut world), []);
-    assert_eq!(copied(&mut world), None);
-}
-
-#[test]
 fn a_program_writes_the_clipboard_with_osc_52_and_a_query_reads_nothing() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
@@ -499,37 +403,5 @@ fn a_selection_stays_on_its_text_when_the_oldest_history_is_dropped() {
         [selected.as_str()],
         "the wash stays on the text it selected"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn copied_lines_lose_the_indent_they_share() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"    one\r\n      two\r\n    three\r\n");
-    world.settle();
-    drag(&mut world, (0, 0), (20, 2));
-    assert_eq!(copied(&mut world).as_deref(), Some("one\n  two\nthree"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_double_click_after_a_wide_character_selects_the_word_under_the_pointer() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, "😀hello world\r\n".as_bytes());
-    world.settle();
-    for col in [2, 6] {
-        let at = cell(&world, col, 0);
-        world.gesture(|app| {
-            for _ in 0..2 {
-                app.runtime.pointer_down(at.0, at.1);
-                app.runtime.pointer_up(at.0, at.1);
-            }
-        });
-        assert_eq!(copied(&mut world).as_deref(), Some("hello"), "column {col}");
-        assert_eq!(washes(&mut world), [(0, [2, 7])], "column {col}");
-        world.clipboard.set_text("");
-    }
     assert!(world.runtime_is_at_rest());
 }

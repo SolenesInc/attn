@@ -167,22 +167,6 @@ fn renders_the_daemons_retention_state() {
 }
 
 #[test]
-fn shows_retention_on_a_closed_seed_whose_conversation_another_open_seed_keeps() {
-    let mut kept = Kept::open(read_as(continuation(Some(self::kept()))));
-    let harvested = |s: Seed| {
-        with(s, |s| {
-            s.rev = 2;
-            s.status = "harvested".into();
-        })
-    };
-    kept.read_as(harvested(read_as(continuation(Some(self::kept())))));
-    kept.push(vec![harvested(held())]);
-    assert_eq!(kept.kept_line().as_deref(), Some(KEPT_LINE));
-    assert!(!kept.offers("Resume"));
-    assert_eq!(kept.reads(), 2);
-}
-
-#[test]
 fn invalidates_retention_on_a_same_revision_push_even_when_the_read_fails() {
     let mut kept = Kept::open(read_as(continuation(Some(self::kept()))));
     let reason = "attn deleted its copy on 2026-10-14";

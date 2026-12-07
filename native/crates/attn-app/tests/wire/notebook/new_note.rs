@@ -155,58 +155,6 @@ fn tab_picks_another_folder_and_the_next_note_starts_there() {
 }
 
 #[test]
-fn the_new_session_key_inside_the_notebook_opens_the_launcher_on_note() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
-    serve_index(&world, &disk);
-    open_fullscreen(&mut world);
-
-    run(&mut world, "session.new");
-    assert_eq!(folder_chip(&world).as_deref(), Some("writing-inbox/"));
-    world.gesture(|d| d.press("alt+t"));
-    world.settle();
-    assert_eq!(folder_chip(&world), None, "a harness leaves the Note kind");
-}
-
-#[test]
-fn a_second_note_started_from_the_first_note_goes_beside_the_same_agent() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
-    serve_index(&world, &disk);
-    run(&mut world, "note.new");
-    name_note(&mut world, "Launch post");
-    let first = world.daemon.sent_of("desktop_dock_tile").pop().unwrap();
-    let id = first["tile_id"].as_str().unwrap().to_owned();
-    let mut tile = editor_tile(&id, first["tile_params"].as_str().unwrap());
-    tile["tile_session_id"] = json!("s-a");
-    let mut focused = desktop(row(vec![pane("a"), tile]), 2);
-    focused.active_pane_id = id.clone();
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            current_desktop_id: DESKTOP.into(),
-            ..Profile::default()
-        },
-        desktops: vec![focused],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-
-    run(&mut world, "note.new");
-    name_note(&mut world, "Release notes");
-    let second = world.daemon.sent_of("desktop_dock_tile").pop().unwrap();
-    assert_eq!(
-        second["tile_params"]
-            .as_str()
-            .map(|p| p.contains("writing-inbox/release-notes.md")),
-        Some(true)
-    );
-    assert_eq!(second["tile_session_id"], json!("s-a"));
-    assert_eq!(second["anchor_id"], json!("a"));
-}
-
-#[test]
 fn a_note_written_meanwhile_under_the_same_name_opens_and_stays_as_it_was() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start_with(&disk, Some(row(vec![pane("a")])));

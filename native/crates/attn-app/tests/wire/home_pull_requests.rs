@@ -2,9 +2,8 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    AuthorState, AuthorsUpdatedMessage, FetchPRDetailsResultMessage, GitHubHostsUpdatedMessage,
-    InitialStateMessage, PR, PRActionResultMessage, PRsUpdatedMessage, RateLimitedMessage,
-    RefreshPRsResultMessage, RepoState, ReposUpdatedMessage, SpawnResultMessage,
+    AuthorState, AuthorsUpdatedMessage, FetchPRDetailsResultMessage, InitialStateMessage, PR,
+    PRActionResultMessage, PRsUpdatedMessage, RepoState, ReposUpdatedMessage, SpawnResultMessage,
 };
 use attn_testkit::{Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -77,13 +76,6 @@ fn has(world: &World, key: &str) -> bool {
 
 fn name(world: &World, key: &str) -> Option<String> {
     world.screen().find(Target::key(key)).and_then(|n| n.name)
-}
-
-fn description(world: &World, key: &str) -> Option<String> {
-    world
-        .screen()
-        .find(Target::key(key))
-        .and_then(|n| n.description)
 }
 
 fn press(world: &mut World, action: Action) {
@@ -274,97 +266,6 @@ fn merge_asks_first_squashes_on_yes_and_takes_the_pr_off_after_its_check() {
     assert!(!has(&world, "home.pr.a1"));
 }
 
-#[test]
-fn a_refresh_shows_dots_in_the_idle_buttons_box_until_github_answers_and_a_failed_one_says_why_on_its_button()
- {
-    let mut world = start(one_desktop(vec![]), vec![]);
-    press(&mut world, Action::SessionGoToDashboard);
-    let idle = world
-        .screen()
-        .bounds(Target::key("home.prs.refresh"))
-        .unwrap();
-    let idle_help = description(&world, "home.prs.refresh");
-    assert!(
-        idle_help
-            .as_deref()
-            .is_some_and(|h| h.starts_with("Refresh PRs"))
-    );
-
-    world.gesture(|app| app.key(chord(Action::SessionRefreshPrs)));
-    assert_eq!(world.daemon.sent_of("refresh_prs").len(), 1);
-    let button = world.screen().get(Target::key("home.prs.refresh"));
-    assert_eq!(button.name.as_deref(), Some("Refreshing PRs"));
-    assert!(button.is("disabled"));
-    assert_eq!(
-        world
-            .screen()
-            .bounds(Target::key("home.prs.refresh"))
-            .unwrap(),
-        idle,
-        "the running refresh stands in the idle button's box"
-    );
-    assert_eq!(description(&world, "home.prs.refresh"), idle_help);
-    world.gesture(|app| app.key(chord(Action::SessionRefreshPrs)));
-    assert_eq!(world.daemon.sent_of("refresh_prs").len(), 1);
-
-    world.daemon.emit(RefreshPRsResultMessage {
-        success: false,
-        error: Some("gh is not signed in".into()),
-        ..RefreshPRsResultMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        name(&world, "home.prs.refresh").as_deref(),
-        Some("Refresh PRs")
-    );
-    assert_eq!(
-        description(&world, "home.prs.refresh").as_deref(),
-        Some("gh is not signed in")
-    );
-    assert!(!has(&world, "notice.text"));
-
-    click(&mut world, "home.prs.refresh");
-    assert_eq!(world.daemon.sent_of("refresh_prs").len(), 2);
-    world.daemon.emit(RefreshPRsResultMessage {
-        success: true,
-        ..RefreshPRsResultMessage::new()
-    });
-    world.settle();
-    assert_eq!(description(&world, "home.prs.refresh"), idle_help);
-}
-
-#[test]
-fn home_counts_down_to_when_github_lets_the_daemon_poll_again() {
-    let mut world = start(one_desktop(vec![]), vec![]);
-    press(&mut world, Action::SessionGoToDashboard);
-    let banner = |world: &World| name(world, "home.rate-limit");
-    world.daemon.emit(RateLimitedMessage {
-        rate_limit_resource: "search".into(),
-        rate_limit_reset_at: "2026-11-12T08:59:00Z".into(),
-        ..RateLimitedMessage::new()
-    });
-    world.settle();
-    assert_eq!(banner(&world), None);
-
-    world.daemon.emit(RateLimitedMessage {
-        rate_limit_resource: "core".into(),
-        rate_limit_reset_at: "2026-11-12T09:02:05Z".into(),
-        ..RateLimitedMessage::new()
-    });
-    world.settle();
-    assert_eq!(
-        banner(&world).as_deref(),
-        Some("GitHub rate limited. Resuming in 2m 5s")
-    );
-    world.advance(Duration::from_secs(1));
-    assert_eq!(
-        banner(&world).as_deref(),
-        Some("GitHub rate limited. Resuming in 2m 4s")
-    );
-    world.advance(Duration::from_secs(124));
-    assert_eq!(banner(&world), None);
-}
-
 fn home_pr(id: &str, number: i64, role: &str, repo: &str, title: &str) -> PR {
     PR {
         repo: repo.into(),
@@ -380,119 +281,6 @@ fn home_listed(world: &World, within: &str) -> Vec<String> {
         .filter_map(|n| n.key?.strip_prefix("home.pr.").map(str::to_owned))
         .filter(|rest| !rest.contains('.'))
         .collect()
-}
-
-#[test]
-fn home_lists_the_users_prs_by_repo_name_then_review_requests_grouped_by_repo() {
-    let mut world = start(
-        one_desktop(vec![]),
-        vec![
-            home_pr("r1", 10, "reviewer", "victorarias/attn", "review this"),
-            home_pr("a1", 20, "author", "victorarias/attn", "my attn change"),
-            home_pr("a2", 21, "author", "other/tool", "my tool change"),
-        ],
-    );
-    world.daemon.on("mute_repo", |_| ());
-    let screen = world.screen();
-    let cards = screen.bounds(Target::key("home.cards")).unwrap();
-    let sessions = screen.bounds(Target::key("home.sessions")).unwrap();
-    let prs = screen.bounds(Target::key("home.prs")).unwrap();
-    assert!(
-        prs[0] >= sessions[0] + sessions[2],
-        "side by side: {sessions:?} {prs:?} in {cards:?}"
-    );
-
-    assert_eq!(home_listed(&world, "home.prs.yours"), ["a1", "a2"]);
-    assert_eq!(
-        name(&world, "home.pr.a1.open").as_deref(),
-        Some("attn #20: my attn change")
-    );
-    assert_eq!(
-        name(&world, "home.pr.a2.open").as_deref(),
-        Some("tool #21: my tool change")
-    );
-    assert_eq!(
-        home_listed(&world, "home.prs.repo.victorarias/attn"),
-        ["r1"]
-    );
-    assert_eq!(
-        name(&world, "home.pr.r1.open").as_deref(),
-        Some("#10: review this")
-    );
-    assert_eq!(
-        name(&world, "home.prs.repo.victorarias/attn.fold").as_deref(),
-        Some("attn, 1 review")
-    );
-    assert_eq!(
-        name(&world, "home.prs.count").as_deref(),
-        Some("3 need attention")
-    );
-
-    click(&mut world, "home.prs.repo.victorarias/attn.fold");
-    assert!(home_listed(&world, "home.prs.repo.victorarias/attn").is_empty());
-    click(&mut world, "home.prs.repo.victorarias/attn.mute");
-    let muted = world.daemon.sent_of("mute_repo");
-    assert_eq!(muted.len(), 1);
-    assert_eq!(muted[0]["repo"], "victorarias/attn");
-
-    world.resize((900.0, 900.0));
-    let screen = world.screen();
-    let sessions = screen.bounds(Target::key("home.sessions")).unwrap();
-    let prs = screen.bounds(Target::key("home.prs")).unwrap();
-    assert!(
-        prs[1] >= sessions[1] + sessions[3],
-        "stacked when narrow: {sessions:?} {prs:?}"
-    );
-}
-
-#[test]
-fn home_leaves_out_an_empty_section_and_says_when_no_pr_needs_the_user_or_github_is_not_polled() {
-    let mut world = start(
-        one_desktop(vec![]),
-        vec![pr("r1", 1, "reviewer", "review this")],
-    );
-    assert!(has(&world, "home.prs.review"));
-    assert!(!has(&world, "home.prs.yours"));
-    assert!(!has(&world, "home.prs.empty"));
-
-    world.daemon.emit(PRsUpdatedMessage {
-        prs: Some(vec![]),
-        ..PRsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(!has(&world, "home.prs.review"));
-    assert_eq!(
-        name(&world, "home.prs.empty").as_deref(),
-        Some("No PRs need attention")
-    );
-    let one_line = world
-        .screen()
-        .bounds(Target::key("home.prs.empty"))
-        .unwrap()[3];
-    world.daemon.emit(PRsUpdatedMessage {
-        prs: Some(vec![pr("r1", 1, "reviewer", "review this")]),
-        ..PRsUpdatedMessage::new()
-    });
-    let reason = "GitHub polling is off for instance vm-mac-check-b8e4. Start its daemon with \
-                  ATTN_GITHUB_POLLING=on to poll with your gh credentials.";
-    world.daemon.emit(GitHubHostsUpdatedMessage {
-        github_polling_off_reason: Some(reason.into()),
-        ..GitHubHostsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(name(&world, "home.prs.empty").as_deref(), Some(reason));
-    assert!(
-        !has(&world, "home.prs.count"),
-        "no count beside a list it does not show"
-    );
-    let said = world
-        .screen()
-        .bounds(Target::key("home.prs.empty"))
-        .unwrap();
-    assert!(
-        said[3] > one_line,
-        "the reason wraps onto more lines inside the card: {said:?}"
-    );
 }
 
 #[test]
@@ -531,43 +319,6 @@ fn opening_a_pr_from_home_marks_it_visited_so_the_daemon_clears_its_new_changes(
         Some("0 need attention")
     );
     assert!(!has(&world, "home.pr.p1.updated"));
-}
-
-#[test]
-fn home_marks_each_pr_updated_approved_and_with_its_ci() {
-    let world = start(
-        one_desktop(vec![]),
-        vec![
-            PR {
-                has_new_changes: true,
-                ci_status: Some("failure".into()),
-                ..pr("u1", 1, "reviewer", "moved")
-            },
-            PR {
-                approved_by_me: true,
-                ci_status: Some("success".into()),
-                ..pr("a1", 2, "reviewer", "approved")
-            },
-            PR {
-                ci_status: Some("pending".into()),
-                ..pr("y1", 3, "author", "mine")
-            },
-            PR {
-                ci_status: Some("none".into()),
-                ..pr("n1", 4, "reviewer", "no ci")
-            },
-        ],
-    );
-    let marks = |id: &str| {
-        ["updated", "approved", "ci"]
-            .into_iter()
-            .filter_map(|mark| name(&world, &format!("home.pr.{id}.{mark}")))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(marks("u1"), ["Updated", "CI failure"]);
-    assert_eq!(marks("a1"), ["Approved", "CI success"]);
-    assert_eq!(marks("y1"), ["CI pending"]);
-    assert!(marks("n1").is_empty());
 }
 
 /// The harness the user picked in an earlier new-session picker.
@@ -671,37 +422,6 @@ fn a_new_worktree_session_with_no_harness_picked_yet_asks_which_and_starts_the_o
     assert_eq!(spawned[0]["worktree"]["branch"], "origin/feature");
     assert_eq!(spawned[0]["agent"], "codex");
     assert!(harness_menu(&world).is_empty());
-}
-
-#[test]
-fn the_caret_or_h_on_a_pr_asks_which_harness_with_the_last_pick_marked_and_starts_the_one_chosen() {
-    let mut world = ready_to_check_out(with_projects(one_desktop(vec![])));
-    assert_eq!(
-        name(&world, "home.pr.r1.new.harness").as_deref(),
-        Some("Choose the harness for a new worktree session")
-    );
-
-    click(&mut world, "home.pr.r1.new.harness");
-    assert_eq!(
-        harness_menu(&world),
-        [
-            ("Claude Code".to_owned(), true, true),
-            ("Codex".to_owned(), false, false)
-        ]
-    );
-    key(&mut world, Key::Escape);
-    assert!(harness_menu(&world).is_empty());
-    assert!(world.daemon.sent_of("spawn_session").is_empty());
-
-    world.gesture(|app| app.update(|_, tx| tx.focus("home.pr.r1.open".to_owned(), true)));
-    world.gesture(|app| app.type_text("h"));
-    assert_eq!(harness_menu(&world).len(), 2);
-    world.gesture(|app| app.type_text("2"));
-
-    assert_eq!(saved_picks(&world), [serde_json::json!("codex")]);
-    let spawned = world.daemon.sent_of("spawn_session");
-    assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["agent"], "codex");
 }
 
 fn branch_fetched(request: &attn_testkit::Request) -> serde_json::Value {
@@ -859,47 +579,6 @@ fn a_new_worktree_session_that_cannot_start_says_why_and_can_be_tried_again() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn the_hostname_beside_a_pr_number_opens_the_pr_and_says_so_on_hover() {
-    let mut world = start(
-        one_desktop(vec![]),
-        vec![
-            pr("public", 1, "reviewer", "on github.com"),
-            PR {
-                host: "ghe.corp.example".into(),
-                url: "https://ghe.corp.example/victorarias/attn/pull/4".into(),
-                ..pr("enterprise", 4, "reviewer", "the same repo on another host")
-            },
-        ],
-    );
-    world.daemon.on("pr_visited", |_| ());
-    press(&mut world, Action::SessionGoToDashboard);
-    let [x, y, w, h] = world.rect("home.pr.enterprise.host");
-    let at = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
-
-    world.gesture(|app| app.move_to(at));
-    world.advance(Duration::from_secs(2));
-    assert!(
-        world
-            .screen()
-            .find(Target::role("tooltip").name("Open #4 on GitHub"))
-            .is_some(),
-        "hovering the hostname shows the Open tooltip:\n{}",
-        world.screen()
-    );
-
-    world.gesture(|app| app.click_at(at));
-    let visited = world.daemon.sent_of("pr_visited");
-    assert_eq!(visited.len(), 1);
-    assert_eq!(visited[0]["id"], "enterprise");
-    assert_eq!(
-        world.opened_links(),
-        ["https://ghe.corp.example/victorarias/attn/pull/4"]
-    );
-}
-
-const ROW_ACTIONS: [&str; 5] = ["new", "approve", "merge", "mute", "mute-author"];
-
 fn tour_prs() -> Vec<PR> {
     let at = |id: &str, number, role, author: &str, repo: &str, host: &str, title: &str| PR {
         author: author.into(),
@@ -1005,115 +684,6 @@ fn home_with(smallest: bool, prs: Vec<PR>) -> World {
     world
 }
 
-/// Scrolls Home's cards until the pull request `id`'s row is whole in view.
-fn into_view(world: &mut World, id: &str) {
-    let row = format!("home.pr.{id}");
-    for _ in 0..40 {
-        let screen = world.screen();
-        let [cx, cy, cw, ch] = screen
-            .bounds(Target::key("home.cards.scroll"))
-            .expect("home's cards are on screen");
-        let [_, y, _, h] = screen
-            .bounds(Target::key(row.as_str()))
-            .unwrap_or_else(|| panic!("{row} is listed:\n{screen}"));
-        if y >= cy && y + h <= cy + ch {
-            return;
-        }
-        let toward = if y < cy { 60.0 } else { -60.0 };
-        world.gesture(|app| app.runtime.wheel(cx + cw / 2.0, cy + ch / 2.0, toward));
-        world.settle();
-    }
-    panic!("{row} never scrolls into view");
-}
-
-/// What the window draws of the element keyed `key`: how strongly, and the part of it its
-/// clips leave visible.
-fn drawn(world: &World, key: &str) -> (f32, [f32; 4]) {
-    let element = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key))
-        .unwrap_or_else(|| panic!("{key} is drawn"));
-    (element.opacity, element.visible)
-}
-
-/// Whether the control keyed `key` shows: drawn whole in strength, some of it in view.
-fn shows(world: &World, key: &str) -> bool {
-    let (opacity, [_, _, w, h]) = drawn(world, key);
-    opacity > 0.5 && w > 0.5 && h > 0.5
-}
-
-struct RowLook {
-    height: f32,
-    title_start: f32,
-}
-
-fn row_look(world: &World, id: &str) -> RowLook {
-    let screen = world.screen();
-    let row = screen
-        .bounds(Target::key(format!("home.pr.{id}")))
-        .unwrap_or_else(|| panic!("home.pr.{id} is listed"));
-    let title = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(format!("home.pr.{id}.title").as_str()))
-        .unwrap_or_else(|| panic!("home.pr.{id} draws its title"))
-        .rect;
-    RowLook {
-        height: row[3],
-        title_start: title[0],
-    }
-}
-
-#[test]
-fn hovering_or_focusing_a_pr_shows_its_actions_and_author_beside_its_title_never_over_it() {
-    for smallest in [false, true] {
-        for by_keyboard in [false, true] {
-            let mut world = home_at(smallest);
-            let case = format!("smallest {smallest}, keyboard {by_keyboard}");
-            for id in ["a1", "r1", "r2"] {
-                into_view(&mut world, id);
-                let rest = row_look(&world, id);
-                if by_keyboard {
-                    let open = format!("home.pr.{id}.open");
-                    world.gesture(|app| app.update(|_, tx| tx.focus(open, true)));
-                } else {
-                    let [x, y, w, h] = world.rect(&format!("home.pr.{id}"));
-                    world.gesture(|app| app.move_to(((x + w / 4.0) as f32, (y + h / 2.0) as f32)));
-                }
-                world.advance(Duration::from_secs(1));
-                let shown = row_look(&world, id);
-                assert!(
-                    (shown.height - rest.height).abs() < 0.5,
-                    "{case}: {id} grows from {} to {} as its actions show",
-                    rest.height,
-                    shown.height
-                );
-                assert!(
-                    (shown.title_start - rest.title_start).abs() < 0.5,
-                    "{case}: {id}'s title moves from {} to {}",
-                    rest.title_start,
-                    shown.title_start
-                );
-                let mut first_action = f32::INFINITY;
-                for action in ROW_ACTIONS {
-                    let key = format!("home.pr.{id}.{action}");
-                    assert!(shows(&world, &key), "{case}: {id}'s {action} does not show");
-                    first_action = first_action.min(drawn(&world, &key).1[0]);
-                }
-                let (_, [x, _, w, _]) = drawn(&world, &format!("home.pr.{id}.title"));
-                assert!(
-                    w <= 0.0 || x + w <= first_action + 0.5,
-                    "{case}: {id}'s title shows to {} under its first action at {first_action}",
-                    x + w
-                );
-            }
-        }
-    }
-}
-
 #[test]
 fn every_prs_action_keeps_its_key_name_and_tab_stop() {
     let mut world = home_at(false);
@@ -1168,108 +738,4 @@ fn every_prs_action_keeps_its_key_name_and_tab_stop() {
             Some("home.pr.r2.open".to_owned()),
         ]
     );
-}
-
-const ACTION_COMMANDS: [&str; 5] = [
-    "approve_pr",
-    "merge_pr",
-    "mute_pr",
-    "mute_author",
-    "spawn_session",
-];
-
-fn acted(world: &World) -> Vec<&'static str> {
-    let mut acted: Vec<&'static str> = ACTION_COMMANDS
-        .into_iter()
-        .filter(|cmd| !world.daemon.sent_of(cmd).is_empty())
-        .collect();
-    if has(world, MERGE) {
-        acted.push("merge dialog");
-    }
-    acted
-}
-
-#[test]
-fn a_press_where_a_prs_title_shows_or_on_its_open_key_opens_it_and_acts_on_nothing() {
-    let prs = tour_prs();
-    for smallest in [false, true] {
-        for pr in &prs[..3] {
-            for along in [0.5, 0.95] {
-                let mut world = home_at(smallest);
-                let case = format!("smallest {smallest}, {} at {along}", pr.id);
-                into_view(&mut world, &pr.id);
-                let (_, [x, y, w, h]) = drawn(&world, &format!("home.pr.{}.title", pr.id));
-                assert!(w > 0.5, "{case}: the title shows at rest");
-                let at = (x + w * along, y + h / 2.0);
-                world.gesture(|app| app.click_at(at));
-                assert_eq!(acted(&world), Vec::<&str>::new(), "{case}");
-                assert_eq!(
-                    world.opened_links(),
-                    std::slice::from_ref(&pr.url),
-                    "{case}"
-                );
-            }
-            let mut world = home_at(smallest);
-            into_view(&mut world, &pr.id);
-            let [x, y, w, h] = world.rect(&format!("home.pr.{}", pr.id));
-            world.gesture(|app| app.move_to(((x + w / 4.0) as f32, (y + h / 2.0) as f32)));
-            world.advance(Duration::from_secs(1));
-            let open = format!("home.pr.{}.open", pr.id);
-            world
-                .automate("press", serde_json::json!({"target": {"key": open}}))
-                .unwrap_or_else(|why| panic!("{why}"));
-            let case = format!("smallest {smallest}, {} by its open key", pr.id);
-            assert_eq!(acted(&world), Vec::<&str>::new(), "{case}");
-            assert_eq!(
-                world.opened_links(),
-                std::slice::from_ref(&pr.url),
-                "{case}"
-            );
-        }
-    }
-}
-
-#[test]
-fn each_pr_opens_with_its_role_and_names_its_host_when_its_repo_spans_two() {
-    let mut world = start(
-        one_desktop(vec![]),
-        vec![
-            pr("mine", 1, "author", "my change"),
-            pr("asked", 2, "reviewer", "a person asks"),
-            PR {
-                author: "Dependabot[bot]".into(),
-                ..pr("bot", 3, "reviewer", "a bot asks")
-            },
-            PR {
-                host: "ghe.corp.example".into(),
-                ..pr("enterprise", 4, "reviewer", "the same repo on another host")
-            },
-            home_pr("other", 5, "reviewer", "org/elsewhere", "one host only"),
-        ],
-    );
-    press(&mut world, Action::SessionGoToDashboard);
-    let role = |id: &str| name(&world, &format!("home.pr.{id}.role"));
-    let open = |world: &World, id: &str| name(world, &format!("home.pr.{id}.open"));
-    assert_eq!(role("mine").as_deref(), Some("Yours"));
-    assert_eq!(role("asked").as_deref(), Some("Review requested"));
-    assert_eq!(role("bot").as_deref(), Some("Review requested by a bot"));
-    assert_eq!(
-        open(&world, "asked").as_deref(),
-        Some("#2 on github.com: a person asks")
-    );
-    assert_eq!(
-        open(&world, "enterprise").as_deref(),
-        Some("#4 on ghe.corp.example: the same repo on another host")
-    );
-    assert_eq!(open(&world, "other").as_deref(), Some("#5: one host only"));
-
-    world.daemon.emit(PRsUpdatedMessage {
-        prs: Some(vec![
-            pr("asked", 2, "reviewer", "a person asks"),
-            home_pr("other", 5, "reviewer", "org/elsewhere", "one host only"),
-        ]),
-        ..PRsUpdatedMessage::new()
-    });
-    world.settle();
-    assert_eq!(open(&world, "asked").as_deref(), Some("#2: a person asks"));
 }

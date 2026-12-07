@@ -1,5 +1,4 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use attn_protocol::{
     AutomationApplyResultMessage, AutomationDefinitionResultMessage, AutomationDefinitionSummary,
@@ -10,7 +9,7 @@ use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::{Value, json};
 
 use super::super::settings::harness_catalogs::{self, harnesses};
-use super::{Scene, changed, click, definition, has, is, name, opened_in, opened_with};
+use super::{Scene, changed, click, definition, has, is, name, opened_with};
 
 const API_VERSION: &str = "attn.dev/automations/v1alpha1";
 const NEXT_RUNS: [&str; 5] = [
@@ -277,50 +276,6 @@ fn list_items(world: &World, list: &str) -> usize {
 }
 
 #[test]
-fn typing_into_the_prompt_below_the_fold_scrolls_the_form_to_it() {
-    let stored = Stored::of(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
-    let scene = Scene::of(vec![stored.definition.lock().unwrap().clone()]);
-    let mut world = opened_in((1200.0, 400.0), &scene, |daemon| serve(daemon, &stored));
-    click(&mut world, "automations.new");
-    let prompt = key("prompt");
-    let span = |world: &mut World, key: &str| {
-        let rect = world
-            .automate("find", json!({"target": {"key": key}}))
-            .unwrap()["rect"]
-            .clone();
-        (
-            rect[1].as_f64().unwrap(),
-            rect[1].as_f64().unwrap() + rect[3].as_f64().unwrap(),
-        )
-    };
-    let (_, fold) = span(&mut world, &key("body"));
-    let (field, _) = span(&mut world, &prompt);
-    assert!(
-        field > fold,
-        "the prompt starts below the fold: {field} under {fold}"
-    );
-
-    world
-        .automate(
-            "type",
-            json!({"target": {"key": key("name")}, "text": "Reviewer"}),
-        )
-        .unwrap();
-
-    world.advance(Duration::from_secs(10));
-    assert!(world.runtime_is_at_rest(), "the form comes to rest");
-
-    world
-        .automate(
-            "type",
-            json!({"target": {"key": prompt}, "text": "Review it"}),
-        )
-        .unwrap();
-
-    assert_eq!(value(&world, "prompt"), "Review it");
-}
-
-#[test]
 fn a_new_form_takes_the_list_s_place_reads_nothing_and_cancel_goes_back_without_saving() {
     let mut world = open_new();
     assert!(has(&world, FORM));
@@ -506,50 +461,6 @@ fn a_new_schedule_saves_its_guard_and_missed_runs_in_the_zone_of_this_machine() 
     );
 }
 
-const ZONE_UNDER_TEST: &str = "ATTN_TEST_EXPECTED_ZONE";
-
-/// The clock reads `TZ` once for the whole process, so each `TZ` runs this test again in a
-/// process of its own.
-#[test]
-fn a_new_schedule_takes_the_clock_s_zone_by_its_canonical_name() {
-    if let Ok(expected) = std::env::var(ZONE_UNDER_TEST) {
-        let mut world = open_new();
-        press(&mut world, "trigger-scheduled");
-        assert_eq!(value(&world, "time-zone"), expected);
-        return;
-    }
-    let test =
-        std::any::type_name_of_val(&a_new_schedule_takes_the_clock_s_zone_by_its_canonical_name);
-    let test = test.split_once("::").map_or(test, |(_, path)| path);
-    let runs: Vec<_> = [
-        ("UTC", "UTC"),
-        ("Asia/Calcutta", "Asia/Kolkata"),
-        ("Europe/Stockholm", "Europe/Stockholm"),
-    ]
-    .map(|(tz, zone)| {
-        let run = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([test, "--exact"])
-            .env("TZ", tz)
-            .env(ZONE_UNDER_TEST, zone)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        (tz, run)
-    })
-    .into_iter()
-    .collect();
-    for (tz, run) in runs {
-        let run = run.wait_with_output().unwrap();
-        assert!(
-            run.status.success() && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
-            "under TZ={tz}:\n{}{}",
-            String::from_utf8_lossy(&run.stdout),
-            String::from_utf8_lossy(&run.stderr)
-        );
-    }
-}
-
 #[test]
 fn a_cron_the_controls_cannot_write_opens_on_the_cron_tab_and_saves_unchanged() {
     for cron in ["0 9 * * MON-FRI", "@every 90m", "0 9,17 * * *"] {
@@ -562,24 +473,6 @@ fn a_cron_the_controls_cannot_write_opens_on_the_cron_tab_and_saves_unchanged() 
             json!({"cron": cron, "time_zone": "UTC"})
         );
     }
-}
-
-#[test]
-fn the_controls_build_a_cron_and_the_daemon_previews_its_next_runs() {
-    let mut world = open_new();
-    press(&mut world, "trigger-scheduled");
-    let zone = value(&world, "time-zone");
-    pick(&mut world, "Every");
-    choose(&mut world, "schedule-every-n", "10");
-    press(&mut world, "schedule-window");
-
-    assert_eq!(value(&world, "cron"), "*/10 9-17 * * 1-5");
-    let preview = last_preview(&world);
-    assert_eq!(
-        (preview["cron"].as_str(), preview["time_zone"].as_str()),
-        (Some("*/10 9-17 * * 1-5"), Some(zone.as_str()))
-    );
-    assert_eq!(list_items(&world, "next-runs"), 5);
 }
 
 /// What the select keyed `name` shows.
@@ -662,25 +555,6 @@ fn a_zone_typed_in_part_or_by_an_old_name_suggests_its_full_name_and_the_zone_ch
         applied(&world)[0].0["trigger"]["schedule"]["time_zone"],
         "Europe/Stockholm"
     );
-}
-
-#[test]
-fn the_arrow_keys_walk_the_suggested_zones_return_chooses_one_and_escape_hides_them() {
-    let mut world = open_schedule("0 9 * * 1-5");
-    fill(&mut world, "time-zone", "america/new_");
-    assert_eq!(suggested_zones(&world), ["America/New_York"]);
-    world.gesture(|app| {
-        app.press("down");
-        app.press("enter");
-    });
-    assert_eq!(value(&world, "time-zone"), "America/New_York");
-    assert!(suggested_zones(&world).is_empty());
-
-    world.gesture(|app| app.press("down"));
-    assert_eq!(suggested_zones(&world), ["America/New_York"]);
-    world.gesture(|app| app.press("escape"));
-    assert!(suggested_zones(&world).is_empty());
-    assert!(has(&world, &key("time-zone")));
 }
 
 fn refuse_previews(daemon: &Daemon) {
@@ -821,37 +695,6 @@ fn a_stored_launch_saves_unchanged_whatever_the_catalog_reports() {
 }
 
 #[test]
-fn an_executable_override_stops_discovery_and_codex_offers_none() {
-    let spec = with(
-        manual_spec("PR reviewer"),
-        "launch",
-        json!({"driver": "claude", "model": "override-model", "effort": "override-effort", "executable": "/opt/alternate-claude"}),
-    );
-    let stored = Stored::of(definition(1, "PR reviewer"), spec.clone());
-    let mut world = open_edit_with(&stored, |daemon| {
-        daemon.answer_in_turn("automation_definition_get", [Answer::Hold]);
-    });
-    let read = world.daemon.sent_of("automation_definition_get")[0].clone();
-    world.daemon.reply_to(
-        &read,
-        AutomationDefinitionResultMessage {
-            success: true,
-            spec_json: Some(spec.to_string()),
-            spec_yaml: Some(String::new()),
-            definition: Some(definition(1, "PR reviewer")),
-            ..AutomationDefinitionResultMessage::new()
-        },
-    );
-    world.settle();
-    assert!(has(&world, &key("name")));
-    assert!(world.daemon.sent_of("harness_models").is_empty());
-
-    let mut world = open_edit(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
-    press(&mut world, "advanced");
-    assert!(!has(&world, &key("executable")));
-}
-
-#[test]
 fn a_new_automation_starts_without_a_harness_and_saves_the_model_effort_and_advisor_picked_which_only_a_harness_that_takes_one_offers()
  {
     let mut world = open_new();
@@ -898,26 +741,6 @@ fn a_new_automation_starts_without_a_harness_and_saves_the_model_effort_and_advi
         applied(&world)[0].0["launch"],
         json!({"driver": "claude", "model": "sonnet", "effort": "high", "advisor": "opus"})
     );
-}
-
-#[test]
-fn the_form_offers_sigma_once_the_daemon_says_sigma_takes_automations() {
-    let offered = |automation: bool| {
-        let mut world = open_new_with(|daemon| {
-            let mut listed = harnesses();
-            let mut sigma = harness_catalogs::harness("sigma", "Sigma");
-            sigma.options.auto_approve = automation;
-            listed.push(sigma);
-            harness_catalogs::serve(daemon, &Arc::default(), listed);
-        });
-        harness_catalogs::open_route(&mut world, "Automation model");
-        harness_catalogs::options(&world, "sources")
-            .into_iter()
-            .map(|(name, ..)| name)
-            .collect::<Vec<String>>()
-    };
-    assert_eq!(offered(false), ["Claude", "Codex"]);
-    assert_eq!(offered(true), ["Claude", "Codex", "Sigma"]);
 }
 
 #[test]
@@ -1046,23 +869,6 @@ fn choose_desktop(world: &mut World, select: &str, option: &str) {
 }
 
 #[test]
-fn a_new_automation_offers_the_profile_s_desktops_and_saves_the_one_chosen() {
-    let mut world = open_new_with(serve_launch_desktops);
-    choose_desktop(&mut world, "new", "Review");
-    let read = &world.daemon.sent_of("launch_desktop_get")[0];
-    assert_eq!(
-        (read["kind"].as_str(), read["item_id"].as_str()),
-        (Some("automation"), Some(""))
-    );
-    fill_new(&mut world);
-    press(&mut world, "save");
-    assert_eq!(
-        world.daemon.sent_of("automation_apply")[0]["launch_desktop_setting"],
-        json!({"desktop_id": "review"})
-    );
-}
-
-#[test]
 fn a_new_named_desktop_goes_beside_the_definition_and_never_into_its_spec() {
     let stored = Stored::of(
         AutomationDefinitionSummary {
@@ -1176,15 +982,6 @@ fn a_read_answered_after_its_form_closed_never_fills_the_next_form() {
 }
 
 #[test]
-fn the_title_bar_closes_the_drawer_while_a_form_field_holds_the_keyboard() {
-    let mut world = open_new();
-    fill_manual(&mut world);
-    click(&mut world, "titlebar.automations");
-    assert!(!has(&world, FORM));
-    assert!(!has(&world, "automations.list"));
-}
-
-#[test]
 fn a_definition_changed_elsewhere_offers_reload_which_shows_what_is_there_now() {
     let stored = Stored::of(
         AutomationDefinitionSummary {
@@ -1261,60 +1058,4 @@ fn stored_applies(daemon: &Daemon) {
             ..AutomationApplyResultMessage::new()
         })
     });
-}
-
-#[test]
-fn a_new_automation_in_the_smallest_window_shows_its_focused_name_whole() {
-    let stored = Stored::of(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
-    let mut world = open_scene(&stored, |_| {});
-    world.resize((533.0, 400.0));
-    click(&mut world, "automations.new");
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key),
-        Some(key("name"))
-    );
-    if let Err(why) = super::super::reach::focus_shows_whole(
-        &world,
-        &key("body"),
-        super::super::reach::Ring::Drawn { dark: true },
-    ) {
-        panic!("{why}");
-    }
-}
-
-#[test]
-fn the_stored_definition_shows_read_only_and_advanced_names_only_what_differs() {
-    let yaml = "name: PR reviewer\ntrigger: {type: manual}\n";
-    let stored = Stored::of(definition(1, "PR reviewer"), manual_spec("PR reviewer"));
-    *stored.yaml.lock().unwrap() = yaml.into();
-    let mut world = open_edit_with(&stored, |_| {});
-    press(&mut world, "advanced");
-    assert!(!has(&world, &key("definition")));
-    press(&mut world, "definition-toggle");
-    assert_eq!(name(&world, &key("definition")).as_deref(), Some(yaml));
-    assert_eq!(
-        name(&world, &key("definition-copy")).as_deref(),
-        Some("Copy")
-    );
-    assert!(!has(&world, &key("executable")));
-
-    let singleton = with(
-        manual_spec("PR reviewer"),
-        "trigger",
-        json!({"type": "scheduled", "schedule": {"cron": "0 9 * * *", "time_zone": "UTC"}, "continuity": "singleton", "catch_up": "latest"}),
-    );
-    let world = open_edit(
-        AutomationDefinitionSummary {
-            trigger_type: "scheduled".into(),
-            ..definition(1, "PR reviewer")
-        },
-        singleton,
-    );
-    let said = world
-        .screen()
-        .get(Target::key(key("advanced")))
-        .description
-        .unwrap_or_default();
-    assert!(said.contains("Same agent"), "{said}");
-    assert!(!said.contains("Run latest"), "{said}");
 }

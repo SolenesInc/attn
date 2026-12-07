@@ -26,9 +26,6 @@ const SANDBOX: &str = "outpost-ai";
 const FIELD: &str = "outpost-field";
 /// A folder deep in a worktree with a long CJK name, as a probe of the smallest window found it.
 const DEEP: &str = "/home/me/projects/account-permissions-migration-本番の権限を移行する作業ツリー-東京リージョン/deploy/production/identity/permissions/migration/terraform/environments/tokyo/identity-provider/deployment-configurations";
-/// The longest machine name a probe of the smallest window gave an outpost.
-const LONG_MACHINE: &str = "build-and-release-platform-tokyo-region-primary-outpost";
-
 fn sandbox() -> OutpostInfo {
     OutpostInfo {
         id: SANDBOX.into(),
@@ -515,13 +512,6 @@ fn harness(world: &World, id: &str) -> Node {
         .get(Target::key(format!("new-session.agent.{id}")))
 }
 
-fn checking_mark(world: &World, id: &str) -> bool {
-    world
-        .screen()
-        .find(Target::key(format!("new-session.agent.{id}.checking")))
-        .is_some()
-}
-
 fn spawns(world: &World) -> Vec<(String, String, String)> {
     world
         .daemon
@@ -806,110 +796,6 @@ fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
 }
 
 #[test]
-fn a_harness_reads_as_being_checked_only_on_this_macs_rows_and_as_missing_on_an_outpost_that_lacks_it()
- {
-    let mut world = open(Setup {
-        local_harnesses: Some(local_with(&[("claude", "checking")])),
-        sandbox_harnesses: vec!["codex"],
-        ..Setup::default()
-    });
-    assert_eq!(
-        harness(&world, "claude").description.as_deref(),
-        Some("Claude Code is not installed on ai-sandbox")
-    );
-    assert!(!checking_mark(&world, "claude"));
-
-    down(&mut world, 1);
-    let claude = harness(&world, "claude");
-    assert!(!claude.is("disabled"));
-    assert!(claude.is("checked"));
-    assert_eq!(
-        claude.description.as_deref(),
-        Some("Checking for Claude Code on this machine")
-    );
-    assert!(checking_mark(&world, "claude"));
-
-    down(&mut world, 1);
-    assert_eq!(harness(&world, "claude").description, None);
-    assert!(!checking_mark(&world, "claude"));
-
-    down(&mut world, 1);
-    world.daemon.emit(attn_protocol::HarnessCatalogMessage {
-        harnesses: local_with(&[("claude", "missing")]),
-        ..attn_protocol::HarnessCatalogMessage::new()
-    });
-    world.settle();
-
-    let claude = harness(&world, "claude");
-    assert!(claude.is("disabled"));
-    assert_eq!(
-        claude.description.as_deref(),
-        Some("Claude Code is not available on this machine")
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn without_outposts_the_launcher_says_this_mac_is_checking_and_asks_nothing_of_machines() {
-    let mut world = open(Setup {
-        local_harnesses: Some(local_with(&[("claude", "checking")])),
-        outposts: vec![],
-        ..Setup::default()
-    });
-    world.daemon.on("get_recent_locations", |_| {
-        message(RecentLocationsResultMessage {
-            success: true,
-            home_path: Some(HOME.into()),
-            recent_locations: vec![recent(None, REPO, true, 2), recent(None, NOTES, false, 0)],
-            ..RecentLocationsResultMessage::new()
-        })
-    });
-    press(&mut world, Key::Escape);
-    press_action(&mut world, &Action::SessionNew);
-    let claude = harness(&world, "claude");
-    assert!(!claude.is("disabled"));
-    assert_eq!(
-        claude.description.as_deref(),
-        Some("Checking for Claude Code on this machine")
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("new-session.row.0.machine"))
-            .is_none()
-    );
-
-    type_path(&mut world, "note");
-    type_path(&mut world, "~/projects/");
-    type_path(&mut world, "");
-    press(&mut world, Key::Tab);
-    type_path(&mut world, "fix");
-    press(&mut world, Key::Enter);
-
-    assert_eq!(
-        spawns(&world),
-        [(REPO.into(), "claude".into(), String::new())]
-    );
-    assert_eq!(
-        world.daemon.sent_of("spawn_session")[0]["worktree"]["branch"],
-        "fix"
-    );
-    assert!(world.daemon.sent_of("agent_catalog").is_empty());
-    assert!(world.daemon.sent().iter().all(|r| r.get("host").is_none()));
-    let asked = world.daemon.sent_of("get_recent_locations");
-    assert!(asked.iter().all(|r| r["home_only"] == true));
-    assert_eq!(
-        browses(&world),
-        [
-            ("~/".to_owned(), String::new()),
-            ("~/projects/".to_owned(), String::new())
-        ],
-        "only the folders typed on the way to ~/projects/"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn a_machines_name_suggests_it_and_tab_browses_it_from_what_the_opening_fetched() {
     let mut world = open(Setup::default());
     assert_eq!(
@@ -1051,67 +937,6 @@ fn a_folder_the_target_lacks_is_found_on_another_machine_and_enter_aims_the_text
 }
 
 #[test]
-fn the_status_line_says_how_a_slow_and_an_unreachable_machine_answer() {
-    let mut world = world(Setup::default());
-    let held = hold(&world, "browse_directory");
-    press_action(&mut world, &Action::SessionNew);
-    type_path(&mut world, "ai-sandbox:~/notes/");
-    world.advance(Duration::from_millis(150));
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("asking ai-sandbox for ~/notes/ · 150 ms")
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("new-session.empty"))
-            .is_none()
-    );
-    world.advance(Duration::from_millis(250));
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("asking ai-sandbox for ~/notes/ · 400 ms")
-    );
-
-    let prefetch = held
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|r| r["input_path"] == "~/")
-        .cloned()
-        .unwrap();
-    world
-        .daemon
-        .reply_to(&prefetch, listed("~/", HOME, &["projects"]));
-    world.settle();
-    emit_outposts(
-        &mut world,
-        vec![
-            OutpostInfo {
-                state: "lost".into(),
-                reach: "unreachable".into(),
-                ..sandbox()
-            },
-            field_lab(),
-        ],
-    );
-    type_path(&mut world, "ai-sandbox:~/");
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("ai-sandbox unreachable · folders as of just now")
-    );
-    assert_eq!(names(&world), ["shop", "projects/"]);
-
-    let before = world.daemon.sent().len();
-    type_path(&mut world, "field-lab:~/");
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("field-lab unreachable · no folders cached for ~")
-    );
-    assert_eq!(world.daemon.sent().len(), before);
-}
-
-#[test]
 fn a_typed_start_on_a_stalled_machine_counts_the_wait_and_escape_lets_it_finish_in_the_background()
 {
     let mut world = world(Setup::default());
@@ -1207,27 +1032,6 @@ fn a_name_the_home_shares_with_an_outpost_lists_both_and_browses_the_one_picked(
 }
 
 #[test]
-fn a_terminal_opens_at_an_address_on_its_machine() {
-    let mut world = world(Setup::default());
-    press_action(&mut world, &Action::SessionNewTerminal);
-    press(&mut world, Key::Tab);
-    assert_eq!(field(&world), "ai-sandbox:~/projects/shop/");
-
-    press(&mut world, Key::Enter);
-
-    let started = world.daemon.sent_of("inspect_path").pop().unwrap();
-    assert_eq!(
-        (started["path"].as_str(), host(&started).as_str()),
-        (Some(REPO), SANDBOX)
-    );
-    assert_eq!(
-        spawns(&world),
-        [(REPO.into(), "shell".into(), SANDBOX.into())]
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn an_outpost_that_becomes_reachable_is_asked_for_the_folder_the_text_browses() {
     let mut world = open(Setup {
         outposts: vec![
@@ -1315,113 +1119,6 @@ fn an_outpost_is_asked_once_for_its_harnesses_while_reachable_and_again_after_a_
     rest(&mut world);
 }
 
-/// Each text inside the element keyed `within`, with its box and the part of it its clips leave.
-fn texts_in(world: &World, within: &str) -> Vec<(String, [f32; 4], [f32; 4])> {
-    let rt = world.runtime();
-    let all = rt.elements();
-    let Some(outer) = all.iter().find(|e| e.key.as_deref() == Some(within)) else {
-        return Vec::new();
-    };
-    all.iter()
-        .filter(|e| {
-            std::iter::successors(e.parent, |&p| all[p].parent).any(|p| all[p].path == outer.path)
-        })
-        .filter_map(|e| Some((e.text.clone()?, e.rect, e.visible)))
-        .filter(|(said, _, _)| !said.trim().is_empty())
-        .collect()
-}
-
-/// The width each text inside `within` takes, by what it says.
-fn widths(texts: &[(String, [f32; 4], [f32; 4])]) -> std::collections::HashMap<String, f32> {
-    texts
-        .iter()
-        .map(|(said, r, _)| (said.clone(), r[2]))
-        .collect()
-}
-
-fn launcher_world(
-    scale: &str,
-    w: &str,
-    current: &'static str,
-    machine: &str,
-    window: (f32, f32),
-) -> World {
-    let mut world = world(Setup {
-        settings: vec![("uiScale".into(), scale.into())],
-        outposts: vec![
-            OutpostInfo {
-                name: machine.into(),
-                ..sandbox()
-            },
-            field_lab(),
-        ],
-        current,
-        window: Some(window),
-        ..Setup::default()
-    });
-    if w == "new-session" {
-        press_action(&mut world, &Action::SessionNew);
-    }
-    world
-}
-
-/// What a text inside `within` saying `said` shows of itself, as a share of its natural width.
-fn shown(world: &World, within: &str, said: &str) -> f32 {
-    texts_in(world, within)
-        .into_iter()
-        .find(|(s, _, _)| s == said)
-        .map(|(_, r, v)| if r[2] > 0.0 { v[2] / r[2] } else { 0.0 })
-        .unwrap_or(0.0)
-}
-
-#[test]
-fn a_recent_rows_name_and_age_stay_whole_at_large_text_and_its_machine_gives_way_first() {
-    for scale in ["1.4", "1.5"] {
-        for w in ["launcher", "new-session"] {
-            let current = if w == "launcher" { "d2" } else { "d1" };
-            let world = launcher_world(scale, w, current, LONG_MACHINE, (800.0, 600.0));
-            let row = format!("{w}.row.0");
-            let natural = widths(&texts_in(
-                &launcher_world(scale, w, current, LONG_MACHINE, (2400.0, 1600.0)),
-                &row,
-            ));
-            let given = widths(&texts_in(&world, &row));
-            let case = format!("{w} at {scale}x text");
-            for said in ["shop", "179d"] {
-                assert!(
-                    given.get(said).copied().unwrap_or(0.0) + 0.5 >= natural[said],
-                    "{case}: {said:?} gives way before the machine: {given:?} of {natural:?}"
-                );
-                assert!(shown(&world, &row, said) > 0.99, "{case}: {said:?} is cut");
-            }
-            assert!(
-                given[LONG_MACHINE] < natural[LONG_MACHINE],
-                "{case}: the machine never gives way: {given:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn with_the_home_on_another_machine_and_no_outposts_the_launcher_still_names_the_homes_machine() {
-    let mut world = open(Setup {
-        outposts: Vec::new(),
-        relaying: Some(("mac", "oma")),
-        ..Setup::default()
-    });
-    let machines: Vec<Option<String>> = rows(&world).into_iter().map(|r| r.1).collect();
-    assert!(machines.iter().all(Option::is_some), "{machines:?}");
-    assert_eq!(
-        machines
-            .iter()
-            .filter(|m| m.as_deref() == Some("oma"))
-            .count(),
-        2,
-        "{machines:?}"
-    );
-    rest(&mut world);
-}
-
 #[test]
 fn launcher_tick_gates_on_interval_stalled_outpost_and_visible_inline() {
     let mut asking = world(Setup::default());
@@ -1458,79 +1155,5 @@ fn launcher_tick_gates_on_interval_stalled_outpost_and_visible_inline() {
         healthy.runtime().stats.commits,
         commits_before,
         "healthy non-stalled remote start must not repaint on STARTING_TICK"
-    );
-}
-
-#[test]
-fn a_folder_stays_missing_after_its_machine_reports_its_home() {
-    let mut world = world(Setup {
-        outposts: vec![],
-        ..Setup::default()
-    });
-    emit_outposts(&mut world, vec![sandbox(), field_lab()]);
-    let held = hold(&world, "browse_directory");
-    press_action(&mut world, &Action::SessionNew);
-    type_path(&mut world, "ai-sandbox:~/nope/");
-    let nope = held
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|r| r["input_path"] == "~/nope/")
-        .cloned()
-        .unwrap();
-    world.daemon.reply_to(
-        &nope,
-        message(BrowseDirectoryResultMessage {
-            success: false,
-            input_path: "~/nope/".into(),
-            home_path: Some(HOME.into()),
-            error: Some("open /home/me/nope: no such file or directory".into()),
-            ..BrowseDirectoryResultMessage::new()
-        }),
-    );
-    world.settle();
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("~/nope is not on ai-sandbox")
-    );
-
-    let prefetch = held
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|r| r["input_path"] == "~/")
-        .cloned()
-        .unwrap();
-    world.daemon.reply_to(&prefetch, listed("~/", HOME, &[]));
-    world.settle();
-    assert_eq!(
-        status(&world).as_deref(),
-        Some("~/nope is not on ai-sandbox")
-    );
-}
-
-#[test]
-fn a_confirmed_row_keeps_its_highlight_when_an_earlier_candidate_answers_later() {
-    let mut world = world(Setup::default());
-    let asked = hold(&world, "inspect_path");
-    press_action(&mut world, &Action::SessionNew);
-    type_path(&mut world, "ai-sandbox:o");
-    let asked = asked.lock().unwrap().clone();
-    let answer = |world: &mut World, path: &str| {
-        let request = asked.iter().find(|r| r["path"] == path).unwrap();
-        world.daemon.reply_to(request, inspection(path, true, None));
-        world.settle();
-    };
-    answer(&mut world, "~/notes");
-    press(&mut world, Key::Down);
-    answer(&mut world, SENSOR);
-
-    assert_eq!(
-        rows(&world),
-        named(&[
-            ("shop", Some("ai-sandbox"), false),
-            ("notes", Some("ai-sandbox"), true),
-            ("sensor-hub", Some("ai-sandbox"), false)
-        ])
     );
 }

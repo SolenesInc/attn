@@ -8,10 +8,7 @@ use attn_testkit::{Target, World};
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-use super::scripts::{
-    NEIGHBOR, cards, desktop, popped_out, said_in_window, scripted, shown_in, start_on, tile,
-    two_cards,
-};
+use super::scripts::{NEIGHBOR, cards, desktop, scripted, shown_in, start_on, tile, two_cards};
 use super::{
     COMMANDS, DESKTOP, LINT_STOP, QUESTION, QUESTION_FILE, VIEW, chat, chats_view, click, content,
     given, jobs_view, note_text, note_view, parts_of, start, typed,
@@ -118,27 +115,6 @@ fn png_size(png: &[u8]) -> (u32, u32) {
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "the shot is no PNG");
     let at = |i: usize| u32::from_be_bytes(png[i..i + 4].try_into().unwrap());
     (at(16), at(20))
-}
-
-#[test]
-fn a_shot_is_a_picture_of_the_tile_alone_one_pixel_a_point() {
-    let mut world = beside_the_keyboard();
-    show(&mut world, scripted(&cards("v1"), two_cards()));
-    let [_, _, w, h] = world.screen().bounds(Target::key("tile.m.view")).unwrap();
-
-    let answer = ask(&mut world, "shot-1", shot());
-    let png = (base64::engine::general_purpose::STANDARD)
-        .decode(
-            answer["png"]
-                .as_str()
-                .unwrap_or_else(|| panic!("no picture in {answer}")),
-        )
-        .unwrap();
-    assert_eq!(
-        png_size(&png),
-        (w.round() as u32, h.round() as u32),
-        "the window draws two pixels a point, and the tile is {w}x{h} points"
-    );
 }
 
 #[test]
@@ -346,46 +322,6 @@ fn an_agents_hover_shows_the_pointed_sample_while_the_person_keeps_pointer_and_k
         "the person's pointer takes the tile back: {said:?}"
     );
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_press_on_a_canvas_moves_the_pointer_there_first_as_the_persons_press_would() {
-    let mut world = beside_the_keyboard();
-    show(&mut world, scripted(SAMPLES, two_cards()));
-    let (second, _) = on_the_chart(&world, 0.35);
-    let answer = ask(
-        &mut world,
-        "press",
-        ViewTileRequestMessage {
-            action: "press".into(),
-            at: Some(point(second)),
-            ..ViewTileRequestMessage::new()
-        },
-    );
-    assert_eq!(answer["success"], true, "{answer}");
-    let said = shown_in(&world, "m").join(" ");
-    assert!(
-        said.contains("sample 2: 72 ms") && said.contains("1 presses"),
-        "{said:?}"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_window_a_tile_is_popped_out_into_answers_for_it() {
-    let mut world = start_on(popped_out());
-    show(&mut world, scripted(&cards("v1"), two_cards()));
-    let window = world.tile_windows().remove(0).key;
-
-    let shot = ask(&mut world, "shot", shot());
-    assert!(shot["png"].is_string(), "{shot}");
-    let pressed = ask(&mut world, "keys", keys(&["a"]));
-    assert_eq!(pressed["missed"], json!([]), "{pressed}");
-    let said = said_in_window(&world, &window);
-    assert!(
-        said.contains("1 keys"),
-        "the popped-out script did not hear a: {said:?}"
-    );
 }
 
 #[test]

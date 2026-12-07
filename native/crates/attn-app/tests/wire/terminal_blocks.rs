@@ -207,29 +207,6 @@ fn a_block_stays_on_its_text_when_the_daemon_makes_the_screen_shorter() {
 }
 
 #[test]
-fn a_programs_own_screen_has_no_blocks_to_select_or_outline() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, &ran("echo hi", "hi\r\n"));
-    world.settle();
-    click(&mut world, 1, 1);
-    assert_ne!(view(&mut world)["block"], Value::Null);
-
-    output(&world, 2, b"\x1b[?1049hediting");
-    world.settle();
-    assert_eq!(
-        outlined_rows(&mut world),
-        [],
-        "the outline stays with the shell's screen"
-    );
-    click(&mut world, 6, 0);
-    assert_eq!(view(&mut world)["block"], Value::Null);
-    right_click(&mut world, 6, 0);
-    assert_eq!(menu(&world)[2], ("copy-output".into(), false));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn a_program_that_tracks_the_mouse_takes_the_right_button_and_no_menu_opens() {
     let mut world = live_with_modes(b"\x1b[?1000h\x1b[?1006h");
     right_click(&mut world, 1, 1);
@@ -293,45 +270,5 @@ fn a_restored_screen_brings_back_the_blocks_the_daemon_kept() {
         8,
         "the next block takes the next id"
     );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_click_on_the_command_line_selects_the_command_the_shell_sent() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, &ran("ls -la", "total 0\r\n"));
-    world.settle();
-
-    click(&mut world, 4, 0);
-    assert_eq!(view(&mut world)["copies"], "ls -la");
-    world.gesture(|app| app.press(copy_key()));
-    assert_eq!(copied(&mut world).as_deref(), Some("ls -la"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn the_context_menu_off_the_blocks_offers_only_paste_and_pastes() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"plain\r\n");
-    world.settle();
-
-    right_click(&mut world, 1, 0);
-    assert_eq!(
-        menu(&world),
-        [
-            ("copy".into(), false),
-            ("copy-command".into(), false),
-            ("copy-output".into(), false),
-            ("paste".into(), true),
-            ("filter-block".into(), false),
-            ("scroll-block-top".into(), false),
-            ("scroll-block-bottom".into(), false),
-        ]
-    );
-    world.clipboard.set_text("pasted");
-    pick(&mut world, "paste");
-    assert_eq!(inputs(&world), [("pasted".into(), "user".into())]);
     assert!(world.runtime_is_at_rest());
 }

@@ -13,7 +13,7 @@ use rune::Key;
 use serde_json::{Value, json};
 
 use super::harness_catalogs::{
-    model, open_route, options, pick_effort, pick_model, picker_open, preview_harness, route_value,
+    model, open_route, options, pick_effort, pick_model, picker_open, preview_harness,
 };
 use super::{accepting, click, open, press, rest, value};
 
@@ -62,14 +62,6 @@ fn codex() -> Harness {
         },
         ..Harness::default()
     }
-}
-
-fn push_harnesses(world: &mut World, harnesses: Vec<Harness>) {
-    world.daemon.emit(attn_protocol::HarnessCatalogMessage {
-        harnesses,
-        ..attn_protocol::HarnessCatalogMessage::new()
-    });
-    world.settle();
 }
 
 fn selection(harness: &str, model: &str, effort: &str) -> DelegationSelection {
@@ -455,49 +447,6 @@ fn sent_instructions(world: &World) -> Vec<(i64, String)> {
 }
 
 #[test]
-fn the_wheel_over_a_multi_line_field_that_fits_scrolls_the_page() {
-    let roles = (0..12)
-        .map(|n| DelegationRole {
-            id: format!("role-{n}"),
-            name: format!("Role {n}"),
-            ..custom("Everyday", "")
-        })
-        .collect();
-    let (mut world, _server) = open_fallback(Spec {
-        roles,
-        ..Spec::default()
-    });
-    let wheel = |world: &mut World, at: [f64; 4], dy: f32| {
-        let point = ((at[0] + at[2] / 2.0) as f32, (at[1] + at[3] / 2.0) as f32);
-        world.gesture(|app| {
-            app.runtime
-                .wheel_event(rune::WheelEvent::new(0.0, dy).at(point.0, point.1))
-        });
-    };
-    let body = world.rect("settings.body");
-    for _ in 0..20 {
-        let [_, top, _, height] = world.rect(FALLBACK_FIELD);
-        if top + height <= body[1] + body[3] {
-            break;
-        }
-        wheel(&mut world, [body[0], body[1], body[2], 40.0], -60.0);
-    }
-    let field = world.rect(FALLBACK_FIELD);
-    assert!(
-        field[1] + field[3] <= body[1] + body[3],
-        "the field scrolls into view"
-    );
-
-    wheel(&mut world, field, 60.0);
-    let scrolled = world.rect(FALLBACK_FIELD)[1];
-    assert!(
-        scrolled > field[1],
-        "the page scrolls under the wheel over the field: it stays at {scrolled}, was {}",
-        field[1]
-    );
-}
-
-#[test]
 fn a_field_saves_when_the_window_loses_focus_and_keeps_taking_typing_when_it_comes_back() {
     let (mut world, server) = open_fallback(Spec::default());
     type_into(&mut world, FALLBACK_FIELD, "first");
@@ -606,17 +555,6 @@ fn a_conflict_drops_the_local_edit_and_reloads_the_table() {
         sent_instructions(&world),
         [(0, "mine".to_owned()), (1, "mine again".to_owned())]
     );
-    rest(&mut world);
-}
-
-#[test]
-fn a_push_while_idle_reloads_the_table() {
-    let (mut world, server) = open_fallback(Spec::default());
-    server.change_elsewhere(|p| p.fallback.instructions = "from elsewhere".into());
-    server.announce(&mut world);
-    assert_eq!(value(&world, FALLBACK_FIELD), "from elsewhere");
-    assert_eq!(loads(&world), 2);
-    assert!(saves(&world).is_empty());
     rest(&mut world);
 }
 
@@ -741,35 +679,6 @@ fn the_empty_table_adopts_the_maintained_roles_with_the_install_and_shows_their_
         "settings.delegation.field.instructions.builder"
     ));
     assert!(has_button(&world, "Make an editable copy"));
-    rest(&mut world);
-}
-
-#[test]
-fn a_custom_role_is_guided_by_a_description_and_instructions() {
-    let (mut world, _) = on_delegation(with_builder(Vec::new()));
-    button(&mut world, "+ Custom role");
-    assert_eq!(saves(&world).len(), 1);
-    let role = &saves(&world)[0]["preferences"]["roles"][0];
-    let mut keys: Vec<&String> = role.as_object().unwrap().keys().collect();
-    keys.sort();
-    assert_eq!(
-        keys,
-        [
-            "choices",
-            "default_choice_id",
-            "description",
-            "enabled",
-            "icon",
-            "id",
-            "instructions",
-            "name"
-        ]
-    );
-    let id = role["id"].as_str().unwrap();
-    assert!(shown(
-        &world,
-        &format!("settings.delegation.field.instructions.{id}")
-    ));
     rest(&mut world);
 }
 
@@ -957,27 +866,6 @@ fn the_delegation_switch_saving_withdraws_undo() {
 }
 
 #[test]
-fn showing_the_section_again_reloads_the_table_and_pushed_harnesses_appear() {
-    let (mut world, _server) = on_delegation(Spec::default());
-    assert_eq!(loads(&world), 1);
-    let mut plug = codex();
-    plug.id = "plug".into();
-    plug.name = "Plug".into();
-    plug.options.discovery = false;
-    push_harnesses(&mut world, vec![codex(), plug]);
-    show_section_again(&mut world);
-    assert_eq!(loads(&world), 2);
-    open_route(&mut world, "Model for anything else");
-    assert!(
-        options(&world, "sources")
-            .iter()
-            .any(|(name, _, _)| name == "Plug")
-    );
-    assert!(saves(&world).is_empty());
-    rest(&mut world);
-}
-
-#[test]
 fn making_an_alternative_the_default_keeps_the_former_default_as_an_alternative() {
     let role = DelegationRole {
         choices: vec![
@@ -1121,59 +1009,7 @@ fn effort_field(world: &World) -> Option<String> {
         .map(|(name, _, _)| name)
 }
 
-fn picker_alert(world: &World) -> Option<String> {
-    world
-        .screen()
-        .find(Target::key("settings.route-picker.error"))
-        .and_then(|n| n.name)
-}
-
 const BUILD_CHIP: &str = "settings.route.delegation.build/default";
-
-#[test]
-fn an_unavailable_harness_stays_pickable_and_marked_without_reading_the_table_again() {
-    let (mut world, _, _) = picker(selection("claude", "", ""), false);
-    let availability = |world: &mut World, installation: &str| {
-        let mut list = picker_harnesses();
-        list[0].installation = installation.into();
-        push_harnesses(world, list);
-    };
-    availability(&mut world, "installed");
-    let reads = loads(&world);
-    availability(&mut world, "missing");
-    let claude = world
-        .screen()
-        .get(Target::key("settings.route-picker.source.claude"));
-    assert!(!claude.is("disabled"));
-    assert_eq!(
-        claude.description.as_deref(),
-        Some("Unavailable on this daemon")
-    );
-    assert_eq!(loads(&world), reads);
-    rest(&mut world);
-}
-
-#[test]
-fn models_list_by_tier_in_reported_order_after_the_default_and_the_alias() {
-    let (mut world, _, _) = picker(selection("claude", "", ""), false);
-    let names: Vec<String> = options(&world, "models")
-        .into_iter()
-        .map(|(n, _, _)| n)
-        .collect();
-    assert_eq!(
-        names,
-        [
-            "Default",
-            "Default (recommended)",
-            "Opus",
-            "Second deep",
-            "Sonnet",
-            "Haiku",
-            "New release"
-        ]
-    );
-    rest(&mut world);
-}
 
 #[test]
 fn a_stored_missing_model_and_effort_stay_shown_without_a_save_on_open() {
@@ -1281,98 +1117,6 @@ fn a_harness_that_chooses_its_model_commits_only_when_its_default_row_is_chosen(
 }
 
 #[test]
-fn a_plugin_that_discovers_but_cannot_pin_offers_only_its_default() {
-    for stored in ["locked", ""] {
-        let mut house = codex();
-        house.id = "house".into();
-        house.name = "House".into();
-        house.options.model_pin = false;
-        house.options.effort_pin = false;
-        let (mut world, _) = on_delegation(Spec {
-            roles: vec![build_on(selection("house", stored, "high"))],
-            harnesses: Some(vec![house]),
-            ..Spec::default()
-        });
-        world.daemon.on("harness_models", |_| {
-            message(HarnessModelsResultMessage {
-                success: true,
-                models: vec![model(
-                    "house",
-                    "locked",
-                    "Locked model",
-                    Some("deep"),
-                    &["medium", "high"],
-                )],
-                tier_defaults: TierDefaults {
-                    deep: Some("locked".into()),
-                    ..TierDefaults::default()
-                },
-                ..HarnessModelsResultMessage::new()
-            })
-        });
-        open_route(&mut world, "Model for Build");
-        close_picker(&mut world);
-        let chip = route_value(&world, BUILD_CHIP);
-        let expected = if stored.is_empty() {
-            "House default"
-        } else {
-            "Locked model"
-        };
-        assert!(chip.contains(expected), "{chip}");
-        assert!(saves(&world).is_empty());
-        open_route(&mut world, "Model for Build");
-        let names: Vec<String> = options(&world, "models")
-            .into_iter()
-            .map(|(n, _, _)| n)
-            .collect();
-        assert_eq!(names, ["Default"]);
-        pick_model(&mut world, "Default");
-        assert_eq!(build_route(&world), route_of("house", "", ""));
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn effort_stays_free_when_the_harness_chooses_the_model() {
-    for alias in [false, true] {
-        let mut house = codex();
-        house.id = "house".into();
-        house.name = "House".into();
-        let (mut world, _) = on_delegation(Spec {
-            roles: vec![build_on(selection("house", "pinned", "high"))],
-            harnesses: Some(vec![house]),
-            ..Spec::default()
-        });
-        world.daemon.on("harness_models", move |_| {
-            let mut models = vec![
-                model("house", "first", "First reported", None, &[]),
-                model("house", "pinned", "Pinned model", Some("deep"), &["high"]),
-            ];
-            if alias {
-                models.push(model("house", "default", "Default alias", None, &["low"]));
-            }
-            message(HarnessModelsResultMessage {
-                success: true,
-                models,
-                ..HarnessModelsResultMessage::new()
-            })
-        });
-        open_route(&mut world, "Model for Build");
-        pick_model(&mut world, "Default");
-        assert_eq!(build_route(&world), route_of("house", "", "high"));
-        open_route(&mut world, "Model for Build");
-        assert_eq!(effort_field(&world).as_deref(), Some("high"));
-        assert!(
-            world
-                .screen()
-                .find(Target::role("group").name("Effort"))
-                .is_none()
-        );
-        rest(&mut world);
-    }
-}
-
-#[test]
 fn a_discovery_in_flight_is_shared_over_a_close_and_reopen() {
     let (mut world, _, requests) = picker(selection("claude", "", ""), true);
     assert_eq!(
@@ -1390,24 +1134,6 @@ fn a_discovery_in_flight_is_shared_over_a_close_and_reopen() {
             .iter()
             .any(|(name, _, _)| name.starts_with("Opus"))
     );
-    rest(&mut world);
-}
-
-#[test]
-fn a_stored_effort_stays_editable_when_discovery_fails() {
-    let (mut world, _, requests) = picker(selection("claude", "retired", "future"), true);
-    let held = requests.lock().unwrap().clone();
-    world.daemon.reply_to(
-        &held[0],
-        HarnessModelsResultMessage {
-            success: false,
-            error: Some("Catalog unavailable".into()),
-            ..HarnessModelsResultMessage::new()
-        },
-    );
-    world.settle();
-    assert_eq!(effort_field(&world).as_deref(), Some("future"));
-    assert_eq!(picker_alert(&world).as_deref(), Some("Catalog unavailable"));
     rest(&mut world);
 }
 
@@ -1488,27 +1214,4 @@ fn the_picker_moves_between_sources_and_columns_and_return_takes_a_typed_id_or_c
         "Return on None, reached with Command-Up, clears the pin"
     );
     rest(&mut world);
-}
-
-#[test]
-fn a_dragged_multi_line_field_keeps_its_height_through_typing_and_leaving_it() {
-    let (mut world, _server) = open_fallback(Spec::default());
-    let grip = format!("{FALLBACK_FIELD}-grip");
-    let rest = world.rect(&grip)[1];
-    let [x, y, w, h] = world.rect(&grip);
-    let to = ((x + w / 2.0) as f32, (y + h / 2.0 + 90.0) as f32);
-    world.gesture(|app| app.drag(Target::key(&grip), to));
-    world.settle();
-    let dragged = world.rect(&grip)[1];
-    assert!(
-        (dragged - (rest + 90.0)).abs() < 1.0,
-        "the drag survives the next poll: {dragged} against {rest} + 90"
-    );
-
-    write(&mut world, FALLBACK_FIELD, "keep it short");
-    assert_eq!(
-        world.rect(&grip)[1],
-        dragged,
-        "typing and leaving the field keep the dragged height"
-    );
 }

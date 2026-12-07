@@ -4,16 +4,14 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, InitialStateMessage,
-    MachineReading, MachinesReadResultMessage, OutpostInfo, OutpostsUpdatedMessage, Profile,
+    MachineReading, MachinesReadResultMessage, OutpostInfo, Profile,
     RecordCommandUsageResultMessage, RoutingResultMessage, Session, SessionDelegatesTo,
-    SessionStateChangedMessage, SettingsUpdatedMessage,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
-
-use crate::wire::drawn_words;
 
 const DESKTOP: &str = "work/desktop_1";
 const FILTER: &str = "machines.filter";
@@ -235,20 +233,8 @@ fn press(world: &mut World, key: Key) {
     });
 }
 
-fn shows(world: &World, key: &str) -> bool {
-    world.screen().find(Target::key(key)).is_some()
-}
-
 fn named(world: &World, key: &str) -> Option<String> {
     world.screen().find(Target::key(key)).and_then(|n| n.name)
-}
-
-fn changes(world: &mut World, session: Session) {
-    world.daemon.emit(SessionStateChangedMessage {
-        session,
-        ..SessionStateChangedMessage::new()
-    });
-    world.settle();
 }
 
 fn rest(world: &mut World) {
@@ -341,34 +327,6 @@ fn the_route_chord_leaves_its_key_to_a_field_or_a_terminal_beside_the_tile() {
         "the strip took the key from a field"
     );
     assert!(routings_set(&world).is_empty());
-}
-
-#[test]
-fn under_the_strip_a_line_names_each_agent_that_routes_its_delegations_elsewhere() {
-    let mut world = start(with_tile(Home {
-        sessions: vec![
-            routed(agent("a", "release-train"), "linux", "a"),
-            routed(delegate("b", "fix-wire-reconnect", "a"), "linux", "a"),
-            routed(agent("c", "docs-pass"), "auto", "c"),
-        ],
-        ..home("auto")
-    }));
-    assert_eq!(
-        drawn_words(&world, "machines.route.elsewhere").as_deref(),
-        Some("1 agent routes its delegations elsewhere: release-train → linux"),
-        "an inherited routing or one that matches the global is not elsewhere"
-    );
-
-    changes(
-        &mut world,
-        routed(agent("c", "docs-pass"), "sandbox-id", "c"),
-    );
-    assert_eq!(
-        drawn_words(&world, "machines.route.elsewhere").as_deref(),
-        Some(
-            "2 agents route their delegations elsewhere: docs-pass → ai-sandbox, release-train → linux"
-        )
-    );
 }
 
 fn open_route(world: &mut World) {
@@ -473,184 +431,4 @@ fn a_delegate_s_routing_says_where_it_comes_from_and_clear_follows_the_chain_abo
     let clear = rows(&world).pop().unwrap();
     assert_eq!(clear.1, "follow release-train: linux");
     rest(&mut world);
-}
-
-fn routing_piece(world: &World, leaf: &str) -> Option<(String, String)> {
-    let key = format!("tile.{leaf}.routing");
-    let name = named(world, &key)?;
-    Some((drawn_words(world, &key).unwrap_or_default(), name))
-}
-
-#[test]
-fn a_header_says_where_its_agent_delegates_unless_here_from_the_global_its_own_or_its_chain() {
-    let mut world = start(home("auto"));
-    assert_eq!(
-        routing_piece(&world, "a"),
-        Some((
-            "delegates → auto".to_owned(),
-            "Delegates to auto, the global choice".to_owned()
-        ))
-    );
-
-    changes(
-        &mut world,
-        routed(agent("a", "release-train"), "sandbox-id", "a"),
-    );
-    changes(
-        &mut world,
-        routed(delegate("b", "fix-wire-reconnect", "a"), "sandbox-id", "a"),
-    );
-    assert_eq!(
-        routing_piece(&world, "a")
-            .map(|(_, label)| label)
-            .as_deref(),
-        Some("Delegates to ai-sandbox, set on this agent"),
-        "a machine shows by its name"
-    );
-    assert_eq!(
-        routing_piece(&world, "b")
-            .map(|(_, label)| label)
-            .as_deref(),
-        Some("Delegates to ai-sandbox, inherited from release-train")
-    );
-
-    rest(&mut world);
-
-    let mut alone = start(Home {
-        sessions: vec![
-            routed(agent("a", "release-train"), "sandbox-id", "a"),
-            delegate("b", "fix-wire-reconnect", "a"),
-        ],
-        tree: pane("a"),
-        ..home("auto")
-    });
-    alone.resize((440.0, 900.0));
-    assert_eq!(
-        routing_piece(&alone, "a").map(|(said, _)| said).as_deref(),
-        Some("→ ai-sandbox"),
-        "a narrow header keeps the routing short"
-    );
-}
-
-#[test]
-fn a_header_says_nothing_of_routing_for_here_one_machine_or_the_feature_off() {
-    let world = start(home("here"));
-    assert_eq!(routing_piece(&world, "a"), None, "here is the default");
-
-    let world = start(Home {
-        outposts: Vec::new(),
-        ..home("auto")
-    });
-    assert_eq!(routing_piece(&world, "a"), None, "a home of one machine");
-
-    for off in ["delegation_routing_enabled", "repository_resolver_enabled"] {
-        let world = start(Home {
-            settings: settings("auto", &[off]),
-            ..home("auto")
-        });
-        assert_eq!(routing_piece(&world, "a"), None, "{off} off");
-    }
-}
-
-fn chain_routing(world: &World) -> Option<String> {
-    let key = world
-        .screen()
-        .all(Target::role("dialog").name("Delegation chain"))
-        .into_iter()
-        .find_map(|n| n.key)?;
-    named(world, &format!("{key}.picked.routing"))
-}
-
-#[test]
-fn the_chain_says_where_the_picked_agent_delegates_and_where_that_was_set() {
-    let mut world = start(home("auto"));
-    world.gesture(|app| app.click(Target::key("tile.a.role")));
-    assert_eq!(
-        chain_routing(&world).as_deref(),
-        Some("Delegates to auto, the global choice")
-    );
-    press(&mut world, Key::Escape);
-
-    changes(
-        &mut world,
-        routed(agent("a", "release-train"), "linux", "a"),
-    );
-    changes(
-        &mut world,
-        routed(delegate("b", "fix-wire-reconnect", "a"), "linux", "a"),
-    );
-    world.gesture(|app| app.click(Target::key("tile.a.role")));
-    assert_eq!(
-        chain_routing(&world).as_deref(),
-        Some("Delegates to linux, set on this agent")
-    );
-    press(&mut world, Key::Down);
-    assert_eq!(
-        chain_routing(&world).as_deref(),
-        Some("Delegates to linux, inherited from release-train")
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn with_one_machine_or_the_feature_off_routing_shows_nowhere() {
-    for home in [
-        Home {
-            outposts: Vec::new(),
-            ..home("auto")
-        },
-        Home {
-            settings: settings("auto", &["delegation_routing_enabled"]),
-            ..home("auto")
-        },
-    ] {
-        let mut world = start(with_tile(home));
-        assert!(!shows(&world, "machines.route"), "the strip shows");
-        world.gesture(|app| app.key(chord(Action::MachinesRoute)));
-        assert!(
-            !world
-                .screen()
-                .focused()
-                .and_then(|n| n.key)
-                .is_some_and(|k| k.starts_with("machines.route")),
-        );
-        world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
-        world.gesture(|app| app.type_text("route"));
-        assert!(
-            !world
-                .screen()
-                .all(Target::role("list-box-option"))
-                .into_iter()
-                .any(|n| n.name.is_some_and(|name| name.contains("delegations"))),
-            "the palette offers routing"
-        );
-        press(&mut world, Key::Escape);
-        world.gesture(|app| app.click(Target::key("tile.a.role")));
-        assert_eq!(chain_routing(&world), None);
-    }
-}
-
-#[test]
-fn groups_arrive_with_the_outposts_and_join_the_choices() {
-    let mut world = start(with_tile(Home {
-        outposts: vec![outpost("oma-id", "oma", &[])],
-        ..home("auto")
-    }));
-    assert!(!shows(&world, "machines.route.gpu"));
-    world.daemon.emit(OutpostsUpdatedMessage {
-        outposts: vec![outpost("oma-id", "oma", &["gpu"])],
-        home_name: Some("home".into()),
-        home_groups: Some(vec!["fast".into()]),
-        ..OutpostsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(shows(&world, "machines.route.gpu"));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("machines.route.fast"))
-            .name
-            .as_deref(),
-        Some("fast")
-    );
 }

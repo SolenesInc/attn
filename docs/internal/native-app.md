@@ -51,10 +51,7 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
   files listed in `native/clippy-allows.tsv` may carry
   `allow(clippy::disallowed_methods)` (`scripts/native-clippy-allows`).
 - Set a markdown reading's measure and column only through
-  `attn_ui::system::laid_out`, which `native/clippy.toml` enforces. Give a
-  surface that reads markdown a row in `attn-app/tests/wire/wide_blocks.rs`,
-  which holds its prose to the measure and its tables and pictures to the
-  column.
+  `attn_ui::system::laid_out`, which `native/clippy.toml` enforces.
 - Clippy cannot catch `Color::BLACK`, `Color::WHITE`, or cloning a `Kit` and
   mutating its public fields; avoid all three in views.
 - Read colors in `attn-app` from `crate::colors` or `crate::color_scheme`

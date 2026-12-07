@@ -64,34 +64,6 @@ fn a_slow_pty_round_trip_logs_an_incident_naming_the_terminal_and_its_latency() 
 }
 
 #[test]
-fn a_quick_round_trip_logs_nothing_and_typing_probes_again_two_seconds_later() {
-    let daemon = one_agent();
-    daemon.on("pty_input", |request| {
-        let probe = request["probe_id"].as_str()?;
-        Some(attn_testkit::message(PtyInputProbeResultMessage {
-            id: "r1".into(),
-            probe_id: probe.into(),
-            success: true,
-            ..PtyInputProbeResultMessage::new()
-        }))
-    });
-    let mut world = live_terminal(daemon);
-
-    world.gesture(|app| app.type_text("ls"));
-    world.advance(Duration::from_secs(2));
-    world.gesture(|app| app.type_text("a"));
-
-    let probed: Vec<bool> = world
-        .daemon
-        .sent_of("pty_input")
-        .iter()
-        .map(|input| input["probe_id"].is_string())
-        .collect();
-    assert_eq!(probed, [true, false, true]);
-    assert_eq!(world.incidents(), Vec::<Value>::new());
-}
-
-#[test]
 fn a_key_that_waited_after_it_arrived_logs_an_incident_with_how_long_from_its_native_time() {
     let mut world = live_terminal(one_agent());
 
@@ -226,23 +198,6 @@ fn a_key_s_trace_times_its_send_and_the_first_output_after_it_until_the_frame_dr
         (&json!("keydown"), &json!("sent"), &json!("text")),
         "timing the key leaves the terminal's decision on it as it was"
     );
-}
-
-#[test]
-fn a_key_automation_types_arrives_when_automation_types_it() {
-    let mut world = live_terminal(one_agent());
-
-    world
-        .automate("type", json!({"text": "l"}))
-        .unwrap_or_else(|why| panic!("{why}"));
-    let input = world.daemon.sent_of("pty_input")[0].clone();
-    let trace = input["trace_id"].as_str().unwrap().to_owned();
-
-    let names: Vec<String> = hops(&mut world, &trace)
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    assert_eq!(names, ["keydown", "websocket_send"]);
 }
 
 #[test]

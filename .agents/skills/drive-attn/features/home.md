@@ -103,7 +103,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/home_desktop.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/notifications.rs`, `native/crates/attn-app/tests/wire/whats_new.rs`, `native/crates/attn-app/tests/wire/view_tiles.rs`, `internal/daemon/view_commands_wire_test.go` (Wake now and Cancel on a Waiting row).
+- Wire: `native/crates/attn-app/tests/wire/home_desktop.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/notifications.rs`, `native/crates/attn-app/tests/wire/view_tiles.rs`, `internal/daemon/view_commands_wire_test.go` (Wake now and Cancel on a Waiting row).
 - Scenario: `native-agent-queue` (All settled and wake).
 - Migration: `internal/store/home_desktop_migration_test.go`.
 

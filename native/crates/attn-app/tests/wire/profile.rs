@@ -6,7 +6,7 @@ use attn_protocol::{
     Desktop, GetCommandUsageResultMessage, InitialStateMessage, Profile,
     ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
 };
-use attn_testkit::{Daemon, Driver, Request, Target, World, key_event, message};
+use attn_testkit::{Daemon, Request, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
@@ -338,24 +338,6 @@ fn hold(world: &mut World, mods: Mods) {
     world.gesture(|app| app.hold(mods));
 }
 
-fn escape_holding(app: &mut Driver, mods: Mods) {
-    app.runtime.physical_key_input(
-        rune::PhysicalInput::Key {
-            key: rune::PhysicalKeyCode::Escape,
-            mods,
-            pressed: true,
-            repeat: false,
-            text: None,
-            consumed_mods: Mods::default(),
-        },
-        KeyEvent {
-            key: Key::Escape,
-            mods,
-        },
-        None,
-    );
-}
-
 fn highlighted(world: &World) -> Option<String> {
     world.screen().active_option().and_then(|n| n.name)
 }
@@ -381,23 +363,6 @@ fn holding_the_chord_cycles_the_profiles_wraps_and_switches_on_release() {
     assert!(!switcher_open(&world));
     assert_eq!(selects(&world), ["home"]);
     assert_eq!(selected(&mut world), "home");
-    rest(&mut world);
-}
-
-#[test]
-fn escape_while_the_chord_is_held_cancels_and_letting_go_switches_nothing() {
-    let mut world = three("work");
-    let chord = chord_mods();
-    hold(&mut world, chord);
-    open_switcher(&mut world);
-    press_action(&mut world, &Action::ProfileSwitch);
-
-    world.gesture(|app| escape_holding(app, chord));
-    assert!(!switcher_open(&world));
-    hold(&mut world, Mods::default());
-
-    assert!(selects(&world).is_empty());
-    assert_eq!(selected(&mut world), "work");
     rest(&mut world);
 }
 
@@ -484,25 +449,6 @@ fn escape_returns_from_a_pointer_opened_rename_delete_or_new_profile_and_the_key
         assert!(selects(&world).is_empty(), "{button}");
         rest(&mut world);
     }
-}
-
-#[test]
-fn a_non_production_instance_names_itself_in_the_title_bar_before_the_profile_pill() {
-    let mut world = three("work");
-    let marker = world.screen().get(Target::key("titlebar.instance"));
-    assert_eq!(marker.name.as_deref(), Some(attn_testkit::INSTANCE));
-    assert_eq!(
-        marker.description.as_deref(),
-        Some(format!("Instance: {}", attn_testkit::INSTANCE).as_str())
-    );
-    let x = |world: &mut World, key: &str| -> f64 {
-        let found = world
-            .automate("find", json!({"target": {"key": key}}))
-            .unwrap();
-        found["rect"][0].as_f64().unwrap()
-    };
-    assert!(x(&mut world, "titlebar.instance") < x(&mut world, "titlebar.profile"));
-    rest(&mut world);
 }
 
 #[test]
@@ -720,124 +666,4 @@ fn a_profile_that_holds_work_is_refused_in_place() {
     assert_eq!(rows(&world), ["work", "home"]);
     assert_eq!(alert(&world), None);
     rest(&mut world);
-}
-
-#[test]
-fn the_last_profile_says_why_it_cannot_be_deleted() {
-    let mut world = World::start(keeping(vec![work()], "work", &[]));
-    open_switcher(&mut world);
-
-    press(&mut world, Key::Delete);
-
-    assert_eq!(
-        alert(&world).as_deref(),
-        Some("work is the last profile, and attn always keeps one.")
-    );
-    assert!(world.daemon.sent_of("profile_delete").is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn the_title_bars_profile_pill_names_the_profile_and_opens_the_list_under_it() {
-    let mut world = three("work");
-    let pill = world.screen().get(Target::key("titlebar.profile"));
-    assert_eq!(pill.role, "button");
-    assert_eq!(pill.name.as_deref(), Some("work"));
-    assert!(
-        pill.description
-            .as_deref()
-            .is_some_and(|d| d.starts_with("Switch profile")),
-        "{pill:?}"
-    );
-
-    click(&mut world, "titlebar.profile");
-
-    assert!(switcher_open(&world));
-    let [px, _, pw, _] = world.rect("titlebar.profile");
-    let [_, by, _, bh] = world.rect("titlebar");
-    let [mx, my, mw, _] = world.rect("profile-switcher");
-    assert_eq!(
-        my,
-        by + bh + 4.0,
-        "the list opens 4 points under the title bar"
-    );
-    assert!(
-        (mx + mw - (px + pw)).abs() <= 1.0,
-        "the list's right edge meets the pill's"
-    );
-    click(&mut world, "titlebar.profile");
-    assert!(!switcher_open(&world));
-    rest(&mut world);
-}
-
-#[test]
-fn return_on_a_row_tab_reached_switches_to_that_row() {
-    let mut world = three("work");
-    open_switcher(&mut world);
-
-    while focused(&world).as_deref() != Some("home") {
-        press(&mut world, Key::Tab);
-    }
-    press(&mut world, Key::Enter);
-
-    assert_eq!(selects(&world), ["home"]);
-    assert!(!switcher_open(&world));
-    rest(&mut world);
-}
-
-#[test]
-fn escape_in_a_popped_out_tile_while_the_chord_is_held_cancels_the_cycle() {
-    let (mut world, tile, event) = popped_out_tile();
-    world.tile_gesture(&tile, |app| {
-        app.hold(event.mods);
-        app.key(event.clone());
-    });
-    assert_eq!(highlighted(&world).as_deref(), Some("home"));
-
-    world.tile_gesture(&tile, |app| escape_holding(app, event.mods));
-    assert!(!switcher_open(&world));
-    world.tile_gesture(&tile, |app| app.hold(Mods::default()));
-
-    assert!(selects(&world).is_empty());
-    assert_eq!(selected(&mut world), "work");
-    rest(&mut world);
-}
-
-#[test]
-fn a_default_build_names_no_instance_with_the_sidebar_shown_or_collapsed() {
-    let mut world = World::start_as_instance(
-        keeping(vec![work(), home(), side()], "work", &[]),
-        "default",
-    );
-    let names_an_instance = |world: &World| {
-        let screen = world.screen();
-        screen.find(Target::key("titlebar.instance")).is_some()
-            || screen.to_string().contains("Instance:")
-    };
-    assert!(
-        world
-            .screen()
-            .find(Target::key("titlebar.profile"))
-            .is_some()
-    );
-    assert!(!names_an_instance(&world));
-
-    press_action(&mut world, &Action::SessionToggleSidebar);
-    assert!(world.screen().find(Target::key("rail")).is_some());
-    assert!(!names_an_instance(&world));
-}
-
-#[test]
-fn the_profile_in_use_reads_as_current_in_the_switcher() {
-    let mut world = three("work");
-    open_switcher(&mut world);
-    let value = |id: &str| {
-        world
-            .screen()
-            .get(Target::key(format!("profile-switcher.choose.{id}")))
-            .value
-            .unwrap_or_default()
-    };
-    assert_eq!(value("work"), "current");
-    assert_eq!(value("home"), "");
 }

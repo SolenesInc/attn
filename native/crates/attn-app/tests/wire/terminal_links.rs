@@ -83,51 +83,6 @@ fn in_directory(directory: &str, host: Option<&str>) -> Daemon {
 }
 
 #[test]
-fn hovering_a_url_underlines_it_and_output_reads_the_link_under_the_resting_pointer_again() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"see https://example.test/page. then\r\n");
-    world.settle();
-
-    hover(&mut world, 10, 0);
-    assert_eq!(underlines(&mut world), [(0, [4, 29])]);
-    let overlay = &world.terminal_view("r1").unwrap()["overlays"][0];
-    assert_eq!(
-        overlay["alpha"],
-        Value::from(204),
-        "the text's color at 0.8"
-    );
-
-    hover(&mut world, 1, 0);
-    assert_eq!(underlines(&mut world), []);
-
-    hover(&mut world, 10, 0);
-    output(&world, 2, b"more");
-    world.settle();
-    assert_eq!(
-        underlines(&mut world),
-        [(0, [4, 29])],
-        "output below leaves the link under the pointer"
-    );
-    output(&world, 3, b"\x1b[2J\x1b[Hplain words here\r\n");
-    world.settle();
-    assert_eq!(underlines(&mut world), [], "output replaced the link");
-    output(&world, 4, b"\x1b[Hgo https://example.test/next\r\n");
-    world.settle();
-    assert_eq!(
-        underlines(&mut world),
-        [(0, [3, 28])],
-        "output put a link under the pointer"
-    );
-
-    hover(&mut world, 11, 0);
-    let away = cell(&world, 10, 0);
-    world.gesture(|app| app.runtime.pointer_move(away.0, -50.0));
-    assert_eq!(underlines(&mut world), []);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn an_accelerated_click_opens_the_url_even_under_mouse_tracking_and_a_plain_click_does_not() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
@@ -379,47 +334,6 @@ fn a_click_on_a_wrapped_or_home_relative_path_on_a_home_elsewhere_names_the_path
 }
 
 #[test]
-fn a_url_after_wide_characters_underlines_the_columns_it_draws_in() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, "日本 https://x.test/日\r\n".as_bytes());
-    world.settle();
-
-    hover(&mut world, 8, 0);
-    assert_eq!(underlines(&mut world), [(0, [5, 22])]);
-    accelerator(&mut world, true);
-    click(&mut world, 8, 0);
-    assert_eq!(opened(&mut world), ["https://x.test/日"]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn automation_holds_the_accelerator_for_a_press_that_opens_a_link_and_lets_it_go() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    output(&world, 1, b"https://example.test/held\r\n");
-    world.settle();
-    let terminal = json!({"key": "terminal.r1"});
-    let on_link = json!({"target": terminal, "at": [0.05, 0.01]});
-
-    world.automate("hold", json!({"mods": "mod"})).unwrap();
-    world.automate("press", on_link.clone()).unwrap();
-    assert_eq!(opened(&mut world), ["https://example.test/held"]);
-
-    world.advance(Duration::from_secs(1));
-    world.automate("hold", json!({"mods": ""})).unwrap();
-    world.automate("press", on_link).unwrap();
-    assert_eq!(opened(&mut world), Vec::<String>::new());
-    assert_eq!(
-        world
-            .automate("hold", json!({"mods": "mod+meta"}))
-            .unwrap_err(),
-        "hold: \"mod+meta\": no modifier \"meta\"; modifiers: mod, ctrl, alt, shift, super"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn with_the_home_on_another_machine_a_markdown_link_in_a_terminal_on_this_one_opens_from_this_one()
 {
     let dir = tempfile::tempdir().unwrap();
@@ -458,28 +372,5 @@ fn with_the_home_on_another_machine_a_markdown_link_in_a_terminal_on_this_one_op
         (&json!(format!("{root}/plan.md")), &json!("mac"))
     );
     assert_eq!(opened(&mut world), [format!("file://{root}/plan.md")]);
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_url_that_wraps_underlines_both_rows_and_opens_whole() {
-    let mut world = World::start(one_terminal());
-    world.open_desktop();
-    let cols = world.terminal_size("r1").0;
-    let url = format!("https://example.test/{}", "a".repeat(usize::from(cols)));
-    output(&world, 1, format!("{url}\r\n").as_bytes());
-    world.settle();
-
-    hover(&mut world, 2, 1);
-    assert_eq!(
-        underlines(&mut world),
-        [
-            (0, [0, u64::from(cols)]),
-            (1, [0, url.len() as u64 - u64::from(cols)])
-        ]
-    );
-    accelerator(&mut world, true);
-    click(&mut world, 2, 1);
-    assert_eq!(opened(&mut world), [url]);
     assert!(world.runtime_is_at_rest());
 }

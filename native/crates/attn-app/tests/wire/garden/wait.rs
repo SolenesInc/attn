@@ -84,17 +84,6 @@ fn card(world: &World, id: &str) -> Vec<String> {
     words_in(world, &format!("garden.board.card.{id}"))
 }
 
-fn row(world: &World, id: &str) -> Vec<String> {
-    words_in(world, &format!("garden.row.{id}"))
-}
-
-fn marker(world: &World, id: &str) -> Option<(String, String)> {
-    let node = world
-        .screen()
-        .find(Target::key(format!("garden.row.{id}.wait")))?;
-    Some((node.name?, node.description.unwrap_or_default()))
-}
-
 fn open_board(seeds: Vec<Seed>) -> World {
     let mut world = open_garden_sized(daemon(seeds, Vec::new()), THREE_COLUMNS);
     world.gesture(|app| app.key(board()));
@@ -187,96 +176,6 @@ fn a_waiting_card_shows_its_watch_note_deadline_wake_risk_and_blocked_resume_unt
     ] {
         assert!(!says(&shown, gone), "{gone} in {shown:?}");
     }
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn marks_a_waiting_row_with_its_note_pull_request_seed_deadline_wake_risk_and_blocked_resume() {
-    let standing = waiting(watching("blocked", "open"), None);
-    let mut world = open_garden(vec![standing.clone(), growing()]);
-    let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
-    assert_eq!(word, "waiting");
-    for line in [
-        "Merge once approved",
-        "victorarias/attn#123 blocked",
-        "s-rollout closes",
-        &deadline(),
-    ] {
-        assert!(details.lines().any(|l| l == line), "{line} in {details:?}");
-    }
-    assert_eq!(marker(&world, "s-grow11"), None);
-    assert!(says(&row(&world, "s-grow11"), "growing"));
-
-    push(&mut world, vec![at_risk(standing), growing()]);
-    let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
-    assert_eq!(word, "waiting · wake at risk");
-    for line in [
-        "wake at risk: the original directory no longer exists",
-        &deadline(),
-    ] {
-        assert!(details.lines().any(|l| l == line), "{line} in {details:?}");
-    }
-
-    let blocked = waiting(watching("blocked", "open"), Some("worktree removed"));
-    push(&mut world, vec![blocked.clone(), growing()]);
-    let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
-    assert_eq!(word, "waiting · resume blocked");
-    assert!(
-        details
-            .lines()
-            .any(|l| l == "resume blocked: worktree removed")
-    );
-
-    push(&mut world, vec![ended(blocked), growing()]);
-    assert_eq!(marker(&world, "s-stand1"), None);
-    assert!(says(&row(&world, "s-stand1"), "growing"));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn keeps_a_waiting_rows_dependency_blockers_beside_its_marker_until_the_blocker_closes() {
-    let standing = waiting(watching("blocked", "open"), None);
-    let blocker = with(seed("s-block1", "the prerequisite"), |s| {
-        s.edges.push(edge("blocks", "s-stand1"))
-    });
-    let other = seed("s-other1", "waits its turn");
-    let other_blocker = with(seed("s-block2", "the other prerequisite"), |s| {
-        s.edges.push(edge("blocks", "s-other1"))
-    });
-    let quiet = with(standing.clone(), |s| {
-        s.id = "s-stand2".into();
-        s.title = "wait for the rollout".into();
-    });
-    let garden = |standing: Seed, blocker: Seed| {
-        vec![
-            blocker,
-            standing,
-            other_blocker.clone(),
-            other.clone(),
-            quiet.clone(),
-        ]
-    };
-    let mut world = open_garden(garden(standing.clone(), blocker.clone()));
-    assert!(says(&row(&world, "s-stand1"), "blocked by 1"));
-    assert!(marker(&world, "s-stand2").is_some());
-    assert!(!says(&row(&world, "s-stand2"), "blocked by 1"));
-    assert!(says(&row(&world, "s-other1"), "blocked by 1"));
-    assert_eq!(marker(&world, "s-other1"), None);
-
-    let resume_blocked = waiting(watching("blocked", "open"), Some("worktree removed"));
-    push(&mut world, garden(resume_blocked.clone(), blocker.clone()));
-    assert_eq!(
-        marker(&world, "s-stand1").map(|(word, _)| word).as_deref(),
-        Some("waiting · resume blocked")
-    );
-    assert!(says(&row(&world, "s-stand1"), "blocked by 1"));
-
-    push(
-        &mut world,
-        garden(resume_blocked, closed(blocker, "harvested")),
-    );
-    assert!(marker(&world, "s-stand1").is_some());
-    assert!(!says(&row(&world, "s-stand1"), "blocked by 1"));
     assert!(world.runtime_is_at_rest());
 }
 

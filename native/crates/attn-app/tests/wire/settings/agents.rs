@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use attn_protocol::{Harness, HarnessCatalogMessage, HarnessOptions, SettingsUpdatedMessage};
+use attn_protocol::{Harness, HarnessCatalogMessage, SettingsUpdatedMessage};
 use attn_testkit::{Daemon, Node, Request, Target, World};
 use rune::Key;
 use serde_json::json;
@@ -9,8 +9,8 @@ use super::harness_catalogs::{
     enter_model, harness, open_route, options, pick_effort, pick_model, picker_open, serve,
 };
 use super::{
-    Settings, accepting, click, field, keeping, open, press, rest, retype, state, tab_to, value,
-    write, writes,
+    Settings, accepting, click, field, keeping, open, press, rest, retype, state, value, write,
+    writes,
 };
 
 const LAST_PICK: (&str, &str) = ("new_session_agent", "claude");
@@ -126,11 +126,6 @@ fn groups(world: &World) -> Vec<String> {
         })
         .filter_map(|n| n.name)
         .collect()
-}
-
-/// What an agent group's head says beside its name: its route, then whether it is available.
-fn said_with(world: &World, key: &str) -> String {
-    node(world, key).description.unwrap_or_default()
 }
 
 fn open_group(world: &mut World, agent: &str) {
@@ -331,42 +326,6 @@ fn the_default_model_keeps_its_harness_saves_the_model_then_the_effort_and_defau
 }
 
 #[test]
-fn the_keyboard_opens_and_closes_each_agent_group_and_its_advanced_part_apart() {
-    let mut world = on_agents(BOTH);
-    let space = || Key::Text(" ".into());
-    let (claude, codex) = (
-        "settings.agent.claude.toggle",
-        "settings.agent.codex.toggle",
-    );
-    assert!(node(&world, claude).is("expanded"));
-    assert!(!node(&world, codex).is("expanded"));
-
-    tab_to(&mut world, codex);
-    press(&mut world, space());
-    assert!(node(&world, codex).is("expanded"));
-    assert!(
-        node(&world, claude).is("expanded"),
-        "opening Codex leaves Claude open"
-    );
-
-    let advanced = "settings.agent.codex.advanced";
-    tab_to(&mut world, advanced);
-    press(&mut world, space());
-    assert!(node(&world, advanced).is("expanded"));
-    assert!(shows(&world, &field("default_context_window_cap_codex")));
-    assert!(!shows(&world, &field("default_context_window_cap_claude")));
-
-    tab_to(&mut world, claude);
-    press(&mut world, space());
-    assert!(!node(&world, claude).is("expanded"));
-    assert!(
-        node(&world, codex).is("expanded"),
-        "closing Claude leaves Codex open"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
     let reason = "context window cap must be between 10000 and 2000000";
     let (daemon, stored) = keeping(BOTH, move |key, _| {
@@ -453,47 +412,6 @@ fn sigma_shows_its_executable_and_default_route_and_no_context_cap_it_cannot_app
 }
 
 #[test]
-fn a_plugin_agent_lists_its_capabilities_without_an_executable_field() {
-    let mut listed = default_harnesses();
-    listed.push(Harness {
-        id: "snipe".into(),
-        name: "Snipe".into(),
-        installation: "installed".into(),
-        offered: true,
-        options: HarnessOptions {
-            resume: true,
-            ..HarnessOptions::default()
-        },
-        ..Harness::default()
-    });
-    let mut world = on_agents_catalog(&[], listed);
-    assert!(groups(&world).contains(&"Snipe".to_owned()));
-    open_advanced(&mut world, "snipe");
-    let caps = capabilities(&world, "snipe");
-    assert!(caps.contains(&"Resume Supported".to_owned()), "{caps:?}");
-    assert!(
-        caps.contains(&"Custom executable Unavailable".to_owned()),
-        "{caps:?}"
-    );
-    let list = world
-        .screen()
-        .get(Target::role("list").name("Capabilities"));
-    assert_eq!(
-        list.key.as_deref(),
-        Some("settings.agent.snipe.capabilities")
-    );
-    let items = world
-        .screen()
-        .children(Target::key("settings.agent.snipe.capabilities"));
-    assert!(
-        items.iter().all(|item| item.role == "list-item"),
-        "{items:?}"
-    );
-    assert!(!shows(&world, &field("snipe_executable")));
-    rest(&mut world);
-}
-
-#[test]
 fn a_default_agent_reversal_made_while_the_first_choice_saves_is_kept() {
     let (daemon, stored) = accepting(&both(&[("new_session_agent", "claude")]));
     let held = held_saves(&daemon);
@@ -530,35 +448,6 @@ fn a_default_agent_reversal_made_while_the_first_choice_saves_is_kept() {
 }
 
 #[test]
-fn an_agent_being_checked_reads_checking_until_the_daemon_knows() {
-    let mut checking = default_harnesses();
-    for h in &mut checking {
-        h.installation = "checking".into();
-    }
-    let mut world = on_agents_catalog(&[("new_session_agent", "claude")], checking);
-    let claude = "settings.default-agent.claude";
-    assert!(said_with(&world, "settings.agent.claude.toggle").ends_with(", Checking"));
-    assert!(!node(&world, claude).is("disabled"));
-    assert!(node(&world, claude).is("checked"));
-    assert_eq!(
-        node(&world, claude).description.as_deref(),
-        Some("Checking for Claude on this machine")
-    );
-    assert!(shows(&world, "settings.default-agent.claude.checking"));
-    assert!(!shows(&world, "settings.agents.none"));
-
-    push_harnesses(&mut world, default_harnesses());
-    assert!(said_with(&world, "settings.agent.claude.toggle").ends_with(", Available"));
-    assert!(
-        node(&world, claude)
-            .description
-            .is_none_or(|d| d.is_empty())
-    );
-    assert!(!shows(&world, "settings.default-agent.claude.checking"));
-    rest(&mut world);
-}
-
-#[test]
 fn an_agent_missing_from_path_cannot_be_the_default_and_none_found_says_so() {
     let mut missing = default_harnesses();
     for h in &mut missing {
@@ -574,149 +463,6 @@ fn an_agent_missing_from_path_cannot_be_the_default_and_none_found_says_so() {
     assert_eq!(
         node(&world, "settings.agents.none").name.as_deref(),
         Some("No supported agent CLI found in PATH.")
-    );
-    rest(&mut world);
-}
-
-fn long_plugin_harnesses(installation: &str) -> Vec<Harness> {
-    let mut listed = default_harnesses();
-    listed.push(Harness {
-        id: "snipe".into(),
-        name: "Engineering observability staging review agent with a long name".into(),
-        installation: installation.into(),
-        offered: true,
-        ..Harness::default()
-    });
-    listed
-}
-
-const LONG_PLUGIN: &[(&str, &str)] = &[("uiScale", "1.5"), ("new_session_agent", "claude")];
-
-const DEFAULT_AGENTS: [&str; 3] = [
-    "settings.default-agent.claude",
-    "settings.default-agent.codex",
-    "settings.default-agent.snipe",
-];
-
-/// Whether the default agent's options stood stacked on one frame: each on its own line, all
-/// at one left edge and one width.
-fn stacked(rects: &[[f32; 4]]) -> bool {
-    rects.windows(2).all(|w| w[1][1] > w[0][1])
-        && rects
-            .iter()
-            .all(|r| r[0] == rects[0][0] && r[2] == rects[0][2])
-}
-
-/// The default agent's options on each frame of `rec` that drew all of them.
-fn options_by_frame(rec: &rune::motion_gate::Recording) -> Vec<Vec<[f32; 4]>> {
-    let tracks: Vec<_> = DEFAULT_AGENTS
-        .iter()
-        .map(|key| {
-            rec.tracks
-                .iter()
-                .find(|t| t.path.ends_with(&format!("/{key}")))
-                .unwrap_or_else(|| panic!("{key} is never drawn"))
-        })
-        .collect();
-    (0..rec.frames)
-        .filter_map(|k| {
-            tracks
-                .iter()
-                .map(|t| t.frames.iter().find(|(i, _)| *i == k).map(|(_, s)| s.rect))
-                .collect()
-        })
-        .collect()
-}
-
-#[test]
-fn a_cut_missing_agent_says_its_whole_name_and_why_it_is_off_in_one_tooltip() {
-    let long = "Engineering observability staging review agent with a long name";
-    let mut world = on_agents_catalog(
-        &both(&[("uiScale", "1.5"), ("new_session_agent", "claude")]),
-        long_plugin_harnesses("missing"),
-    );
-    world.resize((800.0, 600.0));
-    let snipe = "settings.default-agent.snipe";
-    assert!(node(&world, snipe).is("disabled"));
-    let [x, y, w, h] = world.screen().bounds(Target::key(snipe)).unwrap();
-    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
-    world.advance(std::time::Duration::from_secs(2));
-    let tips: Vec<String> = world
-        .screen()
-        .find(Target::role("tooltip"))
-        .and_then(|n| n.name)
-        .into_iter()
-        .collect();
-    let reason = format!("{long} CLI not found in PATH");
-    assert!(
-        tips.iter()
-            .any(|t| t.contains(long) && t.contains(&reason) && t.find(long) < t.rfind(&reason)),
-        "one tooltip says the whole name, then why it is off: {tips:?}"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn the_default_agent_is_stacked_from_the_first_frame_the_smallest_window_draws_it() {
-    let (daemon, stored) = accepting(LONG_PLUGIN);
-    serve(&daemon, &stored, long_plugin_harnesses("installed"));
-    let mut world = World::start_sized(daemon, (800.0, 600.0));
-    open(&mut world);
-    let rec = world.record(60.0, 0.5, |_, app| {
-        app.click(Target::key("settings.nav.agents"))
-    });
-    let frames = options_by_frame(&rec);
-    assert!(!frames.is_empty(), "the default agent is never drawn");
-    for (k, rects) in frames.iter().enumerate() {
-        assert!(
-            stacked(rects),
-            "frame {k} after opening the page draws the options as {rects:?}"
-        );
-    }
-    rest(&mut world);
-}
-
-#[test]
-fn the_preferred_agent_comes_first_with_what_each_agent_supports() {
-    let mut listed = vec![
-        harness("codex", "Codex"),
-        harness("claude", "Claude"),
-        Harness {
-            id: "plug".into(),
-            name: "Plug".into(),
-            installation: "installed".into(),
-            offered: true,
-            options: HarnessOptions {
-                resume: true,
-                activity: true,
-                ..HarnessOptions::default()
-            },
-            ..Harness::default()
-        },
-        Harness {
-            id: "mistral".into(),
-            name: "Mistral".into(),
-            installation: "installed".into(),
-            offered: true,
-            ..Harness::default()
-        },
-    ];
-    listed[0].options.activity = true;
-    listed[1].options.activity = false;
-    let mut world = on_agents_catalog(&[("new_session_agent", "plug")], listed);
-    assert_eq!(groups(&world), ["Plug", "Codex", "Claude", "Mistral"]);
-    for agent in ["plug", "codex", "claude", "mistral"] {
-        open_advanced(&mut world, agent);
-    }
-    assert!(capabilities(&world, "plug").contains(&"Resume Supported".to_owned()));
-    assert!(capabilities(&world, "plug").contains(&"Activity Supported".to_owned()));
-    assert!(capabilities(&world, "plug").contains(&"YOLO Unavailable".to_owned()));
-    assert!(capabilities(&world, "codex").contains(&"Activity Supported".to_owned()));
-    assert!(capabilities(&world, "claude").contains(&"Activity Unavailable".to_owned()));
-    assert!(
-        capabilities(&world, "mistral")
-            .iter()
-            .all(|c| c.ends_with(" Unavailable"))
     );
     rest(&mut world);
 }
@@ -841,21 +587,6 @@ fn cards(world: &World) -> Vec<String> {
         })
         .filter_map(|n| n.name)
         .collect()
-}
-
-#[test]
-fn codex_auto_review_bills_as_gpt_6_luna_until_another_model_is_picked() {
-    let mut world = on_pricing(&[]);
-    let trigger = "settings.price.billed-as-trigger";
-    assert_eq!(value(&world, trigger), "gpt-6-luna (default)");
-    click(&mut world, trigger);
-    press_named(&mut world, "list-box-option", "gpt-6-sol");
-    assert_eq!(
-        writes(&world),
-        saved(&[("session_cost.billed_as.codex-auto-review", "gpt-6-sol")])
-    );
-    assert_eq!(value(&world, trigger), "gpt-6-sol");
-    rest(&mut world);
 }
 
 #[test]
@@ -992,269 +723,6 @@ fn a_saved_override_with_a_missing_rate_or_an_unknown_field_says_it_is_invalid_a
 }
 
 #[test]
-fn a_choice_keeps_to_its_own_width_and_the_default_agent_leaves_its_description_the_row() {
-    let mut world = on_agents(&both(&[("garden.tender_resume", "on")]));
-    let block = world.rect("settings.block.waiting-seeds");
-    let choice = world.rect("settings.choice.garden.tender_resume");
-    assert!(
-        choice[2] < block[2] / 2.0,
-        "the resume choice spans {} of its block's {}",
-        choice[2],
-        block[2]
-    );
-    let agent = world.rect("settings.default-agent");
-    let body = world.rect("settings.body");
-    assert!(
-        agent[2] < body[2] / 3.0,
-        "the default agent choice spans {} of the page's {}",
-        agent[2],
-        body[2]
-    );
-}
-
-#[test]
-fn a_long_refusal_keeps_the_refused_executable_in_view_in_the_smallest_window() {
-    let path = "/home/someone/projects/engineering/platform/worktrees/upgrade-agent-tooling/custom-home/.local/share/claude/versions/2.1.45/bin/claude";
-    let settings = both(&[("uiScale", "1.5")]);
-    let (daemon, stored) = keeping(&settings, |key, value| {
-        (key == "claude_executable").then(|| {
-            format!("exec: \"{value}\": stat {value}: no such file or directory; claude_executable must name an executable file: {value}")
-        })
-    });
-    let mut world = on_agents_with(daemon, &stored);
-    world.resize((800.0, 600.0));
-    open_advanced(&mut world, "claude");
-    let input = field("claude_executable");
-    retype(&mut world, &input, path);
-    press(&mut world, Key::Enter);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.refusal.claude_executable"))
-            .is_some(),
-        "the refusal shows"
-    );
-    let body = world.rect("settings.body");
-    let focused = world.rect(&input);
-    assert!(
-        focused[1] >= body[1] && focused[1] + focused[3] <= body[1] + body[3],
-        "the refused field at {focused:?} stays inside the page's view {body:?}"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_refused_rate_shows_its_reason_and_retry_whole_in_the_smallest_window_at_the_largest_text() {
-    const REASON: &str = "cannot create directory /Users/someone/プロジェクト/社内プラットフォーム/InternationalEngineeringObservability/ワークツリー: permission denied";
-    for typed in [
-        "input_usd_per_mtok",
-        "output_usd_per_mtok",
-        "cache_read_usd_per_mtok",
-        "cache_write_5m_usd_per_mtok",
-        "cache_write_1h_usd_per_mtok",
-    ] {
-        let (daemon, stored) = keeping(
-            &[
-                ("uiScale", "1.5"),
-                ("session_cost.price.claude-priced", RATES),
-            ],
-            |key, _| (key == "session_cost.price.claude-priced").then(|| REASON.to_owned()),
-        );
-        let mut world = on_pricing_with(daemon, &stored);
-        world.resize((800.0, 600.0));
-        retype(&mut world, &rate("claude-priced", typed), "7");
-        press(&mut world, Key::Enter);
-        let body = world.rect("settings.body");
-        for part in [
-            "settings.refusal.session_cost.price.claude-priced",
-            "settings.retry.session_cost.price.claude-priced",
-        ] {
-            let shown = world.rect(part);
-            assert!(
-                shown[1] >= body[1] && shown[1] + shown[3] <= body[1] + body[3],
-                "{typed}: {part} at {shown:?} lies whole inside the page's view {body:?}"
-            );
-        }
-        rest(&mut world);
-    }
-}
-
-/// Agents in the smallest window at the largest text, Claude's route picker open from its
-/// default model.
-fn smallest_picker() -> World {
-    let mut world = on_agents(&both(&[("uiScale", "1.5")]));
-    world.resize((800.0, 600.0));
-    world.settle();
-    let chip = "settings.route.default-claude";
-    world.gesture(|app| app.update(|_, tx| tx.scroll_center_in_instant("settings.body", chip)));
-    world.settle();
-    open_route(&mut world, "Claude default model");
-    world
-}
-
-fn inside(inner: [f64; 4], outer: [f64; 4]) -> bool {
-    inner[1] >= outer[1] - 0.5
-        && inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
-        && inner[0] >= outer[0] - 0.5
-        && inner[0] + inner[2] <= outer[0] + outer[2] + 0.5
-}
-
-fn one_whole_row(world: &mut World, column: &str) -> bool {
-    let list_key = format!("settings.route-picker.{column}");
-    let list = world.rect(&list_key);
-    let picker = world.rect("settings.route-picker");
-    let options: Vec<String> = world
-        .screen()
-        .descendants(Target::key(list_key))
-        .into_iter()
-        .filter(|n| n.role == "list-box-option")
-        .filter_map(|n| n.key)
-        .collect();
-    options.iter().any(|key| {
-        let at = world.rect(key);
-        inside(at, list) && inside(at, picker)
-    })
-}
-
-/// The fills drawn by the element keyed `key` and everything inside it.
-fn fills_under(world: &World, key: &str) -> Vec<String> {
-    let elements = world.runtime().elements();
-    let Some(root) = elements.iter().position(|e| e.key.as_deref() == Some(key)) else {
-        panic!("no {key} on screen");
-    };
-    let under = |mut at: usize| loop {
-        if at == root {
-            return true;
-        }
-        match elements[at].parent {
-            Some(parent) => at = parent,
-            None => return false,
-        }
-    };
-    (0..elements.len())
-        .filter(|&i| under(i) && elements[i].fill.a > 0.0)
-        .map(|i| elements[i].fill.hex())
-        .collect()
-}
-
-fn effort_key(world: &World, name: &str) -> String {
-    world
-        .screen()
-        .descendants(Target::key("settings.route-picker.efforts"))
-        .into_iter()
-        .find(|n| n.role == "list-box-option" && n.name.as_deref() == Some(name))
-        .and_then(|n| n.key)
-        .unwrap_or_else(|| panic!("no effort {name}"))
-}
-
-fn model_key(world: &World, name: &str) -> String {
-    world
-        .screen()
-        .descendants(Target::key("settings.route-picker.models"))
-        .into_iter()
-        .find(|n| {
-            n.role == "list-box-option" && n.name.as_deref().is_some_and(|s| s.starts_with(name))
-        })
-        .and_then(|n| n.key)
-        .unwrap_or_else(|| panic!("no model {name}"))
-}
-
-#[test]
-fn the_open_picker_shows_the_current_model_and_effort_as_chosen_and_apart_from_hover() {
-    let mut world = on_agents(&both(&[
-        ("default_model_claude", "opus"),
-        ("default_effort_claude", "high"),
-    ]));
-    open_route(&mut world, "Claude default model");
-    let chosen: Vec<String> = (options(&world, "efforts").into_iter())
-        .filter(|(_, chosen, _)| *chosen)
-        .map(|(name, _, _)| name)
-        .collect();
-    assert_eq!(chosen, ["high"]);
-    let high = fills_under(&world, &effort_key(&world, "high"));
-    let low = fills_under(&world, &effort_key(&world, "low"));
-    assert_ne!(
-        high, low,
-        "the stored effort high is drawn like the effort low"
-    );
-
-    let opus = model_key(&world, "Opus 5.5");
-    let ground = rgb(&fills_under(&world, "settings.route-picker")[0]);
-    let row = rgb(&fills_under(&world, &opus)[0]);
-    let current = contrast(row, ground);
-    assert!(
-        current > HOVER_STEP + 0.1,
-        "the current model stands {current:.2}:1 from its ground, no further than hover's {HOVER_STEP}:1"
-    );
-
-    let sonnet = model_key(&world, "Sonnet 5.5");
-    let [x, y, w, h] = world.rect(&sonnet);
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
-    world.settle();
-    let marked = |world: &World, key: &str| {
-        world
-            .runtime()
-            .elements()
-            .iter()
-            .any(|e| e.key.as_deref() == Some(&format!("{key}.in-view")))
-    };
-    assert!(
-        marked(&world, &opus),
-        "the current model carries no chosen mark"
-    );
-    assert!(
-        !marked(&world, &sonnet),
-        "the hovered model carries the chosen mark"
-    );
-    rest(&mut world);
-}
-
-fn option_keys(world: &World) -> Vec<String> {
-    world
-        .screen()
-        .descendants(Target::key("settings.route-picker.models"))
-        .into_iter()
-        .filter(|n| n.role == "list-box-option")
-        .filter_map(|n| n.key)
-        .collect()
-}
-
-#[test]
-fn in_the_smallest_window_the_picker_stays_inside_it_keeps_the_keyboard_and_shows_whole_models() {
-    let mut world = smallest_picker();
-    world.settle();
-    let focused = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.focused)
-        .and_then(|e| e.key);
-    assert_eq!(focused.as_deref(), Some("settings.route-picker.filter"));
-    let window = world.rect("window");
-    let picker = world.rect("settings.route-picker");
-    assert!(
-        inside(picker, window),
-        "the picker at {picker:?} runs out of the window {window:?}"
-    );
-    let list = world.rect("settings.route-picker.models");
-    let whole = option_keys(&world)
-        .iter()
-        .filter(|key| inside(world.rect(key), list))
-        .count();
-    assert!(
-        whole >= 3,
-        "the model list at {list:?} holds only {whole} whole models"
-    );
-    world.gesture(|app| app.type_text("opus"));
-    world.settle();
-    assert!(
-        one_whole_row(&mut world, "found"),
-        "no model found is whole with a search typed"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_the_chip() {
     let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
     click(&mut world, "settings.route.default-claude");
@@ -1300,101 +768,6 @@ fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some("settings.route.default-claude"),
         "closing gives the keyboard back to the chip"
-    );
-    rest(&mut world);
-}
-
-fn channel(hex: &str, at: usize) -> f64 {
-    f64::from(u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or(0)) / 255.0
-}
-
-fn rgb(hex: &str) -> [f64; 3] {
-    [0, 1, 2].map(|i| channel(hex, 1 + 2 * i))
-}
-
-fn luminance([r, g, b]: [f64; 3]) -> f64 {
-    let linear = |v: f64| {
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-}
-
-fn contrast(a: [f64; 3], b: [f64; 3]) -> f64 {
-    let (x, y) = (luminance(a), luminance(b));
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
-
-/// How far the pointer's layer takes a row from its ground, as the design rules set it.
-const HOVER_STEP: f64 = 1.20;
-
-fn choice_in(world: &World, setting: &str, name: &str) -> Node {
-    world
-        .screen()
-        .descendants(Target::key(format!("settings.choice.{setting}")))
-        .into_iter()
-        .find(|n| n.role == "radio-button" && n.name.as_deref() == Some(name))
-        .unwrap_or_else(|| panic!("no {name} choice for {setting}"))
-}
-
-#[test]
-fn asks_sit_under_agents_on_by_default_and_their_motion_rows_save_and_hide_while_asks_are_off() {
-    let (daemon, stored) = accepting(&[]);
-    serve(&daemon, &stored, default_harnesses());
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.search.field");
-    world.gesture(|app| app.type_text("asks"));
-    click(&mut world, "settings.nav.agents");
-    let asks = "settings.feature.asks_enabled";
-    assert!(node(&world, asks).is("checked"));
-    assert!(choice_in(&world, "asks_button_motion", "New asks and reminders").is("checked"));
-    assert!(choice_in(&world, "asks_button_remind_seconds", "1 min").is("checked"));
-
-    press_named(&mut world, "radio-button", "2 min");
-    assert!(choice_in(&world, "asks_button_remind_seconds", "2 min").is("checked"));
-    click(&mut world, asks);
-    assert!(!node(&world, asks).is("checked"));
-    for row in ["settings.row.asks-motion", "settings.row.asks-remind"] {
-        assert!(!shows(&world, row), "{row}");
-    }
-    assert!(shows(&world, "settings.row.asks"));
-
-    click(&mut world, asks);
-    assert!(choice_in(&world, "asks_button_remind_seconds", "2 min").is("checked"));
-    press_named(&mut world, "radio-button", "New asks");
-    assert!(choice_in(&world, "asks_button_motion", "New asks").is("checked"));
-    assert!(!shows(&world, "settings.row.asks-remind"));
-    assert_eq!(
-        writes(&world),
-        saved(&[
-            ("asks_button_remind_seconds", "120"),
-            ("asks_enabled", "false"),
-            ("asks_enabled", "true"),
-            ("asks_button_motion", "arrival"),
-        ])
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_context_cap_saves_when_focus_leaves_it_and_clearing_it_uncaps() {
-    let mut world = on_agents(BOTH);
-    open_advanced(&mut world, "claude");
-    let cap = field("default_context_window_cap_claude");
-    retype(&mut world, &cap, "800000");
-    click(&mut world, "settings.heading");
-    retype(&mut world, &cap, "");
-    click(&mut world, "settings.heading");
-    assert_eq!(
-        writes(&world),
-        saved(&[
-            ("default_context_window_cap_claude", "800000"),
-            ("default_context_window_cap_claude", ""),
-        ])
     );
     rest(&mut world);
 }

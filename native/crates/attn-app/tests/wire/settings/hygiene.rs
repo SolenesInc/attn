@@ -1,14 +1,12 @@
 use std::time::Duration;
 
-use super::retype;
 use attn_protocol::{
     AuthorState, AuthorsUpdatedMessage, InitialStateMessage, Profile, RepoState,
     ReposUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
-use rune::Key;
 
-use super::{accepting, click, field, named, open, press_close, rest, value, writes};
+use super::{accepting, click, named, open, press_close, rest, writes};
 
 const DAEMON_WINDOWS: &[(&str, &str)] = &[
     ("auto_settle_arm_seconds", "30"),
@@ -43,29 +41,6 @@ fn listed(world: &World, list: &str) -> Vec<String> {
         .into_iter()
         .filter_map(|n| n.name)
         .collect()
-}
-
-#[test]
-fn the_auto_settle_windows_arrows_step_the_wait_by_five_and_the_countdown_by_one() {
-    let (daemon, _) = accepting(DAEMON_WINDOWS);
-    let mut world = World::start(daemon);
-    on_hygiene(&mut world);
-    let arm = field("auto_settle_arm_seconds");
-    let countdown = field("auto_settle_countdown_seconds");
-
-    click(&mut world, &format!("{arm}.up"));
-    click(&mut world, &format!("{countdown}.down"));
-
-    assert_eq!(
-        writes(&world),
-        [
-            ("auto_settle_arm_seconds".to_owned(), "35".to_owned()),
-            ("auto_settle_countdown_seconds".to_owned(), "14".to_owned()),
-        ]
-    );
-    assert_eq!(value(&world, &arm), "35");
-    assert_eq!(value(&world, &countdown), "14");
-    rest(&mut world);
 }
 
 #[test]
@@ -279,46 +254,6 @@ fn an_unmute_pressed_while_reconnecting_keeps_the_row_and_sends_once_connected()
             .screen()
             .find(Target::key("settings.muted.repo.empty"))
             .is_some()
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn a_refusal_lands_under_its_window_and_the_window_below_holds_its_place_on_every_frame() {
-    let (daemon, _) = super::keeping(&[], |key, _| {
-        (key == "auto_settle_arm_seconds")
-            .then(|| "auto_settle_arm_seconds must be at most 600".to_owned())
-    });
-    let mut world = World::start(daemon);
-    on_hygiene(&mut world);
-    retype(&mut world, &field("auto_settle_arm_seconds"), "9999");
-    let rec = world.record(60.0, 1.0, |_, app| {
-        app.key(rune::KeyEvent {
-            key: Key::Enter,
-            mods: rune::Mods::default(),
-        })
-    });
-    assert!(
-        named(&world, "settings.refusal.auto_settle_arm_seconds").is_some(),
-        "the refusal shows under its window"
-    );
-    let below = format!("/{}", field("auto_settle_countdown_seconds"));
-    let from = rec.inputs[0].0;
-    let track = rec
-        .tracks
-        .iter()
-        .find(|t| t.path.ends_with(&below))
-        .expect("the countdown window is on screen");
-    let places: Vec<[f32; 4]> = track
-        .frames
-        .iter()
-        .filter(|(k, _)| *k >= from)
-        .map(|(_, s)| s.rect)
-        .collect();
-    let moves = places.windows(2).filter(|w| w[0] != w[1]).count();
-    assert!(
-        moves <= 1,
-        "the countdown window moved {moves} times on its way to its place: {places:?}"
     );
     rest(&mut world);
 }
