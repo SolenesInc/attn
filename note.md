@@ -1,0 +1,1 @@
+make test-scripts installs the pinned Rust toolchain once before running script tests in parallel, so concurrent rustup auto-installs no longer collide and break the Script tests job on a fresh runner.
