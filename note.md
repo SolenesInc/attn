@@ -1,0 +1,1 @@
+Fixes red main (CI run 47926387997): the relayed-app seed file test copied into the laptop's Notebook before the laptop had prepared it. The test now waits for the home to report the laptop's Notebook in sync first, as the other reverse-outpost tests do. Test-only change.
