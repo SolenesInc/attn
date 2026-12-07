@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestPhonePushSilentClearReachesOnlyPreviouslyNotifiedPhones stops the daemon before phone_push saves its bus cursor, so a redelivered ask note can precede the clears",
+  "at": "2026-12-07T14:48:15.089Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "cmd/attnd/phone_push_stack_test.go",
+    "line": 355
+  },
+  "culprit": "8a05f8225ef9087bde6b274e66d7594ccf6ee450"
+}
