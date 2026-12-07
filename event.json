@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Amending an ask silently clears the phone notification of every ask, including asks that never had inline reply actions",
+  "at": "2026-12-07T16:37:27.503Z",
+  "detail": "Amending an ask silently clears the phone notification of every ask, not only inline-reply ones.\n\ninternal/daemon/phone_push.go:281 (case FactAskAmended -> clearID \"a:\"+subject). clearID reads sent_phone_pushes rows (internal/store/sent_phone_pushes.go:5-11), which carry no inline flag, so it clears every sent ask push.\n\nTrigger: a paired phone, user away so the push went out, the ask is NOT inline-eligible (askInlineReplyEligible, phone_push.go:928 needs exactly one question and no references, images, context or extra markdown; two-question asks, asks with references and so on never qualify). The agent runs attn ask amend (the ask prompt tells agents to amend when facts change). The notification disappears and nothing re-notifies: askNote is built only from FactAskOpened. The user who had not seen the ask loses their only phone signal for an ask that is still open. Reproduced by the reviewer with a scratch test (two-question ask, AskAmend, the clear is sent) and confirmed independently by a fresh verifier.\n\nThe bug 6ec350c this fixed only concerned the inline Yes/No or reply action answering a changed ask unseen. For non-inline asks there was nothing to cure and the clear is a pure regression.\n\nFix: clear only pushes that were sent with inline actions (record the inline flag with the sent push, following docs/internal/db-migrations.md, or find a way that needs no migration) so non-inline asks keep their notification on amend and TestAnAmendedAskSendsThePhoneNoSecondPush's promise holds. Add a wire test with a two-question ask: push, amend, expect no clear.\nOpen question for the user, not part of this fix: an inline ask loses its signal on amend; replacing the delivered push in place would keep a signal but changes the \"no second push\" promise.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/phone_push.go",
+    "line": 281
+  },
+  "culprit": "0b1a93795b9446b56ac72a449878a548ec8bbbe3"
+}
