@@ -14,6 +14,7 @@ for n in 1 2 3; do
   git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "commit $n"
   commit[n]="$(git rev-parse HEAD)"
 done
+ran_at="$(git log -1 --format=%cI)"
 
 unit() { printf 'go ./internal/example %s' "$1"; }
 case_result() { jq -nc --arg unit "$(unit "$1")" --arg case "$2" --arg outcome "$3" '{unit: $unit, case: $case, attempt: 1, outcome: $outcome}'; }
@@ -23,12 +24,12 @@ artifact() {
   local run="$1" commit="$2"
   shift 2
   mkdir -p "$work/receipt-$run"
-  jq -n --arg id "ci-$run" --arg run "$run" --arg commit "$commit" --slurpfile results <(printf '%s\n' "$@") '{
+  jq -n --arg id "ci-$run" --arg run "$run" --arg commit "$commit" --arg ran_at "$ran_at" --slurpfile results <(printf '%s\n' "$@") '{
     schema: "attn.test-receipt/v1", repo: "github.com/example/attn", invocation_id: $id, runner: "go",
     source: {kind: "ci", run_id: $run, attempt: "1", job: "packages"},
     revision: {commit: $commit, tree: "t"}, lane: {os: "linux", arch: "amd64", race: false},
     diagnostics: {machine_class: "github-hosted"},
-    command: {argv: ["test"], started_at: "2026-10-31T10:00:00Z", finished_at: "2026-10-31T10:01:00Z", exit: {code: 1}},
+    command: {argv: ["test"], started_at: $ran_at, finished_at: $ran_at, exit: {code: 1}},
     results: $results, complete: true}' >"$work/receipt-$run/ci-$run.json"
   (cd "$work/receipt-$run" && zip -qr "$work/gh/zip-$run.zip" .)
 }
