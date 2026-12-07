@@ -344,11 +344,12 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
         ledger.named_with = names;
         reread = true;
     }
+    let selected = &state.facts.profiles.selected;
     let closes = &state.facts.closes;
     match closes.since(ledger.seen_closes) {
         Some(new) => {
             for entry in new {
-                take_close(ledger, entry.clone());
+                take_close(ledger, entry.clone(), selected);
             }
         }
         None => reread = true,
@@ -370,8 +371,8 @@ fn forget_reads(ledger: &mut Ledger) {
     ledger.worktrees.log_epoch += 1;
 }
 
-fn take_close(ledger: &mut Ledger, entry: SessionLedgerEntry) {
-    let holds = |window: &Window| ledger.filters.holds_close(&entry, window);
+fn take_close(ledger: &mut Ledger, entry: SessionLedgerEntry, selected_profile: &str) {
+    let holds = |window: &Window| ledger.filters.holds_close(&entry, window, selected_profile);
     let held = ledger.window.as_ref().is_some_and(holds);
     let leaves = ledger.filters.scope == Scope::Live || entry.agent == TERMINAL;
     let entries = &mut ledger.read.entries;
@@ -456,7 +457,7 @@ fn read(state: &mut State, tx: &mut Tx) {
                     };
                     ledger.omitted = result.omitted;
                     ledger.next_before = result.next_before;
-                    ledger.hold_sought();
+                    ledger.hold_sought(&state.facts.profiles.selected);
                     query_edited(state, tx);
                 }
                 None => {
@@ -594,12 +595,12 @@ impl Ledger {
         }
     }
 
-    fn hold_sought(&mut self) {
+    fn hold_sought(&mut self, selected_profile: &str) {
         let (Some(entry), Some(window)) = (&self.sought, &self.window) else {
             return;
         };
         let held = self.read.entries.iter().any(|e| e.id == entry.id);
-        if !held && self.filters.holds_close(entry, window) {
+        if !held && self.filters.holds_close(entry, window, selected_profile) {
             self.read.entries.push(entry.clone());
         }
     }

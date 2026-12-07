@@ -64,16 +64,25 @@ func ledgerInstantArg(name, raw string) (time.Time, error) {
 	return at, nil
 }
 
+func (d *Daemon) resolveLedgerProfile(requested string) (string, error) {
+	if profileID := strings.TrimSpace(requested); profileID != "" {
+		return profileID, nil
+	}
+	profile, err := d.store.MostRecentlyUsedProfile()
+	if err != nil {
+		d.logf("session ledger profile lookup failed: %v", err)
+		return "", errors.New("session ledger unavailable")
+	}
+	return profile.ID, nil
+}
+
 func (d *Daemon) sessionLedgerPage(msg *protocol.SessionListMessage, wantFacets bool) (*protocol.SessionListResult, error) {
 	req := *msg
-	if strings.TrimSpace(protocol.Deref(req.ProfileID)) == "" {
-		profile, err := d.store.MostRecentlyUsedProfile()
-		if err != nil {
-			d.logf("session ledger profile lookup failed: %v", err)
-			return nil, errors.New("session ledger unavailable")
-		}
-		req.ProfileID = protocol.Ptr(profile.ID)
+	profileID, err := d.resolveLedgerProfile(protocol.Deref(req.ProfileID))
+	if err != nil {
+		return nil, err
 	}
+	req.ProfileID = protocol.Ptr(profileID)
 	query, err := ledgerQuery(&req, wantFacets)
 	if err != nil {
 		return nil, err

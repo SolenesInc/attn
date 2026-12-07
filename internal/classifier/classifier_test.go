@@ -67,7 +67,7 @@ func TestParseVerdictFromResponse_JSONStructured(t *testing.T) {
 		{"invalid json no verdict", `{"foo":"bar"}`, ""},
 		{"earlier object before fenced verdict", "Context {\"step\":1}\n```json\n{\"verdict\":\"WAITING\"}\n```", "waiting_input"},
 		{"invalid braces before verdict", `{invalid} {"verdict":"PARKED"}`, "parked"},
-		{"braces inside string literal", `{"note":"a } b {\"verdict\":\"DONE\"}","verdict":"WAITING"}`, "waiting_input"},
+		{"braces inside string literal", `note {"note":"a } b {\"verdict\":\"DONE\"}","verdict":"WAITING"}`, "waiting_input"},
 		{"last verdict wins", `{"verdict":"DONE"} correction {"verdict":"WAITING"}`, "waiting_input"},
 		{"verdict then trailing object without one", `{"verdict":"DONE"} {"step":2}`, "idle"},
 		{"only unrelated objects", `{"step":1} and {oops} {"x":[1,2]}`, ""},

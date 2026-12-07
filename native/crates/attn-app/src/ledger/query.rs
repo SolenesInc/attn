@@ -170,9 +170,19 @@ impl Filters {
     }
 
     /// Whether a row that closed belongs on a page of these filters over `window`.
-    pub fn holds_close(&self, entry: &SessionLedgerEntry, window: &Window) -> bool {
+    pub fn holds_close(
+        &self,
+        entry: &SessionLedgerEntry,
+        window: &Window,
+        selected_profile: &str,
+    ) -> bool {
+        let profile = if self.profile_id.is_empty() {
+            selected_profile
+        } else {
+            &self.profile_id
+        };
         if self.scope == Scope::Live
-            || !self.profile_id.is_empty() && entry.profile_id != self.profile_id
+            || !profile.is_empty() && entry.profile_id != profile
             || !self.repository.is_empty()
                 && entry.repository.as_deref().unwrap_or_default() != self.repository
         {

@@ -96,6 +96,12 @@ func (d *Daemon) runSessionList(ctx context.Context, c command.Caller, a command
 			return &protocol.SessionListResult{Entries: []protocol.SessionLedgerEntry{}}, nil
 		}
 		profile = scope
+	} else {
+		var err error
+		profile, err = d.resolveLedgerProfile(profile)
+		if err != nil {
+			return nil, err
+		}
 	}
 	before := strings.TrimSpace(a.Before)
 	if before != "" {

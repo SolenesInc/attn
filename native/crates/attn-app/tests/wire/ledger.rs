@@ -1324,3 +1324,31 @@ fn a_member_row_takes_the_members_name_and_follows_a_rename_without_reading_agai
     );
     assert_eq!(world.daemon.sent_of("session_list").len(), reads);
 }
+
+#[test]
+fn a_live_close_from_another_profile_stays_off_an_unfiltered_ledger() {
+    let mut world = world();
+    open(&mut world);
+    let mut foreign = closed(entry("stranger", "Foreign work", 0), "user");
+    foreign.profile_id = "home".into();
+    foreign.profile_name = "Home".into();
+    world.daemon.emit(SessionClosedMessage {
+        session_ledger_entry: foreign,
+        ..SessionClosedMessage::new()
+    });
+    let local = closed(entry("local-done", "Local work", 0), "user");
+    world.daemon.emit(SessionClosedMessage {
+        session_ledger_entry: local,
+        ..SessionClosedMessage::new()
+    });
+    world.settle();
+    let shown = rows(&world);
+    assert!(
+        !shown.iter().any(|id| id == "stranger"),
+        "foreign close leaked onto default ledger: {shown:?}"
+    );
+    assert!(
+        shown.iter().any(|id| id == "local-done"),
+        "selected-profile close missing from default ledger: {shown:?}"
+    );
+}

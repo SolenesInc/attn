@@ -138,6 +138,12 @@ func TestOmittingTheProfileNeverListsAnotherProfilesSessions(t *testing.T) {
 		}
 		only("session list command without a caller or profile", sortedLedgerIDs(&unbound), "home-session")
 
+		var foreignBefore protocol.SessionListResult
+		err := cli.RunCommand("session list", "", map[string]any{"all": true, "before": "side-ses"}, &foreignBefore)
+		if err == nil || strings.Contains(err.Error(), "side-session") {
+			t.Errorf("unbound session list --before foreign prefix = %v, want error without resolved foreign session id", err)
+		}
+
 		w.advance(time.Second)
 		selectProfile(sideApp, side.ID)
 		only("raw socket list follows MRU switch", sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{All: true})), "side-session")
