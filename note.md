@@ -1,0 +1,1 @@
+Commits outpost, machine-group, session-launch, and paired-sender bus facts inside their SQLite transactions, gates WebSocket projections centrally while giving Home Gateway its own bus subscription, batches 19 loop-publish sites with `d.publishFacts`, and adds `scripts/buslint` to `make lint-go` so non-atomic persistent writes and per-iteration loop publishes fail the build.
