@@ -257,6 +257,9 @@ agent stop                the agent leaves working for waiting, idle or
 run                       one stretch of agent work, from the moment the
                           agent goes working to their agent stop or the close
                           of their session; an approval wait does not end it
+overtime                  the state of a run that will not end soon, because
+                          the run lasted past a time limit; ends with the
+                          run; like a long-running job
 notification run          a run that attn's own input started, such as a ring;
                           with quiet notifications its agent stop opens no turn
 notice run                a notification run whose ring delivers only notices
