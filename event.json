@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The vent-filing test does not fail when the outbox delete it guards is removed, so a vent filed under tools can still upload",
+  "at": "2026-12-07T23:38:46.330Z",
+  "detail": "28ee29064 added TestFilingAQueuedVentUnderToolsTakesItOutOfTheUpload in internal/daemon/analytics_ship_wire_test.go to guard bug 5a87f4f. Its commit message says it fails when the DELETE FROM analytics_outbox at internal/store/vents.go:159 (SetVentKind) is removed. It does not.\n\nTrigger: remove that DELETE. The test still passes (ok, 0.247s). The test reads the outbox with streamOutbox -> Store.AnalyticsRecords (internal/store/analytics.go:258), which returns vent rows only when seq is in vents.outbox_seq, and SetVentKind's next statement (UPDATE vents SET outbox_seq = NULL, vents.go:162) already hides the row. The upload path Store.UnsentAnalyticsRecords (analytics.go:159) selects analytics_outbox WHERE sent_at IS NULL with no join to vents, so a vent the user filed under tools would still upload while the app says it stays local. Silent and lasting; bug 5a87f4f is effectively unguarded again.\nA fresh verifier confirmed: with the DELETE removed, a scratch store test returned 0 rows from AnalyticsRecords and 1 from UnsentAnalyticsRecords; with the DELETE restored, 0 from both.\nFix: assert on the unsent rows: a store-level test of UnsentAnalyticsRecords after SetVentKind, or a daemon test that reads them. Asserting listed.Waiting == 0 does not work: it counts every unsent outbox row, bus records included.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/analytics_ship_wire_test.go"
+  },
+  "culprit": "28ee290640654c3f5241cbe1f946cda9350b3ef3"
+}
