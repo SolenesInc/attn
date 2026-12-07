@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Phone decimal keyboard has no '.' on comma-decimal locales, so a non-integer Min>=0 number question cannot be answered",
+  "at": "2026-12-07T13:40:56.435Z",
+  "detail": "The phone's decimal keyboard has no \".\" on comma-decimal locales, so a non-integer \"Min: 0\" number question cannot be answered.\n\nmobile/app/src/AskScreen.ts:203-209 picks keyboardType 'decimal-pad' when min >= 0 and the question is not integer. mobile/core/src/asks/ask.ts:215 (decimalPattern) accepts only \".\"; draftSendable and mobile/app/src/Owner.ts:492 (sendDraft) refuse otherwise. Go agrees: only \".\" (internal/document/question.go:28, ParseNumber ~60). Nothing normalizes a comma: UpdatedText in Owner.ts stores the raw value.\n\nTrigger: an iPhone set to a comma-decimal region (Swedish, German, French) answering a \":::question-number\" with \"Min: 0\" that is not integer. UIKit's decimal pad shows the locale separator \",\" and no \".\". Typing \"3,5\" shows \"Enter a number\" and Send stays disabled.\n\nFix: normalize a single \",\" to \".\" in the phone input path (validateNumber and draftAnswers, or at UpdatedText), or use 'numbers-and-punctuation' for non-integer questions, plus a play test. The native app and Go side should be checked for the same locale input.\n\nVerification note: a fresh subagent confirmed the code path; the decimal-pad separator is standard UIKit behaviour, not tested on a device.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "mobile/app/src/AskScreen.ts",
+    "line": 203
+  },
+  "culprit": "69bdf7523334fd1c656525871dac0e0f09e7a021"
+}
