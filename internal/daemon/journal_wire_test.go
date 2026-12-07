@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 func TestJournalAppendKeepsEveryEntryInItsDaysFileAndRefusesMalformedOnes(t *testing.T) {
@@ -60,5 +63,31 @@ func TestJournalAppendKeepsEveryEntryInItsDaysFileAndRefusesMalformedOnes(t *tes
 	unchanged, err := os.ReadFile(filepath.Join(notebook, "journal", "2026-07-05.md"))
 	if err != nil || string(unchanged) != string(journal) {
 		t.Errorf("a refused append changed journal/2026-07-05.md to:\n%s", unchanged)
+	}
+}
+
+func TestAJournalEntryFromAnotherProfilesSessionLandsInThatProfilesNotebook(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	defaultNotebook := fsNotebookRoot(t, w)
+	app := w.App()
+	sideApp := w.AppOn(createProfile(app, "Side").ID)
+	sideNotebook := w.Path("side-notebook")
+	if err := os.MkdirAll(sideNotebook, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if saved := notebookSetting(sideApp, "notebook.root", sideNotebook); !protocol.Deref(saved.Success) {
+		t.Fatalf("setting Side's Notebook folder: %s", protocol.Deref(saved.Error))
+	}
+	side := w.Spawn(sideApp, fakeagent.Claude, w.Path("side"))
+
+	var appended protocol.JournalAppendResult
+	if err := w.Client().RunCommand("journal append", protocol.SessionID(side), map[string]any{"text": "Side's day.", "date": "2026-07-06"}, &appended); err != nil {
+		t.Fatalf("journal append from a Side session: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sideNotebook, "journal", "2026-07-06.md")); err != nil {
+		t.Errorf("an entry from a Side session wrote nothing in Side's Notebook: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(defaultNotebook, "journal", "2026-07-06.md")); !os.IsNotExist(err) {
+		t.Errorf("an entry from a Side session reached the Default profile's Notebook: %v", err)
 	}
 }

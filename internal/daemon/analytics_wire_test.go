@@ -1,12 +1,15 @@
 package daemon_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -43,6 +46,38 @@ func TestAnalyticsIsOffByDefaultAndTheFirstEnableCreatesTheInstallSecretOnce(t *
 	w.restart()
 	if again := readSecret(t, secretPath); again != first {
 		t.Errorf("the install secret changed across a toggle and a restart: %q, then %q", first, again)
+	}
+}
+
+func TestRunsRecordNothingWhileAnalyticsIsOffAndNothingOfARunThatBeganBeforeItWasTurnedOn(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	session, agent, working := mailAgentAtWork(w, app, "shop", "find the flaky test")
+	stopped := runEnds(w, app, agent, working, "It races the tax lookup. <!-- attn:state=idle -->")
+	if listed := listAnalyticsRecords(app, protocol.ListAnalyticsRecordsMessage{Limit: 100}); len(listed.Records) != 0 {
+		t.Fatalf("a run with analytics off left %d outbox records, want none: %+v", len(listed.Records), listed.Records)
+	}
+
+	startRun := func(after protocol.Session, prompt string) protocol.Session {
+		after = settleFromApp(app, after)
+		app.TypeLine(session, prompt)
+		agent.Prompted()
+		return testworld.AwaitStateAfter(app, after, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	}
+	working = startRun(stopped, "fix it")
+	setAnalyticsEnabled(app, "true")
+	stopped = runEnds(w, app, agent, working, "Fixed the race. <!-- attn:state=idle -->")
+	working = startRun(stopped, "add a regression test")
+	capturedReply := "Added the test. <!-- attn:state=idle -->"
+	runEnds(w, app, agent, working, capturedReply)
+
+	var got []string
+	for _, run := range runRecords(t, w, app, session) {
+		got = append(got, run.String())
+	}
+	want := []string{fmt.Sprintf("started_by=user ended=idle opened_turn=true approvals=0 usage=known tokens=%d harness=claude", claudeTokens(capturedReply))}
+	if !slices.Equal(got, want) {
+		t.Fatalf("run records %q, want only the run captured throughout: %q", got, want)
 	}
 }
 

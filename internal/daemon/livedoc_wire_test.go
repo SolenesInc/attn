@@ -532,6 +532,26 @@ func TestAnAgentsAppliedNotebookEditIsInTheFileWhenItAnswersAndLeavesNoDocumentO
 	}
 }
 
+func TestAnAgentsNotebookEditOfTheUsersTextWaitsAsASuggestionUnderTheDefaultPolicy(t *testing.T) {
+	w := newWorld(t)
+	root := fsNotebookRoot(t, w)
+	cli := w.Client()
+	placeSessions(t, w, w.App(), cli, "otter")
+	path := filepath.Join(root, "fox.md")
+	fsWriteFile(t, path, []byte("The quick brown fox jumps.\n"))
+
+	var answer protocol.NotebookEditResult
+	if err := cli.RunCommand("notebook edit", "otter", map[string]any{"path": path, "old": "quick", "new": "slow"}, &answer); err != nil {
+		t.Fatalf("notebook edit: %v", err)
+	}
+	if answer.Outcome != protocol.NotebookEditOutcomeSuggested || answer.RelPath != "fox.md" {
+		t.Fatalf("notebook edit of the user's text answered %+v, want a suggestion in fox.md", answer)
+	}
+	if got := liveFile(t, root, "fox.md"); got != "The quick brown fox jumps.\n" {
+		t.Fatalf("the suggestion changed the user's file to %q", got)
+	}
+}
+
 func TestAClosedDocumentKeepsItsAttributionOnlyWithItsFile(t *testing.T) {
 	w, root := liveWorld(t)
 	w.closeWatchWindows()

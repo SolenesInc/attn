@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -47,6 +48,28 @@ func TestTheMirrorShipsAFactsUnclassifiedStringsAsLengthsAndItsSubjectHashed(t *
 		}
 		if records[1].Subject != written.Subject || records[2].Subject == written.Subject {
 			t.Errorf("subjects %q, %q, %q; want one document's writes to share a hash and another document's to differ", written.Subject, records[1].Subject, records[2].Subject)
+		}
+	})
+}
+
+func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		setAnalyticsEnabled(app, "true")
+		setSetting(t, app, "new_session_destination_local_/Users/someone/shop", "main_repo")
+		synctest.Wait()
+
+		var subjects []string
+		for _, record := range mirroredRecords(t, app, "setting.changed") {
+			subjects = append(subjects, record.Subject)
+		}
+		if !slices.Contains(subjects, "analytics.enabled") || !slices.Contains(subjects, "new_session_destination_<repository>") {
+			t.Errorf("setting.changed subjects %v, want analytics.enabled and the pattern new_session_destination_<repository>", subjects)
+		}
+		for _, subject := range subjects {
+			if strings.Contains(subject, "someone") {
+				t.Errorf("setting.changed subject %q carries the concrete key's path", subject)
+			}
 		}
 	})
 }
