@@ -183,6 +183,7 @@ run_go_checks_beside_landing_tests() {
 run_checks() {
   local file dir script_tests packages="" targets=() go_checks=()
   scripts/check-cloud-relay-privacy
+  touches '(^|/)(AGENTS|CLAUDE)\.md$|^\.(agents|claude)/|^docs/internal/' && scripts/check-agent-docs
   if touches '\.go$|^go\.(mod|sum)$'; then
     packages='./...'
     if ! touches '^go\.(mod|sum)$'; then

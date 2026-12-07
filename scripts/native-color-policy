@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Fails when native view source uses raw Color::BLACK / Color::WHITE or calls
+# attn_ui::colors::scheme_for inside attn-app outside native/color-policy-allows.tsv.
+# Also fails on stale allowlist rows so the list shrinks automatically.
+set -euo pipefail
+
+root="${NATIVE_COLOR_POLICY_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+list="$root/native/color-policy-allows.tsv"
+
+is_allowed() {
+  local kind="$1" file="$2"
+  awk -F'\t' -v k="$kind" -v f="$file" '$1 == k && $2 == f { found = 1 } END { exit !found }' "$list"
+}
+
+problems=()
+used=""
+
+check_matches() {
+  local kind="$1" pattern="$2" message="$3"
+  shift 3
+  local dirs=() d
+  for d in "$@"; do
+    [ -d "$root/$d" ] && dirs+=("$d")
+  done
+  [ "${#dirs[@]}" -gt 0 ] || return 0
+  while read -r file; do
+    [ -n "$file" ] || continue
+    if is_allowed "$kind" "$file"; then
+      used+="$kind	$file"$'\n'
+    else
+      problems+=("$file $message")
+    fi
+  done < <(cd "$root" && grep -rlE --include='*.rs' "$pattern" "${dirs[@]}" 2>/dev/null | sort -u || true)
+}
+
+check_matches \
+  color_literal \
+  '\bColor::(BLACK|WHITE)\b' \
+  "uses Color::BLACK or Color::WHITE: take theme colors from tokens (crate::colors / attn_ui::colors)" \
+  native/crates/attn-app/src native/crates/attn-ui/src
+
+check_matches \
+  scheme_for \
+  'attn_ui::colors::scheme_for\b' \
+  "calls attn_ui::colors::scheme_for directly: read colors via crate::colors / crate::color_scheme so user overrides apply" \
+  native/crates/attn-app/src
+
+while IFS=$'\t' read -r kind file _; do
+  case "$kind" in ""|\#*) continue ;; esac
+  if ! printf '%s' "$used" | grep -qxF "$kind	$file"; then
+    problems+=("$kind allowance for $file matches nothing; remove it from native/color-policy-allows.tsv")
+  fi
+done <"$list"
+
+if [ "${#problems[@]}" -gt 0 ]; then
+  printf 'native-color-policy: %s\n' "${problems[@]}" >&2
+  exit 1
+fi

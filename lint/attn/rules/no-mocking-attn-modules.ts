@@ -24,7 +24,7 @@ export const noMockingAttnModulesRule = defineRule({
     schema: allowancesSchema,
     messages: {
       ownModuleMock:
-        "Tests fake only what lies outside attn (docs/internal/testing.md). Render the real module and drive it through the daemon or the Tauri host instead of mocking it.",
+        "Tests fake only what lies outside attn (docs/internal/testing.md). Render the real module and drive it through the daemon or the native app instead of mocking it.",
       unusedAllowance: "This file no longer mocks attn's own modules; remove its allowance from .oxlintrc.json.",
     },
   },

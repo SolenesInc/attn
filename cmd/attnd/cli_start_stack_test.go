@@ -12,6 +12,8 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+// Measured baseline on `attn version`: ~4,303 allocs on macOS arm64 (2026-12-06)
+// and ~4,240 allocs on Linux amd64 (2026-11-21); 4,500 leaves ~200 allocs headroom.
 const maxPackageInitAllocs = 4500
 
 var packageInitLine = regexp.MustCompile(`(?m)^init (\S+) @.* (\d+) allocs$`)

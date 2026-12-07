@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Verifies maintainer agent-facing docs, skills, and symlinks:
+# - .agents/skills/* and .claude/skills/* stay in 1:1 valid symlink parity
+# - every AGENTS.md has a sibling CLAUDE.md -> AGENTS.md symlink (no dangling links)
+# - local relative markdown links resolve inside the repo
+# - .agents/skills/drive-attn/features/README.md indexes every features/*.md file
+# - docs/internal/glossary.md starts with text trees and has no markdown tables
+set -euo pipefail
+
+root="${CHECK_AGENT_DOCS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+
+python3 - "$root" <<'EOF'
+import os
+import re
+import sys
+
+root = os.path.abspath(sys.argv[1])
+problems = []
+
+SKIP_DIRS = {'.git', 'node_modules', 'target', 'vendor', 'third_party', 'dist', '.next', 'Pods', 'DerivedData'}
+
+agents_skills_dir = os.path.join(root, '.agents', 'skills')
+claude_skills_dir = os.path.join(root, '.claude', 'skills')
+
+agent_skill_names = set()
+if os.path.isdir(agents_skills_dir):
+    for name in sorted(os.listdir(agents_skills_dir)):
+        full = os.path.join(agents_skills_dir, name)
+        if os.path.isdir(full) and not name.startswith('.'):
+            agent_skill_names.add(name)
+
+claude_skill_names = set()
+if os.path.isdir(claude_skills_dir):
+    for name in sorted(os.listdir(claude_skills_dir)):
+        if name.startswith('.'):
+            continue
+        full = os.path.join(claude_skills_dir, name)
+        if not os.path.islink(full):
+            problems.append(f".claude/skills/{name} is not a symlink to ../../.agents/skills/{name}")
+            continue
+        target = os.readlink(full)
+        want = f"../../.agents/skills/{name}"
+        if target != want:
+            problems.append(f".claude/skills/{name} points to {target!r}, want {want!r}")
+        if not os.path.isdir(full):
+            problems.append(f".claude/skills/{name} is a dangling symlink (target {target!r} missing)")
+        else:
+            claude_skill_names.add(name)
+
+for name in sorted(agent_skill_names - claude_skill_names):
+    problems.append(f".agents/skills/{name} is missing symlink .claude/skills/{name} -> ../../.agents/skills/{name}")
+
+md_files = []
+for cur, dirs, files in os.walk(root):
+    dirs[:] = [d for d in sorted(dirs) if d not in SKIP_DIRS]
+    rel_dir = os.path.relpath(cur, root)
+    rel_dir = '' if rel_dir == '.' else rel_dir.replace(os.sep, '/')
+    has_agents = 'AGENTS.md' in files
+    claude_path = os.path.join(cur, 'CLAUDE.md')
+    has_claude_entry = os.path.lexists(claude_path)
+    if has_agents:
+        prefix = f"{rel_dir}/" if rel_dir else ""
+        if not os.path.islink(claude_path):
+            problems.append(f"{prefix}AGENTS.md is missing sibling symlink {prefix}CLAUDE.md -> AGENTS.md")
+        elif os.readlink(claude_path) != 'AGENTS.md':
+            problems.append(f"{prefix}CLAUDE.md points to {os.readlink(claude_path)!r}, want 'AGENTS.md'")
+        md_files.append(f"{prefix}AGENTS.md")
+    elif has_claude_entry and os.path.islink(claude_path) and not os.path.exists(claude_path):
+        prefix = f"{rel_dir}/" if rel_dir else ""
+        problems.append(f"{prefix}CLAUDE.md is a dangling symlink")
+
+    for f in sorted(files):
+        if not f.endswith('.md'):
+            continue
+        rel = f"{rel_dir}/{f}" if rel_dir else f
+        full = os.path.join(cur, f)
+        if os.path.islink(full):
+            continue
+        if rel.startswith('.agents/skills/') or rel.startswith('docs/internal/'):
+            md_files.append(rel)
+
+fenced_re = re.compile(r'```.*?```', re.S)
+inline_re = re.compile(r'`[^`\n]*`')
+link_re = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
+
+for rel in sorted(set(md_files)):
+    full = os.path.join(root, rel)
+    text = open(full, 'r', encoding='utf-8').read()
+    stripped = inline_re.sub('', fenced_re.sub('', text))
+    base_dir = os.path.dirname(full)
+    for m in link_re.finditer(stripped):
+        raw = m.group(1)
+        target = raw.split('#', 1)[0]
+        if not target or '://' in target or target.startswith(('mailto:', '/')):
+            continue
+        if '<' in target or '>' in target:
+            continue
+        resolved = os.path.normpath(os.path.join(base_dir, target))
+        if not os.path.exists(resolved):
+            problems.append(f"{rel}: broken relative link {raw!r}")
+
+features_dir = os.path.join(root, '.agents', 'skills', 'drive-attn', 'features')
+features_readme = os.path.join(features_dir, 'README.md')
+if os.path.isfile(features_readme):
+    disk_features = {
+        f for f in os.listdir(features_dir)
+        if f.endswith('.md') and f != 'README.md' and os.path.isfile(os.path.join(features_dir, f))
+    }
+    readme_text = open(features_readme, 'r', encoding='utf-8').read()
+    linked = set(re.findall(r'\]\(([a-z0-9-]+\.md)(?:#[^)]*)?\)', readme_text))
+    linked.discard('README.md')
+    for missing in sorted(disk_features - linked):
+        problems.append(f".agents/skills/drive-attn/features/{missing} is not linked from features/README.md")
+
+glossary = os.path.join(root, 'docs', 'internal', 'glossary.md')
+if os.path.isfile(glossary):
+    gtext = open(glossary, 'r', encoding='utf-8').read()
+    if re.search(r'^\|[-:| ]+\|$', gtext, re.M):
+        problems.append("docs/internal/glossary.md contains a markdown table; use text trees instead")
+    first_h2 = gtext.find('\n## ')
+    first_tree = gtext.find('\n```text\n')
+    if first_h2 != -1 and (first_tree == -1 or first_tree > first_h2):
+        problems.append("docs/internal/glossary.md must place text trees before ## sections")
+
+if problems:
+    for p in problems:
+        print(f"check-agent-docs: {p}", file=sys.stderr)
+    sys.exit(1)
+EOF

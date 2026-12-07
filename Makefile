@@ -237,6 +237,7 @@ check-go: lint-go
 lint-go: $(NATIVE_VT_DEP)
 	go tool staticcheck $(GO_PACKAGES)
 	go run ./scripts/lifetimelint
+	go run ./scripts/daemonlint
 	go run ./scripts/remotepathlint
 	go run ./scripts/buslint
 	go run ./scripts/testlint
@@ -256,6 +257,10 @@ lint-go: $(NATIVE_VT_DEP)
 	@deps=$$(go list -deps ./internal/sessionmonitor) || exit 1; \
 	if printf '%s\n' "$$deps" | grep -E '/internal/(daemon|store|garden)(/|$$)'; then \
 		echo "internal/sessionmonitor must not import the home's packages listed above: it reads only its Policy, View and Host" >&2; exit 1; \
+	fi
+	@deps=$$(go list -deps ./internal/viewlang/catalog) || exit 1; \
+	if printf '%s\n' "$$deps" | grep '^github.com/victorarias/attn/' | grep -v '^github.com/victorarias/attn/internal/viewlang/catalog$$'; then \
+		echo "internal/viewlang/catalog must not import attn packages so cmd/viewgen builds when internal/protocol does not" >&2; exit 1; \
 	fi
 
 lint-harness: $(NATIVE_VT_DEP)
@@ -291,6 +296,7 @@ check-cli:
 NATIVE_CLIPPY ?= --workspace
 check-native: $(NATIVE_VT_DEP)
 	scripts/native-clippy-allows
+	scripts/native-color-policy
 	scripts/native-host-reads
 	@# views/agent.rs presses keys by the view key grammar (Shift+Left), which every platform shares.
 	@labels=$$(git grep -nE '(Ctrl|Alt|Shift|Super|Cmd)\+|⌘|⇧|⌥|⌃' -- 'native/crates/*/tests/*' ':!native/crates/attn-app/tests/wire/views/agent.rs' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); \

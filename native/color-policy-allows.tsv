@@ -1,0 +1,5 @@
+# Existing files allowed by scripts/native-color-policy; remove entries as views move to tokens.
+color_literal	native/crates/attn-app/src/markdown/mod.rs	legacy error text mix with Color::WHITE; switch to theme token when revisited
+color_literal	native/crates/attn-ui/src/keycap.rs	keycap shadow/sheen overlay alpha tints
+scheme_for	native/crates/attn-app/src/lib.rs	central app color-scheme lookup cache with user overrides
+scheme_for	native/crates/attn-app/src/whats_new/scenes.rs	preview card painting Catppuccin sample scene

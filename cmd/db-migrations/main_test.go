@@ -328,3 +328,23 @@ func TestCLIHistoryAllowsStringIdentityAnnotationsButKeepsDataExpressionsFrozen(
 		})
 	}
 }
+
+func TestCLIHistoryRejectsExistenceGuardsInNewSQLMigrationsOnly(t *testing.T) {
+	root := migrationRepository(t)
+	writeTestFile(t, root, "internal/store/sqlite.go", legacyFixture)
+	writeTestFile(t, root, "internal/store/migrations/1700000000000001_legacy.sql", "CREATE TABLE IF NOT EXISTS old_tbl (id TEXT);\n")
+	gitTest(t, root, "add", ".")
+	gitTest(t, root, "commit", "--quiet", "-m", "baseline")
+	base := gitTest(t, root, "rev-parse", "HEAD")
+
+	writeTestFile(t, root, "internal/store/migrations/1700000000000002_comment_only.sql", "-- IF NOT EXISTS in a comment is allowed\nCREATE TABLE clean_tbl (id TEXT);\n")
+	if output, err := cli(t, root, "check-history", "--base", base); err != nil {
+		t.Fatalf("expected clean migration to pass: %v\n%s", err, output)
+	}
+
+	writeTestFile(t, root, "internal/store/migrations/1700000000000003_guarded.sql", "CREATE TABLE IF NOT EXISTS guarded_tbl (id TEXT);\n")
+	output, err := cli(t, root, "check-history", "--base", base)
+	if err == nil || !strings.Contains(output, "existence guards") {
+		t.Fatalf("want existence guard refusal, got err=%v output=%s", err, output)
+	}
+}

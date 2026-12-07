@@ -31,10 +31,67 @@ var rules = []rule{
 		find:    cargoRunsIn,
 		allowed: allowedCargo,
 	},
+	{
+		problem: "tests redirecting HOME; set ATTN_DATA_DIR via config.ScopeTestEnvironment or t.Setenv instead",
+		find:    homeRedirectsIn,
+		allowed: allowedHomeRedirects,
+	},
+	{
+		problem: "TestMain setting ATTN_DATA_DIR with raw os.Setenv; call config.ScopeTestEnvironment(dir) or testworld.Main(m)",
+		find:    rawDataDirInTestMain,
+		allowed: allowedRawDataDirInTestMain,
+	},
+	{
+		problem: "tests calling StartNativeApp must be named TestTheNativeApp* so CI runs them with the native binary",
+		find:    startNativeAppNamingIn,
+		allowed: allowedStartNativeAppNames,
+	},
 }
 
 // Each allowance names a function by file and receiver and says why it may break the rule.
-var allowedCargo = map[string]string{}
+var (
+	allowedCargo                = map[string]string{}
+	allowedHomeRedirects        = map[string]string{}
+	allowedRawDataDirInTestMain = map[string]string{}
+	allowedStartNativeAppNames  = map[string]string{}
+)
+
+const internalDaemonTestProblem = "internal/daemon tests belong in package daemon_test, not package daemon"
+
+var allowedInternalDaemonTests = map[string]string{
+	"internal/daemon/agent_inbox_prompt_compatibility_test.go": "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/agent_tiles_test.go":                      "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/automations_test.go":                      "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/bus_pin_alarm_test.go":                    "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/crew_start_test.go":                       "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/daemon_run_test.go":                       "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/data_set_fields_test.go":                  "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/desktop_tiles_protocol_test.go":           "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/export_test.go":                           "test bridge exposing internal hooks to daemon_test",
+	"internal/daemon/garden_event_test_helpers_test.go":        "legacy internal test helper",
+	"internal/daemon/internal_helpers_test.go":                 "legacy internal test helper",
+	"internal/daemon/internal_test_support_test.go":            "legacy internal test helper",
+	"internal/daemon/notebook_default_test.go":                 "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/phone_push_truncation_test.go":            "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/profiles_protocol_test.go":                "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/prompt_compatibility_test.go":             "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/pty_forward_bench_test.go":                "legacy internal benchmark",
+	"internal/daemon/session_list_window_test.go":              "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/session_profile_test.go":                  "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/session_protocol_test.go":                 "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/session_pull_request_refresh_test.go":     "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/session_pull_requests_test.go":            "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/session_snooze_instant_test.go":           "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/session_title_sanitize_test.go":           "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/spawn_characterization_test.go":           "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/spawn_helpers_test.go":                    "legacy internal test helper",
+	"internal/daemon/startup_migration_test.go":                "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/support_snapshot_test.go":                 "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/synctest_test.go":                         "legacy internal test helper",
+	"internal/daemon/tilecontent_test.go":                      "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/worktree_naming_test.go":                  "legacy internal test; move to package daemon_test when rewritten",
+	"internal/daemon/ws_pty_logging_bench_test.go":             "legacy internal benchmark",
+}
 
 var allowedWaits = map[string]string{
 	"internal/daemon/world_test.go (*world).elapse":                                                                  "moves the synctest clock of a world inBubble; refuses outside a bubble",
@@ -63,6 +120,9 @@ func main() {
 			fmt.Fprintf(os.Stderr, "%s:\n%s\n", r.problem, strings.Join(violations, "\n"))
 		}
 	}
+	if violations := broken[internalDaemonTestProblem]; len(violations) > 0 {
+		fmt.Fprintf(os.Stderr, "%s:\n%s\n", internalDaemonTestProblem, strings.Join(violations, "\n"))
+	}
 	if len(broken) > 0 {
 		os.Exit(1)
 	}
@@ -83,6 +143,14 @@ func brokenRules() (map[string][]string, error) {
 		file, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+		slashPath := filepath.ToSlash(path)
+		if strings.HasPrefix(slashPath, "internal/daemon/") && strings.HasSuffix(slashPath, "_test.go") && file.Name.Name == "daemon" {
+			if allowedInternalDaemonTests[slashPath] != "" {
+				used[internalDaemonTestProblem+slashPath] = true
+			} else {
+				broken[internalDaemonTestProblem] = append(broken[internalDaemonTestProblem], slashPath+": uses package daemon")
+			}
 		}
 		for _, d := range declarations(file) {
 			key := filepath.ToSlash(path) + " " + d.name
@@ -107,6 +175,15 @@ func brokenRules() (map[string][]string, error) {
 		}
 		sort.Strings(broken[r.problem])
 	}
+	for key := range allowedInternalDaemonTests {
+		if !used[internalDaemonTestProblem+key] {
+			broken[internalDaemonTestProblem] = append(broken[internalDaemonTestProblem], key+": allowance names no package daemon test file; remove it")
+		}
+	}
+	if len(broken[internalDaemonTestProblem]) == 0 {
+		delete(broken, internalDaemonTestProblem)
+	}
+	sort.Strings(broken[internalDaemonTestProblem])
 	return broken, nil
 }
 
@@ -140,6 +217,67 @@ func declarations(file *ast.File) []declaration {
 		}
 	}
 	return found
+}
+
+func homeRedirectsIn(fset *token.FileSet, body ast.Node, name string) []string {
+	var violations []string
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) < 1 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Setenv" {
+			return true
+		}
+		if isStringLiteral(call.Args[0], `"HOME"`) {
+			violations = append(violations, fmt.Sprintf("%s in %s: redirects HOME", fset.Position(call.Pos()), name))
+		}
+		return true
+	})
+	return violations
+}
+
+func rawDataDirInTestMain(fset *token.FileSet, body ast.Node, name string) []string {
+	if name != "TestMain" {
+		return nil
+	}
+	var violations []string
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) < 1 {
+			return true
+		}
+		if isCall(call, "os", "Setenv") && isStringLiteral(call.Args[0], `"ATTN_DATA_DIR"`) {
+			violations = append(violations, fmt.Sprintf("%s in TestMain: raw os.Setenv(\"ATTN_DATA_DIR\", ...)", fset.Position(call.Pos())))
+		}
+		return true
+	})
+	return violations
+}
+
+func startNativeAppNamingIn(fset *token.FileSet, body ast.Node, name string) []string {
+	if !strings.HasPrefix(name, "Test") || strings.HasPrefix(name, "TestTheNativeApp") {
+		return nil
+	}
+	var violations []string
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if ok && sel.Sel.Name == "StartNativeApp" {
+			violations = append(violations, fmt.Sprintf("%s in %s: calls StartNativeApp without TestTheNativeApp prefix", fset.Position(call.Pos()), name))
+		}
+		return true
+	})
+	return violations
+}
+
+func isStringLiteral(expr ast.Expr, quoted string) bool {
+	lit, ok := expr.(*ast.BasicLit)
+	return ok && lit.Kind == token.STRING && lit.Value == quoted
 }
 
 func cargoRunsIn(fset *token.FileSet, body ast.Node, name string) []string {

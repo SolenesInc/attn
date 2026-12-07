@@ -162,6 +162,7 @@ printf 'module example.invalid/landing\n' >go.mod
 printf 'baseline\n' >README.md
 cp "$root/scripts/landing-tests" scripts/landing-tests
 cp "$root/scripts/check-cloud-relay-privacy" scripts/check-cloud-relay-privacy
+cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
 cp "$root/scripts/native-wire-as-linux" scripts/native-wire-as-linux
 cp "$root/go-cgo-cflags" go-cgo-cflags
 cat >scripts/landing-tests.sh <<'EOF'
@@ -449,7 +450,8 @@ gate 'Change a macOS-only scenario'
 if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a macOS-only scenario ran on Linux' >&2; exit 1; fi
 expect_output 'scenario native-quick-capture changed and does not run on Linux'
 
-mkdir -p .agents/skills/drive-attn/features
+mkdir -p .agents/skills/drive-attn/features .claude/skills
+ln -s ../../.agents/skills/drive-attn .claude/skills/drive-attn
 printf '## Tests\n\n- Wire: `internal/example/example_wire_test.go`.\n- Scenario: `native-shelf-moves`, `native-quick-capture`, `native-shelf-peek`.\n' >.agents/skills/drive-attn/features/example.md
 gate 'Reword a feature file without changing the product'
 if grep -qF 'soak' "$LAND_CHECK_LOG"; then echo 'a feature file alone ran its scenarios' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi

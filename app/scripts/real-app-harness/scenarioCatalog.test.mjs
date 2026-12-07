@@ -27,6 +27,19 @@ describe('every catalog command', () => {
     assert.deepEqual(broken, []);
   });
 
+  it('gives every skipOn entry a non-empty reason', () => {
+    const missing = [];
+    for (const scenario of scenarioCatalog) {
+      if (!scenario.skipOn) continue;
+      for (const [platform, reason] of Object.entries(scenario.skipOn)) {
+        if (typeof reason !== 'string' || reason.trim() === '') {
+          missing.push(`${scenario.id}.${platform}`);
+        }
+      }
+    }
+    assert.deepEqual(missing, []);
+  });
+
 });
 
 describe('every scenario built on the scenario runner', () => {

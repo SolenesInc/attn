@@ -252,6 +252,9 @@ async function ensureWorld(name, { force }) {
 }
 
 async function runScenario(scenario, { rebuild, rebuildApp, freshWorld }) {
+  if (freshWorld && scenario.name === 'upgrader') {
+    throw new Error('rehearse: --fresh-world cannot be used with upgrader (it would discard the pre-upgrade snapshot). Run upgrader without --fresh-world.');
+  }
   const started = Date.now();
   fs.mkdirSync(ROOT, { recursive: true });
   if (rebuildApp || !fs.existsSync(ATTN)) make('install');

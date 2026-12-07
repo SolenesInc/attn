@@ -12,8 +12,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+)
+
+var (
+	sqlLineComment     = regexp.MustCompile(`(?m)--[^\n]*`)
+	sqlExistenceClause = regexp.MustCompile(`(?i)\bIF\s+(?:NOT\s+)?EXISTS\b`)
 )
 
 func gitOutput(root string, args ...string) ([]byte, error) {
@@ -43,11 +49,15 @@ func checkHistory(root, base string, stdout io.Writer) error {
 		return err
 	}
 	baseline := make(map[string][]byte)
+	mergedSQL := make(map[string]bool)
 	for _, path := range strings.Split(string(paths), "\x00") {
 		if path == "" {
 			continue
 		}
 		sqlMigration := strings.HasPrefix(path, "internal/store/migrations/") && strings.HasSuffix(path, ".sql")
+		if sqlMigration {
+			mergedSQL[path] = true
+		}
 		goMigration := filepath.Dir(path) == "internal/store" && goMigrationPattern.MatchString(filepath.Base(path))
 		goSource := strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go")
 		if !sqlMigration && !goSource {
@@ -103,8 +113,40 @@ func checkHistory(root, base string, stdout io.Writer) error {
 			return fmt.Errorf("frozen legacy migration definition %s was changed or removed; add a timestamped migration", name)
 		}
 	}
+	if err := checkNewSQLMigrations(root, mergedSQL); err != nil {
+		return err
+	}
 	_, err = fmt.Fprintln(stdout, "Merged migration files and frozen legacy definitions are unchanged.")
 	return err
+}
+
+func checkNewSQLMigrations(root string, mergedSQL map[string]bool) error {
+	dir := filepath.Join(root, "internal", "store", "migrations")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
+		}
+		rel := "internal/store/migrations/" + entry.Name()
+		if mergedSQL[rel] {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return err
+		}
+		stripped := sqlLineComment.ReplaceAllString(string(data), "")
+		if match := sqlExistenceClause.FindString(stripped); match != "" {
+			return fmt.Errorf("new migration %s uses %q; write plain SQL without existence guards so duplicate schema changes fail loudly", rel, match)
+		}
+	}
+	return nil
 }
 
 func legacyDefinitions(files map[string][]byte) (map[string][]byte, []string, error) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: scripts/rune-build-peak <rune-worktree>
+usage="usage: scripts/rune-build-peak [--max-gb <limit>] <rune-worktree>
 
 Measures the memory a cold build of the rune lib tests needs, the number each
 sync checks against the limit in docs/internal/rune-fork.md. In the worktree it
@@ -18,10 +18,19 @@ It prints peak_anon_GB, the largest of the three peaks, then readings_GB, the
 three peaks in order, then the largest processes at the largest peak: RSS in
 KiB and the crate each rustc compiled. Linux with systemd only."
 
-case "${1-}" in
-  -h | --help) echo "$usage"; exit 0 ;;
-  "" | -*) echo "$usage" >&2; exit 2 ;;
-esac
+max_gb=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h | --help) echo "$usage"; exit 0 ;;
+    --max-gb)
+      [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
+      max_gb="$2"
+      shift 2
+      ;;
+    -*) echo "$usage" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
 [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
 worktree="$(cd "$1" && pwd)"
 build=(cargo test -j 8 -p rune --lib --no-run)
@@ -78,6 +87,11 @@ for run in 1 2 3; do
   if [ "$peak" -gt "$largest" ]; then largest="$peak" at_largest="$at_peak"; fi
 done
 
-echo "peak_anon_GB $(gb "$largest")"
+peak_gb="$(gb "$largest")"
+echo "peak_anon_GB $peak_gb"
 echo "readings_GB$readings"
 echo "$at_largest"
+if [ -n "$max_gb" ] && awk -v peak="$peak_gb" -v limit="$max_gb" 'BEGIN { exit !(peak > limit) }'; then
+  echo "rune-build-peak: peak ${peak_gb} GB exceeded --max-gb ${max_gb}" >&2
+  exit 1
+fi

@@ -29,7 +29,7 @@ problems=()
 while IFS=: read -r file line _; do
   [ -n "$file" ] || continue
   talks_to_the_os "$file" ||
-    problems+=("$file:$line asks the build's OS: ask rune::Platform::current() for platform behavior (attn_testkit::platform() in a test), and add the file to native_macos in .github/ci-inputs.yml only when it talks to the real operating system")
+    problems+=("$file:$line asks the build's OS: ask rune::KeyPlatform::current() for platform behavior (attn_testkit::platform() in a test), and add the file to native_macos in .github/ci-inputs.yml only when it talks to the real operating system")
 done < <(cd "$root" && grep -rnE --include='*.rs' '(cfg!\(|#!?\[cfg\().*target_(os|vendor)' native/crates 2>/dev/null | sort || true)
 
 if [ "${#problems[@]}" -gt 0 ]; then

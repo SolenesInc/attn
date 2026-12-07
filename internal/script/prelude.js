@@ -1,6 +1,7 @@
 (call, log, searchHost, names) => {
   const { parse, stringify } = JSON;
   const compile = eval;
+  // SharedArrayBuffer memory sits outside QuickJS's heap counter (40x16 MB = 667 MB under a 64 MB limit).
   delete globalThis.SharedArrayBuffer;
 
   const text = (value) =>

@@ -67,6 +67,8 @@ import (
 	"github.com/buke/quickjs-go"
 )
 
+const quickjsGoVersion = "v0.7.8"
+
 func limitHeap(rt *quickjs.Runtime, limit int) error {
 	ref := reflect.ValueOf(rt).Elem().FieldByName("ref")
 	if ref.Kind() != reflect.Pointer || C.heap_take_over(ref.UnsafePointer(), C.size_t(limit)) == 0 {

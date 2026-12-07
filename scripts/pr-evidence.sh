@@ -68,6 +68,9 @@ EOF
 }
 
 cmd_record() {
+  if [[ "$(uname -s)" == "Darwin" && "$(sysctl -in kern.hv_vmm_present 2>/dev/null || echo 0)" == "1" ]]; then
+    die "record: screencapture -v writes empty video inside a macOS VM; run scripts/vm record from the host instead"
+  }
   # 20s default: busy terminal content converts at ~320KB/s of gif at the
   # publish defaults (receipt: 6s live attn window -> 1.9MB), so 20s stays
   # well under GitHub's 10MB inline-render limit; 30s flirts with it.
