@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting analytics_import_test.go leaves retried analytics forwards and outpost stream filtering untested",
+  "at": "2026-12-07T21:21:04.402Z",
+  "detail": "168c32d7b deleted analytics_import_test.go. Nothing tests that ImportAnalyticsRecords stores a retried identical batch once (store/analytics.go:221-246, ON CONFLICT DO NOTHING). A regression duplicates every forwarded outpost record at the home. Nothing tests the home-side listing filter over outpost-suffixed streams (analytics.go:262) either. Verified by a fresh subagent.\nFix: restore the retried-forward test and the listing-filter test.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/store/analytics.go",
+    "line": 221
+  },
+  "culprit": "168c32d7bcf2f996481dfbc930cb999db7c90e21"
+}
