@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "887a4d38d880d049d71077c566a46c2d4f9cb67f",
+  "head": "b91bf99155d4060d3af6cb5e79fdd9f3e46f88f4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 7.255,
+    "ranOn": "b91bf99155d4060d3af6cb5e79fdd9f3e46f88f4"
+  },
+  "noMediaReason": "docs-only skill edit, no UI change",
+  "recordings": []
+}
