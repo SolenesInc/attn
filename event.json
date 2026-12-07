@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Deleting TestARunRecordCoversOnlyRunsAnalyticsCapturedThroughout leaves analytics records able to be written while analytics is off",
+  "at": "2026-12-07T23:04:28.777Z",
+  "detail": "673a80c86 deleted TestARunRecordCoversOnlyRunsAnalyticsCapturedThroughout from analytics_runs_wire_test.go. Regression: internal/daemon/analytics.go:73-76 analyticsCapturedSince is the only opt-in gate on run, verdict and model-call writes (analytics_runs.go:13,24, attention_checkpoints.go:601, model_calls.go:374; appendAnalyticsAt has no enabled check). Drop it and every default install fills its outbox, which uploads when the user later opts in. No test runs an agent with analytics off. Verified by a fresh subagent. Fix (smallest guard): assert no outbox rows after a run with analytics off. Do not restore the deleted file.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/analytics.go",
+    "line": 73
+  },
+  "culprit": "673a80c86a5ee4eed824891ebb51481d2d458934"
+}
