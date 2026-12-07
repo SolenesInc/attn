@@ -479,13 +479,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		var err error
 		plan.agent, err = d.buildAgentSpawnLaunch(req, plan)
 		if err != nil {
-			plan.rollback(d, msg.ID)
-			if req.discardsSessionOnFailure() {
-				d.discardSpawnSession(msg.ID)
-				d.forgetMonitor(msg.ID)
-			} else if req.lifetime != previousLifetime {
-				_ = d.store.SetSessionLifetime(session.ID, previousLifetime)
-			}
+			d.abandonSpawn(req, plan, previousLifetime)
 			return &spawnOutcome{err: err}
 		}
 		plan.agent.PreviousLifetime = previousLifetime
@@ -502,21 +496,13 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		err = start(ctx, session, terminal, plan.spawnOpts, plan.agent)
 	}
 	if err != nil {
-		plan.rollback(d, msg.ID)
-		if req.discardsSessionOnFailure() {
-			d.discardSpawnSession(msg.ID)
-		} else if req.lifetime != previousLifetime {
-			_ = d.store.SetSessionLifetime(session.ID, previousLifetime)
-		}
+		d.abandonSpawn(req, plan, previousLifetime)
 		return &spawnOutcome{err: err}
 	}
 	if req.launch.recorded && (ctx.Err() != nil || d.launchRuns.closing(msg.ID)) {
 		_ = d.killSessionRuntime(terminal)
 		_ = d.removeSessionRuntime(terminal)
-		plan.rollback(d, msg.ID)
-		if req.lifetime != previousLifetime {
-			_ = d.store.SetSessionLifetime(session.ID, previousLifetime)
-		}
+		d.abandonSpawn(req, plan, previousLifetime)
 		err := ctx.Err()
 		if err == nil {
 			err = context.Canceled
@@ -530,6 +516,18 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		pausepoint.At(pausepoint.AgentTerminalStarted)
 	}
 	return &spawnOutcome{}
+}
+
+func (d *Daemon) abandonSpawn(req *spawnRequest, plan *spawnPlan, previousLifetime harness.Lifetime) {
+	if req.discardsSessionOnFailure() {
+		plan.rollback(d, req.msg.ID)
+		d.discardSpawnSession(req.msg.ID)
+		return
+	}
+	if req.lifetime != previousLifetime {
+		_ = d.store.SetSessionLifetime(req.msg.ID, previousLifetime)
+	}
+	plan.rollback(d, req.msg.ID)
 }
 
 func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
