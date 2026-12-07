@@ -1,4 +1,8 @@
-import type { HomeGatewayCrewMemberBetweenSessions, HomeGatewaySession } from './homeGateway/generated'
+import type {
+  HomeGatewayCrewMemberBetweenSessions,
+  HomeGatewayPushPrefs,
+  HomeGatewaySession,
+} from './homeGateway/generated'
 import { Schema } from 'effect'
 import { PhoneAsk } from './asks/ask'
 import { GardenSeed } from './garden/seed'
@@ -22,6 +26,44 @@ export const SessionLaunch = Schema.Struct({
 })
 export type SessionLaunch = typeof SessionLaunch.Type
 
+export const PushLevel = Schema.Literals(['all', 'attention', 'none', 'unknown'])
+export type PushLevel = typeof PushLevel.Type
+
+export const KnownPushLevel = Schema.Literals(['all', 'attention', 'none'])
+export type KnownPushLevel = typeof KnownPushLevel.Type
+
+export const PushBellScope = Schema.Literals(['phone', 'session', 'unknown'])
+export type PushBellScope = typeof PushBellScope.Type
+
+export const KnownPushBellScope = Schema.Literals(['phone', 'session'])
+export type KnownPushBellScope = typeof KnownPushBellScope.Type
+
+export const SessionPushBell = Schema.Struct({
+  level: PushLevel,
+  until: Schema.NullOr(Schema.Finite),
+  scope: PushBellScope,
+})
+export type SessionPushBell = typeof SessionPushBell.Type
+
+export const PushPrefs = Schema.Struct({
+  defaultLevel: PushLevel,
+  paused: Schema.Boolean,
+  pausedUntil: Schema.NullOr(Schema.Finite),
+})
+export type PushPrefs = typeof PushPrefs.Type
+
+export const defaultPushPrefs: PushPrefs = {
+  defaultLevel: 'all',
+  paused: false,
+  pausedUntil: null,
+}
+
+export const activePushBell = (bell: SessionPushBell | null, now: number): SessionPushBell | null =>
+  bell && (bell.until === null || now <= 0 || bell.until > now) ? bell : null
+
+export const isPushPaused = (prefs: PushPrefs, now: number): boolean =>
+  prefs.paused && (prefs.pausedUntil === null || now <= 0 || prefs.pausedUntil > now)
+
 export const QueueSession = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
@@ -36,6 +78,7 @@ export const QueueSession = Schema.Struct({
   chief: Schema.Boolean,
   launch: Schema.NullOr(SessionLaunch),
   scrollToBottom: Schema.NullOr(Schema.String),
+  pushBell: Schema.NullOr(SessionPushBell),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -61,6 +104,7 @@ export const Home = Schema.Struct({
   listed: Schema.Boolean,
   asks: Schema.Array(PhoneAsk),
   garden: Schema.NullOr(Schema.Array(GardenSeed)),
+  pushPrefs: PushPrefs,
 })
 export type Home = typeof Home.Type
 
@@ -81,6 +125,19 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   chief: session.chief ?? false,
   launch: session.launch ? { step: session.launch.step, error: session.launch.error ?? null } : null,
   scrollToBottom: session.scroll_to_bottom ?? null,
+  pushBell: session.push_bell
+    ? {
+        level: session.push_bell.level,
+        until: session.push_bell.until ? session.push_bell.until.getTime() : null,
+        scope: session.push_bell.scope,
+      }
+    : null,
+})
+
+export const fromHomeGatewayPushPrefs = (prefs: HomeGatewayPushPrefs): PushPrefs => ({
+  defaultLevel: prefs.default_level,
+  paused: prefs.paused ?? false,
+  pausedUntil: prefs.paused_until ? prefs.paused_until.getTime() : null,
 })
 
 export const fromHomeGatewayCrewMemberBetweenSessions = (

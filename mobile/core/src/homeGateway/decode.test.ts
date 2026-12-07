@@ -3,6 +3,8 @@ import {
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
   HomeGatewayCheckState,
+  HomeGatewayPushBellScope,
+  HomeGatewayPushLevel,
   HomeGatewaySeedStatus,
   HomeGatewaySessionState,
   HomeGatewayWaitConditionKind,
@@ -220,6 +222,100 @@ describe('decodeHomeGatewayEvent', () => {
         },
       ],
     })
+  })
+
+  it('decodes push_prefs on welcome and updates, push_bell on sessions, result events, and unknown push enums', () => {
+    const welcome = decodeHomeGatewayEvent(
+      JSON.stringify({
+        event: 'welcome',
+        api: 16,
+        home_name: 'Mac',
+        profile: { id: 'p1', name: 'personal' },
+        push_prefs: {
+          default_level: 'attention',
+          paused: true,
+          paused_until: '2026-12-07T16:00:00Z',
+        },
+      }),
+    )
+    expect(welcome).toMatchObject({
+      event: 'welcome',
+      push_prefs: {
+        default_level: HomeGatewayPushLevel.Attention,
+        paused: true,
+        paused_until: new Date('2026-12-07T16:00:00Z'),
+      },
+    })
+
+    const sessions = decodeHomeGatewayEvent(
+      JSON.stringify({
+        event: 'sessions',
+        sessions: [
+          {
+            ...session,
+            state: 'working',
+            push_bell: { level: 'none', scope: 'phone', until: '2026-12-07T17:00:00Z' },
+          },
+          {
+            ...session,
+            id: 's2',
+            state: 'idle',
+            push_bell: { level: 'urgent', scope: 'workspace' },
+          },
+        ],
+      }),
+    )
+    expect(sessions).toMatchObject({
+      event: 'sessions',
+      sessions: [
+        {
+          id: 's1',
+          push_bell: {
+            level: HomeGatewayPushLevel.None,
+            scope: HomeGatewayPushBellScope.Phone,
+            until: new Date('2026-12-07T17:00:00Z'),
+          },
+        },
+        {
+          id: 's2',
+          push_bell: {
+            level: HomeGatewayPushLevel.Unknown,
+            scope: HomeGatewayPushBellScope.Unknown,
+          },
+        },
+      ],
+    })
+
+    expect(
+      decodeHomeGatewayEvent(
+        JSON.stringify({
+          event: 'push_prefs',
+          push_prefs: { default_level: 'future_level', paused: false },
+        }),
+      ),
+    ).toMatchObject({
+      event: 'push_prefs',
+      push_prefs: { default_level: HomeGatewayPushLevel.Unknown, paused: false },
+    })
+
+    expect(
+      decodeHomeGatewayEvent(
+        JSON.stringify({ event: 'push_bell_set_result', request_id: 'r1', session_id: 's1' }),
+      ),
+    ).toMatchObject({ event: 'push_bell_set_result', request_id: 'r1', session_id: 's1' })
+    expect(
+      decodeHomeGatewayEvent(
+        JSON.stringify({
+          event: 'push_bell_clear_result',
+          request_id: 'r2',
+          session_id: 's1',
+          error: 'gone',
+        }),
+      ),
+    ).toMatchObject({ event: 'push_bell_clear_result', request_id: 'r2', session_id: 's1', error: 'gone' })
+    expect(
+      decodeHomeGatewayEvent(JSON.stringify({ event: 'push_prefs_set_result', request_id: 'r3' })),
+    ).toMatchObject({ event: 'push_prefs_set_result', request_id: 'r3' })
   })
 
   it('skips an event this build does not know', () => {

@@ -1,5 +1,7 @@
+import { Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
-import type { Home } from 'attn-phone-core/queue'
+import { homePushBellApi } from 'attn-phone-core/link'
+import { isPushPaused, type Home, type KnownPushLevel } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
 import { AppMessage, isOwnerMessage, type Forget, type OwnerModel } from './model'
 import { Owner } from './Owner'
@@ -28,8 +30,93 @@ export const ForgetButtons = (h: H, palette: Palette, pairingId: string, forget:
         forget?.status === 'revoking',
       )
 
-const homeStatusText = (home: Home): string =>
-  home.status === 'online' ? 'online' : home.status === 'connecting' ? 'connecting…' : home.reason
+const homeStatusText = (home: Home, now: number): string => {
+  const base =
+    home.status === 'online' ? 'online' : home.status === 'connecting' ? 'connecting…' : home.reason
+  if (home.api >= homePushBellApi && isPushPaused(home.pushPrefs, now))
+    return `${base} · notifications paused`
+  return base
+}
+
+const defaultLevels: ReadonlyArray<{ readonly value: KnownPushLevel; readonly label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'attention', label: 'Attention' },
+  { value: 'none', label: 'Muted' },
+]
+
+const PrefChip = (
+  h: H,
+  palette: Palette,
+  label: string,
+  selected: boolean,
+  disabled: boolean,
+  onPress: AppMessage,
+) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.7 } } })
+    .key(label)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { selected, disabled })
+    .style({
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: selected ? palette.accent : palette.line,
+      backgroundColor: selected ? palette.accent : palette.page,
+      opacity: disabled ? 0.5 : 1,
+    })
+    .children(
+      h.text
+        .style({ fontSize: 12, fontWeight: '600', color: selected ? 'white' : palette.text })
+        .children(label),
+    )
+
+const PairingPushControls = (h: H, owner: OwnerModel, home: Home, palette: Palette) => {
+  if (home.api < homePushBellApi) return null
+  const request = owner.pushPrefsRequests[home.pairing.id]
+  const disabled = home.status !== 'online' || request?.status === 'sending'
+  const paused = isPushPaused(home.pushPrefs, owner.now)
+  return h.view.style({ gap: 6, marginTop: 8 }).children(
+    h.view
+      .style({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        flexWrap: 'wrap',
+      })
+      .children(
+        h.view
+          .style({ flexDirection: 'row', gap: 6, flexWrap: 'wrap' })
+          .children(
+            ...defaultLevels.map((option) =>
+              PrefChip(
+                h,
+                palette,
+                option.label,
+                home.pushPrefs.defaultLevel === option.value,
+                disabled,
+                AppMessage.PressedSetPushPrefs({ pairingId: home.pairing.id, defaultLevel: option.value }),
+              ),
+            ),
+          ),
+        QuietButton(
+          h,
+          palette,
+          paused ? 'Resume' : 'Pause',
+          AppMessage.PressedSetPushPrefs({
+            pairingId: home.pairing.id,
+            paused: !paused,
+          }),
+          disabled,
+        ),
+      ),
+    request?.status === 'failed'
+      ? Line(h, palette.error, request.message).prop('accessibilityRole', 'alert')
+      : null,
+  )
+}
 
 const PairingsBody = (h: H, owner: OwnerModel, palette: Palette) => {
   const pairing = owner.pairingFlow === 'pairing'
@@ -43,21 +130,23 @@ const PairingsBody = (h: H, owner: OwnerModel, palette: Palette) => {
               .key(home.pairing.id)
               .prop('testID', 'pairing-row')
               .style({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
                 paddingVertical: 12,
                 paddingHorizontal: 14,
                 borderBottomWidth: 1,
                 borderBottomColor: palette.line,
               })
               .children(
-                Main(h).children(
-                  Title(h, palette, palette.text, where(home.pairing), false),
-                  Line(h, palette.muted, homeStatusText(home)),
-                  ForgetWarning(h, palette, owner.forgets[home.pairing.id]),
-                ),
-                ForgetButtons(h, palette, home.pairing.id, owner.forgets[home.pairing.id]),
+                h.view
+                  .style({ flexDirection: 'row', alignItems: 'center', gap: 12 })
+                  .children(
+                    Main(h).children(
+                      Title(h, palette, palette.text, where(home.pairing), false),
+                      Line(h, palette.muted, homeStatusText(home, owner.now)),
+                      ForgetWarning(h, palette, owner.forgets[home.pairing.id]),
+                    ),
+                    ForgetButtons(h, palette, home.pairing.id, owner.forgets[home.pairing.id]),
+                  ),
+                PairingPushControls(h, owner, home, palette),
               ),
           ),
         ),

@@ -19,6 +19,7 @@ type homeGatewayAddress struct {
 	TerminalID string `json:"terminal_id"`
 	AskID      string `json:"ask_id"`
 	SeedID     string `json:"seed_id"`
+	SessionID  string `json:"session_id"`
 	CrewMember string `json:"crew_member"`
 }
 
@@ -39,6 +40,9 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"terminal_resize":   homeGatewayServes((*Daemon).homeGatewayTerminalResize, terminalCommandUnread),
 	"terminal_focus":    homeGatewayServes((*Daemon).homeGatewayTerminalFocus, terminalCommandUnread),
 	"pairing_revoke":    homeGatewayServes((*Daemon).homeGatewayRevokePairing, pairingRevokeUnread),
+	"push_bell_set":     homeGatewayServes((*Daemon).homeGatewayPushBellSet, pushBellSetUnread),
+	"push_bell_clear":   homeGatewayServes((*Daemon).homeGatewayPushBellClear, pushBellClearUnread),
+	"push_prefs_set":    homeGatewayServes((*Daemon).homeGatewayPushPrefsSet, pushPrefsSetUnread),
 }
 
 // homeGatewayServes runs a command that decodes, and answers one that does not with unread, keeping the phone connected.
@@ -114,6 +118,18 @@ func pairingRevokeUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewayPairingRevokeResult{Event: "pairing_revoke_result", RequestID: to.RequestID, Error: &why}
 }
 
+func pushBellSetUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayPushBellSetResult{Event: "push_bell_set_result", RequestID: to.RequestID, SessionID: to.SessionID, Error: &why}
+}
+
+func pushBellClearUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayPushBellClearResult{Event: "push_bell_clear_result", RequestID: to.RequestID, SessionID: to.SessionID, Error: &why}
+}
+
+func pushPrefsSetUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayPushPrefsSetResult{Event: "push_prefs_set_result", RequestID: to.RequestID, Error: &why}
+}
+
 func (d *Daemon) homeGatewayCrewStartLater(conn *homeGatewayConn, command homegateway.HomeGatewayCrewStart) error {
 	d.life.Go("homeGatewayCrewStart", func() { d.homeGatewayCrewStart(conn, command) })
 	return nil
@@ -173,4 +189,52 @@ func (d *Daemon) homeGatewayRevokePairing(conn *homeGatewayConn, command homegat
 	sent := homeGatewaySend(conn, result)
 	d.phonePairingRemoved(phone)
 	return errors.Join(fmt.Errorf("phone %s revoked its pairing with profile %s", phone.ID, phone.ProfileID), sent)
+}
+
+func homeGatewayBellDeviceID(phoneID string, scope homegateway.HomeGatewayPushBellScope) (string, error) {
+	switch scope {
+	case homegateway.HomeGatewayPushBellScopePhone:
+		return phoneID, nil
+	case homegateway.HomeGatewayPushBellScopeSession:
+		return "", nil
+	default:
+		return "", fmt.Errorf("invalid push bell scope %q", scope)
+	}
+}
+
+func (d *Daemon) homeGatewayPushBellSet(conn *homeGatewayConn, command homegateway.HomeGatewayPushBellSet) error {
+	result := homegateway.HomeGatewayPushBellSetResult{Event: "push_bell_set_result", RequestID: command.RequestID, SessionID: command.SessionID}
+	deviceID, err := homeGatewayBellDeviceID(conn.phone.PhoneID, command.Scope)
+	if err == nil {
+		err = d.setSessionPushBell(conn.phone.ProfileID, deviceID, protocol.SessionID(command.SessionID), string(command.Level), command.Until)
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	return homeGatewaySend(conn, result)
+}
+
+func (d *Daemon) homeGatewayPushBellClear(conn *homeGatewayConn, command homegateway.HomeGatewayPushBellClear) error {
+	result := homegateway.HomeGatewayPushBellClearResult{Event: "push_bell_clear_result", RequestID: command.RequestID, SessionID: command.SessionID}
+	deviceID, err := homeGatewayBellDeviceID(conn.phone.PhoneID, command.Scope)
+	if err == nil {
+		_, err = d.clearSessionPushBell(conn.phone.ProfileID, deviceID, protocol.SessionID(command.SessionID))
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	return homeGatewaySend(conn, result)
+}
+
+func (d *Daemon) homeGatewayPushPrefsSet(conn *homeGatewayConn, command homegateway.HomeGatewayPushPrefsSet) error {
+	result := homegateway.HomeGatewayPushPrefsSetResult{Event: "push_prefs_set_result", RequestID: command.RequestID}
+	var level *string
+	if command.DefaultLevel != nil {
+		s := string(*command.DefaultLevel)
+		level = &s
+	}
+	if err := d.setPhonePairingPushPrefs(conn.phone.PhoneID, conn.phone.ProfileID, level, command.Paused, command.PausedUntil); err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	return homeGatewaySend(conn, result)
 }

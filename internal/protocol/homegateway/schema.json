@@ -843,6 +843,135 @@
     ],
     "type": "object"
   },
+  "HomeGatewayPushBell": {
+    "properties": {
+      "level": {
+        "$ref": "HomeGatewayPushLevel.json"
+      },
+      "scope": {
+        "$ref": "HomeGatewayPushBellScope.json"
+      },
+      "until": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "level",
+      "scope"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushBellClear": {
+    "properties": {
+      "cmd": {
+        "const": "push_bell_clear",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "scope": {
+        "$ref": "HomeGatewayPushBellScope.json"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "scope"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushBellClearResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "push_bell_clear_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushBellScope": {
+    "enum": [
+      "phone",
+      "session",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayPushBellSet": {
+    "properties": {
+      "cmd": {
+        "const": "push_bell_set",
+        "type": "string"
+      },
+      "level": {
+        "$ref": "HomeGatewayPushLevel.json"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "scope": {
+        "$ref": "HomeGatewayPushBellScope.json"
+      },
+      "session_id": {
+        "type": "string"
+      },
+      "until": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "level",
+      "scope"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushBellSetResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "push_bell_set_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayPushKey": {
     "properties": {
       "id": {
@@ -855,6 +984,94 @@
     "required": [
       "id",
       "key"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushLevel": {
+    "enum": [
+      "all",
+      "attention",
+      "none",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayPushPrefs": {
+    "properties": {
+      "default_level": {
+        "$ref": "HomeGatewayPushLevel.json"
+      },
+      "paused": {
+        "type": "boolean"
+      },
+      "paused_until": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "default_level"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushPrefsEvent": {
+    "properties": {
+      "event": {
+        "const": "push_prefs",
+        "type": "string"
+      },
+      "push_prefs": {
+        "$ref": "HomeGatewayPushPrefs.json"
+      }
+    },
+    "required": [
+      "event",
+      "push_prefs"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushPrefsSet": {
+    "properties": {
+      "cmd": {
+        "const": "push_prefs_set",
+        "type": "string"
+      },
+      "default_level": {
+        "$ref": "HomeGatewayPushLevel.json"
+      },
+      "paused": {
+        "type": "boolean"
+      },
+      "paused_until": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushPrefsSetResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "push_prefs_set_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
     ],
     "type": "object"
   },
@@ -1310,6 +1527,9 @@
       "offline": {
         "type": "boolean"
       },
+      "push_bell": {
+        "$ref": "HomeGatewayPushBell.json"
+      },
       "scroll_to_bottom": {
         "type": "string"
       },
@@ -1504,6 +1724,9 @@
       },
       "push_key": {
         "$ref": "HomeGatewayPushKey.json"
+      },
+      "push_prefs": {
+        "$ref": "HomeGatewayPushPrefs.json"
       }
     },
     "required": [

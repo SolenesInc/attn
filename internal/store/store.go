@@ -513,6 +513,7 @@ var sessionOwnedTables = []string{
 	"session_focus",
 	"session_launches",
 	"inbox_doorbells",
+	"phone_push_bells",
 }
 
 func (s *Store) Remove(id protocol.SessionID, closedAskFact ...string) []string {

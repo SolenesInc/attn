@@ -1,18 +1,23 @@
 package store
 
 import (
+	"database/sql"
+	"fmt"
 	"time"
 )
 
 type PhonePairing struct {
-	PhoneID       string
-	ProfileID     string
-	PhoneSignPub  []byte
-	PhoneNoisePub []byte
-	Name          string
-	CreatedAt     time.Time
-	LastSeenAt    time.Time
-	PushKey       *PhonePushKey
+	PhoneID         string
+	ProfileID       string
+	PhoneSignPub    []byte
+	PhoneNoisePub   []byte
+	Name            string
+	CreatedAt       time.Time
+	LastSeenAt      time.Time
+	PushKey         *PhonePushKey
+	PushDefault     string
+	PushPaused      bool
+	PushPausedUntil time.Time
 }
 
 type PhonePushKey struct {
@@ -20,31 +25,120 @@ type PhonePushKey struct {
 	Key []byte
 }
 
+type expiredPhonePause struct {
+	phoneID   string
+	profileID string
+	rawUntil  string
+}
+
 func (s *Store) PhonePairings() ([]PhonePairing, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key
-		FROM phone_pairings ORDER BY created_at, device_id, profile_id`)
+	pairings, _, err := s.scanPhonePairings(time.Time{})
+	return pairings, err
+}
+
+func (s *Store) ActivePhonePairings(now time.Time) ([]PhonePairing, error) {
+	pairings, expired, err := s.scanPhonePairings(now)
 	if err != nil {
 		return nil, err
 	}
+	if len(expired) > 0 {
+		s.purgeExpiredPhonePauses(expired)
+	}
+	return pairings, nil
+}
+
+func (s *Store) scanPhonePairings(now time.Time) ([]PhonePairing, []expiredPhonePause, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.db == nil {
+		return nil, nil, sql.ErrConnDone
+	}
+	rows, err := s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until
+		FROM phone_pairings ORDER BY created_at, device_id, profile_id`)
+	if err != nil {
+		return nil, nil, err
+	}
 	defer rows.Close()
 	pairings := []PhonePairing{}
+	var expired []expiredPhonePause
 	for rows.Next() {
 		var p PhonePairing
-		var created, seen string
+		var created, seen, pausedUntil string
 		var pushKeyID, pushKey []byte
-		if err := rows.Scan(&p.PhoneID, &p.ProfileID, &p.PhoneSignPub, &p.PhoneNoisePub, &p.Name, &created, &seen, &pushKeyID, &pushKey); err != nil {
-			return nil, err
+		var paused int
+		if err := rows.Scan(&p.PhoneID, &p.ProfileID, &p.PhoneSignPub, &p.PhoneNoisePub, &p.Name, &created, &seen, &pushKeyID, &pushKey, &p.PushDefault, &paused, &pausedUntil); err != nil {
+			return nil, nil, err
 		}
 		if pushKeyID != nil {
 			p.PushKey = &PhonePushKey{ID: pushKeyID, Key: pushKey}
+		}
+		if !ValidPhonePushLevel(p.PushDefault) {
+			p.PushDefault = PhonePushLevelAll
+		}
+		p.PushPaused = paused != 0
+		if p.PushPaused && pausedUntil != "" {
+			parsed, err := time.Parse(time.RFC3339Nano, pausedUntil)
+			if !now.IsZero() && (err != nil || !parsed.After(now)) {
+				p.PushPaused = false
+				expired = append(expired, expiredPhonePause{phoneID: p.PhoneID, profileID: p.ProfileID, rawUntil: pausedUntil})
+			} else if err == nil {
+				p.PushPausedUntil = parsed
+			}
 		}
 		p.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		p.LastSeenAt, _ = time.Parse(time.RFC3339Nano, seen)
 		pairings = append(pairings, p)
 	}
-	return pairings, rows.Err()
+	return pairings, expired, rows.Err()
+}
+
+func (s *Store) purgeExpiredPhonePauses(expired []expiredPhonePause) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return
+	}
+	for _, row := range expired {
+		_, _ = s.db.Exec(`UPDATE phone_pairings SET push_paused = 0, push_paused_until = '' WHERE device_id = ? AND profile_id = ? AND push_paused = 1 AND push_paused_until = ?`,
+			row.phoneID, row.profileID, row.rawUntil)
+	}
+}
+
+func (s *Store) SetPhonePairingPushPrefs(phoneID, profileID, defaultLevel string, paused bool, pausedUntil time.Time, facts ...BusEvent) (bool, error) {
+	if !ValidPhonePushLevel(defaultLevel) {
+		return false, fmt.Errorf("invalid push level %q", defaultLevel)
+	}
+	if !paused {
+		pausedUntil = time.Time{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return false, sql.ErrConnDone
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`UPDATE phone_pairings SET push_default = ?, push_paused = ?, push_paused_until = ? WHERE device_id = ? AND profile_id = ?`,
+		defaultLevel, boolToInt(paused), formatOptionalTime(pausedUntil), phoneID, profileID)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if n > 0 {
+		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func (s *Store) AddPhonePairing(p PhonePairing) error {
@@ -109,6 +203,9 @@ func (s *Store) RemovePhonePairing(phoneID, profileID string, facts ...BusEvent)
 		return false, err
 	}
 	if _, err := tx.Exec(`DELETE FROM sent_phone_pushes WHERE phone_id = ? AND profile_id = ?`, phoneID, profileID); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(`DELETE FROM phone_push_bells WHERE device_id = ? AND profile_id = ?`, phoneID, profileID); err != nil {
 		return false, err
 	}
 	if n > 0 {

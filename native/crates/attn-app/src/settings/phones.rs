@@ -7,11 +7,11 @@ use std::collections::BTreeMap;
 use attn_client::{Connection, Slices};
 use attn_protocol::{
     PhoneLink, PhonePairBeginMessage, PhonePairCancelMessage, PhonePairing, PhonePairingCode,
-    PhonePairingRevokeMessage, PhonesGetMessage, Profile,
+    PhonePairingPushPrefsSetMessage, PhonePairingRevokeMessage, PhonesGetMessage, Profile,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, List, Notice, Section, SettingRow, Stack, Status};
-use attn_ui::system::{Button, ListRow, Reveal, Size, Type, words};
+use attn_ui::system::{Button, ListRow, Reveal, Segment, Segmented, Size, Type, words};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use rune::{El, Pixels, Tx};
 
@@ -160,17 +160,24 @@ fn cancel_quietly(state: &mut State, profile_id: String, tx: &mut Tx) {
     );
 }
 
-/// When the next pairing code shown runs out, in wall-clock milliseconds.
+/// When the next pairing code or displayed pause runs out, in wall-clock milliseconds.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
-    state
-        .facts
-        .phones
-        .as_ref()
+    let phones = state.facts.phones.as_ref().as_ref()?;
+    let codes = phones
+        .pairing_codes
         .iter()
-        .flat_map(|p| p.pairing_codes.iter())
-        .filter_map(|c| epoch_ms(&c.expires_at))
-        .filter(|at| *at > now_ms)
-        .min()
+        .filter_map(|c| epoch_ms(&c.expires_at));
+    let pauses = shown(state)
+        .then(|| {
+            phones
+                .pairings
+                .iter()
+                .filter(|p| p.push_paused == Some(true))
+                .filter_map(|p| p.push_paused_until.as_deref().and_then(epoch_ms))
+        })
+        .into_iter()
+        .flatten();
+    codes.chain(pauses).filter(|at| *at > now_ms).min()
 }
 
 fn failed(state: &mut State, profile_id: &str, why: String, cause: &Cause, tx: &mut Tx) {
@@ -276,8 +283,51 @@ fn link_text(link: &PhoneLink) -> (String, bool) {
     }
 }
 
-fn paired_phone(pairing: &PhonePairing, t: &Tokens) -> El {
-    let seen = if pairing.old_phone_app == Some(true) {
+const PUSH_DEFAULT_LEVELS: [(&str, &str); 3] =
+    [("all", "All"), ("attention", "Attention"), ("none", "Mute")];
+
+fn set_push_prefs(
+    state: &mut State,
+    device_id: &str,
+    profile_id: &str,
+    default_level: Option<&str>,
+    paused: Option<bool>,
+    tx: &mut Tx,
+) {
+    if state.requests.waits_for(|c| {
+        c["cmd"] == "phone_pairing_push_prefs_set"
+            && c["device_id"] == device_id
+            && c["profile_id"] == profile_id
+    }) {
+        return;
+    }
+    state.window.settings.phones.errors.remove(profile_id);
+    let (device, profile) = (device_id.to_owned(), profile_id.to_owned());
+    let level = default_level.map(str::to_owned);
+    let answered = profile.clone();
+    let cause = Cause::here(tx);
+    state.ask(
+        |request_id| PhonePairingPushPrefsSetMessage {
+            device_id: device,
+            profile_id: profile,
+            default_level: level,
+            paused,
+            request_id,
+            ..PhonePairingPushPrefsSetMessage::new()
+        },
+        move |state, answer, tx| {
+            if let Err(why) = answer.outcome() {
+                failed(state, &answered, why, &cause, tx);
+            }
+        },
+        tx,
+    );
+}
+
+fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> El {
+    let paused_until = pairing.push_paused_until.as_deref().and_then(epoch_ms);
+    let paused = pairing.push_paused == Some(true) && paused_until.is_none_or(|at| at > now_ms);
+    let base_seen = if pairing.old_phone_app == Some(true) {
         "Refused: its attn app is too old for this home. Update the attn app on this phone."
             .to_owned()
     } else if pairing.connected {
@@ -287,25 +337,69 @@ fn paired_phone(pairing: &PhonePairing, t: &Tokens) -> El {
             .map_or_else(|| pairing.last_seen_at.clone(), crate::calendar::date_time);
         format!("Last seen {at}")
     };
+    let seen = if paused {
+        match paused_until {
+            Some(at) => format!(
+                "{base_seen} · Paused until {}",
+                crate::calendar::time_of_day(at)
+            ),
+            None => format!("{base_seen} · Paused"),
+        }
+    } else {
+        base_seen
+    };
     let key = format!(
         "settings.phone.{}.{}",
         pairing.profile_id, pairing.device_id
     );
+    let chosen_default = pairing.push_default.as_deref().unwrap_or("all");
+    let default_control: El = Segmented::new(
+        format!("{key}.default"),
+        format!("Default notifications for {}", pairing.name),
+    )
+    .options(PUSH_DEFAULT_LEVELS.iter().map(|&(value, label)| {
+        let (device, profile) = (pairing.device_id.clone(), pairing.profile_id.clone());
+        let is_chosen = value == chosen_default;
+        Segment::new(format!("{key}.default.{value}"), label)
+            .chosen(is_chosen)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                if !is_chosen {
+                    set_push_prefs(state, &device, &profile, Some(value), None, tx);
+                }
+            })
+    }))
+    .build(t)
+    .into();
+    let (pause_device, pause_profile) = (pairing.device_id.clone(), pairing.profile_id.clone());
+    let pause_button: El = Button::new(if paused { "Resume" } else { "Pause" })
+        .size(Size::Compact)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            set_push_prefs(
+                state,
+                &pause_device,
+                &pause_profile,
+                None,
+                Some(!paused),
+                tx,
+            )
+        })
+        .build(t)
+        .key(format!("{key}.pause"))
+        .into();
     let (device, profile) = (pairing.device_id.clone(), pairing.profile_id.clone());
+    let revoke_button: El = Button::new("Revoke")
+        .size(Size::Compact)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| revoke(state, &device, &profile, tx))
+        .build(t)
+        .key(format!("{key}.revoke"))
+        .into();
     ListRow::new(key.clone(), pairing.name.clone())
         .still()
         .wrap()
         .title(pairing.name.clone())
         .subtitle_keyed(format!("{key}.seen"), seen, t)
         .controls(
-            [Button::new("Revoke")
-                .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    revoke(state, &device, &profile, tx)
-                })
-                .build(t)
-                .key(format!("{key}.revoke"))
-                .into()],
+            [default_control, pause_button, revoke_button],
             Reveal::Always,
         )
         .build(t)
@@ -387,7 +481,11 @@ fn profile_block(
                 format!("settings.phones.{}.list", profile.id),
                 format!("Phones paired with {}", profile.name),
             )
-            .rows(paired.into_iter().map(|p| paired_phone(p, t)))
+            .rows(
+                paired
+                    .into_iter()
+                    .map(|p| paired_phone(p, state.window.now_ms, t)),
+            )
             .build(t),
         );
     }

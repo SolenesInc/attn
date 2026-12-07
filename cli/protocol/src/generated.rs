@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e305e3a84cd1";
+pub const PROTOCOL_VERSION: &str = "1dc651f8f7a2";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9569,6 +9569,12 @@ pub struct PhonePairing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub old_phone_app: Option<bool>,
     pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_default: Option<PhonePushLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_paused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_paused_until: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhonePairingCode {
@@ -9577,6 +9583,47 @@ pub struct PhonePairingCode {
     pub old_phone_app: Option<bool>,
     pub profile_id: String,
     pub qr: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhonePairingPushPrefsSetMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_level: Option<PhonePushLevel>,
+    pub device_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_until: Option<String>,
+    pub profile_id: String,
+    pub request_id: String,
+}
+
+impl PhonePairingPushPrefsSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "phone_pairing_push_prefs_set".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhonePairingPushPrefsSetResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl PhonePairingPushPrefsSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "phone_pairing_push_prefs_set_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhonePairingRevokeMessage {
@@ -9613,6 +9660,7 @@ impl PhonePairingRevokeResultMessage {
         }
     }
 }
+pub type PhonePushLevel = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhonesGetMessage {
     pub cmd: String,
@@ -13232,6 +13280,8 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_requests: Option<Vec<SessionPullRequest>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_bell: Option<SessionPushBell>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_origin: Option<String>,
@@ -13886,6 +13936,83 @@ impl SessionPullRequestSaveMessage {
     pub fn new() -> Self {
         Self {
             cmd: "session_pull_request_save".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionPushBell {
+    pub level: PhonePushLevel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionPushBellClearMessage {
+    pub cmd: String,
+    pub request_id: String,
+    pub session_id: SessionID,
+}
+
+impl SessionPushBellClearMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "session_push_bell_clear".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionPushBellClearResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl SessionPushBellClearResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "session_push_bell_clear_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionPushBellSetMessage {
+    pub cmd: String,
+    pub level: PhonePushLevel,
+    pub request_id: String,
+    pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+}
+
+impl SessionPushBellSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "session_push_bell_set".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionPushBellSetResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl SessionPushBellSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "session_push_bell_set_result".to_string(),
             ..Self::default()
         }
     }

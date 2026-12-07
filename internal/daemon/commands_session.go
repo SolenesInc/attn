@@ -27,6 +27,7 @@ func (d *Daemon) sessionCommands() map[string]command.Handler {
 		}),
 		"session rename":  command.Typed(d.runSessionRename),
 		"session routing": command.Typed(d.runSessionRouting),
+		"session bell":    command.Typed(d.runSessionBell),
 		"session reopen":  command.Typed(d.runSessionReopen),
 	}
 }
@@ -264,6 +265,64 @@ func (d *Daemon) runSessionRouting(ctx context.Context, c command.Caller, a comm
 		return fmt.Sprintf("%s routing cleared; the chain above or delegation.routing decides", shortSessionID(id)), nil
 	}
 	return fmt.Sprintf("%s delegates to %s", shortSessionID(id), stored), nil
+}
+
+func (d *Daemon) runSessionBell(ctx context.Context, c command.Caller, a command.SessionBellArgs) (any, error) {
+	level := strings.TrimSpace(a.Level)
+	rawUntil := strings.TrimSpace(a.Until)
+	if a.Clear && (level != "" || rawUntil != "") {
+		return nil, command.Usage("{clear} does not take a level or {until}")
+	}
+	if level == "" && rawUntil != "" {
+		return nil, command.Usage("{until} requires a level (all, attention or none)")
+	}
+	id, err := d.liveSessionInScope(c, protocol.SessionID(a.Target))
+	if err != nil {
+		return nil, err
+	}
+	session := d.store.Get(id)
+	if session == nil {
+		return nil, fmt.Errorf("unknown live session %s", id)
+	}
+	if a.Clear {
+		if _, err := d.clearSessionPushBell(session.ProfileID, "", id); err != nil {
+			return nil, err
+		}
+		return fmt.Sprintf("%s bell cleared", shortSessionID(id)), nil
+	}
+	if level == "" {
+		bells, err := d.store.LiveSessionPhonePushBells(session.ProfileID, string(id), d.clock.Now())
+		if err != nil {
+			return nil, err
+		}
+		bell, ok := store.EffectivePhonePushBell(bells, "")
+		if !ok {
+			return fmt.Sprintf("%s bell default", shortSessionID(id)), nil
+		}
+		if !bell.Until.IsZero() {
+			return fmt.Sprintf("%s bell %s until %s", shortSessionID(id), bell.Level, bell.Until.UTC().Format(time.RFC3339)), nil
+		}
+		return fmt.Sprintf("%s bell %s", shortSessionID(id), bell.Level), nil
+	}
+	if !store.ValidPhonePushLevel(level) {
+		return nil, command.Usage("bell level is all, attention or none, not %q", level)
+	}
+	var until *time.Time
+	if rawUntil != "" {
+		at, err := sessionSnoozeInstant(rawUntil, d.clock.Now())
+		if err != nil {
+			return nil, err
+		}
+		utc := at.UTC()
+		until = &utc
+	}
+	if err := d.setSessionPushBell(session.ProfileID, "", id, level, until); err != nil {
+		return nil, err
+	}
+	if until != nil {
+		return fmt.Sprintf("%s bell %s until %s", shortSessionID(id), level, until.Format(time.RFC3339)), nil
+	}
+	return fmt.Sprintf("%s bell %s", shortSessionID(id), level), nil
 }
 
 func (d *Daemon) runSessionSnooze(ctx context.Context, c command.Caller, a command.SessionSnoozeArgs) (any, error) {

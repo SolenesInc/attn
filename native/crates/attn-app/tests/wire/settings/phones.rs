@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use attn_protocol::{
     InitialStateMessage, PhoneLink, PhonePairBeginResultMessage, PhonePairCancelResultMessage,
-    PhonePairing, PhonePairingCode, PhonePairingRevokeResultMessage, PhonesUpdatedMessage, Profile,
+    PhonePairing, PhonePairingCode, PhonePairingPushPrefsSetResultMessage,
+    PhonePairingRevokeResultMessage, PhonesUpdatedMessage, Profile,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -453,4 +454,108 @@ fn a_second_revoke_before_the_answer_sends_nothing() {
     click(&mut world, "settings.phone.work.device-1.revoke");
     click(&mut world, "settings.phone.work.device-1.revoke");
     assert_eq!(world.daemon.sent_of("phone_pairing_revoke").len(), 1);
+}
+
+#[test]
+fn changes_pairing_push_default_and_toggles_pause_with_timed_expiry_and_refusal() {
+    let (daemon, listed) = home(phones(vec![], vec![phone(true)]));
+    let current = listed.clone();
+    daemon.on("phone_pairing_push_prefs_set", move |req| {
+        let mut guard = current.lock().unwrap();
+        let entry = &mut guard.pairings[0];
+        if let Some(level) = req["default_level"].as_str() {
+            entry.push_default = Some(level.to_owned());
+        }
+        if let Some(paused) = req["paused"].as_bool() {
+            entry.push_paused = if paused { Some(true) } else { None };
+            entry.push_paused_until = None;
+        }
+        vec![
+            message(PhonePairingPushPrefsSetResultMessage {
+                success: true,
+                ..PhonePairingPushPrefsSetResultMessage::new()
+            }),
+            message(guard.clone()),
+        ]
+    });
+    let mut world = World::start(daemon);
+    on_phones(&mut world);
+    let row = "settings.phone.work.device-1";
+
+    click(&mut world, &format!("{row}.default.attention"));
+    let sent = world.daemon.sent_of("phone_pairing_push_prefs_set");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["device_id"], "device-1");
+    assert_eq!(sent[0]["profile_id"], "work");
+    assert_eq!(sent[0]["default_level"], "attention");
+    assert!(sent[0].get("paused").is_none());
+
+    click(&mut world, &format!("{row}.default.attention"));
+    assert_eq!(
+        world.daemon.sent_of("phone_pairing_push_prefs_set").len(),
+        1,
+        "clicking the already-selected default level sends nothing"
+    );
+
+    click(&mut world, &format!("{row}.pause"));
+    let sent = world.daemon.sent_of("phone_pairing_push_prefs_set");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["paused"], true);
+    assert_eq!(
+        named(&world, &format!("{row}.seen")).as_deref(),
+        Some("Connected now · Paused")
+    );
+    assert_eq!(
+        named(&world, &format!("{row}.pause")).as_deref(),
+        Some("Resume")
+    );
+
+    click(&mut world, &format!("{row}.pause"));
+    let sent = world.daemon.sent_of("phone_pairing_push_prefs_set");
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[2]["paused"], false);
+    assert_eq!(
+        named(&world, &format!("{row}.seen")).as_deref(),
+        Some("Connected now")
+    );
+    assert_eq!(
+        named(&world, &format!("{row}.pause")).as_deref(),
+        Some("Pause")
+    );
+
+    let mut timed = phone(true);
+    timed.push_default = Some("attention".into());
+    timed.push_paused = Some(true);
+    timed.push_paused_until = Some(EXPIRES_AT.into());
+    world.daemon.emit(phones(vec![], vec![timed]));
+    world.settle();
+    assert!(
+        named(&world, &format!("{row}.seen"))
+            .unwrap()
+            .contains("Paused until "),
+        "timed pause shows its deadline"
+    );
+    world.advance(Duration::from_secs(10 * 60 + 1));
+    assert_eq!(
+        named(&world, &format!("{row}.seen")).as_deref(),
+        Some("Connected now")
+    );
+    assert_eq!(
+        named(&world, &format!("{row}.pause")).as_deref(),
+        Some("Pause")
+    );
+
+    world.daemon.on("phone_pairing_push_prefs_set", |_| {
+        message(PhonePairingPushPrefsSetResultMessage {
+            success: false,
+            error: Some("pairing gone".into()),
+            ..PhonePairingPushPrefsSetResultMessage::new()
+        })
+    });
+    click(&mut world, &format!("{row}.default.none"));
+    assert_eq!(
+        named(&world, "settings.phones.work.error").as_deref(),
+        Some("pairing gone")
+    );
+    assert!(world.runtime_is_at_rest());
 }

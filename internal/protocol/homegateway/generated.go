@@ -487,12 +487,145 @@ type HomeGatewayProfile struct {
 	Name string `json:"name"`
 }
 
+type HomeGatewayPushBell struct {
+	// Level corresponds to the JSON schema field "level".
+	Level HomeGatewayPushLevel `json:"level"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope HomeGatewayPushBellScope `json:"scope"`
+
+	// Until corresponds to the JSON schema field "until".
+	Until *time.Time `json:"until,omitempty,omitzero"`
+}
+
+type HomeGatewayPushBellClear struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope HomeGatewayPushBellScope `json:"scope"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayPushBellClearResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayPushBellScope string
+
+const HomeGatewayPushBellScopePhone HomeGatewayPushBellScope = "phone"
+const HomeGatewayPushBellScopeSession HomeGatewayPushBellScope = "session"
+const HomeGatewayPushBellScopeUnknown HomeGatewayPushBellScope = "unknown"
+
+type HomeGatewayPushBellSet struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Level corresponds to the JSON schema field "level".
+	Level HomeGatewayPushLevel `json:"level"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope HomeGatewayPushBellScope `json:"scope"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+
+	// Until corresponds to the JSON schema field "until".
+	Until *time.Time `json:"until,omitempty,omitzero"`
+}
+
+type HomeGatewayPushBellSetResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayPushKey struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
 	// Key corresponds to the JSON schema field "key".
 	Key string `json:"key"`
+}
+
+type HomeGatewayPushLevel string
+
+const HomeGatewayPushLevelAll HomeGatewayPushLevel = "all"
+const HomeGatewayPushLevelAttention HomeGatewayPushLevel = "attention"
+const HomeGatewayPushLevelNone HomeGatewayPushLevel = "none"
+const HomeGatewayPushLevelUnknown HomeGatewayPushLevel = "unknown"
+
+type HomeGatewayPushPrefs struct {
+	// DefaultLevel corresponds to the JSON schema field "default_level".
+	DefaultLevel HomeGatewayPushLevel `json:"default_level"`
+
+	// Paused corresponds to the JSON schema field "paused".
+	Paused *bool `json:"paused,omitempty,omitzero"`
+
+	// PausedUntil corresponds to the JSON schema field "paused_until".
+	PausedUntil *time.Time `json:"paused_until,omitempty,omitzero"`
+}
+
+type HomeGatewayPushPrefsEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// PushPrefs corresponds to the JSON schema field "push_prefs".
+	PushPrefs HomeGatewayPushPrefs `json:"push_prefs"`
+}
+
+type HomeGatewayPushPrefsSet struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DefaultLevel corresponds to the JSON schema field "default_level".
+	DefaultLevel *HomeGatewayPushLevel `json:"default_level,omitempty,omitzero"`
+
+	// Paused corresponds to the JSON schema field "paused".
+	Paused *bool `json:"paused,omitempty,omitzero"`
+
+	// PausedUntil corresponds to the JSON schema field "paused_until".
+	PausedUntil *time.Time `json:"paused_until,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayPushPrefsSetResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 }
 
 type HomeGatewayRefused struct {
@@ -781,6 +914,9 @@ type HomeGatewaySession struct {
 	// Offline corresponds to the JSON schema field "offline".
 	Offline bool `json:"offline"`
 
+	// PushBell corresponds to the JSON schema field "push_bell".
+	PushBell *HomeGatewayPushBell `json:"push_bell,omitempty,omitzero"`
+
 	// ScrollToBottom corresponds to the JSON schema field "scroll_to_bottom".
 	ScrollToBottom *string `json:"scroll_to_bottom,omitempty,omitzero"`
 
@@ -908,6 +1044,9 @@ type HomeGatewayWelcome struct {
 
 	// PushKey corresponds to the JSON schema field "push_key".
 	PushKey *HomeGatewayPushKey `json:"push_key,omitempty,omitzero"`
+
+	// PushPrefs corresponds to the JSON schema field "push_prefs".
+	PushPrefs *HomeGatewayPushPrefs `json:"push_prefs,omitempty,omitzero"`
 }
 
 type SubmitPrompt struct {

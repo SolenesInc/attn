@@ -3,7 +3,14 @@ import { Draft, PhoneAsk } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, Verb } from 'attn-phone-core/garden/seed'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
-import { CrewMemberBetweenSessions, Home, QueueSession } from 'attn-phone-core/queue'
+import {
+  CrewMemberBetweenSessions,
+  Home,
+  KnownPushBellScope,
+  KnownPushLevel,
+  PushPrefs,
+  QueueSession,
+} from 'attn-phone-core/queue'
 import { terminalKeys } from 'attn-phone-core/terminal/keys'
 import { Schema } from 'effect'
 import { PushToken } from 'attn-phone-core/push'
@@ -89,6 +96,12 @@ export type OpenSession = typeof OpenSession.Type
 export const PushSync = Schema.Struct({ sessions: Schema.Boolean, asks: Schema.Boolean })
 export type PushSync = typeof PushSync.Type
 
+export const PushControlState = Schema.Union([
+  Schema.Struct({ status: Schema.Literal('sending') }),
+  Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String }),
+])
+export type PushControlState = typeof PushControlState.Type
+
 export const OwnerModel = Schema.Struct({
   composers: Schema.Record(Schema.String, Composer),
   dark: Schema.Boolean,
@@ -116,6 +129,8 @@ export const OwnerModel = Schema.Struct({
   pushNote: Schema.String,
   pushRefusals: Schema.Record(Schema.String, Schema.String),
   pushSync: Schema.Record(Schema.String, PushSync),
+  pushBellRequests: Schema.Record(Schema.String, PushControlState),
+  pushPrefsRequests: Schema.Record(Schema.String, PushControlState),
 })
 export type OwnerModel = typeof OwnerModel.Type
 
@@ -137,7 +152,9 @@ const ownerCases = {
     api: Schema.Finite,
     homeName: Schema.String,
     profileName: Schema.String,
+    pushPrefs: Schema.optionalKey(PushPrefs),
   },
+  ReceivedPushPrefs: { pairingId: Schema.String, pushPrefs: PushPrefs },
   ReceivedSessions: {
     pairingId: Schema.String,
     sessions: Schema.Array(QueueSession),
@@ -197,6 +214,22 @@ const ownerCases = {
   PressedAddNote: Seeded,
   SucceededAddNote: { key: Schema.String, text: Schema.String },
   FailedAddNote: { key: Schema.String, message: Schema.String },
+  PressedSetPushBell: {
+    ...Sessioned,
+    level: KnownPushLevel,
+    scope: KnownPushBellScope,
+    durationMs: Schema.NullOr(Schema.Finite),
+  },
+  PressedClearPushBell: { ...Sessioned, scope: KnownPushBellScope },
+  SucceededPushBell: { key: Schema.String },
+  FailedPushBell: { key: Schema.String, message: Schema.String },
+  PressedSetPushPrefs: {
+    pairingId: Schema.String,
+    defaultLevel: Schema.optionalKey(KnownPushLevel),
+    paused: Schema.optionalKey(Schema.Boolean),
+  },
+  SucceededPushPrefs: { pairingId: Schema.String },
+  FailedPushPrefs: { pairingId: Schema.String, message: Schema.String },
   ShowedSeeds: { markdowns: Schema.Array(Schema.Array(Schema.String)) },
 }
 
@@ -245,6 +278,9 @@ const screenCases = {
   TappedTerminal: {},
   ChangedKeyboard: { height: Schema.Finite },
   ChangedTerminalStatus: { text: Schema.String },
+  PressedToggleBellMenu: {},
+  PressedBellScope: { scope: KnownPushBellScope },
+  PressedBellDuration: { durationMs: Schema.NullOr(Schema.Finite) },
 }
 
 export const OwnerMessage = UiSchema.TaggedEnum(ownerCases)

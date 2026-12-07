@@ -1042,6 +1042,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.life.Go("handlePhonePairCancel", func() { d.handlePhonePairCancel(client, msg.(*protocol.PhonePairCancelMessage)) })
 	case protocol.CmdPhonePairingRevoke:
 		d.life.Go("handlePhonePairingRevoke", func() { d.handlePhonePairingRevoke(client, msg.(*protocol.PhonePairingRevokeMessage)) })
+	case protocol.CmdPhonePairingPushPrefsSet:
+		d.life.Go("handlePhonePairingPushPrefsSet", func() { d.handlePhonePairingPushPrefsSet(client, msg.(*protocol.PhonePairingPushPrefsSetMessage)) })
+	case protocol.CmdSessionPushBellSet:
+		d.life.Go("handleSessionPushBellSet", func() { d.handleSessionPushBellSet(client, msg.(*protocol.SessionPushBellSetMessage)) })
+	case protocol.CmdSessionPushBellClear:
+		d.life.Go("handleSessionPushBellClear", func() { d.handleSessionPushBellClear(client, msg.(*protocol.SessionPushBellClearMessage)) })
 	case protocol.CmdSetVentKind:
 		d.life.Go("handleSetVentKind", func() { d.handleSetVentKind(client, msg.(*protocol.SetVentKindMessage)) })
 	case protocol.CmdNotificationMarkRead:

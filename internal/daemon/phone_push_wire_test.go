@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -880,4 +881,511 @@ func TestPhonePushSentLedgerSurvivesRestart(t *testing.T) {
 		t.Fatalf("ask_answer after restart: %s", *answered.Error)
 	}
 	phone.expectClear(profileID, "a:"+asked.ID)
+}
+
+func awaitPhoneEvent[T any](t *testing.T, sock *testworld.PhoneSocket, event string, match func(T) bool) T {
+	t.Helper()
+	for {
+		raw, err := sock.Next()
+		if err != nil {
+			t.Fatalf("waiting for phone event %s: %v", event, err)
+		}
+		var head struct {
+			Event string `json:"event"`
+		}
+		if err := json.Unmarshal(raw, &head); err != nil || head.Event != event {
+			continue
+		}
+		var msg T
+		if err := json.Unmarshal(raw, &msg); err != nil {
+			t.Fatalf("decoding %s: %v (%s)", event, err, raw)
+		}
+		if match == nil || match(msg) {
+			return msg
+		}
+	}
+}
+
+func openPushFrom(t *testing.T, push testworld.Push, phones map[string]*testworld.Phone) (string, testworld.PushNote) {
+	t.Helper()
+	for name, phone := range phones {
+		if note, err := phone.OpenPush(push); err == nil {
+			return name, note
+		}
+	}
+	t.Fatalf("push for unexpected device %s could not be opened by any test phone", push.Device)
+	return "", testworld.PushNote{}
+}
+
+func awaitNextNonSilentPush(t *testing.T, cloud *testworld.Cloud, phones map[string]*testworld.Phone) (string, testworld.PushNote) {
+	t.Helper()
+	timer := time.NewTimer(fakeagent.HangGuard)
+	defer timer.Stop()
+	for {
+		select {
+		case push := <-cloud.Pushes():
+			if push.Silent {
+				continue
+			}
+			return openPushFrom(t, push, phones)
+		case <-timer.C:
+			t.Fatalf("no non-silent push arrived within fakeagent.HangGuard=%s", fakeagent.HangGuard)
+			return "", testworld.PushNote{}
+		}
+	}
+}
+
+func assertNoPendingNonSilentPush(t *testing.T, cloud *testworld.Cloud, phones map[string]*testworld.Phone) {
+	t.Helper()
+	for {
+		select {
+		case push := <-cloud.Pushes():
+			if push.Silent {
+				continue
+			}
+			name, note := openPushFrom(t, push, phones)
+			t.Fatalf("unexpected push to %s: %s %q", name, note.Kind, note.Text)
+		default:
+			return
+		}
+	}
+}
+
+func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) {
+	cloud := testworld.StartCloud(t)
+	w := &world{World: prepareWorld(t, fakeagent.Claude)}
+	t.Setenv(config.CloudURLEnv, cloud.HomeURL)
+	w.start()
+	app, cli := w.TrustedApp(), w.Client()
+	setSetting(t, app, "queue_mode_enabled", "true")
+	setSetting(t, app, "auto_approve_enabled", "false")
+	setSetting(t, app, "asks_enabled", "true")
+	setSetting(t, app, "phone_access_enabled", "true")
+	testworld.Await(app, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State == protocol.PhoneLinkStateConnected
+	})
+
+	phoneA := &pushedPhone{t: t, cloud: cloud, phone: testworld.NewPhone(t, cloud, "iPhone A")}
+	sockA := phoneA.pair(app, pairHybrid)
+	sockA.RegisterForPush()
+	if phoneA.welcome.PushPrefs == nil || phoneA.welcome.PushPrefs.DefaultLevel != homegateway.HomeGatewayPushLevelAll || protocol.Deref(phoneA.welcome.PushPrefs.Paused) {
+		t.Fatalf("api 16 welcome.push_prefs = %+v, want default_level=all unpaused", phoneA.welcome.PushPrefs)
+	}
+
+	phoneB := &pushedPhone{t: t, cloud: cloud, phone: testworld.NewPhone(t, cloud, "iPhone B")}
+	sockB := phoneB.pair(app, pairHybrid)
+	sockB.RegisterForPush()
+
+	oldPhone := testworld.NewPhone(t, cloud, "Old iPhone")
+	oldQR := phonePairingQR(t, app)
+	oldSock, err := oldPhone.DialToPair(oldQR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := oldSock.Pair(oldQR); err != nil {
+		t.Fatal(err)
+	}
+	oldSock.Send(homegateway.HomeGatewayHello{Cmd: "hello", API: 15, DeviceID: oldPhone.PhoneID()})
+	oldWelcomeRaw, err := oldSock.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(oldWelcomeRaw), `"push_prefs"`) {
+		t.Fatalf("api 15 welcome unexpectedly carried push_prefs: %s", oldWelcomeRaw)
+	}
+	// Revoke oldPhone after verifying api 15 welcome, OR keep connected as api 15 without push token so pushes only target A/B.
+	// Note: oldPhone did not register for push, so check we exclude it cleanly by revoking after checking api 15 sessions gating.
+
+	phones := map[string]*testworld.Phone{
+		phoneA.phone.PhoneID(): phoneA.phone,
+		phoneB.phone.PhoneID(): phoneB.phone,
+		oldPhone.PhoneID():     oldPhone,
+	}
+	profileID := app.SelectedProfile()
+
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+	settled := settleFromApp(app, owed)
+
+	// Cross-profile isolation: create a second profile and confirm phoneA cannot set/clear its session bell.
+	workApp := w.AppOn(createProfile(app, "Work").ID)
+	workSession := w.Spawn(workApp, fakeagent.Claude, w.Path("work-repo"))
+	w.Launched(workSession)
+
+	sockA.Send(homegateway.HomeGatewayPushBellSet{
+		Cmd: "push_bell_set", RequestID: "xprof-set", SessionID: workSession,
+		Level: homegateway.HomeGatewayPushLevelNone, Scope: homegateway.HomeGatewayPushBellScopeSession,
+	})
+	xSet := awaitPhoneEvent(t, sockA, "push_bell_set_result", func(m homegateway.HomeGatewayPushBellSetResult) bool { return m.RequestID == "xprof-set" })
+	if xSet.Error == nil {
+		t.Fatal("phoneA set push bell on another profile's session without error")
+	}
+	sockA.Send(homegateway.HomeGatewayPushBellClear{
+		Cmd: "push_bell_clear", RequestID: "xprof-clear", SessionID: workSession,
+		Scope: homegateway.HomeGatewayPushBellScopeSession,
+	})
+	xClear := awaitPhoneEvent(t, sockA, "push_bell_clear_result", func(m homegateway.HomeGatewayPushBellClearResult) bool { return m.RequestID == "xprof-clear" })
+	if xClear.Error == nil {
+		t.Fatal("phoneA cleared push bell on another profile's session without error")
+	}
+
+	// Set phoneA default=attention via Home Gateway, phoneB default=none via desktop WS.
+	attnLevel := homegateway.HomeGatewayPushLevelAttention
+	sockA.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: "prefs-a", DefaultLevel: &attnLevel})
+	prefsARes := awaitPhoneEvent(t, sockA, "push_prefs_set_result", func(m homegateway.HomeGatewayPushPrefsSetResult) bool { return m.RequestID == "prefs-a" })
+	if prefsARes.Error != nil {
+		t.Fatalf("push_prefs_set A: %s", *prefsARes.Error)
+	}
+	awaitPhoneEvent(t, sockA, "push_prefs", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
+		return m.PushPrefs.DefaultLevel == homegateway.HomeGatewayPushLevelAttention
+	})
+
+	noneLevel := protocol.PhonePushLevelNone
+	prefsBRes := testworld.Request(app, protocol.PhonePairingPushPrefsSetMessage{
+		Cmd: protocol.CmdPhonePairingPushPrefsSet, RequestID: "prefs-b",
+		DeviceID: phoneB.phone.PhoneID(), ProfileID: profileID, DefaultLevel: &noneLevel,
+	}, protocol.EventPhonePairingPushPrefsSetResult, func(m protocol.PhonePairingPushPrefsSetResultMessage) bool { return m.RequestID == "prefs-b" })
+	if !prefsBRes.Success {
+		t.Fatalf("phone_pairing_push_prefs_set B: %s", protocol.Deref(prefsBRes.Error))
+	}
+	awaitPhoneEvent(t, sockB, "push_prefs", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
+		return m.PushPrefs.DefaultLevel == homegateway.HomeGatewayPushLevelNone
+	})
+
+	// Set oldPhone default=none too so it never receives unexpected pushes during A/B assertions,
+	// and verify api 15 phone gets neither push_prefs event nor push_bell field on sessions.
+	oldPrefsRes := testworld.Request(app, protocol.PhonePairingPushPrefsSetMessage{
+		Cmd: protocol.CmdPhonePairingPushPrefsSet, RequestID: "prefs-old",
+		DeviceID: oldPhone.PhoneID(), ProfileID: profileID, DefaultLevel: &noneLevel,
+	}, protocol.EventPhonePairingPushPrefsSetResult, func(m protocol.PhonePairingPushPrefsSetResultMessage) bool { return m.RequestID == "prefs-old" })
+	if !oldPrefsRes.Success {
+		t.Fatalf("phone_pairing_push_prefs_set old: %s", protocol.Deref(oldPrefsRes.Error))
+	}
+
+	// Set all-phones session bell = all via desktop WS; confirm desktop, api 16 phones see it, api 15 omits it.
+	beforeBell := len(app.Log())
+	bellSet := testworld.Request(app, protocol.SessionPushBellSetMessage{
+		Cmd: protocol.CmdSessionPushBellSet, RequestID: "bell-all",
+		SessionID: protocol.SessionID(session), Level: protocol.PhonePushLevelAll,
+	}, protocol.EventSessionPushBellSetResult, func(m protocol.SessionPushBellSetResultMessage) bool { return m.RequestID == "bell-all" })
+	if !bellSet.Success {
+		t.Fatalf("session_push_bell_set: %s", protocol.Deref(bellSet.Error))
+	}
+	testworld.AwaitSince(app, beforeBell, protocol.EventSessionStateChanged, func(e protocol.WebSocketEvent) bool {
+		return e.Session != nil && string(e.Session.ID) == session && e.Session.PushBell != nil && e.Session.PushBell.Level == protocol.PhonePushLevelAll
+	})
+	awaitPhoneEvent(t, sockA, "sessions", func(m homegateway.HomeGatewaySessions) bool {
+		for _, s := range m.Sessions {
+			if s.ID == session && s.PushBell != nil && s.PushBell.Level == homegateway.HomeGatewayPushLevelAll && s.PushBell.Scope == homegateway.HomeGatewayPushBellScopeSession {
+				return true
+			}
+		}
+		return false
+	})
+	awaitPhoneEvent(t, sockB, "sessions", func(m homegateway.HomeGatewaySessions) bool {
+		for _, s := range m.Sessions {
+			if s.ID == session && s.PushBell != nil && s.PushBell.Level == homegateway.HomeGatewayPushLevelAll && s.PushBell.Scope == homegateway.HomeGatewayPushBellScopeSession {
+				return true
+			}
+		}
+		return false
+	})
+	oldSock.Send(homegateway.HomeGatewayPing{Cmd: "ping"})
+	for {
+		raw, err := oldSock.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"push_prefs"`) || strings.Contains(string(raw), `"push_bell"`) {
+			t.Fatalf("api 15 phone received api 16 push fields/event: %s", raw)
+		}
+		if strings.Contains(string(raw), `"event":"pong"`) {
+			break
+		}
+	}
+	// Revoke oldPhone so subsequent pushes only target phoneA and phoneB.
+	revokeOld := testworld.Request(app, protocol.PhonePairingRevokeMessage{
+		Cmd: protocol.CmdPhonePairingRevoke, RequestID: "rev-old",
+		DeviceID: oldPhone.PhoneID(), ProfileID: profileID,
+	}, protocol.EventPhonePairingRevokeResult, func(m protocol.PhonePairingRevokeResultMessage) bool { return m.RequestID == "rev-old" })
+	if !revokeOld.Success {
+		t.Fatalf("revoke oldPhone: %s", protocol.Deref(revokeOld.Error))
+	}
+
+	// Override phoneA per-phone bell = none (beats session bell = all).
+	sockA.Send(homegateway.HomeGatewayPushBellSet{
+		Cmd: "push_bell_set", RequestID: "bell-a-none", SessionID: session,
+		Level: homegateway.HomeGatewayPushLevelNone, Scope: homegateway.HomeGatewayPushBellScopePhone,
+	})
+	if res := awaitPhoneEvent(t, sockA, "push_bell_set_result", func(m homegateway.HomeGatewayPushBellSetResult) bool { return m.RequestID == "bell-a-none" }); res.Error != nil {
+		t.Fatalf("push_bell_set phoneA: %s", *res.Error)
+	}
+	awaitPhoneEvent(t, sockA, "sessions", func(m homegateway.HomeGatewaySessions) bool {
+		for _, s := range m.Sessions {
+			if s.ID == session && s.PushBell != nil && s.PushBell.Level == homegateway.HomeGatewayPushLevelNone && s.PushBell.Scope == homegateway.HomeGatewayPushBellScopePhone {
+				return true
+			}
+		}
+		return false
+	})
+
+	// Routine waiting stop: phoneB (session:all > default:none) gets it; phoneA (phone:none > session:all) does not.
+	stopped := userRunStops(app, agent, settled, "status?", "Done with patch. <!-- attn:state=waiting_input -->")
+	dev, note := awaitNextNonSilentPush(t, cloud, phones)
+	if dev != phoneB.phone.PhoneID() || note.Kind != "waiting" || note.Text != "Done with patch." {
+		t.Fatalf("got push to %s (%+v), want phoneB waiting", dev, note)
+	}
+	assertNoPendingNonSilentPush(t, cloud, phones)
+	settled = settleFromApp(app, stopped)
+
+	// Pause phoneB: pause beats session:all and per-phone:all!
+	pausedTrue := true
+	sockB.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: "pause-b", Paused: &pausedTrue})
+	if res := awaitPhoneEvent(t, sockB, "push_prefs_set_result", func(m homegateway.HomeGatewayPushPrefsSetResult) bool { return m.RequestID == "pause-b" }); res.Error != nil {
+		t.Fatalf("pause phoneB: %s", *res.Error)
+	}
+	awaitPhoneEvent(t, sockB, "push_prefs", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
+		return protocol.Deref(m.PushPrefs.Paused)
+	})
+
+	// Clear phoneA's phone bell -> falls back to session:all, then clear session bell -> falls back to phoneA default:attention!
+	sockA.Send(homegateway.HomeGatewayPushBellClear{
+		Cmd: "push_bell_clear", RequestID: "clear-a", SessionID: session, Scope: homegateway.HomeGatewayPushBellScopePhone,
+	})
+	awaitPhoneEvent(t, sockA, "push_bell_clear_result", func(m homegateway.HomeGatewayPushBellClearResult) bool { return m.RequestID == "clear-a" })
+	awaitPhoneEvent(t, sockA, "sessions", func(m homegateway.HomeGatewaySessions) bool {
+		for _, s := range m.Sessions {
+			if s.ID == session && s.PushBell != nil && s.PushBell.Level == homegateway.HomeGatewayPushLevelAll && s.PushBell.Scope == homegateway.HomeGatewayPushBellScopeSession {
+				return true
+			}
+		}
+		return false
+	})
+	beforeClear := len(app.Log())
+	cleared := testworld.Request(app, protocol.SessionPushBellClearMessage{
+		Cmd: protocol.CmdSessionPushBellClear, RequestID: "clear-sess", SessionID: protocol.SessionID(session),
+	}, protocol.EventSessionPushBellClearResult, func(m protocol.SessionPushBellClearResultMessage) bool { return m.RequestID == "clear-sess" })
+	if !cleared.Success {
+		t.Fatalf("session_push_bell_clear: %s", protocol.Deref(cleared.Error))
+	}
+	testworld.AwaitSince(app, beforeClear, protocol.EventSessionStateChanged, func(e protocol.WebSocketEvent) bool {
+		return e.Session != nil && string(e.Session.ID) == session && e.Session.PushBell == nil
+	})
+
+	// phoneA is default:attention, phoneB is paused.
+	// 1) Routine waiting stop -> neither phone gets it.
+	stopped = userRunStops(app, agent, settled, "check lint", "Lint clean. <!-- attn:state=waiting_input -->")
+	// 2) Open an ask -> phoneA gets it (proving routine waiting before it was dropped!), phoneB stays paused.
+	asked, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nDeploy?\n- [ ] Yes\n:::\n", "", w.Path(session))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, note = awaitNextNonSilentPush(t, cloud, phones)
+	if dev != phoneA.phone.PhoneID() || note.Kind != "ask" || note.AskID != asked.ID {
+		t.Fatalf("got push to %s (%+v), want phoneA ask (routine waiting must be skipped)", dev, note)
+	}
+	assertNoPendingNonSilentPush(t, cloud, phones)
+	_ = cli.AskClose(protocol.SessionID(session), asked.ID, "")
+	settled = settleFromApp(app, stopped)
+
+	// 3) Agent-opened turn (attn turn open) counts as attention:true for waiting!
+	app.TypeLine(session, "watch release")
+	agent.Prompted()
+	working := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	if _, err := cli.AgentTurn(protocol.SessionID(session), protocol.AgentTurnActionOpen); err != nil {
+		t.Fatal(err)
+	}
+	agent.Reply("Need your decision. <!-- attn:state=waiting_input -->")
+	stopped = testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	dev, note = awaitNextNonSilentPush(t, cloud, phones)
+	if dev != phoneA.phone.PhoneID() || note.Kind != "waiting" || note.Text != "Need your decision." {
+		t.Fatalf("got push to %s (%+v), want phoneA agent-opened waiting", dev, note)
+	}
+	settled = settleFromApp(app, stopped)
+
+	// 4) Approval and run_failed count as attention:true.
+	app.TypeLine(session, "run migrate")
+	agent.Prompted()
+	working = testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.AskApproval()
+	pending := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	dev, note = awaitNextNonSilentPush(t, cloud, phones)
+	if dev != phoneA.phone.PhoneID() || note.Kind != "needs_approval" {
+		t.Fatalf("got push to %s (%+v), want phoneA needs_approval", dev, note)
+	}
+	app.TypeLine(session, "y")
+	running := testworld.AwaitStateAfter(app, pending, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	agent.ProgramStatus("state=error:app=claude-code")
+	testworld.AwaitStateAfter(app, running, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	dev, note = awaitNextNonSilentPush(t, cloud, phones)
+	if dev != phoneA.phone.PhoneID() || note.Kind != "run_failed" {
+		t.Fatalf("got push to %s (%+v), want phoneA run_failed", dev, note)
+	}
+
+	// Verify CLI command `session bell` (show, set with --until, show active, clear).
+	var out string
+	if err := cli.RunCommand("session bell", "", map[string]any{"target": session}, &out); err != nil || !strings.HasSuffix(out, "bell default") {
+		t.Fatalf("session bell show default = %q, %v", out, err)
+	}
+	if err := cli.RunCommand("session bell", "", map[string]any{"target": session, "level": "none", "until": "1h"}, &out); err != nil || !strings.Contains(out, "bell none until ") {
+		t.Fatalf("session bell set = %q, %v", out, err)
+	}
+	if err := cli.RunCommand("session bell", "", map[string]any{"target": session}, &out); err != nil || !strings.Contains(out, "bell none until ") {
+		t.Fatalf("session bell show active = %q, %v", out, err)
+	}
+	if err := cli.RunCommand("session bell", "", map[string]any{"target": session, "clear": true}, &out); err != nil || !strings.HasSuffix(out, "bell cleared") {
+		t.Fatalf("session bell clear = %q, %v", out, err)
+	}
+}
+
+func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T) {
+	t.Run("timed bell expiry never retroactively pushes old turns", func(t *testing.T) {
+		w, app, cli, phone := phonePushWorld(t, true, true)
+		setSetting(t, app, "asks_enabled", "true")
+		session, agent, owed := owingIdleAgent(t, w, app, cli)
+		settled := settleFromApp(app, owed)
+		sentinel, _ := mailIdleAgent(w, app, "sentinel-exp")
+
+		until := w.clock.Now().Add(30 * time.Second).UTC().Format(time.RFC3339Nano)
+		res := testworld.Request(app, protocol.SessionPushBellSetMessage{
+			Cmd: protocol.CmdSessionPushBellSet, RequestID: "mute-30s",
+			SessionID: protocol.SessionID(session), Level: protocol.PhonePushLevelNone, Until: &until,
+		}, protocol.EventSessionPushBellSetResult, func(m protocol.SessionPushBellSetResultMessage) bool { return m.RequestID == "mute-30s" })
+		if !res.Success {
+			t.Fatalf("set timed mute: %s", protocol.Deref(res.Error))
+		}
+		stopped := userRunStops(app, agent, settled, "first", "Muted turn. <!-- attn:state=waiting_input -->")
+		// Flush phone_push consumer in FIFO order before advancing clock past expiry.
+		marker, err := cli.AskOpen(protocol.SessionID(sentinel), "", ":::question\nBarrier?\n- [ ] Yes\n:::\n", "", w.Path("sentinel-exp"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if note := phone.next(); note.Kind != "ask" || note.AskID != marker.ID {
+			t.Fatalf("got push %+v while muted, want barrier ask %s", note, marker.ID)
+		}
+		w.advance(31 * time.Second)
+		settled = settleFromApp(app, stopped)
+		// Next turn after expiry pushes normally (and proves the muted turn was never retroactively pushed).
+		userRunStops(app, agent, settled, "second", "After expiry. <!-- attn:state=waiting_input -->")
+		phone.expect("waiting", "After expiry.")
+	})
+
+	t.Run("held push evaluates bell at release time", func(t *testing.T) {
+		h := newHoldWorld(t)
+		stopped, agent := h.stoppedAgent()
+		h.awaitHeld()
+
+		// Muting while held suppresses release.
+		res := testworld.Request(h.app, protocol.SessionPushBellSetMessage{
+			Cmd: protocol.CmdSessionPushBellSet, RequestID: "mute-held",
+			SessionID: stopped.ID, Level: protocol.PhonePushLevelNone,
+		}, protocol.EventSessionPushBellSetResult, func(m protocol.SessionPushBellSetResultMessage) bool { return m.RequestID == "mute-held" })
+		if !res.Success {
+			t.Fatalf("mute held: %s", protocol.Deref(res.Error))
+		}
+		h.advance(holdIdleLimit + time.Second)
+
+		// Now set a short timed mute (30s) on a second held push (held for 90s): expiry lets it release!
+		settled := settleFromApp(h.app, stopped)
+		shortUntil := h.clock.Now().Add(30 * time.Second).UTC().Format(time.RFC3339Nano)
+		res = testworld.Request(h.app, protocol.SessionPushBellSetMessage{
+			Cmd: protocol.CmdSessionPushBellSet, RequestID: "mute-short",
+			SessionID: stopped.ID, Level: protocol.PhonePushLevelNone, Until: &shortUntil,
+		}, protocol.EventSessionPushBellSetResult, func(m protocol.SessionPushBellSetResultMessage) bool { return m.RequestID == "mute-short" })
+		if !res.Success {
+			t.Fatalf("short mute: %s", protocol.Deref(res.Error))
+		}
+		h.typeAtTheComputer()
+		userRunStops(h.app, agent, settled, "next", "Released after mute expired. <!-- attn:state=waiting_input -->")
+		h.awaitHeld()
+		h.advance(holdIdleLimit + time.Second)
+		h.phone.expect("waiting", "Released after mute expired.")
+	})
+
+	t.Run("snooze and quiet notifications win over Bell all", func(t *testing.T) {
+		w, app, cli, phone := phonePushWorld(t, true, true)
+		setSetting(t, app, "asks_enabled", "true")
+		session, agent, owed := owingIdleAgent(t, w, app, cli)
+		settled := settleFromApp(app, owed)
+
+		res := testworld.Request(app, protocol.SessionPushBellSetMessage{
+			Cmd: protocol.CmdSessionPushBellSet, RequestID: "bell-all",
+			SessionID: protocol.SessionID(session), Level: protocol.PhonePushLevelAll,
+		}, protocol.EventSessionPushBellSetResult, func(m protocol.SessionPushBellSetResultMessage) bool { return m.RequestID == "bell-all" })
+		if !res.Success {
+			t.Fatalf("set bell all: %s", protocol.Deref(res.Error))
+		}
+
+		// Quiet notification stop must stay silent even with Bell: all.
+		notificationRunStops(t, app, cli, agent, session, settled, "review update", "Quiet note. <!-- attn:state=waiting_input -->")
+
+		// Snoozing suppresses asks even with Bell: all.
+		snoozeBase := time.Now()
+		if w.clock.Now().After(snoozeBase) {
+			snoozeBase = w.clock.Now()
+		}
+		snoozeUntil := snoozeBase.Add(time.Hour).UTC().Format(time.RFC3339Nano)
+		app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: protocol.SessionID(session), Until: snoozeUntil})
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TurnSnoozedUntil != nil })
+		if _, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nWhile snoozed?\n- [ ] Yes\n:::\n", "", w.Path(session)); err != nil {
+			t.Fatal(err)
+		}
+
+		// Another unsnoozed session pushes immediately, proving neither quiet note nor snoozed ask pushed first.
+		other, _ := mailIdleAgent(w, app, "other")
+		asked, err := cli.AskOpen(protocol.SessionID(other), "", ":::question\nLive ask?\n- [ ] Yes\n:::\n", "", w.Path("other"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		note := phone.next()
+		if note.Kind != "ask" || note.AskID != asked.ID {
+			t.Fatalf("got push %+v, want only unsnoozed ask %s", note, asked.ID)
+		}
+	})
+
+	t.Run("automations_queue explicit Bell all opts in and Bell none mutes attention", func(t *testing.T) {
+		w, app, cli, phone := phonePushWorld(t, true, true)
+		setSetting(t, app, "asks_enabled", "true")
+		session, agent, working, dir := automationsQueueRunAtWork(t, w, app, cli)
+
+		// Set explicit Bell: all -> routine automated waiting stop pushes!
+		res := testworld.Request(app, protocol.SessionPushBellSetMessage{
+			Cmd: protocol.CmdSessionPushBellSet, RequestID: "auto-all",
+			SessionID: protocol.SessionID(session), Level: protocol.PhonePushLevelAll,
+		}, protocol.EventSessionPushBellSetResult, func(m protocol.SessionPushBellSetResultMessage) bool { return m.RequestID == "auto-all" })
+		if !res.Success {
+			t.Fatalf("auto bell all: %s", protocol.Deref(res.Error))
+		}
+		agent.Reply("Routine triage done. <!-- attn:state=waiting_input -->")
+		stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+		phone.expect("waiting", "Routine triage done.")
+		settled := settleFromApp(app, stopped)
+		phone.expectClear(app.SelectedProfile(), "s:"+session)
+
+		// Set explicit Bell: none -> even needs_approval and ask are muted!
+		res = testworld.Request(app, protocol.SessionPushBellSetMessage{
+			Cmd: protocol.CmdSessionPushBellSet, RequestID: "auto-none",
+			SessionID: protocol.SessionID(session), Level: protocol.PhonePushLevelNone,
+		}, protocol.EventSessionPushBellSetResult, func(m protocol.SessionPushBellSetResultMessage) bool { return m.RequestID == "auto-none" })
+		if !res.Success {
+			t.Fatalf("auto bell none: %s", protocol.Deref(res.Error))
+		}
+		app.TypeLine(session, "apply fix")
+		agent.Prompted()
+		working = testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		agent.AskApproval()
+		testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+		if _, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nMuted ask?\n- [ ] Yes\n:::\n", "", dir); err != nil {
+			t.Fatal(err)
+		}
+		// Sentinel ask on another session proves both muted approval and muted ask were dropped.
+		other, _ := mailIdleAgent(w, app, "sentinel")
+		sentinel, err := cli.AskOpen(protocol.SessionID(other), "", ":::question\nSentinel?\n- [ ] Yes\n:::\n", "", w.Path("sentinel"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		note := phone.next()
+		if note.Kind != "ask" || note.AskID != sentinel.ID {
+			t.Fatalf("got push %+v, want only sentinel ask %s", note, sentinel.ID)
+		}
+	})
 }

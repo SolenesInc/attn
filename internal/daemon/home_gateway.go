@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -59,6 +60,7 @@ var homeGatewayFacts = bus.Filter{
 	FactCrewBound,
 	FactCrewReleased,
 	FactCrewUpdated,
+	FactPhonesChanged,
 }
 
 var homeGatewayStates = map[protocol.SessionState]homegateway.HomeGatewaySessionState{
@@ -76,6 +78,8 @@ const homeGatewayLaunchAPI = 11
 const homeGatewayWaitAPI = 12
 
 const homeGatewayAskConditionalAPI = 15
+
+const homeGatewayPushBellAPI = 16
 
 func homeGatewayLaunch(steps []protocol.LaunchStep) *homegateway.HomeGatewayLaunch {
 	for _, step := range steps {
@@ -108,6 +112,7 @@ type homeGatewayConn struct {
 	pinged        chan struct{}
 	api           int
 	sent          *homegateway.HomeGatewaySessions
+	sentPushPrefs *homegateway.HomeGatewayPushPrefs
 
 	sentAskIDs []string
 	sentAsks   map[string][]byte
@@ -338,6 +343,13 @@ func (d *Daemon) homeGatewayWelcome(conn *homeGatewayConn) error {
 	if key := conn.phone.PushKey; key != nil {
 		welcome.PushKey = &homegateway.HomeGatewayPushKey{ID: base64.RawURLEncoding.EncodeToString(key.ID), Key: base64.RawURLEncoding.EncodeToString(key.Key)}
 	}
+	if conn.api >= homeGatewayPushBellAPI {
+		if prefs := d.homeGatewayPushPrefs(conn.phone); prefs != nil {
+			welcome.PushPrefs = prefs
+			copied := *prefs
+			conn.sentPushPrefs = &copied
+		}
+	}
 	if err := homeGatewaySend(conn, welcome); err != nil {
 		return err
 	}
@@ -351,7 +363,52 @@ func (d *Daemon) homeGatewaySendState(conn *homeGatewayConn) error {
 	if err := d.homeGatewaySendSessions(conn); err != nil {
 		return err
 	}
-	return d.homeGatewaySendAsks(conn)
+	if err := d.homeGatewaySendAsks(conn); err != nil {
+		return err
+	}
+	return d.homeGatewaySendPushPrefs(conn)
+}
+
+func (d *Daemon) homeGatewayPushPrefs(phone HomeGatewayPhone) *homegateway.HomeGatewayPushPrefs {
+	pairings, err := d.store.ActivePhonePairings(d.clock.Now())
+	if err != nil {
+		d.logf("Home Gateway: reading push prefs for phone %s: %v", phone.PhoneID, err)
+		return nil
+	}
+	for _, pairing := range pairings {
+		if pairing.PhoneID != phone.PhoneID || pairing.ProfileID != phone.ProfileID {
+			continue
+		}
+		prefs := &homegateway.HomeGatewayPushPrefs{
+			DefaultLevel: homegateway.HomeGatewayPushLevel(pairing.PushDefault),
+			Paused:       optionalTrue(pairing.PushPaused),
+		}
+		if pairing.PushPaused && !pairing.PushPausedUntil.IsZero() {
+			until := pairing.PushPausedUntil.UTC()
+			prefs.PausedUntil = &until
+		}
+		return prefs
+	}
+	return nil
+}
+
+func (d *Daemon) homeGatewaySendPushPrefs(conn *homeGatewayConn) error {
+	if conn.api < homeGatewayPushBellAPI {
+		return nil
+	}
+	prefs := d.homeGatewayPushPrefs(conn.phone)
+	if prefs == nil {
+		return nil
+	}
+	if conn.sentPushPrefs != nil && wireEqual(*conn.sentPushPrefs, *prefs) {
+		return nil
+	}
+	if err := homeGatewaySend(conn, homegateway.HomeGatewayPushPrefsEvent{Event: "push_prefs", PushPrefs: *prefs}); err != nil {
+		return err
+	}
+	copied := *prefs
+	conn.sentPushPrefs = &copied
+	return nil
 }
 
 func (d *Daemon) homeGatewayReceive(conn *homeGatewayConn) error {
@@ -395,7 +452,7 @@ func (d *Daemon) homeGatewayRefuse(conn *homeGatewayConn, message string) error 
 }
 
 func (d *Daemon) homeGatewaySendSessions(conn *homeGatewayConn) error {
-	sessions := d.homeGatewaySessions(conn.phone.ProfileID, conn.api)
+	sessions := d.homeGatewaySessions(conn.phone, conn.api)
 	if conn.sent != nil && wireEqual(*conn.sent, sessions) {
 		return nil
 	}
@@ -406,11 +463,23 @@ func (d *Daemon) homeGatewaySendSessions(conn *homeGatewayConn) error {
 	return nil
 }
 
-func (d *Daemon) homeGatewaySessions(profileID string, api int) homegateway.HomeGatewaySessions {
+func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegateway.HomeGatewaySessions {
+	profileID := phone.ProfileID
 	roster := d.homeGatewayRoster(profileID)
 	chief := d.chiefOfProfile(profileID)
 	sessions := []homegateway.HomeGatewaySession{}
 	launches := d.store.SessionLaunches()
+	var bellsBySession map[string][]store.PhonePushBell
+	if api >= homeGatewayPushBellAPI {
+		if bells, err := d.store.LivePhonePushBells(profileID, d.clock.Now()); err != nil {
+			d.logf("Home Gateway: reading push bells for profile %s: %v", profileID, err)
+		} else if len(bells) > 0 {
+			bellsBySession = make(map[string][]store.PhonePushBell, len(bells))
+			for _, bell := range bells {
+				bellsBySession[bell.SessionID] = append(bellsBySession[bell.SessionID], bell)
+			}
+		}
+	}
 	for _, session := range d.store.List("") {
 		if session.ProfileID != profileID || d.heldInPlaceOfPanes(session.ID) {
 			continue
@@ -442,6 +511,23 @@ func (d *Daemon) homeGatewaySessions(profileID string, api int) homegateway.Home
 		}
 		if bottom := d.harnessOf(session.Agent).Facts().ScrollToBottom; bottom != "" {
 			out.ScrollToBottom = protocol.Ptr(bottom)
+		}
+		if api >= homeGatewayPushBellAPI {
+			if bell, ok := store.EffectivePhonePushBell(bellsBySession[string(session.ID)], phone.PhoneID); ok {
+				scope := homegateway.HomeGatewayPushBellScopeSession
+				if bell.DeviceID != "" {
+					scope = homegateway.HomeGatewayPushBellScopePhone
+				}
+				wireBell := &homegateway.HomeGatewayPushBell{
+					Level: homegateway.HomeGatewayPushLevel(bell.Level),
+					Scope: scope,
+				}
+				if !bell.Until.IsZero() {
+					until := bell.Until.UTC()
+					wireBell.Until = &until
+				}
+				out.PushBell = wireBell
+			}
 		}
 		sessions = append(sessions, out)
 	}

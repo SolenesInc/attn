@@ -22,8 +22,12 @@ import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-ph
 import { homeForgetApi, type LinkEvent } from 'attn-phone-core/link'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
+  KnownPushBellScope,
+  KnownPushLevel,
   crewRowKey,
+  defaultPushPrefs,
   fromHomeGatewayCrewMemberBetweenSessions,
+  fromHomeGatewayPushPrefs,
   fromHomeGatewaySession,
   hasChief,
   isWaiting,
@@ -161,6 +165,109 @@ export class RevokePairing extends Command.Service<RevokePairing>()('attn/Revoke
             onFailure: ({ message }) => OwnerMessage.FailedRevokePairing({ pairingId, message }),
           }),
         )
+    }),
+  )
+}
+
+export class SetPushBell extends Command.Service<SetPushBell>()('attn/SetPushBell', {
+  args: {
+    key: Schema.String,
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    level: KnownPushLevel,
+    scope: KnownPushBellScope,
+    durationMs: Schema.NullOr(Schema.Finite),
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ key, pairingId, sessionId, level, scope, durationMs }) =>
+        Effect.gen(function* () {
+          const until =
+            durationMs === null
+              ? undefined
+              : new Date((yield* Clock.currentTimeMillis) + durationMs).toISOString()
+          return yield* phone.request(pairingId, {
+            cmd: 'push_bell_set',
+            session_id: sessionId,
+            level,
+            scope,
+            ...(until ? { until } : {}),
+          })
+        }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'push_bell_set_result'
+                ? OwnerMessage.FailedPushBell({ key, message: replyFailure(reply.event) })
+                : reply.error
+                  ? OwnerMessage.FailedPushBell({ key, message: reply.error })
+                  : OwnerMessage.SucceededPushBell({ key }),
+            onFailure: ({ message }) => OwnerMessage.FailedPushBell({ key, message }),
+          }),
+        )
+    }),
+  )
+}
+
+export class ClearPushBell extends Command.Service<ClearPushBell>()('attn/ClearPushBell', {
+  args: {
+    key: Schema.String,
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    scope: KnownPushBellScope,
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ key, pairingId, sessionId, scope }) =>
+        phone.request(pairingId, { cmd: 'push_bell_clear', session_id: sessionId, scope }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'push_bell_clear_result'
+                ? OwnerMessage.FailedPushBell({ key, message: replyFailure(reply.event) })
+                : reply.error
+                  ? OwnerMessage.FailedPushBell({ key, message: reply.error })
+                  : OwnerMessage.SucceededPushBell({ key }),
+            onFailure: ({ message }) => OwnerMessage.FailedPushBell({ key, message }),
+          }),
+        )
+    }),
+  )
+}
+
+export class SetPushPrefs extends Command.Service<SetPushPrefs>()('attn/SetPushPrefs', {
+  args: {
+    pairingId: Schema.String,
+    defaultLevel: Schema.optionalKey(KnownPushLevel),
+    paused: Schema.optionalKey(Schema.Boolean),
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, defaultLevel, paused }) =>
+        phone
+          .request(pairingId, {
+            cmd: 'push_prefs_set',
+            ...(defaultLevel !== undefined ? { default_level: defaultLevel } : {}),
+            ...(paused !== undefined ? { paused } : {}),
+          })
+          .pipe(
+            Effect.match({
+              onSuccess: (reply) =>
+                reply.event !== 'push_prefs_set_result'
+                  ? OwnerMessage.FailedPushPrefs({ pairingId, message: replyFailure(reply.event) })
+                  : reply.error
+                    ? OwnerMessage.FailedPushPrefs({ pairingId, message: reply.error })
+                    : OwnerMessage.SucceededPushPrefs({ pairingId }),
+              onFailure: ({ message }) => OwnerMessage.FailedPushPrefs({ pairingId, message }),
+            }),
+          )
     }),
   )
 }
@@ -372,6 +479,7 @@ const newHome = (pairing: Pairing): Home => ({
   listed: false,
   asks: [],
   garden: null,
+  pushPrefs: defaultPushPrefs,
 })
 
 const updateHome = (homes: ReadonlyArray<Home>, pairingId: string, change: (home: Home) => Home) =>
@@ -441,6 +549,8 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
       Object.entries(model.pushRefusals).filter(([key]) => pushHomes.has(key)),
     ),
     pushSync: withKey(model.pushSync, pairingId, null),
+    pushBellRequests: withoutPrefix(model.pushBellRequests, composerKey({ pairingId, sessionId: '' })),
+    pushPrefsRequests: withKey(model.pushPrefsRequests, pairingId, null),
     forgets: withKey(model.forgets, pairingId, null),
     crewStarts: withoutPrefix(model.crewStarts, crewRowKey(pairingId, '')),
     images: withoutPrefix(model.images, imagesOf(pairingId)),
@@ -676,6 +786,12 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
         api: event.api,
         homeName: event.homeName,
         profileName: event.profileName,
+        ...(event.pushPrefs ? { pushPrefs: fromHomeGatewayPushPrefs(event.pushPrefs) } : {}),
+      })
+    case 'PushPrefs':
+      return OwnerMessage.ReceivedPushPrefs({
+        pairingId,
+        pushPrefs: fromHomeGatewayPushPrefs(event.pushPrefs),
       })
     case 'Sessions':
       return OwnerMessage.ReceivedSessions({
@@ -756,7 +872,14 @@ const ticks = (model: OwnerModel) =>
   model.homes.some(
     (home) =>
       home.asks.length > 0 ||
-      home.sessions.some((session) => session.waitingSince !== null) ||
+      (home.pushPrefs.pausedUntil !== null && (model.now <= 0 || home.pushPrefs.pausedUntil > model.now)) ||
+      home.sessions.some(
+        (session) =>
+          session.waitingSince !== null ||
+          (session.pushBell !== null &&
+            session.pushBell.until !== null &&
+            (model.now <= 0 || session.pushBell.until > model.now)),
+      ) ||
       (home.garden ?? []).some(
         (seed) =>
           seed.wait !== null &&
@@ -795,6 +918,8 @@ export const initialModel: OwnerModel = {
   pushNote: '',
   pushRefusals: {},
   pushSync: {},
+  pushBellRequests: {},
+  pushPrefsRequests: {},
 }
 
 export const Owner = Native.component({
@@ -840,7 +965,7 @@ export const Owner = Native.component({
     ChangedColorScheme: ($, { scheme }) => $.evolve({ dark: scheme === 'dark' }),
     DetectedPlatform: ($, { os }) => $.evolve({ os }),
     Ticked: ($, { now }) => $.evolve({ now }),
-    WelcomedByHome: ($, { pairingId, api, homeName, profileName }) => {
+    WelcomedByHome: ($, { pairingId, api, homeName, profileName, pushPrefs }) => {
       const renamed = $.model.homes.some(
         (home) =>
           home.pairing.id === pairingId &&
@@ -853,17 +978,23 @@ export const Owner = Native.component({
         reason: '',
         revoked: false,
         pairing: { ...home.pairing, homeName, profileName },
+        pushPrefs: pushPrefs ?? defaultPushPrefs,
       }))
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
       return $.evolve({
         homes,
         forgets: (forgets) => withKey(forgets, pairingId, null),
         pushSync: (sync) => withKey(sync, pairingId, null),
+        pushPrefsRequests: (requests) => withKey(requests, pairingId, null),
       }).run(
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
       )
     },
+    ReceivedPushPrefs: ($, { pairingId, pushPrefs }) =>
+      $.evolve({
+        homes: (homes) => updateHome(homes, pairingId, (home) => ({ ...home, pushPrefs })),
+      }),
     ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [] }) => {
       const homes = updateHome($.model.homes, pairingId, (home) => ({
         ...home,
@@ -1193,6 +1324,47 @@ export const Owner = Native.component({
       $.evolve({
         composers: (composers) =>
           withComposer(composers, key, (composer) => ({ ...composer, sending: false, note: message })),
+      }),
+    PressedSetPushBell: ($, { pairingId, sessionId, level, scope, durationMs }) => {
+      const key = composerKey({ pairingId, sessionId })
+      if ($.model.pushBellRequests[key]?.status === 'sending') return $.model
+      return $.evolve({
+        pushBellRequests: (requests) => ({ ...requests, [key]: { status: 'sending' as const } }),
+      }).run(SetPushBell.make({ key, pairingId, sessionId, level, scope, durationMs }))
+    },
+    PressedClearPushBell: ($, { pairingId, sessionId, scope }) => {
+      const key = composerKey({ pairingId, sessionId })
+      if ($.model.pushBellRequests[key]?.status === 'sending') return $.model
+      return $.evolve({
+        pushBellRequests: (requests) => ({ ...requests, [key]: { status: 'sending' as const } }),
+      }).run(ClearPushBell.make({ key, pairingId, sessionId, scope }))
+    },
+    SucceededPushBell: ($, { key }) =>
+      $.evolve({ pushBellRequests: (requests) => withKey(requests, key, null) }),
+    FailedPushBell: ($, { key, message }) =>
+      $.evolve({
+        pushBellRequests: (requests) => ({ ...requests, [key]: { status: 'failed' as const, message } }),
+      }),
+    PressedSetPushPrefs: ($, { pairingId, defaultLevel, paused }) => {
+      if ($.model.pushPrefsRequests[pairingId]?.status === 'sending') return $.model
+      return $.evolve({
+        pushPrefsRequests: (requests) => ({ ...requests, [pairingId]: { status: 'sending' as const } }),
+      }).run(
+        SetPushPrefs.make({
+          pairingId,
+          ...(defaultLevel !== undefined ? { defaultLevel } : {}),
+          ...(paused !== undefined ? { paused } : {}),
+        }),
+      )
+    },
+    SucceededPushPrefs: ($, { pairingId }) =>
+      $.evolve({ pushPrefsRequests: (requests) => withKey(requests, pairingId, null) }),
+    FailedPushPrefs: ($, { pairingId, message }) =>
+      $.evolve({
+        pushPrefsRequests: (requests) => ({
+          ...requests,
+          [pairingId]: { status: 'failed' as const, message },
+        }),
       }),
   },
   subscriptions: ({ model }) => [

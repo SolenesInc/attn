@@ -169,6 +169,25 @@ commands:
       - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
       - {code: no_routing, usage: true, fix: "Pass a routing, or {clear} to remove the session's routing."}
 
+  - name: session bell
+    summary: show, set or clear a session's phone notification override
+    runs: home
+    grant: full
+    effect: act
+    offered: false
+    reason: "Phone notification overrides belong to the user, not agents."
+    anyone: true
+    doc: |
+      Shows, sets or clears a live session's all-phones push notification override (`all`, `attention` or `none`). Omit `<level>` and `--clear` to show the active override. `--until` takes an RFC3339 instant, a positive duration like `1h`, or `tomorrow`, `saturday` or `monday`, optionally with `HH:MM`. `--clear` removes the override so each phone's default (or the automations queue default) decides.
+    args:
+      - {name: target, type: text, required: true, cli: pos, placeholder: "<session>", doc: "the name, short id, full id or unique prefix of the live session"}
+      - {name: level, type: text, cli: pos, placeholder: "all|attention|none", doc: "phone notification level: all, attention or none"}
+      - {name: until, type: text, cli: "--until", placeholder: "<when>", doc: "when the override expires"}
+      - {name: clear, type: bool, cli: "--clear", doc: "remove the session's phone notification override"}
+    errors:
+      - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
+      - {code: bad_until, usage: true, fix: "Pass {until} as an RFC3339 instant, a positive duration like 1h, or tomorrow, saturday or monday, optionally with HH:MM."}
+
   - name: session reopen
     summary: bring a closed or stopped session back under its own id
     runs: home

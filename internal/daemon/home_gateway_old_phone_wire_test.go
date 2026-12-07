@@ -62,6 +62,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{12, `{"cmd":"seed_wait_end","seed_id":"$seed","action":"cancel","request_id":"wait"}`, []string{"seed_result"}},
 	{6, `{"cmd":"seed_move","seed_id":"$seed","verb":"park","text":"later","request_id":"move"}`, []string{"seed_result"}},
 	{10, `{"cmd":"crew_start","crew_member":"keel","request_id":"start"}`, []string{"crew_start_result"}},
+	{16, `{"cmd":"push_bell_set","session_id":"$session","level":"attention","scope":"phone","request_id":"bell-set"}`, []string{"push_bell_set_result"}},
+	{16, `{"cmd":"push_bell_clear","session_id":"$session","scope":"phone","request_id":"bell-clear"}`, []string{"push_bell_clear_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

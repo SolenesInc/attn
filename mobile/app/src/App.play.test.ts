@@ -3,6 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { Pairing } from 'attn-phone-core/pairing'
+import { HomeGatewayPushLevel } from 'attn-phone-core/homeGateway/generated'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import type { PushToken } from 'attn-phone-core/push'
@@ -1494,6 +1495,112 @@ describe('answering an agent from the phone', () => {
           )
           .toExist()
         assert.isTrue(yield* disabled(w, role('button', '^C')))
+      }),
+    ),
+  )
+
+  it.effect('sets, shows, and clears a session bell override on api 16 and hides it on older homes', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(15)
+        yield* w.home(personal).sessions([{ ...session('a', 'Land the fix', 'working'), terminalId: 't-a' }])
+        yield* w.press(landTheFix)
+        yield* w.expect(testId('session-bell-button')).toBeAbsent()
+
+        yield* w.home(personal).welcome(16, {
+          pushPrefs: { default_level: HomeGatewayPushLevel.All },
+        })
+        yield* w.expect(testId('session-bell-button')).toHaveText('Bell')
+
+        yield* w.press(testId('session-bell-button'))
+        yield* w.expect(testId('session-bell-panel')).toExist()
+        yield* w.press(role('button', 'All phones'))
+        yield* w.press(role('button', '1h'))
+        yield* w.press(role('button', 'Muted'))
+
+        const setCall = w.home(personal).request('push_bell_set')
+        assert.deepStrictEqual(setCall.command, {
+          cmd: 'push_bell_set',
+          session_id: 'a',
+          level: 'none',
+          scope: 'session',
+          until: new Date(now + 60 * 60_000).toISOString(),
+        })
+        yield* w.replyTo(setCall, { event: 'push_bell_set_result', session_id: 'a' })
+
+        yield* w.home(personal).sessions([
+          {
+            ...session('a', 'Land the fix', 'working'),
+            terminalId: 't-a',
+            pushBell: { level: 'none', scope: 'session', until: now + 60 * 60_000 },
+          },
+        ])
+        yield* w.expect(testId('session-bell-button')).toHaveText('Muted')
+        yield* w.press(role('button', 'Reset to default'))
+
+        const clearCall = w.home(personal).request('push_bell_clear')
+        assert.deepStrictEqual(clearCall.command, {
+          cmd: 'push_bell_clear',
+          session_id: 'a',
+          scope: 'session',
+        })
+        yield* w.replyTo(clearCall, {
+          event: 'push_bell_clear_result',
+          session_id: 'a',
+          error: 'session closed',
+        })
+        yield* w.expect(role('alert', 'session closed')).toExist()
+
+        yield* w.press(role('button', 'Reset to default'))
+        const retryClear = w.home(personal).request('push_bell_clear')
+        yield* w.replyTo(retryClear, { event: 'push_bell_clear_result', session_id: 'a' })
+        yield* w.home(personal).sessions([{ ...session('a', 'Land the fix', 'working'), terminalId: 't-a' }])
+        yield* w.expect(testId('session-bell-button')).toHaveText('Bell')
+        yield* w.expect(role('button', 'Reset to default')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('shows and changes per-pairing push default and pause state on PairingsScreen at api 16', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.press(role('tab', 'Pairings'))
+        yield* w.home(personal).welcome(15)
+        yield* w.expect(role('button', 'Pause')).toBeAbsent()
+
+        yield* w.home(personal).welcome(16, {
+          pushPrefs: { default_level: HomeGatewayPushLevel.All },
+        })
+        yield* w.expect(role('button', 'Pause')).toExist()
+
+        yield* w.press(role('button', 'Attention'))
+        const levelCall = w.home(personal).request('push_prefs_set')
+        assert.deepStrictEqual(levelCall.command, {
+          cmd: 'push_prefs_set',
+          default_level: 'attention',
+        })
+        yield* w.replyTo(levelCall, { event: 'push_prefs_set_result' })
+        yield* w.home(personal).pushPrefs({ default_level: HomeGatewayPushLevel.Attention })
+        assert.deepStrictEqual(yield* w.prop(role('button', 'Attention'), 'accessibilityState'), {
+          selected: true,
+          disabled: false,
+        })
+
+        yield* w.press(role('button', 'Pause'))
+        const pauseCall = w.home(personal).request('push_prefs_set')
+        assert.deepStrictEqual(pauseCall.command, { cmd: 'push_prefs_set', paused: true })
+        yield* w.replyTo(pauseCall, { event: 'push_prefs_set_result' })
+        yield* w.home(personal).pushPrefs({
+          default_level: HomeGatewayPushLevel.Attention,
+          paused: true,
+        })
+        yield* w.expect(Locator.text('online · notifications paused')).toExist()
+
+        yield* w.press(role('button', 'Resume'))
+        const resumeCall = w.home(personal).request('push_prefs_set')
+        assert.deepStrictEqual(resumeCall.command, { cmd: 'push_prefs_set', paused: false })
+        yield* w.replyTo(resumeCall, { event: 'push_prefs_set_result', error: 'pairing missing' })
+        yield* w.expect(role('alert', 'pairing missing')).toExist()
       }),
     ),
   )

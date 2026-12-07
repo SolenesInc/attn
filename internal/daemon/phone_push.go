@@ -86,11 +86,14 @@ type phonePushNote struct {
 	AskID       string `json:"ask_id,omitempty"`
 	Truncated   bool   `json:"truncated,omitempty"`
 
-	freshUntil   time.Time
-	episode      string
-	agentTurn    string
-	turnOpenedAt time.Time
-	stateSince   time.Time
+	freshUntil       time.Time
+	episode          string
+	agentTurn        string
+	turnOpenedAt     time.Time
+	stateSince       time.Time
+	attention        bool
+	userStop         bool
+	automationsQueue bool
 }
 
 type phonePushes struct {
@@ -474,9 +477,16 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 		return phonePushNote{}, false
 	}
 	note := d.sessionNote(ctx, session, h.Kind, h.Episode)
-	if protocol.Deref(session.TurnByAgent) {
-		note.agentTurn = protocol.Deref(session.TurnOpenedAt)
+	askedForUser := protocol.Deref(session.TurnByAgent)
+	var agentTurn string
+	if askedForUser {
+		agentTurn = protocol.Deref(session.TurnOpenedAt)
 	}
+	unannouncedAgentTurn := askedForUser && (agentTurn == "" || p.pushedAgentTurn[sessionID] != agentTurn)
+	note.agentTurn = agentTurn
+	note.attention = phonePushIsAttention(h.Kind, unannouncedAgentTurn)
+	note.userStop = view.UserStop.V
+	note.automationsQueue = protocol.Deref(session.AutomationsQueue)
 	return note, true
 }
 
@@ -527,30 +537,48 @@ func (d *Daemon) phoneNote(ctx context.Context, pushes *phonePushes, ev bus.Even
 }
 
 func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[string]bool) (linkDown error) {
-	pairings, err := phoneHome{d}.Pairings()
+	now := d.clock.Now()
+	pairings, err := d.store.ActivePhonePairings(now)
 	if err != nil {
 		d.logf("phone push: reading pairings: %v", err)
 		return nil
 	}
-	note.V, note.Type, note.Time = 1, phonePushTypeNote, d.clock.Now().UnixMilli()
-	note.HomeID, note.HomeName = link.Status().HomeID, link.HomeName()
-	if profile, err := d.store.GetProfile(note.ProfileID); err == nil {
-		note.ProfileName = profile.Name
+	var bells []store.PhonePushBell
+	if note.SessionID != "" {
+		bells, err = d.store.LiveSessionPhonePushBells(note.ProfileID, note.SessionID, now)
+		if err != nil {
+			d.logf("phone push: reading push bells for %s: %v", note.SessionID, err)
+		}
 	}
-	plaintext, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
-	if err != nil {
-		d.logf("phone push: encoding the note: %v", err)
-		return nil
-	}
-	collapseID := phonePushCollapseID(note.ProfileID, note.ID)
-	for _, pairing := range pairings {
-		if pairing.ProfileID != note.ProfileID || reached[pairing.PhoneID] {
+	var plaintext []byte
+	var collapseID string
+	for _, stored := range pairings {
+		if stored.ProfileID != note.ProfileID || reached[stored.PhoneID] {
 			continue
 		}
+		if !shouldPushPhoneNote(stored, bells, note) {
+			reached[stored.PhoneID] = true
+			continue
+		}
+		pairing := cloudlinkPairing(stored)
 		if pairing.PushKey == nil {
 			d.logf("phone push: %s %s for phone %s: phone %s has no push key yet; it gets one when it next connects", note.Kind, note.SessionID, pairing.PhoneID, pairing.PhoneID)
 			reached[pairing.PhoneID] = true
 			continue
+		}
+		if plaintext == nil {
+			note.V, note.Type, note.Time = 1, phonePushTypeNote, now.UnixMilli()
+			note.HomeID, note.HomeName = link.Status().HomeID, link.HomeName()
+			if profile, err := d.store.GetProfile(note.ProfileID); err == nil {
+				note.ProfileName = profile.Name
+			}
+			encoded, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
+			if err != nil {
+				d.logf("phone push: encoding the note: %v", err)
+				return nil
+			}
+			plaintext = encoded
+			collapseID = phonePushCollapseID(note.ProfileID, note.ID)
 		}
 		if connected, _ := link.PushCapabilities(); !connected {
 			return cloudlink.ErrLinkDown
@@ -686,7 +714,7 @@ func (d *Daemon) inAutomationsQueue(id protocol.SessionID) bool {
 
 func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID protocol.SessionID) (phonePushNote, bool) {
 	session, view, _ := d.phonePushSession(sessionID)
-	if session == nil || !protocol.Deref(session.TurnOwed) {
+	if session == nil || !protocol.Deref(session.TurnOwed) || turnSnoozedAt(session, d.clock.Now()) {
 		delete(pushes.pushedEpisode, sessionID)
 		delete(pushes.pushedAgentTurn, sessionID)
 		return phonePushNote{}, false
@@ -711,9 +739,6 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	default:
 		return phonePushNote{}, false
 	}
-	if automationsQueueSilences(session, kind, unannouncedAgentTurn || view.UserStop.V) {
-		return phonePushNote{}, false
-	}
 	episode, began := sessionEpisode(session)
 	if pushes.pushedEpisode[sessionID] == episode {
 		return phonePushNote{}, false
@@ -722,6 +747,9 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	note.freshUntil = began.Add(phonePushFreshFor)
 	note.agentTurn = agentTurn
 	note.turnOpenedAt, note.stateSince = view.Turn.V.OpenedAt, view.State.V.Since
+	note.attention = phonePushIsAttention(kind, unannouncedAgentTurn)
+	note.userStop = view.UserStop.V
+	note.automationsQueue = protocol.Deref(session.AutomationsQueue)
 	return note, true
 }
 
@@ -733,14 +761,36 @@ func sessionEpisode(session *protocol.Session) (string, time.Time) {
 	return string(session.State) + "@" + began, protocol.Timestamp(began).Time()
 }
 
-func automationsQueueSilences(session *protocol.Session, kind string, userWaits bool) bool {
-	return protocol.Deref(session.AutomationsQueue) && !userWaits && !phonePushIsAttention(kind)
+func shouldPushPhoneNote(pairing store.PhonePairing, bells []store.PhonePushBell, note phonePushNote) bool {
+	if pairing.PushPaused {
+		return false
+	}
+	if bell, ok := store.EffectivePhonePushBell(bells, pairing.PhoneID); ok {
+		return phonePushLevelAllows(bell.Level, note.attention)
+	}
+	if note.automationsQueue && pairing.PushDefault == store.PhonePushLevelAll {
+		return note.attention || note.userStop
+	}
+	return phonePushLevelAllows(pairing.PushDefault, note.attention)
 }
 
-func phonePushIsAttention(kind string) bool {
+func phonePushLevelAllows(level string, isAttention bool) bool {
+	switch level {
+	case store.PhonePushLevelNone:
+		return false
+	case store.PhonePushLevelAttention:
+		return isAttention
+	default:
+		return true
+	}
+}
+
+func phonePushIsAttention(kind string, agentOpenedTurn bool) bool {
 	switch kind {
 	case phonePushNeedsApproval, phonePushAsk, phonePushRunFailed:
 		return true
+	case phonePushWaiting:
+		return agentOpenedTurn
 	default:
 		return false
 	}
@@ -797,6 +847,7 @@ func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
 		Text:       strings.TrimSpace(ask.Plain(stored.Subject)),
 		AskID:      askID,
 		freshUntil: created.Add(phonePushFreshFor),
+		attention:  true,
 	}, true
 }
 

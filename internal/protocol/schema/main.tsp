@@ -278,6 +278,7 @@ model Session {
   host?: string;                // The id of the outpost this terminal runs on; absent when it runs on the home's machine. Set once at spawn and never changed.
   attention?: SessionAttention; // The attention supervisor's verdict while attn acts on it: an open verdict while the turn it opened is owed. Absent otherwise; attn state explain prints every session's latest verdict.
   launch?: SessionLaunch;       // The daemon's run of this session's start, from placement until its terminal starts. Present from placement; absent once the terminal runs. A client does not attach to a session that has a launch.
+  push_bell?: SessionPushBell;  // Active all-phones push notification override for this session. Derived at broadcast; absent when no override is active.
   last_seen: string;            // ISO timestamp, always set
 }
 
@@ -10737,6 +10738,19 @@ enum PhoneLinkState {
   connected: "connected",
 }
 
+// Phone push notification level for a pairing default or session override.
+enum PhonePushLevel {
+  all: "all",
+  attention: "attention",
+  none: "none",
+}
+
+// Active all-phones push notification override for one session.
+model SessionPushBell {
+  level: PhonePushLevel;
+  until?: string;
+}
+
 // error: why the last attempt to reach Attn Cloud failed; the link keeps
 // retrying. home_id: absent until the home first registered.
 model PhoneLink {
@@ -10768,6 +10782,9 @@ model PhonePairing {
   last_seen_at: string;
   connected: boolean;
   old_phone_app?: boolean;
+  push_default?: PhonePushLevel;
+  push_paused?: boolean;
+  push_paused_until?: string;
 }
 
 model PhonesGetMessage {
@@ -10823,6 +10840,55 @@ model PhonePairingRevokeMessage {
 
 model PhonePairingRevokeResultMessage {
   event: "phone_pairing_revoke_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
+// Updates one phone pairing's default push level and/or pause state.
+// Setting paused to false clears paused_until.
+model PhonePairingPushPrefsSetMessage {
+  cmd: "phone_pairing_push_prefs_set";
+  request_id: string;
+  device_id: string;
+  profile_id: string;
+  default_level?: PhonePushLevel;
+  paused?: boolean;
+  paused_until?: string;
+}
+
+model PhonePairingPushPrefsSetResultMessage {
+  event: "phone_pairing_push_prefs_set_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
+// Sets an all-phones push notification override on one live session.
+model SessionPushBellSetMessage {
+  cmd: "session_push_bell_set";
+  request_id: string;
+  session_id: SessionID;
+  level: PhonePushLevel;
+  until?: string;
+}
+
+model SessionPushBellSetResultMessage {
+  event: "session_push_bell_set_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
+// Clears the all-phones push notification override on one live session.
+model SessionPushBellClearMessage {
+  cmd: "session_push_bell_clear";
+  request_id: string;
+  session_id: SessionID;
+}
+
+model SessionPushBellClearResultMessage {
+  event: "session_push_bell_clear_result";
   request_id: string;
   success: boolean;
   error?: string;
@@ -11295,6 +11361,9 @@ alias DaemonEvent =
   | PhonePairBeginResultMessage
   | PhonePairCancelResultMessage
   | PhonePairingRevokeResultMessage
+  | PhonePairingPushPrefsSetResultMessage
+  | SessionPushBellSetResultMessage
+  | SessionPushBellClearResultMessage
   | SendersUpdatedMessage
   | SenderPairDecideResultMessage
   | SenderUnpairResultMessage

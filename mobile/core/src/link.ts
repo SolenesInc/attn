@@ -2,6 +2,7 @@ import { concatBytes } from '@noble/hashes/utils.js'
 import { decodeHomeGatewayEvent, type HomeGatewayEvent } from './homeGateway/decode'
 import type {
   HomeGatewayAsk,
+  HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewayCrewMemberBetweenSessions,
   HomeGatewaySession,
@@ -20,6 +21,7 @@ export const homeTerminalApi = 4
 export const homeGardenApi = 6
 export const homeAskMentionsApi = 9
 export const homeForgetApi = 13
+export const homePushBellApi = 16
 const outputFrame = 0x01
 const firstRetryMs = 100
 const maxRetryMs = 10_000
@@ -67,7 +69,9 @@ export type LinkEvent =
       readonly homeName: string
       readonly profileName: string
       readonly pushKey?: PushKey
+      readonly pushPrefs?: HomeGatewayPushPrefs
     }
+  | { readonly _tag: 'PushPrefs'; readonly pushPrefs: HomeGatewayPushPrefs }
   | {
       readonly _tag: 'Sessions'
       readonly sessions: ReadonlyArray<HomeGatewaySession>
@@ -291,6 +295,7 @@ const openSocket = (
           homeName: event.home_name,
           profileName: event.profile.name,
           ...(event.push_key ? { pushKey: { id: event.push_key.id, key: event.push_key.key } } : {}),
+          ...(event.push_prefs ? { pushPrefs: event.push_prefs } : {}),
         })
       case 'terminal_screen':
         return onTerminal({ _tag: 'Screen', screen: event, ansi: fromBase64(event.ansi) })
@@ -332,6 +337,8 @@ const openSocket = (
       }
       case 'seed_changed':
         return onEvent({ _tag: 'SeedChanged', seedId: event.seed_id })
+      case 'push_prefs':
+        return onEvent({ _tag: 'PushPrefs', pushPrefs: event.push_prefs })
       case 'seed_detail':
       case 'seed_error':
       case 'seed_result':
@@ -341,7 +348,10 @@ const openSocket = (
       case 'ask_image_chunk':
       case 'ask_image_error':
       case 'crew_start_result':
-      case 'pairing_revoke_result': {
+      case 'pairing_revoke_result':
+      case 'push_bell_set_result':
+      case 'push_bell_clear_result':
+      case 'push_prefs_set_result': {
         const request = pending.get(event.request_id)
         pending.delete(event.request_id)
         return request?.resolve(event)

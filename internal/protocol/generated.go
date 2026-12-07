@@ -10730,6 +10730,15 @@ type PhonePairing struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
+
+	// PushDefault corresponds to the JSON schema field "push_default".
+	PushDefault *PhonePushLevel `json:"push_default,omitempty,omitzero"`
+
+	// PushPaused corresponds to the JSON schema field "push_paused".
+	PushPaused *bool `json:"push_paused,omitempty,omitzero"`
+
+	// PushPausedUntil corresponds to the JSON schema field "push_paused_until".
+	PushPausedUntil *string `json:"push_paused_until,omitempty,omitzero"`
 }
 
 type PhonePairingCode struct {
@@ -10744,6 +10753,43 @@ type PhonePairingCode struct {
 
 	// Qr corresponds to the JSON schema field "qr".
 	Qr string `json:"qr"`
+}
+
+type PhonePairingPushPrefsSetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DefaultLevel corresponds to the JSON schema field "default_level".
+	DefaultLevel *PhonePushLevel `json:"default_level,omitempty,omitzero"`
+
+	// DeviceID corresponds to the JSON schema field "device_id".
+	DeviceID string `json:"device_id"`
+
+	// Paused corresponds to the JSON schema field "paused".
+	Paused *bool `json:"paused,omitempty,omitzero"`
+
+	// PausedUntil corresponds to the JSON schema field "paused_until".
+	PausedUntil *string `json:"paused_until,omitempty,omitzero"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type PhonePairingPushPrefsSetResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
 }
 
 type PhonePairingRevokeMessage struct {
@@ -10773,6 +10819,12 @@ type PhonePairingRevokeResultMessage struct {
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
 }
+
+type PhonePushLevel string
+
+const PhonePushLevelAll PhonePushLevel = "all"
+const PhonePushLevelAttention PhonePushLevel = "attention"
+const PhonePushLevelNone PhonePushLevel = "none"
 
 type PhonesGetMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -15095,6 +15147,9 @@ type Session struct {
 	// PullRequests corresponds to the JSON schema field "pull_requests".
 	PullRequests []SessionPullRequest `json:"pull_requests,omitempty,omitzero"`
 
+	// PushBell corresponds to the JSON schema field "push_bell".
+	PushBell *SessionPushBell `json:"push_bell,omitempty,omitzero"`
+
 	// Repository corresponds to the JSON schema field "repository".
 	Repository *string `json:"repository,omitempty,omitzero"`
 
@@ -15905,6 +15960,70 @@ type SessionPullRequestSaveMessage struct {
 
 	// URL corresponds to the JSON schema field "url".
 	URL string `json:"url"`
+}
+
+type SessionPushBell struct {
+	// Level corresponds to the JSON schema field "level".
+	Level PhonePushLevel `json:"level"`
+
+	// Until corresponds to the JSON schema field "until".
+	Until *string `json:"until,omitempty,omitzero"`
+}
+
+type SessionPushBellClearMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type SessionPushBellClearResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type SessionPushBellSetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Level corresponds to the JSON schema field "level".
+	Level PhonePushLevel `json:"level"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Until corresponds to the JSON schema field "until".
+	Until *string `json:"until,omitempty,omitzero"`
+}
+
+type SessionPushBellSetResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
 }
 
 type SessionRegisteredMessage struct {

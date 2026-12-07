@@ -175,6 +175,9 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	if _, err := tx.Exec(`DELETE FROM terminal_bindings WHERE session_id = ?`, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s terminal bindings: %w", id, err)
 	}
+	if _, err := tx.Exec(`DELETE FROM phone_push_bells WHERE session_id = ?`, id); err != nil {
+		return false, false, nil, fmt.Errorf("close session %s phone push bells: %w", id, err)
+	}
 	asks, err := closeAsksTo(tx, who.ToSession(id))
 	if err != nil {
 		return false, false, nil, fmt.Errorf("close session %s asks: %w", id, err)

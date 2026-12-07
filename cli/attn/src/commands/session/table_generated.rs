@@ -108,6 +108,18 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "bell",
+        result: false,
+        runs_without_daemon: false,
+        usage: &["bad_until"],
+        args: &[
+            Arg { name: "target", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "level", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "until", cli: Cli::Flag("until"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "clear", cli: Cli::Flag("clear"), value: Value::Bool, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "reopen",
         result: true,
         runs_without_daemon: false,

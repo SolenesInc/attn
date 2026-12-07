@@ -15,6 +15,9 @@ import type {
   HomeGatewayAskQuestionKind as QuestionKind,
   HomeGatewayAskWhenOp as WhenOp,
   HomeGatewayCrewMemberBetweenSessions,
+  HomeGatewayPushBellScope,
+  HomeGatewayPushLevel,
+  HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewaySeedDetail,
   HomeGatewaySeedDetailEvent,
@@ -78,6 +81,7 @@ export const session = (
   chief: false,
   launch: null,
   scrollToBottom: null,
+  pushBell: null,
 })
 
 export const testId = (id: string): Locator.Locator => ({
@@ -203,6 +207,15 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
         },
       }),
   ...(session.scrollToBottom === null ? {} : { scroll_to_bottom: session.scrollToBottom }),
+  ...(session.pushBell === null
+    ? {}
+    : {
+        push_bell: {
+          level: session.pushBell.level as HomeGatewayPushLevel,
+          scope: session.pushBell.scope as HomeGatewayPushBellScope,
+          ...(session.pushBell.until === null ? {} : { until: date(session.pushBell.until) }),
+        },
+      }),
 })
 
 const gatewayMember = (member: CrewMemberBetweenSessions): HomeGatewayCrewMemberBetweenSessions => ({
@@ -497,13 +510,18 @@ const makeWorld = (options: Options) =>
       ({ ...event, request_id: `r-${++requestCount}` }) as Reply
 
     const home = (pairing: Pairing) => ({
-      welcome: (api = 9, names: { homeName?: string; profileName?: string } = {}) =>
+      welcome: (
+        api = 9,
+        names: { homeName?: string; profileName?: string; pushPrefs?: HomeGatewayPushPrefs } = {},
+      ) =>
         linkEvent(pairing.id, {
           _tag: 'Welcomed',
           api,
           homeName: names.homeName ?? pairing.homeName,
           profileName: names.profileName ?? pairing.profileName,
+          ...(names.pushPrefs ? { pushPrefs: names.pushPrefs } : {}),
         }),
+      pushPrefs: (pushPrefs: HomeGatewayPushPrefs) => linkEvent(pairing.id, { _tag: 'PushPrefs', pushPrefs }),
       sessions: (
         sessions: ReadonlyArray<QueueSession>,
         crewBetweenSessions: ReadonlyArray<CrewMemberBetweenSessions> = [],

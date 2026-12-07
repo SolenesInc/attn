@@ -1,13 +1,19 @@
-use attn_protocol::{ReloadSessionMessage, Session, UnregisterMessage};
+use attn_protocol::{
+    PhonesGetMessage, ReloadSessionMessage, Session, SessionPushBell, SessionPushBellClearMessage,
+    SessionPushBellSetMessage, UnregisterMessage,
+};
 use attn_ui::Tokens;
 use attn_ui::system::{self, IconSize};
 use rune::{El, Tx};
 use rune_kit::{MenuItem, Placement};
 
 use crate::State;
+use crate::calendar::{clock, iso};
 use crate::requests::Refused;
+use crate::sidebar::queue::epoch_ms;
 
 pub const MENU: &str = "session.menu";
+const HOUR_MS: i64 = 60 * 60 * 1_000;
 
 /// An open actions menu: whose, and the button it opened under.
 pub struct Menu {
@@ -15,6 +21,8 @@ pub struct Menu {
     pub name: String,
     pub under: String,
     pub tile: Option<(String, String)>,
+    pub phones: bool,
+    pub opened_ms: i64,
 }
 
 pub(crate) fn open(
@@ -32,12 +40,28 @@ pub(crate) fn open(
     } else {
         "priority"
     };
+    if state.facts.phones.is_none()
+        && crate::setting::on(&state.facts.settings, "phone_access_enabled")
+    {
+        let _ = state.daemon.send(&PhonesGetMessage::new());
+    }
+    if state.facts.sessions.iter().any(|s| {
+        s.id == session
+            && s.push_bell
+                .as_ref()
+                .and_then(|b| b.until.as_ref())
+                .is_some()
+    }) {
+        state.tick(tx);
+    }
     tx.focus(format!("{MENU}.{first}"), true);
     state.window.session_menu = Some(Menu {
         session: session.to_owned(),
         name,
         under,
         tile,
+        phones: false,
+        opened_ms: state.window.now_ms,
     });
 }
 
@@ -173,8 +197,177 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
         .map_or_else(Vec::new, |menu| actions(state, menu, t))
 }
 
+fn has_paired_phone(state: &State, profile_id: &str) -> bool {
+    state
+        .facts
+        .phones
+        .as_ref()
+        .as_ref()
+        .is_some_and(|phones| phones.pairings.iter().any(|p| p.profile_id == profile_id))
+}
+
+fn active_bell(session: &Session, now_ms: i64) -> Option<&SessionPushBell> {
+    let bell = session.push_bell.as_ref()?;
+    match bell.until.as_deref().and_then(epoch_ms) {
+        Some(at) if at <= now_ms => None,
+        _ => Some(bell),
+    }
+}
+
+fn bell_summary(bell: &SessionPushBell) -> String {
+    let label = match bell.level.as_str() {
+        "all" => "All",
+        "attention" => "Attention",
+        "none" => "Muted",
+        other => other,
+    };
+    match bell.until.as_deref().and_then(epoch_ms) {
+        Some(at) => format!("{label} · {}", clock(at)),
+        None => label.to_owned(),
+    }
+}
+
+fn set_bell(
+    state: &mut State,
+    session_id: String,
+    level: &'static str,
+    until_ms: Option<i64>,
+    tx: &mut Tx,
+) {
+    state.window.session_menu = None;
+    let until = until_ms.map(iso);
+    state.ask(
+        |request_id| SessionPushBellSetMessage {
+            session_id,
+            level: level.to_owned(),
+            until,
+            request_id,
+            ..SessionPushBellSetMessage::new()
+        },
+        |state, answer, tx| {
+            if let Err(why) = answer.outcome() {
+                state
+                    .window
+                    .notify(format!("Failed to update phone notifications: {why}"), tx);
+            }
+        },
+        tx,
+    );
+}
+
+fn clear_bell(state: &mut State, session_id: String, tx: &mut Tx) {
+    state.window.session_menu = None;
+    state.ask(
+        |request_id| SessionPushBellClearMessage {
+            session_id,
+            request_id,
+            ..SessionPushBellClearMessage::new()
+        },
+        |state, answer, tx| {
+            if let Err(why) = answer.outcome() {
+                state
+                    .window
+                    .notify(format!("Failed to update phone notifications: {why}"), tx);
+            }
+        },
+        tx,
+    );
+}
+
+fn phone_notifications_menu(
+    state: &State,
+    menu: &Menu,
+    session: Option<&Session>,
+    t: &Tokens,
+) -> Vec<El> {
+    let bell = session.and_then(|s| active_bell(s, state.window.now_ms));
+    let id = menu.session.clone();
+    let opened = menu.opened_ms;
+    let mut kit_menu = attn_ui::system::row_menu(format!("{MENU}.phones"))
+        .anchor(menu.under.clone())
+        .placement(Placement::BottomEnd)
+        .min_width(216.0)
+        .label(format!("Phone notifications for {}", menu.name))
+        .open(true)
+        .on_close(|state: &mut State| state.window.session_menu = None)
+        .group_label("PHONE NOTIFICATIONS");
+    let level_item = |key: &str, label: &str, level: &'static str, detail: Option<String>| {
+        let session_id = id.clone();
+        let mut entry = MenuItem::new(label)
+            .key(format!("{MENU}.phones.{key}"))
+            .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                set_bell(state, session_id.clone(), level, None, tx);
+            });
+        if let Some(detail) = detail {
+            entry = entry.detail(detail);
+        }
+        entry
+    };
+    let active_detail = |target: &str| {
+        bell.filter(|b| b.level == target).map(|b| {
+            b.until
+                .as_deref()
+                .and_then(epoch_ms)
+                .map_or_else(|| "Active".to_owned(), clock)
+        })
+    };
+    let id_1h = id.clone();
+    let id_4h = id.clone();
+    kit_menu = kit_menu
+        .item(level_item("all", "All", "all", active_detail("all")))
+        .item(level_item(
+            "attention",
+            "Attention only",
+            "attention",
+            active_detail("attention"),
+        ))
+        .item(
+            MenuItem::new("Mute 1h")
+                .key(format!("{MENU}.phones.mute-1h"))
+                .detail(clock(opened + HOUR_MS))
+                .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                    set_bell(state, id_1h.clone(), "none", Some(opened + HOUR_MS), tx);
+                }),
+        )
+        .item(
+            MenuItem::new("Mute 4h")
+                .key(format!("{MENU}.phones.mute-4h"))
+                .detail(clock(opened + 4 * HOUR_MS))
+                .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                    set_bell(state, id_4h.clone(), "none", Some(opened + 4 * HOUR_MS), tx);
+                }),
+        )
+        .item(level_item("mute", "Mute", "none", active_detail("none")));
+    if bell.is_some() {
+        let reset_id = id.clone();
+        kit_menu = kit_menu.separator().item(
+            MenuItem::new("Reset")
+                .key(format!("{MENU}.phones.reset"))
+                .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                    clear_bell(state, reset_id.clone(), tx);
+                }),
+        );
+    }
+    kit_menu = kit_menu.separator().item(
+        MenuItem::new("Back")
+            .key(format!("{MENU}.phones.back"))
+            .on_select_tx(|state: &mut State, tx: &mut Tx| {
+                if let Some(menu) = &mut state.window.session_menu {
+                    menu.phones = false;
+                }
+                tx.focus(format!("{MENU}.phones"), true);
+            }),
+    );
+    let mut layer = Vec::new();
+    kit_menu.build(attn_ui::kit(t), &mut layer);
+    layer
+}
+
 fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     let session = state.facts.sessions.iter().find(|s| s.id == menu.session);
+    if menu.phones {
+        return phone_notifications_menu(state, menu, session, t);
+    }
     let priority = session.is_some_and(|s| s.priority == Some(true));
     let chief = session.is_some_and(|s| s.chief_of_staff == Some(true));
     let item = |id: &str, glyph: attn_ui::Glyph, label: &str| {
@@ -260,6 +453,31 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
                 crate::palette::open_move_to_desktop(state, desktop.clone(), leaf.clone(), tx);
             }),
         );
+    }
+    if let Some(session) = session {
+        let bell = active_bell(session, state.window.now_ms);
+        if has_paired_phone(state, &session.profile_id) || bell.is_some() {
+            let glyph: attn_ui::Glyph = if bell.is_some_and(|b| b.level == "none") {
+                attn_ui::glyph::BELL_SLASH.into()
+            } else {
+                (&attn_ui::icon::BELL).into()
+            };
+            let mut phones_item = item("phones", glyph, "Phone notifications…").on_select_tx(
+                |state: &mut State, tx: &mut Tx| {
+                    state.tick(tx);
+                    let now_ms = state.window.now_ms;
+                    if let Some(menu) = &mut state.window.session_menu {
+                        menu.phones = true;
+                        menu.opened_ms = now_ms;
+                    }
+                    tx.focus(format!("{MENU}.phones.all"), true);
+                },
+            );
+            if let Some(bell) = bell {
+                phones_item = phones_item.detail(bell_summary(bell));
+            }
+            kit_menu = kit_menu.item(phones_item);
+        }
     }
     kit_menu = kit_menu
         .separator()

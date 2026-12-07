@@ -31,6 +31,7 @@ CREATE INDEX idx_jobs_eligible ON jobs(state, scheduled_at, priority DESC);
 CREATE UNIQUE INDEX idx_jobs_unique_key ON jobs(kind, unique_key) WHERE unique_key <> '';
 CREATE INDEX idx_notifications_created ON notifications(created_at);
 CREATE INDEX idx_peer_messages_sender_created ON peer_messages(sender, created_at);
+CREATE INDEX idx_phone_push_bells_session ON phone_push_bells(profile_id, session_id);
 CREATE UNIQUE INDEX idx_profiles_live_name ON profiles(name) WHERE deleted_at = '';
 CREATE UNIQUE INDEX idx_prs_host_repo_number ON prs(host, repo, number);
 CREATE INDEX idx_pull_request_watches_pr ON pull_request_watches(pr_id,address);
@@ -111,7 +112,8 @@ CREATE TABLE notifications ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT
 CREATE TABLE "outpost_outbox" ( id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL, tbl TEXT NOT NULL, key TEXT NOT NULL, UNIQUE (host, tbl, key) );
 CREATE TABLE "paired_senders" ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_used_at TEXT NOT NULL DEFAULT '', UNIQUE (profile_id, name) );
 CREATE TABLE peer_messages ( id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL , turn TEXT NOT NULL DEFAULT '', as_user INTEGER NOT NULL DEFAULT 0, delivered_as TEXT NOT NULL DEFAULT '', turn_lapse TEXT NOT NULL DEFAULT '');
-CREATE TABLE phone_pairings ( device_id TEXT NOT NULL, profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, device_sign_pub BLOB NOT NULL, device_noise_pub BLOB NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, push_key_id BLOB, push_key BLOB, PRIMARY KEY (device_id, profile_id) );
+CREATE TABLE phone_pairings ( device_id TEXT NOT NULL, profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, device_sign_pub BLOB NOT NULL, device_noise_pub BLOB NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, push_key_id BLOB, push_key BLOB, push_default TEXT NOT NULL DEFAULT 'all', push_paused INTEGER NOT NULL DEFAULT 0, push_paused_until TEXT NOT NULL DEFAULT '', PRIMARY KEY (device_id, profile_id) );
+CREATE TABLE phone_push_bells ( profile_id TEXT NOT NULL, device_id TEXT NOT NULL, session_id TEXT NOT NULL, level TEXT NOT NULL, until TEXT NOT NULL DEFAULT '', PRIMARY KEY (profile_id, device_id, session_id) );
 CREATE TABLE plugin_server_owners ( agent TEXT PRIMARY KEY, plugin_name TEXT NOT NULL );
 CREATE TABLE pr_interactions ( pr_id TEXT PRIMARY KEY, last_visited_at TEXT, last_approved_at TEXT, last_seen_sha TEXT, last_seen_comment_count INTEGER , last_seen_ci_status TEXT);
 CREATE TABLE profile_migration ( id INTEGER PRIMARY KEY CHECK (id = 1), schema_version INTEGER NOT NULL, phase TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, imported_groups TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '' , launch_review_complete INTEGER NOT NULL DEFAULT 0);

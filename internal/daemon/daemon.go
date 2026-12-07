@@ -3491,6 +3491,13 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 		if launch, ok := d.store.SessionLaunch(decorated.ID); ok {
 			decorated.Launch = wireLaunch(launch)
 		}
+		if d.store != nil {
+			if bells, err := d.store.LiveSessionPhonePushBells(decorated.ProfileID, string(decorated.ID), d.clock.Now()); err == nil {
+				if bell, ok := store.EffectivePhonePushBell(bells, ""); ok {
+					decorated.PushBell = wireSessionPushBell(bell)
+				}
+			}
+		}
 	}
 	return decorated
 }
@@ -3558,6 +3565,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	pullRequestsBySession := d.store.SessionPullRequestsOf(withWatchHolders(ids, pullRequestWatchesByPR))
 	sharedConversations := d.conversationsSharedByLiveSessions()
 	launches := d.store.SessionLaunches()
+	pushBells, _ := d.store.LiveAllPhonesSessionBells(d.clock.Now())
 	out := make([]protocol.Session, 0, len(sessions))
 	for _, session := range sessions {
 		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
@@ -3567,6 +3575,9 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 			decorated.ConversationSharedWith = sharedConversations[decorated.ID]
 			if launch, ok := launches[decorated.ID]; ok {
 				decorated.Launch = wireLaunch(launch)
+			}
+			if bell, ok := pushBells[decorated.ID]; ok {
+				decorated.PushBell = wireSessionPushBell(bell)
 			}
 			addresses := []who.Address{who.ToSession(decorated.ID)}
 			if member, bound := crewBySession[decorated.ID]; bound {

@@ -9,6 +9,7 @@ import { Garden, GetSeed, MoveSeed, Seed } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
 import {
   AddNote,
+  ClearPushBell,
   EndWait,
   LoadImage,
   LoadPairings,
@@ -21,6 +22,8 @@ import {
   ScanCode,
   SendAnswer,
   SendPrompt,
+  SetPushBell,
+  SetPushPrefs,
   StartCrewMember,
   hideKeyboard,
 } from './Owner'
@@ -189,6 +192,9 @@ export const appLayers = Layer.mergeAll(
   PairWithCode.layer,
   StartCrewMember.layer,
   RevokePairing.layer,
+  SetPushBell.layer,
+  ClearPushBell.layer,
+  SetPushPrefs.layer,
   ReconcilePush.layer,
   RegisterPush.layer,
   SendPrompt.layer,

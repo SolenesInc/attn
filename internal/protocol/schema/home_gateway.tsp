@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 15;
+const HOME_GATEWAY_API_VERSION = 16;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -45,6 +45,8 @@ model HomeGatewayWelcome {
   // home seals this pairing's push notes with. It stays the same until the
   // phone pairs again.
   push_key?: HomeGatewayPushKey;
+  // Since api 16: this pairing's default push level and pause state.
+  push_prefs?: HomeGatewayPushPrefs;
 }
 
 // The phone's notification service opens a push note, the base64url of
@@ -128,6 +130,96 @@ model HomeGatewaySession {
   // output after the phone scrolled it with wheel reports; absent when the
   // agent has none, and the phone sends as many wheel-downs as it sent wheel-ups.
   scroll_to_bottom?: string;
+  // Since api 16: the active push notification override governing this phone
+  // for this session (phone-scoped beats session-scoped). Absent when none is active.
+  push_bell?: HomeGatewayPushBell;
+}
+
+// Since api 16: phone push notification level for a pairing default or session override.
+enum HomeGatewayPushLevel {
+  all,
+  attention,
+  none,
+  level_unknown: "unknown",
+}
+
+// Since api 16: whether a session push bell applies only to this phone or to all
+// phones paired with the profile.
+enum HomeGatewayPushBellScope {
+  phone,
+  session,
+  scope_unknown: "unknown",
+}
+
+// Since api 16: active push notification override for one session.
+model HomeGatewayPushBell {
+  level: HomeGatewayPushLevel;
+  until?: utcDateTime;
+  scope: HomeGatewayPushBellScope;
+}
+
+// Since api 16: this phone pairing's default push level and pause state.
+model HomeGatewayPushPrefs {
+  default_level: HomeGatewayPushLevel;
+  paused?: boolean;
+  paused_until?: utcDateTime;
+}
+
+// Since api 16: sent when this phone pairing's push preferences change.
+model HomeGatewayPushPrefsEvent {
+  event: "push_prefs";
+  push_prefs: HomeGatewayPushPrefs;
+}
+
+// Since api 16: sets a push notification override for one session of the pairing's
+// profile, scoped to this phone or all phones paired with the profile.
+model HomeGatewayPushBellSet {
+  cmd: "push_bell_set";
+  request_id: string;
+  session_id: string;
+  level: HomeGatewayPushLevel;
+  scope: HomeGatewayPushBellScope;
+  until?: utcDateTime;
+}
+
+// error is absent on success; the updated effective bell reaches the phone in sessions frames.
+model HomeGatewayPushBellSetResult {
+  event: "push_bell_set_result";
+  request_id: string;
+  session_id: string;
+  error?: string;
+}
+
+// Since api 16: clears a push notification override for one session of the pairing's
+// profile at the named scope. Already absent is a successful no-op.
+model HomeGatewayPushBellClear {
+  cmd: "push_bell_clear";
+  request_id: string;
+  session_id: string;
+  scope: HomeGatewayPushBellScope;
+}
+
+model HomeGatewayPushBellClearResult {
+  event: "push_bell_clear_result";
+  request_id: string;
+  session_id: string;
+  error?: string;
+}
+
+// Since api 16: updates this phone pairing's default push level and/or pause state.
+// Setting paused to false clears paused_until.
+model HomeGatewayPushPrefsSet {
+  cmd: "push_prefs_set";
+  request_id: string;
+  default_level?: HomeGatewayPushLevel;
+  paused?: boolean;
+  paused_until?: utcDateTime;
+}
+
+model HomeGatewayPushPrefsSetResult {
+  event: "push_prefs_set_result";
+  request_id: string;
+  error?: string;
 }
 
 // Since api 11: the launch step that runs, or the one that failed with its error.

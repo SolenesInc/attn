@@ -111,6 +111,14 @@ func (d *Daemon) cloudLink() *cloudlink.Link {
 
 type phoneHome struct{ d *Daemon }
 
+func cloudlinkPairing(p store.PhonePairing) cloudlink.Pairing {
+	pairing := cloudlink.Pairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: p.Name}
+	if p.PushKey != nil {
+		pairing.PushKey = &cloudlink.PushKey{ID: p.PushKey.ID, Key: p.PushKey.Key}
+	}
+	return pairing
+}
+
 func (h phoneHome) Pairings() ([]cloudlink.Pairing, error) {
 	stored, err := h.d.store.PhonePairings()
 	if err != nil {
@@ -118,11 +126,7 @@ func (h phoneHome) Pairings() ([]cloudlink.Pairing, error) {
 	}
 	pairings := make([]cloudlink.Pairing, 0, len(stored))
 	for _, p := range stored {
-		pairing := cloudlink.Pairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: p.Name}
-		if p.PushKey != nil {
-			pairing.PushKey = &cloudlink.PushKey{ID: p.PushKey.ID, Key: p.PushKey.Key}
-		}
-		pairings = append(pairings, pairing)
+		pairings = append(pairings, cloudlinkPairing(p))
 	}
 	return pairings, nil
 }
@@ -192,7 +196,7 @@ func (d *Daemon) phonesSnapshot() protocol.PhonesUpdatedMessage {
 			message.PairingCodes = append(message.PairingCodes, wirePairingCode(pairingCode))
 		}
 	}
-	pairings, err := d.store.PhonePairings()
+	pairings, err := d.store.ActivePhonePairings(d.clock.Now())
 	if err != nil {
 		d.logf("phones snapshot: %v", err)
 	}
@@ -202,12 +206,18 @@ func (d *Daemon) phonesSnapshot() protocol.PhonesUpdatedMessage {
 	}
 	for _, p := range pairings {
 		phone := cloudlink.Phone{ID: p.PhoneID, ProfileID: p.ProfileID}
-		message.Pairings = append(message.Pairings, protocol.PhonePairing{
+		wire := protocol.PhonePairing{
 			DeviceID: p.PhoneID, ProfileID: p.ProfileID, Name: p.Name,
 			CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339), LastSeenAt: p.LastSeenAt.UTC().Format(time.RFC3339),
 			Connected:   connected[phone],
 			OldPhoneApp: optionalTrue(oldPhoneApps[phone]),
-		})
+			PushDefault: protocol.Ptr(protocol.PhonePushLevel(p.PushDefault)),
+			PushPaused:  optionalTrue(p.PushPaused),
+		}
+		if p.PushPaused && !p.PushPausedUntil.IsZero() {
+			wire.PushPausedUntil = protocol.Ptr(p.PushPausedUntil.UTC().Format(time.RFC3339Nano))
+		}
+		message.Pairings = append(message.Pairings, wire)
 	}
 	return message
 }
@@ -308,4 +318,166 @@ func (d *Daemon) phonePairingRemoved(phone cloudlink.Phone) {
 		link.Revoked(phone)
 	}
 	d.announceCommitted()
+}
+
+func parseOptionalRFC3339(raw *string, field string) (*time.Time, error) {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(*raw))
+	if err != nil {
+		return nil, fmt.Errorf("%s must be an RFC3339 timestamp", field)
+	}
+	utc := parsed.UTC()
+	return &utc, nil
+}
+
+func (d *Daemon) setPhonePairingPushPrefs(phoneID, profileID string, defaultLevel *string, paused *bool, pausedUntil *time.Time) error {
+	now := d.clock.Now()
+	pairings, err := d.store.ActivePhonePairings(now)
+	if err != nil {
+		return err
+	}
+	var current *store.PhonePairing
+	for i := range pairings {
+		if pairings[i].PhoneID == phoneID && pairings[i].ProfileID == profileID {
+			current = &pairings[i]
+			break
+		}
+	}
+	if current == nil {
+		return fmt.Errorf("phone %s has no pairing with profile %s", phoneID, profileID)
+	}
+	nextDefault := current.PushDefault
+	if defaultLevel != nil {
+		if !store.ValidPhonePushLevel(*defaultLevel) {
+			return fmt.Errorf("invalid push level %q", *defaultLevel)
+		}
+		nextDefault = *defaultLevel
+	}
+	nextPaused, nextUntil := current.PushPaused, current.PushPausedUntil
+	switch {
+	case paused != nil && !*paused:
+		nextPaused = false
+		nextUntil = time.Time{}
+	case (paused != nil && *paused) || pausedUntil != nil:
+		if pausedUntil != nil {
+			if !pausedUntil.After(now) {
+				return errors.New("paused_until must be in the future")
+			}
+			nextUntil = pausedUntil.UTC()
+		} else {
+			nextUntil = time.Time{}
+		}
+		nextPaused = true
+	}
+	updated, err := d.store.SetPhonePairingPushPrefs(phoneID, profileID, nextDefault, nextPaused, nextUntil, busFact(FactPhonesChanged, profileID))
+	if err != nil {
+		return err
+	}
+	if !updated {
+		return fmt.Errorf("phone %s has no pairing with profile %s", phoneID, profileID)
+	}
+	d.announceCommitted()
+	return nil
+}
+
+func (d *Daemon) setSessionPushBell(profileID, deviceID string, sessionID protocol.SessionID, level string, until *time.Time) error {
+	if !store.ValidPhonePushLevel(level) {
+		return fmt.Errorf("invalid push level %q", level)
+	}
+	session := d.store.Get(sessionID)
+	if session == nil || (profileID != "" && session.ProfileID != profileID) {
+		return fmt.Errorf("no live session %s", sessionID)
+	}
+	var at time.Time
+	if until != nil {
+		if !until.After(d.clock.Now()) {
+			return errors.New("until must be in the future")
+		}
+		at = until.UTC()
+	}
+	if err := d.store.SetPhonePushBell(store.PhonePushBell{
+		ProfileID: session.ProfileID,
+		DeviceID:  deviceID,
+		SessionID: string(session.ID),
+		Level:     level,
+		Until:     at,
+	}); err != nil {
+		return err
+	}
+	if deviceID == "" {
+		d.projectSessionStateChanged(session.ID)
+	}
+	d.homeGateway.nudge()
+	return nil
+}
+
+func (d *Daemon) clearSessionPushBell(profileID, deviceID string, sessionID protocol.SessionID) (bool, error) {
+	session := d.store.Get(sessionID)
+	if session == nil || (profileID != "" && session.ProfileID != profileID) {
+		return false, fmt.Errorf("no live session %s", sessionID)
+	}
+	removed, err := d.store.ClearPhonePushBell(session.ProfileID, deviceID, string(session.ID))
+	if err != nil {
+		return false, err
+	}
+	if removed {
+		if deviceID == "" {
+			d.projectSessionStateChanged(session.ID)
+		}
+		d.homeGateway.nudge()
+	}
+	return removed, nil
+}
+
+func wireSessionPushBell(bell store.PhonePushBell) *protocol.SessionPushBell {
+	out := &protocol.SessionPushBell{Level: protocol.PhonePushLevel(bell.Level)}
+	if !bell.Until.IsZero() {
+		out.Until = protocol.Ptr(bell.Until.UTC().Format(time.RFC3339Nano))
+	}
+	return out
+}
+
+func (d *Daemon) handlePhonePairingPushPrefsSet(client *wsClient, msg *protocol.PhonePairingPushPrefsSetMessage) {
+	result := protocol.PhonePairingPushPrefsSetResultMessage{Event: protocol.EventPhonePairingPushPrefsSetResult, RequestID: msg.RequestID}
+	var level *string
+	if msg.DefaultLevel != nil {
+		s := string(*msg.DefaultLevel)
+		level = &s
+	}
+	until, err := parseOptionalRFC3339(msg.PausedUntil, "paused_until")
+	if err == nil {
+		err = d.setPhonePairingPushPrefs(msg.DeviceID, msg.ProfileID, level, msg.Paused, until)
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Success = true
+	}
+	d.sendToClient(client, result)
+}
+
+func (d *Daemon) handleSessionPushBellSet(client *wsClient, msg *protocol.SessionPushBellSetMessage) {
+	result := protocol.SessionPushBellSetResultMessage{Event: protocol.EventSessionPushBellSetResult, RequestID: msg.RequestID}
+	until, err := parseOptionalRFC3339(msg.Until, "until")
+	if err == nil {
+		err = d.setSessionPushBell("", "", protocol.TrimID(msg.SessionID), string(msg.Level), until)
+	}
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Success = true
+	}
+	d.sendToClient(client, result)
+}
+
+func (d *Daemon) handleSessionPushBellClear(client *wsClient, msg *protocol.SessionPushBellClearMessage) {
+	result := protocol.SessionPushBellClearResultMessage{Event: protocol.EventSessionPushBellClearResult, RequestID: msg.RequestID}
+	if _, err := d.clearSessionPushBell("", "", protocol.TrimID(msg.SessionID)); err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Success = true
+	}
+	d.sendToClient(client, result)
 }

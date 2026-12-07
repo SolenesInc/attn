@@ -635,6 +635,9 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 		if _, err = tx.Exec(`DELETE FROM sent_phone_pushes WHERE profile_id = ?`, id); err != nil {
 			return err
 		}
+		if _, err = tx.Exec(`DELETE FROM phone_push_bells WHERE profile_id = ?`, id); err != nil {
+			return err
+		}
 		profile.CurrentDesktopID = ""
 		profile.ChiefSessionID = ""
 		profile.DeletedAt = now

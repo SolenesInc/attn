@@ -3,6 +3,8 @@ import {
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
   HomeGatewayCheckState,
+  HomeGatewayPushBellScope,
+  HomeGatewayPushLevel,
   HomeGatewaySeedStatus,
   HomeGatewaySessionState,
   HomeGatewayWaitConditionKind,
@@ -20,6 +22,10 @@ import {
   type HomeGatewayGardenSeeds,
   type HomeGatewayPairingRevokeResult,
   type HomeGatewayPong,
+  type HomeGatewayPushBellClearResult,
+  type HomeGatewayPushBellSetResult,
+  type HomeGatewayPushPrefsEvent,
+  type HomeGatewayPushPrefsSetResult,
   type HomeGatewayRefused,
   type HomeGatewaySeedDetail,
   type HomeGatewaySeedChanged,
@@ -59,6 +65,10 @@ export type HomeGatewayEvent =
   | HomeGatewaySeedResult
   | HomeGatewayCrewStartResult
   | HomeGatewayPairingRevokeResult
+  | HomeGatewayPushPrefsEvent
+  | HomeGatewayPushBellSetResult
+  | HomeGatewayPushBellClearResult
+  | HomeGatewayPushPrefsSetResult
   | HomeGatewayUnserved
 
 const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
@@ -78,6 +88,24 @@ const wakeCheckStates = new Set<string>(Object.values(HomeGatewayWakeCheckState)
 const waitEndCauses = new Set<string>(Object.values(HomeGatewayWaitEndCause))
 
 const waitConditionKinds = new Set<string>(Object.values(HomeGatewayWaitConditionKind))
+
+const pushLevels = new Set<string>(Object.values(HomeGatewayPushLevel))
+
+const pushBellScopes = new Set<string>(Object.values(HomeGatewayPushBellScope))
+
+function withKnownPushBell(bell: unknown): unknown {
+  const fields = bell as Fields | undefined
+  if (!fields) return bell
+  return {
+    ...fields,
+    level: known(pushLevels, HomeGatewayPushLevel.Unknown, fields.level),
+    scope: known(pushBellScopes, HomeGatewayPushBellScope.Unknown, fields.scope),
+  }
+}
+
+function withKnownPushPrefs(prefs: unknown): unknown {
+  return withKnown(prefs, 'default_level', pushLevels, HomeGatewayPushLevel.Unknown)
+}
 
 function known(members: Set<string>, unknown: string, value: unknown): unknown {
   return typeof value === 'string' && !members.has(value) ? unknown : value
@@ -153,7 +181,11 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
   const message = JSON.parse(frame)
   switch (message?.event) {
     case 'welcome':
-      return Convert.toHomeGatewayWelcome(frame)
+      return message.push_prefs
+        ? Convert.toHomeGatewayWelcome(
+            JSON.stringify({ ...message, push_prefs: withKnownPushPrefs(message.push_prefs) }),
+          )
+        : Convert.toHomeGatewayWelcome(frame)
     case 'refused':
       return Convert.toHomeGatewayRefused(frame)
     case 'pong':
@@ -173,6 +205,7 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
         ? message.sessions.map((session: Record<string, unknown>) => ({
             ...session,
             state: knownSessionState(session?.state),
+            ...(session?.push_bell ? { push_bell: withKnownPushBell(session.push_bell) } : {}),
           }))
         : message.sessions
       return Convert.toHomeGatewaySessions(JSON.stringify({ ...message, sessions }))
@@ -216,6 +249,16 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayCrewStartResult(frame)
     case 'pairing_revoke_result':
       return Convert.toHomeGatewayPairingRevokeResult(frame)
+    case 'push_prefs':
+      return Convert.toHomeGatewayPushPrefsEvent(
+        JSON.stringify({ ...message, push_prefs: withKnownPushPrefs(message.push_prefs) }),
+      )
+    case 'push_bell_set_result':
+      return Convert.toHomeGatewayPushBellSetResult(frame)
+    case 'push_bell_clear_result':
+      return Convert.toHomeGatewayPushBellClearResult(frame)
+    case 'push_prefs_set_result':
+      return Convert.toHomeGatewayPushPrefsSetResult(frame)
     case 'unserved':
       return Convert.toHomeGatewayUnserved(frame)
     default:

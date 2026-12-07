@@ -1435,6 +1435,125 @@ fn a_row_s_actions_menu_marks_priority_reloads_and_closes_the_agent() {
 }
 
 #[test]
+fn session_menu_phones_notifications_sets_mutes_and_resets_bell() {
+    let mut state = queue(one_desktop(vec![session("t-old", "idle")]));
+    state
+        .settings
+        .get_or_insert_with(Default::default)
+        .insert("phone_access_enabled".into(), "true".into());
+    let profile_id = state
+        .sessions
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|s| s.id == "t-old")
+        .unwrap()
+        .profile_id
+        .clone();
+    let daemon = Daemon::scripted().state(state);
+    daemon.on("phones_get", |_| {
+        attn_testkit::message(attn_protocol::PhonesUpdatedMessage {
+            link: attn_protocol::PhoneLink {
+                state: "connected".into(),
+                cloud_url: "https://cloud.attn.codes".into(),
+                ..attn_protocol::PhoneLink::default()
+            },
+            ..attn_protocol::PhonesUpdatedMessage::new()
+        })
+    });
+    daemon.on("session_push_bell_set", |_| {
+        attn_testkit::message(attn_protocol::SessionPushBellSetResultMessage {
+            success: true,
+            ..attn_protocol::SessionPushBellSetResultMessage::new()
+        })
+    });
+    daemon.on("session_push_bell_clear", |_| {
+        attn_testkit::message(attn_protocol::SessionPushBellClearResultMessage {
+            success: true,
+            ..attn_protocol::SessionPushBellClearResultMessage::new()
+        })
+    });
+    let mut world = World::start(daemon);
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+
+    actions_for(&mut world, "queue-settled.t-old");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("session.menu.phones"))
+            .is_none(),
+        "Phone notifications is hidden when no phone is paired and no override is active"
+    );
+    world.gesture(|app| app.key(rune::Key::Escape.into()));
+
+    world.daemon.emit(attn_protocol::PhonesUpdatedMessage {
+        link: attn_protocol::PhoneLink {
+            state: "connected".into(),
+            cloud_url: "https://cloud.attn.codes".into(),
+            ..attn_protocol::PhoneLink::default()
+        },
+        pairings: vec![attn_protocol::PhonePairing {
+            device_id: "phone-1".into(),
+            profile_id,
+            name: "iPhone".into(),
+            created_at: "2026-11-02T10:00:00Z".into(),
+            last_seen_at: "2026-11-02T10:00:00Z".into(),
+            connected: true,
+            ..attn_protocol::PhonePairing::default()
+        }],
+        ..attn_protocol::PhonesUpdatedMessage::new()
+    });
+    world.settle();
+
+    actions_for(&mut world, "queue-settled.t-old");
+    world.gesture(|app| app.click(Target::key("session.menu.phones")));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("session.menu.phones.reset"))
+            .is_none()
+    );
+    world.gesture(|app| app.click(Target::key("session.menu.phones.back")));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("session.menu.phones"))
+            .is_some()
+    );
+
+    world.gesture(|app| app.click(Target::key("session.menu.phones")));
+    world.gesture(|app| app.click(Target::key("session.menu.phones.attention")));
+    let sets = world.daemon.sent_of("session_push_bell_set");
+    assert_eq!(sets.len(), 1);
+    assert_eq!(sets[0]["session_id"], "t-old");
+    assert_eq!(sets[0]["level"], "attention");
+    assert!(sets[0].get("until").is_none());
+
+    actions_for(&mut world, "queue-settled.t-old");
+    world.gesture(|app| app.click(Target::key("session.menu.phones")));
+    world.gesture(|app| app.click(Target::key("session.menu.phones.mute-1h")));
+    let sets = world.daemon.sent_of("session_push_bell_set");
+    assert_eq!(sets.len(), 2);
+    assert_eq!(sets[1]["level"], "none");
+    assert!(sets[1]["until"].as_str().is_some_and(|u| u.ends_with('Z')));
+
+    let mut muted = session("t-old", "idle");
+    muted.push_bell = Some(attn_protocol::SessionPushBell {
+        level: "none".into(),
+        until: None,
+    });
+    changes(&mut world, muted);
+
+    actions_for(&mut world, "queue-settled.t-old");
+    world.gesture(|app| app.click(Target::key("session.menu.phones")));
+    world.gesture(|app| app.click(Target::key("session.menu.phones.reset")));
+    let clears = world.daemon.sent_of("session_push_bell_clear");
+    assert_eq!(clears.len(), 1);
+    assert_eq!(clears[0]["session_id"], "t-old");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_close_or_reload_the_daemon_refuses_shows_its_reason_in_the_notice() {
     let mut world = World::start(
         Daemon::scripted().state(queue(one_desktop(vec![turn("a", 30), turn("b", 20)]))),

@@ -279,6 +279,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"session unsnooze":        {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"session rename":          {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "no_session": "Pass {target}, or run it inside an attn session."}},
 		"session routing":         {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "no_routing": "Pass a routing, or {clear} to remove the session's routing."}},
+		"session bell":            {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "bad_until": "Pass {until} as an RFC3339 instant, a positive duration like 1h, or tomorrow, saturday or monday, optionally with HH:MM."}},
 		"session reopen":          {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Give more of the full id; agent_list and session_list carry full ids.", "unknown_action": "Pass one of the actions session_show lists for the session."}},
 		"settings list":           {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"settings get":            {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -1175,6 +1176,13 @@ type SessionRoutingArgs struct {
 	Target  string `json:"target,omitempty"`
 	Routing string `json:"routing,omitempty"`
 	Clear   bool   `json:"clear,omitempty"`
+}
+
+type SessionBellArgs struct {
+	Target string `json:"target,omitempty"`
+	Level  string `json:"level,omitempty"`
+	Until  string `json:"until,omitempty"`
+	Clear  bool   `json:"clear,omitempty"`
 }
 
 type SessionReopenArgs struct {
