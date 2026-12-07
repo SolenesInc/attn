@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Deleting the journal half of agent_tools_notebook_crew_wire_test.go leaves a non-default profile's journal_append able to land in another profile's Notebook",
+  "at": "2026-12-07T23:04:11.046Z",
+  "detail": "673a80c86 deleted agent_tools_notebook_crew_wire_test.go (journal half). Regression: internal/daemon/notebook.go:180-191 sessionNotebookProfile returns the wrong profile id, so a non-default-profile agent's journal_append lands in the default profile's Notebook. Verified by mutation: every surviving test stays green. Fix (smallest guard): one case in journal_wire_test.go with a Side-profile session. Do not restore the deleted file."
+}
