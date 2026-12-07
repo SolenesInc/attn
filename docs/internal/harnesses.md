@@ -9,8 +9,8 @@ replace superseded findings rather than appending probe logs.
 
 - [Claude Code](harnesses/claude.md): hooks, idle compaction, trust, skills,
   OSC 7501, MCP, mods, agent view, model call spare.
-- [Codex](harnesses/codex.md): plain TUI, hooks, skills, `/side`, rollouts,
-  local memories, updates, `codex exec`.
+- [Codex](harnesses/codex.md): hooks, skills, `/side`, rollouts, local
+  memories, updates, `codex exec`.
 - [Codex app-server](harnesses/codex-app-server.md): shared app-server,
   `--remote` TUI, drain/restarts, trust, MCP, ephemeral model calls.
 - [Sigma](harnesses/sigma.md): Sigma server (formerly Nisse), authors,
@@ -22,7 +22,7 @@ replace superseded findings rather than appending probe logs.
   - Terminal-bound harnesses: `ATTN_TERMINAL_ID` (legacy `ATTN_SESSION_ID`);
     CLI commands resolve to the terminal's current conversation when the
     command starts, hooks when the report arrives.
-  - Shared Codex (server-bound): hooks carry `session_id` on stdin, shell tools
+  - Codex (server-bound): hooks carry `session_id` on stdin, shell tools
     get `CODEX_THREAD_ID`, MCP `tools/call` gets `_meta.threadId`. Ephemeral
     `/side` shell tools get the terminal's `ATTN_TERMINAL_ID` and credential;
     its hooks resolve to no session.
@@ -32,9 +32,8 @@ replace superseded findings rather than appending probe logs.
   - Plugin drivers retain `session_id` as the wire spelling for the terminal.
 - **Agent credential never appears in argv:** any local user can read `ps`.
   Pass the credential only via env (`ATTN_AGENT_CREDENTIAL` expanded by Claude
-  `${ATTN_AGENT_CREDENTIAL}` and plain Codex `bearer_token_env_var`) or over
-  the server channel (shared Codex per-conversation `config`, Sigma in-memory
-  `mcp/register`). Guarded by
+  `${ATTN_AGENT_CREDENTIAL}`) or over the server channel (Codex
+  per-conversation `config`, Sigma in-memory `mcp/register`). Guarded by
   `TestNoProcessALaunchStartsHoldsTheAgentCredentialInItsArguments` (`cmd/attnd`).
 - **Running version in transcripts** (stays accurate after on-disk updates):
   - Claude Code `[2.1.302–310]`: top-level `version` on every JSONL line

@@ -98,6 +98,9 @@ func (b *Terminals) RefuseNextSpawn(err error) {
 }
 
 func (b *Terminals) Spawn(_ context.Context, opts ptybackend.SpawnOptions) error {
+	if strings.HasPrefix(string(opts.ID), "codex-server-") {
+		return errors.New("fake terminals cannot run Codex's app server, which every Codex session runs on: test Codex in newWorld")
+	}
 	b.mu.Lock()
 	if refused := b.refuseNext; refused != nil {
 		b.refuseNext = nil

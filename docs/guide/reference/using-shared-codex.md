@@ -18,8 +18,9 @@ was checked against Codex 0.160.0.
 
 Every Codex terminal you start, and every Codex session you resume from the
 Sessions ledger, runs on shared Codex. So do the Codex sessions that automations
-and delegations start. A Codex session that was already running when you
-upgraded to this version stays plain until it closes.
+and delegations start. A Codex session that an older Attn started in a terminal
+of its own keeps that terminal until you reload it or it next starts, and then
+moves onto shared Codex with its conversation.
 
 An automation that starts shared Codex runs with its own model, effort and
 auto-approval. An automation cannot name its own Codex executable, because the
@@ -201,16 +202,16 @@ To pick the session up again, resume the session from the Sessions ledger. Attn
 unarchives the conversation and resumes it in a new shared tile. A typed
 `/resume <id>` and a tender resume for a seed do the same.
 
-An agent can compact a shared session's conversation just before it closes
-itself, as [Waits](delegation.md#waits) describes. A plain
-Codex session can't.
+An agent can compact a session's conversation just before it closes itself, as
+[Waits](delegation.md#waits) describes. A session an older Attn started in a
+terminal of its own can't until you reload it.
 
 ## Limits
 
 - Codex lets one process write a conversation at a time. While the app-server
-  holds a conversation, `/resume` of it in a plain Codex fails with
-  `already has an active writer`. `/resume` works once the app-server releases the conversation, about a minute after no terminal shows the conversation. The
-  session then runs plain in that terminal.
+  holds a conversation, a Codex you run yourself outside Attn fails to resume it
+  with `already has an active writer`. It resumes once the app-server releases
+  the conversation, about a minute after no terminal shows it.
 - If Attn can't reach the app-server when a conversation starts, that
   conversation isn't written to disk and can't be resumed after a restart.
 - A crash of the app-server stops the turns running in it. Attn starts the

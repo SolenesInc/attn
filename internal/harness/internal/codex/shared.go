@@ -1027,7 +1027,7 @@ func (r *codexShared) pluginMCPSettings(ctx context.Context, profile, dir string
 		}
 		return taken
 	})
-	settings, _ := CodexPluginMCPServers(servers, harness.UserEnvLookup(r.host), true)
+	settings := CodexPluginMCPServers(servers, harness.UserEnvLookup(r.host))
 	return settings, nil
 }
 
@@ -1154,16 +1154,16 @@ func (r *codexShared) terminalShowing(profile, conversation string) (harness.Ter
 	return found.terminal, true
 }
 
-func (r *codexShared) relaunch(terminal harness.TerminalID, cwd string, unattended bool, configured string) (remote, launchExecutable string, err error) {
-	installed, err := r.binary(configured)
-	if err != nil {
-		return "", "", err
-	}
+func (r *codexShared) relaunch(terminal harness.TerminalID, cwd, profile string, unattended bool, configured string) (remote, launchExecutable string, err error) {
 	r.mu.Lock()
 	v := r.views[terminal]
 	r.mu.Unlock()
 	if v == nil {
-		return "", installed, nil
+		return r.prepareLaunch(terminal, cwd, profile, unattended, configured)
+	}
+	installed, err := r.binary(configured)
+	if err != nil {
+		return "", "", err
 	}
 	r.answerTrustIfKnown(terminal, cwd, v.profile, unattended)
 	if _, err := r.ensureServer(r.host.Life().Context(), v.profile, ""); err != nil {

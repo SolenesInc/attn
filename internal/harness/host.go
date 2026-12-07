@@ -39,8 +39,6 @@ type Host interface {
 	RunInShellTile(ctx context.Context, profile, desktop, label, command string) (ran bool, err error)
 	Records() ServerRecords
 	Clock() Clock
-	// AgentServers: a launch that names no lifetime may run its conversation in a server. Only worlds without agent processes turn them off.
-	AgentServers() bool
 	// ListenAgentSocket opens the socket at path that attn's agents reach it on.
 	ListenAgentSocket(path string) (net.Listener, error)
 	// Executable resolves the harness's executable on this machine: configured, else its setting, else its login-environment variable, else its default.

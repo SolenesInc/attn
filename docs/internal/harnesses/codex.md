@@ -1,7 +1,8 @@
 # Codex harness behavior
 
-Plain Codex TUI, rollouts, memories, updates and `codex exec`. For the shared
-app-server and `--remote` TUI, see [Codex app-server](codex-app-server.md).
+Codex hooks, skills, `/side`, rollouts, memories, updates and `codex exec`.
+attn runs every Codex session as a `--remote` TUI on a shared app-server; for
+those, see [Codex app-server](codex-app-server.md).
 Rules for adding claims: [Harness behavior](../harnesses.md).
 
 ## Lifecycle, hooks and TUI
@@ -9,25 +10,23 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
 - **SessionStart:** sources are `startup`, `resume`, `clear`, `compact`, `fork`
   `[60947e2341]`. A new chat fires SessionStart lazily at the first turn,
   before UserPromptSubmit. `/new` reports `startup`; `/clear` reports `clear`.
-- **Sticky instructions:** `-c developer_instructions=...` stays in force after
-  `/clear` and `/new` `[0.166.0]`.
 - **Subagents & `/agents`:** `/agents` switches the terminal among root
   sessions (including sessions from other terminals); `/multi-agents` switches
   subagents. Subagents fire `SubagentStart`, never `SessionStart`/`SessionEnd`
   `[60947e2341]`.
 - **Hook execution & types:** only `command` and `mcp_tool` hooks run (`prompt`
-  and `agent` are skipped) `[0.164]`. Plain PTY hooks inherit `ATTN_TERMINAL_ID`;
-  `--remote` hooks run in the app-server and cannot name the terminal. When
+  and `agent` are skipped) `[0.164]`. `--remote` hooks run in the app-server
+  and cannot name the terminal. When
   Stop fires, all `token_count` events are already in the rollout (only
   `task_complete` follows) `[0.164.0]`.
 - **Idle startup signal:** launched with no prompt in a trusted folder, the TUI
   sets its title and emits OSC 7501 `state=idle` once chat starts (~2.7 s)
   `[0.164.0]`.
-- **Single-writer lock screen:** plain `codex resume <id>` or `/resume <id>` on
-  a conversation held by another process shows a lock screen (`r` retry, `f`
-  fork, Esc/`^C`/`q` exit) without firing hooks or writing. `f` forks with
-  `session_meta.forked_from_id` (attn's SessionStart matcher omits `fork`, so
-  attn learns of it at UserPromptSubmit). Esc exits 0 `[0.162.1]`.
+- **Single-writer lock screen:** a Codex the user runs outside attn, with
+  `codex resume <id>` or `/resume <id>` on a conversation another process
+  holds, shows a lock screen (`r` retry, `f` fork, Esc/`^C`/`q` exit)
+  without firing hooks or writing. `f` forks with
+  `session_meta.forked_from_id`. Esc exits 0 `[0.162.1]`.
 
 ## Skills
 
@@ -64,7 +63,7 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
 
 `[0.167.0]`
 
-- `/side` forks an ephemeral conversation in-process: own `session_id`, no
+- `/side` forks an ephemeral conversation: own `session_id`, no
   rollout, `transcript_path: null` in every hook. `CODEX_THREAD_ID` is set in
   shell tools, unset in hooks.
 - Fires SessionStart `fork`, UserPromptSubmit, PreToolUse/PostToolUse, Stop.
@@ -98,13 +97,11 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
 - Sends `initialize` (`2025-06-18`), `notifications/initialized`, `tools/list`,
   no GET. A turn's tool list waits for starting servers up to
   `startup_timeout_sec` (default 30 s) unless a cached catalog exists `[0.164]`.
-- `-c mcp_servers.<name>.bearer_token_env_var="ATTN_AGENT_CREDENTIAL"` sends
-  `Authorization: Bearer <env>` without exposing the token in argv.
 - **Tool approval `[0.167.0, read from the source and measured]`:**
   `mcp_servers.<name>.tools.<tool>.approval_mode` (`auto`, `prompt`, `writes`,
   `approve`) wins over the server's `default_tools_approval_mode`, which wins
-  over `auto`. Both `-c` and a `thread/start` or `thread/fork` `config` honour
-  the dotted per-tool key. `approve` skips the user and the auto-review reviewer
+  over `auto`. A `thread/start` or `thread/fork` `config` honours the dotted
+  per-tool key. `approve` skips the user and the auto-review reviewer
   in every approval policy and sandbox, for direct and subagent calls. `auto`
   asks unless the tool has `readOnlyHint` (or `destructiveHint` and
   `openWorldHint` both false). Asking means the user under `on-request` (Allow,

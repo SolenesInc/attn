@@ -112,7 +112,7 @@ no test fails today.
 
 The five differ most in how attn learns what they do and how they live across
 machines. Claude Code and Codex report through CLI hooks and a transcript file,
-and shared Codex also runs a server. Sigma and server-backed plugins report
+and Codex also runs a server. Sigma and server-backed plugins report
 over `attn-app-server-v2` and keep conversations in the server. A terminal
 plugin may report nothing but its screen. Any harness can have a missing
 executable, and a plugin harness can be unregistered after a restart or owned

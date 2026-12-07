@@ -67,7 +67,6 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 		d.ptyBackend = testworld.NewInProcessPTY(pty.NewManagerWithClock(d.logf, clock))
 	}
 	if terminals != nil || !nativeWatch {
-		d.noAgentServers = true
 		d.listenAgentSocket = listenAgentSocketInMemory
 		if terminals != nil {
 			d.listenAgentSocket = terminals.ListenAgentSocket

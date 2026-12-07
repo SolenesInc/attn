@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -72,84 +71,40 @@ func TestSharedCodexConversationsCallAttnToolsAsTheSessionThatShowsThem(t *testi
 }
 
 func TestACodexLaunchCarriesOneAttnServerAndLeavesTheCLITeachingToIt(t *testing.T) {
-	wantServer := func(t *testing.T, given map[string]string, auth string) {
-		t.Helper()
-		var keys []string
-		for key := range given {
-			if strings.HasPrefix(key, "mcp_servers.") {
-				keys = append(keys, key)
-			}
-		}
-		slices.Sort(keys)
-		want := []string{"mcp_servers.attn." + auth, "mcp_servers.attn.url"}
-		approved := []string{"attn_record", "skill", "ask"}
-		for _, tool := range approved {
-			want = append(want, "mcp_servers.attn.tools."+tool+".approval_mode")
-		}
-		slices.Sort(want)
-		if !slices.Equal(keys, want) || !strings.HasSuffix(given["mcp_servers.attn.url"], "/mcp") {
-			t.Errorf("Codex was configured with %v, want one attn server %v that leaves attn_do to Codex's own approval", given, want)
-		}
-		for _, tool := range approved {
-			if mode := given["mcp_servers.attn.tools."+tool+".approval_mode"]; mode != "approve" {
-				t.Errorf("Codex was configured to approve %s with %q, want approve", tool, mode)
-			}
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	seed := plantForTools(t, w)
+	session, codex, _ := sharedCodexWaiting(t, w, app)
+	given := map[string]string{}
+	var keys []string
+	for key, value := range w.CodexServer().MemoryConfig(codex.ConversationID) {
+		given[key] = fmt.Sprint(value)
+		if strings.HasPrefix(key, "mcp_servers.") {
+			keys = append(keys, key)
 		}
 	}
-	t.Run("shared", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Codex)
-		app := w.App()
-		seed := plantForTools(t, w)
-		session, codex, _ := sharedCodexWaiting(t, w, app)
-		given := map[string]string{}
-		for key, value := range w.CodexServer().MemoryConfig(codex.ConversationID) {
-			given[key] = fmt.Sprint(value)
+	slices.Sort(keys)
+	want := []string{"mcp_servers.attn.http_headers.Authorization", "mcp_servers.attn.url"}
+	approved := []string{"attn_record", "skill", "ask"}
+	for _, tool := range approved {
+		want = append(want, "mcp_servers.attn.tools."+tool+".approval_mode")
+	}
+	slices.Sort(want)
+	if !slices.Equal(keys, want) || !strings.HasSuffix(given["mcp_servers.attn.url"], "/mcp") {
+		t.Errorf("Codex was configured with %v, want one attn server %v that leaves attn_do to Codex's own approval", given, want)
+	}
+	for _, tool := range approved {
+		if mode := given["mcp_servers.attn.tools."+tool+".approval_mode"]; mode != "approve" {
+			t.Errorf("Codex was configured to approve %s with %q, want approve", tool, mode)
 		}
-		wantServer(t, given, "http_headers.Authorization")
-		if prompt := launchGuidance(t, w, codex); strings.Contains(prompt, seedCLITeaching) {
-			t.Errorf("a shared Codex launched with attn's server still reads the garden's CLI teaching:\n%s", prompt)
-		}
-		noteThroughCodexConfig(t, w.CodexServer(), codex.ConversationID, seed, "Called through the server Codex was given.")
-		if author, _ := newestNoteAuthor(t, w, seed); author != session {
-			t.Errorf("the note is by %s, want the session %s", author, session)
-		}
-	})
-	t.Run("plain", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
-			app := w.App()
-			launch := func() (string, ptybackend.SpawnOptions) {
-				session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-				return session, w.terms.Terminal(app.Terminal(session)).Options
-			}
-			overrides := func(options ptybackend.SpawnOptions) map[string]string {
-				given := map[string]string{}
-				for _, arg := range options.AgentArgv {
-					if key, value, ok := strings.Cut(arg, "="); ok {
-						given[key] = strings.Trim(value, "\"")
-					}
-				}
-				return given
-			}
-			session, on := launch()
-			given := overrides(on)
-			wantServer(t, given, "bearer_token_env_var")
-			if prompt := given["developer_instructions"]; prompt == "" || strings.Contains(prompt, seedCLITeaching) {
-				t.Errorf("a plain Codex launched with attn's server reads the prompt %q, want one without the garden's CLI teaching", prompt)
-			}
-			credential := ""
-			for _, env := range on.AgentEnv {
-				if value, ok := strings.CutPrefix(env, given["mcp_servers.attn.bearer_token_env_var"]+"="); ok {
-					credential = value
-				}
-			}
-			if credential == "" {
-				t.Fatalf("Codex launched without the credential its server entry names: %q", on.AgentEnv)
-			}
-			if want := terminalCredential(t, w, app.Terminal(session)); credential != want {
-				t.Errorf("Codex launched with the credential %q, want its terminal's %q", credential, want)
-			}
-		})
-	})
+	}
+	if prompt := launchGuidance(t, w, codex); strings.Contains(prompt, seedCLITeaching) {
+		t.Errorf("a Codex launched with attn's server still reads the garden's CLI teaching:\n%s", prompt)
+	}
+	noteThroughCodexConfig(t, w.CodexServer(), codex.ConversationID, seed, "Called through the server Codex was given.")
+	if author, _ := newestNoteAuthor(t, w, seed); author != session {
+		t.Errorf("the note is by %s, want the session %s", author, session)
+	}
 }
 
 func TestASharedCodexConversationResumedInASecondTerminalCallsToolsAsItsOwnSessionAfterTheFirstMovesOn(t *testing.T) {

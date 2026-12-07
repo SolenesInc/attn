@@ -6,6 +6,21 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-07]
+
+### Changed
+- **Every Codex session runs on shared Codex.** A Codex session that an older
+  attn started in a terminal of its own moves onto its profile's app-server,
+  with its conversation, the next time you reload it or it starts again. Until
+  then, closing it with `--compact` is refused with a message that says to
+  reload it first.
+
+### Fixed
+- Plugin MCP servers reach Codex only through its conversation's config. A
+  plugin's header and environment values no longer land in a Codex terminal's
+  environment, and a plugin server named like one in your Codex config no
+  longer stops Codex.
+
 ## [2026-12-06]
 
 ### Added

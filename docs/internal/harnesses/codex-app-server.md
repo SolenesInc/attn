@@ -1,7 +1,8 @@
 # Codex app-server and `--remote` behavior
 
-Shared app-server and `--remote` TUI behavior. For plain Codex, see
-[Codex](codex.md). Rules for adding claims: [Harness behavior](../harnesses.md).
+Shared app-server and `--remote` TUI behavior: how attn runs every Codex
+session. For hooks, skills, rollouts and `codex exec`, see [Codex](codex.md).
+Rules for adding claims: [Harness behavior](../harnesses.md).
 
 ## Socket, startup and hooks
 
@@ -36,7 +37,7 @@ Shared app-server and `--remote` TUI behavior. For plain Codex, see
   denied`) while `turn/start` still runs without saving a rollout, so attn must
   refuse a new conversation whose inject fails `[0.166.0]`.
 - **Single writer:** while an app-server holds a conversation loaded, another
-  app-server or plain `codex resume` gets `already has an active writer` until
+  app-server or a `codex resume` outside it gets `already has an active writer` until
   it unloads (~60 s after going idle with no subscribers) `[0.160.0]`.
 - **`thread/resume` settings traps:**
   - Always ignores `developerInstructions` (a conversation keeps its initial
@@ -110,12 +111,11 @@ Shared app-server and `--remote` TUI behavior. For plain Codex, see
 
 `[0.164.0–0.167.0]`
 
-- App-server and plain TUI resolve trust from the exact folder or its git repo
-  root (main repo for worktrees), never other ancestors.
-- Both `--remote` and plain TUIs ask the server via `config/read`, so `-c
-  projects."<folder>".trust_level` on the TUI does not bypass the prompt. Plain
-  TUI prompts only inside a project (git repo or `project_root_markers`);
-  `--remote` prompts inside and outside projects `[0.167.0]`.
+- The app-server resolves trust from the exact folder or its git repo root
+  (main repo for worktrees), never other ancestors.
+- The `--remote` TUI asks the server via `config/read`, so `-c
+  projects."<folder>".trust_level` on the TUI does not bypass the prompt. It
+  prompts inside and outside projects `[0.167.0]`.
 - On a non-default daemon socket, `--remote` checks only the exact folder
   (prompting in every new worktree unless a `.codex/` directory exists under
   the trusted repo root). Explicitly untrusted folders cause `--remote` to exit

@@ -309,8 +309,8 @@ section of every other file. The live run used its own shell, not the env file
 and its prefix. Those were checked only against a stand-in `attn`, not an
 instance. The Driving it section of [agent-tools.md](agent-tools.md) ran live
 on Linux at commit `347c1d475`, with real Claude Code, Codex and Sigma, the
-sample harness and the app under Xvfb, except plain Codex, which no fresh
-instance can start, and the outpost step, which needs a second machine. A file
+sample harness and the app under Xvfb, except the outpost step, which needs a
+second machine. A file
 whose recipe ran live says so here. A Linux audit pass at `5cb276c3a`, on a named instance under Xvfb with the mock agent, drove the main ways in of home, settings, palette, shortcuts, sidebar, desktops overview, notebook, markdown, callouts, garden, ledger, asks, queue flow, crew, automations, the launcher, terminals, agent guidance, doc store, diagnostics, vision check, instances, and pairing with model calls. It did not drive annotations, browser, delegation, harnesses, shared Codex, agent tools, phones, outposts, quick capture, pull requests, vents or inbox beyond reading their CLIs, nor the other bullets of the files it drove.
 
 ### Agents and sessions

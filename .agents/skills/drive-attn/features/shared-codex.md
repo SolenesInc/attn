@@ -1,14 +1,13 @@
 # Shared Codex
 
-Codex sessions share one app-server. With the experimental setting on, every
-Codex terminal in a profile talks to one Codex app-server instead of running a
-Codex of its own, and attn keeps that app-server updated and restarts it. A
-conversation can then outlive the terminal that showed it. When a terminal
-switches to another conversation, the first conversation keeps running as a
-hidden session. A hidden session still queues and takes messages, and the user can still
-answer its approvals. When a newer Codex is out, attn offers to install it,
-moves the app-server to the new Codex once no turn runs, and offers to reload
-the tiles still on the old Codex.
+Codex sessions share one app-server. Every Codex terminal in a profile talks to
+one Codex app-server instead of running a Codex of its own, and attn keeps that
+app-server updated and restarts it. A conversation can then outlive the terminal
+that showed it. When a terminal switches to another conversation, the first
+conversation keeps running as a hidden session. A hidden session still queues
+and takes messages, and the user can still answer its approvals. When a newer
+Codex is out, attn offers to install it, moves the app-server to the new Codex
+once no turn runs, and offers to reload the tiles still on the old Codex.
 `docs/guide/reference/using-shared-codex.md` is the user's guide.
 
 ## Sub-features
@@ -23,7 +22,7 @@ the tiles still on the old Codex.
 - `codex-stuck-working`: a visible tile's terminal can stick on `working` while its conversation is idle (`docs/internal/harnesses/codex-app-server.md` has the cause). After 5 s, and again 5 s after the last MCP server finishes starting, attn checks the server. With no background terminal and no MCP server still starting on that terminal's connection, the tile follows the server's status until the terminal reports again. `attn state explain` shows `program_status working` then `app_server idle`. Only stock Codex reproduces it: the mock does not model the TUI's MCP startup.
 - `codex-side`: `/side` forks an ephemeral conversation in the terminal. `attn` commands an agent makes there act as the session on screen, and the side's hooks change nothing on that session. Only stock Codex opens a real side; the mock does not model `/side`, and the wire test uses the fake's.
 - `codex-tools`: each conversation's config carries attn's server and its launch prompt leaves the CLI teaching to the tools ([agent-tools.md](agent-tools.md) `tools-codex`).
-- `codex-compact`: `attn agent close --self --compact` and `attn seed wait` compact a shared Codex conversation through `thread/compact/start` before the session closes. A Codex session started before this version, not on the shared app-server, cannot compact: `attn agent close --self --compact` refuses it, and `attn seed wait` closes it plainly. [agent-launch.md](agent-launch.md) `close-compact` holds the rules, the recipe and the tests.
+- `codex-compact`: `attn agent close --self --compact` and `attn seed wait` compact a Codex conversation through `thread/compact/start` before the session closes. A Codex session an older attn started in a terminal of its own cannot compact until a reload moves it onto the app-server: `attn agent close --self --compact` refuses it, saying so, and `attn seed wait` closes it plainly. [agent-launch.md](agent-launch.md) `close-compact` holds the rules, the recipe and the tests.
 
 ## How to get to it
 
@@ -56,7 +55,7 @@ Preconditions:
 
 - Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and press `mod+alt+k` for the palette and `mod+shift+,` for Settings where macOS has `mod+shift+k` and `mod+,`. At the repository root, run `R=$PWD && echo "export R=$R" >> $DRIVE_ENV`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-codex.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- Make an agent folder with `C=$(mktemp -d /tmp/drive-attn-codex-agent.XXXX) && echo "export C=$C" >> $DRIVE_ENV`, and save this fixture as `$C/.attn-mock-agent.json`. Under shared Codex the mock plays only `reply` and `delay`. The setting `"approval": true` makes the mock ask before it replies:
+- Make an agent folder with `C=$(mktemp -d /tmp/drive-attn-codex-agent.XXXX) && echo "export C=$C" >> $DRIVE_ENV`, and save this fixture as `$C/.attn-mock-agent.json`. The setting `"approval": true` makes the mock ask before it replies:
 
 ```json
 {"version": 1, "turns": [
@@ -106,7 +105,7 @@ bridge --launch ping
 - **Performance and idle cost**: one app-server per profile replaces a Codex process per terminal and uses less memory. With no open shared session and no shared terminal left, the app-server stops.
 - **Harnesses**: Codex only. Claude Code has no link, so a second tile on one of its conversations is a second session ([harnesses.md](harnesses.md)).
 - **Keyboard and native input**: every band action is also a palette command while that action applies.
-- **Compatibility across versions**: a tile started before a restart keeps its older Codex and denies an approval of a kind that Codex does not know. Reload tiles moves the tile to the new Codex. A running session stays shared or plain, as it launched, after the switch changes.
+- **Compatibility across versions**: a tile started before a restart keeps its older Codex and denies an approval of a kind that Codex does not know. Reload tiles moves the tile to the new Codex. A Codex session an older attn started in a terminal of its own moves onto the app-server at its next reload or launch, resuming its conversation.
 - **Flow**: in queue flow a hidden session queues like any other, without a desktop chip, unless "Show hidden sessions in the queue" is off. When the user chooses a hidden session, attn opens it in a tile on the current desktop.
 
 ## Tests
@@ -121,14 +120,13 @@ bridge --launch ping
 - `latest` comes from the daily `codex doctor` check, so writing `$X/latest` mid-run does not change the latest version. `./attn codex update` installs the new version anyway. To make the band and palette offer an update again, lower `$X/version` instead, as the palette install step does.
 - The mock never asks Codex's folder trust question, so you cannot drive the trust answer on the baseline. It needs a real Codex.
 - The shared mock app-server imports `ws` from `app/node_modules`. In a fresh worktree run `pnpm --dir app install` first: without it the app-server exits at once, and every shared launch fails with `exited before answering`.
-- Under shared Codex the mock plays only `reply` and `delay` actions. A fixture turn with any other action fails, such as `the shared Codex mock does not play attn actions`. Drive an agent's attn verbs through a plain Codex or Claude mock. `attn codex` needs no session, so `./attn` stands in for the agent here.
-- The switch decides how new terminals and ledger resumes launch. A Codex session already running stays plain until the session closes.
+- `attn codex` needs no session, so the recipes run it as `./attn` from the instance shell.
 - attn captures Auto-approve when a terminal launches. Turning it off after launch leaves the running Codex on automatic review, and `pending_approval` can lag by about a minute. Disable it before starting the shared terminal, as the recipe and `codex-shared` scenario do.
 - The baseline's `ATTN_CODEX_EXECUTABLE` points at the mock itself, which cannot update. An update needs the pinned install above, and the daemon and app restarted after the env file exports it. The variable wins over the executable set in Settings.
 - The shared mock view does not reconnect after a server restart. On the baseline, an idle restart can leave no running server, so the following `restart --now` refuses. A fresh shared terminal lets that command run independently, but this mock still cannot verify the post-restart conversation check. The recipe keeps that assertion as a failed way in.
 - CLI status pads its labels. Match each label and value with any spacing.
 - If you switch a new tile before its first prompt, no hidden session is left behind. Send a prompt before `/new`.
 - attn writes a new conversation to disk with `thread/inject_items` before its tile shows it, so a slow write delays the conversation's start. `attn debug daemon-log --grep 'shared Codex materialize'` gives each write's `elapsed`, its 60s `deadline` and `outcome` (`ok`, `local_deadline`, `server_error`, `disconnected`, `connection_ended` or `no_connection`). A write that fails or misses the deadline refuses the conversation: a Codex that is starting exits with `thread/start failed during TUI bootstrap`, and a running one reports the error and stays in its conversation. A quiet restart waits for a write and names the terminal as starting. A reload ends the write (`connection_ended`), and the terminal stays on the conversation that its replacement resumes.
-- The app-server holds a conversation for about a minute after no terminal shows it. Until then, a plain Codex's `/resume` of that conversation fails with `already has an active writer`.
+- The app-server holds a conversation for about a minute after no terminal shows it. Until then, a Codex run outside attn fails to resume that conversation with `already has an active writer`.
 - `attn codex restart --now` stops turns waiting on an approval or a question at once. Use the flag only when the step proves that stop.
 - Working but wrong: the band says each stage in one line of text, so read `codex-updates.text` along with the button you press.

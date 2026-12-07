@@ -535,7 +535,7 @@ func TestDeclarativePluginMCPServersReachClaudeWithoutLeakingSecretsOrAffectingH
 	}
 }
 
-func TestDeclarativePluginMCPServersReachCodexSharedAndPlainWithoutLeakingSecretsInArgv(t *testing.T) {
+func TestDeclarativePluginMCPServersReachCodexInItsConversationConfigUntilThePluginIsDisabled(t *testing.T) {
 	const (
 		apiSecret    = "codex-api-secret-99"
 		customSecret = "codex-custom-secret-88"
@@ -545,71 +545,33 @@ func TestDeclarativePluginMCPServersReachCodexSharedAndPlainWithoutLeakingSecret
 	t.Setenv("ACME_CUSTOM_SECRET", customSecret)
 	t.Setenv("ACME_STDIO_TOKEN", stdioSecret)
 
-	t.Run("shared", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Codex)
-		app := w.App()
-		installMCPKit(t, w, app)
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	installMCPKit(t, w, app)
 
-		_, codex, _ := sharedCodexWaiting(t, w, app)
-		cfg := w.CodexServer().MemoryConfig(codex.ConversationID)
-		if cfg["mcp_servers.attn.url"] == nil {
-			t.Errorf("shared codex config = %+v, want attn beside the plugin servers", cfg)
-		}
-		if cfg["mcp_servers.acme-api.url"] != "https://mcp.acme.example/v1" ||
-			cfg["mcp_servers.acme-api.bearer_token_env_var"] != "ACME_API_TOKEN" ||
-			cfg["mcp_servers.acme-api.env_http_headers.X-Api-Key"] != "ACME_CUSTOM_SECRET" ||
-			cfg["mcp_servers.acme-api.http_headers.X-Static"] != "static-val" ||
-			cfg["mcp_servers.acme-api.http_headers.X-Composite"] != "prefix-"+customSecret {
-			t.Fatalf("shared codex HTTP plugin MCP config = %+v", cfg)
-		}
-		wantCmd := filepath.Join(w.Dir, "plugins", "mcp-kit", "bin", "acme-mcp")
-		if cfg["mcp_servers.acme-local.command"] != wantCmd || cfg["mcp_servers.acme-local.env.STATIC_VAR"] != "hello" {
-			t.Fatalf("shared codex stdio plugin MCP config = %+v", cfg)
-		}
+	_, codex, _ := sharedCodexWaiting(t, w, app)
+	cfg := w.CodexServer().MemoryConfig(codex.ConversationID)
+	if cfg["mcp_servers.attn.url"] == nil {
+		t.Errorf("shared codex config = %+v, want attn beside the plugin servers", cfg)
+	}
+	if cfg["mcp_servers.acme-api.url"] != "https://mcp.acme.example/v1" ||
+		cfg["mcp_servers.acme-api.bearer_token_env_var"] != "ACME_API_TOKEN" ||
+		cfg["mcp_servers.acme-api.env_http_headers.X-Api-Key"] != "ACME_CUSTOM_SECRET" ||
+		cfg["mcp_servers.acme-api.http_headers.X-Static"] != "static-val" ||
+		cfg["mcp_servers.acme-api.http_headers.X-Composite"] != "prefix-"+customSecret {
+		t.Fatalf("shared codex HTTP plugin MCP config = %+v", cfg)
+	}
+	wantCmd := filepath.Join(w.Dir, "plugins", "mcp-kit", "bin", "acme-mcp")
+	if cfg["mcp_servers.acme-local.command"] != wantCmd || cfg["mcp_servers.acme-local.env.STATIC_VAR"] != "hello" {
+		t.Fatalf("shared codex stdio plugin MCP config = %+v", cfg)
+	}
 
-		pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: false}, "disable", "mcp-kit")
-		_, codexDisabled, _ := sharedCodexWaiting(t, w, app)
-		cfgDisabled := w.CodexServer().MemoryConfig(codexDisabled.ConversationID)
-		if cfgDisabled["mcp_servers.acme-api.url"] != nil || cfgDisabled["mcp_servers.acme-local.command"] != nil {
-			t.Fatalf("after disabling mcp-kit, shared codex config still held plugin servers: %+v", cfgDisabled)
-		}
-	})
-
-	t.Run("plain", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
-			app := w.App()
-			installMCPKit(t, w, app)
-			session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
-			opts := w.terms.Terminal(app.Terminal(session)).Options
-			for _, secret := range []string{apiSecret, customSecret, stdioSecret} {
-				for _, arg := range opts.AgentArgv {
-					if strings.Contains(arg, secret) {
-						t.Fatalf("secret %q leaked into plain codex argv: %q", secret, arg)
-					}
-				}
-			}
-			overrides := map[string]string{}
-			for _, arg := range opts.AgentArgv {
-				if key, value, ok := strings.Cut(arg, "="); ok {
-					overrides[key] = value
-				}
-			}
-			if overrides["mcp_servers.acme-api.bearer_token_env_var"] != `"ACME_API_TOKEN"` ||
-				overrides["mcp_servers.acme-api.env_http_headers.X-Api-Key"] != `"ACME_CUSTOM_SECRET"` ||
-				overrides["mcp_servers.acme-api.http_headers.X-Static"] != `"static-val"` ||
-				overrides["mcp_servers.acme-local.env_vars"] != `["ACME_STDIO_TOKEN"]` {
-				t.Fatalf("plain codex overrides = %+v", overrides)
-			}
-			compositeVar := strings.Trim(overrides["mcp_servers.acme-api.env_http_headers.X-Composite"], `"`)
-			if compositeVar == "" {
-				t.Fatalf("plain codex missing env_http_headers.X-Composite: %+v", overrides)
-			}
-			gotComposite, ok := envEntry(opts.AgentEnv, compositeVar)
-			if !ok || gotComposite != "prefix-"+customSecret {
-				t.Fatalf("plain codex env %s = %q (%v), want %q", compositeVar, gotComposite, ok, "prefix-"+customSecret)
-			}
-		})
-	})
+	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: false}, "disable", "mcp-kit")
+	_, codexDisabled, _ := sharedCodexWaiting(t, w, app)
+	cfgDisabled := w.CodexServer().MemoryConfig(codexDisabled.ConversationID)
+	if cfgDisabled["mcp_servers.acme-api.url"] != nil || cfgDisabled["mcp_servers.acme-local.command"] != nil {
+		t.Fatalf("after disabling mcp-kit, shared codex config still held plugin servers: %+v", cfgDisabled)
+	}
 }
 
 func TestSharedCodexKeepsTheUsersMCPServerOverAPluginServerOfTheSameName(t *testing.T) {

@@ -24,7 +24,6 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 	pidPath := filepath.Join(dataRoot, "attn.pid")
 	d := &Daemon{
 		recentFileStat:      os.Stat,
-		noAgentServers:      true,
 		listenAgentSocket:   listenAgentSocketInMemory,
 		notebookSyncWatch:   true,
 		rootWatch:           openRootWatch,

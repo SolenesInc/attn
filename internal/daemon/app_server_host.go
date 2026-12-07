@@ -55,7 +55,6 @@ func (h adapterHost) Records() harness.ServerRecords           { return hostReco
 func (h adapterHost) Clock() harness.Clock                     { return hostClock(h) }
 func (h adapterHost) Notifications() harness.HostNotifications { return hostNotifications(h) }
 func (h adapterHost) Profiles() harness.HostProfiles           { return hostProfiles(h) }
-func (h adapterHost) AgentServers() bool                       { return !h.d.noAgentServers }
 func (h adapterHost) DataDir() string                          { return h.d.dataRoot }
 func (h adapterHost) DaemonSocket() string                     { return h.d.socketPath }
 

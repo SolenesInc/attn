@@ -89,7 +89,7 @@ Preconditions:
 - **Outposts**: a harness's executable is a machine setting, so each outpost decides its own. The rest of the harness settings come from the home. A plugin agent launches on an outpost only under the plugin the home planned it with; when another plugin registers that agent there, the launch is refused with the plugin that does. Server workers started on an outpost adopt at the home with the outpost as their host and retry when the bridge reconnects.
 - **Profiles**: harness settings and plugins apply across all profiles on the daemon.
 - **Performance and idle cost**: a plugin whose socket stalls does not stall the daemon. One shared Codex app-server uses less memory than a Codex per terminal ([shared-codex.md](shared-codex.md)).
-- **Harnesses**: Claude Code reports through hooks, attn's mod and its terminal title. Codex reports through hooks, or through its app-server under shared Codex. A plugin harness reports through its plugin's driver. YOLO and the chief toggle each show only for the harnesses that support them.
+- **Harnesses**: Claude Code reports through hooks, attn's mod and its terminal title. Codex reports through hooks and its app-server. A plugin harness reports through its plugin's driver. YOLO and the chief toggle each show only for the harnesses that support them.
 - **Keyboard and native input**: ⌥1 to ⌥9 and ⌥T pick the harness in the launcher. The palette toggles the logos.
 - **Compatibility across versions**: a plugin names the API it was built for in its `attn-plugin.toml` (`attn_api_version`), and a driver older than the current input rules can still report input it took.
 

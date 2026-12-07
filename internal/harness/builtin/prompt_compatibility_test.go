@@ -33,9 +33,6 @@ func TestLegacyPromptCompatibility(t *testing.T) {
 				args func(harness.LaunchRequest) []string
 			}{
 				{name: "claude", args: func(r harness.LaunchRequest) []string { return claude.BuildArgsForPromptTest(r, "{}") }},
-				{name: "codex", args: func(r harness.LaunchRequest) []string {
-					return codex.BuildArgsForPromptTest(r, "/tmp/attn.sock", "/tmp/attn")
-				}},
 			} {
 				raw, err := json.Marshal(tc.args(req))
 				if err != nil {

@@ -11,26 +11,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/prompts"
 )
-
-func GenerateCodexConfigOverrides(terminalID, socketPath, wrapperPath string, launch prompts.Launch) []string {
-	wrapper := hookWrapper(wrapperPath)
-	overrides := []string{
-		"shell_environment_policy.set.ATTN_TERMINAL_ID=" + strconv.Quote(strings.TrimSpace(terminalID)),
-		"shell_environment_policy.set.ATTN_WRAPPER_PATH=" + strconv.Quote(wrapper),
-	}
-	overrides = append(overrides, codexHookOverrides(codexHookCommand(wrapper, ""))...)
-	if socket := strings.TrimSpace(socketPath); socket != "" {
-		overrides = append(overrides,
-			"shell_environment_policy.set.ATTN_SOCKET_PATH="+strconv.Quote(socket),
-		)
-	}
-	if instructions := launch.Instructions(); instructions != "" {
-		overrides = append(overrides, "developer_instructions="+strconv.Quote(instructions))
-	}
-	return overrides
-}
 
 type CodexSetting struct {
 	Key   string
@@ -54,10 +35,8 @@ func CodexAgentToolServer(url string, auth CodexSetting) []CodexSetting {
 	return settings
 }
 
-func CodexPluginMCPServers(servers []harness.MCPServer, lookup func(string) string, allowDirectSecrets bool) ([]CodexSetting, []string) {
+func CodexPluginMCPServers(servers []harness.MCPServer, lookup func(string) string) []CodexSetting {
 	var settings []CodexSetting
-	var extraEnv []string
-	envIndex := 0
 	for _, srv := range servers {
 		if srv.Name == "" || strings.EqualFold(srv.Name, "attn") {
 			continue
@@ -77,15 +56,7 @@ func CodexPluginMCPServers(servers []harness.MCPServer, lookup func(string) stri
 					continue
 				}
 				if harness.HasEnvRef(raw) {
-					expanded := harness.ExpandEnvTemplate(raw, lookup)
-					if allowDirectSecrets {
-						settings = append(settings, CodexSetting{Key: prefix + "http_headers." + segment, Value: expanded})
-					} else {
-						envIndex++
-						varName := fmt.Sprintf("ATTN_PLUGIN_MCP_HDR_%d", envIndex)
-						extraEnv = append(extraEnv, varName+"="+expanded)
-						settings = append(settings, CodexSetting{Key: prefix + "env_http_headers." + segment, Value: varName})
-					}
+					settings = append(settings, CodexSetting{Key: prefix + "http_headers." + segment, Value: harness.ExpandEnvTemplate(raw, lookup)})
 					continue
 				}
 				settings = append(settings, CodexSetting{Key: prefix + "http_headers." + segment, Value: raw})
@@ -105,13 +76,7 @@ func CodexPluginMCPServers(servers []harness.MCPServer, lookup func(string) stri
 					continue
 				}
 				if harness.HasEnvRef(raw) {
-					expanded := harness.ExpandEnvTemplate(raw, lookup)
-					if allowDirectSecrets {
-						settings = append(settings, CodexSetting{Key: prefix + "env." + key, Value: expanded})
-					} else {
-						extraEnv = append(extraEnv, key+"="+expanded)
-						envVars = append(envVars, key)
-					}
+					settings = append(settings, CodexSetting{Key: prefix + "env." + key, Value: harness.ExpandEnvTemplate(raw, lookup)})
 					continue
 				}
 				settings = append(settings, CodexSetting{Key: prefix + "env." + key, Value: raw})
@@ -121,7 +86,7 @@ func CodexPluginMCPServers(servers []harness.MCPServer, lookup func(string) stri
 			}
 		}
 	}
-	return settings, extraEnv
+	return settings
 }
 
 func codexKeySegment(segment string) string {

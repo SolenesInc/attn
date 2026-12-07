@@ -223,7 +223,6 @@ type Daemon struct {
 	commands                    *command.Layer
 	routes                      *Router
 	terminalState               *terminalRegistry
-	noAgentServers              bool
 	listenAgentSocket           func(path string) (net.Listener, error)
 	tenderResumes               tenderResumeLedger
 	compactions                 compactionLedger

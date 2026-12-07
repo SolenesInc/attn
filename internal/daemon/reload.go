@@ -48,8 +48,6 @@ func recordedLegacyExecutable(agent string, params ptybackend.SessionLaunchParam
 	switch agent {
 	case "claude":
 		return params.ClaudeExecutable
-	case "codex":
-		return params.CodexExecutable
 	}
 	return ""
 }
@@ -319,14 +317,15 @@ func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts
 	}
 	var agent *AgentLaunch
 	var planned harness.Planned
+	previousLifetime := d.lifetime(sessionID)
 	if opts.Agent != protocol.AgentShellValue {
 		var err error
-		planned, err = d.harnessOf(opts.Agent).Plan(harness.LaunchRequest{Reason: harness.Reload, Session: sessionID, Terminal: opts.ID, Lifetime: d.lifetime(sessionID), Conversation: opts.ResumeSessionID, Picker: opts.ResumePicker})
+		planned, err = d.harnessOf(opts.Agent).Plan(harness.LaunchRequest{Reason: harness.Reload, Session: sessionID, Terminal: opts.ID, Lifetime: previousLifetime, Conversation: opts.ResumeSessionID, Picker: opts.ResumePicker})
 		if err != nil {
 			return nil, err
 		}
 		opts = withLifecycleID(opts)
-		agent, err = d.buildAgentReloadLaunch(d.store.Get(sessionID), opts)
+		agent, err = d.buildAgentReloadLaunch(d.store.Get(sessionID), opts, planned.Lifetime)
 		if err != nil {
 			return nil, err
 		}
@@ -344,12 +343,19 @@ func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts
 	if err != nil {
 		return nil, err
 	}
+	movesLifetime := opts.Agent != protocol.AgentShellValue && planned.Lifetime != previousLifetime
+	if movesLifetime {
+		d.moveSessionLifetime(sessionID, planned.Lifetime)
+	}
 	stillRunning := d.monitors().replacingRun(sessionID, protocol.Deref(running.LifecycleID))
 	if opts.Agent != protocol.AgentShellValue {
 		d.recordLaunchConversation(sessionID, planned, "reload")
 	}
 	if _, err = Call[struct{}](d.life.Context(), d.router(), msg); err != nil {
 		stillRunning()
+		if movesLifetime {
+			d.moveSessionLifetime(sessionID, previousLifetime)
+		}
 		return nil, err
 	}
 	d.recordReload(sessionID, opts)
@@ -358,6 +364,14 @@ func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts
 		return func() { d.launchCommitted(opts.ID, true, agent.Profile, agent.runOf(opts)) }, nil
 	}
 	return nil, nil
+}
+
+func (d *Daemon) moveSessionLifetime(sessionID protocol.SessionID, lifetime harness.Lifetime) {
+	if err := d.store.SetSessionLifetime(sessionID, lifetime); err != nil {
+		d.logf("reload: %v", err)
+		return
+	}
+	d.startSessionMonitor(sessionID)
 }
 
 func (d *Daemon) announceReload(sessionID protocol.SessionID, opts ptybackend.SpawnOptions) {
@@ -522,12 +536,12 @@ func (d *Daemon) buildReloadSpawnOptionsFromLaunchParams(session *protocol.Sessi
 	return opts, nil
 }
 
-func (d *Daemon) buildAgentReloadLaunch(session *protocol.Session, opts ptybackend.SpawnOptions) (*AgentLaunch, error) {
+func (d *Daemon) buildAgentReloadLaunch(session *protocol.Session, opts ptybackend.SpawnOptions, lifetime harness.Lifetime) (*AgentLaunch, error) {
 	launch, err := d.agentLaunchContext(session.ID, opts.Agent)
 	if err != nil {
 		return nil, err
 	}
-	launch.Profile, launch.Lifetime, launch.Monitor = session.ProfileID, d.lifetime(session.ID), d.monitorLaunch(session.ID)
+	launch.Profile, launch.Lifetime, launch.Monitor = session.ProfileID, lifetime, d.monitorLaunch(session.ID)
 	launch.InitialPrompt = d.sessionMonitor(session.ID).OwedInitialPrompt()
 	return launch, nil
 }

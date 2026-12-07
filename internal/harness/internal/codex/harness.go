@@ -3,7 +3,6 @@ package codex
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -112,78 +111,42 @@ func (h codexHarness) Terminal(t harness.TerminalID, e harness.TerminalEvent) {
 }
 
 func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harness.Command, error) {
-	if !req.Unattended.IsZero() {
+	unattended := !req.Unattended.IsZero()
+	if unattended {
 		if err := h.refuseUnknownCodexFolder(req.Dir, req.Profile); err != nil {
 			return harness.Command{}, err
 		}
 	}
-	unattended := !req.Unattended.IsZero()
-	var remote, executable, launchExecutable string
-	if req.Lifetime == harness.InServer {
-		if err := h.shared.admit(req.Profile, req.Conversation); err != nil {
+	if err := h.shared.admit(req.Profile, req.Conversation); err != nil {
+		return harness.Command{}, err
+	}
+	if req.Conversation != "" {
+		if err := h.shared.restore(req.Profile, req.Conversation); err != nil {
 			return harness.Command{}, err
 		}
-		if req.Conversation != "" {
-			if err := h.shared.restore(req.Profile, req.Conversation); err != nil {
-				return harness.Command{}, err
-			}
-		}
-		configured := req.Executable
-		if configured == "" {
-			configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(h.Facts().ID)))
-		}
-		var err error
-		if req.Reason == harness.Reload {
-			remote, launchExecutable, err = h.shared.relaunch(req.Terminal, req.Dir, unattended, configured)
-		} else {
-			remote, launchExecutable, err = h.shared.prepareLaunch(req.Terminal, req.Dir, req.Profile, unattended, configured)
-		}
-		if err != nil {
-			return harness.Command{}, err
-		}
-		executable = launchExecutable
+	}
+	configured := req.Executable
+	if configured == "" {
+		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(h.Facts().ID)))
+	}
+	var remote, executable string
+	var err error
+	if req.Reason == harness.Reload {
+		remote, executable, err = h.shared.relaunch(req.Terminal, req.Dir, req.Profile, unattended, configured)
 	} else {
-		executable = req.Executable
-		if unattended {
-			executable = req.Unattended.Executable
-		}
-		if executable == "" {
-			launchExecutable = strings.TrimSpace(h.host.Setting(setting.Executable.For(h.Facts().ID)))
-			executable = launchExecutable
-		}
+		remote, executable, err = h.shared.prepareLaunch(req.Terminal, req.Dir, req.Profile, unattended, configured)
 	}
-	var tools *harness.AgentTools
-	if served, ok := h.host.TerminalTools(req.Terminal); ok && remote == "" {
-		tools = &harness.AgentTools{URL: served.URL, Credential: served.Credential}
-	}
-	var pluginMCP []harness.MCPServer
-	if remote == "" {
-		pluginMCP = h.host.PluginMCPServers()
-	}
-	cmd, err := h.directCommand(req, executable, remote, tools, pluginMCP)
 	if err != nil {
-		return harness.Command{}, fmt.Errorf("prepare %s launch: %w", h.Facts().ID, err)
+		return harness.Command{}, err
 	}
-	cmd.Executable = launchExecutable
+	argv0 := executable
+	if argv0 == "" {
+		argv0 = codexDefaultExecutable
+	}
+	cmd := harness.DirectCommand(codexExecutableEnvVar, executable, buildArgs(argv0, req.Normalize(h.Facts()), remote), buildEnv(req, h.host.DaemonSocket(), launchenv.ActiveAttnExecutable()))
+	cmd.Executable = executable
 	cmd.TitleSignals = h.Facts().Signals.Titles
 	return cmd, nil
-}
-
-func (h codexHarness) directCommand(req harness.LaunchRequest, explicit, remote string, tools *harness.AgentTools, pluginMCP []harness.MCPServer) (harness.Command, error) {
-	facts := h.Facts()
-	req = req.Normalize(facts)
-	req.Guidance.AgentTools = tools != nil
-	socketPath := h.host.DaemonSocket()
-	wrapperPath := launchenv.ActiveAttnExecutable()
-	var overrides, extraEnv []string
-	if facts.Signals.ReportsTools {
-		overrides, extraEnv = generateConfigOverrides(req, socketPath, wrapperPath, remote, tools, pluginMCP, harness.UserEnvLookup(h.host))
-	}
-	executable := explicit
-	if executable == "" {
-		executable = codexDefaultExecutable
-	}
-	return harness.DirectCommand(codexExecutableEnvVar, explicit, buildArgs(executable, req, remote, overrides), buildEnv(req, socketPath, wrapperPath, tools, extraEnv)), nil
 }
 
 func (h codexHarness) TrustFolder(dir string) error { return h.trustCodexFolder(dir) }
@@ -193,15 +156,11 @@ func (h codexHarness) Rename(session harness.SessionID, label string) {
 }
 
 func (h codexHarness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
-	lifetime := harness.InTerminal
-	if req.Lifetime == harness.InServer || req.Lifetime == "" && h.host.AgentServers() {
-		lifetime = harness.InServer
-	}
 	conversation := harness.ConversationCleared
 	if req.Conversation != "" {
 		conversation = harness.ConversationIs(req.Conversation)
 	}
-	return harness.Planned{Lifetime: lifetime, Conversation: conversation}, nil
+	return harness.Planned{Lifetime: harness.InServer, Conversation: conversation}, nil
 }
 
 func (h codexHarness) Start(context.Context) error {
@@ -228,9 +187,6 @@ func (h codexHarness) Stop() { h.shared.close() }
 func (h codexHarness) Conversations() harness.ConversationStore { return h }
 
 func (h codexHarness) Admit(ref harness.ConversationRef) error {
-	if ref.Lifetime != harness.InServer {
-		return nil
-	}
 	return h.shared.admit(ref.Profile, ref.ID)
 }
 
@@ -243,10 +199,8 @@ func (h codexHarness) Check(_ context.Context, refs []harness.ConversationRef) m
 }
 
 func (h codexHarness) Prepare(_ context.Context, ref harness.ConversationRef) (bool, error) {
-	if ref.Lifetime == harness.InServer {
-		if err := h.shared.restore(ref.Profile, ref.ID); err != nil {
-			return false, err
-		}
+	if err := h.shared.restore(ref.Profile, ref.ID); err != nil {
+		return false, err
 	}
 	return h.host.Files().Ready(ref, h.resumable), nil
 }
@@ -285,10 +239,7 @@ func (h codexHarness) Version(ref harness.ConversationRef) string {
 
 func (h codexHarness) Locate(ref harness.ConversationRef) string {
 	if ref.Path != "" {
-		if ref.Lifetime == harness.InServer {
-			return h.shared.transcriptPath(ref.Path)
-		}
-		return ref.Path
+		return h.shared.transcriptPath(ref.Path)
 	}
 	id := strings.TrimSpace(ref.ID)
 	if id == "" || !h.Facts().Signals.StopsReadable {
