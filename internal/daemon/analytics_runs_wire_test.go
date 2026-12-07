@@ -301,6 +301,7 @@ func TestAUserSteeringARunTheAgentStartedKeepsItsStartCause(t *testing.T) {
 			steer(app, session)
 			if name == "annotation" {
 				modEvent(t, agent, fakeagent.ModEventHeld, "also run the linter")
+				agent.ModHoldTurnEndSubmit()
 			} else {
 				agent.Prompted()
 			}
