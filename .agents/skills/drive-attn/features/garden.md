@@ -164,7 +164,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/garden.rs`, `native/crates/attn-app/tests/wire/vim_reading.rs` (vim keys and find on seed tiles and in the garden), `native/crates/attn-app/tests/wire/markdown_ids.rs` (ids in a seed's text), `native/crates/attn-app/tests/wire/garden/`, `internal/daemon/garden_wire_test.go`, `internal/daemon/garden_*_wire_test.go`, `internal/daemon/seed_*_wire_test.go`, `internal/daemon/wait_session_wire_test.go`, `internal/daemon/waiting_recovery_wire_test.go`.
 - Stack: `cmd/attnd/seed_stack_test.go`, `cmd/attnd/seed_notes_stack_test.go`, `cmd/attnd/ticket_signpost_stack_test.go`.
-- Scenario: `native-garden-seed-reopen`.
 - Kernel: `internal/garden/*_test.go`, `internal/store/garden_*_test.go`.
 
 ## Gotchas

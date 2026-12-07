@@ -17,7 +17,7 @@ const APP_DIR = path.resolve(HARNESS_DIR, '../..');
 const SERIAL_MATRIX = path.join(HARNESS_DIR, 'run-serial-matrix.mjs');
 const DEFAULT_WORKERS = 4;
 const DEFAULT_INSTANCE_PREFIX = 'acc';
-// Past the widest window a scenario asks for: 2200 x 1000 points (scenario-native-shelf-drags).
+// Past the widest window a scenario asks for: 2200 x 1000 points.
 const SCREEN = '2560x1440x24';
 
 function usage() {

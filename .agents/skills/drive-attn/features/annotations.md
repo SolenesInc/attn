@@ -83,7 +83,6 @@ The label emoji draw from the system's emoji font, so a Linux machine without on
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/terminal_annotations.rs`, `native/crates/attn-app/tests/wire/markdown_annotations.rs`, `native/crates/attn-app/tests/wire/notebook/agent.rs`, `internal/daemon/session_annotations_wire_test.go`, `internal/daemon/annotation_delivery_wire_test.go`, `internal/daemon/annotation_drafts_wire_test.go`, `internal/daemon/markdown_annotations_wire_test.go`.
-- Scenario: `native-terminal-annotations`, `native-notebook-new-note`.
 
 ## Gotchas
 

@@ -107,7 +107,6 @@ Preconditions:
 - Stack: `cmd/attnd/agent_stack_test.go`, `cmd/attnd/mailbox_restart_stack_test.go`, `cmd/attnd/overtime_stack_test.go` (overtime across a daemon restart and for a Codex on an outpost), `internal/daemon/conversation_drop_delivery_stack_test.go`.
 - Stack, with the real mod in the real `claude` against a mock model API: `cmd/attnd/claude_mod_stack_test.go`, on the home and on an outpost, and `cmd/attnd/claude_grace_stack_test.go` (the user's words typed once a turn has run 5 minutes, and, with a fake mod, the 5 minutes counted again after a daemon restart). They skip when `claude` is not on `PATH`.
 - Stack, with a fake mod on an outpost: `cmd/attnd/claude_mod_outpost_stack_test.go`.
-- Scenario: `native-crew-management` (a ring reaches a mock Claude through its mod).
 
 ## Gotchas
 

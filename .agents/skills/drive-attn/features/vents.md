@@ -80,7 +80,7 @@ Preconditions:
 - **Open the session.** Press `item0` and `o`: `bridge state '{"of":"settings"}'` shows `open: false` and `bridge state '{"of":"window"}'` shows `on_screen: "vent-agent"`.
 - **From a file and from stdin.** After the steps that read the first agent's vents at the top of the list, start a second agent in its own folder, `A2`, launched the same way as `vent-agent2`, with a fixture of two turns: `{"includes": "from a file", "actions": [{"type": "attn", "args": ["vent", "--about", "tools", "--file", "<A2>/vent.txt"]}]}` and `{"includes": "from stdin", "actions": [{"type": "attn", "args": ["vent", "--about", "attn"], "input": "attn seed ready listed a parked seed."}]}`, with one line of text in `<A2>/vent.txt`. Send `vent from a file`, wait for the turn to end, then `vent from stdin`: peek shows a `recorded` line with a new id after each, and open **Settings → Analytics** again as "Review in the app" does: the list shows both texts under `vent-agent2`, the file's marked `tools`.
 - **Guidance without tool vents, and without analytics.** Run `./attn settings set analytics.tool_vents false` and launch a third agent with an empty fixture: its launch file holds `attn vent --about attn` once and `attn vent --about tools` not at all. Run `./attn settings set analytics.enabled false` and launch a fourth: its launch file never mentions `attn vent`.
-- **Proof.** In `$P`, keep the output of each `./attn` command with its exit code, `./attn agent peek vent-agent` after each prompt, `bridge tree` of `settings.analytics.list` and of the inspector after each key, `./attn seed show <seed> --json` after the plant and the undo, and `bridge shot '{"path":"<P>/vents.png"}'` with the list open, where `<P>` is the folder's path written out. Name each file for its way in, such as `vents-agent-send-peek.txt`. The `native-analytics-settings` scenario runs review, triage and planting.
+- **Proof.** In `$P`, keep the output of each `./attn` command with its exit code, `./attn agent peek vent-agent` after each prompt, `bridge tree` of `settings.analytics.list` and of the inspector after each key, `./attn seed show <seed> --json` after the plant and the undo, and `bridge shot '{"path":"<P>/vents.png"}'` with the list open, where `<P>` is the folder's path written out. Name each file for its way in, such as `vents-agent-send-peek.txt`.
 
 ## Contexts
 
@@ -95,7 +95,6 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `internal/daemon/vents_wire_test.go`, `internal/daemon/analytics_ship_wire_test.go`.
 - Stack: `cmd/attnd/vent_stack_test.go`.
-- Scenario: `native-analytics-settings`.
 
 ## Gotchas
 

@@ -98,7 +98,7 @@ function reportRealAgentAllowances(scenarios) {
 function printHelp() {
   console.log(`Usage:
   node scripts/real-app-harness/run-serial-matrix.mjs
-  node scripts/real-app-harness/run-serial-matrix.mjs --scenario native-sidebar-session --scenario native-shelf-moves
+  node scripts/real-app-harness/run-serial-matrix.mjs --scenario native-sidebar-session --scenario native-row-overview
   node scripts/real-app-harness/run-serial-matrix.mjs --fail-fast
   node scripts/real-app-harness/run-serial-matrix.mjs --timeout-ms 180000
   node scripts/real-app-harness/run-serial-matrix.mjs --failed-only
