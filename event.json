@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Deleting TestAMirroredSettingChange leaves repository paths able to ship in analytics setting changes unnoticed",
+  "at": "2026-12-07T23:04:25.258Z",
+  "detail": "673a80c86 deleted TestAMirroredSettingChange... from analytics_enrich_wire_test.go. Regression: internal/daemon/analytics_mirror.go:41-48 uses the concrete key instead of the pattern, so new_session_destination_<repository path> ships to the analytics stream for opted-in installs. Survivors use plain keys (secret_settings_stack_test.go:144). Verified by a fresh subagent. Fix (smallest guard): a path-bearing key case there. Do not restore the deleted file."
+}
