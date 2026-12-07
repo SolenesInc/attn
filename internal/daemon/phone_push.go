@@ -586,12 +586,13 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 	}
 	var plaintext []byte
 	var collapseID string
-	var sentInlineReply bool
+	var fittedTruncated, fittedInlineReply bool
 	for _, stored := range pairings {
 		if stored.ProfileID != note.ProfileID || reached[stored.PhoneID] {
 			continue
 		}
-		if !shouldPushPhoneNote(stored, bells, note) {
+		if reason := phonePushSuppressionReason(stored, bells, note); reason != "" {
+			d.logf("phone push: suppressed %s %s for phone %s reason=%s", note.Kind, note.SessionID, stored.PhoneID, reason)
 			reached[stored.PhoneID] = true
 			continue
 		}
@@ -607,13 +608,14 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 			if profile, err := d.store.GetProfile(note.ProfileID); err == nil {
 				note.ProfileName = profile.Name
 			}
-			encoded, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
+			encoded, truncated, inlineReply, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
 			if err != nil {
 				d.logf("phone push: encoding the note: %v", err)
 				return nil
 			}
 			plaintext = encoded
-			sentInlineReply = deliversInlineReply(encoded)
+			fittedTruncated = truncated
+			fittedInlineReply = inlineReply
 			collapseID = phonePushCollapseID(note.ProfileID, note.ID)
 		}
 		if connected, _ := link.PushCapabilities(); !connected {
@@ -625,7 +627,7 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 			SessionID:   note.SessionID,
 			PhoneID:     pairing.PhoneID,
 			SentAtMs:    note.Time,
-			InlineReply: sentInlineReply,
+			InlineReply: fittedInlineReply,
 		}); err != nil {
 			d.logf("phone push: recording sent push %s for phone %s: %v", note.ID, pairing.PhoneID, err)
 		}
@@ -636,7 +638,7 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 		case err != nil:
 			d.logf("phone push: %s %s for phone %s: %v", note.Kind, note.SessionID, pairing.PhoneID, err)
 		default:
-			d.logf("phone push: sent %s %s to phone %s", note.Kind, note.SessionID, pairing.PhoneID)
+			d.logf("phone push: sent %s %s to phone %s bytes=%d truncated=%t inline_reply=%t", note.Kind, note.SessionID, pairing.PhoneID, len(plaintext), fittedTruncated, fittedInlineReply)
 		}
 		reached[pairing.PhoneID] = true
 	}
@@ -646,13 +648,6 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 type phonePairingKey struct {
 	profileID string
 	phoneID   string
-}
-
-func deliversInlineReply(encodedNote []byte) bool {
-	var sent struct {
-		InlineReply bool `json:"inline_reply"`
-	}
-	return json.Unmarshal(encodedNote, &sent) == nil && sent.InlineReply
 }
 
 func (d *Daemon) sendClear(link *cloudlink.Link, id string, rows []store.SentPhonePush, clearTimeMs int64) error {
@@ -805,17 +800,29 @@ func sessionEpisode(session *protocol.Session) (string, time.Time) {
 	return string(session.State) + "@" + began, protocol.Timestamp(began).Time()
 }
 
-func shouldPushPhoneNote(pairing store.PhonePairing, bells []store.PhonePushBell, note phonePushNote) bool {
+func phonePushSuppressionReason(pairing store.PhonePairing, bells []store.PhonePushBell, note phonePushNote) string {
 	if pairing.PushPaused {
-		return false
+		return "paused"
 	}
 	if bell, ok := store.EffectivePhonePushBell(bells, pairing.PhoneID); ok {
-		return phonePushLevelAllows(bell.Level, note.attention)
+		if phonePushLevelAllows(bell.Level, note.attention) {
+			return ""
+		}
+		if bell.DeviceID != "" {
+			return "bell_phone=" + bell.Level
+		}
+		return "bell_session=" + bell.Level
 	}
 	if note.automationsQueue && pairing.PushDefault == store.PhonePushLevelAll {
-		return note.attention || note.userStop
+		if note.attention || note.userStop {
+			return ""
+		}
+		return "automations_queue"
 	}
-	return phonePushLevelAllows(pairing.PushDefault, note.attention)
+	if !phonePushLevelAllows(pairing.PushDefault, note.attention) {
+		return "default=" + pairing.PushDefault
+	}
+	return ""
 }
 
 func phonePushLevelAllows(level string, isAttention bool) bool {
@@ -1028,14 +1035,21 @@ func clearPhonePushInlineReply(note *phonePushNote) bool {
 	return changed
 }
 
-func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
-	if note.Truncated && (note.InlineReply || (note.Ask != nil && note.Ask.InlineReply)) {
+func phonePushHasInlineReply(note phonePushNote) bool {
+	return note.InlineReply || (note.Ask != nil && note.Ask.InlineReply)
+}
+
+func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, bool, bool, error) {
+	if note.Truncated && phonePushHasInlineReply(note) {
 		note = clonePhonePushAsk(note)
 		clearPhonePushInlineReply(&note)
 	}
 	raw, err := json.Marshal(note)
-	if err != nil || len(raw) <= maxBytes {
-		return raw, err
+	if err != nil {
+		return nil, false, false, err
+	}
+	if len(raw) <= maxBytes {
+		return raw, note.Truncated, phonePushHasInlineReply(note), nil
 	}
 
 	note = clonePhonePushAsk(note)
@@ -1043,8 +1057,11 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 
 	if clearPhonePushInlineReply(&note) {
 		raw, err = json.Marshal(note)
-		if err != nil || len(raw) <= maxBytes {
-			return raw, err
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(raw) <= maxBytes {
+			return raw, note.Truncated, phonePushHasInlineReply(note), nil
 		}
 	}
 
@@ -1058,8 +1075,11 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 		}
 		if droppedDesc {
 			raw, err = json.Marshal(note)
-			if err != nil || len(raw) <= maxBytes {
-				return raw, err
+			if err != nil {
+				return nil, false, false, err
+			}
+			if len(raw) <= maxBytes {
+				return raw, note.Truncated, phonePushHasInlineReply(note), nil
 			}
 		}
 	}
@@ -1067,8 +1087,11 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 	if note.Kind == phonePushWaiting && note.Text != "" {
 		note.Text = ""
 		raw, err = json.Marshal(note)
-		if err != nil || len(raw) <= maxBytes {
-			return raw, err
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(raw) <= maxBytes {
+			return raw, note.Truncated, phonePushHasInlineReply(note), nil
 		}
 	}
 
@@ -1077,15 +1100,18 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 		note.Ask.Prompt = "x"
 		withOne, err := json.Marshal(note)
 		if err != nil {
-			return nil, err
+			return nil, false, false, err
 		}
 		note.Ask.Prompt = ""
 		if avail := maxBytes - (len(withOne) - 1); avail > 0 {
 			note.Ask.Prompt = clipToJSONBytes(originalPrompt, avail)
 		}
 		raw, err = json.Marshal(note)
-		if err != nil || len(raw) <= maxBytes {
-			return raw, err
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(raw) <= maxBytes {
+			return raw, note.Truncated, phonePushHasInlineReply(note), nil
 		}
 	}
 
@@ -1093,16 +1119,22 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 		note.Ask.Choices = nil
 		note.Ask.Recommended = ""
 		raw, err = json.Marshal(note)
-		if err != nil || len(raw) <= maxBytes {
-			return raw, err
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(raw) <= maxBytes {
+			return raw, note.Truncated, phonePushHasInlineReply(note), nil
 		}
 	}
 
 	if note.Ask != nil && note.Ask.Recommended != "" {
 		note.Ask.Recommended = ""
 		raw, err = json.Marshal(note)
-		if err != nil || len(raw) <= maxBytes {
-			return raw, err
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(raw) <= maxBytes {
+			return raw, note.Truncated, phonePushHasInlineReply(note), nil
 		}
 	}
 
@@ -1111,14 +1143,17 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 		note.Text = ""
 		base, err := json.Marshal(note)
 		if err != nil {
-			return nil, err
+			return nil, false, false, err
 		}
 		if avail := maxBytes - len(base); avail > 0 {
 			note.Text = clipToJSONBytes(originalText, avail)
 		}
 		raw, err = json.Marshal(note)
-		if err != nil || len(raw) <= maxBytes {
-			return raw, err
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(raw) <= maxBytes {
+			return raw, note.Truncated, phonePushHasInlineReply(note), nil
 		}
 	}
 
@@ -1128,8 +1163,11 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 	note.HomeName = clipToJSONBytes(note.HomeName, phonePushFallbackNameBytes)
 	note.ProfileName = clipToJSONBytes(note.ProfileName, phonePushFallbackNameBytes)
 	raw, err = json.Marshal(note)
-	if err != nil || len(raw) <= maxBytes {
-		return raw, err
+	if err != nil {
+		return nil, false, false, err
+	}
+	if len(raw) <= maxBytes {
+		return raw, note.Truncated, phonePushHasInlineReply(note), nil
 	}
 
 	for _, field := range []*string{&note.ProfileName, &note.HomeName, &note.Title} {
@@ -1140,18 +1178,21 @@ func fitPhonePushNote(note phonePushNote, maxBytes int) ([]byte, error) {
 		*field = ""
 		base, err := json.Marshal(note)
 		if err != nil {
-			return nil, err
+			return nil, false, false, err
 		}
 		if avail := maxBytes - len(base); avail > 0 {
 			*field = clipToJSONBytes(original, avail)
 		}
 		raw, err = json.Marshal(note)
-		if err != nil || len(raw) <= maxBytes {
-			return raw, err
+		if err != nil {
+			return nil, false, false, err
+		}
+		if len(raw) <= maxBytes {
+			return raw, note.Truncated, phonePushHasInlineReply(note), nil
 		}
 	}
 
-	return nil, fmt.Errorf("note core fields take %d bytes, over the %d-byte push limit", len(raw), maxBytes)
+	return nil, false, false, fmt.Errorf("note core fields take %d bytes, over the %d-byte push limit", len(raw), maxBytes)
 }
 
 func clipToJSONBytes(s string, maxJSONBytes int) string {

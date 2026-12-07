@@ -123,7 +123,7 @@ func TestFitPhonePushNoteAlwaysFitsAPNsAndMarksTruncatedAccurately(t *testing.T)
 		}
 		overBudget := len(unfitted) > cloudlink.MaxPushPlaintextBytes
 
-		fittedRaw, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
+		fittedRaw, fittedTruncated, fittedInlineReply, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
 		if err != nil {
 			t.Fatalf("fitPhonePushNote failed for valid core IDs: %v", err)
 		}
@@ -149,6 +149,9 @@ func TestFitPhonePushNoteAlwaysFitsAPNsAndMarksTruncatedAccurately(t *testing.T)
 		var got phonePushNote
 		if err := json.Unmarshal(fittedRaw, &got); err != nil {
 			t.Fatalf("unmarshaling fitted note: %v", err)
+		}
+		if fittedTruncated != got.Truncated || fittedInlineReply != phonePushHasInlineReply(got) {
+			t.Fatalf("fitPhonePushNote metadata = (truncated=%t, inline_reply=%t), want (%t, %t)", fittedTruncated, fittedInlineReply, got.Truncated, phonePushHasInlineReply(got))
 		}
 		if got.Truncated != overBudget {
 			t.Fatalf("truncated = %v, want %v (unfitted=%d, fitted=%d)", got.Truncated, overBudget, len(unfitted), len(fittedRaw))
@@ -299,9 +302,12 @@ func TestFitPhonePushNotePriorityBoundaries(t *testing.T) {
 		note := baseAsk()
 		full, _ := json.Marshal(note)
 		// Dropping both inline_reply fields saves 40 B while adding truncated:true costs 17 B (net -23 B).
-		fittedRaw, err := fitPhonePushNote(note, len(full)-10)
+		fittedRaw, truncated, inlineReply, err := fitPhonePushNote(note, len(full)-10)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !truncated || inlineReply {
+			t.Fatalf("metadata = (truncated=%t, inline_reply=%t), want (true, false)", truncated, inlineReply)
 		}
 		var got phonePushNote
 		if err := json.Unmarshal(fittedRaw, &got); err != nil {
@@ -318,9 +324,12 @@ func TestFitPhonePushNotePriorityBoundaries(t *testing.T) {
 	t.Run("pre-marked truncated note never retains inline_reply", func(t *testing.T) {
 		note := baseAsk()
 		note.Truncated = true
-		fittedRaw, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
+		fittedRaw, truncated, inlineReply, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !truncated || inlineReply {
+			t.Fatalf("metadata = (truncated=%t, inline_reply=%t), want (true, false)", truncated, inlineReply)
 		}
 		var got phonePushNote
 		if err := json.Unmarshal(fittedRaw, &got); err != nil {
@@ -344,7 +353,7 @@ func TestFitPhonePushNotePriorityBoundaries(t *testing.T) {
 		oneCharRaw, _ := json.Marshal(withoutPrompt)
 		// Budget permits exactly 20 JSON bytes of ask.prompt (17 'p' + 3-byte ellipsis).
 		budget := len(oneCharRaw) - 1 + 20
-		fittedRaw, err := fitPhonePushNote(note, budget)
+		fittedRaw, _, _, err := fitPhonePushNote(note, budget)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -365,9 +374,12 @@ func TestFitPhonePushNotePriorityBoundaries(t *testing.T) {
 		note.Title = strings.Repeat("t", 1200)
 		note.HomeName = strings.Repeat("h", 1200)
 		note.ProfileName = strings.Repeat("p", 1200)
-		fittedRaw, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
+		fittedRaw, truncated, inlineReply, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !truncated || inlineReply {
+			t.Fatalf("metadata = (truncated=%t, inline_reply=%t), want (true, false)", truncated, inlineReply)
 		}
 		var got phonePushNote
 		if err := json.Unmarshal(fittedRaw, &got); err != nil {
@@ -412,7 +424,7 @@ func TestFitPhonePushNoteHandlesInvalidUTF8AndTightCoreBudgets(t *testing.T) {
 				InlineReply:   true,
 			},
 		}
-		fittedRaw, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
+		fittedRaw, fittedTruncated, fittedInlineReply, err := fitPhonePushNote(note, cloudlink.MaxPushPlaintextBytes)
 		if err != nil {
 			t.Fatalf("fitPhonePushNote: %v", err)
 		}
@@ -422,6 +434,9 @@ func TestFitPhonePushNoteHandlesInvalidUTF8AndTightCoreBudgets(t *testing.T) {
 		var got phonePushNote
 		if err := json.Unmarshal(fittedRaw, &got); err != nil {
 			t.Fatalf("unmarshaling: %v", err)
+		}
+		if fittedTruncated != got.Truncated || fittedInlineReply != phonePushHasInlineReply(got) {
+			t.Fatalf("fitPhonePushNote metadata = (truncated=%t, inline_reply=%t), want (%t, %t)", fittedTruncated, fittedInlineReply, got.Truncated, phonePushHasInlineReply(got))
 		}
 		if got.Truncated && (got.InlineReply || (got.Ask != nil && got.Ask.InlineReply)) {
 			t.Fatalf("truncated note kept inline_reply: %+v", got)

@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -156,6 +158,38 @@ func notificationRunStops(t *testing.T, app *testworld.Peer, cli *client.Client,
 	working, _ := notificationRunStarts(t, app, cli, agent, session, before, body)
 	agent.Reply(reply)
 	return testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+}
+
+func assertPhonePushSentLog(t *testing.T, logText, kind, sessionID, phoneID string, wantTruncated, wantInlineReply bool) {
+	t.Helper()
+	marker := fmt.Sprintf("INFO: phone push: sent %s %s to phone %s bytes=", kind, sessionID, phoneID)
+	tail := fmt.Sprintf(" truncated=%t inline_reply=%t", wantTruncated, wantInlineReply)
+	for _, line := range strings.Split(logText, "\n") {
+		_, after, ok := strings.Cut(line, marker)
+		if !ok {
+			continue
+		}
+		bytesStr, ok := strings.CutSuffix(after, tail)
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(bytesStr)
+		if err == nil && n > 0 && n <= cloudlink.MaxPushPlaintextBytes {
+			return
+		}
+	}
+	t.Fatalf("daemon.log missing %q<1..%d>%q", marker, cloudlink.MaxPushPlaintextBytes, tail)
+}
+
+func assertPhonePushSuppressedLog(t *testing.T, logText, kind, sessionID, phoneID, reason string) {
+	t.Helper()
+	want := fmt.Sprintf("INFO: phone push: suppressed %s %s for phone %s reason=%s", kind, sessionID, phoneID, reason)
+	for _, line := range strings.Split(logText, "\n") {
+		if strings.HasSuffix(line, want) {
+			return
+		}
+	}
+	t.Fatalf("daemon.log missing %q", want)
 }
 
 func TestARunANotificationStartedPushesItsApprovalButNotItsStop(t *testing.T) {
@@ -597,6 +631,16 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 	stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
 	})
+	barrier, err := cli.AskOpen("reviewer", "", ":::question\nBarrier?\n- [ ] Yes\n:::\n", "", w.Path("reviewer"))
+	if err != nil {
+		t.Fatalf("barrier ask: %v", err)
+	}
+	phone.expect("ask", "Barrier?")
+	assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), "automations_queue")
+	if err := cli.AskClose("reviewer", barrier.ID, ""); err != nil {
+		t.Fatalf("close barrier ask: %v", err)
+	}
+	phone.expectClear(app.SelectedProfile(), "a:"+barrier.ID)
 
 	app.TypeLine(session, "apply the fix")
 	agent.Prompted()
@@ -622,6 +666,7 @@ func TestPhonePushSuppressesAutomationsQueueWaitingButPushesAttentionKinds(t *te
 	agent.Prompted()
 	working = testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	phone.expectClear(app.SelectedProfile(), "s:"+session)
+	assertPhonePushSentLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), false, true)
 	agent.ProgramStatus("state=error:app=claude-code")
 	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	if note := phone.next(); note.Kind != "run_failed" || note.SessionID != session {
@@ -648,7 +693,7 @@ func TestPhonePushTruncatesOversizedMultiBytePayloadsToFitAPNs(t *testing.T) {
 	t.Run("waiting soft excerpt under budget is not marked truncated", func(t *testing.T) {
 		session, agent, owed := owingIdleAgent(t, w, app, cli)
 		longReply := strings.Repeat("a", 500)
-		userRunStops(app, agent, settleFromApp(app, owed), "summarize", longReply+" <!-- attn:state=waiting_input -->")
+		stopped := userRunStops(app, agent, settleFromApp(app, owed), "summarize", longReply+" <!-- attn:state=waiting_input -->")
 		frame, note := phone.nextFrame()
 		if got := apnsLen(frame.Ciphertext); got > 4096 {
 			t.Fatalf("APNs payload = %d bytes, want <= 4096", got)
@@ -659,6 +704,9 @@ func TestPhonePushTruncatesOversizedMultiBytePayloadsToFitAPNs(t *testing.T) {
 		if !strings.HasPrefix(note.Text, "…") {
 			t.Fatalf("waiting text = %q, want soft-excerpted tail starting with ellipsis", note.Text)
 		}
+		settleFromApp(app, stopped)
+		phone.expectClear(app.SelectedProfile(), "s:"+session)
+		assertPhonePushSentLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), false, true)
 	})
 
 	t.Run("oversized waiting drops waiting text before touching title", func(t *testing.T) {
@@ -670,7 +718,7 @@ func TestPhonePushTruncatesOversizedMultiBytePayloadsToFitAPNs(t *testing.T) {
 			return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
 		})
 		longReply := strings.Repeat("<", 300)
-		userRunStops(app, agent, settleFromApp(app, owed), "check", longReply+" <!-- attn:state=waiting_input -->")
+		stopped := userRunStops(app, agent, settleFromApp(app, owed), "check", longReply+" <!-- attn:state=waiting_input -->")
 		frame, note := phone.nextFrame()
 		if got := apnsLen(frame.Ciphertext); got > 4096 {
 			t.Fatalf("APNs payload = %d bytes, want <= 4096", got)
@@ -678,6 +726,9 @@ func TestPhonePushTruncatesOversizedMultiBytePayloadsToFitAPNs(t *testing.T) {
 		if !note.Truncated || note.Text != "" || note.Title != label || note.ID != "s:"+session {
 			t.Fatalf("oversized waiting push = %+v, want truncated=true, text empty, and title preserved", note)
 		}
+		settleFromApp(app, stopped)
+		phone.expectClear(app.SelectedProfile(), "s:"+session)
+		assertPhonePushSentLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), true, false)
 	})
 
 	t.Run("oversized ask trims text with ellipsis while preserving title", func(t *testing.T) {
@@ -1253,6 +1304,11 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 		t.Fatalf("got push to %s (%+v), want phoneA ask (routine waiting must be skipped)", dev, note)
 	}
 	assertNoPendingNonSilentPush(t, cloud, phones)
+	daemonLog := daemonLogOf(t, w)
+	assertPhonePushSuppressedLog(t, daemonLog, "waiting", session, phoneA.phone.PhoneID(), "bell_phone=none")
+	assertPhonePushSentLog(t, daemonLog, "waiting", session, phoneB.phone.PhoneID(), false, true)
+	assertPhonePushSuppressedLog(t, daemonLog, "waiting", session, phoneA.phone.PhoneID(), "default=attention")
+	assertPhonePushSuppressedLog(t, daemonLog, "waiting", session, phoneB.phone.PhoneID(), "paused")
 	_ = cli.AskClose(protocol.SessionID(session), asked.ID, "")
 	settled = settleFromApp(app, stopped)
 
@@ -1331,6 +1387,7 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 		if note := phone.next(); note.Kind != "ask" || note.AskID != marker.ID {
 			t.Fatalf("got push %+v while muted, want barrier ask %s", note, marker.ID)
 		}
+		assertPhonePushSuppressedLog(t, daemonLogOf(t, w), "waiting", session, phone.phone.PhoneID(), "bell_session=none")
 		w.advance(31 * time.Second)
 		settled = settleFromApp(app, stopped)
 		// Next turn after expiry pushes normally (and proves the muted turn was never retroactively pushed).
@@ -1586,6 +1643,10 @@ func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
 	if note := phone.next(); note.AskID != followUp.ID || note.InlineReply || (note.Ask != nil && note.Ask.InlineReply) {
 		t.Fatalf("follow-up ask push = %+v, want inline_reply=false", note)
 	}
+	daemonLog := daemonLogOf(t, w)
+	assertPhonePushSentLog(t, daemonLog, "waiting", session, phone.phone.PhoneID(), false, true)
+	assertPhonePushSentLog(t, daemonLog, "ask", session, phone.phone.PhoneID(), false, true)
+	assertPhonePushSentLog(t, daemonLog, "ask", session, phone.phone.PhoneID(), true, false)
 
 	// Answering via Home Gateway using the push metadata succeeds, and a duplicate answer reports gone: true.
 	gw := connectPhone(t, w, "phone-inline", app.SelectedProfile())
