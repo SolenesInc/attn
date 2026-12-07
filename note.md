@@ -1,0 +1,1 @@
+Adds additive Cloud Relay v1 silent pushes gated on `GET /v1/version`'s `push_silent: true`, a persisted `sent_phone_pushes` ledger with lifecycle clear triggers (without clearing on desktop focus or closing open seed/crew asks on session close), bounded 1-hour phone tombstones on Android and iOS, and open-app `AttnPush.reconcile` once both `sessions` and `asks` snapshots arrive.
