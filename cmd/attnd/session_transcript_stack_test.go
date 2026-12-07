@@ -168,6 +168,7 @@ func TestSessionTranscriptFollowKeepsReadingAcrossADaemonRestart(t *testing.T) {
 }
 
 func TestSessionTranscriptFollowOnAnOutpostKeepsReadingAcrossAHomeRestart(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	homeAway := outpost.PauseAt(pausepoint.HomeForwardFailed)

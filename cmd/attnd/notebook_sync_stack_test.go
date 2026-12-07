@@ -110,6 +110,7 @@ func awaitOutpostFile(t *testing.T, pair *testworld.OutpostPair, path, content s
 }
 
 func TestNotebookSyncKeepsBothMachinesFilesAndMovesAsideAnUnknownOutpost(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	writeNotebookFile(t, home, "index.md", "home index")
 	writeNotebookFile(t, home, "nested/first.md", "first version")
@@ -190,6 +191,7 @@ func TestNotebookSyncKeepsBothMachinesFilesAndMovesAsideAnUnknownOutpost(t *test
 }
 
 func TestOutpostSeedTransfersUseItsNotebookAndWaitForTheHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -267,6 +269,7 @@ func TestOutpostSeedTransfersUseItsNotebookAndWaitForTheHome(t *testing.T) {
 }
 
 func TestAnOutpostWorksInItsProfilesOwnNotebookFolder(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -328,6 +331,7 @@ func TestAnOutpostWorksInItsProfilesOwnNotebookFolder(t *testing.T) {
 }
 
 func TestChangingANotebookFolderWhilePairedStartsAFreshSyncedFolder(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	writeNotebookFile(t, home, "kept.md", "in the first folder")
 	writeNotebookFile(t, home, "deleted-later.md", "deleted while unsynced")
@@ -396,6 +400,7 @@ func TestChangingANotebookFolderWhilePairedStartsAFreshSyncedFolder(t *testing.T
 }
 
 func TestAFolderThatLeftAndCameBackWhileTheOutpostWasOfflineKeepsTheHomesDeletions(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	writeNotebookFile(t, home, "deleted-offline.md", "deleted while the outpost was away")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -440,6 +445,7 @@ func TestAFolderThatLeftAndCameBackWhileTheOutpostWasOfflineKeepsTheHomesDeletio
 }
 
 func TestAnOutpostThatRejectedTheFolderListSyncsOnceTheCauseClears(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	streamOpens := home.PauseAt(pausepoint.NotebookStreamOpen)
 	state := filepath.Join(outpost.Dir, "notebook-sync")
@@ -508,6 +514,7 @@ func awaitNotebookError(t *testing.T, pair *testworld.OutpostPair, want ...strin
 }
 
 func TestTwoProfilesOnOneNotebookFolderSyncItOnce(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	outpost.Start()
@@ -535,6 +542,7 @@ func TestTwoProfilesOnOneNotebookFolderSyncItOnce(t *testing.T) {
 }
 
 func TestAnAgentIsRefusedOnAnOutpostWhileItsNotebookFolderCannotBePreparedAtTheHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	outpost.Start()
@@ -558,6 +566,7 @@ func TestAnAgentIsRefusedOnAnOutpostWhileItsNotebookFolderCannotBePreparedAtTheH
 }
 
 func TestADeadNotebookStreamCannotOverwriteItsReplacement(t *testing.T) {
+	t.Parallel()
 	for _, side := range []string{"home", "outpost"} {
 		t.Run(side, func(t *testing.T) {
 			home, outpost := testworld.NewStack(t), testworld.NewStack(t)
@@ -626,6 +635,7 @@ func awaitOutpostSyncState(t *testing.T, outpostApp *testworld.Peer, mark int, s
 }
 
 func TestAnOutpostsNotebookSyncStateFollowsTheHomesVerdict(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	writeNotebookFile(t, home, "index.md", "home index")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -648,6 +658,7 @@ func TestAnOutpostsNotebookSyncStateFollowsTheHomesVerdict(t *testing.T) {
 }
 
 func TestNotebookConflictsAndMissingMarkerAreVisibleAfterReconnect(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	writeNotebookFile(t, home, "conflict.md", "baseline")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -727,6 +738,7 @@ func TestNotebookConflictsAndMissingMarkerAreVisibleAfterReconnect(t *testing.T)
 }
 
 func TestNotebookConflictsUnderDotDirectoriesFollowTheFiles(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	writeNotebookFile(t, home, filepath.Join(".private", "café.sync-conflict-20261027-120000-device.md"), "startup copy")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -766,6 +778,7 @@ func awaitInSyncWithConflicts(t *testing.T, pair *testworld.OutpostPair, conflic
 }
 
 func TestOneProfilesNotebookFolderFailsAloneAndOnlyItNamesItsConflictCopies(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	outpost.Start()
@@ -833,6 +846,7 @@ func TestOneProfilesNotebookFolderFailsAloneAndOnlyItNamesItsConflictCopies(t *t
 }
 
 func TestNotebookMarkerErrorReachesHomeBeforeOutpostBridgeRegistration(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	writeNotebookFile(t, home, "index.md", "kept through reconnect")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

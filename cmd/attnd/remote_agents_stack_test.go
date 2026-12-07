@@ -19,6 +19,7 @@ import (
 )
 
 func TestOutpostAgentsQueueMessagesOfflineAndRecoverAcrossBothRestarts(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -116,6 +117,7 @@ func TestOutpostAgentsQueueMessagesOfflineAndRecoverAcrossBothRestarts(t *testin
 }
 
 func TestAnOutpostConversationMoveRebindsBeforeReload(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -166,6 +168,7 @@ func shareOutpostCodex(t *testing.T, pair *testworld.OutpostPair) {
 }
 
 func TestAHiddenOutpostCodexStaysLiveWhileOfflineAndCanBeShownAgain(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -229,6 +232,7 @@ func TestAHiddenOutpostCodexStaysLiveWhileOfflineAndCanBeShownAgain(t *testing.T
 }
 
 func TestOutpostAgentLaunchNamesItsFirstSync(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	syncing := home.PauseAt(pausepoint.NotebookStreamOpen)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
@@ -255,6 +259,7 @@ func TestOutpostAgentLaunchNamesItsFirstSync(t *testing.T) {
 }
 
 func TestAnOutpostReplaysItsPendingConversationAfterRestart(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	deciding := home.PauseAt(pausepoint.ConversationDecision)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
@@ -294,6 +299,7 @@ func TestAnOutpostReplaysItsPendingConversationAfterRestart(t *testing.T) {
 }
 
 func TestAReplyDuringAnOutpostReconnectKeepsTheSessionWaitingForTheUser(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	applied := home.PauseEvery(pausepoint.OutpostRecoveryApplied)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
@@ -331,6 +337,7 @@ func TestAReplyDuringAnOutpostReconnectKeepsTheSessionWaitingForTheUser(t *testi
 }
 
 func TestClosingAnOutpostConversationBeforeItsReplyDoesNotReopenIt(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outcome := home.PauseAt(pausepoint.ConversationMoveSaved)
 	applied := home.PauseEvery(pausepoint.OutpostRecoveryApplied)
@@ -381,6 +388,7 @@ func TestClosingAnOutpostConversationBeforeItsReplyDoesNotReopenIt(t *testing.T)
 }
 
 func TestClosingAnOutpostAgentDrainsItsFinalCostAndLeavesItsTranscriptReadable(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name                 string
 		harness              fakeagent.Harness
@@ -488,6 +496,7 @@ func TestClosingAnOutpostAgentDrainsItsFinalCostAndLeavesItsTranscriptReadable(t
 }
 
 func TestARemoteCodexTakesItsFirstPromptWhenAnOlderCopyOfItsSessionLandsDuringLaunch(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -526,6 +535,7 @@ func TestARemoteCodexTakesItsFirstPromptWhenAnOlderCopyOfItsSessionLandsDuringLa
 }
 
 func TestOneOfTwoRemoteCodexTerminalsCanExitWhileItsConversationKeepsRunning(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"online", "offline-restart", "reload-during-recovery"} {
 		t.Run(scenario, func(t *testing.T) {
 			offline := scenario != "online"
@@ -654,6 +664,7 @@ func TestOneOfTwoRemoteCodexTerminalsCanExitWhileItsConversationKeepsRunning(t *
 }
 
 func TestEnrollmentLeavesHomeJobsIdleUntilTheMachineLeaves(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost.Vars = append(outpost.Vars, "ATTN_HEADLESS_TASKS=")
@@ -736,6 +747,7 @@ func TestEnrollmentLeavesHomeJobsIdleUntilTheMachineLeaves(t *testing.T) {
 }
 
 func TestLeavingEnrollmentBeforeRecoveryStopsTheOutpostsSharedCodex(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -760,6 +772,7 @@ func TestLeavingEnrollmentBeforeRecoveryStopsTheOutpostsSharedCodex(t *testing.T
 }
 
 func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"clear", "resume-closed", "two-clears", "outpost-restart"} {
 		t.Run(scenario, func(t *testing.T) {
 			home := testworld.NewStack(t)
@@ -890,6 +903,7 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 }
 
 func TestAResumedOutpostConversationSurvivesRecoveryBeforeItsCopyArrives(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	started := home.PauseEvery(pausepoint.OutpostRecoveryStarted)
 	applied := home.PauseEvery(pausepoint.OutpostRecoveryApplied)
@@ -956,6 +970,7 @@ func TestAResumedOutpostConversationSurvivesRecoveryBeforeItsCopyArrives(t *test
 }
 
 func TestAnOutpostConversationComesBackOnItsOwnAfterItsMachineReboots(t *testing.T) {
+	t.Parallel()
 	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		t.Run(string(harness), func(t *testing.T) {
 			home := testworld.NewStack(t)
@@ -1001,6 +1016,7 @@ func TestAnOutpostConversationComesBackOnItsOwnAfterItsMachineReboots(t *testing
 }
 
 func TestARemoteReloadHealsItsConversationOnTheNextPrompt(t *testing.T) {
+	t.Parallel()
 	totals := make(map[string]int)
 	for _, reload := range []bool{false, true} {
 		name := "control"
@@ -1097,6 +1113,7 @@ func TestARemoteReloadHealsItsConversationOnTheNextPrompt(t *testing.T) {
 }
 
 func TestOutpostClaudeConversationSharingRespectsTheMachine(t *testing.T) {
+	t.Parallel()
 	for _, crossMachine := range []bool{false, true} {
 		name := "same-machine"
 		if crossMachine {
@@ -1185,6 +1202,7 @@ func TestOutpostClaudeConversationSharingRespectsTheMachine(t *testing.T) {
 }
 
 func TestASteerAndAnInterruptReachACodexRunningOnAnOutpost(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

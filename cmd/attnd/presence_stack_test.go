@@ -66,6 +66,7 @@ func TestPresenceNamesEverySeedASessionWorksOn(t *testing.T) {
 }
 
 func TestAnOutpostSessionKnowsItselfWhileTheHomeIsDown(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

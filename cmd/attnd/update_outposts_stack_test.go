@@ -83,6 +83,7 @@ func fileBytes(t *testing.T, path string) []byte {
 }
 
 func TestARunThatFailsWithTheHomeStillUpClearsTheNoticeAndTheMarker(t *testing.T) {
+	t.Parallel()
 	install := newOutpostedInstall(t, nil, "FAIL_INSTALL=1")
 	app := install.startHome()
 	started := startUpdate(t, app)
@@ -104,6 +105,7 @@ func TestARunThatFailsWithTheHomeStillUpClearsTheNoticeAndTheMarker(t *testing.T
 }
 
 func TestAnUnreachableOutpostIsSkippedAndTheRunFinishes(t *testing.T) {
+	t.Parallel()
 	install := newOutpostedInstall(t, nil)
 	app := install.startHome()
 	installPath := install.ssh.InstallPath(install.remote)
@@ -121,6 +123,7 @@ func TestAnUnreachableOutpostIsSkippedAndTheRunFinishes(t *testing.T) {
 }
 
 func TestDuringTheHomeRestartOutpostCallsNameTheUpdateAndAnswerStatusLocally(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	reached, releaseRestart := filepath.Join(dir, "reached"), filepath.Join(dir, "release")
 	for _, fifo := range []string{reached, releaseRestart} {

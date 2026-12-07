@@ -9,6 +9,7 @@ import (
 )
 
 func TestEachWayOfTalkingToAChatReachesItsSigmaOnAnOutpostAndTheNextChatStartsOnTheLastPick(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t)
 	app := pair.App
 	setSetting(t, app, "default_model_sigma", "openai/gpt-image")

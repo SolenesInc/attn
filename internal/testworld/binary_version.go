@@ -2,14 +2,17 @@ package testworld
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
+	"runtime"
 	"sync"
+	"syscall"
 	"testing"
 
+	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -52,35 +55,38 @@ func AttnWorktreeBinary(t testing.TB, version string) string {
 // build for it runs that repository's make.
 func AttnSourceBinaryIn(t testing.TB, version, repository string) string {
 	t.Helper()
-	binary, err := buildAttnWith(version, "source", "git:"+version, "", "", " -X github.com/victorarias/attn/internal/buildinfo.RepositoryPath="+repository)
+	o := buildinfo.DefaultOverride()
+	o.Version = version
+	o.Channel = "source"
+	o.SourceFingerprint = "git:" + version
+	o.ReleaseSource = ""
+	o.RepositoryPath = repository
+	binary, err := buildAttnOverride(o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return binary
 }
 
-func buildAttnWith(version, channel, fingerprint, releaseSource, snapshotFormat string, extra ...string) (string, error) {
+func buildAttnWith(version, channel, fingerprint, releaseSource, snapshotFormat string) (string, error) {
+	o := buildinfo.DefaultOverride()
+	o.Version = version
+	o.Channel = channel
+	o.SourceFingerprint = fingerprint
+	o.ReleaseSource = releaseSource
+	if snapshotFormat != "" {
+		o.SnapshotFormat = snapshotFormat
+	}
+	return buildAttnOverride(o)
+}
+
+func buildAttnOverride(o buildinfo.Override) (string, error) {
 	if processDir == "" {
 		return "", fmt.Errorf("testworld.AttnBinaryAt builds into the process directory that testworld.Main creates; call it from TestMain")
 	}
-	ldflags := "-w -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=" + fingerprint + " -X github.com/victorarias/attn/internal/buildinfo.Version=" + version + " -X github.com/victorarias/attn/internal/buildinfo.Channel=" + channel + " -X github.com/victorarias/attn/internal/buildinfo.ReleaseSource=" + releaseSource
-	if snapshotFormat != "" {
-		ldflags += " -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=" + snapshotFormat
-	}
-	ldflags += strings.Join(extra, "")
-	dir := filepath.Join(processDir, "bin", fmt.Sprintf("attn-%x", sha256.Sum256([]byte(ldflags))))
-	return buildPair(dir, ldflags)
-}
-
-func AttnBinaryFromCommit(t testing.TB, commit string) string {
-	t.Helper()
-	once, _ := versionedBinaries.LoadOrStore("commit-"+commit, sync.OnceValues(func() (string, error) { return buildAttnFromCommit(commit) }))
-	binary, err := once.(func() (string, error))()
-	if err != nil {
-		t.Fatal(err)
-	}
-	markAnotherBuild(binary, true)
-	return binary
+	key := fmt.Sprintf("%q|%q|%q|%q|%q|%q|%q|%q", o.Version, o.Channel, o.BuildTime, o.SourceFingerprint, o.GitCommit, o.SnapshotFormat, o.ReleaseSource, o.RepositoryPath)
+	dir := filepath.Join(processDir, "bin", fmt.Sprintf("attn-%x", sha256.Sum256([]byte(key))))
+	return buildPair(dir, o)
 }
 
 var anotherBuild sync.Map
@@ -106,34 +112,6 @@ func (s *Stack) App() *Peer {
 		return s.AppOfAnotherBuild()
 	}
 	return s.World.App()
-}
-
-func buildAttnFromCommit(commit string) (string, error) {
-	if processDir == "" {
-		return "", fmt.Errorf("testworld.AttnBinaryFromCommit builds into the process directory that testworld.Main creates; call it from TestMain")
-	}
-	root, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}").Output()
-	if err != nil {
-		return "", fmt.Errorf("find the repository to build %s from: %w", commit, err)
-	}
-	source := filepath.Join(processDir, "source-"+commit)
-	checkout := exec.Command("bash", filepath.Join(strings.TrimSpace(string(root)), "scripts", "source-at-commit.sh"), commit, source)
-	if output, err := checkout.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("check out %s: %w\n%s", commit, err, output)
-	}
-	bin := filepath.Join(source, "bin")
-	for _, step := range [][]string{
-		{"bash", "scripts/build-libghostty-vt.sh"},
-		{"go", "build", "-buildvcs=false", "-ldflags", "-w", "-o", filepath.Join(bin, "attnd"), "./cmd/attnd"},
-		{"bash", "scripts/rust-cli.sh", "build", "--out", filepath.Join(bin, "attn")},
-	} {
-		build := exec.Command(step[0], step[1:]...)
-		build.Dir = source
-		if output, err := build.CombinedOutput(); err != nil {
-			return "", fmt.Errorf("build %s at %s: %w\n%s", step[len(step)-1], commit, err, output)
-		}
-	}
-	return filepath.Join(bin, "attn"), nil
 }
 
 func (s *Stack) InstallsOnOutposts(attn, host string) {
@@ -202,20 +180,93 @@ func (s *Stack) InstallBuild(attn, host string) {
 	s.binary = installed
 }
 
-// replaceFile copies in a child process: a write descriptor open in this process would leak into any exec running
-// beside it, and the kernel refuses to run a file open for writing.
 func replaceFile(t testing.TB, from, to string) {
 	t.Helper()
-	staged := to + ".new"
-	if output, err := exec.Command("cp", from, staged).CombinedOutput(); err != nil {
-		t.Fatalf("copy %s: %v\n%s", from, err, output)
+	if err := replaceFileErr(from, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+var localLinkCache sync.Map
+
+func cachedLocalBinary(from string, info os.FileInfo) (string, error) {
+	if processDir == "" {
+		return "", errors.New("no processDir")
+	}
+	key := fmt.Sprintf("%s|%d|%d", from, info.Size(), info.ModTime().UnixNano())
+	once, _ := localLinkCache.LoadOrStore(key, sync.OnceValues(func() (string, error) {
+		dir := filepath.Join(processDir, "bin", "linkcache")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+		dst := filepath.Join(dir, fmt.Sprintf("%x-%s", sha256.Sum256([]byte(key)), filepath.Base(from)))
+		tmp := dst + ".tmp"
+		_ = os.Remove(tmp)
+		if err := copyFileToStaged(from, tmp); err != nil {
+			return "", err
+		}
+		if err := os.Rename(tmp, dst); err != nil {
+			_ = os.Remove(tmp)
+			return "", err
+		}
+		return dst, nil
+	}))
+	return once.(func() (string, error))()
+}
+
+func copyFileToStaged(from, staged string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "linux":
+		cmd = exec.Command("cp", "--reflink=auto", from, staged)
+	case "darwin":
+		if err := exec.Command("cp", "-c", from, staged).Run(); err == nil {
+			cmd = nil
+		} else {
+			cmd = exec.Command("cp", from, staged)
+		}
+	default:
+		cmd = exec.Command("cp", from, staged)
+	}
+	if cmd != nil {
+		if output, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("copy %s: %w\n%s", from, err, output)
+		}
 	}
 	if err := os.Chmod(staged, 0o755); err != nil {
-		t.Fatal(err)
+		_ = os.Remove(staged)
+		return err
+	}
+	return nil
+}
+
+func replaceFileErr(from, to string) error {
+	staged := to + ".new"
+	_ = os.Remove(staged)
+	linked := false
+	if info, err := os.Stat(from); err == nil && info.Mode()&0o111 == 0o111 {
+		err := os.Link(from, staged)
+		if err == nil {
+			linked = true
+		} else if errors.Is(err, syscall.EXDEV) && processDir != "" {
+			if local, cacheErr := cachedLocalBinary(from, info); cacheErr == nil {
+				if os.Link(local, staged) == nil {
+					linked = true
+				}
+			}
+		}
+	}
+	if !linked {
+		if err := copyFileToStaged(from, staged); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(staged, to); err != nil {
-		t.Fatal(err)
+		_ = os.Remove(staged)
+		return err
 	}
+	_ = os.Remove(staged)
+	return nil
 }
 
 // StartRelease runs the installed published build. It speaks an older protocol than this test

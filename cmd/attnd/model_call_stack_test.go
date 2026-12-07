@@ -56,6 +56,7 @@ func modelCallStack(t *testing.T) (*testworld.Stack, string) {
 }
 
 func TestAPairedSenderCallsAModelThroughTheSpare(t *testing.T) {
+	t.Parallel()
 	s, token := modelCallStack(t)
 
 	spare := s.Spare()
@@ -143,6 +144,7 @@ func TestAPairedSenderCallsAModelThroughTheSpare(t *testing.T) {
 }
 
 func TestAModelCallIsRefusedOrEndsAsItsCallerSays(t *testing.T) {
+	t.Parallel()
 	s, token := modelCallStack(t)
 	s.Spare()
 
@@ -208,6 +210,7 @@ func TestAModelCallIsRefusedOrEndsAsItsCallerSays(t *testing.T) {
 }
 
 func TestAColdModelCallTakesMebibyteInstructionsAndInputOutsideItsArguments(t *testing.T) {
+	t.Parallel()
 	s, token := modelCallStack(t)
 	s.Spare()
 	requireStdout(t, s.Attn("settings", "set", "model_calls.agent", "codex"), "codex")
@@ -236,6 +239,7 @@ func TestAColdModelCallTakesMebibyteInstructionsAndInputOutsideItsArguments(t *t
 }
 
 func TestTheSpareEndsWhenModelCallsAreOutOfUse(t *testing.T) {
+	t.Parallel()
 	s, _ := modelCallStack(t)
 	spare := s.Spare()
 	s.Advance(4 * time.Hour)
@@ -248,6 +252,7 @@ func TestTheSpareEndsWhenModelCallsAreOutOfUse(t *testing.T) {
 }
 
 func TestTheModelLogListsEachCallsFactsAndNothingOfItsContent(t *testing.T) {
+	t.Parallel()
 	s, lens := modelCallStack(t)
 	home := s.TrustedApp().SelectedProfile()
 	notes := pairSender(t, s, "Notes")
@@ -361,6 +366,7 @@ func lastLine(text string) string {
 }
 
 func TestACodexModelCallRunsOnTheSharedAppServerWhileItRuns(t *testing.T) {
+	t.Parallel()
 	s, token := modelCallStack(t)
 	s.AddCodexMCPServer("users-own")
 	s.Spare()

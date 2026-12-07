@@ -14,6 +14,7 @@ import (
 )
 
 func TestTerminalSendTypesFlagShapedTextLiterallyAndARunWhoseTimeoutPassesBeforeItTypesNeverTypes(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Vars = append(s.Vars, "SHELL=/bin/bash")
 	s.Start()
@@ -56,6 +57,7 @@ func TestTerminalSendTypesFlagShapedTextLiterallyAndARunWhoseTimeoutPassesBefore
 }
 
 func TestTerminalToolsAnswerWithoutWaitingOnTheShell(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Vars = append(s.Vars, "SHELL=/bin/bash")
 	waiting := s.PauseEvery(pausepoint.PtyWaitBlock)
@@ -106,6 +108,7 @@ func TestTerminalToolsAnswerWithoutWaitingOnTheShell(t *testing.T) {
 }
 
 func TestTerminalWaitUntilPromptWaitsForTheCommandATerminalOpenToolTyped(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	const slowToStartEachCommand = "PS0=$(sleep 1)"
 	s.Vars = append(s.Vars, "SHELL=/bin/bash", slowToStartEachCommand)
@@ -130,6 +133,7 @@ func TestTerminalWaitUntilPromptWaitsForTheCommandATerminalOpenToolTyped(t *test
 }
 
 func TestACommandTerminalOpenAcceptedBeforeADaemonRestartIsNoticedNotTyped(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	bash := filepath.Join(s.Dir, "bash")
 	const heldUntilEnter = `#!/bin/sh
@@ -178,6 +182,7 @@ exec /bin/bash "$@"
 }
 
 func TestACommandTerminalOpenWasTypingWhenTheDaemonRestartedIsNoticedAsMayHaveRun(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Vars = append(s.Vars, "SHELL=/bin/bash")
 	typed := s.PauseAt(pausepoint.TerminalOpenCommandTyped)

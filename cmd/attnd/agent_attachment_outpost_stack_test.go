@@ -12,6 +12,7 @@ import (
 )
 
 func TestAnOutpostSessionDownloadsAFileTheUserAttachedOnTheHomeOntoTheOutpost(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	for _, stack := range []*testworld.Stack{home, outpost} {
 		stack.Vars = append(stack.Vars, "SHELL=/bin/bash")

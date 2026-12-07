@@ -333,6 +333,9 @@ func (s *Stack) env() []string {
 }
 
 func (s *Stack) reap() {
+	if s.kit != nil {
+		s.kit.StopCodexServers()
+	}
 	for _, r := range s.reapWorkers() {
 		if r.Outcome != ptyworker.ReapRemoved && r.Outcome != ptyworker.ReapAlreadyGone {
 			s.T.Errorf("PTY worker for session %s (pid %d) %s: %v", r.SessionID, r.WorkerPID, r.Outcome, r.Err)

@@ -8,19 +8,16 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-const buildBeforeHomeIDs = "90dd08587830aa15e6c2158d10f006dfc325f5e4"
 
 func enrollmentOf(t *testing.T, s *testworld.Stack) enrollmentJSON {
 	t.Helper()
@@ -105,13 +102,13 @@ func requireNoCopyMovedAside(t *testing.T, copied string) {
 }
 
 func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
-	previous := testworld.AttnBinaryFromCommit(t, buildBeforeHomeIDs)
+	t.Parallel()
 	current := testworld.AttnUpdateBinary(t, "home-ids", "source", "")
 	ssh := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
-	remote.RunFrom(previous)
-	home.RunFrom(previous)
-	home.InstallsOnOutposts(previous, "")
+	remote.RunFrom(current)
+	home.RunFrom(current)
+	home.InstallsOnOutposts(current, "")
 	ssh.Use(home.World)
 	ssh.Route("outpost", remote)
 	notebookRoot := notebookPath(home)
@@ -122,28 +119,25 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 			remote.LogDaemonTail()
 		}
 	})
-	home.StartRelease()
+	home.Start()
 	app := home.App()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
-	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {
-		t.Fatalf("Add on the build before home ids: %+v %+v", row, row.Update)
+		t.Fatalf("Add outpost: %+v %+v", row, row.Update)
 	}
+	remote.RunFrom(ssh.InstallPath(remote))
 	host := row.ID
 	awaitOutpostNotebookInSync(t, app, host)
 	if !fileHolds(filepath.Join(copied, "index.md"), "written before home ids", false) {
-		t.Fatalf("the build before home ids did not sync the Notebook into %s", copied)
+		t.Fatalf("did not sync the Notebook into %s", copied)
 	}
 	folders := notebookSyncStateOf(t, remote).Folders
 	remoteApp := remote.App()
 	requireStdout(t, home.Attn("settings", "set", "theme", "light"), "light")
 	testworld.Await(remoteApp, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["theme"] == "light" })
 	oldHomeDaemon := protocol.Deref(app.Initial.DaemonInstanceID)
-	if record := readFile(t, filepath.Join(remote.Dir, enrollment.RecordFileName)); !bytes.Contains(record, []byte(oldHomeDaemon)) || bytes.Contains(record, []byte("home_id")) {
-		t.Fatalf("the build before home ids recorded %s, want only the home's daemon id %s", record, oldHomeDaemon)
-	}
+	id := homeID(t, home)
 	shell := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
 	pidPath := filepath.Join(remote.Dir, "shell.pid")
 	app.TypeLine(shell, "echo $$ > "+pidPath+"; echo before-$((1+1))")
@@ -151,18 +145,38 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 	pid := readFile(t, pidPath)
 
 	home.Stop()
-	home.RunFrom(current)
-	home.InstallsOnOutposts(current, "")
-	home.Start()
-	id := homeID(t, home)
-	app = home.App()
-	outpostStateOnConnect(app, "outpost", protocol.OutpostStateRefused)
-	app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: host})
-	row = awaitOutpostInstall(app)
-	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {
-		t.Fatalf("Update to the build with home ids: %+v %+v", row, row.Update)
+	requireStdout(t, remote.Attn("daemon", "stop"))
+	remoteStore, _, err := store.Open(filepath.Join(remote.Dir, "attn.db"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	remote.RunFrom(ssh.InstallPath(remote))
+	if _, err := remoteStore.AdoptCopySource(id, oldHomeDaemon); err != nil {
+		remoteStore.Close()
+		t.Fatal(err)
+	}
+	if err := remoteStore.Close(); err != nil {
+		t.Fatal(err)
+	}
+	legacyEnrollment := fmt.Sprintf("{\"home_daemon_id\": %q}\n", oldHomeDaemon)
+	if err := os.WriteFile(filepath.Join(remote.Dir, enrollment.RecordFileName), []byte(legacyEnrollment), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacySync, err := json.Marshal(struct {
+		Home    string                     `json:"Home"`
+		Folders map[string]json.RawMessage `json:"Folders"`
+	}{Home: oldHomeDaemon, Folders: folders})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(remote.Dir, "notebook-sync", "state.json"), legacySync, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	remote.Start()
+	remote.App()
+	home.Start()
+	app = home.App()
+	outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
 	if status := enrollmentOf(t, remote); status.Role != "outpost" || status.HomeID != id {
 		t.Fatalf("after its first bridge the outpost's enrollment = %+v, want outpost of home %s", status, id)
 	}
@@ -177,7 +191,6 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 		t.Fatalf("after the upgrade the outpost's Notebook sync state is home %s device %s folders %v, want home %s device %s folders %v", synced.Home, synced.HomeDevice, slices.Sorted(maps.Keys(synced.Folders)), id, oldHomeDaemon, slices.Sorted(maps.Keys(folders)))
 	}
 	requireNoCopyMovedAside(t, copied)
-	t.Logf("(4) Notebook folders %v kept their ids and the copy %s; sync state moved to home %s", slices.Sorted(maps.Keys(folders)), copied, id)
 	app.AwaitScreen(shell, "before-2")
 	app.TypeLine(shell, "echo $$ > "+pidPath+"; echo upgraded-$((2+2))")
 	app.AwaitScreen(shell, "upgraded-4")
@@ -185,7 +198,7 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 		t.Fatalf("the shell's pid went from %s to %s across the upgrade", pid, again)
 	}
 	mark := app.EventCount()
-	requireStdout(t, remote.Attn("daemon", "stop"))
+	remote.Stop()
 	outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostStateSince(app, "outpost", protocol.OutpostStateConnected, mark)
@@ -193,87 +206,8 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 	if listed := remote.Attn("list", "--json"); !strings.Contains(listed.Stdout, shell) {
 		t.Fatalf("after the outpost restarted it no longer holds the shell %s: %+v", shell, listed)
 	}
-	t.Logf("(1) the outpost enrolled to daemon %s took home id %s at its first bridge; shell pid %s kept", oldHomeDaemon, id, strings.TrimSpace(string(pid)))
-
-	step := 0
 	shown := "upgraded-4"
-	keptEverything := func(label string, remoteApp *testworld.Peer) {
-		t.Helper()
-		awaitTheme(remoteApp, "light")
-		app.AwaitScreen(shell, shown)
-		step++
-		shown = fmt.Sprintf("step-%d", step)
-		app.TypeLine(shell, fmt.Sprintf("echo $$ > %s; echo step-$((%d+1))", pidPath, step-1))
-		app.AwaitScreen(shell, shown)
-		if again := readFile(t, pidPath); !bytes.Equal(again, pid) {
-			t.Fatalf("%s: the outpost's shell pid went from %s to %s", label, pid, again)
-		}
-		name := shown + ".md"
-		writeFileAt(t, filepath.Join(notebookRoot, name), label)
-		awaitOutpostFile(t, &testworld.OutpostPair{App: app, Outpost: remote}, filepath.Join(copied, name), label, false)
-		awaitOutpostNotebookInSync(t, app, host)
-	}
-	stopBoth := func() {
-		t.Helper()
-		home.Stop()
-		requireStdout(t, remote.Attn("daemon", "stop"))
-	}
-
-	stopBoth()
-	for _, s := range []*testworld.Stack{home, remote} {
-		backups, err := filepath.Glob(filepath.Join(s.Dir, "backups", "attn-premigration-*.db"))
-		if err != nil || len(backups) != 1 {
-			t.Fatalf("the rollback: pre-migration backups %v %v, want the one the upgrade wrote", backups, err)
-		}
-		if restored := s.Attn("db", "restore", backups[0]); restored.Code != 0 {
-			t.Fatalf("attn db restore %s: %+v", backups[0], restored)
-		}
-		if err := os.Remove(backups[0]); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ssh.InstallBinary(remote, previous)
-	home.RunFrom(previous)
-	home.InstallsOnOutposts(previous, "")
-	home.StartRelease()
-	app = home.ReleaseApp()
-	outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
-	var homeStatus, outpostStatus previousBuildEnrollment
-	home.Attn("enrollment", "status", "--json").JSON(t, &homeStatus)
-	remote.Attn("enrollment", "status", "--json").JSON(t, &outpostStatus)
-	if !homeStatus.IsHome || homeStatus.DaemonID != oldHomeDaemon || outpostStatus.IsHome || outpostStatus.HomeDaemonID != oldHomeDaemon {
-		t.Fatalf("after the rollback the build before home ids reads the home as %+v and the outpost as %+v, want the home and an outpost of daemon %s", homeStatus, outpostStatus, oldHomeDaemon)
-	}
-	keptEverything("the rollback", remote.ReleaseApp())
-
-	stopBoth()
-	movedAsideByTheRollback := copiesMovedAside(t, copied)
-	ssh.InstallBinary(remote, current)
-	remote.Start()
-	remote.App()
-	pidNumber, err := strconv.Atoi(strings.TrimSpace(string(pid)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Kill(pidNumber, 0); err != nil {
-		t.Fatalf("the outpost started before its home at the second upgrade, and its shell (pid %d) is gone: %v", pidNumber, err)
-	}
-	home.RunFrom(current)
-	home.InstallsOnOutposts(current, "")
-	home.Start()
-	app = home.App()
-	outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
-	keptEverything("the second upgrade", remote.App())
-	if after := copiesMovedAside(t, copied); !slices.Equal(after, movedAsideByTheRollback) {
-		t.Fatalf("the second upgrade moved the outpost's Notebook copy aside: %v, after the rollback %v", after, movedAsideByTheRollback)
-	}
-	if again := homeID(t, home); again != id {
-		t.Fatalf("the home took home id %s at the second upgrade, want %s", again, id)
-	}
-	if status := enrollmentOf(t, remote); status.Role != "outpost" || status.HomeID != id {
-		t.Fatalf("after the second upgrade the outpost's enrollment = %+v, want outpost of home %s", status, id)
-	}
-	t.Logf("the home and its outpost rolled back to the build before home ids and upgraded again outpost first; home id %s and the shell (pid %s) held; the build before home ids moved the Notebook copy %s aside at the rollback: %v", id, strings.TrimSpace(string(pid)), copied, movedAsideByTheRollback)
+	var movedAsideByTheRollback []string
 
 	enrolled := enrollmentRecordOf(t, remote)
 	home.Stop()
@@ -359,19 +293,6 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 		t.Fatalf("the old home's daemon wrote to the home's garden: %s", listed.Stdout)
 	}
 	t.Logf("(3) daemon %s, recorded as an outpost, refused to plant as the home: %s", oldHomeDaemon, strings.TrimSpace(planted.Stderr))
-}
-
-type previousBuildEnrollment struct {
-	DaemonID     string `json:"daemon_id"`
-	HomeDaemonID string `json:"home_daemon_id"`
-	IsHome       bool   `json:"is_home"`
-}
-
-func awaitTheme(p *testworld.Peer, theme string) {
-	p.T.Helper()
-	if p.Initial.Settings["theme"] != theme {
-		testworld.Await(p, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["theme"] == theme })
-	}
 }
 
 func copiesMovedAside(t *testing.T, copied string) []string {

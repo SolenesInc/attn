@@ -19,6 +19,7 @@ import (
 )
 
 func TestRemoteShellRunsThroughTheHome(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	for _, s := range []*testworld.Stack{remote, home} {
@@ -135,6 +136,7 @@ func TestRemoteShellRunsThroughTheHome(t *testing.T) {
 }
 
 func TestRemoteShellSurvivesBridgeLossAndDaemonRestarts(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	for _, s := range []*testworld.Stack{remote, home} {
@@ -261,6 +263,7 @@ func TestRemoteShellSurvivesBridgeLossAndDaemonRestarts(t *testing.T) {
 }
 
 func TestATerminalOpenedWhileItsOutpostRecoversOpensOnceRecoveryEnds(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -292,6 +295,7 @@ func TestATerminalOpenedWhileItsOutpostRecoversOpensOnceRecoveryEnds(t *testing.
 }
 
 func TestRemovingAnOutpostClosesItsTerminals(t *testing.T) {
+	t.Parallel()
 	for _, online := range []bool{true, false} {
 		t.Run(fmt.Sprintf("online=%v", online), func(t *testing.T) {
 			a := testworld.NewSSH(t)
@@ -374,6 +378,7 @@ func outpostStateSince(p *testworld.Peer, name string, state protocol.OutpostSta
 }
 
 func TestRemoteWaitLetsInputFinishTheShell(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	waiting := remote.PauseAt(pausepoint.PtyWaitBlock)
@@ -415,6 +420,7 @@ func TestRemoteWaitLetsInputFinishTheShell(t *testing.T) {
 }
 
 func TestReconnectDeliversACloseCommittedWhileTheBridgeBreaks(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	applied := remote.PauseAt(pausepoint.CopyBatchApplied)
@@ -453,6 +459,7 @@ func TestReconnectDeliversACloseCommittedWhileTheBridgeBreaks(t *testing.T) {
 }
 
 func TestRemoteInputEchoesWhileAnEarlierAnswerIsHeld(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	answered := home.PauseAt(pausepoint.RemoteInputAnswered)
@@ -474,6 +481,7 @@ func TestRemoteInputEchoesWhileAnEarlierAnswerIsHeld(t *testing.T) {
 }
 
 func TestRemoteInputKeepsItsBytesAndProbesWithoutBlockingALocalTile(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	for _, s := range []*testworld.Stack{remote, home} {
@@ -545,6 +553,7 @@ func TestRemoteInputKeepsItsBytesAndProbesWithoutBlockingALocalTile(t *testing.T
 }
 
 func TestRemoteTileActionsDoNotBlockALocalTile(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{protocol.CmdTerminalPointerActivity, protocol.CmdGetKittyImage, protocol.CmdDesktopCloseTile, protocol.CmdRemoveOutpost} {
 		t.Run(command, func(t *testing.T) {
 			a := testworld.NewSSH(t)
@@ -621,6 +630,7 @@ func TestRemoteTileActionsDoNotBlockALocalTile(t *testing.T) {
 }
 
 func TestRemoteReloadDoesNotSendQueuedInputToTheReplacementShell(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	for _, s := range []*testworld.Stack{remote, home} {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAnOutpostReadsTheHomesLocalSettingsUnderTheirLocalKeys(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
@@ -41,6 +42,7 @@ func TestAnOutpostReadsTheHomesLocalSettingsUnderTheirLocalKeys(t *testing.T) {
 }
 
 func TestAnOutpostThatLeavesKeepsItsOwnLocalSettingsAcrossARestart(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()

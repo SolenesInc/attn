@@ -10,6 +10,7 @@ import (
 )
 
 func TestLeavingAnOutpostRoutesSocketCommandsLocally(t *testing.T) {
+	t.Parallel()
 	for _, duringStartup := range []bool{false, true} {
 		name := "running"
 		if duringStartup {

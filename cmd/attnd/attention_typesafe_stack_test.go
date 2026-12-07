@@ -13,6 +13,7 @@ import (
 )
 
 func TestStateExplainNamesTheFallbackWhenTypeSafeRefusedTheLatestVerdict(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	typesafe := testworld.StartSystemOne(t)
 	home.Vars = append(home.Vars, "ATTN_HEADLESS_TASKS=on")

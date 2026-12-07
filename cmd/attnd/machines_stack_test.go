@@ -14,6 +14,7 @@ import (
 )
 
 func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	home.Vars = append(home.Vars, machinevitals.EnvVitals+"=")
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash", machinevitals.EnvVitals+"=")
@@ -91,6 +92,7 @@ func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testin
 }
 
 func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

@@ -104,6 +104,7 @@ func pinnedOtherThan(key string) func(string) bool {
 }
 
 func TestAMachinePairedBeforeMLDSAMovesItsBridgeKeyToMLDSAWithoutRePairing(t *testing.T) {
+	t.Parallel()
 	t.Run("an outpost the home dials", func(t *testing.T) {
 		tunnel := testworld.NewSSH(t)
 		remote, home := testworld.NewStack(t), testworld.NewStack(t)

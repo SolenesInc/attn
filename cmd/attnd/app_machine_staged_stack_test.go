@@ -174,6 +174,7 @@ func (w *stagedAppMachine) awaitOwnRestart() {
 // The home runs the build the app machine cross-built for it, outside any app tree and away from its checkout, so
 // only the app machine can build main for the fleet, whichever app the user presses Update in.
 func TestUpdateFromAnyAppAtAHomeTheAppMachineBuiltForBuildsMainThereAndBringsTheHomeAndItsOutpostToIt(t *testing.T) {
+	t.Parallel()
 	for _, from := range []struct {
 		name string
 		app  func(*stagedAppMachine) *testworld.Peer
@@ -228,6 +229,7 @@ func TestUpdateFromAnyAppAtAHomeTheAppMachineBuiltForBuildsMainThereAndBringsThe
 }
 
 func TestAnAppMachineThatInstalledWithItsHomeAwayStagesTheHomesOutpostBeforeTheHomeSwitches(t *testing.T) {
+	t.Parallel()
 	var homeStaged *testworld.Pause
 	w := newStagedAppMachine(t, func(w *stagedAppMachine) { homeStaged = w.stack.PauseAt(pausepoint.HomeUpdateStaged) })
 	shells := w.spawnShells(t)

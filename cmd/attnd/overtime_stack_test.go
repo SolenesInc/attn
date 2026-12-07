@@ -88,6 +88,7 @@ func TestADaemonRestartDropsOvertimeAndTheRunCountsItsTwentyMinutesAgain(t *test
 }
 
 func TestASharedCodexOnAnOutpostPastTwentyMinutesTakesItsMailInItsRunningTurn(t *testing.T) {
+	t.Parallel()
 	o := newOutpostTools(t, fakeagent.Codex)
 	app := o.pair.App
 	const lead = "lead-1111-2222"

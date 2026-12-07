@@ -17,6 +17,7 @@ import (
 )
 
 func TestAnOutpostStopsAViewsStartedCommandWhenTheHomeIsGone(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t)
 	folder := filepath.Join(outpost.Path("work"), "main")
 	if err := os.MkdirAll(filepath.Join(folder, "scripts"), 0o755); err != nil {

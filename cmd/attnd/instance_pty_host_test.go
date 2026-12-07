@@ -23,6 +23,7 @@ import (
 )
 
 func TestInstanceCleanStopsSharedHostGenerationsAndChildren(t *testing.T) {
+	t.Parallel()
 	binary := testworld.SharedHostBinary(t)
 	root, err := os.MkdirTemp("/tmp", "pty-clean-")
 	if err != nil {
@@ -182,6 +183,7 @@ func hostTestInstance(t *testing.T) instanceResolved {
 }
 
 func TestInstanceCleanRefusesWhileAHostRunsWithoutItsRegistry(t *testing.T) {
+	t.Parallel()
 	r := hostTestInstance(t)
 	registered := startSharedHostGeneration(t, r, "d-current")
 	orphan := startSharedHostGeneration(t, r, "d-erased")
@@ -208,6 +210,7 @@ func TestInstanceCleanRefusesWhileAHostRunsWithoutItsRegistry(t *testing.T) {
 }
 
 func TestInstanceDataResetStopsHostsAndKeepsTheApp(t *testing.T) {
+	t.Parallel()
 	r := hostTestInstance(t)
 	host := startSharedHostGeneration(t, r, "d-reset")
 	var out bytes.Buffer
@@ -229,6 +232,7 @@ func TestInstanceDataResetStopsHostsAndKeepsTheApp(t *testing.T) {
 }
 
 func TestInstanceCleanPreservesUnreachableSharedHostRegistry(t *testing.T) {
+	t.Parallel()
 	r := stoppedInstance(t)
 	path := ptyhost.HostRegistryPath(r.DataDir, "d-unknown", "unknown")
 	if err := writeHostRegistry(path, ptyhost.HostRegistry{Version: 1, DaemonInstanceID: "d-unknown", ArtifactID: "unknown", HostPID: os.Getpid(), SocketPath: filepath.Join(ptyhost.Root(r.DataDir, "d-unknown"), "sock", "unknown.sock"), ControlToken: "unreachable"}); err != nil {
@@ -255,6 +259,7 @@ func writeHostRegistry(path string, entry ptyhost.HostRegistry) error {
 }
 
 func TestInstanceCleanPreservesDataWhileADeadWorkersChildRuns(t *testing.T) {
+	t.Parallel()
 	r := stoppedInstance(t)
 	exited := exec.Command("true")
 	if err := exited.Run(); err != nil {
@@ -274,6 +279,7 @@ func TestInstanceCleanPreservesDataWhileADeadWorkersChildRuns(t *testing.T) {
 }
 
 func TestInstanceCleanPreservesDataWhenAWorkerRegistryIsUnreadable(t *testing.T) {
+	t.Parallel()
 	r := stoppedInstance(t)
 	path := filepath.Join(r.DataDir, "workers", "d-unknown", "registry", "garbled.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -292,6 +298,7 @@ func TestInstanceCleanPreservesDataWhenAWorkerRegistryIsUnreadable(t *testing.T)
 }
 
 func TestInstanceCleanPreservesDataWhileAQuarantinedWorkerRuns(t *testing.T) {
+	t.Parallel()
 	r := stoppedInstance(t)
 	path := filepath.Join(r.DataDir, "workers", "d-unknown", "quarantine", "held.json.ownership_mismatch.1")
 	if err := ptyworker.WriteRegistryAtomic(path, ptyworker.RegistryEntry{Version: 1, SessionID: "held", WorkerPID: os.Getpid(), SocketPath: filepath.Join(r.DataDir, "absent.sock")}); err != nil {

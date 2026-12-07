@@ -13,6 +13,7 @@ import (
 )
 
 func TestEverySettingAnOutpostChangesTogetherIsNamedToItsApp(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -24,6 +25,7 @@ func TestEverySettingAnOutpostChangesTogetherIsNamedToItsApp(t *testing.T) {
 }
 
 func TestSettingsCLIDiscoversReadsAndSavesDaemonSettings(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t)
 	s.Start()
 	app := s.App()
@@ -100,6 +102,7 @@ func TestSettingsCLIDiscoversReadsAndSavesDaemonSettings(t *testing.T) {
 }
 
 func TestABooleanStoredByAnOlderVersionReadsTheSameEverywhere(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t)
 	s.Start()
 	s.Stop()
@@ -130,6 +133,7 @@ func TestABooleanStoredByAnOlderVersionReadsTheSameEverywhere(t *testing.T) {
 }
 
 func TestSettingsCLIReportsDefaultOnSettingsAsOnUntilStoredOff(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t)
 	s.Start()
 	keys := []string{

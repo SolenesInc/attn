@@ -133,6 +133,7 @@ func inSession(t *testing.T, s *testworld.Stack, member string) bool {
 }
 
 func TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves(t *testing.T) {
+	t.Parallel()
 	h := newWrapUpHome(t, false)
 
 	checked := homeMoveJSON(t, h.home, "move", "outpost", "--via", "oldhome", "--check")
@@ -211,6 +212,7 @@ func TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves(t *testing.T) {
 }
 
 func TestCancellingAMoveThatWrapsUpLiftsTheHoldAndStartsOnlyTheChiefAgain(t *testing.T) {
+	t.Parallel()
 	h := newWrapUpHome(t, false)
 	mover := h.home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome"}})
 	mover.AwaitStderr("Check: running")
@@ -249,6 +251,7 @@ func TestCancellingAMoveThatWrapsUpLiftsTheHoldAndStartsOnlyTheChiefAgain(t *tes
 }
 
 func TestAMoveAskedFromTheChiefsSessionReturnsForItsLetterAndAHomeKilledAfterItsWrapUpStartsTheChiefWithTheStoppedRunsWhenItComesBack(t *testing.T) {
+	t.Parallel()
 	h := newWrapUpHome(t, false)
 	h.home.Stop()
 	h.home.StartCrashingAt("home-move-fenced")
@@ -281,6 +284,7 @@ func TestAMoveAskedFromTheChiefsSessionReturnsForItsLetterAndAHomeKilledAfterIts
 }
 
 func TestAReviewAutomationWhoseLastRunRanOnTheOldHomeStartsItsNextRunFreshOnTheNewHome(t *testing.T) {
+	t.Parallel()
 	github := testworld.NewGitHub(t)
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	for _, s := range []*testworld.Stack{home, outpost} {
@@ -388,6 +392,7 @@ func describeAgents(agents []protocol.HomeMoveAgent) string {
 }
 
 func TestCancellingAMoveWhileTheChiefWritesItsLetterTellsTheChiefItNeedNotClose(t *testing.T) {
+	t.Parallel()
 	h := newWrapUpHome(t, false)
 	mover := h.home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome"}})
 	mover.AwaitStderr("Chief: writing its letter")

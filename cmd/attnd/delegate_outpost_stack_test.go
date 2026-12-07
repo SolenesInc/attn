@@ -15,6 +15,7 @@ import (
 )
 
 func TestDelegationAndTerminalOpenDefaultToTheCallersMachineAndDelegatedSeedsHoldAcrossRestarts(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	home.Vars = append(home.Vars, "SHELL=/bin/bash")
@@ -206,6 +207,7 @@ func TestDelegationAndTerminalOpenDefaultToTheCallersMachineAndDelegatedSeedsHol
 }
 
 func TestDelegationSelectsTheTargetMachineAndResolvesItsCwdAndCheckoutThere(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -320,6 +322,7 @@ func TestDelegationSelectsTheTargetMachineAndResolvesItsCwdAndCheckoutThere(t *t
 }
 
 func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) {
+	t.Parallel()
 	for _, finish := range []string{"reconnect", "remove and leave"} {
 		t.Run(finish, func(t *testing.T) {
 			home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))

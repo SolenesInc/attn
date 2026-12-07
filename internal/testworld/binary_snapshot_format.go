@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/victorarias/attn/internal/buildinfo"
 )
 
 var formatBinaries sync.Map
@@ -17,7 +19,10 @@ func AttnBinaryWithSnapshotFormat(t testing.TB, format string) string {
 		if processDir == "" {
 			return "", fmt.Errorf("testworld.AttnBinaryWithSnapshotFormat builds into the process directory that testworld.Main creates; call it from TestMain")
 		}
-		return buildPair(filepath.Join(processDir, "bin", "attn-format-"+format), "-w -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat="+format+" -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=git:snapshot-format-"+format)
+		o := buildinfo.DefaultOverride()
+		o.SnapshotFormat = format
+		o.SourceFingerprint = "git:snapshot-format-" + format
+		return buildPair(filepath.Join(processDir, "bin", "attn-format-"+format), o)
 	}))
 	binary, err := build.(func() (string, error))()
 	if err != nil {

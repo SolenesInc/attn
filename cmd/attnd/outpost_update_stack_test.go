@@ -40,6 +40,7 @@ func sha256OfFile(t *testing.T, path string) [32]byte {
 }
 
 func TestOnlyAddAndUpdateInstallOnAnOutpostAndATerminalInTheHostSurvivesTheUpdate(t *testing.T) {
+	t.Parallel()
 	const beforeFormat, afterFormat = "current", "next"
 	before := testworld.AttnUpdateBinaryWithSnapshotFormat(t, "before-update", beforeFormat)
 	after := testworld.AttnUpdateBinaryWithSnapshotFormat(t, "after-update", afterFormat)
@@ -187,6 +188,7 @@ func awaitTerminalOwner(app *testworld.Peer, shell, label, owner string) {
 }
 
 func TestAddInstallsTheMissingHostOnAnOutpostAtTheHomeBuild(t *testing.T) {
+	t.Parallel()
 	ssh, remote, home := outpostWithMatchingBuild(t)
 	if err := os.Remove(ssh.HostPath(remote)); err != nil {
 		t.Fatal(err)
@@ -207,6 +209,7 @@ func TestAddInstallsTheMissingHostOnAnOutpostAtTheHomeBuild(t *testing.T) {
 }
 
 func TestAPairedOutpostWithoutTheHostRefusesNewTerminalsUntilUpdateInstallsIt(t *testing.T) {
+	t.Parallel()
 	ssh, remote, home := outpostWithMatchingBuild(t)
 	home.Start()
 	app := home.App()
@@ -251,6 +254,7 @@ func TestAPairedOutpostWithoutTheHostRefusesNewTerminalsUntilUpdateInstallsIt(t 
 }
 
 func TestAReleaseHomeDownloadsTheHostWithAttnAndInstallsNothingWithoutIt(t *testing.T) {
+	t.Parallel()
 	var hostBytes []byte
 	assets := http.NewServeMux()
 	var homeBinary string
@@ -317,6 +321,7 @@ func recordMigrationFromANewerBuild(t *testing.T, dbPath string) {
 }
 
 func TestSSHInstallRefusalsKeepTheBinary(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, reason string }{
 		{"platform", "Linux amd64 or arm64"}, {"newer-schema", "contains migration"},
 	} {
@@ -361,6 +366,7 @@ func TestSSHInstallRefusalsKeepTheBinary(t *testing.T) {
 }
 
 func TestSSHStagedInstallRefusalsKeepTheInstalledBinary(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, reason string }{
 		{"named-instance-at-default-path", "refuses default install path"},
 		{"staged-build", "staged build"},
@@ -442,6 +448,7 @@ func TestSSHStagedInstallRefusalsKeepTheInstalledBinary(t *testing.T) {
 }
 
 func TestSSHUnpairedAddFinishesAfterAuthentication(t *testing.T) {
+	t.Parallel()
 	for _, restart := range []bool{false, true} {
 		t.Run(fmt.Sprintf("restart=%v", restart), func(t *testing.T) {
 			ssh := testworld.NewSSH(t)

@@ -55,6 +55,7 @@ func storedSecrets(t *testing.T, s *testworld.Stack) map[string]string {
 }
 
 func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsNone(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithoutAgentKit())
 	keychain := home.UseKeychain()
 	typesafe := testworld.StartSystemOne(t)
@@ -115,6 +116,7 @@ func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsN
 }
 
 func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	keychain := home.UseKeychain()
 	typesafe := testworld.StartSystemOne(t)
@@ -199,6 +201,7 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 }
 
 func TestAMoveTheTargetNeverKeepsLeavesNoSecretInItsKeychain(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	keychain := outpost.UseKeychain()
 	typesafe := testworld.StartSystemOne(t)

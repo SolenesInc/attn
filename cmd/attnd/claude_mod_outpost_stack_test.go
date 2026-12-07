@@ -168,6 +168,7 @@ func (m *outpostMod) returnAReportTheHomeRefuses(t *testing.T) {
 }
 
 func TestARingReturnedOnAnOutpostBehindARefusedReportIsUnreadAtHomeWithItsAttemptTakenBack(t *testing.T) {
+	t.Parallel()
 	m := newOutpostMod(t)
 	app := m.pair.App
 	m.workingOn(t, app, "write the essay")
@@ -183,6 +184,7 @@ func TestARingReturnedOnAnOutpostBehindARefusedReportIsUnreadAtHomeWithItsAttemp
 }
 
 func TestARingReturnedWhileTheHomeRestartsIsUnreadAtHomeAfterIt(t *testing.T) {
+	t.Parallel()
 	m := newOutpostMod(t)
 	m.workingOn(t, m.pair.App, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
@@ -200,6 +202,7 @@ func TestARingReturnedWhileTheHomeRestartsIsUnreadAtHomeAfterIt(t *testing.T) {
 }
 
 func TestARingTheModReturnsAfterTheOutpostRestartsIsUnreadAtHome(t *testing.T) {
+	t.Parallel()
 	m := newOutpostMod(t)
 	m.workingOn(t, m.pair.App, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
@@ -215,6 +218,7 @@ func TestARingTheModReturnsAfterTheOutpostRestartsIsUnreadAtHome(t *testing.T) {
 }
 
 func TestARingQueuedOnAnOutpostSurvivesItsRestartWhileTheHomeIsAway(t *testing.T) {
+	t.Parallel()
 	m := newOutpostMod(t)
 	app := m.pair.App
 	m.workingOn(t, app, "write the essay")
@@ -244,6 +248,7 @@ func TestARingQueuedOnAnOutpostSurvivesItsRestartWhileTheHomeIsAway(t *testing.T
 }
 
 func TestAUserMessageTheModReturnsAfterTheOutpostRestartsReachesTheSessionOnce(t *testing.T) {
+	t.Parallel()
 	m := newOutpostMod(t)
 	app := m.pair.App
 	m.workingOn(t, app, "write the essay")
@@ -279,6 +284,7 @@ func newHomeMod(t *testing.T, prepare func(s *testworld.Stack)) (*outpostMod, *t
 }
 
 func TestARingTheModReturnsAfterTheHomeDaemonRestartsIsUnread(t *testing.T) {
+	t.Parallel()
 	m, app := newHomeMod(t, func(*testworld.Stack) {})
 	m.workingOn(t, app, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
@@ -296,6 +302,7 @@ func TestARingTheModReturnsAfterTheHomeDaemonRestartsIsUnread(t *testing.T) {
 }
 
 func TestARingIsNotTypedWhenTheDaemonDiesBeforeRecordingWhatTheModHolds(t *testing.T) {
+	t.Parallel()
 	var answering *testworld.Pause
 	m, app := newHomeMod(t, func(s *testworld.Stack) { answering = s.PauseAt(pausepoint.RingPlacementAnswering) })
 	m.workingOn(t, app, "write the essay")
@@ -329,6 +336,7 @@ func TestARingIsNotTypedWhenTheDaemonDiesBeforeRecordingWhatTheModHolds(t *testi
 }
 
 func TestMailArrivingWhileAnOutpostModRedialsAfterARestartWaitsForTheMod(t *testing.T) {
+	t.Parallel()
 	m := newOutpostMod(t)
 	app := m.pair.App
 	m.workingOn(t, app, "write the essay")
@@ -364,6 +372,7 @@ func (m *outpostMod) ringedThroughTheModOnceItRedials(t *testing.T) {
 }
 
 func TestMailToAClaudeWhoseModHasNotRedialedAfterARestartWaitsAndReachesItThroughTheModOnceItRedials(t *testing.T) {
+	t.Parallel()
 	m, app := newHomeMod(t, func(*testworld.Stack) {})
 	m.workingOn(t, app, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
@@ -380,6 +389,7 @@ func TestMailToAClaudeWhoseModHasNotRedialedAfterARestartWaitsAndReachesItThroug
 }
 
 func TestARingCaughtWhileTheModDropsAfterARestartWaitsAndReachesClaudeThroughTheModOnceItRedials(t *testing.T) {
+	t.Parallel()
 	m, app := newHomeMod(t, func(*testworld.Stack) {})
 	m.workingOn(t, app, "write the essay")
 	m.sendMail(t, m.session, "the discount is applied after tax")
@@ -399,6 +409,7 @@ func TestARingCaughtWhileTheModDropsAfterARestartWaitsAndReachesClaudeThroughThe
 }
 
 func TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks(t *testing.T) {
+	t.Parallel()
 	var waits *testworld.Pause
 	m := newOutpostModPrepared(t, func(_, outpost *testworld.Stack) {
 		outpost.Vars = append(outpost.Vars, "ATTN_HEADLESS_TASKS=on")

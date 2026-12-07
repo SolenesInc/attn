@@ -21,6 +21,7 @@ import (
 // tell whether they still exist. Views apply in order, so the sent file's tile
 // shows only after the home has applied the earlier edit.
 func TestAnOutpostsFilesKeepTheirMachineInRecentsAndDrafts(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("gives each daemon its own file at one path through /proc/self/cwd, which only Linux has")
 	}

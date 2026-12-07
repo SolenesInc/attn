@@ -33,6 +33,7 @@ func holdsOutpostRecords(rows []analytics.Record) bool {
 }
 
 func TestAnOutpostSendsNothingWhileAnalyticsIsOff(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
@@ -50,6 +51,7 @@ func TestAnOutpostSendsNothingWhileAnalyticsIsOff(t *testing.T) {
 }
 
 func TestAnOutpostsAnalyticsReachTheHomeAndClearWithIt(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
@@ -103,6 +105,7 @@ func TestAnOutpostsAnalyticsReachTheHomeAndClearWithIt(t *testing.T) {
 }
 
 func TestAForgottenInstallSendsNothingHashedWithItsOldSecret(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
@@ -196,6 +199,7 @@ func forgetInstallAt(t *testing.T, app *testworld.Peer) {
 }
 
 func TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	forwarded := outpost.PauseEvery(pausepoint.AnalyticsForwarded)
@@ -233,6 +237,7 @@ func TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent(t *testing.T)
 }
 
 func TestAClearAtTheHomeRemovesWhatAnOfflineOutpostHolds(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
@@ -267,6 +272,7 @@ func TestAClearAtTheHomeRemovesWhatAnOfflineOutpostHolds(t *testing.T) {
 }
 
 func TestAForwardInFlightDuringAClearLeavesNothingAtTheHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	importing := home.PauseAt(pausepoint.AnalyticsForwardImporting)
 	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
@@ -291,6 +297,7 @@ func TestAForwardInFlightDuringAClearLeavesNothingAtTheHome(t *testing.T) {
 }
 
 func TestAForgottenInstallNeverUploadsAForwardCaughtInTheMiddle(t *testing.T) {
+	t.Parallel()
 	for _, side := range []string{"home importing", "outpost sending"} {
 		t.Run(side, func(t *testing.T) {
 			ingest := testworld.StartFakeIngest(t)

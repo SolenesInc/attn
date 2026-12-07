@@ -218,6 +218,7 @@ func (w *appMachineWorld) redial(count int) {
 }
 
 func TestAFailedSwitchOfTheHomeStartsNoSecondUpdateAcrossReconnects(t *testing.T) {
+	t.Parallel()
 	w := newAppMachineWorld(t, testworld.AttnBinary(t))
 	installed := w.ssh.InstallPath(w.home)
 	kept := filepath.Join(filepath.Dir(installed), ptyhost.BinaryName+".previous", "kept")
@@ -263,6 +264,7 @@ func TestAFailedSwitchOfTheHomeStartsNoSecondUpdateAcrossReconnects(t *testing.T
 }
 
 func TestAnAppMachineWhoseBuildDidNotChangeStartsNoUpdateOfAHomeAhead(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		base   func(t *testing.T) string
@@ -327,6 +329,7 @@ func TestAnAppMachineWhoseBuildDidNotChangeStartsNoUpdateOfAHomeAhead(t *testing
 }
 
 func TestAnAppMachineInstallingABuildWhileItsHomeRunsAnUnsharedBuildStartsNoUpdate(t *testing.T) {
+	t.Parallel()
 	w := newAppMachineWorld(t, testworld.AttnBinary(t))
 	other := testworld.AttnUpdateBinary(t, "2.0.0-home-elsewhere", "source", "")
 	w.home.Stop()
@@ -383,6 +386,7 @@ func releaseOf(t *testing.T, version string, binary *string) string {
 }
 
 func TestOneUpdateBringsTheHomeAndThenItsOutpostToTheAppMachinesBuild(t *testing.T) {
+	t.Parallel()
 	for _, strategy := range []string{"committed", "worktree", "release"} {
 		t.Run(strategy, func(t *testing.T) {
 			var next string
@@ -494,6 +498,7 @@ type homeUpdateFailure struct {
 }
 
 func TestEveryFailedHomeUpdateNamesItsReasonCauseAndActionOnTheRightRow(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []homeUpdateFailure{
 		{name: "compile-failure", role: protocol.UpdateMachineRoleHome, reason: protocol.UpdateFailureReasonNoBuild, cause: "build outpost linux/amd64"},
 		{name: "release-download-failure", role: protocol.UpdateMachineRoleHome, reason: protocol.UpdateFailureReasonNoBuild, cause: "404"},
@@ -538,12 +543,15 @@ func driveHomeUpdateFailure(t *testing.T, tc homeUpdateFailure) {
 	installed := w.ssh.InstallPath(w.home)
 	before := homeFileBytes(t, installed)
 	answering := updateStatusOf(t, w.home)
-	next := testworld.AttnUpdateBinary(t, "2.0.0-"+tc.name, "source", "")
+	var next string
 	switch tc.name {
 	case "release-download-failure":
-		next = testworld.AttnUpdateBinary(t, "2.0.1", "release", releaseOf(t, "2.0.0", &next))
+		seed := testworld.AttnUpdateBinary(t, "2.0.0-"+tc.name, "source", "")
+		next = testworld.AttnUpdateBinary(t, "2.0.1", "release", releaseOf(t, "2.0.0", &seed))
 	case "compile-failure":
 		next = testworld.AttnSourceBinaryIn(t, "2.0.0-compile-failure", checkoutThatFailsToCompile(t, "2.0.0-compile-failure"))
+	default:
+		next = testworld.AttnUpdateBinary(t, "2.0.0-"+tc.name, "source", "")
 	}
 	w.laptop.Stop()
 	sends := next
@@ -636,6 +644,7 @@ func shellPid(t *testing.T, path string) string {
 }
 
 func TestAHomeUpdateCutByARestartOfTheAppMachineGivesWayToWhatTheHomeRunsWhenItAnswers(t *testing.T) {
+	t.Parallel()
 	cut := func(t *testing.T, at string) (*appMachineWorld, string, <-chan struct{}, <-chan struct{}) {
 		w := newAppMachineWorld(t, testworld.AttnBinary(t))
 		next := testworld.AttnUpdateBinary(t, "2.0.0-cut-at-"+at, "source", "")
@@ -689,6 +698,7 @@ func TestAHomeUpdateCutByARestartOfTheAppMachineGivesWayToWhatTheHomeRunsWhenItA
 }
 
 func TestUpdateFromAnAppMachineThatRestartedAfterItsHomeDidNotComeBackMovesTheHome(t *testing.T) {
+	t.Parallel()
 	w := newAppMachineWorld(t, testworld.AttnBinary(t))
 	next := testworld.AttnUpdateBinary(t, "2.0.0-update-after-restart", "source", "")
 	w.laptop.Stop()
@@ -730,6 +740,7 @@ func TestUpdateFromAnAppMachineThatRestartedAfterItsHomeDidNotComeBackMovesTheHo
 }
 
 func TestAnOutpostThatSwitchedAndDidNotComeBackNamesTheBuildItSwitchedToAsUnconfirmed(t *testing.T) {
+	t.Parallel()
 	base := testworld.AttnBinary(t)
 	var switched *testworld.Pause
 	w := newAppMachineWorld(t, base, func(w *appMachineWorld) { switched = w.home.PauseAt(pausepoint.OutpostUpdateSwitched) })
@@ -753,6 +764,7 @@ func TestAnOutpostThatSwitchedAndDidNotComeBackNamesTheBuildItSwitchedToAsUnconf
 }
 
 func TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	home.Start()
 	printed := home.Attn("--build-info-json")
@@ -803,6 +815,7 @@ func TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn(t *testing.T) {
 }
 
 func TestUpdateStatusListsTheHomesPlatformThenEachSSHOutpostItProbed(t *testing.T) {
+	t.Parallel()
 	w := newAppMachineWorld(t, testworld.AttnBinary(t))
 	own := runtime.GOOS + "/" + runtime.GOARCH
 	if got := updateStatusOf(t, w.home).FleetPlatforms; !slices.Equal(got, []string{own}) {

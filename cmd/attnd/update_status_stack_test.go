@@ -83,6 +83,7 @@ func inMacAppBundle(t *testing.T, binary string) string {
 }
 
 func TestUpdateStatusNamesEachInstallKindAndASourceInstallNeverAsksForReleases(t *testing.T) {
+	t.Parallel()
 	release := testworld.AttnUpdateBinary(t, "1.0.0", "release", serveLatestRelease(t, "1.0.0").url)
 	sourceReleases := serveLatestRelease(t, "99.0.0")
 	source := testworld.AttnUpdateBinary(t, "1.0.0", "source", sourceReleases.url)
@@ -129,6 +130,7 @@ func TestUpdateStatusNamesEachInstallKindAndASourceInstallNeverAsksForReleases(t
 }
 
 func TestUpdateStatusOnAnOutpostAnswersFromTheHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -187,6 +189,7 @@ func requireOffers(t *testing.T, app *testworld.Peer, want ...string) []protocol
 }
 
 func TestEachNewerReleaseIsShownAndOfferedOnceInEveryProfileUntilTheBuildReachesIt(t *testing.T) {
+	t.Parallel()
 	source := serveLatestRelease(t, "2.0.0")
 	stack := testworld.NewStack(t, testworld.WithoutAgentKit())
 	stack.RunFrom(testworld.AttnUpdateBinary(t, "1.0.0", "release", source.url))

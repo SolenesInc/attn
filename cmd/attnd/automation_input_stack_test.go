@@ -19,6 +19,7 @@ import (
 const integersPastFloatPrecision = `{"record":{"id":9007199254740993,"parent":{"id":-9007199254740993}}}`
 
 func TestAManualRunFromTheCLIGivesTheAgentItsInputFilesIntegersExactly(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	definition, input := s.Path("check.yaml"), s.Path("input.json")

@@ -57,6 +57,7 @@ func annotateSigmaChat(t *testing.T, app *testworld.Peer, id, requestID, text st
 }
 
 func TestAnOutpostSigmaSessionRunsOnTheOutpostsServerAndReportsToTheHome(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t)
 	id, server := outpostSigmaAtWork(t, pair)
 	server.Reply(id, "Outpost ready. <!-- attn:state=waiting_input -->")
@@ -99,6 +100,7 @@ func TestAnOutpostSigmaSessionRunsOnTheOutpostsServerAndReportsToTheHome(t *test
 }
 
 func TestAHomeRestartWhileAnOutpostSigmaSessionWorksStartsNoHomeSigmaServer(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t)
 	id, server := outpostSigmaAtWork(t, pair)
 	pair.Home.Stop()
@@ -120,6 +122,7 @@ func TestAHomeRestartWhileAnOutpostSigmaSessionWorksStartsNoHomeSigmaServer(t *t
 }
 
 func TestAnOutpostSigmaSessionThatClosesCompactingCompactsOnTheOutpostsServerAndThenCloses(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t)
 	id, server := outpostSigmaAtWork(t, pair)
 	server.AnswerNextCompaction(id, fakeagent.ServerCompaction{Outcome: "compacted"})
@@ -142,6 +145,7 @@ func TestAnOutpostSigmaSessionThatClosesCompactingCompactsOnTheOutpostsServerAnd
 }
 
 func TestAHarnessIsRefusedOnAnOutpostOnlyWhenTheOutpostsCatalogLacksIt(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Sigma))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost.Vars = append(outpost.Vars, "ATTN_SIGMA_EXECUTABLE="+outpost.Path("no-sigma-here"))
@@ -194,6 +198,7 @@ func homeSessionsWithLabel(t *testing.T, pair *testworld.OutpostPair, label stri
 }
 
 func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSurvivesOutpostRestart(t *testing.T) {
+	t.Parallel()
 	var deferred *testworld.Pause
 	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) {
 		deferred = p.Outpost.PauseAt(pausepoint.OutpostAdoptionDeferred)
@@ -257,6 +262,7 @@ func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSur
 }
 
 func TestHomeAndOutpostSigmaWorkersWithTheSameConversationIDStaySeparate(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t)
 	awaitAgentAvailable(pair.App, fakeagent.Sigma)
 
@@ -357,6 +363,7 @@ func TestHomeAndOutpostSigmaWorkersWithTheSameConversationIDStaySeparate(t *test
 }
 
 func TestEveryChatAccountCommandForAnOutpostRunsOnTheOutpostsServer(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) {
 		p.Outpost.ServeProvidersAtNextBoot(
 			fakeagent.ServerProvider{ID: "claude", Status: "signed_out", SignIn: []string{"terminal"}, Account: "claude account"},
@@ -429,6 +436,7 @@ func TestEveryChatAccountCommandForAnOutpostRunsOnTheOutpostsServer(t *testing.T
 }
 
 func TestAnOutpostSignInIsCancelledOnReconnectWhenItsLastAppLeft(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) {
 		p.Outpost.ServeProvidersAtNextBoot(
 			fakeagent.ServerProvider{ID: "claude", Status: "signed_out", SignIn: []string{"terminal"}},

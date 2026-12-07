@@ -20,6 +20,7 @@ func bridgeAddress(t *testing.T) string {
 }
 
 func TestOutpostTeardownAcceptsAnAlreadyRemovedTerminal(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	s := testworld.NewStack(t)
 	a.Use(s.World)

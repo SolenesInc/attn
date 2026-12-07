@@ -35,6 +35,7 @@ func goServerPID(t *testing.T, stack *testworld.Stack) int {
 // The fake language server keeps running when its stdin closes, as a server
 // stuck in its own work does, so only the next daemon's reap ends it.
 func TestAnOutpostsReviewNavigatesOnTheOutpostAndItsNextStartReapsAServerAKilledDaemonLeft(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	repo := filepath.Join(outpost.Path("work"), "repo")
 	reviewedRepository(t, repo, "package calc\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n", "package calc\n\nfunc Add(a, b int) int {\n\treturn b + a\n}\n\nfunc Twice(a int) int {\n\treturn Add(a, a)\n}\n")
@@ -74,6 +75,7 @@ func TestAnOutpostsReviewNavigatesOnTheOutpostAndItsNextStartReapsAServerAKilled
 }
 
 func TestAnOutpostStopsTheLanguageServerOfAReviewTheHomeShowedWhenTheHomeIsGoneAndWatchesItAgainOnReconnect(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t)
 	repo := filepath.Join(outpost.Path("work"), "repo")
 	reviewedRepository(t, repo, "package calc\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n", "package calc\n\nfunc Add(a, b int) int {\n\treturn b + a\n}\n\nfunc Twice(a int) int {\n\treturn Add(a, a)\n}\n")
@@ -163,6 +165,7 @@ func showOnOutpost(home *testworld.Stack, pair *testworld.OutpostPair, dir, docu
 }
 
 func TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t)
 	repo := filepath.Join(outpost.Path("work"), "repo")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
@@ -194,6 +197,7 @@ func TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne
 }
 
 func TestSetupFromAnOutpostsReviewRunsItsAgentOnTheOutpostAndAPassingNavCheckThereMakesTheReviewReady(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	repo := filepath.Join(outpost.Path("work"), "repo")
 	reviewedRepository(t, repo, "package calc\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n", "package calc\n\nfunc Add(a, b int) int {\n\treturn b + a\n}\n\nfunc Twice(a int) int {\n\treturn Add(a, a)\n}\n")

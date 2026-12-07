@@ -104,6 +104,7 @@ func outcomeOf(receipt testhistory.Receipt, unit string) testhistory.Outcome {
 var durations = regexp.MustCompile(`\(\d+\.\d+s\)|\t\d+\.\d+s|\d+(\.\d+)? ns/op|\t\d+\t|goroutine \d+|0x[0-9a-f]+|\{0x[0-9a-f?, ]+\}`)
 
 func TestCapturedGoRunPrintsWhatGoTestPrintsAndKeepsItsExitStatus(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		module  string
 		args    []string
@@ -150,6 +151,7 @@ func TestCapturedGoRunPrintsWhatGoTestPrintsAndKeepsItsExitStatus(t *testing.T) 
 }
 
 func TestCaptureKeepsTheExitStatusOfACommandThatFailsWithoutResults(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		script string
 		code   int
@@ -174,6 +176,7 @@ func TestCaptureKeepsTheExitStatusOfACommandThatFailsWithoutResults(t *testing.T
 }
 
 func TestAnInterruptedGoRunKeepsTheResultsItFinished(t *testing.T) {
+	t.Parallel()
 	spool := t.TempDir()
 	cmd := historyCommand(t, spool, fixtureModule(t), "capture", "go", "--", "-count=1", "-v", "-run", "TestPasses|TestSleeps", "./good")
 	cmd.Env = append(cmd.Env, "FIXTURE_SLEEP=1")
@@ -207,6 +210,7 @@ func TestAnInterruptedGoRunKeepsTheResultsItFinished(t *testing.T) {
 }
 
 func TestRecoverSealsAnAbandonedRunOnlyAfterItsCommandEnds(t *testing.T) {
+	t.Parallel()
 	spool := t.TempDir()
 	partial := `{"complete":false,"results":[{"id":"agent-reload","code":0,"durationMs":5}]}`
 	capture := historyCommand(t, spool, t.TempDir(), "capture", "native", "--",
@@ -267,6 +271,7 @@ func TestRecoverSealsAnAbandonedRunOnlyAfterItsCommandEnds(t *testing.T) {
 }
 
 func TestSummaryFailsARequestedUnitThatReportedNothing(t *testing.T) {
+	t.Parallel()
 	module := fixtureModule(t)
 	for _, tc := range []struct {
 		units []string
@@ -312,6 +317,7 @@ func TestSummaryFailsARequestedUnitThatReportedNothing(t *testing.T) {
 }
 
 func TestATerminationSentToCaptureReachesTheCommand(t *testing.T) {
+	t.Parallel()
 	spool := t.TempDir()
 	capture := historyCommand(t, spool, t.TempDir(), "capture", "native", "--", "sh", "-c", `echo ready; exec cat`)
 	commandIn, stdin, err := os.Pipe()
@@ -345,6 +351,7 @@ func TestATerminationSentToCaptureReachesTheCommand(t *testing.T) {
 }
 
 func TestAnUnavailableSpoolStillHandsTheReceiptToItsCaller(t *testing.T) {
+	t.Parallel()
 	blocked := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(blocked, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -365,6 +372,7 @@ func TestAnUnavailableSpoolStillHandsTheReceiptToItsCaller(t *testing.T) {
 }
 
 func TestADirtyCheckoutIsRecordedAsDirtyFromAnySubdirectory(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	git := func(args ...string) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)

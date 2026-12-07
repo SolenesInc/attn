@@ -43,6 +43,7 @@ func healthOf(t *testing.T, s *testworld.Stack) map[string]any {
 }
 
 func TestAnAppOnAMachineThatDialsItsHomeWorksAgainstTheHome(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t, testworld.WithAgents(fakeagent.Claude))
 	box := testworld.NewStack(t)
 	box.Vars = append(box.Vars, "SHELL=/bin/bash")
@@ -120,6 +121,7 @@ func TestAnAppOnAMachineThatDialsItsHomeWorksAgainstTheHome(t *testing.T) {
 }
 
 func TestAnAppWhoseHomeIsUnreachableIsToldWhyAndConnectsWhenItReturns(t *testing.T) {
+	t.Parallel()
 	var lossHeld *testworld.Pause
 	w := newReverseWorldWith(t, func(w *reverseWorld) { lossHeld = w.laptop.PauseAt(pausepoint.OutpostBridgeLost) })
 	w.join()
@@ -156,6 +158,7 @@ func TestAnAppWhoseHomeIsUnreachableIsToldWhyAndConnectsWhenItReturns(t *testing
 }
 
 func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpensThemThere(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t)
 	row := w.join()
 	if health := healthOf(t, w.laptop); health["home"] == nil || health["home"] == "" || health["machine_id"] != row.ID {
@@ -215,6 +218,7 @@ func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpe
 }
 
 func TestTheHomeSamplesNoProcessForTheAppOnAMachineThatDialsIt(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t)
 	w.join()
 	enableAnalytics(w.app)
@@ -252,6 +256,7 @@ func TestTheHomeSamplesNoProcessForTheAppOnAMachineThatDialsIt(t *testing.T) {
 }
 
 func TestTheMachineThatDialsItsHomeKeepsItsOwnEditorAndCaptureShortcut(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t)
 	w.join()
 	setSetting(t, w.app, "editor_executable", "sh -c home")
@@ -280,7 +285,11 @@ func TestTheMachineThatDialsItsHomeKeepsItsOwnEditorAndCaptureShortcut(t *testin
 }
 
 func TestAnAppTheHomeDropsIsClosedOnTheMachineThatRelaysIt(t *testing.T) {
-	w := newReverseWorld(t)
+	t.Parallel()
+	w := newReverseWorldWith(t, func(w *reverseWorld) {
+		w.home.Vars = append(w.home.Vars, "ATTN_HARNESS_WS_WRITE_TIMEOUT=200ms")
+		w.laptop.Vars = append(w.laptop.Vars, "ATTN_HARNESS_WS_WRITE_TIMEOUT=200ms")
+	})
 	w.join()
 	noisy := w.home.Spawn(w.app, fakeagent.Harness(protocol.SessionAgentShell), w.home.Path("noisy"))
 	terminal := protocol.TerminalID(w.app.Terminal(noisy))

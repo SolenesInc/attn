@@ -14,6 +14,7 @@ import (
 )
 
 func TestTerminalCloseStopsEveryShellPromptly(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"bash", "zsh", "fish"} {
 		for _, placement := range []string{"local", "outpost"} {
 			t.Run(name+"/"+placement, func(t *testing.T) {

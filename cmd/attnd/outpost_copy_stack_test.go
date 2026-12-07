@@ -66,6 +66,7 @@ func outpostLedgerRows(t *testing.T, s *testworld.Stack, profile string, all, cl
 }
 
 func TestOutpostCopyFollowsTheHomeForItsTerminalsOnly(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	applied := remote.PauseEvery(pausepoint.CopyBatchApplied)
@@ -187,6 +188,7 @@ func TestOutpostCopyFollowsTheHomeForItsTerminalsOnly(t *testing.T) {
 }
 
 func TestReconnectRestoresTheCopyAfterAnOutpostLeaves(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	applied := remote.PauseEvery(pausepoint.CopyBatchApplied)
@@ -231,6 +233,7 @@ func TestReconnectRestoresTheCopyAfterAnOutpostLeaves(t *testing.T) {
 }
 
 func TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	prepared := home.PauseAt(pausepoint.SessionTeardownPrepared)
@@ -283,6 +286,7 @@ func TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening(t *testing.
 }
 
 func TestARemoteShellThatOutlivesItsCloseEndsOnlyOnItsOutpost(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	applied := remote.PauseEvery(pausepoint.CopyBatchApplied)
@@ -367,6 +371,7 @@ func readFifo(t *testing.T, path string) {
 }
 
 func TestARemoteShellExitingAsItsHomeClosesItEndsOnlyOnItsOutpost(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	applied := remote.PauseEvery(pausepoint.CopyBatchApplied)
@@ -409,6 +414,7 @@ func TestARemoteShellExitingAsItsHomeClosesItEndsOnlyOnItsOutpost(t *testing.T) 
 }
 
 func TestAnOutpostLeavesItsCopiedSessionsToTheHomeAcrossAReboot(t *testing.T) {
+	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	applied := remote.PauseEvery(pausepoint.CopyBatchApplied)

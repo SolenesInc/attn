@@ -12,6 +12,7 @@ import (
 )
 
 func TestAViewsClipReachesTheAppFromTheHomeAndFromAnOutpost(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()

@@ -11,6 +11,7 @@ import (
 )
 
 func TestOpeningTheOriginalOfAnOutpostCodexForkShowsItOnTheOutpostBesideTheFork(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

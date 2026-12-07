@@ -14,6 +14,7 @@ import (
 )
 
 func TestAnAgentsNotebookEditIsAppliedOrSuggestedAsThePolicySaysThroughTheCLIAndTheTool(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	app := s.App()

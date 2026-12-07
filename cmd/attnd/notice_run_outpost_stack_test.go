@@ -18,6 +18,7 @@ import (
 )
 
 func TestAnOutpostAgentsNoticeRunIsInTheHomesNoticeRunsOnceThoughItsReportArrivesTwice(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	home.Vars = append(home.Vars, "ATTN_HEADLESS_TASKS=on")
 	home.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {

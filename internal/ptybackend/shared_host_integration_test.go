@@ -19,6 +19,7 @@ import (
 )
 
 func TestSharedHost_ReplacedSubscriberCannotDetachReplacement(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
@@ -67,6 +68,7 @@ func TestSharedHost_ReplacedSubscriberCannotDetachReplacement(t *testing.T) {
 }
 
 func TestSharedHost_ShellCloseHandlesIgnoredHangup(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
@@ -110,6 +112,7 @@ func TestSharedHost_ShellCloseHandlesIgnoredHangup(t *testing.T) {
 }
 
 func TestSharedHost_CrashEvictsEverySessionAndRestartsCleanly(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
@@ -210,6 +213,7 @@ func TestSharedHost_CrashEvictsEverySessionAndRestartsCleanly(t *testing.T) {
 }
 
 func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
@@ -272,6 +276,7 @@ func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
 }
 
 func TestSharedHost_BlockedTerminationDoesNotBlockAnotherSession(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
@@ -406,6 +411,7 @@ func TestSharedHost_TerminalQueriesUseTheHostModel(t *testing.T) {
 }
 
 func TestSharedHost_AttachCarriesCommandBlocks(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")

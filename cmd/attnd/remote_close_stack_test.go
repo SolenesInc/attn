@@ -11,6 +11,7 @@ import (
 )
 
 func TestAnOutpostCodexServerStopsWhenItsLastTerminalIsRemovedBeforeItsKillArrives(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	killing := home.PauseAt(pausepoint.SessionTeardownKilling)
@@ -37,6 +38,7 @@ func TestAnOutpostCodexServerStopsWhenItsLastTerminalIsRemovedBeforeItsKillArriv
 }
 
 func TestAnInterruptedOutpostCodexCloseReleasesItsServerAfterReconnect(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	drained := outpost.PauseAt(pausepoint.AgentCloseDrained)

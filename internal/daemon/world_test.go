@@ -133,7 +133,10 @@ func (w *world) start() {
 		w.pauses.Reopen()
 	}
 	if os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != "" && !w.bubbled && w.terms == nil {
-		w.T.Cleanup(func() { ptyhost.ReapDataDir(filepath.Dir(w.Socket)) })
+		w.T.Cleanup(func() {
+			w.StopCodexServers()
+			ptyhost.ReapDataDir(filepath.Dir(w.Socket))
+		})
 	}
 	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, w.clock, w.gardenClock, w.bridgeDialer, w.outpostSSH)
 	if err != nil {

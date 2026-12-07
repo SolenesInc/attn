@@ -150,6 +150,7 @@ func requireChatRows(t *testing.T, app *testworld.Peer, session string, want []c
 }
 
 func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) {
+	t.Parallel()
 	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) { p.Outpost.Vars = append(p.Outpost.Vars, "SHELL=/bin/bash") })
 	app := pair.App
 	session, server := spawnSigmaOn(t, pair.Home, pair.Outpost, app, pair.Host)

@@ -29,6 +29,7 @@ func homeFix(t *testing.T, s *testworld.Stack, args ...string) protocol.HomeFixR
 }
 
 func TestAMoveThatLeavesTwoClonesBehindHandsThemToAnAgentAsOneSeed(t *testing.T) {
+	t.Parallel()
 	var checking *testworld.Pause
 	h := newNotebookPathsHome(t, func(home *testworld.Stack) { checking = home.PauseAt(pausepoint.HomeMoveChecking) })
 	home, outpost := h.home, h.outpost
@@ -149,6 +150,7 @@ func TestAMoveThatLeavesTwoClonesBehindHandsThemToAnAgentAsOneSeed(t *testing.T)
 }
 
 func TestEachProfilesAppListsAndHandsOffOnlyThatProfilesPaths(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	app := s.App()

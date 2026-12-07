@@ -203,6 +203,7 @@ func (e toolEndpoint) structured(t *testing.T, tool string, args map[string]any,
 }
 
 func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithoutTheBridge(t *testing.T) {
+	t.Parallel()
 	o := newOutpostTools(t, fakeagent.Claude)
 	shop := o.outpost.Path("shop")
 	gitRepo(t, shop)
@@ -346,6 +347,7 @@ func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithout
 const largestIntegersAScriptHolds = `{"record":{"id":9007199254740991,"parent":{"id":-9007199254740991}}}`
 
 func TestAnOutpostAgentsCredentialIsRefusedByTheHomeAndByAnotherOutpost(t *testing.T) {
+	t.Parallel()
 	o := newOutpostTools(t, fakeagent.Claude)
 	other := testworld.NewStack(t)
 	other.Start()
@@ -365,6 +367,7 @@ func TestAnOutpostAgentsCredentialIsRefusedByTheHomeAndByAnotherOutpost(t *testi
 }
 
 func TestACLICommandFromASharedCodexThreadNoSessionHoldsOnAnOutpostRunsInTheThreadsProfile(t *testing.T) {
+	t.Parallel()
 	o := newOutpostTools(t, fakeagent.Codex)
 	profile := o.pair.App.SelectedProfile()
 	side := testworld.Request(o.pair.App,

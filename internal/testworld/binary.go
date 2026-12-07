@@ -6,10 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/victorarias/attn/internal/buildinfo"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 )
 
@@ -81,15 +84,54 @@ func stageCLI(dir string) (string, error) {
 	return cli, nil
 }
 
-func buildPair(dir, ldflags string) (string, error) {
+var builtPairs sync.Map
+
+func buildPair(dir string, override buildinfo.Override) (string, error) {
+	once, _ := builtPairs.LoadOrStore(dir, sync.OnceValues(func() (string, error) {
+		return writePatchedPair(dir, override)
+	}))
+	return once.(func() (string, error))()
+}
+
+func writePatchedPair(dir string, override buildinfo.Override) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	build := exec.Command("go", "build", "-buildvcs=false", "-ldflags", ldflags, "-o", filepath.Join(dir, "attnd"), "github.com/victorarias/attn/cmd/attnd")
-	if output, err := build.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build attnd in %s: %w\n%s", dir, err, output)
+	baseAttn, err := attnBinary()
+	if err != nil {
+		return "", err
 	}
-	return stageCLI(dir)
+	baseDaemon := filepath.Join(filepath.Dir(baseAttn), "attnd")
+	raw, err := os.ReadFile(baseDaemon)
+	if err != nil {
+		return "", fmt.Errorf("read base attnd %s: %w", baseDaemon, err)
+	}
+	patched, err := buildinfo.Patch(raw, override)
+	if err != nil {
+		return "", fmt.Errorf("patch attnd in %s: %w", dir, err)
+	}
+	daemonPath := filepath.Join(dir, "attnd")
+	if runtime.GOOS == "darwin" {
+		staged := daemonPath + ".new"
+		if err := fakeagent.WriteExecutable(staged, patched, 0o755); err != nil {
+			return "", fmt.Errorf("write patched attnd in %s: %w", dir, err)
+		}
+		if output, err := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", staged).CombinedOutput(); err != nil {
+			_ = os.Remove(staged)
+			return "", fmt.Errorf("codesign patched attnd in %s: %w\n%s", dir, err, output)
+		}
+		if err := os.Rename(staged, daemonPath); err != nil {
+			_ = os.Remove(staged)
+			return "", err
+		}
+	} else if err := fakeagent.WriteExecutable(daemonPath, patched, 0o755); err != nil {
+		return "", fmt.Errorf("write patched attnd in %s: %w", dir, err)
+	}
+	cliPath := filepath.Join(dir, "attn")
+	if err := replaceFileErr(baseAttn, cliPath); err != nil {
+		return "", fmt.Errorf("stage attn in %s: %w", dir, err)
+	}
+	return cliPath, nil
 }
 
 func provideBinary(envVar, name, pkg string) (string, error) {

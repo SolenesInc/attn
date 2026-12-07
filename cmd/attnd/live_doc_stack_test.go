@@ -82,6 +82,7 @@ func TestAConfirmedOpSurvivesADaemonKilledBeforeItsWriteOut(t *testing.T) {
 }
 
 func TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, written, outside string
 		cutOff                 func(s *testworld.Stack)

@@ -249,6 +249,7 @@ func role(t *testing.T, s *testworld.Stack) enrollment.Status {
 }
 
 func TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack(t *testing.T) {
+	t.Parallel()
 	m := newMovingPair(t, nil)
 	home, outpost := m.Home, m.Outpost
 	homeMachine := role(t, home).MachineID
@@ -383,6 +384,7 @@ func closedUsage(t *testing.T, s *testworld.Stack, id string) string {
 }
 
 func TestHomeMoveRollbackCannotAbortATargetThatIsCommitting(t *testing.T) {
+	t.Parallel()
 	var install *testworld.Pause
 	m := newMovingPair(t, func(outpost *testworld.Stack) {
 		install = outpost.PauseAt(pausepoint.HomeMoveTargetInstallingUnit)
@@ -415,6 +417,7 @@ func TestHomeMoveRollbackCannotAbortATargetThatIsCommitting(t *testing.T) {
 }
 
 func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
+	t.Parallel()
 	cloud := testworld.StartCloud(t)
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	typesafe := testworld.StartSystemOne(t)
@@ -518,6 +521,7 @@ func worktreeListed(t *testing.T, app *testworld.Peer, path, id string) bool {
 const manyPluginFiles = 3000
 
 func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
+	t.Parallel()
 	cloud := testworld.StartCloud(t)
 	home, outpost, third := testworld.NewStack(t), testworld.NewStack(t), testworld.NewStack(t)
 	for _, s := range []*testworld.Stack{home, outpost, third} {
@@ -966,6 +970,7 @@ func (h *notebookPathsHome) requirePaths(t *testing.T, s *testworld.Stack, noteb
 }
 
 func TestARolledBackHomeMoveKeepsOneHomeAtATimeAndGivesBackThePathsInTheNotebook(t *testing.T) {
+	t.Parallel()
 	h := newNotebookPathsHome(t)
 	pair := h.pair
 	copied := h.move(t)
@@ -1006,6 +1011,7 @@ func homePathRow(t *testing.T, paths []protocol.HomePath, field, path string) pr
 }
 
 func TestAMoveChecksEveryPathAndTheNewHomeListsTheOnesItLacksUntilTheyAreFixed(t *testing.T) {
+	t.Parallel()
 	var checking *testworld.Pause
 	h := newNotebookPathsHome(t, func(home *testworld.Stack) { checking = home.PauseAt(pausepoint.HomeMoveChecking) })
 	home, outpost := h.home, h.outpost
@@ -1108,6 +1114,7 @@ func TestAMoveChecksEveryPathAndTheNewHomeListsTheOnesItLacksUntilTheyAreFixed(t
 }
 
 func TestEachPathTheHomeListsIsFixedOnItsOwnWhileTheOthersStayMissing(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	app := s.App()
@@ -1233,6 +1240,7 @@ func requireRefusedBy(t *testing.T, move protocol.HomeMove, name, cause string) 
 }
 
 func TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPasses(t *testing.T) {
+	t.Parallel()
 	home, outpost, third := testworld.NewStack(t), testworld.NewStack(t), testworld.NewStack(t)
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -1502,6 +1510,7 @@ func (m *movingPair) requireMoved(t *testing.T, homeMachine, pidHome, pidOut str
 }
 
 func TestHomeMoveSurvivesAKillAtEachStep(t *testing.T) {
+	t.Parallel()
 	before := []struct{ name, home, target string }{
 		{"the home after it fenced", "home-move-fenced", ""},
 		{"the home after the target staged", "home-move-staged", ""},
@@ -1712,6 +1721,7 @@ func TestHomeMoveSurvivesAKillAtEachStep(t *testing.T) {
 }
 
 func TestHomeMoveToAMachineThatDialsTheHome(t *testing.T) {
+	t.Parallel()
 	healthy := func(w *reverseWorld) {
 		healthyMachine(t, w.home)
 		healthyMachine(t, w.laptop)
@@ -1821,6 +1831,7 @@ func unitEnvironment(t *testing.T, unit string) []string {
 }
 
 func TestTheNewHomeRunsUnderItsUnitWhateverStartsFirst(t *testing.T) {
+	t.Parallel()
 	moved := func(t *testing.T) (*movingPair, string, string, string) {
 		m := newMovingPair(t, func(outpost *testworld.Stack) {
 			outpost.Vars = append(outpost.Vars, "DISPLAY=:42", "XAUTHORITY="+outpost.Path("login.Xauthority"))
@@ -1935,6 +1946,7 @@ func TestTheNewHomeRunsUnderItsUnitWhateverStartsFirst(t *testing.T) {
 }
 
 func TestAnAppAwayFromItsHomeReadsAndRollsBackThisMachinesMove(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t)
 	w.join()
 	w.laptop.App()

@@ -19,6 +19,7 @@ import (
 )
 
 func TestNoProcessALaunchStartsHoldsTheAgentCredentialInItsArguments(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the login shell comes from SHELL only on Linux, and the test records it there")
 	}

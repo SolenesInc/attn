@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheLedgerListsATestWhoseLatestCIPassesSitOutTheSameWait(t *testing.T) {
+	t.Parallel()
 	repo := newCheckout(t)
 	repo.write("p/p_test.go", "package p\n")
 	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)

@@ -38,6 +38,7 @@ func mustHostSocketPath(t *testing.T, backend *WorkerBackend) string {
 }
 
 func TestWorkerBackend_Recover_QuarantinesOwnershipMismatch(t *testing.T) {
+	t.Parallel()
 	root := newWorkerBackendTestRoot(t)
 	backend, err := NewSharedHost(WorkerBackendConfig{
 		DataRoot:         root,
@@ -85,6 +86,7 @@ func TestWorkerBackend_Recover_QuarantinesOwnershipMismatch(t *testing.T) {
 }
 
 func TestWorkerBackend_Recover_RejectsUnexpectedSocketPath(t *testing.T) {
+	t.Parallel()
 	root := newWorkerBackendTestRoot(t)
 	backend, err := NewSharedHost(WorkerBackendConfig{
 		DataRoot:         root,
@@ -136,6 +138,7 @@ func TestWorkerBackend_Recover_RejectsUnexpectedSocketPath(t *testing.T) {
 }
 
 func TestWorkerBackend_SessionLikelyAlive_UsesValidatedRegistry(t *testing.T) {
+	t.Parallel()
 	root := newWorkerBackendTestRoot(t)
 	backend, err := NewSharedHost(WorkerBackendConfig{
 		DataRoot:         root,

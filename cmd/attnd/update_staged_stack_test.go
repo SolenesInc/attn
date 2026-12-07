@@ -50,6 +50,7 @@ func shellPID(t *testing.T, app *testworld.Peer, shell, pidPath, marker string) 
 }
 
 func TestAStagedTreeStagesTheOutpostWhileTheHomeRunsTheOldBuildThenSwitchesBothKeepingShells(t *testing.T) {
+	t.Parallel()
 	var homeShell, outpostShell string
 	install := newOutpostedInstall(t, func(i *outpostedInstall, app *testworld.Peer) {
 		host := i.host
@@ -101,6 +102,7 @@ func TestAStagedTreeStagesTheOutpostWhileTheHomeRunsTheOldBuildThenSwitchesBothK
 }
 
 func TestAStagedTreeExitsThreeAndChangesNothingWithNoDaemonOrTheRunningBuild(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	oldHome := fileBytes(t, filepath.Join(install.tree, "bin", "attnd"))
 	checkout := stagedCheckout(t, install)
@@ -126,6 +128,7 @@ func TestAStagedTreeExitsThreeAndChangesNothingWithNoDaemonOrTheRunningBuild(t *
 }
 
 func TestAStagedTreeTheOutpostRefusesExitsOneAndTheHomeKeepsItsBuildUntilLeftOut(t *testing.T) {
+	t.Parallel()
 	install := newOutpostedInstall(t, nil)
 	install.stack.InstallsOnOutposts(filepath.Join(install.tree, "bin", "attn"), "")
 	app := install.startHome()

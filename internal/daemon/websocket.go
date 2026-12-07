@@ -649,7 +649,7 @@ func (d *Daemon) wsWriteTimeoutDuration() time.Duration {
 	if d.wsWriteTimeout > 0 {
 		return d.wsWriteTimeout
 	}
-	return defaultWSWriteTimeout
+	return harnessDuration("ATTN_HARNESS_WS_WRITE_TIMEOUT", defaultWSWriteTimeout)
 }
 
 func (d *Daemon) wsWritePump(client *wsClient) {

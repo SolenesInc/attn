@@ -49,6 +49,7 @@ func storeCheckedBuild(t *testing.T, root, dir, name, body string, receipt ptyho
 }
 
 func TestLastKnownGoodFromAnotherEnvironmentIsNotTrusted(t *testing.T) {
+	t.Parallel()
 	root := sharedArtifactTestRoot(t)
 	stale := sharedArtifactEnvironment()
 	stale.ProbeContract++
@@ -65,6 +66,7 @@ func TestLastKnownGoodFromAnotherEnvironmentIsNotTrusted(t *testing.T) {
 }
 
 func TestAHostThatRetiresBeforeTheCheckReachesItIsNotARejection(t *testing.T) {
+	t.Parallel()
 	root := sharedArtifactTestRoot(t)
 	runs := filepath.Join(root, "runs")
 	retiring := filepath.Join(root, "retiring-host")
@@ -99,6 +101,7 @@ func TestAHostThatRetiresBeforeTheCheckReachesItIsNotARejection(t *testing.T) {
 }
 
 func TestUndeliveredRejectionIsReportedAgainWithoutRecheck(t *testing.T) {
+	t.Parallel()
 	root := sharedArtifactTestRoot(t)
 	runs := filepath.Join(root, "runs")
 	broken := filepath.Join(root, "broken-host")
@@ -137,6 +140,7 @@ func TestUndeliveredRejectionIsReportedAgainWithoutRecheck(t *testing.T) {
 }
 
 func TestLastKnownGoodIsTheMostRecentlyPassedBuild(t *testing.T) {
+	t.Parallel()
 	root := sharedArtifactTestRoot(t)
 	dir := ptyhost.ArtifactsDir(root, "d-latest")
 	checked := time.Now().UTC()
@@ -158,6 +162,7 @@ func TestLastKnownGoodIsTheMostRecentlyPassedBuild(t *testing.T) {
 }
 
 func TestRejectedUpdatesDoNotAccumulate(t *testing.T) {
+	t.Parallel()
 	root := sharedArtifactTestRoot(t)
 	dir := ptyhost.ArtifactsDir(root, "d-collect")
 	checked := func(passed bool) ptyhost.ArtifactReceipt {

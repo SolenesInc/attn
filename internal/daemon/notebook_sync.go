@@ -38,6 +38,36 @@ const notebookChannel = "notebook"
 const notebookTrashDays = 30
 const notebookProgressInterval = 500 * time.Millisecond
 
+func harnessDuration(env string, fallback time.Duration) time.Duration {
+	if os.Getenv("ATTN_HARNESS_DATA_DIR") == "" {
+		return fallback
+	}
+	raw := os.Getenv(env)
+	if raw == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return fallback
+	}
+	return d
+}
+
+func notebookProgressDelay() time.Duration {
+	return harnessDuration("ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL", notebookProgressInterval)
+}
+
+func notebookWatchDelaySeconds() (float64, bool) {
+	d := harnessDuration("ATTN_HARNESS_NOTEBOOK_WATCH_DELAY", 0)
+	if d <= 0 {
+		return 0, false
+	}
+	if d < 10*time.Millisecond {
+		d = 10 * time.Millisecond
+	}
+	return d.Seconds(), true
+}
+
 type notebookSyncDisk struct {
 	Home       string
 	HomeDevice string `json:",omitempty"`
@@ -470,6 +500,9 @@ func (d *Daemon) notebookEngineConfig(peers []string, folders, paused map[string
 		folder.ID, folder.Path, folder.Type, folder.Paused = folderID, root, syncconfig.FolderTypeSendReceive, isPaused
 		folder.RescanIntervalS = 3600
 		folder.FSWatcherEnabled = d.notebookSyncWatch
+		if delay, ok := notebookWatchDelaySeconds(); ok {
+			folder.FSWatcherDelayS = delay
+		}
 		folder.Versioning.Type = "trashcan"
 		folder.Versioning.FSPath = filepath.Join(d.dataRoot, "notebook-trash")
 		folder.Versioning.Params = map[string]string{"cleanoutDays": strconv.Itoa(notebookTrashDays)}
@@ -560,7 +593,7 @@ func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, rea
 			}()
 			queueRefresh := func() {
 				if refresh == nil {
-					refresh = d.life.AfterFunc("notebookRefresh", notebookProgressInterval, func() {
+					refresh = d.life.AfterFunc("notebookRefresh", notebookProgressDelay(), func() {
 						refreshReady <- struct{}{}
 					})
 				}
@@ -988,7 +1021,7 @@ func (d *Daemon) queueNotebookProgress() {
 		return
 	}
 	var timer *time.Timer
-	timer = d.life.AfterFunc("notebookProgress", notebookProgressInterval, func() {
+	timer = d.life.AfterFunc("notebookProgress", notebookProgressDelay(), func() {
 		r.mu.Lock()
 		current := r.run == run && run.ctx.Err() == nil && run.progress == timer
 		if current {

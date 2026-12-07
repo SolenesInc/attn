@@ -6,17 +6,20 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+
+	"github.com/victorarias/attn/internal/buildinfo"
 )
 
 // AttnSourceBinaryFrom builds a source-channel attn that records repository as where it came from.
 func AttnSourceBinaryFrom(t testing.TB, version, repository string) string {
 	t.Helper()
 	dir := filepath.Join(processDir, "bin", fmt.Sprintf("attn-source-%x", sha256.Sum256([]byte(version+repository))))
-	ldflags := "-w -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=git:" + version +
-		" -X github.com/victorarias/attn/internal/buildinfo.Version=" + version +
-		" -X github.com/victorarias/attn/internal/buildinfo.Channel=source" +
-		" -X github.com/victorarias/attn/internal/buildinfo.RepositoryPath=" + repository
-	binary, err := buildPair(dir, ldflags)
+	o := buildinfo.DefaultOverride()
+	o.Version = version
+	o.Channel = "source"
+	o.SourceFingerprint = "git:" + version
+	o.RepositoryPath = repository
+	binary, err := buildPair(dir, o)
 	if err != nil {
 		t.Fatal(err)
 	}

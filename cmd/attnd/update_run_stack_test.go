@@ -267,6 +267,7 @@ func openNotifications(notes []protocol.Notification) []protocol.Notification {
 }
 
 func TestDeclineStaysInItsProfileAndUpdateFromEitherFinishesEveryRequest(t *testing.T) {
+	t.Parallel()
 	hold := filepath.Join(t.TempDir(), "hold")
 	if err := exec.Command("mkfifo", hold).Run(); err != nil {
 		t.Fatal(err)
@@ -321,6 +322,7 @@ func TestDeclineStaysInItsProfileAndUpdateFromEitherFinishesEveryRequest(t *test
 }
 
 func TestUpdateBuildsOriginMainInItsOwnReusedWorktreeAndJoinsRequesters(t *testing.T) {
+	t.Parallel()
 	hold := filepath.Join(t.TempDir(), "hold")
 	if err := exec.Command("mkfifo", hold).Run(); err != nil {
 		t.Fatal(err)
@@ -432,6 +434,7 @@ func mustRead(t *testing.T, path string) string {
 }
 
 func TestADaemonOutsideItsAppTreeIsRefusedAndNothingAroundItChanges(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	outside := filepath.Join(install.stack.Dir, "dot-local")
 	installFixtureTree(t, outside, testworld.AttnSourceBinaryFrom(t, "1.0.0", install.checkout))
@@ -456,6 +459,7 @@ func TestADaemonOutsideItsAppTreeIsRefusedAndNothingAroundItChanges(t *testing.T
 }
 
 func TestABuildPastItsLimitFailsAndNamesTheLimit(t *testing.T) {
+	t.Parallel()
 	hold := filepath.Join(t.TempDir(), "hold")
 	if err := exec.Command("mkfifo", hold).Run(); err != nil {
 		t.Fatal(err)
@@ -494,6 +498,7 @@ func holdingFifo(t *testing.T) string {
 }
 
 func TestAFetchPastItsLimitFailsAndNamesTheLimit(t *testing.T) {
+	t.Parallel()
 	hold := holdingFifo(t)
 	stalledSSH := filepath.Join(t.TempDir(), "stalled-ssh")
 	writeFixtureFile(t, stalledSSH, "#!/bin/sh\ncat \""+hold+"\" >/dev/null\n", 0o755)
@@ -516,6 +521,7 @@ func TestAFetchPastItsLimitFailsAndNamesTheLimit(t *testing.T) {
 }
 
 func TestAnInstallPastItsLimitFailsAndNamesTheLimit(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t, "HOLD_INSTALL="+holdingFifo(t), "TARGET_ENV="+selfupdate.StepTimeoutEnv+"=200ms")
 	app := install.start(t)
 
@@ -530,6 +536,7 @@ func TestAnInstallPastItsLimitFailsAndNamesTheLimit(t *testing.T) {
 }
 
 func TestATargetThatFailsToStartRollsBackAndLeavesTerminalsRunning(t *testing.T) {
+	t.Parallel()
 	broken := filepath.Join(t.TempDir(), "broken-attnd")
 	install := newSourceInstall(t, "BROKEN="+broken)
 	writeFixtureFile(t, broken, "#!/bin/sh\n\"$TARGET_DIR/attnd\" daemon stop\necho the new build cannot start >&2\nexit 1\n", 0o755)
@@ -555,6 +562,7 @@ func TestATargetThatFailsToStartRollsBackAndLeavesTerminalsRunning(t *testing.T)
 }
 
 func TestATargetTheDatabaseRefusesStopsBeforeAnySwap(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	app := install.start(t)
 	before := mustRead(t, filepath.Join(install.tree, "bin", "attnd"))
@@ -580,6 +588,7 @@ func TestATargetTheDatabaseRefusesStopsBeforeAnySwap(t *testing.T) {
 }
 
 func TestTheUpdateHelperIsRefusedInsideASession(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	install.start(t)
 	pidPath := filepath.Join(install.stack.Dir, "attn.pid")
@@ -604,6 +613,7 @@ func TestTheUpdateHelperIsRefusedInsideASession(t *testing.T) {
 }
 
 func TestAnUpdateRequestWaitsForTheUserAndDeclineClosesIt(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	app := install.start(t)
 	shell := install.stack.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), install.stack.Path("shell"))
@@ -645,6 +655,7 @@ func TestAnUpdateRequestWaitsForTheUserAndDeclineClosesIt(t *testing.T) {
 }
 
 func TestEveryPendingRequestReasonReachesTheOneOpenNotification(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	app := install.start(t)
 	shell := fakeagent.Harness(protocol.SessionAgentShell)
@@ -674,6 +685,7 @@ func TestEveryPendingRequestReasonReachesTheOneOpenNotification(t *testing.T) {
 }
 
 func TestUpdateRequestReasonsStayInTheRequestersProfile(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	requests := requestUpdatesFromTwoProfiles(t, install, install.start(t))
 
@@ -693,6 +705,7 @@ func TestUpdateRequestReasonsStayInTheRequestersProfile(t *testing.T) {
 }
 
 func TestAPlainTerminalRequestNamesItsProfile(t *testing.T) {
+	t.Parallel()
 	install := newSourceInstall(t)
 	requests := requestUpdatesFromTwoProfiles(t, install, install.start(t))
 

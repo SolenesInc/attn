@@ -13,6 +13,7 @@ import (
 )
 
 func TestEverySignalToTheTerminalProcessReachesTheAgentUnchanged(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	executable := filepath.Join(s.Dir, "signal-agent")
 	if err := os.WriteFile(executable, []byte(`#!/bin/sh

@@ -14,6 +14,7 @@ import (
 )
 
 func TestForgetCrewLetterTranscriptRequiresConsent(t *testing.T) {
+	t.Parallel()
 	for _, partialFailure := range []bool{false, true} {
 		t.Run(fmt.Sprintf("partial-failure=%v", partialFailure), func(t *testing.T) {
 			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
@@ -130,6 +131,7 @@ func TestForgetCrewLetterTranscriptRequiresConsent(t *testing.T) {
 }
 
 func TestClosedCrewDaysKeepTheirTranscripts(t *testing.T) {
+	t.Parallel()
 	for _, agent := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		t.Run(string(agent), func(t *testing.T) {
 			s := testworld.NewStack(t, testworld.WithAgents(agent))

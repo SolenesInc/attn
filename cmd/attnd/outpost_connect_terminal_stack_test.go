@@ -11,6 +11,7 @@ import (
 )
 
 func TestSSHConnectInATerminalSurvivesHomeRestartAndConnectsAfterAnAnswer(t *testing.T) {
+	t.Parallel()
 	home, remote := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	t.Cleanup(func() { remote.Attn("daemon", "stop") })
@@ -101,6 +102,7 @@ func assertConnectionTerminalAbsentFromLedger(t *testing.T, app *testworld.Peer,
 }
 
 func TestSSHConnectionTerminalResumeAsksAgainInItsTile(t *testing.T) {
+	t.Parallel()
 	home, remote := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	pair.SSH.Route(pair.Destination, remote)
@@ -157,6 +159,7 @@ func TestSSHConnectionTerminalResumeAsksAgainInItsTile(t *testing.T) {
 }
 
 func TestSSHConnectionTerminalIsCancelledByRemove(t *testing.T) {
+	t.Parallel()
 	home, remote := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, remote)
 	pair.SSH.Route(pair.Destination, remote)
@@ -201,6 +204,7 @@ func logSSHFailure(t *testing.T, home, remote *testworld.Stack, ssh *testworld.S
 }
 
 func TestSSHConnectionTerminalMayExitBeforeItsTileIsOpened(t *testing.T) {
+	t.Parallel()
 	for _, success := range []bool{false, true} {
 		name := "refused"
 		if success {

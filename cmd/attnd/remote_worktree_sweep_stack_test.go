@@ -12,6 +12,7 @@ import (
 )
 
 func TestTheSweepOnAnOutpostKeepsWhatTheHomesOpenSeedsOwn(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash", "ATTN_WORKTREE_SWEEP_IDLE_DAYS=0")
 	homesOwnCheckout := home.Path("home-checkout")

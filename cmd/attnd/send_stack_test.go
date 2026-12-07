@@ -131,6 +131,7 @@ func pullCaptureFile(t *testing.T, s *testworld.Stack, terminal string, capture 
 }
 
 func TestSendDeliversFilesToLocalAndOutpostSessions(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

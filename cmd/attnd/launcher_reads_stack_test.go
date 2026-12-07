@@ -14,6 +14,7 @@ import (
 // machine. What tells the machines apart is their own state: each registry
 // knows only the worktrees created on it, and each has its own harnesses.
 func TestLauncherReadsRunOnTheNamedOutpost(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	home.Vars = append(home.Vars, "ATTN_CODEX_EXECUTABLE="+home.Path("not-installed", "codex"))
 	outpost.Vars = append(outpost.Vars, "ATTN_CLAUDE_EXECUTABLE="+outpost.Path("not-installed", "claude"))

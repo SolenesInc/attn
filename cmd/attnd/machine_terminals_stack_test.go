@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheAppMachinesTerminalsStayUsableWhileTheHomeIsAway(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t)
 	row := w.join()
 	shell := fakeagent.Harness(protocol.SessionAgentShell)

@@ -21,6 +21,7 @@ import (
 )
 
 func TestOutpostSocketCommandsReachHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t)
 	for _, stack := range []*testworld.Stack{home, outpost} {
 		stack.Vars = append(stack.Vars, "SHELL=/bin/bash")
@@ -67,6 +68,7 @@ func TestOutpostSocketCommandsReachHome(t *testing.T) {
 }
 
 func TestOutpostForwardPreservesHalfCloseStreamsSubscriptionsAndReportsBridgeLoss(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -118,6 +120,7 @@ func TestOutpostForwardPreservesHalfCloseStreamsSubscriptionsAndReportsBridgeLos
 }
 
 func TestOutpostForwardReportsUnreachableWhenHomeDropsBeforeChannelOpens(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	opening := outpost.PauseAt(pausepoint.ForwardChannelOpening)
@@ -140,6 +143,7 @@ func TestOutpostForwardReportsUnreachableWhenHomeDropsBeforeChannelOpens(t *test
 }
 
 func TestOutpostForwardCallerHangupCancelsTerminalWaitAtHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	waiting := outpost.PauseAt(pausepoint.PtyWaitBlock)
@@ -171,6 +175,7 @@ func TestOutpostForwardCallerHangupCancelsTerminalWaitAtHome(t *testing.T) {
 }
 
 func TestTerminalTimeoutBoundsACallTheOutpostForwardHolds(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	home.Vars = append(home.Vars, "SHELL=/bin/bash")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -196,6 +201,7 @@ func TestTerminalTimeoutBoundsACallTheOutpostForwardHolds(t *testing.T) {
 }
 
 func TestLaunchingLocalShellDoesNotKeepForwardedSocketOpen(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	created := home.PauseAt(pausepoint.ForwardSocketCreated)
@@ -228,6 +234,7 @@ func TestLaunchingLocalShellDoesNotKeepForwardedSocketOpen(t *testing.T) {
 }
 
 func TestOutpostForwardRefusalsNameTheHostAndHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -277,6 +284,7 @@ func TestOutpostForwardRefusalsNameTheHostAndHome(t *testing.T) {
 }
 
 func TestOutpostRefusesAnotherInstanceBeforeEnrollment(t *testing.T) {
+	t.Parallel()
 	outpost := testworld.NewStack(t)
 	agent := testworld.NewSSH(t)
 	agent.Use(outpost.World)

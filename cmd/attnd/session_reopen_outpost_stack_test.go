@@ -19,6 +19,7 @@ import (
 )
 
 func TestLedgerRecreatesAnOutpostWorktreeAndContinuesItsConversationAndCost(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name       string
 		action     protocol.SessionReopenAction
@@ -142,6 +143,7 @@ func TestLedgerRecreatesAnOutpostWorktreeAndContinuesItsConversationAndCost(t *t
 }
 
 func TestLedgerResumesAnOutpostSessionInItsOwnFolderAfterALocalCrewHomeAtThatPathMoves(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -189,6 +191,7 @@ func TestLedgerResumesAnOutpostSessionInItsOwnFolderAfterALocalCrewHomeAtThatPat
 }
 
 func TestClosingAnOutpostsSharedCodexLeavesTheHomesRunning(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -222,6 +225,7 @@ func TestClosingAnOutpostsSharedCodexLeavesTheHomesRunning(t *testing.T) {
 }
 
 func TestLedgerReopenDuringAnOutpostsReconnectRecoveryResumesTheConversationOnItsMachineAndKeepsTheAgentRunning(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name    string
 		harness fakeagent.Harness

@@ -122,6 +122,8 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		"ATTN_DATA_DIR=" + dir,
 		"ATTN_HARNESS_DATA_DIR=" + dir,
 		"ATTN_HARNESS_NOTEBOOK_ROOT=" + filepath.Join(dir, "notebook"),
+		"ATTN_HARNESS_NOTEBOOK_WATCH_DELAY=20ms",
+		"ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL=20ms",
 		"ATTN_CLIENT_TOKEN=",
 		"SSH_AUTH_SOCK=",
 		"ATTN_HEADLESS_TASKS=off",
@@ -533,4 +535,10 @@ func (w *World) send(msg protocol.InjectTestSessionMessage) error {
 		return errors.New(protocol.Deref(resp.Error))
 	}
 	return nil
+}
+
+func (w *World) StopCodexServers() {
+	if w.kit != nil {
+		w.kit.StopCodexServers()
+	}
 }

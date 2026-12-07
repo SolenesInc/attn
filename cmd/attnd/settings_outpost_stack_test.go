@@ -12,6 +12,7 @@ import (
 )
 
 func TestOutpostSettingsCopyRoutePersistAndRestoreLocalValues(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
@@ -92,6 +93,7 @@ func TestOutpostSettingsCopyRoutePersistAndRestoreLocalValues(t *testing.T) {
 }
 
 func TestEveryFeatureFollowsTheHomeOnItsOutposts(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	home.UseSharedHostBinary(filepath.Join(home.Dir, "no-host-yet"))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -114,6 +116,7 @@ func TestEveryFeatureFollowsTheHomeOnItsOutposts(t *testing.T) {
 }
 
 func TestOutpostEnrollmentAppliesUnsetHomeDefaultsToRunningServices(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	for _, stack := range []*testworld.Stack{home, outpost} {
 		stack.Vars = append(stack.Vars, "ATTN_HEADLESS_TASKS=")

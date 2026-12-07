@@ -76,6 +76,7 @@ func (w gardenOutpostSeed) pressResume() protocol.SeedResumeResultMessage {
 }
 
 func TestGardenReadsNeverAskTheOutpostAndResumeRefusesWithWhatItFindsThereOrReopensItThere(t *testing.T) {
+	t.Parallel()
 	w := closedOutpostSeedTender(t, fakeagent.Codex)
 	refused := func(want ...string) {
 		t.Helper()

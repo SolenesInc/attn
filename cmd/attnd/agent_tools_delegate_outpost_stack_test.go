@@ -13,6 +13,7 @@ import (
 )
 
 func TestAnOutpostScriptsDelegateAnswersItsOperationAtTheCallsLimit(t *testing.T) {
+	t.Parallel()
 	o := newOutpostTools(t, fakeagent.Claude)
 	_, claude := o.spawn(fakeagent.Claude, o.outpost.Path("shop"))
 	tools := claudeToolEndpoint(t, claude)

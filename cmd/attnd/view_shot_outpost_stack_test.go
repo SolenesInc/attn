@@ -15,6 +15,7 @@ import (
 )
 
 func TestAViewShotFromAnOutpostSessionPutsThePictureOnTheOutpostAndAHoverReachesTheWindow(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	folder := outpost.Path("shell")
 	if err := os.MkdirAll(folder, 0o755); err != nil {

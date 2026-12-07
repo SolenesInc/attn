@@ -69,6 +69,7 @@ done
 }
 
 func TestSessionsSurviveDaemonRestartsAndSharedHostGenerations(t *testing.T) {
+	t.Parallel()
 	hostBinary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if hostBinary == "" {
 		t.Skip("ATTN_TEST_PTY_HOST is unset: run it through scripts/test-go.sh")
@@ -193,6 +194,7 @@ func TestSessionsSurviveDaemonRestartsAndSharedHostGenerations(t *testing.T) {
 }
 
 func TestAnUpdateFromTheReleaseKeepsLiveAgentsAndPutsNewOnesOnTheHostWithDirectLaunch(t *testing.T) {
+	t.Parallel()
 	for _, path := range []struct {
 		name    string
 		appOpen bool
@@ -458,6 +460,7 @@ func TestAfterAnUpdateARebootBringsSessionsBackOnTheHostWithDirectLaunchAndTheir
 }
 
 func TestDirectLaunchStartsAgentsThroughTheUsersLoginShell(t *testing.T) {
+	t.Parallel()
 	loginShell := func(t *testing.T, s *testworld.Stack, body string) string {
 		t.Helper()
 		path := filepath.Join(s.Dir, "login-shell.sh")

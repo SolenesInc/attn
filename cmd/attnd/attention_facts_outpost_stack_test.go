@@ -27,6 +27,7 @@ type explainedFacts struct {
 }
 
 func TestTheHomeExplainsAnOutpostAgentWithWhatItsMonitorHolds(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()

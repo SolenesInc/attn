@@ -24,6 +24,7 @@ func awaitConnectedOutpostProjectsDirectory(t *testing.T, pair *testworld.Outpos
 }
 
 func TestEachMachineKeepsItsOwnProjectsFolderAndTheHomeShowsAndSetsAnOutposts(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

@@ -48,6 +48,7 @@ func gitOutput(t *testing.T, dir string, args ...string) (string, error) {
 // each daemon resolves that path inside its own working directory, which
 // gives one path with a different repository on each machine.
 func TestEveryStepOfAnOutpostsReviewActsOnTheOutpostAndNotTheHome(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("gives each daemon its own repository at one path through /proc/self/cwd, which only Linux has")
 	}

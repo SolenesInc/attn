@@ -193,6 +193,7 @@ func TestAViewExportRefusesToReplaceTextAnEditChangedAndWritesNothing(t *testing
 }
 
 func TestAKeptViewThatRunsNothingDrawsFromTheHomeWhileTheOutpostItWasKeptFromIsOff(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t)
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
 	writeView(t, outpost.Path("work", "data"), needsMe, map[string]string{"rows.json": `[{"name": "first"}]`})

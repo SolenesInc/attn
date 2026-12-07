@@ -57,6 +57,7 @@ func awaitInputRefusals(t *testing.T, p *testworld.Peer, terminal protocol.Termi
 }
 
 func TestRemoteTerminalRefusalsNameTheirTerminalAndNothingIsReplayed(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	queued := home.PauseEvery(pausepoint.BridgeSendQueued)

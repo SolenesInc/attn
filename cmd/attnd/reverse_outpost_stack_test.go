@@ -122,6 +122,7 @@ func pidOf(t *testing.T, path string) string {
 }
 
 func TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts(t *testing.T) {
+	t.Parallel()
 	var redialed <-chan struct{}
 	w := newReverseWorldWith(t, func(w *reverseWorld) { redialed = w.laptop.PassesOf(pausepoint.HomeBridged) }, testworld.WithAgents(fakeagent.Claude))
 	box := testworld.NewStack(t)
@@ -278,6 +279,7 @@ func TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts(t *testing.T) 
 }
 
 func TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t)
 	row := w.join()
 	requireLines(t, "status while bridged", w.status(), "dial:       home (bridged)", "enrolled to ")
@@ -362,6 +364,7 @@ func TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt(t *testing.T) {
 }
 
 func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t, testworld.WithAgents(fakeagent.Claude))
 	box := testworld.NewStack(t)
 	box.Start()
@@ -456,6 +459,7 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 }
 
 func TestAJoinRefusedForItsBuildLeavesOnceTheHomeRemovesIt(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorldWith(t, func(w *reverseWorld) { w.home.RunFrom(testworld.AttnUpdateBinary(t, "home-build", "source", "")) })
 	lp := w.laptop.App()
 	machine := w.laptop.MachineApp()
@@ -498,6 +502,7 @@ func TestAJoinRefusedForItsBuildLeavesOnceTheHomeRemovesIt(t *testing.T) {
 }
 
 func TestRepointingHomeDialToMovedHomeOnDifferentBuildKeepsNewDestination(t *testing.T) {
+	t.Parallel()
 	w := newReverseWorld(t)
 	w.join()
 

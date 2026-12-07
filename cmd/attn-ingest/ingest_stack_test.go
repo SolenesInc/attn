@@ -100,6 +100,7 @@ func busRecords(first, count int64) []analytics.Record {
 }
 
 func TestAnInstallSendsRetriesHitsTheMinuteLimitAndIsDeleted(t *testing.T) {
+	t.Parallel()
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	install := client{t: t, url: ingest.URL}.register()
@@ -239,6 +240,7 @@ func (c client) metrics() []byte {
 }
 
 func TestOneInstallStoresAtMost128MiBADayAndOthersAreUnaffected(t *testing.T) {
+	t.Parallel()
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	anonymous := client{t: t, url: ingest.URL}
@@ -260,6 +262,7 @@ func TestOneInstallStoresAtMost128MiBADayAndOthersAreUnaffected(t *testing.T) {
 }
 
 func TestAllInstallsTogetherStoreAtMostTheConfiguredBytesADay(t *testing.T) {
+	t.Parallel()
 	const budget = int64(64 << 10)
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse, fmt.Sprintf("ATTN_INGEST_BYTES_PER_DAY=%d", budget))
@@ -278,6 +281,7 @@ func TestAllInstallsTogetherStoreAtMostTheConfiguredBytesADay(t *testing.T) {
 }
 
 func TestOneAddressRegistersAtMostTwentyInstallsAnHour(t *testing.T) {
+	t.Parallel()
 	ingest := testworld.StartIngest(t, testworld.NewClickHouse(t))
 	anonymous := client{t: t, url: ingest.URL}
 	for range 20 {
@@ -292,6 +296,7 @@ func TestOneAddressRegistersAtMostTwentyInstallsAnHour(t *testing.T) {
 }
 
 func TestOversizedRequestsAreRefusedNamingTheLimit(t *testing.T) {
+	t.Parallel()
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	install := client{t: t, url: ingest.URL}.register()
@@ -324,6 +329,7 @@ func TestOversizedRequestsAreRefusedNamingTheLimit(t *testing.T) {
 }
 
 func TestAQuarantinedInstallIsRefusedWithTheReason(t *testing.T) {
+	t.Parallel()
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	install := client{t: t, url: ingest.URL}.register()
@@ -343,6 +349,7 @@ func TestAQuarantinedInstallIsRefusedWithTheReason(t *testing.T) {
 }
 
 func TestTheSameBatchSentConcurrentlyIsStoredOnce(t *testing.T) {
+	t.Parallel()
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	install := client{t: t, url: ingest.URL}.register()
@@ -378,6 +385,7 @@ func TestTheSameBatchSentConcurrentlyIsStoredOnce(t *testing.T) {
 }
 
 func TestABatchSpanningThousandsOfStreamsStoresOnlyTheNewOnes(t *testing.T) {
+	t.Parallel()
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	install := client{t: t, url: ingest.URL}.register()
@@ -409,6 +417,7 @@ func TestABatchSpanningThousandsOfStreamsStoresOnlyTheNewOnes(t *testing.T) {
 }
 
 func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
+	t.Parallel()
 	clickHouse := testworld.NewClickHouse(t)
 	service := clickHouse.User(t, "SELECT, INSERT, CREATE TABLE, ALTER DELETE, ALTER UPDATE, CREATE VIEW, DROP VIEW ON *")
 	testworld.StartIngest(t, service)

@@ -123,6 +123,7 @@ func lastTypeSafeKey(typesafe *testworld.SystemOne) string {
 }
 
 func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	typesafe := testworld.StartSystemOne(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

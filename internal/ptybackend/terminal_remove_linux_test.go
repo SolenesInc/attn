@@ -17,6 +17,7 @@ import (
 )
 
 func TestTerminalRemovalStopsJobsAfterTheLeaderExits(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("ATTN_TEST_PTY_HOST")
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to verify exited leader cleanup")

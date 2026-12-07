@@ -15,6 +15,7 @@ import (
 )
 
 func TestAnOutpostsSessionTitleCallIsInTheHomesModelCallLogOnceThoughItsReportArrivesTwice(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost.Vars = append(outpost.Vars, "ATTN_HEADLESS_TASKS=on")

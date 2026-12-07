@@ -227,6 +227,7 @@ func (w *syncWorld) shared(id string) []byte {
 }
 
 func TestSyncUploadsEachReceiptOnceAndDownloadsTheSharedHistory(t *testing.T) {
+	t.Parallel()
 	w := newSyncWorld(t)
 	mine := w.captureReceipt()
 	repo := w.receiptRepo(mine)
@@ -270,6 +271,7 @@ func TestSyncUploadsEachReceiptOnceAndDownloadsTheSharedHistory(t *testing.T) {
 }
 
 func TestReceiptsThatCannotUploadAreReportedAndOfferedAgain(t *testing.T) {
+	t.Parallel()
 	w := newSyncWorld(t)
 	module := t.TempDir()
 	for name, content := range map[string]string{
@@ -325,6 +327,7 @@ func repetitiveReceipt(id string) []byte {
 }
 
 func TestSyncAsksForCompressedPagesAndPrintsEachServiceWarningOnce(t *testing.T) {
+	t.Parallel()
 	w := newSyncWorld(t)
 	for i := range 3 {
 		id := fmt.Sprintf("ci-%d", i)
@@ -383,6 +386,7 @@ func (w *syncWorld) syncAsAnOlderVersion(cursor int) {
 }
 
 func TestASpoolAnOlderVersionSyncedDownloadsItsOwnMirrorAndLeavesTheOldOneAlone(t *testing.T) {
+	t.Parallel()
 	w := newSyncWorld(t)
 	w.serviceHolds(3)
 	w.syncAsAnOlderVersion(3)
@@ -470,6 +474,7 @@ func (w *syncWorld) assertCompleteCompressedMirror(receipts int) {
 }
 
 func TestOverlappingFirstSyncsKeepEveryReceipt(t *testing.T) {
+	t.Parallel()
 	w := newSyncWorld(t)
 	w.captureReceipt()
 	w.serviceHolds(3)
@@ -510,6 +515,7 @@ func TestOverlappingFirstSyncsKeepEveryReceipt(t *testing.T) {
 }
 
 func TestASyncKilledMidDownloadLeavesTheNextSyncToFinishTheMirror(t *testing.T) {
+	t.Parallel()
 	w := newSyncWorld(t)
 	w.serviceHolds(3)
 	var once sync.Once

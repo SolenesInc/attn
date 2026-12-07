@@ -17,6 +17,7 @@ import (
 )
 
 func TestTerminalRunWaitsForTheFirstPromptAfterReload(t *testing.T) {
+	t.Parallel()
 	for _, placement := range []string{"local", "outpost"} {
 		t.Run(placement, func(t *testing.T) {
 			home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))

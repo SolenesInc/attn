@@ -201,6 +201,10 @@ func runCodexAppServer(cfg config) int {
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	go s.drainOn(signals)
+	go func() {
+		<-control.done
+		os.Exit(0)
+	}()
 	_ = http.Serve(listener, http.HandlerFunc(s.serve))
 	s.mu.Lock()
 	draining := s.draining

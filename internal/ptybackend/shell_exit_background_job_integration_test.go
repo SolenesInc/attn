@@ -14,6 +14,7 @@ import (
 )
 
 func TestShellExitIsReportedWhileBackgroundJobHoldsTheTerminal(t *testing.T) {
+	t.Parallel()
 	host := os.Getenv("ATTN_TEST_PTY_HOST")
 	if host == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST")

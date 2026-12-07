@@ -18,6 +18,7 @@ import (
 )
 
 func TestAnAsksImagesFromAnOutpostAgentsToolOrCLIShowAtTheHomeAfterTheSourceIsGone(t *testing.T) {
+	t.Parallel()
 	o := newOutpostTools(t, fakeagent.Claude)
 	turnAsksOn(o.pair.App)
 	shop := o.outpost.Path("shop")
@@ -73,6 +74,7 @@ func TestAnAsksImagesFromAnOutpostAgentsToolOrCLIShowAtTheHomeAfterTheSourceIsGo
 }
 
 func TestAnAsksImagesStayWithItAndOnesOverTheLimitAreRefused(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	app := s.App()
@@ -140,6 +142,7 @@ func TestAnAsksImagesStayWithItAndOnesOverTheLimitAreRefused(t *testing.T) {
 }
 
 func TestAnAskOrAmendmentShowingAnImageThatWillNotRenderIsRefusedAndAStoredOneStillReads(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	app := s.App()

@@ -40,6 +40,7 @@ func giveTheHomeItsOwnCheckoutAt(t *testing.T, home *testworld.Stack, pattern, c
 }
 
 func TestDeletingAWorktreeOnAnOutpostAnswersToTheHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
 	homesOwnCheckout := home.Path("home-checkout")
@@ -140,6 +141,7 @@ func TestDeletingAWorktreeOnAnOutpostAnswersToTheHome(t *testing.T) {
 }
 
 func TestAStalledOutpostNeverHoldsUpTheHome(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

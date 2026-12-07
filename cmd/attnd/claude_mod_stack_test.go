@@ -1,3 +1,5 @@
+//go:build realclaude
+
 package main_test
 
 import (

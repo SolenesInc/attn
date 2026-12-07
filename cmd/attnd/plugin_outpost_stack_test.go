@@ -10,6 +10,7 @@ import (
 )
 
 func TestAnOutpostRefusesAPluginLaunchWhenAnotherPluginRegistersTheAgentThere(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Plug))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Plug))
 	outpost.NamePlugPlugin("other-plug")

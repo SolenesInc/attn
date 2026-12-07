@@ -57,6 +57,7 @@ func (m *outpostMod) resumeBlocked(t *testing.T, seed string) string {
 }
 
 func TestAnOutpostLostDuringTheResumesDirectoryCheckResumesTheTenderWhenItReturns(t *testing.T) {
+	t.Parallel()
 	var inspecting *testworld.Pause
 	m := newOutpostModPrepared(t, func(home, _ *testworld.Stack) { inspecting = home.PauseAt(pausepoint.TenderDirectoryInspecting) })
 	seed := m.waitingAndClosed(t)
@@ -107,6 +108,7 @@ func (m *outpostMod) answerReturnedBeforeItsPlacementAnswers(t *testing.T, answe
 }
 
 func TestAnAnswerReturnedBeforeItsPlacementAnswersReachesClaudeOnTheNextTurn(t *testing.T) {
+	t.Parallel()
 	var answering *testworld.Pause
 	m := newOutpostModPrepared(t, func(_, outpost *testworld.Stack) { answering = outpost.PauseAt(pausepoint.RingPlacementAnswering) })
 	seed := m.answerReturnedBeforeItsPlacementAnswers(t, answering)
@@ -121,6 +123,7 @@ func TestAnAnswerReturnedBeforeItsPlacementAnswersReachesClaudeOnTheNextTurn(t *
 }
 
 func TestAnAnswerReturnedBeforeItsPlacementAnswersResumesATenderThatCloses(t *testing.T) {
+	t.Parallel()
 	var answering *testworld.Pause
 	m := newOutpostModPrepared(t, func(_, outpost *testworld.Stack) { answering = outpost.PauseAt(pausepoint.RingPlacementAnswering) })
 	m.answerReturnedBeforeItsPlacementAnswers(t, answering)

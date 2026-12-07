@@ -90,6 +90,7 @@ func spawnCat(t *testing.T, backend *WorkerBackend, id, cwd string) {
 }
 
 func TestSharedHost_RetiredHostRelaunchAcceptsInputAndResize(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-retire-")
 	stopHostsAtCleanup(t, root)
 	previousIdle := sharedHostIdleTimeout
@@ -149,6 +150,7 @@ func TestSharedHost_RetiredHostRelaunchAcceptsInputAndResize(t *testing.T) {
 }
 
 func TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-pin-")
 	stopHostsAtCleanup(t, root)
 	bundle := filepath.Join(root, "bundle-host")
@@ -187,6 +189,7 @@ func TestSharedHost_DaemonStaysPinnedWhenTheBundleIsReplaced(t *testing.T) {
 }
 
 func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
+	t.Parallel()
 	retained := os.Getenv("ATTN_TEST_RETAINED_PTY_HOST")
 	if retained == "" {
 		t.Skip("set ATTN_TEST_RETAINED_PTY_HOST to the oldest retained attn-pty-host build")
@@ -265,6 +268,7 @@ func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
 }
 
 func TestSharedHost_UnusedHostRetiresOnItsOwn(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-unused-")
 	stopHostsAtCleanup(t, root)
 	previousIdle := sharedHostIdleTimeout
@@ -346,6 +350,7 @@ func requireAbandoned(t *testing.T, backend *WorkerBackend, host ptyhost.HostReg
 }
 
 func TestSharedHost_UncommittedTerminalLivesOnlyAsLongAsItsConnection(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-pending-")
 	stopHostsAtCleanup(t, root)
 	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-pending", BinaryPath: binary})
@@ -395,6 +400,7 @@ func TestSharedHost_UncommittedTerminalLivesOnlyAsLongAsItsConnection(t *testing
 }
 
 func TestSharedHost_ProbeChildThatExitsRejectsTheBuildWithoutReportingTheProbe(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-mute-")
 	stopHostsAtCleanup(t, root)
 	cfg := WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-mute", BinaryPath: binary}
@@ -442,6 +448,7 @@ func TestSharedHost_ProbeChildThatExitsRejectsTheBuildWithoutReportingTheProbe(t
 }
 
 func TestSharedHost_InterruptedProbeLeavesNoTerminalBehind(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-stalled-")
 	stopHostsAtCleanup(t, root)
 	started := filepath.Join(root, "probe-started")
@@ -483,6 +490,7 @@ func TestSharedHost_InterruptedProbeLeavesNoTerminalBehind(t *testing.T) {
 }
 
 func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-reap-spawn-")
 	stopHostsAtCleanup(t, root)
 	const daemon = "d-reap-spawn"
@@ -548,6 +556,7 @@ func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testin
 const attemptsThatHoldASpawnOpen = 1000
 
 func TestSharedHost_ATerminalSpawnedWhileItsIDIsBeingRemovedStarts(t *testing.T) {
+	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "pty-respawn-")
 	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-respawn", BinaryPath: binary})
 	if err != nil {

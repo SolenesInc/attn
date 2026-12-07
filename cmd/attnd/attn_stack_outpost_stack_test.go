@@ -86,6 +86,7 @@ func restartOutpostWithoutAttnStackLeaves(t *testing.T, pair *testworld.OutpostP
 }
 
 func TestAnOutpostFollowsTheAttnStackSettingOfItsHome(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

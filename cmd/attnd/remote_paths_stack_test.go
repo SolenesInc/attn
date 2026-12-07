@@ -15,6 +15,7 @@ import (
 // also exists on the home: the case where reading the home's disk would
 // find a folder with the same name and act on it.
 func TestARemoteShellsDirectoryIsNeverReadOnTheHomesDisk(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	recentRecorded := home.PauseEvery(pausepoint.RemoteRecentRecorded)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestAnOutpostDisablesAndEnablesItsOwnPlugins(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
@@ -45,6 +46,7 @@ func TestAnOutpostDisablesAndEnablesItsOwnPlugins(t *testing.T) {
 }
 
 func TestADisabledPluginStaysDisabledOnTheNewHome(t *testing.T) {
+	t.Parallel()
 	m := newMovingPair(t, nil)
 	home, outpost := m.Home, m.Outpost
 	installAcmePlugin(t, home)

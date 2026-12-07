@@ -60,6 +60,7 @@ func serverInput(app *testworld.Peer, session, id, text string) protocol.Session
 }
 
 func TestAnInstalledServerPluginKeepsConversationOwnershipThroughRegistrationAndRestarts(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.SampleServer))
 	gatePath := filepath.Join(s.Dir, "plugin-gate.sock")
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: gatePath, Net: "unix"})
@@ -292,6 +293,7 @@ func TestAnInstalledServerPluginKeepsConversationOwnershipThroughRegistrationAnd
 }
 
 func TestAPlainShellCommandDoesNotReadTheHarnessCatalog(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithoutAgentKit())
 	s.Start()
 	upstream, err := url.Parse("http://" + s.WSAddr)

@@ -66,6 +66,7 @@ func settingEntry(t *testing.T, s *testworld.Stack, key string) protocol.Setting
 }
 
 func TestBroutsSecretsShowOnlyAsSetAndStayInTheHomesDatabase(t *testing.T) {
+	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	typesafe := testworld.StartSystemOne(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)

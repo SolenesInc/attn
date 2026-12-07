@@ -12,6 +12,7 @@ import (
 )
 
 func TestRemoteMonitorCommandsLeaveTheAppPumpAndArrangementsFree(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -185,6 +186,7 @@ func TestRemoteMonitorCommandsLeaveTheAppPumpAndArrangementsFree(t *testing.T) {
 }
 
 func TestRemoteDesktopClosesLeaveUnrelatedSnapshotsAndTypingFree(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"tile", "desktop"} {
 		t.Run(kind, func(t *testing.T) {
 			home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))

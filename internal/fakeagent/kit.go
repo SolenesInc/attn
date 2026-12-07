@@ -478,6 +478,31 @@ func (k *Kit) failureSummary() string {
 	return "; " + strings.Join(k.failures, "; ")
 }
 
+func (k *Kit) StopCodexServers() {
+	k.mu.Lock()
+	servers := slices.Clone(k.servers)
+	k.mu.Unlock()
+	if len(servers) == 0 {
+		return
+	}
+	for _, f := range servers {
+		if uc, ok := f.peer.conn.(*net.UnixConn); ok {
+			f.peer.writeMu.Lock()
+			_ = uc.CloseWrite()
+			f.peer.writeMu.Unlock()
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), HangGuard)
+	defer cancel()
+	for _, f := range servers {
+		select {
+		case <-f.peer.done:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 func (k *Kit) verify() {
 	ctx, cancel := context.WithTimeout(context.Background(), HangGuard)
 	defer cancel()

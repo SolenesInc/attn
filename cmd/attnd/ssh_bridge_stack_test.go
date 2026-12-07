@@ -13,6 +13,7 @@ import (
 )
 
 func TestSSHBridgeDetachesTheOutpostFromItsSessionAndReconnectsThroughTheHomeAgent(t *testing.T) {
+	t.Parallel()
 	home, remote := testworld.NewStack(t), testworld.NewStack(t)
 	agent := filepath.Join(home.Dir, "caller-agent.sock")
 	home.Vars = append(home.Vars, "SSH_AUTH_SOCK="+agent)
@@ -55,6 +56,7 @@ func TestSSHBridgeDetachesTheOutpostFromItsSessionAndReconnectsThroughTheHomeAge
 }
 
 func TestLegacyBridgeAddressRequiresAddByDestination(t *testing.T) {
+	t.Parallel()
 	home := testworld.NewStack(t)
 	home.Start()
 	app := home.App()
@@ -74,6 +76,7 @@ func TestLegacyBridgeAddressRequiresAddByDestination(t *testing.T) {
 }
 
 func TestBridgeExitsWhenDaemonClosesWhileStdinStaysOpen(t *testing.T) {
+	t.Parallel()
 	remote := testworld.NewStack(t)
 	remote.Start()
 	input, writer, err := os.Pipe()

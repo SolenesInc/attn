@@ -50,6 +50,7 @@ func outpostStateOnConnect(p *testworld.Peer, name string, state protocol.Outpos
 }
 
 func TestOutpostsPairRestartRefuseSecondHomeAndRelease(t *testing.T) {
+	t.Parallel()
 	ssh := testworld.NewSSH(t)
 	remote, home, second := testworld.NewStack(t), testworld.NewStack(t), testworld.NewStack(t)
 	other := testworld.AttnUpdateBinary(t, "second-home", "source", "")
@@ -143,6 +144,7 @@ func TestOutpostsPairRestartRefuseSecondHomeAndRelease(t *testing.T) {
 }
 
 func TestOutpostsAddInstallsOverAnotherBuild(t *testing.T) {
+	t.Parallel()
 	ssh := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	old := testworld.AttnUpdateBinary(t, "before-add", "source", "")
@@ -165,6 +167,7 @@ func TestOutpostsAddInstallsOverAnotherBuild(t *testing.T) {
 }
 
 func TestOutpostsChangedIdentityRequiresRepair(t *testing.T) {
+	t.Parallel()
 	for _, sameKey := range []bool{false, true} {
 		name := "new host key"
 		if sameKey {
@@ -231,6 +234,7 @@ func TestOutpostsChangedIdentityRequiresRepair(t *testing.T) {
 }
 
 func TestOutpostsAddressAliasDoesNotReplaceTheWorkingBridge(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	for _, s := range []*testworld.Stack{remote, home} {
@@ -272,6 +276,7 @@ func TestOutpostsAddressAliasDoesNotReplaceTheWorkingBridge(t *testing.T) {
 }
 
 func TestAShellFromBeforeTheHomeAddedItsMachineTakesInputThereWithoutTheBridgeAndAcrossARestart(t *testing.T) {
+	t.Parallel()
 	ssh := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	for _, s := range []*testworld.Stack{remote, home} {
@@ -335,6 +340,7 @@ func TestAShellFromBeforeTheHomeAddedItsMachineTakesInputThereWithoutTheBridgeAn
 }
 
 func TestOutpostsFrozenPeerStallsLosesAndRecovers(t *testing.T) {
+	t.Parallel()
 	a := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
 	for _, s := range []*testworld.Stack{remote, home} {

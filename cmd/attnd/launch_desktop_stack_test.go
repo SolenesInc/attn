@@ -14,6 +14,7 @@ import (
 )
 
 func TestLaunchDesktopsAreInstallSettingsVisibleThroughTheCLI(t *testing.T) {
+	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	writeCharter(t, s, "alder")
 	s.Start()

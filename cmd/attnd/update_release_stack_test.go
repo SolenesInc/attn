@@ -145,6 +145,7 @@ func startReleaseStack(t *testing.T, stack *testworld.Stack) *testworld.Peer {
 }
 
 func TestAReleaseBinaryUpdatesOnlyItsOwnFilesAndKeepsTerminals(t *testing.T) {
+	t.Parallel()
 	install := newReleaseBinaryInstall(t)
 	carrier := &sourceInstall{stack: install.stack}
 	carrier.expectRestart()
@@ -191,6 +192,7 @@ func TestAReleaseBinaryUpdatesOnlyItsOwnFilesAndKeepsTerminals(t *testing.T) {
 }
 
 func TestABadReleaseDownloadIsRefusedAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	arch := runtime.GOARCH
 	attnd := "attnd-linux-" + arch
 	for _, bad := range []struct {
@@ -237,6 +239,7 @@ func TestABadReleaseDownloadIsRefusedAndChangesNothing(t *testing.T) {
 }
 
 func TestAReleaseBinaryThatFailsToStartGoesBackToTheOldFiles(t *testing.T) {
+	t.Parallel()
 	install := newReleaseBinaryInstall(t)
 	real := testworld.AttnUpdateBinary(t, updateReleaseVersion, "release", install.server.source)
 	broken := fmt.Sprintf("#!/bin/sh\ncase \"$1\" in --build-info-json|--check-schema|_update-apply) exec %q \"$@\";; esac\n%q daemon stop\necho the new build cannot start >&2\nexit 1\n", filepath.Join(filepath.Dir(real), "attnd"), filepath.Join(filepath.Dir(real), "attnd"))
@@ -374,6 +377,7 @@ func newReleaseAppInstall(t *testing.T, damage func(bundle string)) *releaseAppI
 }
 
 func TestAReleaseAppSwapsItsBundleAndReopens(t *testing.T) {
+	t.Parallel()
 	install := newReleaseAppInstall(t, nil)
 	install.carrier.expectRestart()
 	app := startReleaseStack(t, install.stack)
@@ -403,6 +407,7 @@ func TestAReleaseAppSwapsItsBundleAndReopens(t *testing.T) {
 }
 
 func TestAReleaseAppWithABadSignatureIsRefusedAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	install := newReleaseAppInstall(t, func(bundle string) {
 		writeFixtureFile(t, filepath.Join(bundle, "BAD_SIGNATURE"), "x", 0o644)
 	})
