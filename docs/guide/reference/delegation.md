@@ -135,9 +135,10 @@ waits for the turn to end.
 
 Every message says it comes from another agent, so the recipient never takes it
 as your approval. When you ask an agent to pass on your words, such as
-approving a push to a delegate, it can send them with `--as-user`: the
-recipient then reads them as yours, and `attn agent msg-status` records who
-sent them.
+approving a push to a delegate, it can send them with `--as-user`. The
+recipient then takes them as your own words, as it takes a Quick Capture: a
+working agent takes them as it takes your words, not as mail held for its turn's
+end. `attn agent msg-status` records who sent them.
 
 ### Handing work to a fresh agent
 

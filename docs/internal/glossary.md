@@ -178,6 +178,9 @@ address                 who an item is for: a session or a mailbox
 ├─ inbox (1)
 │  └─ item (0..n)       peer message, seed update, user input,
 │     │                 PR watch update or notice
+│     ├─ voice (1)      whose words the item carries: the user's, for user
+│     │                 input and a peer message sent as the user, or attn's;
+│     │                 like the From line of an email
 │     └─ turn use (1)   how a working agent takes a peer message
 │        ├─ turn queue  the message waits for the running turn to end, or
 │        │              joins a run in overtime at its next step; the
@@ -204,11 +207,10 @@ address                 who an item is for: a session or a mailbox
                         asking session closed, or nobody tends its seed and
                         no tender resume would bring its tender back; like
                         an orphaned ticket
-ring                    a prompt that delivers an agent's unread items:
-                        answers, quick captures and messages sent as the
-                        user, as the user; a steer or interrupt alone, as
-                        attn; otherwise a line that tells of the rest, like
-                        a push notification
+ring                    a prompt that delivers an agent's unread items: the
+                        items in the user's voice, together; a peer message
+                        with a turn use, alone; otherwise a line that tells
+                        of the rest, like a push notification
 quick capture           a quick message (with optional attachments) the user
                         sends from outside attn: to chief or crew with a global
                         shortcut, or to any session through a paired sender;

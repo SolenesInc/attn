@@ -154,8 +154,9 @@ func TestAnIdleAnnotationReachesClaudeThroughTheModWithNoKeystroke(t *testing.T)
 
 func TestTheUsersInputToAWorkingClaudeWaitsForTheTurnAndGoesAsOnePromptAsTheUser(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := w.TrustedApp()
+	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
+	registerSessions(t, w, cli, "lead")
 	session, run := moddedClaude(t, w, app)
 	workingOn(t, app, run, session, "write the essay")
 
@@ -163,11 +164,13 @@ func TestTheUsersInputToAWorkingClaudeWaitsForTheTurnAndGoesAsOnePromptAsTheUser
 	modEvent(t, run, fakeagent.ModEventHeld, "make it shorter")
 	cacheAskAnswered(t, w, app, session)
 	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
+	sendPeerMessage(t, cli, "lead", session, "and drop the epilogue", "as_user")
+	modEvent(t, run, fakeagent.ModEventHeld, "and drop the epilogue")
 
 	run.Reply("Done. <!-- attn:state=waiting_input -->")
 	got := run.Prompted()
-	if !strings.Contains(got, "make it shorter") || !strings.Contains(got, cacheAnswerText) || !run.ThroughMod || !run.AsUser {
-		t.Fatalf("at the turn's end the agent took %q (through the mod: %t, as the user: %t), want the capture and the answer in one prompt as the user", got, run.ThroughMod, run.AsUser)
+	if !strings.Contains(got, "make it shorter") || !strings.Contains(got, cacheAnswerText) || !strings.Contains(got, "and drop the epilogue") || !run.ThroughMod || !run.AsUser {
+		t.Fatalf("at the turn's end the agent took %q (through the mod: %t, as the user: %t), want the capture, the answer and the words sent as the user in one prompt as the user", got, run.ThroughMod, run.AsUser)
 	}
 	nothingElsePrompted(t, app, run, session)
 }

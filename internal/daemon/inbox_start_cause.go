@@ -22,7 +22,7 @@ func (d *Daemon) inboxStartCause(a who.Address) (string, error) {
 	unlisted := 0
 	tools := d.addressCarriesAgentTools(a)
 	for _, delivery := range deliveries {
-		if delivery.Item.Kind.Typed() {
+		if inbox.UsersVoice(delivery.Item.Kind, delivery.Peer) {
 			return "", nil
 		}
 		if delivery.Item.Attempts >= inbox.MaxAttempts {

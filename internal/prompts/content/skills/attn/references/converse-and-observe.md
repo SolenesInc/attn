@@ -90,8 +90,10 @@ without your name or the "from another agent" lines, so the recipient and its
 permission checks read it as the user speaking. Use it only to pass on words the
 user gave you to pass on, as close to their wording as you can. Never use it for
 your own judgment, even when you are sure the user would agree: ask the user
-instead. attn records that you sent it. It works with the default and with
-`--interrupt`, not with `--steer`.
+instead. A working recipient takes the words as it takes the user's own, not as
+mail held for its turn's end, and `attn agent inbox` never shows them. attn
+records that you sent it. It works with the default and with `--interrupt`, not
+with `--steer`.
 
 For an approval that should hold for the rest of a seed's work, change the
 seed's authorization with `attn seed authorization <seed> "<instructions>"`

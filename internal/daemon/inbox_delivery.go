@@ -794,13 +794,12 @@ type inboxPaste struct {
 	notified        bool
 	promptReady     bool
 	userWords       bool
-	peer            bool
 	turn            *protocol.PeerTurn
 	notice          *protocol.SupervisorNotice
 }
 
 func (p inboxPaste) when() sessionmonitor.Placement {
-	if p.notified || p.promptReady || (p.peer && p.turn == nil) {
+	if p.notified || p.promptReady {
 		return sessionmonitor.WhenPromptReady
 	}
 	return sessionmonitor.WhenWorkingOrPromptReady
@@ -816,8 +815,8 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 		peer := delivery.Peer
 		switch {
 		case peer == nil:
-		case peer.AsUser || peer.Turn != "" && working:
-			return d.peerPaste(delivery.Item.ID, *peer, working, tools), nil
+		case peer.Turn != "" && working:
+			return d.peerPaste(delivery.Item.ID, *peer, tools), nil
 		case peer.Turn != "":
 			lapsed = append(lapsed, delivery.Item.ID)
 		}
@@ -832,18 +831,21 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 	untyped := false
 	for _, delivery := range deliveries {
 		item := delivery.Item
-		if !item.Kind.Typed() {
+		if !inbox.UsersVoice(item.Kind, delivery.Peer) {
 			untyped = true
 			continue
 		}
-		if item.Kind == inbox.QuickCapture {
+		switch item.Kind {
+		case inbox.QuickCapture:
 			record, err := d.store.QuickCapture(profileID, item.Source)
 			if err != nil {
 				return inboxPaste{}, fmt.Errorf("quick capture %s: %w", item.Source, err)
 			}
 			texts = append(texts, inbox.QuickCaptureText(item.Text, record.Attachments))
 			paste.captures = append(paste.captures, item.Source)
-		} else {
+		case inbox.PeerMessage:
+			texts = append(texts, delivery.Peer.Body)
+		default:
 			texts = append(texts, item.Text)
 		}
 		if item.Kind == inbox.Authorization {
@@ -872,12 +874,9 @@ func onlySupervisorNotices(deliveries []store.InboxDelivery) *protocol.Superviso
 	return newest
 }
 
-func (d *Daemon) peerPaste(item string, message inbox.Message, working, tools bool) inboxPaste {
-	paste := inboxPaste{text: message.Body, typed: []string{item}, userWords: message.AsUser, peer: true}
-	if message.Turn != "" && working {
-		paste.turn = protocol.Ptr(message.Turn)
-	}
-	if !message.AsUser {
+func (d *Daemon) peerPaste(item string, message inbox.Message, tools bool) inboxPaste {
+	paste := inboxPaste{text: message.Body, typed: []string{item}, userWords: inbox.UsersVoice(inbox.PeerMessage, &message), turn: protocol.Ptr(message.Turn)}
+	if !paste.userWords {
 		paste.text = d.peerRingText(message, tools)
 	}
 	return paste

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/victorarias/attn/internal/garden/events"
@@ -196,36 +197,33 @@ func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, li
 		return InboxBatch{}, err
 	}
 	defer tx.Rollback()
-	deliveries, err := queryInboxDeliveries(tx, `
+	unread, err := queryInboxDeliveries(tx, `
 		SELECT `+inboxDeliveryColumns+`
 		FROM inbox_items i
 		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
-		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = '' AND i.kind NOT IN (SELECT value FROM json_each(?))
+		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = ''
 		ORDER BY i.created_at, i.id
-		LIMIT ?
-	`, inbox.PeerMessage, addressJSON, typedKindsJSON(), normalizeAgentInboxLimit(limit))
+	`, inbox.PeerMessage, addressJSON)
 	if err != nil {
 		return InboxBatch{}, err
 	}
-	var seeds, ids []string
+	mail := slices.DeleteFunc(unread, func(d InboxDelivery) bool { return inbox.UsersVoice(d.Item.Kind, d.Peer) })
+	taken := min(normalizeAgentInboxLimit(limit), len(mail))
+	deliveries := slices.Clone(mail[:taken])
+	seeds := map[string]bool{}
 	for _, delivery := range deliveries {
-		ids = append(ids, delivery.Item.ID)
 		if delivery.Item.Kind == inbox.SeedUpdate {
-			seeds = append(seeds, delivery.Item.Source)
+			seeds[delivery.Item.Source] = true
 		}
 	}
-	copies, err := queryInboxDeliveries(tx, `
-		SELECT `+inboxDeliveryColumns+`
-		FROM inbox_items i
-		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
-		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = '' AND i.kind = ?
-		  AND i.coalesce_key IN (SELECT value FROM json_each(?)) AND i.id NOT IN (SELECT value FROM json_each(?))
-		ORDER BY i.created_at, i.id
-	`, inbox.PeerMessage, addressJSON, inbox.SeedUpdate, jsonStrings(seeds), jsonStrings(ids))
-	if err != nil {
-		return InboxBatch{}, err
+	var left []InboxDelivery
+	for _, delivery := range mail[taken:] {
+		if delivery.Item.Kind == inbox.SeedUpdate && seeds[delivery.Item.Source] {
+			deliveries = append(deliveries, delivery)
+		} else {
+			left = append(left, delivery)
+		}
 	}
-	deliveries = append(deliveries, copies...)
 
 	stamp := at.UTC().Format(sortableTimeFormat)
 	for i := range deliveries {
@@ -255,17 +253,10 @@ func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, li
 	if err := acknowledgeRead(tx, readBy, addresses...); err != nil {
 		return InboxBatch{}, err
 	}
-	var remaining int
-	if err := tx.QueryRow(`
-		SELECT COUNT(DISTINCT CASE WHEN kind = ? THEN coalesce_key ELSE id END) FROM inbox_items
-		WHERE address IN (SELECT value FROM json_each(?)) AND read_at = '' AND kind NOT IN (SELECT value FROM json_each(?))
-	`, inbox.SeedUpdate, addressJSON, typedKindsJSON()).Scan(&remaining); err != nil {
-		return InboxBatch{}, fmt.Errorf("count unread inbox items: %w", err)
-	}
 	if err := tx.Commit(); err != nil {
 		return InboxBatch{}, err
 	}
-	return InboxBatch{Deliveries: oneUpdatePerSeed(deliveries), Read: deliveries, Remaining: remaining}, nil
+	return InboxBatch{Deliveries: oneUpdatePerSeed(deliveries), Read: deliveries, Remaining: len(oneUpdatePerSeed(left))}, nil
 }
 
 func oneUpdatePerSeed(deliveries []InboxDelivery) []InboxDelivery {
@@ -318,11 +309,6 @@ func (s *Store) ReadGardenSeedInboxItems(to who.Address, readBy protocol.Session
 
 func jsonStrings(values []string) string {
 	data, _ := json.Marshal(values)
-	return string(data)
-}
-
-func typedKindsJSON() string {
-	data, _ := json.Marshal(inbox.TypedKinds())
 	return string(data)
 }
 
@@ -438,39 +424,51 @@ type InboxAttempt struct {
 func (s *Store) InboxAttempt(to who.Address) (InboxAttempt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result := InboxAttempt{}
 	var last string
 	if err := s.db.QueryRow(`SELECT COALESCE((SELECT outstanding_at FROM inbox_delivery WHERE address=?),'')`, to.String()).Scan(&last); err != nil {
-		return result, err
+		return InboxAttempt{}, err
 	}
-	result.Last, _ = time.Parse(time.RFC3339Nano, last)
-	err := s.db.QueryRow(`
-		SELECT COUNT(*),
-		       COALESCE(SUM(i.attempts < ?),0),
-		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.turn <> '' OR p.as_user),0)
-		FROM inbox_items i
-		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
-		WHERE i.address=? AND i.read_at=''`, inbox.MaxAttempts, typedKindsJSON(), inbox.PeerMessage, to.String()).Scan(&result.Unread, &result.Live, &result.Typed)
-	return result, err
+	return s.countUnreadLocked([]who.Address{to}, last)
 }
 
 func (s *Store) SessionInbox(session protocol.SessionID, addresses []who.Address) (InboxAttempt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result := InboxAttempt{}
 	var last string
 	if err := s.db.QueryRow(`SELECT COALESCE((SELECT rung_at FROM inbox_doorbells WHERE session_id=?),'')`, session).Scan(&last); err != nil {
-		return result, err
+		return InboxAttempt{}, err
 	}
+	return s.countUnreadLocked(addresses, last)
+}
+
+func (s *Store) countUnreadLocked(addresses []who.Address, last string) (InboxAttempt, error) {
+	result := InboxAttempt{}
 	result.Last, _ = time.Parse(time.RFC3339Nano, last)
-	err := s.db.QueryRow(`
-		SELECT COUNT(*),
-		       COALESCE(SUM(i.attempts < ?),0),
-		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.turn <> '' OR p.as_user),0)
+	rows, err := s.db.Query(`
+		SELECT i.kind, i.attempts, COALESCE(p.turn, ''), COALESCE(p.as_user, 0)
 		FROM inbox_items i
 		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
-		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at=''`, inbox.MaxAttempts, typedKindsJSON(), inbox.PeerMessage, inboxAddressJSON(addresses)).Scan(&result.Unread, &result.Live, &result.Typed)
-	return result, err
+		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = ''`, inbox.PeerMessage, inboxAddressJSON(addresses))
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind inbox.Kind
+		var attempts int
+		var peer inbox.Message
+		if err := rows.Scan(&kind, &attempts, &peer.Turn, &peer.AsUser); err != nil {
+			return result, err
+		}
+		result.Unread++
+		if attempts < inbox.MaxAttempts {
+			result.Live++
+		}
+		if inbox.Typed(kind, &peer) {
+			result.Typed++
+		}
+	}
+	return result, rows.Err()
 }
 
 func (s *Store) EndInboxWake(a who.Address) error {

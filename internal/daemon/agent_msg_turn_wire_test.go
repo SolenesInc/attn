@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -231,12 +232,11 @@ func TestASteerOrInterruptToAClaudeWhoseModIsNotConnectedWaitsForTheModAndIsNeve
 
 func TestAMessageSentAsTheUserReachesAWorkingModdedClaudeBareAndAsTheUser(t *testing.T) {
 	const words = "Stop now and don't reset staging; I'm resetting it myself tonight."
-	t.Run("queued", func(t *testing.T) {
+	t.Run("held until the turn ends", func(t *testing.T) {
 		_, _, cli, session, run := leadAndWorkingClaude(t)
 		sent := sendPeerMessage(t, cli, "lead", session, words, "as_user")
-		if sent.Status != protocol.AgentMsgStatusQueued || !protocol.Deref(sent.AsUser) {
-			t.Fatalf("a message as the user to a working agent = %+v, want queued as the user", sent)
-		}
+		notifiedAsTheUser(t, sent)
+		modEvent(t, run, fakeagent.ModEventHeld, words)
 		run.Reply("Refactored. <!-- attn:state=waiting_input -->")
 		if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
 			t.Fatalf("at the turn's end the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
@@ -269,6 +269,117 @@ func TestAMessageSentAsTheUserReachesAWorkingModdedClaudeBareAndAsTheUser(t *tes
 			t.Fatalf("a steer that also interrupts = %v, want steer_and_interrupt", err)
 		}
 	})
+}
+
+func notifiedAsTheUser(t *testing.T, sent *protocol.AgentMsgResult) {
+	t.Helper()
+	if sent.Status != protocol.AgentMsgStatusNotified || !protocol.Deref(sent.AsUser) {
+		t.Fatalf("a message as the user to a working agent = %+v, want it notified as the user", sent)
+	}
+}
+
+func TestAMessageSentAsTheUserReachesAWorkingAgentBeforeItsTurnEnds(t *testing.T) {
+	const words = "Leave the staging database alone; I am resetting it myself tonight."
+	for _, tc := range []struct {
+		name  string
+		reach func(t *testing.T)
+	}{
+		{"claude types it once the grace period ends", func(t *testing.T) {
+			w, _, cli, session, run := leadAndWorkingClaude(t)
+			w.awaitArmed(claudemod.GraceTimer)
+			notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
+			modEvent(t, run, fakeagent.ModEventHeld, words)
+			advanceWhileTheModPolls(w, usersWordsGrace)
+			typedIntoTheRunningTurn(t, run, words)
+		}},
+		{"shared codex takes it, and a Quick Capture after it, into the running turn", func(t *testing.T) {
+			w := newWorld(t, fakeagent.Codex)
+			app, cli := w.App(), w.Client()
+			registerSessions(t, w, cli, "lead")
+			session, run := sharedCodexInATurn(t, w, app)
+			before := shownNow(app, session)
+			notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
+			if got := w.CodexServer().Prompted(run.ConversationID); got != words {
+				t.Fatalf("the running turn took %q, want the user's words", got)
+			}
+			sendQuickCapture(t, w.TrustedApp(), sessionMailbox(session), "and check the totals")
+			if got := w.CodexServer().Prompted(run.ConversationID); !strings.Contains(got, "and check the totals") || strings.Contains(got, words) {
+				t.Fatalf("the running turn took %q next, want the Quick Capture alone", got)
+			}
+			stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Left staging alone and checked the totals. <!-- attn:state=idle -->") })
+		}},
+		{"sigma takes it into the running turn from the user", func(t *testing.T) {
+			w := newWorld(t, fakeagent.Sigma)
+			app, cli := w.App(), w.Client()
+			registerSessions(t, w, cli, "lead")
+			session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+			notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
+			if got := server.Prompted(session); !got.Steer || got.Author == "attn" || got.Text != words {
+				t.Fatalf("Sigma took %+v, want the user's words from the user steered into the running turn", got)
+			}
+		}},
+		{"a plugin driver is asked to deliver it in the user's voice", func(t *testing.T) {
+			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+				w.finishStartupWork()
+				app, cli := w.App(), w.Client()
+				driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true})
+				awaitDriverAvailable(app, "snipe")
+				author, _ := spawnDriven(w, app, driver, w.Path("author"))
+				recipient, run := spawnDriven(w, app, driver, w.Path("recipient"))
+				reportDriverConversation(driver, run, 1, "native-conversation")
+				if err := driver.state(run, 2, protocol.StateWorking); err != nil {
+					t.Fatal(err)
+				}
+				testworld.AwaitSession(app, recipient, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+				sent := make(chan *protocol.AgentMsgResult, 1)
+				go func() { sent <- sendPeerMessage(t, cli, author, recipient, words, "as_user") }()
+				var input deliveredMessage
+				driver.answer(driver.asked("driver.deliver_message", &input), map[string]bool{"ok": true})
+				if input.Voice != "user" || input.Text != words {
+					t.Fatalf("the driver was asked to deliver %+v, want the user's words in the user's voice", input)
+				}
+				notifiedAsTheUser(t, <-sent)
+			})
+		}},
+		{"a terminal-only agent has it typed", func(t *testing.T) {
+			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+				w.finishStartupWork()
+				app, cli := w.App(), w.Client()
+				agent := w.typedAgent(t, app)
+				registerSessions(t, w, cli, "lead")
+				agent.reports(protocol.StateWorking)
+				testworld.AwaitSession(app, agent.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+				notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", agent.id, words, "as_user"))
+				if pasted := agent.term.Pasted(); len(pasted) != 1 || pasted[0] != words {
+					t.Fatalf("the terminal was pasted %q, want the user's words", pasted)
+				}
+			})
+		}},
+	} {
+		t.Run(tc.name, tc.reach)
+	}
+}
+
+func TestAgentInboxSkipsAMessageSentAsTheUserWhichStillReachesTheAgentAsTheUsersWords(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session, run := moddedClaude(t, w, app)
+	modLost(w, run)
+
+	const words = "Leave the staging database alone."
+	if sent := sendPeerMessage(t, cli, "lead", session, words, "as_user"); sent.Status != protocol.AgentMsgStatusQueued {
+		t.Fatalf("a message as the user to a Claude whose mod is lost = %+v, want it queued for the mod", sent)
+	}
+	sendAgentMessage(t, cli, "lead", session, "the schema changed")
+	if read := readInbox(t, cli, session, 0); inboxContents(read.Items) != "the schema changed" || read.Remaining != 0 {
+		t.Fatalf("attn agent inbox read %q with %d remaining, want the agent's message alone and nothing left to read", inboxContents(read.Items), read.Remaining)
+	}
+
+	run.ModReload()
+	if got := run.Prompted(); got != words || !run.ThroughMod || !run.AsUser {
+		t.Fatalf("once the mod polled again the agent took %q (through the mod: %t, as the user: %t), want the bare words as the user", got, run.ThroughMod, run.AsUser)
+	}
 }
 
 type shownSince struct{ log, updates int }

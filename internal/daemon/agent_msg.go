@@ -122,6 +122,9 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 			result.Detail = "that is this session; a message to yourself is not a conversation"
 			return result, nil
 		}
+		if a.AsUser && !sessionReadsInboxDoorbells(target) {
+			return nil, command.Refuse(command.CodeAsUserToShellPane, "%s is a shell pane: no agent there takes the user's words, and `{attn agent inbox}` never shows them", sessionDisplayName(target))
+		}
 	}
 	now := time.Now()
 	senderParty := d.partyOfSession(sender.ID)
@@ -167,7 +170,7 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 		result.AsUser = protocol.Ptr(true)
 	}
 	if message.Turn != "" && holder != nil {
-		if status, detail, settled := d.peerTurnResult(message, receipt, holder, a.AsUser); settled {
+		if status, detail, settled := d.peerTurnResult(message, receipt, holder); settled {
 			result.Status, result.Detail = status, detail
 		}
 	}
@@ -175,7 +178,8 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 }
 
 // peerTurnResult reads what became of a message's turn use from the message itself, whichever delivery placed or refused it.
-func (d *Daemon) peerTurnResult(message inbox.Message, receipt inbox.Receipt, holder *protocol.Session, asUser bool) (protocol.AgentMsgStatus, string, bool) {
+func (d *Daemon) peerTurnResult(message inbox.Message, receipt inbox.Receipt, holder *protocol.Session) (protocol.AgentMsgStatus, string, bool) {
+	asUser := inbox.UsersVoice(inbox.PeerMessage, &message)
 	record, err := d.store.PeerMessageRecord(message.ID)
 	switch {
 	case err != nil:

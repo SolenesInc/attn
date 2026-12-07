@@ -124,6 +124,23 @@ func TestStartsTheUserOrAnAgentAskForKeepTheGreeting(t *testing.T) {
 	})
 }
 
+func TestTheUsersWordsSentAsTheUserStartAMemberWithTheGreetingNotAListOfSenders(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		createCrew(t, cli, "Keel")
+		registerSessions(t, w, cli, "sender")
+		sendPeerMessage(t, cli, "sender", "keel", "please look at the build", "as_user")
+		w.advance(0)
+		day := crewRosterMember(t, cli, "keel").BindingSession
+		if day == nil {
+			t.Fatal("the user's words sent as the user did not wake keel")
+		}
+		if prompt := startPrompt(t, w, string(*day)); prompt != crewStartGreeting {
+			t.Errorf("a wake for the user's words sent as the user opened with %q, want today's greeting", prompt)
+		}
+	})
+}
+
 func TestAPeerMessageStartFollowsTheMembersCharterOnlyWhenItHasWrittenOne(t *testing.T) {
 	const charterDirected = "Greet the user only if your charter says to."
 	charters := []struct {

@@ -5,8 +5,9 @@ instead of typing into the terminal. A mod is a plugin that runs inside Claude. 
 from elsewhere no longer race what you are typing, and Attn no longer waits for
 a quiet moment in the terminal.
 
-Your own words, such as a Quick Capture, an answer to an ask or an annotation,
-reach Claude as yours, so Claude and its auto mode count an approval in them as
+Your own words, such as a Quick Capture, an answer to an ask, an annotation or
+words an agent passes on for you with `attn agent msg --as-user`, reach Claude
+as yours, so Claude and its auto mode count an approval in them as
 yours. Attn's own messages, such as the line that says the inbox has unread
 items, reach Claude as sent by the attn plugin. Attn was checked against Claude
 Code 2.1.337.

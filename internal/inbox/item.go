@@ -1,8 +1,6 @@
 package inbox
 
 import (
-	"slices"
-
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/who"
 )
@@ -20,9 +18,19 @@ const (
 	ViewAnswers       Kind = "view_answers"
 )
 
-func TypedKinds() []Kind { return []Kind{AskAnswer, QuickCapture, Authorization, ViewAnswers} }
+func UsersVoice(kind Kind, peer *Message) bool {
+	switch kind {
+	case AskAnswer, QuickCapture, Authorization, ViewAnswers:
+		return true
+	case PeerMessage:
+		return peer != nil && peer.AsUser
+	}
+	return false
+}
 
-func (k Kind) Typed() bool { return slices.Contains(TypedKinds(), k) }
+func Typed(kind Kind, peer *Message) bool {
+	return UsersVoice(kind, peer) || kind == PeerMessage && peer != nil && peer.Turn != ""
+}
 
 const (
 	DefaultInboxLimit = 20

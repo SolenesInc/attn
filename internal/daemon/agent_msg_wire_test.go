@@ -147,6 +147,20 @@ func TestAMessageToAShellPaneWaitsInItsInbox(t *testing.T) {
 	}
 }
 
+func TestAMessageAsTheUserToAShellPaneIsRefusedAndNotQueued(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	shell := w.Spawn(app, fakeagent.Harness(protocol.AgentShellValue), w.Path("shell"))
+	sender := spawnPanes(w, app, w.Path("sender"))[0].session
+
+	if _, err := peerMessage(cli, sender, shell, "Leave staging alone.", "as_user"); client.ErrorCode(err) != "as_user_to_shell_pane" {
+		t.Fatalf("a message as the user to a shell pane = %v, want as_user_to_shell_pane", err)
+	}
+	if read := readInbox(t, cli, shell, 0); len(read.Items) != 0 || read.Remaining != 0 {
+		t.Fatalf("the shell pane's inbox = %q with %d remaining, want nothing queued", inboxContents(read.Items), read.Remaining)
+	}
+}
+
 func TestAgentMessageRefusalsNameTheirReason(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
