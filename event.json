@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestPhonePushSilentClearReachesOnlyPreviouslyNotifiedPhones stops the daemon before phone_push saves its bus cursor, so a redelivered ask note can precede the clears",
+  "at": "2026-12-07T14:48:18.429Z",
+  "fixesBug": "dc1d04c6ac88f26212f133f6b7b80168f75c371a"
+}
