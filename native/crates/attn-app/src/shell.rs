@@ -742,26 +742,20 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     if !bands {
         return root;
     }
-    crate::markdown::with_image_preview(
-        root,
-        layers(state, &t, cx.env().scale),
-        state,
-        cx.is_reduced_motion(),
-        &t,
-    )
-    .children(
-        crate::hints::words_layers(state, &t)
-            .into_iter()
-            .map(El::window_layer),
-    )
-    .children(crate::markdown::annotating::layers(state, cx, &t))
-    .children(crate::markdown::sending::layers(state, cx, &t))
-    .children(crate::notebook::refine_menus(state, &t))
-    .children(
-        crate::callouts::layers(state, cx, &t)
-            .into_iter()
-            .map(El::window_layer),
-    )
+    crate::markdown::with_image_preview(root, layers(state, &t, cx.env().scale), state, cx, &t)
+        .children(
+            crate::hints::words_layers(state, &t)
+                .into_iter()
+                .map(El::window_layer),
+        )
+        .children(crate::markdown::annotating::layers(state, cx, &t))
+        .children(crate::markdown::sending::layers(state, cx, &t))
+        .children(crate::notebook::refine_menus(state, &t))
+        .children(
+            crate::callouts::layers(state, cx, &t)
+                .into_iter()
+                .map(El::window_layer),
+        )
 }
 
 /// The least height the bands leave the work under them: a tile's header, 41, and four

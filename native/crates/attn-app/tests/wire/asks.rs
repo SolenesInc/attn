@@ -1488,6 +1488,306 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
     );
 }
 
+/// A `width` x `height` clip of `colors.len()` frames of 100 ms each, base64.
+fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> String {
+    use base64::Engine;
+    let mut bytes = Vec::new();
+    {
+        let palette: Vec<u8> = colors.iter().flatten().copied().collect();
+        let mut encoder = gif::Encoder::new(&mut bytes, width, height, &palette).unwrap();
+        for index in 0..colors.len() {
+            let frame = gif::Frame {
+                width,
+                height,
+                delay: 10,
+                buffer: vec![index as u8; usize::from(width) * usize::from(height)].into(),
+                ..gif::Frame::default()
+            };
+            encoder.write_frame(&frame).unwrap();
+        }
+    }
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// What the gallery says, its zoom level left out.
+fn gallery_says(world: &World) -> Vec<String> {
+    [
+        "gallery.caption.0",
+        "gallery.frame.0",
+        "gallery.caption.1",
+        "gallery.frame.1",
+        "gallery.status",
+    ]
+    .into_iter()
+    .filter(|key| has(world, key))
+    .map(|key| {
+        (name(world, key).split(" · "))
+            .filter(|part| !part.ends_with('%'))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    })
+    .collect()
+}
+
+fn zoom_level(world: &World) -> u32 {
+    (name(world, "gallery.status").split(" · "))
+        .find_map(|part| part.strip_suffix('%')?.parse().ok())
+        .unwrap()
+}
+
+#[test]
+fn a_press_on_an_asks_picture_opens_all_its_pictures_to_step_pair_pause_slow_and_step_frame_by_frame()
+ {
+    let shots = ask(
+        "a-clips",
+        "api",
+        "Did the edge move?",
+        30,
+        vec![prose(
+            "![before](before.gif)\n\n![after](after.gif)\n\n![every frame](frames.gif)\n\n![broken](broken.png)",
+        )],
+    );
+    let mut world = start(vec![shots], vec![api_working()]);
+    let (before, after) = (
+        clip(&[[200, 0, 0], [0, 200, 0], [0, 0, 200]], 1600, 900),
+        clip(&[[9, 9, 9], [99, 99, 99], [199, 199, 199]], 1600, 900),
+    );
+    let frames = clip(&[[90, 90, 0]], 400, 1600);
+    world.daemon.on("ask_image", move |r| {
+        let (mime, data) = match r["path"].as_str().unwrap_or_default().rsplit('/').next() {
+            Some("before.gif") => ("image/gif", before.as_str()),
+            Some("after.gif") => ("image/gif", after.as_str()),
+            Some("frames.gif") => ("image/gif", frames.as_str()),
+            _ => ("image/png", "aGVsbG8="),
+        };
+        serde_json::json!({
+            "event": "ask_image_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "mime_type": mime,
+            "data_base64": data,
+        })
+    });
+    open_sheet(&mut world);
+    world.settle();
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(20)),
+        "the sheet shows its clips still"
+    );
+
+    world.gesture(|app| app.click(Target::role("image").name("before")));
+    assert_eq!(
+        gallery_says(&world),
+        [
+            "1 of 4 · before",
+            "frame 1 of 3",
+            "One picture · paused at 1x"
+        ],
+        "the gallery opens paused on the first frame"
+    );
+    world.window_controls_take(74.0, 0.0);
+    assert!(
+        world.rect("gallery.caption.0")[0] >= 74.0,
+        "the caption clears the window's own controls"
+    );
+    assert!(world.runtime_rests_for(Duration::from_secs(20)));
+    letter(&mut world, " ");
+    plain(&mut world, Key::Left);
+    assert_eq!(name(&world, "gallery.caption.0"), "4 of 4 · broken");
+    assert!(
+        (world.runtime().elements().into_iter())
+            .any(|e| e.text.as_deref() == Some("Could not read this picture")),
+        "a picture that cannot decode says so"
+    );
+    plain(&mut world, Key::Right);
+    plain(&mut world, Key::Right);
+    plain(&mut world, Key::Right);
+    assert_eq!(name(&world, "gallery.caption.0"), "3 of 4 · every frame");
+    assert!(
+        !has(&world, "gallery.frame.0"),
+        "a one-frame GIF is a still"
+    );
+    world.advance(Duration::from_millis(100));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(20)),
+        "a still shown alone plays nothing"
+    );
+    plain(&mut world, Key::Left);
+    assert_eq!(
+        gallery_says(&world),
+        [
+            "2 of 4 · after",
+            "frame 1 of 3",
+            "One picture · playing at 1x"
+        ]
+    );
+    world.cover(true);
+    world.advance(Duration::from_secs(5));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(20)),
+        "a covered window plays nothing"
+    );
+    world.cover(false);
+    world.advance(Duration::from_millis(150));
+    letter(&mut world, " ");
+    assert_eq!(
+        gallery_says(&world),
+        [
+            "2 of 4 · after",
+            "frame 2 of 3",
+            "One picture · paused at 1x"
+        ]
+    );
+    world.advance(Duration::from_millis(100));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(20)),
+        "past the frame it was showing, a paused clip wakes nothing"
+    );
+
+    letter(&mut world, ".");
+    assert_eq!(name(&world, "gallery.frame.0"), "frame 3 of 3");
+    letter(&mut world, ".");
+    assert_eq!(
+        name(&world, "gallery.frame.0"),
+        "frame 1 of 3",
+        "a step past the end wraps"
+    );
+    letter(&mut world, ",");
+    assert_eq!(name(&world, "gallery.frame.0"), "frame 3 of 3");
+
+    letter(&mut world, "[");
+    letter(&mut world, "[");
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Text("[".into()),
+            mods: Mods {
+                alt: true,
+                ..Mods::default()
+            },
+        })
+    });
+    letter(&mut world, " ");
+    world.advance(Duration::from_millis(900));
+    letter(&mut world, " ");
+    assert_eq!(
+        gallery_says(&world),
+        [
+            "2 of 4 · after",
+            "frame 3 of 3",
+            "One picture · paused at 0.1x"
+        ],
+        "at 0.1x a 100 ms frame shows for a second"
+    );
+    letter(&mut world, " ");
+    world.advance(Duration::from_millis(200));
+    letter(&mut world, " ");
+    assert_eq!(name(&world, "gallery.frame.0"), "frame 1 of 3");
+
+    plain(&mut world, Key::Left);
+    letter(&mut world, "v");
+    plain(&mut world, Key::Down);
+    let fitted = zoom_level(&world);
+    assert_eq!(
+        gallery_says(&world),
+        [
+            "1 of 4 · before",
+            "frame 1 of 3",
+            "2 of 4 · after",
+            "frame 1 of 3",
+            "Two together · paused at 0.1x"
+        ],
+        "two clips on one clock"
+    );
+    letter(&mut world, ".");
+    assert_eq!(
+        (
+            name(&world, "gallery.frame.0"),
+            name(&world, "gallery.frame.1")
+        ),
+        ("frame 2 of 3".into(), "frame 2 of 3".into())
+    );
+    letter(&mut world, "+");
+    let (left, right) = (
+        world.rect("gallery.picture.0"),
+        world.rect("gallery.picture.1"),
+    );
+    assert_eq!(
+        (left[2], left[3]),
+        (right[2], right[3]),
+        "one zoom for both"
+    );
+    assert!(zoom_level(&world) > fitted, "+ zooms in");
+    let pane = world.rect("gallery.pane.0");
+    let middle = (
+        (pane[0] + pane[2] / 2.0) as f32,
+        (pane[1] + pane[3] / 2.0) as f32,
+    );
+    for (delta, wheel, gesture) in [
+        (0.2, true, "a zooming wheel notch"),
+        (-0.3, false, "a pinch"),
+    ] {
+        let before = zoom_level(&world);
+        world.gesture(|app| {
+            app.runtime.magnify_event(
+                rune::MagnifyEvent::new(delta)
+                    .at(middle.0, middle.1)
+                    .wheel(wheel),
+            )
+        });
+        assert_eq!(zoom_level(&world) > before, delta > 0.0, "{gesture} zooms");
+        assert_ne!(zoom_level(&world), before, "{gesture} zooms");
+        let (one, other) = (
+            world.rect("gallery.picture.0"),
+            world.rect("gallery.picture.1"),
+        );
+        assert_eq!(
+            (one[2], one[3]),
+            (other[2], other[3]),
+            "{gesture} zooms both"
+        );
+    }
+    let (left, right) = (
+        world.rect("gallery.picture.0"),
+        world.rect("gallery.picture.1"),
+    );
+    world.gesture(|app| app.drag(Target::key("gallery.pane.0"), (-40.0, 0.0)));
+    let (moved, followed) = (
+        world.rect("gallery.picture.0"),
+        world.rect("gallery.picture.1"),
+    );
+    assert!(moved[0] < left[0], "the drag pans: {left:?} to {moved:?}");
+    assert_eq!(
+        moved[0] - left[0],
+        followed[0] - right[0],
+        "one pan for both"
+    );
+
+    plain(&mut world, Key::Down);
+    assert_eq!(name(&world, "gallery.caption.1"), "3 of 4 · every frame");
+    for _ in 0..40 {
+        world.gesture(|app| app.press("shift+down"));
+    }
+    let (tall, pane) = (
+        world.rect("gallery.picture.1"),
+        world.rect("gallery.pane.1"),
+    );
+    assert!(
+        (tall[1] + tall[3] - (pane[1] + pane[3])).abs() < 1.0,
+        "a pan reaches the bottom of the taller picture: {tall:?} in {pane:?}"
+    );
+
+    plain(&mut world, Key::Escape);
+    assert_eq!(zoom_level(&world), fitted, "Escape fits first");
+    plain(&mut world, Key::Escape);
+    assert!(!has(&world, "gallery"));
+    assert!(has(&world, "asks.ask"), "the sheet stays");
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(20)),
+        "a closed gallery wakes nothing"
+    );
+}
+
 pub(super) fn reads_documents(world: &World) {
     world.daemon.on("tile_document_read", |r| {
         let path = r["path"].as_str().unwrap_or_default();

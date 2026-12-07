@@ -9,8 +9,8 @@ use attn_protocol::{
     SeedFileTargetResultMessage, TileAssetReadMessage, TileAssetReadResultMessage,
 };
 use base64::Engine;
-use pulldown_cmark::{Event, Parser, Tag};
-use rune::{El, Icon, Image, ImageCache, Tx, el};
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use rune::{Cx, El, Icon, Image, ImageCache, Tx, el};
 use rune_kit::{ImageZoom, Preview, image_zoom};
 
 use super::Shows;
@@ -22,13 +22,13 @@ use crate::requests::Answer;
 
 /// An image file a document shows, and whom the window reads it through.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct Source {
-    reader: Reader,
-    path: String,
+pub(super) struct Source {
+    pub(super) reader: Reader,
+    pub(super) path: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum Reader {
+pub(super) enum Reader {
     /// A tile's document, on this machine or on outpost `host`.
     Tile { host: Option<String> },
     /// An ask, from the copy of its images the home keeps.
@@ -72,7 +72,9 @@ impl Load {
 /// open larger.
 #[derive(Default)]
 pub struct Pictures {
-    cache: Option<ImageCache>,
+    pub(super) cache: Option<ImageCache>,
+    /// Every picture of one ask, open over the window.
+    pub(super) gallery: Option<super::gallery::Gallery>,
     loads: HashMap<Source, Load>,
     /// Moves each time a picture becomes ready or fails, so views that draw them build again.
     pub(crate) revision: u64,
@@ -202,9 +204,11 @@ pub(crate) fn ask_document(ask: &Ask) -> String {
     format!("{}/{}.md", ask.base_dir, ask.id)
 }
 
-/// The local image files `ask`'s markdown and its questions' context show.
-fn images_of_ask(ask: &Ask) -> Vec<String> {
+/// The local image files `ask`'s markdown and its questions' context show, in reading order,
+/// each once, with its alt text.
+pub(super) fn pictures_of_ask(ask: &Ask) -> Vec<(String, String)> {
     let document = ask_document(ask);
+    let mut seen = HashSet::new();
     ask.parts
         .iter()
         .flat_map(|part| {
@@ -212,7 +216,8 @@ fn images_of_ask(ask: &Ask) -> Vec<String> {
                 .iter()
                 .chain(part.question.iter().filter_map(|q| q.context.as_ref()))
         })
-        .flat_map(|source| images_in(&document, source))
+        .flat_map(|source| pictures_in(&document, source))
+        .filter(|(path, _)| seen.insert(path.clone()))
         .collect()
 }
 
@@ -229,17 +234,36 @@ fn images_of_seed(body: &str) -> Vec<String> {
 
 /// The local image files `source`, a document at `document`, shows.
 fn images_in(document: &str, source: &str) -> Vec<String> {
-    Parser::new_ext(source, super::anchors::OPTIONS)
-        .filter_map(|event| match event {
+    pictures_in(document, source)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// The local image files `source`, a document at `document`, shows, each with its alt text.
+fn pictures_in(document: &str, source: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut open: Option<(String, String)> = None;
+    for event in Parser::new_ext(source, super::anchors::OPTIONS) {
+        match event {
             Event::Start(Tag::Image { dest_url, .. }) => {
-                match links::resolve(document, &dest_url) {
-                    Some(Target::Local(path)) if links::is_image(&path) => Some(path),
+                open = match links::resolve(document, &dest_url) {
+                    Some(Target::Local(path)) if links::is_image(&path) => {
+                        Some((path, String::new()))
+                    }
                     _ => None,
+                };
+            }
+            Event::Text(text) | Event::Code(text) => {
+                if let Some((_, alt)) = &mut open {
+                    alt.push_str(&text);
                 }
             }
-            _ => None,
-        })
-        .collect()
+            Event::End(TagEnd::Image) => found.extend(open.take()),
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Asks the daemon for each image the shown documents hold that the window has not read, and
@@ -312,7 +336,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             }
         }
         if let Some(ask) = shown_ask.and_then(|id| state.facts.asks.iter().find(|a| a.id == id)) {
-            for path in images_of_ask(ask) {
+            for (path, _) in pictures_of_ask(ask) {
                 let source = Source {
                     reader: Reader::Ask(ask.id.clone()),
                     path,
@@ -405,7 +429,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if changed {
         state.pictures.revision += 1;
     }
-    changed | state.pictures.zoom.poll(now, tx)
+    changed | state.pictures.zoom.poll(now, tx) | super::gallery::poll(state, now, tx)
 }
 
 /// The widest `source` draws, in the window's points at text size `zoom`: a note's column, the
@@ -446,7 +470,7 @@ fn read(state: &mut State, source: Source, tx: &mut Tx) {
 
 /// Reads `source`'s file through the daemon, and hands `then` its bytes, or `None` when it could
 /// not be read.
-fn fetch(
+pub(super) fn fetch(
     state: &mut State,
     source: Source,
     then: fn(&mut State, Source, Option<Vec<u8>>),
@@ -545,7 +569,10 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     let width = widest(state, &source, &crate::notebook::image_widths(state), zoom);
     let load = match (bytes, &state.pictures.cache) {
         (Some(bytes), Some(cache)) => Load::Decoding(
-            cache.load_across(bytes, width, crate::PICTURE_SCALE),
+            match source.reader {
+                Reader::Ask(_) => cache.load_across_still(bytes, width, crate::PICTURE_SCALE),
+                _ => cache.load_across(bytes, width, crate::PICTURE_SCALE),
+            },
             previous,
         ),
         _ => Load::failed(previous),
@@ -566,18 +593,26 @@ fn decoded(data_uri: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(data).ok()
 }
 
-/// Opens `image` larger, over the window, reading its file again to decode it whole when the
-/// document holds it smaller.
+/// Opens `image` larger, over the window: an ask's picture in the gallery of all the ask's
+/// pictures, any other read again to decode it whole when the document holds it smaller.
 pub(crate) fn show(state: &mut State, image: Image, alt: &str, tx: &mut Tx) {
-    state.pictures.zoom.reset();
-    let smaller = holds_less(&image, f32::INFINITY);
     let source = state
         .pictures
         .loads
         .iter()
         .find(|(_, load)| load.shown().is_some_and(|i| i.id() == image.id()))
-        .map(|(source, _)| source.clone())
-        .filter(|_| smaller);
+        .map(|(source, _)| source.clone());
+    if let Some(Source {
+        reader: Reader::Ask(ask),
+        path,
+    }) = &source
+        && super::gallery::open(state, ask, path, tx)
+    {
+        return;
+    }
+    state.pictures.zoom.reset();
+    let smaller = holds_less(&image, f32::INFINITY);
+    let source = source.filter(|_| smaller);
     state.pictures.shown = Some(Shown::Image {
         image,
         alt: alt.to_owned(),
@@ -631,9 +666,10 @@ pub(crate) fn over(
     root: El,
     layers: Vec<El>,
     state: &State,
-    reduced_motion: bool,
+    cx: &Cx<State>,
     t: &attn_ui::Tokens,
 ) -> El {
+    let reduced_motion = cx.is_reduced_motion();
     let root = root.on_layout_tx(|state: &mut State, [_, _, w, h], tx: &mut Tx| {
         if state.pictures.window == [w, h] {
             tx.live_only();
@@ -641,7 +677,8 @@ pub(crate) fn over(
         }
         state.pictures.window = [w, h];
     });
-    let preview = preview(state, reduced_motion, t);
+    let preview = super::gallery::view(state, cx.chrome_insets().leading, t)
+        .or_else(|| preview(state, reduced_motion, t));
     if crate::asks::is_open(state) {
         root.children(layers).children(preview)
     } else {
