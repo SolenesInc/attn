@@ -267,7 +267,7 @@ func (c *Clock) fireLocked(due func(*timer) bool) {
 // FireEach fires each timer named name as soon as it is armed, until ctx ends. Like Fire, it is for a timer whose moment is
 // no promise, and it neither waits for nor moves the AwaitTimer mark.
 func (c *Clock) FireEach(ctx context.Context, name Name) {
-	for c.pending.awaitArmed(ctx, &c.mu, name) {
+	for c.pending.awaitArmed(ctx, &c.mu, name, 0) {
 		c.Fire(name)
 	}
 }
@@ -281,7 +281,20 @@ func (c *Clock) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 // AwaitArmed waits until a timer named name is armed now, however long ago it was armed. Unlike AwaitTimer, it neither
 // waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
 func (c *Clock) AwaitArmed(ctx context.Context, name Name) bool {
-	return c.pending.awaitArmed(ctx, &c.mu, name)
+	return c.pending.awaitArmed(ctx, &c.mu, name, 0)
+}
+
+// Armings counts the timers armed or reset so far, for AwaitArmedSince.
+func (c *Clock) Armings() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.pending.revision
+}
+
+// AwaitArmedSince waits until a timer named name, armed or reset after Armings answered armings, is armed now. Like
+// AwaitArmed, it neither waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
+func (c *Clock) AwaitArmedSince(ctx context.Context, name Name, armings uint64) bool {
+	return c.pending.awaitArmed(ctx, &c.mu, name, armings)
 }
 
 // pending tracks armed timers by key, so a waiter can tell a timer armed after its mark from an older one.
@@ -352,11 +365,11 @@ func (p *pending[K]) await(ctx context.Context, mu *sync.Mutex, name Name) ([]st
 	}
 }
 
-func (p *pending[K]) awaitArmed(ctx context.Context, mu *sync.Mutex, name Name) bool {
+func (p *pending[K]) awaitArmed(ctx context.Context, mu *sync.Mutex, name Name, after uint64) bool {
 	for {
 		mu.Lock()
 		for _, t := range p.timers {
-			if t.name == name {
+			if t.name == name && t.revision > after {
 				mu.Unlock()
 				return true
 			}

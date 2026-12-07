@@ -19,6 +19,7 @@ type Run struct {
 	Yolo           bool
 	ThroughMod     bool
 	AsUser         bool
+	awaitModPoll   func()
 	t              testing.TB
 	fake           *fake
 	kit            *Kit

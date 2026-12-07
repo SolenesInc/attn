@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -74,6 +75,29 @@ func (s *Stack) readTranscripts() {
 func (s *Stack) AwaitTimer(name stepclock.Name) {
 	s.T.Helper()
 	awaitHubTimer(s.T, s.clock, name)
+}
+
+// LaunchClaudesPolling makes Launched return a Claude that runs attn's mod only once the daemon holds a poll opened
+// after that Claude launched. The daemon hands a Claude input only through its connected mod and refuses the user's
+// words before that, while the session already shows idle. clock is the stepped clock the daemon arms its timers on.
+func (w *World) LaunchClaudesPolling(clock interface {
+	Armings() uint64
+	AwaitArmedSince(context.Context, stepclock.Name, uint64) bool
+}) {
+	if w.kit == nil {
+		return
+	}
+	w.kit.OnModLaunch(func() func() {
+		launched := clock.Armings()
+		return func() {
+			w.T.Helper()
+			ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+			defer cancel()
+			if !clock.AwaitArmedSince(ctx, claudemod.PollHoldTimer, launched) {
+				w.T.Fatalf("a Claude launched with attn's mod opened no poll within %s", fakeagent.HangGuard)
+			}
+		}
+	})
 }
 
 // AwaitArmed waits until the daemon or a process it started has a timer named name armed now, however long ago it was

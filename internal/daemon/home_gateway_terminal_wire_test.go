@@ -221,7 +221,7 @@ func TestAPhonePromptReachesTheAgentThroughTheSessionMonitor(t *testing.T) {
 	var result homegateway.SubmitResult
 	phone.next("submit_result", &result)
 	if !result.Delivered || result.RequestID != "r1" {
-		t.Fatalf("submit_result = %+v, want r1 delivered", result)
+		t.Fatalf("submit_result = %+v (message %q), want r1 delivered", result, protocol.Deref(result.Message))
 	}
 	if got := agent.Prompted(); got != "Yes, land it." {
 		t.Fatalf("the agent was prompted with %q, want the phone's text", got)

@@ -48,7 +48,10 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   typing at a new fake agent (a line typed before the terminal is raw does not
   submit to Claude). Before delivering to a new agent, await its session's
   `idle` state, not text on its screen, or delivery can return
-  `skipped_pending_approval`.
+  `skipped_pending_approval`. A Claude's session shows idle before its mod
+  first polls, and until that poll the daemon refuses the user's words and
+  queues a ring. `Launched` returns a fake Claude only after that poll, so
+  call it before delivering to a Claude too.
 - **Running real Claude Code in a stack through `ATTN_CLAUDE_EXECUTABLE`
   alone.** Every world links the fake agent into its `bin/` as `claude`, ahead
   of your PATH. A version manager's wrapper, such as mise's, runs the first

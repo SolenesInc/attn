@@ -74,6 +74,7 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 	world := prepareIn(t, worldDir(t), binary, setup)
 	s := &Stack{World: world, binary: binary}
 	s.clock = listenForClock(t, s.Dir)
+	s.LaunchClaudesPolling(s.clock)
 	EndEachSessionCostWindow(t, s.clock)
 	s.OnTranscriptWrite(s.readTranscripts)
 	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.ParseIP("127.0.0.1")})

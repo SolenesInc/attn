@@ -208,6 +208,7 @@ func (c *claude) launch() launch {
 		ConversationID: c.conversation,
 		Resumed:        c.resumed,
 		ResumePicker:   c.picker,
+		PollsAsMod:     c.mod != nil,
 	}
 }
 

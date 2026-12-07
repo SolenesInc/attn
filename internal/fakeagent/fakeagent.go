@@ -89,6 +89,7 @@ type launch struct {
 	Resumed        bool     `json:"resumed,omitempty"`
 	ResumePicker   bool     `json:"resume_picker,omitempty"`
 	Yolo           bool     `json:"yolo,omitempty"`
+	PollsAsMod     bool     `json:"polls_as_mod,omitempty"`
 	Error          string   `json:"error,omitempty"`
 }
 

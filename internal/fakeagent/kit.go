@@ -50,6 +50,7 @@ type Kit struct {
 	nextLaunch       chan *Run
 	answerer         func(*HeadlessTask)
 	onTranscript     func()
+	onModLaunch      func() (awaitPoll func())
 }
 
 type fake struct {
@@ -156,6 +157,9 @@ func (k *Kit) Launched(sessionID string) *Run {
 	case run := <-k.launchesFor(sessionID):
 		if run.fake.Error != "" {
 			k.t.Fatalf("fake %s for session %s failed to launch: %s", run.Harness, sessionID, run.fake.Error)
+		}
+		if run.awaitModPoll != nil {
+			run.awaitModPoll()
 		}
 		return run
 	case <-time.After(HangGuard):
@@ -378,6 +382,12 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 				fake:           f,
 				kit:            k,
 			}
+			k.mu.Lock()
+			onModLaunch := k.onModLaunch
+			k.mu.Unlock()
+			if f.PollsAsMod && onModLaunch != nil {
+				run.awaitModPoll = onModLaunch()
+			}
 			k.launchesFor(f.AttnSessionID) <- run
 			k.mu.Lock()
 			launch := k.nextLaunch
@@ -423,6 +433,14 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 		return fmt.Errorf("unknown method %q", method)
 	}
 	return nil
+}
+
+// OnModLaunch runs step when the launch of a Claude that polls the daemon as attn's mod reaches the kit, before the fake
+// starts that mod. Launched calls what step returned before it returns that Claude.
+func (k *Kit) OnModLaunch(step func() (awaitPoll func())) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.onModLaunch = step
 }
 
 // OnTranscriptWrite runs step after each transcript write a fake makes, before that write returns to the fake.

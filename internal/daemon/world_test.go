@@ -125,6 +125,7 @@ func (w *world) start() {
 	w.listen()
 	if !w.bubbled && w.clock == nil {
 		w.clock = stepclock.New()
+		w.LaunchClaudesPolling(w.clock)
 		w.OnTranscriptWrite(w.readTranscripts)
 		testworld.EndEachSessionCostWindow(w.T, w.clock)
 	}
