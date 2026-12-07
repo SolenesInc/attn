@@ -1,0 +1,3 @@
+Test history's rules move from `internal/testhistory` to a public `testhistory` package, so the history service can import them and compute the same health that `select`, `land`, `explain` and `report` use.
+
+`Health` now keeps outcomes only for the (unit, lane) pairs that failed on main, and only for the cases that failed in them. When a receipt reveals a new failing pair or case, the fold asks to add earlier receipts again. On this Mac's 30k-receipt spool, `select` makes the same 82 choices as before, and its peak RSS drops from 3.2 GB to 161 MB. Time rises from 8.8 s to 13.0 s because of the second fold. Unit 3 of `plan-test-history-summary-moves-history` removes the spool read entirely.
