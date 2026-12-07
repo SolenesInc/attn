@@ -92,15 +92,25 @@ func parseVerdictFromJSONResponse(response string) (string, bool) {
 		return parseVerdictFromValue(parsed)
 	}
 
-	start := strings.Index(trimmed, "{")
-	end := strings.LastIndex(trimmed, "}")
-	if start >= 0 && end > start {
-		if err := json.Unmarshal([]byte(trimmed[start:end+1]), &parsed); err == nil {
-			return parseVerdictFromValue(parsed)
+	result, found := "", false
+	for rest := trimmed; ; {
+		start := strings.Index(rest, "{")
+		if start < 0 {
+			break
 		}
+		rest = rest[start:]
+		decoder := json.NewDecoder(strings.NewReader(rest))
+		var object map[string]any
+		if err := decoder.Decode(&object); err != nil {
+			rest = rest[1:]
+			continue
+		}
+		if verdict, ok := parseVerdictFromValue(object); ok {
+			result, found = verdict, true
+		}
+		rest = rest[decoder.InputOffset():]
 	}
-
-	return "", false
+	return result, found
 }
 
 func parseVerdictFromResponse(response string) (string, bool) {
