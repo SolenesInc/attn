@@ -144,6 +144,7 @@ class AttnMessagingService : FirebaseMessagingService() {
                 )
                 val action = NotificationCompat.Action.Builder(0, choice.label, pending)
                   .setShowsUserInterface(false)
+                  .setAuthenticationRequired(true)
                   .build()
                 builder.addAction(action)
               }
@@ -179,6 +180,7 @@ class AttnMessagingService : FirebaseMessagingService() {
         .setAllowGeneratedReplies(false)
         .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
         .setShowsUserInterface(false)
+        .setAuthenticationRequired(true)
         .build()
     }
 
