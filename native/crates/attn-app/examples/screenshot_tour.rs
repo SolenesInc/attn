@@ -3928,33 +3928,39 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
     snap(&mut world, name, dark);
 }
 
-/// What the routed launcher shows: its rows, a repository's places, or a cold `owner/name`.
+/// What the routed launcher shows: its rows, matches for typed text, a cold `owner/name`, a
+/// repository's places, or its tips.
 #[derive(Clone, Copy)]
 enum Routed {
     Rows,
+    Typed,
     Places,
     Cold,
     Tips,
 }
 
-/// The launcher with repository_resolver_enabled on: shop cloned on this machine and on
-/// ai-sandbox and pinned to ai-sandbox, api on this machine alone, lab lacking both, and field-lab
-/// lost.
+const AIR: &str = "/Users/victor";
+const OMA: &str = "/home/victor";
+
+/// The launcher with repository_resolver_enabled on, on the prototype's data (s-6vb56f): this
+/// Mac is Victors-Air; attn has a clone on it and two on oma, is pinned to oma and lacks ai-sandbox;
+/// shell-config holds victorarias/dotfiles; field-lab did not answer.
 fn launcher_routed(dark: bool, step: Routed) {
-    let outpost = |id: &str, name: &str, state: &str, reach: &str| OutpostInfo {
+    let outpost = |id: &str, state: &str, reach: &str, home: Option<&str>| OutpostInfo {
         id: id.into(),
-        name: name.into(),
-        destination: format!("{name}:2200"),
+        name: id.into(),
+        destination: format!("{id}:2200"),
         state: state.into(),
         reach: reach.into(),
         state_since: "2026-11-13T08:00:00Z".into(),
+        home: home.map(str::to_owned),
         ..OutpostInfo::default()
     };
     let mut state = launcher_state(dark, false);
     state.outposts = Some(vec![
-        outpost("outpost-ai", "ai-sandbox", "connected", "reachable"),
-        outpost("outpost-lab", "lab", "connected", "reachable"),
-        outpost("outpost-field", "field-lab", "lost", "unreachable"),
+        outpost("oma", "connected", "reachable", Some(OMA)),
+        outpost("ai-sandbox", "connected", "reachable", Some(OMA)),
+        outpost("field-lab", "lost", "unreachable", None),
     ]);
     if let Some(settings) = state.settings.as_mut() {
         settings.insert("repository_resolver_enabled".into(), "true".into());
@@ -3962,31 +3968,61 @@ fn launcher_routed(dark: bool, step: Routed) {
     let daemon = launcher_serving(state);
     daemon
         .on("get_recent_locations", |_: &Request| {
-            let recent = |host: Option<&str>, path: &str, repo: bool| RecentLocation {
-                host: host.map(str::to_owned),
-                path: path.into(),
-                repo_root: repo.then(|| path.into()),
-                last_seen: "2026-11-13T08:00:00Z".into(),
-                use_count: 1,
-            };
+            let recent =
+                |host: Option<&str>, path: String, repo: bool, minutes: i64| RecentLocation {
+                    host: host.map(str::to_owned),
+                    repo_root: repo.then(|| path.clone()),
+                    path,
+                    last_seen: minutes_ago(minutes),
+                    use_count: 1,
+                };
             message(RecentLocationsResultMessage {
                 success: true,
-                home_path: Some("/home/me".into()),
+                home_path: Some(AIR.into()),
                 recent_locations: vec![
-                    recent(Some("outpost-ai"), SHOP, true),
-                    recent(None, SHOP, true),
-                    recent(None, "/home/me/projects/api", true),
-                    recent(None, "/home/me/notes", false),
+                    recent(None, format!("{AIR}/projects/victor"), false, 12),
+                    recent(None, format!("{AIR}/notes"), false, 15),
+                    recent(Some("oma"), format!("{OMA}/projects/victor/attn"), true, 18),
+                    recent(
+                        Some("oma"),
+                        format!("{OMA}/projects/victor/attn-automations"),
+                        true,
+                        20,
+                    ),
+                    recent(
+                        None,
+                        format!("{AIR}/projects/victor/shell-config"),
+                        true,
+                        120,
+                    ),
+                    recent(
+                        None,
+                        format!("{AIR}/attn-notebook-attn-3518f01e/crew/vesta"),
+                        false,
+                        360,
+                    ),
+                    recent(
+                        Some("oma"),
+                        format!("{OMA}/projects/victor/victor-cloud"),
+                        true,
+                        420,
+                    ),
+                    recent(
+                        None,
+                        format!("{AIR}/projects/victor/attn"),
+                        true,
+                        3 * 24 * 60,
+                    ),
                 ],
                 ..RecentLocationsResultMessage::new()
             })
         })
         .on("repositories_read", |r: &Request| {
-            let checkout = |path: &str, branch: &str, main_repo: Option<&str>| RepositoryCheckout {
-                path: path.into(),
+            let clone = |home: &str, folder: &str, branch: &str| RepositoryCheckout {
+                path: format!("{home}/projects/victor/{folder}"),
                 branch: branch.into(),
-                main_repo: main_repo.map(str::to_owned),
-                origin: "git@github.com:acme/shop.git".into(),
+                main_repo: None,
+                origin: String::new(),
                 other_remotes: None,
             };
             let place = |machine: &str, name: &str, reach: &str, checkouts| RepositoryPlace {
@@ -3996,63 +4032,52 @@ fn launcher_routed(dark: bool, step: Routed) {
                 checkouts,
                 ..RepositoryPlace::default()
             };
-            let away = RepositoryPlace {
-                unanswered: Some("lost".into()),
-                ..place("outpost-field", "field-lab", "unreachable", vec![])
+            let places = |air: Vec<RepositoryCheckout>, oma: Vec<RepositoryCheckout>| {
+                vec![
+                    place("home", "Victors-Air", "here", air),
+                    place("oma", "oma", "reachable", oma),
+                    place("ai-sandbox", "ai-sandbox", "reachable", vec![]),
+                    RepositoryPlace {
+                        unanswered: Some("not connected".into()),
+                        ..place("field-lab", "field-lab", "unreachable", vec![])
+                    },
+                ]
             };
+            let mut attn = places(
+                vec![clone(AIR, "attn", "main")],
+                vec![
+                    clone(OMA, "attn", "main"),
+                    clone(OMA, "attn-automations", "automations"),
+                ],
+            );
+            attn[1].default_clone = Some(format!("{OMA}/projects/victor/attn-automations"));
+            let repository =
+                |identity: &str, name: &str, minutes: i64, pinned: bool, places| Repository {
+                    identity: identity.into(),
+                    name: name.into(),
+                    last_used: Some(minutes_ago(minutes)),
+                    pinned_to: pinned.then(|| "oma".to_owned()),
+                    places,
+                };
             message(RepositoriesReadResultMessage {
                 request_id: r["request_id"].as_str().unwrap_or_default().into(),
                 success: true,
                 repositories: vec![
-                    Repository {
-                        identity: "github.com/acme/shop".into(),
-                        name: "shop".into(),
-                        last_used: Some("2026-11-13T08:00:00Z".into()),
-                        pinned_to: Some("outpost-ai".into()),
-                        places: vec![
-                            RepositoryPlace {
-                                default_clone: Some(SHOP.into()),
-                                ..place(
-                                    "home",
-                                    "This Mac",
-                                    "here",
-                                    vec![
-                                        checkout(SHOP, "main", None),
-                                        checkout(
-                                            &format!("{SHOP}--feature"),
-                                            "feature",
-                                            Some(SHOP),
-                                        ),
-                                    ],
-                                )
-                            },
-                            place(
-                                "outpost-ai",
-                                "ai-sandbox",
-                                "reachable",
-                                vec![checkout(SHOP, "main", None)],
-                            ),
-                            place("outpost-lab", "lab", "reachable", vec![]),
-                            away.clone(),
-                        ],
-                    },
-                    Repository {
-                        identity: "github.com/acme/api".into(),
-                        name: "api".into(),
-                        last_used: Some("2026-11-12T08:00:00Z".into()),
-                        places: vec![
-                            place(
-                                "home",
-                                "This Mac",
-                                "here",
-                                vec![checkout("/home/me/projects/api", "main", None)],
-                            ),
-                            place("outpost-ai", "ai-sandbox", "reachable", vec![]),
-                            place("outpost-lab", "lab", "reachable", vec![]),
-                            away,
-                        ],
-                        ..Repository::default()
-                    },
+                    repository("github.com/solenesinc/attn", "attn", 18, true, attn),
+                    repository(
+                        "github.com/victorarias/dotfiles",
+                        "dotfiles",
+                        120,
+                        false,
+                        places(vec![clone(AIR, "shell-config", "main")], vec![]),
+                    ),
+                    repository(
+                        "github.com/solenesinc/victor-cloud",
+                        "victor-cloud",
+                        420,
+                        true,
+                        places(vec![], vec![clone(OMA, "victor-cloud", "main")]),
+                    ),
                 ],
                 ..RepositoriesReadResultMessage::new()
             })
@@ -4061,7 +4086,12 @@ fn launcher_routed(dark: bool, step: Routed) {
     press(&mut world, Action::SessionNew);
     let name = match step {
         Routed::Rows => "launcher-routed",
+        Routed::Typed => {
+            world.gesture(|app| app.type_text("attn"));
+            "launcher-routed-typed"
+        }
         Routed::Places => {
+            world.gesture(|app| app.type_text("attn"));
             world.gesture(|app| {
                 app.key(KeyEvent {
                     key: Key::Right,
@@ -11890,6 +11920,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             launcher_outposts(dark, false, Some("~/projects/"))
         });
         scene("launcher_routed", || launcher_routed(dark, Routed::Rows));
+        scene("launcher_routed_typed", || {
+            launcher_routed(dark, Routed::Typed)
+        });
         scene("launcher_routed_places", || {
             launcher_routed(dark, Routed::Places)
         });
