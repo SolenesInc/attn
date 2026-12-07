@@ -19,7 +19,8 @@ attn's commands below are calls: run a call that only reads or records in an
 
 0. Run `git fetch origin`. Call `origin/main` `<head>` for the rest of the
    pass. Call the `session_id` that `presence()` returns `<orchestrator>`.
-1. Close the reviewers you delegated whose seeds are harvested.
+1. Close any reviewer left over from an earlier pass whose seed is harvested.
+   Step 4 closes reviewers as they finish, so this is a safety net.
    `seed_ls({plot: "<your seed>"})` lists them. For each, read the session
    that worked it from `seed.last_execution_id` in
    `seed_show({seed: "<id>"})`, and close it with
@@ -54,9 +55,15 @@ attn's commands below are calls: run a call that only reads or records in an
      it with `land` (`land guide` and `land-on-main`).
 
    A reviewer with no confirmed findings is done. Tell it so.
-5. When every reviewer has reported and every finding has been routed, write
-   one note on your own seed: the range, the units, where each reviewer ran,
-   and where each finding went. Give each routed finding a line of its own,
+
+   Close each reviewer the moment it is done. It is done when its seed is
+   harvested, which attn reports to you. Close it then, with the
+   `agent_close` call from step 1, and do not wait for the next pass. A
+   reviewer still fixing is not done: close it when its fix lands and it
+   harvests.
+5. When every reviewer has reported, every finding has been routed, and every
+   reviewer that is done is closed, write one note on your own seed: the range,
+   the units, where each reviewer ran, and where each finding went. Give each routed finding a line of its own,
    starting at the beginning of the line, in this form:
 
    ```text
@@ -86,7 +93,7 @@ attn's commands below are calls: run a call that only reads or records in an
 - Never call `ask`. Send questions to the orchestrator by message.
 - Fix only when the orchestrator tells you to.
 - Harvest your seed when the orchestrator says you are done, or when your fix
-  has landed.
+  has landed. The orchestrator closes your session after that.
 
 ## Gotchas
 
@@ -112,3 +119,4 @@ attn's commands below are calls: run a call that only reads or records in an
 
 - Fix the code yourself or push `main`.
 - Move `reviewed` back, or past a unit whose reviewer has not reported.
+- Leave a reviewer's session open after its seed is harvested.
