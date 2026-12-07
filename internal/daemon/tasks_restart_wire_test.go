@@ -1,6 +1,8 @@
 package daemon_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +34,27 @@ func TestATaskThatFailedForGoodIsStillListedWithItsCauseAfterARestart(t *testing
 		if len(after) != 1 || after[0].ID != before[0].ID || after[0].Attempts != before[0].Attempts ||
 			protocol.Deref(after[0].LastError) != protocol.Deref(before[0].LastError) || after[0].Subject != before[0].Subject {
 			t.Errorf("after a restart the dead tasks are %+v, want %+v unchanged", after, before)
+		}
+
+		sideApp := w.AppOn(createProfile(w.App(), "Side").ID)
+		w.Spawn(sideApp, fakeagent.Claude, w.Path("side-shop"), func(m *protocol.SpawnSessionMessage) {
+			m.InitialPrompt = protocol.Ptr("the checkout form rejects valid cards")
+		})
+		w.advance(0)
+		w.advance(time.Minute)
+		w.advance(2 * time.Minute)
+		titles := func(app *testworld.Peer) []string {
+			var out []string
+			for _, n := range listNotifications(app).Notifications {
+				out = append(out, n.Title)
+			}
+			return out
+		}
+		if side := titles(sideApp); len(side) != 1 || !strings.Contains(side[0], `"side-shop"`) {
+			t.Errorf("Side's feed holds %q, want only the warning for its own session", side)
+		}
+		if home := titles(w.App()); slices.ContainsFunc(home, func(title string) bool { return strings.Contains(title, `"side-shop"`) }) {
+			t.Errorf("a failure in Side's session reached the default profile's feed: %q", home)
 		}
 	})
 }

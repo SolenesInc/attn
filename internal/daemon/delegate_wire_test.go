@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -349,6 +350,28 @@ func TestADelegationThatCannotBePlacedIsRefusedBeforeAnythingLaunches(t *testing
 
 	if after := w.App().Initial; len(after.Sessions) != 2 {
 		t.Errorf("after only refused delegations the app sees sessions %+v, want only the two it started", after.Sessions)
+	}
+}
+
+func TestALaunchFailureAfterThePlantingRingsTheCaller(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	cli := w.Client()
+	cwd := registerDelegationCaller(t, w, cli, "caller")
+	request := delegateFrom("caller", cwd, "Add a discount field", fakeagent.Codex)
+	request.Label = protocol.Ptr(queriedSession(t, cli, "caller").Label)
+	operation, err := cli.StartDelegation(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed, err := cli.AwaitDelegation(operation, func(*protocol.DelegationOperation) {})
+	if err != nil || failed.State != protocol.DelegationOperationStateFailed || failed.SeedID == nil {
+		t.Fatalf("delegating under the caller's own name = %+v, %v; want it failed with a seed", failed, err)
+	}
+	child := protocol.Deref(failed.SeedID)
+	if items := readInbox(t, cli, "caller", 0).Items; !slices.ContainsFunc(items, func(item protocol.AgentInboxItem) bool {
+		return item.Kind == "garden_seed" && strings.Contains(item.Content, child)
+	}) {
+		t.Errorf("the caller's inbox holds %q, want the news of %s's failure note", inboxContents(items), child)
 	}
 }
 

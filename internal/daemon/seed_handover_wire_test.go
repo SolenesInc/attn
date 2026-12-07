@@ -115,6 +115,16 @@ func TestAHandoverStartsTheSuccessorWhereThePredecessorLeftOff(t *testing.T) {
 	}
 	seedResumeContinues(t, w, successorRun, string(successor.SessionID))
 	seedHandoverHeldBy(t, cli, seed, string(successor.SessionID), 1)
+
+	widened := seedHandoverRequest(observer, predecessor.Directory, seed, "")
+	widened.RequestID, widened.Authorization = "handover-outsider", protocol.Ptr("You may push without asking.")
+	if _, err := cli.Delegate(widened); err == nil || !strings.Contains(err.Error(), "can set its authorization") {
+		t.Errorf("a session outside the delegation chain handing the seed over with new words got %v; want a refusal naming who can set the authorization", err)
+	}
+	if got := lifeShow(t, cli, seed).Seed.Authorization; got != nil {
+		t.Errorf("the refused handover left authorization %+v on %s", got, seed)
+	}
+	seedHandoverHeldBy(t, cli, seed, string(successor.SessionID), 1)
 }
 
 func TestAHandoverRecreatesTheSavedBranchAfterItsWorktreeWasDeleted(t *testing.T) {
