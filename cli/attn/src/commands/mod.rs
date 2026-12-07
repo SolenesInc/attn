@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod agent;
+pub mod artifact;
 pub mod ask;
 pub mod automation;
 pub mod brout;

@@ -23,6 +23,7 @@ const (
 
 var persistentFacts = map[string]bool{
 	"ask.opened":                     true,
+	"artifact.changed":               true,
 	"ask.closed":                     true,
 	"ask.amended":                    true,
 	"vent.changed":                   true,

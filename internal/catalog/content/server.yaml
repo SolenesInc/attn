@@ -22,7 +22,7 @@ server:
     title: Read and record with attn commands
     script: the script, in JavaScript
     text: |
-      Runs a script of attn's commands in which no command acts: each one reads, or records your work. It needs no permission, so send every such script here, a script that only reads too. The commands that record are seed_note, seed_check_report, seed_check_add, seed_plant, seed_plot, seed_pulse, ask, ask_amend, journal_append, open, pr_record, turn_open and vent. Any other command that changes something acts: attn_record refuses it, and you call attn_do for that script.
+      Runs a script of attn's commands in which no command acts: each one reads, or records your work. It needs no permission, so send every such script here, a script that only reads too. The commands that record are seed_note, seed_check_report, seed_check_add, seed_plant, seed_plot, seed_pulse, ask, ask_amend, artifact_publish, journal_append, open, pr_record, turn_open and vent. Any other command that changes something acts: attn_record refuses it, and you call attn_do for that script.
 
       Each command is a function that takes one object of named arguments and returns its result:
 

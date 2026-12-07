@@ -577,6 +577,87 @@ type ApprovePRMessage struct {
 	ID string `json:"id"`
 }
 
+type ArtifactListResult struct {
+	// Artifacts corresponds to the JSON schema field "artifacts".
+	Artifacts []ArtifactSummary `json:"artifacts"`
+}
+
+type ArtifactPublishResult struct {
+	// Artifact corresponds to the JSON schema field "artifact".
+	Artifact ArtifactSummary `json:"artifact"`
+
+	// Unchanged corresponds to the JSON schema field "unchanged".
+	Unchanged bool `json:"unchanged"`
+
+	// Warnings corresponds to the JSON schema field "warnings".
+	Warnings []string `json:"warnings"`
+}
+
+type ArtifactShowResult struct {
+	// Artifact corresponds to the JSON schema field "artifact".
+	Artifact ArtifactSummary `json:"artifact"`
+
+	// Versions corresponds to the JSON schema field "versions".
+	Versions []ArtifactVersionSummary `json:"versions"`
+}
+
+type ArtifactSummary struct {
+	// Address corresponds to the JSON schema field "address".
+	Address string `json:"address"`
+
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// KeptBytes corresponds to the JSON schema field "kept_bytes".
+	KeptBytes int `json:"kept_bytes"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// OwnerSeedID corresponds to the JSON schema field "owner_seed_id".
+	OwnerSeedID *string `json:"owner_seed_id,omitempty,omitzero"`
+
+	// OwnerSessionID corresponds to the JSON schema field "owner_session_id".
+	OwnerSessionID *string `json:"owner_session_id,omitempty,omitzero"`
+
+	// States corresponds to the JSON schema field "states".
+	States []string `json:"states"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width *int `json:"width,omitempty,omitzero"`
+}
+
+type ArtifactVersionSummary struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// PublishedAt corresponds to the JSON schema field "published_at".
+	PublishedAt string `json:"published_at"`
+
+	// PublishedBy corresponds to the JSON schema field "published_by".
+	PublishedBy *string `json:"published_by,omitempty,omitzero"`
+
+	// States corresponds to the JSON schema field "states".
+	States []string `json:"states"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width *int `json:"width,omitempty,omitzero"`
+}
+
+type ArtifactWithdrawResult struct {
+	// Artifact corresponds to the JSON schema field "artifact".
+	Artifact ArtifactSummary `json:"artifact"`
+}
+
 type Ask struct {
 	// BaseDir corresponds to the JSON schema field "base_dir".
 	BaseDir string `json:"base_dir"`

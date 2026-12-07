@@ -40,6 +40,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			d.browserCommands(),
 			d.terminalCommands(),
 			d.journalCommands(),
+			d.artifactCommands(),
 			d.notebookCommands(),
 			d.keptViewCommands(),
 			d.viewStoreCommands(),

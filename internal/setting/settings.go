@@ -124,6 +124,15 @@ var (
 		Since:   "2026-12-05",
 		Search:  "views tiles script luau games boards draw",
 	})
+	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. Experimental; off by default.", Info{
+		Name:    "Artifacts",
+		Summary: "Let agents publish web pages that asks link to, kept at the home with every version, and opened on any machine and on the phone.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-08",
+		Search:  "artifacts pages html publish web prototype mockup",
+	})
 	DesktopAudioEnabled = feature("desktop_audio_enabled", "Play focus-gated desktop audio cues when an agent needs approval, hits an error, opens an ask, owes a turn, or finishes a delegation: true or false. Experimental; off by default.", Info{
 		Name:    "Desktop audio",
 		Summary: "Play focus-gated sound cues for approvals, errors, asks, owed turns and finished delegations. Configure channels, pack and volume in Settings → Attention queue.",

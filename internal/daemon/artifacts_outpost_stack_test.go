@@ -1,0 +1,105 @@
+package daemon_test
+
+import (
+	"bufio"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithItsNewVersions(t *testing.T) {
+	home := testworld.NewStack(t)
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	app := pair.App
+	awaitOutpostInSync(app, pair.Host)
+	setSetting(t, app, "artifacts_enabled", "true")
+	agent := home.Spawn(app, fakeagent.Claude, outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	outpost.LaunchedCarrying(app.Terminal(agent))
+
+	page := outpost.Path("shop", "launcher.html")
+	publish := func(html string) protocol.ArtifactPublishResult {
+		t.Helper()
+		if err := os.WriteFile(page, []byte(html), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var result protocol.ArtifactPublishResult
+		if err := outpost.Client().RunCommand("artifact publish", protocol.SessionID(agent), map[string]any{"path": page}, &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	first := publish("<!doctype html><p>launcher v1</p>")
+	_, port, err := net.SplitHostPort(outpost.WSAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(path string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+port+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = first.Artifact.ID + ".localhost:" + port
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	served := request("/")
+	body, _ := io.ReadAll(served.Body)
+	served.Body.Close()
+	if served.StatusCode != http.StatusOK || !strings.Contains(string(body), "launcher v1") || served.Header.Get("Content-Security-Policy") != artifactPolicy {
+		t.Fatalf("the outpost served the artifact as %d %q with policy %q, want version 1 under the artifact policy", served.StatusCode, body, served.Header.Get("Content-Security-Policy"))
+	}
+	var listed protocol.ArtifactListResult
+	if err := home.Client().RunCommand("artifact list", protocol.SessionID(agent), map[string]any{}, &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Artifacts) != 1 || listed.Artifacts[0].ID != first.Artifact.ID {
+		t.Fatalf("the home lists %+v, want the artifact published on the outpost", listed.Artifacts)
+	}
+	if _, err := os.Stat(filepath.Join(home.Dir, "artifacts", first.Artifact.ID)); err != nil {
+		t.Fatalf("the home keeps no bytes of the artifact: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outpost.Dir, "artifacts")); err == nil {
+		t.Fatal("the outpost kept a copy of the artifact; the home keeps it")
+	}
+
+	events := request("/events")
+	defer events.Body.Close()
+	lines := bufio.NewReader(events.Body)
+	nextVersion := func() string {
+		t.Helper()
+		for {
+			line, err := lines.ReadString('\n')
+			if err != nil {
+				t.Fatalf("the event stream ended: %v", err)
+			}
+			if strings.HasPrefix(line, "data: ") {
+				return strings.TrimSpace(strings.TrimPrefix(line, "data: "))
+			}
+		}
+	}
+	if opened := nextVersion(); opened != "1" {
+		t.Fatalf("the event stream opened on version %s, want 1", opened)
+	}
+	second := publish("<!doctype html><p>launcher v2</p>")
+	if second.Artifact.Version != 2 {
+		t.Fatalf("the second publish answered version %d, want 2", second.Artifact.Version)
+	}
+	if next := nextVersion(); next != "2" {
+		t.Fatalf("the event stream on the outpost announced version %s, want 2", next)
+	}
+}

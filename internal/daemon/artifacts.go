@@ -1,0 +1,630 @@
+package daemon
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/victorarias/attn/internal/artifactsnap"
+	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/shortid"
+	"github.com/victorarias/attn/internal/store"
+)
+
+const (
+	artifactIDPrefix     = "art-"
+	artifactAddressStart = "attn://artifact/"
+	artifactChannel      = "artifact"
+	artifactPublishPath  = "/publish"
+	artifactPublishMeta  = "Attn-Artifact-Publish"
+	artifactPolicy       = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'"
+)
+
+var (
+	artifactNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	artifactNameRun     = regexp.MustCompile(`[^a-z0-9]+`)
+	artifactHostPattern = regexp.MustCompile(`^(art-[0-9a-z]+)\.localhost$`)
+)
+
+type artifactChanged struct {
+	Version   int  `json:"version"`
+	Withdrawn bool `json:"withdrawn,omitempty"`
+}
+
+type artifactPublish struct {
+	Session protocol.SessionID `json:"session"`
+	Profile string             `json:"profile"`
+	Name    string             `json:"name"`
+	States  []string           `json:"states"`
+	Width   int                `json:"width"`
+}
+
+type artifactRefusal struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Fix     string `json:"fix,omitempty"`
+}
+
+func (d *Daemon) artifactCommands() map[string]command.Handler {
+	return map[string]command.Handler{
+		"artifact publish":  command.Typed(d.runArtifactPublish),
+		"artifact list":     command.Typed(d.runArtifactList),
+		"artifact show":     command.Typed(d.runArtifactShow),
+		"artifact withdraw": command.Typed(d.runArtifactWithdraw),
+	}
+}
+
+func artifactsDir(id string) string {
+	return filepath.Join(config.DataDir(), "artifacts", id)
+}
+
+func artifactFile(id, sha string) string {
+	return filepath.Join(artifactsDir(id), sha+".html")
+}
+
+func artifactAddress(id string) string { return artifactAddressStart + id }
+
+func artifactSummary(a store.Artifact) protocol.ArtifactSummary {
+	latest := a.Latest()
+	kept := 0
+	for _, v := range a.Versions {
+		kept += v.Bytes
+	}
+	return protocol.ArtifactSummary{
+		ID: a.ID, Name: a.Name, Address: artifactAddress(a.ID),
+		OwnerSeedID: optionalText(a.Owner.SeedID), OwnerSessionID: optionalText(a.Owner.SessionID),
+		Version: latest.Version, Bytes: latest.Bytes, KeptBytes: kept, States: latest.States, Width: optionalInt(latest.Width),
+	}
+}
+
+func optionalInt(n int) *int {
+	if n == 0 {
+		return nil
+	}
+	return &n
+}
+
+func artifactName(given, path string) (string, error) {
+	if given != "" {
+		if !artifactNamePattern.MatchString(given) {
+			return "", command.Refuse(command.CodeBadName, "%q is not an artifact name: lowercase letters, digits and dashes, at most 64", given)
+		}
+		return given, nil
+	}
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	name := strings.Trim(artifactNameRun.ReplaceAllString(strings.ToLower(base), "-"), "-")
+	if len(name) > 64 {
+		name = strings.Trim(name[:64], "-")
+	}
+	if !artifactNamePattern.MatchString(name) {
+		return "", command.Refuse(command.CodeBadName, "the file name %q gives no artifact name; pass one", filepath.Base(path))
+	}
+	return name, nil
+}
+
+func artifactStates(given string) []string {
+	if strings.TrimSpace(given) == "" {
+		return nil
+	}
+	states := []string{}
+	for _, state := range strings.Split(given, ",") {
+		if state = strings.TrimPrefix(strings.TrimSpace(state), "#"); state != "" {
+			states = append(states, state)
+		}
+	}
+	return states
+}
+
+func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a command.ArtifactPublishArgs) (any, error) {
+	if !d.on(setting.ArtifactsEnabled) {
+		return nil, setting.ArtifactsEnabled.Refusal()
+	}
+	path, found, err := d.callerPath(ctx, c, callerFile("path", a.Path))
+	if err != nil {
+		return nil, err
+	}
+	name, err := artifactName(a.Name, path)
+	if err != nil {
+		return nil, err
+	}
+	body, warnings, err := artifactsnap.Snapshot(path)
+	if err != nil {
+		return nil, fmt.Errorf("artifact publish: %w", err)
+	}
+	if len(body) > artifactsnap.MaxBytes {
+		return nil, command.Refuse(command.CodeTooLarge, "max_artifact_bytes=%d (%d MiB), and %s with what it loads holds %d bytes", artifactsnap.MaxBytes, artifactsnap.MaxBytes>>20, filepath.Base(path), len(body))
+	}
+	if len(body) > artifactsnap.WarnBytes {
+		warnings = append(warnings, fmt.Sprintf("the artifact holds %.1f MiB, so it reaches a phone slowly", float64(len(body))/(1<<20)))
+	}
+	request := artifactPublish{Session: c.Session, Profile: c.Profile, Name: name, States: artifactStates(a.States), Width: int(protocol.Deref(a.Width))}
+	var result protocol.ArtifactPublishResult
+	if d.enrollmentStatus().IsOutpost() {
+		result, err = d.publishArtifactOnHome(ctx, request, body)
+	} else {
+		result, err = d.publishArtifact(request, body)
+	}
+	if err != nil {
+		return nil, err
+	}
+	result.Warnings = append(warnings, result.Warnings...)
+	return found.explain(result, nil)
+}
+
+func (d *Daemon) artifactOwner(session protocol.SessionID) (store.ArtifactOwner, error) {
+	if session == "" {
+		return store.ArtifactOwner{}, command.Refuse(command.CodeUsage, "an artifact belongs to the seed a session tends or to the session; run this from an agent's session, or pass --session")
+	}
+	if seed, ok := d.tendedStakeOf(session); ok {
+		return store.ArtifactOwner{SeedID: seed.ID}, nil
+	}
+	return store.ArtifactOwner{SessionID: string(session)}, nil
+}
+
+func (d *Daemon) publishArtifact(p artifactPublish, body []byte) (protocol.ArtifactPublishResult, error) {
+	owner, err := d.artifactOwner(p.Session)
+	if err != nil {
+		return protocol.ArtifactPublishResult{}, err
+	}
+	profile := p.Profile
+	if profile == "" {
+		profile = d.profileOfSession(p.Session)
+	}
+	id, err := shortid.New(artifactIDPrefix)
+	if err != nil {
+		return protocol.ArtifactPublishResult{}, err
+	}
+	sum := sha256.Sum256(body)
+	sha := hex.EncodeToString(sum[:])
+	keep := func(id string) error {
+		if err := os.MkdirAll(artifactsDir(id), 0o700); err != nil {
+			return err
+		}
+		staged := artifactFile(id, sha) + ".new"
+		if err := os.WriteFile(staged, body, 0o600); err != nil {
+			return err
+		}
+		return os.Rename(staged, artifactFile(id, sha))
+	}
+	artifact, unchanged, err := d.store.PublishArtifact(store.ArtifactPublish{
+		NewID: id, ProfileID: profile, Owner: owner, Name: p.Name, SHA256: sha, Bytes: len(body),
+		States: p.States, Width: p.Width, By: string(p.Session), At: time.Now(),
+	}, keep, artifactChangedFact)
+	if err != nil {
+		return protocol.ArtifactPublishResult{}, err
+	}
+	if !unchanged {
+		d.announceCommitted()
+	}
+	return protocol.ArtifactPublishResult{Artifact: artifactSummary(artifact), Unchanged: unchanged, Warnings: []string{}}, nil
+}
+
+func artifactChangedFact(a store.Artifact) store.BusEvent {
+	return busFactJSON(FactArtifactChanged, a.ID, artifactChanged{Version: a.Latest().Version, Withdrawn: !a.WithdrawnAt.IsZero()})
+}
+
+func (d *Daemon) callerArtifact(c command.Caller, named string) (store.Artifact, error) {
+	notFound := command.Refuse(command.CodeNotFound, "no artifact %s among yours", named)
+	if strings.HasPrefix(named, artifactIDPrefix) {
+		a, err := d.store.Artifact(named)
+		if errors.Is(err, store.ErrArtifactNotFound) || err == nil && (!a.WithdrawnAt.IsZero() || c.Profile != "" && a.ProfileID != c.Profile) {
+			return store.Artifact{}, notFound
+		}
+		return a, err
+	}
+	owner, err := d.artifactOwner(c.Session)
+	if err != nil {
+		return store.Artifact{}, err
+	}
+	profile := c.Profile
+	if profile == "" {
+		profile = d.profileOfSession(c.Session)
+	}
+	a, err := d.store.LiveArtifact(profile, owner, named)
+	if errors.Is(err, store.ErrArtifactNotFound) {
+		return store.Artifact{}, notFound
+	}
+	return a, err
+}
+
+func (d *Daemon) runArtifactList(_ context.Context, c command.Caller, _ command.ArtifactListArgs) (any, error) {
+	if !d.on(setting.ArtifactsEnabled) {
+		return nil, setting.ArtifactsEnabled.Refusal()
+	}
+	profile := c.Profile
+	if profile == "" {
+		profile = d.profileOfSession(c.Session)
+	}
+	artifacts, err := d.store.LiveArtifacts(profile)
+	if err != nil {
+		return nil, err
+	}
+	out := protocol.ArtifactListResult{Artifacts: []protocol.ArtifactSummary{}}
+	for _, a := range artifacts {
+		out.Artifacts = append(out.Artifacts, artifactSummary(a))
+	}
+	return out, nil
+}
+
+func (d *Daemon) runArtifactShow(_ context.Context, c command.Caller, a command.ArtifactShowArgs) (any, error) {
+	if !d.on(setting.ArtifactsEnabled) {
+		return nil, setting.ArtifactsEnabled.Refusal()
+	}
+	artifact, err := d.callerArtifact(c, a.Artifact)
+	if err != nil {
+		return nil, err
+	}
+	out := protocol.ArtifactShowResult{Artifact: artifactSummary(artifact), Versions: []protocol.ArtifactVersionSummary{}}
+	for _, v := range artifact.Versions {
+		out.Versions = append(out.Versions, protocol.ArtifactVersionSummary{
+			Version: v.Version, Bytes: v.Bytes, States: v.States, Width: optionalInt(v.Width),
+			PublishedBy: optionalText(v.PublishedBy), PublishedAt: v.PublishedAt.Format(time.RFC3339),
+		})
+	}
+	return out, nil
+}
+
+func (d *Daemon) mayWithdrawArtifact(session protocol.SessionID, a store.Artifact) bool {
+	if session == "" {
+		return true
+	}
+	for _, v := range a.Versions {
+		if v.PublishedBy == string(session) {
+			return true
+		}
+	}
+	if a.Owner.SeedID == "" {
+		return false
+	}
+	seed, _, err := d.readSeed(a.Owner.SeedID)
+	return err == nil && seed.Tender == d.partyOfSession(session)
+}
+
+func (d *Daemon) runArtifactWithdraw(_ context.Context, c command.Caller, a command.ArtifactWithdrawArgs) (any, error) {
+	if !d.on(setting.ArtifactsEnabled) {
+		return nil, setting.ArtifactsEnabled.Refusal()
+	}
+	artifact, err := d.callerArtifact(c, a.Artifact)
+	if err != nil {
+		return nil, err
+	}
+	if !d.mayWithdrawArtifact(c.Session, artifact) {
+		return nil, command.Refuse(command.CodeNotYours, "artifact %s is not yours to withdraw: its publisher, the tender of its seed or the user may", artifact.Name)
+	}
+	withdrawn, err := d.store.WithdrawArtifact(artifact.ID, time.Now(), artifactChangedFact)
+	if err != nil {
+		return nil, err
+	}
+	d.announceCommitted()
+	if err := os.RemoveAll(artifactsDir(artifact.ID)); err != nil {
+		d.logf("artifact withdraw: remove %s: %v", artifactsDir(artifact.ID), err)
+	}
+	return protocol.ArtifactWithdrawResult{Artifact: artifactSummary(withdrawn)}, nil
+}
+
+func artifactHostID(host string) (string, bool) {
+	match := artifactHostPattern.FindStringSubmatch(normalizeWSHost(host))
+	if match == nil {
+		return "", false
+	}
+	return match[1], true
+}
+
+// artifactHosts answers an artifact's own address and hands every other request to next.
+func (d *Daemon) artifactHosts(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, ok := artifactHostID(r.Host)
+		switch {
+		case !ok:
+			next.ServeHTTP(w, r)
+		case d.enrollmentStatus().IsOutpost():
+			d.relayArtifactToHome(w, r)
+		default:
+			d.serveArtifact(w, r, id)
+		}
+	})
+}
+
+func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string) {
+	setNoStoreHeaders(w.Header())
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if r.URL.Path == "/favicon.ico" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "an artifact's address only serves the artifact", http.StatusMethodNotAllowed)
+		return
+	}
+	if !d.on(setting.ArtifactsEnabled) {
+		http.Error(w, "artifacts are off: "+setting.ArtifactsEnabled.Refusal().Error(), http.StatusNotFound)
+		return
+	}
+	artifact, err := d.store.Artifact(id)
+	switch {
+	case errors.Is(err, store.ErrArtifactNotFound):
+		http.Error(w, "no artifact "+id, http.StatusNotFound)
+		return
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	case !artifact.WithdrawnAt.IsZero():
+		http.Error(w, "artifact "+artifact.Name+" was withdrawn", http.StatusGone)
+		return
+	}
+	version := artifact.Latest()
+	switch {
+	case r.URL.Path == "/":
+	case r.URL.Path == "/events":
+		d.serveArtifactEvents(w, r, artifact)
+		return
+	case strings.HasPrefix(r.URL.Path, "/v/"):
+		n, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/v/"))
+		var ok bool
+		if version, ok = artifact.Version(n); err != nil || !ok {
+			http.Error(w, fmt.Sprintf("artifact %s has versions 1 to %d", artifact.Name, len(artifact.Versions)), http.StatusNotFound)
+			return
+		}
+	default:
+		http.Error(w, "an artifact's address only serves the artifact", http.StatusNotFound)
+		return
+	}
+	body, err := os.ReadFile(artifactFile(artifact.ID, version.SHA256))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", artifactPolicy)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Attn-Artifact-Version", strconv.Itoa(version.Version))
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	if r.Method == http.MethodGet {
+		_, _ = w.Write(body)
+	}
+}
+
+func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, artifact store.Artifact) {
+	changes := make(chan artifactChanged, 8)
+	unsubscribe := d.eventBus.Subscribe(bus.Filter{FactArtifactChanged}, func(ev bus.Event) {
+		if ev.Subject != artifact.ID {
+			return
+		}
+		if change, ok := decodeFact[artifactChanged](d, ev); ok {
+			select {
+			case changes <- change:
+			default:
+			}
+		}
+	})
+	defer unsubscribe()
+	w.Header().Set("Content-Type", "text/event-stream")
+	flusher := http.NewResponseController(w)
+	send := func(change artifactChanged) bool {
+		event := "version"
+		if change.Withdrawn {
+			event = "withdrawn"
+		}
+		_, err := fmt.Fprintf(w, "event: %s\ndata: %d\n\n", event, change.Version)
+		return err == nil && flusher.Flush() == nil && !change.Withdrawn
+	}
+	if !send(artifactChanged{Version: artifact.Latest().Version}) {
+		return
+	}
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-d.life.Context().Done():
+			return
+		case change := <-changes:
+			if !send(change) {
+				return
+			}
+		}
+	}
+}
+
+func (d *Daemon) openArtifactChannel(ctx context.Context) (ssh.Channel, error) {
+	home := d.homeBridge()
+	if home == nil {
+		return nil, errors.New("the home is unreachable, and artifacts are kept there")
+	}
+	channel, requests, err := home.Open(ctx, artifactChannel, nil)
+	if err != nil {
+		return nil, err
+	}
+	goTransport(func() { ssh.DiscardRequests(requests) })
+	return channel, nil
+}
+
+func (d *Daemon) homeArtifactRoundTrip(r *http.Request) (*http.Response, func(), error) {
+	channel, err := d.openArtifactChannel(r.Context())
+	if err != nil {
+		return nil, nil, err
+	}
+	stop := context.AfterFunc(r.Context(), func() { _ = channel.Close() })
+	done := func() {
+		stop()
+		_ = channel.Close()
+	}
+	if err := r.Write(channel); err != nil {
+		done()
+		return nil, nil, err
+	}
+	answer, err := http.ReadResponse(bufio.NewReader(channel), r)
+	if err != nil {
+		done()
+		return nil, nil, err
+	}
+	return answer, done, nil
+}
+
+func (d *Daemon) relayArtifactToHome(w http.ResponseWriter, r *http.Request) {
+	out := r.Clone(r.Context())
+	out.RequestURI = ""
+	answer, done, err := d.homeArtifactRoundTrip(out)
+	if err != nil {
+		http.Error(w, "artifact: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer done()
+	defer answer.Body.Close()
+	for key, values := range answer.Header {
+		w.Header()[key] = values
+	}
+	w.WriteHeader(answer.StatusCode)
+	flusher := http.NewResponseController(w)
+	buffer := make([]byte, 64<<10)
+	for {
+		n, err := answer.Body.Read(buffer)
+		if n > 0 {
+			if _, werr := w.Write(buffer[:n]); werr != nil {
+				return
+			}
+			_ = flusher.Flush()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (d *Daemon) publishArtifactOnHome(ctx context.Context, p artifactPublish, body []byte) (protocol.ArtifactPublishResult, error) {
+	meta, err := json.Marshal(p)
+	if err != nil {
+		return protocol.ArtifactPublishResult{}, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://home"+artifactPublishPath, strings.NewReader(string(body)))
+	if err != nil {
+		return protocol.ArtifactPublishResult{}, err
+	}
+	request.Header.Set(artifactPublishMeta, string(meta))
+	answer, done, err := d.homeArtifactRoundTrip(request)
+	if err != nil {
+		return protocol.ArtifactPublishResult{}, fmt.Errorf("artifact publish: %w", err)
+	}
+	defer done()
+	defer answer.Body.Close()
+	if answer.StatusCode != http.StatusOK {
+		var refusal artifactRefusal
+		if err := json.NewDecoder(answer.Body).Decode(&refusal); err != nil {
+			return protocol.ArtifactPublishResult{}, fmt.Errorf("artifact publish: the home answered %s", answer.Status)
+		}
+		if refusal.Code == "" {
+			return protocol.ArtifactPublishResult{}, errors.New(refusal.Message)
+		}
+		return protocol.ArtifactPublishResult{}, &command.Refusal{Code: refusal.Code, Message: refusal.Message, Fix: refusal.Fix}
+	}
+	var result protocol.ArtifactPublishResult
+	return result, json.NewDecoder(answer.Body).Decode(&result)
+}
+
+func (d *Daemon) artifactBridgeHandler(machine string) func(*bridge.Conn, ssh.NewChannel) {
+	return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+		if !d.life.Go("artifactRelay", func() { d.serveArtifactChannel(machine, conn, incoming) }) {
+			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+		}
+	}
+}
+
+func (d *Daemon) serveArtifactChannel(machine string, conn *bridge.Conn, incoming ssh.NewChannel) {
+	if !d.isOutpostConn(machine, conn) {
+		_ = incoming.Reject(ssh.Prohibited, "outpost bridge was replaced")
+		return
+	}
+	served, relay, err := socketPair()
+	if err != nil {
+		_ = incoming.Reject(ssh.ResourceShortage, err.Error())
+		return
+	}
+	defer relay.Close()
+	channel, requests, err := incoming.Accept()
+	if err != nil {
+		_ = served.Close()
+		return
+	}
+	defer channel.Close()
+	goTransport(func() { ssh.DiscardRequests(requests) })
+	stop := context.AfterFunc(conn.Context(), func() { _ = relay.Close() })
+	defer stop()
+	received := make(chan struct{})
+	goTransport(func() {
+		defer close(received)
+		_, _ = io.Copy(relay, channel)
+		_ = relay.CloseWrite()
+	})
+	sent := make(chan struct{})
+	goTransport(func() {
+		defer close(sent)
+		_, _ = io.Copy(channel, relay)
+	})
+	server := &http.Server{Handler: http.HandlerFunc(d.serveArtifactForOutpost), ConnContext: func(ctx context.Context, _ net.Conn) context.Context { return ctx }}
+	_ = server.Serve(newOneConnListener(served))
+	<-sent
+	_ = channel.Close()
+	<-received
+}
+
+func (d *Daemon) serveArtifactForOutpost(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Connection", "close")
+	if id, ok := artifactHostID(r.Host); ok {
+		d.serveArtifact(w, r, id)
+		return
+	}
+	if r.Method != http.MethodPost || r.URL.Path != artifactPublishPath {
+		http.Error(w, "the artifact channel serves artifacts and publishes", http.StatusNotFound)
+		return
+	}
+	refuse := func(err error) {
+		var refusal *command.Refusal
+		answer := artifactRefusal{Message: err.Error()}
+		if errors.As(err, &refusal) {
+			answer = artifactRefusal{Code: refusal.Code, Message: refusal.Message, Fix: refusal.Fix}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(answer)
+	}
+	var p artifactPublish
+	if err := json.Unmarshal([]byte(r.Header.Get(artifactPublishMeta)), &p); err != nil {
+		refuse(err)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, artifactsnap.MaxBytes+1))
+	if err != nil {
+		refuse(err)
+		return
+	}
+	if len(body) > artifactsnap.MaxBytes {
+		refuse(command.Refuse(command.CodeTooLarge, "max_artifact_bytes=%d", artifactsnap.MaxBytes))
+		return
+	}
+	result, err := d.publishArtifact(p, body)
+	if err != nil {
+		refuse(err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(result)
+}

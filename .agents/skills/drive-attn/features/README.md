@@ -368,6 +368,7 @@ whose recipe ran live says so here. A Linux audit pass at `5cb276c3a`, on a name
 - [Agent guidance](agent-guidance.md) (agents): What attn tells the agents it runs: session instructions, the attn map, references and prompts.
 - [Agent tools](agent-tools.md) (agents): Agents call attn through MCP tools instead of the attn CLI.
 - [Document store](doc-store.md) (agents): Collections of documents with live queries, for agents and plugins.
+- [Artifacts](artifacts.md) (agents): An agent publishes a self-contained web page to the home, and an ask links to it.
 - [Vents](vents.md) (agents): Agents report what got in their way, for the user to review later, like a bug report.
 - [Vision check](vision-check.md) (agents): Ask a model one question about an image.
 - [Model calls](model-calls.md) (people): A paired program calls a model through attn with its own instructions and input, answered by the model call spare while in use; `attn model log` lists every model call attn makes, with its task and cost.

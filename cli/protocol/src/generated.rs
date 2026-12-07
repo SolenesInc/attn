@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "44816a11dab6";
+pub const PROTOCOL_VERSION: &str = "0589ddd07cd0";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -425,6 +425,57 @@ impl ApprovePRMessage {
             ..Self::default()
         }
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactListResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub artifacts: Vec<ArtifactSummary>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactPublishResult {
+    pub artifact: ArtifactSummary,
+    pub unchanged: bool,
+    #[serde(deserialize_with = "null_as_default")]
+    pub warnings: Vec<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactShowResult {
+    pub artifact: ArtifactSummary,
+    #[serde(deserialize_with = "null_as_default")]
+    pub versions: Vec<ArtifactVersionSummary>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactSummary {
+    pub address: String,
+    pub bytes: i64,
+    pub id: String,
+    pub kept_bytes: i64,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_seed_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_session_id: Option<String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub states: Vec<String>,
+    pub version: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactVersionSummary {
+    pub bytes: i64,
+    pub published_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_by: Option<String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub states: Vec<String>,
+    pub version: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactWithdrawResult {
+    pub artifact: ArtifactSummary,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Ask {

@@ -5,7 +5,6 @@ commands:
     summary: print the map of what attn can do, or a capability's rules
     map:
       rows:
-        - {need: "Read a capability's rules", tools: [skill]}
         - {need: "Write more than a few sentences for a reader", tools: [skill], references: [showing]}
     runs: here
     grant: any

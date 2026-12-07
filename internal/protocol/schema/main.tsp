@@ -1729,6 +1729,49 @@ model JournalAppendResult {
   hash: string;
 }
 
+// ArtifactVersionSummary is one published version of an artifact.
+model ArtifactVersionSummary {
+  version: int32;
+  bytes: int32;
+  states: string[];
+  width?: int32; // the design width the publisher gave
+  published_by?: string; // the session that published it
+  published_at: string; // ISO timestamp
+}
+
+// ArtifactSummary is an artifact as its latest version shows it.
+model ArtifactSummary {
+  id: string;
+  name: string;
+  address: string; // attn://artifact/<id>, the link an ask gives
+  owner_seed_id?: string;
+  owner_session_id?: string;
+  version: int32;
+  bytes: int32; // the latest version's size
+  kept_bytes: int32; // every kept version's size together
+  states: string[];
+  width?: int32;
+}
+
+model ArtifactPublishResult {
+  artifact: ArtifactSummary;
+  unchanged: boolean; // the bytes were the latest version's, so nothing was added
+  warnings: string[];
+}
+
+model ArtifactListResult {
+  artifacts: ArtifactSummary[];
+}
+
+model ArtifactShowResult {
+  artifact: ArtifactSummary;
+  versions: ArtifactVersionSummary[];
+}
+
+model ArtifactWithdrawResult {
+  artifact: ArtifactSummary;
+}
+
 enum NotebookEditOutcome {
   applied, // the note holds the replacement, and its file did when the command answered
   suggested, // the replacement waits in the note as a suggestion for the user

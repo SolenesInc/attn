@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"github.com/victorarias/attn/internal/artifactsnap"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +36,8 @@ var catalogValues = map[string]string{
 	"max_inbox":               fmt.Sprint(inbox.MaxInboxLimit),
 	"vent_text_limit":         fmt.Sprint(analytics.VentTextLimit),
 	"ask_reference_rules":     prompts.RenderText("ask", "rules", nil),
+	"max_artifact_mib":        fmt.Sprint(artifactsnap.MaxBytes >> 20),
+	"warn_artifact_mib":       fmt.Sprint(artifactsnap.WarnBytes >> 20),
 }
 
 var surfaceValues = map[string]map[surface]string{

@@ -1,0 +1,179 @@
+package daemon_test
+
+import (
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+)
+
+const artifactPolicy = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'"
+
+type artifactWorld struct {
+	t    *testing.T
+	w    *world
+	port string
+}
+
+func (a artifactWorld) publish(session, file, html string, args map[string]any) (protocol.ArtifactPublishResult, error) {
+	path := a.w.Path("shop", file)
+	if err := os.WriteFile(path, []byte(html), 0o600); err != nil {
+		a.t.Fatal(err)
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	args["path"] = path
+	var result protocol.ArtifactPublishResult
+	err := a.w.Client().RunCommand("artifact publish", protocol.SessionID(session), args, &result)
+	return result, err
+}
+
+func (a artifactWorld) get(host, method, path string, header map[string]string) (int, http.Header, string) {
+	a.t.Helper()
+	req, err := http.NewRequest(method, "http://127.0.0.1:"+a.port+path, nil)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	req.Host = host + ":" + a.port
+	for key, value := range header {
+		req.Header.Set(key, value)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header, string(body)
+}
+
+func hostOf(id string) string { return id + ".localhost" }
+
+func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	_, port, err := net.SplitHostPort(w.WSAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := artifactWorld{t: t, w: w, port: port}
+	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	agent := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	w.Launched(agent)
+
+	if _, err := a.publish(agent, "off.html", "<p>off</p>", nil); err == nil || !strings.Contains(err.Error(), "artifacts_enabled") {
+		t.Fatalf("publish with artifacts off answered %v, want a refusal naming artifacts_enabled", err)
+	}
+	setSetting(t, app, "artifacts_enabled", "true")
+
+	launcher, err := a.publish(agent, "launcher.html", "<!doctype html><p>launcher v1</p>", map[string]any{"states": "a,#b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := a.publish(agent, "other.html", "<!doctype html><p>other</p>", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if launcher.Artifact.Name != "launcher" || launcher.Artifact.Version != 1 || launcher.Artifact.Address != "attn://artifact/"+launcher.Artifact.ID || strings.Join(launcher.Artifact.States, ",") != "a,b" {
+		t.Fatalf("first publish answered %+v, want launcher version 1 at its attn://artifact address with states a,b", launcher.Artifact)
+	}
+
+	t.Run("the same bytes add no version", func(t *testing.T) {
+		again, err := a.publish(agent, "launcher.html", "<!doctype html><p>launcher v1</p>", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var shown protocol.ArtifactShowResult
+		if err := w.Client().RunCommand("artifact show", protocol.SessionID(agent), map[string]any{"artifact": "launcher"}, &shown); err != nil {
+			t.Fatal(err)
+		}
+		if !again.Unchanged || again.Artifact.ID != launcher.Artifact.ID || len(shown.Versions) != 1 {
+			t.Fatalf("a second publish of the same bytes answered %+v and left %d versions, want unchanged and 1", again, len(shown.Versions))
+		}
+	})
+
+	t.Run("new bytes add a version that keeps the states, and every version stays served", func(t *testing.T) {
+		replaced, err := a.publish(agent, "launcher.html", "<!doctype html><p>launcher v2</p>", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if replaced.Unchanged || replaced.Artifact.ID != launcher.Artifact.ID || replaced.Artifact.Version != 2 || strings.Join(replaced.Artifact.States, ",") != "a,b" {
+			t.Fatalf("a publish of new bytes answered %+v, want version 2 of the same artifact with states a,b", replaced)
+		}
+		for path, want := range map[string]string{"/": "launcher v2", "/v/1": "launcher v1", "/v/2": "launcher v2"} {
+			status, header, body := a.get(hostOf(launcher.Artifact.ID), http.MethodGet, path, nil)
+			if status != http.StatusOK || !strings.Contains(body, want) || header.Get("Content-Security-Policy") != artifactPolicy {
+				t.Errorf("GET %s answered %d %q with policy %q, want %q under the artifact policy", path, status, body, header.Get("Content-Security-Policy"), want)
+			}
+		}
+	})
+
+	t.Run("its address serves nothing of the daemon", func(t *testing.T) {
+		host := hostOf(launcher.Artifact.ID)
+		for _, path := range []string{"/ws", "/mcp", "/health", "/agents", "/v/3", "/../" + other.Artifact.ID} {
+			if status, _, body := a.get(host, http.MethodGet, path, nil); status == http.StatusOK || status == http.StatusSwitchingProtocols || strings.Contains(body, "other") {
+				t.Errorf("GET %s on the artifact's address answered %d %q, want a refusal", path, status, body)
+			}
+		}
+		if status, _, _ := a.get(host, http.MethodPost, "/mcp", nil); status != http.StatusMethodNotAllowed {
+			t.Errorf("POST /mcp on the artifact's address answered %d, want 405", status)
+		}
+		if status, _, _ := a.get(host, http.MethodGet, "/favicon.ico", nil); status != http.StatusNoContent {
+			t.Errorf("GET /favicon.ico answered %d, want 204", status)
+		}
+	})
+
+	t.Run("the daemon refuses the artifact's origin", func(t *testing.T) {
+		status, _, _ := a.get("127.0.0.1", http.MethodGet, "/ws", map[string]string{
+			"Origin": "http://" + hostOf(launcher.Artifact.ID) + ":" + port, "Connection": "Upgrade", "Upgrade": "websocket",
+			"Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+		})
+		if status != http.StatusForbidden {
+			t.Fatalf("/ws with the artifact's Origin answered %d, want 403", status)
+		}
+	})
+
+	t.Run("each artifact has its own origin and serves only its own bytes", func(t *testing.T) {
+		_, _, mine := a.get(hostOf(other.Artifact.ID), http.MethodGet, "/", nil)
+		_, _, theirs := a.get(hostOf(other.Artifact.ID), http.MethodGet, "/v/2", nil)
+		if !strings.Contains(mine, "other") || strings.Contains(theirs, "launcher") {
+			t.Fatalf("the other artifact's address served %q and %q, want only its own bytes", mine, theirs)
+		}
+	})
+
+	t.Run("an artifact over the limit is refused and changes nothing", func(t *testing.T) {
+		huge := "<!doctype html><p>" + strings.Repeat("x", 12<<20) + "</p>"
+		if _, err := a.publish(agent, "launcher.html", huge, nil); err == nil || !strings.Contains(err.Error(), "max_artifact_bytes") {
+			t.Fatalf("a 12 MiB publish answered %v, want a refusal naming max_artifact_bytes", err)
+		}
+		_, _, body := a.get(hostOf(launcher.Artifact.ID), http.MethodGet, "/", nil)
+		if !strings.Contains(body, "launcher v2") {
+			t.Fatalf("after a refused publish the artifact serves %q, want version 2", body)
+		}
+	})
+
+	t.Run("a withdrawn artifact is gone", func(t *testing.T) {
+		var withdrawn protocol.ArtifactWithdrawResult
+		if err := w.Client().RunCommand("artifact withdraw", protocol.SessionID(agent), map[string]any{"artifact": "launcher"}, &withdrawn); err != nil {
+			t.Fatal(err)
+		}
+		if status, _, _ := a.get(hostOf(launcher.Artifact.ID), http.MethodGet, "/v/1", nil); status != http.StatusGone {
+			t.Fatalf("a withdrawn artifact answered %d, want 410", status)
+		}
+		var listed protocol.ArtifactListResult
+		if err := w.Client().RunCommand("artifact list", protocol.SessionID(agent), map[string]any{}, &listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Artifacts) != 1 || listed.Artifacts[0].Name != "other" {
+			t.Fatalf("artifact list shows %+v, want only other", listed.Artifacts)
+		}
+	})
+}

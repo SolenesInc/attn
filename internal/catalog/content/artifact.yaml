@@ -1,0 +1,74 @@
+# The artifact family. Write each doc for both surfaces, as seed.yaml says.
+groups:
+  - name: artifact
+    usage: "<command>"
+    summary: "publish a web page the user opens from an ask"
+    map:
+      setting: artifacts_enabled
+      rows:
+        - {need: "Publish a web page an ask links to", tools: [artifact_publish, artifact_list, artifact_withdraw]}
+    doc: |
+      An artifact is one self-contained HTML file you publish to the home. The user opens it from an ask on any machine and on the phone, with your session closed. Publishing again under the same name adds a version, and an open artifact offers the user the new one. Names are unique among the artifacts of the seed you tend, or of your session when you tend none. attn keeps every version until the artifact is withdrawn. Requires the experimental setting `artifacts_enabled`.
+    flags:
+      - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
+    sections:
+      - title: Publishing
+        commands: [artifact publish, artifact withdraw]
+      - title: Reading
+        commands: [artifact list, artifact show]
+
+commands:
+  - name: artifact publish
+    summary: publish an HTML file as an artifact, or a new version of one
+    runs: here
+    grant: full
+    effect: record
+    doc: |
+      Folds the HTML file at `path` and the images, stylesheets, scripts, audio and video it loads by relative path into one file, and publishes it to the home. The result's `address`, such as attn://artifact/art-7k3f9m2x8q, is the link an ask gives; add a state as its fragment, as in attn://artifact/art-7k3f9m2x8q#b. Publishing new bytes under a name you already used adds a version; the same bytes add nothing and answer `unchanged`. A publish that gives no `states` or `width` keeps the last version's. `warnings` names each link to another file, which is dead in the artifact, and each file the page names that is missing. An artifact holds at most {max_artifact_mib} MiB; above {warn_artifact_mib} MiB it warns, because it reaches a phone slowly. The artifact cannot load anything from the network, so web fonts fall back to the system's.
+    args:
+      - {name: path, type: path, cli: pos, required: true, placeholder: "<file.html>", doc: "the HTML file to publish"}
+      - {name: name, type: name, cli: "--name", doc: "the artifact's name: lowercase letters, digits and dashes; the file's name by default"}
+      - {name: states, type: text, cli: "--states", placeholder: "<a,b>", doc: "the states an ask can link to, comma-separated, each a fragment the page reads from location.hash"}
+      - {name: width, type: pixels, cli: "--width", doc: "the width the page is designed for, when it cannot reflow; a phone scales it to fit"}
+    result: ArtifactPublishResult
+    errors:
+      - {code: too_large, fix: "Make the page smaller: inline smaller images, or link a large video instead of carrying it."}
+      - {code: bad_name, usage: true, fix: "Pass {name} with lowercase letters, digits and dashes."}
+    examples:
+      - {path: launcher.html, states: "a,b"}
+
+  - name: artifact list
+    summary: list this profile's artifacts with their sizes
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Lists the profile's artifacts that are not withdrawn: each one's name, address, owner, latest version, its size, and the size of every version kept.
+    result: ArtifactListResult
+
+  - name: artifact show
+    summary: show one artifact and its versions
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Shows the artifact named `artifact` among those of the seed you tend, or of your session, or the artifact with that id, with every version: its number, size, states, width and when it was published.
+    args:
+      - {name: artifact, type: name, cli: pos, required: true, placeholder: "<name|id>", doc: "the artifact's name or its id"}
+    result: ArtifactShowResult
+    errors:
+      - {code: not_found, fix: "Name an artifact artifact_list shows."}
+
+  - name: artifact withdraw
+    summary: withdraw an artifact and delete every version
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Withdraws the artifact named `artifact` among those of the seed you tend, or of your session, or the artifact with that id, and deletes every version. An ask that links to it shows it is gone. Its publisher, the tender of its seed, and the user may withdraw it.
+    args:
+      - {name: artifact, type: name, cli: pos, required: true, placeholder: "<name|id>", doc: "the artifact's name or its id"}
+    result: ArtifactWithdrawResult
+    errors:
+      - {code: not_found, fix: "Name an artifact artifact_list shows."}
+      - {code: not_yours, fix: "Ask the artifact's publisher or the tender of its seed to withdraw it."}

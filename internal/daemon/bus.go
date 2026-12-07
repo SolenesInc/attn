@@ -14,6 +14,7 @@ import (
 
 const (
 	FactSessionRegistered             = "session.registered"
+	FactArtifactChanged               = "artifact.changed"
 	FactSessionReregistered           = "session.reregistered"
 	FactSessionStateChanged           = "session.state.changed"
 	FactSessionLaunchChanged          = "session.launch.changed"

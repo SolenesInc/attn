@@ -3,6 +3,7 @@ CREATE UNIQUE INDEX desktops_one_home ON desktops(profile_id) WHERE kind = 'home
 CREATE INDEX idx_analytics_outbox_at ON analytics_outbox(at);
 CREATE INDEX idx_analytics_outbox_stream ON analytics_outbox(stream, id);
 CREATE INDEX idx_analytics_outbox_unsent ON analytics_outbox(id) WHERE sent_at IS NULL;
+CREATE UNIQUE INDEX idx_artifacts_live_name ON artifacts(profile_id, ifnull(owner_seed_id, ''), ifnull(owner_session_id, ''), name) WHERE withdrawn_at_ms IS NULL;
 CREATE UNIQUE INDEX idx_automation_bindings_active ON automation_continuity_bindings(definition_id, continuity_key) WHERE status='active';
 CREATE INDEX idx_automation_bindings_seed_active ON automation_continuity_bindings(definition_id,seed_id) WHERE status='active' AND seed_id<>'';
 CREATE INDEX idx_automation_review_edges_host ON automation_review_request_edges(definition_id, host, active);
@@ -61,6 +62,8 @@ CREATE TABLE adapter_terminals ( terminal_id TEXT PRIMARY KEY, owner TEXT NOT NU
 CREATE TABLE analytics_builds ( id INTEGER PRIMARY KEY, build TEXT NOT NULL UNIQUE );
 CREATE TABLE analytics_outbox ( id INTEGER PRIMARY KEY, stream TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, record TEXT NOT NULL, sent_at TEXT, build_id INTEGER REFERENCES analytics_builds(id), UNIQUE (stream, seq) );
 CREATE TABLE analytics_sequences ( stream TEXT PRIMARY KEY, seq INTEGER NOT NULL );
+CREATE TABLE artifact_versions ( artifact_id TEXT NOT NULL REFERENCES artifacts(id), version INTEGER NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, states TEXT NOT NULL, width INTEGER NOT NULL, published_by TEXT NOT NULL, published_at_ms INTEGER NOT NULL, PRIMARY KEY (artifact_id, version) );
+CREATE TABLE artifacts ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, owner_seed_id TEXT, owner_session_id TEXT, name TEXT NOT NULL, created_at_ms INTEGER NOT NULL, withdrawn_at_ms INTEGER, CHECK ((owner_seed_id IS NULL) != (owner_session_id IS NULL)) );
 CREATE TABLE ask_amendments ( ask_id TEXT NOT NULL, seq INTEGER NOT NULL, markdown TEXT NOT NULL, amended_at TEXT NOT NULL, PRIMARY KEY (ask_id, seq) );
 CREATE TABLE ask_drafts ( ask_id TEXT NOT NULL PRIMARY KEY, generation INTEGER NOT NULL, draft TEXT NOT NULL, updated_at TEXT NOT NULL );
 CREATE TABLE ask_references ( ask_id TEXT NOT NULL, amendment INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, line INTEGER NOT NULL, PRIMARY KEY (ask_id, amendment, seq) );

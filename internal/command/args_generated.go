@@ -84,6 +84,7 @@ const (
 	CodeNotOnScreen                 = "not_on_screen"
 	CodeNotShown                    = "not_shown"
 	CodeNotStamped                  = "not_stamped"
+	CodeNotYours                    = "not_yours"
 	CodeNoteAndClear                = "note_and_clear"
 	CodeNothingToChange             = "nothing_to_change"
 	CodeNothingToSet                = "nothing_to_set"
@@ -139,6 +140,10 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"agent inbox":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Pass {session}, or run it inside an attn session.", "message_not_found": "Pass the id of a message your inbox notified you about.", "message_not_notified": "Read it after its notification lands."}},
 		"agent msg-status":        {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Pass {session}, or run it inside an attn session.", "message_not_found": "Pass the id agent_msg answered for a message you sent."}},
 		"agent attachment":        {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"artifact publish":        {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"too_large": "Make the page smaller: inline smaller images, or link a large video instead of carrying it.", "bad_name": "Pass {name} with lowercase letters, digits and dashes."}},
+		"artifact list":           {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"artifact show":           {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name an artifact artifact_list shows."}},
+		"artifact withdraw":       {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name an artifact artifact_list shows.", "not_yours": "Ask the artifact's publisher or the tender of its seed to withdraw it."}},
 		"ask":                     {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask list":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask show":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -368,6 +373,24 @@ type AgentAttachmentArgs struct {
 	Attachment       string `json:"attachment,omitempty"`
 	QuotedAttachment string `json:"quoted_attachment,omitempty"`
 	Out              string `json:"out,omitempty"`
+}
+
+type ArtifactPublishArgs struct {
+	Path   string `json:"path,omitempty"`
+	Name   string `json:"name,omitempty"`
+	States string `json:"states,omitempty"`
+	Width  *int64 `json:"width,omitempty"`
+}
+
+type ArtifactListArgs struct {
+}
+
+type ArtifactShowArgs struct {
+	Artifact string `json:"artifact,omitempty"`
+}
+
+type ArtifactWithdrawArgs struct {
+	Artifact string `json:"artifact,omitempty"`
 }
 
 type AskArgs struct {

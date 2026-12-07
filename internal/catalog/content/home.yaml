@@ -6,8 +6,7 @@ groups:
     summary: "move the home to a connected outpost, and list its paths that don't work on its machine"
     map:
       rows:
-        - {need: "List the home's paths that don't work on its machine, as after a move", tools: [home_paths]}
-        - {need: "Hand those paths to an agent or a crew member to fix", tools: [home_fix]}
+        - {need: "List or fix the home's paths that broke, as after a move", tools: [home_paths, home_fix]}
     doc: |
       The home is the machine whose daemon owns the sessions, the Garden and the settings. A move gives that role to a connected outpost and makes this machine an outpost of it, keeping every session, terminal and seed.
 
