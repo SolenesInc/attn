@@ -69,7 +69,10 @@ fn view_key(tile: &str) -> String {
     format!("tile.{tile}.view")
 }
 
+/// Pictures the tile at rest: motion still running, such as a row's fill fading to its new
+/// selection after a press, lands first, so the picture shows where the tile is going.
 fn shoot(id: String, place: &TileKey, tx: &mut Tx) {
+    tx.settle();
     tx.capture_subtree(
         view_key(&place.tile),
         move |state: &mut State, taken, tx: &mut Tx| {
@@ -179,28 +182,35 @@ fn press(
         }
     };
     let script = super::script::key(&place.tile);
-    tx.read_layout(
-        view_key(&place.tile),
-        move |state: &mut State, rect, tx: &mut Tx| {
-            let Some([x, y, ..]) = rect else {
-                return answer(state, id, refused("not_shown"));
-            };
-            let at = |p: &ViewTilePoint| [x + p.x as f32, y + p.y as f32];
-            match &pointer {
-                Pointer::Hover(p) => tx.point_in(script, at(p)),
-                Pointer::Press(p) => tx.press_in(script, at(p)),
-                Pointer::Drag(from, to) => tx.drag_in(script, at(from), at(to)),
-            }
-            answer(
-                state,
-                id,
-                ViewTileResultMessage {
-                    success: true,
-                    ..ViewTileResultMessage::new()
-                },
-            );
-        },
-    );
+    let tile = view_key(&place.tile);
+    tx.read_layout(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
+        let Some([x, y, ..]) = rect else {
+            return answer(state, id, refused("not_shown"));
+        };
+        let at = |p: &ViewTilePoint| [x + p.x as f32, y + p.y as f32];
+        match &pointer {
+            Pointer::Hover(p) => tx.point_in(script, at(p)),
+            Pointer::Press(p) => tx.press_in(script, at(p)),
+            Pointer::Drag(from, to) => tx.drag_in(script, at(from), at(to)),
+        }
+        answer_once_given(id, tile, tx);
+    });
+}
+
+/// Answers a pointer press once the frame that gives it to the tile has run: `Tx::press_in` and
+/// its kin queue the input for the next frame, so an answer sent at once lets the agent's next
+/// shot reach the window in that frame and picture the press before it lands.
+fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
+    tx.read_layout(tile, move |state: &mut State, _, _| {
+        answer(
+            state,
+            id,
+            ViewTileResultMessage {
+                success: true,
+                ..ViewTileResultMessage::new()
+            },
+        );
+    });
 }
 
 /// What an agent's press does with the tile's pointer, in points from the tile's top left.

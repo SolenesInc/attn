@@ -713,12 +713,38 @@ impl World {
     /// or settling any follow-up wakes.
     pub fn deliver_one_frame(&mut self, event: impl serde::Serialize) {
         self.daemon.emit(event);
+        self.next_frame();
+    }
+
+    /// Draws one frame without advancing time or settling any follow-up wakes, once the daemon
+    /// has heard everything the app sent and the link has taken in what the daemon sent back:
+    /// a daemon that answers each message before the window's next frame.
+    pub fn next_frame(&mut self) {
+        self.await_heard();
         self.await_delivery();
         let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
         for update in updates {
             self.runtime.update_if(update);
         }
         self.main_frame(0.0);
+    }
+
+    /// Returns once the daemon has heard every message the app's link sent it.
+    fn await_heard(&self) {
+        loop {
+            let seen = self.pulse.count();
+            let (link, daemon) = (self.link().traffic(), self.daemon.traffic());
+            if link.connection != daemon.connection as u64
+                || daemon.cut
+                || link.sent <= daemon.received
+            {
+                return;
+            }
+            assert!(
+                self.pulse.wait_past(seen, STUCK),
+                "the daemon did not hear what the app sent after {STUCK:?}: link {link:?}, daemon {daemon:?}",
+            );
+        }
     }
 
     /// Returns once nothing is in flight: every message each side sent has been handled, the

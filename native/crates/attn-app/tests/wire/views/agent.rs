@@ -468,3 +468,58 @@ fn an_agents_keys_answer_no_confirmation_and_take_no_field() {
     let answer = ask(&mut world, "file", keys(&["Enter", "f"]));
     assert_eq!(answer["missed"], json!(["Enter", "f"]), "{answer}");
 }
+
+/// Rows whose fill moves to the row pressed, as a selected row's fill fades.
+const ROWS: &str = r#"
+local ui = require("@rune/ui")
+local names = { "alpha", "bravo", "charlie" }
+local picked = 1
+return {
+	render = function()
+		local rows = {}
+		for i, name in names do
+			rows[i] = ui.row({ pad = 8, selected = i == picked, onPress = function() picked = i end }, { ui.text(name) })
+		end
+		return ui.col({ w = "full" }, rows)
+	end,
+}
+"#;
+
+#[test]
+fn a_shot_asked_for_the_moment_a_press_is_answered_pictures_the_tile_the_press_left_at_rest() {
+    let mut world = beside_the_keyboard();
+    show(&mut world, scripted(ROWS, two_cards()));
+    let charlie = in_tile(&world, "label", "charlie");
+    world.daemon.on("view_tile_result", |answer| {
+        (answer["request_id"] == "press").then(|| {
+            serde_json::to_value(ViewTileRequestMessage {
+                request_id: "at-once".into(),
+                desktop_id: DESKTOP.into(),
+                tile_id: "m".into(),
+                ..shot()
+            })
+            .unwrap()
+        })
+    });
+
+    world.deliver_one_frame(ViewTileRequestMessage {
+        request_id: "press".into(),
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        action: "press".into(),
+        at: Some(point(charlie)),
+        ..ViewTileRequestMessage::new()
+    });
+    world.next_frame();
+    world.next_frame();
+    world.settle();
+    let at_once = (world.daemon.sent_of("view_tile_result").into_iter())
+        .find(|r| r["request_id"] == "at-once")
+        .expect("the daemon's shot was never answered");
+    let at_rest = ask(&mut world, "at-rest", shot());
+    assert!(at_once["png"].is_string(), "{at_once}");
+    assert!(
+        at_once["png"] == at_rest["png"],
+        "the shot asked for as the press was answered pictures the rows before they rest"
+    );
+}
