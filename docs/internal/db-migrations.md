@@ -48,7 +48,11 @@ or restore a backup taken before the upgrade with `attn db restore`.
   ladder, its migration definitions, or their reachable package-level helpers and types.
   `make check-migrations` compares all of these with `origin/main` and checks that
   merged SQL and Go files keep their paths and contents. CI uses the PR base or
-  the previous push as the baseline.
+  the previous push as the baseline. Because merged migrations are frozen,
+  migration tests follow a rolling upgrade floor covering recent releases
+  (currently `v0.15.0`, roughly three minor releases or 30 days) plus the schema
+  image checks. Build older upgrade checks from static `testdata/` snapshots
+  rather than compiling historical commits.
 - Run `make generate-schema` and commit `internal/store/schema.sql` and
   `internal/store/schema.sqlite.gz` with the migration. CI runs
   `make check-schema` to check that both are current. A new database starts as

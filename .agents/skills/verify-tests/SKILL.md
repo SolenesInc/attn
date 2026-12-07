@@ -47,7 +47,9 @@ first. When you are done, remove the worktree with
 
 ## Judge each test
 
-- Which promise does the test guard? A test that guards none is a finding.
+- Which promise does the test guard, and would a failure be silent or lasting
+  (`docs/internal/testing.md`)? A test for cosmetic layout, exact copy, or a
+  click alias of a tested action is a finding.
 - Is the test the right kind, the first in the order `docs/internal/testing.md`
   gives that can observe the behavior? Does the test fake only what its kind
   allows?
@@ -69,7 +71,8 @@ first. When you are done, remove the worktree with
   own state? A pause or crash point is the one allowed reach inside, when the
   promise is a moment between two steps of one action and the point sets no
   state.
-- For a deleted test, does another test keep the coverage of its promise?
+- For a deleted test, does another test or structural lint keep its coverage,
+  or did the test fall below the materiality bar or rolling migration floor?
 
 ## Report
 

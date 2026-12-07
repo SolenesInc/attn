@@ -3,8 +3,12 @@
 Committed tests guard **promises**: behavior relied on by users, the agents
 attn runs, clients, or a later version reading today's data (protocol,
 durability, CLI, screen, start-cost performance, prompt compatibility fixtures,
-and specified logic). Check throwaway work by running it; keep scratch tests
-out of commits.
+and specified logic). Commit a test only when failure is **silent or lasting**
+(data loss, cross-profile leak, lost user input, hung recovery, or a broken
+protocol or CLI contract). Skip permanent tests for cosmetic layout or wraps,
+exact wording or tooltips, animation timing, and click aliases of tested
+shortcuts. Check throwaway work by running it; keep scratch tests out of
+commits.
 
 See the `write-test` skill (`.agents/skills/write-test`) for harness entry
 points and gotchas, and `AGENTS.md` ("Test safety") for config isolation.
@@ -35,13 +39,15 @@ beyond what the kind allows.
 
 | Order | Kind | Enters / observes | Faked | Budget |
 | --- | --- | --- | --- | --- |
-| 1 | **Wire** (default) | Protocol from one side (real daemon + test client, or real app on windowless Rune `Runtime` + scripted daemon). | Agent binaries, external services, clock, network. | Well under 1 s |
-| 2 | **Stack** | CLI or protocol across real processes (daemon, PTY host/workers, CLI, headless app via `Stack.StartNativeApp`). | Agent binaries, external services, clock. | A few seconds |
-| 3 | **Scenario** | Native input on the packaged app; observes screen, protocol or CLI (never the DB). | Agent binaries, external services, clock. | CI (run locally to develop/repro) |
-| 4 | **Kernel** | One function with a domain spec whose input space is too large for the protocol. Must be a table, corpus, or `rapid` property (never one hand-picked example). Migration tests build pre-migration DBs directly. | Nothing. | Milliseconds |
+| 1 | **Kernel** | One pure function with a domain spec. Write a table, corpus, or `rapid` property (never one hand-picked example). Migration tests follow the rolling upgrade floor in [Database migrations](db-migrations.md). | Nothing. | Milliseconds |
+| 2 | **Wire** (default for stateful behavior) | Protocol from one side (real daemon + test client, or real app on windowless Rune `Runtime` + scripted daemon). | Agent binaries, external services, clock, network. | Well under 1 s |
+| 3 | **Stack** | CLI or protocol across real processes (daemon, PTY host/workers, CLI, headless app via `Stack.StartNativeApp`). Use only for crash, restart, multi-machine, or real-process boundaries. | Agent binaries, external services, clock. | A few seconds |
+| 4 | **Scenario** | Native input on the packaged app; observes screen, protocol or CLI (never the DB). Use only for real pixels, OS windowing, embedded browser, global shortcuts, idle CPU, or self-update. | Agent binaries, external services, clock. | CI (run locally to develop/repro) |
 
-A bug fix adds a regression test at the first kind that reproduces what the
-user saw.
+For a bug fix that guards a silent or lasting failure class, extend an existing
+flow test at the first kind that reproduces what the user saw, or add a
+structural lint (`buslint`, `testlint`, `check-migrations`). Do not commit a
+standalone test for a one-off copy, cosmetic, or type-checked defect.
 
 ### Scenario
 
