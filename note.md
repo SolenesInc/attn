@@ -1,0 +1,1 @@
+In a Notebook note, a comment whose agent was busy (the send was held) now leaves the note's annotation draft when its bar goes away: Escape, a new comment over it, or its tile leaving the desktop. Before, the held comment stayed in the draft and went out to the agent with your next comment (bug f8b438d). Three wire tests guard those ways out.
