@@ -1,0 +1,1 @@
+Adds conditional visibility (`When: <key> = <choice>` / `!= <choice>` with optional lowercase opener keys) and numeric question blocks (`:::question-int` / `:::question-number` with `Min:`, `Max:`, and `Recommended:`) to `attn ask` across the daemon, Home Gateway API 15 (with graceful fallback to `unknown` for older phones), native Rune app, phone app, and agent prompts.
