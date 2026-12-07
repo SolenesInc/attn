@@ -7,6 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/classifier"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -189,5 +190,20 @@ func TestClassifyVerdict(t *testing.T) {
 				t.Fatalf("classifyVerdict() = %+v, want state %q reason %q", got, tc.wantState, tc.wantReason)
 			}
 		})
+	}
+}
+
+func TestClassifyFromMarkerLeavesQuestionWithoutMarkerUnknown(t *testing.T) {
+	noopLog := func(string, ...any) {}
+	cases := []string{
+		"Should I merge this PR now? Please confirm.",
+		"Which option do you prefer? (A or B)?",
+		"Please reply yes or no.",
+	}
+	for _, msg := range cases {
+		got, err := ClassifyFromMarker(noopLog, "test-session", msg)
+		if got != protocol.StateUnknown || !errors.Is(err, headless.ErrRefused) {
+			t.Fatalf("ClassifyFromMarker(%q) = (%q, %v), want (%q, ErrRefused)", msg, got, err, protocol.StateUnknown)
+		}
 	}
 }

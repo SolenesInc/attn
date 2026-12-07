@@ -29,7 +29,7 @@ repository root.
   changes product code, it runs the scenarios listed by each feature file the
   landing changes in `.agents/skills/drive-attn/features/`.
 - Hunt CI flakes with
-  `gh workflow run acceptance-soak.yml --ref next -f scenarios=<ids>`.
+  `gh workflow run acceptance-soak.yml --ref main -f scenarios=<ids>`.
   `scripts/ci-flake-report.sh` ranks failing tests across CI history.
 - Linux VM: `pnpm --dir app real-app:linux provision`
   ([linux-runner](../../../docs/internal/linux-runner.md)). Run repeat runs,
@@ -52,8 +52,6 @@ repository root.
   restore with `queueDaemonSettingRestore`. After each scenario the serial
   matrix puts back every stored setting the scenario changed, and fails the
   scenario when that changes a value the daemon shows.
-- `runShellCommandInPane` requires a shell. For a mock agent, submit a prompt
-  matched by its fixture and wait for the resulting reply.
 - `profileCommand` awaits `profile_action_result`; CLI commands such as
   `terminal_move` use their CLI response contract instead.
 - Drive the app like a user, through `createWindowDriver({ appPath, client })`.
