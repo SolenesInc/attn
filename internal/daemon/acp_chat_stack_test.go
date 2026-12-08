@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -422,5 +423,124 @@ func TestAChatKeepsItsModelWhenItsAgentStartsAgainAfterItsHarnessHostDied(t *tes
 	rows := idleRows(t, app, session, sending)
 	if last := rows[len(rows)-1]; last.Text != "on haiku at default" {
 		t.Fatalf("the chat ends with %+v, want its turn on haiku", last)
+	}
+}
+
+func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThePersonStoppedIt(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
+	sent := protocol.SessionID(session)
+	continued := func(request string) string {
+		t.Helper()
+		continuing := len(app.Log())
+		requireTalked(t, request, talkToChat(app, request, protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: request, SessionID: sent}))
+		text := s.AwaitACPRead(acpPrompt).Text
+		testworld.AwaitSessionSince(app, continuing, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
+		idleRows(t, app, session, continuing)
+		return text
+	}
+	fake := acpChatFake(fakeagent.ClaudeChat)
+
+	cut, _ := fake.held(t)
+	requireTalked(t, "a send the host's death cuts short", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: cut}))
+	s.AwaitACPRead(acpPrompt)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	cutCall := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	s.FireTimers(acp.RetryTimer)
+	killing := len(app.Log())
+	s.KillHarnessHosts()
+	testworld.AwaitSessionSince(app, killing, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	afterDeath := continued("continue-1")
+
+	talkUntilIdle(t, app, session, "words-2", "refuse")
+	s.AwaitACPRead(acpPrompt)
+	afterFailure := continued("continue-2")
+
+	stopped, _ := fake.held(t)
+	requireTalked(t, "a send the person stops", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: sent, Text: stopped}))
+	s.AwaitACPRead(acpPrompt)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.ID != cutCall.ID })
+	stopping := len(app.Log())
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
+	s.AwaitACPRead(acpCancel)
+	testworld.AwaitSessionSince(app, stopping, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	afterStop := continued("continue-3")
+
+	for _, c := range []struct{ after, got, want string }{
+		{"its process died", afterDeath, "Your last turn was cut short: your process ended before it finished. These calls had started and not returned, so check what each did before you run it again:\n- execute wait " + strings.TrimPrefix(cut, "gate ") + "\nCarry on from where you stopped."},
+		{"it failed", afterFailure, "Your last turn failed: the agent stopped its run: refusal.\nCarry on from where you stopped."},
+		{"the person stopped it", afterStop, "The user stopped your last turn before it finished.\nCarry on from where you stopped."},
+	} {
+		if c.got != c.want {
+			t.Errorf("continue after %s sent %q, want %q", c.after, c.got, c.want)
+		}
+	}
+}
+
+func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndContinueSendsThem(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
+	owed := s.PauseEvery(pausepoint.ACPPromptOwed)
+	s.Start()
+	app := s.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	session := s.Spawn(app, fakeagent.ClaudeChat, s.Path("shop"))
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	sent := protocol.SessionID(session)
+	s.FireTimers(acp.RetryTimer)
+
+	sending := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "hello"}))
+	owed.Await()
+	owed.Release()
+	s.AwaitACPRead(acpPrompt)
+	idleRows(t, app, session, sending)
+
+	sending = len(app.Log())
+	requireTalked(t, "a send as the host dies", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "are you there?"}))
+	owed.Await()
+	s.KillHarnessHosts()
+	owed.Release()
+	rows := idleRows(t, app, session, sending)
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: you said: hello | user: are you there? | end: "; got != want {
+		t.Fatalf("after the host died under the next words the chat's rows are %q, want %q", got, want)
+	}
+	if end := rows[len(rows)-1]; end.Outcome != "failed" || !strings.Contains(end.Message, "before it read") {
+		t.Fatalf("the words the dead agent never read end as %+v, want a failed run that says the agent never read them", end)
+	}
+
+	continuing := len(app.Log())
+	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: sent}))
+	s.AwaitACPRead("session/resume")
+	owed.Await()
+	owed.Release()
+	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you there?" {
+		t.Fatalf("continue sent %q, want the words the dead agent never read", got)
+	}
+	rows = idleRows(t, app, session, continuing)
+	if last := rows[len(rows)-1]; last.Text != "you said: are you there?" {
+		t.Fatalf("the chat ends with %+v, want the answer to the words continue sent", last)
+	}
+	requireEachRowOnce(t, rows)
+}
+
+func TestAnOpenCodeChatRestartedInItsFirstTurnSendsTheWordsQueuedBehindItWithoutAttnsInstructions(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.OpenCode)
+	held, release := acpChatFake(fakeagent.OpenCode).held(t)
+	requireTalked(t, "a held send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
+	if first := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(first, "attn_record") {
+		t.Fatalf("OpenCode's first prompt is %q, want attn's launch instructions in front of the words", first)
+	}
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
+	requireTalked(t, "a send queued behind the first", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "again"}))
+	release()
+	if next := s.AwaitACPRead(acpPrompt).Text; next != "again" {
+		t.Fatalf("after a daemon restart in the session's first turn, OpenCode's next prompt is %q, want the words alone", next)
 	}
 }

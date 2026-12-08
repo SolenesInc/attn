@@ -77,6 +77,8 @@ func (r lastRunRead) facts() string {
 	switch r.end.Outcome {
 	case chatlog.CutShort:
 		b.WriteString("Your last turn was cut short: your process ended before it finished.")
+	case chatlog.Interrupted:
+		b.WriteString("The user stopped your last turn before it finished.")
 	default:
 		b.WriteString("Your last turn failed: " + r.end.Message + ".")
 	}

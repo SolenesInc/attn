@@ -66,6 +66,8 @@ type Exit struct {
 	// HostGone: the host died with the agent, so the journal has no exit line.
 	HostGone bool
 	Stderr   string
+	// Read is the last outbox number the agent read: a call numbered past it never reached the agent.
+	Read int64
 }
 
 // Step is one commit in the making.
@@ -264,7 +266,11 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 			step.Got = append(step.Got, got)
 		case JournalExited:
 			ended = true
-			exit := &Exit{Code: l.Code, HostGone: hostGone}
+			read, err := c.read(ctx, head, passed)
+			if err != nil {
+				return false, err
+			}
+			exit := &Exit{Code: l.Code, HostGone: hostGone, Read: read}
 			if e, err := harnesshost.ReadExit(c.agent.dir()); err == nil {
 				exit.Stderr = e.Stderr
 			}
@@ -291,6 +297,20 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	}
 	pausepoint.At(pausepoint.ACPBatchCommitted)
 	return ended, nil
+}
+
+// read is the last outbox number the agent read: the host passes the outbox on in order, so the oldest line still in
+// it is the first the agent has not read.
+func (c *Conn) read(ctx context.Context, head chatlog.Head, passed int64) (int64, error) {
+	out, err := c.chat.Outbox(ctx)
+	if err != nil {
+		return 0, err
+	}
+	read := head.OutSeq
+	if len(out) > 0 {
+		read = out[0].Seq - 1
+	}
+	return max(read, passed), nil
 }
 
 func (c *Conn) send(ctx context.Context, sent int64) (int64, error) {

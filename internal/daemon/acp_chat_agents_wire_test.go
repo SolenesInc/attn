@@ -73,16 +73,21 @@ func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndAttnsInstructionsInFrontOfItsFir
 		t.Fatalf("a chat opened with no words shows %q", rowTexts(rows))
 	}
 
-	mark := sendToChat(t, app, session, "words-1", "hello")
-	if first := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(first, "attn_record") || !strings.HasSuffix(first, "hello") {
+	held, release := acpChatFake(fakeagent.OpenCode).held(t)
+	sendToChat(t, app, session, "words-1", held)
+	if first := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(first, "attn_record") || !strings.HasSuffix(first, held) {
 		t.Fatalf("OpenCode's first prompt is %q, want attn's launch instructions in front of the words", first)
 	}
-	idleRows(t, app, session, mark)
-	mark = sendToChat(t, app, session, "words-2", "again")
+	sendToChat(t, app, session, "words-2", "again")
+	release()
 	if next := w.AwaitACPRead(acpPrompt).Text; next != "again" {
-		t.Fatalf("OpenCode's second prompt is %q, want the words alone, since its session took the instructions", next)
+		t.Fatalf("OpenCode's second prompt, queued behind its first, is %q, want the words alone, since its session took the instructions", next)
 	}
-	if got, want := strings.Join(rowTexts(idleRows(t, app, session, mark)), " | "), "user: hello | assistant: you said: hello | user: again | assistant: you said: again"; got != want {
+	mark := sendToChat(t, app, session, "words-3", "last")
+	if next := w.AwaitACPRead(acpPrompt).Text; next != "last" {
+		t.Fatalf("OpenCode's third prompt is %q, want the words alone", next)
+	}
+	if got, want := strings.Join(rowTexts(idleRows(t, app, session, mark)), " | "), "user: "+held+" | assistant: before the gate | call:  | assistant: after the gate | user: again | assistant: you said: again | user: last | assistant: you said: last"; got != want {
 		t.Fatalf("the chat's rows are %q, want %q without attn's instructions", got, want)
 	}
 }

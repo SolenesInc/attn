@@ -175,6 +175,7 @@ const (
 	ACPBatchCommitting             = "acp-batch-committing"
 	ACPBatchCommitted              = "acp-batch-committed"
 	ACPLineWritten                 = "acp-line-written"
+	ACPPromptOwed                  = "acp-prompt-owed"
 	ViewStartedTaking              = "view-started-taking"
 	PhonePushSent                  = "phone-push-sent"
 )

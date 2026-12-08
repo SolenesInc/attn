@@ -475,6 +475,9 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "background", "status": "completed"})
 		a.say(session, "the server runs in the background")
 		ended("end_turn")
+	case "refuse":
+		a.say(session, "i will not")
+		ended("refusal")
 	case "forget":
 		forget(session)
 		a.say(session, "forgotten")

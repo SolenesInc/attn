@@ -10,6 +10,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/pausepoint"
 )
 
 const (
@@ -126,7 +127,7 @@ func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) er
 	case got.Exited != nil:
 		s.exited = true
 		if h.run != nil && (h.run.own || s.waiting(acpconn.MethodSessionPrompt) != nil) {
-			h.endRun(s, got, chatlog.End{Outcome: chatlog.CutShort, Calls: h.unreturned()})
+			h.endRun(s, got, h.exitEnd(s, *got.Exited))
 		}
 		if got.Exited.Stderr != "" {
 			h.c.h.host.Logf("%s: chat %s: agent %s exited %d: %s", h.c.h.def.ID, h.c.id, h.agent.ID, got.Exited.Code, got.Exited.Stderr)
@@ -297,6 +298,15 @@ func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored [
 	}
 	h.c.h.host.Logf("%s: chat %s: the agent refused its session: %v", h.c.h.def.ID, h.c.id, err)
 	h.c.stopAgent(h.agent)
+}
+
+// exitEnd ends the run an agent's exit left open: cut short once the agent read its prompt, and unsent before, so
+// continue sends the words again.
+func (h *handler) exitEnd(s *step, exit acpconn.Exit) chatlog.End {
+	if prompt := s.waiting(acpconn.MethodSessionPrompt); prompt != nil && prompt.RPC > exit.Read {
+		return chatlog.End{Outcome: chatlog.Failed, StopReason: stopUnsent, Message: "the agent ended before it read these words"}
+	}
+	return chatlog.End{Outcome: chatlog.CutShort, Calls: h.unreturned()}
 }
 
 func (h *handler) promptEnd(s *step, m acpconn.Message) chatlog.End {
@@ -501,6 +511,7 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
 		return err
 	}
+	pausepoint.At(pausepoint.ACPPromptOwed)
 	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
 	h.openRun(s, in, h.c.now())
 	h.c.h.host.Events().Prompt(harness.FromSession(h.c.id), h.c.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
@@ -531,6 +542,9 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 func (h *handler) endRun(s *step, got acpconn.Received, end chatlog.End) {
 	end.At = got.At
 	id := "end/" + h.agent.ID + "/" + itoa(got.End)
+	if got.Exited != nil {
+		id = "end/" + h.agent.ID + "/exit"
+	}
 	s.Change(chatlog.Add{ID: id, Data: end})
 	h.newest = chatlog.Entry{ID: id, Data: end}
 	h.run = nil
@@ -645,6 +659,7 @@ func (h *handler) observe(e chatlog.Entry) {
 	case chatlog.User:
 		h.run = &openRun{}
 		h.afterStop = false
+		h.unprompted = false
 	case chatlog.End:
 		h.run = nil
 		h.afterStop = d.Outcome == chatlog.Interrupted
