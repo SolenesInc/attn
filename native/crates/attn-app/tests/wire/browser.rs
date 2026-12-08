@@ -1199,6 +1199,22 @@ fn the_page_follows_its_area_when_the_window_resizes() {
 }
 
 #[test]
+fn an_idle_window_with_a_page_open_commits_nothing() {
+    let (mut world, _engine) = start(START);
+    rest(&mut world);
+    let commits = world.runtime().stats.commits;
+
+    for _ in 0..5 {
+        world.advance(Duration::from_secs(1));
+    }
+    assert_eq!(
+        world.runtime().stats.commits,
+        commits,
+        "where the page shows changed nothing, so the window runs no view"
+    );
+}
+
+#[test]
 fn a_popped_out_page_follows_its_area_when_its_tile_window_resizes() {
     let (mut world, engine, window) = start_popped_out(START);
     let before = engine.shown().expect("the page shows").frame;
