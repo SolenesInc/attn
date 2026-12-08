@@ -364,6 +364,7 @@ const openSocket = (
       case 'submit_result':
       case 'ask_answer_result':
       case 'ask_seed_mentions_result':
+      case 'ask_command_open_result':
       case 'ask_image_chunk':
       case 'ask_image_error':
       case 'artifact_chunk':

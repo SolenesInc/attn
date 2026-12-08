@@ -1,9 +1,10 @@
 import * as Mount from '@effect/ui/Mount'
 import * as Native from '@effect/ui-native/Native'
 import type { NativeNode } from '@effect/ui-native/NativeHost'
-import type { OpenTerminal, TerminalSink } from 'attn-phone-core/link'
+import type { OpenTerminal, TerminalRequest, TerminalSink } from 'attn-phone-core/link'
 import type { TerminalKey } from 'attn-phone-core/terminal/keys'
-import { Effect, Queue, Schema, Stream } from 'effect'
+import { Effect, FiberSet, Queue, Schema, Stream } from 'effect'
+import { replyFailure } from '../Owner'
 import { Phone } from '../Phone'
 import { bytesToBase64, type FromPage, type ToPage } from './bridge'
 import { allowWebViewLoad, deliverWebViewMessage, listenToWebView } from '../webViewMessages'
@@ -45,6 +46,8 @@ const webView = Native.defineView(() => new Native.Element<any, never, {}, 'webv
 export const islandName = (pairingId: string, terminalId: string) =>
   `attn-terminal:${pairingId}/${terminalId}`
 
+export const askCommandTerminalId = (askId: string, index: number) => `ask-command:${askId}:${index}`
+
 export const TerminalWebView = (pairingId: string, terminalId: string) =>
   webView.prop('messagingModuleName', islandName(pairingId, terminalId))
 
@@ -64,17 +67,23 @@ export const TerminalIsland = Mount.makeStream(
       pairingId: Schema.String,
       terminalId: Schema.String,
       scrollToBottom: Schema.NullOr(Schema.String),
+      askCommand: Schema.NullOr(Schema.Struct({ askId: Schema.String, index: Schema.Finite })),
     },
   },
-  (node: NativeNode, { pairingId, terminalId, scrollToBottom }) =>
+  (node: NativeNode, { pairingId, terminalId, scrollToBottom, askCommand }) =>
     Stream.callback<IslandEvent, never, Native.Host | Phone>((queue) =>
       Effect.gen(function* () {
         const host = yield* Native.Host
         const phone = yield* Phone
+        const opens = yield* FiberSet.make()
+        const runFork = yield* FiberSet.runtime(opens)<never>()
         const name = islandName(pairingId, terminalId)
         const post = (message: ToPage) => host.command(node, 'postMessage', [JSON.stringify(message)])
         const emit = (event: IslandEvent) => Queue.offerUnsafe(queue, event)
         let open: OpenTerminal | null = null
+        let size: TerminalRequest = { cols: 0, rows: 0 }
+        let attachedId: string | null = askCommand === null ? terminalId : null
+        let opening = false
         const sink: TerminalSink = {
           screen: (screen, ansi) => post({ t: 'screen', screen: { ...screen, ansi: bytesToBase64(ansi) } }),
           output: (data) => post({ t: 'output', data: bytesToBase64(data) }),
@@ -82,18 +91,53 @@ export const TerminalIsland = Mount.makeStream(
           ended: () => post({ t: 'ended' }),
           failed: (message) => post({ t: 'failed', message }),
         }
+        const attach = (id: string) => {
+          open?.close()
+          open = phone.attachTerminal(pairingId, id, size, sink)
+          post({ t: 'scrollToBottom', input: scrollToBottom })
+        }
+        const openAskCommand = (command: { readonly askId: string; readonly index: number }) => {
+          opening = true
+          const failed = (message: string) => {
+            opening = false
+            sink.failed(message)
+          }
+          runFork(
+            phone
+              .request(pairingId, {
+                cmd: 'ask_command_open',
+                ask_id: command.askId,
+                index: command.index,
+                ...size,
+              })
+              .pipe(
+                Effect.match({
+                  onSuccess: (reply) => {
+                    if (reply.event !== 'ask_command_open_result') return failed(replyFailure(reply.event))
+                    if (reply.error) return failed(reply.error)
+                    if (!reply.terminal_id) return failed('the home opened no terminal for this command')
+                    opening = false
+                    attachedId = reply.terminal_id
+                    attach(reply.terminal_id)
+                  },
+                  onFailure: ({ message }) => failed(message),
+                }),
+              ),
+          )
+        }
         const fromPage = (data: string) => {
           const message = decodeFromPage(data)
           if (message._tag === 'None') return
           const { value } = message
           switch (value.t) {
             case 'open':
-              open?.close()
-              open = phone.attachTerminal(pairingId, terminalId, { cols: value.cols, rows: value.rows }, sink)
-              post({ t: 'scrollToBottom', input: scrollToBottom })
+              size = { cols: value.cols, rows: value.rows }
+              if (attachedId !== null) return attach(attachedId)
+              if (askCommand !== null && !opening) openAskCommand(askCommand)
               return
             case 'resize':
-              return open?.resize({ cols: value.cols, rows: value.rows })
+              size = { cols: value.cols, rows: value.rows }
+              return open?.resize(size)
             case 'input':
               if (!(open?.input(value.data) ?? false)) emit({ _tag: 'NotSent' })
               return
@@ -112,11 +156,15 @@ export const TerminalIsland = Mount.makeStream(
             return listenToWebView(name, fromPage)
           }),
           (stopListening) =>
-            Effect.sync(() => {
-              stopListening()
-              if (pressing === press) pressing = null
-              open?.close()
-            }),
+            FiberSet.clear(opens).pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  stopListening()
+                  if (pressing === press) pressing = null
+                  open?.close()
+                }),
+              ),
+            ),
         )
         return yield* Effect.never
       }),

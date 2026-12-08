@@ -53,6 +53,7 @@ const boardAsk: PhoneAsk = {
   files: [],
   commands: [],
   runsAt: null,
+  commandBlocks: null,
 }
 
 const onPhone = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>, api = homeArtifactsApi) =>

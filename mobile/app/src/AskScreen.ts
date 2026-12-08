@@ -16,12 +16,19 @@ import {
   type RepliedAnswer,
   askKey,
 } from 'attn-phone-core/asks/ask'
-import { parsedMarkdown, plainInline } from 'attn-phone-core/asks/markdown'
+import { commandBlockIndexes, parsedMarkdown, plainInline } from 'attn-phone-core/asks/markdown'
 import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import { homeAskMentionsApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect, Schema } from 'effect'
-import { InlineMarkdown, Markdown, plainContext, type ImageShown, type MarkdownContext } from './Markdown'
+import {
+  InlineMarkdown,
+  Markdown,
+  plainContext,
+  type ImageShown,
+  type MarkdownContext,
+  type NumberCommand,
+} from './Markdown'
 import {
   AppMessage,
   Copied,
@@ -373,6 +380,7 @@ export const AskScreen = (
   }
   const { ask } = row
   const asked = { pairingId: row.pairing.id, askId: ask.id }
+  const numbering = numberedCommands(row)
   const active = activeQuestions(
     ask,
     ask.reply
@@ -396,14 +404,14 @@ export const AskScreen = (
         if (shows === 'questions') return []
         return [
           part.amendedAt === null
-            ? Markdown(h, context, part.markdown ?? '').key(`part/${partIndex}`)
+            ? Markdown(h, inPart(context, numbering, partIndex), part.markdown ?? '').key(`part/${partIndex}`)
             : h.view
                 .key(`part/${partIndex}`)
                 .prop('testID', 'ask-amendment')
                 .style({ gap: 6, borderLeftWidth: 3, borderLeftColor: palette.accent, paddingLeft: 10 })
                 .children(
                   Muted(h, palette, `Updated ${age(part.amendedAt, now)} ago`),
-                  Markdown(h, context, part.markdown ?? ''),
+                  Markdown(h, inPart(context, numbering, partIndex), part.markdown ?? ''),
                 ),
         ]
       })
@@ -503,6 +511,32 @@ const galleryOf = (owner: OwnerModel, asked: Asked, src: string): Zoom | null =>
   return at < 0 ? null : { kind: 'gallery', pictures: pictures.map(({ url, name }) => ({ url, name })), at }
 }
 
+const numberedCommands = (row: AskRow): ((partIndex: number) => NumberCommand) => {
+  const blocks = row.ask.commandBlocks
+  if (blocks === null) return () => () => null
+  const indexes = commandBlockIndexes(row.ask.parts)
+  return (partIndex) => (node) => {
+    const index = indexes[partIndex]?.get(node)
+    const block = index === undefined ? undefined : blocks.find((candidate) => candidate.index === index)
+    if (!block) return null
+    return {
+      block,
+      run: row.ask.reply
+        ? null
+        : AppMessage.PressedRunCommand({ pairingId: row.pairing.id, askId: row.ask.id, index: block.index }),
+    }
+  }
+}
+
+const inPart = (
+  context: MarkdownContext,
+  numbering: (partIndex: number) => NumberCommand,
+  partIndex: number,
+) =>
+  context.commands
+    ? { ...context, commands: { ...context.commands, numbered: numbering(partIndex) } }
+    : context
+
 export const askContext = (
   owner: OwnerModel,
   copied: Copied | null,
@@ -520,6 +554,7 @@ export const askContext = (
     place: (address) =>
       (address ? row.ask.commands.find((command) => command.text === address) : undefined) ?? row.ask.runsAt,
     copied: (text) => (copied?.text === text ? { failure: copied.failure } : null),
+    numbered: () => null,
   },
 })
 

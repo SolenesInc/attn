@@ -199,12 +199,14 @@ secret replaced. Each run shows under its block once it ends, and your answer
 lists them, and names each block you never ran. A command that waits for input
 waits for you in its tab, and one that never ends reports nothing until you
 answer. **Run** on a command whose shell is still open shows that shell and runs
-nothing, and a command still running elsewhere does not run twice. While a
+nothing, whether you opened the shell on the desktop or on your phone. While a
 command still runs, **Send** reads **Send and stop**, because the shell ends with
 the answer, as it does when you close its tab.
 **Move to desktop** keeps the shell: it moves to a tile beside the agent that
 asked, or onto the desktop you are on, and stays after you answer. The phone
-shows each command with **Copy** and the machine and folder it runs in.
+shows each command with **Copy**, the machine and folder it runs in, what
+running it does and each run, and **Run**, which opens the shell full screen at
+the phone's size and runs the command there.
 
 Hold Cmd+L (Ctrl+Shift+L on Linux) in Asks to put a letter on every seed, agent,
 file, link and command in the ask, also while a shell holds the keyboard. Keep

@@ -307,6 +307,12 @@
       "chief": {
         "type": "boolean"
       },
+      "command_blocks": {
+        "items": {
+          "$ref": "HomeGatewayAskCommandBlock.json"
+        },
+        "type": "array"
+      },
       "commands": {
         "items": {
           "$ref": "HomeGatewayAskFile.json"
@@ -484,6 +490,162 @@
       "label"
     ],
     "type": "object"
+  },
+  "HomeGatewayAskCommandBlock": {
+    "properties": {
+      "index": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "machine": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "runs": {
+        "items": {
+          "$ref": "HomeGatewayAskCommandRun.json"
+        },
+        "type": "array"
+      },
+      "shell": {
+        "type": "string"
+      },
+      "tail": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "index",
+      "machine",
+      "path"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAskCommandOpen": {
+    "properties": {
+      "ask_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "ask_command_open",
+        "type": "string"
+      },
+      "cols": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "index": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "rows": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "ask_id",
+      "index",
+      "cols",
+      "rows"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAskCommandOpenResult": {
+    "properties": {
+      "ask_id": {
+        "type": "string"
+      },
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "ask_command_open_result",
+        "type": "string"
+      },
+      "index": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "machine": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "shown": {
+        "type": "boolean"
+      },
+      "terminal_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "ask_id",
+      "index"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAskCommandRun": {
+    "properties": {
+      "duration_ms": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "exit_code": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "machine": {
+        "type": "string"
+      },
+      "run": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "state": {
+        "$ref": "HomeGatewayAskCommandRunState.json"
+      },
+      "why": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "run",
+      "machine",
+      "state"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAskCommandRunState": {
+    "enum": [
+      "running",
+      "ended",
+      "refused",
+      "not_ended",
+      "unknown"
+    ],
+    "type": "string"
   },
   "HomeGatewayAskDefault": {
     "properties": {

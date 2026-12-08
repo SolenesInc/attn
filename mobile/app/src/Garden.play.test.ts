@@ -428,6 +428,7 @@ describe('the queue shows asks and waits beside the agents', () => {
           files: [],
           commands: [],
           runsAt: null,
+          commandBlocks: null,
         }
         yield* w.home(personal).sessions([member('s-keel', 'keel', 'Keel', 'idle')])
         yield* w.home(personal).asks([ask])

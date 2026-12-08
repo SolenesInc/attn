@@ -1,5 +1,6 @@
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
-import type { Nodes, Root } from 'mdast'
+import type { Code, Nodes, Root } from 'mdast'
+import type { Part } from './ask'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
@@ -97,6 +98,24 @@ export type DiagramView =
   | { readonly status: 'failed'; readonly message: string }
 
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'shell'])
+
+const shellBlocks = (markdown: string): ReadonlyArray<Code> => {
+  const found: Array<Code> = []
+  walk(parsedMarkdown(markdown).root, (node) => {
+    if (node.type === 'code' && SHELLS.has(node.lang ?? '')) found.push(node)
+  })
+  return found
+}
+
+export const commandBlockIndexes = (parts: ReadonlyArray<Part>): ReadonlyArray<ReadonlyMap<Code, number>> => {
+  let index = 0
+  return parts.map(
+    (part) =>
+      new Map(
+        part.markdown === null ? [] : shellBlocks(part.markdown).map((node) => [node, ++index] as const),
+      ),
+  )
+}
 
 export const textOf = (node: Nodes): string =>
   node.type === 'image' || node.type === 'imageReference'

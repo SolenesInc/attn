@@ -121,6 +121,7 @@ func homeGatewayAsk(wire protocol.Ask, machines map[string]string, api int) home
 	}
 	runsAt := cmp.Or(protocol.Deref(wire.Cwd), wire.BaseDir)
 	out.RunsAt = &homegateway.HomeGatewayAskPlace{Machine: machines[protocol.Deref(wire.Host)], Path: runsAt}
+	out.CommandBlocks = homeGatewayAskCommandBlocks(wire, machines)
 	for _, part := range wire.Parts {
 		out.Parts = append(out.Parts, homegateway.HomeGatewayAskPart{Markdown: part.Markdown, Question: homeGatewayAskQuestion(part.Question, api), AmendedAt: part.AmendedAt})
 	}

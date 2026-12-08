@@ -518,6 +518,7 @@ describe('forgetting a pairing', () => {
     files: [],
     commands: [],
     runsAt: null,
+    commandBlocks: null,
   })
   const personalAsk = askWithShot('a-1', 'Check personal', 3)
   const workAsk = askWithShot('a-2', 'Check work', 2)
@@ -1239,6 +1240,7 @@ describe('push notifications', () => {
             files: [],
             commands: [],
             runsAt: null,
+            commandBlocks: null,
           }
           const answeredAsk = {
             ...openAsk,

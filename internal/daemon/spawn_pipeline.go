@@ -799,6 +799,9 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 	if rejection != nil {
 		return placementOutcome{}, rejection
 	}
+	if req.askCommand != nil && req.askCommand.openShell != "" {
+		return placementOutcome{session: msg.ID, shown: req.askCommand.openShell}, nil
+	}
 	req.repository = repository
 	if h := d.harnessOf(harness.ID(req.agent)); !req.isShell && h.Facts().Recovery == harness.ByServer {
 		ref := harness.ConversationRef{Harness: h.Facts().ID, Profile: req.profile.ID, Host: protocol.Deref(msg.Host), ID: protocol.Deref(msg.ResumeSessionID), Lifetime: harness.InServer}

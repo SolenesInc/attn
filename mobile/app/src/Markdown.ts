@@ -1,9 +1,10 @@
 import type * as View from '@effect/ui/View'
 import { Image, Pressable } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
+import type { CommandBlock, CommandRun } from 'attn-phone-core/asks/ask'
 import { SHELLS, htmlImages, onlyParagraph, parsedMarkdown, textOf } from 'attn-phone-core/asks/markdown'
 import type { SeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
-import type { Nodes, RootContent } from 'mdast'
+import type { Code as CodeNode, Nodes, RootContent } from 'mdast'
 import { AppMessage, type DiagramState } from './model'
 import { monospace, type H, type Palette } from './ui'
 import { diagramPage, webView } from './WebView'
@@ -21,6 +22,10 @@ export type ImageShown =
     }
   | { readonly status: 'failed'; readonly message: string }
 
+export type NumberedCommand = { readonly block: CommandBlock; readonly run: AppMessage | null }
+
+export type NumberCommand = (node: CodeNode) => NumberedCommand | null
+
 export type MarkdownContext = {
   readonly palette: Palette
   readonly image: (src: string) => ImageShown
@@ -31,6 +36,7 @@ export type MarkdownContext = {
   readonly commands: {
     readonly place: (address: string) => Place | null
     readonly copied: (text: string) => { readonly failure: string | null } | null
+    readonly numbered: NumberCommand
   } | null
 }
 
@@ -47,7 +53,41 @@ export const plainContext = (palette: Palette, diagram: MarkdownContext['diagram
 type Inline = View.Content<AppMessage, any> | string
 type Block = Exclude<Native.NoTextInput<AppMessage, any>, ReadonlyArray<unknown> | false | null | undefined>
 
-const placeText = (place: Place) => [place.machine, place.path].filter(Boolean).join(' · ')
+export const placeText = (place: Place) => [place.machine, place.path].filter(Boolean).join(' · ')
+
+export const runDuration = (ms: number): string => {
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
+  const seconds = Math.floor((ms + 500) / 1000)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor(seconds / 60) % 60
+  return `${hours > 0 ? `${hours}h` : ''}${minutes}m${seconds % 60}s`
+}
+
+const runOutcome = (run: CommandRun): string | null => {
+  switch (run.state) {
+    case 'ended': {
+      const exit = run.exitCode === null ? 'no exit status' : `exit ${run.exitCode}`
+      return run.durationMs === null ? exit : `${exit} after ${runDuration(run.durationMs)}`
+    }
+    case 'refused':
+      return 'refused, nothing ran'
+    case 'running':
+      return 'running'
+    case 'not_ended':
+      return 'attn did not see it end'
+    case 'unknown':
+      return null
+  }
+}
+
+export const runLine = (run: CommandRun): string => {
+  const outcome = runOutcome(run)
+  const line = `Run ${run.run} on ${run.machine}`
+  return outcome === null ? line : `${line}: ${outcome}`
+}
+
+const runTerms = (block: CommandBlock) =>
+  `Runs at once${block.shell ? ` in ${block.shell}` : ''}. The agent gets its exit status and duration${block.tail ? ', and its last lines' : ''}.`
 
 const headingSizes = [22, 19, 17, 16, 15, 15]
 
@@ -229,10 +269,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     }
   }
 
-  const command = (key: string, text: string, address: string) => {
+  const command = (key: string, node: CodeNode) => {
     const commands = context.commands!
-    const place = commands.place(address)
+    const text = node.value
+    const place = commands.place(node.meta?.trim().split(/\s+/, 1)[0] ?? '')
     const copied = commands.copied(text)
+    const numbered = commands.numbered(node)
     return h.view
       .key(key)
       .prop('testID', 'ask-command')
@@ -243,6 +285,18 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
           .style({ ...monospace, fontSize: 13, color: palette.text })
           .children(text),
         h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 12 }).children(
+          numbered?.run
+            ? Pressable(h, {
+                onPress: numbered.run,
+                props: { pressedStyle: { opacity: 0.5 }, hitSlop: 8 },
+              })
+                .prop('testID', 'ask-command-run')
+                .prop('accessibilityRole', 'button')
+                .prop('accessibilityLabel', 'Run')
+                .children(
+                  h.text.style({ fontSize: 14, fontWeight: '600', color: palette.accent }).children('Run'),
+                )
+            : null,
           Pressable(h, {
             onPress: AppMessage.PressedCopy({ text }),
             props: { pressedStyle: { opacity: 0.5 }, hitSlop: 8 },
@@ -267,6 +321,19 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
               .style({ fontSize: 13, color: palette.error })
               .children(`Not copied: ${copied.failure}`)
           : null,
+        numbered?.run
+          ? h.text
+              .prop('testID', 'ask-command-terms')
+              .style({ fontSize: 13, color: palette.muted })
+              .children(runTerms(numbered.block))
+          : null,
+        ...(numbered?.block.runs ?? []).map((run) =>
+          h.text
+            .key(`run/${run.run}`)
+            .prop('testID', 'ask-command-run-line')
+            .style({ ...monospace, fontSize: 12, color: palette.muted })
+            .children(runLine(run)),
+        ),
       )
   }
 
@@ -309,7 +376,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       case 'code':
         if (node.lang === 'mermaid') return [diagram(key, node.value)]
         return context.commands && SHELLS.has(node.lang ?? '')
-          ? [command(key, node.value, node.meta?.trim().split(/\s+/, 1)[0] ?? '')]
+          ? [command(key, node)]
           : [Code(h, palette, node.value).key(key)]
       case 'thematicBreak':
         return [h.view.key(key).style({ height: 1, backgroundColor: palette.line })]

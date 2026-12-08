@@ -1,5 +1,6 @@
 import {
   Convert,
+  HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
   HomeGatewayCheckState,
@@ -16,6 +17,7 @@ import {
   type HomeGatewayArtifactCommentResult,
   type HomeGatewayArtifactError,
   type HomeGatewayAskAnswerResult,
+  type HomeGatewayAskCommandOpenResult,
   type HomeGatewayAskEvent,
   type HomeGatewayAskImageChunk,
   type HomeGatewayAskImageError,
@@ -56,6 +58,7 @@ export type HomeGatewayEvent =
   | HomeGatewayAskImageChunk
   | HomeGatewayAskImageError
   | HomeGatewayAskSeedMentionsResult
+  | HomeGatewayAskCommandOpenResult
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
@@ -84,6 +87,8 @@ const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
 const questionKinds = new Set<string>(Object.values(HomeGatewayAskQuestionKind))
 
 const whenOps = new Set<string>(Object.values(HomeGatewayAskWhenOp))
+
+const runStates = new Set<string>(Object.values(HomeGatewayAskCommandRunState))
 
 const seedStatuses = new Set<string>(Object.values(HomeGatewaySeedStatus))
 
@@ -144,6 +149,21 @@ function withKnownQuestionKinds(ask: Record<string, unknown>): unknown {
 }
 
 type Fields = Record<string, unknown>
+
+function withKnownRunStates(ask: Fields): unknown {
+  if (!Array.isArray(ask?.command_blocks)) return ask
+  const blocks = ask.command_blocks.map((block: Fields) =>
+    Array.isArray(block?.runs)
+      ? {
+          ...block,
+          runs: block.runs.map((run) =>
+            withKnown(run, 'state', runStates, HomeGatewayAskCommandRunState.Unknown),
+          ),
+        }
+      : block,
+  )
+  return { ...ask, command_blocks: blocks }
+}
 
 function withKnown(record: unknown, field: string, members: Set<string>, unknown: string): unknown {
   const fields = record as Fields | undefined
@@ -220,7 +240,10 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
     }
     case 'ask':
       return Convert.toHomeGatewayAskEvent(
-        JSON.stringify({ ...message, ask: withKnownQuestionKinds(message.ask) }),
+        JSON.stringify({
+          ...message,
+          ask: withKnownRunStates(withKnownQuestionKinds(message.ask) as Fields),
+        }),
       )
     case 'asks':
       return Convert.toHomeGatewayAsks(frame)
@@ -228,6 +251,8 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayAskAnswerResult(frame)
     case 'ask_seed_mentions_result':
       return Convert.toHomeGatewayAskSeedMentionsResult(frame)
+    case 'ask_command_open_result':
+      return Convert.toHomeGatewayAskCommandOpenResult(frame)
     case 'ask_image_chunk':
       return Convert.toHomeGatewayAskImageChunk(frame)
     case 'ask_image_error':

@@ -30,6 +30,7 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"artifact_get":      homeGatewayServes((*Daemon).homeGatewayArtifactGet, artifactGetUnread),
 	"artifact_open":     homeGatewayServes((*Daemon).homeGatewayArtifactOpen, nil),
 	"ask_answer":        homeGatewayServes((*Daemon).homeGatewayAnswerAsk, askAnswerUnread),
+	"ask_command_open":  homeGatewayServes((*Daemon).homeGatewayAskCommandOpenLater, askCommandOpenUnread),
 	"ask_image":         homeGatewayServes((*Daemon).homeGatewayAskImage, askImageUnread),
 	"ask_seed_mentions": homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
 	"crew_start":        homeGatewayServes((*Daemon).homeGatewayCrewStartLater, crewStartUnread),

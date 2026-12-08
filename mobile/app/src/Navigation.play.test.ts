@@ -30,6 +30,7 @@ const linked: PhoneAsk = {
   files: [],
   commands: [],
   runsAt: null,
+  commandBlocks: null,
 }
 
 const gesture = (x0: number, dx: number, vx: number) => ({

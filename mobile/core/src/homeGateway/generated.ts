@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayArtifactBox = Convert.toHomeGatewayArtifactBox(json);
 //   const homeGatewayArtifactChanged = Convert.toHomeGatewayArtifactChanged(json);
@@ -18,6 +18,11 @@
 //   const homeGatewayAskAnswerCommand = Convert.toHomeGatewayAskAnswerCommand(json);
 //   const homeGatewayAskAnswerResult = Convert.toHomeGatewayAskAnswerResult(json);
 //   const homeGatewayAskChoice = Convert.toHomeGatewayAskChoice(json);
+//   const homeGatewayAskCommandBlock = Convert.toHomeGatewayAskCommandBlock(json);
+//   const homeGatewayAskCommandOpen = Convert.toHomeGatewayAskCommandOpen(json);
+//   const homeGatewayAskCommandOpenResult = Convert.toHomeGatewayAskCommandOpenResult(json);
+//   const homeGatewayAskCommandRun = Convert.toHomeGatewayAskCommandRun(json);
+//   const homeGatewayAskCommandRunState = Convert.toHomeGatewayAskCommandRunState(json);
 //   const homeGatewayAskDefault = Convert.toHomeGatewayAskDefault(json);
 //   const homeGatewayAskEvent = Convert.toHomeGatewayAskEvent(json);
 //   const homeGatewayAskFile = Convert.toHomeGatewayAskFile(json);
@@ -257,6 +262,7 @@ export interface HomeGatewayArtifactWindow {
 
 export interface HomeGatewayAsk {
     chief?:           boolean;
+    command_blocks?:  CommandBlockElement[];
     commands?:        CommandElement[];
     created_at:       Date;
     crew_member?:     string;
@@ -274,6 +280,34 @@ export interface HomeGatewayAsk {
     subject:          string;
     too_large_bytes?: number;
     [property: string]: any;
+}
+
+export interface CommandBlockElement {
+    index:   number;
+    machine: string;
+    path:    string;
+    runs?:   RunElement[];
+    shell?:  string;
+    tail?:   boolean;
+    [property: string]: any;
+}
+
+export interface RunElement {
+    duration_ms?: number;
+    exit_code?:   number;
+    machine:      string;
+    run:          number;
+    state:        HomeGatewayAskCommandRunState;
+    why?:         string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayAskCommandRunState {
+    Ended = "ended",
+    NotEnded = "not_ended",
+    Refused = "refused",
+    Running = "running",
+    Unknown = "unknown",
 }
 
 export interface CommandElement {
@@ -419,6 +453,57 @@ export interface HomeGatewayAskChoice {
     [property: string]: any;
 }
 
+export interface HomeGatewayAskCommandBlock {
+    index:   number;
+    machine: string;
+    path:    string;
+    runs?:   RunElement[];
+    shell?:  string;
+    tail?:   boolean;
+    [property: string]: any;
+}
+
+export interface HomeGatewayAskCommandOpen {
+    ask_id:     string;
+    cmd:        HomeGatewayAskCommandOpenCmd;
+    cols:       number;
+    index:      number;
+    request_id: string;
+    rows:       number;
+    [property: string]: any;
+}
+
+export enum HomeGatewayAskCommandOpenCmd {
+    AskCommandOpen = "ask_command_open",
+}
+
+export interface HomeGatewayAskCommandOpenResult {
+    ask_id:       string;
+    error?:       string;
+    event:        HomeGatewayAskCommandOpenResultEvent;
+    index:        number;
+    machine?:     string;
+    path?:        string;
+    request_id:   string;
+    shown?:       boolean;
+    terminal_id?: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayAskCommandOpenResultEvent {
+    AskCommandOpenResult = "ask_command_open_result",
+}
+
+export interface HomeGatewayAskCommandRun {
+    duration_ms?: number;
+    exit_code?:   number;
+    machine:      string;
+    run:          number;
+    state:        HomeGatewayAskCommandRunState;
+    why?:         string;
+    [property: string]: any;
+}
+
 export interface HomeGatewayAskDefault {
     choice: string;
     due_at: Date;
@@ -433,6 +518,7 @@ export interface HomeGatewayAskEvent {
 
 export interface Ask {
     chief?:           boolean;
+    command_blocks?:  CommandBlockElement[];
     commands?:        CommandElement[];
     created_at:       Date;
     crew_member?:     string;
@@ -1564,6 +1650,46 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewayAskChoice")), null, 2);
     }
 
+    public static toHomeGatewayAskCommandBlock(json: string): HomeGatewayAskCommandBlock {
+        return cast(JSON.parse(json), r("HomeGatewayAskCommandBlock"));
+    }
+
+    public static homeGatewayAskCommandBlockToJson(value: HomeGatewayAskCommandBlock): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskCommandBlock")), null, 2);
+    }
+
+    public static toHomeGatewayAskCommandOpen(json: string): HomeGatewayAskCommandOpen {
+        return cast(JSON.parse(json), r("HomeGatewayAskCommandOpen"));
+    }
+
+    public static homeGatewayAskCommandOpenToJson(value: HomeGatewayAskCommandOpen): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskCommandOpen")), null, 2);
+    }
+
+    public static toHomeGatewayAskCommandOpenResult(json: string): HomeGatewayAskCommandOpenResult {
+        return cast(JSON.parse(json), r("HomeGatewayAskCommandOpenResult"));
+    }
+
+    public static homeGatewayAskCommandOpenResultToJson(value: HomeGatewayAskCommandOpenResult): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskCommandOpenResult")), null, 2);
+    }
+
+    public static toHomeGatewayAskCommandRun(json: string): HomeGatewayAskCommandRun {
+        return cast(JSON.parse(json), r("HomeGatewayAskCommandRun"));
+    }
+
+    public static homeGatewayAskCommandRunToJson(value: HomeGatewayAskCommandRun): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskCommandRun")), null, 2);
+    }
+
+    public static toHomeGatewayAskCommandRunState(json: string): HomeGatewayAskCommandRunState {
+        return cast(JSON.parse(json), r("HomeGatewayAskCommandRunState"));
+    }
+
+    public static homeGatewayAskCommandRunStateToJson(value: HomeGatewayAskCommandRunState): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAskCommandRunState")), null, 2);
+    }
+
     public static toHomeGatewayAskDefault(json: string): HomeGatewayAskDefault {
         return cast(JSON.parse(json), r("HomeGatewayAskDefault"));
     }
@@ -2491,6 +2617,7 @@ const typeMap: any = {
     ], "any"),
     "HomeGatewayAsk": o([
         { json: "chief", js: "chief", typ: u(undefined, true) },
+        { json: "command_blocks", js: "command_blocks", typ: u(undefined, a(r("CommandBlockElement"))) },
         { json: "commands", js: "commands", typ: u(undefined, a(r("CommandElement"))) },
         { json: "created_at", js: "created_at", typ: Date },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
@@ -2507,6 +2634,22 @@ const typeMap: any = {
         { json: "stranded", js: "stranded", typ: u(undefined, true) },
         { json: "subject", js: "subject", typ: "" },
         { json: "too_large_bytes", js: "too_large_bytes", typ: u(undefined, 0) },
+    ], "any"),
+    "CommandBlockElement": o([
+        { json: "index", js: "index", typ: 0 },
+        { json: "machine", js: "machine", typ: "" },
+        { json: "path", js: "path", typ: "" },
+        { json: "runs", js: "runs", typ: u(undefined, a(r("RunElement"))) },
+        { json: "shell", js: "shell", typ: u(undefined, "") },
+        { json: "tail", js: "tail", typ: u(undefined, true) },
+    ], "any"),
+    "RunElement": o([
+        { json: "duration_ms", js: "duration_ms", typ: u(undefined, 0) },
+        { json: "exit_code", js: "exit_code", typ: u(undefined, 0) },
+        { json: "machine", js: "machine", typ: "" },
+        { json: "run", js: "run", typ: 0 },
+        { json: "state", js: "state", typ: r("HomeGatewayAskCommandRunState") },
+        { json: "why", js: "why", typ: u(undefined, "") },
     ], "any"),
     "CommandElement": o([
         { json: "machine", js: "machine", typ: "" },
@@ -2598,6 +2741,41 @@ const typeMap: any = {
         { json: "description", js: "description", typ: u(undefined, "") },
         { json: "label", js: "label", typ: "" },
     ], "any"),
+    "HomeGatewayAskCommandBlock": o([
+        { json: "index", js: "index", typ: 0 },
+        { json: "machine", js: "machine", typ: "" },
+        { json: "path", js: "path", typ: "" },
+        { json: "runs", js: "runs", typ: u(undefined, a(r("RunElement"))) },
+        { json: "shell", js: "shell", typ: u(undefined, "") },
+        { json: "tail", js: "tail", typ: u(undefined, true) },
+    ], "any"),
+    "HomeGatewayAskCommandOpen": o([
+        { json: "ask_id", js: "ask_id", typ: "" },
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayAskCommandOpenCmd") },
+        { json: "cols", js: "cols", typ: 0 },
+        { json: "index", js: "index", typ: 0 },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "rows", js: "rows", typ: 0 },
+    ], "any"),
+    "HomeGatewayAskCommandOpenResult": o([
+        { json: "ask_id", js: "ask_id", typ: "" },
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayAskCommandOpenResultEvent") },
+        { json: "index", js: "index", typ: 0 },
+        { json: "machine", js: "machine", typ: u(undefined, "") },
+        { json: "path", js: "path", typ: u(undefined, "") },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "shown", js: "shown", typ: u(undefined, true) },
+        { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
+    ], "any"),
+    "HomeGatewayAskCommandRun": o([
+        { json: "duration_ms", js: "duration_ms", typ: u(undefined, 0) },
+        { json: "exit_code", js: "exit_code", typ: u(undefined, 0) },
+        { json: "machine", js: "machine", typ: "" },
+        { json: "run", js: "run", typ: 0 },
+        { json: "state", js: "state", typ: r("HomeGatewayAskCommandRunState") },
+        { json: "why", js: "why", typ: u(undefined, "") },
+    ], "any"),
     "HomeGatewayAskDefault": o([
         { json: "choice", js: "choice", typ: "" },
         { json: "due_at", js: "due_at", typ: Date },
@@ -2608,6 +2786,7 @@ const typeMap: any = {
     ], "any"),
     "Ask": o([
         { json: "chief", js: "chief", typ: u(undefined, true) },
+        { json: "command_blocks", js: "command_blocks", typ: u(undefined, a(r("CommandBlockElement"))) },
         { json: "commands", js: "commands", typ: u(undefined, a(r("CommandElement"))) },
         { json: "created_at", js: "created_at", typ: Date },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
@@ -3179,6 +3358,13 @@ const typeMap: any = {
     "HomeGatewayArtifactOpenCmd": [
         "artifact_open",
     ],
+    "HomeGatewayAskCommandRunState": [
+        "ended",
+        "not_ended",
+        "refused",
+        "running",
+        "unknown",
+    ],
     "HomeGatewayAskQuestionKind": [
         "any",
         "file",
@@ -3197,6 +3383,12 @@ const typeMap: any = {
     ],
     "HomeGatewayAskAnswerResultEvent": [
         "ask_answer_result",
+    ],
+    "HomeGatewayAskCommandOpenCmd": [
+        "ask_command_open",
+    ],
+    "HomeGatewayAskCommandOpenResultEvent": [
+        "ask_command_open_result",
     ],
     "HomeGatewayAskEventEvent": [
         "ask",

@@ -174,6 +174,9 @@ type HomeGatewayAsk struct {
 	// Chief corresponds to the JSON schema field "chief".
 	Chief *bool `json:"chief,omitempty,omitzero"`
 
+	// CommandBlocks corresponds to the JSON schema field "command_blocks".
+	CommandBlocks []HomeGatewayAskCommandBlock `json:"command_blocks,omitempty,omitzero"`
+
 	// Commands corresponds to the JSON schema field "commands".
 	Commands []HomeGatewayAskFile `json:"commands,omitempty,omitzero"`
 
@@ -287,6 +290,103 @@ type HomeGatewayAskChoice struct {
 	// Label corresponds to the JSON schema field "label".
 	Label string `json:"label"`
 }
+
+type HomeGatewayAskCommandBlock struct {
+	// Index corresponds to the JSON schema field "index".
+	Index int `json:"index"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Runs corresponds to the JSON schema field "runs".
+	Runs []HomeGatewayAskCommandRun `json:"runs,omitempty,omitzero"`
+
+	// Shell corresponds to the JSON schema field "shell".
+	Shell *string `json:"shell,omitempty,omitzero"`
+
+	// Tail corresponds to the JSON schema field "tail".
+	Tail *bool `json:"tail,omitempty,omitzero"`
+}
+
+type HomeGatewayAskCommandOpen struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Cols corresponds to the JSON schema field "cols".
+	Cols int `json:"cols"`
+
+	// Index corresponds to the JSON schema field "index".
+	Index int `json:"index"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Rows corresponds to the JSON schema field "rows".
+	Rows int `json:"rows"`
+}
+
+type HomeGatewayAskCommandOpenResult struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Index corresponds to the JSON schema field "index".
+	Index int `json:"index"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Shown corresponds to the JSON schema field "shown".
+	Shown *bool `json:"shown,omitempty,omitzero"`
+
+	// TerminalID corresponds to the JSON schema field "terminal_id".
+	TerminalID *string `json:"terminal_id,omitempty,omitzero"`
+}
+
+type HomeGatewayAskCommandRun struct {
+	// DurationMs corresponds to the JSON schema field "duration_ms".
+	DurationMs *int `json:"duration_ms,omitempty,omitzero"`
+
+	// ExitCode corresponds to the JSON schema field "exit_code".
+	ExitCode *int `json:"exit_code,omitempty,omitzero"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run int `json:"run"`
+
+	// State corresponds to the JSON schema field "state".
+	State HomeGatewayAskCommandRunState `json:"state"`
+
+	// Why corresponds to the JSON schema field "why".
+	Why *string `json:"why,omitempty,omitzero"`
+}
+
+type HomeGatewayAskCommandRunState string
+
+const HomeGatewayAskCommandRunStateEnded HomeGatewayAskCommandRunState = "ended"
+const HomeGatewayAskCommandRunStateNotEnded HomeGatewayAskCommandRunState = "not_ended"
+const HomeGatewayAskCommandRunStateRefused HomeGatewayAskCommandRunState = "refused"
+const HomeGatewayAskCommandRunStateRunning HomeGatewayAskCommandRunState = "running"
+const HomeGatewayAskCommandRunStateUnknown HomeGatewayAskCommandRunState = "unknown"
 
 type HomeGatewayAskDefault struct {
 	// Choice corresponds to the JSON schema field "choice".

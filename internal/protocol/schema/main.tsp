@@ -7163,6 +7163,9 @@ model SpawnResultMessage {
   // as a whole and reports why in error.
   desktop_id?: string;
   pane_id?: string;
+  // A spawn of an ask's command block whose shell from an earlier run is
+  // still open runs nothing and names that shell's session here.
+  shown?: SessionID;
 }
 
 model RetryLaunchResultMessage {

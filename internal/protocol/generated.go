@@ -17334,6 +17334,9 @@ type SpawnResultMessage struct {
 	// PaneID corresponds to the JSON schema field "pane_id".
 	PaneID *string `json:"pane_id,omitempty,omitzero"`
 
+	// Shown corresponds to the JSON schema field "shown".
+	Shown *SessionID `json:"shown,omitempty,omitzero"`
+
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
 }

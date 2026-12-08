@@ -254,6 +254,7 @@ const screenCases = {
   PressedAsk: Asked,
   PressedSession: Sessioned,
   PressedSeed: Seeded,
+  PressedRunCommand: { ...Asked, index: Schema.Finite },
   SucceededGetAskSeedMentions: {
     pairingId: Schema.String,
     askId: Schema.String,

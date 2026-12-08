@@ -28,11 +28,22 @@ const (
 
 // askCommandOpen is a command block of an open ask that a spawn runs, as the block's machine checked it.
 type askCommandOpen struct {
-	stored   store.Ask
-	command  ask.Command
-	shell    string
-	refused  string
-	unpasted bool
+	stored    store.Ask
+	command   ask.Command
+	shell     string
+	refused   string
+	unpasted  bool
+	openShell protocol.SessionID
+}
+
+func lastRunOf(runs []store.AskCommandRun, command int) *store.AskCommandRun {
+	var last *store.AskCommandRun
+	for i := range runs {
+		if runs[i].Command == command && (last == nil || runs[i].Run > last.Run) {
+			last = &runs[i]
+		}
+	}
+	return last
 }
 
 // prepareAskCommand reads the block a spawn names with ask_command and places the spawn on the block's machine,
@@ -59,6 +70,9 @@ func (d *Daemon) prepareAskCommand(msg *protocol.SpawnSessionMessage) (*askComma
 	if err != nil {
 		return nil, err
 	}
+	if !askShownIn(msg.ProfileID, shown.profileID) {
+		return nil, protocol.Refuse(protocol.RefusalWrongState, "placement rule: ask %s is not open, so its blocks do not run", askID)
+	}
 	commands := ask.Commands(shown.wire)
 	if index < 1 || int(index) > len(commands) {
 		return nil, protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: ask %s has %d command blocks, so it has no block %d", askID, len(commands), index)
@@ -72,10 +86,8 @@ func (d *Daemon) prepareAskCommand(msg *protocol.SpawnSessionMessage) (*askComma
 	if err != nil {
 		return nil, err
 	}
-	for _, run := range runs {
-		if run.Command == command.Index && run.State == protocol.AskCommandRunStateRunning && d.store.Get(run.SessionID) != nil {
-			return nil, protocol.Refuse(protocol.RefusalWrongState, "placement rule: block %d of ask %s is still running in the shell attn opened for it", index, askID)
-		}
+	if last := lastRunOf(runs, command.Index); last != nil && d.sessionLive(d.life.Context(), last.SessionID) {
+		return &askCommandOpen{stored: stored, command: command, openShell: last.SessionID}, nil
 	}
 	open := &askCommandOpen{stored: stored, command: command}
 	ctx, cancel := context.WithTimeout(d.life.Context(), askCommandCheckTripwire)

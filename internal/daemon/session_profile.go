@@ -14,6 +14,7 @@ import (
 
 type placementOutcome struct {
 	session   protocol.SessionID
+	shown     protocol.SessionID
 	desktopID string
 	paneID    string
 	err       error

@@ -15,6 +15,9 @@ export const AppRoute = Route.union({
   Session: Route.make('/session/:pairingId/:sessionId', {
     params: { pairingId: Schema.String, sessionId: Schema.String },
   }),
+  AskCommand: Route.make('/ask-command/:pairingId/:askId/:index', {
+    params: { pairingId: Schema.String, askId: Schema.String, index: Schema.String },
+  }),
   Artifact: Route.make('/artifact/:pairingId/:askId/:artifactId', {
     params: { pairingId: Schema.String, askId: Schema.String, artifactId: Schema.String },
     search: { state: Schema.optional(Schema.String) },
@@ -71,6 +74,12 @@ export const navigationOf = (message: AppMessage) => {
       return back
     case 'PressedAsk':
       return open(AppRoute.Ask({ params: { pairingId: message.pairingId, askId: message.askId } }))
+    case 'PressedRunCommand':
+      return open(
+        AppRoute.AskCommand({
+          params: { pairingId: message.pairingId, askId: message.askId, index: String(message.index) },
+        }),
+      )
     case 'PressedSeed':
       return open(AppRoute.Seed({ params: { pairingId: message.pairingId, seedId: message.seedId } }))
     case 'PressedSession':

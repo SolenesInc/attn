@@ -54,6 +54,28 @@ export const RepliedAnswer = Schema.Struct({
 })
 export type RepliedAnswer = typeof RepliedAnswer.Type
 
+export const CommandRunState = Schema.Literals(['running', 'ended', 'refused', 'not_ended', 'unknown'])
+
+export const CommandRun = Schema.Struct({
+  run: Schema.Finite,
+  machine: Schema.String,
+  state: CommandRunState,
+  exitCode: Schema.NullOr(Schema.Finite),
+  durationMs: Schema.NullOr(Schema.Finite),
+  why: Schema.NullOr(Schema.String),
+})
+export type CommandRun = typeof CommandRun.Type
+
+export const CommandBlock = Schema.Struct({
+  index: Schema.Finite,
+  machine: Schema.String,
+  path: Schema.String,
+  shell: Schema.NullOr(Schema.String),
+  tail: Schema.Boolean,
+  runs: Schema.Array(CommandRun),
+})
+export type CommandBlock = typeof CommandBlock.Type
+
 export const PhoneAsk = Schema.Struct({
   id: Schema.String,
   sessionId: Schema.String,
@@ -85,6 +107,7 @@ export const PhoneAsk = Schema.Struct({
   files: Schema.Array(Schema.Struct({ text: Schema.String, machine: Schema.String, path: Schema.String })),
   commands: Schema.Array(Schema.Struct({ text: Schema.String, machine: Schema.String, path: Schema.String })),
   runsAt: Schema.NullOr(Schema.Struct({ machine: Schema.String, path: Schema.String })),
+  commandBlocks: Schema.NullOr(Schema.Array(CommandBlock)),
 })
 export type PhoneAsk = typeof PhoneAsk.Type
 
@@ -162,6 +185,23 @@ export const fromHomeGatewayAsk = (ask: HomeGatewayAsk): PhoneAsk => ({
   files: (ask.files ?? []).map(({ text, machine, path }) => ({ text, machine, path })),
   commands: (ask.commands ?? []).map(({ text, machine, path }) => ({ text, machine, path })),
   runsAt: ask.runs_at ? { machine: ask.runs_at.machine, path: ask.runs_at.path } : null,
+  commandBlocks: ask.command_blocks
+    ? ask.command_blocks.map((block) => ({
+        index: block.index,
+        machine: block.machine,
+        path: block.path,
+        shell: block.shell ?? null,
+        tail: block.tail ?? false,
+        runs: (block.runs ?? []).map((run) => ({
+          run: run.run,
+          machine: run.machine,
+          state: run.state,
+          exitCode: run.exit_code ?? null,
+          durationMs: run.duration_ms ?? null,
+          why: run.why ?? null,
+        })),
+      }))
+    : null,
 })
 
 export const questionsOf = (ask: PhoneAsk): ReadonlyArray<Question> =>

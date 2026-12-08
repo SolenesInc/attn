@@ -227,7 +227,7 @@ const keyLabels: Record<TerminalKey, string> = {
   ShiftTab: '⇧Tab',
 }
 
-const islandMessage =
+export const islandMessage =
   (homeName: string) =>
   (event: IslandEvent): AppMessage => {
     switch (event._tag) {
@@ -240,7 +240,27 @@ const islandMessage =
     }
   }
 
-const SessionPlaceholder = (h: H, palette: Palette, text: string) =>
+export const KeyBar = (h: H, palette: Palette, keyboardHeight: number, keysOn: boolean) =>
+  h.view
+    .style({ flexDirection: 'row', gap: 4, paddingHorizontal: 6, paddingTop: 6 })
+    .children(
+      keyboardHeight > 0
+        ? BarButton(h, palette, 'hide', 'Hide', AppMessage.PressedHideKeyboard(), false)
+        : null,
+      ...terminalKeys.map((key) =>
+        BarButton(h, palette, 'key', keyLabels[key], AppMessage.PressedKey({ key }), !keysOn),
+      ),
+    )
+
+export const TerminalStatus = (h: H, palette: Palette, text: string) =>
+  text
+    ? h.text
+        .prop('testID', 'terminal-status')
+        .style({ fontSize: 13, color: palette.muted, paddingHorizontal: 12, paddingTop: 6 })
+        .children(text)
+    : null
+
+export const SessionPlaceholder = (h: H, palette: Palette, text: string) =>
   h.view
     .style({ flex: 1, justifyContent: 'center', padding: 24 })
     .children(h.text.style({ fontSize: 15, color: palette.muted, textAlign: 'center' }).children(text))
@@ -305,6 +325,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
               pairingId: open.pairingId,
               terminalId: session.terminalId,
               scrollToBottom: session.scrollToBottom,
+              askCommand: null,
             }).pipe(Mount.map(islandMessage(home.pairing.homeName))),
           )
   return KeyboardAvoidingView(h, {
@@ -337,29 +358,8 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
               .children(
                 `${home.reason || `${home.pairing.homeName} is not connected`}. Keys and Send work again when it is back.`,
               ),
-        local.terminalStatus
-          ? h.text
-              .prop('testID', 'terminal-status')
-              .style({ fontSize: 13, color: palette.muted, paddingHorizontal: 12, paddingTop: 6 })
-              .children(local.terminalStatus)
-          : null,
-        h.view
-          .style({ flexDirection: 'row', gap: 4, paddingHorizontal: 6, paddingTop: 6 })
-          .children(
-            local.keyboardHeight > 0
-              ? BarButton(h, palette, 'hide', 'Hide', AppMessage.PressedHideKeyboard(), false)
-              : null,
-            ...terminalKeys.map((key) =>
-              BarButton(
-                h,
-                palette,
-                'key',
-                keyLabels[key],
-                AppMessage.PressedKey({ key }),
-                !(live && showsTerminal),
-              ),
-            ),
-          ),
+        TerminalStatus(h, palette, local.terminalStatus),
+        KeyBar(h, palette, local.keyboardHeight, live && showsTerminal),
         composer.note
           ? h.text
               .prop('accessibilityRole', 'alert')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
   HomeGatewayCheckState,
@@ -64,6 +65,47 @@ describe('decodeHomeGatewayEvent', () => {
           { markdown: 'Context.' },
           { question: { key: 'q1', kind: HomeGatewayAskQuestionKind.Unknown } },
           { question: { key: 'q2', kind: HomeGatewayAskQuestionKind.One } },
+        ],
+      },
+    })
+  })
+
+  it('decodes a run state this build does not know as unknown', () => {
+    const decoded = decodeHomeGatewayEvent(
+      JSON.stringify({
+        event: 'ask',
+        ask: {
+          id: 'a-1',
+          session_id: 's1',
+          subject: 'Run the checks',
+          created_at: '2026-11-02T10:00:00Z',
+          parts: [{ markdown: '```bash\nmake check\n```' }],
+          command_blocks: [
+            {
+              index: 1,
+              machine: 'far',
+              path: '/srv/shop',
+              runs: [
+                { run: 1, machine: 'far', state: 'ended', exit_code: 0, duration_ms: 1200 },
+                { run: 2, machine: 'far', state: 'paused' },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+
+    expect(decoded).toMatchObject({
+      event: 'ask',
+      ask: {
+        command_blocks: [
+          {
+            index: 1,
+            runs: [
+              { run: 1, state: HomeGatewayAskCommandRunState.Ended, exit_code: 0 },
+              { run: 2, state: HomeGatewayAskCommandRunState.Unknown },
+            ],
+          },
         ],
       },
     })

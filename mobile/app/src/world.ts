@@ -12,6 +12,7 @@ import type {
   CheckElement,
   ConditionElement,
   HomeGatewayAsk,
+  HomeGatewayAskCommandRunState as RunState,
   HomeGatewayAskQuestionKind as QuestionKind,
   HomeGatewayAskWhenOp as WhenOp,
   HomeGatewayCrewMemberBetweenSessions,
@@ -321,6 +322,25 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
   files: ask.files.map((file) => ({ ...file })),
   commands: ask.commands.map((command) => ({ ...command })),
   ...(ask.runsAt === null ? {} : { runs_at: { ...ask.runsAt } }),
+  ...(ask.commandBlocks === null
+    ? {}
+    : {
+        command_blocks: ask.commandBlocks.map((block) => ({
+          index: block.index,
+          machine: block.machine,
+          path: block.path,
+          ...(block.shell === null ? {} : { shell: block.shell }),
+          ...(block.tail ? { tail: true } : {}),
+          runs: block.runs.map((run) => ({
+            run: run.run,
+            machine: run.machine,
+            state: run.state as RunState,
+            ...(run.exitCode === null ? {} : { exit_code: run.exitCode }),
+            ...(run.durationMs === null ? {} : { duration_ms: run.durationMs }),
+            ...(run.why === null ? {} : { why: run.why }),
+          })),
+        })),
+      }),
 })
 
 type Pending<A> = {

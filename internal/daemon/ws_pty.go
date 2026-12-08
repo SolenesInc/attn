@@ -337,6 +337,9 @@ func (d *Daemon) answerSpawn(client *wsClient, sessionID protocol.SessionID, pla
 		return
 	}
 	result := protocol.SpawnResultMessage{Event: protocol.EventSpawnResult, ID: placed.session, Success: true}
+	if placed.shown != "" {
+		result.Shown = protocol.Ptr(placed.shown)
+	}
 	if placed.paneID != "" {
 		result.DesktopID = protocol.Ptr(placed.desktopID)
 		result.PaneID = protocol.Ptr(placed.paneID)

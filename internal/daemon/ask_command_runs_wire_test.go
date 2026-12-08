@@ -69,7 +69,7 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 		t.Errorf("amending the ask with a block word attn does not know was answered %v; want a refusal naming run=now", err)
 	}
 
-	open := func(block int) protocol.SessionID {
+	openShowing := func(block int) (protocol.SessionID, protocol.SessionID) {
 		t.Helper()
 		result, _, _ := w.RequestSpawn(app, shellHarness, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 			m.Cwd = ""
@@ -78,7 +78,21 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 		if !result.Success {
 			t.Fatalf("opening block %d: %s", block, protocol.Deref(result.Error))
 		}
-		return result.ID
+		return result.ID, protocol.Deref(result.Shown)
+	}
+	open := func(block int) protocol.SessionID {
+		t.Helper()
+		opened, shown := openShowing(block)
+		if shown != "" {
+			t.Fatalf("opening block %d showed shell %s; want a new run", block, shown)
+		}
+		return opened
+	}
+	showsAgain := func(block int, shell protocol.SessionID) {
+		t.Helper()
+		if _, shown := openShowing(block); shown != shell {
+			t.Errorf("opening block %d again while its shell %s is open showed %q; want that shell, and no run", block, shell, shown)
+		}
 	}
 	runsOf := func(block int) func(protocol.AsksUpdatedMessage) []protocol.AskCommandRun {
 		return func(m protocol.AsksUpdatedMessage) []protocol.AskCommandRun {
@@ -104,8 +118,11 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 		return runs
 	}
 
-	open(1)
+	first := open(1)
 	awaitRuns(1, protocol.AskCommandRunStateEnded)
+	showsAgain(1, first)
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: first})
+	awaitClosed(app, string(first))
 	open(1)
 	ended := awaitRuns(1, protocol.AskCommandRunStateEnded, protocol.AskCommandRunStateEnded)
 	for _, run := range ended {
@@ -127,23 +144,21 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 		t.Errorf("block 4 reads %+v; want exit 0 once its line ended after the input", run)
 	}
 	machine := ended[0].Machine
-	open(5)
-	if again, _, _ := w.RequestSpawn(app, shellHarness, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.Cwd = ""
-		m.Placement = &protocol.SessionPlacement{AskID: protocol.Ptr(asked.ID), AskCommand: protocol.Ptr(5)}
-	}); again.Success || !strings.Contains(protocol.Deref(again.Error), "still running") {
-		t.Errorf("opening block 5 again while it runs answered %+v; want a refusal that says it is still running", again)
-	}
+	showsAgain(5, open(5))
 	if typed, _, _ := w.RequestSpawn(app, shellHarness, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.Cwd, m.Typed = "", protocol.Ptr("echo something else")
 		m.Placement = &protocol.SessionPlacement{AskID: protocol.Ptr(asked.ID), AskCommand: protocol.Ptr(1)}
 	}); typed.Success {
 		t.Errorf("opening block 1 with text it does not hold ran it; want a refusal")
 	}
-	open(6)
+	failing := open(6)
 	if run := awaitRuns(6, protocol.AskCommandRunStateEnded)[0]; protocol.Deref(run.ExitCode) != 4 {
 		t.Errorf("block 6, a line only a subshell runs, reads %+v; want exit 4", run)
 	}
+	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: askHeldTerminal(app, failing), Data: "exit 7\r", Source: protocol.Ptr("user")})
+	testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return e.SessionID == failing })
+	open(6)
+	awaitRuns(6, protocol.AskCommandRunStateEnded, protocol.AskCommandRunStateEnded)
 
 	items := readInbox(t, cli, asker, 50).Items
 	told := map[string]int{}
@@ -152,7 +167,7 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 			told[m[1]]++
 		}
 	}
-	if want := map[string]int{"1": 2, "2": 1, "3": 1, "4": 1, "6": 1}; !maps.Equal(told, want) {
+	if want := map[string]int{"1": 2, "2": 1, "3": 1, "4": 1, "6": 2}; !maps.Equal(told, want) {
 		t.Errorf("the agent was told %v times per block; want %v (once per run, never for the block that never ends):\n%s", told, want, inboxContents(items))
 	}
 	contents := inboxContents(items)

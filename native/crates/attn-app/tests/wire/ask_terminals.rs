@@ -368,6 +368,56 @@ fn a_command_whose_shell_the_home_refused_opens_a_new_one_when_pressed_again() {
     );
 }
 
+#[test]
+fn a_command_whose_shell_is_still_open_elsewhere_shows_that_shell_and_asks_for_no_other() {
+    let mut world = start(far_state());
+    world.daemon.on("spawn_session", |request| {
+        serde_json::json!({
+            "event": "spawn_result",
+            "id": request["id"].clone(),
+            "success": true,
+            "shown": "opened-on-the-phone",
+        })
+    });
+    open_sheet(&mut world);
+    for session in ["opened-on-the-phone", "another-shell"] {
+        world.daemon.emit(SessionRegisteredMessage {
+            session: shell(session, "/srv/far"),
+            ..SessionRegisteredMessage::new()
+        });
+    }
+    world.daemon.emit(TerminalBindingsUpdatedMessage {
+        terminal_bindings: vec![
+            held("opened-on-the-phone", "rt-9"),
+            held("another-shell", "rt-10"),
+        ],
+        ..TerminalBindingsUpdatedMessage::new()
+    });
+    world.settle();
+    letter(&mut world, "t");
+    world.settle();
+    assert!(
+        has(&world, "asks.panel.tab.1") && !has(&world, "asks.panel.tab.2"),
+        "the shell the home names takes the place of the one asked for\n{}",
+        world.screen()
+    );
+    assert!(
+        has(&world, "terminal.rt-9") && !has(&world, "terminal.rt-10"),
+        "the panel shows the shell the home named\n{}",
+        world.screen()
+    );
+
+    world.gesture(|app| app.key(chord(Action::DockAsks)));
+    world.settle();
+    letter(&mut world, "t");
+    world.settle();
+    assert_eq!(
+        spawns(&world).len(),
+        1,
+        "pressing it again shows the open shell and asks the home for nothing"
+    );
+}
+
 fn assert_asks_at_rest(world: &mut World) {
     world.advance(std::time::Duration::from_secs(2));
     let wake = world

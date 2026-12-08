@@ -5,6 +5,7 @@ import * as Component from '@effect/ui/Component'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
+import { AskCommand } from './AskCommandScreen'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { Garden, GetSeed, MoveSeed, Seed } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -139,6 +140,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
     Session: ({ params }) => Session(s, { props: params }),
+    AskCommand: ({ params }) => AskCommand(s, { props: params }),
     Artifact: ({ params, search }) => Artifact(s, { props: { ...params, state: search.state ?? '' } }),
   })
 }
@@ -171,7 +173,7 @@ export const AppNoDeps = Native.component({
     Owner(h, {
       view: ({ dark: isDark }) => {
         const top = topOf(stack)
-        const fullscreen = top === 'Session' || top === 'Artifact'
+        const fullscreen = top === 'Session' || top === 'AskCommand' || top === 'Artifact'
         return SafeArea(h)
           .style({ flex: 1, backgroundColor: (isDark ? dark : light).page })
           .children(

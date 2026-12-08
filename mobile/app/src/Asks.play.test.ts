@@ -1,8 +1,9 @@
 import { Locator, type TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import type { Part, PhoneAsk, Question } from 'attn-phone-core/asks/ask'
+import type { CommandBlock, CommandRun, Part, PhoneAsk, Question } from 'attn-phone-core/asks/ask'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect } from 'effect'
+import { askCommandTerminalId } from './terminal/Island'
 import { linux, now, nth, personal, phone, role, testId, textbox, type World } from './world'
 
 const choiceQuestion: Question = {
@@ -42,7 +43,44 @@ const ask = (
   files: [],
   commands: [],
   runsAt: null,
+  commandBlocks: null,
 })
+
+const commandBlock = (index: number, runs: ReadonlyArray<CommandRun> = []): CommandBlock => ({
+  index,
+  machine: 'far',
+  path: '/srv/shop',
+  shell: 'bash',
+  tail: true,
+  runs,
+})
+
+const commandRun = (
+  run: number,
+  state: CommandRun['state'],
+  exitCode: number | null = null,
+  durationMs: number | null = null,
+): CommandRun => ({ run, machine: 'far', state, exitCode, durationMs, why: null })
+
+const runnable = (blocks: ReadonlyArray<CommandBlock> = [commandBlock(1)]): PhoneAsk => ({
+  ...ask('a-run', 1, [
+    {
+      markdown: 'Run the checks:\n\n```bash far:/srv/shop shell=bash report=tail\nmake check\n```',
+      question: null,
+    },
+    { markdown: null, question: choiceQuestion },
+  ]),
+  commands: [{ text: 'far:/srv/shop', machine: 'far', path: '/srv/shop' }],
+  commandBlocks: blocks,
+})
+
+const openCommandRequest = (w: World) => w.home(personal).request('ask_command_open')
+
+const attachedTerminals = (w: World) =>
+  w
+    .terminals()
+    .filter((open) => !open.closed)
+    .map((open) => [open.pairingId, open.terminalId, open.request])
 
 const diagram = 'graph TD\n  A-->B'
 const storeAsk = ask('a-store', 5, [
@@ -237,6 +275,180 @@ describe('asks on the phone', () => {
           yield* w.press(role('button', '‹ Queue'))
           yield* openFirstAsk(w)
           yield* w.expect(testId('ask-command-copy-error')).toBeAbsent()
+        }),
+      ),
+  )
+
+  it.effect(
+    'offers Run under a shell block, says what running it does, and lists its runs as they arrive',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          yield* arrive(w, personal, [runnable()])
+          yield* openFirstAsk(w)
+          yield* w.expect(role('button', 'Run')).toHaveCount(1)
+          yield* w.expect(role('button', 'Copy')).toHaveCount(1)
+          yield* w.expect(testId('ask-command-place')).toHaveText('far · /srv/shop')
+          yield* w
+            .expect(testId('ask-command-terms'))
+            .toHaveText(
+              'Runs at once in bash. The agent gets its exit status and duration, and its last lines.',
+            )
+          yield* w.expect(testId('ask-command-run-line')).toBeAbsent()
+          yield* arrive(w, personal, [runnable([commandBlock(1, [commandRun(1, 'running')])])])
+          assert.deepStrictEqual(yield* w.texts(testId('ask-command-run-line')), ['Run 1 on far: running'])
+          const runs = [
+            commandRun(1, 'ended', 0, 1_234),
+            commandRun(2, 'ended', 2, 83_400),
+            commandRun(3, 'refused'),
+            commandRun(4, 'not_ended'),
+            commandRun(5, 'unknown'),
+            commandRun(6, 'ended', null, 3_726_000),
+          ]
+          const lines = [
+            'Run 1 on far: exit 0 after 1.2 s',
+            'Run 2 on far: exit 2 after 1m23s',
+            'Run 3 on far: refused, nothing ran',
+            'Run 4 on far: attn did not see it end',
+            'Run 5 on far',
+            'Run 6 on far: no exit status after 1h2m6s',
+          ]
+          yield* arrive(w, personal, [runnable([commandBlock(1, runs)])])
+          assert.deepStrictEqual(yield* w.texts(testId('ask-command-run-line')), lines)
+          yield* arrive(w, personal, [
+            {
+              ...runnable([commandBlock(1, runs)]),
+              reply: { answers: [], note: 'Done', files: [], answeredAt: now },
+            },
+          ])
+          assert.deepStrictEqual(yield* w.texts(testId('ask-command-run-line')), lines)
+          yield* w.expect(role('button', 'Run')).toBeAbsent()
+          yield* w.expect(testId('ask-command-terms')).toBeAbsent()
+          yield* w.expect(role('button', 'Copy')).toHaveCount(1)
+        }),
+      ),
+  )
+
+  it.effect('offers only Copy under a shell block when the home sends no command blocks', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        yield* arrive(w, personal, [{ ...runnable(), commandBlocks: null }])
+        yield* openFirstAsk(w)
+        yield* w.expect(role('button', 'Copy')).toHaveCount(1)
+        yield* w.expect(role('button', 'Run')).toBeAbsent()
+        yield* w.expect(testId('ask-command-terms')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect(
+    "Run opens the block's terminal: the home opens it at the page's size and the phone attaches what it opened",
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const terminalId = askCommandTerminalId('a-run', 1)
+          yield* arrive(w, personal, [runnable()])
+          yield* openFirstAsk(w)
+          yield* w.press(role('button', 'Run'))
+          yield* w.expect(Locator.text('Block 1', { exact: true })).toExist()
+          yield* w.expect(Locator.text('far · /srv/shop', { exact: true })).toExist()
+          yield* w.page(personal, terminalId, { t: 'open', cols: 90, rows: 30 })
+          const request = openCommandRequest(w)
+          assert.deepStrictEqual(request.command, {
+            cmd: 'ask_command_open',
+            ask_id: 'a-run',
+            index: 1,
+            cols: 90,
+            rows: 30,
+          })
+          yield* w.replyTo(request, {
+            event: 'ask_command_open_result',
+            ask_id: 'a-run',
+            index: 1,
+            terminal_id: 't-run',
+            machine: 'far',
+            path: '/srv/shop',
+          })
+          assert.deepStrictEqual(attachedTerminals(w), [[personal.id, 't-run', { cols: 90, rows: 30 }]])
+          yield* w.page(personal, terminalId, { t: 'open', cols: 80, rows: 24 })
+          assert.strictEqual(w.sent('ask_command_open').length, 1)
+          assert.deepStrictEqual(attachedTerminals(w), [[personal.id, 't-run', { cols: 80, rows: 24 }]])
+          yield* w.press(role('button', '‹ Ask'))
+          assert.deepStrictEqual(attachedTerminals(w), [])
+          yield* w.expect(role('button', 'Run')).toExist()
+        }),
+      ),
+  )
+
+  it.effect('shows why the home did not open the block, and drops an answer that comes after you left', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const terminalId = askCommandTerminalId('a-run', 1)
+        yield* arrive(w, personal, [runnable()])
+        yield* openFirstAsk(w)
+        yield* w.press(role('button', 'Run'))
+        yield* w.page(personal, terminalId, { t: 'open', cols: 80, rows: 24 })
+        yield* w.replyTo(openCommandRequest(w), {
+          event: 'ask_command_open_result',
+          ask_id: 'a-run',
+          index: 1,
+          error: 'the ask was answered',
+        })
+        assert.deepStrictEqual(w.posted().at(-1), { t: 'failed', message: 'the ask was answered' })
+        assert.deepStrictEqual(attachedTerminals(w), [])
+        yield* w.press(role('button', '‹ Ask'))
+        yield* w.press(role('button', 'Run'))
+        yield* w.page(personal, terminalId, { t: 'open', cols: 80, rows: 24 })
+        yield* w.refuse(openCommandRequest(w), 'this home is not connected')
+        assert.deepStrictEqual(w.posted().at(-1), { t: 'failed', message: 'this home is not connected' })
+        yield* w.press(role('button', '‹ Ask'))
+        yield* w.press(role('button', 'Run'))
+        yield* w.page(personal, terminalId, { t: 'open', cols: 80, rows: 24 })
+        const late = openCommandRequest(w)
+        yield* w.press(role('button', '‹ Ask'))
+        yield* w.replyTo(late, {
+          event: 'ask_command_open_result',
+          ask_id: 'a-run',
+          index: 1,
+          terminal_id: 't-run',
+        })
+        assert.deepStrictEqual(attachedTerminals(w), [])
+      }),
+    ),
+  )
+
+  it.effect(
+    "numbers shell blocks across the ask's parts in reading order, a repeated part's block too, and gives a question's context no Run",
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const numbered = {
+            ...ask('a-num', 1, [
+              { markdown: 'Steps:\n\n- First\n\n  ```bash\n  make check\n  ```', question: null },
+              {
+                markdown: null,
+                question: { ...choiceQuestion, context: 'Then:\n\n```sh\nmake ship\n```' },
+              },
+              { markdown: 'Then:\n\n```sh\nmake ship\n```', question: null, amendedAt: now - 120_000 },
+              { markdown: 'Then:\n\n```sh\nmake ship\n```', question: null, amendedAt: now - 60_000 },
+            ]),
+            commandBlocks: [commandBlock(1), commandBlock(2), commandBlock(3)],
+          }
+          yield* arrive(w, personal, [numbered])
+          yield* openFirstAsk(w)
+          yield* w.expect(testId('ask-command')).toHaveCount(4)
+          yield* w.expect(role('button', 'Run')).toHaveCount(3)
+          yield* w.expect(Locator.inside(testId('ask-question-q1'), role('button', 'Run'))).toBeAbsent()
+          yield* w.press(nth(role('button', 'Run'), 2))
+          yield* w.expect(Locator.text('Block 3', { exact: true })).toExist()
+          yield* w.page(personal, askCommandTerminalId('a-num', 3), { t: 'open', cols: 80, rows: 24 })
+          assert.deepStrictEqual(openCommandRequest(w).command, {
+            cmd: 'ask_command_open',
+            ask_id: 'a-num',
+            index: 3,
+            cols: 80,
+            rows: 24,
+          })
         }),
       ),
   )

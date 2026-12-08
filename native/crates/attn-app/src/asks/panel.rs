@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use attn_client::Facts;
 use attn_protocol::{
-    DesktopShowSessionMessage, SessionPlacement, SpawnSessionMessage, TerminalBinding,
-    TileDocumentReadMessage, TileDocumentReadResultMessage, UnregisterMessage,
+    DesktopShowSessionMessage, SessionPlacement, SpawnResultMessage, SpawnSessionMessage,
+    TerminalBinding, TileDocumentReadMessage, TileDocumentReadResultMessage, UnregisterMessage,
 };
 use attn_ui::blocks::{
     Block, CountSide, Inline, MemberState, Place, Prose, Sheet, Shelf, ShelfEntry, ShelfMember,
@@ -549,20 +549,55 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
         profile_id,
         ..SpawnSessionMessage::new()
     };
+    let ask_id = ask_id.to_owned();
     state.ask_as(
         session.clone(),
         &spawn,
-        move |state: &mut State, answer, _: &mut Tx| {
+        move |state: &mut State, answer, tx: &mut Tx| {
+            let shown = answer.parse::<SpawnResultMessage>().and_then(|r| r.shown);
             if let Err(why) = answer.outcome() {
                 let panels = &mut state.window.asks.panels;
                 panels.closing.remove(&session);
                 if let Some(entry) = panels.spawns.get_mut(&session) {
                     *entry = Spawn::Refused(why);
                 }
+            } else if let Some(shown) = shown {
+                show_open_shell(state, &ask_id, n, &session, shown, tx);
             }
         },
         tx,
     );
+}
+
+/// Puts the shell the home says still holds command n in place of the one the panel asked for,
+/// since the home ran nothing.
+fn show_open_shell(
+    state: &mut State,
+    ask_id: &str,
+    n: usize,
+    asked: &str,
+    shown: String,
+    tx: &mut Tx,
+) {
+    let panels = &mut state.window.asks.panels;
+    panels.spawns.remove(asked);
+    let Some(panel) = panels.by_ask.get_mut(ask_id) else {
+        return;
+    };
+    let asked = Reference::Terminal(asked.to_owned());
+    let held = Reference::Terminal(shown.clone());
+    panel.tabs.retain(|tab| *tab != asked);
+    let at = panel
+        .tabs
+        .iter()
+        .position(|tab| *tab == held)
+        .unwrap_or_else(|| {
+            panel.tabs.push(held);
+            panel.tabs.len() - 1
+        });
+    panel.shown = at;
+    panel.commands.insert(n, shown);
+    crate::follow_terminals(state, tx);
 }
 
 /// The terminal the panel of the ask on screen shows while it holds the keyboard.

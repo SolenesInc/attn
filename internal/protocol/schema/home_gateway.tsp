@@ -421,6 +421,11 @@ model HomeGatewayAsk {
   // Since api 10 (additive; absent on earlier api 10 homes): where a shell
   // command block that names no place runs.
   runs_at?: HomeGatewayAskPlace;
+  // Since api 18 (additive; absent on earlier api 18 homes): each shell
+  // command block, numbered from 1 in reading order through all the ask's
+  // parts, with what the agent gets when it runs and every run so far. A phone
+  // shows Run on a block only when the home sends this.
+  command_blocks?: HomeGatewayAskCommandBlock[];
 }
 
 model HomeGatewayAskFile {
@@ -522,6 +527,65 @@ model HomeGatewayArtifactError {
   request_id: string;
   artifact_id: string;
   message: string;
+}
+
+// One shell command block of an ask. machine and path are where it runs. shell
+// names the shell the block runs in when the block names one; tail says the
+// agent also gets its last lines.
+model HomeGatewayAskCommandBlock {
+  index: int32;
+  machine: string;
+  path: string;
+  shell?: string;
+  tail?: boolean;
+  runs?: HomeGatewayAskCommandRun[];
+}
+
+enum HomeGatewayAskCommandRunState {
+  running,
+  ended,
+  refused,
+  not_ended,
+  run_unknown: "unknown",
+}
+
+// One run of a block. exit_code is the status of the line's last statement. A
+// refused run never ran, and why says why. A run not_ended was still running
+// when the ask was answered or attn restarted, or attn could not tell whether it
+// ran.
+model HomeGatewayAskCommandRun {
+  run: int32;
+  machine: string;
+  state: HomeGatewayAskCommandRunState;
+  exit_code?: int32;
+  duration_ms?: int32;
+  why?: string;
+}
+
+// Since api 18: runs block index of an open ask in a shell the home opens on the
+// block's machine, at cols x rows, and answers ask_command_open_result. A block
+// whose shell from an earlier run is still open runs nothing: the result names
+// that shell with shown.
+model HomeGatewayAskCommandOpen {
+  cmd: "ask_command_open";
+  request_id: string;
+  ask_id: string;
+  index: int32;
+  cols: int32;
+  rows: int32;
+}
+
+// error is absent on success. The phone attaches terminal_id with terminal_attach.
+model HomeGatewayAskCommandOpenResult {
+  event: "ask_command_open_result";
+  request_id: string;
+  ask_id: string;
+  index: int32;
+  terminal_id?: string;
+  machine?: string;
+  path?: string;
+  shown?: boolean;
+  error?: string;
 }
 
 // Since api 18: a phone holds an artifact open from artifact_open until
