@@ -559,48 +559,52 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
     if (keys.is_empty() && !asks) || in_place(state) {
         return;
     }
-    let mut elements: Vec<String> = keys.iter().map(view::page_key).collect();
-    elements.extend(asks.then(|| crate::asks::panel::PAGE.to_owned()));
-    tx.read_elements(move |state: &mut State, all: &[rune::ElementInfo], tx| {
-        let mut found: Vec<_> = elements
-            .iter()
-            .map(|key| {
-                all.iter()
-                    .find(|e| !e.exiting && e.key.as_ref() == Some(key))
-                    .cloned()
-            })
-            .collect();
-        place_from(state, &found);
-        let asks_at = if asks { found.pop().flatten() } else { None };
-        let dock_left = state.window.width.window - crate::shell::dock_width(state);
-        let zoom = crate::settings::text_scale(&state.facts.settings);
-        let place = |info: Option<rune::ElementInfo>, covered: bool| {
-            info.filter(|e| !covered && !e.inert && !e.exiting && e.opacity > 0.0)
-                .map(|mut e| {
-                    e.visible[2] = e.visible[2].min(dock_left - e.visible[0]);
-                    e
-                })
-                .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
-                .map(|e| Placement {
-                    window: None,
-                    frame: e.rect.map(|v| v * zoom),
-                    visible: e.visible.map(|v| v * zoom),
-                })
-        };
-        let covered = crate::shell::covered(state);
-        let mut moved = false;
-        for (key, info) in keys.into_iter().zip(found) {
-            moved |= show(state, &key, place(info, covered.tiles));
-        }
-        if asks {
-            moved |= show_asks(state, place(asks_at, covered.asks));
-        }
-        if moved {
-            hand_keys(state, tx);
-        } else {
-            tx.live_only();
-        }
-    });
+    state.browser.placed_at = Some(rune::commit_generation());
+    for key in keys {
+        tx.read_element(view::page_key(&key), move |state: &mut State, area, tx| {
+            let at = placement(state, area, crate::shell::covered(state).tiles);
+            let moved = show(state, &key, at);
+            shown(state, moved, tx);
+        });
+    }
+    if asks {
+        tx.read_element(crate::asks::panel::PAGE, |state: &mut State, area, tx| {
+            let at = placement(state, area, crate::shell::covered(state).asks);
+            let moved = show_asks(state, at);
+            shown(state, moved, tx);
+        });
+    }
+}
+
+/// Where a page shows over its `area` in the main window as the last frame drew it, clear of the
+/// dock: nowhere when `covered` or when the area is hidden, inert or too small to show.
+fn placement(
+    state: &mut State,
+    area: Option<rune::ElementInfo>,
+    covered: bool,
+) -> Option<Placement> {
+    still(state, area.as_ref());
+    let dock_left = state.window.width.window - crate::shell::dock_width(state);
+    let zoom = crate::settings::text_scale(&state.facts.settings);
+    area.filter(|e| !covered && !e.inert && e.opacity > 0.0)
+        .map(|mut e| {
+            e.visible[2] = e.visible[2].min(dock_left - e.visible[0]);
+            e
+        })
+        .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
+        .map(|e| Placement {
+            window: None,
+            frame: e.rect.map(|v| v * zoom),
+            visible: e.visible.map(|v| v * zoom),
+        })
+}
+
+fn shown(state: &mut State, moved: bool, tx: &mut Tx) {
+    if moved {
+        hand_keys(state, tx);
+    } else {
+        tx.live_only();
+    }
 }
 
 /// Whether the pages show where the last frame put their areas: no commit since they were
@@ -609,11 +613,11 @@ fn in_place(state: &State) -> bool {
     state.browser.placed_at == Some(rune::commit_generation())
 }
 
-/// The pages are placed from the last frame, which `found` their areas in: placed until the
-/// next commit, unless an area still moves in it.
-fn place_from(state: &mut State, found: &[Option<rune::ElementInfo>]) {
-    let moving = found.iter().flatten().any(|e| e.moving);
-    state.browser.placed_at = (!moving).then(rune::commit_generation);
+/// A page whose `area` still moves in the last frame is placed again at the next poll.
+fn still(state: &mut State, area: Option<&rune::ElementInfo>) {
+    if area.is_some_and(|e| e.moving) {
+        place_again(state);
+    }
 }
 
 /// Places the pages again at the next poll: they changed, or an area moved without a commit
@@ -725,18 +729,14 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
 
 /// In a tile window: reads where the last frame put the window's page area, and tells the main
 /// window when that moved the page.
-fn report_out(state: &State, page: TileKey, tx: &mut Tx) {
+fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     let window = state.window.tile.as_ref().map(|tile| tile.key().to_owned());
-    let key = view::page_key(&page);
-    tx.read_elements(move |state: &mut State, all: &[rune::ElementInfo], tx| {
+    state.browser.placed_at = Some(rune::commit_generation());
+    tx.read_element(view::page_key(&page), move |state: &mut State, area, tx| {
+        still(state, area.as_ref());
         let zoom = crate::settings::text_scale(&state.facts.settings);
-        let found = all
-            .iter()
-            .find(|e| !e.exiting && e.key.as_ref() == Some(&key))
-            .cloned();
-        place_from(state, std::slice::from_ref(&found));
-        let at = found
-            .filter(|e| !e.inert && !e.exiting && e.opacity > 0.0)
+        let at = area
+            .filter(|e| !e.inert && e.opacity > 0.0)
             .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
             .map(|e| Placement {
                 window: window.clone(),
