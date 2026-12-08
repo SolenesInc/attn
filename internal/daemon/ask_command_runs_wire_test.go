@@ -35,7 +35,7 @@ echo "a" )
 ~~~
 
 ~~~sh home:%[1]s shell=bash report=tail
-false; printf 'code: '; read -r code; echo "got $code"
+false; printf '%%s: ' code; read -r code; echo "got $code"
 ~~~
 
 ~~~sh home:%[1]s shell=bash
@@ -147,7 +147,7 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 	awaitRuns(3, protocol.AskCommandRunStateRefused)
 	waiting := open(4)
 	terminal := askHeldTerminal(app, waiting)
-	app.AwaitTerminalScreen(string(terminal), "code:")
+	app.AwaitTerminalScreen(string(terminal), "code: ")
 	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "1234\r", Source: protocol.Ptr("user")})
 	if run := awaitRuns(4, protocol.AskCommandRunStateEnded)[0]; protocol.Deref(run.ExitCode) != 0 {
 		t.Errorf("block 4 reads %+v; want exit 0 once its line ended after the input", run)
