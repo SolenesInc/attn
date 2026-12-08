@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "native-acp-chat leaves new_session_agent=claude-chat: the launcher pick is not queued for restore",
+  "at": "2026-12-08T07:19:17.301Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "app/scripts/real-app-harness/scenario-native-acp-chat.mjs",
+    "line": 72
+  },
+  "culprit": "faf6a0d3d9d0ccb839bc5b4d80b3e5b717b8d8c7"
+}
