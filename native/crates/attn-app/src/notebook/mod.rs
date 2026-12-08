@@ -660,7 +660,6 @@ fn follow_watches(state: &mut State, tx: &mut Tx) -> bool {
         .notebook
         .tiles
         .values()
-        .filter(|s| !s.pinned)
         .filter_map(|s| s.root.clone())
         .filter(|r| Some(r) != notebook.as_ref())
         .collect();

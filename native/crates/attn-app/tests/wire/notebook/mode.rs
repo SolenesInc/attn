@@ -508,3 +508,38 @@ fn fullscreen_notebook_handles_history_key_chords_through_layer_routing() {
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn an_edit_mode_markdown_tile_on_a_file_outside_the_notebook_follows_the_file_when_it_changes_on_disk()
+ {
+    let disk = Disk::with(&[("plan.md", PLAN)]);
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": "/work/a/plan.md", "mode": "edit" }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
+    assert!(shows_line(&world, "Ship it."));
+    let watches = world.daemon.sent_of("fs_watch");
+    assert_eq!(watches.len(), 1, "{watches:?}");
+    assert_eq!(watches[0]["root"], "/work/a");
+
+    disk.put("plan.md", "# Plan\n\nThe agent rewrote this.\n");
+    world.daemon.emit(FsChangedMessage {
+        paths: vec!["plan.md".into()],
+        origin: "agent".into(),
+        root: "/private/work/a".into(),
+        ..FsChangedMessage::new()
+    });
+    world.settle();
+    assert!(
+        shows_line(&world, "The agent rewrote this."),
+        "the editor shows what the agent wrote: {}",
+        world.screen()
+    );
+    assert!(world.daemon.sent_of("fs_write").is_empty());
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
