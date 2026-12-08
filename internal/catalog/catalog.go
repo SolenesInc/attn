@@ -59,6 +59,7 @@ type Server struct {
 	Name        string     `yaml:"name"`
 	Description string     `yaml:"description"`
 	Intro       string     `yaml:"intro"`
+	Leads       []string   `yaml:"leads"`
 	Do          ScriptTool `yaml:"do"`
 	Record      ScriptTool `yaml:"record"`
 }
@@ -665,14 +666,15 @@ func (c *Catalog) scriptDescription(text string, runs func(Effect) bool) string 
 }
 
 func (c *Catalog) instructions(intro string, on func(setting string) bool) string {
-	var leads, rows, notes []string
+	var rows, notes []string
+	leadOf := map[string]string{}
 	for _, top := range c.TopLevel() {
 		m := top.Map()
 		if m == nil || m.Setting != "" && !on(m.Setting) {
 			continue
 		}
 		if lead := strings.TrimSpace(m.Lead); lead != "" {
-			leads = append(leads, lead)
+			leadOf[top.Name] = lead
 		}
 		for _, row := range m.Rows {
 			line := "- " + strings.TrimSpace(row.Need) + ": " + strings.Join(row.Tools, ", ")
@@ -683,6 +685,12 @@ func (c *Catalog) instructions(intro string, on func(setting string) bool) strin
 		}
 		if text := strings.TrimSpace(m.Notes); text != "" {
 			notes = append(notes, text)
+		}
+	}
+	var leads []string
+	for _, family := range c.Server.Leads {
+		if lead, on := leadOf[family]; on {
+			leads = append(leads, lead)
 		}
 	}
 	parts := []string{strings.Join(append(leads, strings.TrimSpace(intro)), " ")}
@@ -727,6 +735,9 @@ func (c *Catalog) mapProblems() []string {
 		}
 		if len(m.Rows) == 0 {
 			add("map has no rows")
+		}
+		if strings.TrimSpace(m.Lead) != "" && !slices.Contains(c.Server.Leads, top.Name) {
+			add("it has a lead that %s's leads does not name; add the family there, in the order the leads should read", ServerFile)
 		}
 		for _, row := range m.Rows {
 			if strings.TrimSpace(row.Need) == "" || strings.Contains(row.Need, "|") || strings.Contains(strings.TrimSpace(row.Need), "\n") {

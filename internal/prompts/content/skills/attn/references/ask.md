@@ -36,6 +36,16 @@ The optional `key` on the opener line is a lowercase slug (`a-z`, `0-9`, `-`, `_
 
 A block's first line is the question; the remaining prose lines are context. `Recommended: <label>` marks your recommended choice (with the label alone, not its `— why` note), or suggests a value on a text or numeric question.
 
+```markdown
+:::question cache
+Which cache should the importer use?
+Each run reads 40,000 rows, and both caches hold them in memory.
+- [ ] In-process LRU — no new service to run
+- [ ] Redis — shared by every worker
+Recommended: In-process LRU
+:::
+```
+
 Add `When: <key> = <choice>` or `When: <key> != <choice>` to show a follow-up question only when an earlier `:::question` or `:::question-multi` matches. Multiple `When:` lines are ANDed, and an unanswered or hidden target hides the follow-up.
 
 In one unconditional `:::question` with choices, `Default: <choice> after <duration>` (such as `Default: Job queue after 2h`) names the choice you take when no answer arrives by then. attn notifies you once, keeps the ask open, and delivers any later answer as usual. A conditional question or a permission question takes no default.

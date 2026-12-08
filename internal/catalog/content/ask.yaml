@@ -6,8 +6,9 @@ groups:
     usage: "[list|show|amend|close]"
     summary: "ask the user something they answer from attn"
     map:
+      lead: "When you need a decision or an answer from the user, open an ask (`ask`) instead of text or a view: asks reach the app and the phone, and carry pictures and GIFs."
       rows:
-        - {need: "Ask the user a decision only they can make", tools: [ask, ask_list, ask_amend, ask_close]}
+        - {need: "Ask the user for a decision or an answer", tools: [ask, ask_list, ask_amend, ask_close], references: [ask]}
     flags:
       - {name: session, placeholder: "<id>", doc: "session id (defaults to the current session)"}
     doc: |
@@ -34,6 +35,16 @@ groups:
           The optional `key` on the opener line is a lowercase slug (`a-z`, `0-9`, `-`, `_`, starting with a letter), such as `:::question mode` or `:::question-int workers`. Unnamed blocks get positional keys `q1`, `q2`, and so on.
 
           A block's first line is the question; the remaining prose lines are context. `Recommended: <label>` marks your recommended choice (with the label alone, not its `— why` note), or suggests a value on a text or numeric question.
+
+          ```markdown
+          :::question cache
+          Which cache should the importer use?
+          Each run reads 40,000 rows, and both caches hold them in memory.
+          - [ ] In-process LRU — no new service to run
+          - [ ] Redis — shared by every worker
+          Recommended: In-process LRU
+          :::
+          ```
 
           Add `When: <key> = <choice>` or `When: <key> != <choice>` to show a follow-up question only when an earlier `:::question` or `:::question-multi` matches. Multiple `When:` lines are ANDed, and an unanswered or hidden target hides the follow-up.
 

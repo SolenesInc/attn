@@ -391,6 +391,28 @@ func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
 	}
 }
 
+func TestAttnsInstructionsSendAnAgentThatNeedsADecisionToAnAskBeforeTheyOfferAView(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
+	opening := func() string {
+		session, err := agent.connect(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.SplitN(session.InitializeResult().Instructions, "\n", 2)[0]
+	}
+	const ask = "When you need a decision or an answer from the user, open an ask"
+
+	if off := opening(); !strings.HasPrefix(off, ask) || strings.Contains(off, "show a view") {
+		t.Fatalf("with views off, the instructions do not open with the ask alone:\n%s", off)
+	}
+	setSetting(t, app, "views_enabled", "true")
+	if on := opening(); !strings.HasPrefix(on, ask) || !strings.Contains(on, "show a view") {
+		t.Fatalf("with views on, the instructions do not open with the ask and then offer a view:\n%s", on)
+	}
+}
+
 func TestTheServerOffersExactlyFourToolsEachWholeInTheFirstRequest(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

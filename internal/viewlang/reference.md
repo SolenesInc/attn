@@ -29,7 +29,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | question-multi | `:::question-multi <name>` | A question where the user picks any number of choices. |
 | question-text | `:::question-text <name>` | A question answered with text. `Value:` gives the text it starts with. |
 | question-file | `:::question-file <name>` | A question answered with a file. |
-| compare | `:::compare` | Two media lines side by side, or one flipped over the other. |
+| compare | `:::compare` | Two media lines side by side. |
 | data | `:::data` | Names one source of the view's values. It draws nothing. |
 | status | `:::status <field>` | A state mark with its word. |
 | facts | `:::facts` | Lines of label and value, one `label \| value` per line. |
@@ -271,9 +271,7 @@ Which screenshot shows the problem?
 
 `:::compare`
 
-Two media lines side by side, or one flipped over the other.
-
-Keys: f flips.
+Two media lines side by side.
 
 ```markdown
 # Before and after

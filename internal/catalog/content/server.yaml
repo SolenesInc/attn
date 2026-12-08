@@ -1,10 +1,11 @@
 # The MCP server attn serves at /mcp. `description` is the one line a harness
 # shows before it reads the server's instructions. The instructions are the
-# intent map: each group's `map.lead` and `intro` as one paragraph, then a
-# list of every group's `map.rows`, then each group's `map.notes`. A map that
-# names a feature `setting` is in the instructions only while that setting is
-# on, so the daemon serves one text for each combination of those settings,
-# chosen when a session connects. A group that offers tools needs a map.
+# intent map: the `map.lead` of each group that `leads` names, in that order,
+# and `intro` as one paragraph, then a list of every group's `map.rows`, then
+# each group's `map.notes`. A map that names a feature `setting` is in the
+# instructions only while that setting is on, so the daemon serves one text for
+# each combination of those settings, chosen when a session connects. A group
+# that offers tools needs a map.
 # `record` and `do` are the tools that run a script: `record` runs commands of
 # effect read or record, `do` runs commands of any effect. `text` is the tool's
 # description and `script` its argument's. A command marked `upfront` has its
@@ -18,6 +19,7 @@ server:
   description: attn's commands to track, report or hand off work, and to reach the user and other agents.
   intro: |
     attn runs the commands below as functions in a script. If each command only reads or records your work, call `attn_record`, which needs no permission. If one acts, such as `seed_harvest` or `agent_msg`, call `attn_do`. `ask` and `skill` are separate tools. Call a command whose signature `attn_record` or `attn_do` shows. Before you first call another, read its row's reference in parentheses with `skill({reference: "…"})`, or its rules with `skill({command: "…"})`. For `guide X`, call `guide({topic: "X"})`.
+  leads: [ask, view]
   record:
     title: Read and record with attn commands
     script: the script, in JavaScript

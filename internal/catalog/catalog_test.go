@@ -64,6 +64,23 @@ func TestABareCommandCarriesItsFamilysMap(t *testing.T) {
 	}
 }
 
+func TestLeadsReadInTheOrderTheServerNamesThemWhileTheirSettingIsOn(t *testing.T) {
+	c, err := Load(catalogFS(map[string]string{
+		ServerFile:  strings.Replace(goodServer, "  do:", "  leads: [seed, list]\n  do:", 1),
+		"seed.yaml": strings.Replace(goodFamily, "    map:\n", "    map:\n      setting: seeds_on\n      lead: Track work as seeds.\n", 1),
+		"list.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions., map: {lead: See sessions first., rows: [{need: See every session, tools: [list]}]}}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Instructions(func(string) bool { return true }); !strings.HasPrefix(got, "Track work as seeds. See sessions first. Reach for attn to track work.\n") {
+		t.Fatalf("leads do not open the instructions in the server's order:\n%s", got)
+	}
+	if got := c.Instructions(func(string) bool { return false }); !strings.HasPrefix(got, "See sessions first. Reach for attn to track work.\n") {
+		t.Fatalf("a lead whose setting is off still opens the instructions:\n%s", got)
+	}
+}
+
 func TestLoadRefusesWhatWouldBreakAHarnessOrAnUnmarkedCommand(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -114,6 +131,11 @@ func TestLoadRefusesWhatWouldBreakAHarnessOrAnUnmarkedCommand(t *testing.T) {
 			name:  "an arg only a script can pass that the CLI would need",
 			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "cli: pos}", "cli: none}", 1)},
 			want:  []string{"seed.yaml: seed show", `arg "seed"`, "cli none on an arg that is required"},
+		},
+		{
+			name:  "a lead the server does not place",
+			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "    map:\n", "    map:\n      lead: Track work as seeds.\n", 1)},
+			want:  []string{"seed.yaml: family \"seed\"", "it has a lead that server.yaml's leads does not name"},
 		},
 		{
 			name:  "a family that offers tools without a map",
