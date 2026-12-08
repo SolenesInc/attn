@@ -259,6 +259,7 @@ export const Artifact = Native.component({
     picked: Schema.NullOr(Pick),
     words: Schema.String,
     batch: Schema.Array(Comment),
+    batchVersion: Schema.NullOr(Schema.Finite),
     sending: Schema.Boolean,
     commentFailure: Schema.String,
   }),
@@ -278,6 +279,7 @@ export const Artifact = Native.component({
       picked: null,
       words: '',
       batch: [],
+      batchVersion: null,
       sending: false,
       commentFailure: '',
     }).run(mounted),
@@ -355,28 +357,34 @@ export const Artifact = Native.component({
       case 'PressedAddComment': {
         const { picked, words } = $.model
         if (picked === null || words.trim() === '') return $.model
-        return arm({ batch: [...$.model.batch, { ...picked, words: words.trim() }] })
+        return arm({
+          batch: [...$.model.batch, { ...picked, words: words.trim() }],
+          batchVersion: $.model.batchVersion ?? $.model.shown?.version ?? null,
+        })
       }
       case 'PressedPickAgain':
         return arm()
-      case 'PressedRemoveComment':
-        return $.evolve({ batch: (batch) => batch.filter((_, index) => index !== message.index) })
+      case 'PressedRemoveComment': {
+        const batch = $.model.batch.filter((_, index) => index !== message.index)
+        return $.evolve({ batch, batchVersion: batch.length === 0 ? null : $.model.batchVersion })
+      }
       case 'PressedSendComments': {
         const [first, ...rest] = $.model.batch
-        if ($.model.sending || $.model.shown === null || first === undefined) return $.model
+        const version = $.model.batchVersion
+        if ($.model.sending || version === null || first === undefined) return $.model
         return $.evolve({ sending: true, commentFailure: '' }).run(
           SendArtifactComments.make({
             pairingId: $.props.pairingId,
             artifactId: $.props.artifactId,
-            version: $.model.shown.version,
+            version,
             comments: [first, ...rest],
           }),
         )
       }
       case 'SucceededSendComments':
         return $.model.panel === 'comments'
-          ? leaveComments({ sending: false, batch: [], panel: 'none' })
-          : $.evolve({ sending: false, batch: [] })
+          ? leaveComments({ sending: false, batch: [], batchVersion: null, panel: 'none' })
+          : $.evolve({ sending: false, batch: [], batchVersion: null })
       case 'FailedSendComments':
         return $.evolve({ sending: false, commentFailure: message.message })
       default: {

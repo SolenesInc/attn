@@ -329,6 +329,29 @@ describe('artifacts on the phone', () => {
       ),
   )
 
+  it.effect('sends a batch with the version its first comment was picked on, though a newer one loads', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const first = yield* openWithReceiver(w, true)
+        yield* w.press(role('button', 'Comment'))
+        yield* w.artifactPage(picked(first))
+        yield* w.type(textbox('Comment'), 'what is the x2, x3 in the machines?')
+        yield* w.press(role('button', 'Add'))
+
+        yield* w.home(personal).artifactChanged(artifactId, { version: 2, withdrawn: false, receiver: true })
+        yield* w.press(role('button', 'New version 2'))
+        yield* serve(w, '<!doctype html><p>second board</p>', { version: 2 })
+        yield* w.fire(testId('artifact'), 'loadingFinish', {})
+        yield* w.artifactPage(picked(nonceOf((yield* page(w)).html), title))
+        yield* w.type(textbox('Comment'), 'call them hosts')
+        yield* w.press(role('button', 'Add'))
+
+        yield* w.press(role('button', 'Send 2 comments'))
+        assert.strictEqual(w.home(personal).request('artifact_comment').command['version'], 1)
+      }),
+    ),
+  )
+
   it.effect('offers comments only while the home says they have a receiver', () =>
     onPhone((w) =>
       Effect.gen(function* () {
