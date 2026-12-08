@@ -307,6 +307,23 @@ func TestTheWindowLetsItsOldestEntriesGoAndChatRowsReadsThemBackByRun(t *testing
 	}
 }
 
+func TestAFreshScreenCountsTheRunsBeforeItsWindowAndARunThatOpenedBeforeIt(t *testing.T) {
+	chat, s := openChat(t)
+	for run := range 3 {
+		commit(t, chat, user(fmt.Sprint("u", run), "go", int64(1000+run)), answered(fmt.Sprint("e", run), int64(100*(run+1))))
+	}
+	commit(t, chat, user("open", "go on", 5000))
+	for i := range timeline.WindowMin + 2 {
+		commit(t, chat, chatlog.Add{ID: fmt.Sprint("r", i), Data: chatlog.Reasoning{Text: "thinking", At: 5001}})
+	}
+
+	timeline := s.pull()["timeline"].(map[string]any)
+	state := timeline["state"].(map[string]any)
+	if timeline["before"] == 0.0 || state["status"] != "working" || state["since"] != 5000.0 || state["tokens"] != 630.0 || state["context"] != 300.0 {
+		t.Fatalf("a fresh screen whose window starts inside the open run has state %v, want working since 5000 with 630 tokens and the newest context 300", state)
+	}
+}
+
 func TestRowsBeforeTheWindowOfARunThatGoesOnDoNotStream(t *testing.T) {
 	chat, s := openChat(t)
 	commit(t, chat, user("u1", "go", 1000))

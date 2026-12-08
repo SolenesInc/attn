@@ -99,23 +99,5 @@ func endsAfter(ctx context.Context, chat *chatlog.Chat, to int64) (bool, error) 
 	if to == 0 {
 		return false, nil
 	}
-	next := int64(0)
-	for {
-		page, err := chat.Page(ctx, next, readPage)
-		if err != nil {
-			return false, err
-		}
-		for _, e := range slices.Backward(page.Entries) {
-			if e.Seq <= to {
-				return false, nil
-			}
-			if _, end := e.Data.(chatlog.End); end {
-				return true, nil
-			}
-		}
-		if len(page.Entries) < readPage {
-			return false, nil
-		}
-		next = page.Entries[0].Seq
-	}
+	return chat.EndsAfter(ctx, to)
 }

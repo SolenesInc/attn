@@ -519,6 +519,26 @@ func (c *Chat) Page(ctx context.Context, before int64, limit int) (Read, error) 
 		c.id, before, limit)
 }
 
+// Marks reads the chat's ends and notices before seq before, oldest first: what its totals are made of, without
+// the messages and calls between them.
+func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?) ORDER BY seq`,
+		c.id, before, KindEnd, KindNotice)
+}
+
+// EndsAfter says whether a run of the chat ended after seq after.
+func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
+	var found int
+	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? LIMIT 1)`, c.id, after, KindEnd).Scan(&found)
+	return found > 0, err
+}
+
+// RunFrom reads the first message or call after seq after and before seq before: where a run open there began.
+func (c *Chat) RunFrom(ctx context.Context, after, before int64) (Read, error) {
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind NOT IN (?, ?) ORDER BY seq LIMIT 1`,
+		c.id, after, before, KindEnd, KindNotice)
+}
+
 func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read, error) {
 	tx, err := c.log.read.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

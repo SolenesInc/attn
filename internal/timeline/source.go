@@ -88,22 +88,23 @@ func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 		v.before = first.Entries[0].Seq - 1
 		v.newest = first.Entries[len(first.Entries)-1].Seq
 	}
-	history := [][]chatlog.Entry{first.Entries}
-	for oldest := v.before; oldest > 0; {
-		page, err := chat.Page(ctx, oldest+1, readPage)
-		if err != nil {
-			return err
-		}
-		if len(page.Entries) == 0 {
-			break
-		}
-		history = append(history, page.Entries)
-		oldest = page.Entries[0].Seq - 1
+	marks, err := chat.Marks(ctx, v.before+1)
+	if err != nil {
+		return err
 	}
-	for _, page := range slices.Backward(history) {
-		for _, e := range page {
-			v.learn(e)
+	ended := int64(0)
+	for _, e := range marks.Entries {
+		v.learn(e)
+		if _, end := e.Data.(chatlog.End); end {
+			ended = e.Seq
 		}
+	}
+	open, err := chat.RunFrom(ctx, ended, v.before+1)
+	if err != nil {
+		return err
+	}
+	for _, e := range append(open.Entries, first.Entries...) {
+		v.learn(e)
 	}
 	return nil
 }
