@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "79bee33f8b787ed173a323bdd4472c7dccd467bd",
+  "head": "736d21798025ba6c9f7960d18a9a9354008eb130",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 323.466,
+    "ranOn": "736d21798025ba6c9f7960d18a9a9354008eb130"
+  },
+  "noMediaReason": "Daemon and harness change behind an off-by-default setting; no visible surface changed beyond a launcher entry that needs codex-acp installed",
+  "recordings": []
+}
