@@ -35,7 +35,7 @@
       doc.addEventListener('DOMContentLoaded', apply, { once: true });
       return;
     }
-    shield.style.display = told === 'armed' ? 'block' : 'none';
+    shield.style.display = told === 'off' ? 'none' : 'block';
     place();
   };
   const under = (x, y) => doc.elementsFromPoint(x, y).find((el) => el !== host) ?? null;
@@ -70,7 +70,7 @@
         if (!host || event.target !== host) return;
         event.stopImmediatePropagation();
         event.preventDefault();
-        if (type === 'pointerup' && event.isTrusted && told === 'armed') pick(event);
+        if (type === 'pointerup' && event.isTrusted && (told === 'armed' || told === 'marked')) pick(event);
       },
       { capture: true },
     );

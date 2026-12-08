@@ -3,6 +3,7 @@ import * as Command from '@effect/ui/Command'
 import * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
 import * as Subscription from '@effect/ui/Subscription'
+import { KeyboardAvoidingView } from '@effect/ui-native/kit'
 import { askKey, questionsOf } from 'attn-phone-core/asks/ask'
 import { fromBase64 } from 'attn-phone-core/bytes'
 import { homeArtifactsApi } from 'attn-phone-core/link'
@@ -16,10 +17,10 @@ import {
   artifactKeyLabels,
   artifactKeys,
   artifactPage,
-  clearPickScript,
   keyScript,
+  layerScript,
   maxArtifactBytes,
-  pickScript,
+  type CommentLayer,
 } from './artifactPage'
 import { AskScreen, askContext } from './AskScreen'
 import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
@@ -245,6 +246,8 @@ const Panel = Schema.Literals(['none', 'answer', 'comments'])
 
 const pickedLabel = (pick: Pick) => (pick.text.trim() === '' ? `On ${pick.path}` : `On “${pick.text}”`)
 
+const sentLabel = (count: number) => (count === 1 ? 'Sent 1 comment.' : `Sent ${count} comments.`)
+
 export const Artifact = Native.component({
   name: 'Artifact',
   props: Schema.Struct({
@@ -261,12 +264,12 @@ export const Artifact = Native.component({
     withdrawn: Schema.Boolean,
     receiver: Schema.Boolean,
     panel: Panel,
-    armed: Schema.Boolean,
     picked: Schema.NullOr(Picked),
     words: Schema.String,
     batch: Schema.Array(Comment),
     sending: Schema.Boolean,
     commentFailure: Schema.String,
+    sent: Schema.Finite,
   }),
   message: AppMessage,
   reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
@@ -280,12 +283,12 @@ export const Artifact = Native.component({
       withdrawn: false,
       receiver: false,
       panel: 'none',
-      armed: false,
       picked: null,
       words: '',
       batch: [],
       sending: false,
       commentFailure: '',
+      sent: 0,
     }).run(mounted),
   update: ($, message) => {
     const begin = () => {
@@ -295,13 +298,17 @@ export const Artifact = Native.component({
       if (home.api < homeArtifactsApi) return $.evolve({ failure: tooOldHome(home.pairing.homeName) })
       return $.evolve({ fetching: true }).run(load($.props, null))
     }
-    type Fields = Parameters<typeof $.evolve>[0]
-    const arm = (fields: Fields = {}) =>
-      $.evolve({ ...fields, panel: 'comments', armed: true, picked: null, words: '' }).run(
-        RunInArtifact.make({ script: pickScript }),
-      )
-    const leaveComments = (fields: Fields) =>
-      $.evolve({ ...fields, armed: false }).run(RunInArtifact.make({ script: clearPickScript }))
+    type Model = typeof $.model
+    const layerOf = (model: Model): CommentLayer =>
+      model.panel !== 'comments' ? 'off' : model.sending ? 'held' : model.picked === null ? 'armed' : 'marked'
+    const comments = (changes: Partial<Model>, tell = false) => {
+      const layer = layerOf({ ...$.model, ...changes })
+      const next = $.evolve(changes)
+      return tell || layer !== layerOf($.model)
+        ? next.run(RunInArtifact.make({ script: layerScript(layer) }))
+        : next
+    }
+    const leaveComments = (changes: Partial<Model>) => comments({ ...changes, picked: null, words: '' })
     switch (message._tag) {
       case 'Mounted':
       case 'ChangedOwner':
@@ -342,9 +349,9 @@ export const Artifact = Native.component({
       case 'PressedComment':
         if ($.model.panel === 'comments') return leaveComments({ panel: 'none' })
         if (!$.model.receiver || $.model.shown === null) return $.model
-        return $.model.picked === null ? arm() : $.evolve({ panel: 'comments' })
+        return comments({ panel: 'comments', sent: 0 })
       case 'LoadedArtifactPage':
-        return $.model.panel === 'comments' && $.model.picked === null ? arm() : $.model
+        return $.model.panel === 'comments' ? comments({}, true) : $.model
       case 'HeardArtifactPage': {
         const heard = decodePageMessage(message.data)
         const shown = $.model.shown
@@ -352,27 +359,29 @@ export const Artifact = Native.component({
           Option.isNone(heard) ||
           shown === null ||
           heard.value.nonce !== shown.nonce ||
-          !$.model.armed ||
-          $.model.panel !== 'comments'
+          $.model.panel !== 'comments' ||
+          $.model.sending
         )
           return $.model
-        return $.evolve({ armed: false, picked: { ...heard.value.pick, version: shown.version }, words: '' })
+        return comments({ picked: { ...heard.value.pick, version: shown.version } })
       }
       case 'UpdatedCommentWords':
         return $.evolve({ words: message.value })
       case 'PressedAddComment': {
         const { picked, words } = $.model
         if (picked === null || words.trim() === '') return $.model
-        return arm({ batch: [...$.model.batch, { ...picked, words: words.trim() }] })
+        return comments({
+          batch: [...$.model.batch, { ...picked, words: words.trim() }],
+          picked: null,
+          words: '',
+        })
       }
-      case 'PressedPickAgain':
-        return arm()
       case 'PressedRemoveComment':
         return $.evolve({ batch: (batch) => batch.filter((_, index) => index !== message.index) })
       case 'PressedSendComments': {
         const [first, ...rest] = $.model.batch
         if ($.model.sending || first === undefined) return $.model
-        return $.evolve({ sending: true, commentFailure: '' }).run(
+        return comments({ sending: true, commentFailure: '' }).run(
           SendArtifactComments.make({
             pairingId: $.props.pairingId,
             artifactId: $.props.artifactId,
@@ -381,11 +390,14 @@ export const Artifact = Native.component({
         )
       }
       case 'SucceededSendComments':
-        return $.model.panel === 'comments'
-          ? leaveComments({ sending: false, batch: [], panel: 'none' })
-          : $.evolve({ sending: false, batch: [] })
+        return leaveComments({
+          sending: false,
+          batch: [],
+          sent: $.model.batch.length,
+          panel: $.model.panel === 'comments' ? 'none' : $.model.panel,
+        })
       case 'FailedSendComments':
-        return $.evolve({ sending: false, commentFailure: message.message })
+        return comments({ sending: false, commentFailure: message.message })
       default: {
         const go = navigationOf(message)
         return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
@@ -413,213 +425,219 @@ export const Artifact = Native.component({
     const retry = model.withdrawn
       ? null
       : QuietButton(h, palette, 'Retry', AppMessage.PressedRetryArtifact(), model.fetching)
-    return h.view
-      .prop('testID', 'artifact-screen')
-      .style({ flex: 1, backgroundColor: palette.page })
-      .children(
-        h.view
-          .style({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            paddingHorizontal: 16,
-            paddingVertical: 10,
-          })
+    const versioned = model.batch.some((comment) => comment.version !== model.batch[0]?.version)
+    return KeyboardAvoidingView(h, {
+      view: (avoiding) =>
+        avoiding
+          .root(h.view.prop('testID', 'artifact-screen').style({ flex: 1, backgroundColor: palette.page }))
           .children(
-            QuietButton(h, palette, 'Done', AppMessage.PressedBack()),
-            h.text
-              .prop('testID', 'artifact-version')
-              .style({ flex: 1, fontSize: 13, color: model.withdrawn ? palette.error : palette.muted })
+            h.view
+              .style({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+              })
               .children(
-                model.withdrawn
-                  ? 'This artifact was withdrawn.'
-                  : shown === null
-                    ? ''
-                    : `Version ${shown.version}`,
-              ),
-            newer && !model.withdrawn
-              ? QuietButton(
-                  h,
-                  palette,
-                  model.fetching ? 'Loading…' : `New version ${model.latest}`,
-                  AppMessage.PressedNewVersion(),
-                  model.fetching,
-                )
-              : null,
-          ),
-        shown !== null && model.failure !== ''
-          ? h.view
-              .style({ paddingHorizontal: 16, paddingBottom: 8, gap: 8 })
-              .children(Alert(h, palette, model.failure), retry)
-          : null,
-        h.view.style({ flex: 1 }).children(
-          shown === null
-            ? h.view.style({ flex: 1, justifyContent: 'center', padding: 24 }).children(
-                model.failure === ''
-                  ? h.text.style({ fontSize: 15, color: palette.muted }).children('Loading the artifact…')
-                  : h.view
-                      .prop('testID', 'artifact-failure')
-                      .style({ gap: 12 })
-                      .children(Alert(h, palette, model.failure), retry),
-              )
-            : artifactWebView
-                .key(`${artifactId}/${shown.version}`)
-                .ref(ArtifactView)
-                .prop('testID', 'artifact')
-                .prop('page', { html: shown.html, baseUrl: artifactBaseUrl(artifactId) })
-                .prop('messagingModuleName', artifactPageName(pairingId, artifactId))
-                .style({ flex: 1, backgroundColor: 'white' })
-                .on('loadingError', (failure: { readonly description?: string }) =>
-                  AppMessage.FailedArtifactView({
-                    message: failure.description ?? 'the web view reported an error',
-                  }),
-                )
-                .on('loadingFinish', () => AppMessage.LoadedArtifactPage())
-                .on('renderProcessGone', () =>
-                  AppMessage.FailedArtifactView({ message: 'Android stopped the web view' }),
-                )
-                .on('contentProcessDidTerminate', () =>
-                  AppMessage.FailedArtifactView({ message: 'iOS stopped the web view' }),
-                ),
-          model.panel === 'answer' && answerable
-            ? Sheet(h, palette, 'artifact-answer', '75%').children(
-                h.scroll
-                  .style({ flexGrow: 0 })
-                  .prop('contentContainerStyle', { padding: 16 })
-                  .prop('keyboardShouldPersistTaps', 'handled')
-                  .prop('automaticallyAdjustKeyboardInsets', true)
+                QuietButton(h, palette, 'Done', AppMessage.PressedBack()),
+                h.text
+                  .prop('testID', 'artifact-version')
+                  .style({ flex: 1, fontSize: 13, color: model.withdrawn ? palette.error : palette.muted })
                   .children(
-                    AskScreen(
+                    model.withdrawn
+                      ? 'This artifact was withdrawn.'
+                      : shown === null
+                        ? ''
+                        : `Version ${shown.version}`,
+                  ),
+                newer && !model.withdrawn
+                  ? QuietButton(
                       h,
                       palette,
-                      askContext(owner, null, [], palette, row),
-                      {
-                        row,
-                        draft: draftOf(owner, key),
-                        sending: answering?.status === 'sending',
-                        error: answering?.status === 'failed' ? answering.message : '',
-                        followsOpen: false,
-                      },
-                      owner.now,
-                      waitedFor,
-                      'questions',
+                      model.fetching ? 'Loading…' : `New version ${model.latest}`,
+                      AppMessage.PressedNewVersion(),
+                      model.fetching,
+                    )
+                  : null,
+              ),
+            shown !== null && model.failure !== ''
+              ? h.view
+                  .style({ paddingHorizontal: 16, paddingBottom: 8, gap: 8 })
+                  .children(Alert(h, palette, model.failure), retry)
+              : null,
+            h.view.style({ flex: 1 }).children(
+              shown === null
+                ? h.view.style({ flex: 1, justifyContent: 'center', padding: 24 }).children(
+                    model.failure === ''
+                      ? h.text.style({ fontSize: 15, color: palette.muted }).children('Loading the artifact…')
+                      : h.view
+                          .prop('testID', 'artifact-failure')
+                          .style({ gap: 12 })
+                          .children(Alert(h, palette, model.failure), retry),
+                  )
+                : artifactWebView
+                    .key(`${artifactId}/${shown.version}`)
+                    .ref(ArtifactView)
+                    .prop('testID', 'artifact')
+                    .prop('page', { html: shown.html, baseUrl: artifactBaseUrl(artifactId) })
+                    .prop('messagingModuleName', artifactPageName(pairingId, artifactId))
+                    .style({ flex: 1, backgroundColor: 'white' })
+                    .on('loadingError', (failure: { readonly description?: string }) =>
+                      AppMessage.FailedArtifactView({
+                        message: failure.description ?? 'the web view reported an error',
+                      }),
+                    )
+                    .on('loadingFinish', () => AppMessage.LoadedArtifactPage())
+                    .on('renderProcessGone', () =>
+                      AppMessage.FailedArtifactView({ message: 'Android stopped the web view' }),
+                    )
+                    .on('contentProcessDidTerminate', () =>
+                      AppMessage.FailedArtifactView({ message: 'iOS stopped the web view' }),
                     ),
-                  ),
-              )
-            : null,
-          model.panel === 'comments' && model.receiver
-            ? Sheet(h, palette, 'artifact-comments', '60%').children(
-                h.scroll
-                  .style({ flexGrow: 0 })
-                  .prop('contentContainerStyle', { padding: 16, gap: 12 })
-                  .prop('keyboardShouldPersistTaps', 'handled')
-                  .prop('automaticallyAdjustKeyboardInsets', true)
-                  .children(
-                    model.picked === null
-                      ? h.text
-                          .style({ fontSize: 15, color: palette.muted })
-                          .children('Tap the part of the artifact you want to comment on.')
-                      : h.view.style({ gap: 8 }).children(
-                          h.text
-                            .prop('testID', 'comment-picked')
-                            .prop('numberOfLines', 3)
-                            .style({ fontSize: 15, color: palette.text })
-                            .children(pickedLabel(model.picked)),
-                          Field(h, palette, {
-                            label: 'Comment',
-                            placeholder: 'What about it?',
-                            value: model.words,
-                            disabled: false,
-                            lines: 2,
-                            onInput: (value) => AppMessage.UpdatedCommentWords({ value }),
-                          }),
+              model.panel === 'answer' && answerable
+                ? Sheet(h, palette, 'artifact-answer', '75%').children(
+                    h.scroll
+                      .style({ flexGrow: 0 })
+                      .prop('contentContainerStyle', { padding: 16 })
+                      .prop('keyboardShouldPersistTaps', 'handled')
+                      .prop('automaticallyAdjustKeyboardInsets', true)
+                      .children(
+                        AskScreen(
+                          h,
+                          palette,
+                          askContext(owner, null, [], palette, row),
+                          {
+                            row,
+                            draft: draftOf(owner, key),
+                            sending: answering?.status === 'sending',
+                            error: answering?.status === 'failed' ? answering.message : '',
+                            followsOpen: false,
+                          },
+                          owner.now,
+                          waitedFor,
+                          'questions',
+                        ),
+                      ),
+                  )
+                : null,
+              model.panel === 'comments' && model.receiver
+                ? Sheet(h, palette, 'artifact-comments', '60%').children(
+                    h.scroll
+                      .style({ flexGrow: 0 })
+                      .prop('contentContainerStyle', { padding: 16, gap: 12 })
+                      .prop('keyboardShouldPersistTaps', 'handled')
+                      .prop('automaticallyAdjustKeyboardInsets', true)
+                      .children(
+                        model.picked === null
+                          ? h.text
+                              .style({ fontSize: 15, color: palette.muted })
+                              .children('Tap the part of the artifact you want to comment on.')
+                          : h.view.style({ gap: 8 }).children(
+                              h.text
+                                .prop('testID', 'comment-picked')
+                                .prop('numberOfLines', 3)
+                                .style({ fontSize: 15, color: palette.text })
+                                .children(pickedLabel(model.picked)),
+                              Field(h, palette, {
+                                label: 'Comment',
+                                placeholder: 'What about it?',
+                                value: model.words,
+                                disabled: false,
+                                lines: 2,
+                                onInput: (value) => AppMessage.UpdatedCommentWords({ value }),
+                              }),
+                              h.view
+                                .style({ flexDirection: 'row', justifyContent: 'flex-end' })
+                                .children(
+                                  QuietButton(
+                                    h,
+                                    palette,
+                                    'Add',
+                                    AppMessage.PressedAddComment(),
+                                    model.words.trim() === '',
+                                  ),
+                                ),
+                            ),
+                        ...model.batch.map((comment, index) =>
                           h.view
-                            .style({
-                              flexDirection: 'row',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                            })
+                            .key(String(index))
+                            .prop('testID', 'comment')
+                            .style({ flexDirection: 'row', gap: 12, alignItems: 'flex-start' })
                             .children(
-                              QuietButton(h, palette, 'Pick again', AppMessage.PressedPickAgain()),
+                              h.text
+                                .style({ flex: 1, fontSize: 14, color: palette.text })
+                                .children(
+                                  `${index + 1}. ${pickedLabel(comment)}${versioned ? ` (v${comment.version})` : ''}: ${comment.words}`,
+                                ),
                               QuietButton(
                                 h,
                                 palette,
-                                'Add',
-                                AppMessage.PressedAddComment(),
-                                model.words.trim() === '',
-                              ),
+                                'Remove',
+                                AppMessage.PressedRemoveComment({ index }),
+                                model.sending,
+                              ).prop('accessibilityLabel', `Remove comment ${index + 1}`),
                             ),
                         ),
-                    ...model.batch.map((comment, index) =>
-                      h.view
-                        .key(String(index))
-                        .prop('testID', 'comment')
-                        .style({ flexDirection: 'row', gap: 12, alignItems: 'flex-start' })
-                        .children(
-                          h.text
-                            .style({ flex: 1, fontSize: 14, color: palette.text })
-                            .children(`${index + 1}. ${pickedLabel(comment)}: ${comment.words}`),
-                          QuietButton(
-                            h,
-                            palette,
-                            'Remove',
-                            AppMessage.PressedRemoveComment({ index }),
-                            model.sending,
-                          ).prop('accessibilityLabel', `Remove comment ${index + 1}`),
-                        ),
-                    ),
-                    model.commentFailure === '' ? null : Alert(h, palette, model.commentFailure),
-                    model.batch.length === 0
-                      ? null
-                      : PrimaryButton(
-                          h,
-                          palette,
-                          model.sending
-                            ? 'Sending…'
-                            : model.batch.length === 1
-                              ? 'Send 1 comment'
-                              : `Send ${model.batch.length} comments`,
-                          AppMessage.PressedSendComments(),
-                          model.sending,
-                        ),
-                  ),
-              )
-            : null,
-        ),
-        h.view
-          .style({ flexDirection: 'row', gap: 4, paddingHorizontal: 6, paddingVertical: 6 })
-          .children(
-            ...artifactKeys.map((pressed) =>
-              BarButton(
-                h,
-                palette,
-                'key',
-                artifactKeyLabels[pressed].shown,
-                AppMessage.PressedArtifactKey({ key: pressed }),
-                shown === null,
-              ).prop('accessibilityLabel', artifactKeyLabels[pressed].name),
+                        model.commentFailure === '' ? null : Alert(h, palette, model.commentFailure),
+                        model.batch.length === 0
+                          ? null
+                          : PrimaryButton(
+                              h,
+                              palette,
+                              model.sending
+                                ? 'Sending…'
+                                : model.batch.length === 1
+                                  ? 'Send 1 comment'
+                                  : `Send ${model.batch.length} comments`,
+                              AppMessage.PressedSendComments(),
+                              model.sending,
+                            ),
+                      ),
+                  )
+                : null,
             ),
-            answerable
-              ? BarButton(
-                  h,
-                  palette,
-                  'hide',
-                  model.panel === 'answer' ? 'Hide' : 'Answer',
-                  AppMessage.PressedAnswerSheet(),
-                  false,
-                )
+            model.sent > 0 && model.panel !== 'comments'
+              ? h.text
+                  .prop('testID', 'comments-sent')
+                  .style({ fontSize: 13, color: palette.muted, paddingHorizontal: 16, paddingTop: 6 })
+                  .children(sentLabel(model.sent))
               : null,
-            model.receiver
-              ? BarButton(
-                  h,
-                  palette,
-                  'hide',
-                  model.panel === 'comments' ? 'Hide' : 'Comment',
-                  AppMessage.PressedComment(),
-                  shown === null,
-                )
-              : null,
+            h.view
+              .style({ flexDirection: 'row', gap: 4, paddingHorizontal: 6, paddingVertical: 6 })
+              .children(
+                ...artifactKeys.map((pressed) =>
+                  BarButton(
+                    h,
+                    palette,
+                    'key',
+                    artifactKeyLabels[pressed].shown,
+                    AppMessage.PressedArtifactKey({ key: pressed }),
+                    shown === null,
+                  ).prop('accessibilityLabel', artifactKeyLabels[pressed].name),
+                ),
+                answerable
+                  ? BarButton(
+                      h,
+                      palette,
+                      'hide',
+                      model.panel === 'answer' ? 'Hide' : 'Answer',
+                      AppMessage.PressedAnswerSheet(),
+                      false,
+                    )
+                  : null,
+                model.receiver
+                  ? BarButton(
+                      h,
+                      palette,
+                      'hide',
+                      model.panel === 'comments' ? 'Hide' : 'Comment',
+                      AppMessage.PressedComment(),
+                      shown === null,
+                    )
+                  : null,
+              ),
           ),
-      )
+    })
   },
 })

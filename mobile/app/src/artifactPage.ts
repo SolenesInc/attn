@@ -65,26 +65,27 @@ const commentLayer = (nonce: string) =>
   'boxOf=call.bind(Element.prototype.getBoundingClientRect),append=call.bind(Element.prototype.append),' +
   'remove=call.bind(Element.prototype.remove),setAttribute=call.bind(Element.prototype.setAttribute),' +
   'json=JSON.stringify,round=Math.round,freeze=Object.freeze,define=Object.defineProperty,' +
-  'outline=d.createElement("attn-pick"),armed=false,swallow=false;' +
+  'outline=d.createElement("attn-pick"),told="off";' +
   'if(d.currentScript)remove(d.currentScript);' +
   'var textOf=function(el){return String(el.innerText||el.value||el.placeholder||el.alt||el.getAttribute("aria-label")||"").slice(0,400)};' +
   'var pathOf=function(el){var path="";for(var i=0;i<3&&el&&el.localName;i++,el=el.parentElement)' +
   'path=el.localName+(el.id?"#"+el.id:el.classList[0]?"."+el.classList[0]:"")+(path&&" > "+path);return path};' +
-  'listen(w,"pointerdown",function(e){if(e.isTrusted&&!armed)swallow=false},true);' +
-  'listen(w,"click",function(e){if(swallow&&e.isTrusted){swallow=false;stop(e);prevent(e)}},true);' +
-  'listen(w,"pointerup",function(e){if(!armed||!e.isTrusted)return;armed=false;swallow=true;stop(e);prevent(e);' +
+  'listen(w,"pointerup",function(e){if((told!=="armed"&&told!=="marked")||!e.isTrusted)return;' +
   'var el=targetOf(e),r=boxOf(el);' +
   'setAttribute(outline,"style","position:absolute;z-index:2147483647;pointer-events:none;outline:2px solid #f5a524;background:#f5a52422;left:"+(r.left+w.scrollX)+"px;top:"+(r.top+w.scrollY)+"px;width:"+r.width+"px;height:"+r.height+"px");' +
   'append(d.documentElement,outline);' +
   `post('{"nonce":"${nonce}","pick":'+` +
   'json({text:textOf(el),path:pathOf(el),box:{x:round(r.left),y:round(r.top),width:round(r.width),height:round(r.height)},window:{width:round(w.innerWidth),height:round(w.innerHeight)}})' +
   `+'}')},true);` +
-  'define(w,"attnComments",{value:freeze({pick:function(){remove(outline);armed=true},clear:function(){remove(outline);armed=false}})})' +
+  '["pointerdown","pointerup","mousedown","mouseup","click","dblclick","auxclick","contextmenu","touchstart","touchend"].forEach(function(type){' +
+  'listen(w,type,function(e){if(told==="off"||!e.isTrusted)return;stop(e);if(type!=="touchstart")prevent(e)},true)});' +
+  'define(w,"attnComments",{value:freeze({set:function(layer){if(layer==="off"||layer==="armed")remove(outline);told=layer}})})' +
   '})()</script>'
 
-export const pickScript = 'window.attnComments&&window.attnComments.pick();true'
+export type CommentLayer = 'off' | 'armed' | 'marked' | 'held'
 
-export const clearPickScript = 'window.attnComments&&window.attnComments.clear();true'
+export const layerScript = (layer: CommentLayer) =>
+  `window.attnComments&&window.attnComments.set('${layer}');true`
 
 export const artifactPage = (
   html: string,

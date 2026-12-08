@@ -300,7 +300,6 @@ const screenCases = {
   HeardArtifactPage: { data: Schema.String },
   UpdatedCommentWords: { value: Schema.String },
   PressedAddComment: {},
-  PressedPickAgain: {},
   PressedRemoveComment: { index: Schema.Finite },
   PressedSendComments: {},
   SucceededSendComments: {},

@@ -19,6 +19,8 @@ const COMMENT: &str = "asks.panel.artifact.comment";
 const WORDS: &str = "asks.panel.artifact.comment.words";
 const ADD: &str = "asks.panel.artifact.comment.add";
 const SEND: &str = "asks.panel.artifact.comment.send";
+const DONE: &str = "asks.panel.artifact.comment.done";
+const SENT: &str = "asks.panel.artifact.comment.sent";
 
 /// A daemon with an ask that links `LINK`, serving version 1 of artifact `ID`, with
 /// `settings`.
@@ -424,7 +426,7 @@ fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command_
     picked(&mut world, chip());
     assert_eq!(
         layer(&engine),
-        Some(PickLayer::Held),
+        Some(PickLayer::Marked),
         "the pick stays outlined"
     );
     assert_eq!(
@@ -467,6 +469,14 @@ fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command_
         world.daemon.sent_of("artifact_comment").is_empty(),
         "nothing goes before Send"
     );
+    assert_eq!(
+        [0, 1].map(|n| said(&world, &format!("asks.panel.artifact.comment.{n}.said"))),
+        [
+            Some("1. On “oma ×3” (v1): what is the x2, x3 in the machines?".into()),
+            Some("2. On “Two layouts” (v2): make the heading smaller".into()),
+        ],
+        "a batch over two versions names each comment's"
+    );
 
     world.gesture(|app| app.click(Target::key(SEND)));
     world.settle();
@@ -486,10 +496,17 @@ fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command_
     world.settle_until("the comments are sent", |w| !shows(w, SEND));
     assert_eq!(layer(&engine), Some(PickLayer::Off), "the outline clears");
     assert!(shows(&world, COMMENT), "comment mode ends");
+    assert_eq!(
+        said(&world, SENT).as_deref(),
+        Some("Sent 2 comments."),
+        "where comment mode was"
+    );
+    comment_on(&mut world);
+    assert!(!shows(&world, SENT), "until comment mode comes on again");
 }
 
 #[test]
-fn a_pick_attn_did_not_arm_is_ignored_and_nothing_reaches_the_daemon() {
+fn a_pick_outside_comment_mode_is_ignored_and_nothing_reaches_the_daemon() {
     let (mut world, engine) = start_commenting();
     picked(&mut world, chip());
     assert!(
@@ -504,13 +521,6 @@ fn a_pick_attn_did_not_arm_is_ignored_and_nothing_reaches_the_daemon() {
 
     comment_on(&mut world);
     picked(&mut world, chip());
-    picked(&mut world, heading());
-    assert_eq!(
-        said(&world, "asks.panel.artifact.comment.on").as_deref(),
-        Some("On “oma ×3”"),
-        "one pick for each time attn arms the layer"
-    );
-    assert_eq!(layer(&engine), Some(PickLayer::Held));
 
     world.gesture(|app| {
         app.key(KeyEvent {
@@ -545,8 +555,8 @@ fn adding_a_comment_with_no_words_keeps_the_pick_and_the_box() {
     );
     assert_eq!(
         layer(&engine),
-        Some(PickLayer::Held),
-        "the layer still holds the pick"
+        Some(PickLayer::Marked),
+        "the layer still outlines the pick"
     );
     world.gesture(|app| app.click(Target::key(WORDS)));
     write(&mut world, "what is the x2?");
@@ -578,8 +588,8 @@ fn a_new_document_of_the_artifact_hears_from_the_app_what_its_layer_does() {
     layer_loads(&mut world);
     assert_eq!(
         layer(&engine),
-        Some(PickLayer::Held),
-        "a pick being written stays held"
+        Some(PickLayer::Marked),
+        "a pick being written stays outlined"
     );
 }
 
@@ -593,8 +603,8 @@ fn a_pick_during_a_send_is_ignored_and_a_refusal_arms_the_layer_again() {
     world.settle();
     assert_eq!(
         layer(&engine),
-        Some(PickLayer::Off),
-        "nothing picks while the comments go"
+        Some(PickLayer::Held),
+        "nothing picks while the comments go, and no click reaches the page"
     );
     picked(&mut world, heading());
     assert!(!shows(&world, WORDS), "a pick during the send opens no box");
@@ -622,6 +632,58 @@ fn a_pick_during_a_send_is_ignored_and_a_refusal_arms_the_layer_again() {
     assert_eq!(
         said(&world, "asks.panel.artifact.comment.on").as_deref(),
         Some("On “Two layouts”")
+    );
+}
+
+#[test]
+fn a_click_on_another_element_moves_the_comment_being_written_there_with_its_words() {
+    let (mut world, engine) = start_commenting();
+    comment_on(&mut world);
+    picked(&mut world, chip());
+    world.gesture(|app| app.type_text("make it bigger"));
+    picked(&mut world, heading());
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.on").as_deref(),
+        Some("On “Two layouts”")
+    );
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Marked),
+        "the layer keeps every click from the page"
+    );
+    assert_eq!(focused(&world).as_deref(), Some(WORDS));
+    enter(&mut world);
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.0.said").as_deref(),
+        Some("1. On “Two layouts”: make it bigger")
+    );
+}
+
+#[test]
+fn leaving_comment_mode_drops_the_comment_being_written_and_keeps_those_gathered() {
+    let (mut world, engine) = start_commenting();
+    comment_on(&mut world);
+    picked(&mut world, chip());
+    write(&mut world, "what is the x2?");
+    picked(&mut world, heading());
+    world.gesture(|app| app.type_text("smaller"));
+    world.gesture(|app| app.click(Target::key(DONE)));
+    world.settle();
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Off),
+        "clicks reach the page"
+    );
+    assert!(shows(&world, "asks.panel.artifact.comment.0"));
+
+    comment_on(&mut world);
+    assert!(!shows(&world, WORDS), "the dropped pick does not come back");
+    assert_eq!(layer(&engine), Some(PickLayer::Armed), "nothing outlined");
+    picked(&mut world, heading());
+    enter(&mut world);
+    assert!(
+        !shows(&world, "asks.panel.artifact.comment.1"),
+        "nor its words"
     );
 }
 
