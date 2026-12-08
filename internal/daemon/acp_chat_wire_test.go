@@ -13,10 +13,10 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func acpChat(t *testing.T, w *world, app *testworld.Peer, prompt string) string {
+func acpChat(t *testing.T, w *world, app *testworld.Peer, h fakeagent.Harness, prompt string) string {
 	t.Helper()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	return w.Spawn(app, fakeagent.ClaudeChat, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+	return w.Spawn(app, h, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		if prompt != "" {
 			m.InitialPrompt = protocol.Ptr(prompt)
 		}
@@ -40,7 +40,7 @@ func rowTexts(rows []chatRow) []string {
 func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
-	session := acpChat(t, w, app, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "find the flaky test")
 	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
 		t.Fatalf("the session shows in pane %+v, want a chat pane with no terminal", pane)
 	}
@@ -73,7 +73,7 @@ func TestWorkTheAgentStartsByItselfShowsInItsChatAndWordsSentMeanwhileWaitForItT
 	if err := syscall.Mkfifo(later, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session := acpChat(t, w, app, "later "+later)
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "later "+later)
 	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
 
 	sending := len(app.Log())
@@ -99,7 +99,7 @@ func TestWorkTheAgentStartsByItselfShowsInItsChatAndWordsSentMeanwhileWaitForItT
 func TestAClosedChatOverACPOffersNoReopenBecauseItsLogLeftWithIt(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app, cli := w.App(), w.Client()
-	session := acpChat(t, w, app, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "find the flaky test")
 	idleRows(t, app, session, 0)
 	closeSession(t, cli, session, "done")
 	awaitClosed(app, session)
@@ -107,6 +107,16 @@ func TestAClosedChatOverACPOffersNoReopenBecauseItsLogLeftWithIt(t *testing.T) {
 	verdict := reopenVerdict(t, cli, session)
 	if verdict.Reopenable || len(verdict.Actions) != 0 || !strings.Contains(protocol.Deref(verdict.Reason), "log goes when the chat closes") {
 		t.Fatalf("the verdict on a closed chat = %+v, want no reopen because its log went", verdict)
+	}
+}
+
+func TestACodexChatShowsTheRunCodexFailedAndWhy(t *testing.T) {
+	w := newWorld(t, fakeagent.CodexChat)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.CodexChat, "signed-out")
+	rows := idleRows(t, app, session, 0)
+	if len(rows) != 2 || rows[0].Text != "signed-out" || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") {
+		t.Fatalf("the chat's rows are %+v, want the words and then a failed run that says Codex wants a sign-in", rows)
 	}
 }
 
@@ -126,7 +136,7 @@ type chatFake struct {
 }
 
 func chatFakes() []chatFake {
-	return []chatFake{sigmaChatFake(), acpChatFake()}
+	return []chatFake{sigmaChatFake(), acpChatFake(fakeagent.ClaudeChat), acpChatFake(fakeagent.CodexChat)}
 }
 
 func sigmaChatFake() chatFake {
@@ -164,13 +174,13 @@ func sigmaChatFake() chatFake {
 	}
 }
 
-func acpChatFake() chatFake {
+func acpChatFake(h fakeagent.Harness) chatFake {
 	sends := 0
 	return chatFake{
-		name:    "acp",
-		harness: fakeagent.ClaudeChat,
+		name:    string(h),
+		harness: h,
 		idle: func(t *testing.T, w *world, app *testworld.Peer) string {
-			session := acpChat(t, w, app, "")
+			session := acpChat(t, w, app, h, "")
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 			return session
 		},

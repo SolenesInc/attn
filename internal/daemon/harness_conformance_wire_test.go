@@ -18,12 +18,12 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	t.Setenv("ATTN_FAKE_PLUG_DISPLAY_NAME", "House")
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "resume,model_pin,effort_pin,yolo,launch_instructions,state_reporting,pull_request_reporting")
 	t.Setenv(fakeagent.PlugSkillDirsEnv, `[{"home_env":"HOUSE_HOME","default_home":".house"}]`)
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma, fakeagent.Plug, fakeagent.ClaudeChat)
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma, fakeagent.Plug, fakeagent.ClaudeChat, fakeagent.CodexChat)
 	app := w.App()
 	setSetting(t, app, "sigma_enabled", "true")
 	setSetting(t, app, "chat_agents_enabled", "true")
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		for _, id := range []string{"claude", "codex", "sigma", "house", "claude-chat"} {
+		for _, id := range []string{"claude", "codex", "sigma", "house", "claude-chat", "codex-chat"} {
 			h, ok := testworld.FindHarness(m.Harnesses, id)
 			if !ok || !h.Offered || h.Installation != protocol.HarnessInstallationInstalled {
 				return false
@@ -48,7 +48,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			OneShot:   true,
 		},
 		{
-			Facts: harness.Facts{ID: "codex", DisplayName: "Codex", Logo: adapterLogo(t, 24, "../harness/internal/codex/logo.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: codexOptions, Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "gpt-6-luna", Effort: "low"}, modeltiers.Standard: {Model: "gpt-6.1-terra"}, modeltiers.Deep: {Model: "gpt-6.1-sol"}}, ModelDiscovery: true, Activity: true, AgentTools: true, ConversationIsSession: true,
+			Facts: harness.Facts{ID: "codex", DisplayName: "Codex", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: codexOptions, Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "gpt-6-luna", Effort: "low"}, modeltiers.Standard: {Model: "gpt-6.1-terra"}, modeltiers.Deep: {Model: "gpt-6.1-sol"}}, ModelDiscovery: true, Activity: true, AgentTools: true, ConversationIsSession: true,
 				Caller:  harness.CallerEnv{Scope: "ATTN_CODEX_SHARED_PROFILE", Conversation: "CODEX_THREAD_ID"},
 				Signals: harness.Signals{TurnStarts: harness.TurnStartsReported, ReportsTools: true, Heartbeat: 500 * time.Millisecond, ReviewerDwell: time.Minute, ConfirmsFirstTurn: true, Titles: harness.TitlesCodex, StopsReadable: true, StopsClassified: true, ForgetsRecoveredClaim: true}},
 			SkillDirs:      []string{home + "/.agents/skills"},
@@ -66,6 +66,11 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 		{
 			Facts:     harness.Facts{ID: "claude-chat", DisplayName: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ConversationIsSession: true, AgentTools: true, Chat: true},
 			SkillDirs: []string{home + "/.claude/skills"},
+			Offered:   true,
+		},
+		{
+			Facts:     harness.Facts{ID: "codex-chat", DisplayName: "Codex chat", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ConversationIsSession: true, AgentTools: true, Chat: true},
+			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
 		{

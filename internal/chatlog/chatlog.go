@@ -98,6 +98,24 @@ func (l *Log) Chat(id string) *Chat {
 	return c
 }
 
+// Holding is the chats whose agent runs agentSession as its own session.
+func (l *Log) Holding(ctx context.Context, agentSession string) ([]string, error) {
+	rows, err := l.read.QueryContext(ctx, `SELECT id FROM chat WHERE agent_session = ? ORDER BY id`, agentSession)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var chats []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		chats = append(chats, id)
+	}
+	return chats, rows.Err()
+}
+
 // Remove deletes a chat's log. The chat's id is not used again.
 func (l *Log) Remove(ctx context.Context, chat string) error {
 	tx, err := l.write.BeginTx(ctx, nil)

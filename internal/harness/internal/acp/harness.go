@@ -196,7 +196,9 @@ func (*Harness) Prepare(context.Context, harness.ConversationRef) (bool, error) 
 	return false, nil
 }
 
-func (*Harness) Admit(harness.ConversationRef) error { return nil }
+func (h *Harness) Admit(ref harness.ConversationRef) error {
+	return harness.HeldElsewhere(h.host.Sessions(), h.def.ID, ref.ID)
+}
 
 func (*Harness) Page(context.Context, harness.ConversationRef, string, int) (transcript.EventPage, error) {
 	return transcript.EventPage{}, harness.ErrTranscriptUnavailable

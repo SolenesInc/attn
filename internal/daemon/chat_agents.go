@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/harness/builtin"
 	"github.com/victorarias/attn/internal/harnesshost"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
 )
 
@@ -39,6 +41,35 @@ func (d *Daemon) chatLog() (*chatlog.Log, error) {
 		c.log = log
 	}
 	return c.log, nil
+}
+
+// chatsHolding are the open chats whose agent runs conversation as its own session. A chat's agent runs on after
+// chat_agents_enabled is turned off, so it reads the chat log whenever one exists, and a home that never ran a chat
+// never opens one.
+func (d *Daemon) chatsHolding(conversation string) []protocol.SessionID {
+	if conversation == "" {
+		return nil
+	}
+	if _, err := os.Stat(chatLogPath()); err != nil {
+		return nil
+	}
+	log, err := d.chatLog()
+	if err != nil {
+		d.logf("find the chats holding conversation %s: %v", conversation, err)
+		return nil
+	}
+	chats, err := log.Holding(d.life.Context(), conversation)
+	if err != nil {
+		d.logf("find the chats holding conversation %s: %v", conversation, err)
+		return nil
+	}
+	var open []protocol.SessionID
+	for _, chat := range chats {
+		if d.store.Get(protocol.SessionID(chat)) != nil {
+			open = append(open, protocol.SessionID(chat))
+		}
+	}
+	return open
 }
 
 func (d *Daemon) chatHosts() (*harnesshost.Hosts, error) {

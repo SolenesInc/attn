@@ -209,6 +209,17 @@ type ConversationStore interface {
 	IDFromPath(path string) string
 }
 
+// HeldElsewhere refuses a conversation an open session of another harness holds, such as a Codex thread a chat runs
+// that a terminal Codex asks to resume: two agents must never run one conversation at once.
+func HeldElsewhere(sessions HostSessions, id ID, conversation string) error {
+	for _, holder := range sessions.Holding(conversation) {
+		if s := sessions.Get(holder); s != nil && ID(s.Agent) != id {
+			return fmt.Errorf("conversation %s is open in session %s of %s; close it there before opening it in %s", conversation, holder, s.Agent, id)
+		}
+	}
+	return nil
+}
+
 // AssistantWindow is a conversation's recent assistant messages.
 type AssistantWindow struct {
 	Status   protocol.SessionMessageWindowStatus

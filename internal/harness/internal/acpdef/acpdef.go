@@ -32,8 +32,20 @@ var ClaudeChat = Definition{
 	},
 }
 
+// CodexChat is Codex in a chat, through codex-acp, which runs a Codex app server of its own.
+var CodexChat = Definition{
+	ID:          "codex-chat",
+	DisplayName: "Codex chat",
+	Logo:        marks.Codex,
+	Provider:    harness.Provider{ID: "openai", Name: "ChatGPT", Logo: marks.OpenAI},
+	Executable:  harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"},
+	SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
+		return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
+	},
+}
+
 // Definitions are the harness commands attn ships.
-var Definitions = []Definition{ClaudeChat}
+var Definitions = []Definition{ClaudeChat, CodexChat}
 
 func (def Definition) Facts() harness.Facts {
 	return harness.Facts{

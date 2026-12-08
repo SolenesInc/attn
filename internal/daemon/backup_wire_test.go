@@ -140,7 +140,7 @@ func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(
 		t.Fatalf("with no chat, the backup at start made %s (stat: %v)", chatlog.FileName, err)
 	}
 
-	session := acpChat(t, w, app, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "find the flaky test")
 	idleRows(t, app, session, 0)
 	var older []string
 	for day := 1; day <= backupRotationKeep; day++ {

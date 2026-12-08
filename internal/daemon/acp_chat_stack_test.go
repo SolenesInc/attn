@@ -27,7 +27,7 @@ func acpChatStack(t *testing.T) (*testworld.Stack, *testworld.Peer, string) {
 func TestAChatsTurnRunsOnThroughADaemonKilledInItAndEachRowShowsOnce(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t)
-	held, release := acpChatFake().held(t)
+	held, release := acpChatFake(fakeagent.ClaudeChat).held(t)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
 	s.AwaitACPRead(acpPrompt)
 	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
@@ -55,7 +55,7 @@ func TestAChatsTurnRunsOnThroughADaemonKilledInItAndEachRowShowsOnce(t *testing.
 func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheSameSession(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t)
-	held, _ := acpChatFake().held(t)
+	held, _ := acpChatFake(fakeagent.ClaudeChat).held(t)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
 	s.AwaitACPRead(acpPrompt)
 	screen := watchChat(t, app, session, "screen-1", nil)

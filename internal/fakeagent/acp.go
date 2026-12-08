@@ -93,6 +93,10 @@ func loadACPJournal(path string) ([]acpExchange, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseACPJournal(path, data)
+}
+
+func parseACPJournal(path string, data []byte) ([]acpExchange, error) {
 	var script []acpExchange
 	for _, raw := range bytes.Split(data, []byte("\n")) {
 		kind, rest, ok := bytes.Cut(raw, []byte(" "))

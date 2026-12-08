@@ -202,7 +202,7 @@ func (h hostSessions) BeginLaunch(id harness.SessionID, owner, run, route string
 func (h hostSessions) Get(id harness.SessionID) *protocol.Session { return h.d.store.Get(id) }
 func (h hostSessions) List() []*protocol.Session                  { return h.d.store.List("") }
 func (h hostSessions) Holding(conversation string) []harness.SessionID {
-	return h.d.store.OpenSessionsHolding(conversation)
+	return append(h.d.store.OpenSessionsHolding(conversation), h.d.chatsHolding(conversation)...)
 }
 func (h hostSessions) Holder(profile, conversation string) harness.SessionID {
 	return h.d.store.OpenSessionHolding(profile, conversation)

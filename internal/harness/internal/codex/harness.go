@@ -2,7 +2,6 @@ package codex
 
 import (
 	"context"
-	_ "embed"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -23,9 +22,6 @@ type codexHarness struct {
 	shared *codexShared
 	trust  *sync.Mutex
 }
-
-//go:embed logo.svg
-var codexLogo string
 
 func New(host func(owner string) harness.Host) harness.Harness {
 	return newCodexHarness(host(codexSharedTerminalOwner))
@@ -51,7 +47,7 @@ func Facts() harness.Facts {
 	return harness.ApplyCapabilityEnv(harness.Facts{
 		ID:          codexID,
 		DisplayName: codexDisplayName,
-		Logo:        harness.Logo{View: 24, Body: codexLogo},
+		Logo:        marks.Codex,
 		Provider:    harness.Provider{ID: "openai", Name: "ChatGPT", Logo: marks.OpenAI},
 		Options: harness.Options{
 			Resume:               true,
@@ -199,6 +195,9 @@ func (h codexHarness) Check(_ context.Context, refs []harness.ConversationRef) m
 }
 
 func (h codexHarness) Prepare(_ context.Context, ref harness.ConversationRef) (bool, error) {
+	if err := harness.HeldElsewhere(h.host.Sessions(), codexID, ref.ID); err != nil {
+		return false, err
+	}
 	if err := h.shared.restore(ref.Profile, ref.ID); err != nil {
 		return false, err
 	}

@@ -95,6 +95,7 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 		links[string(h)] = binary
 	}
 	links[ScriptedACPAgentName] = binary
+	links[CodexACPAgentName] = binary
 	if realClaude != "" {
 		delete(links, string(Claude))
 	}
@@ -164,6 +165,7 @@ func (k *Kit) Env() []string {
 		"ATTN_CODEX_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Codex)),
 		"ATTN_SIGMA_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Sigma)),
 		"ATTN_CLAUDE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, ScriptedACPAgentName),
+		"ATTN_CODEX_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, CodexACPAgentName),
 		"SIGMA_HOME=" + appServerHome(filepath.Dir(k.cfg.Control), Sigma),
 		"ATTN_SAMPLE_SERVER_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(SampleServer)),
 		"SAMPLE_SERVER_HOME=" + appServerHome(filepath.Dir(k.cfg.Control), SampleServer),

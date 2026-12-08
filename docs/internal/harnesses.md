@@ -17,6 +17,8 @@ replace superseded findings rather than appending probe logs.
   steering/interrupt, lineage, timeline, MCP, ephemeral runs.
 - [Claude chat](harnesses/claude-chat.md): `claude-agent-acp` over ACP,
   capabilities, restarts, model and sign-in.
+- [Codex chat](harnesses/codex-chat.md): `codex-acp` over ACP, how it
+  differs from Claude chat, and one conversation per app server.
 
 ## Cross-harness invariants
 
@@ -42,5 +44,10 @@ replace superseded findings rather than appending probe logs.
     (newest `version` within 38.8 KB of EOF across 300 transcripts).
   - Codex `[0.162.1]`: first line is `session_meta` with `payload.cli_version`
     (~23 KB).
+- **One conversation, one harness at a time:** a conversation that an open
+  session of one harness holds, including a chat's agent session read from
+  the chat log, is refused to a launch or preparation of another
+  (`harness.HeldElsewhere`). Codex's terminal and chat both call it.
+  Guarded by `internal/daemon/codex_chat_wire_test.go`.
 - **No MCP push starts a turn for an idle Claude Code or Codex agent:** see
   their files. Tell an agent something through its inbox.

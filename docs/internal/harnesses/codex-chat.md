@@ -1,0 +1,54 @@
+# Codex chat over ACP
+
+The `codex-chat` harness runs `codex-acp` (npm
+`@agentclientprotocol/codex-acp`), which speaks ACP over stdio and starts a
+Codex app server of its own. The ACP adapter is the one
+[Claude chat](claude-chat.md) uses. This file lists where Codex differs.
+Rules for adding claims: [Harness behavior](../harnesses.md). Versions are the
+package's. The journals behind each claim are on spike seed `s-0f85xz`, and
+`internal/fakeagent/codex-acp.journal` holds the lines the fake plays.
+
+## Handshake and sessions
+
+- **Capabilities:** `initialize` answers `loadSession: true`, the session
+  methods `resume`, `list`, `close`, `delete` and `fork`, and
+  `sessionCapabilities` `options`, `title`, `additionalDirectories` and
+  `systemPrompt`, MCP over `http` and `acp` but not `sse`,
+  `_meta.steering.supported`, and the auth methods `api-key` and `chat-gpt`
+  `[2.13.0]`. attn sends its MCP server and `systemPrompt` mode `append` as
+  it does to Claude. Whether Codex honors either was not measured.
+- **Before its session:** `session/new` sends `_auth/status_update` and
+  `auth/status_update` before its answer, and its answer carries `models` and
+  `configOptions` (`model`, `reasoning_effort`, `fast-mode`, `mode`,
+  `collaboration_mode`) `[2.13.0]`. attn reads none of them.
+- **Resume:** attn sends `session/resume`, because Codex states it. Its
+  answer was not measured. `session/load` replays the user's messages, and
+  after its answer sends an `agent_message_chunk` that warns the session was
+  recorded on another model, then a `session_info_update` with
+  `_meta.codex.threadStatus` `idle` `[2.13.0]`. A chunk after a resume
+  answer would open a run of the agent's own that nothing ends, because Codex
+  sends no `usage_update` of origin `task-notification`. Whether resume sends
+  it is not measured.
+
+## One conversation, one app server
+
+- **Shared Codex home:** `codex-acp` starts its own Codex app server over the
+  same `CODEX_HOME` as terminal Codex, so a chat's thread is a conversation
+  terminal Codex can resume, and a thread loaded in two app servers is written
+  by both `[2.13.0]` (plot `s-02kyhc` F15). A `/resume` typed in a running
+  terminal Codex loads the thread in that Codex's app server before attn hears
+  of it.
+
+## Turns and sign-in
+
+- **Signed out:** a prompt gets `session_info_update` with
+  `_meta.codex.threadStatus` `active`, then `systemError`, then error -32000
+  `Authentication required` `[2.13.0]`. The chat shows a failed run with
+  that message. An `auth.json` written from a test account's access token
+  signs `codex-acp` in, and every turn then fails with 401
+  `rejected_by_access_enforcement` `[2.13.0]`.
+- **Not measured:** how a turn ends, a cancel, a second prompt during a turn,
+  usage and cost, MCP, launch instructions, permission options, and kills in a
+  turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
+- **Idle cost:** two processes, 259 MB, and 590 ms of CPU in 20 idle seconds
+  while signed out `[2.13.0]`.

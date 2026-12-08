@@ -140,8 +140,8 @@ func Main() {
 	if name == ACPAgentName {
 		os.Exit(runACPAgent(os.Args[1:]))
 	}
-	if name == ScriptedACPAgentName {
-		os.Exit(runScriptedACP())
+	if name == ScriptedACPAgentName || name == CodexACPAgentName {
+		os.Exit(runScriptedACP(name))
 	}
 	program, ok := programs[name]
 	if !ok {

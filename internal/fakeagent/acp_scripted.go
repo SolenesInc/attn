@@ -2,7 +2,9 @@ package fakeagent
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,6 +18,23 @@ import (
 
 // ClaudeChat is the chat harness the fake claude-agent-acp answers for.
 const ClaudeChat = Harness("claude-chat")
+
+// CodexChat is the chat harness the fake codex-acp answers for.
+const CodexChat = Harness("codex-chat")
+
+// CodexACPAgentName is the fake codex-acp: the scripted ACP agent, answering initialize and session/new with the lines the ACP spike recorded from codex-acp 2.13.0, and the prompt "signed-out" with the failed turn it
+// recorded. No other Codex turn was recorded, so other prompts get the scripted answers.
+const CodexACPAgentName = "codex-acp"
+
+// codexACPJournal is the spike's Codex journals cut to the exchanges attn sends, with the agent's session id written
+// as @session@.
+//
+//go:embed codex-acp.journal
+var codexACPJournal []byte
+
+const recordedSession = "@session@"
+
+const promptSignedOut = "signed-out"
 
 // ScriptedACPAgentName is the fake harness command of the chat harnesses: an ACP agent that answers each prompt by
 // its words, so a test steers a turn from the composer.
@@ -38,12 +57,13 @@ const ACPStopped = "stopped"
 const methodACPRead = "acp_read"
 
 // ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt or cancel. A session call
-// carries its MCP servers, and session/new the instructions of its system prompt.
+// carries its MCP servers, and session/new the instructions of its system prompt and the session it made.
 type ACPRead struct {
 	Method       string      `json:"method"`
 	Text         string      `json:"text,omitempty"`
 	Servers      []ACPServer `json:"servers,omitempty"`
 	Instructions string      `json:"instructions,omitempty"`
+	Session      string      `json:"session,omitempty"`
 }
 
 // ACPServer is an MCP server a session call named.
@@ -92,14 +112,15 @@ func (p acpSessionParams) read(method string) ACPRead {
 }
 
 type scriptedACP struct {
-	out     *json.Encoder
-	outMu   sync.Mutex
-	control *rpcPeer
-	pending map[string]chan json.RawMessage
-	cancel  chan struct{}
-	nextID  int
-	servers []ACPServer
-	mu      sync.Mutex
+	out      *json.Encoder
+	outMu    sync.Mutex
+	control  *rpcPeer
+	pending  map[string]chan json.RawMessage
+	cancel   chan struct{}
+	nextID   int
+	servers  []ACPServer
+	mu       sync.Mutex
+	recorded map[string]acpExchange
 }
 
 type acpLine struct {
@@ -109,7 +130,18 @@ type acpLine struct {
 	Result json.RawMessage `json:"result,omitempty"`
 }
 
-func runScriptedACP() int {
+func runScriptedACP(name string) int {
+	recorded := map[string]acpExchange{}
+	if name == CodexACPAgentName {
+		script, err := parseACPJournal(name, codexACPJournal)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+			return 1
+		}
+		for _, ex := range script {
+			recorded[ex.expect.Method] = ex
+		}
+	}
 	cfg, err := loadConfig(programDir())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
@@ -120,7 +152,7 @@ func runScriptedACP() int {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
 		return 1
 	}
-	a := &scriptedACP{out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1)}
+	a := &scriptedACP{out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded}
 	stop := sync.OnceFunc(func() {
 		a.tell(ACPRead{Method: ACPStopped})
 		os.Exit(0)
@@ -159,6 +191,16 @@ func (a *scriptedACP) reply(id json.RawMessage, result any) {
 	a.send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
 }
 
+// replay answers request id with the lines the agent wrote after the recorded request, in session.
+func (a *scriptedACP) replay(id json.RawMessage, ex acpExchange, session string) {
+	a.outMu.Lock()
+	defer a.outMu.Unlock()
+	for _, line := range ex.reply {
+		line = withRequestID(bytes.ReplaceAll(line, []byte(recordedSession), []byte(session)), ex.expect.ID, id)
+		_, _ = os.Stdout.Write(append(line, '\n'))
+	}
+}
+
 func (a *scriptedACP) update(session string, update map[string]any) {
 	a.send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": session, "update": update}})
 }
@@ -178,12 +220,21 @@ func (a *scriptedACP) handle(l acpLine) {
 			answer <- l.Result
 		}
 	case l.Method == "initialize":
+		if ex, ok := a.recorded[l.Method]; ok {
+			a.replay(l.ID, ex, "")
+			return
+		}
 		a.reply(l.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": []any{}})
 	case l.Method == "session/new":
-		a.session(l)
-		a.reply(l.ID, map[string]any{"sessionId": "fake-" + strconv.Itoa(os.Getpid())})
+		session := "fake-" + strconv.Itoa(os.Getpid())
+		a.session(l, session)
+		if ex, ok := a.recorded[l.Method]; ok {
+			a.replay(l.ID, ex, session)
+			return
+		}
+		a.reply(l.ID, map[string]any{"sessionId": session})
 	case l.Method == "session/resume" || l.Method == "session/load":
-		a.session(l)
+		a.session(l, "")
 		a.reply(l.ID, map[string]any{})
 	case l.Method == "session/cancel":
 		a.tell(ACPRead{Method: l.Method})
@@ -210,10 +261,12 @@ func (a *scriptedACP) handle(l acpLine) {
 	}
 }
 
-func (a *scriptedACP) session(l acpLine) {
+// session tells the kit of a session call, naming the session it made, and keeps its MCP servers.
+func (a *scriptedACP) session(l acpLine, made string) {
 	var p acpSessionParams
 	_ = json.Unmarshal(l.Params, &p)
 	read := p.read(l.Method)
+	read.Session = made
 	a.mu.Lock()
 	a.servers = read.Servers
 	a.mu.Unlock()
@@ -246,6 +299,10 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	default:
 	}
 	command, arg, _ := strings.Cut(words, " ")
+	if ex, ok := a.recorded["session/prompt"]; ok && words == promptSignedOut {
+		a.replay(id, ex, session)
+		return
+	}
 	switch command {
 	case "gate":
 		a.say(session, "before the gate")
