@@ -7,7 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
-	"github.com/victorarias/attn/internal/harness/appserver"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"golang.org/x/crypto/ssh"
@@ -23,9 +23,17 @@ type heldCourier struct {
 func (d *Daemon) chatProfile(client *wsClient, id protocol.SessionID) (string, error) {
 	session := d.store.Get(id)
 	if session == nil || session.ProfileID != client.selectedProfile() {
-		return "", appserver.NoChat(id)
+		return "", harness.NoChat(id)
 	}
 	return session.ProfileID, nil
+}
+
+func (d *Daemon) chatOf(session protocol.SessionID) (harness.Chat, error) {
+	chat, ok := harness.As[harness.Chat](d.harnessOf(d.agentOf(session)))
+	if !ok {
+		return nil, harness.NoChat(session)
+	}
+	return chat, nil
 }
 
 func courierOrder(id string) protocol.TerminalID { return protocol.TerminalID("courier/" + id) }
@@ -112,7 +120,13 @@ func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, pro
 }
 
 func (d *Daemon) carryCourier(session protocol.SessionID, id string, resume *int, screen courier.Screen) (bridge.CourierHold, error) {
-	open := func(ctx context.Context) (courier.Source, error) { return d.appServer.Timeline(ctx, session) }
+	open := func(ctx context.Context) (courier.Source, error) {
+		chat, err := d.chatOf(session)
+		if err != nil {
+			return nil, err
+		}
+		return chat.Timeline(ctx, session)
+	}
 	channel, err := d.couriers.Carry(string(session)+"/"+id, resume, screen, open)
 	if err != nil {
 		return nil, err
@@ -231,7 +245,11 @@ func (d *Daemon) handleChatRowsWS(client *wsClient, msg *protocol.ChatRowsMessag
 }
 
 func (d *Daemon) readChatRows(ctx context.Context, msg protocol.ChatRowsMessage) (chatRows, error) {
-	page, err := d.appServer.ChatRows(ctx, msg.SessionID, msg.From, msg.To, msg.Limit, msg.Work)
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return chatRows{}, err
+	}
+	page, err := chat.Rows(ctx, msg.SessionID, harness.RowsQuery{From: msg.From, To: msg.To, Limit: msg.Limit, Work: msg.Work})
 	if err != nil {
 		return chatRows{}, err
 	}

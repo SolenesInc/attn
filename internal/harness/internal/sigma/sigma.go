@@ -32,11 +32,12 @@ var logo string
 type Harness struct {
 	host harness.Host
 	link *appserver.Link
+	appserver.Chats
 }
 
 // New binds Sigma's server on servers and returns its harness.
 func New(host harness.Host, servers *appserver.Client) *Harness {
-	h := &Harness{host: host}
+	h := &Harness{host: host, Chats: servers.Chats()}
 	declaration := serverDeclaration()
 	binding := appserver.Binding{Agent: id, Declaration: &declaration, DisplayName: func() string { return displayName }, Enabled: h.enabled}
 	if err := servers.Bind(binding, nil); err != nil {

@@ -39,7 +39,7 @@ func (s *Source) Harnesses() []harness.Harness {
 	registered := s.plugins.Drivers()
 	all := make([]harness.Harness, 0, len(registered))
 	for _, reg := range registered {
-		h := Harness{src: s, reg: reg}
+		h := s.harness(reg)
 		if l := s.servers.Link(reg.Agent); l != nil && l.Can(appserver.AbilityTargets) {
 			all = append(all, targetsHarness{Harness: h, link: l})
 			continue
@@ -51,13 +51,18 @@ func (s *Source) Harnesses() []harness.Harness {
 
 // Unconnected is the harness of an agent no connected plugin registers.
 func (s *Source) Unconnected(id harness.ID) harness.Harness {
-	return Harness{src: s, reg: harness.PluginDriver{Agent: id}}
+	return s.harness(harness.PluginDriver{Agent: id})
+}
+
+func (s *Source) harness(reg harness.PluginDriver) Harness {
+	return Harness{src: s, reg: reg, Chats: s.servers.Chats()}
 }
 
 // Harness is one agent a plugin registered.
 type Harness struct {
 	src *Source
 	reg harness.PluginDriver
+	appserver.Chats
 }
 
 type targetsHarness struct {
@@ -222,7 +227,7 @@ func explicitExecutable(req harness.LaunchRequest) string {
 }
 
 func (h Harness) spawn(reg harness.PluginDriver, params spawnParams, resume bool) (spawnResult, error) {
-	if err := (Harness{src: h.src, reg: reg}).Facts().Accept(harness.Request{Yolo: params.Yolo, Model: params.Model != "", Effort: params.Effort != ""}); err != nil {
+	if err := h.src.harness(reg).Facts().Accept(harness.Request{Yolo: params.Yolo, Model: params.Model != "", Effort: params.Effort != ""}); err != nil {
 		return spawnResult{}, err
 	}
 	if resume && !reg.Capabilities["resume"] {

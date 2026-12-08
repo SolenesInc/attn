@@ -21,10 +21,8 @@ type chatAnswer struct {
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
 	runs(parts, false, d.continueChat)
-	runs(parts, false, d.approveChat)
-	runs(parts, false, d.backgroundChat)
-	runs(parts, false, d.stopChatJob)
 	runs(parts, false, d.chooseChatModel)
+	d.registerServerChatParts(parts)
 }
 
 func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage) {
@@ -92,29 +90,27 @@ func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, req
 }
 
 func (d *Daemon) stopChat(ctx context.Context, msg protocol.ChatStopMessage) (chatAnswer, error) {
-	return chatAnswer{}, d.appServer.ChatStop(ctx, msg.SessionID, msg.RequestID)
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return chatAnswer{}, err
+	}
+	return chatAnswer{}, chat.Interrupt(ctx, msg.SessionID, msg.RequestID)
 }
 
 func (d *Daemon) continueChat(ctx context.Context, msg protocol.ChatContinueMessage) (chatAnswer, error) {
-	return chatAnswer{}, d.appServer.ChatContinue(ctx, msg.SessionID)
-}
-
-func (d *Daemon) approveChat(ctx context.Context, msg protocol.ChatApproveMessage) (chatAnswer, error) {
-	accepted, err := d.appServer.ChatApprove(ctx, msg.SessionID, msg.Approval, msg.Allow)
-	return chatAnswer{Accepted: &accepted}, err
-}
-
-func (d *Daemon) backgroundChat(ctx context.Context, msg protocol.ChatBackgroundMessage) (chatAnswer, error) {
-	moved, held, err := d.appServer.ChatBackground(ctx, msg.SessionID)
-	return chatAnswer{Moved: moved, Held: held}, err
-}
-
-func (d *Daemon) stopChatJob(ctx context.Context, msg protocol.ChatJobStopMessage) (chatAnswer, error) {
-	return chatAnswer{}, d.appServer.ChatJobStop(ctx, msg.SessionID, protocol.Deref(msg.Job), msg.RequestID)
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return chatAnswer{}, err
+	}
+	return chatAnswer{}, chat.Continue(ctx, msg.SessionID)
 }
 
 func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMessage) (chatAnswer, error) {
-	model, err := d.appServer.ChatModel(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return chatAnswer{}, err
+	}
+	model, err := chat.Model(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
 	return chatAnswer{Model: model}, err
 }
 

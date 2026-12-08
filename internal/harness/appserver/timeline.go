@@ -9,10 +9,9 @@ import (
 
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/effectrpc"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 )
-
-var errNoTimeline = errors.New("its harness keeps no timeline attn can watch")
 
 var errSessionClosed = errors.New("the session closed")
 
@@ -49,7 +48,8 @@ type timelineEnd struct {
 // so a courier over its send-ahead budget leaves the server to fold what follows into one change. The first chunk of
 // each server watch is fresh. When a watch ends, the courier's next ask watches again: after the server's connection
 // closed, once attn holds a newer one; after the server ended the watch, only if it sent something.
-func (c *Client) Timeline(ctx context.Context, session protocol.SessionID) (courier.Source, error) {
+func (ch Chats) Timeline(ctx context.Context, session protocol.SessionID) (courier.Source, error) {
+	c := ch.c
 	l, conversation, err := c.timelineOf(session)
 	if err != nil {
 		return nil, err
@@ -69,35 +69,30 @@ func (c *Client) Timeline(ctx context.Context, session protocol.SessionID) (cour
 	return t.next, nil
 }
 
-// ChatRows answers the server's timeline/rows for the session's conversation, as the server sent it.
-func (c *Client) ChatRows(ctx context.Context, session protocol.SessionID, from, to, limit *int, work *string) (json.RawMessage, error) {
-	l, conversation, err := c.timelineOf(session)
+// Rows answers the server's timeline/rows for the session's conversation, as the server sent it.
+func (ch Chats) Rows(ctx context.Context, session protocol.SessionID, q harness.RowsQuery) (json.RawMessage, error) {
+	l, conversation, err := ch.c.timelineOf(session)
 	if err != nil {
 		return nil, err
 	}
 	params := map[string]any{"conversation": conversation}
-	for key, value := range map[string]*int{"from": from, "to": to, "limit": limit} {
+	for key, value := range map[string]*int{"from": q.From, "to": q.To, "limit": q.Limit} {
 		if value != nil {
 			params[key] = *value
 		}
 	}
-	if work != nil {
-		params["work"] = *work
+	if q.Work != nil {
+		params["work"] = *q.Work
 	}
 	var answer json.RawMessage
 	err = l.Call(ctx, "timeline/rows", params, &answer)
 	return answer, err
 }
 
-// NoChat is the answer for a session with no chat attn can watch.
-func NoChat(session protocol.SessionID) error {
-	return fmt.Errorf("session %s has no chat: %w", session, errNoTimeline)
-}
-
 func (c *Client) timelineOf(session protocol.SessionID) (*Link, string, error) {
 	l := c.serverHolding(session)
 	if l == nil || !l.Can(AbilityTimeline) {
-		return nil, "", NoChat(session)
+		return nil, "", harness.NoChat(session)
 	}
 	conversation := c.host.Sessions().Conversation(session)
 	if conversation == "" {

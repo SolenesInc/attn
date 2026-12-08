@@ -466,3 +466,24 @@ func TestAHiddenAppServerSessionStillReportsItsRepliesAndPullRequests(t *testing
 		}
 	})
 }
+
+func TestAServerBackedPluginThatDeclaresATimelineIsWatchedAndReadAsAChat(t *testing.T) {
+	w := newWorld(t, fakeagent.SampleServer)
+	app := w.App()
+	declaration := serverDriverDeclaration(w)
+	declaration["abilities"] = []string{"targets", "watch", "timeline"}
+	registerSampleServerDriverDeclaring(t, w, app, declaration)
+	session := w.Spawn(app, fakeagent.SampleServer, w.Path("shop"))
+	conversation, server := w.Launched(session).ConversationID, w.AppServer(fakeagent.SampleServer)
+	server.Started(conversation)
+	server.ToolCall(conversation, bashCall("ok"))
+
+	screen := watchChat(t, app, session, "screen-1", nil)
+	if frame := screen.next(); !frame.Fresh || len(screen.rows) == 0 {
+		t.Fatalf("the plugin's chat opened with fresh %v and %d rows, want a fresh timeline with its tool call", frame.Fresh, len(screen.rows))
+	}
+	page := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)})
+	if len(page.Rows) != len(screen.rows) {
+		t.Errorf("chat_rows read %d rows of the plugin's chat, want the %d its courier carried", len(page.Rows), len(screen.rows))
+	}
+}

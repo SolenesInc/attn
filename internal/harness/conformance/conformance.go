@@ -73,6 +73,9 @@ func Run(t *testing.T, registered []harness.Harness, table []Row) {
 			if health.Offered != row.Offered {
 				t.Errorf("the adapter %q reports offered %v, want %v", facts.ID, health.Offered, row.Offered)
 			}
+			if _, chats := harness.As[harness.Chat](h); facts.Chat && !chats {
+				t.Errorf("the adapter %q states its sessions are chats, but answers no chat's calls", facts.ID)
+			}
 			if _, answers := harness.As[harness.OneShot](h); answers != row.OneShot {
 				t.Errorf("the adapter %q answers one-shot calls: %v, want %v", facts.ID, answers, row.OneShot)
 			}

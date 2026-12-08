@@ -3,11 +3,11 @@
 Every coding agent harness sits behind the Go contract in `internal/harness/`
 (`Harness`, `Facts`, `Conversation`, `ConversationStore`, `Events`, `Host`,
 shared optional parts
-`OneShot`/`Trust`/`Transcript`/`FolderTrustReader`/`CallerResolver`, and
-`internal/harness/appserver` for `attn-app-server-v2`) and the pushed wire
-catalog (`harness_catalog` / `harness_logo`). Adapters live under
-`internal/harness/internal/{claude,codex,sigma,plugin}`; only `builtin` and
-`conformance` may import them.
+`OneShot`/`Trust`/`Transcript`/`FolderTrustReader`/`CallerResolver`/`Chat`/
+`ServerChat`, and `internal/harness/appserver` for `attn-app-server-v2`) and
+the pushed wire catalog (`harness_catalog` / `harness_logo`). Adapters live
+under `internal/harness/internal/{claude,codex,sigma,plugin}`; only `builtin`
+and `conformance` may import them.
 
 ## Leak policy
 
@@ -51,14 +51,20 @@ unless the harness must ship built-in. For a built-in adapter:
 1. Implement the contract under `internal/harness/internal/<name>/`, with an
    embedded SVG `Logo`.
    - Server-backed: bind `attn-app-server-v2` via `internal/harness/appserver`
-     and give `ProviderLogos` for the providers its server lists.
+     and give `ProviderLogos` for the providers its server lists. Embed
+     `appserver.Chats`, which answers `Chat` and `ServerChat` for the chats on
+     those servers.
    - Answers through one account: state it as `Facts.Provider`, under the id a
      chat harness's server lists it by.
 
-   Marks more than one harness draws live in `internal/harness/internal/marks`. A harness whose sessions are chats states `Facts.Chat`:
-   its `Launch` starts the conversation on its server and returns no command,
-   and it must state `ServerTerminal`, `Recovery: ByServer` and
-   `ConversationIsSession`, which the conformance suite checks.
+   Marks more than one harness draws live in
+   `internal/harness/internal/marks`.
+
+   A harness whose sessions are chats states `Facts.Chat` and implements
+   `harness.Chat`. Its `Launch` starts the conversation on its server and
+   returns no command, and it must state `ServerTerminal`,
+   `Recovery: ByServer` and `ConversationIsSession`, which the conformance
+   suite checks.
 2. Register in `internal/harness/builtin/builtin.go` (`All`, `launchers`) and
    add `<name>` to `builtinHarnessIDs` in `scripts/harnesslint/main.go`.
 3. If hook-based, add `cli/attn/src/hooks/<name>.rs` emitting existing neutral
