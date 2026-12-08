@@ -327,7 +327,7 @@ func (b *WorkerBackend) attachSession(ctx context.Context, session *workerSessio
 				GhosttySnapshot:            attachResult.GhosttySnapshot,
 				GhosttySnapshotFormat:      attachResult.GhosttySnapshotFormat,
 				GhosttyBlocks:              attachBlocksFromWire(attachResult.GhosttyBlocks),
-				GhosttyPlacements:          ptyworker.PlacementsFromWire(attachResult.GhosttyPlacements),
+				GhosttyPlacements:          placementsFromWire(attachResult.GhosttyPlacements),
 				GhosttyScrollbackTruncated: attachResult.GhosttyScrollbackTruncated,
 			}, stream, nil
 		}
@@ -799,7 +799,7 @@ func (b *WorkerBackend) KittyImage(ctx context.Context, id harness.TerminalID, i
 		if err := json.Unmarshal(res.Result, &result); err != nil {
 			return pty.KittyImage{}, fmt.Errorf("decode kitty image result: %w", err)
 		}
-		return result.Decode()
+		return decodeKittyImage(result)
 	}
 }
 
@@ -1267,7 +1267,7 @@ func (b *WorkerBackend) handleLifecycleEvent(session *workerSession, evt ptywork
 			return
 		}
 		now := time.Now()
-		observation := ptyworker.ObservationFromEvent(evt, state, now)
+		observation := observationFromEvent(evt, state, now)
 
 		b.reportState(session, observation)
 	case ptyworker.EventExit:
@@ -1396,7 +1396,7 @@ func convertWorkerEvent(evt ptyworker.EventEnvelope) (OutputEvent, bool) {
 		return OutputEvent{
 			Kind:       OutputEventKindPlacements,
 			Seq:        seq,
-			Placements: ptyworker.PlacementsFromWire(evt.Placements),
+			Placements: placementsFromWire(evt.Placements),
 		}, true
 	default:
 		return OutputEvent{}, false

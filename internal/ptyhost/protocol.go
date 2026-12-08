@@ -2,7 +2,6 @@ package ptyhost
 
 import (
 	"github.com/victorarias/attn/internal/launchcontract"
-	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptyworker"
 )
 
@@ -42,7 +41,7 @@ type SpawnParams struct {
 
 	Theme ptyworker.SetThemeParams `json:"theme"`
 
-	Attempts []pty.PreparedLaunchAttempt `json:"attempts"`
+	Attempts []launchcontract.PreparedLaunchAttempt `json:"attempts"`
 
 	YoloMode         bool                                `json:"yolo_mode,omitempty"`
 	ApprovalRoute    launchcontract.ApprovalRoute        `json:"approval_route,omitempty"`

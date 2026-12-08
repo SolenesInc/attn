@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -210,7 +211,7 @@ func TestSharedHost_OperatesARetainedOlderArtifact(t *testing.T) {
 	for _, id := range []string{"retained", "retained-second"} {
 		owner, err := first.openSharedCall(context.Background(), incarnationOfHost(host).endpoint(), ptyhost.MethodSpawn, ptyhost.SpawnParams{
 			SessionID: id, Agent: "lifecycle-probe", CWD: root, Cols: 80, Rows: 24,
-			Attempts: []pty.PreparedLaunchAttempt{{Executable: "/bin/cat", Args: []string{"/bin/cat"}, Env: []string{}, CWD: root}},
+			Attempts: []launchcontract.PreparedLaunchAttempt{{Executable: "/bin/cat", Args: []string{"/bin/cat"}, Env: []string{}, CWD: root}},
 		}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -359,7 +360,7 @@ func TestSharedHost_UncommittedTerminalLivesOnlyAsLongAsItsConnection(t *testing
 		t.Helper()
 		owner, err := backend.openSharedCall(context.Background(), inc.endpoint(), ptyhost.MethodSpawn, ptyhost.SpawnParams{
 			SessionID: id, Agent: "probe", CWD: root, Cols: 80, Rows: 24,
-			Attempts: []pty.PreparedLaunchAttempt{{Executable: "/bin/cat", Args: []string{"/bin/cat"}, Env: []string{}, CWD: root}},
+			Attempts: []launchcontract.PreparedLaunchAttempt{{Executable: "/bin/cat", Args: []string{"/bin/cat"}, Env: []string{}, CWD: root}},
 		}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -503,7 +504,7 @@ func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testin
 	}
 
 	const inProgress = "spawn already in progress"
-	spawn := func(attempts []pty.PreparedLaunchAttempt) error {
+	spawn := func(attempts []launchcontract.PreparedLaunchAttempt) error {
 		conn, err := backend.openSharedCall(context.Background(), incarnationOfHost(host).endpoint(), ptyhost.MethodSpawn,
 			ptyhost.SpawnParams{SessionID: "spawning", Agent: "lifecycle-probe", CWD: root, Cols: 80, Rows: 24, Attempts: attempts}, nil)
 		if err == nil {
@@ -511,10 +512,10 @@ func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testin
 		}
 		return err
 	}
-	slow := slices.Repeat([]pty.PreparedLaunchAttempt{{
+	slow := slices.Repeat([]launchcontract.PreparedLaunchAttempt{{
 		Executable: filepath.Join(root, "no-such-executable"), Args: []string{"no-such-executable"}, Env: []string{}, CWD: root,
 	}}, attemptsThatHoldASpawnOpen)
-	slow = append(slow, pty.PreparedLaunchAttempt{Executable: "/bin/cat", Args: []string{"/bin/cat"}, Env: []string{}, CWD: root})
+	slow = append(slow, launchcontract.PreparedLaunchAttempt{Executable: "/bin/cat", Args: []string{"/bin/cat"}, Env: []string{}, CWD: root})
 	spawned := make(chan error, 1)
 	go func() {
 		err := spawn(slow)
@@ -524,7 +525,7 @@ func TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal(t *testin
 		spawned <- err
 	}()
 	for {
-		err := spawn([]pty.PreparedLaunchAttempt{})
+		err := spawn([]launchcontract.PreparedLaunchAttempt{})
 		if err == nil {
 			t.Fatal("a spawn with no attempts succeeded")
 		}

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/buildinfo"
+	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/pausepoint"
-	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/ptyworker"
 )
@@ -366,7 +366,7 @@ func (b *WorkerBackend) spawnProbe(ctx context.Context, host ptyhost.HostRegistr
 		CWD:       workdir,
 		Cols:      80,
 		Rows:      24,
-		Attempts: []pty.PreparedLaunchAttempt{{
+		Attempts: []launchcontract.PreparedLaunchAttempt{{
 			Executable: artifact.Path,
 			Args:       []string{artifact.Path, ptyhost.ProbeChildFlag},
 			Env:        []string{"TERM=xterm-256color"},

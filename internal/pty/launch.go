@@ -8,21 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/launchenv"
 )
 
-type PreparedLaunchAttempt struct {
-	Executable string   `json:"executable"`
-	Args       []string `json:"args"`
-	Env        []string `json:"env"`
-	CWD        string   `json:"cwd"`
-	CleanupDir string   `json:"cleanup_dir,omitempty"`
-	ShellPath  string   `json:"shell_path"`
-}
-
 type PreparedLaunch struct {
-	Agent    string                  `json:"agent"`
-	Attempts []PreparedLaunchAttempt `json:"attempts"`
+	Agent    string                                 `json:"agent"`
+	Attempts []launchcontract.PreparedLaunchAttempt `json:"attempts"`
 }
 
 func PrepareLaunch(opts SpawnOptions, logf LogFunc) (PreparedLaunch, error) {
@@ -70,7 +62,7 @@ func PrepareLaunch(opts SpawnOptions, logf LogFunc) (PreparedLaunch, error) {
 			attemptEnv = cmd.Env
 		}
 
-		prepared.Attempts = append(prepared.Attempts, PreparedLaunchAttempt{
+		prepared.Attempts = append(prepared.Attempts, launchcontract.PreparedLaunchAttempt{
 			Executable: cmd.Path,
 			Args:       append([]string(nil), cmd.Args...),
 			Env:        append([]string(nil), attemptEnv...),
@@ -97,7 +89,7 @@ func (p PreparedLaunch) CleanupExcept(keep int) {
 	}
 }
 
-func commandFromPrepared(attempt PreparedLaunchAttempt) *exec.Cmd {
+func commandFromPrepared(attempt launchcontract.PreparedLaunchAttempt) *exec.Cmd {
 	args := attempt.Args
 	if len(args) > 0 {
 		args = args[1:]
