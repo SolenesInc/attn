@@ -69,6 +69,7 @@ try {
   let id;
   await runner.step('the_launcher_starts_a_claude_chat', async () => {
     await driver.waitFor({ key: `launcher.agent.${HARNESS}` });
+    queueDaemonSettingRestore(observer, 'new_session_agent');
     await driver.click({ key: `launcher.agent.${HARNESS}` });
     await driver.typeInto({ key: 'launcher.path.field' }, cwd);
     await driver.pressKey('Enter');
