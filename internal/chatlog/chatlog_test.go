@@ -1,0 +1,498 @@
+package chatlog_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
+	"pgregory.net/rapid"
+)
+
+type modelEntry struct {
+	id      string
+	changed int64
+	data    chatlog.Data
+}
+
+type model struct {
+	head    chatlog.Head
+	entries []modelEntry
+	inputs  []chatlog.Input
+	outbox  []chatlog.Line
+	waiting []chatlog.Wait
+}
+
+func (m model) clone() model {
+	m.entries = slices.Clone(m.entries)
+	m.inputs = slices.Clone(m.inputs)
+	m.outbox = slices.Clone(m.outbox)
+	m.waiting = slices.Clone(m.waiting)
+	return m
+}
+
+func (m model) entry(id string) int {
+	return slices.IndexFunc(m.entries, func(e modelEntry) bool { return e.id == id })
+}
+
+// apply is the log's rule written out plainly: the state after b, whether b is refused, and whether b changes anything.
+func (m model) apply(b chatlog.Batch) (model, bool) {
+	next := m.clone()
+	at := m.head.Position + 1
+	changed := false
+	for _, ch := range b.Entries {
+		changed = true
+		switch ch := ch.(type) {
+		case chatlog.Add:
+			if next.entry(ch.ID) >= 0 {
+				return m, false
+			}
+			next.entries = append(next.entries, modelEntry{id: ch.ID, changed: at, data: ch.Data})
+		case chatlog.Append:
+			i := next.entry(ch.ID)
+			if i < 0 {
+				return m, false
+			}
+			switch d := next.entries[i].data.(type) {
+			case chatlog.Assistant:
+				d.Text += ch.Text
+				next.entries[i].data = d
+			case chatlog.Reasoning:
+				d.Text += ch.Text
+				next.entries[i].data = d
+			case chatlog.Call:
+				d.Output.Text += ch.Text
+				next.entries[i].data = d
+			default:
+				return m, false
+			}
+			next.entries[i].changed = at
+		case chatlog.Set:
+			i := next.entry(ch.ID)
+			if i < 0 || next.entries[i].data.Kind() != ch.Data.Kind() {
+				return m, false
+			}
+			next.entries[i].data = ch.Data
+			next.entries[i].changed = at
+		}
+	}
+	for _, ch := range b.Inputs {
+		switch ch := ch.(type) {
+		case chatlog.Take:
+			if slices.ContainsFunc(next.inputs, func(in chatlog.Input) bool { return in.ID == ch.Input.ID }) {
+				continue
+			}
+			in := ch.Input
+			in.State = chatlog.InputStored
+			next.inputs = append(next.inputs, in)
+			changed = true
+		case chatlog.Move:
+			i := slices.IndexFunc(next.inputs, func(in chatlog.Input) bool { return in.ID == ch.ID })
+			if i < 0 || next.inputs[i].State != chatlog.InputStored || ch.To == chatlog.InputStored {
+				return m, false
+			}
+			next.inputs[i].State = ch.To
+			changed = true
+		}
+	}
+	if b.Journal != nil && *b.Journal != next.head.Journal {
+		next.head.Journal = *b.Journal
+		changed = true
+	}
+	for _, line := range b.Out {
+		next.head.OutSeq++
+		next.outbox = append(next.outbox, chatlog.Line{Seq: next.head.OutSeq, Text: line})
+		changed = true
+	}
+	kept := slices.DeleteFunc(slices.Clone(next.outbox), func(l chatlog.Line) bool { return l.Seq <= b.Passed })
+	if len(kept) != len(next.outbox) {
+		next.outbox = kept
+		changed = true
+	}
+	for _, w := range b.Waits {
+		if slices.ContainsFunc(next.waiting, func(x chatlog.Wait) bool { return x.RPC == w.RPC }) {
+			return m, false
+		}
+		next.waiting = append(next.waiting, w)
+		changed = true
+	}
+	for _, rpc := range b.Answered {
+		i := slices.IndexFunc(next.waiting, func(x chatlog.Wait) bool { return x.RPC == rpc })
+		if i < 0 {
+			return m, false
+		}
+		next.waiting = slices.Delete(next.waiting, i, i+1)
+		changed = true
+	}
+	if b.AgentSession != "" && b.AgentSession != next.head.AgentSession {
+		next.head.AgentSession = b.AgentSession
+		changed = true
+	}
+	if !changed {
+		return m, true
+	}
+	next.head.Position = at
+	slices.SortFunc(next.waiting, func(a, b chatlog.Wait) int { return int(a.RPC - b.RPC) })
+	return next, true
+}
+
+func (m model) since(after int64) []modelEntry {
+	return slices.DeleteFunc(slices.Clone(m.entries), func(e modelEntry) bool { return e.changed <= after })
+}
+
+func TestCommitsFollowTheLogsRule(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chatlog.db")
+	log, err := chatlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	run := 0
+	rapid.Check(t, func(t *rapid.T) {
+		run++
+		ctx := context.Background()
+		ids := []string{fmt.Sprintf("a%d", run), fmt.Sprintf("b%d", run)}
+		models := make([]model, len(ids))
+		steps := rapid.IntRange(1, 12).Draw(t, "steps")
+		for step := range steps {
+			if rapid.IntRange(0, 9).Draw(t, fmt.Sprintf("reopen%d", step)) == 0 {
+				if err := log.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if log, err = chatlog.Open(path); err != nil {
+					t.Fatal(err)
+				}
+				for i, id := range ids {
+					requireState(t, log.Chat(id), models[i])
+				}
+			}
+			target := rapid.IntRange(0, len(ids)-1).Draw(t, fmt.Sprintf("chat%d", step))
+			chat := log.Chat(ids[target])
+			b := drawBatch(t, fmt.Sprint(step), models[target])
+			want, ok := models[target].apply(b)
+			var waiting []waiters
+			for i, id := range ids {
+				waiting = append(waiting, startWaiters(log.Chat(id), models[i].head.Position))
+			}
+			head, err := chat.Commit(ctx, b)
+			if ok != (err == nil) || !ok && !errors.Is(err, chatlog.ErrConflict) {
+				t.Fatalf("batch %#v: refused=%v, the rule says refused=%v (err %v)", b, err != nil, !ok, err)
+			}
+			if err == nil && head != want.head {
+				t.Fatalf("commit answered head %+v, want %+v", head, want.head)
+			}
+			models[target] = want
+			for i, id := range ids {
+				waiting[i].check(t, models[i].head.Position)
+				requireState(t, log.Chat(id), models[i])
+			}
+			after := rapid.Int64Range(0, want.head.Position+1).Draw(t, fmt.Sprintf("after%d", step))
+			read, err := chat.Changed(ctx, after)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireEntries(t, read, want.head.Position, want.since(after))
+		}
+		if err := log.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if log, err = chatlog.Open(path); err != nil {
+			t.Fatal(err)
+		}
+		for i, id := range ids {
+			requireState(t, log.Chat(id), models[i])
+		}
+		if err := log.Remove(ctx, ids[0]); err != nil {
+			t.Fatal(err)
+		}
+		requireState(t, log.Chat(ids[0]), model{})
+		requireState(t, log.Chat(ids[1]), models[1])
+	})
+}
+
+type waiters struct {
+	cancel  context.CancelFunc
+	results []chan waited
+	after   []int64
+}
+
+type waited struct {
+	position int64
+	err      error
+}
+
+func startWaiters(chat *chatlog.Chat, position int64) waiters {
+	ctx, cancel := context.WithCancel(context.Background())
+	w := waiters{cancel: cancel}
+	for after := max(position-1, 0); after <= position; after++ {
+		result := make(chan waited, 1)
+		w.results = append(w.results, result)
+		w.after = append(w.after, after)
+		go func() {
+			p, err := chat.Wait(ctx, after)
+			result <- waited{p, err}
+		}()
+	}
+	return w
+}
+
+// check: a waiter returns the position once it is past its own, and keeps waiting while it is not.
+func (w waiters) check(t *rapid.T, position int64) {
+	for i, result := range w.results {
+		if w.after[i] >= position {
+			continue
+		}
+		select {
+		case got := <-result:
+			if got.err != nil || got.position <= w.after[i] || got.position > position {
+				t.Fatalf("waiter after %d got %+v, want a position past it, at most %d", w.after[i], got, position)
+			}
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatalf("waiter after %d never woke for position %d", w.after[i], position)
+		}
+	}
+	w.cancel()
+	for i, result := range w.results {
+		if w.after[i] < position {
+			continue
+		}
+		if got := <-result; got.err == nil {
+			t.Fatalf("waiter after %d woke at position %d with no commit past it", w.after[i], got.position)
+		}
+	}
+}
+
+func requireState(t *rapid.T, chat *chatlog.Chat, m model) {
+	ctx := context.Background()
+	head, err := chat.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head != m.head {
+		t.Fatalf("head %+v, want %+v", head, m.head)
+	}
+	read, err := chat.Page(ctx, 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireEntries(t, read, m.head.Position, m.entries)
+	if len(m.entries) > 1 {
+		before := rapid.IntRange(1, len(m.entries)).Draw(t, "before")
+		limit := rapid.IntRange(1, len(m.entries)).Draw(t, "limit")
+		page, err := chat.Page(ctx, read.Entries[before-1].Seq, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireEntries(t, page, m.head.Position, m.entries[max(before-1-limit, 0):before-1])
+	}
+	inputs, err := chat.Inputs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalOrEmpty(inputs, m.inputs) {
+		t.Fatalf("inputs %+v, want %+v", inputs, m.inputs)
+	}
+	outbox, err := chat.Outbox(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalOrEmpty(outbox, m.outbox) {
+		t.Fatalf("outbox %+v, want %+v", outbox, m.outbox)
+	}
+	waiting, err := chat.Waiting(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalOrEmpty(waiting, m.waiting) {
+		t.Fatalf("waiting %+v, want %+v", waiting, m.waiting)
+	}
+}
+
+func requireEntries(t *rapid.T, read chatlog.Read, position int64, want []modelEntry) {
+	if read.Position != position {
+		t.Fatalf("read at position %d, want %d", read.Position, position)
+	}
+	if len(read.Entries) != len(want) {
+		t.Fatalf("read %d entries, want %d: %+v", len(read.Entries), len(want), read.Entries)
+	}
+	for i, e := range read.Entries {
+		w := want[i]
+		if e.ID != w.id || e.Changed != w.changed || !reflect.DeepEqual(e.Data, w.data) {
+			t.Fatalf("entry %d is %+v, want %+v", i, e, w)
+		}
+		if i > 0 && e.Seq <= read.Entries[i-1].Seq {
+			t.Fatalf("entries out of order: %+v", read.Entries)
+		}
+	}
+}
+
+func equalOrEmpty[T any](got, want []T) bool {
+	return len(got) == 0 && len(want) == 0 || reflect.DeepEqual(got, want)
+}
+
+// drawBatch draws a batch the rule mostly accepts, from what m holds, and now and then adds one change that
+// contradicts the log.
+func drawBatch(t *rapid.T, label string, m model) chatlog.Batch {
+	var b chatlog.Batch
+	entries := slices.Clone(m.entries)
+	for i := range rapid.IntRange(0, 4).Draw(t, label+"entries") {
+		l := fmt.Sprintf("%se%d", label, i)
+		op := rapid.IntRange(0, 2).Draw(t, l)
+		var appendable []modelEntry
+		for _, e := range entries {
+			switch e.data.Kind() {
+			case chatlog.KindAssistant, chatlog.KindReasoning, chatlog.KindCall:
+				appendable = append(appendable, e)
+			}
+		}
+		switch {
+		case op == 1 && len(appendable) > 0:
+			e := rapid.SampledFrom(appendable).Draw(t, l+"append")
+			b.Entries = append(b.Entries, chatlog.Append{ID: e.id, Text: rapid.StringMatching("[a-z ]{1,6}").Draw(t, l+"text")})
+		case op == 2 && len(entries) > 0:
+			e := rapid.SampledFrom(entries).Draw(t, l+"set")
+			b.Entries = append(b.Entries, chatlog.Set{ID: e.id, Data: drawData(t, l, e.data.Kind())})
+		default:
+			e := modelEntry{id: fmt.Sprintf("e%d", len(entries)), data: drawData(t, l, drawKind(t, l))}
+			entries = append(entries, e)
+			b.Entries = append(b.Entries, chatlog.Add{ID: e.id, Data: e.data})
+		}
+	}
+	var stored []string
+	for _, in := range m.inputs {
+		if in.State == chatlog.InputStored {
+			stored = append(stored, in.ID)
+		}
+	}
+	for i := range rapid.IntRange(0, 2).Draw(t, label+"inputs") {
+		l := fmt.Sprintf("%si%d", label, i)
+		if len(stored) == 0 || rapid.Bool().Draw(t, l) {
+			in := chatlog.Input{
+				ID:     rapid.SampledFrom([]string{"i0", "i1", "i2", "i3"}).Draw(t, l+"id"),
+				Author: chatlog.Author{ID: "person:p-1", Name: rapid.SampledFrom([]string{"Ana", "Bo"}).Draw(t, l+"author")},
+				Text:   rapid.StringMatching("[a-z]{0,5}").Draw(t, l+"text"),
+				Turn:   rapid.SampledFrom([]harness.TurnUse{harness.Queue, harness.Steer, harness.Interrupt}).Draw(t, l+"turn"),
+			}
+			b.Inputs = append(b.Inputs, chatlog.Take{Input: in})
+			continue
+		}
+		k := rapid.IntRange(0, len(stored)-1).Draw(t, l+"move")
+		b.Inputs = append(b.Inputs, chatlog.Move{ID: stored[k], To: rapid.SampledFrom([]chatlog.InputState{chatlog.InputSent, chatlog.InputWithdrawn}).Draw(t, l+"to")})
+		stored = slices.Delete(stored, k, k+1)
+	}
+	if rapid.Bool().Draw(t, label+"journal") {
+		b.Journal = &chatlog.Mark{Host: rapid.SampledFrom([]string{"h1", "h2"}).Draw(t, label+"host"), Offset: rapid.Int64Range(0, 3).Draw(t, label+"offset")}
+	}
+	b.Out = rapid.SliceOfN(rapid.StringMatching(`\{"id":[0-9]\}`), 0, 2).Draw(t, label+"out")
+	b.Passed = rapid.Int64Range(0, m.head.OutSeq+1).Draw(t, label+"passed")
+	var waiting []int64
+	next := int64(1)
+	for _, w := range m.waiting {
+		waiting = append(waiting, w.RPC)
+		next = max(next, w.RPC+1)
+	}
+	for i := range rapid.IntRange(0, 2).Draw(t, label+"waits") {
+		b.Waits = append(b.Waits, chatlog.Wait{RPC: next, Method: "session/prompt", Input: fmt.Sprintf("i%d", i)})
+		next++
+	}
+	if len(waiting) > 0 && rapid.Bool().Draw(t, label+"answer") {
+		b.Answered = []int64{rapid.SampledFrom(waiting).Draw(t, label+"answered")}
+	}
+	b.AgentSession = rapid.SampledFrom([]string{"", "s1", "s2"}).Draw(t, label+"session")
+	if rapid.IntRange(0, 5).Draw(t, label+"contradict") == 0 {
+		contradict(t, label, m, &b)
+	}
+	return b
+}
+
+func contradict(t *rapid.T, label string, m model, b *chatlog.Batch) {
+	switch rapid.IntRange(0, 5).Draw(t, label+"how") {
+	case 0:
+		if len(m.entries) > 0 {
+			b.Entries = append(b.Entries, chatlog.Add{ID: m.entries[0].id, Data: chatlog.Assistant{}})
+			return
+		}
+	case 1:
+		for _, e := range m.entries {
+			if e.data.Kind() != chatlog.KindNotice {
+				b.Entries = append(b.Entries, chatlog.Set{ID: e.id, Data: chatlog.Notice{Event: chatlog.NoticeModel}})
+				return
+			}
+		}
+	case 2:
+		for _, e := range m.entries {
+			switch e.data.Kind() {
+			case chatlog.KindUser, chatlog.KindNotice, chatlog.KindEnd:
+				b.Entries = append(b.Entries, chatlog.Append{ID: e.id, Text: "x"})
+				return
+			}
+		}
+	case 3:
+		for _, in := range m.inputs {
+			if in.State != chatlog.InputStored {
+				b.Inputs = append(b.Inputs, chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+				return
+			}
+		}
+	case 4:
+		if len(m.waiting) > 0 {
+			b.Waits = append(b.Waits, chatlog.Wait{RPC: m.waiting[0].RPC, Method: "session/prompt"})
+			return
+		}
+	}
+	b.Answered = append(b.Answered, 1<<40)
+}
+
+func drawKind(t *rapid.T, label string) chatlog.Kind {
+	return rapid.SampledFrom([]chatlog.Kind{chatlog.KindUser, chatlog.KindAssistant, chatlog.KindReasoning, chatlog.KindCall, chatlog.KindNotice, chatlog.KindEnd}).Draw(t, label+"kind")
+}
+
+func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
+	text := rapid.StringMatching("[a-z]{0,5}").Draw(t, label+"text")
+	at := rapid.Int64Range(0, 1<<40).Draw(t, label+"at")
+	switch kind {
+	case chatlog.KindUser:
+		return chatlog.User{Input: "i0", Author: chatlog.Author{ID: "person:p-1", Name: "Ana"}, Text: text, At: at}
+	case chatlog.KindAssistant:
+		return chatlog.Assistant{Text: text, At: at}
+	case chatlog.KindReasoning:
+		return chatlog.Reasoning{Text: text, At: at}
+	case chatlog.KindCall:
+		call := chatlog.Call{
+			Tool: rapid.SampledFrom([]chatlog.ToolKind{chatlog.ToolRead, chatlog.ToolEdit, chatlog.ToolExecute}).Draw(t, label+"tool"),
+			Name: "Bash", Title: text, Subject: "go test ./...",
+			Status:  rapid.SampledFrom([]chatlog.CallStatus{chatlog.CallRunning, chatlog.CallDone, chatlog.CallFailed, chatlog.CallInterrupted}).Draw(t, label+"status"),
+			Output:  chatlog.Output{Text: text},
+			Started: at,
+		}
+		if rapid.Bool().Draw(t, label+"withInput") {
+			call.Input = json.RawMessage(`{"command":"ls"}`)
+			call.Diff = &chatlog.Diff{Added: 1, Removed: 2, Patch: "-a\n+b", Truncated: true}
+		}
+		return call
+	case chatlog.KindNotice:
+		n := chatlog.Notice{Event: chatlog.NoticeInterrupted, Text: text, RequestID: "r1", At: at}
+		if rapid.Bool().Draw(t, label+"withdrew") {
+			n.Author = &chatlog.Author{ID: "person:p-1", Name: "Ana"}
+			n.Withdrawn = []chatlog.Withdrawn{{Input: "i1", Author: chatlog.Author{ID: "person:p-1", Name: "Ana"}, Text: text}}
+		}
+		return n
+	}
+	e := chatlog.End{Outcome: rapid.SampledFrom([]chatlog.Outcome{chatlog.Answered, chatlog.Interrupted, chatlog.Failed, chatlog.CutShort}).Draw(t, label+"outcome"), At: at}
+	if rapid.Bool().Draw(t, label+"usage") {
+		e.StopReason = "end_turn"
+		e.Calls = []string{"e1"}
+		e.Usage = &chatlog.Usage{Input: 10, Output: 20, CachedRead: 30, CachedWrite: 1}
+		e.Cost = &chatlog.Cost{Amount: 0.125, Currency: "USD"}
+		e.Context = &chatlog.Context{Used: 19274, Size: 1000000}
+	}
+	return e
+}

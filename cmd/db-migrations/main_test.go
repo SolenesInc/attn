@@ -348,3 +348,50 @@ func TestCLIHistoryRejectsExistenceGuardsInNewSQLMigrationsOnly(t *testing.T) {
 		t.Fatalf("want existence guard refusal, got err=%v output=%s", err, output)
 	}
 }
+
+func TestCLIFreezesMergedChatLogMigrations(t *testing.T) {
+	merged := "internal/chatlog/migrations/1796692742131123_chat_log.sql"
+	cases := []struct {
+		name    string
+		change  func(t *testing.T, root string)
+		refusal string
+	}{
+		{"new", func(t *testing.T, root string) {
+			file, err := cli(t, root, "new", "--chatlog", "entry_index")
+			if err != nil || filepath.Dir(file) != filepath.Join(root, "internal/chatlog/migrations") {
+				t.Fatalf("new --chatlog: %v %s", err, file)
+			}
+			if err := os.WriteFile(file, []byte("CREATE INDEX entry_kind ON entry (chat, kind);\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+		{"edit", func(t *testing.T, root string) { writeTestFile(t, root, merged, "SELECT 2;\n") }, merged},
+		{"delete", func(t *testing.T, root string) {
+			if err := os.Remove(filepath.Join(root, merged)); err != nil {
+				t.Fatal(err)
+			}
+		}, merged},
+		{"guarded", func(t *testing.T, root string) {
+			writeTestFile(t, root, "internal/chatlog/migrations/1796692742131124_guarded.sql", "CREATE TABLE IF NOT EXISTS chat (id TEXT);\n")
+		}, "existence guards"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := migrationRepository(t)
+			writeTestFile(t, root, "internal/store/sqlite.go", legacyFixture)
+			writeTestFile(t, root, merged, "CREATE TABLE chat (id TEXT);\n")
+			gitTest(t, root, "add", ".")
+			gitTest(t, root, "commit", "--quiet", "-m", "merged baseline")
+			base := gitTest(t, root, "rev-parse", "HEAD")
+			c.change(t, root)
+			output, err := cli(t, root, "check-history", "--base", base)
+			if c.refusal != "" {
+				if err == nil || !strings.Contains(output, c.refusal) {
+					t.Fatalf("want refusal %s, got %v\n%s", c.refusal, err, output)
+				}
+			} else if err != nil {
+				t.Fatalf("history: %v\n%s", err, output)
+			}
+		})
+	}
+}

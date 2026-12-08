@@ -38,6 +38,8 @@ func repositoryRoot(cwd string) (string, error) {
 	return strings.TrimSpace(string(data)), err
 }
 
+const chatLogMigrations = "internal/chatlog/migrations"
+
 func checkHistory(root, base string, stdout io.Writer) error {
 	hash, err := gitOutput(root, "rev-parse", "--verify", base+"^{commit}")
 	if err != nil {
@@ -48,13 +50,18 @@ func checkHistory(root, base string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	chatLogPaths, err := gitOutput(root, "ls-tree", "-r", "--name-only", "-z", base, "--", chatLogMigrations)
+	if err != nil {
+		return err
+	}
+	paths = append(paths, chatLogPaths...)
 	baseline := make(map[string][]byte)
 	mergedSQL := make(map[string]bool)
 	for _, path := range strings.Split(string(paths), "\x00") {
 		if path == "" {
 			continue
 		}
-		sqlMigration := strings.HasPrefix(path, "internal/store/migrations/") && strings.HasSuffix(path, ".sql")
+		sqlMigration := (strings.HasPrefix(path, "internal/store/migrations/") || strings.HasPrefix(path, chatLogMigrations+"/")) && strings.HasSuffix(path, ".sql")
 		if sqlMigration {
 			mergedSQL[path] = true
 		}
@@ -113,15 +120,17 @@ func checkHistory(root, base string, stdout io.Writer) error {
 			return fmt.Errorf("frozen legacy migration definition %s was changed or removed; add a timestamped migration", name)
 		}
 	}
-	if err := checkNewSQLMigrations(root, mergedSQL); err != nil {
-		return err
+	for _, dir := range []string{"internal/store/migrations", chatLogMigrations} {
+		if err := checkNewSQLMigrations(root, dir, mergedSQL); err != nil {
+			return err
+		}
 	}
 	_, err = fmt.Fprintln(stdout, "Merged migration files and frozen legacy definitions are unchanged.")
 	return err
 }
 
-func checkNewSQLMigrations(root string, mergedSQL map[string]bool) error {
-	dir := filepath.Join(root, "internal", "store", "migrations")
+func checkNewSQLMigrations(root, rel string, mergedSQL map[string]bool) error {
+	dir := filepath.Join(root, rel)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -133,8 +142,8 @@ func checkNewSQLMigrations(root string, mergedSQL map[string]bool) error {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
 			continue
 		}
-		rel := "internal/store/migrations/" + entry.Name()
-		if mergedSQL[rel] {
+		path := rel + "/" + entry.Name()
+		if mergedSQL[path] {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
@@ -143,7 +152,7 @@ func checkNewSQLMigrations(root string, mergedSQL map[string]bool) error {
 		}
 		stripped := sqlLineComment.ReplaceAllString(string(data), "")
 		if match := sqlExistenceClause.FindString(stripped); match != "" {
-			return fmt.Errorf("new migration %s uses %q; write plain SQL without existence guards so duplicate schema changes fail loudly", rel, match)
+			return fmt.Errorf("new migration %s uses %q; write plain SQL without existence guards so duplicate schema changes fail loudly", path, match)
 		}
 	}
 	return nil

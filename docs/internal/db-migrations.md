@@ -18,6 +18,12 @@ or restore a backup taken before the upgrade with `attn db restore`.
   uses the timestamp, the command names the file and refuses to overwrite it.
   Rerun the command to get the current timestamp. Existing 14-digit UTC-second
   IDs remain supported.
+- The chat log, `chatlog.db` beside `attn.db`, keeps its own SQL migrations
+  in `internal/chatlog/migrations/`. Create one with
+  `go run ./cmd/db-migrations new --chatlog <slug>`. The chat log has no Go
+  migrations and no schema image, so `make generate-schema` does not apply to
+  it. The plain-SQL, frozen-migration and persisted-field rules below apply to
+  it as they do to `attn.db`, and `make check-migrations` checks both.
 - Write plain SQL. Each migration runs once, so do not add existence guards to
   accommodate another branch's schema. Write schema that the system SQLite on
   every supported platform can read. That SQLite can be older than the SQLite

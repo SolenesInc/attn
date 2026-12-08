@@ -15,11 +15,13 @@ import (
 )
 
 const usage = `Usage:
-  go run ./cmd/db-migrations new [--go] <slug>
+  go run ./cmd/db-migrations new [--go | --chatlog] <slug>
   go run ./cmd/db-migrations check-history [--base <git-ref>]
 
+new creates a SQL migration of attn.db. --go creates a Go data migration of
+attn.db instead. --chatlog creates a SQL migration of the chat log, chatlog.db.
 Use lowercase words separated by underscores for the slug.
-Edit the created migration, then run make generate-schema.
+Edit the created migration. For attn.db, then run make generate-schema.
 `
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:_[a-z0-9]+)*$`)
@@ -49,6 +51,7 @@ func run(args []string, cwd string, now time.Time, stdout, stderr io.Writer) err
 	switch args[0] {
 	case "new":
 		goMigration := flags.Bool("go", false, "scaffold a registered Go data migration")
+		chatLog := flags.Bool("chatlog", false, "scaffold a SQL migration of the chat log, chatlog.db")
 		if err := flags.Parse(args[1:]); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
 				return nil
@@ -56,10 +59,21 @@ func run(args []string, cwd string, now time.Time, stdout, stderr io.Writer) err
 			return err
 		}
 		if flags.NArg() != 1 {
-			return errors.New("new requires one slug; use new [--go] <slug>")
+			return errors.New("new requires one slug; use new [--go | --chatlog] <slug>")
+		}
+		if *goMigration && *chatLog {
+			return errors.New("the chat log has SQL migrations only; drop --go")
 		}
 		root, err := repositoryRoot(cwd)
 		if err != nil {
+			return err
+		}
+		if *chatLog {
+			file, err := newChatLogMigration(root, flags.Arg(0), now)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(stdout, file)
 			return err
 		}
 		file, err := newMigration(root, flags.Arg(0), *goMigration, now)
@@ -154,4 +168,16 @@ func applyMigration%s(tx *sql.Tx) error {
 		return "", fmt.Errorf("writing %s: %w", file, err)
 	}
 	return filepath.Join(root, file), nil
+}
+
+func newChatLogMigration(root, slug string, now time.Time) (string, error) {
+	if !slugPattern.MatchString(slug) {
+		return "", fmt.Errorf("invalid slug %q; use lowercase words separated by underscores", slug)
+	}
+	file := filepath.Join(root, chatLogMigrations, strconv.FormatInt(now.UnixMicro(), 10)+"_"+slug+".sql")
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return "", fmt.Errorf("creating %s without overwriting an existing file: %w", file, err)
+	}
+	return file, f.Close()
 }
