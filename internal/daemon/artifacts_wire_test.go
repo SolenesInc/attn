@@ -204,6 +204,13 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		if len(listed.Artifacts) != 2 || listed.Artifacts[0].ID == launcher.Artifact.ID || listed.Artifacts[1].ID == launcher.Artifact.ID {
 			t.Fatalf("artifact list shows %+v, want the neighbor's launcher and other", listed.Artifacts)
 		}
+		var listedByUser protocol.ArtifactListResult
+		if err := w.Client().RunCommand("artifact list", "", map[string]any{}, &listedByUser); err != nil {
+			t.Fatal(err)
+		}
+		if len(listedByUser.Artifacts) != len(listed.Artifacts) {
+			t.Fatalf("artifact list run by the user outside a session shows %+v, want the profile's %d", listedByUser.Artifacts, len(listed.Artifacts))
+		}
 		setSetting(t, app, "artifacts_enabled", "false")
 		if err := w.Client().RunCommand("artifact withdraw", protocol.SessionID(agent), map[string]any{"artifact": "other"}, &withdrawn); err != nil {
 			t.Fatalf("withdraw with artifacts off answered %v, want the way out to stay open", err)

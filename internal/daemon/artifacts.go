@@ -259,7 +259,11 @@ func (d *Daemon) callerArtifact(c command.Caller, named string) (store.Artifact,
 func (d *Daemon) runArtifactList(_ context.Context, c command.Caller, _ command.ArtifactListArgs) (any, error) {
 	profile := c.Profile
 	if profile == "" {
-		profile = d.profileOfSession(c.Session)
+		caller, err := d.callerProfile(c.Session)
+		if err != nil {
+			return nil, err
+		}
+		profile = caller.ID
 	}
 	artifacts, err := d.store.LiveArtifacts(profile)
 	if err != nil {
