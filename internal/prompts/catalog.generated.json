@@ -10070,7 +10070,7 @@
         {
           "id": "command-ended",
           "delivery": "inbox_content",
-          "description": "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks, attn ran it, and the typed line ended. It carries the status of the line's last statement and its duration, and the last lines when the block asks with report=tail.",
+          "description": "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks, attn ran it, and the typed line ended. It carries the status of the line's last statement and its duration, the last lines when the block asks with report=tail, and the file the block names with file=, or why attn did not carry it.",
           "body": {
             "kind": "text",
             "id": "ask.command-ended",
@@ -10237,6 +10237,94 @@
                           "kind": "text",
                           "id": "ask.command-redacted",
                           "source": "content/ask/command-redacted.md"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "file",
+                          "kind": "text",
+                          "description": "The file attn carried home from the block's machine, one retrieval line, rendered by the adapter.",
+                          "trim_space": true,
+                          "from": "session/quick-capture-file"
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.command-file",
+                          "source": "content/ask/command-file.md",
+                          "bindings": [
+                            {
+                              "name": "path",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "path",
+                                  "kind": "text",
+                                  "description": "The file the block names with file=, as the block names it."
+                                }
+                              }
+                            },
+                            {
+                              "name": "file",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "file",
+                                  "kind": "text",
+                                  "description": "The file attn carried home from the block's machine, one retrieval line, rendered by the adapter.",
+                                  "trim_space": true,
+                                  "from": "session/quick-capture-file"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "file_missing",
+                          "kind": "text",
+                          "description": "Why attn did not carry the file the block names, as a sentence."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.command-file-missing",
+                          "source": "content/ask/command-file-missing.md",
+                          "bindings": [
+                            {
+                              "name": "path",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "path",
+                                  "kind": "text",
+                                  "description": "The file the block names with file=, as the block names it."
+                                }
+                              }
+                            },
+                            {
+                              "name": "why",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "file_missing",
+                                  "kind": "text",
+                                  "description": "Why attn did not carry the file the block names, as a sentence."
+                                }
+                              }
+                            }
+                          ]
                         }
                       ]
                     },
@@ -12273,5 +12361,5 @@
       ]
     }
   ],
-  "definitions_hash": "ca7aab7e4d8d8c0403f554b3e3f2c4a30f0fc95761752498ccb2d320072b7ded"
+  "definitions_hash": "20120a8d4d9e37a4aeb2c7c66e2c48d6f604922ca82f852cd2328f4d77092731"
 }

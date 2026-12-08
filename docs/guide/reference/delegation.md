@@ -185,8 +185,10 @@ agent hears. The agent writes the place's
 the block's language, as in ```` ```sh studio:~/shop ````; attn refuses an ask
 whose shell block names none. After the path the block may name its shell,
 `shell=bash`, `shell=zsh` or `shell=fish`, which attn starts for it instead of
-your login shell, and `report=tail`, which sends the agent the command's last
-lines too. **Run** opens the shell in a tab of the panel, runs the command at
+your login shell, `report=tail`, which sends the agent the command's last
+lines too, and `file=<path>`, a file the command makes, relative to its folder
+or from `~/`, which attn carries home for the agent once the command exits 0
+(up to 64 MiB). **Run** opens the shell in a tab of the panel, runs the command at
 once, and gives the shell the keyboard: Cmd+Shift+R (Ctrl+Alt+R on Linux) gives
 it back to the question. In bash, zsh and fish, attn first checks the
 command with the shell's own parser, and a command the shell refuses is typed

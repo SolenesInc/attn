@@ -884,6 +884,9 @@ type AskCloseResult struct {
 }
 
 type AskCommand struct {
+	// File corresponds to the JSON schema field "file".
+	File *string `json:"file,omitempty,omitzero"`
+
 	// Index corresponds to the JSON schema field "index".
 	Index int `json:"index"`
 
@@ -917,6 +920,34 @@ type AskCommandCheckResult struct {
 
 	// Shell corresponds to the JSON schema field "shell".
 	Shell string `json:"shell"`
+}
+
+type AskCommandFileReadMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type AskCommandFileReadResult struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// DataBase64 corresponds to the JSON schema field "data_base64".
+	DataBase64 string `json:"data_base64"`
+
+	// Eof corresponds to the JSON schema field "eof".
+	Eof bool `json:"eof"`
 }
 
 type AskCommandRun struct {
@@ -1527,6 +1558,7 @@ type AttachmentOwner struct {
 type AttachmentOwnerKind string
 
 const AttachmentOwnerKindAsk AttachmentOwnerKind = "ask"
+const AttachmentOwnerKindAskRun AttachmentOwnerKind = "ask_run"
 const AttachmentOwnerKindQuickCapture AttachmentOwnerKind = "quick_capture"
 const AttachmentOwnerKindView AttachmentOwnerKind = "view"
 

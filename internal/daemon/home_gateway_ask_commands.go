@@ -54,7 +54,7 @@ func homeGatewayAskCommandBlocks(wire protocol.Ask, machines map[string]string) 
 	}
 	out := make([]homegateway.HomeGatewayAskCommandBlock, len(wire.Commands))
 	for i, command := range wire.Commands {
-		out[i] = homegateway.HomeGatewayAskCommandBlock{Index: command.Index, Machine: machines[places[i].Host], Path: places[i].Folder, Shell: command.Shell, Tail: command.Tail}
+		out[i] = homegateway.HomeGatewayAskCommandBlock{Index: command.Index, Machine: machines[places[i].Host], Path: places[i].Folder, Shell: command.Shell, Tail: command.Tail, File: command.File}
 		for _, run := range command.Runs {
 			out[i].Runs = append(out[i].Runs, homegateway.HomeGatewayAskCommandRun{Run: run.Run, Machine: run.Machine, State: homegateway.HomeGatewayAskCommandRunState(run.State), ExitCode: run.ExitCode, DurationMs: run.DurationMs, Why: run.Why})
 		}

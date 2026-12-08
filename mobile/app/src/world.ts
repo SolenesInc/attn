@@ -332,6 +332,7 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
           path: block.path,
           ...(block.shell === null ? {} : { shell: block.shell }),
           ...(block.tail ? { tail: true } : {}),
+          ...(block.file === null ? {} : { file: block.file }),
           runs: block.runs.map((run) => ({
             run: run.run,
             machine: run.machine,

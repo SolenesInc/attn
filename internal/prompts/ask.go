@@ -49,6 +49,9 @@ func askRecipient() Recipient {
 	amend := Use("ask.command-amend", "content/ask/command-amend.md", Bind("ask_id", Input(text("ask_id", "Ask ID."))))
 	runNumber := text("run", "The run's number among the block's runs, from 2; absent for its first run.")
 	tail := Trimmed(text("tail", "The run's last lines, quoted by the adapter, with what looks like a secret redacted."))
+	filePath := text("path", "The file the block names with file=, as the block names it.")
+	carried := Trimmed(ProducedBy(text("file", "The file attn carried home from the block's machine, one retrieval line, rendered by the adapter."), "session/quick-capture-file"))
+	fileMissing := text("file_missing", "Why attn did not carry the file the block names, as a sentence.")
 	commandEnded := Use("ask.command-ended", "content/ask/command-ended.md",
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
@@ -61,6 +64,8 @@ func askRecipient() Recipient {
 			When(Present(runNumber), fragment("command-run", runNumber)),
 			When(Present(tail), fragment("command-tail", tail)),
 			When(flag("redacted", "attn changed the last lines to hide what looks like a secret."), fragment("command-redacted")),
+			When(Present(carried), fragment("command-file", filePath, carried)),
+			When(Present(fileMissing), Use("ask.command-file-missing", "content/ask/command-file-missing.md", Bind("path", Input(filePath)), Bind("why", Input(fileMissing)))),
 			amend)))
 	commandRefused := Use("ask.command-refused", "content/ask/command-refused.md",
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
@@ -105,7 +110,7 @@ func askRecipient() Recipient {
 		On("entry", "message_fragment", "One question and the user's answer to it.", entry),
 		On("entry-answer", "message_fragment", "The user's answer to one question, without the question: what a follow-up ask shows the user under the earlier question.", answer),
 		On("to-chief", "inbox_content", "The user's answer or follow-up to a stranded ask, sent to the profile's Chief because no agent would take it. It names the asker, the seed and why the reply came to the Chief, then carries the reply as the addressee would have read it.", toChief),
-		On("command-ended", "inbox_content", "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks, attn ran it, and the typed line ended. It carries the status of the line's last statement and its duration, and the last lines when the block asks with report=tail.", commandEnded),
+		On("command-ended", "inbox_content", "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks, attn ran it, and the typed line ended. It carries the status of the line's last statement and its duration, the last lines when the block asks with report=tail, and the file the block names with file=, or why attn did not carry it.", commandEnded),
 		On("command-refused", "inbox_content", "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks and nothing ran: the block's shell refused it, or attn typed it without pressing Enter.", commandRefused),
 		On("command-unseen", "inbox_content", "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks and attn cannot tell how its run ended.", commandUnseen),
 		On("default-due", "inbox_content", "A notice to the ask's addressee once its default falls due with no answer: the agent goes with the default, and the ask stays open.", defaultDue),

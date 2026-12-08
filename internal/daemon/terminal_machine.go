@@ -49,6 +49,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.runOwnViewCommand)
 	runs(parts, true, d.readTileAsset)
 	runs(parts, true, d.checkAskCommand)
+	runs(parts, true, d.readAskCommandFile)
 	runs(parts, true, d.readReviewFile)
 	runs(parts, true, d.searchReview)
 	runs(parts, false, d.editReviewFile)

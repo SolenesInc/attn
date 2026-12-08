@@ -94,7 +94,7 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 			return fmt.Errorf("quick capture %s is already saved", owner.ID)
 		}
 		return nil
-	case protocol.AttachmentOwnerKindAsk:
+	case protocol.AttachmentOwnerKindAsk, protocol.AttachmentOwnerKindAskRun:
 		stored, err := d.store.GetOpenAsk(owner.ID)
 		if errors.Is(err, store.ErrAskNotOpen) {
 			return errAskGone
@@ -363,6 +363,16 @@ func (d *Daemon) recoverAttachments() error {
 		return err
 	}
 	for _, a := range staged {
+		if a.Owner.Kind == protocol.AttachmentOwnerKindAskRun {
+			a.State = store.AttachmentDiscarded
+			if err := d.store.SaveAttachment(a); err != nil {
+				return err
+			}
+			if err := d.removeAttachmentFiles(a); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := d.recoverStagedAttachment(a); err != nil {
 			return err
 		}

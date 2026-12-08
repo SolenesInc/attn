@@ -72,6 +72,7 @@ export const CommandBlock = Schema.Struct({
   path: Schema.String,
   shell: Schema.NullOr(Schema.String),
   tail: Schema.Boolean,
+  file: Schema.NullOr(Schema.String),
   runs: Schema.Array(CommandRun),
 })
 export type CommandBlock = typeof CommandBlock.Type
@@ -199,6 +200,7 @@ export const fromHomeGatewayAsk = (ask: HomeGatewayAsk): PhoneAsk => ({
         path: block.path,
         shell: block.shell ?? null,
         tail: block.tail ?? false,
+        file: block.file ?? null,
         runs: (block.runs ?? []).map((run) => ({
           run: run.run,
           machine: run.machine,

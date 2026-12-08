@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "cf36f982703e";
+pub const PROTOCOL_VERSION: &str = "663c0e8d5c09";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -660,6 +660,8 @@ pub struct AskCloseResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskCommand {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     pub index: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runs: Option<Vec<AskCommandRun>>,
@@ -692,6 +694,31 @@ pub struct AskCommandCheckResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
     pub shell: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskCommandFileReadMessage {
+    pub cmd: String,
+    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub offset: i64,
+    pub path: String,
+}
+
+impl AskCommandFileReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "ask_command_file_read".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskCommandFileReadResult {
+    pub bytes: i64,
+    pub data_base64: String,
+    pub eof: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskCommandRun {

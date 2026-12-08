@@ -284,6 +284,7 @@ export interface HomeGatewayAsk {
 }
 
 export interface CommandBlockElement {
+    file?:   string;
     index:   number;
     machine: string;
     path:    string;
@@ -455,6 +456,7 @@ export interface HomeGatewayAskChoice {
 }
 
 export interface HomeGatewayAskCommandBlock {
+    file?:   string;
     index:   number;
     machine: string;
     path:    string;
@@ -2639,6 +2641,7 @@ const typeMap: any = {
         { json: "views", js: "views", typ: u(undefined, a("")) },
     ], "any"),
     "CommandBlockElement": o([
+        { json: "file", js: "file", typ: u(undefined, "") },
         { json: "index", js: "index", typ: 0 },
         { json: "machine", js: "machine", typ: "" },
         { json: "path", js: "path", typ: "" },
@@ -2745,6 +2748,7 @@ const typeMap: any = {
         { json: "label", js: "label", typ: "" },
     ], "any"),
     "HomeGatewayAskCommandBlock": o([
+        { json: "file", js: "file", typ: u(undefined, "") },
         { json: "index", js: "index", typ: 0 },
         { json: "machine", js: "machine", typ: "" },
         { json: "path", js: "path", typ: "" },

@@ -126,6 +126,7 @@ const (
 	CmdChatInstall                = "chat_install"
 	CmdTileAssetRead              = "tile_asset_read"
 	CmdAskCommandCheck            = "ask_command_check"
+	CmdAskCommandFileRead         = "ask_command_file_read"
 	CmdReviewFile                 = "review_file"
 	CmdReviewSearch               = "review_search"
 	CmdReviewEdit                 = "review_edit"

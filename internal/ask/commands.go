@@ -23,11 +23,13 @@ type Command struct {
 	Folder string
 	Shell  string
 	Tail   bool
+	File   string
 }
 
 type blockWords struct {
 	shell string
 	tail  bool
+	file  string
 }
 
 func readBlockWords(language string, words []string) (blockWords, error) {
@@ -43,8 +45,12 @@ func readBlockWords(language string, words []string) (blockWords, error) {
 			read.tail = true
 		case name == "report":
 			return blockWords{}, fmt.Errorf("a %s block reports its exit status and duration; write report=tail to also send its last lines, not %s", language, word)
+		case name == "file" && value != "":
+			read.file = value
+		case name == "file":
+			return blockWords{}, fmt.Errorf("a %s block names the file it makes with file=<path>, relative to its folder or from ~/; %s names none", language, word)
 		default:
-			return blockWords{}, fmt.Errorf("a %s block takes shell= and report=tail after its machine path; attn does not know %s", language, word)
+			return blockWords{}, fmt.Errorf("a %s block takes shell=, report=tail and file= after its machine path; attn does not know %s", language, word)
 		}
 	}
 	return read, nil
@@ -85,7 +91,7 @@ func Commands(ask protocol.Ask) []Command {
 					}
 				}
 				words, _ := readBlockWords(fields[0], fields[2:])
-				command.Shell, command.Tail = words.shell, words.tail
+				command.Shell, command.Tail, command.File = words.shell, words.tail, words.file
 			}
 			found = append(found, command)
 			return ast.WalkContinue, nil

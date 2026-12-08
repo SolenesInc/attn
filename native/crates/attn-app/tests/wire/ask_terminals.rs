@@ -50,6 +50,7 @@ fn asked() -> Ask {
             index: 1,
             shell: Some("bash".into()),
             tail: Some(true),
+            file: None,
             runs: Some(vec![AskCommandRun {
                 run: 1,
                 machine: "far".into(),
@@ -61,6 +62,7 @@ fn asked() -> Ask {
         },
         AskCommand {
             index: 2,
+            file: Some("~/out/report.txt".into()),
             ..AskCommand::default()
         },
     ]);
@@ -170,7 +172,7 @@ fn a_command_runs_in_a_terminal_the_ask_holds_where_its_block_names_and_holding_
     );
     assert_eq!(
         name(&world, "asks.command.1.terms"),
-        "Runs at once. The agent gets its exit status and duration."
+        "Runs at once. The agent gets its exit status and duration, and the file ~/out/report.txt."
     );
     assert_eq!(
         name(&world, "asks.command.0.run.0"),

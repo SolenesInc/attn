@@ -1,0 +1,4 @@
+npm notice Log in on https://registry.npmjs.org/
+Login at:
+https://www.npmjs.com/login?next=/login/cli/3b7ca5aa-8f7b-44b1-a819-f10c0758e0ff
+Press ENTER to open in the browser...

@@ -295,6 +295,9 @@ type HomeGatewayAskChoice struct {
 }
 
 type HomeGatewayAskCommandBlock struct {
+	// File corresponds to the JSON schema field "file".
+	File *string `json:"file,omitempty,omitzero"`
+
 	// Index corresponds to the JSON schema field "index".
 	Index int `json:"index"`
 

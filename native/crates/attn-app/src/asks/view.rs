@@ -781,15 +781,21 @@ impl Bar {
             .and_then(|c| c.shell.as_deref())
             .map(|shell| format!(" in {shell}"))
             .unwrap_or_default();
-        let tail = match command.and_then(|c| c.tail) {
-            Some(true) => ", and its last lines",
-            _ => "",
+        let mut gets = vec!["its exit status and duration".to_owned()];
+        if command.and_then(|c| c.tail) == Some(true) {
+            gets.push("its last lines".to_owned());
+        }
+        if let Some(file) = command.and_then(|c| c.file.as_deref()) {
+            gets.push(format!("the file {file}"));
+        }
+        let gets = match gets.split_last() {
+            Some((last, [first])) => format!("{first}, and {last}"),
+            Some((last, rest)) if !rest.is_empty() => format!("{}, and {last}", rest.join(", ")),
+            _ => gets.concat(),
         };
         Self {
             place,
-            terms: format!(
-                "Runs at once{shell}. The agent gets its exit status and duration{tail}."
-            ),
+            terms: format!("Runs at once{shell}. The agent gets {gets}."),
             runs: (command
                 .and_then(|c| c.runs.as_deref())
                 .unwrap_or_default()

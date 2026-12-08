@@ -52,6 +52,7 @@ const commandBlock = (index: number, runs: ReadonlyArray<CommandRun> = []): Comm
   path: '/srv/shop',
   shell: 'bash',
   tail: true,
+  file: null,
   runs,
 })
 
@@ -280,7 +281,7 @@ describe('asks on the phone', () => {
   )
 
   it.effect(
-    'offers Run under a shell block, says what running it does, and lists its runs as they arrive',
+    'offers Run under a shell block, says what running it does and which file the agent gets, and lists its runs as they arrive',
     () =>
       onPhone((w) =>
         Effect.gen(function* () {
@@ -295,6 +296,12 @@ describe('asks on the phone', () => {
               'Runs at once in bash. The agent gets its exit status and duration, and its last lines.',
             )
           yield* w.expect(testId('ask-command-run-line')).toBeAbsent()
+          yield* arrive(w, personal, [runnable([{ ...commandBlock(1), file: '~/Movies/signin.mp4' }])])
+          yield* w
+            .expect(testId('ask-command-terms'))
+            .toHaveText(
+              'Runs at once in bash. The agent gets its exit status and duration, its last lines, and the file ~/Movies/signin.mp4.',
+            )
           yield* arrive(w, personal, [runnable([commandBlock(1, [commandRun(1, 'running')])])])
           assert.deepStrictEqual(yield* w.texts(testId('ask-command-run-line')), ['Run 1 on far: running'])
           const runs = [

@@ -499,6 +499,9 @@
   },
   "HomeGatewayAskCommandBlock": {
     "properties": {
+      "file": {
+        "type": "string"
+      },
       "index": {
         "maximum": 2147483647,
         "minimum": -2147483648,

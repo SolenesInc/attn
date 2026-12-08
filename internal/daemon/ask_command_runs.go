@@ -22,6 +22,8 @@ import (
 )
 
 const (
+	// The first screens of gh, npm and docker sign-ins and of ssh-keygen (spike s-7qqgjf, 2026-12-07) hold at most
+	// 8 lines and 311 bytes; a wrangler sign-in's OAuth link is one 377-byte line, so 20 such lines are 7.5 KiB.
 	askCommandTailLines = 20
 	askCommandTailBytes = 16 << 10
 )
@@ -255,6 +257,18 @@ func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, 
 			}
 			values["tail"] = quoteLines(lastBytes(redacted, askCommandTailBytes))
 		}
+		if open.command.File != "" {
+			values["path"] = open.command.File
+			file, why := d.carryRunFile(open, run)
+			if d.life.Context().Err() != nil {
+				return
+			}
+			if why != "" {
+				values["file_missing"] = why
+			} else {
+				values["file"] = strings.TrimRight(inbox.FileLines([]protocol.Attachment{file}), "\n")
+			}
+		}
 	case protocol.AskCommandRunStateRefused:
 		event = "command-refused"
 		values["why"] = run.Why + "."
@@ -265,6 +279,24 @@ func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, 
 		values["why"] = "attn did not see it end: " + run.Why + "."
 	}
 	d.tellAskAgent(open.stored, prompts.RenderText("ask", event, values))
+}
+
+func (d *Daemon) carryRunFile(open askCommandOpen, run store.AskCommandRun) (protocol.Attachment, string) {
+	switch {
+	case run.ExitCode == nil:
+		return protocol.Attachment{}, "attn could not tell whether the line exited 0."
+	case *run.ExitCode != 0:
+		return protocol.Attachment{}, "the line did not exit 0."
+	}
+	shown, err := d.readAsk(open.stored)
+	if err != nil {
+		return protocol.Attachment{}, err.Error() + "."
+	}
+	file, err := d.carryAskCommandFile(d.life.Context(), open, shown.profileID)
+	if err != nil {
+		return protocol.Attachment{}, err.Error() + "."
+	}
+	return file, ""
 }
 
 func (d *Daemon) tellAskCommandUnseen(stored store.Ask, command ask.Command, machine, why string) {
@@ -322,7 +354,7 @@ func (d *Daemon) wireAskCommands(wire protocol.Ask) []protocol.AskCommand {
 	}
 	out := make([]protocol.AskCommand, len(commands))
 	for i, command := range commands {
-		out[i] = protocol.AskCommand{Index: command.Index, Shell: optionalText(command.Shell)}
+		out[i] = protocol.AskCommand{Index: command.Index, Shell: optionalText(command.Shell), File: optionalText(command.File)}
 		if command.Tail {
 			out[i].Tail = protocol.Ptr(true)
 		}

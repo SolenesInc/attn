@@ -1192,7 +1192,7 @@ model QuickCaptureResult {
   record?: QuickCaptureRecord;
   list?: QuickCaptureListResult;
 }
-enum AttachmentOwnerKind { quick_capture, ask, view }
+enum AttachmentOwnerKind { quick_capture, ask, ask_run, view }
 model AttachmentOwner {
   kind: AttachmentOwnerKind;
   id: string;
@@ -6143,12 +6143,14 @@ model AskReference {
 
 // A command block of an ask, counted from 1 in reading order across its
 // parts, and what the asking agent receives when it runs: its exit status and
-// duration, and with tail its last lines. shell names the shell it runs in;
-// absent, the machine's login shell.
+// duration, with tail its last lines, and with file the file it makes. shell
+// names the shell it runs in; absent, the machine's login shell. file is the
+// path as the block names it, from its folder or from ~/.
 model AskCommand {
   index: int32;
   shell?: string;
   tail?: boolean;
+  file?: string;
   runs?: AskCommandRun[];
 }
 
@@ -6186,6 +6188,24 @@ model AskCommandCheckMessage {
 model AskCommandCheckResult {
   shell: string;
   refused?: string;
+}
+
+// Reads a chunk of the file a command block names, on the machine named by
+// host, from offset. path is relative to folder or starts at ~/. bytes is the
+// file's size when the chunk was read.
+@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
+model AskCommandFileReadMessage {
+  cmd: "ask_command_file_read";
+  host?: string;
+  folder: string;
+  path: string;
+  offset: safeint;
+}
+
+model AskCommandFileReadResult {
+  bytes: safeint;
+  data_base64: string;
+  eof: boolean;
 }
 
 // An ask is about a seed its agent tends: the agent's stake, or the seed it

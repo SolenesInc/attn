@@ -534,13 +534,15 @@ model HomeGatewayArtifactError {
 
 // One shell command block of an ask. machine and path are where it runs. shell
 // names the shell the block runs in when the block names one; tail says the
-// agent also gets its last lines.
+// agent also gets its last lines, and file names the file it makes, which the
+// agent also gets.
 model HomeGatewayAskCommandBlock {
   index: int32;
   machine: string;
   path: string;
   shell?: string;
   tail?: boolean;
+  file?: string;
   runs?: HomeGatewayAskCommandRun[];
 }
 

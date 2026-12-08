@@ -87,8 +87,15 @@ export const runLine = (run: CommandRun): string => {
   return outcome === null ? line : `${line}: ${outcome}`
 }
 
-const runTerms = (block: CommandBlock) =>
-  `Runs at once${block.shell ? ` in ${block.shell}` : ''}. The agent gets its exit status and duration${block.tail ? ', and its last lines' : ''}.`
+const runTerms = (block: CommandBlock) => {
+  const gets = [
+    'its exit status and duration',
+    ...(block.tail ? ['its last lines'] : []),
+    ...(block.file ? [`the file ${block.file}`] : []),
+  ]
+  const listed = gets.length === 1 ? gets[0] : `${gets.slice(0, -1).join(', ')}, and ${gets.at(-1)}`
+  return `Runs at once${block.shell ? ` in ${block.shell}` : ''}. The agent gets ${listed}.`
+}
 
 const headingSizes = [22, 19, 17, 16, 15, 15]
 
