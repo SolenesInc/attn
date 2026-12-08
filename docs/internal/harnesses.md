@@ -15,6 +15,8 @@ replace superseded findings rather than appending probe logs.
   `--remote` TUI, drain/restarts, trust, MCP, ephemeral model calls.
 - [Sigma](harnesses/sigma.md): Sigma server (formerly Nisse), authors,
   steering/interrupt, lineage, timeline, MCP, ephemeral runs.
+- [Claude chat](harnesses/claude-chat.md): `claude-agent-acp` over ACP,
+  capabilities, restarts, model and sign-in.
 
 ## Cross-harness invariants
 

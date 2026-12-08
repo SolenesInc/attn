@@ -1,0 +1,30 @@
+# Claude chat over ACP
+
+The `claude-chat` harness runs `claude-agent-acp` (npm
+`@agentclientprotocol/claude-agent-acp`), which speaks ACP over stdio and runs
+Claude Code through the Claude Agent SDK. Rules for adding claims:
+[Harness behavior](../harnesses.md). Versions are the package's.
+
+## Handshake and sessions
+
+- **Capabilities:** `initialize` answers `loadSession: true`, the
+  `session/resume` method, `_meta.claudeCode.promptQueueing` and the
+  `_session/steering` request `[0.115.1]` (`dist/v1/acp-agent.js`). attn uses
+  `session/new`, `session/resume`, `session/prompt` and `session/cancel`, and
+  none of the extensions.
+- **Survives a daemon restart:** the agent runs in the harness host, so a
+  daemon restart leaves it and its conversation running. Probe on 2026-12-08:
+  after `attn daemon stop` and `ensure`, a prompt asking for the last word the
+  chat replied with got that word `[0.115.1]`.
+
+## Model and sign-in
+
+- **Model:** the session's model is `ANTHROPIC_MODEL` if set, else
+  `model` in Claude Code's settings, else Claude Code's default `[0.115.1]`
+  (`dist/session-model.js`). attn sets none, so a chat runs on the agent's
+  default.
+- **Sign-in and transcripts:** it reads `CLAUDE_CONFIG_DIR` and
+  `ANTHROPIC_CONFIG_DIR` as Claude Code does. Probe on 2026-12-08: with both
+  pointing at a tool home signed in to a test account and
+  `ANTHROPIC_MODEL=haiku`, three turns answered, and their transcripts under
+  `$CLAUDE_CONFIG_DIR/projects` name `claude-haiku-5-5` `[0.115.1]`.
