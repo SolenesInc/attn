@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/buildinfo"
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/pty"
@@ -152,15 +151,7 @@ func sharedHostBinaryCandidates() []string {
 		candidates = append(candidates, explicit)
 	}
 	if executable, err := os.Executable(); err == nil {
-		dir := filepath.Dir(executable)
-		candidates = append(candidates,
-			filepath.Join(dir, ptyhost.BinaryNameForInstance(config.Instance())),
-			filepath.Join(dir, ptyhost.BinaryName),
-		)
-	}
-	home, _ := os.UserHomeDir()
-	for _, daemonBinary := range bundledDaemonCandidates(home) {
-		candidates = append(candidates, filepath.Join(filepath.Dir(daemonBinary), ptyhost.BinaryName))
+		candidates = append(candidates, filepath.Join(filepath.Dir(executable), ptyhost.BinaryName))
 	}
 	return candidates
 }
@@ -172,26 +163,6 @@ func firstExecutable(candidates []string) string {
 		}
 	}
 	return ""
-}
-
-func bundledDaemonCandidates(home string) []string {
-	candidates := []string{config.AppDaemonBinaryForInstance(config.Instance())}
-	if runtime.GOOS == "darwin" {
-		if strings.TrimSpace(home) != "" {
-			candidates = append(candidates, filepath.Join(home, "Applications", "attn.app", "Contents", "MacOS", "attnd"))
-		}
-		candidates = append(candidates, filepath.Join(string(filepath.Separator), "Applications", "attn.app", "Contents", "MacOS", "attnd"))
-	}
-	unique := make([]string, 0, len(candidates))
-	seen := map[string]bool{}
-	for _, candidate := range candidates {
-		if candidate == "" || seen[candidate] {
-			continue
-		}
-		seen[candidate] = true
-		unique = append(unique, candidate)
-	}
-	return unique
 }
 
 func isExecutableFile(path string) bool {

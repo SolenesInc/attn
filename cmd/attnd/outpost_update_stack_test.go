@@ -208,9 +208,27 @@ func TestAddInstallsTheMissingHostOnAnOutpostAtTheHomeBuild(t *testing.T) {
 	awaitTerminalOwner(app, shell, "owner", ptyhost.BinaryName)
 }
 
+func installTheLinuxAppOn(t *testing.T, machine *testworld.Stack) {
+	t.Helper()
+	dataHome := filepath.Join(machine.Dir, "share")
+	bin := filepath.Join(dataHome, "attn", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	host, err := os.ReadFile(testworld.SharedHostBinary(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fakeagent.WriteExecutable(filepath.Join(bin, ptyhost.BinaryName), host, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	machine.Vars = append(machine.Vars, "XDG_DATA_HOME="+dataHome)
+}
+
 func TestAPairedOutpostWithoutTheHostRefusesNewTerminalsUntilUpdateInstallsIt(t *testing.T) {
 	t.Parallel()
 	ssh, remote, home := outpostWithMatchingBuild(t)
+	installTheLinuxAppOn(t, remote)
 	home.Start()
 	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "matching-outpost"})

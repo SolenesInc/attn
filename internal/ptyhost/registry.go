@@ -12,14 +12,6 @@ import (
 
 const BinaryName = "attn-pty-host"
 
-func BinaryNameForInstance(instance string) string {
-	instance = strings.TrimSpace(instance)
-	if instance == "" {
-		return BinaryName
-	}
-	return BinaryName + "-" + instance
-}
-
 type HostRegistry struct {
 	Version          int    `json:"version"`
 	DaemonInstanceID string `json:"daemon_instance_id"`
