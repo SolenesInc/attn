@@ -2320,9 +2320,7 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     match action {
         Action::TerminalToggleMaximize => {
-            let asks = &mut state.window.asks;
-            asks.artifact_wide = !asks.artifact_wide;
-            if asks.artifact_wide {
+            if super::panel::toggle_wide(state) {
                 crate::browser::asks_page_keys_beside(state, super::SHEET);
                 tx.focus(super::SHEET, false);
             } else {

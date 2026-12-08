@@ -189,6 +189,9 @@ fn fetch(daemon: Option<&str>, url: &str) -> Result<Answer, String> {
         .next()
         .filter(|p| !p.is_empty())
         .unwrap_or("/");
+    if !artifacts::served(path) {
+        return Err(format!("{path} is not a version of the artifact"));
+    }
     let mut socket = TcpStream::connect(daemon).map_err(|why| why.to_string())?;
     let request = format!(
         "GET {path} HTTP/1.0\r\nHost: {}.localhost:{port}\r\n\r\n",

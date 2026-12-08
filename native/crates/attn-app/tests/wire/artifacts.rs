@@ -282,3 +282,19 @@ fn the_focus_key_gives_the_artifact_the_whole_sheet_and_the_pane_keys_move_the_k
     );
     assert_eq!(loads(&engine), [Asked::Open(page("#b"))], "nothing reloads");
 }
+
+#[test]
+fn an_artifact_opened_after_a_wide_one_closed_keeps_the_question_beside_it() {
+    let (mut world, engine) = start_on_the_artifact();
+    press(&mut world, Action::TerminalToggleMaximize);
+    world.settle();
+    assert!(shows(&world, STRIP));
+
+    world.gesture(|app| app.click(Target::key("asks.panel.close-tab")));
+    world.settle();
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle();
+    assert_eq!(loads(&engine).last(), Some(&Asked::Open(page("#b"))));
+    assert!(!shows(&world, STRIP), "the question stays a column");
+    assert!(shows(&world, "asks.ask"));
+}

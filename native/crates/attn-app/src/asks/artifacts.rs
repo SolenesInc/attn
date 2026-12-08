@@ -64,12 +64,25 @@ pub(crate) fn page(url: &str) -> Option<Page> {
     let rest = url.strip_prefix(SCHEME)?.strip_prefix("://")?;
     let (rest, state) = split_state(rest);
     let (id, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if !served(&format!("/{path}")) {
+        return None;
+    }
+    let path = path.split_once('?').map_or(path, |(path, _)| path);
     let version = path.strip_prefix("v/").and_then(|n| n.parse().ok());
     is_id(id).then(|| Page {
         id: id.to_owned(),
         version,
         state,
     })
+}
+
+/// Whether the daemon serves an artifact's page at `path`: its latest version at `/` or one
+/// version at `/v/<n>`, whatever query follows.
+pub(crate) fn served(path: &str) -> bool {
+    let path = path.split_once('?').map_or(path, |(path, _)| path);
+    path == "/"
+        || (path.strip_prefix("/v/"))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Whether `url` is an artifact's page address, which the Mac app's web view loads with a
@@ -348,15 +361,17 @@ impl Events {
 /// Holds a stream for each artifact a panel tab shows while artifacts are on, and takes what
 /// the streams said; true when that changed what the panel shows.
 pub(crate) fn poll(state: &mut State) -> bool {
+    let asks = &mut state.window.asks;
+    let changed = asks.feeds.take_heard();
+    if asks.feeds.by_id.is_empty() && !asks.panels.has_artifacts() {
+        return changed;
+    }
     let wanted = if crate::setting::on(&state.facts.settings, SETTING) {
-        state.window.asks.panels.artifacts()
+        asks.panels.artifacts()
     } else {
         HashSet::new()
     };
-    let daemon = state.daemon.daemon().map(str::to_owned);
-    let feeds = &mut state.window.asks.feeds;
-    let changed = feeds.take_heard();
-    feeds.keep(wanted, daemon.as_deref());
+    asks.feeds.keep(wanted, state.daemon.daemon());
     changed
 }
 
@@ -406,6 +421,21 @@ mod tests {
         }
         assert_eq!(page("https://art-a1.localhost/"), None);
         assert_eq!(page("attn-artifact://seed/"), None);
+        assert_eq!(page("attn-artifact://art-a1/events"), None);
+        let paths = [
+            ("/", true),
+            ("/?embed=1", true),
+            ("/v/12", true),
+            ("/v/3?x", true),
+            ("/v/", false),
+            ("/v/3a", false),
+            ("/v/3/", false),
+            ("/events", false),
+            ("", false),
+        ];
+        for (path, served_there) in paths {
+            assert_eq!(served(path), served_there, "{path}");
+        }
     }
 
     #[test]

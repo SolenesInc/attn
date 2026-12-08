@@ -53,6 +53,8 @@ pub(crate) struct Panel {
     commands: HashMap<usize, String>,
     /// The version each artifact tab shows, by artifact, once its page has loaded one.
     pinned: HashMap<String, u32>,
+    /// The artifact tabs that hold the whole sheet, the question folded into a strip.
+    wide: HashSet<String>,
 }
 
 impl Reference {
@@ -182,10 +184,7 @@ impl Panels {
             let tabs = &panel.tabs;
             (panel.commands)
                 .retain(|_, session| tabs.contains(&Reference::Terminal(session.clone())));
-            (panel.pinned).retain(|id, _| {
-                tabs.iter()
-                    .any(|tab| matches!(tab, Reference::Artifact { id: shown, .. } if shown == id))
-            });
+            panel.forget_closed_artifacts();
         }
         spawns.retain(|session, _| {
             by_ask.values().any(|panel| {
@@ -215,6 +214,13 @@ impl Panels {
         self.reads.retain(|file, _| read.contains(file));
     }
 
+    /// Whether any panel has an artifact tab.
+    pub(super) fn has_artifacts(&self) -> bool {
+        (self.by_ask.values())
+            .flat_map(|p| p.tabs.iter())
+            .any(|tab| matches!(tab, Reference::Artifact { .. }))
+    }
+
     /// The artifacts the panels' tabs show.
     pub(super) fn artifacts(&self) -> HashSet<String> {
         (self.by_ask.values())
@@ -228,6 +234,17 @@ impl Panels {
 }
 
 impl Panel {
+    /// Drops what the panel kept for artifact tabs it no longer has.
+    fn forget_closed_artifacts(&mut self) {
+        let tabs = &self.tabs;
+        let open = |id: &String| {
+            tabs.iter()
+                .any(|tab| matches!(tab, Reference::Artifact { id: shown, .. } if shown == id))
+        };
+        self.pinned.retain(|id, _| open(id));
+        self.wide.retain(open);
+    }
+
     pub(crate) fn shown(&self) -> Option<&Reference> {
         self.tabs.get(self.shown)
     }
@@ -352,9 +369,29 @@ pub(crate) fn load_offered(state: &mut State) -> bool {
     true
 }
 
-/// Whether the artifact's tab holds the whole sheet: the artifact wide, the question a strip.
+/// Whether the artifact's tab on screen holds the whole sheet: the artifact wide, the question a
+/// strip.
 pub(crate) fn wide(state: &State) -> bool {
-    state.window.asks.artifact_wide && shows_artifact(state)
+    let Some((id, _)) = shown_artifact(state) else {
+        return false;
+    };
+    (shown_ask(state).and_then(|ask| state.window.asks.panels.of(&ask)))
+        .is_some_and(|panel| panel.wide.contains(&id))
+}
+
+/// Gives the artifact on screen the whole sheet, or gives the question its column back; whether
+/// the artifact holds the sheet now.
+pub(crate) fn toggle_wide(state: &mut State) -> bool {
+    let Some((id, _)) = shown_artifact(state) else {
+        return false;
+    };
+    let Some(panel) = shown_artifact_panel(state, &id) else {
+        return false;
+    };
+    if !panel.wide.remove(&id) {
+        panel.wide.insert(id);
+    }
+    wide(state)
 }
 
 /// The markdown the panel of the ask on screen shows: its machine, path and text.
@@ -742,6 +779,7 @@ pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
     };
     panel.tabs.remove(panel.shown);
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
+    panel.forget_closed_artifacts();
     panels.forget_unread();
     crate::garden::follow(state, tx);
     true
