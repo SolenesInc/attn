@@ -20,6 +20,8 @@ replace superseded findings rather than appending probe logs.
   itself, usage, titles, calls, permissions, model and sign-in.
 - [Codex chat](harnesses/codex-chat.md): `codex-acp` over ACP, how it
   differs from Claude chat, and one conversation per app server.
+- [agy, OpenCode and Pi](harnesses/acp.md): where each ACP agent differs from
+  Claude chat: tools, instructions, own turns, sign-in.
 
 ## Cross-harness invariants
 

@@ -18,12 +18,12 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	t.Setenv("ATTN_FAKE_PLUG_DISPLAY_NAME", "House")
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "resume,model_pin,effort_pin,yolo,launch_instructions,state_reporting,pull_request_reporting")
 	t.Setenv(fakeagent.PlugSkillDirsEnv, `[{"home_env":"HOUSE_HOME","default_home":".house"}]`)
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma, fakeagent.Plug, fakeagent.ClaudeChat, fakeagent.CodexChat)
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma, fakeagent.Plug, fakeagent.ClaudeChat, fakeagent.CodexChat, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi)
 	app := w.App()
 	setSetting(t, app, "sigma_enabled", "true")
 	setSetting(t, app, "chat_agents_enabled", "true")
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		for _, id := range []string{"claude", "codex", "sigma", "house", "claude-chat", "codex-chat"} {
+		for _, id := range []string{"claude", "codex", "sigma", "house", "claude-chat", "codex-chat", "agy", "opencode", "pi"} {
 			h, ok := testworld.FindHarness(m.Harnesses, id)
 			if !ok || !h.Offered || h.Installation != protocol.HarnessInstallationInstalled {
 				return false
@@ -70,6 +70,21 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 		},
 		{
 			Facts:     harness.Facts{ID: "codex-chat", DisplayName: "Codex chat", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, AgentTools: true, Chat: true},
+			SkillDirs: []string{home + "/.agents/skills"},
+			Offered:   true,
+		},
+		{
+			Facts:     harness.Facts{ID: "agy", DisplayName: "agy", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg"), Provider: harness.Provider{ID: "agy", Name: "Antigravity", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg")}, Executable: harness.Executable{Default: "agy", Env: "ATTN_AGY_EXECUTABLE"}, Options: harness.Options{InitialPrompt: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, AgentTools: true, Chat: true},
+			SkillDirs: []string{home + "/.agents/skills"},
+			Offered:   true,
+		},
+		{
+			Facts:     harness.Facts{ID: "opencode", DisplayName: "OpenCode", Executable: harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE"}, Options: harness.Options{InitialPrompt: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, AgentTools: true, Chat: true},
+			SkillDirs: []string{home + "/.agents/skills"},
+			Offered:   true,
+		},
+		{
+			Facts:     harness.Facts{ID: "pi", DisplayName: "Pi", Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_EXECUTABLE"}, Options: harness.Options{InitialPrompt: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, Chat: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},

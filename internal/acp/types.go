@@ -89,10 +89,11 @@ type NewSessionParams struct {
 
 // LoadSessionParams is also the params of session/resume.
 type LoadSessionParams struct {
-	SessionID    string        `json:"sessionId"`
-	Cwd          string        `json:"cwd"`
-	MCPServers   []MCPServer   `json:"mcpServers"`
-	SystemPrompt *SystemPrompt `json:"systemPrompt,omitempty"`
+	SessionID    string         `json:"sessionId"`
+	Cwd          string         `json:"cwd"`
+	MCPServers   []MCPServer    `json:"mcpServers"`
+	SystemPrompt *SystemPrompt  `json:"systemPrompt,omitempty"`
+	Meta         map[string]any `json:"_meta,omitempty"`
 }
 
 type MCPServer struct {

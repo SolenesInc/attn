@@ -22,6 +22,12 @@ type Definition struct {
 	// closes each with a usage_update that carries its cost (F20). Whatever an agent without it sends with no prompt
 	// open is not work.
 	OwnWork bool
+	// HTTPTools: the agent takes attn's MCP server over HTTP in its session calls, so its sessions carry attn's tools.
+	// agy does though its initialize states no mcpCapabilities.http (F25); pi-acp passes no MCP server to pi.
+	HTTPTools bool
+	// InstructionsMeta is the _meta path under which an agent that takes no systemPrompt takes appended
+	// instructions as one string (F26).
+	InstructionsMeta []string
 }
 
 // ClaudeChat is Claude Code in a chat, through Zed's claude-agent-acp.
@@ -35,6 +41,12 @@ var ClaudeChat = Definition{
 	SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
 		return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
 	},
+	HTTPTools: true,
+}
+
+// agentsSkills is the folder of Agent Skills that codex-acp, agy 1.5.24, OpenCode 2.4.5 and pi 1.3.0 all read.
+func agentsSkills(_ func(string) string, homeDir string) ([]string, error) {
+	return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
 }
 
 // CodexChat is Codex in a chat, through codex-acp, which runs a Codex app server of its own.
@@ -44,13 +56,43 @@ var CodexChat = Definition{
 	Logo:        marks.Codex,
 	Provider:    harness.Provider{ID: "openai", Name: "ChatGPT", Logo: marks.OpenAI},
 	Executable:  harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"},
-	SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
-		return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
-	},
+	SkillDirs:   agentsSkills,
+	HTTPTools:   true,
+}
+
+// Agy is Antigravity's agy, which speaks ACP itself.
+var Agy = Definition{
+	ID:               "agy",
+	DisplayName:      "agy",
+	Logo:             marks.Antigravity,
+	Provider:         harness.Provider{ID: "agy", Name: "Antigravity", Logo: marks.Antigravity},
+	Executable:       harness.Executable{Default: "agy", Env: "ATTN_AGY_EXECUTABLE"},
+	Args:             []string{"acp"},
+	SkillDirs:        agentsSkills,
+	HTTPTools:        true,
+	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
+}
+
+// OpenCode is OpenCode, which speaks ACP itself.
+var OpenCode = Definition{
+	ID:          "opencode",
+	DisplayName: "OpenCode",
+	Executable:  harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE"},
+	Args:        []string{"acp"},
+	SkillDirs:   agentsSkills,
+	HTTPTools:   true,
+}
+
+// Pi is the pi coding agent, through pi-acp: pi itself speaks only its own RPC.
+var Pi = Definition{
+	ID:          "pi",
+	DisplayName: "Pi",
+	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_EXECUTABLE"},
+	SkillDirs:   agentsSkills,
 }
 
 // Definitions are the harness commands attn ships.
-var Definitions = []Definition{ClaudeChat, CodexChat}
+var Definitions = []Definition{ClaudeChat, CodexChat, Agy, OpenCode, Pi}
 
 func (def Definition) Facts() harness.Facts {
 	return harness.Facts{
@@ -65,7 +107,7 @@ func (def Definition) Facts() harness.Facts {
 		Recovery:              harness.ByServer,
 		Activity:              true,
 		ConversationIsSession: true,
-		AgentTools:            true,
+		AgentTools:            def.HTTPTools,
 		Chat:                  true,
 	}
 }

@@ -1,0 +1,88 @@
+package daemon_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func sendToChat(t *testing.T, app *testworld.Peer, session, request, text string) int {
+	t.Helper()
+	mark := len(app.Log())
+	requireTalked(t, request, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: text}))
+	return mark
+}
+
+// The fake plays agy.journal, attn's own journal of a live agy 1.5.24 chat: a reply, a call agy asks permission for
+// with a string id, a background command stopped while agy holds the turn open, and the words sent after the stop.
+func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
+	w := newWorld(t, fakeagent.Agy)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Agy, "Reply with exactly one word: hello")
+	opened := w.AwaitACPRead(acpNew)
+	attnServerOf(t, opened)
+	if !strings.Contains(opened.Instructions, "attn_record") {
+		t.Fatalf("session/new gave agy the instructions %q under _meta, want attn's launch instructions", opened.Instructions)
+	}
+	if got, want := strings.Join(rowTexts(idleRows(t, app, session, 0)), " | "), "user: Reply with exactly one word: hello | assistant: hello"; got != want {
+		t.Fatalf("the chat's rows are %q, want %q", got, want)
+	}
+
+	mark := sendToChat(t, app, session, "words-1", "List the files in this folder.")
+	rows := idleRows(t, app, session, mark)
+	if call := rows[len(rows)-2]; call.Tag != "call" || call.Status != "done" || !strings.Contains(rows[len(rows)-1].Text, "a.txt") {
+		t.Fatalf("after the call agy asked permission for, the rows are %+v, want the call done and its answer", rows)
+	}
+
+	sendToChat(t, app, session, "words-2", "Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.")
+	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return strings.HasPrefix(r.Text, "Started") })
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
+	if got := w.AwaitACPRead("session/cancel").Method; got != "session/cancel" {
+		t.Fatalf("the stop sent %q", got)
+	}
+
+	mark = sendToChat(t, app, session, "words-3", "Reply with exactly one word: done")
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	rows = idleRows(t, app, session, mark)
+	var calls []chatRow
+	for _, r := range rows {
+		if r.Tag == "call" {
+			calls = append(calls, r)
+		}
+	}
+	if got := rows[len(rows)-1].Text; got != "done" || len(calls) != 2 || calls[1].Status != "failed" {
+		t.Fatalf("after the stop the rows are %q with calls %+v, want the stopped command failed once and the next words answered", rowTexts(rows), calls)
+	}
+}
+
+// The fake plays opencode.journal: OpenCode 2.4.5 answering initialize and session/new with no sign-in.
+func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndNoInstructions(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.OpenCode, "")
+	opened := w.AwaitACPRead(acpNew)
+	attnServerOf(t, opened)
+	if opened.Instructions != "" {
+		t.Fatalf("session/new gave OpenCode the instructions %q, which it states no way to take", opened.Instructions)
+	}
+	if rows := idleRows(t, app, session, 0); len(rows) != 0 {
+		t.Fatalf("a chat opened with no words shows %q", rowTexts(rows))
+	}
+}
+
+// The fake plays pi.journal: pi-acp 0.0.35 refusing session/new because pi has no sign-in.
+func TestAPiChatWithNoSignInEndsItsFirstRunWithWhatPiAsks(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Pi, "Reply with exactly one word: hello")
+	if read := w.AwaitACPRead(acpNew); len(read.Servers) != 0 {
+		t.Fatalf("session/new named %+v, want no MCP server for an agent that takes none over HTTP", read.Servers)
+	}
+	rows := idleRows(t, app, session, 0)
+	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") {
+		t.Fatalf("the chat's rows are %+v, want the words and a failed end that says pi needs a sign-in", rows)
+	}
+}

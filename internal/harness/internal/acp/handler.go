@@ -186,26 +186,37 @@ func (h *handler) openSession(s *step) error {
 
 func (h *handler) newSession() acpconn.NewSessionParams {
 	tools := h.tools()
-	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: tools, SystemPrompt: h.systemPrompt(tools)}
+	prompt, meta := h.instructions(tools)
+	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: tools, SystemPrompt: prompt, Meta: meta}
 }
 
 func (h *handler) loadSession(session string) acpconn.LoadSessionParams {
 	tools := h.tools()
-	return acpconn.LoadSessionParams{SessionID: session, Cwd: h.cwd(), MCPServers: tools, SystemPrompt: h.systemPrompt(tools)}
+	prompt, meta := h.instructions(tools)
+	return acpconn.LoadSessionParams{SessionID: session, Cwd: h.cwd(), MCPServers: tools, SystemPrompt: prompt, Meta: meta}
 }
 
-// systemPrompt appends attn's launch instructions. Each session call carries it, because an agent that resumes in a
-// new process builds its system prompt from that call alone.
-func (h *handler) systemPrompt(tools []acpconn.MCPServer) *acpconn.SystemPrompt {
-	if h.caps.SessionCapabilities.SystemPrompt == nil {
+// instructions append attn's launch instructions as systemPrompt when the agent states it, else under the _meta path
+// its definition names. Each session call carries them, because an agent that resumes in a new process builds its
+// system prompt from that call alone.
+func (h *handler) instructions(tools []acpconn.MCPServer) (*acpconn.SystemPrompt, map[string]any) {
+	path := h.c.h.def.InstructionsMeta
+	if h.caps.SessionCapabilities.SystemPrompt == nil && len(path) == 0 {
 		h.c.h.host.Logf("%s: chat %s: the agent takes no system prompt, so it starts without attn's instructions", h.c.h.def.ID, h.c.id)
-		return nil
+		return nil, nil
 	}
 	text := h.c.h.host.Sessions().Instructions(h.c.id, len(tools) > 0)
 	if text == "" {
-		return nil
+		return nil, nil
 	}
-	return &acpconn.SystemPrompt{Mode: acpconn.SystemPromptAppend, Content: []acpconn.ContentBlock{acpconn.TextBlock(text)}}
+	if h.caps.SessionCapabilities.SystemPrompt != nil {
+		return &acpconn.SystemPrompt{Mode: acpconn.SystemPromptAppend, Content: []acpconn.ContentBlock{acpconn.TextBlock(text)}}, nil
+	}
+	meta := map[string]any{path[len(path)-1]: text}
+	for i := len(path) - 2; i >= 0; i-- {
+		meta = map[string]any{path[i]: meta}
+	}
+	return nil, meta
 }
 
 // tools are attn's MCP server for this chat alone, named again on each session call because the agent keeps none
@@ -215,8 +226,7 @@ func (h *handler) tools() []acpconn.MCPServer {
 	if !offered {
 		return []acpconn.MCPServer{}
 	}
-	if !h.caps.MCPCapabilities.HTTP {
-		h.c.h.host.Logf("%s: chat %s: the agent takes no HTTP MCP server, so it starts without attn's tools", h.c.h.def.ID, h.c.id)
+	if !h.c.h.def.HTTPTools {
 		return []acpconn.MCPServer{}
 	}
 	auth := acpconn.HTTPHeader{Name: "Authorization", Value: "Bearer " + tools.Credential}
