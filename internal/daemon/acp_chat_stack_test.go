@@ -324,14 +324,15 @@ func TestWhatAStoppedRunSendsWhileTheDaemonIsDownLandsOnceAndTheChatTakesTheNext
 	release.Close()
 	s.Start()
 	app = s.App()
-	watchChat(t, app, session, "screen-2", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Status == "failed" })
+	restarted := watchChat(t, app, session, "screen-2", nil)
+	restarted.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Status == "failed" })
 
-	sending := len(app.Log())
 	requireTalked(t, "the next send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "are you there?"}))
 	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you there?" {
 		t.Fatalf("after the restart the agent took %q, want the next input", got)
 	}
-	rows := idleRows(t, app, session, sending)
+	restarted.awaitRow(func(r chatRow) bool { return r.Text == "you said: are you there?" })
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: sent}).Rows
 	if len(rows) < 4 || rows[3].Event != "interrupted" {
 		t.Fatalf("after the restart the chat's rows are %q, want the stop's notice fourth", rowTexts(rows))
 	}
