@@ -1,0 +1,356 @@
+package timeline_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/courier"
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/timeline"
+)
+
+// screen is a courier's screen reduced to what it holds: each load applied in turn, as the app applies it.
+type screen struct {
+	t      *testing.T
+	chat   *chatlog.Chat
+	source courier.Source
+	held   map[string]any
+}
+
+func openChat(t *testing.T) (*chatlog.Chat, *screen) {
+	t.Helper()
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	chat := log.Chat("chat-1")
+	return chat, &screen{t: t, chat: chat, source: timeline.Source(chat, "chat-1")}
+}
+
+// pull applies the source's next load and answers it; the source answers at once when the log moved since its last
+// load.
+func (s *screen) pull() map[string]any {
+	s.t.Helper()
+	load, fresh, err := s.source(context.Background())
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	item := decodeLoad(s.t, load)
+	switch item["_tag"] {
+	case "timeline":
+		if !fresh || s.held != nil {
+			s.t.Fatalf("a timeline after the first load: %s", load)
+		}
+		s.held = item["timeline"].(map[string]any)
+	case "change":
+		if fresh {
+			s.t.Fatalf("a change marked fresh: %s", load)
+		}
+		if err := apply(s.held, item["ops"].([]any)); err != nil {
+			s.t.Fatalf("the screen cannot apply %s: %v", load, err)
+		}
+	default:
+		s.t.Fatalf("unknown load %s", load)
+	}
+	return item
+}
+
+func (s *screen) rows() []map[string]any {
+	var rows []map[string]any
+	for _, r := range s.held["rows"].([]any) {
+		rows = append(rows, r.(map[string]any))
+	}
+	return rows
+}
+
+func (s *screen) state() map[string]any { return s.held["state"].(map[string]any) }
+
+// matches checks that what the screen holds is what the log shows now: the rows of the entries after its window's
+// start, and the state a fresh window has.
+func (s *screen) matches() {
+	s.t.Helper()
+	fresh := timeline.Source(s.chat, "chat-1")
+	load, _, err := fresh(context.Background())
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	state := decodeLoad(s.t, load)["timeline"].(map[string]any)["state"]
+	start, _ := s.held["before"].(float64)
+	rows, _ := readPage(s.t, s.chat, timeline.Query{From: int64(start) + 1})
+	if !reflect.DeepEqual(s.rows(), rows) || !reflect.DeepEqual(s.state(), state) {
+		s.t.Fatalf("the screen holds\n%v\n%v\nthe log shows\n%v\n%v", s.rows(), s.state(), rows, state)
+	}
+}
+
+func commit(t *testing.T, chat *chatlog.Chat, changes ...chatlog.Change) {
+	t.Helper()
+	if _, err := chat.Commit(context.Background(), chatlog.Batch{Entries: changes}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func tags(rows []map[string]any) string {
+	var out []string
+	for _, r := range rows {
+		out = append(out, fmt.Sprint(r["_tag"], ":", r["id"]))
+	}
+	return strings.Join(out, " ")
+}
+
+var you = chatlog.Author{ID: "person:you", Name: "You"}
+
+func user(id, text string, at int64) chatlog.Add {
+	return chatlog.Add{ID: id, Data: chatlog.User{Input: id, Author: you, Text: text, At: at}}
+}
+
+func call(id string, tool chatlog.ToolKind, subject string, status chatlog.CallStatus, started int64) chatlog.Add {
+	return chatlog.Add{ID: id, Data: chatlog.Call{Tool: tool, Name: string(tool), Subject: subject, Status: status, Started: started}}
+}
+
+func answered(id string, input int64) chatlog.Add {
+	return chatlog.Add{ID: id, Data: chatlog.End{Outcome: chatlog.Answered, Usage: &chatlog.Usage{Input: input, Output: 10}, Context: &chatlog.Context{Used: input, Size: 1000}}}
+}
+
+func TestAStreamedAnswerGrowsByItsNewTextAndTheChatIsWorkingUntilItsEnd(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	if len(s.rows()) != 0 || s.state()["status"] != "idle" {
+		t.Fatalf("an empty chat: %v", s.held)
+	}
+
+	commit(t, chat, user("u1", "hi", 1000))
+	s.pull()
+	if got := tags(s.rows()); got != "user:u1" || s.state()["status"] != "working" || s.state()["since"] != 1000.0 {
+		t.Fatalf("after the user's words: %s %v", got, s.state())
+	}
+
+	commit(t, chat, chatlog.Add{ID: "a2", Data: chatlog.Assistant{Text: "Hel", At: 1100}})
+	s.pull()
+	commit(t, chat, chatlog.Append{ID: "a2", Text: "lo"})
+	load, _, err := s.source(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"_tag":"change","ops":[["a",["rows",1,"text"],"lo"]]}]`; string(load) != want {
+		t.Fatalf("the append cost %s, want %s", load, want)
+	}
+	if err := apply(s.held, decodeLoad(t, load)["ops"].([]any)); err != nil {
+		t.Fatal(err)
+	}
+	if s.rows()[1]["streaming"] != true {
+		t.Fatalf("the newest text of an open run streams: %v", s.rows()[1])
+	}
+
+	commit(t, chat, answered("e3", 90))
+	s.pull()
+	state := s.state()
+	if _, streams := s.rows()[1]["streaming"]; streams || state["status"] != "idle" || state["tokens"] != 100.0 || state["context"] != 90.0 {
+		t.Fatalf("after the answer: %v %v", s.rows(), state)
+	}
+	if got := tags(s.rows()); got != "user:u1 assistant:a2" {
+		t.Fatalf("an answered run draws no end row: %s", got)
+	}
+	s.matches()
+}
+
+func TestTheCallsOfARunThatIsOverFoldIntoOneWorkRowThatChatRowsUnfolds(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	commit(t, chat, user("u1", "fix it", 1000),
+		call("c2", chatlog.ToolRead, "a.go", chatlog.CallDone, 1100),
+		chatlog.Add{ID: "r3", Data: chatlog.Reasoning{Text: "now edit", At: 1200}},
+		call("c4", chatlog.ToolEdit, "a.go", chatlog.CallDone, 1300),
+		call("c5", chatlog.ToolEdit, "b.go", chatlog.CallRunning, 1400))
+	s.pull()
+	if got := tags(s.rows()); got != "user:u1 call:c2 reasoning:r3 call:c4 call:c5" {
+		t.Fatalf("an open run's calls stay rows: %s", got)
+	}
+	commit(t, chat, chatlog.Set{ID: "c5", Data: chatlog.Call{Tool: chatlog.ToolEdit, Name: "edit", Subject: "b.go", Status: chatlog.CallDone, Started: 1400, Ended: 1900}},
+		chatlog.Add{ID: "a6", Data: chatlog.Assistant{Text: "Fixed.", At: 2000}}, answered("e7", 50))
+	s.pull()
+	if got := tags(s.rows()); got != "user:u1 work:w2 assistant:a6" {
+		t.Fatalf("the run's calls fold: %s", got)
+	}
+	work := s.rows()[1]
+	want := map[string]any{"_tag": "work", "id": "w2", "from": 2.0, "to": 5.0, "calls": map[string]any{"read": 1.0, "edit": 2.0}, "files": 2.0, "ms": 800.0}
+	if !reflect.DeepEqual(work, want) {
+		t.Fatalf("work row %v, want %v", work, want)
+	}
+	page := readRows(t, chat, timeline.Query{From: 2, To: 5, Work: "w2"})
+	if got := tags(page); got != "call:c2 reasoning:r3 call:c4 call:c5" {
+		t.Fatalf("the work row stands for %s", got)
+	}
+	s.matches()
+}
+
+func TestACallThatARunsEndLeftRunningReadsInterruptedAndACutShortRunSaysSo(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	commit(t, chat, user("u1", "build", 1000), call("c2", chatlog.ToolExecute, "make", chatlog.CallRunning, 1100))
+	s.pull()
+	commit(t, chat, chatlog.Add{ID: "e3", Data: chatlog.End{Outcome: chatlog.CutShort, Calls: []string{"c2"}, At: 1500}})
+	s.pull()
+	rows := s.rows()
+	if rows[1]["status"] != "interrupted" {
+		t.Fatalf("the call: %v", rows[1])
+	}
+	end := map[string]any{"_tag": "end", "id": "e3", "entry": 3.0, "outcome": "cut_short", "message": "the agent stopped before it answered"}
+	if !reflect.DeepEqual(rows[2], end) {
+		t.Fatalf("end row %v, want %v", rows[2], end)
+	}
+	s.matches()
+}
+
+func TestARowCarriesTheEndOfACommandAndTheStartOfADiff(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	var out strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&out, "line %d\n", i)
+	}
+	var patch []string
+	for i := range 300 {
+		patch = append(patch, fmt.Sprintf("+added %d", i))
+	}
+	commit(t, chat, user("u1", "go", 1),
+		chatlog.Add{ID: "c2", Data: chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "seq 2000\nand more", Title: "Count", Status: chatlog.CallDone, Output: chatlog.Output{Text: out.String()}, Started: 2, Ended: 5}},
+		chatlog.Add{ID: "c3", Data: chatlog.Call{Tool: chatlog.ToolEdit, Name: "Write", Subject: "big.go", Status: chatlog.CallDone, Diff: &chatlog.Diff{Added: 300, Patch: strings.Join(patch, "\n")}, Output: chatlog.Output{Text: "wrote it"}, Started: 6}})
+	s.pull()
+	command, edit := s.rows()[1], s.rows()[2]
+	output := command["output"].(map[string]any)
+	text := output["text"].(string)
+	if output["truncated"] != true || len(text) > timeline.OutputChars(chatlog.ToolExecute) || !strings.HasSuffix(text, "line 1999") || !strings.HasPrefix(text, "line ") {
+		t.Fatalf("a command's output is its last whole lines: %d bytes, %q…", len(text), text[:20])
+	}
+	if command["subject"] != "seq 2000" || command["summary"] != "Count" || command["ms"] != 3.0 {
+		t.Fatalf("the command's row: %v", command)
+	}
+	diff := edit["diff"].(map[string]any)
+	if lines := strings.Count(diff["patch"].(string), "\n") + 1; lines != timeline.DiffLines || diff["truncated"] != true || diff["added"] != 300.0 {
+		t.Fatalf("the edit's diff: %d lines, %v", lines, diff["truncated"])
+	}
+	if _, shown := edit["output"]; shown {
+		t.Fatalf("an edit shows its diff, not its output: %v", edit["output"])
+	}
+}
+
+func TestAnInputTheChatHoldsWaitsInItsInbox(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	in := chatlog.Input{ID: "in-1", Author: you, Text: "also this", Turn: harness.Steer}
+	if _, err := chat.Commit(context.Background(), chatlog.Batch{Inputs: []chatlog.InputChange{chatlog.Take{Input: in}}}); err != nil {
+		t.Fatal(err)
+	}
+	s.pull()
+	want := []any{map[string]any{"input": "in-1", "author": map[string]any{"id": "person:you", "name": "You"}, "text": "also this", "steer": true}}
+	if !reflect.DeepEqual(s.state()["inbox"], want) {
+		t.Fatalf("inbox %v, want %v", s.state()["inbox"], want)
+	}
+	if _, err := chat.Commit(context.Background(), chatlog.Batch{Inputs: []chatlog.InputChange{chatlog.Move{ID: "in-1", To: chatlog.InputSent}}, Entries: []chatlog.Change{user("in-1", "also this", 5)}}); err != nil {
+		t.Fatal(err)
+	}
+	s.pull()
+	if _, waits := s.state()["inbox"]; waits {
+		t.Fatalf("a sent input left the inbox: %v", s.state())
+	}
+	s.matches()
+}
+
+func TestTheWindowLetsItsOldestEntriesGoAndChatRowsReadsThemBackByRun(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	seq := 0
+	for run := range 40 {
+		seq++
+		u := fmt.Sprintf("u%d", seq)
+		seq++
+		a := fmt.Sprintf("a%d", seq)
+		seq++
+		commit(t, chat, user(u, fmt.Sprint("question ", run), int64(seq)), chatlog.Add{ID: a, Data: chatlog.Assistant{Text: "answer", At: int64(seq)}}, answered(fmt.Sprintf("e%d", seq), 5))
+		s.pull()
+	}
+	before := int64(s.held["before"].(float64))
+	if seq <= timeline.WindowMax || before == 0 || len(s.rows()) > timeline.WindowMax {
+		t.Fatalf("after %d entries the window starts after %d and holds %d rows", seq, before, len(s.rows()))
+	}
+	s.matches()
+	if s.state()["tokens"] != 600.0 {
+		t.Fatalf("tokens count every run, also those before the window: %v", s.state()["tokens"])
+	}
+
+	entryRow := func(seq int64) string {
+		if seq%3 == 1 {
+			return fmt.Sprintf("user:u%d", seq)
+		}
+		return fmt.Sprintf("assistant:a%d", seq)
+	}
+	page, older := readPage(t, chat, timeline.Query{To: before, Limit: 5})
+	var want []string
+	for seq := older + 1; seq <= before; seq++ {
+		if seq%3 != 0 {
+			want = append(want, entryRow(seq))
+		}
+	}
+	if got := tags(page); older%3 != 0 || len(page) < 5 || got != strings.Join(want, " ") {
+		t.Fatalf("the rows before the window, from the run after end %d: %s", older, got)
+	}
+	all, oldest := readPage(t, chat, timeline.Query{To: before, Limit: 1000})
+	if oldest != 0 || tags(all[:2]) != "user:u1 assistant:a2" || tags(all[len(all)-len(page):]) != tags(page) {
+		t.Fatalf("reading back to the first run: %d rows, before %d", len(all), oldest)
+	}
+}
+
+func TestRowsBeforeTheWindowOfARunThatGoesOnDoNotStream(t *testing.T) {
+	chat, s := openChat(t)
+	commit(t, chat, user("u1", "go", 1000))
+	for i := range timeline.WindowMin + 2 {
+		commit(t, chat, chatlog.Add{ID: fmt.Sprint("r", i), Data: chatlog.Reasoning{Text: "thinking", At: 1001}})
+	}
+	before := int64(s.pull()["timeline"].(map[string]any)["before"].(float64))
+	if before == 0 {
+		t.Fatal("the window holds the whole run, want it to start inside it")
+	}
+
+	for _, q := range []timeline.Query{{To: before}, {From: 1, To: before}} {
+		for _, row := range readRows(t, chat, q) {
+			if _, streams := row["streaming"]; streams {
+				t.Errorf("%+v read %v as streaming, a row before the window the screen never updates", q, row)
+			}
+		}
+	}
+	if newest := s.rows()[len(s.rows())-1]; newest["streaming"] != true {
+		t.Errorf("the newest thought of the run that goes on: %v, want it streaming", newest)
+	}
+}
+
+func readPage(t *testing.T, chat *chatlog.Chat, q timeline.Query) ([]map[string]any, int64) {
+	t.Helper()
+	page, err := timeline.ReadRows(context.Background(), chat, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Rows   []map[string]any
+		Before int64
+	}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	return decoded.Rows, decoded.Before
+}
+
+func readRows(t *testing.T, chat *chatlog.Chat, q timeline.Query) []map[string]any {
+	rows, _ := readPage(t, chat, q)
+	return rows
+}

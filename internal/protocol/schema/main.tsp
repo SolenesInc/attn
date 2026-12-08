@@ -11786,8 +11786,8 @@ model TranscriptActivityMessage {
 // stream, ending in a sync flush: a fresh message starts a new stream, so a
 // screen inflates each message it applies with the inflater it applied the
 // messages since the last fresh one with, and inflates no message it does
-// not apply. For a chat, the inflated load is the server's TimelineItem
-// array as the server sent it; no daemon reads or inflates it.
+// not apply. For a chat, the inflated load is an array of ChatTimelineStart
+// and ChatTimelineChange; no daemon on the way reads or inflates it.
 @extension("x-on", #{ session: "session_id" })
 model ChatWatchMessage {
   cmd: "chat_watch";
@@ -11823,14 +11823,14 @@ model CourierEndedEvent {
   outpost?: string;
 }
 
-// Reads rows of a chat outside its courier, as the server's timeline/rows
-// takes them: with from and to, that range; without from, back from to (or
-// the end) until limit rows; with work, the calls a work row stands for.
+// Reads rows of a chat outside its courier: with from and to, that range;
+// without from, back from to (or the end) until limit rows, and on to where
+// their run begins; with work, the rows a work row stands for.
 //
 // A read that succeeds answers with binary frame 0x04: [0x04][id length]
-// [request_id, at most 255 bytes, empty without one][page], where page is
-// the server's timeline/rows answer, deflated whole as one raw deflate
-// stream with its final block.
+// [request_id, at most 255 bytes, empty without one][page], where page is a
+// ChatRowsPage, deflated whole as one raw deflate stream with its final
+// block.
 @extension("x-on", #{ session: "session_id" })
 model ChatRowsMessage {
   cmd: "chat_rows";
@@ -11847,6 +11847,232 @@ model ChatRowsResultMessage {
   event: "chat_rows_result";
   request_id?: string;
   error: string;
+}
+
+// A chat's timeline: the rows a screen draws and how the chat stands, made by
+// the owner from the chat's log. A screen holds a window of the newest
+// entries, and reads older rows with chat_rows. Sigma's server also sends
+// timelines until it leaves attn; the values marked Sigma's are only its.
+model ChatTimeline {
+  conversation: string;
+  // Oldest first. Each row is the Chat*Row model its _tag names: user,
+  // assistant, reasoning, call, work, notice or end. A screen skips a row
+  // whose _tag it does not know.
+  rows: unknown[];
+  // The entry just before the window: chat_rows with it as to answers the
+  // rows before these. Absent when the window starts the chat. A window can
+  // begin inside a run; the run's older work is then rows of that answer.
+  before?: safeint;
+  state: ChatState;
+}
+
+// The first load of a courier, and any fresh one: the whole timeline.
+model ChatTimelineStart {
+  _tag: "timeline";
+  timeline: ChatTimeline;
+}
+
+// What changed since the load before, as operations on the timeline the
+// screen holds, applied in order. Each is an array: ["s", path, value] sets,
+// ["d", path] deletes a key, ["a", path, text] appends text to a string, and
+// ["p", path, at, deleteCount, items] splices an array. A path is the keys and
+// indexes from the timeline's root, such as ["rows", 3, "status"].
+model ChatTimelineChange {
+  _tag: "change";
+  ops: unknown[];
+}
+
+// The answer of chat_rows.
+model ChatRowsPage {
+  // Oldest first, as ChatTimeline's rows.
+  rows: unknown[];
+  // The entry before these rows, when there is one: with it as to, the rows
+  // before these.
+  before?: safeint;
+}
+
+model ChatAuthor {
+  id: string;
+  name: string;
+}
+
+// What a person wrote.
+model ChatUserRow {
+  _tag: "user";
+  // Names the row in chat_rows. It never changes.
+  id: string;
+  entry: safeint;
+  author?: ChatAuthor;
+  text: string;
+  // When it was written, ms since the epoch.
+  at?: safeint;
+}
+
+// What the model said, as markdown. While streaming its text grows by appends.
+model ChatAssistantRow {
+  _tag: "assistant";
+  id: string;
+  // Absent from Sigma's while it is written.
+  entry?: safeint;
+  text: string;
+  streaming?: boolean;
+  at?: safeint;
+}
+
+// What the model thought, where its agent shows it.
+model ChatReasoningRow {
+  _tag: "reasoning";
+  id: string;
+  // Absent from Sigma's.
+  entry?: safeint;
+  text: string;
+  streaming?: boolean;
+  at?: safeint;
+}
+
+// What a call does, whichever agent named its tool.
+enum ChatToolKind { read, edit, execute, search, fetch, agent, plan, other }
+
+// interrupted: its run ended before it answered. waiting and denied are
+// Sigma's: it waits for a person, or a person refused it.
+enum ChatCallStatus { running, done, failed, interrupted, waiting, denied }
+
+// An edit's change.
+model ChatCallDiff {
+  added: int32;
+  removed: int32;
+  // Unified diff lines, each starting with a space, + or -; at most 200.
+  patch: string;
+  truncated?: boolean;
+}
+
+// What a call showed: a command's last characters or another call's first,
+// at most 4,096. While the call runs it grows by appends.
+model ChatCallOutput {
+  text: string;
+  truncated?: boolean;
+}
+
+// One call of a tool.
+model ChatCallRow {
+  _tag: "call";
+  id: string;
+  entry: safeint;
+  kind: ChatToolKind;
+  // The tool's name as its agent has it.
+  name: string;
+  // What it acts on, in one line: the file, the command, the pattern, the
+  // address.
+  subject?: string;
+  // What the agent said the call does, where that differs from subject.
+  summary?: string;
+  status: ChatCallStatus;
+  diff?: ChatCallDiff;
+  output?: ChatCallOutput;
+  // How long it took.
+  ms?: safeint;
+}
+
+// Two or more calls that a run that is over made in a row, with what the
+// model thought among them, folded into one row. chat_rows with from, to and
+// this row's id as work answers the rows it stands for.
+model ChatWorkRow {
+  _tag: "work";
+  id: string;
+  from: safeint;
+  to: safeint;
+  // How many calls of each ChatToolKind it holds.
+  calls: Record<int32>;
+  // How many files its edits changed.
+  files: int32;
+  ms?: safeint;
+}
+
+// started, forked, withdrew, reset, configured, target_changed and
+// mcp_unlisted are Sigma's.
+enum ChatNoticeEvent {
+  interrupted,
+  continued,
+  `model`,
+  compacted,
+  started,
+  forked,
+  withdrew,
+  reset,
+  configured,
+  target_changed,
+  mcp_unlisted,
+}
+
+// An input a stop took back before the agent read it.
+model ChatWithdrawnInput {
+  // The input's id. Absent from Sigma's.
+  input?: string;
+  author: ChatAuthor;
+  text: string;
+}
+
+// Something that happened to the chat between its messages.
+model ChatNoticeRow {
+  _tag: "notice";
+  id: string;
+  entry: safeint;
+  event: ChatNoticeEvent;
+  author?: ChatAuthor;
+  // What happened, in one line a screen shows as it is.
+  text: string;
+  // An interrupt's: the request_id of its chat_stop.
+  requestId?: string;
+  // An interrupt's: the inputs it took back, oldest first.
+  withdrawn?: ChatWithdrawnInput[];
+}
+
+// cut_short: the agent's process was gone before the run ended.
+// restart_limit is Sigma's.
+enum ChatRunOutcome { interrupted, failed, cut_short, restart_limit }
+
+// A run ended without an answer. A run that answered has no such row.
+model ChatEndRow {
+  _tag: "end";
+  id: string;
+  entry: safeint;
+  outcome: ChatRunOutcome;
+  message?: string;
+  // Why, when a screen acts on it: signed_out offers to sign in again.
+  reason?: string;
+}
+
+// waiting is Sigma's: a call waits for a person.
+enum ChatStatus { idle, working, waiting }
+
+model ChatModelSelection {
+  provider: string;
+  `model`?: string;
+  effort?: string;
+}
+
+// An input the chat holds until the agent can take it.
+model ChatQueuedInput {
+  // The input's id. Absent from Sigma's.
+  input?: string;
+  author?: ChatAuthor;
+  text: string;
+  // It enters the run that works; otherwise it waits for the run's end.
+  steer: boolean;
+}
+
+// How the chat stands, beside its rows.
+model ChatState {
+  status: ChatStatus;
+  // While working: when its run began, ms since the epoch.
+  since?: safeint;
+  `model`?: ChatModelSelection;
+  // Oldest first.
+  inbox?: ChatQueuedInput[];
+  // The tokens the chat's runs spent.
+  tokens?: safeint;
+  // The tokens the context held at the newest run's end, until a compaction.
+  context?: safeint;
 }
 
 // The person's words to a chat, from its composer. The home places them on

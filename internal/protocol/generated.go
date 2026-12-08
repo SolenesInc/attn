@@ -2757,6 +2757,34 @@ type ChatApproveMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatAssistantRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry *int `json:"entry,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Streaming corresponds to the JSON schema field "streaming".
+	Streaming *bool `json:"streaming,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type ChatAuthor struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
 type ChatBackgroundMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -2768,6 +2796,72 @@ type ChatBackgroundMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatCallDiff struct {
+	// Added corresponds to the JSON schema field "added".
+	Added int `json:"added"`
+
+	// Patch corresponds to the JSON schema field "patch".
+	Patch string `json:"patch"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed int `json:"removed"`
+
+	// Truncated corresponds to the JSON schema field "truncated".
+	Truncated *bool `json:"truncated,omitempty,omitzero"`
+}
+
+type ChatCallOutput struct {
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Truncated corresponds to the JSON schema field "truncated".
+	Truncated *bool `json:"truncated,omitempty,omitzero"`
+}
+
+type ChatCallRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// Diff corresponds to the JSON schema field "diff".
+	Diff *ChatCallDiff `json:"diff,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ChatToolKind `json:"kind"`
+
+	// Ms corresponds to the JSON schema field "ms".
+	Ms *int `json:"ms,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Output corresponds to the JSON schema field "output".
+	Output *ChatCallOutput `json:"output,omitempty,omitzero"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status ChatCallStatus `json:"status"`
+
+	// Subject corresponds to the JSON schema field "subject".
+	Subject *string `json:"subject,omitempty,omitzero"`
+
+	// Summary corresponds to the JSON schema field "summary".
+	Summary *string `json:"summary,omitempty,omitzero"`
+}
+
+type ChatCallStatus string
+
+const ChatCallStatusDenied ChatCallStatus = "denied"
+const ChatCallStatusDone ChatCallStatus = "done"
+const ChatCallStatusFailed ChatCallStatus = "failed"
+const ChatCallStatusInterrupted ChatCallStatus = "interrupted"
+const ChatCallStatusRunning ChatCallStatus = "running"
+const ChatCallStatusWaiting ChatCallStatus = "waiting"
+
 type ChatContinueMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -2777,6 +2871,26 @@ type ChatContinueMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+}
+
+type ChatEndRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message *string `json:"message,omitempty,omitzero"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome ChatRunOutcome `json:"outcome"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
 }
 
 type ChatHeldCall struct {
@@ -2891,12 +3005,63 @@ type ChatModelMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatModelSelection struct {
+	// Effort corresponds to the JSON schema field "effort".
+	Effort *string `json:"effort,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model *string `json:"model,omitempty,omitzero"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+}
+
 type ChatMovedCall struct {
 	// Call corresponds to the JSON schema field "call".
 	Call string `json:"call"`
 
 	// Job corresponds to the JSON schema field "job".
 	Job string `json:"job"`
+}
+
+type ChatNoticeEvent string
+
+const ChatNoticeEventCompacted ChatNoticeEvent = "compacted"
+const ChatNoticeEventConfigured ChatNoticeEvent = "configured"
+const ChatNoticeEventContinued ChatNoticeEvent = "continued"
+const ChatNoticeEventForked ChatNoticeEvent = "forked"
+const ChatNoticeEventInterrupted ChatNoticeEvent = "interrupted"
+const ChatNoticeEventMcpUnlisted ChatNoticeEvent = "mcp_unlisted"
+const ChatNoticeEventModel ChatNoticeEvent = "model"
+const ChatNoticeEventReset ChatNoticeEvent = "reset"
+const ChatNoticeEventStarted ChatNoticeEvent = "started"
+const ChatNoticeEventTargetChanged ChatNoticeEvent = "target_changed"
+const ChatNoticeEventWithdrew ChatNoticeEvent = "withdrew"
+
+type ChatNoticeRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// Author corresponds to the JSON schema field "author".
+	Author *ChatAuthor `json:"author,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event ChatNoticeEvent `json:"event"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// RequestID corresponds to the JSON schema field "requestId".
+	RequestID *string `json:"requestId,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Withdrawn corresponds to the JSON schema field "withdrawn".
+	Withdrawn []ChatWithdrawnInput `json:"withdrawn,omitempty,omitzero"`
 }
 
 type ChatProvider struct {
@@ -2986,6 +3151,40 @@ type ChatProvidersResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type ChatQueuedInput struct {
+	// Author corresponds to the JSON schema field "author".
+	Author *ChatAuthor `json:"author,omitempty,omitzero"`
+
+	// Input corresponds to the JSON schema field "input".
+	Input *string `json:"input,omitempty,omitzero"`
+
+	// Steer corresponds to the JSON schema field "steer".
+	Steer bool `json:"steer"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type ChatReasoningRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry *int `json:"entry,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Streaming corresponds to the JSON schema field "streaming".
+	Streaming *bool `json:"streaming,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
 type ChatResultMessage struct {
 	// Accepted corresponds to the JSON schema field "accepted".
 	Accepted *bool `json:"accepted,omitempty,omitzero"`
@@ -3032,6 +3231,14 @@ type ChatRowsMessage struct {
 	Work *string `json:"work,omitempty,omitzero"`
 }
 
+type ChatRowsPage struct {
+	// Before corresponds to the JSON schema field "before".
+	Before *int `json:"before,omitempty,omitzero"`
+
+	// Rows corresponds to the JSON schema field "rows".
+	Rows []interface{} `json:"rows"`
+}
+
 type ChatRowsResultMessage struct {
 	// Error corresponds to the JSON schema field "error".
 	Error string `json:"error"`
@@ -3042,6 +3249,13 @@ type ChatRowsResultMessage struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
+
+type ChatRunOutcome string
+
+const ChatRunOutcomeCutShort ChatRunOutcome = "cut_short"
+const ChatRunOutcomeFailed ChatRunOutcome = "failed"
+const ChatRunOutcomeInterrupted ChatRunOutcome = "interrupted"
+const ChatRunOutcomeRestartLimit ChatRunOutcome = "restart_limit"
 
 type ChatSendMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -3209,6 +3423,32 @@ type ChatStartMessage struct {
 	Session Session `json:"session"`
 }
 
+type ChatState struct {
+	// Context corresponds to the JSON schema field "context".
+	Context *int `json:"context,omitempty,omitzero"`
+
+	// Inbox corresponds to the JSON schema field "inbox".
+	Inbox []ChatQueuedInput `json:"inbox,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model *ChatModelSelection `json:"model,omitempty,omitzero"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since *int `json:"since,omitempty,omitzero"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status ChatStatus `json:"status"`
+
+	// Tokens corresponds to the JSON schema field "tokens".
+	Tokens *int `json:"tokens,omitempty,omitzero"`
+}
+
+type ChatStatus string
+
+const ChatStatusIdle ChatStatus = "idle"
+const ChatStatusWaiting ChatStatus = "waiting"
+const ChatStatusWorking ChatStatus = "working"
+
 type ChatStopMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -3218,6 +3458,67 @@ type ChatStopMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+}
+
+type ChatTimeline struct {
+	// Before corresponds to the JSON schema field "before".
+	Before *int `json:"before,omitempty,omitzero"`
+
+	// Conversation corresponds to the JSON schema field "conversation".
+	Conversation string `json:"conversation"`
+
+	// Rows corresponds to the JSON schema field "rows".
+	Rows []interface{} `json:"rows"`
+
+	// State corresponds to the JSON schema field "state".
+	State ChatState `json:"state"`
+}
+
+type ChatTimelineChange struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// Ops corresponds to the JSON schema field "ops".
+	Ops []interface{} `json:"ops"`
+}
+
+type ChatTimelineStart struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// Timeline corresponds to the JSON schema field "timeline".
+	Timeline ChatTimeline `json:"timeline"`
+}
+
+type ChatToolKind string
+
+const ChatToolKindAgent ChatToolKind = "agent"
+const ChatToolKindEdit ChatToolKind = "edit"
+const ChatToolKindExecute ChatToolKind = "execute"
+const ChatToolKindFetch ChatToolKind = "fetch"
+const ChatToolKindOther ChatToolKind = "other"
+const ChatToolKindPlan ChatToolKind = "plan"
+const ChatToolKindRead ChatToolKind = "read"
+const ChatToolKindSearch ChatToolKind = "search"
+
+type ChatUserRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// Author corresponds to the JSON schema field "author".
+	Author *ChatAuthor `json:"author,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
 }
 
 type ChatWatchMessage struct {
@@ -3232,6 +3533,40 @@ type ChatWatchMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+}
+
+type ChatWithdrawnInput struct {
+	// Author corresponds to the JSON schema field "author".
+	Author ChatAuthor `json:"author"`
+
+	// Input corresponds to the JSON schema field "input".
+	Input *string `json:"input,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type ChatWorkRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// Calls corresponds to the JSON schema field "calls".
+	Calls RecordInt32 `json:"calls"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files int `json:"files"`
+
+	// From corresponds to the JSON schema field "from".
+	From int `json:"from"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Ms corresponds to the JSON schema field "ms".
+	Ms *int `json:"ms,omitempty,omitzero"`
+
+	// To corresponds to the JSON schema field "to".
+	To int `json:"to"`
 }
 
 type CheckoutDirectory struct {
@@ -11907,6 +12242,8 @@ type RecordCommandUsageResultMessage struct {
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
 }
+
+type RecordInt32 map[string]interface{}
 
 type RecordLiveDocEdit map[string]interface{}
 

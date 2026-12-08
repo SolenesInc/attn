@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3538d8ef742c";
+pub const PROTOCOL_VERSION: &str = "9b0555c3461a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2329,6 +2329,33 @@ impl ChatApproveMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatAssistantRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<i64>,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streaming: Option<bool>,
+    pub text: String,
+}
+
+impl ChatAssistantRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "assistant".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatAuthor {
+    pub id: String,
+    pub name: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatBackgroundMessage {
     pub cmd: String,
     pub request_id: String,
@@ -2345,6 +2372,50 @@ impl ChatBackgroundMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatCallDiff {
+    pub added: i64,
+    pub patch: String,
+    pub removed: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatCallOutput {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatCallRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<ChatCallDiff>,
+    pub entry: i64,
+    pub id: String,
+    pub kind: ChatToolKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<i64>,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<ChatCallOutput>,
+    pub status: ChatCallStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+}
+
+impl ChatCallRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "call".to_string(),
+            ..Self::default()
+        }
+    }
+}
+pub type ChatCallStatus = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
     pub request_id: String,
@@ -2356,6 +2427,27 @@ impl ChatContinueMessage {
     pub fn new() -> Self {
         Self {
             cmd: "chat_continue".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatEndRow {
+    pub _tag: String,
+    pub entry: i64,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub outcome: ChatRunOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl ChatEndRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "end".to_string(),
             ..Self::default()
         }
     }
@@ -2460,9 +2552,42 @@ impl ChatModelMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatModelSelection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub provider: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatMovedCall {
     pub call: String,
     pub job: String,
+}
+pub type ChatNoticeEvent = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatNoticeRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<ChatAuthor>,
+    pub entry: i64,
+    pub event: ChatNoticeEvent,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requestId: Option<String>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn: Option<Vec<ChatWithdrawnInput>>,
+}
+
+impl ChatNoticeRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "notice".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatProvider {
@@ -2533,6 +2658,37 @@ impl ChatProvidersResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatQueuedInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<ChatAuthor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    pub steer: bool,
+    pub text: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatReasoningRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<i64>,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streaming: Option<bool>,
+    pub text: String,
+}
+
+impl ChatReasoningRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "reasoning".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accepted: Option<bool>,
@@ -2582,6 +2738,13 @@ impl ChatRowsMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatRowsPage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub rows: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatRowsResultMessage {
     pub error: String,
     pub event: String,
@@ -2598,6 +2761,7 @@ impl ChatRowsResultMessage {
         }
     }
 }
+pub type ChatRunOutcome = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSendMessage {
     pub cmd: String,
@@ -2743,6 +2907,21 @@ impl ChatStartMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<Vec<ChatQueuedInput>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ChatModelSelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
+    pub status: ChatStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<i64>,
+}
+pub type ChatStatus = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatStopMessage {
     pub cmd: String,
     pub request_id: String,
@@ -2754,6 +2933,68 @@ impl ChatStopMessage {
     pub fn new() -> Self {
         Self {
             cmd: "chat_stop".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatTimeline {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
+    pub conversation: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub rows: Vec<serde_json::Value>,
+    pub state: ChatState,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatTimelineChange {
+    pub _tag: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub ops: Vec<serde_json::Value>,
+}
+
+impl ChatTimelineChange {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "change".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatTimelineStart {
+    pub _tag: String,
+    pub timeline: ChatTimeline,
+}
+
+impl ChatTimelineStart {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "timeline".to_string(),
+            ..Self::default()
+        }
+    }
+}
+pub type ChatToolKind = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatUserRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<ChatAuthor>,
+    pub entry: i64,
+    pub id: String,
+    pub text: String,
+}
+
+impl ChatUserRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "user".to_string(),
             ..Self::default()
         }
     }
@@ -2772,6 +3013,35 @@ impl ChatWatchMessage {
     pub fn new() -> Self {
         Self {
             cmd: "chat_watch".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatWithdrawnInput {
+    pub author: ChatAuthor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    pub text: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatWorkRow {
+    pub _tag: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub calls: BTreeMap<String, i64>,
+    pub files: i64,
+    pub from: i64,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<i64>,
+    pub to: i64,
+}
+
+impl ChatWorkRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            _tag: "work".to_string(),
             ..Self::default()
         }
     }

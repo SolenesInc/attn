@@ -149,6 +149,59 @@ fn the_recorded_runs_replay_to_the_timeline_they_end_at() {
     }
 }
 
+/// Changes Go made (`go-changes.json`, kept current by internal/timeline's
+/// TestTheAppsCorpusIsWhatGoMakesNow): the recorded runs above diffed by attn's
+/// timeline for a screen that takes every change and for one that lags, and a
+/// chat attn's projector drew from a log. Each applies without the app
+/// watching again or reading the chat over.
+const GO_CHANGES: &str = include_str!("../fixtures/chat/go-changes.json");
+
+#[test]
+fn the_changes_attn_makes_apply_without_starting_over() {
+    let corpus: Value = serde_json::from_str(GO_CHANGES).unwrap();
+    let runs = corpus["runs"].as_array().unwrap();
+    assert!(!runs.is_empty());
+    for run in runs {
+        let mut world = World::start(Daemon::scripted());
+        open(&mut world);
+        let first = json!([{"_tag": "timeline", "timeline": run["first"]}]);
+        let changes = run["changes"].as_array().unwrap();
+        let messages = changes
+            .iter()
+            .zip(2..)
+            .map(|(ops, n)| courier(n, false, change(ops.clone())));
+        emit(
+            &mut world,
+            std::iter::once(courier(1, true, first)).chain(messages),
+        );
+
+        let id = &run["id"];
+        let end = &run["end"];
+        assert_eq!(
+            acks(&world).len(),
+            changes.len() + 1,
+            "{id}: every message applied"
+        );
+        assert_eq!(watches(&world).len(), 1, "{id}: it never watched again");
+        assert!(
+            world
+                .daemon
+                .sent_of("chat_rows")
+                .iter()
+                .all(|read| read.get("from").is_some()),
+            "{id}: it read no older rows over"
+        );
+        let window = end["rows"].as_array().unwrap();
+        let held = held(&world);
+        assert_eq!(
+            &held[held.len() - window.len()..],
+            window.as_slice(),
+            "{id}"
+        );
+        assert_eq!(chat(&world).state(), Some(&end["state"]), "{id}");
+    }
+}
+
 #[test]
 fn a_message_out_of_order_is_not_applied_and_the_app_watches_again() {
     let mut world = opened();
