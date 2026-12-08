@@ -436,15 +436,20 @@ impl TileContents {
     }
 
     fn held_by(&self, desktops: &[Desktop]) -> Option<TileContents> {
-        if self.tiles.keys().all(|k| holds_tile(desktops, k)) {
+        let held = |k: &TileKey| k.desktop == ASKS_DESKTOP || holds_tile(desktops, k);
+        if self.tiles.keys().all(held) {
             return None;
         }
         let mut kept = self.clone();
-        kept.tiles.retain(|k, _| holds_tile(desktops, k));
+        kept.tiles.retain(|k, _| held(k));
         kept.revision += 1;
         Some(kept)
     }
 }
+
+/// The desktop the Asks panel's view stands on: no desktop of the arrangement, so one view at a
+/// time, the panel's, is kept there.
+pub const ASKS_DESKTOP: &str = "asks";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TileKey {
@@ -1382,6 +1387,18 @@ impl Store {
                 facts.vents = Arc::default();
                 facts.home_paths = Arc::default();
                 changed |= Slices::ASKS | Slices::VENTS | Slices::HOME_PATHS;
+                if facts
+                    .tile_contents
+                    .tiles
+                    .keys()
+                    .any(|k| k.desktop == ASKS_DESKTOP)
+                {
+                    let mut contents = (*facts.tile_contents).clone();
+                    contents.tiles.retain(|k, _| k.desktop != ASKS_DESKTOP);
+                    contents.revision += 1;
+                    facts.tile_contents = Arc::new(contents);
+                    changed |= Slices::TILE_CONTENTS;
+                }
             }
             match profiles.all.iter_mut().find(|p| p.id == profile.id) {
                 Some(known) => *known = profile,
@@ -1405,6 +1422,9 @@ impl Store {
                 tile: content.tile_id.clone(),
             };
             let mut contents = (*facts.tile_contents).clone();
+            if key.desktop == ASKS_DESKTOP {
+                contents.tiles.retain(|k, _| k.desktop != ASKS_DESKTOP);
+            }
             contents.revision += 1;
             let revision = contents.revision;
             let has_ages = content

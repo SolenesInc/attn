@@ -347,6 +347,7 @@ pub fn bind(
                 crew::reconnected(state, tx);
                 view::scripts_reconnected(state);
                 state.window.asks.feeds.reconnected();
+                asks::panel::reconnected(state);
             }
             if let Some(keymap) = keymap {
                 if let Some(menus) = &state.menus {
@@ -556,6 +557,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let scrolled_chat = chat::follow_scroll(state);
     let launch_tiles = launch_tile::poll(state, now, tx);
     let scripted = view::follow_scripts(state, now, tx);
+    asks::panel::follow_view(state, tx);
     expired
         || unanswered
         || scripted

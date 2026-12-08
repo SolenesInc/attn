@@ -24,11 +24,11 @@ pub use performance::Performance;
 pub use presence::{Sight, SystemPresence, SystemProbe};
 pub use pulse::Pulse;
 pub use store::{
-    AppMachine, CLOSES_KEPT, Closes, Connection, Desktop, FILE_CHANGE_PATHS_CAP, FILE_CHANGES_KEPT,
-    Facts, FileChangeBatch, FileChangeEvents, Garden, GitHub, HomeUnreachable, MigrationMarker,
-    Notifications, Pane, Plugins, Profiles, PullRequests, Refusal, SWEEPS_KEPT, SharedCodex, Shows,
-    Slices, Store, Subscription, TileContent, TileContents, TileKey, WorktreePush, WorktreePushes,
-    view_has_ages,
+    ASKS_DESKTOP, AppMachine, CLOSES_KEPT, Closes, Connection, Desktop, FILE_CHANGE_PATHS_CAP,
+    FILE_CHANGES_KEPT, Facts, FileChangeBatch, FileChangeEvents, Garden, GitHub, HomeUnreachable,
+    MigrationMarker, Notifications, Pane, Plugins, Profiles, PullRequests, Refusal, SWEEPS_KEPT,
+    SharedCodex, Shows, Slices, Store, Subscription, TileContent, TileContents, TileKey,
+    WorktreePush, WorktreePushes, view_has_ages,
 };
 pub use wall::WallClock;
 

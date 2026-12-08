@@ -70,6 +70,7 @@ pub(crate) fn follow(state: &mut State) {
             desktop,
             tile: leaf.id.clone(),
         })
+        .chain(crate::asks::panel::view_places(state))
         .collect();
     state.views.keep_only(&markdown);
     let shown: std::collections::HashSet<String> = (state.facts.desktops.iter())

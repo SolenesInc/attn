@@ -1639,6 +1639,46 @@ pub(crate) fn add_condition(state: &mut State, ask: &str, question: &str, tx: &m
     tx.focus(view::condition_key(question), ring);
 }
 
+/// A view in the ask's panel answered `name`: the question of that name shows the answer, written
+/// in as a draft that goes only when the person sends the ask.
+pub(crate) fn proposed(state: &mut State, ask: &str, name: &str, value: &serde_json::Value) {
+    let Some(found) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
+        return;
+    };
+    let Some(question) = questions(&found)
+        .find(|q| q.key == name)
+        .filter(|_| found.reply.is_none() && state.window.asks.sending.is_none())
+    else {
+        return;
+    };
+    let words = |value: &serde_json::Value| match value {
+        serde_json::Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    let kind = Kind::of(question);
+    let labels: Vec<&str> = question.choices.iter().map(|c| c.label.as_str()).collect();
+    let answer = state.answer(ask, name);
+    match kind {
+        Kind::One if labels.contains(&words(value).as_str()) => {
+            answer.replace_picks(kind, vec![words(value)]);
+            answer.other = TextEdit::default();
+        }
+        Kind::One => {
+            answer.replace_picks(kind, Vec::new());
+            answer.other = rewritten(&answer.other, words(value));
+        }
+        Kind::Any => {
+            let picked = match value {
+                serde_json::Value::Array(items) => items.iter().map(words).collect(),
+                one => vec![words(one)],
+            };
+            answer.replace_picks(kind, picked);
+        }
+        Kind::Text | Kind::Number => answer.text = rewritten(&answer.text, words(value)),
+        Kind::File | Kind::Unknown => {}
+    }
+}
+
 /// Picks every active recommended answer in document order, when several recommend one.
 pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
     let Some(found) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {

@@ -125,7 +125,7 @@ fn send_chord() -> &'static str {
 
 /// The sheet over the window: the rail of the asks it lists beside the one it shows, with the
 /// questions to answer.
-pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
+pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> El {
     let lists = Lists::of(&state.facts, state.window.now_ms);
     let live = lists.live.len();
     let replied = lists.replied.len();
@@ -160,7 +160,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
     );
     let beside_panel = shown
         .as_deref()
-        .and_then(|id| super::panel::view(state, id, scale, t));
+        .and_then(|id| super::panel::view(state, id, (scale, reduced), t));
     let artifact_wide = super::panel::wide(state);
     let beside = match beside_panel {
         Some(_) => wide >= RAIL_W + QUESTION_W + PANEL_LEAST,
@@ -885,12 +885,13 @@ fn placed_files(machines: &crate::machine::Machines, ask: &Ask) -> Vec<links::Pl
     ask.references
         .iter()
         .flatten()
-        .filter(|r| r.kind == "file")
+        .filter(|r| r.kind == "file" || r.kind == "view")
         .map(|r| links::Placed {
             href: r.text.clone(),
             path: r.path.clone(),
             host: r.host.clone(),
             away: links::Away::of(machines, r.host.as_deref()),
+            view: r.kind == "view",
         })
         .collect()
 }
@@ -2381,6 +2382,9 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         super::comments::leave(state, tx);
         return true;
     }
+    if super::panel::shown_view(state).is_some() && view_key(state, ev, tx) {
+        return true;
+    }
     let m = ev.mods;
     if ev.key == Key::Enter && (m.cmd || m.ctrl) {
         super::send(state, tx);
@@ -2429,6 +2433,28 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Action::NotebookComment => super::comments::toggle(state, tx),
         action if crate::keymap::page_key(&action) == Some(crate::keymap::PageKey::Reload) => {
             super::panel::load_offered(state)
+        }
+        _ => false,
+    }
+}
+
+/// The keys a view tab gives a meaning in Asks, as an artifact tab does: the key that focuses a
+/// desktop's pane gives the view the whole sheet and gives it back, and the keys that move between
+/// panes move the keyboard into the view and back to the question.
+fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    use crate::action::Action;
+    let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
+        return false;
+    };
+    match action {
+        Action::TerminalToggleMaximize => {
+            super::panel::toggle_wide(state);
+            true
+        }
+        Action::TerminalFocusRight => super::panel::give_view_keys(state, tx),
+        Action::TerminalFocusLeft => {
+            super::panel::hand_back(state, tx);
+            true
         }
         _ => false,
     }

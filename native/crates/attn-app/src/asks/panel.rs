@@ -3,11 +3,13 @@
 //! its commands open, each in a tab.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 
-use attn_client::Facts;
+use attn_client::{Facts, TileKey};
 use attn_protocol::{
-    DesktopShowSessionMessage, SessionPlacement, SpawnResultMessage, SpawnSessionMessage,
-    TerminalBinding, TileDocumentReadMessage, TileDocumentReadResultMessage, UnregisterMessage,
+    AsksViewShowMessage, DesktopShowSessionMessage, SessionPlacement, SpawnResultMessage,
+    SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage, TileDocumentReadResultMessage,
+    UnregisterMessage,
 };
 use attn_ui::blocks::{
     Block, CountSide, Inline, MemberState, Place, Prose, Sheet, Shelf, ShelfEntry, ShelfMember,
@@ -22,7 +24,7 @@ use crate::State;
 use crate::markdown::links;
 
 /// What a panel tab shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Reference {
     Seed(String),
     /// A markdown file on the machine `host` names, absent for the home's.
@@ -40,6 +42,12 @@ pub(crate) enum Reference {
     },
     /// A shell the ask holds, by its session.
     Terminal(String),
+    /// A view file on the machine `host` names, drawn as a tile draws it, its questions left
+    /// to the ask.
+    View {
+        host: Option<String>,
+        path: String,
+    },
 }
 
 /// One ask's panel: its tabs in the order they opened, and the one it shows.
@@ -53,8 +61,9 @@ pub(crate) struct Panel {
     commands: HashMap<usize, String>,
     /// The version each artifact tab shows, by artifact, once its page has loaded one.
     pinned: HashMap<String, u32>,
-    /// The artifact tabs that hold the whole sheet, the question folded into a strip.
-    wide: HashSet<String>,
+    /// The tabs, an artifact or a view, that hold the whole sheet, the question folded into a
+    /// strip.
+    wide: HashSet<Reference>,
     comments: HashMap<String, super::comments::Comments>,
 }
 
@@ -64,6 +73,21 @@ impl Reference {
         match (self, other) {
             (Reference::Artifact { id, .. }, Reference::Artifact { id: other, .. }) => id == other,
             _ => self == other,
+        }
+    }
+
+    /// The tab as the wide set keeps it: an artifact whatever state it shows.
+    fn widens(&self) -> Option<Reference> {
+        match self {
+            Reference::Artifact { id, .. } => Some(Reference::Artifact {
+                id: id.clone(),
+                state: None,
+            }),
+            Reference::View { .. } => Some(self.clone()),
+            Reference::Seed(_)
+            | Reference::Markdown { .. }
+            | Reference::Web(_)
+            | Reference::Terminal(_) => None,
         }
     }
 }
@@ -97,6 +121,8 @@ pub(crate) struct Panels {
     strip_px: Option<f32>,
     /// The words of the comment being written on the artifact on screen.
     pub(super) comment_words: rune::TextEdit,
+    /// The view the home holds as the panel's, and where; a home the app connects to holds none.
+    told_view: Option<(TileKey, Option<String>, String)>,
 }
 
 /// What `Panels::keep` asks the caller to follow up on.
@@ -173,12 +199,18 @@ impl Panels {
                 Reference::Seed(_)
                 | Reference::Markdown { .. }
                 | Reference::Web(_)
-                | Reference::Artifact { .. } => true,
+                | Reference::Artifact { .. }
+                | Reference::View { .. } => true,
             });
             panel.shown = shown
                 .and_then(|shown| panel.tabs.iter().position(|tab| *tab == shown))
                 .unwrap_or_else(|| panel.shown.min(panel.tabs.len().saturating_sub(1)));
-            if panel.keys && !matches!(panel.shown(), Some(Reference::Terminal(_))) {
+            if panel.keys
+                && !matches!(
+                    panel.shown(),
+                    Some(Reference::Terminal(_) | Reference::View { .. })
+                )
+            {
                 panel.keys = false;
                 if shown_ask == Some(ask.as_str()) {
                     left_terminal = true;
@@ -211,7 +243,8 @@ impl Panels {
                 Reference::Seed(_)
                 | Reference::Web(_)
                 | Reference::Artifact { .. }
-                | Reference::Terminal(_) => None,
+                | Reference::Terminal(_)
+                | Reference::View { .. } => None,
             })
             .collect();
         self.reads.retain(|file, _| read.contains(file));
@@ -237,7 +270,7 @@ impl Panels {
 }
 
 impl Panel {
-    /// Drops what the panel kept for artifact tabs it no longer has.
+    /// Drops what the panel kept for artifact and view tabs it no longer has.
     fn forget_closed_artifacts(&mut self) {
         let tabs = &self.tabs;
         let open = |id: &String| {
@@ -245,7 +278,8 @@ impl Panel {
                 .any(|tab| matches!(tab, Reference::Artifact { id: shown, .. } if shown == id))
         };
         self.pinned.retain(|id, _| open(id));
-        self.wide.retain(open);
+        let widened: HashSet<Reference> = tabs.iter().filter_map(Reference::widens).collect();
+        self.wide.retain(|tab| widened.contains(tab));
         self.comments.retain(|id, _| open(id));
     }
 
@@ -268,7 +302,8 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
         Reference::Markdown { .. }
         | Reference::Web(_)
         | Reference::Artifact { .. }
-        | Reference::Terminal(_) => None,
+        | Reference::Terminal(_)
+        | Reference::View { .. } => None,
     }
 }
 
@@ -302,7 +337,10 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
             panel.pinned.get(id).copied(),
             at.as_deref(),
         )),
-        Reference::Seed(_) | Reference::Markdown { .. } | Reference::Terminal(_) => None,
+        Reference::Seed(_)
+        | Reference::Markdown { .. }
+        | Reference::Terminal(_)
+        | Reference::View { .. } => None,
     }
 }
 
@@ -358,6 +396,111 @@ pub(crate) fn shows_artifact(state: &State) -> bool {
     shown_artifact(state).is_some()
 }
 
+/// Where the panel of `ask` draws the view at `path` on `host`: a place on no desktop, one
+/// for each ask and file.
+fn view_place(ask: &str, host: Option<&str>, path: &str) -> TileKey {
+    let mut hasher = std::hash::DefaultHasher::new();
+    (host, path).hash(&mut hasher);
+    TileKey {
+        desktop: attn_client::ASKS_DESKTOP.to_owned(),
+        tile: format!("{ask}-{:x}", hasher.finish()),
+    }
+}
+
+/// The view the panel of the ask on screen shows: its place, machine and path.
+pub(crate) fn shown_view(state: &State) -> Option<(TileKey, Option<String>, String)> {
+    let ask = shown_ask(state)?;
+    let Reference::View { host, path } = state.window.asks.panels.of(&ask)?.shown()? else {
+        return None;
+    };
+    Some((
+        view_place(&ask, host.as_deref(), path),
+        host.clone(),
+        path.clone(),
+    ))
+}
+
+/// The places the view tabs of every panel draw at, whose tile state the window keeps.
+pub(crate) fn view_places(state: &State) -> Vec<TileKey> {
+    (state.window.asks.panels.by_ask.iter())
+        .flat_map(|(ask, panel)| panel.tabs.iter().map(move |tab| (ask, tab)))
+        .filter_map(|(ask, tab)| match tab {
+            Reference::View { host, path } => Some(view_place(ask, host.as_deref(), path)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ask whose panel draws a view at `place`.
+pub(crate) fn ask_at(state: &State, place: &TileKey) -> Option<String> {
+    (state.window.asks.panels.by_ask.iter()).find_map(|(ask, panel)| {
+        let draws = |tab: &Reference| {
+            matches!(tab, Reference::View { host, path } if view_place(ask, host.as_deref(), path) == *place)
+        };
+        panel.tabs.iter().any(draws).then(|| ask.clone())
+    })
+}
+
+/// Tells the home which view the panel shows, once that changes or the app connects again, so
+/// the home delivers it as it delivers a tile's.
+pub(crate) fn follow_view(state: &mut State, tx: &mut Tx) {
+    if keys_view(state).is_some() && tx.focused().is_none() {
+        tx.focus(VIEW_KEYS, false);
+    }
+    let shown = shown_view(state);
+    let panels = &mut state.window.asks.panels;
+    if panels.told_view == shown {
+        return;
+    }
+    let message = match &shown {
+        Some((place, host, path)) => AsksViewShowMessage {
+            desktop_id: Some(place.desktop.clone()),
+            tile_id: Some(place.tile.clone()),
+            host: host.clone(),
+            path: Some(path.clone()),
+            ..AsksViewShowMessage::new()
+        },
+        None => AsksViewShowMessage::new(),
+    };
+    if state.daemon.send(&message).is_ok() {
+        state.window.asks.panels.told_view = shown;
+    }
+}
+
+/// A home the app connects to again holds no view for the panel until it is told one.
+pub(crate) fn reconnected(state: &mut State) {
+    state.window.asks.panels.told_view = None;
+}
+
+/// The view the panel of the ask on screen shows while it holds the keyboard.
+pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
+    if crate::shell::covered(state).asks {
+        return None;
+    }
+    let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
+    panel
+        .keys
+        .then(|| shown_view(state).map(|(place, ..)| place))?
+}
+
+/// Gives the keyboard to the view the panel shows; false when it shows none.
+pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
+    let Some(ask) = shown_ask(state) else {
+        return false;
+    };
+    let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) else {
+        return false;
+    };
+    if !matches!(panel.shown(), Some(Reference::View { .. })) {
+        return false;
+    }
+    panel.keys = true;
+    let script =
+        (shown_view(state)).and_then(|(place, ..)| crate::view::scripted_key(state, &place));
+    tx.focus(script.as_deref().unwrap_or(VIEW_KEYS), false);
+    true
+}
+
 /// The panel's page loaded `url`, an artifact's address, at `version`: the artifact's tab
 /// keeps showing that version, though the agent publishes another.
 pub(crate) fn served(state: &mut State, url: &str, version: u32) {
@@ -411,27 +554,29 @@ pub(crate) fn load_offered(state: &mut State) -> bool {
     true
 }
 
-/// Whether the artifact's tab on screen holds the whole sheet: the artifact wide, the question a
-/// strip.
+/// Whether the artifact or view tab on screen holds the whole sheet: the tab wide, the question
+/// a strip.
 pub(crate) fn wide(state: &State) -> bool {
-    let Some((id, _)) = shown_artifact(state) else {
+    let Some(panel) = shown_ask(state).and_then(|ask| state.window.asks.panels.of(&ask)) else {
         return false;
     };
-    (shown_ask(state).and_then(|ask| state.window.asks.panels.of(&ask)))
-        .is_some_and(|panel| panel.wide.contains(&id))
+    (panel.shown().and_then(Reference::widens)).is_some_and(|tab| panel.wide.contains(&tab))
 }
 
-/// Gives the artifact on screen the whole sheet, or gives the question its column back; whether
-/// the artifact holds the sheet now.
+/// Gives the artifact or view on screen the whole sheet, or gives the question its column back;
+/// whether the tab holds the sheet now.
 pub(crate) fn toggle_wide(state: &mut State) -> bool {
-    let Some((id, _)) = shown_artifact(state) else {
+    let Some(ask) = shown_ask(state) else {
         return false;
     };
-    let Some(panel) = shown_artifact_panel(state, &id) else {
+    let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) else {
         return false;
     };
-    if !panel.wide.remove(&id) {
-        panel.wide.insert(id);
+    let Some(tab) = panel.shown().and_then(Reference::widens) else {
+        return false;
+    };
+    if !panel.wide.remove(&tab) {
+        panel.wide.insert(tab);
     }
     wide(state)
 }
@@ -467,8 +612,9 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
             panel.tabs.len() - 1
         }
     };
-    let is_terminal = matches!(panel.shown(), Some(Reference::Terminal(_)));
-    let left_terminal = was_keys && !is_terminal;
+    let left_terminal = was_keys
+        && was_shown.as_ref() != panel.shown()
+        && !matches!(panel.shown(), Some(Reference::Terminal(_)));
     if left_terminal {
         panel.keys = false;
         state.window.asks.take_keyboard = true;
@@ -476,7 +622,7 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
         Reference::Seed(_) => crate::garden::follow(state, tx),
-        Reference::Web(_) | Reference::Artifact { .. } => {}
+        Reference::Web(_) | Reference::Artifact { .. } | Reference::View { .. } => {}
         Reference::Terminal(_) => {
             if was_shown != Some(reference) {
                 crate::follow_terminals(state, tx);
@@ -856,8 +1002,13 @@ pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
     panel.tabs.remove(panel.shown);
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
     panel.forget_closed_artifacts();
+    let left_view = std::mem::take(&mut panel.keys);
     panels.forget_unread();
     crate::garden::follow(state, tx);
+    if left_view {
+        state.window.asks.take_keyboard = true;
+        super::follow(state, tx);
+    }
     true
 }
 
@@ -960,6 +1111,7 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
         Reference::Markdown { .. } => &attn_ui::icon::MARKDOWN,
         Reference::Web(_) | Reference::Artifact { .. } => &attn_ui::icon::BROWSER,
         Reference::Terminal(_) => &attn_ui::icon::TERMINAL,
+        Reference::View { .. } => &attn_ui::icon::MARKDOWN,
     }
 }
 
@@ -973,7 +1125,12 @@ fn state_of(state: &State, tab: &Reference) -> Option<MemberState> {
 }
 
 /// The panel of `ask`, or none while it has no tab open.
-pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<El> {
+pub(crate) fn view(
+    state: &State,
+    ask: &str,
+    (scale, reduced): (f32, bool),
+    t: &Tokens,
+) -> Option<El> {
     let panel = state.window.asks.panels.of(ask)?;
     let shown = panel.shown()?;
     let machines = crate::machine::Machines::of(&state.facts);
@@ -1075,6 +1232,45 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
             }
         }
         Reference::Web(_) => sheet.drawing(crate::browser::page_slot(PAGE.to_owned())),
+        Reference::View { host, path } => {
+            let place = view_place(ask, host.as_deref(), path);
+            let content = state.facts.tile_contents.get(&place);
+            let sheet =
+                match content.map(|c| (c, c.message.view.as_ref(), c.message.error.as_ref())) {
+                    Some((_, _, Some(why))) => sheet.push(
+                        Prose::empty("asks.panel.note", format!("Could not read {path}: {why}"))
+                            .build(t),
+                    ),
+                    Some((content, Some(view), None)) => sheet.drawing(
+                        holding_view_keys(crate::view::body(
+                            (&place.tile, panel.keys, &tab_name(state, &machines, shown)),
+                            (None, None),
+                            (content, view),
+                            crate::machine::Machines::of(&state.facts),
+                            (&state.views, &state.pictures),
+                            (state.window.now_ms, state.window.follow_next_turn, reduced),
+                            t,
+                        ))
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0),
+                    ),
+                    Some((content, None, None)) => sheet.fill(markdown(
+                        state,
+                        &machines,
+                        host.as_deref(),
+                        path,
+                        (&content.message.content, content.revision),
+                        t,
+                    )),
+                    None => sheet
+                        .push(Prose::empty("asks.panel.note", format!("Reading {path}…")).build(t)),
+                };
+            match wide(state) {
+                true => sheet.top(question_strip(state, ask, t)),
+                false => sheet,
+            }
+        }
         Reference::Artifact { id, .. } => {
             let sheet = sheet.drawing(crate::browser::page_slot(PAGE.to_owned()));
             let sheet = match super::comments::view(state, t) {
@@ -1227,6 +1423,45 @@ fn holding_keys(shown: El) -> El {
 
 pub(crate) const TERMINAL: &str = "asks.panel.terminal";
 
+/// The element that holds the keyboard for the panel's view. Asks takes its own chords first;
+/// every other key goes to the view, and none on to the sheet behind it.
+fn holding_view_keys(shown: El) -> El {
+    col()
+        .key(VIEW_KEYS)
+        .role("group")
+        .label("View")
+        .focusable(true)
+        .no_focus_ring()
+        .on_key_preview(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+            if ev.key != rune::Key::Escape || !crate::view::leave_script(state) {
+                return false;
+            }
+            tx.focus(VIEW_KEYS, false);
+            true
+        })
+        .on_key(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+            if super::view::panel_key(state, ev, tx) {
+                return true;
+            }
+            if let Some(place) = keys_view(state)
+                && crate::view::take_key(state, &place, ev, tx)
+            {
+                return true;
+            }
+            if ev.key == rune::Key::Escape {
+                hand_back(state, tx);
+                return true;
+            }
+            !matches!(ev.key, rune::Key::Modifier { .. })
+        })
+        .on_press_within(|state: &mut State, tx: &mut Tx| {
+            give_view_keys(state, tx);
+        })
+        .child(shown)
+}
+
+pub(crate) const VIEW_KEYS: &str = "asks.panel.view";
+
 pub(crate) const MOVE: &str = "asks.panel.move";
 
 fn show_tab(state: &mut State, at: usize, tx: &mut Tx) {
@@ -1267,7 +1502,7 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
                 }
             })
             .unwrap_or_else(|| "Terminal".to_owned()),
-        Reference::Markdown { host, path } => {
+        Reference::Markdown { host, path } | Reference::View { host, path } => {
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             match machines.away(host.as_deref()) {
                 Some(machine) => format!("{name} · {machine}"),

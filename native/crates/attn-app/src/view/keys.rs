@@ -466,7 +466,15 @@ pub(super) fn resting_highlight(
 
 /// The view tile holding the keyboard, with nothing over it: its tile and its content.
 pub(super) fn held(state: &State) -> Option<(String, &attn_client::TileContent)> {
-    if !state.window.tiles_in_front() || state.views.confirming.is_some() {
+    if state.views.confirming.is_some() {
+        return None;
+    }
+    if let Some(place) = crate::asks::panel::keys_view(state) {
+        let content = state.facts.tile_contents.get(&place)?;
+        content.message.view.as_ref()?;
+        return Some((place.tile, content));
+    }
+    if !state.window.tiles_in_front() {
         return None;
     }
     let holder = state.window.keyboard.as_ref()?;

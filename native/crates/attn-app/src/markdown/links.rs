@@ -150,6 +150,8 @@ pub(crate) struct Placed {
     pub(crate) path: String,
     pub(crate) host: Option<String>,
     pub(crate) away: Option<Away>,
+    /// The file is written in the view language, so the Asks panel draws it as a view.
+    pub(crate) view: bool,
 }
 
 /// The machine a document is on when it is not this app's: the `host` the wire names it by,
@@ -350,7 +352,13 @@ fn follow_as(
     }
     if let Some(placed) = document.placed(href) {
         let placed = placed.clone();
-        if is_markdown(&placed.path) {
+        if placed.view && crate::asks::is_open(state) {
+            let reference = crate::asks::panel::Reference::View {
+                host: placed.host,
+                path: placed.path,
+            };
+            crate::asks::panel::open(state, reference, tx);
+        } else if is_markdown(&placed.path) {
             open_markdown(
                 state,
                 placed.path,

@@ -657,6 +657,32 @@ pub(crate) fn shown_markdown(view: &ViewDocument) -> String {
     shown
 }
 
+/// A key the person typed into the view at `place` while it holds the keyboard outside a
+/// desktop, as the Asks panel's view does. Whether the view took it.
+pub(crate) fn take_key(
+    state: &mut State,
+    place: &TileKey,
+    ev: &rune::KeyEvent,
+    tx: &mut rune::Tx,
+) -> bool {
+    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
+        return false;
+    }
+    script::enter(state, &place.tile, ev, tx)
+        || keys::take(state, place, ev, keys::Hands::Person, tx)
+}
+
+/// Takes the keyboard out of the script that holds it; whether one did.
+pub(crate) fn leave_script(state: &mut State) -> bool {
+    script::step_out(state)
+}
+
+/// The element that takes the keyboard of the view at `place`: its script's, when a script draws
+/// it.
+pub(crate) fn scripted_key(state: &State, place: &TileKey) -> Option<String> {
+    script::scripted(state, place).map(|_| script::key(&place.tile))
+}
+
 /// A notice that says `what` is not available yet.
 pub(crate) fn not_yet(key: &str, what: &str, t: &Tokens) -> Block {
     Notice::info(key.to_owned(), format!("{what} is not available yet")).build(t)

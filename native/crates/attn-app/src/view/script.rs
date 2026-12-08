@@ -131,6 +131,16 @@ fn hand_keyboard(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
     }
 }
 
+/// Takes the keyboard out of the scripted tile that holds it, as Escape does; whether it was inside.
+pub(super) fn step_out(state: &mut State) -> bool {
+    let keyboard = &mut state.views.keyboard;
+    if keyboard.holder.is_none() || !keyboard.inside {
+        return false;
+    }
+    keyboard.inside = false;
+    true
+}
+
 /// Puts the keyboard back inside the scripted tile `tile` after Escape left it.
 pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Enter || state.views.keyboard.holder.as_deref() != Some(tile) {
@@ -142,15 +152,21 @@ pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -
 }
 
 /// The content of the scripted tile at `place`.
-fn scripted<'s>(state: &'s State, place: &TileKey) -> Option<&'s attn_client::TileContent> {
+pub(super) fn scripted<'s>(
+    state: &'s State,
+    place: &TileKey,
+) -> Option<&'s attn_client::TileContent> {
     (state.facts.tile_contents.get(place))
         .filter(|content| content.message.view.as_ref().and_then(of).is_some())
 }
 
-/// The scripted tiles whose bodies a person sees.
+/// The scripted tiles whose bodies a person sees, the Asks panel's view among them.
 fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
+    let in_asks = crate::asks::panel::shown_view(state)
+        .map(|(place, ..)| place)
+        .filter(|place| scripted(state, place).is_some());
     let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) else {
-        return HashSet::new();
+        return in_asks.into_iter().collect();
     };
     (state.facts.tile_contents.tiles.iter())
         .filter(|(place, content)| {
@@ -159,6 +175,7 @@ fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
                 && content.message.view.as_ref().and_then(of).is_some()
         })
         .map(|(place, _)| place.clone())
+        .chain(in_asks)
         .collect()
 }
 
@@ -205,6 +222,11 @@ fn carry_out(state: &mut State, Asked { tile: place, ask }: Asked<TileKey>, tx: 
         return;
     };
     match ask {
+        Ask::Answer { name, value } if place.desktop == attn_client::ASKS_DESKTOP => {
+            if let Some(ask) = crate::asks::panel::ask_at(state, &place) {
+                crate::asks::proposed(state, &ask, &name, &value_of(&value));
+            }
+        }
         Ask::Answer { name, value } => {
             let answer = ViewAnswer {
                 part: Some(name),
