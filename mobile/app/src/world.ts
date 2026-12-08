@@ -567,9 +567,12 @@ const makeWorld = (options: Options) =>
       garden: (seeds: ReadonlyArray<GardenSeed>) =>
         linkEvent(pairing.id, { _tag: 'Garden', seeds: seeds.map(gatewaySeed) }),
       seedChanged: (seedId: string) => linkEvent(pairing.id, { _tag: 'SeedChanged', seedId }),
-      artifactChanged: (artifactId: string, change: ArtifactChange) =>
+      artifactChanged: (
+        artifactId: string,
+        change: Omit<ArtifactChange, 'receiver'> & { readonly receiver?: boolean },
+      ) =>
         artifactChangesOf(pairing.id, artifactId).pipe(
-          Effect.tap((changes) => Queue.offer(changes, change)),
+          Effect.tap((changes) => Queue.offer(changes, { ...change, receiver: change.receiver ?? false })),
           Effect.andThen(settle),
         ),
       offline: () => linkEvent(pairing.id, { _tag: 'HomeOffline' }),
@@ -692,6 +695,14 @@ const makeWorld = (options: Options) =>
           ),
           settle,
         ),
+      artifactPage: (data: string) =>
+        Effect.andThen(
+          settle,
+          Effect.sync(() => {
+            const [view] = play.root.all(onScreen(testId('artifact')))
+            deliverWebViewMessage(view?.props?.['messagingModuleName'], data)
+          }),
+        ).pipe(Effect.andThen(settle)),
       posted: () => posted.map((entry) => entry.message),
       injected: () => injected,
       artifactWatches: () => artifactWatches,

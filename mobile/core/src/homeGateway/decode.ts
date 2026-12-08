@@ -13,6 +13,7 @@ import {
   HomeGatewayWakeCheckState,
   type HomeGatewayArtifactChanged,
   type HomeGatewayArtifactChunk,
+  type HomeGatewayArtifactCommentResult,
   type HomeGatewayArtifactError,
   type HomeGatewayAskAnswerResult,
   type HomeGatewayAskEvent,
@@ -58,6 +59,7 @@ export type HomeGatewayEvent =
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
+  | HomeGatewayArtifactCommentResult
   | TerminalScreen
   | TerminalResized
   | TerminalError
@@ -236,6 +238,8 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayArtifactError(frame)
     case 'artifact_changed':
       return Convert.toHomeGatewayArtifactChanged(frame)
+    case 'artifact_comment_result':
+      return Convert.toHomeGatewayArtifactCommentResult(frame)
     case 'garden_seeds':
       return Convert.toHomeGatewayGardenSeeds(
         JSON.stringify({ ...message, seeds: withKnownStatuses(message.seeds) }),

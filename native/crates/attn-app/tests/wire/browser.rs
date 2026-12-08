@@ -35,6 +35,7 @@ pub(super) enum Asked {
     Place(Option<Placement>),
     Focus(bool),
     Control(Control),
+    Pick(bool),
 }
 
 /// What the window asked of the web engine, by page, in order.
@@ -127,6 +128,9 @@ impl BrowserHost for Scripted {
     }
     fn control(&mut self, page: &PageId, request: Control) {
         self.note(page, Asked::Control(request));
+    }
+    fn pick(&mut self, page: &PageId, armed: bool) {
+        self.note(page, Asked::Pick(armed));
     }
 }
 

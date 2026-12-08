@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 18;
+const HOME_GATEWAY_API_VERSION = 19;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -545,6 +545,51 @@ model HomeGatewayArtifactChanged {
   artifact_id: string;
   version: int32;
   withdrawn?: boolean;
+  // Since api 19: whether comments on the artifact have someone to receive
+  // them: the tender of the seed that owns it, or the session that published
+  // its latest version. Without one the phone offers no comment mode.
+  receiver?: boolean;
+}
+
+// Since api 19: a box in CSS pixels of the window the artifact was seen in.
+model HomeGatewayArtifactBox {
+  x: int32;
+  y: int32;
+  width: int32;
+  height: int32;
+}
+
+model HomeGatewayArtifactWindow {
+  width: int32;
+  height: int32;
+}
+
+// text, path and box are the picked element's as the artifact's page reported
+// them; words are what the user typed in the phone's own box.
+model HomeGatewayArtifactComment {
+  text: string;
+  path: string;
+  box: HomeGatewayArtifactBox;
+  words: string;
+}
+
+// Since api 19: the user's comments on spots of version of an artifact, seen
+// in window. The home types them as one message to the artifact's receiver and
+// answers artifact_comment_result; error is absent on success.
+model HomeGatewayArtifactCommentCommand {
+  cmd: "artifact_comment";
+  request_id: string;
+  artifact_id: string;
+  version: int32;
+  window: HomeGatewayArtifactWindow;
+  comments: HomeGatewayArtifactComment[];
+}
+
+model HomeGatewayArtifactCommentResult {
+  event: "artifact_comment_result";
+  request_id: string;
+  artifact_id: string;
+  error?: string;
 }
 
 // Since api 4: a phone opens a session's terminal with terminal_attach. The

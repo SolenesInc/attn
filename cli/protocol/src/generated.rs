@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "d7b57afebb01";
+pub const PROTOCOL_VERSION: &str = "65619e181103";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -427,6 +427,58 @@ impl ApprovePRMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactBox {
+    pub height: i64,
+    pub width: i64,
+    pub x: i64,
+    pub y: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactComment {
+    pub r#box: ArtifactBox,
+    pub path: String,
+    pub text: String,
+    pub words: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactCommentMessage {
+    pub artifact_id: String,
+    pub cmd: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub comments: Vec<ArtifactComment>,
+    pub request_id: String,
+    pub version: i64,
+    pub window: ArtifactWindow,
+}
+
+impl ArtifactCommentMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "artifact_comment".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactCommentResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl ArtifactCommentResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "artifact_comment_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ArtifactListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub artifacts: Vec<ArtifactSummary>,
@@ -472,6 +524,11 @@ pub struct ArtifactVersionSummary {
     pub version: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<i64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArtifactWindow {
+    pub height: i64,
+    pub width: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ArtifactWithdrawResult {

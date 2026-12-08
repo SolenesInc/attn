@@ -2290,6 +2290,10 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if super::panel::shows_artifact(state) && artifact_key(state, ev, tx) {
         return true;
     }
+    if ev.key == Key::Escape && super::comments::on(state) {
+        super::comments::leave(state, tx);
+        return true;
+    }
     let m = ev.mods;
     if ev.key == Key::Enter && (m.cmd || m.ctrl) {
         super::send(state, tx);
@@ -2311,8 +2315,8 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// The keys an artifact tab gives a meaning in Asks: the key that focuses a desktop's pane gives
 /// the artifact the whole sheet and gives it back, the keys that move between panes move the
-/// keyboard into the artifact and back to the question, and the reload key loads the version
-/// the tab offers.
+/// keyboard into the artifact and back to the question, the reload key loads the version the
+/// tab offers, and the key that comments on a selection turns comment mode on and off.
 fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
     let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
@@ -2335,6 +2339,7 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             crate::browser::asks_page_lets_go(state);
             true
         }
+        Action::NotebookComment => super::comments::toggle(state, tx),
         action if crate::keymap::page_key(&action) == Some(crate::keymap::PageKey::Reload) => {
             super::panel::load_offered(state)
         }

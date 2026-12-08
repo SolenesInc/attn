@@ -424,6 +424,11 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id 
 		event := "version"
 		if change.Withdrawn {
 			event = "withdrawn"
+		} else if artifact, err := d.store.Artifact(id); err == nil {
+			_, receiver := d.artifactReceiver(artifact)
+			if _, err := fmt.Fprintf(w, "event: receiver\ndata: %t\n\n", receiver); err != nil {
+				return false
+			}
 		}
 		_, err := fmt.Fprintf(w, "event: %s\ndata: %d\n\n", event, change.Version)
 		return err == nil && flusher.Flush() == nil && !change.Withdrawn

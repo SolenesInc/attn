@@ -112,12 +112,13 @@ struct Script {
     artifacts: HashMap<String, Artifact>,
 }
 
-/// An artifact the daemon serves: its latest version, whether its agent withdrew it, and the
-/// `/events` streams open on it.
+/// An artifact the daemon serves: its latest version, whether its agent withdrew it, whether
+/// someone receives comments on it, and the `/events` streams open on it.
 #[derive(Default)]
 struct Artifact {
     version: u32,
     withdrawn: bool,
+    receiver: bool,
     streams: Vec<mpsc::UnboundedSender<Option<String>>>,
 }
 
@@ -451,6 +452,15 @@ impl Daemon {
         let artifact = script.artifacts.entry(id.to_owned()).or_default();
         artifact.version = version;
         artifact.tell(Some(format!("event: version\ndata: {version}\n\n")));
+    }
+
+    /// Says whether someone receives comments on artifact `id`, as the home does when the session
+    /// that published it ends or a session tends its seed: each stream open on it hears it.
+    pub fn artifact_receiver(&self, id: &str, receiver: bool) {
+        let mut script = self.shared.script.lock().unwrap();
+        let artifact = script.artifacts.entry(id.to_owned()).or_default();
+        artifact.receiver = receiver;
+        artifact.tell(Some(format!("event: receiver\ndata: {receiver}\n\n")));
     }
 
     /// Withdraws artifact `id`: its streams hear `withdrawn` and end, and it answers 410 after.
@@ -971,8 +981,8 @@ fn artifact_host(head: &[u8]) -> Option<String> {
     })
 }
 
-/// Answers an artifact's `/events`: its latest version, then each one published, until it is
-/// withdrawn, the streams end or the app hangs up. Beats the pulse as a stream opens and ends.
+/// Answers an artifact's `/events`: whether someone receives comments and its latest version,
+/// then each change, until it is withdrawn, the streams end or the app hangs up. Beats the pulse as a stream opens and ends.
 async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut stream: TcpStream) {
     let (out, mut events) = mpsc::unbounded_channel();
     let opened = {
@@ -982,13 +992,13 @@ async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut strea
             Some(artifact) if artifact.withdrawn => Err("410 Gone"),
             Some(artifact) => {
                 artifact.streams.push(out);
-                Ok(artifact.version)
+                Ok((artifact.version, artifact.receiver))
             }
             None => Err("404 Not Found"),
         }
     };
-    let version = match opened {
-        Ok(version) => version,
+    let (version, receiver) = match opened {
+        Ok(opened) => opened,
         Err(status) => {
             let answer = format!("HTTP/1.0 {status}\r\nContent-Length: 0\r\n\r\n");
             let _ = stream.write_all(answer.as_bytes()).await;
@@ -997,7 +1007,7 @@ async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut strea
     };
     shared.pulse.beat();
     let first = format!(
-        "HTTP/1.0 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: version\ndata: {version}\n\n"
+        "HTTP/1.0 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: receiver\ndata: {receiver}\n\nevent: version\ndata: {version}\n\n"
     );
     if stream.write_all(first.as_bytes()).await.is_ok() {
         let mut read = [0u8; 64];

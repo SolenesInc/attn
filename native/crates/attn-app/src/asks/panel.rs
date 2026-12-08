@@ -55,6 +55,7 @@ pub(crate) struct Panel {
     pinned: HashMap<String, u32>,
     /// The artifact tabs that hold the whole sheet, the question folded into a strip.
     wide: HashSet<String>,
+    comments: HashMap<String, super::comments::Comments>,
 }
 
 impl Reference {
@@ -94,6 +95,8 @@ pub(crate) struct Panels {
     drawing: Option<String>,
     /// How wide the tab strip stands, which its tabs fit.
     strip_px: Option<f32>,
+    /// The words of the comment being written on the artifact on screen.
+    pub(super) comment_words: rune::TextEdit,
 }
 
 /// What `Panels::keep` asks the caller to follow up on.
@@ -243,6 +246,7 @@ impl Panel {
         };
         self.pinned.retain(|id, _| open(id));
         self.wide.retain(open);
+        self.comments.retain(|id, _| open(id));
     }
 
     pub(crate) fn shown(&self) -> Option<&Reference> {
@@ -303,12 +307,50 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
 }
 
 /// The artifact the panel of the ask on screen shows, with the version its page shows.
-fn shown_artifact(state: &State) -> Option<(String, Option<u32>)> {
-    let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
+pub(super) fn shown_artifact(state: &State) -> Option<(String, Option<u32>)> {
+    shown_artifact_of_ask(state).map(|(_, id, pinned)| (id, pinned))
+}
+
+/// The ask on screen, the artifact its panel shows and the version the artifact's page shows.
+pub(super) fn shown_artifact_of_ask(state: &State) -> Option<(String, String, Option<u32>)> {
+    let ask = shown_ask(state)?;
+    let panel = state.window.asks.panels.of(&ask)?;
     match panel.shown()? {
-        Reference::Artifact { id, .. } => Some((id.clone(), panel.pinned.get(id).copied())),
+        Reference::Artifact { id, .. } => {
+            let pinned = panel.pinned.get(id).copied();
+            Some((ask, id.clone(), pinned))
+        }
         _ => None,
     }
+}
+
+/// The comments on the artifact the panel of the ask on screen shows, once it has any.
+pub(super) fn shown_comments(state: &State) -> Option<&super::comments::Comments> {
+    let (ask, id, _) = shown_artifact_of_ask(state)?;
+    state.window.asks.panels.of(&ask)?.comments.get(&id)
+}
+
+/// The comments on the artifact the panel of the ask on screen shows.
+pub(super) fn shown_comments_mut(state: &mut State) -> Option<&mut super::comments::Comments> {
+    let (_, id, _) = shown_artifact_of_ask(state)?;
+    let panel = shown_artifact_panel(state, &id)?;
+    Some(panel.comments.entry(id).or_default())
+}
+
+/// The comments on artifact `id` that the panel of `ask` keeps.
+pub(super) fn comments_of<'a>(
+    state: &'a mut State,
+    ask: &str,
+    id: &str,
+) -> Option<&'a mut super::comments::Comments> {
+    state
+        .window
+        .asks
+        .panels
+        .by_ask
+        .get_mut(ask)?
+        .comments
+        .get_mut(id)
 }
 
 /// Whether the panel of the ask on screen shows an artifact.
@@ -1001,6 +1043,10 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
         Reference::Web(_) => sheet.drawing(crate::browser::page_slot(PAGE.to_owned())),
         Reference::Artifact { id, .. } => {
             let sheet = sheet.drawing(crate::browser::page_slot(PAGE.to_owned()));
+            let sheet = match super::comments::view(state, t) {
+                Some(comments) => sheet.footer(comments),
+                None => sheet,
+            };
             let sheet = match artifact_bar(state, id, t) {
                 Some(bar) => sheet.footer(bar),
                 None => sheet,
@@ -1042,27 +1088,47 @@ fn artifact_bar(state: &State, id: &str, t: &Tokens) -> Option<Block> {
         let bar = bar.child(said(words, "asks.panel.artifact.withdrawn"));
         return Some(Block::custom("asks.panel.artifact.block", bar));
     }
-    let version = offered(state)?;
-    let shown = shown_artifact(state).and_then(|(_, pinned)| pinned)?;
-    let load = match key_of(&crate::action::Action::SessionRefreshPrs) {
-        Some(key) => format!("New version {version}  {key}"),
-        None => format!("New version {version}"),
-    };
-    let bar = bar
-        .child(said(
-            format!("The agent published version {version}; this is version {shown}."),
-            "asks.panel.artifact.said",
-        ))
-        .child(El::from(
-            Button::new(load)
+    let shown = shown_artifact(state).and_then(|(_, pinned)| pinned);
+    let newer = offered(state).zip(shown).map(|(version, shown)| {
+        let load = match key_of(&crate::action::Action::SessionRefreshPrs) {
+            Some(key) => format!("New version {version}  {key}"),
+            None => format!("New version {version}"),
+        };
+        let words = format!("The agent published version {version}; this is version {shown}.");
+        let button = Button::new(load)
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press_tx(|state: &mut State, _: &mut Tx| {
+                load_offered(state);
+            })
+            .build(t)
+            .key(LOAD_VERSION);
+        (words, El::from(button))
+    });
+    let comment = (super::comments::offered(state) && !super::comments::on(state)).then(|| {
+        let label = match super::comments::key_label(state) {
+            Some(key) => format!("Comment  {key}"),
+            None => "Comment".to_owned(),
+        };
+        El::from(
+            Button::new(label)
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(|state: &mut State, _: &mut Tx| {
-                    load_offered(state);
+                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                    super::comments::toggle(state, tx);
                 })
                 .build(t)
-                .key(LOAD_VERSION),
-        ));
+                .key(super::comments::COMMENT),
+        )
+    });
+    if newer.is_none() && comment.is_none() {
+        return None;
+    }
+    let (words, load) = newer.unzip();
+    let bar = bar
+        .child(said(words.unwrap_or_default(), "asks.panel.artifact.said"))
+        .children(load)
+        .children(comment);
     Some(Block::custom("asks.panel.artifact.block", bar))
 }
 

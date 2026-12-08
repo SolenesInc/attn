@@ -7,17 +7,19 @@ import { askKey, questionsOf } from 'attn-phone-core/asks/ask'
 import { fromBase64 } from 'attn-phone-core/bytes'
 import { homeArtifactsApi } from 'attn-phone-core/link'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
+import { bytesToHex, randomBytes } from '@noble/hashes/utils.js'
 import type { HomeGatewayArtifactChunk } from 'attn-phone-core/homeGateway/generated'
-import { Effect, Option, Schema, Stream } from 'effect'
-import { artifactWebView } from './ArtifactView'
+import { Effect, Option, Queue, Schema, Stream } from 'effect'
+import { artifactPageName, artifactWebView } from './ArtifactView'
 import {
   artifactBaseUrl,
   artifactKeyLabels,
   artifactKeys,
   artifactPage,
+  clearPickScript,
   keyScript,
   maxArtifactBytes,
+  pickScript,
 } from './artifactPage'
 import { AskScreen, askContext } from './AskScreen'
 import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
@@ -25,7 +27,8 @@ import { Owner, answeringOf, askRowOf, draftOf, replyFailure } from './Owner'
 import { paletteOf } from './Page'
 import { Phone, PhoneError } from './Phone'
 import { mounted, navigationOf } from './routes'
-import { Alert, BarButton, QuietButton, waitedFor } from './ui'
+import { Alert, BarButton, Field, PrimaryButton, QuietButton, waitedFor, type H, type Palette } from './ui'
+import { listenToWebView } from './webViewMessages'
 
 // 16 chunks in flight was the fastest setting F4 measured through the Cloud Relay (plot s-177022).
 export const artifactChunkWindow = 16
@@ -101,12 +104,15 @@ export class LoadArtifact extends Command.Service<LoadArtifact>()('attn/LoadArti
           )
           if (bytesToHex(sha256(bytes)) !== first.sha256)
             return AppMessage.FailedArtifact({ message: damaged })
+          const nonce = bytesToHex(randomBytes(16))
           return AppMessage.LoadedArtifact({
             version: first.version,
+            nonce,
             html: artifactPage(new TextDecoder().decode(bytes), {
               policy: first.policy,
               width: first.width ?? null,
               state,
+              nonce,
             }),
           })
         }).pipe(
@@ -118,19 +124,85 @@ export class LoadArtifact extends Command.Service<LoadArtifact>()('attn/LoadArti
 
 const ArtifactView = Native.ref('ArtifactView')
 
-const PressArtifactKey = Command.make(
-  'attn/PressArtifactKey',
-  { args: { key: Schema.Literals(artifactKeys) } },
-  ({ key }) =>
-    Effect.flatMap(
-      Renderer.Refs.use((refs) => refs.lookup(ArtifactView)),
-      (node) =>
-        Native.Host.useSync((host) => {
-          if (Option.isSome(node)) host.command(node.value, 'injectJavaScript', [keyScript(key)])
-          return Component.noop
-        }),
-    ),
+const RunInArtifact = Command.make('attn/RunInArtifact', { args: { script: Schema.String } }, ({ script }) =>
+  Effect.flatMap(
+    Renderer.Refs.use((refs) => refs.lookup(ArtifactView)),
+    (node) =>
+      Native.Host.useSync((host) => {
+        if (Option.isSome(node)) host.command(node.value, 'injectJavaScript', [script])
+        return Component.noop
+      }),
+  ),
 )
+
+const Size = { width: Schema.Int, height: Schema.Int }
+
+const Pick = Schema.Struct({
+  text: Schema.String,
+  path: Schema.String,
+  box: Schema.Struct({ x: Schema.Int, y: Schema.Int, ...Size }),
+  window: Schema.Struct(Size),
+})
+type Pick = typeof Pick.Type
+
+const Comment = Schema.Struct({ ...Pick.fields, words: Schema.String })
+
+const decodePageMessage = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ nonce: Schema.String, pick: Pick })),
+)
+
+export class SendArtifactComments extends Command.Service<SendArtifactComments>()(
+  'attn/SendArtifactComments',
+  {
+    args: {
+      pairingId: Schema.String,
+      artifactId: Schema.String,
+      version: Schema.Finite,
+      comments: Schema.NonEmptyArray(Comment),
+    },
+    success: AppMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, artifactId, version, comments }) =>
+        phone
+          .request(pairingId, {
+            cmd: 'artifact_comment',
+            artifact_id: artifactId,
+            version,
+            window: comments[comments.length - 1].window,
+            comments: comments.map(({ text, path, box, words }) => ({ text, path, box, words })),
+          })
+          .pipe(
+            Effect.match({
+              onSuccess: (reply) =>
+                reply.event !== 'artifact_comment_result'
+                  ? AppMessage.FailedSendComments({ message: replyFailure(reply.event) })
+                  : reply.error
+                    ? AppMessage.FailedSendComments({ message: reply.error })
+                    : AppMessage.SucceededSendComments(),
+              onFailure: ({ message }) => AppMessage.FailedSendComments({ message }),
+            }),
+          )
+    }),
+  )
+}
+
+const pageMessages = (pairingId: string, artifactId: string) =>
+  Subscription.make('artifact-page', [pairingId, artifactId], () =>
+    Stream.callback<AppMessage>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() =>
+          listenToWebView(artifactPageName(pairingId, artifactId), (data) =>
+            Queue.offerUnsafe(queue, AppMessage.HeardArtifactPage({ data })),
+          ),
+        ),
+        (stop) => Effect.sync(stop),
+      ).pipe(Effect.andThen(Effect.never)),
+    ),
+  )
 
 const artifactChanges = (pairingId: string, artifactId: string) =>
   Subscription.make('artifact-changes', [pairingId, artifactId], () =>
@@ -138,6 +210,20 @@ const artifactChanges = (pairingId: string, artifactId: string) =>
       Stream.map((change) => AppMessage.ChangedArtifact(change)),
     ),
   )
+
+const Sheet = (h: H, palette: Palette, testId: string, maxHeight: `${number}%`) =>
+  h.view.prop('testID', testId).style({
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    maxHeight,
+    backgroundColor: palette.page,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    borderTopWidth: 1,
+    borderColor: palette.line,
+  })
 
 const homeOf = (owner: OwnerModel, pairingId: string) =>
   owner.homes.find((home) => home.pairing.id === pairingId)
@@ -147,7 +233,11 @@ type Asked = { readonly pairingId: string; readonly artifactId: string; readonly
 const load = ({ pairingId, artifactId, state }: Asked, version: number | null) =>
   LoadArtifact.make({ pairingId, artifactId, version, state })
 
-const Shown = Schema.Struct({ version: Schema.Finite, html: Schema.String })
+const Shown = Schema.Struct({ version: Schema.Finite, html: Schema.String, nonce: Schema.String })
+
+const Panel = Schema.Literals(['none', 'answer', 'comments'])
+
+const pickedLabel = (pick: Pick) => (pick.text.trim() === '' ? `On ${pick.path}` : `On “${pick.text}”`)
 
 export const Artifact = Native.component({
   name: 'Artifact',
@@ -163,15 +253,34 @@ export const Artifact = Native.component({
     failure: Schema.String,
     latest: Schema.Finite,
     withdrawn: Schema.Boolean,
-    sheet: Schema.Boolean,
+    receiver: Schema.Boolean,
+    panel: Panel,
+    armed: Schema.Boolean,
+    picked: Schema.NullOr(Pick),
+    words: Schema.String,
+    batch: Schema.Array(Comment),
+    sending: Schema.Boolean,
+    commentFailure: Schema.String,
   }),
   message: AppMessage,
   reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
 }).make({
   init: ($) =>
-    $.set({ shown: null, fetching: false, failure: '', latest: 0, withdrawn: false, sheet: false }).run(
-      mounted,
-    ),
+    $.set({
+      shown: null,
+      fetching: false,
+      failure: '',
+      latest: 0,
+      withdrawn: false,
+      receiver: false,
+      panel: 'none',
+      armed: false,
+      picked: null,
+      words: '',
+      batch: [],
+      sending: false,
+      commentFailure: '',
+    }).run(mounted),
   update: ($, message) => {
     const begin = () => {
       if ($.model.fetching || $.model.shown !== null || $.model.failure !== '') return $.model
@@ -180,6 +289,13 @@ export const Artifact = Native.component({
       if (home.api < homeArtifactsApi) return $.evolve({ failure: tooOldHome(home.pairing.homeName) })
       return $.evolve({ fetching: true }).run(load($.props, null))
     }
+    type Fields = Parameters<typeof $.evolve>[0]
+    const arm = (fields: Fields = {}) =>
+      $.evolve({ ...fields, panel: 'comments', armed: true, picked: null, words: '' }).run(
+        RunInArtifact.make({ script: pickScript }),
+      )
+    const leaveComments = (fields: Fields) =>
+      $.evolve({ ...fields, armed: false }).run(RunInArtifact.make({ script: clearPickScript }))
     switch (message._tag) {
       case 'Mounted':
       case 'ChangedOwner':
@@ -192,7 +308,7 @@ export const Artifact = Native.component({
             )
       case 'LoadedArtifact':
         return $.evolve({
-          shown: { version: message.version, html: message.html },
+          shown: { version: message.version, html: message.html, nonce: message.nonce },
           fetching: false,
           failure: '',
           latest: (latest) => Math.max(latest, message.version),
@@ -201,23 +317,78 @@ export const Artifact = Native.component({
         return $.evolve({ fetching: false, failure: message.message })
       case 'FailedArtifactView':
         return $.evolve({ shown: null, failure: `The artifact did not load: ${message.message}` })
-      case 'ChangedArtifact':
-        return $.evolve({ latest: message.version, withdrawn: message.withdrawn })
+      case 'ChangedArtifact': {
+        const changed = { latest: message.version, withdrawn: message.withdrawn, receiver: message.receiver }
+        return !message.receiver && $.model.panel === 'comments'
+          ? leaveComments({ ...changed, panel: 'none' })
+          : $.evolve(changed)
+      }
       case 'PressedNewVersion':
         return $.model.fetching || $.model.shown === null || $.model.latest <= $.model.shown.version
           ? $.model
           : $.evolve({ fetching: true, failure: '' }).run(load($.props, $.model.latest))
       case 'PressedArtifactKey':
-        return $.run(PressArtifactKey.make({ key: message.key }))
+        return $.run(RunInArtifact.make({ script: keyScript(message.key) }))
       case 'PressedAnswerSheet':
-        return $.evolve({ sheet: (open) => !open })
+        return $.model.panel === 'comments'
+          ? leaveComments({ panel: 'answer' })
+          : $.evolve({ panel: $.model.panel === 'answer' ? 'none' : 'answer' })
+      case 'PressedComment':
+        if ($.model.panel === 'comments') return leaveComments({ panel: 'none' })
+        if (!$.model.receiver || $.model.shown === null) return $.model
+        return $.model.picked === null ? arm() : $.evolve({ panel: 'comments' })
+      case 'LoadedArtifactPage':
+        return $.model.panel === 'comments' && $.model.picked === null ? arm() : $.model
+      case 'HeardArtifactPage': {
+        const heard = decodePageMessage(message.data)
+        if (
+          Option.isNone(heard) ||
+          heard.value.nonce !== $.model.shown?.nonce ||
+          !$.model.armed ||
+          $.model.panel !== 'comments'
+        )
+          return $.model
+        return $.evolve({ armed: false, picked: heard.value.pick, words: '' })
+      }
+      case 'UpdatedCommentWords':
+        return $.evolve({ words: message.value })
+      case 'PressedAddComment': {
+        const { picked, words } = $.model
+        if (picked === null || words.trim() === '') return $.model
+        return arm({ batch: [...$.model.batch, { ...picked, words: words.trim() }] })
+      }
+      case 'PressedPickAgain':
+        return arm()
+      case 'PressedRemoveComment':
+        return $.evolve({ batch: (batch) => batch.filter((_, index) => index !== message.index) })
+      case 'PressedSendComments': {
+        const [first, ...rest] = $.model.batch
+        if ($.model.sending || $.model.shown === null || first === undefined) return $.model
+        return $.evolve({ sending: true, commentFailure: '' }).run(
+          SendArtifactComments.make({
+            pairingId: $.props.pairingId,
+            artifactId: $.props.artifactId,
+            version: $.model.shown.version,
+            comments: [first, ...rest],
+          }),
+        )
+      }
+      case 'SucceededSendComments':
+        return $.model.panel === 'comments'
+          ? leaveComments({ sending: false, batch: [], panel: 'none' })
+          : $.evolve({ sending: false, batch: [] })
+      case 'FailedSendComments':
+        return $.evolve({ sending: false, commentFailure: message.message })
       default: {
         const go = navigationOf(message)
         return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
       }
     }
   },
-  subscriptions: ({ props }) => [artifactChanges(props.pairingId, props.artifactId)],
+  subscriptions: ({ props }) => [
+    artifactChanges(props.pairingId, props.artifactId),
+    pageMessages(props.pairingId, props.artifactId),
+  ],
   view: (h, model) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
@@ -289,57 +460,123 @@ export const Artifact = Native.component({
                 .ref(ArtifactView)
                 .prop('testID', 'artifact')
                 .prop('page', { html: shown.html, baseUrl: artifactBaseUrl(artifactId) })
+                .prop('messagingModuleName', artifactPageName(pairingId, artifactId))
                 .style({ flex: 1, backgroundColor: 'white' })
                 .on('loadingError', (failure: { readonly description?: string }) =>
                   AppMessage.FailedArtifactView({
                     message: failure.description ?? 'the web view reported an error',
                   }),
                 )
+                .on('loadingFinish', () => AppMessage.LoadedArtifactPage())
                 .on('renderProcessGone', () =>
                   AppMessage.FailedArtifactView({ message: 'Android stopped the web view' }),
                 )
                 .on('contentProcessDidTerminate', () =>
                   AppMessage.FailedArtifactView({ message: 'iOS stopped the web view' }),
                 ),
-          model.sheet && answerable
-            ? h.view
-                .prop('testID', 'artifact-answer')
-                .style({
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  maxHeight: '75%',
-                  backgroundColor: palette.page,
-                  borderTopLeftRadius: 16,
-                  borderTopRightRadius: 16,
-                  borderTopWidth: 1,
-                  borderColor: palette.line,
-                })
-                .children(
-                  h.scroll
-                    .style({ flexGrow: 0 })
-                    .prop('contentContainerStyle', { padding: 16 })
-                    .prop('keyboardShouldPersistTaps', 'handled')
-                    .prop('automaticallyAdjustKeyboardInsets', true)
-                    .children(
-                      AskScreen(
-                        h,
-                        palette,
-                        askContext(owner, null, [], palette, row),
-                        {
-                          row,
-                          draft: draftOf(owner, key),
-                          sending: answering?.status === 'sending',
-                          error: answering?.status === 'failed' ? answering.message : '',
-                          followsOpen: false,
-                        },
-                        owner.now,
-                        waitedFor,
-                        'questions',
-                      ),
+          model.panel === 'answer' && answerable
+            ? Sheet(h, palette, 'artifact-answer', '75%').children(
+                h.scroll
+                  .style({ flexGrow: 0 })
+                  .prop('contentContainerStyle', { padding: 16 })
+                  .prop('keyboardShouldPersistTaps', 'handled')
+                  .prop('automaticallyAdjustKeyboardInsets', true)
+                  .children(
+                    AskScreen(
+                      h,
+                      palette,
+                      askContext(owner, null, [], palette, row),
+                      {
+                        row,
+                        draft: draftOf(owner, key),
+                        sending: answering?.status === 'sending',
+                        error: answering?.status === 'failed' ? answering.message : '',
+                        followsOpen: false,
+                      },
+                      owner.now,
+                      waitedFor,
+                      'questions',
                     ),
-                )
+                  ),
+              )
+            : null,
+          model.panel === 'comments' && model.receiver
+            ? Sheet(h, palette, 'artifact-comments', '60%').children(
+                h.scroll
+                  .style({ flexGrow: 0 })
+                  .prop('contentContainerStyle', { padding: 16, gap: 12 })
+                  .prop('keyboardShouldPersistTaps', 'handled')
+                  .prop('automaticallyAdjustKeyboardInsets', true)
+                  .children(
+                    model.picked === null
+                      ? h.text
+                          .style({ fontSize: 15, color: palette.muted })
+                          .children('Tap the part of the artifact you want to comment on.')
+                      : h.view.style({ gap: 8 }).children(
+                          h.text
+                            .prop('testID', 'comment-picked')
+                            .prop('numberOfLines', 3)
+                            .style({ fontSize: 15, color: palette.text })
+                            .children(pickedLabel(model.picked)),
+                          Field(h, palette, {
+                            label: 'Comment',
+                            placeholder: 'What about it?',
+                            value: model.words,
+                            disabled: false,
+                            lines: 2,
+                            onInput: (value) => AppMessage.UpdatedCommentWords({ value }),
+                          }),
+                          h.view
+                            .style({
+                              flexDirection: 'row',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                            })
+                            .children(
+                              QuietButton(h, palette, 'Pick again', AppMessage.PressedPickAgain()),
+                              QuietButton(
+                                h,
+                                palette,
+                                'Add',
+                                AppMessage.PressedAddComment(),
+                                model.words.trim() === '',
+                              ),
+                            ),
+                        ),
+                    ...model.batch.map((comment, index) =>
+                      h.view
+                        .key(String(index))
+                        .prop('testID', 'comment')
+                        .style({ flexDirection: 'row', gap: 12, alignItems: 'flex-start' })
+                        .children(
+                          h.text
+                            .style({ flex: 1, fontSize: 14, color: palette.text })
+                            .children(`${index + 1}. ${pickedLabel(comment)}: ${comment.words}`),
+                          QuietButton(
+                            h,
+                            palette,
+                            'Remove',
+                            AppMessage.PressedRemoveComment({ index }),
+                            model.sending,
+                          ).prop('accessibilityLabel', `Remove comment ${index + 1}`),
+                        ),
+                    ),
+                    model.commentFailure === '' ? null : Alert(h, palette, model.commentFailure),
+                    model.batch.length === 0
+                      ? null
+                      : PrimaryButton(
+                          h,
+                          palette,
+                          model.sending
+                            ? 'Sending…'
+                            : model.batch.length === 1
+                              ? 'Send 1 comment'
+                              : `Send ${model.batch.length} comments`,
+                          AppMessage.PressedSendComments(),
+                          model.sending,
+                        ),
+                  ),
+              )
             : null,
         ),
         h.view
@@ -360,9 +597,19 @@ export const Artifact = Native.component({
                   h,
                   palette,
                   'hide',
-                  model.sheet ? 'Hide' : 'Answer',
+                  model.panel === 'answer' ? 'Hide' : 'Answer',
                   AppMessage.PressedAnswerSheet(),
                   false,
+                )
+              : null,
+            model.receiver
+              ? BarButton(
+                  h,
+                  palette,
+                  'hide',
+                  model.panel === 'comments' ? 'Hide' : 'Comment',
+                  AppMessage.PressedComment(),
+                  shown === null,
                 )
               : null,
           ),

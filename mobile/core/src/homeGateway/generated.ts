@@ -1,13 +1,18 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
+//   const homeGatewayArtifactBox = Convert.toHomeGatewayArtifactBox(json);
 //   const homeGatewayArtifactChanged = Convert.toHomeGatewayArtifactChanged(json);
 //   const homeGatewayArtifactChunk = Convert.toHomeGatewayArtifactChunk(json);
 //   const homeGatewayArtifactClose = Convert.toHomeGatewayArtifactClose(json);
+//   const homeGatewayArtifactComment = Convert.toHomeGatewayArtifactComment(json);
+//   const homeGatewayArtifactCommentCommand = Convert.toHomeGatewayArtifactCommentCommand(json);
+//   const homeGatewayArtifactCommentResult = Convert.toHomeGatewayArtifactCommentResult(json);
 //   const homeGatewayArtifactError = Convert.toHomeGatewayArtifactError(json);
 //   const homeGatewayArtifactGet = Convert.toHomeGatewayArtifactGet(json);
 //   const homeGatewayArtifactOpen = Convert.toHomeGatewayArtifactOpen(json);
+//   const homeGatewayArtifactWindow = Convert.toHomeGatewayArtifactWindow(json);
 //   const homeGatewayAsk = Convert.toHomeGatewayAsk(json);
 //   const homeGatewayAskAnswer = Convert.toHomeGatewayAskAnswer(json);
 //   const homeGatewayAskAnswerCommand = Convert.toHomeGatewayAskAnswerCommand(json);
@@ -103,9 +108,18 @@
 // These functions will throw an error if the JSON doesn't
 // match the expected interface, even if the JSON is valid.
 
+export interface HomeGatewayArtifactBox {
+    height: number;
+    width:  number;
+    x:      number;
+    y:      number;
+    [property: string]: any;
+}
+
 export interface HomeGatewayArtifactChanged {
     artifact_id: string;
     event:       HomeGatewayArtifactChangedEvent;
+    receiver?:   boolean;
     version:     number;
     withdrawn?:  boolean;
     [property: string]: any;
@@ -143,6 +157,62 @@ export enum HomeGatewayArtifactCloseCmd {
     ArtifactClose = "artifact_close",
 }
 
+export interface HomeGatewayArtifactComment {
+    box:   Box;
+    path:  string;
+    text:  string;
+    words: string;
+    [property: string]: any;
+}
+
+export interface Box {
+    height: number;
+    width:  number;
+    x:      number;
+    y:      number;
+    [property: string]: any;
+}
+
+export interface HomeGatewayArtifactCommentCommand {
+    artifact_id: string;
+    cmd:         HomeGatewayArtifactCommentCommandCmd;
+    comments:    CommentElement[];
+    request_id:  string;
+    version:     number;
+    window:      Window;
+    [property: string]: any;
+}
+
+export enum HomeGatewayArtifactCommentCommandCmd {
+    ArtifactComment = "artifact_comment",
+}
+
+export interface CommentElement {
+    box:   Box;
+    path:  string;
+    text:  string;
+    words: string;
+    [property: string]: any;
+}
+
+export interface Window {
+    height: number;
+    width:  number;
+    [property: string]: any;
+}
+
+export interface HomeGatewayArtifactCommentResult {
+    artifact_id: string;
+    error?:      string;
+    event:       HomeGatewayArtifactCommentResultEvent;
+    request_id:  string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayArtifactCommentResultEvent {
+    ArtifactCommentResult = "artifact_comment_result",
+}
+
 export interface HomeGatewayArtifactError {
     artifact_id: string;
     event:       HomeGatewayArtifactErrorEvent;
@@ -176,6 +246,12 @@ export interface HomeGatewayArtifactOpen {
 
 export enum HomeGatewayArtifactOpenCmd {
     ArtifactOpen = "artifact_open",
+}
+
+export interface HomeGatewayArtifactWindow {
+    height: number;
+    width:  number;
+    [property: string]: any;
 }
 
 export interface HomeGatewayAsk {
@@ -1359,6 +1435,14 @@ export enum TerminalScreenEvent {
 // Converts JSON strings to/from your types
 // and asserts the results of JSON.parse at runtime
 export class Convert {
+    public static toHomeGatewayArtifactBox(json: string): HomeGatewayArtifactBox {
+        return cast(JSON.parse(json), r("HomeGatewayArtifactBox"));
+    }
+
+    public static homeGatewayArtifactBoxToJson(value: HomeGatewayArtifactBox): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayArtifactBox")), null, 2);
+    }
+
     public static toHomeGatewayArtifactChanged(json: string): HomeGatewayArtifactChanged {
         return cast(JSON.parse(json), r("HomeGatewayArtifactChanged"));
     }
@@ -1383,6 +1467,30 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewayArtifactClose")), null, 2);
     }
 
+    public static toHomeGatewayArtifactComment(json: string): HomeGatewayArtifactComment {
+        return cast(JSON.parse(json), r("HomeGatewayArtifactComment"));
+    }
+
+    public static homeGatewayArtifactCommentToJson(value: HomeGatewayArtifactComment): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayArtifactComment")), null, 2);
+    }
+
+    public static toHomeGatewayArtifactCommentCommand(json: string): HomeGatewayArtifactCommentCommand {
+        return cast(JSON.parse(json), r("HomeGatewayArtifactCommentCommand"));
+    }
+
+    public static homeGatewayArtifactCommentCommandToJson(value: HomeGatewayArtifactCommentCommand): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayArtifactCommentCommand")), null, 2);
+    }
+
+    public static toHomeGatewayArtifactCommentResult(json: string): HomeGatewayArtifactCommentResult {
+        return cast(JSON.parse(json), r("HomeGatewayArtifactCommentResult"));
+    }
+
+    public static homeGatewayArtifactCommentResultToJson(value: HomeGatewayArtifactCommentResult): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayArtifactCommentResult")), null, 2);
+    }
+
     public static toHomeGatewayArtifactError(json: string): HomeGatewayArtifactError {
         return cast(JSON.parse(json), r("HomeGatewayArtifactError"));
     }
@@ -1405,6 +1513,14 @@ export class Convert {
 
     public static homeGatewayArtifactOpenToJson(value: HomeGatewayArtifactOpen): string {
         return JSON.stringify(uncast(value, r("HomeGatewayArtifactOpen")), null, 2);
+    }
+
+    public static toHomeGatewayArtifactWindow(json: string): HomeGatewayArtifactWindow {
+        return cast(JSON.parse(json), r("HomeGatewayArtifactWindow"));
+    }
+
+    public static homeGatewayArtifactWindowToJson(value: HomeGatewayArtifactWindow): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayArtifactWindow")), null, 2);
     }
 
     public static toHomeGatewayAsk(json: string): HomeGatewayAsk {
@@ -2285,9 +2401,16 @@ function r(name: string) {
 }
 
 const typeMap: any = {
+    "HomeGatewayArtifactBox": o([
+        { json: "height", js: "height", typ: 0 },
+        { json: "width", js: "width", typ: 0 },
+        { json: "x", js: "x", typ: 0 },
+        { json: "y", js: "y", typ: 0 },
+    ], "any"),
     "HomeGatewayArtifactChanged": o([
         { json: "artifact_id", js: "artifact_id", typ: "" },
         { json: "event", js: "event", typ: r("HomeGatewayArtifactChangedEvent") },
+        { json: "receiver", js: "receiver", typ: u(undefined, true) },
         { json: "version", js: "version", typ: 0 },
         { json: "withdrawn", js: "withdrawn", typ: u(undefined, true) },
     ], "any"),
@@ -2307,6 +2430,42 @@ const typeMap: any = {
         { json: "artifact_id", js: "artifact_id", typ: "" },
         { json: "cmd", js: "cmd", typ: r("HomeGatewayArtifactCloseCmd") },
     ], "any"),
+    "HomeGatewayArtifactComment": o([
+        { json: "box", js: "box", typ: r("Box") },
+        { json: "path", js: "path", typ: "" },
+        { json: "text", js: "text", typ: "" },
+        { json: "words", js: "words", typ: "" },
+    ], "any"),
+    "Box": o([
+        { json: "height", js: "height", typ: 0 },
+        { json: "width", js: "width", typ: 0 },
+        { json: "x", js: "x", typ: 0 },
+        { json: "y", js: "y", typ: 0 },
+    ], "any"),
+    "HomeGatewayArtifactCommentCommand": o([
+        { json: "artifact_id", js: "artifact_id", typ: "" },
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayArtifactCommentCommandCmd") },
+        { json: "comments", js: "comments", typ: a(r("CommentElement")) },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "version", js: "version", typ: 0 },
+        { json: "window", js: "window", typ: r("Window") },
+    ], "any"),
+    "CommentElement": o([
+        { json: "box", js: "box", typ: r("Box") },
+        { json: "path", js: "path", typ: "" },
+        { json: "text", js: "text", typ: "" },
+        { json: "words", js: "words", typ: "" },
+    ], "any"),
+    "Window": o([
+        { json: "height", js: "height", typ: 0 },
+        { json: "width", js: "width", typ: 0 },
+    ], "any"),
+    "HomeGatewayArtifactCommentResult": o([
+        { json: "artifact_id", js: "artifact_id", typ: "" },
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayArtifactCommentResultEvent") },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
     "HomeGatewayArtifactError": o([
         { json: "artifact_id", js: "artifact_id", typ: "" },
         { json: "event", js: "event", typ: r("HomeGatewayArtifactErrorEvent") },
@@ -2323,6 +2482,10 @@ const typeMap: any = {
     "HomeGatewayArtifactOpen": o([
         { json: "artifact_id", js: "artifact_id", typ: "" },
         { json: "cmd", js: "cmd", typ: r("HomeGatewayArtifactOpenCmd") },
+    ], "any"),
+    "HomeGatewayArtifactWindow": o([
+        { json: "height", js: "height", typ: 0 },
+        { json: "width", js: "width", typ: 0 },
     ], "any"),
     "HomeGatewayAsk": o([
         { json: "chief", js: "chief", typ: u(undefined, true) },
@@ -2998,6 +3161,12 @@ const typeMap: any = {
     ],
     "HomeGatewayArtifactCloseCmd": [
         "artifact_close",
+    ],
+    "HomeGatewayArtifactCommentCommandCmd": [
+        "artifact_comment",
+    ],
+    "HomeGatewayArtifactCommentResultEvent": [
+        "artifact_comment_result",
     ],
     "HomeGatewayArtifactErrorEvent": [
         "artifact_error",

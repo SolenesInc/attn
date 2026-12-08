@@ -1,6 +1,7 @@
 pub(crate) mod artifacts;
 pub(crate) mod attach;
 pub(crate) mod commands;
+pub(crate) mod comments;
 pub(crate) mod inline;
 mod mentions;
 pub(crate) mod motion;

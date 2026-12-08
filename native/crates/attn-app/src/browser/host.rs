@@ -36,6 +36,12 @@ pub trait BrowserHost {
     /// Runs an agent's action on the page. The answer comes back through [`hear`] as
     /// [`Heard::Answered`].
     fn control(&mut self, page: &PageId, request: Control);
+    /// Arms one pick in the page's artifact, clearing the element an earlier pick outlined: the
+    /// next element the person clicks is outlined and comes back as [`Heard::Picked`]. Unarmed,
+    /// it clears the outline and no click picks.
+    fn pick(&mut self, page: &PageId, armed: bool) {
+        let _ = (page, armed);
+    }
     /// The app quits: before the process ends, the engine keeps what the pages carry to the
     /// next launch.
     fn quit(&mut self) {}
@@ -78,6 +84,18 @@ pub enum Heard {
     OpenExternal { url: String },
     /// The Asks panel's page loaded `url`, an artifact's address, at the artifact's `version`.
     Served { url: String, version: u32 },
+    /// The person clicked an element of the page's artifact while a pick was armed.
+    Picked { page: PageId, pick: Pick },
+}
+
+/// The element a pick found: its visible text, a short CSS path to it, its box and the size of
+/// the window it was seen in, in CSS pixels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pick {
+    pub text: String,
+    pub path: String,
+    pub rect: [i64; 4],
+    pub window: [i64; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

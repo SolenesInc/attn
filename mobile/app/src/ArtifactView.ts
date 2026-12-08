@@ -1,16 +1,20 @@
 import * as Native from '@effect/ui-native/Native'
 import type { NativeNode } from '@effect/ui-native/NativeHost'
-import { decideWebViewLoad, refuseAndroidNavigations } from './webViewMessages'
+import { decideWebViewLoad, deliverWebViewMessage, refuseAndroidNavigations } from './webViewMessages'
 
 export type ArtifactPage = { readonly html: string; readonly baseUrl: string }
 
 type Failure = { readonly description?: string; readonly code?: number; readonly didCrash?: boolean }
 
 type ArtifactViewEvents = Native.ViewEvents & {
+  readonly loadingFinish: { readonly url?: string }
   readonly loadingError: Failure
   readonly renderProcessGone: Failure
   readonly contentProcessDidTerminate: Failure
 }
+
+export const artifactPageName = (pairingId: string, artifactId: string) =>
+  `attn-artifact:${pairingId}/${artifactId}`
 
 const withoutFragment = (url: string) => url.split('#')[0]
 
@@ -33,6 +37,7 @@ export const artifactWebView = Native.defineView(
     viewName: 'RNCWebView',
     defaults: {
       javaScriptEnabled: true,
+      messagingEnabled: true,
       domStorageEnabled: true,
       setSupportMultipleWindows: false,
       javaScriptCanOpenWindowsAutomatically: false,
@@ -47,6 +52,8 @@ export const artifactWebView = Native.defineView(
       },
     },
     events: {
+      topMessage: (node, payload) =>
+        deliverWebViewMessage(node.props['messagingModuleName'], payload?.['data']),
       topShouldStartLoadWithRequest: (node, payload) =>
         decideWebViewLoad(iosLoadAllowed(node, payload), payload?.lockIdentifier),
     },

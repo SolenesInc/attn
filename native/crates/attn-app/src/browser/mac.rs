@@ -449,6 +449,12 @@ impl BrowserHost for WebKitHost {
         }
     }
 
+    fn pick(&mut self, page: &PageId, armed: bool) {
+        if let Some(shown) = self.pages.get(page).filter(|shown| shown.artifact) {
+            artifact::pick(&shown.web, armed, self.mtm);
+        }
+    }
+
     fn control(&mut self, page: &PageId, request: Control) {
         let Some(web) = self.web(page) else {
             return reply(

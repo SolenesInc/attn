@@ -6,7 +6,8 @@ import { homeArtifactsApi } from 'attn-phone-core/link'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Effect } from 'effect'
-import { now, nth, personal, phone, role, testId, type World } from './world'
+import { clearPickScript, pickScript } from './artifactPage'
+import { now, nth, personal, phone, role, testId, textbox, type World } from './world'
 
 const policy = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'"
 const artifactId = 'art-m0qake'
@@ -105,6 +106,34 @@ const page = (w: World) =>
     w.prop(testId('artifact'), 'page'),
     (shown) => shown as { readonly html: string; readonly baseUrl: string },
   )
+
+const nonceOf = (html: string) => /"nonce":"([0-9a-f]+)"/.exec(html)?.[1] ?? ''
+
+const chips = {
+  text: 'oma ×3',
+  path: 'div.as > span.mchips > span.mchip',
+  box: { x: 694, y: 380, width: 54, height: 18 },
+  window: { width: 390, height: 760 },
+}
+
+const title = { ...chips, text: 'Machines', path: 'main > h1', box: { x: 16, y: 20, width: 200, height: 32 } }
+
+const picked = (nonce: string, pick: object = chips) => JSON.stringify({ nonce, pick })
+
+const openWithReceiver = (w: World, receiver: boolean | undefined) =>
+  Effect.gen(function* () {
+    yield* w.press(role('link', 'the board'))
+    yield* serve(w, '<!doctype html><p>board</p>', { version: 1 })
+    yield* w
+      .home(personal)
+      .artifactChanged(
+        artifactId,
+        receiver === undefined
+          ? { version: 1, withdrawn: false }
+          : { version: 1, withdrawn: false, receiver },
+      )
+    return nonceOf((yield* page(w)).html)
+  })
 
 const asked = (w: World) => w.sent('artifact_get').map((sent) => sent.command)
 
@@ -231,6 +260,121 @@ describe('artifacts on the phone', () => {
           assert.deepStrictEqual(asked(w), [])
         }),
       homeArtifactsApi - 1,
+    ),
+  )
+
+  it.effect(
+    'collects comments on what the user taps in a box attn draws, and sends them to the receiver as one batch',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const nonce = yield* openWithReceiver(w, true)
+          assert.match(nonce, /^[0-9a-f]{32}$/)
+          yield* w.press(role('button', 'Comment'))
+          assert.strictEqual(w.injected().at(-1), pickScript)
+          yield* w.expect(Locator.text('Tap the part of the artifact you want to comment on.')).toExist()
+
+          yield* w.artifactPage(picked(nonce))
+          yield* w.expect(Locator.text('On “oma ×3”')).toExist()
+          yield* w.type(textbox('Comment'), 'what is the x2, x3 in the machines?')
+          yield* w.press(role('button', 'Add'))
+          assert.strictEqual(w.injected().at(-1), pickScript)
+          yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2, x3 in the machines?')).toExist()
+
+          yield* w.artifactPage(picked(nonce, title))
+          yield* w.type(textbox('Comment'), 'call them hosts')
+          yield* w.press(role('button', 'Add'))
+          yield* w.expect(Locator.text('2. On “Machines”: call them hosts')).toExist()
+          yield* w.press(role('button', 'Remove comment 2'))
+          yield* w.expect(Locator.text('2. On “Machines”: call them hosts')).toBeAbsent()
+          yield* w.press(role('button', 'Hide'))
+          assert.strictEqual(w.injected().at(-1), clearPickScript)
+          yield* w.press(role('button', 'Comment'))
+          yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2, x3 in the machines?')).toExist()
+
+          yield* w.press(role('button', 'Send 1 comment'))
+          const sent = w.home(personal).request('artifact_comment')
+          assert.deepStrictEqual(sent.command, {
+            cmd: 'artifact_comment',
+            artifact_id: artifactId,
+            version: 1,
+            window: { width: 390, height: 760 },
+            comments: [
+              {
+                text: 'oma ×3',
+                path: 'div.as > span.mchips > span.mchip',
+                box: { x: 694, y: 380, width: 54, height: 18 },
+                words: 'what is the x2, x3 in the machines?',
+              },
+            ],
+          })
+          yield* w.replyTo(sent, {
+            event: 'artifact_comment_result',
+            artifact_id: artifactId,
+            error: 'the session that published this artifact has ended',
+          })
+          yield* w.expect(Locator.text('the session that published this artifact has ended')).toExist()
+          yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2, x3 in the machines?')).toExist()
+
+          yield* w.press(role('button', 'Send 1 comment'))
+          yield* w.replyTo(w.home(personal).request('artifact_comment'), {
+            event: 'artifact_comment_result',
+            artifact_id: artifactId,
+          })
+          yield* w.expect(testId('artifact-comments')).toBeAbsent()
+          assert.strictEqual(w.injected().at(-1), clearPickScript)
+          yield* w.press(role('button', 'Comment'))
+          yield* w.expect(testId('comment')).toBeAbsent()
+        }),
+      ),
+  )
+
+  it.effect('offers comments only while the home says they have a receiver', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        yield* openWithReceiver(w, undefined)
+        yield* w.expect(role('button', 'Comment')).toBeAbsent()
+        yield* w.home(personal).artifactChanged(artifactId, { version: 1, withdrawn: false, receiver: false })
+        yield* w.expect(role('button', 'Comment')).toBeAbsent()
+        yield* w.home(personal).artifactChanged(artifactId, { version: 1, withdrawn: false, receiver: true })
+        yield* w.press(role('button', 'Comment'))
+        yield* w.expect(testId('artifact-comments')).toExist()
+        yield* w.home(personal).artifactChanged(artifactId, { version: 1, withdrawn: false, receiver: false })
+        yield* w.expect(testId('artifact-comments')).toBeAbsent()
+        yield* w.expect(role('button', 'Comment')).toBeAbsent()
+        assert.strictEqual(w.injected().at(-1), clearPickScript)
+      }),
+    ),
+  )
+
+  it.effect("takes only a pick attn armed, carrying the nonce of the page's current load", () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const first = yield* openWithReceiver(w, true)
+        yield* w.artifactPage(picked(first))
+        yield* w.press(role('button', 'Comment'))
+        yield* w.expect(testId('comment-picked')).toBeAbsent()
+
+        yield* w.artifactPage(JSON.stringify({ pick: chips }))
+        yield* w.artifactPage(picked('0'.repeat(32)))
+        yield* w.expect(testId('comment-picked')).toBeAbsent()
+
+        yield* w.home(personal).artifactChanged(artifactId, { version: 2, withdrawn: false, receiver: true })
+        yield* w.press(role('button', 'New version 2'))
+        yield* serve(w, '<!doctype html><p>second board</p>', { version: 2 })
+        const second = nonceOf((yield* page(w)).html)
+        assert.notStrictEqual(second, first)
+        yield* w.fire(testId('artifact'), 'loadingFinish', {})
+        assert.strictEqual(w.injected().at(-1), pickScript)
+        yield* w.artifactPage(picked(first))
+        yield* w.expect(testId('comment-picked')).toBeAbsent()
+
+        yield* w.artifactPage(picked(second))
+        yield* w.expect(Locator.text('On “oma ×3”')).toExist()
+        yield* w.artifactPage(picked(second, title))
+        yield* w.expect(Locator.text('On “oma ×3”')).toExist()
+        yield* w.expect(Locator.text('On “Machines”')).toBeAbsent()
+      }),
     ),
   )
 })

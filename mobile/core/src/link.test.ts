@@ -193,7 +193,7 @@ describe('an artifact the phone holds open', () => {
       (command) => command.cmd === 'artifact_open' || command.cmd === 'artifact_close',
     )
 
-  it('opens it once, hears its new versions, opens it again after a reconnect, and closes it when the last watcher stops', async () => {
+  it('opens it once, hears its new versions and whether comments have a receiver, answers its comments, opens it again after a reconnect, and closes it when the last watcher stops', async () => {
     await connect()
     const heard: Array<unknown> = []
     const stopFirst = link.watchArtifact('art-1', (change) => heard.push(change))
@@ -203,8 +203,28 @@ describe('an artifact the phone holds open', () => {
 
     cloudRelay.sockets[0]!.toPhone({ event: 'artifact_changed', artifact_id: 'art-1', version: 2 })
     cloudRelay.sockets[0]!.toPhone({ event: 'artifact_changed', artifact_id: 'art-2', version: 5 })
+    cloudRelay.sockets[0]!.toPhone({
+      event: 'artifact_changed',
+      artifact_id: 'art-1',
+      version: 2,
+      receiver: true,
+    })
     await vi.advanceTimersByTimeAsync(1)
-    expect(heard).toEqual([{ version: 2, withdrawn: false }])
+    expect(heard).toEqual([
+      { version: 2, withdrawn: false, receiver: false },
+      { version: 2, withdrawn: false, receiver: true },
+    ])
+
+    const commented = link.request({ cmd: 'artifact_comment', artifact_id: 'art-1' })
+    await vi.advanceTimersByTimeAsync(1)
+    const asked = cloudRelay.commands.find((command) => command.cmd === 'artifact_comment')!
+    cloudRelay.sockets[0]!.toPhone({
+      event: 'artifact_comment_result',
+      request_id: asked.request_id,
+      artifact_id: 'art-1',
+    })
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(commented).resolves.toMatchObject({ event: 'artifact_comment_result' })
 
     cloudRelay.homeAnswersPings = false
     await vi.advanceTimersByTimeAsync(pingIntervalMs + pongDeadlineMs)

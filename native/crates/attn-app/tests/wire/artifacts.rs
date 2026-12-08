@@ -1,9 +1,10 @@
 use std::time::Duration;
 
 use attn_app::Action;
-use attn_app::browser::{Heard, PageId};
+use attn_app::browser::{Heard, PageId, Pick};
 use attn_testkit::{Daemon, Target, World};
-use rune::Mods;
+use rune::{Key, KeyEvent, Mods};
+use serde_json::{Value, json};
 
 use super::browser::{
     Asked, Engine, START, daemon_of, initial_state, page_says, press, start_on, with_browser,
@@ -14,6 +15,10 @@ const LINK: &str = "attn://artifact/art-m0qake#b";
 const ON: (&str, &str) = ("artifacts_enabled", "true");
 const LOAD: &str = "asks.panel.artifact.load";
 const STRIP: &str = "asks.panel.question";
+const COMMENT: &str = "asks.panel.artifact.comment";
+const WORDS: &str = "asks.panel.artifact.comment.words";
+const ADD: &str = "asks.panel.artifact.comment.add";
+const SEND: &str = "asks.panel.artifact.comment.send";
 
 /// A daemon with an ask that links `LINK`, serving version 1 of artifact `ID`, with
 /// `settings`.
@@ -297,4 +302,217 @@ fn an_artifact_opened_after_a_wide_one_closed_keeps_the_question_beside_it() {
     assert_eq!(loads(&engine).last(), Some(&Asked::Open(page("#b"))));
     assert!(!shows(&world, STRIP), "the question stays a column");
     assert!(shows(&world, "asks.ask"));
+}
+
+/// The app on the artifact's version 1, which the daemon says someone receives comments on.
+fn start_commenting() -> (World, Engine) {
+    let daemon = daemon(&[ON]);
+    daemon.artifact_receiver(ID, true);
+    let (mut world, engine) = start_on(daemon);
+    open_the_ask(&mut world);
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle_until("the app hears the artifact", |w| {
+        w.daemon.artifact_streams(ID) == 1
+    });
+    page_says(
+        &mut world,
+        Heard::Served {
+            url: page("#b"),
+            version: 1,
+        },
+    );
+    world.settle_until("the tab offers comments", |w| shows(w, COMMENT));
+    (world, engine)
+}
+
+/// Whether the app armed (true) or cleared (false) a pick in the panel's page, in order.
+fn picks(engine: &Engine) -> Vec<bool> {
+    (engine.of(&PageId::Asks).into_iter())
+        .filter_map(|asked| match asked {
+            Asked::Pick(armed) => Some(armed),
+            _ => None,
+        })
+        .collect()
+}
+
+fn chip() -> Pick {
+    Pick {
+        text: "oma ×3".into(),
+        path: "div.as > span.mchips > span.mchip".into(),
+        rect: [694, 380, 54, 18],
+        window: [1100, 813],
+    }
+}
+
+fn heading() -> Pick {
+    Pick {
+        text: "Two layouts".into(),
+        path: "body > h1".into(),
+        rect: [8, 16, 1084, 37],
+        window: [1100, 813],
+    }
+}
+
+fn picked(world: &mut World, pick: Pick) {
+    page_says(
+        world,
+        Heard::Picked {
+            page: PageId::Asks,
+            pick,
+        },
+    );
+    world.settle();
+}
+
+fn focused(world: &World) -> Option<String> {
+    world.screen().focused().and_then(|n| n.key)
+}
+
+fn said(world: &World, key: &str) -> Option<String> {
+    world.screen().find(Target::key(key)).and_then(|n| n.name)
+}
+
+fn write(world: &mut World, words: &str) {
+    world.gesture(|app| app.type_text(words));
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods::default(),
+        })
+    });
+    world.settle();
+}
+
+fn answer_comments(world: &World, error: Option<&str>) {
+    let error = error.map(str::to_owned);
+    world.daemon.on("artifact_comment", move |r: &Value| {
+        let mut reply = json!({"event": "artifact_comment_result", "request_id": r["request_id"], "success": error.is_none()});
+        if let Some(error) = &error {
+            reply["error"] = json!(error);
+        }
+        vec![reply]
+    });
+}
+
+#[test]
+fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command() {
+    let (mut world, engine) = start_commenting();
+    world.gesture(|app| app.click(Target::key(COMMENT)));
+    world.settle();
+    assert_eq!(picks(&engine), [true], "comment mode arms one pick");
+    assert!(!shows(&world, WORDS), "no box before a pick");
+
+    picked(&mut world, chip());
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(WORDS),
+        "the words go in attn's box"
+    );
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.on").as_deref(),
+        Some("On “oma ×3”")
+    );
+    write(&mut world, "what is the x2, x3 in the machines?");
+    assert_eq!(picks(&engine), [true, true], "adding arms the next pick");
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.0.said").as_deref(),
+        Some("1. On “oma ×3”: what is the x2, x3 in the machines?")
+    );
+
+    picked(&mut world, heading());
+    world.gesture(|app| app.type_text("make the heading smaller"));
+    world.gesture(|app| app.click(Target::key(ADD)));
+    world.settle();
+    assert!(
+        world.daemon.sent_of("artifact_comment").is_empty(),
+        "nothing goes before Send"
+    );
+
+    answer_comments(&world, None);
+    world.gesture(|app| app.click(Target::key(SEND)));
+    world.settle_until("the comments are sent", |w| !shows(w, SEND));
+    let sent = world.daemon.sent_of("artifact_comment");
+    assert_eq!(sent.len(), 1, "one command for the batch");
+    assert_eq!(sent[0]["artifact_id"], ID);
+    assert_eq!(sent[0]["version"], 1);
+    assert_eq!(sent[0]["window"], json!({"width": 1100, "height": 813}));
+    assert_eq!(
+        sent[0]["comments"],
+        json!([
+            {"text": "oma ×3", "path": "div.as > span.mchips > span.mchip", "box": {"x": 694, "y": 380, "width": 54, "height": 18}, "words": "what is the x2, x3 in the machines?"},
+            {"text": "Two layouts", "path": "body > h1", "box": {"x": 8, "y": 16, "width": 1084, "height": 37}, "words": "make the heading smaller"},
+        ])
+    );
+    assert_eq!(picks(&engine).last(), Some(&false), "the outline clears");
+    assert!(shows(&world, COMMENT), "comment mode ends");
+}
+
+#[test]
+fn a_pick_attn_did_not_arm_is_ignored_and_nothing_reaches_the_daemon() {
+    let (mut world, engine) = start_commenting();
+    picked(&mut world, chip());
+    assert!(
+        !shows(&world, WORDS),
+        "a pick outside comment mode opens no box"
+    );
+
+    world.gesture(|app| app.click(Target::key(COMMENT)));
+    world.settle();
+    picked(&mut world, chip());
+    picked(&mut world, heading());
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.on").as_deref(),
+        Some("On “oma ×3”"),
+        "one pick for each time attn arms one"
+    );
+    assert_eq!(picks(&engine), [true]);
+
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Escape,
+            mods: Mods::default(),
+        })
+    });
+    world.settle();
+    assert!(!shows(&world, WORDS), "Escape leaves comment mode");
+    assert_eq!(picks(&engine), [true, false]);
+    picked(&mut world, heading());
+    assert!(!shows(&world, WORDS));
+    assert!(world.daemon.sent_of("artifact_comment").is_empty());
+}
+
+#[test]
+fn a_refused_send_keeps_the_comments_and_says_why() {
+    let (mut world, _engine) = start_commenting();
+    press(&mut world, Action::NotebookComment);
+    world.settle();
+    picked(&mut world, chip());
+    write(&mut world, "what is the x2?");
+    let why = "the session that published it has ended, so no agent receives your comments on artifact art-m0qake";
+    answer_comments(&world, Some(why));
+    world.gesture(|app| app.click(Target::key(SEND)));
+    world.settle_until("the refusal shows", |w| {
+        shows(w, "asks.panel.artifact.comment.refused")
+    });
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.refused").as_deref(),
+        Some(why)
+    );
+    assert!(
+        shows(&world, "asks.panel.artifact.comment.0"),
+        "the comment stays"
+    );
+    assert!(shows(&world, SEND), "to send again");
+}
+
+#[test]
+fn an_artifact_nobody_receives_comments_on_offers_no_comment_mode() {
+    let (mut world, engine) = start_commenting();
+    world.daemon.artifact_receiver(ID, false);
+    world.settle_until("the tab stops offering comments", |w| !shows(w, COMMENT));
+    press(&mut world, Action::NotebookComment);
+    world.settle();
+    assert!(picks(&engine).is_empty(), "the comment key arms nothing");
+    picked(&mut world, chip());
+    assert!(!shows(&world, WORDS));
 }

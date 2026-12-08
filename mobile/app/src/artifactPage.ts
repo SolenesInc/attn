@@ -54,18 +54,57 @@ const viewports = /<meta\s[^>]*name\s*=\s*["']?viewport["']?[^>]*>/gi
 
 const scriptText = (value: string) => JSON.stringify(value).replaceAll('<', '\\u003c')
 
+const commentLayer = (nonce: string) =>
+  `<script>(function(){"use strict";` +
+  'var w=window,d=document,call=Function.prototype.call,' +
+  'handler=w.webkit&&w.webkit.messageHandlers&&w.webkit.messageHandlers.ReactNativeWebView,' +
+  'bridge=handler||w.ReactNativeWebView,post=call.bind(bridge.postMessage,bridge),' +
+  'listen=call.bind(EventTarget.prototype.addEventListener),' +
+  'stop=call.bind(Event.prototype.stopImmediatePropagation),prevent=call.bind(Event.prototype.preventDefault),' +
+  'targetOf=call.bind(Object.getOwnPropertyDescriptor(Event.prototype,"target").get),' +
+  'boxOf=call.bind(Element.prototype.getBoundingClientRect),append=call.bind(Element.prototype.append),' +
+  'remove=call.bind(Element.prototype.remove),setAttribute=call.bind(Element.prototype.setAttribute),' +
+  'json=JSON.stringify,round=Math.round,freeze=Object.freeze,define=Object.defineProperty,' +
+  'outline=d.createElement("attn-pick"),armed=false,swallow=false;' +
+  'if(d.currentScript)remove(d.currentScript);' +
+  'var textOf=function(el){return String(el.innerText||el.value||el.placeholder||el.alt||el.getAttribute("aria-label")||"").slice(0,400)};' +
+  'var pathOf=function(el){var path="";for(var i=0;i<3&&el&&el.localName;i++,el=el.parentElement)' +
+  'path=el.localName+(el.id?"#"+el.id:el.classList[0]?"."+el.classList[0]:"")+(path&&" > "+path);return path};' +
+  'listen(w,"pointerdown",function(e){if(e.isTrusted&&!armed)swallow=false},true);' +
+  'listen(w,"click",function(e){if(swallow&&e.isTrusted){swallow=false;stop(e);prevent(e)}},true);' +
+  'listen(w,"pointerup",function(e){if(!armed||!e.isTrusted)return;armed=false;swallow=true;stop(e);prevent(e);' +
+  'var el=targetOf(e),r=boxOf(el);' +
+  'setAttribute(outline,"style","position:absolute;z-index:2147483647;pointer-events:none;outline:2px solid #f5a524;background:#f5a52422;left:"+(r.left+w.scrollX)+"px;top:"+(r.top+w.scrollY)+"px;width:"+r.width+"px;height:"+r.height+"px");' +
+  'append(d.documentElement,outline);' +
+  `post('{"nonce":"${nonce}","pick":'+` +
+  'json({text:textOf(el),path:pathOf(el),box:{x:round(r.left),y:round(r.top),width:round(r.width),height:round(r.height)},window:{width:round(w.innerWidth),height:round(w.innerHeight)}})' +
+  `+'}')},true);` +
+  'define(w,"attnComments",{value:freeze({pick:function(){remove(outline);armed=true},clear:function(){remove(outline);armed=false}})})' +
+  '})()</script>'
+
+export const pickScript = 'window.attnComments&&window.attnComments.pick();true'
+
+export const clearPickScript = 'window.attnComments&&window.attnComments.clear();true'
+
 export const artifactPage = (
   html: string,
   {
     policy,
     width,
     state,
-  }: { readonly policy: string; readonly width: number | null; readonly state: string },
+    nonce,
+  }: {
+    readonly policy: string
+    readonly width: number | null
+    readonly state: string
+    readonly nonce: string
+  },
 ) => {
   const fitted = width === null ? html : html.replace(viewports, '')
   const first =
     `<meta http-equiv="Content-Security-Policy" content="${attribute(policy)}">` +
     (width === null ? '' : `<meta name="viewport" content="width=${width}">`) +
+    commentLayer(nonce) +
     (state === '' ? '' : `<script>history.replaceState(null,'','#'+${scriptText(state)})</script>`)
   const doctype = /^\s*<!doctype[^>]*>/i.exec(fitted)
   return doctype ? doctype[0] + first + fitted.slice(doctype[0].length) : first + fitted

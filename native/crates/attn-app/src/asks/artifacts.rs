@@ -154,11 +154,13 @@ pub(crate) struct Feeds {
     links: u64,
 }
 
-/// One artifact's latest version and whether its agent withdrew it, with the stream that
-/// tells, or none once that stream ended and waits for the daemon link to come back.
+/// One artifact's latest version, whether its agent withdrew it and whether someone receives
+/// comments on it, with the stream that tells, or none once that stream ended and waits for the
+/// daemon link to come back.
 pub(crate) struct Feed {
     pub(crate) latest: Option<u32>,
     pub(crate) withdrawn: bool,
+    pub(crate) receiver: bool,
     held: Option<Held>,
 }
 
@@ -182,9 +184,11 @@ struct Said {
     event: Event,
 }
 
-/// What a stream says: a version is the latest, the artifact was withdrawn, or the stream ended.
+/// What a stream says: whether someone receives comments, a version is the latest, the artifact
+/// was withdrawn, or the stream ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Event {
+    Receiver(bool),
     Version(u32),
     Withdrawn,
     Ended,
@@ -231,6 +235,7 @@ impl Feeds {
                 continue;
             };
             match said.event {
+                Event::Receiver(receives) => feed.receiver = receives,
                 Event::Version(n) => feed.latest = Some(n),
                 Event::Withdrawn => {
                     feed.withdrawn = true;
@@ -256,6 +261,7 @@ impl Feeds {
                 let feed = Feed {
                     latest: None,
                     withdrawn: false,
+                    receiver: false,
                     held,
                 };
                 self.by_id.insert(id, feed);
@@ -322,7 +328,7 @@ fn listen(socket: TcpStream, mut heard: impl FnMut(Event)) -> Event {
     let mut events = Events::default();
     for line in lines {
         match events.line(&line) {
-            Some(Event::Version(n)) => heard(Event::Version(n)),
+            Some(event @ (Event::Version(_) | Event::Receiver(_))) => heard(event),
             Some(end) => return end,
             None => {}
         }
@@ -345,6 +351,7 @@ impl Events {
             let data = std::mem::take(&mut self.data);
             return match event.as_str() {
                 "version" => data.parse().ok().map(Event::Version),
+                "receiver" => data.parse().ok().map(Event::Receiver),
                 "withdrawn" => Some(Event::Withdrawn),
                 _ => None,
             };
@@ -440,7 +447,7 @@ mod tests {
 
     #[test]
     fn the_stream_says_each_version_and_the_withdrawal_its_events_carry() {
-        let cases: [(&[&str], &[Event]); 5] = [
+        let cases: [(&[&str], &[Event]); 7] = [
             (&["event: version", "data: 3", ""], &[Event::Version(3)]),
             (
                 &[
@@ -454,6 +461,21 @@ mod tests {
                 &[Event::Version(1), Event::Version(2)],
             ),
             (&["event: withdrawn", "data: 4", ""], &[Event::Withdrawn]),
+            (
+                &[
+                    "event: receiver",
+                    "data: true",
+                    "",
+                    "event: version",
+                    "data: 2",
+                    "",
+                ],
+                &[Event::Receiver(true), Event::Version(2)],
+            ),
+            (
+                &["event: receiver", "data: false", ""],
+                &[Event::Receiver(false)],
+            ),
             (&["event: version", "data: x", ""], &[]),
             (&[": comment", "event: other", "data: 1", "", ""], &[]),
         ];

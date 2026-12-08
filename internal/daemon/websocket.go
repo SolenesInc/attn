@@ -1351,6 +1351,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleViewAnswer(client, msg.(*protocol.ViewAnswerMessage))
 	case protocol.CmdViewSend:
 		d.handleViewSend(client, msg.(*protocol.ViewSendMessage))
+	case protocol.CmdArtifactComment:
+		d.handleArtifactComment(client, msg.(*protocol.ArtifactCommentMessage))
 	case protocol.CmdViewScriptReport:
 		d.handleViewScriptReport(client, msg.(*protocol.ViewScriptReportMessage))
 	case protocol.CmdReviewFile:
