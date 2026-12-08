@@ -166,16 +166,18 @@ func (c hostClock) AfterFunc(name stepclock.Name, d time.Duration, f func()) ste
 }
 
 func (h adapterHost) ServerTools(subject string) (harness.AgentTools, bool) {
-	tools := h.d.agentToolsFor(agentCredential{kind: credentialServer, name: subject})
-	if tools == nil {
-		return harness.AgentTools{}, false
-	}
-	catalog := agentToolsCatalog()
-	return harness.AgentTools{URL: tools.URL, Credential: tools.Credential, Name: catalog.Name, Description: catalog.Description, Instructions: h.d.agentInstructions()}, true
+	return h.offeredTools(h.d.agentToolsFor(agentCredential{kind: credentialServer, name: subject}))
 }
 
 func (h adapterHost) TerminalTools(t harness.TerminalID) (harness.AgentTools, bool) {
-	tools := h.d.agentTools(t)
+	return h.offeredTools(h.d.agentTools(t))
+}
+
+func (h adapterHost) ChatTools(s harness.SessionID) (harness.AgentTools, bool) {
+	return h.offeredTools(h.d.agentToolsFor(agentCredential{kind: credentialChat, name: string(s)}))
+}
+
+func (h adapterHost) offeredTools(tools *harness.AgentTools) (harness.AgentTools, bool) {
 	if tools == nil {
 		return harness.AgentTools{}, false
 	}

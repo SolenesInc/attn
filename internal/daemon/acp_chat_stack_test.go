@@ -75,7 +75,11 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 
 	sending := len(app.Log())
 	requireTalked(t, "the next send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "are you back?"}))
-	s.AwaitACPRead("session/resume")
+	resumed := s.AwaitACPRead("session/resume")
+	attnServerOf(t, resumed)
+	if !strings.Contains(resumed.Instructions, "attn_record") {
+		t.Fatalf("session/resume appended the instructions %q, want attn's launch instructions again, since a new agent process keeps none", resumed.Instructions)
+	}
 	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you back?" {
 		t.Fatalf("the new agent took %q, want the next input and not the cut turn's again", got)
 	}

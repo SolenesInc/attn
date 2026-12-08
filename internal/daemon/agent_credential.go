@@ -69,6 +69,7 @@ type agentCredentialKind byte
 const (
 	credentialTerminal agentCredentialKind = 't'
 	credentialServer   agentCredentialKind = 's'
+	credentialChat     agentCredentialKind = 'c'
 )
 
 type agentCredential struct {
@@ -93,7 +94,7 @@ func (k agentKey) verify(token string) (agentCredential, error) {
 	if len(kind) == 1 {
 		c.kind = agentCredentialKind(kind[0])
 	}
-	if !signed || !named || name == "" || (c.kind != credentialTerminal && c.kind != credentialServer) {
+	if !signed || !named || name == "" || (c.kind != credentialTerminal && c.kind != credentialServer && c.kind != credentialChat) {
 		return agentCredential{}, fmt.Errorf("the bearer token, %d bytes, is not an agent credential", len(token))
 	}
 	if want := k.sign(c); !hmac.Equal([]byte(want[len(subject)+1:]), []byte(signature)) {

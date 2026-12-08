@@ -32,18 +32,18 @@ func (s *CodexServer) CallTool(conversation, server, tool string, arguments map[
 	return result
 }
 
-type codexHTTPServer struct {
+type httpMCPServer struct {
 	url           string
 	authorization string
 }
 
-func codexHTTPServerIn(config map[string]any, name string) (codexHTTPServer, error) {
+func codexHTTPServerIn(config map[string]any, name string) (httpMCPServer, error) {
 	prefix := "mcp_servers." + name + "."
 	text := func(field string) string {
 		value, _ := config[prefix+field].(string)
 		return value
 	}
-	server := codexHTTPServer{url: text("url"), authorization: text("http_headers.Authorization")}
+	server := httpMCPServer{url: text("url"), authorization: text("http_headers.Authorization")}
 	if server.url == "" {
 		return server, fmt.Errorf("no MCP server %s with a url in this conversation's config", name)
 	}
@@ -55,10 +55,14 @@ func callCodexTool(config map[string]any, call mcpToolCall) (ToolResult, error) 
 	if err != nil {
 		return ToolResult{}, err
 	}
-	if _, err := server.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "codex-mcp-client", "version": "fake"}}); err != nil {
+	return callMCPTool(server, call.Tool, call.Arguments, call.Meta)
+}
+
+func callMCPTool(server httpMCPServer, tool string, arguments, meta map[string]any) (ToolResult, error) {
+	if _, err := server.request("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "fake-mcp-client", "version": "fake"}}); err != nil {
 		return ToolResult{}, err
 	}
-	raw, err := server.request("tools/call", map[string]any{"name": call.Tool, "arguments": call.Arguments, "_meta": call.Meta})
+	raw, err := server.request("tools/call", map[string]any{"name": tool, "arguments": arguments, "_meta": meta})
 	if err != nil {
 		return ToolResult{}, err
 	}
@@ -78,7 +82,7 @@ func callCodexTool(config map[string]any, call mcpToolCall) (ToolResult, error) 
 	return result, nil
 }
 
-func (s codexHTTPServer) request(method string, params any) (json.RawMessage, error) {
+func (s httpMCPServer) request(method string, params any) (json.RawMessage, error) {
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
 		return nil, err

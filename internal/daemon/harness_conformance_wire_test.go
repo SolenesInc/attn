@@ -64,7 +64,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			OneShot:        true,
 		},
 		{
-			Facts:     harness.Facts{ID: "claude-chat", DisplayName: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ConversationIsSession: true, Chat: true},
+			Facts:     harness.Facts{ID: "claude-chat", DisplayName: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ConversationIsSession: true, AgentTools: true, Chat: true},
 			SkillDirs: []string{home + "/.claude/skills"},
 			Offered:   true,
 		},

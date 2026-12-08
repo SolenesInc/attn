@@ -47,6 +47,7 @@ func (def Definition) Facts() harness.Facts {
 		Signals:               harness.Signals{StateAuthority: harness.StateByHarness},
 		Recovery:              harness.ByServer,
 		ConversationIsSession: true,
+		AgentTools:            true,
 		Chat:                  true,
 	}
 }

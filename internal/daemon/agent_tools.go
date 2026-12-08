@@ -125,6 +125,13 @@ func (d *Daemon) agentCaller(token string, header http.Header) (*agentCall, erro
 type namedCaller func(meta json.RawMessage) (command.Caller, string, *command.Refusal)
 
 func (d *Daemon) credentialCaller(credential agentCredential, header http.Header) (command.Caller, string, namedCaller, error) {
+	if credential.kind == credentialChat {
+		session := protocol.SessionID(credential.name)
+		if d.store.Get(session) == nil {
+			return command.Caller{}, "", nil, fmt.Errorf("chat %s has ended", session)
+		}
+		return d.sessionCaller(session), "chat " + string(session), nil, nil
+	}
 	if credential.kind == credentialTerminal {
 		terminal := protocol.TerminalID(credential.name)
 		_, _, _, resolved := d.resolveCaller(terminal)

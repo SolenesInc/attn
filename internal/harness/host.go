@@ -28,6 +28,8 @@ type Host interface {
 	ServerTools(subject string) (AgentTools, bool)
 	// TerminalTools are attn's tools for the agent in terminal t, and whether attn offers them.
 	TerminalTools(t TerminalID) (AgentTools, bool)
+	// ChatTools are attn's tools for the agent of chat s, and whether attn offers them.
+	ChatTools(s SessionID) (AgentTools, bool)
 	// PluginMCPServers are the MCP servers enabled plugins declare, in priority order.
 	PluginMCPServers() []MCPServer
 	// ExecutableHealth reports whether the harness's executable is installed on this machine, without waiting for the login environment.

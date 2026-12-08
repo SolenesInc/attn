@@ -26,6 +26,7 @@ const ClaudeChat = Harness("claude-chat")
 //	later <fifo>     answers, then works on its own until a writer opens fifo, and ends that work with Claude's
 //	                 usage_update of origin task-notification, as Claude does after a background command ends
 //	ask              asks attn's permission and answers with the option attn chose
+//	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
 //	anything else    answers "you said: <words>"
 //
 // It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
@@ -36,10 +37,58 @@ const ACPStopped = "stopped"
 
 const methodACPRead = "acp_read"
 
-// ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt or cancel.
+// ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt or cancel. A session call
+// carries its MCP servers, and session/new the instructions of its system prompt.
 type ACPRead struct {
-	Method string `json:"method"`
-	Text   string `json:"text,omitempty"`
+	Method       string      `json:"method"`
+	Text         string      `json:"text,omitempty"`
+	Servers      []ACPServer `json:"servers,omitempty"`
+	Instructions string      `json:"instructions,omitempty"`
+}
+
+// ACPServer is an MCP server a session call named.
+type ACPServer struct {
+	Type          string `json:"type"`
+	Name          string `json:"name"`
+	URL           string `json:"url"`
+	Authorization string `json:"authorization,omitempty"`
+}
+
+type acpSessionParams struct {
+	MCPServers []struct {
+		Type    string `json:"type"`
+		Name    string `json:"name"`
+		URL     string `json:"url"`
+		Headers []struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		} `json:"headers"`
+	} `json:"mcpServers"`
+	SystemPrompt *struct {
+		Mode    string `json:"mode"`
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	} `json:"systemPrompt"`
+}
+
+func (p acpSessionParams) read(method string) ACPRead {
+	read := ACPRead{Method: method}
+	for _, s := range p.MCPServers {
+		server := ACPServer{Type: s.Type, Name: s.Name, URL: s.URL}
+		for _, h := range s.Headers {
+			if h.Name == "Authorization" {
+				server.Authorization = h.Value
+			}
+		}
+		read.Servers = append(read.Servers, server)
+	}
+	if p.SystemPrompt != nil && p.SystemPrompt.Mode == "append" {
+		for _, block := range p.SystemPrompt.Content {
+			read.Instructions += block.Text
+		}
+	}
+	return read
 }
 
 type scriptedACP struct {
@@ -49,6 +98,7 @@ type scriptedACP struct {
 	pending map[string]chan json.RawMessage
 	cancel  chan struct{}
 	nextID  int
+	servers []ACPServer
 	mu      sync.Mutex
 }
 
@@ -128,12 +178,12 @@ func (a *scriptedACP) handle(l acpLine) {
 			answer <- l.Result
 		}
 	case l.Method == "initialize":
-		a.reply(l.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "sessionCapabilities": map[string]any{"resume": map[string]any{}}}, "authMethods": []any{}})
+		a.reply(l.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": []any{}})
 	case l.Method == "session/new":
-		a.tell(ACPRead{Method: l.Method})
+		a.session(l)
 		a.reply(l.ID, map[string]any{"sessionId": "fake-" + strconv.Itoa(os.Getpid())})
 	case l.Method == "session/resume" || l.Method == "session/load":
-		a.tell(ACPRead{Method: l.Method})
+		a.session(l)
 		a.reply(l.ID, map[string]any{})
 	case l.Method == "session/cancel":
 		a.tell(ACPRead{Method: l.Method})
@@ -158,6 +208,33 @@ func (a *scriptedACP) handle(l acpLine) {
 	case l.ID != nil:
 		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32601, "message": "no " + l.Method}})
 	}
+}
+
+func (a *scriptedACP) session(l acpLine) {
+	var p acpSessionParams
+	_ = json.Unmarshal(l.Params, &p)
+	read := p.read(l.Method)
+	a.mu.Lock()
+	a.servers = read.Servers
+	a.mu.Unlock()
+	a.tell(read)
+}
+
+func (a *scriptedACP) presence() string {
+	a.mu.Lock()
+	servers := a.servers
+	a.mu.Unlock()
+	for _, s := range servers {
+		if s.Name != "attn" || s.Type != "http" {
+			continue
+		}
+		result, err := callMCPTool(httpMCPServer{url: s.URL, authorization: s.Authorization}, "attn_record", map[string]any{"script": "return presence()"}, nil)
+		if err != nil {
+			return "presence failed: " + err.Error()
+		}
+		return result.Text
+	}
+	return "no attn server"
 }
 
 func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
@@ -227,6 +304,9 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		}
 		_ = json.Unmarshal(<-answer, &chosen)
 		a.say(session, "allowed "+chosen.Outcome.OptionID)
+		ended("end_turn")
+	case "presence":
+		a.say(session, a.presence())
 		ended("end_turn")
 	default:
 		a.say(session, "you said: "+words)

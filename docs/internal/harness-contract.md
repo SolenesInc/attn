@@ -68,7 +68,11 @@ unless the harness must ship built-in. For a built-in adapter:
 
    A coding harness that speaks ACP needs no adapter: add its harness
    definition to `internal/harness/internal/acpdef`, and the ACP adapter in
-   `internal/harness/internal/acp` runs it.
+   `internal/harness/internal/acp` runs it. Each session call names attn's
+   MCP server over HTTP, with a credential for that chat alone, when the agent
+   states `mcpCapabilities.http`, and appends attn's launch instructions as
+   `systemPrompt` when it states `sessionCapabilities.systemPrompt`. An agent that states neither starts
+   without them, and the daemon log says so.
 2. Register in `internal/harness/builtin/builtin.go` (`All`), its
    facts in `internal/harness/builtinfacts`, and add `<name>` to
    `builtinHarnessIDs` in `scripts/harnesslint/main.go`.

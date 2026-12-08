@@ -17,6 +17,22 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   after `attn daemon stop` and `ensure`, a prompt asking for the last word the
   chat replied with got that word `[0.115.1]`.
 
+## attn's tools and instructions
+
+- **Capabilities:** `initialize` states `mcpCapabilities` `http`, `sse` and
+  `acp`, and `sessionCapabilities.systemPrompt` with only an `override`
+  mode listed `[0.115.1]`.
+- **Takes both in each session call:** attn names its `/mcp` as the HTTP
+  server `attn` with an `Authorization` header, and appends its launch
+  instructions with `systemPrompt` mode `append`. Probe on 2026-12-08: the
+  first turn called `attn_record` and the call acted as the chat's session,
+  and a later turn answered a question that only the launch instructions
+  answer `[0.115.1]`.
+- **Keeps neither across processes:** `session/resume` and `session/load`
+  build the session's MCP servers and system prompt from that call alone
+  (`getOrCreateSession` in `dist/v1/acp-agent.js`), so an agent started again
+  for a chat gets both again `[0.115.1]`.
+
 ## Work it starts by itself
 
 - **Own turns:** after a background command ends, Claude runs a turn of its

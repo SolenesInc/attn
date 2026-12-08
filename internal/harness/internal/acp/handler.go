@@ -145,7 +145,7 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error != nil {
 			h.c.h.host.Logf("%s: chat %s: %s refused, starting a new session: %v", h.c.h.def.ID, h.c.id, w.Method, m.Error)
-			return s.call(acpconn.MethodSessionNew, acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
+			return s.call(acpconn.MethodSessionNew, h.newSession(), "")
 		}
 	case acpconn.MethodSessionPrompt:
 		if h.run != nil {
@@ -156,13 +156,49 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 }
 
 func (h *handler) openSession(s *step) error {
-	switch {
-	case s.session != "" && h.caps.SessionCapabilities.Resume != nil:
-		return s.call(acpconn.MethodSessionResume, acpconn.LoadSessionParams{SessionID: s.session, Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
-	case s.session != "" && h.caps.LoadSession:
-		return s.call(acpconn.MethodSessionLoad, acpconn.LoadSessionParams{SessionID: s.session, Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
+	if s.session != "" && (h.caps.SessionCapabilities.Resume != nil || h.caps.LoadSession) {
+		tools := h.tools()
+		params := acpconn.LoadSessionParams{SessionID: s.session, Cwd: h.cwd(), MCPServers: tools, SystemPrompt: h.systemPrompt(tools)}
+		if h.caps.SessionCapabilities.Resume != nil {
+			return s.call(acpconn.MethodSessionResume, params, "")
+		}
+		return s.call(acpconn.MethodSessionLoad, params, "")
 	}
-	return s.call(acpconn.MethodSessionNew, acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
+	return s.call(acpconn.MethodSessionNew, h.newSession(), "")
+}
+
+func (h *handler) newSession() acpconn.NewSessionParams {
+	tools := h.tools()
+	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: tools, SystemPrompt: h.systemPrompt(tools)}
+}
+
+// systemPrompt appends attn's launch instructions. Each session call carries it, because an agent that resumes in a
+// new process builds its system prompt from that call alone.
+func (h *handler) systemPrompt(tools []acpconn.MCPServer) *acpconn.SystemPrompt {
+	if h.caps.SessionCapabilities.SystemPrompt == nil {
+		h.c.h.host.Logf("%s: chat %s: the agent takes no system prompt, so it starts without attn's instructions", h.c.h.def.ID, h.c.id)
+		return nil
+	}
+	text := h.c.h.host.Sessions().Instructions(h.c.id, len(tools) > 0)
+	if text == "" {
+		return nil
+	}
+	return &acpconn.SystemPrompt{Mode: acpconn.SystemPromptAppend, Content: []acpconn.ContentBlock{acpconn.TextBlock(text)}}
+}
+
+// tools are attn's MCP server for this chat alone, named again on each session call because the agent keeps none
+// across them (F25).
+func (h *handler) tools() []acpconn.MCPServer {
+	tools, offered := h.c.h.host.ChatTools(h.c.id)
+	if !offered {
+		return []acpconn.MCPServer{}
+	}
+	if !h.caps.MCPCapabilities.HTTP {
+		h.c.h.host.Logf("%s: chat %s: the agent takes no HTTP MCP server, so it starts without attn's tools", h.c.h.def.ID, h.c.id)
+		return []acpconn.MCPServer{}
+	}
+	auth := acpconn.HTTPHeader{Name: "Authorization", Value: "Bearer " + tools.Credential}
+	return []acpconn.MCPServer{{Type: "http", Name: tools.Name, URL: tools.URL, Headers: []acpconn.HTTPHeader{auth}}}
 }
 
 func (h *handler) cwd() string {
