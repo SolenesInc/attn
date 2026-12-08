@@ -273,7 +273,7 @@ fn finish(n: u64, url: &str, main: bool, answer: Result<Answer, String>) {
 fn refusal(answer: &Answer) -> Answer {
     let daemon_said = String::from_utf8_lossy(&answer.body).trim().to_owned();
     match answer.status {
-        410 => said("The agent withdrew this artifact."),
+        410 => said("This artifact was withdrawn."),
         404 => said(&format!(
             "Artifacts are off, or the daemon knows no such artifact: {daemon_said}"
         )),

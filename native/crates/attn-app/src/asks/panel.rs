@@ -1000,7 +1000,7 @@ fn artifact_bar(state: &State, id: &str, t: &Tokens) -> Option<Block> {
         .w_full()
         .min_h(Size::Regular.height());
     if state.window.asks.feeds.of(id).is_some_and(|f| f.withdrawn) {
-        let words = "The agent withdrew this artifact.".to_owned();
+        let words = "This artifact was withdrawn.".to_owned();
         let bar = bar.child(said(words, "asks.panel.artifact.withdrawn"));
         return Some(Block::custom("asks.panel.artifact.block", bar));
     }
