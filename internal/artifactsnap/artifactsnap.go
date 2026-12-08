@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"golang.org/x/net/html"
 )
@@ -21,8 +22,10 @@ var typeByExtension = map[string]string{
 }
 
 var (
-	cssURL    = regexp.MustCompile(`url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)`)
-	cssImport = regexp.MustCompile(`@import\s+(?:url\(\s*)?["']?([^"');\s]+)["']?\s*\)?[^;]*;`)
+	cssURL    = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)`) })
+	cssImport = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`@import\s+(?:url\(\s*)?["']?([^"');\s]+)["']?\s*\)?[^;]*;`)
+	})
 )
 
 const cssImportDepth = 4
@@ -92,8 +95,8 @@ func (s *snapshot) dataURI(dir, ref string) (string, bool) {
 }
 
 func (s *snapshot) css(dir, text string, depth int) string {
-	text = cssImport.ReplaceAllStringFunc(text, func(match string) string {
-		ref := cssImport.FindStringSubmatch(match)[1]
+	text = cssImport().ReplaceAllStringFunc(text, func(match string) string {
+		ref := cssImport().FindStringSubmatch(match)[1]
 		if !relative(ref) || depth >= cssImportDepth {
 			return match
 		}
@@ -103,8 +106,8 @@ func (s *snapshot) css(dir, text string, depth int) string {
 		}
 		return s.css(filepath.Dir(path), string(data), depth+1)
 	})
-	return cssURL.ReplaceAllStringFunc(text, func(match string) string {
-		groups := cssURL.FindStringSubmatch(match)
+	return cssURL().ReplaceAllStringFunc(text, func(match string) string {
+		groups := cssURL().FindStringSubmatch(match)
 		if uri, ok := s.dataURI(dir, groups[1]+groups[2]+groups[3]); ok {
 			return `url("` + uri + `")`
 		}

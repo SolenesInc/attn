@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -42,9 +43,9 @@ const (
 )
 
 var (
-	artifactNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-	artifactNameRun     = regexp.MustCompile(`[^a-z0-9]+`)
-	artifactHostPattern = regexp.MustCompile(`^(art-[0-9a-z]+)\.localhost$`)
+	artifactNamePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`) })
+	artifactNameRun     = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^a-z0-9]+`) })
+	artifactHostPattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(art-[0-9a-z]+)\.localhost$`) })
 )
 
 type artifactChanged struct {
@@ -106,17 +107,17 @@ func optionalInt(n int) *int {
 
 func artifactName(given, path string) (string, error) {
 	if given != "" {
-		if !artifactNamePattern.MatchString(given) {
+		if !artifactNamePattern().MatchString(given) {
 			return "", command.Refuse(command.CodeBadName, "%q is not an artifact name: lowercase letters, digits and dashes, at most 64", given)
 		}
 		return given, nil
 	}
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	name := strings.Trim(artifactNameRun.ReplaceAllString(strings.ToLower(base), "-"), "-")
+	name := strings.Trim(artifactNameRun().ReplaceAllString(strings.ToLower(base), "-"), "-")
 	if len(name) > 64 {
 		name = strings.Trim(name[:64], "-")
 	}
-	if !artifactNamePattern.MatchString(name) {
+	if !artifactNamePattern().MatchString(name) {
 		return "", command.Refuse(command.CodeBadName, "the file name %q gives no artifact name; pass one", filepath.Base(path))
 	}
 	return name, nil
@@ -322,7 +323,7 @@ func (d *Daemon) runArtifactWithdraw(_ context.Context, c command.Caller, a comm
 }
 
 func artifactHostID(host string) (string, bool) {
-	match := artifactHostPattern.FindStringSubmatch(normalizeWSHost(host))
+	match := artifactHostPattern().FindStringSubmatch(normalizeWSHost(host))
 	if match == nil {
 		return "", false
 	}

@@ -3,9 +3,10 @@
 Wall-clock timing cannot gate a landing on a loaded machine. The only landing
 gate is `TestEveryCommandStartsWithoutPayingForInitItNeverUses`
 (`cmd/attnd/cli_start_stack_test.go`), which caps `GODEBUG=inittrace=1 attn version`
-allocations at `maxPackageInitAllocs` (baseline ~4,303 macOS arm64 on
-2026-12-06, ~4,240 Linux on 2026-11-21; `make lint-go` also bans heavy init
-dependencies by name). Raise
+allocations at `maxPackageInitAllocs` (baseline ~4,346 macOS arm64 on
+2026-12-08, ~4,256 Linux on 2026-12-08; `make lint-go` also bans heavy init
+dependencies by name and package-level `regexp.MustCompile` in the attn
+packages `attn` links). Raise
 the limit only when you can name what the extra init work buys, and record the
 measurement on the constant. For other performance checks, see the
 `verify-perf` skill.

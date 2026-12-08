@@ -265,6 +265,10 @@ lint-go: $(NATIVE_VT_DEP)
 	if printf '%s\n' "$$deps" | grep -E '^github.com/(santhosh-tekuri/jsonschema|prometheus|modelcontextprotocol/go-sdk|google/jsonschema-go)/'; then \
 		echo "attn must not link the packages listed above: every CLI command and agent hook pays for their init on every start" >&2; exit 1; \
 	fi
+	@files=$$(go list -deps -f '{{if .Module}}{{if eq .Module.Path "github.com/victorarias/attn"}}{{$$d := .Dir}}{{range .GoFiles}}{{$$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}' ./cmd/attnd) || exit 1; \
+	if printf '%s\n' "$$files" | xargs grep -nE '^(var [A-Za-z_][A-Za-z0-9_]*|[[:blank:]][A-Za-z_][A-Za-z0-9_]*) += regexp\.MustCompile'; then \
+		echo "attn compiles the package-level regexps listed above at init, on every CLI start: wrap each in sync.OnceValue so it compiles on first use" >&2; exit 1; \
+	fi
 	@importers=$$(go list -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./...) || exit 1; \
 	if printf '%s\n' "$$importers" | grep -v '^github.com/victorarias/attn/internal/script ' | grep 'github.com/buke/quickjs-go'; then \
 		echo "only internal/script may import the QuickJS binding, so attn can replace the binding in one package" >&2; exit 1; \

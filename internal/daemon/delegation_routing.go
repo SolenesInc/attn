@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/git"
@@ -416,7 +417,7 @@ func (d *Daemon) delegationSelection(msg *protocol.DelegateMessage) (string, err
 	return resolved.Selection.Harness, nil
 }
 
-var groupName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+var groupName = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`) })
 
 func (d *Daemon) setMachineGroups(msg *protocol.SetMachineGroupsMessage) error {
 	if err := d.requireDelegationRouting(); err != nil {
@@ -434,7 +435,7 @@ func (d *Daemon) setMachineGroups(msg *protocol.SetMachineGroupsMessage) error {
 	for _, raw := range msg.Groups {
 		name := strings.TrimSpace(raw)
 		switch {
-		case !groupName.MatchString(name):
+		case !groupName().MatchString(name):
 			return protocol.Refuse(protocol.RefusalInvalidInput, "group %q: use letters, digits, '.', '_' and '-', starting with a letter or digit", raw)
 		case reservedRoutingName(name):
 			return protocol.Refuse(protocol.RefusalInvalidInput, "group %q: here, auto and home are reserved", name)
