@@ -32,6 +32,7 @@ type treeBackend interface {
 
 type Watcher struct {
 	root      string
+	onlyFile  string
 	clock     *stepclock.Clock
 	cleanPath func(string) (string, error)
 	onChange  func(paths []string)
@@ -55,18 +56,46 @@ type SelfWrite struct {
 }
 
 func NewWatcher(clock *stepclock.Clock, root string, cleanPath func(string) (string, error), onChange func(paths []string)) (*Watcher, error) {
+	return newWatcher(clock, root, "", cleanPath, onChange)
+}
+
+func NewFileWatcher(clock *stepclock.Clock, filePath string, onChange func(paths []string)) (*Watcher, error) {
+	clean := filepath.Clean(filePath)
+	base := filepath.Base(clean)
+	if base == "." || base == string(filepath.Separator) {
+		return nil, fmt.Errorf("notebook watcher: invalid file path %q", filePath)
+	}
+	matchOnly := func(rel string) (string, error) {
+		if rel == base {
+			return base, nil
+		}
+		return "", fs.ErrInvalid
+	}
+	return newWatcher(clock, filepath.Dir(clean), base, matchOnly, onChange)
+}
+
+func newWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(string) (string, error), onChange func(paths []string)) (*Watcher, error) {
 	clean := filepath.Clean(root)
 	if info, err := os.Stat(clean); err != nil {
 		return nil, fmt.Errorf("notebook watcher: %w", err)
 	} else if !info.IsDir() {
 		return nil, fmt.Errorf("notebook watcher: %s is not a directory", clean)
 	}
-	backend, err := newTreeBackend(clean)
+	var (
+		backend treeBackend
+		err     error
+	)
+	if onlyFile == "" {
+		backend, err = newTreeBackend(clean)
+	} else {
+		backend, err = newFileBackend(filepath.Join(clean, onlyFile))
+	}
 	if err != nil {
 		return nil, err
 	}
 	w := &Watcher{
 		root:       clean,
+		onlyFile:   onlyFile,
 		clock:      clock,
 		cleanPath:  cleanPath,
 		onChange:   onChange,
@@ -137,6 +166,17 @@ func (w *Watcher) loop() {
 }
 
 func (w *Watcher) handleEvent(ev treeEvent, pending map[string]struct{}) {
+	if w.onlyFile != "" {
+		if ev.Rescan {
+			pending[w.onlyFile] = struct{}{}
+			return
+		}
+		rel, err := filepath.Rel(w.root, ev.Path)
+		if err == nil && rel == w.onlyFile {
+			pending[w.onlyFile] = struct{}{}
+		}
+		return
+	}
 	if !w.visible(ev.Path) {
 		return
 	}

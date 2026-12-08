@@ -176,12 +176,16 @@ func (e harnessEvents) Tool(session protocol.SessionID, use harness.ToolUse) err
 }
 
 func (d *Daemon) recordEditedFiles(sessionID protocol.SessionID, paths []string) bool {
+	if len(paths) == 0 {
+		return true
+	}
 	now := time.Now()
 	if monitor := d.sessionMonitor(sessionID); monitor != nil {
 		return monitor.ReportEditedFiles(paths, now, d.awayFromHome(sessionID))
 	}
+	profileID := d.fileActivityProfileID(sessionID)
 	for _, path := range paths {
-		d.store.RecordFileActivity(store.FileActivity{Host: d.store.MachineID(), Path: path, Source: store.FileActivitySourceEdited, SessionID: sessionID, At: now})
+		d.store.RecordFileActivity(store.FileActivity{ProfileID: profileID, Host: d.store.MachineID(), Path: path, Source: store.FileActivitySourceEdited, SessionID: sessionID, At: now})
 		d.liveDocEdited(sessionID, path)
 	}
 	return true

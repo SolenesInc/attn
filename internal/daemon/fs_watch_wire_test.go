@@ -341,3 +341,176 @@ func TestANotebookViewHearsItsProfilesNewFolderAndNotTheOldOne(t *testing.T) {
 		}
 	}
 }
+
+func TestFsWatchSingleFileReportsOnlyNamedFileRejectsNestedAndAvoidsDuplicates(t *testing.T) {
+	w := newFsWorld(t)
+	fileOnly, both := pickerApp(w), pickerApp(w)
+	root := fsDir(t, "single-file")
+	fsWriteFile(t, filepath.Join(root, "target.md"), []byte("initial\n"))
+	fsWriteFile(t, filepath.Join(root, "sibling.md"), []byte("sibling\n"))
+	fsWriteFile(t, filepath.Join(root, "nested", "deep.md"), []byte("deep\n"))
+
+	nested := fsRequest[protocol.FsWatchResultMessage](fileOnly, protocol.EventFsWatchResult, func(id *string) any {
+		return protocol.FsWatchMessage{Cmd: protocol.CmdFsWatch, RequestID: id, Root: fsRoot(root), Path: protocol.Ptr("nested/deep.md")}
+	})
+	if nested.Success {
+		t.Fatalf("expected nested fs_watch path to be rejected, got %+v", nested)
+	}
+
+	watchFile := func(p *testworld.Peer, file string) {
+		t.Helper()
+		res := fsRequest[protocol.FsWatchResultMessage](p, protocol.EventFsWatchResult, func(id *string) any {
+			return protocol.FsWatchMessage{Cmd: protocol.CmdFsWatch, RequestID: id, Root: fsRoot(root), Path: protocol.Ptr(file)}
+		})
+		if !res.Success || protocol.Deref(res.Root) != root {
+			t.Fatalf("watching %s/%s = %+v", root, file, res)
+		}
+	}
+	unwatchFile := func(p *testworld.Peer, file string) {
+		t.Helper()
+		res := fsRequest[protocol.FsUnwatchResultMessage](p, protocol.EventFsUnwatchResult, func(id *string) any {
+			return protocol.FsUnwatchMessage{Cmd: protocol.CmdFsUnwatch, RequestID: id, Root: fsRoot(root), Path: protocol.Ptr(file)}
+		})
+		if !res.Success {
+			t.Fatalf("unwatching %s/%s = %+v", root, file, res)
+		}
+	}
+
+	watchFile(fileOnly, "target.md")
+	fsMustWatch(t, both, root)
+	watchFile(both, "target.md")
+
+	staging := fsDir(t, "staging")
+	atomicReplace := func(name, body string) {
+		t.Helper()
+		tmp := filepath.Join(staging, name)
+		fsWriteFile(t, tmp, []byte(body))
+		if err := os.Rename(tmp, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	initialRead := fsAskRead(fileOnly, root, "target.md")
+	if !initialRead.Success || initialRead.Result == nil {
+		t.Fatalf("reading target.md = %+v", initialRead)
+	}
+	writeMark := len(fileOnly.Log())
+	writeRes := fsAskWrite(fileOnly, root, "target.md", "ui save\n", initialRead.Result.Hash)
+	if !writeRes.Success || writeRes.Result == nil || writeRes.Result.Conflict {
+		t.Fatalf("writing target.md = %+v", writeRes)
+	}
+	testworld.AwaitSince(fileOnly, writeMark, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "ui" && slices.Equal(m.Paths, []string{"target.md"})
+	})
+
+	fsWriteFile(t, filepath.Join(root, "sibling.md"), []byte("sibling edited\n"))
+	fsWriteFile(t, filepath.Join(root, "nested", "deep.md"), []byte("deep edited\n"))
+	fsAwaitChanged(both, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "external" && slices.Contains(m.Paths, "sibling.md")
+	})
+
+	for _, raw := range fileOnly.Log()[writeMark:] {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == root && changed.Origin == "external" && slices.Contains(changed.Paths, "target.md") {
+			t.Fatalf("UI write echoed as external change: %+v", changed)
+		}
+	}
+
+	mark := len(fileOnly.Log())
+	bothMark := len(both.Log())
+	atomicReplace("target.md", "external target\n")
+	ext := testworld.AwaitSince(fileOnly, mark, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "external"
+	})
+	if !slices.Equal(ext.Paths, []string{"target.md"}) {
+		t.Fatalf("single-file watcher heard %v, want only [target.md]", ext.Paths)
+	}
+	for _, raw := range fileOnly.Log() {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == root {
+			if slices.Contains(changed.Paths, "sibling.md") || slices.Contains(changed.Paths, "nested/deep.md") {
+				t.Fatalf("single-file watcher unexpectedly heard unrelated file: %+v", changed)
+			}
+		}
+	}
+
+	atomicReplace("sentinel.md", "flush\n")
+	testworld.AwaitSince(both, bothMark, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "external" && slices.Contains(m.Paths, "sentinel.md")
+	})
+	dupCount := 0
+	for _, raw := range both.Log()[bothMark:] {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == root && changed.Origin == "external" && slices.Contains(changed.Paths, "target.md") {
+			dupCount++
+		}
+	}
+	if dupCount != 1 {
+		t.Fatalf("client holding both root and file watches heard target.md %d times, want 1", dupCount)
+	}
+
+	if unwatched := fsAskUnwatch(both, root); !unwatched.Success {
+		t.Fatalf("unwatching recursive root %s = %+v", root, unwatched)
+	}
+	downgradeMark := len(fileOnly.Log())
+	atomicReplace("target.md", "after root unwatch\n")
+	testworld.AwaitSince(fileOnly, downgradeMark, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "external" && slices.Equal(m.Paths, []string{"target.md"})
+	})
+
+	unwatchFile(fileOnly, "target.md")
+	afterUnwatch := len(fileOnly.Log())
+	bothAfterUnwatch := len(both.Log())
+	atomicReplace("target.md", "after unwatch\n")
+	testworld.AwaitSince(both, bothAfterUnwatch, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "external" && slices.Equal(m.Paths, []string{"target.md"})
+	})
+	fsAskList(fileOnly, "", "")
+	for _, raw := range fileOnly.Log()[afterUnwatch:] {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == root {
+			t.Fatalf("unwatched client still heard %+v", changed)
+		}
+	}
+	unwatchFile(both, "target.md")
+}
+
+func TestFsUnwatchDropsRefAfterFolderBecomesClientsNotebookRoot(t *testing.T) {
+	w, folder := newFsWorldWithAFolderBesideIt(t)
+	app := pickerApp(w)
+	fsWriteFile(t, filepath.Join(folder, "note.md"), []byte("v1\n"))
+	watched := fsRequest[protocol.FsWatchResultMessage](app, protocol.EventFsWatchResult, func(id *string) any {
+		return protocol.FsWatchMessage{Cmd: protocol.CmdFsWatch, RequestID: id, Root: fsRoot(folder), Path: protocol.Ptr("note.md")}
+	})
+	if !watched.Success {
+		t.Fatalf("watching %s/note.md = %+v", folder, watched)
+	}
+	if saved := notebookSetting(app, "notebook.root", folder); !protocol.Deref(saved.Success) {
+		t.Fatalf("setting notebook.root: %s", protocol.Deref(saved.Error))
+	}
+	notebookEffectiveRoot(app, folder)
+	unwatched := fsRequest[protocol.FsUnwatchResultMessage](app, protocol.EventFsUnwatchResult, func(id *string) any {
+		return protocol.FsUnwatchMessage{Cmd: protocol.CmdFsUnwatch, RequestID: id, Root: fsRoot(folder), Path: protocol.Ptr("note.md")}
+	})
+	if !unwatched.Success {
+		t.Fatalf("unwatching %s/note.md = %+v", folder, unwatched)
+	}
+	if saved := notebookSetting(app, "notebook.root", ""); !protocol.Deref(saved.Success) {
+		t.Fatalf("clearing notebook.root: %s", protocol.Deref(saved.Error))
+	}
+	defaultRoot := fsNotebookRoot(t, w)
+	notebookEffectiveRoot(app, defaultRoot)
+	fsAskList(app, "", "")
+	mark := len(app.Log())
+	fsWriteFile(t, filepath.Join(folder, "note.md"), []byte("v2\n"))
+	fsWriteFile(t, filepath.Join(defaultRoot, "sentinel.md"), []byte("s\n"))
+	testworld.AwaitSince(app, mark, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
+		return m.Root == defaultRoot && slices.Contains(m.Paths, "sentinel.md")
+	})
+	for _, raw := range app.Log()[mark:] {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == folder {
+			t.Fatalf("leaked fs_watch still delivered %+v after unwatch and notebook.root change", changed)
+		}
+	}
+}

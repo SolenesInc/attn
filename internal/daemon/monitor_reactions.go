@@ -184,11 +184,17 @@ func (d *Daemon) reactFileReports(session protocol.SessionID, previous, view ses
 			sentWhileBridged = append(sentWhileBridged, path)
 		}
 	}
+	profileID := ""
+	profileLoaded := false
 	for path, report := range view.EditedFiles.Entries {
 		if previous.EditedFiles.Entries[path].Same(report) {
 			continue
 		}
-		activity := store.FileActivity{Host: d.machineFor(host).ID(), Path: path, Source: store.FileActivitySourceEdited, SessionID: session, At: report.At}
+		if !profileLoaded {
+			profileID = d.fileActivityProfileID(session)
+			profileLoaded = true
+		}
+		activity := store.FileActivity{ProfileID: profileID, Host: d.machineFor(host).ID(), Path: path, Source: store.FileActivitySourceEdited, SessionID: session, At: report.At}
 		if report.AwayFromHome {
 			d.store.CatchUpFileActivity(activity)
 		} else {

@@ -331,7 +331,7 @@ impl Attribution {
 
     /// The edit whose card shows: while the user writes, the unreviewed edit at the caret, or
     /// any edit there while Alt is held; else the one the next-review key moved to.
-    fn carded(&self, editor: &Editor) -> Option<&str> {
+    pub(super) fn carded(&self, editor: &Editor) -> Option<&str> {
         if !editor.focused {
             return self.chosen.as_deref();
         }

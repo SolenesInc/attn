@@ -272,15 +272,15 @@ type Daemon struct {
 	notebookMu          sync.Mutex
 	notebookStores      map[string]*notebook.Store
 	rootWatcherMu       sync.Mutex
-	rootWatch           func(*stepclock.Clock, string, func([]string)) (*notebook.Watcher, error)
+	fsWatch             func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error)
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
 	processes           *machinevitals.Processes
-	rootWatchers        map[string]*notebook.Watcher
+	rootWatchers        map[fsWatchKey]*notebook.Watcher
 	fsMu                sync.Mutex
 	fsStores            map[string]*fsdoc.Store
 	fsWatchMu           sync.Mutex
-	fsWatchRefs         map[string]map[*wsClient]int
+	fsWatchRefs         map[fsWatchKey]map[*wsClient]int
 	pendingInitialWS    map[*wsClient]struct{}
 	gitHubHostsKnown    chan struct{}
 	startedOnce         sync.Once
@@ -543,7 +543,7 @@ func New(socketPath string) *Daemon {
 	d := &Daemon{
 		recentFileStat:      os.Stat,
 		notebookSyncWatch:   true,
-		rootWatch:           openRootWatch,
+		fsWatch:             openFsWatch,
 		listenAgentSocket:   unixsock.ListenAtomically,
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),

@@ -116,16 +116,18 @@ pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
         state.notebook.visited_for(&profile),
         base_root.as_deref(),
     );
+    let mut query = TextEdit::new("");
+    query.focused = true;
     state.notebook.revision += 1;
     state.notebook.finder = Some(Finder {
         surface: id.clone(),
-        query: TextEdit::new(""),
+        query,
         files: None,
         recents: initial_recents,
         current,
         highlighted: 0,
     });
-    tx.focus(FIELD, false);
+    tx.focus_when_shown(FIELD, false);
     let index_id = id.clone();
     state.ask(
         move |request_id| FsIndexMessage {
@@ -208,7 +210,7 @@ pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
 pub(crate) fn take_keyboard(state: &State, tile: &str, tx: &mut Tx) {
     let over = |f: &Finder| matches!(&f.surface, SurfaceId::Tile(t) if t == tile);
     if state.notebook.finder.as_ref().is_some_and(over) {
-        tx.focus(FIELD, false);
+        tx.focus_when_shown(FIELD, false);
     }
 }
 

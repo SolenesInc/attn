@@ -637,6 +637,7 @@ pub(crate) fn activate_pressed(state: &mut State, desktop: &str, leaf: &str, tx:
         tx.blur();
     }
     hold_keyboard(state, desktop, leaf);
+    crate::notebook::finder_takes_keyboard(state, leaf, tx);
     if !is_active(state, desktop, leaf) {
         show_leaf_only(state, desktop, leaf, true, tx);
     }

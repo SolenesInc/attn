@@ -1874,14 +1874,19 @@ func openSessionProfileID(tx *sql.Tx, sessionID protocol.SessionID) (string, err
 }
 
 func (s *Store) SessionProfileID(sessionID protocol.SessionID) (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if row, ok := s.sessions[sessionID]; ok && row != nil && row.ProfileID != "" {
+		return row.ProfileID, nil
+	}
+	if s.db == nil {
+		return "", profiles.Errorf(profiles.CodeNotFound, "session %q does not exist", sessionID)
+	}
 	var profileID string
-	err := s.profilesTx(func(tx *sql.Tx, _ string) error {
-		err := tx.QueryRow(`SELECT profile_id FROM sessions WHERE id = ?`, sessionID).Scan(&profileID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return profiles.Errorf(profiles.CodeNotFound, "session %q does not exist", sessionID)
-		}
-		return err
-	})
+	err := s.db.QueryRow(`SELECT profile_id FROM sessions WHERE id = ?`, sessionID).Scan(&profileID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", profiles.Errorf(profiles.CodeNotFound, "session %q does not exist", sessionID)
+	}
 	return profileID, err
 }
 

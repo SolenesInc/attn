@@ -80,7 +80,7 @@ pub(crate) fn open_fullscreen(state: &mut State, tx: &mut Tx) {
 }
 
 fn start_fullscreen(state: &mut State, tx: &mut Tx) {
-    let changes = changes_of(state, None);
+    let changes = changes_of(state, None, None);
     state.notebook.fullscreen = Some(Surface::new(None, notebook_root(state), changes));
     let id = SurfaceId::Fullscreen;
     io::list(state, &id, "", tx);
@@ -397,19 +397,47 @@ fn tile_root(state: &State) -> Option<String> {
         .then_some(directory)
 }
 
-/// How many times files under `root` changed, the notebook's when `root` is `None`.
-fn changes_of(state: &State, root: Option<&str>) -> u64 {
-    let key = match root {
-        Some(root) => state
+pub(super) fn watch_file(surface: &Surface) -> Option<String> {
+    surface
+        .pinned
+        .then(|| surface.path())
+        .flatten()
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+}
+
+pub(super) fn resolved_watch_root(state: &State, root: &str, pinned_file: Option<&str>) -> String {
+    let from_file = pinned_file.and_then(|file| {
+        state
             .notebook
             .watches
-            .get(root)
-            .cloned()
-            .flatten()
-            .unwrap_or_else(|| root.to_owned()),
-        None => notebook_root(state).unwrap_or_default(),
-    };
-    state.facts.file_changes.get(&key).copied().unwrap_or(0)
+            .get(&(root.to_owned(), Some(file.to_owned())))
+            .and_then(Option::as_deref)
+    });
+    from_file
+        .or_else(|| {
+            state
+                .notebook
+                .watches
+                .get(&(root.to_owned(), None))
+                .and_then(Option::as_deref)
+        })
+        .unwrap_or(root)
+        .to_owned()
+}
+
+fn changes_of(state: &State, root: Option<&str>, pinned_external_file: Option<&str>) -> u64 {
+    match (root, pinned_external_file.filter(|p| !p.is_empty())) {
+        (Some(_), Some(_)) => state.facts.file_change_events.seq,
+        (Some(root), None) => {
+            let key = resolved_watch_root(state, root, None);
+            state.facts.file_changes.get(&key).copied().unwrap_or(0)
+        }
+        (None, _) => {
+            let key = notebook_root(state).unwrap_or_default();
+            state.facts.file_changes.get(&key).copied().unwrap_or(0)
+        }
+    }
 }
 
 /// The tiles this window shows in the editor: folder `notebook` tiles and `markdown` tiles in
@@ -527,7 +555,11 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
             continue;
         }
         changed = true;
-        let changes = changes_of(state, params.root.as_deref());
+        let changes = changes_of(
+            state,
+            params.root.as_deref(),
+            pinned.then_some(params.path.as_deref()).flatten(),
+        );
         let mut surface = Surface::new(params.root.clone(), notebook_root(state), changes);
         surface.pinned = pinned;
         let returning = state
@@ -652,42 +684,53 @@ fn show_settled(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Watches each folder an on-screen tile reads outside the notebook, and stops watching the
-/// ones no tile reads.
+/// Watches each folder or pinned single file an on-screen tile reads outside the notebook, and
+/// stops watching the ones no tile reads.
 fn follow_watches(state: &mut State, tx: &mut Tx) -> bool {
     let notebook = notebook_root(state);
-    let wanted: Vec<String> = state
+    let wanted: Vec<(String, Option<String>)> = state
         .notebook
         .tiles
         .values()
-        .filter_map(|s| s.root.clone())
-        .filter(|r| Some(r) != notebook.as_ref())
+        .filter_map(|s| {
+            let root = s.root.clone()?;
+            if Some(&root) == notebook.as_ref() {
+                return None;
+            }
+            if s.pinned {
+                let file = watch_file(s)?;
+                Some((root, Some(file)))
+            } else {
+                Some((root, None))
+            }
+        })
         .collect();
-    let stale: Vec<(String, Option<String>)> = state
+    let stale: Vec<_> = state
         .notebook
         .watches
         .iter()
-        .filter(|(root, _)| !wanted.contains(root))
-        .map(|(r, resolved)| (r.clone(), resolved.clone()))
+        .filter(|(key, _)| !wanted.contains(key))
+        .map(|(k, resolved)| (k.clone(), resolved.clone()))
         .collect();
     let mut changed = false;
-    for (root, resolved) in stale {
-        state.notebook.watches.remove(&root);
+    for (key, resolved) in stale {
+        state.notebook.watches.remove(&key);
         if let Some(resolved) = resolved {
-            unwatch(state, resolved, tx);
+            unwatch(state, resolved, key.1, tx);
         }
         changed = true;
     }
-    for root in wanted {
-        if state.notebook.watches.contains_key(&root) {
+    for key in wanted {
+        if state.notebook.watches.contains_key(&key) {
             continue;
         }
-        state.notebook.watches.insert(root.clone(), None);
+        state.notebook.watches.insert(key.clone(), None);
         changed = true;
-        let asked = root.clone();
+        let (asked_root, asked_path) = key.clone();
         state.ask(
             move |request_id| FsWatchMessage {
-                root: Some(asked),
+                root: Some(asked_root),
+                path: asked_path,
                 request_id: Some(request_id),
                 ..FsWatchMessage::new()
             },
@@ -700,9 +743,9 @@ fn follow_watches(state: &mut State, tx: &mut Tx) -> bool {
                 else {
                     return;
                 };
-                match state.notebook.watches.get_mut(&root) {
+                match state.notebook.watches.get_mut(&key) {
                     Some(slot) => *slot = Some(resolved),
-                    None => unwatch(state, resolved, tx),
+                    None => unwatch(state, resolved, key.1, tx),
                 }
             },
             tx,
@@ -711,10 +754,11 @@ fn follow_watches(state: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-fn unwatch(state: &mut State, root: String, tx: &mut Tx) {
+fn unwatch(state: &mut State, root: String, path: Option<String>, tx: &mut Tx) {
     state.ask(
         move |request_id| FsUnwatchMessage {
             root: Some(root),
+            path,
             request_id: Some(request_id),
             ..FsUnwatchMessage::new()
         },
@@ -770,8 +814,39 @@ fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     let Some(surface) = state.notebook.surface(id) else {
         return false;
     };
-    let now = changes_of(state, surface.root.as_deref());
-    if now == surface.changes {
+    let (now, affected) = match (
+        surface.root.as_deref(),
+        surface
+            .pinned
+            .then(|| surface.path())
+            .flatten()
+            .filter(|p| !p.is_empty()),
+    ) {
+        (Some(root), Some(file)) => {
+            let seq = state.facts.file_change_events.seq;
+            if seq == surface.changes {
+                return false;
+            }
+            let resolved = resolved_watch_root(state, root, Some(file));
+            let hit =
+                state
+                    .facts
+                    .file_change_events
+                    .file_changed_since(&resolved, file, surface.changes);
+            (seq, hit)
+        }
+        (root, _) => {
+            let now = changes_of(state, root, None);
+            if now == surface.changes {
+                return false;
+            }
+            (now, true)
+        }
+    };
+    if !affected {
+        if let Some(surface) = state.notebook.surface_mut(id) {
+            surface.changes = now;
+        }
         return false;
     }
     let pinned = surface.pinned;

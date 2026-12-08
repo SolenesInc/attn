@@ -314,7 +314,7 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 	if err != nil {
 		return "", "", found, err
 	}
-	d.store.RecordFileActivity(store.FileActivity{Host: d.machineFor(host).ID(), Path: document.path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: time.Now()})
+	d.store.RecordFileActivity(store.FileActivity{ProfileID: location.profileID, Host: d.machineFor(host).ID(), Path: document.path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: time.Now()})
 	return desktop.ID, tileID, found, nil
 }
 
@@ -488,11 +488,27 @@ func (d *Daemon) receiveSentFile(sessionID protocol.SessionID, path string, at t
 	d.store.RecordFileActivity(d.sentFileActivity(sessionID, host, path, at))
 }
 
+func (d *Daemon) fileActivityProfileID(sessionID protocol.SessionID) string {
+	if sessionID == "" {
+		return ""
+	}
+	profileID, err := d.store.SessionProfileID(sessionID)
+	if err != nil {
+		return ""
+	}
+	return profileID
+}
+
 func (d *Daemon) sentFileActivity(sessionID protocol.SessionID, host, path string, at time.Time) store.FileActivity {
+	profileID := ""
 	if location, err := d.currentAgent(sessionID); err == nil {
 		sessionID = location.sessionID
+		profileID = location.profileID
 	}
-	return store.FileActivity{Host: d.machineFor(host).ID(), Path: path, Source: store.FileActivitySourceOpened, SessionID: sessionID, At: at}
+	if profileID == "" {
+		profileID = d.fileActivityProfileID(sessionID)
+	}
+	return store.FileActivity{ProfileID: profileID, Host: d.machineFor(host).ID(), Path: path, Source: store.FileActivitySourceOpened, SessionID: sessionID, At: at}
 }
 
 func (d *Daemon) handleOpenMarkdownWS(client *wsClient, msg *protocol.OpenMarkdownMessage) {

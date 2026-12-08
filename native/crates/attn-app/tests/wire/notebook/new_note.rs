@@ -268,7 +268,18 @@ fn an_empty_desktops_launcher_writes_a_note_and_goes_back_to_places() {
         world.daemon.sent_of("fs_write")[0]["path"],
         json!("writing-inbox/launch-post.md")
     );
-    assert_eq!(world.daemon.sent_of("open_markdown").len(), 1);
+    let opened = world.daemon.sent_of("open_markdown");
+    assert_eq!(opened.len(), 1);
+    assert_eq!(
+        opened[0]["path"],
+        json!(format!("{NOTEBOOK}/writing-inbox/launch-post.md"))
+    );
+    assert_eq!(opened[0]["mode"], json!("edit"));
+    assert!(
+        opened[0].get("session_id").is_none(),
+        "empty desktop launcher omits session_id: {:?}",
+        opened[0]
+    );
     assert!(
         world
             .screen()
@@ -276,4 +287,85 @@ fn an_empty_desktops_launcher_writes_a_note_and_goes_back_to_places() {
             .is_none(),
         "the launcher leaves the Note kind"
     );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn picking_an_existing_read_mode_note_switches_it_to_edit_and_leaves_review_doc_in_read() {
+    let plain_rel = "knowledge/index.md";
+    let plain_full = format!("{NOTEBOOK}/{plain_rel}");
+    let review_rel = "writing-inbox/pr-review.md";
+    let review_full = format!("{NOTEBOOK}/{review_rel}");
+    let disk = Disk::with(&[
+        (plain_rel, INDEX),
+        (review_rel, "---\nattn: review\n---\n# Review\n"),
+    ]);
+    let read_plain = json!({
+        "type": "tile",
+        "tile_id": "m-plain",
+        "tile_kind": "markdown",
+        "tile_params": plain_full,
+        "tile_session_id": "s-a",
+    });
+    let read_review = json!({
+        "type": "tile",
+        "tile_id": "m-review",
+        "tile_kind": "markdown",
+        "tile_params": review_full,
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), read_plain, read_review])));
+    serve_index(&world, &disk);
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m-plain".into(),
+        tile_kind: "markdown".into(),
+        path: plain_full.clone(),
+        content: INDEX.into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m-review".into(),
+        tile_kind: "markdown".into(),
+        path: review_full.clone(),
+        content: "---\nattn: review\n---\n# Review\n".into(),
+        review: Some(attn_protocol::ReviewBundle::default()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    run(&mut world, "note.new");
+    name_note(&mut world, "Index");
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
+    let shown = world.daemon.sent_of("desktop_show_leaf");
+    assert!(
+        shown.iter().any(|m| m["leaf_id"] == json!("m-plain")),
+        "existing read-mode tile is shown: {shown:?}"
+    );
+    let updated = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0]["tile_id"], json!("m-plain"));
+    let parsed: Value = serde_json::from_str(updated[0]["tile_params"].as_str().unwrap()).unwrap();
+    assert_eq!(parsed, json!({ "path": plain_full, "mode": "edit" }));
+
+    run(&mut world, "note.new");
+    name_note(&mut world, "Pr review");
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
+    assert!(
+        world
+            .daemon
+            .sent_of("desktop_show_leaf")
+            .iter()
+            .any(|m| m["leaf_id"] == json!("m-review")),
+        "existing review tile is shown"
+    );
+    assert_eq!(
+        world.daemon.sent_of("desktop_update_tile").len(),
+        1,
+        "review document must stay in Read mode when picked from Note launcher"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
 }

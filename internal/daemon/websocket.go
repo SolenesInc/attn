@@ -1140,10 +1140,14 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		})
 	case protocol.CmdFsWatch:
 		fsWatch := msg.(*protocol.FsWatchMessage)
-		d.life.Go("handleFsWatch", func() { d.handleFsWatch(client, protocol.Deref(fsWatch.RequestID), protocol.Deref(fsWatch.Root)) })
+		d.life.Go("handleFsWatch", func() {
+			d.handleFsWatch(client, protocol.Deref(fsWatch.RequestID), protocol.Deref(fsWatch.Root), protocol.Deref(fsWatch.Path))
+		})
 	case protocol.CmdFsUnwatch:
 		fsUnwatch := msg.(*protocol.FsUnwatchMessage)
-		d.life.Go("handleFsUnwatch", func() { d.handleFsUnwatch(client, protocol.Deref(fsUnwatch.RequestID), protocol.Deref(fsUnwatch.Root)) })
+		d.life.Go("handleFsUnwatch", func() {
+			d.handleFsUnwatch(client, protocol.Deref(fsUnwatch.RequestID), protocol.Deref(fsUnwatch.Root), protocol.Deref(fsUnwatch.Path))
+		})
 	case protocol.CmdFsIndex:
 		fsIndex := msg.(*protocol.FsIndexMessage)
 		d.life.Go("handleFsIndex", func() {

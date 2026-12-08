@@ -66,6 +66,8 @@ pub(crate) struct Editor {
     pub(crate) focused: bool,
     /// The width rows wrap at, in points, as the editor last laid out.
     pub(crate) width: f32,
+    /// The full width of the editor's page container, in points, as last laid out.
+    pub(crate) page_width: f32,
     /// The room the page leaves before the lines, where the caret's block hangs its marks when
     /// they fit; none on a page too narrow for a gutter. Set with `width`, as laid out.
     pub(crate) gutter: f32,
@@ -101,6 +103,7 @@ impl Editor {
             doc,
             focused: false,
             width: 600.0,
+            page_width: 600.0,
             gutter: 0.0,
             preedit: None,
             toggling: false,

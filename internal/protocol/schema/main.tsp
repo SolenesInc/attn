@@ -1969,23 +1969,27 @@ model FsExistsMessage {
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
-// Subscribe this client to fs_changed broadcasts for a root: starts a live
-// watcher on first subscriber, refcounted per client so multiple subscribers (or
-// repeat calls) share one watcher. The notebook root is always watched already,
-// so fs_watch on it is a success no-op. Pair with fs_unwatch when the client no
-// longer needs live updates for that root.
+// Subscribe this client to fs_changed broadcasts for a root or one direct-child
+// file under it. Starts a live watcher on the first subscriber for each
+// (root, path) pair (reusing an active recursive watcher on root when present),
+// refcounted per client so multiple subscribers or repeat calls share one
+// watcher. The notebook root is always watched already, so a valid fs_watch on
+// it is a success no-op. Pair with fs_unwatch using the same root and path when
+// the client no longer needs live updates.
 model FsWatchMessage {
   cmd: "fs_watch";
   root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
+  path?: string; // Direct-child filename within root to watch non-recursively (no "/" or leading "."). Omitted or empty watches root recursively.
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
-// Drop this client's subscription from fs_watch. The watcher for a root closes
-// once no client holds it open (including on client disconnect). Unwatching a
-// root this client never watched is a success no-op.
+// Drop this client's subscription from fs_watch for a (root, path) pair. The
+// watcher closes once no client holds it open (including on client disconnect).
+// Unwatching a pair this client never watched is a success no-op.
 model FsUnwatchMessage {
   cmd: "fs_unwatch";
   root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
+  path?: string; // Direct-child filename passed to fs_watch. Omitted or empty unwatches only a recursive root watch.
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -10507,11 +10511,13 @@ model FsIndexResultMessage {
   truncated: boolean;
 }
 
-// Broadcast when files under the root change. origin is agent|ui|external. Fires
-// for every changed path regardless of file type: under the notebook root this
-// rides the always-on notebook watcher and attn's own notebook writes; under any
-// other root it fires only while at least one client holds that root open via
-// fs_watch.
+// Broadcast when files under the root change. origin is agent|ui|external. Under
+// the notebook root this rides the always-on notebook watcher and attn's own
+// notebook writes for every changed path regardless of file type. Under any
+// other root it fires only while the client holds a subscription via fs_watch:
+// a recursive root watch receives every changed path, while a single-file watch
+// (path set) receives only events matching that filename (deduplicated when the
+// client also holds a recursive watch on root or reads it as its notebook root).
 model FsChangedMessage {
   event: "fs_changed";
   paths: string[];

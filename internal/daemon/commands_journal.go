@@ -43,6 +43,7 @@ func (d *Daemon) runJournalAppend(_ context.Context, c command.Caller, a command
 	}
 	record := func() {
 		d.store.RecordFileActivity(store.FileActivity{
+			ProfileID: profileID,
 			Host:      d.store.MachineID(),
 			Path:      filepath.Join(nbStore.Root(), filepath.FromSlash(rel)),
 			Source:    store.FileActivitySourceEdited,

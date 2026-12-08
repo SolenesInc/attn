@@ -314,7 +314,9 @@ fn document(id: &SurfaceId, surface: &Surface, files_open: bool, mut bar: Bar, t
     let open = surface.open();
     let title = open.map_or_else(|| root_name(surface), |o| note_title(&o.path));
     let mut sheet = Sheet::new(key(id, "document.sheet"), title.clone()).manuscript();
-    if !surface.pinned {
+    if surface.pinned {
+        sheet = sheet.headless();
+    } else {
         sheet = sheet
             .head(path_bar(
                 id,

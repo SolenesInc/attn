@@ -258,6 +258,20 @@ pub(crate) fn beside(editor: &Editor) -> bool {
     editor.gutter >= CARD_W + CARD_GAP
 }
 
+/// Whether the right margin currently holds any card or selection chip beside the text.
+pub(crate) fn has_side_cards(editor: &Editor) -> bool {
+    if !beside(editor) {
+        return false;
+    }
+    let margin = &editor.margin;
+    !margin.suggestions.is_empty()
+        || margin.asking.as_ref().is_some_and(|a| a.of.is_none())
+        || selected_range(editor)
+            .filter(|_| editor.focused || margin.menu)
+            .is_some()
+        || editor.attribution.carded(editor).is_some()
+}
+
 /// One card the margin shows: where it is anchored, the line it sits under on a narrow page,
 /// and whether it holds the keyboard.
 struct Placed {

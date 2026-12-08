@@ -187,6 +187,8 @@ pub struct Facts {
     /// Rises for a root, the resolved absolute folder, each time the daemon says files under it
     /// changed.
     pub file_changes: Arc<BTreeMap<String, u64>>,
+    /// Bounded recent `fs_changed` batches for single-file pinned surfaces.
+    pub file_change_events: Arc<FileChangeEvents>,
     /// Rises each time the daemon says its background tasks changed.
     pub tasks_changed: u64,
     /// Rises each time the daemon says the delegation preferences changed.
@@ -286,6 +288,45 @@ impl WorktreePushes {
             .collect();
         news.sort_by_key(|(at, _)| *at);
         Some(news.into_iter().map(|(_, push)| push).collect())
+    }
+}
+
+/// Far past the `fs_changed` batches (debounced at 400 ms) between frames; matches [`CLOSES_KEPT`].
+pub const FILE_CHANGES_KEPT: usize = 64;
+/// Above this many paths in one `fs_changed` batch (e.g. a directory rescan), record a coarse
+/// root rescan so bounded memory holds even on large repository events.
+pub const FILE_CHANGE_PATHS_CAP: usize = 64;
+
+#[derive(Clone)]
+pub struct FileChangeBatch {
+    pub root: String,
+    pub paths: Option<Vec<String>>,
+}
+
+#[derive(Clone, Default)]
+pub struct FileChangeEvents {
+    pub seq: u64,
+    pub recent: Vec<FileChangeBatch>,
+}
+
+impl FileChangeEvents {
+    pub fn file_changed_since(&self, root: &str, path: &str, seen: u64) -> bool {
+        if self.seq <= seen {
+            return false;
+        }
+        let Ok(missed) = usize::try_from(self.seq - seen) else {
+            return true;
+        };
+        let Some(from) = self.recent.len().checked_sub(missed) else {
+            return true;
+        };
+        self.recent[from..].iter().any(|batch| {
+            batch.root == root
+                && match &batch.paths {
+                    None => true,
+                    Some(paths) => paths.iter().any(|p| p == path),
+                }
+        })
     }
 }
 
@@ -1231,11 +1272,24 @@ impl Store {
         });
     }
 
-    pub(crate) fn files_changed(&self, root: String) {
+    pub(crate) fn files_changed(&self, root: String, paths: Vec<String>) {
         self.change(|facts| {
             *Arc::make_mut(&mut facts.file_changes)
-                .entry(root)
+                .entry(root.clone())
                 .or_default() += 1;
+            let events = Arc::make_mut(&mut facts.file_change_events);
+            events.seq += 1;
+            let kept = if paths.len() > FILE_CHANGE_PATHS_CAP || paths.iter().any(|p| p == ".") {
+                None
+            } else {
+                Some(paths)
+            };
+            events.recent.push(FileChangeBatch { root, paths: kept });
+            if let Some(excess) = events.recent.len().checked_sub(FILE_CHANGES_KEPT)
+                && excess > 0
+            {
+                events.recent.drain(..excess);
+            }
             Slices::FILES
         });
     }

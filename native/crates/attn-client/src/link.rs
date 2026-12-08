@@ -1209,7 +1209,7 @@ impl Task {
             }
             "fs_changed" => {
                 let message: FsChangedMessage = parse(&header.event, text)?;
-                self.store.files_changed(message.root);
+                self.store.files_changed(message.root, message.paths);
                 None
             }
             "worktree_state_changed" => {

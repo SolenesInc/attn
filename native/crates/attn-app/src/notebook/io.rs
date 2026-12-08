@@ -18,16 +18,12 @@ pub(crate) const PREFERRED: [&str; 2] = ["knowledge/index.md", "index.md"];
 
 /// The `root` a request carries: none for the notebook, else the folder the surface reads.
 pub(crate) fn root(state: &State, surface: &Surface) -> Option<String> {
-    let root = surface.root.clone()?;
-    Some(
-        state
-            .notebook
-            .watches
-            .get(&root)
-            .cloned()
-            .flatten()
-            .unwrap_or(root),
-    )
+    let root = surface.root.as_deref()?;
+    Some(super::resolved_watch_root(
+        state,
+        root,
+        super::watch_file(surface).as_deref(),
+    ))
 }
 
 fn root_of(state: &State, id: &SurfaceId) -> Option<String> {

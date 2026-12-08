@@ -187,6 +187,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             ),
             (
                 state.notebook.revision,
+                state.notebook.finder.as_ref().map(|f| f.query.focused),
                 state.browser.revision(),
                 desk.launch_tiles.revision(),
                 desktop.map(|d| crate::launch_tile::reads(facts, d)),

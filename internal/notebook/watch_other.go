@@ -12,21 +12,36 @@ import (
 )
 
 type notifyBackend struct {
-	watcher *fsnotify.Watcher
-	changes chan treeEvent
-	done    chan struct{}
-	stopped chan struct{}
+	watcher   *fsnotify.Watcher
+	recursive bool
+	changes   chan treeEvent
+	done      chan struct{}
+	stopped   chan struct{}
 }
 
 func newTreeBackend(root string) (treeBackend, error) {
+	return newNotifyBackend(root, true)
+}
+
+func newFileBackend(filePath string) (treeBackend, error) {
+	return newNotifyBackend(filepath.Dir(filePath), false)
+}
+
+func newNotifyBackend(root string, recursive bool) (treeBackend, error) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
 	}
-	b := &notifyBackend{watcher: watcher, changes: make(chan treeEvent), done: make(chan struct{}), stopped: make(chan struct{})}
-	if err := b.addTree(root); err != nil {
+	b := &notifyBackend{watcher: watcher, recursive: recursive, changes: make(chan treeEvent), done: make(chan struct{}), stopped: make(chan struct{})}
+	var addErr error
+	if recursive {
+		addErr = b.addTree(root)
+	} else {
+		addErr = b.watcher.Add(root)
+	}
+	if addErr != nil {
 		_ = watcher.Close()
-		return nil, err
+		return nil, addErr
 	}
 	go b.loop()
 	return b, nil
@@ -71,7 +86,7 @@ func (b *notifyBackend) loop() {
 				return
 			}
 			change := treeEvent{Path: ev.Name}
-			if ev.Op&(fsnotify.Create|fsnotify.Chmod) != 0 {
+			if b.recursive && ev.Op&(fsnotify.Create|fsnotify.Chmod) != 0 {
 				if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
 					if strings.HasPrefix(filepath.Base(ev.Name), ".") {
 						continue

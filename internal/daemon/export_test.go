@@ -71,7 +71,7 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 		if terminals != nil {
 			d.listenAgentSocket = terminals.ListenAgentSocket
 		}
-		d.rootWatch = func(*stepclock.Clock, string, func([]string)) (*notebook.Watcher, error) { return nil, nil }
+		d.fsWatch = func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error) { return nil, nil }
 	}
 	d.listener = unix
 	d.httpListener = ws

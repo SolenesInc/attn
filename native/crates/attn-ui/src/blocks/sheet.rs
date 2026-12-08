@@ -19,6 +19,7 @@ pub struct Sheet {
     aside: Vec<El>,
     close: Option<El>,
     head: Option<El>,
+    headless: bool,
     strip: bool,
     top: Option<El>,
     top_floor: Option<f32>,
@@ -49,6 +50,7 @@ impl Sheet {
             aside: Vec::new(),
             close: None,
             head: None,
+            headless: false,
             strip: false,
             top: None,
             top_floor: None,
@@ -235,44 +237,52 @@ impl Sheet {
         self
     }
 
+    /// Omit the sheet's header row while keeping its title as the accessible label.
+    pub fn headless(mut self) -> Self {
+        self.headless = true;
+        self
+    }
+
     pub fn build(self, t: &Tokens) -> El {
         let key = self.key;
         let label = self.title.text();
-        let title = match self.head {
-            Some(head) => head.grow(1.0).min_w(0.0),
-            None => words(self.title, Type::PageTitle, t.text_primary)
-                .role("heading")
-                .label(label.clone())
-                .truncate()
-                .min_w(0.0),
-        };
-        let title = match self.badge {
-            Some(badge) => door::gap(row().items_center(), Space::S8)
-                .grow(1.0)
-                .min_w(0.0)
-                .child(title.shrink())
-                .child(badge),
-            None => title.grow(1.0),
-        };
-        let header = door::gap(row().w_full().items_center(), Space::S8)
-            .key(format!("{key}.header"))
-            .min_h(door::line_height(Type::PageTitle))
-            .child(title)
-            .children(self.aside)
-            .children(self.close);
         let rule = |e: El, sides: [f32; 4]| match self.manuscript {
             true => e,
             false => e.border_sides(sides, t.border_subtle),
         };
-        let header = if self.strip {
-            door::sides(header, Space::S8, Space::S16)
-                .h(Space::S16.pt() + Size::Compact.height() + Space::S12.pt())
-        } else if self.manuscript {
-            door::frame(header, Space::S8, Space::S12, Space::S8)
-        } else {
-            door::frame(header, Space::S16, Space::S16, Space::S12)
-        };
-        let header = rule(header, [0.0, 0.0, 1.0, 0.0]);
+        let header = (!self.headless).then(|| {
+            let title = match self.head {
+                Some(head) => head.grow(1.0).min_w(0.0),
+                None => words(self.title, Type::PageTitle, t.text_primary)
+                    .role("heading")
+                    .label(label.clone())
+                    .truncate()
+                    .min_w(0.0),
+            };
+            let title = match self.badge {
+                Some(badge) => door::gap(row().items_center(), Space::S8)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(title.shrink())
+                    .child(badge),
+                None => title.grow(1.0),
+            };
+            let header = door::gap(row().w_full().items_center(), Space::S8)
+                .key(format!("{key}.header"))
+                .min_h(door::line_height(Type::PageTitle))
+                .child(title)
+                .children(self.aside)
+                .children(self.close);
+            let header = if self.strip {
+                door::sides(header, Space::S8, Space::S16)
+                    .h(Space::S16.pt() + Size::Compact.height() + Space::S12.pt())
+            } else if self.manuscript {
+                door::frame(header, Space::S8, Space::S12, Space::S8)
+            } else {
+                door::frame(header, Space::S16, Space::S16, Space::S12)
+            };
+            rule(header, [0.0, 0.0, 1.0, 0.0])
+        });
         let room_key = format!("{key}.room");
         let top_key = format!("{key}.top");
         let top_height = self

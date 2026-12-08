@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "d527baaeac88";
+pub const PROTOCOL_VERSION: &str = "09ca3b57e81c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5708,6 +5708,8 @@ impl FsReadResultMessage {
 pub struct FsUnwatchMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
@@ -5745,6 +5747,8 @@ impl FsUnwatchResultMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FsWatchMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -36,8 +36,9 @@ type HostPath struct {
 	Path string
 }
 
-// FileActivity is one open or edit of a file, on the machine whose id is Host.
+// FileActivity is one open or edit of a file, on the machine whose id is Host, scoped to ProfileID.
 type FileActivity struct {
+	ProfileID string
 	Host      string
 	Path      string
 	Source    string
@@ -58,7 +59,7 @@ func (s *Store) CatchUpFileActivity(activity FileActivity) {
 }
 
 func (s *Store) recordFileActivity(activity FileActivity, onlyNewer bool) {
-	if activity.Path == "" || activity.Source == "" {
+	if activity.ProfileID == "" || activity.Path == "" || activity.Source == "" {
 		return
 	}
 
@@ -76,8 +77,8 @@ func (s *Store) recordFileActivity(activity FileActivity, onlyNewer bool) {
 	use := 1.0
 	var stored float64
 	var storedAt string
-	err := s.db.QueryRow("SELECT use_score, last_at FROM file_activity WHERE host = ? AND path = ? AND source = ?",
-		activity.Host, activity.Path, activity.Source).Scan(&stored, &storedAt)
+	err := s.db.QueryRow("SELECT use_score, last_at FROM file_activity WHERE profile_id = ? AND host = ? AND path = ? AND source = ?",
+		activity.ProfileID, activity.Host, activity.Path, activity.Source).Scan(&stored, &storedAt)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -99,29 +100,38 @@ func (s *Store) recordFileActivity(activity FileActivity, onlyNewer bool) {
 		}
 	}
 	s.execLog(`
-		INSERT INTO file_activity (host, path, source, session_id, last_at, count, use_score)
-		VALUES (?, ?, ?, ?, ?, 1, ?)
-		ON CONFLICT(host, path, source) DO UPDATE SET
+		INSERT INTO file_activity (profile_id, host, path, source, session_id, last_at, count, use_score)
+		VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+		ON CONFLICT(profile_id, host, path, source) DO UPDATE SET
 			session_id = COALESCE(excluded.session_id, session_id),
 			last_at = excluded.last_at,
 			count = count + 1,
 			use_score = excluded.use_score`,
-		activity.Host, activity.Path, activity.Source, session, at.Local().Format(time.RFC3339), use)
+		activity.ProfileID, activity.Host, activity.Path, activity.Source, session, at.Local().Format(time.RFC3339), use)
 }
 
 func halved(age, halfLife time.Duration) float64 {
 	return math.Exp2(-max(age, 0).Seconds() / halfLife.Seconds())
 }
 
-// GetRecentFiles ranks every machine's files best first.
-func (s *Store) GetRecentFiles() []protocol.FileActivity {
+// GetRecentFiles ranks every machine's files best first for profileID, or across
+// all profiles when profileID is empty.
+func (s *Store) GetRecentFiles(profileID string) []protocol.FileActivity {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.db == nil {
 		return nil
 	}
 
-	rows, err := s.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity`)
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if profileID == "" {
+		rows, err = s.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity`)
+	} else {
+		rows, err = s.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity WHERE profile_id = ?`, profileID)
+	}
 	if err != nil {
 		return nil
 	}

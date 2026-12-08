@@ -182,17 +182,20 @@ pub(crate) fn view(
         .w_full()
         .justify_center()
         .on_layout(move |state: &mut State, r: [f32; 4]| {
-            let width = r[2].min(WRITTEN_MEASURE);
-            let margin = (r[2] - width) / 2.0;
+            let page_width = r[2];
+            let width = page_width.min(WRITTEN_MEASURE);
+            let margin = (page_width - width) / 2.0;
             let gutter = if margin >= WRITTEN_GUTTER {
                 margin
             } else {
                 0.0
             };
-            let moved = read(state, &key_for_width)
-                .is_some_and(|e| (e.width - width).abs() > 0.5 || (e.gutter - gutter).abs() > 0.5);
+            let moved = read(state, &key_for_width).is_some_and(|e| {
+                (e.page_width - page_width).abs() > 0.5 || (e.gutter - gutter).abs() > 0.5
+            });
             if moved && let Some(editor) = access(state, &key_for_width) {
                 editor.width = width;
+                editor.page_width = page_width;
                 editor.gutter = gutter;
             }
         })
@@ -659,11 +662,14 @@ fn mermaid_block(
     access: Access,
     t: &Tokens,
 ) -> El {
-    let width = if editor.width > 1.0 {
-        editor.width
+    let width = if super::margin::has_side_cards(editor) {
+        editor.width.max(1.0)
+    } else if editor.page_width > 1.0 {
+        editor.page_width
     } else {
         WRITTEN_MEASURE
-    };
+    }
+    .floor();
     let slice = &editor.doc.lines()[lines.clone()];
     let memo_key = format!("{row_key}.mermaid");
     let bars = format!("{row_key}.mermaid.");
@@ -672,25 +678,28 @@ fn mermaid_block(
         let read = crate::markdown::diagrams(rune_kit::Markdown::new(source), bars.clone(), t);
         let style = attn_ui::system::laid_out(
             attn_ui::system::read_alone_style(t.text_secondary, t),
-            Some(width),
             None,
+            Some(width),
         );
         read.style(style).build(attn_ui::kit(t))
     });
     let enter = (lines.start + 1).min(lines.end.saturating_sub(1));
     let key = key.to_owned();
-    col()
-        .w_full()
-        .label("Edit Mermaid diagram")
-        .child(diagram)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            if let Some(editor) = access(state, &key) {
-                editor.focused = true;
-                editor.move_to(Pos::new(enter, 0), false);
-                tx.focus(key.clone(), false);
-            }
-            crate::notebook::edited_editor(state, &key, tx);
-        })
+    col().w_full().items_center().child(
+        col()
+            .w(width)
+            .min_w(width)
+            .label("Edit Mermaid diagram")
+            .child(diagram)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                if let Some(editor) = access(state, &key) {
+                    editor.focused = true;
+                    editor.move_to(Pos::new(enter, 0), false);
+                    tx.focus(key.clone(), false);
+                }
+                crate::notebook::edited_editor(state, &key, tx);
+            }),
+    )
 }
 
 /// An image alone on its line: the picture, fitted to the note's width, or what it is and that

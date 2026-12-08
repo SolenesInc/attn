@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -150,5 +151,122 @@ func TestOpeningANotebookNoteDefaultsToReadModeHonorsModeFlagAndKeepsUserMode(t 
 		if gotFile.Source != "edited" || string(protocol.Deref(gotFile.SessionID)) != writer {
 			t.Fatalf("recent_files[%s] = %+v, want source=edited session=%s", want, gotFile, writer)
 		}
+	}
+}
+
+func TestRecentFilesIsolatesProfilesAfterSessionUnregistersAndPreservesSharedFileRows(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	setup := w.App()
+	profA := createProfile(setup, "Alpha")
+	profB := createProfile(setup, "Beta")
+	appA := w.AppOn(profA.ID)
+	appB := w.AppOn(profB.ID)
+
+	sessionA := w.Spawn(appA, fakeagent.Claude, w.Path("shop"))
+	shared := w.Path("shop", "shared.md")
+	onlyA := w.Path("shop", "only-a.md")
+	fsWriteFile(t, shared, []byte("# Shared\n"))
+	fsWriteFile(t, onlyA, []byte("# Only A\n"))
+
+	callerA := agentToolsCaller{w: w, bearer: terminalCredential(t, w, appA.Terminal(sessionA))}
+	callerA.mustCall(t, "open", map[string]any{"path": onlyA})
+	callerA.mustCall(t, "open", map[string]any{"path": shared})
+	callerA.mustCall(t, "open", map[string]any{"path": shared})
+
+	if res := closeFromApp(appA, sessionA); !res.Accepted {
+		t.Fatalf("closing sessionA failed: %+v", res)
+	}
+
+	openB := testworld.Request(appB, protocol.OpenMarkdownMessage{
+		Cmd:       protocol.CmdOpenMarkdown,
+		RequestID: protocol.Ptr("open-b-shared"),
+		Path:      shared,
+	}, protocol.EventOpenMarkdownResult, func(r protocol.OpenMarkdownResultMessage) bool {
+		return protocol.Deref(r.RequestID) == "open-b-shared"
+	})
+	if !openB.Success {
+		t.Fatalf("opening shared.md in Beta failed: %+v", openB)
+	}
+
+	recentMap := func(app *testworld.Peer, reqID string) map[string]protocol.FileActivity {
+		t.Helper()
+		res := testworld.Request(app, protocol.RecentFilesMessage{
+			Cmd:       protocol.CmdRecentFiles,
+			RequestID: protocol.Ptr(reqID),
+		}, protocol.EventRecentFilesResult, func(r protocol.RecentFilesResultMessage) bool {
+			return r.RequestID == reqID
+		})
+		out := map[string]protocol.FileActivity{}
+		for _, f := range res.Files {
+			out[f.Path] = f
+		}
+		return out
+	}
+
+	recA := recentMap(appA, "rf-a")
+	recB := recentMap(appB, "rf-b")
+	if _, leaked := recB[onlyA]; leaked {
+		t.Fatalf("Beta recent_files leaked Alpha's %s after session ended: %+v", onlyA, recB)
+	}
+	if recA[shared].Count != 2 {
+		t.Fatalf("Alpha shared.md count = %d, want 2 (independent from Beta)", recA[shared].Count)
+	}
+	if recB[shared].Count != 1 {
+		t.Fatalf("Beta shared.md count = %d, want 1 (independent from Alpha)", recB[shared].Count)
+	}
+}
+
+func TestOutpostMarkdownTileRefusesEditModeOnDockAndUpdate(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	desk := currentDesktop(t, w)
+	remoteEdit, _ := json.Marshal(map[string]string{
+		"host": "outpost-far",
+		"path": "/remote/plan.md",
+		"mode": "edit",
+	})
+	remoteRead, _ := json.Marshal(map[string]string{
+		"host": "outpost-far",
+		"path": "/remote/plan.md",
+	})
+	docked := testworld.Request(app, protocol.DesktopDockTileMessage{
+		Cmd:        protocol.CmdDesktopDockTile,
+		RequestID:  "dock-remote-edit",
+		DesktopID:  desk.ID,
+		TileID:     "tile-remote",
+		TileKind:   "markdown",
+		TileParams: protocol.Ptr(string(remoteEdit)),
+	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+		return r.RequestID == "dock-remote-edit"
+	})
+	if docked.Success || !strings.Contains(protocol.Deref(docked.Error), "outpost markdown tile cannot open in edit mode") {
+		t.Fatalf("desktop_dock_tile = %+v, want outpost edit refusal", docked)
+	}
+
+	dockedRead := testworld.Request(app, protocol.DesktopDockTileMessage{
+		Cmd:        protocol.CmdDesktopDockTile,
+		RequestID:  "dock-remote-read",
+		DesktopID:  desk.ID,
+		TileID:     "tile-remote",
+		TileKind:   "markdown",
+		TileParams: protocol.Ptr(string(remoteRead)),
+	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+		return r.RequestID == "dock-remote-read"
+	})
+	if !dockedRead.Success {
+		t.Fatalf("docking remote markdown tile in read mode failed: %+v", dockedRead)
+	}
+
+	updated := testworld.Request(app, protocol.DesktopUpdateTileMessage{
+		Cmd:        protocol.CmdDesktopUpdateTile,
+		RequestID:  "upd-remote-edit",
+		DesktopID:  desk.ID,
+		TileID:     "tile-remote",
+		TileParams: protocol.Ptr(string(remoteEdit)),
+	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+		return r.RequestID == "upd-remote-edit"
+	})
+	if updated.Success || !strings.Contains(protocol.Deref(updated.Error), "outpost markdown tile cannot open in edit mode") {
+		t.Fatalf("desktop_update_tile = %+v, want outpost edit refusal", updated)
 	}
 }
