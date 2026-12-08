@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Restore after taking a proposal drops the person's condition",
+  "at": "2026-12-08T04:03:54.798Z",
+  "detail": "945a90c77 (Attribute a page's proposed answer to the document that made it, and keep the person's own): Restore drops the person's condition.\n\nCode: native/crates/attn-app/src/asks/proposals.rs:62-66, :160 (Mine / mine()), :253-283 (take / restore); asks/mod.rs:832-843 (replace_picks).\nTrigger: a one-choice question. The person picks A and adds a condition (\"only if B\"). A page proposes C. The person presses \"take it\", then \"Restore your answer\". take() stores Mine {picked, other, text} without the condition. fill() calls replace_picks, which sets condition=None because the picks differ. Restore calls put_back, which calls replace_picks(A) and cannot bring the condition back.\nEffect: the person's own typed condition is lost silently on a button that promises to restore their answer, and the label (Mine::said) does not show it either. Kind::Any is unaffected (the condition survives while any pick remains). Tests in tests/wire/artifacts.rs:889-945 cover picks and text only.\nVerified by a fresh subagent.\nFix: add condition: Option<String> to Mine, capture it in mine(), set self.condition after replace_picks in put_back, and add a condition case to the take/restore test.\n"
+}
