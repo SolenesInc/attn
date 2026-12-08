@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -44,9 +45,9 @@ func (s *Store) StartAskCommandRun(r AskCommandRun) (AskCommandRun, error) {
 	return r, err
 }
 
-// EndAskCommandRun records how a running run ended, with facts, in one transaction. A run already ended stays as
-// it was, and reports false.
-func (s *Store) EndAskCommandRun(r AskCommandRun, facts ...BusEvent) (bool, error) {
+// EndAskCommandRun records how a running run ended, with the notice that tells the asking agent, when there is one,
+// and facts, in one transaction. A run already ended stays as it was, and reports false.
+func (s *Store) EndAskCommandRun(r AskCommandRun, notice *inbox.Item, at time.Time, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -65,7 +66,12 @@ func (s *Store) EndAskCommandRun(r AskCommandRun, facts ...BusEvent) (bool, erro
 	if changed, err := result.RowsAffected(); err != nil || changed == 0 {
 		return false, err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if notice != nil {
+		if err := putNewInbox(tx, *notice, at); err != nil {
+			return false, err
+		}
+	}
+	if _, err := appendBusEventsWith(tx, facts, at); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()

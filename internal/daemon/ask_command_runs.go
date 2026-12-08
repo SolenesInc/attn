@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/prompts"
@@ -228,18 +230,27 @@ func (d *Daemon) runAskCommand(session protocol.SessionID, open askCommandOpen) 
 }
 
 func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, machine, output string) {
+	notice := d.askCommandRunNotice(open, run, machine, output)
+	if d.life.Context().Err() != nil {
+		return
+	}
 	payload := map[string]any{"command": run.Command, "run": run.Run, "machine": machine, "state": run.State, "exit_code": run.ExitCode, "duration_ms": run.DurationMs}
-	ended, err := d.store.EndAskCommandRun(run, busFactJSON(FactAskCommandEnded, run.AskID, payload))
+	savedAt := time.Now()
+	ended, err := d.store.EndAskCommandRun(run, notice, savedAt, busFactJSON(FactAskCommandEnded, run.AskID, payload))
 	if err != nil {
 		d.logf("ask commands: ending run %d of block %d of ask %s: %v", run.Run, run.Command, run.AskID, err)
 		return
 	}
 	defer d.announceCommitted()
-	if !ended {
-		return
+	if ended && notice != nil {
+		d.deliverSavedInbox(notice.To, notice.ID, savedAt)
 	}
+}
+
+// askCommandRunNotice is the notice that tells the asking agent how a run ended, or nil once the ask is no longer open.
+func (d *Daemon) askCommandRunNotice(open askCommandOpen, run store.AskCommandRun, machine, output string) *inbox.Item {
 	if _, err := d.store.GetOpenAsk(run.AskID); err != nil {
-		return
+		return nil
 	}
 	values := prompts.Values{"subject": strconv.Quote(open.stored.Subject), "ask_id": open.stored.ID, "block": strconv.Itoa(run.Command), "machine": machine}
 	event := "command-unseen"
@@ -260,9 +271,6 @@ func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, 
 		if open.command.File != "" {
 			values["path"] = open.command.File
 			file, why := d.carryRunFile(open, run)
-			if d.life.Context().Err() != nil {
-				return
-			}
 			if why != "" {
 				values["file_missing"] = why
 			} else {
@@ -278,7 +286,8 @@ func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, 
 	default:
 		values["why"] = "attn did not see it end: " + run.Why + "."
 	}
-	d.tellAskAgent(open.stored, prompts.RenderText("ask", event, values))
+	notice := askAgentNotice(open.stored, prompts.RenderText("ask", event, values))
+	return &notice
 }
 
 func (d *Daemon) carryRunFile(open askCommandOpen, run store.AskCommandRun) (protocol.Attachment, string) {
@@ -304,9 +313,13 @@ func (d *Daemon) tellAskCommandUnseen(stored store.Ask, command ask.Command, mac
 }
 
 func (d *Daemon) tellAskAgent(stored store.Ask, text string) {
-	if _, err := d.sendToInbox(inbox.Item{To: stored.To, Kind: inbox.Notice, Source: "ask-command/" + stored.ID, Text: text}); err != nil {
+	if _, err := d.sendToInbox(askAgentNotice(stored, text)); err != nil {
 		d.logf("ask commands: telling %s about ask %s: %v", stored.To, stored.ID, err)
 	}
+}
+
+func askAgentNotice(stored store.Ask, text string) inbox.Item {
+	return inbox.Item{ID: uuid.NewString(), To: stored.To, Kind: inbox.Notice, Source: "ask-command/" + stored.ID, Text: text}
 }
 
 func lastBytes(text string, limit int) string {
