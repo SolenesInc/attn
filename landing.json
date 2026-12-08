@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "ee7b206e614eeff7808ed98d1e800455529ae861",
+  "head": "ee98dcbeeda5533c8befb0e82f983a01137037aa",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 124.747,
+    "ranOn": "ee98dcbeeda5533c8befb0e82f983a01137037aa"
+  },
+  "acknowledgedFlake": {
+    "test": "TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun",
+    "owner": "s-qd9c51"
+  },
+  "noMediaReason": "daemon and CLI reads only; no screen changed",
+  "recordings": []
+}
