@@ -5,7 +5,7 @@ groups:
     summary: "publish a web page the user opens from an ask"
     map:
       setting: artifacts_enabled
-      lead: "Publish an artifact for a web page to try, or for icons, a text field or a scroll area."
+      lead: "For a web page to try, or icons, a text field or a scroll area, use `artifact_publish`."
       rows:
         - {need: "Publish an artifact", tools: [artifact_publish, artifact_withdraw], references: [artifacts]}
     doc: |
