@@ -16,14 +16,22 @@ import {
   type RepliedAnswer,
   askKey,
 } from 'attn-phone-core/asks/ask'
-import { plainInline } from 'attn-phone-core/asks/markdown'
+import { parsedMarkdown, plainInline } from 'attn-phone-core/asks/markdown'
 import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import { homeAskMentionsApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect, Schema } from 'effect'
 import { InlineMarkdown, Markdown, plainContext, type ImageShown, type MarkdownContext } from './Markdown'
-import { AppMessage, Copied, SeedMention, Zoom, isOwnerMessage, type OwnerModel } from './model'
-import { Owner, answeringOf, askRowOf, draftOf, imageKey, replyFailure } from './Owner'
+import {
+  AppMessage,
+  Copied,
+  SeedMention,
+  Zoom,
+  isOwnerMessage,
+  type GalleryPicture,
+  type OwnerModel,
+} from './model'
+import { Owner, answeringOf, askMarkdowns, askRowOf, draftOf, imageKey, replyFailure } from './Owner'
 import { Page, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter, zoomWidths } from './Page'
 import { AppRoute, mounted, navigationOf, showRoot } from './routes'
 import { Phone } from './Phone'
@@ -470,6 +478,24 @@ const imageShown = (owner: OwnerModel, asked: Asked, src: string): ImageShown =>
   return shown.status === 'loaded' ? { ...shown, key } : { status: 'failed', message: shown.message }
 }
 
+const galleryOf = (owner: OwnerModel, asked: Asked, src: string): Zoom | null => {
+  const row = askRowOf(owner, asked.pairingId, asked.askId)
+  if (!row) return null
+  const seen = new Set<string>()
+  const pictures: Array<GalleryPicture & { readonly src: string }> = []
+  for (const markdown of askMarkdowns(row.ask)) {
+    for (const image of parsedMarkdown(markdown).images) {
+      if (seen.has(image.src)) continue
+      seen.add(image.src)
+      const shown = owner.images[imageKey(asked.pairingId, asked.askId, image.src)]
+      if (shown?.status === 'loaded')
+        pictures.push({ src: image.src, url: shown.url, name: image.alt || 'Picture' })
+    }
+  }
+  const at = pictures.findIndex((picture) => picture.src === src)
+  return at < 0 ? null : { kind: 'gallery', pictures: pictures.map(({ url, name }) => ({ url, name })), at }
+}
+
 const askContext = (
   owner: OwnerModel,
   copied: Copied | null,
@@ -621,6 +647,10 @@ export const Ask = Native.component({
         return message.version === $.model.mentions.version
           ? $.evolve({ mentions: { version: message.version, list: [], error: message.message } })
           : $.model
+      case 'PressedImage': {
+        const gallery = galleryOf(owner, asked, message.src)
+        return gallery ? $.evolve({ zoom: gallery }) : $.model
+      }
       case 'PressedFollows':
         return $.evolve({ followsOpen: (open) => !open })
       case 'PressedCopy':

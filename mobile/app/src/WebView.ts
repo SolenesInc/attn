@@ -1,6 +1,9 @@
 import * as Native from '@effect/ui-native/Native'
 import type { NativeNode } from '@effect/ui-native/NativeHost'
 import { mermaidScript } from './diagram/mermaid.generated'
+import { galleryScript } from './gallery/page.generated'
+import type { GalleryPicture } from './model'
+import type { Palette } from './ui'
 import { allowWebViewLoad, deliverWebViewMessage, listenToWebView } from './webViewMessages'
 
 type WebViewMessage = { readonly data: string }
@@ -92,14 +95,25 @@ export const readRendered = (data: string): Rendered => {
 
 export const diagramPage = (svg: string, background: string) => page(svg, false, background)
 
-export const zoomPage = (
-  content: { readonly svg: string } | { readonly url: string; readonly alt: string },
-  background: string,
+export const zoomPage = (svg: string, background: string) => page(svg, true, background)
+
+export const galleryPage = (
+  gallery: { readonly pictures: ReadonlyArray<GalleryPicture>; readonly at: number },
+  palette: Palette,
 ) =>
-  page(
-    'svg' in content
-      ? content.svg
-      : `<img src="${content.url}" alt="${content.alt.replaceAll('"', '&quot;')}">`,
-    true,
-    background,
-  )
+  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"><style>
+html,body{margin:0;height:100%;overflow:hidden;background:${palette.page};color:${palette.text};font:15px system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;display:flex;gap:12px;padding:0 16px;touch-action:none}
+#stage.stacked{flex-direction:column}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.pane header{display:flex;gap:8px;justify-content:space-between;padding:6px 0}
+.caption{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.said{color:${palette.muted};white-space:nowrap;font-variant-numeric:tabular-nums}
+.box{position:relative;flex:1;overflow:hidden;border-radius:8px;background:${palette.surface}}
+.picture{position:absolute;transform-origin:center}
+#bar{display:flex;flex-direction:column;gap:8px;padding:12px 16px}
+.row{display:flex;gap:8px}
+button{flex:1;min-height:44px;border:0;border-radius:8px;background:${palette.sunken};color:${palette.text};font:inherit;font-weight:600}
+button[hidden]{display:none}
+</style></head><body><main id="stage"></main><footer id="bar"><div class="row"><button id="back">‹ Frame</button><button id="play">Play</button><button id="forward">Frame ›</button><button id="speed">1x</button></div><div class="row"><button id="previous">‹ Picture</button><button id="two">Two together</button><button id="next">Picture ›</button></div></footer><script type="application/json" id="gallery">${JSON.stringify({ pictures: gallery.pictures, at: gallery.at }).replaceAll('<', '\\u003c')}</script><script>${escapedScript(galleryScript)}</script></body></html>`

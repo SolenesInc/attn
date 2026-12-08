@@ -54,6 +54,9 @@ const storeAsk = ask('a-store', 5, [
 ])
 
 const board = 'data:image/png;base64,Ym9hcmQ='
+const blackThenWhite =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAAKAAAALAAAAAABAAEAAAICRAEAIfkEAAoAAAAsAAAAAAEAAQAAAgJMAQA7'
+const blackAlone = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAAKAAAALAAAAAABAAEAAAICRAEAOw=='
 const renderedSvg = '<svg viewBox="0 0 120 60" data-diagram="1"></svg>'
 
 const onPhone = <E>(
@@ -96,6 +99,11 @@ const checked = (w: World, locator: Locator.Locator) =>
 
 const htmlIn = (w: World, locator: Locator.Locator) =>
   Effect.map(w.prop(Locator.inside(locator, Locator.tag('html-webview')), 'html'), String)
+
+const galleryIn = (w: World) =>
+  Effect.map(htmlIn(w, testId('zoom')), (html): unknown =>
+    JSON.parse(/<script type="application\/json" id="gallery">(.*?)<\/script>/s.exec(html)?.[1] ?? 'null'),
+  )
 
 describe('asks on the phone', () => {
   it.effect('renders the diagrams of every ask one at a time', () =>
@@ -725,6 +733,45 @@ describe('asks on the phone', () => {
         assert.strictEqual(yield* imageSource(w, 'the board'), board)
       }),
     ),
+  )
+
+  it.effect(
+    "opens every picture of the ask in the gallery, in the ask's order, on the one pressed, and shows a clip's first frame inline",
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          yield* arrive(w, personal, [
+            ask('a-pictures', 1, [
+              {
+                markdown:
+                  'Did the left edge move?\n\n![real speed](shots/real.gif)\n\n![left edge at 10x](shots/edge.gif)',
+                question: null,
+              },
+              {
+                markdown: null,
+                question: { ...choiceQuestion, context: '![frame by frame](shots/frames.png)' },
+              },
+            ]),
+          ])
+          yield* loadImage(w, 'a-pictures', 'shots/real.gif', blackThenWhite)
+          yield* loadImage(w, 'a-pictures', 'shots/edge.gif', blackThenWhite)
+          yield* loadImage(w, 'a-pictures', 'shots/frames.png', board)
+          yield* openFirstAsk(w)
+          assert.strictEqual(yield* imageSource(w, 'left edge at 10x'), blackAlone)
+          assert.strictEqual(yield* imageSource(w, 'frame by frame'), board)
+          yield* w.press(role('imagebutton', 'Open left edge at 10x full screen'))
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [
+              { url: blackThenWhite, name: 'real speed' },
+              { url: blackThenWhite, name: 'left edge at 10x' },
+              { url: board, name: 'frame by frame' },
+            ],
+            at: 1,
+          })
+          yield* w.press(role('button', 'Done'))
+          yield* w.expect(testId('zoom')).toBeAbsent()
+        }),
+      ),
   )
 
   it.effect(

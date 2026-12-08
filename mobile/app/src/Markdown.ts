@@ -15,7 +15,7 @@ export type ImageShown =
   | {
       readonly status: 'loaded'
       readonly key: string
-      readonly url: string
+      readonly still: string
       readonly width: number
       readonly height: number
     }
@@ -155,12 +155,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     const shown = context.image(src)
     switch (shown.status) {
       case 'loaded':
-        return Pressable(h, { onPress: AppMessage.PressedImage({ url: shown.url, alt }) })
+        return Pressable(h, { onPress: AppMessage.PressedImage({ src }) })
           .key(key)
           .prop('accessibilityRole', 'imagebutton')
           .prop('accessibilityLabel', `Open ${alt || 'the image'} full screen`)
           .children(
-            Image(h, { source: shown.url })
+            Image(h, { source: shown.still })
               .prop('accessibilityRole', 'image')
               .prop('accessibilityLabel', alt)
               .style({

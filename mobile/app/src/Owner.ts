@@ -17,7 +17,9 @@ import {
   type PhoneAsk,
 } from 'attn-phone-core/asks/ask'
 import { keepParsed, visualsOf } from 'attn-phone-core/asks/markdown'
+import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
+import { stillOf } from 'attn-phone-core/gif'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import { homeForgetApi, homePushReconcileApi, type LinkEvent } from 'attn-phone-core/link'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
@@ -313,6 +315,15 @@ const imagesOf = (pairingId: string) => `${pairingId}\n`
 export const imageKey = (pairingId: string, askId: string, src: string) =>
   `${imagesOf(pairingId)}${askId}\n${src}`
 
+const gifData = 'data:image/gif;base64,'
+
+const stillUrl = (url: string) => {
+  if (!url.startsWith(gifData)) return url
+  const bytes = fromBase64(url.slice(gifData.length))
+  const still = stillOf(bytes)
+  return still === bytes ? url : `${gifData}${toBase64(still)}`
+}
+
 export class LoadImage extends Command.Service<LoadImage>()('attn/LoadImage', {
   args: { pairingId: Schema.String, askId: Schema.String, src: Schema.String },
   success: OwnerMessage,
@@ -324,7 +335,7 @@ export class LoadImage extends Command.Service<LoadImage>()('attn/LoadImage', {
         const key = imageKey(pairingId, askId, src)
         return phone.fetchImage(pairingId, askId, src).pipe(
           Effect.match({
-            onSuccess: (url) => OwnerMessage.SucceededLoadImage({ key, url }),
+            onSuccess: (url) => OwnerMessage.SucceededLoadImage({ key, url, still: stillUrl(url) }),
             onFailure: (error) =>
               error instanceof ImageRefusedError
                 ? OwnerMessage.FailedLoadImage({ key, message: error.message, retry: false })
@@ -658,7 +669,7 @@ const sendDraft = (model: OwnerModel, pairingId: string, askId: string): Out => 
   }
 }
 
-const askMarkdowns = (ask: PhoneAsk): ReadonlyArray<string> =>
+export const askMarkdowns = (ask: PhoneAsk): ReadonlyArray<string> =>
   ask.parts.flatMap((part) => [part.markdown ?? '', part.question?.context ?? ''].filter(Boolean))
 
 export const seedKey = (pairingId: string, seedId: string) => `${pairingId}/${seedId}`
@@ -1196,12 +1207,12 @@ export const Owner = Native.component({
           [askKey(pairingId, askId)]: { status: 'failed' as const, message: `Not sent: ${message}` },
         }),
       }),
-    SucceededLoadImage: ($, { key, url }) =>
+    SucceededLoadImage: ($, { key, url, still }) =>
       $.model.images[key]
         ? $.evolve({
             images: (images) => ({
               ...images,
-              [key]: { status: 'loaded' as const, url, width: 0, height: 0 },
+              [key]: { status: 'loaded' as const, url, still, width: 0, height: 0 },
             }),
           })
         : $.model,

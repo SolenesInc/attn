@@ -13,7 +13,7 @@ import { Effect, Stream } from 'effect'
 import { AppMessage, type DiagramState, type OwnerModel, type Zoom } from './model'
 import { pushHomeKey } from 'attn-phone-core/push'
 import { Empty, PrimaryButton, QuietButton, dark, light, type H, type Palette } from './ui'
-import { webView, zoomPage } from './WebView'
+import { galleryPage, webView, zoomPage } from './WebView'
 
 export const paletteOf = (owner: OwnerModel): Palette => (owner.dark ? dark : light)
 
@@ -123,8 +123,6 @@ export const zoomAfter = (
   message: AppMessage,
 ): { readonly zoom?: Zoom | null; readonly zoomWidth?: number } | undefined => {
   switch (message._tag) {
-    case 'PressedImage':
-      return { zoom: { kind: 'image', url: message.url, alt: message.alt } }
     case 'PressedDiagram':
       return { zoom: { kind: 'diagram', svg: message.svg } }
     case 'PressedCloseZoom':
@@ -195,7 +193,10 @@ export const ZoomView = (h: H, owner: OwnerModel, zoom: Zoom | null, swipeWidth:
           })
           .children(QuietButton(h, palette, 'Done', AppMessage.PressedCloseZoom())),
         webView
-          .prop('html', zoomPage(zoom.kind === 'image' ? zoom : { svg: zoom.svg }, palette.page))
+          .prop(
+            'html',
+            zoom.kind === 'gallery' ? galleryPage(zoom, palette) : zoomPage(zoom.svg, palette.page),
+          )
           .style({ flex: 1, backgroundColor: palette.page }),
       ),
   )

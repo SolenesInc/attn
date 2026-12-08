@@ -114,7 +114,8 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   math). `web/terminal-page.ts` builds `web/terminal.ts`, with the ghostty-vt
   wasm inlined, into one HTML string in the gitignored
   `src/terminal/page.generated.ts`, as `web/diagram.ts` builds the Mermaid
-  page. Both `metro.config.ts` and `pnpm run check` run those builds. WebKit
+  page and `web/gallery-page.ts` the ask gallery's script (`web/gallery.ts`).
+  Both `metro.config.ts` and `pnpm run check` run those builds. WebKit
   on iOS turns a double tap into `dblclick` only when the document has a
   `dblclick` listener, so `web/terminal/terminal.ts` listens for it on its
   document. A listener on the terminal's element alone never fires.

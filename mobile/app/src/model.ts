@@ -34,6 +34,7 @@ export const ImageState = Schema.Union([
   Schema.Struct({
     status: Schema.Literal('loaded'),
     url: Schema.String,
+    still: Schema.String,
     width: Schema.Finite,
     height: Schema.Finite,
   }),
@@ -53,8 +54,15 @@ export const DiagramState = Schema.Union([
 ])
 export type DiagramState = typeof DiagramState.Type
 
+export const GalleryPicture = Schema.Struct({ url: Schema.String, name: Schema.String })
+export type GalleryPicture = typeof GalleryPicture.Type
+
 export const Zoom = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('image'), url: Schema.String, alt: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal('gallery'),
+    pictures: Schema.Array(GalleryPicture),
+    at: Schema.Finite,
+  }),
   Schema.Struct({ kind: Schema.Literal('diagram'), svg: Schema.String }),
 ])
 export type Zoom = typeof Zoom.Type
@@ -189,7 +197,7 @@ const ownerCases = {
   PressedSend: Asked,
   SucceededSendAnswer: { pairingId: Schema.String, askId: Schema.String },
   FailedSendAnswer: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },
-  SucceededLoadImage: { key: Schema.String, url: Schema.String },
+  SucceededLoadImage: { key: Schema.String, url: Schema.String, still: Schema.String },
   FailedLoadImage: { key: Schema.String, message: Schema.String, retry: Schema.Boolean },
   LoadedImageView: { key: Schema.String, width: Schema.Finite, height: Schema.Finite },
   RenderedDiagram: { code: Schema.String, svg: Schema.String, width: Schema.Finite, height: Schema.Finite },
@@ -264,7 +272,7 @@ const screenCases = {
   PressedCopy: { text: Schema.String },
   SucceededCopyText: { text: Schema.String },
   FailedCopyText: { text: Schema.String, message: Schema.String },
-  PressedImage: { url: Schema.String, alt: Schema.String },
+  PressedImage: { src: Schema.String },
   PressedDiagram: { svg: Schema.String },
   PressedCloseZoom: {},
   PressedMove: { verb: Verb },
