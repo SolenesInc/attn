@@ -97,6 +97,20 @@ link                    a connection attn holds to a harness besides its
                         terminal, such as the shared Codex app-server or the
                         Sigma server; a session runs over the link its
                         conversation runs on now
+coding harness          a vendor's agent program that attn runs: Claude Code,
+│                       Codex, agy, OpenCode, Pi
+├─ harness command (1)  the command attn starts that speaks ACP for a coding
+│                       harness, such as claude-agent-acp
+└─ harness definition (1)  the data that tells attn how to run one harness
+                           command: harness id, name, command, arguments,
+                           environment. Each definition is one harness
+harness host            the one process on a machine, beside the PTY host,
+│                       that runs every chat's harness command, keeps their
+│                       pipes open, and writes each one's journal. It holds no
+│                       chat logic
+└─ harness journal (0..n)  the harness host's append-only file for one
+                           harness command: every line to and from it, in
+                           order
 agent                   a harness that runs in a terminal or a chat, which the
                         user talks to; like a coding agent
 ├─ session (1 at a time)
@@ -153,6 +167,11 @@ timeline                the rows that a chat draws for 1 conversation; the
    │                    call or a notice
    └─ work row          the finished work of a stretch, folded into 1 row
                         that the user can unfold
+attn chat               a conversation that attn records in its chat log and
+│                       draws in a chat tile
+└─ chat log (1)         attn's record of one attn chat, in commit order, in
+                        SQLite: its entries, its inputs, and what it owes the
+                        agent
 ```
 
 ```text
