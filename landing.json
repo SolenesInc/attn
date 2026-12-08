@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "faf6a0d3d9d0ccb839bc5b4d80b3e5b717b8d8c7",
+  "head": "0325035d2b1d266aef24551b74ad1e2d2e20e626",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 54.152,
+    "ranOn": "0325035d2b1d266aef24551b74ad1e2d2e20e626"
+  },
+  "noMediaReason": "daemon-only change: no visible surface beyond existing chat rows",
+  "recordings": []
+}
