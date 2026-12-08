@@ -82,13 +82,17 @@ func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithI
 	lines := bufio.NewReader(events.Body)
 	nextVersion := func() string {
 		t.Helper()
+		event := ""
 		for {
 			line, err := lines.ReadString('\n')
 			if err != nil {
 				t.Fatalf("the event stream ended: %v", err)
 			}
-			if strings.HasPrefix(line, "data: ") {
-				return strings.TrimSpace(strings.TrimPrefix(line, "data: "))
+			if name, ok := strings.CutPrefix(line, "event: "); ok {
+				event = strings.TrimSpace(name)
+			}
+			if data, ok := strings.CutPrefix(line, "data: "); ok && event == "version" {
+				return strings.TrimSpace(data)
 			}
 		}
 	}
