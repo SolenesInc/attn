@@ -3,7 +3,7 @@ import * as Command from '@effect/ui/Command'
 import * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
 import * as Subscription from '@effect/ui/Subscription'
-import { KeyboardAvoidingView } from '@effect/ui-native/kit'
+import { KeyboardAvoidingView, Pressable } from '@effect/ui-native/kit'
 import {
   askKey,
   blankAnswer,
@@ -33,13 +33,23 @@ import {
   maxArtifactBytes,
   type CommentLayer,
 } from './artifactPage'
-import { AskScreen, askContext } from './AskScreen'
+import { AskScreen, AskSend, askContext, type OpenAsk } from './AskScreen'
 import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
 import { Owner, answeringOf, askRowOf, draftOf, replyFailure } from './Owner'
 import { paletteOf } from './Page'
 import { Phone, PhoneError } from './Phone'
 import { mounted, navigationOf } from './routes'
-import { Alert, BarButton, Field, PrimaryButton, QuietButton, waitedFor, type H, type Palette } from './ui'
+import {
+  Alert,
+  BarButton,
+  Field,
+  PrimaryButton,
+  QuietButton,
+  light,
+  waitedFor,
+  type H,
+  type Palette,
+} from './ui'
 import { listenToWebView } from './webViewMessages'
 
 // 16 chunks in flight was the fastest setting F4 measured through the Cloud Relay (plot s-177022).
@@ -264,6 +274,27 @@ const Sheet = (h: H, palette: Palette, testId: string, maxHeight: `${number}%`) 
     borderTopWidth: 1,
     borderColor: palette.line,
   })
+
+const ProposalPill = (h: H, palette: Palette, label: string) =>
+  Pressable(h, {
+    onPress: AppMessage.PressedProposal(),
+    props: { pressedStyle: { opacity: 0.8 }, hitSlop: 8 },
+  })
+    .prop('testID', 'artifact-proposal')
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .style({
+      backgroundColor: palette.waiting,
+      borderRadius: 999,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      shadowColor: light.text,
+      shadowOpacity: 0.25,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 4,
+    })
+    .children(h.text.style({ fontSize: 15, fontWeight: '700', color: light.text }).children(label))
 
 const homeOf = (owner: OwnerModel, pairingId: string) =>
   owner.homes.find((home) => home.pairing.id === pairingId)
@@ -513,6 +544,14 @@ export const Artifact = Native.component({
     const retry = model.withdrawn
       ? null
       : QuietButton(h, palette, 'Retry', AppMessage.PressedRetryArtifact(), model.fetching)
+    const open: OpenAsk = {
+      row,
+      draft: draftOf(owner, key),
+      sending: answering?.status === 'sending',
+      error: answering?.status === 'failed' ? answering.message : '',
+      followsOpen: false,
+      offered: answerable ? model.offered : null,
+    }
     const versioned = model.batch.some((comment) => comment.version !== model.batch[0]?.version)
     const offered = answerable ? model.offered : null
     const drafted = offered === null ? undefined : draftOf(owner, key).answers[offered.question]
@@ -595,18 +634,12 @@ export const Artifact = Native.component({
                 ? null
                 : h.view
                     .style({ position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center' })
-                    .children(
-                      QuietButton(
-                        h,
-                        palette,
-                        `Proposed answer: ${chip} ›`,
-                        AppMessage.PressedProposal(),
-                      ).prop('testID', 'artifact-proposal'),
-                    ),
+                    .children(ProposalPill(h, palette, `Proposed answer: ${chip} ›`)),
               model.panel === 'answer' && answerable
                 ? Sheet(h, palette, 'artifact-answer', '75%').children(
                     h.scroll
-                      .style({ flexGrow: 0 })
+                      .prop('testID', 'artifact-answer-questions')
+                      .style({ flexGrow: 0, flexShrink: 1 })
                       .prop('contentContainerStyle', { padding: 16 })
                       .prop('keyboardShouldPersistTaps', 'handled')
                       .prop('automaticallyAdjustKeyboardInsets', true)
@@ -615,19 +648,20 @@ export const Artifact = Native.component({
                           h,
                           palette,
                           askContext(owner, null, [], palette, row),
-                          {
-                            row,
-                            draft: draftOf(owner, key),
-                            sending: answering?.status === 'sending',
-                            error: answering?.status === 'failed' ? answering.message : '',
-                            followsOpen: false,
-                            offered,
-                          },
+                          open,
                           owner.now,
                           waitedFor,
                           'questions',
                         ),
                       ),
+                    h.view
+                      .style({
+                        paddingHorizontal: 16,
+                        paddingVertical: 10,
+                        borderTopWidth: 1,
+                        borderColor: palette.line,
+                      })
+                      .children(AskSend(h, palette, open)),
                   )
                 : null,
               model.panel === 'comments' && model.receiver

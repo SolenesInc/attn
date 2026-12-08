@@ -993,6 +993,33 @@ fn a_choice_the_person_picks_themselves_is_theirs_though_the_page_proposed_it() 
 }
 
 #[test]
+fn a_proposal_the_persons_own_answer_already_holds_offers_nothing_to_take() {
+    let (mut world, engine) = start_answering();
+    super::asks::click(&mut world, "asks.q.q1.choice.1");
+    super::asks::type_into(&mut world, "asks.q.q2.text.field", "Two layouts");
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q1", choice("Option B")),
+        Ok(())
+    );
+    assert_eq!(
+        proposes(&mut world, &engine, 2, "q2", text("Two layouts")),
+        Ok(())
+    );
+    assert!(!shows(&world, "asks.q.q1.proposal"));
+    assert!(!shows(&world, "asks.q.q2.proposal"));
+
+    send(&mut world);
+    assert_eq!(
+        sent(&world),
+        [json!([
+            {"key": "q1", "picked": ["Option B"]},
+            {"key": "q2", "picked": [], "text": "Two layouts"},
+        ])],
+        "the person's own answers go as theirs"
+    );
+}
+
+#[test]
 fn a_proposal_belongs_to_the_document_that_made_it_and_waits_only_while_that_document_shows() {
     let (mut world, engine) = start_answering();
     super::asks::click(&mut world, "asks.q.q1.choice.0");

@@ -7,6 +7,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Effect } from 'effect'
 import { answeredScript, layerScript } from './artifactPage'
+import { light } from './ui'
 import { now, nth, personal, phone, role, testId, textbox, type World } from './world'
 
 const policy = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'"
@@ -193,6 +194,10 @@ describe('artifacts on the phone', () => {
           assert.match(w.injected().at(-1) ?? '', /"key":"ArrowRight","code":"ArrowRight"/)
 
           yield* w.press(role('button', 'Answer'))
+          yield* w.expect(Locator.inside(testId('artifact-answer'), testId('ask-send'))).toExist()
+          yield* w
+            .expect(Locator.inside(testId('artifact-answer-questions'), testId('ask-send')))
+            .toBeAbsent()
           yield* w.press(role('radio', 'Grid'))
           assert.deepStrictEqual(w.sent('ask_answer').at(-1)?.command, {
             cmd: 'ask_answer',
@@ -531,6 +536,7 @@ describe('an answer an artifact proposes on the phone', () => {
             answeredScript(2, null),
           )
           yield* w.expect(role('button', 'Proposed answer: Grid ›')).toExist()
+          assert.strictEqual(yield* w.prop(testId('artifact-proposal'), 'backgroundColor'), light.waiting)
           yield* w.expect(testId('artifact-answer')).toBeAbsent()
           assert.deepStrictEqual(w.sent('ask_answer'), [])
 
@@ -589,6 +595,25 @@ describe('an answer an artifact proposes on the phone', () => {
             ],
             note: '',
           })
+        }),
+      homeArtifactsApi,
+      headingAsk,
+    ),
+  )
+
+  it.effect("offers nothing to take when the user's own answer already holds the proposal", () =>
+    onPhone(
+      (w) =>
+        Effect.gen(function* () {
+          const nonce = yield* openWithReceiver(w, undefined)
+          yield* w.press(role('button', 'Answer'))
+          yield* w.press(role('radio', 'List'))
+          yield* w.type(textbox('What should the heading say?'), 'Two layouts')
+          yield* proposes(w, nonce, 1, { question: 'q1', choice: 'List' })
+          yield* proposes(w, nonce, 2, { question: 'q2', text: 'Two layouts' })
+          yield* w.expect(testId('ask-proposal')).toBeAbsent()
+          yield* w.press(role('button', 'Hide'))
+          yield* w.expect(testId('artifact-proposal')).toBeAbsent()
         }),
       homeArtifactsApi,
       headingAsk,

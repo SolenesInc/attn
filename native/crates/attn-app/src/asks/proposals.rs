@@ -98,10 +98,12 @@ impl Answer {
     }
 
     /// The page's proposal waiting beside the person's answer, while `on_screen`, the artifact
-    /// and version the ask's panel shows, is the page that proposed it.
+    /// and version the ask's panel shows, is the page that proposed it and the person's answer
+    /// differs from it.
     pub(crate) fn waiting(&self, on_screen: Option<(&str, u32)>) -> Option<&Proposal> {
-        (self.from_page.waiting.as_ref())
-            .filter(|p| on_screen == Some((p.artifact.as_str(), p.version)))
+        (self.from_page.waiting.as_ref()).filter(|p| {
+            on_screen == Some((p.artifact.as_str(), p.version)) && !self.holds(&p.answer)
+        })
     }
 
     /// The person's own answer the proposal the answer holds replaced, for them to restore.

@@ -466,7 +466,6 @@ export const AskScreen = (
                 ),
         ]
       })
-  const sendable = !ask.reply && !ask.tooLarge && draftSendable(ask, open.draft) && !open.sending && row.live
   return h.view
     .prop('testID', 'ask-screen')
     .style({ gap: 14, paddingTop: 4 })
@@ -526,15 +525,22 @@ export const AskScreen = (
                     AppMessage.PressedAcceptRecommended(asked),
                   ).prop('testID', 'ask-accept-recommended')
                 : null,
-              PrimaryButton(
-                h,
-                palette,
-                open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
-                AppMessage.PressedSend(asked),
-                !sendable,
-              ).prop('testID', 'ask-send'),
+              shows === 'whole ask' ? AskSend(h, palette, open) : null,
             ),
     )
+}
+
+export const AskSend = (h: H, palette: Palette, open: OpenAsk) => {
+  const row = open.row
+  if (!row || row.ask.reply || row.ask.tooLarge) return null
+  const sendable = draftSendable(row.ask, open.draft) && !open.sending && row.live
+  return PrimaryButton(
+    h,
+    palette,
+    open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
+    AppMessage.PressedSend({ pairingId: row.pairing.id, askId: row.ask.id }),
+    !sendable,
+  ).prop('testID', 'ask-send')
 }
 
 const imageShown = (owner: OwnerModel, asked: Asked, src: string): ImageShown => {
