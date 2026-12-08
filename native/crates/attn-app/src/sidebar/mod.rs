@@ -22,7 +22,7 @@ use attn_ui::system::{self, DotShape, DotSize, GroupHead, IconSize, ListRow, Typ
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
-pub(crate) use model::{AgentRow, Line, display_name, tile_icon, tile_title};
+pub(crate) use model::{AgentRow, Line, display_name, tile_icon};
 pub use model::{AgentState, SESSION_EMOJIS};
 use model::{DesktopHeader, TileRow};
 
@@ -244,6 +244,7 @@ pub(crate) fn lines(state: &State) -> Vec<Line> {
     model::desktop_lines(
         &state.facts,
         Some(&state.window.garden),
+        Some(&state.notebook),
         home,
         &on_screen,
         &crew::desktop_entries(state),
@@ -345,12 +346,14 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
         ),
     );
     let islands = crate::desktop::shows_islands(state);
-    memo("sidebar", (reads, islands), || {
+    let edit_titles = state.notebook.tile_document_titles_hash();
+    memo("sidebar", (reads, islands, edit_titles), || {
         let crew_entries = crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
         let lines = model::desktop_lines(
             facts,
             Some(&state.window.garden),
+            Some(&state.notebook),
             home,
             &on_screen,
             &crew_entries,

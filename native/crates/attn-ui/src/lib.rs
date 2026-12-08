@@ -253,8 +253,6 @@ static INTER_REGULAR: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
 static INTER_MEDIUM: &[u8] = include_bytes!("../fonts/Inter-Medium.ttf");
 static INTER_SEMIBOLD: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
 static SYMBOLS: &[u8] = include_bytes!("../fonts/SymbolsNerdFontMono-Regular.ttf");
-static LITERATA: &[u8] = include_bytes!("../fonts/Literata.ttf");
-static LITERATA_ITALIC: &[u8] = include_bytes!("../fonts/Literata-Italic.ttf");
 static PLEX_MONO: &[u8] = include_bytes!("../fonts/IBMPlexMono-Regular.ttf");
 
 /// The faces the interface draws in: Inter, and Symbols Nerd Font Mono for the icon glyphs a
@@ -262,16 +260,13 @@ static PLEX_MONO: &[u8] = include_bytes!("../fonts/IBMPlexMono-Regular.ttf");
 /// host that shows no notes, such as the phone's tiles, registers these alone.
 pub const INTERFACE_FONTS: &[&[u8]] = &[INTER_REGULAR, INTER_MEDIUM, INTER_SEMIBOLD, SYMBOLS];
 
-/// Every face attn draws in: the interface's, and the faces a person's notes are written in
-/// ([`system::Reading::written`]): Literata, variable in weight and optical size, upright and
-/// italic, and IBM Plex Mono for their code.
+/// Every face attn draws in: the interface's sans face (`Inter`), Symbols Nerd Font Mono, and
+/// `IBM Plex Mono` fallback for monospace spans when no system monospace is installed.
 pub const FONTS: &[&[u8]] = &[
     INTER_REGULAR,
     INTER_MEDIUM,
     INTER_SEMIBOLD,
     SYMBOLS,
-    LITERATA,
-    LITERATA_ITALIC,
     PLEX_MONO,
 ];
 

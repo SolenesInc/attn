@@ -1094,3 +1094,205 @@ fn edit_mode_supports_quick_labels_picker_deletions_inspection_and_cross_mode_sy
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn edit_mode_renders_read_style_frontmatter_nested_lists_tables_code_and_h1_title() {
+    let rel = "knowledge/rollout-plan-edit.md";
+    let full = format!("{NOTEBOOK}/{rel}");
+    let body = "\
+---
+type: plan
+status: active
+owner: sync-team
+---
+
+# Outpost Snapshot Sync Plan
+
+Drops ~~legacy polling~~ completely.
+
+- Top bullet
+  - Second level
+    - Deep (`host`, **epoch**)
+1. First step
+
+| Component | Notes |
+| --- | --- |
+| `SnapshotIndex` | Marks **dirty** rows |
+
+```rust
+fn sync_epoch() -> u64 { 42 }
+```
+
+    ```rust
+    fn nested_epoch() -> u64 { 7 }
+    ```
+";
+    let disk = Disk::with(&[(rel, body)]);
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": full, "mode": "edit" }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
+    world.settle();
+
+    let screen = world.screen();
+    assert_eq!(
+        screen.get(Target::key("tile.m")).name.as_deref(),
+        Some("Outpost Snapshot Sync Plan"),
+        "tile opened directly in Edit mode keeps the document's H1 title without desktop_tile_content"
+    );
+    assert_eq!(
+        screen
+            .get(Target::key("notebook.tile.m.editor.line.0.fm.0"))
+            .name
+            .as_deref(),
+        Some("type plan")
+    );
+    let tile_b = screen.bounds(Target::key("tile.m")).expect("tile.m bounds");
+    let status_b = screen
+        .bounds(Target::key("notebook.tile.m.status.line"))
+        .expect("status.line bounds");
+    assert!(
+        status_b[1] >= tile_b[1] && status_b[1] + status_b[3] <= tile_b[1] + tile_b[3] + 0.5,
+        "edit tile footer fits inside tile bounds: tile={tile_b:?} status={status_b:?}"
+    );
+    assert_eq!(
+        screen
+            .get(Target::key("notebook.tile.m.editor.line.0.fm.1"))
+            .name
+            .as_deref(),
+        Some("status active")
+    );
+    assert_eq!(
+        screen
+            .get(Target::key("notebook.tile.m.editor.line.0.fm.2"))
+            .name
+            .as_deref(),
+        Some("owner sync-team")
+    );
+    let struck: Vec<_> = world
+        .runtime()
+        .elements()
+        .into_iter()
+        .filter(|e| !e.strikes.is_empty())
+        .map(|e| (e.text.unwrap_or_default(), e.strikes))
+        .collect();
+    assert_eq!(
+        struck,
+        [("Drops legacy polling completely.".to_owned(), vec![[6, 20]])],
+        "inline strikethrough paints over the struck span"
+    );
+    assert!(shows_line(&world, "First step"));
+
+    let top_x = screen
+        .bounds(Target::role("label").name("Top bullet"))
+        .expect("top bullet label")[0];
+    let mid_x = screen
+        .bounds(Target::role("label").name("Second level"))
+        .expect("second level label")[0];
+    let deep_x = screen
+        .bounds(Target::role("label").name("Deep (host, epoch)"))
+        .expect("deep level label")[0];
+    assert!(
+        mid_x > top_x && deep_x > mid_x,
+        "nested list items step right cleanly: top={top_x} mid={mid_x} deep={deep_x}"
+    );
+    let nested_code: Vec<String> = screen
+        .descendants(Target::key("notebook.tile.m.editor.line.23"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(
+        nested_code.iter().any(|s| s.contains("fn nested_epoch()"))
+            && nested_code.iter().all(|s| !s.contains("```")),
+        "4-space indented closed code fence renders without literal backticks: {nested_code:?}"
+    );
+
+    let table_labels: Vec<String> = screen
+        .descendants(Target::key("notebook.tile.m.editor.line.15"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(
+        table_labels
+            .iter()
+            .all(|s| !s.contains("`SnapshotIndex`") && !s.contains("**dirty**")),
+        "collapsed table renders inline markdown instead of raw syntax: {table_labels:?}"
+    );
+    assert!(
+        table_labels.iter().any(|s| s.contains("SnapshotIndex"))
+            && table_labels.iter().any(|s| s.contains("Marks dirty rows")),
+        "collapsed table draws parsed cell text: {table_labels:?}"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.15")));
+    world.settle();
+    assert!(
+        shows_line(&world, "| Component | Notes |") && shows_line(&world, "| --- | --- |"),
+        "clicking a collapsed table opens raw pipe markdown for editing:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.19")));
+    world.settle();
+    assert!(
+        shows_line(&world, "```rust"),
+        "clicking a collapsed code block expands its fenced source:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|d| d.press("mod+up"));
+    world.settle();
+    assert!(
+        !shows_line(&world, "```rust")
+            && world
+                .screen()
+                .descendants(Target::key("notebook.tile.m.editor.line.20"))
+                .is_empty(),
+        "leaving a closed code block collapses it back into a rendered card:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|d| {
+        d.press("mod+f");
+        d.type_text("sync_epoch");
+    });
+    world.settle();
+    let expanded_code: Vec<String> = world
+        .screen()
+        .descendants(Target::key("notebook.tile.m.editor.line.20"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(
+        expanded_code
+            .iter()
+            .any(|s| s == "fn sync_epoch() -> u64 { 42 }"),
+        "active find match inside a closed code block expands its code row: {expanded_code:?}"
+    );
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.tile.m.editor.findcount"))
+            .name
+            .as_deref(),
+        Some("1 match")
+    );
+    world.gesture(|d| {
+        d.press("escape");
+        d.press("mod+f");
+        d.type_text("SnapshotIndex");
+    });
+    world.settle();
+    assert!(
+        shows_line(&world, "| Component | Notes |"),
+        "active find match inside a collapsed table expands its raw pipe rows:\n{}",
+        world.screen()
+    );
+
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}

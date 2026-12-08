@@ -91,13 +91,13 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
         if fence.is_none()
             && let Some(table) = super::table::table_at(lines, i)
         {
-            for j in table.lines.clone() {
+            for j in table.clone() {
                 kinds[j] = LineKind::Table {
-                    first: j == table.lines.start,
-                    lines: table.lines.clone(),
+                    first: j == table.start,
+                    lines: table.clone(),
                 };
             }
-            i = table.lines.end;
+            i = table.end;
             continue;
         }
         match (fence_of(line), fence) {
@@ -270,21 +270,149 @@ fn lone_image(line: &str) -> Option<(String, String)> {
     image.filter(|(_, src)| !src.is_empty())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ListMarker {
+    Bullet,
+    Ordered(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ListPrefix {
+    pub(crate) ws_bytes: usize,
+    pub(crate) indent_cols: usize,
+    pub(crate) ordered: bool,
+    pub(crate) marker_bytes: usize,
+    pub(crate) space_bytes: usize,
+}
+
+impl ListPrefix {
+    pub(crate) fn marker(&self, body: &str) -> ListMarker {
+        if self.ordered {
+            ListMarker::Ordered(body[self.ws_bytes..self.ws_bytes + self.marker_bytes].to_owned())
+        } else {
+            ListMarker::Bullet
+        }
+    }
+}
+
+pub(crate) fn list_prefix(body: &str) -> Option<ListPrefix> {
+    let mut ws_bytes = 0;
+    let mut indent_cols = 0;
+    for b in body.bytes() {
+        match b {
+            b' ' => {
+                ws_bytes += 1;
+                indent_cols += 1;
+            }
+            b'\t' => {
+                ws_bytes += 1;
+                indent_cols += 4 - (indent_cols % 4);
+            }
+            _ => break,
+        }
+    }
+    let rest = &body[ws_bytes..];
+    let bytes = rest.as_bytes();
+    if let Some(&first) = bytes.first()
+        && matches!(first, b'-' | b'*' | b'+')
+        && matches!(bytes.get(1), Some(b' ' | b'\t'))
+    {
+        return Some(ListPrefix {
+            ws_bytes,
+            indent_cols,
+            ordered: false,
+            marker_bytes: 1,
+            space_bytes: 1,
+        });
+    }
+    let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+    if (1..=9).contains(&digits)
+        && matches!(bytes.get(digits), Some(b'.' | b')'))
+        && matches!(bytes.get(digits + 1), Some(b' ' | b'\t'))
+    {
+        return Some(ListPrefix {
+            ws_bytes,
+            indent_cols,
+            ordered: true,
+            marker_bytes: digits + 1,
+            space_bytes: 1,
+        });
+    }
+    None
+}
+
+pub(crate) fn heading_level(line: &str) -> Option<u8> {
+    let q = quote_prefix(line);
+    let rest = line[q..].trim_start_matches(' ');
+    let hashes = rest.bytes().take_while(|&b| b == b'#').count();
+    if (1..=6).contains(&hashes)
+        && (rest.len() == hashes || matches!(rest.as_bytes().get(hashes), Some(b' ' | b'\t')))
+    {
+        Some(hashes as u8)
+    } else {
+        None
+    }
+}
+
+/// Computes visual nesting depth (`0..=6`) for every line using CommonMark-style indent stops so
+/// both 2-space and 4-space nested lists step one indent per level.
+pub(crate) fn list_depths(lines: &[String], kinds: &[LineKind]) -> Vec<u8> {
+    const MAX_DEPTH: usize = 6;
+    let mut depths = vec![0u8; lines.len()];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut prev_quote = 0usize;
+    for (i, (line, kind)) in lines.iter().zip(kinds).enumerate() {
+        if !matches!(kind, LineKind::Text | LineKind::Callout { head: false, .. }) {
+            stack.clear();
+            prev_quote = 0;
+            continue;
+        }
+        let q = quote_prefix(line);
+        if q != prev_quote {
+            stack.clear();
+            prev_quote = q;
+        }
+        let body = &line[q..];
+        if let Some(lp) = list_prefix(body) {
+            while stack.last().is_some_and(|&top| top > lp.indent_cols) {
+                stack.pop();
+            }
+            if stack.last() != Some(&lp.indent_cols) {
+                stack.push(lp.indent_cols);
+            }
+            depths[i] = stack.len().saturating_sub(1).min(MAX_DEPTH) as u8;
+        } else if !body.trim().is_empty() {
+            let cols =
+                body.bytes()
+                    .take_while(|b| matches!(b, b' ' | b'\t'))
+                    .fold(0usize, |acc, b| {
+                        if b == b'\t' {
+                            acc + (4 - (acc % 4))
+                        } else {
+                            acc + 1
+                        }
+                    });
+            if stack.first().is_some_and(|&base| cols <= base) {
+                stack.clear();
+            }
+        }
+    }
+    depths
+}
+
 /// How a line draws: its text, styles over it, and where each piece came from in the source.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Shown {
     pub(crate) text: String,
     pub(crate) styles: Vec<(Range<usize>, Style)>,
     /// `(display start, source start, length)` for each run of text kept from the source; the
-    /// bytes between runs are glyphs the preview put in, such as a bullet.
+    /// bytes between runs are glyphs the preview put in, such as a superscript footnote.
     runs: Vec<(usize, usize, usize)>,
     pub(crate) links: Vec<(Range<usize>, String)>,
     /// A task box: its source range (`[ ]` or `[x]`) and whether it is checked.
     pub(crate) task: Option<(Range<usize>, bool)>,
-    /// Where the task box's glyph shows.
-    pub(crate) task_glyph: Option<Range<usize>>,
-    /// Where the list item's bullet shows.
-    pub(crate) bullet: Option<Range<usize>>,
+    /// List marker rendered in the hanging indent gutter outside `text`.
+    pub(crate) list: Option<ListMarker>,
     /// Links to a note that is missing, each with the warning put after it.
     pub(crate) broken: Vec<(Range<usize>, Range<usize>)>,
     /// Where an edit not yet reviewed removed text, each the pill put there and its edit's id.
@@ -332,13 +460,7 @@ pub(crate) enum Style {
     FootnoteDef,
 }
 
-pub(crate) const CHECKED: &str = attn_ui::glyph::CHECKED;
-pub(crate) const UNCHECKED: &str = attn_ui::glyph::UNCHECKED;
 pub(crate) const BULLET: &str = "•";
-/// Around a task box, which is a letter of the icon font: the row then takes its direction from
-/// its text, as it does after a bullet.
-const LEFT_TO_RIGHT_ISOLATE: &str = "\u{2066}";
-const POP_DIRECTIONAL_ISOLATE: &str = "\u{2069}";
 pub(crate) const BROKEN: &str = " ⚠";
 
 impl Shown {
@@ -426,12 +548,6 @@ impl Shown {
         }
         self.removals.iter_mut().for_each(|(r, _)| shift(r));
         self.added.iter_mut().for_each(shift);
-        if let Some(r) = self.task_glyph.as_mut() {
-            shift(r);
-        }
-        if let Some(r) = self.bullet.as_mut() {
-            shift(r);
-        }
         at..at + n
     }
 
@@ -485,7 +601,6 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     let mut hidden: Vec<Range<usize>> = Vec::new();
     let mut put: Vec<(usize, Cow<'static, str>, Option<Style>)> = Vec::new();
     let mut block: Vec<Range<usize>> = Vec::new();
-    let mut block_put: Vec<(usize, &'static str)> = Vec::new();
     let mut styles: Vec<(Range<usize>, Style)> = Vec::new();
     let mut links: Vec<(Range<usize>, String)> = Vec::new();
     let mut task = None;
@@ -515,13 +630,27 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     } else {
         0
     };
-    let body = &line[prefix..];
+    let list_info = (!footnote_def)
+        .then(|| list_prefix(&line[prefix..]))
+        .flatten();
+    let list_marker = list_info.map(|lp| lp.marker(&line[prefix..]));
+    let parse_start = if let Some(lp) = &list_info {
+        let marker_start = prefix + lp.ws_bytes;
+        let marker_end = marker_start + lp.marker_bytes;
+        let after_space = marker_end + lp.space_bytes;
+        block.push(prefix..after_space);
+        styles.push((marker_start..marker_end, Style::Mark));
+        marker_start
+    } else {
+        prefix
+    };
+    let body = &line[parse_start..];
     let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let may_have_footnotes = body.contains("[^");
     let mut excluded: Vec<Range<usize>> = Vec::new();
     let mut stack: Vec<Element> = Vec::new();
     for (event, range) in Parser::new_ext(body, options).into_offset_iter() {
-        let range = range.start + prefix..range.end + prefix;
+        let range = range.start + parse_start..range.end + parse_start;
         match event {
             Event::Start(tag) => stack.push((tag, range, None)),
             Event::End(_) => {
@@ -569,24 +698,6 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                         styles.push((inner.clone(), Style::Link));
                         links.push((inner, dest_url.to_string()));
                     }
-                    Tag::Item => {
-                        let at = outer.start + line[outer.start..].len()
-                            - line[outer.start..].trim_start_matches(' ').len();
-                        let marker = line[at..].chars().next();
-                        let is_bullet = matches!(marker, Some('-' | '*' | '+'));
-                        if is_bullet {
-                            let mark = at..at + 1;
-                            if let Some((boxed, _)) = &task {
-                                let boxed: &Range<usize> = boxed;
-                                block.push(at..boxed.start);
-                            } else {
-                                block.push(mark.clone());
-                                block_put.push((mark.start, BULLET));
-                                mark_space(line, mark.end, &mut block, &mut block_put);
-                            }
-                            styles.push((mark, Style::Mark));
-                        }
-                    }
                     _ => {}
                 }
             }
@@ -596,11 +707,13 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                 };
                 let close = (open + 3).min(line.len());
                 task = Some((open..close, checked));
-                block.push(open..close);
-                block_put.push((open, LEFT_TO_RIGHT_ISOLATE));
-                block_put.push((open, if checked { CHECKED } else { UNCHECKED }));
-                block_put.push((open, POP_DIRECTIONAL_ISOLATE));
-                mark_space(line, close, &mut block, &mut block_put);
+                let end = if matches!(line.as_bytes().get(close), Some(b' ' | b'\t')) {
+                    close + 1
+                } else {
+                    close
+                };
+                block.push(open..end);
+                styles.push((open..close, Style::Mark));
                 widen(&mut stack, &range);
             }
             Event::Code(_) => {
@@ -623,7 +736,7 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         }
     }
     if may_have_footnotes {
-        for range in footnote_refs(line, prefix, &mut excluded) {
+        for range in footnote_refs(line, parse_start, &mut excluded) {
             let inner = range.start + 2..range.end - 1;
             let label = &line[inner.clone()];
             if marks == Marks::Hidden && label.bytes().all(|b| b.is_ascii_digit()) {
@@ -655,18 +768,10 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         b.shown.links = links;
     } else {
         if marks == Marks::Hidden {
-            hidden.append(&mut block.clone());
-            put.extend(
-                block_put
-                    .iter()
-                    .map(|&(at, glyph)| (at, Cow::Borrowed(glyph), None)),
-            );
+            hidden.extend(block.iter().cloned());
         } else {
             hidden.clone_from(&block);
-            put = block_put
-                .iter()
-                .map(|&(at, glyph)| (at, Cow::Borrowed(glyph), None))
-                .collect();
+            put.clear();
         }
         let hung = (marks == Marks::Hung)
             .then(|| {
@@ -698,11 +803,6 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
             }
             if let Some((glyph, style)) = glyph {
                 let at = b.shown.text.len();
-                if glyph == CHECKED || glyph == UNCHECKED {
-                    b.shown.task_glyph = Some(at..at + glyph.len());
-                } else if glyph == BULLET {
-                    b.shown.bullet = Some(at..at + glyph.len());
-                }
                 if let Some(style) = style {
                     put_styles.push((at..at + glyph.len(), style));
                 }
@@ -711,6 +811,9 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
             b.skip(end);
         }
         b.keep(line.len());
+        if b.shown.runs.is_empty() && !line.is_empty() && b.shown.text.is_empty() {
+            b.shown.runs.push((0, line.len(), 0));
+        }
         let shown = &b.shown;
         let map = |r: &Range<usize>| shown.to_display(r.start)..shown.to_display(r.end);
         let mut styles: Vec<_> = styles
@@ -728,24 +831,11 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         b.shown.links = links;
     }
     b.shown.task = task;
+    b.shown.list = list_marker;
     b.shown.heading = heading;
     b.shown.quote = quote;
     b.shown.footnote_def = footnote_def;
     b.shown
-}
-
-/// Takes the space after a list's mark at `at` into the block's marks and puts a space in its
-/// place, so the marks end where the item's text starts, as a heading's and a quote's do.
-fn mark_space(
-    line: &str,
-    at: usize,
-    block: &mut Vec<Range<usize>>,
-    put: &mut Vec<(usize, &'static str)>,
-) {
-    if line[at..].starts_with(' ') {
-        block.push(at..at + 1);
-        put.push((at, " "));
-    }
 }
 
 /// An element being read: its tag, its whole range, and the range of the text inside it.
@@ -878,7 +968,7 @@ fn superscript(digits: &str) -> String {
 }
 
 /// The bytes of `>` marks, each with one space after it, that open a quote line.
-fn quote_prefix(line: &str) -> usize {
+pub(crate) fn quote_prefix(line: &str) -> usize {
     let mut at = line.len() - line.trim_start_matches(' ').len();
     if at > 3 || !line[at..].starts_with('>') {
         return 0;
@@ -913,14 +1003,17 @@ mod tests {
                 } => {}
                 LineKind::Rule => out.push(String::new()),
                 LineKind::Image { .. } => out.push("[image]".to_owned()),
-                LineKind::Text => out.push(
-                    shown(line, Marks::Hidden)
-                        .text
-                        .replace(LEFT_TO_RIGHT_ISOLATE, "")
-                        .replace(POP_DIRECTIONAL_ISOLATE, "")
-                        .replace(CHECKED, "\u{2611}")
-                        .replace(UNCHECKED, "\u{2610}"),
-                ),
+                LineKind::Text => {
+                    let s = shown(line, Marks::Hidden);
+                    let lead = match (&s.task, &s.list) {
+                        (Some((_, true)), _) => "\u{2611} ".to_owned(),
+                        (Some((_, false)), _) => "\u{2610} ".to_owned(),
+                        (None, Some(ListMarker::Bullet)) => format!("{BULLET} "),
+                        (None, Some(ListMarker::Ordered(n))) => format!("{n} "),
+                        (None, None) => String::new(),
+                    };
+                    out.push(format!("{lead}{}", s.text));
+                }
                 _ => out.push(line.clone()),
             }
         }
@@ -978,7 +1071,7 @@ mod tests {
             (
                 "an unclosed frontmatter fence as markdown",
                 "---\ntags:\n  - one\n- item",
-                vec!["", "tags:", "  • one", "• item"],
+                vec!["", "tags:", "• one", "• item"],
             ),
         ] {
             assert_eq!(reads(content), lines, "{name}");
@@ -987,6 +1080,25 @@ mod tests {
 
     #[test]
     fn the_caret_s_line_shows_its_source_styled_and_offsets_map_both_ways() {
+        let deep = shown("    - Log (`host`, **epoch**) and ~~old~~.", Marks::Hidden);
+        assert_eq!(deep.text, "Log (host, epoch) and old.");
+        assert_eq!(deep.list, Some(ListMarker::Bullet));
+        assert!(
+            deep.styles
+                .iter()
+                .any(|(r, s)| *s == Style::Code && &deep.text[r.clone()] == "host")
+        );
+        assert!(
+            deep.styles
+                .iter()
+                .any(|(r, s)| *s == Style::Strong && &deep.text[r.clone()] == "epoch")
+        );
+        assert!(
+            deep.styles
+                .iter()
+                .any(|(r, s)| *s == Style::Strike && &deep.text[r.clone()] == "old")
+        );
+
         let line = "x **bold** [a](/b.md)";
         let active = shown(line, Marks::Inline);
         assert_eq!(active.text, line);
@@ -1217,5 +1329,26 @@ mod tests {
         assert_eq!(fence_lang("~~~go"), Some("go"));
         assert_eq!(fence_lang("```"), None);
         assert_eq!(fence_lang("plain text"), None);
+    }
+
+    #[test]
+    fn list_depths_step_one_per_indent_level_for_two_and_four_space_lists() {
+        let lines: Vec<String> = [
+            "- top",
+            "  - two-mid",
+            "    - two-deep",
+            "  - back-mid",
+            "paragraph resets",
+            "1. ordered-top",
+            "    - four-mid",
+            "        - four-deep",
+            "> - quoted-top",
+            ">   - quoted-mid",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let k = kinds(&lines);
+        assert_eq!(list_depths(&lines, &k), vec![0, 1, 2, 1, 0, 0, 1, 2, 0, 1]);
     }
 }

@@ -27,6 +27,7 @@ pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
     let lines = model::desktop_lines(
         facts,
         Some(&state.window.garden),
+        Some(&state.notebook),
         false,
         &[],
         &crate::sidebar::crew::desktop_entries(state),

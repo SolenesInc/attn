@@ -111,12 +111,15 @@ fn icon_of(session: &attn_protocol::Session) -> Glyph {
 pub(super) fn member(
     desktop: &Desktop,
     facts: &attn_client::Facts,
-    garden: Option<&crate::garden::Garden>,
+    sources: (
+        Option<&crate::garden::Garden>,
+        Option<&crate::notebook::Notebook>,
+    ),
     tree: &Node,
     unseen: &[String],
     leaf: &str,
 ) -> ShelfMember {
-    let name = title(desktop, facts, garden, tree, leaf);
+    let name = title(desktop, facts, sources, tree, leaf);
     let session = super::view::pane_of(desktop, leaf)
         .and_then(|pane| facts.sessions.iter().find(|s| s.id == pane.session_id));
     if let Some(session) = session {
@@ -147,7 +150,10 @@ pub(super) fn member(
 pub(crate) fn title(
     desktop: &Desktop,
     facts: &attn_client::Facts,
-    garden: Option<&crate::garden::Garden>,
+    sources: (
+        Option<&crate::garden::Garden>,
+        Option<&crate::notebook::Notebook>,
+    ),
     tree: &Node,
     leaf: &str,
 ) -> String {
@@ -158,7 +164,7 @@ pub(crate) fn title(
             &facts.harnesses,
             &facts.tile_contents,
             facts.garden.of(&facts.profiles.selected),
-            garden,
+            sources,
             l,
         ),
         _ => "Terminal".into(),
@@ -176,7 +182,13 @@ fn label(titles: &[String]) -> String {
 
 fn entry(
     desktop: &Desktop,
-    (facts, garden): (&attn_client::Facts, Option<&crate::garden::Garden>),
+    (facts, sources): (
+        &attn_client::Facts,
+        (
+            Option<&crate::garden::Garden>,
+            Option<&crate::notebook::Notebook>,
+        ),
+    ),
     tree: &Node,
     row: &super::RowState,
     flashing: &[(&str, u64)],
@@ -186,7 +198,7 @@ fn entry(
     let members: Vec<ShelfMember> = column
         .leaf_ids
         .iter()
-        .map(|leaf| member(desktop, facts, garden, tree, &row.unseen, leaf))
+        .map(|leaf| member(desktop, facts, sources, tree, &row.unseen, leaf))
         .collect();
     let titles: Vec<String> = members.iter().map(|m| m.name.clone()).collect();
     let place = match on_screen {
@@ -293,7 +305,7 @@ impl Shelf {
                 .map(|c| {
                     entry(
                         desktop,
-                        (facts, Some(&state.window.garden)),
+                        (facts, (Some(&state.window.garden), Some(&state.notebook))),
                         &tree,
                         &row_state,
                         &flashing,

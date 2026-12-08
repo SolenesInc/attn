@@ -471,7 +471,14 @@ fn the_notebook_opens_its_index_with_its_kind_outline_and_the_notes_that_link_to
             .as_deref(),
         Some("index")
     );
-    assert!(shows_line(&world, "hub"), "the note's card names its kind");
+    assert_eq!(
+        screen
+            .get(Target::key("notebook.editor.line.0.fm.0"))
+            .name
+            .as_deref(),
+        Some("type hub"),
+        "the note's card names its kind:\n{screen}"
+    );
     assert!(
         screen
             .find(Target::role("navigation").name("Notebook files"))
@@ -954,7 +961,8 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
         })
         .expect("the code line's row")
         .rect;
-    let drawn_lines = (row[3] / 23.0).round() as usize;
+    let drawn_lines =
+        (row[3] / attn_ui::system::Reading::Code.written().line_px()).round() as usize;
     assert!(drawn_lines > 1, "the code line wraps: {row:?}");
     let read_lines = {
         let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
@@ -979,6 +987,7 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
     };
     let (first, column) = drawn_line(&world);
     assert_eq!((first, column), (4, 0));
+    let line_start = rect(&world, "notebook.editor.caret");
 
     world.gesture(|d| {
         for _ in 0..10 {
@@ -1008,8 +1017,8 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
     assert_eq!(drawn_line(&world), (second, 0));
     let home = rect(&world, "notebook.editor.caret");
     assert!(
-        (home[0] - row[0]).abs() < 0.5 && (home[1] - below[1]).abs() < 0.5,
-        "Home puts the caret at the start of its drawn line: {home:?} in {row:?}"
+        (home[0] - line_start[0]).abs() < 0.5 && (home[1] - below[1]).abs() < 0.5,
+        "Home puts the caret at the start of its drawn line: {home:?} vs start {line_start:?}"
     );
 
     world.gesture(|d| d.press("up"));
@@ -2062,10 +2071,12 @@ fn pressing_a_task_box_checks_it_without_moving_the_caret() {
     let disk = Disk::with(&[("knowledge/index.md", "- [ ] todo\n- [x] done\n")]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
-    assert!(shows_line(
-        &world,
-        &format!("{} todo", attn_ui::glyph::UNCHECKED)
-    ));
+    assert!(
+        !world
+            .screen()
+            .get(Target::role("check-box").name("todo"))
+            .is("checked")
+    );
 
     world
         .automate(
@@ -2079,10 +2090,12 @@ fn pressing_a_task_box_checks_it_without_moving_the_caret() {
         "{}",
         editor_text(&world, "notebook.editor")
     );
-    assert!(shows_line(
-        &world,
-        &format!("{} todo", attn_ui::glyph::CHECKED)
-    ));
+    assert!(
+        world
+            .screen()
+            .get(Target::role("check-box").name("todo"))
+            .is("checked")
+    );
     world.advance(Duration::from_millis(700));
     assert!(
         disk.get("knowledge/index.md")

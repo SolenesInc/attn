@@ -68,15 +68,16 @@ pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
 pub use mark::{
     bar_stack, code_span, dot_on_line, grounded, marked, meter, meter_of, sparkline, with_command,
-    written_code_span, written_faces, written_footnote_span,
+    written_code_span, written_footnote_span,
 };
 pub use pager::pager;
 pub use press_area::{pick_area, press_area};
 pub use radius::Radius;
 pub use reading::{
-    Reading, WRITTEN_GUTTER, WRITTEN_MARK_GAP, WRITTEN_MEASURE, document_style, hung_marks,
-    laid_out, note_style, passage_mark, read_alone_style, read_as, read_aside, written_as,
-    written_cell, written_mark,
+    ALERT_RAIL, LIST_GAP, LIST_INDENT, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading, TASK_BOX,
+    WRITTEN_GUTTER, WRITTEN_MARK_GAP, WRITTEN_MEASURE, alert_heading, code_band_edge,
+    document_style, hung_marks, laid_out, list_marker_box, note_style, passage_mark, quote_rail,
+    read_alone_style, read_as, read_aside, row_box, task_ring, written_as, written_mark,
 };
 pub use said::{Part, Said};
 pub use search_field::{SEARCH_FLOOR, search_field};

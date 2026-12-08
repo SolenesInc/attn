@@ -329,6 +329,27 @@ impl Attribution {
         (spans, tints)
     }
 
+    pub(super) fn shows_in(&self, lines: &Range<usize>) -> bool {
+        let chosen = self.chosen.as_deref();
+        let active_edit = |edit_id: &str| {
+            chosen == Some(edit_id)
+                || self.edits.get(edit_id).is_some_and(|edit| {
+                    self.xray
+                        || self
+                            .spotlight
+                            .as_deref()
+                            .is_some_and(|who| who == author_key(&edit.author))
+                })
+        };
+        self.pieces
+            .iter()
+            .any(|p| lines.contains(&p.line) && active_edit(&p.edit))
+            || self
+                .removals
+                .iter()
+                .any(|r| lines.contains(&r.at.line) && active_edit(&r.edit))
+    }
+
     /// The edit whose card shows: while the user writes, the unreviewed edit at the caret, or
     /// any edit there while Alt is held; else the one the next-review key moved to.
     pub(super) fn carded(&self, editor: &Editor) -> Option<&str> {

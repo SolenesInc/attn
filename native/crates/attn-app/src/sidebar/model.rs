@@ -246,12 +246,14 @@ pub fn tile_icon(kind: &str) -> &'static rune::Icon {
 }
 
 /// A tile's name from what its layout leaf holds and, for a document, what the daemon sent of
-/// it: the document's heading or first line, else the file's name. A browser goes by its host
-/// and a seed by its title when the garden holds it, else by its id.
-pub fn tile_title(
+/// it (or `draft_title` from an open Edit-mode markdown editor when the daemon skipped
+/// `desktop_tile_content`): the document's heading or first line, else the file's name. A browser
+/// goes by its host and a seed by its title when the garden holds it, else by its id.
+pub(crate) fn tile_title_with_draft(
     kind: &str,
     params: &str,
     content: Option<&attn_protocol::DesktopTileContentMessage>,
+    draft_title: Option<&str>,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
     garden: Option<&crate::garden::Garden>,
 ) -> String {
@@ -260,7 +262,9 @@ pub fn tile_title(
     }
     let readable = content.filter(|c| c.error.as_deref().is_none_or(str::is_empty));
     if kind == "markdown"
-        && let Some(title) = readable.and_then(|c| document_title(&c.content))
+        && let Some(title) = readable
+            .and_then(|c| document_title(&c.content))
+            .or_else(|| draft_title.map(str::to_owned))
     {
         return title;
     }
@@ -371,22 +375,47 @@ const MAX_DOCUMENT_TITLE: usize = 80;
 /// rules, with its heading marker and inline markdown taken off.
 fn document_title(markdown: &str) -> Option<String> {
     let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
-    let lines: Vec<&str> = markdown.split('\n').collect();
-    let mut from = 0;
-    if lines.first().map(|l| l.trim()) == Some("---")
-        && let Some(close) = lines.iter().skip(1).position(|l| l.trim() == "---")
-    {
-        from = close + 2;
+    document_title_lines(markdown.split('\n'))
+}
+
+/// How far into a document its front matter may close when deriving a title (matches
+/// `notebook::editor::markdown::FRONT_MATTER_SCAN`).
+const FRONT_MATTER_SCAN: usize = 4096;
+
+/// Streaming variant of `document_title` so Edit-mode tiles read their heading without copying
+/// the full document buffer.
+pub(crate) fn document_title_lines<'a>(lines: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut iter = lines.peekable();
+    let first = (*iter.peek()?)
+        .strip_prefix('\u{feff}')
+        .unwrap_or(iter.peek()?);
+    let mut buffered: Vec<&'a str> = Vec::new();
+    if first.trim() == "---" {
+        let head = iter.next()?;
+        let mut scanned = head.len() + 1;
+        buffered.push(head);
+        let mut closed = false;
+        for line in iter.by_ref() {
+            buffered.push(line);
+            if line.trim() == "---" {
+                closed = true;
+                break;
+            }
+            scanned += line.len() + 1;
+            if scanned >= FRONT_MATTER_SCAN {
+                break;
+            }
+        }
+        if closed {
+            buffered.clear();
+        }
     }
-    lines[from..].iter().find_map(|line| {
-        let raw = line.trim();
-        let squeezed: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
-        let is_rule = squeezed.len() >= 3
-            && ['-', '*', '_']
-                .iter()
-                .any(|&m| squeezed.chars().all(|c| c == m));
-        let is_comment = raw.starts_with("<!--") && raw.ends_with("-->");
-        if raw.is_empty() || is_rule || is_comment {
+    buffered.into_iter().chain(iter).find_map(|line| {
+        let raw = line.strip_prefix('\u{feff}').unwrap_or(line).trim();
+        if raw.is_empty()
+            || is_thematic_rule(raw)
+            || (raw.starts_with("<!--") && raw.ends_with("-->"))
+        {
             return None;
         }
         let title = plain_inline(heading_text(raw));
@@ -400,6 +429,26 @@ fn document_title(markdown: &str) -> Option<String> {
             title
         })
     })
+}
+
+fn is_thematic_rule(raw: &str) -> bool {
+    let mut marker: Option<char> = None;
+    let mut count = 0usize;
+    for ch in raw.chars() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        if !matches!(ch, '-' | '*' | '_') {
+            return false;
+        }
+        match marker {
+            None => marker = Some(ch),
+            Some(m) if m != ch => return false,
+            _ => {}
+        }
+        count += 1;
+    }
+    count >= 3
 }
 
 /// `line` without a leading `#` to `######` marker and a closing run of `#` set off by space.
@@ -649,6 +698,7 @@ pub(crate) fn is_automation_desktop(desktop: &Desktop, by_id: &HashMap<&str, &Se
 pub fn desktop_lines(
     facts: &Facts,
     garden: Option<&crate::garden::Garden>,
+    notebook: Option<&crate::notebook::Notebook>,
     home: bool,
     on_screen: &[String],
     crew_entries: &[super::crew::DesktopEntry],
@@ -707,7 +757,7 @@ pub fn desktop_lines(
             match leaf.tile() {
                 Some((kind, params)) => children.push(Line::Tile(TileRow {
                     desktop: desktop.id.clone(),
-                    title: tile_title(
+                    title: tile_title_with_draft(
                         kind,
                         params,
                         facts
@@ -717,6 +767,7 @@ pub fn desktop_lines(
                                 tile: leaf.id.clone(),
                             })
                             .map(|c| &*c.message),
+                        notebook.and_then(|n| n.tile_document_title(&leaf.id)),
                         facts.garden.of(&facts.profiles.selected),
                         garden,
                     ),

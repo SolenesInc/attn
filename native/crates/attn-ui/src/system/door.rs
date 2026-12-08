@@ -23,18 +23,6 @@ pub(crate) const fn style(kind: Type) -> TextStyle {
     }
 }
 
-/// The face a person's own notes are written in: Literata, which attn carries, then the
-/// serifs a system has.
-pub(crate) const WRITTEN: rune::Family = rune::Family::Named(
-    "Literata, New York, Georgia, Times New Roman, Noto Serif, DejaVu Serif, Liberation Serif",
-);
-
-/// The face a note's code is written in: IBM Plex Mono, which attn carries, then the
-/// terminal's monospaces.
-pub(crate) const WRITTEN_MONO: rune::Family = rune::Family::Named(
-    "IBM Plex Mono, Iosevka, Menlo, Monaco, DejaVu Sans Mono, Courier New, ui-monospace",
-);
-
 pub(crate) fn icon(glyph: impl Into<rune::IconSource>, size: IconSize) -> El {
     rune::icon(glyph, size.pt())
 }
@@ -69,12 +57,20 @@ pub(crate) fn inline_code(span: Span) -> Span {
     span.mono().size(super::Reading::InlineCode.style().size)
 }
 
-pub(crate) fn written_inline_code(span: Span) -> Span {
-    span.mono().size(super::Reading::InlineCode.written().size)
+pub(crate) fn written_inline_code(span: Span, ground: Option<rune::Color>) -> Span {
+    let code = span.mono().size(super::Reading::InlineCode.written().size);
+    match ground {
+        Some(bg) => {
+            let mut styled = code.bg(bg, Space::S2.pt());
+            styled.bg_pad_y = Some(Space::S2.pt());
+            styled
+        }
+        None => code,
+    }
 }
 
 pub(crate) fn written_footnote(span: Span) -> Span {
-    span.size(super::Reading::Code.written().size)
+    span.size(super::Reading::InlineCode.written().size)
 }
 
 pub(crate) fn row_menu(key: String) -> rune_kit::Menu {

@@ -64,6 +64,8 @@ pub(crate) struct Surface {
     pub(crate) history: History,
     /// How tall its save notice's actions stood as last laid out: a narrow note wraps them.
     pub(crate) notice_actions: f32,
+    /// Width of the document gutter container as last laid out, for responsive `document_inset`.
+    pub(crate) gutter_w: Option<f32>,
     pub(crate) tree: Tree,
     pub(crate) doc: Doc,
     pub(crate) backlinks: Backlinks,
@@ -138,6 +140,26 @@ impl Notebook {
 
     pub(crate) fn visited_for(&self, profile: &str) -> &[(String, i64)] {
         self.visited.get(profile).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn tile_document_title(&self, tile: &str) -> Option<&str> {
+        let open = self.tiles.get(tile).filter(|s| s.pinned)?.open()?;
+        match &open.draft {
+            Draft::Note(editor) => editor.document_title(),
+            Draft::Field(_) => None,
+        }
+    }
+
+    pub(crate) fn tile_document_titles_hash(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for id in self.tiles.keys() {
+            if let Some(title) = self.tile_document_title(id) {
+                id.hash(&mut h);
+                title.hash(&mut h);
+            }
+        }
+        h.finish()
     }
 }
 
@@ -227,6 +249,7 @@ impl Surface {
             pinned: false,
             history: History::default(),
             notice_actions: 0.0,
+            gutter_w: None,
             tree: Tree::default(),
             doc: Doc::Empty,
             backlinks: Backlinks::None,

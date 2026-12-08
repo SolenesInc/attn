@@ -55,17 +55,36 @@ impl Reading {
         door::document::style(self)
     }
 
-    /// The role as a person writes their own notes in it, on a page set at [`WRITTEN_MEASURE`]:
-    /// in Literata, code in IBM Plex Mono, each character drawn as typed, `-->` as its three
-    /// characters rather than an arrow.
+    /// The role as a person writes in it, on a page set at [`WRITTEN_MEASURE`]: the same scale and
+    /// faces as [`Reading::style`], with ligatures off so `-->` draws as three characters.
     pub const fn written(self) -> TextStyle {
         door::document::written(self)
     }
 }
 
-/// How wide a line a person writes runs: about 66 characters of `Text` written, the length a
-/// line of a book keeps.
+/// How wide a prose line runs in the editor, matching Read mode's [`crate::blocks::DOCUMENT`].
 pub const WRITTEN_MEASURE: f32 = 640.0;
+
+/// Per-level hanging indent of a list item, matching [`document_style`].
+pub const LIST_INDENT: f32 = Space::S24.pt();
+
+/// Vertical gap between consecutive list items, matching [`document_style`].
+pub const LIST_GAP: f32 = Space::S6.pt();
+
+/// A task ring checkbox's width and height, matching [`document_style`].
+pub const TASK_BOX: f32 = door::document::CHECKBOX;
+
+/// Horizontal gap between a list marker or task box and its text, matching [`document_style`].
+pub const LIST_MARKER_GAP: f32 = Space::S8.pt();
+
+/// A blockquote's left rail width, matching [`document_style`].
+pub const QUOTE_RAIL: f32 = door::document::RAIL;
+
+/// An alert's left rail width, matching [`document_style`].
+pub const ALERT_RAIL: f32 = door::document::ALERT_RAIL;
+
+/// Padding between a quote or alert rail and its text, matching [`document_style`].
+pub const QUOTE_PAD: f32 = Space::S16.pt();
 
 /// The room before a written line where the marks of the line being written hang: three
 /// heading marks and a space in mono, with room to spare.
@@ -113,18 +132,40 @@ pub fn written_as(e: rune::El, role: Reading) -> rune::El {
     door::styled(e, role.written())
 }
 
-/// A cell of a table a person writes: its words in `Item`, a head's in its weight, set in
-/// from the cell's edges as a document's table sets them.
-pub fn written_cell(e: rune::El, head: bool) -> rune::El {
-    let style = Reading::Item.written();
-    let style = match head {
-        true => TextStyle {
-            weight: HEAD_WEIGHT,
-            ..style
-        },
-        false => style,
-    };
-    door::inset(door::styled(e, style), Space::S12, Space::S8)
+/// A list item's bullet or ordered number, right-aligned inside `indent` in `Item` style.
+pub fn list_marker_box(marker: String, indent: f32, tabular: bool, color: Color) -> rune::El {
+    door::document::list_marker_box(marker, indent, tabular, color)
+}
+
+/// A task item's circular ring checkbox, matching [`document_style`].
+pub fn task_ring(checked: bool, t: &Tokens) -> rune::El {
+    door::document::task_ring(checked, t)
+}
+
+/// A vertical rail beside a blockquote or alert line, pinned to the row's top and bottom edges.
+pub fn quote_rail(width: f32, rounded: bool, color: Color) -> rune::El {
+    door::document::quote_rail(width, rounded, color)
+}
+
+/// An alert block's icon and heading row, matching Read mode's markdown alerts.
+pub fn alert_heading(glyph: &'static rune::Icon, title: &'static str, color: Color) -> rune::El {
+    door::document::alert_heading(glyph, title, color)
+}
+
+/// Pads an editor row's top, bottom, and start edges on the document scale.
+pub fn row_box(e: rune::El, top: f32, bottom: f32, left: f32) -> rune::El {
+    door::document::row_box(e, top, bottom, left)
+}
+
+/// Styles an expanded code block row's background band, corners, and subtle hairline edges.
+pub fn code_band_edge(
+    e: rune::El,
+    open: bool,
+    close: bool,
+    fill: Color,
+    border: Color,
+) -> rune::El {
+    door::document::code_band_edge(e, open, close, fill, border)
 }
 
 /// How a document reads: its type by [`Reading`] role, its blocks spaced on the scale, list

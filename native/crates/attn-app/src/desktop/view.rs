@@ -1002,7 +1002,10 @@ pub(crate) fn leaf_title(
     harnesses: &[attn_protocol::Harness],
     contents: &attn_client::TileContents,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
-    garden: Option<&crate::garden::Garden>,
+    (garden, notebook): (
+        Option<&crate::garden::Garden>,
+        Option<&crate::notebook::Notebook>,
+    ),
     leaf: &Leaf,
 ) -> String {
     match &leaf.kind {
@@ -1011,10 +1014,11 @@ pub(crate) fn leaf_title(
                 desktop: desktop.id.clone(),
                 tile: leaf.id.clone(),
             };
-            crate::sidebar::tile_title(
+            crate::sidebar::model::tile_title_with_draft(
                 kind,
                 params.as_deref().unwrap_or(""),
                 contents.get(&key).map(|c| &*c.message),
+                notebook.and_then(|n| n.tile_document_title(&leaf.id)),
                 seeds,
                 garden,
             )
@@ -1081,7 +1085,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         cx.seeds.harnesses,
         cx.contents,
         cx.seeds.seeds,
-        Some(cx.seeds.garden),
+        (Some(cx.seeds.garden), Some(cx.notebook)),
         leaf,
     );
     let holder = Holder {
@@ -1252,7 +1256,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 col()
                     .key(format!("tile.{}.document", leaf.id))
                     .w_full()
-                    .h_full()
+                    .grow(1.0)
                     .min_h(0.0)
                     .child(body)
             } else {
@@ -1548,7 +1552,13 @@ pub(crate) fn header_source(state: &State, leaf: &str) -> Option<super::drag::So
     Some(super::drag::Source::Header {
         desktop: desktop.id.clone(),
         leaf: leaf.to_owned(),
-        label: super::shelf::title(desktop, facts, Some(&state.window.garden), &tree, leaf),
+        label: super::shelf::title(
+            desktop,
+            facts,
+            (Some(&state.window.garden), Some(&state.notebook)),
+            &tree,
+            leaf,
+        ),
         movable: matches!(kind, LeafKind::Tile { .. }) || tree.leaves().len() > 1,
     })
 }

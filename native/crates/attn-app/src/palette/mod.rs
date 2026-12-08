@@ -532,7 +532,7 @@ fn leaf_label(state: &State, desktop: &str, leaf: &str) -> Option<String> {
     Some(crate::desktop::leaf_title(
         desk,
         &state.facts,
-        Some(&state.window.garden),
+        (Some(&state.window.garden), Some(&state.notebook)),
         tree,
         leaf,
     ))

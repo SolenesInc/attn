@@ -12,7 +12,7 @@ mod table;
 mod view;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use attn_ui::system::Reading;
@@ -78,8 +78,6 @@ pub(crate) struct Editor {
     pub(crate) gutter: f32,
     /// What an input method is composing at the caret, drawn there and never saved.
     pub(crate) preedit: Option<String>,
-    /// A press that toggled a task box: the rest of its gesture moves nothing.
-    pub(crate) toggling: bool,
     /// The notes the links point at that the daemon said are missing, and every note asked
     /// about since files last changed, by path from the root.
     pub(crate) missing: std::collections::BTreeSet<String>,
@@ -97,7 +95,7 @@ pub(crate) struct Editor {
     pub(crate) attribution: attribution::Attribution,
     /// The suggestions beside a live note, and the refinements of its selection.
     pub(crate) margin: margin::Margin,
-    kinds: (u64, Vec<LineKind>),
+    kinds: (u64, Vec<LineKind>, Vec<u8>, Option<String>),
     code_highlights: RefCell<CodeHighlightCache>,
     annotation_cache: RefCell<AnnotationCache>,
 }
@@ -131,7 +129,7 @@ pub(crate) struct LineMark {
 struct AnnotationCache {
     key: Option<(crate::markdown::drafts::Source, u64)>,
     painted: Vec<crate::markdown::drafts::Painted>,
-    by_line: HashMap<usize, Rc<[LineMark]>>,
+    by_line: BTreeMap<usize, Rc<[LineMark]>>,
 }
 
 impl AnnotationCache {
@@ -185,7 +183,11 @@ impl AnnotationCache {
 impl Editor {
     pub(crate) fn new(text: &str) -> Editor {
         let doc = Doc::new(text);
-        let kinds = (doc.revision, markdown::kinds(doc.lines()));
+        let parsed = markdown::kinds(doc.lines());
+        let depths = markdown::list_depths(doc.lines(), &parsed);
+        let title =
+            crate::sidebar::model::document_title_lines(doc.lines().iter().map(String::as_str));
+        let kinds = (doc.revision, parsed, depths, title);
         Editor {
             doc,
             focused: false,
@@ -193,7 +195,6 @@ impl Editor {
             page_width: 600.0,
             gutter: 0.0,
             preedit: None,
-            toggling: false,
             missing: Default::default(),
             dir: String::new(),
             checked: Default::default(),
@@ -223,9 +224,22 @@ impl Editor {
         &self.kinds.1
     }
 
+    pub(crate) fn list_depth(&self, line: usize) -> u8 {
+        self.kinds.2.get(line).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn document_title(&self) -> Option<&str> {
+        self.kinds.3.as_deref()
+    }
+
     pub(crate) fn refresh(&mut self) {
         if self.kinds.0 != self.doc.revision {
-            self.kinds = (self.doc.revision, markdown::kinds(self.doc.lines()));
+            let parsed = markdown::kinds(self.doc.lines());
+            let depths = markdown::list_depths(self.doc.lines(), &parsed);
+            let title = crate::sidebar::model::document_title_lines(
+                self.doc.lines().iter().map(String::as_str),
+            );
+            self.kinds = (self.doc.revision, parsed, depths, title);
             let edits = self.doc.take_edits();
             self.annotation_cache
                 .borrow_mut()
@@ -270,9 +284,9 @@ impl Editor {
         shown
     }
 
-    /// The role a markdown line is written in: its heading's, footnote definition's, or the text's.
+    /// The role a markdown line is written in: its heading's, list/footnote's, or the text's.
     fn role(shown: &Shown) -> Reading {
-        match (shown.heading, shown.footnote_def) {
+        match (shown.heading, shown.list.is_some() || shown.footnote_def) {
             (Some(1), _) => Reading::Title,
             (Some(2), _) => Reading::Heading,
             (Some(_), _) => Reading::Subheading,
@@ -453,29 +467,83 @@ impl Editor {
             .map(|(_, m)| m.id.clone())
     }
 
-    pub(crate) fn range_mark_tone(
+    /// Hash of the annotation metadata overlapping `lines`, for zero-allocation `rune::memo` keys.
+    pub(crate) fn block_highlights_hash(
         &self,
         draft: Option<&crate::markdown::drafts::Draft>,
         lines: std::ops::Range<usize>,
         glow: Option<&str>,
-    ) -> Option<(bool, bool)> {
+    ) -> u64 {
+        use std::hash::{Hash, Hasher};
         if !self.ensure_marks(draft) {
-            return None;
+            return 0;
         }
         let cache = self.annotation_cache.borrow();
-        let mut found = false;
-        let mut glowing = false;
-        let mut deletion = false;
-        for row in lines {
-            if let Some(marks) = cache.by_line.get(&row) {
-                for m in marks.iter() {
-                    found = true;
-                    glowing |= glow == Some(m.id.as_str());
-                    deletion |= m.deletion;
-                }
+        let mut iter = cache.by_line.range(lines.clone()).peekable();
+        if iter.peek().is_none() {
+            return 0;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for (&row, marks) in iter {
+            (row - lines.start).hash(&mut h);
+            marks.len().hash(&mut h);
+            for mark in marks.iter() {
+                (
+                    mark.cols.start,
+                    mark.cols.end,
+                    glow == Some(mark.id.as_str()),
+                    mark.deletion,
+                )
+                    .hash(&mut h);
             }
         }
-        found.then_some((glowing, deletion))
+        h.finish()
+    }
+
+    /// Annotation highlights mapped into the dedented joined `slice` byte space for collapsed
+    /// blocks rendered via `rune_kit::Markdown` (tables and fenced code blocks).
+    pub(crate) fn block_highlights(
+        &self,
+        draft: Option<&crate::markdown::drafts::Draft>,
+        lines: std::ops::Range<usize>,
+        table: bool,
+        glow: Option<&str>,
+        t: &attn_ui::Tokens,
+    ) -> crate::markdown::Highlights {
+        if !self.ensure_marks(draft) {
+            return Vec::new();
+        }
+        let cache = self.annotation_cache.borrow();
+        if cache.by_line.range(lines.clone()).next().is_none() {
+            return Vec::new();
+        }
+        let slice = &self.doc.lines()[lines.clone()];
+        let mut out = Vec::new();
+        let mut offset = 0usize;
+        for row in lines.clone() {
+            let strip = block_line_strip(slice, table, row - lines.start);
+            if let Some(marks) = cache.by_line.get(&row) {
+                for mark in marks.iter() {
+                    let start = mark.cols.start.saturating_sub(strip);
+                    let end = mark.cols.end.saturating_sub(strip);
+                    if end <= start {
+                        continue;
+                    }
+                    let bg = crate::markdown::annotating::mark_wash(
+                        glow == Some(mark.id.as_str()),
+                        mark.deletion,
+                        t,
+                    );
+                    let mut hl = attn_ui::system::passage_mark(bg);
+                    if mark.deletion {
+                        hl = hl.strike();
+                    }
+                    out.push((std::iter::once(offset + start..offset + end).collect(), hl));
+                }
+            }
+            offset += self.doc.line(row).len() - strip + 1;
+        }
+        out
     }
 
     pub(crate) fn first_mark_pos(
@@ -511,12 +579,12 @@ impl Editor {
         }
     }
 
-    /// Whether `marks` of line `i` fit in the gutter, clear of the line's edge.
+    /// Whether `marks` of line `i` fit left of its text, clear of any rail or band.
     fn hang_fits(&self, marks: &str, i: usize) -> bool {
         let needs = rune::text::advance(marks, attn_ui::system::written_mark())
             + attn_ui::system::WRITTEN_MARK_GAP
             + self.edge_before(i);
-        self.gutter > 0.0 && needs <= self.gutter
+        self.gutter > 0.0 && needs <= self.gutter + self.row_indent(i, true)
     }
 
     /// The lines of the code block line `i` is in, its fences with them; an unclosed block
@@ -613,14 +681,195 @@ impl Editor {
         self.laid_out(i, self.active(i)).0.height()
     }
 
+    /// How far before its text line `i` starts: blockquote or alert rail + pad, plus list hanging
+    /// indent per nesting level.
+    pub(crate) fn row_indent(&self, i: usize, active: bool) -> f32 {
+        let line = self.doc.line(i);
+        match self.kinds()[i] {
+            LineKind::Callout { head: true, .. } => {
+                attn_ui::system::ALERT_RAIL + attn_ui::system::QUOTE_PAD
+            }
+            LineKind::Callout { head: false, .. } => {
+                let q = markdown::quote_prefix(line);
+                let list_w = if (!active || self.gutter > 0.0)
+                    && markdown::list_prefix(&line[q..]).is_some()
+                {
+                    (f32::from(self.list_depth(i)) + 1.0) * attn_ui::system::LIST_INDENT
+                } else {
+                    0.0
+                };
+                attn_ui::system::ALERT_RAIL + attn_ui::system::QUOTE_PAD + list_w
+            }
+            LineKind::Text => {
+                let q = markdown::quote_prefix(line);
+                let quote_w = if q > 0 {
+                    attn_ui::system::QUOTE_RAIL + attn_ui::system::QUOTE_PAD
+                } else {
+                    0.0
+                };
+                let list_w = if (!active || self.gutter > 0.0)
+                    && markdown::list_prefix(&line[q..]).is_some()
+                {
+                    (f32::from(self.list_depth(i)) + 1.0) * attn_ui::system::LIST_INDENT
+                } else {
+                    0.0
+                };
+                quote_w + list_w
+            }
+            LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
+                CODE_BAND_INSET
+            }
+            _ => 0.0,
+        }
+    }
+
+    pub(crate) fn row_text_width(&self, i: usize, active: bool) -> f32 {
+        let trailing = match self.kinds()[i] {
+            LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
+                CODE_BAND_INSET
+            }
+            _ => 0.0,
+        };
+        (self.width - self.row_indent(i, active) - trailing).max(1.0)
+    }
+
+    /// How tall an inactive empty `LineKind::Text` separator row stands, matching Read mode's
+    /// asymmetric heading and block margins.
+    pub(crate) fn blank_row_height(&self, i: usize) -> f32 {
+        let Some(prev) = i.checked_sub(1) else {
+            return 16.0;
+        };
+        match self.kinds()[prev] {
+            LineKind::Text => {
+                let prev_line = self.doc.line(prev);
+                if let Some(level) = markdown::heading_level(prev_line) {
+                    return match level {
+                        1 => 16.0,
+                        2 => 12.0,
+                        _ => 8.0,
+                    };
+                }
+                let pq = markdown::quote_prefix(prev_line);
+                if let Some(prev_lp) = markdown::list_prefix(&prev_line[pq..])
+                    && self
+                        .doc
+                        .lines()
+                        .get(i + 1)
+                        .zip(self.kinds().get(i + 1))
+                        .is_some_and(|(next, kind)| {
+                            let nq = markdown::quote_prefix(next);
+                            *kind == LineKind::Text
+                                && nq == pq
+                                && markdown::list_prefix(&next[nq..])
+                                    .is_some_and(|next_lp| prev_lp.ordered == next_lp.ordered)
+                        })
+                {
+                    return attn_ui::system::LIST_GAP;
+                }
+                16.0
+            }
+            _ => 16.0,
+        }
+    }
+
+    /// Top and bottom spacing added outside row `i`'s text box to match Read mode's block rhythm.
+    pub(crate) fn row_vertical_pad(&self, i: usize) -> (f32, f32) {
+        let kinds = self.kinds();
+        match &kinds[i] {
+            LineKind::Callout { head, .. } => {
+                let top = if *head { 8.0 } else { 0.0 };
+                let last = !matches!(
+                    kinds.get(i + 1),
+                    Some(LineKind::Callout { head: false, .. })
+                );
+                let bottom = if last { 8.0 } else { 0.0 };
+                (top, bottom)
+            }
+            LineKind::FrontMatter {
+                card: true,
+                first: true,
+            } if !self.editing_front_matter() => {
+                let end = kinds[i..]
+                    .iter()
+                    .position(|k| !matches!(k, LineKind::FrontMatter { .. }))
+                    .map_or(kinds.len(), |n| i + n);
+                let needs_gap = kinds
+                    .get(end)
+                    .is_some_and(|k| *k != LineKind::Text || !self.doc.line(end).is_empty());
+                (0.0, if needs_gap { 16.0 } else { 0.0 })
+            }
+            LineKind::Text => {
+                let line = self.doc.line(i);
+                if line.is_empty() {
+                    return (0.0, 0.0);
+                }
+                if let Some(level) = markdown::heading_level(line) {
+                    let prev_blank = i > 0
+                        && kinds[i - 1] == LineKind::Text
+                        && self.doc.line(i - 1).is_empty()
+                        && !self.active(i - 1);
+                    let top = if i == 0 {
+                        0.0
+                    } else {
+                        let target = match level {
+                            1 => 24.0,
+                            2 => 32.0,
+                            3 => 24.0,
+                            _ => 16.0,
+                        };
+                        let covered = if prev_blank {
+                            self.blank_row_height(i - 1)
+                        } else if matches!(kinds[i - 1], LineKind::FrontMatter { card: true, .. })
+                            && !self.editing_front_matter()
+                        {
+                            16.0
+                        } else {
+                            0.0
+                        };
+                        (target - covered).max(0.0)
+                    };
+                    let next_non_empty = kinds
+                        .get(i + 1)
+                        .is_some_and(|k| *k == LineKind::Text && !self.doc.line(i + 1).is_empty());
+                    let bottom = if next_non_empty {
+                        match level {
+                            1 => 16.0,
+                            2 => 12.0,
+                            _ => 8.0,
+                        }
+                    } else {
+                        0.0
+                    };
+                    return (top, bottom);
+                }
+                let q = markdown::quote_prefix(line);
+                if markdown::list_prefix(&line[q..]).is_some()
+                    && i > 0
+                    && kinds[i - 1] == LineKind::Text
+                {
+                    let prev = self.doc.line(i - 1);
+                    let pq = markdown::quote_prefix(prev);
+                    if pq == q && markdown::list_prefix(&prev[pq..]).is_some() {
+                        return (attn_ui::system::LIST_GAP, 0.0);
+                    }
+                }
+                (0.0, 0.0)
+            }
+            _ => (0.0, 0.0),
+        }
+    }
+
     /// How far before its text a row draws its own edge, which its hung marks stand clear of: a
-    /// code block's band.
+    /// code block's band, or a quote/alert's left rail.
     pub(crate) fn edge_before(&self, i: usize) -> f32 {
         match self.kinds()[i] {
-            LineKind::Fence { .. }
-            | LineKind::Code { .. }
-            | LineKind::Mermaid { .. }
-            | LineKind::Callout { .. } => CODE_BAND_INSET,
+            LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
+                CODE_BAND_INSET
+            }
+            LineKind::Callout { .. } => self.row_indent(i, true),
+            LineKind::Text if markdown::quote_prefix(self.doc.line(i)) > 0 => {
+                self.row_indent(i, true)
+            }
             _ => 0.0,
         }
     }
@@ -654,9 +903,9 @@ impl Editor {
             rune::text::layout_styled(
                 &shown.text,
                 &spans,
-                &attn_ui::system::written_faces(&spans),
+                &[],
                 role.written(),
-                Some(self.width),
+                Some(self.row_text_width(line, active)),
             ),
             shown,
         )
@@ -714,10 +963,11 @@ impl Editor {
     pub(crate) fn vertical(&mut self, lines: isize, extend: bool) {
         let caret = self.doc.caret;
         let (selection, layout) = self.cursor(caret);
+        let caret_indent = self.row_indent(caret.line, true);
         let x = self
             .doc
             .goal_x
-            .unwrap_or_else(|| selection.focus().geometry(&layout, 1.0).x0 as f32);
+            .unwrap_or_else(|| caret_indent + selection.focus().geometry(&layout, 1.0).x0 as f32);
         let moved = selection.move_lines(&layout, lines, false);
         let same_row = line_of(&layout, moved.focus()) != line_of(&layout, selection.focus());
         let target = if same_row {
@@ -732,12 +982,13 @@ impl Editor {
             } else {
                 let line = next as usize;
                 let (layout, shown) = self.laid_out(line, true);
+                let next_indent = self.row_indent(line, true);
                 let y = if lines > 0 {
                     1.0
                 } else {
                     layout.height() - 1.0
                 };
-                let found = Selection::from_point(&layout, x, y);
+                let found = Selection::from_point(&layout, (x - next_indent).max(0.0), y);
                 Pos::new(line, shown.to_source(found.focus().index()))
             }
         };
@@ -867,23 +1118,15 @@ impl Editor {
         (Pos::new(p.line, start), Pos::new(p.line, end))
     }
 
-    /// Toggles the task box under `(x, y)` in row `line`, leaving the caret where it is; false
-    /// when the press is not on a box.
-    pub(crate) fn toggle_task(&mut self, line: usize, x: f32, y: f32, now: f64) -> bool {
+    /// Toggles the task box of inactive row `line`, leaving the caret where it is.
+    pub(crate) fn toggle_task_line(&mut self, line: usize, now: f64) -> bool {
         if self.active(line) {
             return false;
         }
-        let (layout, shown) = self.laid_out(line, false);
-        let Some((range, checked)) = shown.task.clone() else {
+        let shown = self.shown(line, false);
+        let Some((range, checked)) = shown.task else {
             return false;
         };
-        let at = Selection::from_point(&layout, x, y).focus().index();
-        let Some(glyph) = shown.task_glyph.clone() else {
-            return false;
-        };
-        if at < glyph.start || at > glyph.end {
-            return false;
-        }
         let kept = (self.doc.anchor, self.doc.caret);
         self.doc.select(
             Pos::new(line, range.start + 1),
@@ -894,6 +1137,19 @@ impl Editor {
         self.doc.select(kept.0, kept.1);
         self.refresh();
         true
+    }
+
+    pub(crate) fn find_match_lines(&self) -> Rc<[usize]> {
+        if self.query().is_none() {
+            return Rc::from([]);
+        }
+        let mut lines: Vec<usize> = self
+            .matches()
+            .into_iter()
+            .map(|(from, _)| from.line)
+            .collect();
+        lines.dedup();
+        Rc::from(lines)
     }
 
     /// Whether the selection touches any of `lines` while the editor has the keyboard.
@@ -1038,10 +1294,47 @@ fn matches_capped_lines(joined: &str, lines: &[String], cap: usize) -> bool {
     at == joined.len()
 }
 
+pub(crate) fn block_line_strip(slice: &[String], table: bool, row_in_slice: usize) -> usize {
+    let line = &slice[row_in_slice];
+    if table {
+        return line
+            .bytes()
+            .take_while(|b| matches!(b, b' ' | b'\t'))
+            .count();
+    }
+    let open = slice.first().map_or("", String::as_str);
+    let mut max_cols = 0usize;
+    for b in open.bytes() {
+        match b {
+            b' ' => max_cols += 1,
+            b'\t' => max_cols += 4 - (max_cols % 4),
+            _ => break,
+        }
+    }
+    if max_cols == 0 {
+        return 0;
+    }
+    let mut cols = 0usize;
+    let mut bytes = 0usize;
+    for b in line.bytes() {
+        let step = match b {
+            b' ' => 1,
+            b'\t' => 4 - (cols % 4),
+            _ => break,
+        };
+        if cols + step > max_cols {
+            break;
+        }
+        cols += step;
+        bytes += 1;
+    }
+    bytes
+}
+
 fn index_painted_by_line(
     lines: &[String],
     painted: &[crate::markdown::drafts::Painted],
-) -> HashMap<usize, Rc<[LineMark]>> {
+) -> BTreeMap<usize, Rc<[LineMark]>> {
     let max_end = painted
         .iter()
         .flat_map(|p| &p.source)
@@ -1049,7 +1342,7 @@ fn index_painted_by_line(
         .max()
         .unwrap_or(0);
     if max_end == 0 || lines.is_empty() {
-        return HashMap::new();
+        return BTreeMap::new();
     }
     let mut starts = Vec::new();
     let mut offset = 0;

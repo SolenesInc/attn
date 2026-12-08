@@ -103,27 +103,32 @@ fn unquoted(value: &str) -> &str {
 
 /// The card `yaml` shows as; nothing for front matter with no top-level keys.
 pub(crate) fn card(yaml: &str, t: &Tokens) -> El {
+    card_keyed(yaml, "front-matter", t)
+}
+
+/// The card `yaml` shows as, keyed under `key` so multiple editor surfaces never share keys.
+pub(crate) fn card_keyed(yaml: &str, key: &str, t: &Tokens) -> El {
     let entries = entries(yaml);
     if entries.is_empty() {
         return el().w_full().h(0.0);
     }
     let facts = entries.into_iter().enumerate().fold(
-        Facts::new("front-matter.fields"),
-        |facts, (n, (key, value))| {
-            let at = format!("front-matter.{n}");
+        Facts::new(format!("{key}.fields")),
+        |facts, (n, (name, value))| {
+            let at = format!("{key}.{n}");
             match value {
-                Value::Text(value) => facts.fact(at, key, value),
+                Value::Text(value) => facts.fact(at, name, value),
                 Value::List(items) => {
                     let tags = items.iter().enumerate().map(|(i, item)| {
                         El::from(tag(format!("{at}.{i}"), item, Tone::Neutral, t))
                     });
-                    facts.item(at.clone(), key, Inline::tight().children(tags))
+                    facts.item(at.clone(), name, Inline::tight().children(tags))
                 }
             }
         },
     );
     Surface::figure(facts.el(t), t.bg_elevated.alpha(0.3), t.border.alpha(0.5))
-        .key("front-matter")
+        .key(key.to_owned())
         .role("note")
         .label("Front matter")
         .w_full()

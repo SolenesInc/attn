@@ -8,7 +8,7 @@ pub(crate) mod find;
 pub(crate) mod keys;
 pub(crate) use keys::{on_key as reading_key, open_find};
 mod front_matter;
-pub(crate) use front_matter::{Value as FrontMatterValue, entries as front_matter_entries};
+pub(crate) use front_matter::{card_keyed as front_matter_card, entries as front_matter_entries};
 mod gallery;
 pub(crate) mod ids;
 pub(crate) mod images;

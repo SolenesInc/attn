@@ -328,7 +328,14 @@ impl Sheet {
             }
         });
         let body = match self.fill {
-            Some(body) => body.key(format!("{key}.body")).grow(1.0).min_h(0.0),
+            Some(body) => {
+                let body = body.key(format!("{key}.body"));
+                if self.room > 0.0 || self.least > 0.0 {
+                    body.grow_from(1.0, self.room).shrink().min_h(self.least)
+                } else {
+                    body.grow(1.0).min_h(0.0)
+                }
+            }
             None => {
                 let blocks = match self.measure {
                     Some(text) => self

@@ -16,40 +16,125 @@ pub(crate) const fn style(role: Reading) -> TextStyle {
     }
 }
 
-/// The size, weight and line of each role as a person writes a note in it: a book's text at 19
-/// on a line of 1.72, headings in the text's face a step apart, code smaller and tighter, and a
-/// table's cells in the interface's face, since a table is read across rather than along.
-const fn written_metrics(role: Reading) -> (f32, f32, f32) {
-    match role {
-        Reading::Text => (19.0, 400.0, 33.0),
-        Reading::Title => (36.0, 600.0, 42.0),
-        Reading::Heading => (23.0, 600.0, 30.0),
-        Reading::Subheading => (19.0, 600.0, 33.0),
-        Reading::Item => (16.0, 400.0, 24.0),
-        Reading::Code => (13.5, 400.0, 22.0),
-        Reading::InlineCode => (16.0, 400.0, 22.0),
-        Reading::Diagram => (16.0, 400.0, 24.0),
-    }
-}
-
 pub(crate) const fn written_mark() -> TextStyle {
-    TextStyle::new(13.0, 400.0)
-        .lh(22.0)
-        .family(super::WRITTEN_MONO)
+    TextStyle::new(Reading::InlineCode.metrics().0, 400.0)
+        .lh(Reading::Code.metrics().2)
+        .mono()
         .features("'liga' 0, 'calt' 0")
 }
 
 pub(crate) const fn written(role: Reading) -> TextStyle {
-    let (size, weight, line) = written_metrics(role);
-    let typed = TextStyle::new(size, weight)
-        .lh(line)
-        .features("'liga' 0, 'calt' 0");
-    match role {
-        Reading::Code | Reading::InlineCode => typed.family(super::WRITTEN_MONO),
-        Reading::Item | Reading::Diagram => typed,
-        Reading::Title => typed.family(super::WRITTEN).tracking(-0.4),
-        _ => typed.family(super::WRITTEN),
+    style(role).features("'liga' 0, 'calt' 0")
+}
+
+pub(crate) fn list_marker_box(
+    marker: String,
+    indent: f32,
+    tabular: bool,
+    color: Color,
+) -> rune::El {
+    let mut font = written(Reading::Item);
+    if tabular {
+        font = font.features("'liga' 0, 'calt' 0, 'tnum' 1");
     }
+    rune::text(marker)
+        .font(font)
+        .color(color)
+        .exact_lines()
+        .w(indent)
+        .align(rune::Align::End)
+        .pr(Space::S8.pt())
+        .a11y_hidden()
+}
+
+pub(crate) fn task_ring(checked: bool, t: &Tokens) -> rune::El {
+    let border = if checked {
+        t.success
+    } else {
+        t.text_secondary.alpha(0.5)
+    };
+    let top = ((Reading::Item.line_height() - CHECKBOX) * 0.5).max(0.0);
+    let mut ring = rune::el()
+        .size(CHECKBOX, CHECKBOX)
+        .mt(top)
+        .center()
+        .radius(CHECK_RING)
+        .fill(Color::TRANSPARENT)
+        .border(RAIL, border);
+    if checked {
+        ring = ring.child(rune::icon(&crate::icon::CHECK, CHECKBOX * 0.625).color(t.success));
+    }
+    ring
+}
+
+pub(crate) fn quote_rail(width: f32, rounded: bool, color: Color) -> rune::El {
+    let bar = rune::el()
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .w(width)
+        .fill(color);
+    if rounded {
+        bar.radius((width / 2.0).min(1.0))
+    } else {
+        bar
+    }
+}
+
+pub(crate) fn alert_heading(
+    glyph: &'static rune::Icon,
+    title: &'static str,
+    color: Color,
+) -> rune::El {
+    rune::row()
+        .gap(Space::S8.pt())
+        .items_center()
+        .pb(Space::S4.pt())
+        .child(
+            rune::icon(glyph, super::IconSize::Regular.pt())
+                .color(color)
+                .a11y_hidden(),
+        )
+        .child(
+            rune::text(title)
+                .label(title)
+                .font(style(Reading::Subheading))
+                .color(color),
+        )
+}
+
+pub(crate) fn row_box(mut e: rune::El, top: f32, bottom: f32, left: f32) -> rune::El {
+    if top > 0.0 {
+        e = e.pt(top);
+    }
+    if bottom > 0.0 {
+        e = e.pb(bottom);
+    }
+    if left > 0.0 {
+        e = e.pl(left);
+    }
+    e
+}
+
+pub(crate) fn code_band_edge(
+    e: rune::El,
+    open: bool,
+    close: bool,
+    fill: Color,
+    border: Color,
+) -> rune::El {
+    let r = super::Radius::Card.pt();
+    let corners = [
+        if open { r } else { 0.0 },
+        if open { r } else { 0.0 },
+        if close { r } else { 0.0 },
+        if close { r } else { 0.0 },
+    ];
+    let sides = [
+        if open { 1.0 } else { 0.0 },
+        1.0,
+        if close { 1.0 } else { 0.0 },
+        1.0,
+    ];
+    e.corners(corners).fill(fill).border_sides(sides, border)
 }
 
 pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
@@ -145,9 +230,11 @@ pub(crate) fn note(ink: Color, t: &Tokens) -> MarkdownStyle {
 }
 
 /// A quote's rail and a checkbox's ring.
-const RAIL: f32 = 2.0;
+pub(crate) const RAIL: f32 = 2.0;
+/// An alert's left rail, matching rune-kit markdown alerts.
+pub(crate) const ALERT_RAIL: f32 = 3.0;
 /// A task's checkbox, as tall as a line of list text is high less its leading.
-const CHECKBOX: f32 = 16.0;
+pub(crate) const CHECKBOX: f32 = 16.0;
 const CHECK_RING: f32 = 11.0;
 /// `Body` read as a document: 13 on a 20 line.
 const NOTE_LINE: f32 = 20.0;

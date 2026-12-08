@@ -155,6 +155,32 @@ impl Margin {
             .min(s.alternatives.len().saturating_sub(1))
     }
 
+    pub(super) fn shows_in(&self, editor: &Editor, lines: &Range<usize>) -> bool {
+        let overlaps_bytes = |start: usize, end: usize| {
+            let from = editor.doc.pos(start).line;
+            let to = editor.doc.pos(end.max(start)).line;
+            from < lines.end && to >= lines.start
+        };
+        if let Some(id) = self.focused.as_deref()
+            && self
+                .suggestions
+                .iter()
+                .any(|s| s.id == id && overlaps_bytes(s.start, s.end))
+        {
+            return true;
+        }
+        if let Some(asking) = self.asking.as_ref()
+            && overlaps_bytes(asking.range.start, asking.range.end)
+        {
+            return true;
+        }
+        if self.control_focused || self.menu.is_some() {
+            let (a, b) = editor.doc.range();
+            return a.line < lines.end && b.line >= lines.start;
+        }
+        false
+    }
+
     /// Moves the passage of a typed ask over `splices`, changes to the editor's text, so the
     /// ask goes for the words it was opened on.
     pub(crate) fn carry(&mut self, splices: &[Splice]) {

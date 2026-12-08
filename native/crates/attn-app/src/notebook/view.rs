@@ -3,13 +3,15 @@
 //! note's headings and the notes that link to it.
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Disclosure, Inline, Inspector, List, Notice, Sheet, Stack};
+use attn_ui::blocks::{
+    Block, Disclosure, Inline, Inspector, List, Notice, Sheet, Stack, Surface as UiSurface,
+};
 use attn_ui::system::{
     Button, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Size, Type, area_box, dot,
     icon, icon_button, keycaps, words,
 };
 use rune::{Color, El, Tx, col, row};
-use rune_kit::TextArea;
+use rune_kit::{ScrollBar, TextArea};
 
 use super::file_kind::FileKind;
 use super::io;
@@ -75,7 +77,7 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .fill(t.bg_panel)
+        .fill(t.bg_app)
         .child(body)
         .modal_tx(true, |state: &mut State, tx: &mut Tx| {
             super::close_fullscreen(state, tx)
@@ -151,16 +153,38 @@ fn surface_view(
     t: &Tokens,
 ) -> El {
     let files_open = !surface.pinned && surface.folds.tree.unwrap_or(false);
+    let has_note_card = surface
+        .open()
+        .is_some_and(|o| matches!(o.draft, Draft::Note(_)));
     let surface_el = row().key(key(id, "surface"));
     let surface_el = match id {
-        SurfaceId::Tile(_) => surface_el.fill(t.bg_panel),
-        SurfaceId::Fullscreen => surface_el,
+        SurfaceId::Tile(_) if !has_note_card => surface_el.fill(t.bg_panel),
+        _ => surface_el,
     };
     let now_ms = bar.now_ms;
+    let width_id = id.clone();
     surface_el
         .w_full()
         .grow(1.0)
         .min_h(0.0)
+        .on_layout_tx(move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
+            let Some(s) = state.notebook.surface(&width_id) else {
+                tx.live_only();
+                return;
+            };
+            let prev_pad = s
+                .gutter_w
+                .map(|pw| crate::markdown::card_fit(Some(pw as u32), f32::INFINITY).0);
+            let next_pad = crate::markdown::card_fit(Some(w as u32), f32::INFINITY).0;
+            if s.gutter_w.is_some_and(|prev| (prev - w).abs() <= 0.5) || prev_pad == Some(next_pad)
+            {
+                tx.live_only();
+                return;
+            }
+            if let Some(s) = state.notebook.surface_mut(&width_id) {
+                s.gutter_w = Some(w);
+            }
+        })
         .children(files_open.then(|| files_pane(id, surface, t)))
         .child(document(id, surface, files_open, bar, t))
         .children(
@@ -574,7 +598,7 @@ fn page(
                 &key(id, "editor"),
                 "Note",
                 (super::editor_of, super::editor_of_mut),
-                (file_uri, file_draft, bar.glow),
+                (file_uri, file_draft, bar.glow, bar.agent.comment.is_some()),
                 now_ms,
                 t,
             ),
@@ -642,24 +666,49 @@ fn page(
         Some(find) => sheet.top(find),
         None => sheet,
     };
-    sheet
-        .article(key(id, "scroll"), note_title(&open.path))
+    let sheet = sheet
         .keeps_room(super::editor::room_for_whole_lines(3.0))
         .keeps_at_least(super::editor::room_for_whole_lines(1.0))
         .notices(conflict(id, open, surface.notice_actions, t))
-        .notices(save_error(open))
-        .push(Block::custom(key(id, "editor.block"), editor).wide())
-        .footer(Block::custom(
-            key(id, "status.line"),
-            Stack::loose().w_full().children(commenting).child(
-                row()
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .child(authorship.unwrap_or_else(row))
-                    .child(line),
-            ),
-        ))
+        .notices(save_error(open));
+    let sheet = match &open.draft {
+        Draft::Note(_) => {
+            let (padding, _) =
+                crate::markdown::card_fit(surface.gutter_w.map(|w| w as u32), f32::INFINITY);
+            let card = UiSurface::document(editor, padding, t);
+            let scroll = col()
+                .key(key(id, "scroll"))
+                .role("article")
+                .label(note_title(&open.path))
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(rune::ScrollSpec {
+                    stick_bottom: false,
+                })
+                .items_center()
+                .child(card)
+                .scroll_bar_styled(attn_ui::document_scroll_bar(t));
+            let framed =
+                UiSurface::gutter(col().key(key(id, "gutter")).w_full().grow(1.0).min_h(0.0))
+                    .child(scroll);
+            sheet.fill(framed)
+        }
+        Draft::Field(_) => sheet
+            .article(key(id, "scroll"), note_title(&open.path))
+            .push(Block::custom(key(id, "editor.block"), editor).wide()),
+    };
+    sheet.footer(Block::custom(
+        key(id, "status.line"),
+        Stack::loose().w_full().children(commenting).child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(authorship.unwrap_or_else(row))
+                .child(line),
+        ),
+    ))
 }
 
 /// What the save status line says, if anything.
