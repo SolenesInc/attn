@@ -177,6 +177,50 @@ func TestACourierSendsAheadOnlyWithinItsBudgetAndCatchesASilentScreenUpInOneChan
 	}
 }
 
+func TestWithChatAgentsOnACourierSendsAScreenThatFallsBehindAtMostItsMessagesAheadAndThenOneChange(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	session, conversation, server := chatSession(t, w, app)
+
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+	opened := len(screen.rows)
+	for range courier.MessagesAhead - 1 {
+		server.ToolCall(conversation, bashCall("ok"))
+		screen.next()
+	}
+	const later = 2 * courier.MessagesAhead
+	for range later {
+		server.ToolCall(conversation, bashCall("ok"))
+	}
+	if sent := server.TimelineHeld(conversation); sent != courier.MessagesAhead {
+		t.Fatalf("the owner asked for %d messages of small changes before an acknowledgement, want %d", sent, courier.MessagesAhead)
+	}
+
+	screen.ack(screen.n)
+	caughtUp := screen.next()
+	if caughtUp.N != courier.MessagesAhead+1 || caughtUp.Fresh {
+		t.Fatalf("after the screen acknowledged %d it got n %d fresh %v, want one change numbered %d", courier.MessagesAhead, caughtUp.N, caughtUp.Fresh, courier.MessagesAhead+1)
+	}
+	if got, want := len(screen.rows), opened+2*(courier.MessagesAhead-1+later); got != want {
+		t.Errorf("one change after the acknowledgement left the screen with %d rows, want every row of the chat, %d", got, want)
+	}
+}
+
+func TestWithChatAgentsOffACourierSendsEachSmallChangeWithoutWaitingForAcknowledgements(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+	for range 2 * courier.MessagesAhead {
+		server.ToolCall(conversation, bashCall("ok"))
+		screen.next()
+	}
+}
+
 func TestAResumedCourierResendsWhatTheScreenReceivedButNeverAppliedAsItsStreamGoesOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()

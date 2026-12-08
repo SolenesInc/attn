@@ -18,6 +18,12 @@ const (
 	// A real Sigma's tool call with 3,000 lines of output changes the timeline by 5 to 15 KB at once (s-9afkpb,
 	// live-5.txt). Deflated, those runs send 18 to 40% of their plain bytes (s-sww7cy), so the budget is further past them.
 	SendAhead = 16 << 10
+	// MessagesAhead is how many messages a chat's courier sends ahead of its screen's acknowledgements, so a screen that
+	// falls behind gets fewer, larger changes before its 256-slot control lane can fill. A streaming change deflates to
+	// about 23 bytes, so SendAhead alone let a screen that acknowledged nothing through 60 s of the spike's fastest Claude
+	// stream (46 lines a second) hold 706 messages; one that acknowledges at once holds 1, and 8 chats streaming into a
+	// stalled socket stay within the lane's command backlog of 128 (timeline C9 receipt, seed s-4z5wca, 2026-12-08).
+	MessagesAhead = 16
 	// How long a courier whose screen went away stays kept. A screen notices a dead link and comes back within the
 	// bridge's loss (bridge.LostAfter, 60 s), the daemon's ping deadline (30 s and 10 s) and the app's last retry (5 s,
 	// attn-client link.rs): 105 s.
@@ -126,13 +132,15 @@ type courier struct {
 	leaves  int
 	closed  bool
 
-	window []byte
+	window        []byte
+	messagesAhead int
 }
 
 // Carry gives screen what courier id carries. With resume, the number of the last message the screen applied, a kept
 // courier of that id sends only what the screen missed. Otherwise open's source starts the courier over, with a fresh
-// message numbered 1.
-func (cs *Couriers) Carry(id string, resume *int, screen Screen, open func(context.Context) (Source, error)) (*Channel, error) {
+// message numbered 1, sending at most messagesAhead messages ahead of the screen's acknowledgements, or with 0 as many
+// as SendAhead allows.
+func (cs *Couriers) Carry(id string, resume *int, screen Screen, messagesAhead int, open func(context.Context) (Source, error)) (*Channel, error) {
 	ch := &Channel{screen: screen}
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -151,7 +159,7 @@ func (cs *Couriers) Carry(id string, resume *int, screen Screen, open func(conte
 		cancel()
 		return nil, err
 	}
-	c := &courier{cs: cs, id: id, channel: ch, cancel: cancel}
+	c := &courier{cs: cs, id: id, channel: ch, cancel: cancel, messagesAhead: messagesAhead}
 	c.pull = sync.NewCond(&c.mu)
 	ch.c = c
 	if !cs.life.Go("courier", func() { c.run(ctx, source) }) {
@@ -272,7 +280,7 @@ func (c *courier) run(ctx context.Context, source Source) {
 	})()
 	for {
 		c.mu.Lock()
-		for !c.closed && ctx.Err() == nil && c.unacked >= SendAhead {
+		for !c.closed && ctx.Err() == nil && (c.unacked >= SendAhead || c.messagesAhead > 0 && len(c.sent) >= c.messagesAhead) {
 			c.pull.Wait()
 		}
 		c.mu.Unlock()

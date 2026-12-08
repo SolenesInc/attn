@@ -52,6 +52,15 @@ var (
 		Since:   "2026-10-24",
 		Search:  "telemetry vents record",
 	})
+	ChatAgentsEnabled = feature("chat_agents_enabled", "Run coding harnesses as attn chats over ACP: true or false. Experimental and in progress; off by default.", Info{
+		Name:    "Chat agents",
+		Summary: "Run coding harnesses as attn chats over ACP. In progress: today it only paces how fast a chat's changes reach a screen that falls behind.",
+		Group:   Agents,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-08",
+		Search:  "chat acp harness agent courier",
+	})
 	SigmaEnabled = feature("sigma_enabled", "Offer Sigma as a harness: true or false. Experimental; off by default; open Sigma sessions keep working when it is turned off.", Info{
 		Name:    "Sigma",
 		Summary: "Offer Sigma as a harness for new agents and delegations.",
