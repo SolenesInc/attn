@@ -3,8 +3,8 @@
 Select text in a live terminal, a markdown tile (in Read or Edit mode), an
 editor tile, or the fullscreen Notebook, comment on it, and send the batch to a
 session as one message. The user marks an agent's reply while reading it, or a
-document in a tile, with a comment, a quick label, or a deletion (comments in
-Edit mode), adds a note, and sends everything at once. The agent receives the
+document in a tile, with a comment, a quick label, or a deletion, adds a note,
+and sends everything at once. The agent receives the
 batch as the user's message. The message quotes each marked passage with what
 the user said about it.
 
@@ -16,7 +16,7 @@ the user said about it.
 - `annotation-drafts`: attn saves marks as drafts, and the drafts survive an app relaunch and the agent's next turn. Two seed tiles showing one seed share its draft mark by mark.
 - `review-notes`: the list of a tile's marks, to open a mark again, edit it or remove it.
 - `send-batch`: ⌘↩ or the send button sends every mark, with the note, as one message, and clears the marks it sent.
-- `note-comments`: a comment on a selection in an editor surface (a markdown tile in Edit mode, a folder editor tile, or fullscreen Notebook) saves into the same `attn://file/<path>` batch annotation draft. `Enter` saves the mark, and `⌘↩` or `Send <n>` submits the batch ([notebook.md](notebook.md), `note-agent`).
+- `note-comments`: annotations in an editor surface (a markdown tile in Edit mode, a folder editor tile, or fullscreen Notebook) share the file's `attn://file/<path>` draft with Read mode; see `note-agent` in [notebook.md](notebook.md).
 - `send-destination`: a markdown tile sends to its bound session or another live session in the same profile (current desktop first, then the rest of the profile). A seed tile sends to the seed's tender, or leaves a note on the seed when nobody tends it (see [garden.md](garden.md) for the seed).
 
 ## How to get to it
@@ -25,7 +25,7 @@ the user said about it.
 
 - Keys (`native/crates/attn-app/src/keymap.rs`): ⌘↩ sends a terminal's marks (`terminal.sendAnnotations`) or a markdown tile's, editor tile's, or fullscreen Notebook's draft (`markdown.sendAnnotations`), whichever holds the keyboard. Inside a comment box, ⌘↩ saves the comment instead (and in an editor surface's comment bar, `Enter` saves too).
 - In an agent's terminal (`native/crates/attn-app/src/desktop/annotating.rs`): ⌥-drag across its message. The mark's popup has "More labels", "Write a comment" and "Remove this annotation", and, once a comment is being written, the comment box with its Comment button. The panel at the terminal's bottom right lists the marks, each with a remove button, and has "Note sent with these annotations" and "Send all".
-- In a markdown tile in Read mode or a seed tile (`native/crates/attn-app/src/markdown/annotating.rs`): select text, then press Delete, Comment, Quick label, or a label's emoji on the toolbar. In Edit mode, select text and choose Comment (see [notebook.md](notebook.md)).
+- In a markdown tile in Read mode or a seed tile (`native/crates/attn-app/src/markdown/annotating.rs`): select text, then press Delete, Comment, Quick label, or a label's emoji on the toolbar. In Edit mode, a folder editor tile, or fullscreen Notebook, select text for the matching toolbar in the right margin when the page has room, or under the selection when narrow (see [notebook.md](notebook.md)).
 - The tile header (`native/crates/attn-app/src/markdown/sending.rs`): "Overall note", "Notes <n>", which opens the "Review notes" list, the send button ("Send <n>" to the bound session, or "Note on seed <n>"; "Review <n>" on a review document, which opens the send sheet ([markdown.md](markdown.md))), and "Change annotation destination" with its menu of this profile's live sessions (current desktop first).
 - Where people see what agents do: the batch arrives in the agent's conversation as the user's message, and the agent's reply follows in its terminal.
 - Palette commands `notebook-comment` ("Add comment on selection"), `notebook-choose-agent` ("Choose the note's agent") and `markdown-toggle-mode`, which run the actions `notebook.comment`, `notebook.chooseAgent` and `markdown.toggleMode` (`Ctrl+Alt+/`, `Ctrl+Alt+Shift+T` and `Ctrl+Alt+Shift+E` on Linux; `native/crates/attn-app/src/palette/commands.rs`).

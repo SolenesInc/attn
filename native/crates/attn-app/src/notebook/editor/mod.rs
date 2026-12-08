@@ -11,10 +11,15 @@ pub(crate) mod markdown;
 mod table;
 mod view;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use attn_ui::system::Reading;
 use rune::text::Span;
 use rune::text::parley::editing::{Cursor, Selection};
 use rune::text::parley::layout::{Affinity, Cluster};
+use rune_kit::syntax::Highlight;
 
 pub(crate) use doc::{Doc, Kind, Pos};
 pub(crate) use keys::{on_key, paste};
@@ -93,6 +98,88 @@ pub(crate) struct Editor {
     /// The suggestions beside a live note, and the refinements of its selection.
     pub(crate) margin: margin::Margin,
     kinds: (u64, Vec<LineKind>),
+    code_highlights: RefCell<CodeHighlightCache>,
+    annotation_cache: RefCell<AnnotationCache>,
+}
+
+const MAX_HIGHLIGHT_BYTES: usize = 128 * 1024; // matches rune-kit syntax MAX_SOURCE
+const CODE_HIGHLIGHT_BLOCKS_CAP: usize = 16; // visible + recent code blocks per editor; evicts LRU on scroll
+
+#[derive(Clone, Debug)]
+struct CachedCodeBlock {
+    lang: String,
+    source: String,
+    line_starts: Vec<usize>,
+    highlights: Rc<[Highlight]>,
+    last_used: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+struct CodeHighlightCache {
+    tick: u64,
+    blocks: HashMap<u64, CachedCodeBlock>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LineMark {
+    pub(crate) id: String,
+    pub(crate) cols: std::ops::Range<usize>,
+    pub(crate) deletion: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+struct AnnotationCache {
+    key: Option<(crate::markdown::drafts::Source, u64)>,
+    painted: Vec<crate::markdown::drafts::Painted>,
+    by_line: HashMap<usize, Rc<[LineMark]>>,
+}
+
+impl AnnotationCache {
+    fn clear(&mut self) {
+        self.key = None;
+        self.painted.clear();
+        self.by_line.clear();
+    }
+
+    fn carry(&mut self, edits: Option<Vec<(usize, usize, usize)>>, lines: &[String]) {
+        if self.key.is_none() {
+            return;
+        }
+        let Some(edits) = edits else {
+            self.clear();
+            return;
+        };
+        if edits.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        for (at, del, ins) in edits {
+            for painted in &mut self.painted {
+                for range in &mut painted.source {
+                    if at + del <= range.start {
+                        range.start = range.start - del + ins;
+                        range.end = range.end - del + ins;
+                        changed = true;
+                    } else if at >= range.end {
+                        continue;
+                    } else if at >= range.start && at + del <= range.end {
+                        range.end = range.end - del + ins;
+                        if range.start >= range.end {
+                            self.clear();
+                            return;
+                        }
+                        changed = true;
+                    } else {
+                        self.clear();
+                        return;
+                    }
+                }
+            }
+        }
+        if changed {
+            self.by_line = index_painted_by_line(lines, &self.painted);
+        }
+    }
 }
 
 impl Editor {
@@ -116,6 +203,8 @@ impl Editor {
             attribution: attribution::Attribution::default(),
             margin: margin::Margin::default(),
             kinds,
+            code_highlights: RefCell::new(CodeHighlightCache::default()),
+            annotation_cache: RefCell::new(AnnotationCache::default()),
         }
     }
 
@@ -137,6 +226,13 @@ impl Editor {
     pub(crate) fn refresh(&mut self) {
         if self.kinds.0 != self.doc.revision {
             self.kinds = (self.doc.revision, markdown::kinds(self.doc.lines()));
+            let edits = self.doc.take_edits();
+            self.annotation_cache
+                .borrow_mut()
+                .carry(edits, self.doc.lines());
+        }
+        if margin::selected_range(self).is_none() {
+            self.margin.menu = None;
         }
     }
 
@@ -174,13 +270,14 @@ impl Editor {
         shown
     }
 
-    /// The role a markdown line is written in: its heading's, or the text's.
+    /// The role a markdown line is written in: its heading's, footnote definition's, or the text's.
     fn role(shown: &Shown) -> Reading {
-        match shown.heading {
-            Some(1) => Reading::Title,
-            Some(2) => Reading::Heading,
-            Some(_) => Reading::Subheading,
-            None => Reading::Text,
+        match (shown.heading, shown.footnote_def) {
+            (Some(1), _) => Reading::Title,
+            (Some(2), _) => Reading::Heading,
+            (Some(_), _) => Reading::Subheading,
+            (None, true) => Reading::Item,
+            (None, false) => Reading::Text,
         }
     }
 
@@ -200,22 +297,206 @@ impl Editor {
         active: bool,
         t: Option<&attn_ui::Tokens>,
     ) -> (Shown, Vec<Span>, Reading) {
-        match self.kinds()[i] {
+        match &self.kinds()[i] {
             LineKind::Fence { .. } | LineKind::Mermaid { fence: true, .. } => {
                 (self.fence(i), Vec::new(), Reading::Code)
             }
-            LineKind::Code
-            | LineKind::Mermaid { fence: false, .. }
-            | LineKind::FrontMatter { .. } => {
+            LineKind::Code { .. } => {
+                let spans = t.map(|t| self.code_spans(i, t.dark)).unwrap_or_default();
+                (Shown::raw(self.doc.line(i)), spans, Reading::Code)
+            }
+            LineKind::Mermaid { fence: false, .. } | LineKind::FrontMatter { .. } => {
                 (Shown::raw(self.doc.line(i)), Vec::new(), Reading::Code)
             }
-            _ => {
+            kind => {
                 let shown = self.shown(i, active);
                 let role = Editor::role(&shown);
-                let spans = view::spans(&shown, t);
+                let italic_quote = shown.quote && !matches!(kind, LineKind::Callout { .. });
+                let spans = view::spans(&shown, italic_quote, t);
                 (shown, spans, role)
             }
         }
+    }
+
+    fn code_spans(&self, i: usize, dark: bool) -> Vec<Span> {
+        let block = self.code_block(i);
+        let body_start = block.start + 1;
+        if i < body_start {
+            return Vec::new();
+        }
+        let Some(lang) = markdown::fence_lang(self.doc.line(block.start)) else {
+            return Vec::new();
+        };
+        if !rune_kit::syntax::known(lang) {
+            return Vec::new();
+        }
+        let kinds = self.kinds();
+        let body_end = if matches!(
+            kinds.get(block.end.saturating_sub(1)),
+            Some(LineKind::Fence { open: false, .. })
+        ) {
+            block.end - 1
+        } else {
+            block.end
+        };
+        let body = &self.doc.lines()[body_start..body_end.max(body_start)];
+        let open_id = self.doc.id(block.start);
+        let mut cache = self.code_highlights.borrow_mut();
+        cache.tick += 1;
+        let tick = cache.tick;
+        let hit = cache.blocks.get(&open_id).is_some_and(|entry| {
+            entry.lang == lang && matches_capped_lines(&entry.source, body, MAX_HIGHLIGHT_BYTES)
+        });
+        if !hit {
+            if cache.blocks.len() >= CODE_HIGHLIGHT_BLOCKS_CAP
+                && let Some(&oldest) = cache
+                    .blocks
+                    .iter()
+                    .min_by_key(|(_, b)| b.last_used)
+                    .map(|(k, _)| k)
+            {
+                cache.blocks.remove(&oldest);
+            }
+            let (source, line_starts) = join_capped_lines(body, MAX_HIGHLIGHT_BYTES);
+            let highlights = rune_kit::syntax::highlight(Some(lang), &source);
+            cache.blocks.insert(
+                open_id,
+                CachedCodeBlock {
+                    lang: lang.to_owned(),
+                    source,
+                    line_starts,
+                    highlights,
+                    last_used: tick,
+                },
+            );
+        }
+        let entry = cache.blocks.get_mut(&open_id).expect("inserted above");
+        entry.last_used = tick;
+        let rel = i - body_start;
+        let Some(&start) = entry.line_starts.get(rel) else {
+            return Vec::new();
+        };
+        let end = start + self.doc.line(i).len();
+        let highlights = &entry.highlights;
+        let first = highlights.partition_point(|(r, _)| r.end <= start);
+        let mut within = Vec::new();
+        for (range, paint) in &highlights[first..] {
+            if range.start >= end {
+                break;
+            }
+            if range.end > start {
+                within.push((
+                    range.start.max(start) - start..range.end.min(end) - start,
+                    *paint,
+                ));
+            }
+        }
+        if within.is_empty() {
+            return Vec::new();
+        }
+        attn_ui::colors::syntax(dark).spans(&within, 0)
+    }
+
+    fn ensure_marks(&self, draft: Option<&crate::markdown::drafts::Draft>) -> bool {
+        let Some(draft) = draft.filter(|d| !d.marks.is_empty()) else {
+            self.doc.set_track_edits(false);
+            let mut cache = self.annotation_cache.borrow_mut();
+            if cache.key.is_some() {
+                cache.clear();
+            }
+            return false;
+        };
+        self.doc.set_track_edits(true);
+        let mut cache = self.annotation_cache.borrow_mut();
+        let same = cache
+            .key
+            .as_ref()
+            .is_some_and(|(src, rev)| *rev == draft.revision && *src == draft.source);
+        if !same {
+            let text = self.doc.text();
+            let painted = crate::markdown::place_marks(&text, &draft.marks);
+            cache.by_line = index_painted_by_line(self.doc.lines(), &painted);
+            cache.painted = painted;
+            cache.key = Some((draft.source.clone(), draft.revision));
+        }
+        true
+    }
+
+    pub(crate) fn line_marks(
+        &self,
+        draft: Option<&crate::markdown::drafts::Draft>,
+        line: usize,
+    ) -> Option<Rc<[LineMark]>> {
+        if !self.ensure_marks(draft) {
+            return None;
+        }
+        self.annotation_cache.borrow().by_line.get(&line).cloned()
+    }
+
+    pub(crate) fn mark_at_caret(
+        &self,
+        draft: Option<&crate::markdown::drafts::Draft>,
+    ) -> Option<String> {
+        if !(self.focused || self.margin.control_focused) || self.doc.anchor != self.doc.caret {
+            return None;
+        }
+        if !self.ensure_marks(draft) {
+            return None;
+        }
+        let col = self.doc.caret.col;
+        let cache = self.annotation_cache.borrow();
+        let row = cache.by_line.get(&self.doc.caret.line)?;
+        row.iter()
+            .enumerate()
+            .filter(|(_, m)| m.cols.start <= col && col < m.cols.end)
+            .min_by_key(|(idx, m)| (m.cols.end - m.cols.start, std::cmp::Reverse(*idx)))
+            .map(|(_, m)| m.id.clone())
+    }
+
+    pub(crate) fn range_mark_tone(
+        &self,
+        draft: Option<&crate::markdown::drafts::Draft>,
+        lines: std::ops::Range<usize>,
+        glow: Option<&str>,
+    ) -> Option<(bool, bool)> {
+        if !self.ensure_marks(draft) {
+            return None;
+        }
+        let cache = self.annotation_cache.borrow();
+        let mut found = false;
+        let mut glowing = false;
+        let mut deletion = false;
+        for row in lines {
+            if let Some(marks) = cache.by_line.get(&row) {
+                for m in marks.iter() {
+                    found = true;
+                    glowing |= glow == Some(m.id.as_str());
+                    deletion |= m.deletion;
+                }
+            }
+        }
+        found.then_some((glowing, deletion))
+    }
+
+    pub(crate) fn first_mark_pos(
+        &self,
+        draft: Option<&crate::markdown::drafts::Draft>,
+        mark_id: &str,
+    ) -> Option<Pos> {
+        if !self.ensure_marks(draft) {
+            return None;
+        }
+        let cache = self.annotation_cache.borrow();
+        cache
+            .by_line
+            .iter()
+            .filter_map(|(&line, marks)| {
+                marks
+                    .iter()
+                    .find(|m| m.id == mark_id)
+                    .map(|m| Pos::new(line, m.cols.start))
+            })
+            .min()
     }
 
     /// How fence line `i` shows: nothing while the caret is outside its code block, which then
@@ -241,19 +522,12 @@ impl Editor {
     /// The lines of the code block line `i` is in, its fences with them; an unclosed block
     /// runs to the note's end.
     pub(crate) fn code_block(&self, i: usize) -> std::ops::Range<usize> {
-        let kinds = self.kinds();
-        if let LineKind::Mermaid { lines, .. } = &kinds[i] {
-            return lines.clone();
+        match &self.kinds()[i] {
+            LineKind::Fence { lines, .. }
+            | LineKind::Code { lines }
+            | LineKind::Mermaid { lines, .. } => lines.clone(),
+            _ => i..i + 1,
         }
-        let opening = |j: usize| matches!(kinds[j], LineKind::Fence { open: true });
-        let start = match kinds[i] {
-            LineKind::Fence { open: true } => i,
-            _ => (0..i).rev().find(|&j| opening(j)).unwrap_or(i),
-        };
-        let end = (start + 1..kinds.len())
-            .find(|&j| matches!(kinds[j], LineKind::Fence { open: false }))
-            .map_or(kinds.len(), |j| j + 1);
-        start..end
     }
 
     /// The marks line `i` hangs beside its start, clear of its edge: before it in a
@@ -343,7 +617,10 @@ impl Editor {
     /// code block's band.
     pub(crate) fn edge_before(&self, i: usize) -> f32 {
         match self.kinds()[i] {
-            LineKind::Fence { .. } | LineKind::Code | LineKind::Mermaid { .. } => CODE_BAND_INSET,
+            LineKind::Fence { .. }
+            | LineKind::Code { .. }
+            | LineKind::Mermaid { .. }
+            | LineKind::Callout { .. } => CODE_BAND_INSET,
             _ => 0.0,
         }
     }
@@ -721,4 +998,202 @@ fn line_of(layout: &rune::text::parley::Layout<rune::text::Ink>, cursor: Cursor)
             y >= m.block_min_coord - 0.5 && y < m.block_max_coord - 0.5
         })
         .unwrap_or(0)
+}
+
+fn join_capped_lines(lines: &[String], cap: usize) -> (String, Vec<usize>) {
+    let mut out = String::new();
+    let mut starts = Vec::new();
+    for line in lines {
+        let sep = usize::from(!starts.is_empty());
+        if out.len() + sep + line.len() > cap {
+            break;
+        }
+        if sep == 1 {
+            out.push('\n');
+        }
+        starts.push(out.len());
+        out.push_str(line);
+    }
+    (out, starts)
+}
+
+fn matches_capped_lines(joined: &str, lines: &[String], cap: usize) -> bool {
+    let mut at = 0;
+    for (count, line) in lines.iter().enumerate() {
+        let sep = usize::from(count > 0);
+        if at + sep + line.len() > cap {
+            break;
+        }
+        if sep == 1 {
+            if !joined[at..].starts_with('\n') {
+                return false;
+            }
+            at += 1;
+        }
+        if !joined[at..].starts_with(line.as_str()) {
+            return false;
+        }
+        at += line.len();
+    }
+    at == joined.len()
+}
+
+fn index_painted_by_line(
+    lines: &[String],
+    painted: &[crate::markdown::drafts::Painted],
+) -> HashMap<usize, Rc<[LineMark]>> {
+    let max_end = painted
+        .iter()
+        .flat_map(|p| &p.source)
+        .map(|r| r.end)
+        .max()
+        .unwrap_or(0);
+    if max_end == 0 || lines.is_empty() {
+        return HashMap::new();
+    }
+    let mut starts = Vec::new();
+    let mut offset = 0;
+    for line in lines {
+        starts.push(offset);
+        offset += line.len() + 1;
+        if offset > max_end {
+            break;
+        }
+    }
+    let pos_of = |byte: usize| -> Pos {
+        let idx = starts
+            .partition_point(|&s| s <= byte)
+            .saturating_sub(1)
+            .min(lines.len() - 1);
+        Pos::new(idx, byte.saturating_sub(starts[idx]).min(lines[idx].len()))
+    };
+    let mut grouped: HashMap<usize, Vec<LineMark>> = HashMap::new();
+    for mark in painted {
+        for range in &mark.source {
+            if range.start >= range.end {
+                continue;
+            }
+            let from = pos_of(range.start);
+            let to = pos_of(range.end);
+            for (row, line) in lines.iter().enumerate().take(to.line + 1).skip(from.line) {
+                let start = if row == from.line { from.col } else { 0 };
+                let end = if row == to.line { to.col } else { line.len() };
+                if end > start {
+                    grouped.entry(row).or_default().push(LineMark {
+                        id: mark.id.clone(),
+                        cols: start..end,
+                        deletion: mark.deletion,
+                    });
+                }
+            }
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|(row, marks)| (row, Rc::from(marks)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_text_highlights_multiline_code_blocks_and_updates_offsets_after_edit() {
+        let mut editor = Editor::new(
+            "```rust,no_run\n/* multi\nline comment */\nfn answer() -> usize { 42 }\n```\n\n```\nplain\n```\n\n```unknownlang\nhello\n```\n\n```go\nfunc open() {}",
+        );
+        let dark = crate::colors(&[("theme".into(), "dark".into())].into(), true).ui;
+        let light = crate::colors(&[("theme".into(), "light".into())].into(), false).ui;
+
+        let (_, comment_a, _) = editor.row_text(1, Some(&dark));
+        let (_, comment_b, _) = editor.row_text(2, Some(&dark));
+        assert!(!comment_a.is_empty());
+        assert!(!comment_b.is_empty());
+        assert_eq!(comment_a[0].color, comment_b[0].color);
+
+        let color_at = |spans: &[Span], col: u32| {
+            spans
+                .iter()
+                .find(|s| s.start <= col && col < s.end)
+                .and_then(|s| s.color)
+        };
+        let dark_theme = attn_ui::colors::syntax(true);
+        let light_theme = attn_ui::colors::syntax(false);
+        let (_, dark_fn, _) = editor.row_text(3, Some(&dark));
+        let (_, light_fn, _) = editor.row_text(3, Some(&light));
+        assert_eq!(
+            color_at(&dark_fn, 0),
+            Some(dark_theme.color(rune_kit::syntax::Syntax::Keyword))
+        );
+        assert_eq!(
+            color_at(&dark_fn, 3),
+            Some(dark_theme.color(rune_kit::syntax::Syntax::Function))
+        );
+        assert_eq!(
+            color_at(&light_fn, 0),
+            Some(light_theme.color(rune_kit::syntax::Syntax::Keyword))
+        );
+        assert_ne!(color_at(&dark_fn, 0), color_at(&light_fn, 0));
+        assert!(editor.row_text(7, Some(&dark)).1.is_empty());
+        assert!(editor.row_text(11, Some(&dark)).1.is_empty());
+        assert!(!editor.row_text(15, Some(&dark)).1.is_empty());
+
+        editor
+            .doc
+            .replace_between(Pos::new(3, 0), Pos::new(3, 0), "pub ", Kind::Other, 0.0);
+        editor.refresh();
+        let (_, edited_fn, _) = editor.row_text(3, Some(&dark));
+        assert_eq!(
+            color_at(&edited_fn, 0),
+            Some(dark_theme.color(rune_kit::syntax::Syntax::Keyword))
+        );
+        assert_eq!(
+            color_at(&edited_fn, 4),
+            Some(dark_theme.color(rune_kit::syntax::Syntax::Keyword))
+        );
+        assert_eq!(
+            color_at(&edited_fn, 7),
+            Some(dark_theme.color(rune_kit::syntax::Syntax::Function))
+        );
+    }
+
+    #[test]
+    fn annotation_index_splits_multiline_ranges_and_carries_across_edits() {
+        let lines: Vec<String> = ["first line", "second line", "third line"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let start = "first ".len();
+        let end = "first line\nsecond line\nthi".len();
+        let painted = vec![crate::markdown::drafts::Painted {
+            id: "m1".into(),
+            deletion: true,
+            source: std::iter::once(start..end).collect(),
+        }];
+        let indexed = index_painted_by_line(&lines, &painted);
+        assert_eq!(indexed[&0][0].cols, 6..10);
+        assert_eq!(indexed[&1][0].cols, 0..11);
+        assert_eq!(indexed[&2][0].cols, 0..3);
+
+        let mut cache = AnnotationCache {
+            key: Some((
+                crate::markdown::drafts::Source::File {
+                    path: "/tmp/a.md".into(),
+                    host: None,
+                },
+                1,
+            )),
+            painted,
+            by_line: indexed,
+        };
+        let shifted_lines: Vec<String> = ["prefix first line", "second line", "third line"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        cache.carry(Some(vec![(0, 0, "prefix ".len())]), &shifted_lines);
+        assert!(cache.key.is_some());
+        assert_eq!(cache.by_line[&0][0].cols, 13..17);
+        assert_eq!(cache.by_line[&2][0].cols, 0..3);
+    }
 }

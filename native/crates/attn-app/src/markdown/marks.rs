@@ -63,6 +63,26 @@ pub(crate) fn new_mark(
     }
 }
 
+pub(crate) fn label_text(mark: &MarkdownAnnotation) -> Option<String> {
+    if let Some(text) = mark
+        .quick_label_text
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(text.to_owned());
+    }
+    let id = mark
+        .quick_label_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    Some(match crate::annotations::label_by_id(id) {
+        Some(l) => format!("{} {}", l.emoji, l.text),
+        None => id.to_owned(),
+    })
+}
+
 /// A note on the whole document.
 pub(crate) fn overall_note(text: String, now_ms: i64) -> MarkdownAnnotation {
     MarkdownAnnotation {

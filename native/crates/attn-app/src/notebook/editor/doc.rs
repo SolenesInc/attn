@@ -3,6 +3,8 @@
 //! makes leaves its splices in an outbox; another writer's splices come in without touching the
 //! user's history beyond moving it to where its text now is.
 
+use std::cell::Cell;
+
 use crate::notebook::live::{Splice, map_offset, transform_both};
 
 /// A place in the document: a line and a byte offset into it.
@@ -52,6 +54,7 @@ const GROUP_S: f64 = 0.3;
 /// The undo history keeps at most this many bytes of removed and inserted text, a tripwire far
 /// above an afternoon of typing: the oldest steps go first.
 const HISTORY_BYTES: usize = 64 << 20;
+const TRACKED_EDITS_CAP: usize = 64; // single typing burst or sync emits far fewer; past it re-anchor once
 
 #[derive(Clone, Debug)]
 pub(crate) struct Doc {
@@ -72,6 +75,9 @@ pub(crate) struct Doc {
     history_bytes: usize,
     /// The user's changes since they were last taken, in order.
     outbox: Vec<Splice>,
+    track_edits: Cell<bool>,
+    edits: Vec<(usize, usize, usize)>,
+    edits_overflow: bool,
 }
 
 impl Doc {
@@ -91,7 +97,23 @@ impl Doc {
             redo: Vec::new(),
             history_bytes: 0,
             outbox: Vec::new(),
+            track_edits: Cell::new(false),
+            edits: Vec::new(),
+            edits_overflow: false,
         }
+    }
+
+    pub(crate) fn set_track_edits(&self, track: bool) {
+        self.track_edits.set(track);
+    }
+
+    pub(crate) fn take_edits(&mut self) -> Option<Vec<(usize, usize, usize)>> {
+        if self.edits_overflow {
+            self.edits.clear();
+            self.edits_overflow = false;
+            return None;
+        }
+        Some(std::mem::take(&mut self.edits))
     }
 
     /// The user's changes since the last call, in order, each against the text the one before
@@ -200,6 +222,26 @@ impl Doc {
 
     /// Puts `text` where `a..b` was, keeping the ids of lines that stay; returns where it ends.
     fn splice(&mut self, a: Pos, b: Pos, text: &str) -> Pos {
+        if self.track_edits.get() && !self.edits_overflow {
+            if self.edits.len() >= TRACKED_EDITS_CAP {
+                self.edits.clear();
+                self.edits_overflow = true;
+            } else {
+                let at = self.offset(a);
+                let del = if a.line == b.line {
+                    b.col - a.col
+                } else {
+                    (self.lines[a.line].len() - a.col)
+                        + 1
+                        + self.lines[a.line + 1..b.line]
+                            .iter()
+                            .map(|l| l.len() + 1)
+                            .sum::<usize>()
+                        + b.col
+                };
+                self.edits.push((at, del, text.len()));
+            }
+        }
         let head = self.lines[a.line][..a.col].to_owned();
         let tail = self.lines[b.line][b.col..].to_owned();
         let mut new: Vec<String> = text.split('\n').map(str::to_owned).collect();

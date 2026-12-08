@@ -83,13 +83,20 @@ The agent receives a message headed "Markdown Annotations" that gives the file's
 ## In a Notebook note
 
 A markdown tile in Edit mode, an editor tile, and the fullscreen Notebook edit a
-note in place. Comments made there share the same batch annotation draft as Read
-mode:
+note in place. Comments, quick labels, and deletion marks made there share the
+same batch annotation draft as Read mode and draw inline (amber wash for
+comments and quick labels, red wash with strikethrough for deletions, accent
+glow when focused or under the caret):
 
-- Select a passage and click **Comment** (beside **Refine** on live Notebook
-  notes), or press Cmd+Option+/ (Ctrl+Alt+/ on Linux).
-- Write the comment and press Enter, or Cmd+Enter (Ctrl+Enter on Linux), to add
+- Select a passage to show the annotation toolbar (**Delete**, **Comment**,
+  **Quick label** (⚡), and your three promoted quick labels, stacked above
+  **Refine** on live Notebook notes) in the right margin when the page has room,
+  or under the selection when narrow. Press Cmd+Option+/ (Ctrl+Alt+/ on Linux)
+  to jump straight to commenting.
+- When writing a comment, press Enter or Cmd+Enter (Ctrl+Enter on Linux) to add
   it to the file's batch draft. Escape drops the unsaved comment.
+- Place the caret inside an existing mark to open its inspection card with
+  **Remove**.
 - Send the whole batch with **Send** (showing the mark count) or Cmd+Enter
   (Ctrl+Shift+Enter on Linux).
 

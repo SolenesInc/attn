@@ -230,6 +230,14 @@ fn unsaved_key(uri: &str, about: Option<&Pending>) -> String {
     }
 }
 
+pub(crate) fn mark_wash(glowing: bool, deletion: bool, t: &Tokens) -> rune::Color {
+    match (glowing, deletion) {
+        (true, _) => t.accent.alpha(0.32),
+        (false, true) => t.error.alpha(0.2),
+        (false, false) => t.warning.alpha(0.28),
+    }
+}
+
 /// What tile `tile` paints over its document: each placed mark, the passage the toolbar acts
 /// on, and the glow of a mark brought into view. Marks press by their keys.
 pub(crate) fn highlights(
@@ -244,11 +252,7 @@ pub(crate) fn highlights(
             let glowing = reading
                 .and_then(|r| r.focus.as_ref())
                 .is_some_and(|(id, _)| *id == painted.id);
-            let bg = match (glowing, painted.deletion) {
-                (true, _) => t.accent.alpha(0.32),
-                (false, true) => t.error.alpha(0.2),
-                (false, false) => t.warning.alpha(0.28),
-            };
+            let bg = mark_wash(glowing, painted.deletion, t);
             let highlight = passage_mark(bg).key(mark_key(tile, &painted.id));
             out.push((
                 painted.source.clone(),
@@ -865,6 +869,8 @@ pub(crate) fn focus(state: &mut State, tile: &str, mark: &str, tx: &mut Tx) {
     reading.selected = Some(mark.to_owned());
     reading.focus = Some((mark.to_owned(), until));
     state.readings.revision += 1;
-    tx.scroll_into_view(mark_key(tile, mark));
+    if !crate::notebook::reveal_mark(state, tile, mark, tx) {
+        tx.scroll_into_view(mark_key(tile, mark));
+    }
     tx.wake_at(until);
 }

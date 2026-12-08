@@ -3,9 +3,28 @@
 //! matter as a card. A line the caret is on shows its source, still styled, its block's marks
 //! (`#`, `>`, a list's marker) hung before it when the page leaves room for them.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+pub(crate) use rune_kit::markdown::Alert;
+
+pub(crate) fn parse_alert(raw: &str) -> Option<Alert> {
+    let name = raw.trim().strip_prefix("[!")?.strip_suffix(']')?;
+    if name.eq_ignore_ascii_case("note") {
+        Some(Alert::Note)
+    } else if name.eq_ignore_ascii_case("tip") {
+        Some(Alert::Tip)
+    } else if name.eq_ignore_ascii_case("important") {
+        Some(Alert::Important)
+    } else if name.eq_ignore_ascii_case("warning") {
+        Some(Alert::Warning)
+    } else if name.eq_ignore_ascii_case("caution") {
+        Some(Alert::Caution)
+    } else {
+        None
+    }
+}
 
 /// What a line is, read with the lines around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,10 +40,17 @@ pub(crate) enum LineKind {
     /// that closes it.
     Fence {
         open: bool,
+        lines: Range<usize>,
     },
-    Code,
+    Code {
+        lines: Range<usize>,
+    },
     /// `---`, `***` or `___` alone, not the underline of a heading.
     Rule,
+    Callout {
+        alert: Alert,
+        head: bool,
+    },
     /// A line of a GFM table; the first shows the whole table as a grid.
     Table {
         first: bool,
@@ -81,14 +107,17 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
                     .next()
                     .is_some_and(|lang| lang.eq_ignore_ascii_case("mermaid"));
                 fence = Some((c, n, i, is_mermaid));
-                kinds[i] = LineKind::Fence { open: true };
+                kinds[i] = LineKind::Fence {
+                    open: true,
+                    lines: i..i + 1,
+                };
             }
             (Some((c, n, info)), Some((open, len, open_at, is_mermaid)))
                 if c == open && n >= len && info.is_empty() =>
             {
                 fence = None;
+                let block = open_at..i + 1;
                 if is_mermaid {
-                    let block = open_at..i + 1;
                     for (j, slot) in kinds
                         .iter_mut()
                         .enumerate()
@@ -102,12 +131,37 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
                         };
                     }
                 } else {
-                    kinds[i] = LineKind::Fence { open: false };
+                    kinds[open_at] = LineKind::Fence {
+                        open: true,
+                        lines: block.clone(),
+                    };
+                    for slot in &mut kinds[open_at + 1..i] {
+                        *slot = LineKind::Code {
+                            lines: block.clone(),
+                        };
+                    }
+                    kinds[i] = LineKind::Fence {
+                        open: false,
+                        lines: block,
+                    };
                 }
             }
-            (_, Some(_)) => kinds[i] = LineKind::Code,
+            (_, Some((_, _, open_at, _))) => {
+                kinds[i] = LineKind::Code {
+                    lines: open_at..i + 1,
+                };
+            }
             (None, None) => {
-                if is_rule(line) && !underlines(lines, i, &kinds) {
+                if (i == start || quote_prefix(&lines[i - 1]) == 0)
+                    && let Some(prefix) = single_quote_prefix(line)
+                    && let Some(alert) = parse_alert(&line[prefix..])
+                {
+                    kinds[i] = LineKind::Callout { alert, head: true };
+                    while i + 1 < lines.len() && quote_prefix(&lines[i + 1]) > 0 {
+                        i += 1;
+                        kinds[i] = LineKind::Callout { alert, head: false };
+                    }
+                } else if is_rule(line) && !underlines(lines, i, &kinds) {
                     kinds[i] = LineKind::Rule;
                 } else if let Some((alt, src)) = lone_image(line) {
                     kinds[i] = LineKind::Image { alt, src };
@@ -115,6 +169,18 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
             }
         }
         i += 1;
+    }
+    if let Some((_, _, open_at, _)) = fence {
+        let block = open_at..lines.len();
+        kinds[open_at] = LineKind::Fence {
+            open: true,
+            lines: block.clone(),
+        };
+        for slot in &mut kinds[open_at + 1..lines.len()] {
+            *slot = LineKind::Code {
+                lines: block.clone(),
+            };
+        }
     }
     kinds
 }
@@ -139,6 +205,13 @@ fn front_matter_end(lines: &[String]) -> Option<usize> {
         at += line.len() + 1;
     }
     None
+}
+
+pub(crate) fn fence_lang(line: &str) -> Option<&str> {
+    let (_, _, info) = fence_of(line)?;
+    info.split(|c: char| c.is_whitespace() || c == ',')
+        .next()
+        .filter(|s| !s.is_empty())
 }
 
 fn fence_of(line: &str) -> Option<(char, usize, &str)> {
@@ -220,6 +293,7 @@ pub(crate) struct Shown {
     pub(crate) added: Vec<Range<usize>>,
     pub(crate) heading: Option<u8>,
     pub(crate) quote: bool,
+    pub(crate) footnote_def: bool,
     /// The block's marks hung before the line rather than drawn in it.
     pub(crate) hung: Option<Hung>,
 }
@@ -253,6 +327,9 @@ pub(crate) enum Style {
     Link,
     Mark,
     Heading(u8),
+    FootnoteSup,
+    FootnoteRef,
+    FootnoteDef,
 }
 
 pub(crate) const CHECKED: &str = attn_ui::glyph::CHECKED;
@@ -406,7 +483,7 @@ impl<'a> Builder<'a> {
 /// How `line` of kind `Text` reads with its `marks` shown as asked.
 pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     let mut hidden: Vec<Range<usize>> = Vec::new();
-    let mut put: Vec<(usize, &'static str)> = Vec::new();
+    let mut put: Vec<(usize, Cow<'static, str>, Option<Style>)> = Vec::new();
     let mut block: Vec<Range<usize>> = Vec::new();
     let mut block_put: Vec<(usize, &'static str)> = Vec::new();
     let mut styles: Vec<(Range<usize>, Style)> = Vec::new();
@@ -415,12 +492,36 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     let mut heading = None;
     let quote_marks = quote_prefix(line);
     let quote = quote_marks > 0;
-    block.push(0..quote_marks);
-    let body = &line[quote_marks..];
+    let mut footnote_def = false;
+    let prefix = if quote {
+        block.push(0..quote_marks);
+        quote_marks
+    } else if let Some((id_range, body_start)) = footnote_def_prefix(line) {
+        footnote_def = true;
+        if marks == Marks::Hung {
+            block.push(0..body_start);
+        } else {
+            hidden.push(0..id_range.start);
+            hidden.push(id_range.end..id_range.end + 1);
+            styles.push((0..id_range.start, Style::Mark));
+            styles.push((id_range.clone(), Style::FootnoteDef));
+            if marks == Marks::Hidden {
+                styles.push((id_range.end + 1..id_range.end + 2, Style::FootnoteDef));
+            } else {
+                styles.push((id_range.end..body_start, Style::Mark));
+            }
+        }
+        body_start
+    } else {
+        0
+    };
+    let body = &line[prefix..];
     let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let may_have_footnotes = body.contains("[^");
+    let mut excluded: Vec<Range<usize>> = Vec::new();
     let mut stack: Vec<Element> = Vec::new();
     for (event, range) in Parser::new_ext(body, options).into_offset_iter() {
-        let range = range.start + quote_marks..range.end + quote_marks;
+        let range = range.start + prefix..range.end + prefix;
         match event {
             Event::Start(tag) => stack.push((tag, range, None)),
             Event::End(_) => {
@@ -458,6 +559,9 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                         styles.push((inner, style));
                     }
                     Tag::Link { dest_url, .. } => {
+                        if may_have_footnotes {
+                            excluded.push(outer.clone());
+                        }
                         hidden.push(outer.start..inner.start);
                         hidden.push(inner.end..outer.end);
                         styles.push((outer.start..inner.start, Style::Mark));
@@ -500,6 +604,9 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                 widen(&mut stack, &range);
             }
             Event::Code(_) => {
+                if may_have_footnotes {
+                    excluded.push(range.clone());
+                }
                 let ticks = line[range.start..]
                     .chars()
                     .take_while(|c| *c == '`')
@@ -515,6 +622,27 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
             _ => widen(&mut stack, &range),
         }
     }
+    if may_have_footnotes {
+        for range in footnote_refs(line, prefix, &mut excluded) {
+            let inner = range.start + 2..range.end - 1;
+            let label = &line[inner.clone()];
+            if marks == Marks::Hidden && label.bytes().all(|b| b.is_ascii_digit()) {
+                hidden.push(range.clone());
+                put.push((
+                    range.start,
+                    Cow::Owned(superscript(label)),
+                    Some(Style::FootnoteSup),
+                ));
+            } else if marks == Marks::Hidden {
+                hidden.push(range.start + 1..range.start + 2);
+                styles.push((range, Style::FootnoteRef));
+            } else {
+                styles.push((range.start..inner.start, Style::Mark));
+                styles.push((inner.end..range.end, Style::Mark));
+                styles.push((inner, Style::FootnoteRef));
+            }
+        }
+    }
     let mut b = Builder {
         source: line,
         shown: Shown::default(),
@@ -528,10 +656,17 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     } else {
         if marks == Marks::Hidden {
             hidden.append(&mut block.clone());
-            put.extend(block_put.iter().copied());
+            put.extend(
+                block_put
+                    .iter()
+                    .map(|&(at, glyph)| (at, Cow::Borrowed(glyph), None)),
+            );
         } else {
             hidden.clone_from(&block);
-            put.clone_from(&block_put);
+            put = block_put
+                .iter()
+                .map(|&(at, glyph)| (at, Cow::Borrowed(glyph), None))
+                .collect();
         }
         let hung = (marks == Marks::Hung)
             .then(|| {
@@ -540,13 +675,17 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                 Some(start..end)
             })
             .flatten();
-        let mut cuts: Vec<(usize, usize, Option<&str>)> = hidden
+        let mut cuts: Vec<_> = hidden
             .iter()
             .filter(|r| !r.is_empty())
             .map(|r| (r.start, r.end, None))
-            .chain(put.iter().map(|(at, glyph)| (*at, *at, Some(*glyph))))
+            .chain(
+                put.iter()
+                    .map(|(at, glyph, style)| (*at, *at, Some((glyph.as_ref(), *style)))),
+            )
             .collect();
         cuts.sort_by_key(|(start, end, glyph)| (*start, glyph.is_none(), *end));
+        let mut put_styles: Vec<(Range<usize>, Style)> = Vec::new();
         for (start, end, glyph) in cuts {
             b.keep(start);
             if let Some(source) = hung.as_ref().filter(|h| h.start == start)
@@ -557,12 +696,15 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                     before: b.shown.text.len(),
                 });
             }
-            if let Some(glyph) = glyph {
+            if let Some((glyph, style)) = glyph {
                 let at = b.shown.text.len();
                 if glyph == CHECKED || glyph == UNCHECKED {
                     b.shown.task_glyph = Some(at..at + glyph.len());
                 } else if glyph == BULLET {
                     b.shown.bullet = Some(at..at + glyph.len());
+                }
+                if let Some(style) = style {
+                    put_styles.push((at..at + glyph.len(), style));
                 }
                 b.put(glyph);
             }
@@ -571,12 +713,13 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         b.keep(line.len());
         let shown = &b.shown;
         let map = |r: &Range<usize>| shown.to_display(r.start)..shown.to_display(r.end);
-        let styles: Vec<_> = styles
+        let mut styles: Vec<_> = styles
             .iter()
             .filter(|(_, s)| *s != Style::Mark || marks == Marks::Hung)
             .map(|(r, s)| (map(r), *s))
             .filter(|(r, _)| !r.is_empty())
             .collect();
+        styles.extend(put_styles);
         let links: Vec<_> = links
             .iter()
             .map(|(r, href)| (map(r), href.clone()))
@@ -587,6 +730,7 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     b.shown.task = task;
     b.shown.heading = heading;
     b.shown.quote = quote;
+    b.shown.footnote_def = footnote_def;
     b.shown
 }
 
@@ -615,6 +759,122 @@ fn widen(stack: &mut [Element], range: &Range<usize>) {
             None => range.clone(),
         });
     }
+}
+
+fn single_quote_prefix(line: &str) -> Option<usize> {
+    let mut at = line.len() - line.trim_start_matches(' ').len();
+    if at > 3 || !line[at..].starts_with('>') {
+        return None;
+    }
+    at += 1;
+    if line[at..].starts_with(' ') {
+        at += 1;
+    }
+    (!line[at..].trim_start_matches(' ').starts_with('>')).then_some(at)
+}
+
+fn footnote_def_prefix(line: &str) -> Option<(Range<usize>, usize)> {
+    let indent = line.len() - line.trim_start_matches(' ').len();
+    if indent > 3 || !line[indent..].starts_with("[^") {
+        return None;
+    }
+    let id_start = indent + 2;
+    let id_end = id_start + line[id_start..].find("]:")?;
+    let id = &line[id_start..id_end];
+    if id.is_empty()
+        || id
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '[' | ']'))
+    {
+        return None;
+    }
+    let mut body_start = id_end + 2;
+    if matches!(line.as_bytes().get(body_start), Some(b' ' | b'\t')) {
+        body_start += 1;
+    }
+    Some((id_start..id_end, body_start))
+}
+
+fn footnote_refs(line: &str, start: usize, excluded: &mut [Range<usize>]) -> Vec<Range<usize>> {
+    excluded.sort_by_key(|r| (r.start, r.end));
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(excluded.len());
+    for range in excluded.iter() {
+        if let Some(last) = merged.last_mut().filter(|last| range.start <= last.end) {
+            last.end = last.end.max(range.end);
+        } else {
+            merged.push(range.clone());
+        }
+    }
+    let mut out = Vec::new();
+    let mut at = start;
+    let mut ex = 0;
+    while at < line.len() {
+        while ex < merged.len() && merged[ex].end <= at {
+            ex += 1;
+        }
+        if ex < merged.len() && merged[ex].start <= at {
+            at = merged[ex].end;
+            continue;
+        }
+        let rest = &line[at..];
+        if let Some(after) = rest.strip_prefix('\\') {
+            at += 1 + after.chars().next().map_or(0, char::len_utf8);
+            continue;
+        }
+        if let Some(after_open) = rest.strip_prefix("[^") {
+            let limit = merged.get(ex).map_or(line.len(), |r| r.start);
+            let mut scan = at + 2;
+            let mut close = None;
+            let mut stop_at = None;
+            for (rel, ch) in after_open.char_indices() {
+                let pos = at + 2 + rel;
+                if pos >= limit {
+                    stop_at = Some(limit);
+                    break;
+                }
+                if ch == ']' {
+                    close = Some(pos);
+                    break;
+                }
+                if matches!(ch, '[' | '\\') {
+                    stop_at = Some(pos);
+                    break;
+                }
+                if ch.is_whitespace() {
+                    stop_at = Some(pos + ch.len_utf8());
+                    break;
+                }
+                scan = pos + ch.len_utf8();
+            }
+            if let Some(close) = close {
+                let end = close + 1;
+                if close > at + 2 {
+                    let excluded_at_end = merged.get(ex).is_some_and(|r| r.start == end);
+                    let followed_by_link = match line.as_bytes().get(end) {
+                        Some(b'(') => true,
+                        Some(b'[') => !line[end..].starts_with("[^") && !excluded_at_end,
+                        _ => false,
+                    };
+                    if !followed_by_link {
+                        out.push(at..end);
+                    }
+                }
+                at = end;
+                continue;
+            }
+            at = stop_at.unwrap_or(scan);
+            continue;
+        }
+        at += rest.chars().next().map_or(1, char::len_utf8);
+    }
+    out
+}
+
+fn superscript(digits: &str) -> String {
+    digits
+        .bytes()
+        .map(|d| ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][usize::from(d - b'0')])
+        .collect()
 }
 
 /// The bytes of `>` marks, each with one space after it, that open a quote line.
@@ -775,5 +1035,187 @@ mod tests {
                 assert_eq!(quiet.to_display(quiet.to_source(at)), at, "{text}");
             }
         }
+    }
+
+    #[test]
+    fn github_callouts_parse_all_five_kinds_and_skip_nested_or_mid_quote() {
+        let lines: Vec<String> = [
+            "> [!NOTE]",
+            "> First line.",
+            ">",
+            "> Second line.",
+            "",
+            "> [!tip]",
+            "> Lowercase tip.",
+            "",
+            "> [!IMPORTANT]",
+            "> [!WARNING]",
+            "> [!CAUTION]",
+            "",
+            "> [!NOTE] trailing text",
+            "> plain quote",
+            "",
+            "> > [!NOTE]",
+            "> > nested quote",
+            "",
+            "> plain start",
+            "> [!WARNING]",
+            "",
+            "```md",
+            "> [!CAUTION]",
+            "```",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let got = kinds(&lines);
+        assert_eq!(
+            got[0],
+            LineKind::Callout {
+                alert: Alert::Note,
+                head: true
+            }
+        );
+        assert_eq!(
+            got[1],
+            LineKind::Callout {
+                alert: Alert::Note,
+                head: false
+            }
+        );
+        assert_eq!(
+            got[2],
+            LineKind::Callout {
+                alert: Alert::Note,
+                head: false
+            }
+        );
+        assert_eq!(
+            got[3],
+            LineKind::Callout {
+                alert: Alert::Note,
+                head: false
+            }
+        );
+        assert_eq!(
+            got[5],
+            LineKind::Callout {
+                alert: Alert::Tip,
+                head: true
+            }
+        );
+        assert_eq!(
+            got[8],
+            LineKind::Callout {
+                alert: Alert::Important,
+                head: true
+            }
+        );
+        assert_eq!(
+            got[9],
+            LineKind::Callout {
+                alert: Alert::Important,
+                head: false
+            }
+        );
+        assert_eq!(got[12], LineKind::Text);
+        assert_eq!(got[15], LineKind::Text);
+        assert_eq!(got[18], LineKind::Text);
+        assert_eq!(got[19], LineKind::Text);
+        assert_eq!(got[22], LineKind::Code { lines: 21..24 });
+        assert_eq!(parse_alert("[!WARNING]"), Some(Alert::Warning));
+        assert_eq!(parse_alert("[!CAUTION]"), Some(Alert::Caution));
+    }
+
+    #[test]
+    fn footnote_references_and_definitions_render_quietly_and_round_trip_offsets() {
+        let numeric = "Alpha[^1] and beta[^12] plus `[^3]`.";
+        let quiet = shown(numeric, Marks::Hidden);
+        assert_eq!(quiet.text, "Alpha¹ and beta¹² plus [^3].");
+        assert!(
+            quiet
+                .styles
+                .iter()
+                .any(|(r, s)| *s == Style::FootnoteSup && &quiet.text[r.clone()] == "¹")
+        );
+        assert!(
+            quiet
+                .styles
+                .iter()
+                .any(|(r, s)| *s == Style::FootnoteSup && &quiet.text[r.clone()] == "¹²")
+        );
+        for word in ["Alpha", "and", "beta", "plus"] {
+            let src = numeric.find(word).unwrap();
+            let disp = quiet.to_display(src);
+            assert_eq!(&quiet.text[disp..disp + word.len()], word);
+            assert_eq!(quiet.to_source(disp), src);
+        }
+        let active = shown(numeric, Marks::Inline);
+        assert_eq!(active.text, numeric);
+        assert!(
+            active
+                .styles
+                .iter()
+                .any(|(r, s)| *s == Style::FootnoteRef && &active.text[r.clone()] == "1")
+        );
+
+        let named = "See[^cache] and[^café].";
+        let quiet_named = shown(named, Marks::Hidden);
+        assert_eq!(quiet_named.text, "See[cache] and[café].");
+        assert!(
+            quiet_named
+                .styles
+                .iter()
+                .any(|(r, s)| *s == Style::FootnoteRef && &quiet_named.text[r.clone()] == "[café]")
+        );
+        for word in ["See", "cache", "and", "café"] {
+            let src = named.find(word).unwrap();
+            let disp = quiet_named.to_display(src);
+            assert_eq!(&quiet_named.text[disp..disp + word.len()], word);
+            assert_eq!(quiet_named.to_source(disp), src);
+        }
+
+        let def = "[^café]: See **docs**[^2].";
+        let quiet_def = shown(def, Marks::Hidden);
+        assert!(quiet_def.footnote_def);
+        assert_eq!(quiet_def.text, "café: See docs².");
+        let src_see = def.find("See").unwrap();
+        assert_eq!(quiet_def.to_source(quiet_def.to_display(src_see)), src_see);
+
+        let hung_def = shown(def, Marks::Hung);
+        assert!(hung_def.footnote_def);
+        assert_eq!(hung_def.text, "See **docs**[^2].");
+        assert_eq!(
+            hung_def.hung.as_ref().map(|h| &def[h.source.clone()]),
+            Some("[^café]: ")
+        );
+
+        let bare = shown("[^1]:", Marks::Hidden);
+        assert!(bare.footnote_def);
+        assert_eq!(bare.text, "1:");
+
+        assert_eq!(shown("Claim[^1][^2][^3].", Marks::Hidden).text, "Claim¹²³.");
+        assert_eq!(
+            shown("Claim[^alpha][^beta].", Marks::Hidden).text,
+            "Claim[alpha][beta]."
+        );
+        assert_eq!(
+            shown("Claim[^1][docs](https://example.com)", Marks::Hidden).text,
+            "Claim¹docs"
+        );
+        assert_eq!(
+            shown("Not[^1](https://example.com) and[^a][ref].", Marks::Hidden).text,
+            "Not^1 and[^a][ref]."
+        );
+    }
+
+    #[test]
+    fn fence_lang_reads_first_token_before_whitespace_or_comma() {
+        assert_eq!(fence_lang("```rust"), Some("rust"));
+        assert_eq!(fence_lang("```ts title=\"app.ts\""), Some("ts"));
+        assert_eq!(fence_lang("```rust,no_run"), Some("rust"));
+        assert_eq!(fence_lang("~~~go"), Some("go"));
+        assert_eq!(fence_lang("```"), None);
+        assert_eq!(fence_lang("plain text"), None);
     }
 }

@@ -8,9 +8,12 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use attn_protocol::MarkdownAnnotation;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Card, Inline, Stack, Standing};
-use attn_ui::system::{Button, Look, Reading, Size, Type, keycaps, words, written_as};
+use attn_ui::blocks::{Card, Inline, Stack, Standing, Toolbar};
+use attn_ui::system::{
+    Button, IconSize, Look, Reading, Size, Type, icon_button, keycaps, words, written_as,
+};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, text};
 use rune_kit::{Menu, MenuItem, Placement, Spinner, TextInput};
 
@@ -103,6 +106,12 @@ impl Act {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectionMenu {
+    Refine,
+    Labels,
+}
+
 /// The margin of a live note's editor.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Margin {
@@ -114,8 +123,8 @@ pub(crate) struct Margin {
     picked: BTreeMap<String, usize>,
     /// The suggestion whose card holds the keyboard.
     pub(crate) focused: Option<String>,
-    /// The refinements menu is open over the selection.
-    pub(crate) menu: bool,
+    pub(crate) menu: Option<SelectionMenu>,
+    pub(crate) control_focused: bool,
     /// Words being written for a typed ask.
     pub(crate) asking: Option<Asking>,
 }
@@ -247,9 +256,18 @@ fn ask_key(editor: &str) -> String {
 /// of one, or the selection's chip. Their keys are theirs, never the note's.
 pub(crate) fn holds(editor: &str, focused: &str) -> bool {
     focused.strip_prefix(editor).is_some_and(|rest| {
-        [".review", ".suggestion.", ".refine"]
-            .iter()
-            .any(|p| rest.starts_with(p))
+        [
+            ".review",
+            ".suggestion.",
+            ".refine",
+            ".annotate",
+            ".comment-chip",
+            ".delete-chip",
+            ".label",
+            ".mark-card",
+        ]
+        .iter()
+        .any(|p| rest.starts_with(p))
     })
 }
 
@@ -259,7 +277,7 @@ pub(crate) fn beside(editor: &Editor) -> bool {
 }
 
 /// Whether the right margin currently holds any card or selection chip beside the text.
-pub(crate) fn has_side_cards(editor: &Editor) -> bool {
+pub(crate) fn has_side_cards(editor: &Editor, has_active_mark: bool) -> bool {
     if !beside(editor) {
         return false;
     }
@@ -267,17 +285,16 @@ pub(crate) fn has_side_cards(editor: &Editor) -> bool {
     !margin.suggestions.is_empty()
         || margin.asking.as_ref().is_some_and(|a| a.of.is_none())
         || selected_range(editor)
-            .filter(|_| editor.focused || margin.menu)
+            .filter(|_| editor.focused || margin.control_focused || margin.menu.is_some())
             .is_some()
+        || has_active_mark
         || editor.attribution.carded(editor).is_some()
 }
 
-/// One card the margin shows: where it is anchored, the line it sits under on a narrow page,
-/// and whether it holds the keyboard.
+/// One card the margin shows: where it is anchored, and whether it holds the keyboard.
 struct Placed {
     key: String,
     anchor: usize,
-    under: usize,
     focused: bool,
     el: El,
 }
@@ -291,44 +308,74 @@ fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
     }
 }
 
-fn cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
+fn cards(
+    editor: &Editor,
+    key: &str,
+    active_mark: Option<(usize, &MarkdownAnnotation)>,
+    only_under: Option<usize>,
+    now_ms: i64,
+    t: &Tokens,
+) -> Vec<Placed> {
+    let keep = |under: usize| only_under.is_none_or(|line| line == under);
     let margin = &editor.margin;
     let mut placed: Vec<Placed> = margin
         .suggestions
         .iter()
-        .map(|s| {
+        .filter_map(|s| {
             let range = s.start..s.end.max(s.start);
-            Placed {
+            let under = last_line(editor, &range);
+            keep(under).then(|| Placed {
                 key: card_key(key, &s.id),
                 anchor: editor.doc.pos(range.start).line,
-                under: last_line(editor, &range),
                 focused: margin.focused.as_deref() == Some(s.id.as_str()),
                 el: card(editor, key, s, t),
-            }
+            })
         })
         .collect();
     if let Some(asking) = margin.asking.as_ref().filter(|a| a.of.is_none()) {
+        let under = last_line(editor, &asking.range);
+        if keep(under) {
+            placed.push(Placed {
+                key: ask_key(key),
+                anchor: editor.doc.pos(asking.range.start).line,
+                focused: true,
+                el: ask_card(key, None, asking, t),
+            });
+        }
+    } else if let Some(range) = selected_range(editor)
+        .filter(|_| editor.focused || margin.control_focused || margin.menu.is_some())
+    {
+        let under = last_line(editor, &range);
+        if keep(under) {
+            placed.push(Placed {
+                key: chip_key(key),
+                anchor: editor.doc.pos(range.start).line,
+                focused: true,
+                el: chip(
+                    key,
+                    editor.margin.live,
+                    editor.margin.menu == Some(SelectionMenu::Labels),
+                    t,
+                ),
+            });
+        }
+    } else if let Some((line, mark)) = active_mark
+        && keep(line)
+    {
         placed.push(Placed {
-            key: ask_key(key),
-            anchor: editor.doc.pos(asking.range.start).line,
-            under: last_line(editor, &asking.range),
-            focused: true,
-            el: ask_card(key, None, asking, t),
-        });
-    } else if let Some(range) = selected_range(editor).filter(|_| editor.focused || margin.menu) {
-        placed.push(Placed {
-            key: chip_key(key),
-            anchor: editor.doc.pos(range.start).line,
-            under: last_line(editor, &range),
-            focused: true,
-            el: chip(key, editor.margin.live, t),
+            key: mark_card_key(key, &mark.id),
+            anchor: line,
+            focused: false,
+            el: mark_card(key, mark, t),
         });
     }
-    if let Some((line, el)) = super::attribution::card(editor, key, now_ms, t) {
+    if editor.attribution.carded(editor).is_some()
+        && let Some((line, el)) = super::attribution::card(editor, key, now_ms, t)
+        && keep(line)
+    {
         placed.push(Placed {
             key: super::attribution::card_key(key),
             anchor: line,
-            under: line,
             focused: editor.attribution.chosen.is_some(),
             el,
         });
@@ -338,7 +385,7 @@ fn cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
 }
 
 /// The non-empty selection in bytes of the editor's text.
-fn selected_range(editor: &Editor) -> Option<Range<usize>> {
+pub(crate) fn selected_range(editor: &Editor) -> Option<Range<usize>> {
     let (a, mut b) = editor.doc.range();
     while b.col == 0 && b.line > a.line {
         b = Pos::new(b.line - 1, editor.doc.line(b.line - 1).len());
@@ -378,11 +425,17 @@ fn stack(anchors: &[f32], heights: &[f32], focused: Option<usize>) -> Vec<f32> {
 
 /// The margin column right of the text of the editor keyed `key`, when its page leaves room,
 /// and after the text the room its lowest card reaches past it, so the page scrolls to that card.
-pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<El> {
+pub(crate) fn column(
+    editor: &Editor,
+    key: &str,
+    active_mark: Option<(usize, &MarkdownAnnotation)>,
+    now_ms: i64,
+    t: &Tokens,
+) -> Vec<El> {
     if !beside(editor) {
         return Vec::new();
     }
-    let placed = cards(editor, key, now_ms, t);
+    let placed = cards(editor, key, active_mark, None, now_ms, t);
     if placed.is_empty() {
         return Vec::new();
     }
@@ -430,15 +483,15 @@ pub(crate) fn under(
     editor: &Editor,
     key: &str,
     line: usize,
+    active_mark: Option<(usize, &MarkdownAnnotation)>,
     now_ms: i64,
     t: &Tokens,
 ) -> Option<El> {
     if beside(editor) {
         return None;
     }
-    let here: Vec<El> = cards(editor, key, now_ms, t)
+    let here: Vec<El> = cards(editor, key, active_mark, Some(line), now_ms, t)
         .into_iter()
-        .filter(|p| p.under == line)
         .map(|p| p.el.w_full().max_w(CARD_W * 1.5))
         .collect();
     (!here.is_empty()).then(|| {
@@ -449,10 +502,136 @@ pub(crate) fn under(
     })
 }
 
-/// The chip over the selection: `Refine` on live Notebook notes, and `Comment` on every note.
-fn chip(key: &str, live: bool, t: &Tokens) -> El {
-    let (opened, commented) = (key.to_owned(), key.to_owned());
-    let refine = live.then(|| {
+fn track_control_focus(el: El, key: &str) -> El {
+    let key = key.to_owned();
+    el.on_focus_within_change(move |state: &mut State, within, _: &mut Tx| {
+        if let Some(editor) = crate::notebook::editor_of_mut(state, &key)
+            && editor.margin.control_focused != within
+        {
+            editor.margin.control_focused = within;
+            state.notebook.revision += 1;
+        }
+    })
+}
+
+fn mark_card_key(editor: &str, id: &str) -> String {
+    format!("{editor}.mark-card.{id}")
+}
+
+fn mark_card(key: &str, mark: &MarkdownAnnotation, t: &Tokens) -> El {
+    let (heading, ink) = if mark.r#type == "deletion" {
+        ("Delete".to_owned(), t.error)
+    } else if let Some(label) = crate::markdown::marks::label_text(mark) {
+        (label, t.warning)
+    } else {
+        ("Comment".to_owned(), t.warning)
+    };
+    let body = mark
+        .text
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| words(s.to_owned(), Type::Small, t.text_primary).wrap());
+    let (editor_key, mark_id) = (key.to_owned(), mark.id.clone());
+    let remove = Button::new("Remove")
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            crate::notebook::remove_mark_in(state, &editor_key, &mark_id, tx);
+        })
+        .build(t)
+        .key(format!("{key}.mark-card.remove"));
+    track_control_focus(
+        Card::new(mark_card_key(key, &mark.id))
+            .push(
+                Inline::joined()
+                    .w_full()
+                    .child(
+                        words(heading.clone(), Type::Name, ink)
+                            .single_line()
+                            .truncate()
+                            .grow(1.0),
+                    )
+                    .child(El::from(remove)),
+            )
+            .push_all(body)
+            .build(t)
+            .role("region")
+            .label(heading),
+        key,
+    )
+}
+
+fn chip(key: &str, live: bool, picking: bool, t: &Tokens) -> El {
+    let tool = |part: &str, glyph: attn_ui::Glyph, label: &str| {
+        icon_button(format!("{key}.{part}"), label, glyph, IconSize::Small).size(Size::Compact)
+    };
+    let (deleted, commented, picked) = (key.to_owned(), key.to_owned(), key.to_owned());
+    let mut actions: Vec<El> = vec![
+        tool(
+            "delete-chip",
+            (&attn_ui::icon::ANNOTATION_DELETE).into(),
+            "Delete",
+        )
+        .ink(t.error)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            crate::notebook::mark_in(
+                state,
+                &deleted,
+                crate::markdown::marks::Saying::Deletion,
+                tx,
+            )
+        })
+        .build(t)
+        .into(),
+        tool(
+            "comment-chip",
+            (&attn_ui::icon::ANNOTATION_COMMENT).into(),
+            "Comment",
+        )
+        .ink(t.warning)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            crate::notebook::comment_in(state, &commented, tx)
+        })
+        .build(t)
+        .into(),
+        tool(
+            "label-picker",
+            (&attn_ui::icon::ANNOTATION_LABEL).into(),
+            "Quick label",
+        )
+        .ink(t.warning)
+        .expanded(picking)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| toggle_label_picker(state, &picked, tx))
+        .build(t)
+        .into(),
+    ];
+    for promoted in crate::annotations::promoted_labels() {
+        let (pressed, id) = (key.to_owned(), promoted.id);
+        actions.push(
+            tool(&format!("label.{id}"), promoted.emoji.into(), promoted.text)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    crate::notebook::mark_in(
+                        state,
+                        &pressed,
+                        crate::markdown::marks::Saying::Label(id),
+                        tx,
+                    )
+                })
+                .build(t)
+                .into(),
+        );
+    }
+    let bar = Inline::tight().child(
+        Toolbar::new(format!("{key}.annotate"), "Annotate selection")
+            .group(actions)
+            .build(t),
+    );
+    if !live {
+        return track_control_focus(bar.key(chip_key(key)), key);
+    }
+    let opened = key.to_owned();
+    let refine = Inline::tight().child(
         El::from(
             Button::new("Refine")
                 .size(Size::Compact)
@@ -463,18 +642,30 @@ fn chip(key: &str, live: bool, t: &Tokens) -> El {
                 })
                 .build(t),
         )
-    });
-    let comment = Button::new("Comment")
-        .size(Size::Compact)
-        .look(Look::Quiet)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            crate::notebook::comment_in(state, &commented, tx)
-        })
-        .build(t);
-    Inline::joined()
-        .children(refine)
-        .child(El::from(comment).key(format!("{key}.comment-chip")))
-        .key(chip_key(key))
+        .key(format!("{key}.refine.button")),
+    );
+    track_control_focus(
+        Stack::tight().child(bar).child(refine).key(chip_key(key)),
+        key,
+    )
+}
+
+fn toggle_label_picker(state: &mut State, key: &str, tx: &mut Tx) {
+    let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
+        return;
+    };
+    if selected_range(editor).is_none() {
+        editor.margin.menu = None;
+        return;
+    }
+    if editor.margin.menu == Some(SelectionMenu::Labels) {
+        editor.margin.menu = None;
+        crate::notebook::back_to_the_note(state, key, tx);
+    } else {
+        editor.margin.menu = Some(SelectionMenu::Labels);
+        state.notebook.revision += 1;
+        tx.focus_when_shown(format!("{key}.label.menu-menu"), false);
+    }
 }
 
 /// The keys that open the refinements menu, as their keycaps say them.
@@ -499,7 +690,7 @@ pub(crate) fn open_menu(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     if selection(editor).is_none() {
         return false;
     }
-    editor.margin.menu = true;
+    editor.margin.menu = Some(SelectionMenu::Refine);
     editor.margin.asking = None;
     state.notebook.revision += 1;
     tx.focus_when_shown(format!("{key}.refine.menu-menu"), false);
@@ -508,9 +699,9 @@ pub(crate) fn open_menu(state: &mut State, key: &str, tx: &mut Tx) -> bool {
 
 fn close_menu(state: &mut State, key: &str, tx: &mut Tx) {
     if let Some(editor) = crate::notebook::editor_of_mut(state, key) {
-        editor.margin.menu = false;
+        editor.margin.menu = None;
+        editor.margin.control_focused = false;
     }
-    state.notebook.revision += 1;
     crate::notebook::back_to_the_note(state, key, tx);
 }
 
@@ -524,7 +715,8 @@ fn run(state: &mut State, key: &str, how: Refinement, ask: String, tx: &mut Tx) 
         Some(asking) => Some(asking.range),
         None => selection(editor),
     };
-    editor.margin.menu = false;
+    editor.margin.menu = None;
+    editor.margin.control_focused = false;
     if let Some(range) = range {
         let end = editor.doc.pos(range.end);
         editor.move_to(end, false);
@@ -554,7 +746,8 @@ fn start_ask(state: &mut State, key: &str, of: Option<String>, tx: &mut Tx) {
             (range, String::new())
         }
     };
-    editor.margin.menu = false;
+    editor.margin.menu = None;
+    editor.margin.control_focused = false;
     editor.margin.asking = Some(Asking {
         of,
         range,
@@ -579,9 +772,52 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
         );
     let mut layer = Vec::new();
     for (id, surface) in surfaces {
+        let crate::notebook::model::Doc::Open(open) = &surface.doc else {
+            continue;
+        };
+        let crate::notebook::model::Draft::Note(editor) = &open.draft else {
+            continue;
+        };
+        let Some(which) = editor.margin.menu else {
+            continue;
+        };
+        if selected_range(editor).is_none() {
+            continue;
+        }
         let key = crate::notebook::view::key(&id, "editor");
-        let open = crate::notebook::editor_of(state, &key).is_some_and(|e| e.margin.menu);
-        if !open || surface.open().is_none() {
+        if which == SelectionMenu::Labels {
+            let mut menu = Menu::new(format!("{key}.label.menu"))
+                .anchor(format!("{key}.label-picker"))
+                .placement(Placement::BottomStart)
+                .label("Quick labels")
+                .open(true)
+                .on_close_tx({
+                    let closed = key.clone();
+                    move |state: &mut State, tx: &mut Tx| close_menu(state, &closed, tx)
+                });
+            for (group_index, group) in crate::annotations::picker_groups().into_iter().enumerate()
+            {
+                if group_index > 0 {
+                    menu = menu.separator();
+                }
+                for label in group {
+                    let chosen = key.clone();
+                    let label_id = label.id;
+                    menu = menu.item(
+                        MenuItem::new(format!("{} {}", label.emoji, label.text))
+                            .key(format!("{key}.label.pick.{label_id}"))
+                            .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                                crate::notebook::mark_in(
+                                    state,
+                                    &chosen,
+                                    crate::markdown::marks::Saying::Label(label_id),
+                                    tx,
+                                )
+                            }),
+                    );
+                }
+            }
+            menu.build(attn_ui::kit(t), &mut layer);
             continue;
         }
         let item = |how: Refinement| {

@@ -503,6 +503,8 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
 
 /// The tile window's content: its leaf, with its header, filling the window.
 pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
+    cx.controls_keep_focus();
+    cx.focus_leaves_with_its_control();
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
     cx.zoom(crate::settings::text_scale(&state.facts.settings));
     let shown = state.window.tile.as_ref().and_then(|tile| {

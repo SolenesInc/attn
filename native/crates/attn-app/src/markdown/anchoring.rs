@@ -107,7 +107,17 @@ impl Blocks {
     }
 
     fn rebase(&self, anchor: &MarkdownAnnotationAnchor, exact: &[u16]) -> Resolved {
-        for candidates in [self.exact_candidates(exact), self.spaced_candidates(exact)] {
+        for candidates in [self.exact_candidates(exact), Vec::new()]
+            .into_iter()
+            .enumerate()
+            .map(|(step, first)| {
+                if step == 0 {
+                    first
+                } else {
+                    self.spaced_candidates(exact)
+                }
+            })
+        {
             if candidates.is_empty() {
                 continue;
             }

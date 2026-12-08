@@ -789,3 +789,308 @@ fn pinned_external_markdown_tile_watches_only_its_file_resolves_links_and_keeps_
     world.advance(Duration::from_secs(10));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn callout_and_footnote_expand_raw_syntax_when_caret_enters_in_edit_mode() {
+    let source = "# Spec\n\n> [!WARNING]\n> Check cache invalidation.\n\n```rust\nfn ready() -> bool { true }\n```\n\nBody text[^1] with named[^cache].\n\n[^1]: First note.\n[^cache]: Cache detail.\n";
+    let disk = Disk::with(&[("knowledge/spec.md", source)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "knowledge/spec.md")])),
+    );
+
+    assert!(
+        world
+            .screen()
+            .find(Target::role("label").name("Warning"))
+            .is_some(),
+        "callout header draws as its alert label while caret is outside:\n{}",
+        world.screen()
+    );
+    assert!(
+        !shows_line(&world, "[!WARNING]"),
+        "raw [!WARNING] marker stays hidden while caret is outside"
+    );
+    assert!(shows_line(&world, "Check cache invalidation."));
+    assert!(shows_line(&world, "Body text¹ with named[cache]."));
+    assert!(shows_line(&world, "1: First note."));
+
+    let [wx, wy, ww, wh] = world
+        .screen()
+        .bounds(Target::role("label").name("Warning"))
+        .expect("callout header bounds");
+    world.gesture(|d| d.click_at((wx + ww / 2.0, wy + wh / 2.0)));
+    world.settle();
+    assert!(
+        shows_line(&world, "> [!WARNING]"),
+        "clicking the callout header reveals raw [!WARNING] syntax:\n{}",
+        world.screen()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::role("label").name("Warning"))
+            .is_none(),
+        "alert label hides while raw [!WARNING] line is active"
+    );
+
+    world.gesture(|d| {
+        d.press("mod+down");
+        d.press("up");
+        d.press("up");
+        d.press("up");
+        d.press("up");
+    });
+    world.settle();
+    assert!(
+        shows_line(&world, "Body text[^1] with named[^cache]."),
+        "moving caret onto footnote line reveals raw [^id] markers:\n{}",
+        world.screen()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::role("label").name("Warning"))
+            .is_some(),
+        "callout collapses back to its rendered header once caret leaves"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn edit_mode_supports_quick_labels_picker_deletions_inspection_and_cross_mode_sync() {
+    let rel = "writing-inbox/parity.md";
+    let full = format!("{NOTEBOOK}/{rel}");
+    let body = "# Parity\n\nAlpha sentence.\nBeta sentence.\nGamma sentence.\n";
+    let disk = Disk::with(&[(rel, body)]);
+    let edit_tile = |mode: &str| {
+        json!({
+            "type": "tile",
+            "tile_id": "m",
+            "tile_kind": "markdown",
+            "tile_params": json!({ "path": full, "mode": mode }).to_string(),
+            "tile_session_id": "s-a",
+        })
+    };
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), edit_tile("edit")])));
+    let saved = super::agent::serve_annotations_with(&world, vec![]);
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: full.clone(),
+        content: body.into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    let select_line = |world: &mut World, downs: usize| {
+        world.gesture(|d| {
+            d.click(Target::key("notebook.tile.m.editor"));
+            d.press("mod+up");
+            for _ in 0..downs {
+                d.press("down");
+            }
+            d.press("shift+end");
+        });
+        world.settle();
+    };
+
+    select_line(&mut world, 2);
+    for part in [
+        "delete-chip",
+        "comment-chip",
+        "label-picker",
+        "label.i-agree",
+        "label.this-is-wrong",
+        "label.clarify-this",
+    ] {
+        assert!(
+            world
+                .screen()
+                .find(Target::key(format!("notebook.tile.m.editor.{part}")))
+                .is_some(),
+            "expected selection toolbar control {part}:\n{}",
+            world.screen()
+        );
+    }
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.label.i-agree")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Send 1 to Agent a")
+    );
+
+    select_line(&mut world, 3);
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.label-picker")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.label.pick.verify-this")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Send 2 to Agent a")
+    );
+
+    select_line(&mut world, 4);
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.delete-chip")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Send 3 to Agent a")
+    );
+
+    let persisted = saved.state.lock().unwrap().0.clone();
+    assert_eq!(persisted.len(), 3, "{persisted:?}");
+    assert!(
+        persisted
+            .iter()
+            .any(|m| m["quick_label_id"] == "i-agree" && m["anchor"]["exact"] == "Alpha sentence."),
+        "expected i-agree mark anchored to Alpha sentence.: {persisted:?}"
+    );
+    assert!(
+        persisted.iter().any(|m| {
+            m["quick_label_id"] == "verify-this" && m["anchor"]["exact"] == "Beta sentence."
+        }),
+        "expected verify-this mark anchored to Beta sentence.: {persisted:?}"
+    );
+    let del_id = persisted
+        .iter()
+        .find(|m| m["type"] == "deletion" && m["anchor"]["exact"] == "Gamma sentence.")
+        .and_then(|m| m["id"].as_str())
+        .expect("deletion mark anchored to Gamma sentence.")
+        .to_owned();
+    let agree_id = persisted
+        .iter()
+        .find(|m| m["quick_label_id"] == "i-agree")
+        .and_then(|m| m["id"].as_str())
+        .expect("i-agree mark id")
+        .to_owned();
+
+    arrange(&mut world, row(vec![pane("a"), edit_tile("read")]), 2);
+    for sentence in ["Alpha sentence.", "Beta sentence.", "Gamma sentence."] {
+        assert!(
+            world
+                .screen()
+                .find(Target::role("button").name(sentence))
+                .is_some(),
+            "mark for {sentence:?} saved in Edit mode renders in Read mode:\n{}",
+            world.screen()
+        );
+    }
+
+    arrange(&mut world, row(vec![pane("a"), edit_tile("edit")]), 3);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor"));
+        d.press("mod+up");
+        for _ in 0..4 {
+            d.press("down");
+        }
+        d.press("end");
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!(
+                "notebook.tile.m.editor.mark-card.{del_id}"
+            )))
+            .is_none(),
+        "caret at exclusive end of a mark does not open its inspection card"
+    );
+    world.gesture(|d| {
+        d.press("home");
+        d.press("shift+end");
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!(
+                "notebook.tile.m.editor.mark-card.{del_id}"
+            )))
+            .is_none(),
+        "non-empty selection over a mark shows the toolbar, not the inspection card"
+    );
+    world.gesture(|d| {
+        d.press("home");
+        d.press("right");
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!(
+                "notebook.tile.m.editor.mark-card.{del_id}"
+            )))
+            .is_some(),
+        "caret inside an existing mark opens its inspection card:\n{}",
+        world.screen()
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.mark-card.remove")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Send 2 to Agent a")
+    );
+    assert!(
+        saved
+            .state
+            .lock()
+            .unwrap()
+            .0
+            .iter()
+            .all(|m| m["id"].as_str() != Some(del_id.as_str())),
+        "removed mark is dropped from persisted draft"
+    );
+
+    world.gesture(|d| d.click(Target::key("tile.m.document.notes")));
+    world.settle();
+    world.gesture(|d| {
+        d.click(Target::key(format!(
+            "tile.m.document.notes.card.{agree_id}"
+        )))
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!(
+                "notebook.tile.m.editor.mark-card.{agree_id}"
+            )))
+            .is_some(),
+        "clicking a mark in the Notes drawer reveals its inspection card in Edit mode:\n{}",
+        world.screen()
+    );
+
+    arrange(&mut world, row(vec![pane("a"), editor_tile("n", rel)]), 4);
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.notes")));
+    world.settle();
+    let screen = world.screen().to_string();
+    assert!(
+        screen.contains("I agree"),
+        "notes menu names quick label:\n{screen}"
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.notes.clear")));
+    world.settle();
+    assert!(saved.state.lock().unwrap().0.is_empty());
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}

@@ -392,6 +392,36 @@ outline!(
     "1.4",
     r#"<path d="m2.2 4.2 1.2 1.2 2-2.2M2.2 9.8l1.2 1.2 2-2.2"/><path d="M7.6 4.4h6.2M7.6 10h6.2"/>"#
 );
+outline!(
+    ALERT_NOTE,
+    16.0,
+    "1.4",
+    r#"<circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.5M8 5.2v.1"/>"#
+);
+outline!(
+    ALERT_TIP,
+    16.0,
+    "1.4",
+    r#"<path d="M6 11.2c0-1.1-.8-1.8-1.4-2.6a4 4 0 1 1 6.8 0c-.6.8-1.4 1.5-1.4 2.6"/><path d="M6.2 13h3.6M6.8 14.5h2.4"/>"#
+);
+outline!(
+    ALERT_IMPORTANT,
+    16.0,
+    "1.4",
+    r#"<path d="M2.5 3.8A1.3 1.3 0 0 1 3.8 2.5h8.4a1.3 1.3 0 0 1 1.3 1.3v6.4a1.3 1.3 0 0 1-1.3 1.3H6.6L3.8 14v-2.5a1.3 1.3 0 0 1-1.3-1.3Z"/><path d="M8 5.2v2.8M8 9.8v.1"/>"#
+);
+outline!(
+    ALERT_WARNING,
+    16.0,
+    "1.4",
+    r#"<path d="M8 2.2 14.3 13H1.7z"/><path d="M8 6.4v3.2M8 11.3v.1"/>"#
+);
+outline!(
+    ALERT_CAUTION,
+    16.0,
+    "1.4",
+    r#"<path d="M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5Z"/><path d="M8 5.2v3.3M8 10.7v.1"/>"#
+);
 
 /// Characters attn shows that no bundled font carries, drawn as that character looks.
 macro_rules! mark {

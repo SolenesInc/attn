@@ -61,6 +61,8 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
                 aside: pulse.into_iter().collect(),
                 close: Some(close.into()),
                 agent: super::agent::shown_fullscreen(state),
+                drafts: &state.drafts,
+                glow: None,
             };
             surface_view(&state.notebook, &id, surface, bar, t)
         }
@@ -96,12 +98,18 @@ fn chief(state: &State) -> Option<bool> {
 /// A notebook tile's body; `keys` are those its bar and its empty page name.
 pub(crate) fn tile_body(
     notebook: &super::Notebook,
+    (drafts, readings): (&crate::markdown::Drafts, &crate::markdown::Readings),
     tile: &str,
     (keys, agent): (&super::Keys, super::agent::Shown),
     now_ms: i64,
     t: &Tokens,
 ) -> El {
     let id = SurfaceId::Tile(tile.to_owned());
+    let glow = readings
+        .tiles
+        .get(tile)
+        .and_then(|r| r.focus.as_ref())
+        .map(|(id, _)| id.as_str());
     match notebook.tiles.get(tile) {
         Some(surface) => {
             let bar = Bar {
@@ -110,6 +118,8 @@ pub(crate) fn tile_body(
                 aside: Vec::new(),
                 close: None,
                 agent,
+                drafts,
+                glow,
             };
             surface_view(notebook, &id, surface, bar, t)
         }
@@ -123,19 +133,21 @@ pub(crate) fn tile_body(
 
 /// What a surface's bar holds beside the note's path: the keys its buttons name, and the
 /// fullscreen notebook's own controls.
-struct Bar {
+struct Bar<'a> {
     keys: super::Keys,
     now_ms: i64,
     aside: Vec<El>,
     close: Option<El>,
     agent: super::agent::Shown,
+    drafts: &'a crate::markdown::Drafts,
+    glow: Option<&'a str>,
 }
 
 fn surface_view(
     notebook: &super::Notebook,
     id: &SurfaceId,
     surface: &Surface,
-    bar: Bar,
+    bar: Bar<'_>,
     t: &Tokens,
 ) -> El {
     let files_open = !surface.pinned && surface.folds.tree.unwrap_or(false);
@@ -310,7 +322,13 @@ fn toggle_folder(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
 
 /// The note on its page: the bar with its path, the editor at the manuscript's measure, and
 /// the status line under it; or what stands in the page's place while nothing is open.
-fn document(id: &SurfaceId, surface: &Surface, files_open: bool, mut bar: Bar, t: &Tokens) -> El {
+fn document(
+    id: &SurfaceId,
+    surface: &Surface,
+    files_open: bool,
+    mut bar: Bar<'_>,
+    t: &Tokens,
+) -> El {
     let open = surface.open();
     let title = open.map_or_else(|| root_name(surface), |o| note_title(&o.path));
     let mut sheet = Sheet::new(key(id, "document.sheet"), title.clone()).manuscript();
@@ -543,10 +561,12 @@ fn page(
     id: &SurfaceId,
     open: &Open,
     surface: &Surface,
-    bar: &Bar,
+    bar: &Bar<'_>,
     t: &Tokens,
 ) -> Sheet {
     let (keys, now_ms) = (&bar.keys, bar.now_ms);
+    let file_uri = bar.agent.uri.as_deref();
+    let file_draft = file_uri.and_then(|u| bar.drafts.get(u));
     let (editor, find, words_written) = match &open.draft {
         Draft::Note(editor) => (
             super::editor::view(
@@ -554,6 +574,7 @@ fn page(
                 &key(id, "editor"),
                 "Note",
                 (super::editor_of, super::editor_of_mut),
+                (file_uri, file_draft, bar.glow),
                 now_ms,
                 t,
             ),

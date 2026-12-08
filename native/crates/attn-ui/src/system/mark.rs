@@ -153,3 +153,11 @@ pub fn written_code_span(span: Span, ground: Option<Color>) -> Span {
         None => code,
     }
 }
+
+pub fn written_footnote_span(span: Span, color: Option<Color>) -> Span {
+    let sized = door::written_footnote(span);
+    match color {
+        Some(color) => sized.color(color),
+        None => sized,
+    }
+}

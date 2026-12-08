@@ -1243,6 +1243,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 );
                 let body = crate::notebook::tile_body(
                     cx.notebook,
+                    cx.marks,
                     &leaf.id,
                     (&cx.keys.notebook, agent),
                     cx.now_ms,
@@ -1306,6 +1307,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             );
             crate::notebook::tile_body(
                 cx.notebook,
+                cx.marks,
                 &leaf.id,
                 (&cx.keys.notebook, agent),
                 cx.now_ms,

@@ -1,5 +1,7 @@
 //! The colors of highlighted code: GitHub's Default themes, whatever the color scheme.
 
+use std::sync::OnceLock;
+
 use rune_kit::syntax::{Syntax, SyntaxTheme};
 
 use super::c;
@@ -7,6 +9,13 @@ use super::c;
 /// GitHub Dark Default's or GitHub Light Default's token colors, each kind as the theme colors
 /// its TextMate scopes; plain names and punctuation take the text color.
 pub fn github(dark: bool) -> SyntaxTheme {
+    static DARK: OnceLock<SyntaxTheme> = OnceLock::new();
+    static LIGHT: OnceLock<SyntaxTheme> = OnceLock::new();
+    let slot = if dark { &DARK } else { &LIGHT };
+    *slot.get_or_init(|| build_github(dark))
+}
+
+fn build_github(dark: bool) -> SyntaxTheme {
     let [
         text,
         keyword,

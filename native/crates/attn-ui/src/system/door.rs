@@ -73,6 +73,10 @@ pub(crate) fn written_inline_code(span: Span) -> Span {
     span.mono().size(super::Reading::InlineCode.written().size)
 }
 
+pub(crate) fn written_footnote(span: Span) -> Span {
+    span.size(super::Reading::Code.written().size)
+}
+
 pub(crate) fn row_menu(key: String) -> rune_kit::Menu {
     rune_kit::Menu::new(key)
         .standard()

@@ -1131,6 +1131,44 @@ pub(crate) fn comment_in(state: &mut State, key: &str, tx: &mut Tx) {
     }
 }
 
+pub(crate) fn mark_in(
+    state: &mut State,
+    key: &str,
+    saying: crate::markdown::marks::Saying,
+    tx: &mut Tx,
+) {
+    if let Some(id) = surface_of_editor(key) {
+        agent::queue_mark(state, &id, saying, tx);
+    }
+}
+
+pub(crate) fn remove_mark_in(state: &mut State, key: &str, mark_id: &str, tx: &mut Tx) {
+    if let Some(id) = surface_of_editor(key) {
+        agent::remove_marks(state, &id, &[mark_id.to_owned()], tx);
+    }
+}
+
+pub(crate) fn reveal_mark(state: &mut State, tile: &str, mark_id: &str, tx: &mut Tx) -> bool {
+    let id = SurfaceId::Tile(tile.to_owned());
+    let key = view::key(&id, "editor");
+    let pos = agent::open_file_uri(&state.facts, &state.notebook, &id)
+        .and_then(|uri| state.drafts.get(&uri))
+        .zip(editor_of(state, &key))
+        .and_then(|(draft, editor)| editor.first_mark_pos(Some(draft), mark_id));
+    let Some(editor) = editor_of_mut(state, &key) else {
+        return false;
+    };
+    if let Some(pos) = pos {
+        editor.move_to(pos, false);
+        editor.focused = true;
+        let row = format!("{key}.line.{}", editor.doc.id(pos.line));
+        tx.scroll_into_view(row);
+        tx.focus(key, false);
+        state.notebook.revision += 1;
+    }
+    true
+}
+
 /// The surface whose editor is keyed `key`.
 fn surface_of_editor(key: &str) -> Option<SurfaceId> {
     let rest = key.strip_suffix(".editor")?;
@@ -1159,6 +1197,11 @@ pub(crate) fn editor_of_mut<'a>(state: &'a mut State, key: &str) -> Option<&'a m
 
 /// The editor keyed `key` changed: its surface saves once typing pauses.
 pub(crate) fn edited_editor(state: &mut State, key: &str, tx: &mut Tx) {
+    if let Some(editor) = editor_of_mut(state, key)
+        && editor::margin::selected_range(editor).is_none()
+    {
+        editor.margin.menu = None;
+    }
     let Some(id) = surface_of_editor(key) else {
         return;
     };

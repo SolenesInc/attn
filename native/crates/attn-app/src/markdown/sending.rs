@@ -904,14 +904,7 @@ fn badge_tone(mark: &MarkdownAnnotation) -> Tone {
 }
 
 fn card(tile: &str, mark: &MarkdownAnnotation, orphan: bool, selected: bool, t: &Tokens) -> El {
-    let label =
-        mark.quick_label_id
-            .as_deref()
-            .map(|id| match crate::annotations::label_by_id(id) {
-                Some(l) => format!("{} {}", l.emoji, l.text),
-                None => id.to_owned(),
-            });
-    let badge = label.unwrap_or_else(|| mark.r#type.clone());
+    let badge = super::marks::label_text(mark).unwrap_or_else(|| mark.r#type.clone());
     let quote = mark.anchor.as_ref().map(|a| format!("\"{}\"", a.exact));
     let line = mark
         .anchor

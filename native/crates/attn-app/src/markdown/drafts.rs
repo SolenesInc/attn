@@ -98,6 +98,7 @@ pub(crate) enum Sent {
 pub(crate) struct Draft {
     pub(crate) source: Source,
     pub(crate) marks: Vec<MarkdownAnnotation>,
+    pub(crate) revision: u64,
     /// The marks as the daemon last answered with them.
     synced: Vec<MarkdownAnnotation>,
     generation: i64,
@@ -191,6 +192,7 @@ impl Draft {
         Draft {
             source,
             marks: Vec::new(),
+            revision: 0,
             synced: Vec::new(),
             generation: 0,
             hydrated: false,
@@ -213,6 +215,7 @@ impl Draft {
         }
         let draft = marks::kept(annotations);
         self.unplaced = true;
+        self.revision += 1;
         self.marks = marks::rebase(&self.marks, &self.synced, draft.clone());
         self.synced = draft;
         self.generation = generation;
@@ -223,6 +226,7 @@ impl Draft {
     /// Something here changed: the draft is saved once changes pause.
     pub(crate) fn changed(&mut self, now: f64) {
         self.unplaced = true;
+        self.revision += 1;
         self.save_due = Some(now + SAVE_PAUSE);
     }
 

@@ -577,6 +577,36 @@ pub(crate) fn anchor_in(
         .anchor_of_source(range)
 }
 
+pub(crate) fn place_marks(
+    source: &str,
+    marks: &[attn_protocol::MarkdownAnnotation],
+) -> Vec<drafts::Painted> {
+    if marks.is_empty() {
+        return Vec::new();
+    }
+    let markdown = Markdown::new(source.to_owned())
+        .selectable(true)
+        .smart_punctuation(true)
+        .scroll_wide(true);
+    let passages = passages::Passages::read(source, &markdown, attn_ui::unpainted_kit());
+    let mut painted = Vec::new();
+    for mark in marks {
+        let Some(anchor) = mark.anchor.as_ref().filter(|a| a.file.is_none()) else {
+            continue;
+        };
+        let found = match passages.blocks.resolve(anchor) {
+            anchoring::Resolved::Exact(found) | anchoring::Resolved::Moved(found, _) => found,
+            anchoring::Resolved::Orphan => continue,
+        };
+        painted.push(drafts::Painted {
+            id: mark.id.clone(),
+            deletion: mark.r#type == "deletion",
+            source: passages.source(found),
+        });
+    }
+    painted
+}
+
 /// A comment saying `said` on the passage `anchor` holds.
 pub(crate) fn comment(
     anchor: attn_protocol::MarkdownAnnotationAnchor,

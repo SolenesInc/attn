@@ -5,15 +5,15 @@
 use std::borrow::Cow;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Card, Surface};
+use attn_ui::blocks::{Card, Inline, Surface};
 use attn_ui::system::{
-    Reading, Tone, Type, WRITTEN_GUTTER, WRITTEN_MEASURE, hung_marks, read_aside, tag, words,
-    written_as, written_cell, written_faces,
+    IconSize, Reading, Tone, Type, WRITTEN_GUTTER, WRITTEN_MEASURE, hung_marks, icon, read_aside,
+    tag, words, written_as, written_cell, written_faces, written_footnote_span,
 };
 use rune::text::{Span, TextHighlight};
 use rune::{Color, El, GrowthSpec, Phase, Tx, col, el, rich, row, text};
 
-use super::markdown::{LineKind, Shown, Style};
+use super::markdown::{Alert, LineKind, Shown, Style};
 use super::{CODE_BAND_INSET, Editor, Pos};
 use crate::State;
 
@@ -46,9 +46,25 @@ pub(crate) fn view(
     key: &str,
     label: &str,
     (read, access): (Read, Access),
+    (file_uri, draft, glow): (
+        Option<&str>,
+        Option<&crate::markdown::drafts::Draft>,
+        Option<&str>,
+    ),
     now_ms: i64,
     t: &Tokens,
 ) -> El {
+    let caret_mark_id = editor.mark_at_caret(draft);
+    let active_mark = draft.zip(caret_mark_id.as_deref()).and_then(|(d, id)| {
+        d.marks
+            .iter()
+            .find(|m| m.id == id)
+            .map(|m| (editor.doc.caret.line, m))
+    });
+    let has_active_mark = active_mark.is_some();
+    let row_uri = file_uri.map(str::to_owned);
+    let row_glow = glow.map(str::to_owned).or_else(|| caret_mark_id.clone());
+    let row_caret_mark = caret_mark_id;
     let (row_key, build_key) = (key.to_owned(), key.to_owned());
     let ids = editor.doc.ids();
     let tokens = *t;
@@ -71,16 +87,32 @@ pub(crate) fn view(
                 Some(editor) if i < editor.doc.len() => {
                     let place =
                         crate::notebook::place_of_editor(state, &build_key).unwrap_or_default();
+                    let draft = row_uri.as_deref().and_then(|u| state.drafts.get(u));
+                    let marks = RowMarks {
+                        draft,
+                        glow: row_glow.as_deref(),
+                        has_active_mark,
+                    };
                     let row = line_row(
                         editor,
                         (&state.pictures, &place),
+                        marks,
                         &build_key,
                         i,
                         access,
                         &tokens,
                     );
+                    if super::margin::beside(editor) {
+                        return row;
+                    }
+                    let under_mark = draft.zip(row_caret_mark.as_deref()).and_then(|(d, id)| {
+                        d.marks
+                            .iter()
+                            .find(|m| m.id == id)
+                            .map(|m| (editor.doc.caret.line, m))
+                    });
                     let now_ms = state.window.now_ms;
-                    match super::margin::under(editor, &build_key, i, now_ms, &tokens) {
+                    match super::margin::under(editor, &build_key, i, under_mark, now_ms, &tokens) {
                         Some(cards) => {
                             let line = format!("{build_key}.line.{}", editor.doc.id(i));
                             col()
@@ -176,7 +208,7 @@ pub(crate) fn view(
             handled
         })
         .child(rows)
-        .children(super::margin::column(editor, key, now_ms, t));
+        .children(super::margin::column(editor, key, active_mark, now_ms, t));
     row()
         .key(format!("{key}.page"))
         .w_full()
@@ -233,9 +265,39 @@ fn hidden_mark(
     )
 }
 
+#[derive(Clone, Copy)]
+struct RowMarks<'a> {
+    draft: Option<&'a crate::markdown::drafts::Draft>,
+    glow: Option<&'a str>,
+    has_active_mark: bool,
+}
+
+fn table_mark_tick(
+    editor: &Editor,
+    marks: RowMarks<'_>,
+    lines: std::ops::Range<usize>,
+    t: &Tokens,
+) -> Option<El> {
+    let (glowing, deletion) = editor.range_mark_tone(marks.draft, lines, marks.glow)?;
+    let ink = if glowing {
+        t.accent
+    } else if deletion {
+        t.error
+    } else {
+        t.warning
+    };
+    Some(
+        el().absolute(-CODE_BAND_INSET, 0.0)
+            .w(CALLOUT_RAIL_W)
+            .h(estimated_row())
+            .fill(ink),
+    )
+}
+
 fn line_row(
     editor: &Editor,
     (pictures, place): (&crate::markdown::Pictures, &(Option<String>, String)),
+    marks: RowMarks<'_>,
     key: &str,
     i: usize,
     access: Access,
@@ -272,15 +334,24 @@ fn line_row(
                 table_grid(editor, key, lines.start, access, t)
                     .key(row_key)
                     .children(hidden_mark(editor, lines.clone(), false, t))
+                    .children(table_mark_tick(editor, marks, lines.clone(), t))
             } else {
                 el().key(row_key).h(0.0)
             }
         }
         LineKind::Mermaid { first, lines, .. } if !editor.touches(lines) => {
             if *first {
-                mermaid_block(editor, key, &row_key, lines.clone(), access, t)
-                    .key(row_key)
-                    .children(hidden_mark(editor, lines.clone(), false, t))
+                mermaid_block(
+                    editor,
+                    marks.has_active_mark,
+                    key,
+                    &row_key,
+                    lines.clone(),
+                    access,
+                    t,
+                )
+                .key(row_key)
+                .children(hidden_mark(editor, lines.clone(), false, t))
             } else {
                 el().key(row_key).h(0.0)
             }
@@ -291,10 +362,84 @@ fn line_row(
                 .children(hidden_mark(editor, i..i + 1, false, t))
                 .with_press(key, i, access)
         }
-        LineKind::Fence { .. } | LineKind::Code | LineKind::Mermaid { .. } => {
+        LineKind::Callout { alert, head } => {
+            let alert = *alert;
+            let accent = alert_color(alert, t);
+            let active = editor.active(i);
+            let h = if *head && !active {
+                estimated_row()
+            } else {
+                editor.row_height(i)
+            };
+            let band = el()
+                .absolute(-CODE_BAND_INSET, 0.0)
+                .w(editor.width + 2.0 * CODE_BAND_INSET)
+                .h(h)
+                .fill(accent.alpha(0.08));
+            let rail = el()
+                .absolute(-CODE_BAND_INSET, 0.0)
+                .w(CALLOUT_RAIL_W)
+                .h(h)
+                .fill(accent);
+            let content = if *head && !active {
+                let key = key.to_owned();
+                col()
+                    .w_full()
+                    .h(h)
+                    .justify_center()
+                    .child(
+                        Inline::tight()
+                            .child(icon(alert_icon(alert), IconSize::Small, accent))
+                            .child(words(alert.title(), Type::Name, accent)),
+                    )
+                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        if let Some(editor) = access(state, &key) {
+                            editor.focused = true;
+                            let end = editor.doc.line(i).len();
+                            editor.move_to(Pos::new(i, end), false);
+                            tx.focus(key.clone(), false);
+                        }
+                        crate::notebook::edited_editor(state, &key, tx);
+                    })
+            } else {
+                let (shown, spans, role) = editor.row_text(i, Some(t));
+                let row_line_marks = editor.line_marks(marks.draft, i);
+                let ink = if *head {
+                    accent
+                } else if matches!(role, Reading::Text) {
+                    text_ink(t)
+                } else {
+                    t.text_primary
+                };
+                text_row(
+                    editor,
+                    key,
+                    i,
+                    &shown,
+                    spans,
+                    role,
+                    ink,
+                    (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                    access,
+                    t,
+                )
+            };
+            col()
+                .key(row_key)
+                .w_full()
+                .child(band)
+                .child(rail)
+                .child(content)
+                .children(hidden_mark(editor, i..i + 1, false, t))
+        }
+        LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
+            let row_line_marks = editor.line_marks(marks.draft, i);
             let color = match editor.kinds()[i] {
                 LineKind::Fence { .. } | LineKind::Mermaid { fence: true, .. } => t.text_tertiary,
+                LineKind::Code { .. } => {
+                    attn_ui::colors::syntax(t.dark).color(rune_kit::syntax::Syntax::Variable)
+                }
                 _ => t.text_primary,
             };
             let band = el()
@@ -307,12 +452,22 @@ fn line_row(
                 .w_full()
                 .child(band)
                 .child(text_row(
-                    editor, key, i, &shown, spans, role, color, access, t,
+                    editor,
+                    key,
+                    i,
+                    &shown,
+                    spans,
+                    role,
+                    color,
+                    (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                    access,
+                    t,
                 ))
                 .children(hidden_mark(editor, i..i + 1, true, t))
         }
         LineKind::FrontMatter { .. } => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
+            let row_line_marks = editor.line_marks(marks.draft, i);
             text_row(
                 editor,
                 key,
@@ -321,6 +476,7 @@ fn line_row(
                 spans,
                 role,
                 t.text_primary,
+                (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
                 access,
                 t,
             )
@@ -328,24 +484,37 @@ fn line_row(
         }
         _ => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
+            let row_line_marks = editor.line_marks(marks.draft, i);
             let ink = match role {
                 Reading::Text if shown.quote => t.text_secondary,
+                Reading::Item if shown.footnote_def => t.text_secondary,
                 Reading::Text => text_ink(t),
                 _ => t.text_primary,
             };
-            text_row(editor, key, i, &shown, spans, role, ink, access, t)
-                .key(row_key)
-                .description(if !shown.broken.is_empty() {
-                    "Link target not found in the notebook"
-                } else {
-                    ""
-                })
-                .children(shown.quote.then(|| {
-                    el().absolute(-QUOTE_RAIL_OFFSET, 0.0)
-                        .w(2.0)
-                        .h(estimated_row())
-                        .fill(t.border)
-                }))
+            text_row(
+                editor,
+                key,
+                i,
+                &shown,
+                spans,
+                role,
+                ink,
+                (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                access,
+                t,
+            )
+            .key(row_key)
+            .description(if !shown.broken.is_empty() {
+                "Link target not found in the notebook"
+            } else {
+                ""
+            })
+            .children(shown.quote.then(|| {
+                el().absolute(-QUOTE_RAIL_OFFSET, 0.0)
+                    .w(2.0)
+                    .h(estimated_row())
+                    .fill(t.border)
+            }))
         }
     }
 }
@@ -354,7 +523,7 @@ fn line_row(
 /// measured with alike, and in `t`'s colours when given, its bullet in the brand colour and a
 /// link to a missing note in it too, underlined in dashes of the error colour and followed by its
 /// warning.
-pub(crate) fn spans(shown: &Shown, t: Option<&Tokens>) -> Vec<Span> {
+pub(crate) fn spans(shown: &Shown, italic_quote: bool, t: Option<&Tokens>) -> Vec<Span> {
     let mut spans = Vec::new();
     for (range, style) in &shown.styles {
         let span = Span::new(range.start, range.end);
@@ -372,10 +541,16 @@ pub(crate) fn spans(shown: &Shown, t: Option<&Tokens>) -> Vec<Span> {
                 None => span,
             },
             Style::Heading(_) => span.bold(),
+            Style::FootnoteSup => match t {
+                Some(t) => span.color(t.accent),
+                None => span,
+            },
+            Style::FootnoteRef => written_footnote_span(span, t.map(|t| t.accent)),
+            Style::FootnoteDef => written_footnote_span(span, t.map(|t| t.text_tertiary)).bold(),
         };
         spans.push(span);
     }
-    if shown.quote {
+    if italic_quote {
         spans.push(Span::new(0, shown.text.len()).italic());
     }
     let Some(t) = t else {
@@ -404,30 +579,28 @@ fn text_row(
     spans: Vec<Span>,
     role: Reading,
     color: Color,
+    (line_marks, glow): (&[super::LineMark], Option<&str>),
     access: Access,
     t: &Tokens,
 ) -> El {
     let caret_here = editor.focused && editor.doc.caret.line == i;
     let (a, b) = editor.doc.range();
     let mut highlights = Vec::new();
-    if a != b && a.line <= i && i <= b.line {
-        let from = if a.line == i {
-            shown.to_display(a.col)
-        } else {
-            0
-        };
-        let to = if b.line == i {
-            shown.to_display(b.col)
-        } else {
-            shown.text.len()
-        };
-        if to > from {
-            highlights.push(TextHighlight::new(from..to, selection_color(t)));
+    let mut deleted_marks = Vec::new();
+    for mark in line_marks {
+        let from = shown.to_display(mark.cols.start);
+        let to = shown.to_display(mark.cols.end);
+        if to <= from {
+            continue;
         }
-    }
-    if let Some(find) = editor.query() {
-        for m in super::find::find_in(&shown.text, find) {
-            highlights.push(TextHighlight::new(m, find_color(t)));
+        let bg = crate::markdown::annotating::mark_wash(
+            glow == Some(mark.id.as_str()),
+            mark.deletion,
+            t,
+        );
+        highlights.push(TextHighlight::new(from..to, bg));
+        if mark.deletion {
+            deleted_marks.push(from..to);
         }
     }
     let (marks, tints) = editor.attribution.decorate(i, shown, t);
@@ -444,6 +617,26 @@ fn text_row(
             .iter()
             .map(|r| TextHighlight::new(r.clone(), t.success.alpha(0.16)).color(t.success)),
     );
+    if let Some(find) = editor.query() {
+        for m in super::find::find_in(&shown.text, find) {
+            highlights.push(TextHighlight::new(m, find_color(t)));
+        }
+    }
+    if a != b && a.line <= i && i <= b.line {
+        let from = if a.line == i {
+            shown.to_display(a.col)
+        } else {
+            0
+        };
+        let to = if b.line == i {
+            shown.to_display(b.col)
+        } else {
+            shown.text.len()
+        };
+        if to > from {
+            highlights.push(TextHighlight::new(from..to, selection_color(t)));
+        }
+    }
     let spans: Vec<Span> = spans.into_iter().chain(marks).collect();
     let (display, spans) = match (&editor.preedit, caret_here) {
         (Some(preedit), true) => {
@@ -474,7 +667,12 @@ fn text_row(
         .wrap()
         .w_full()
         .text_highlights(highlights)
-        .strikes(removed.into_iter().map(|r| (r.start, r.end, Some(t.error))));
+        .strikes(
+            removed
+                .into_iter()
+                .chain(deleted_marks)
+                .map(|r| (r.start, r.end, Some(t.error))),
+        );
     let mut line = col().w_full().child(body).with_press(key, i, access);
     if let Some(hanging) = editor.hung_mark(i) {
         let (marks, [x, y]) = (hanging.source, hanging.at);
@@ -520,6 +718,28 @@ fn text_row(
 /// The ink a note's text is written in: a step under its headings.
 fn text_ink(t: &Tokens) -> Color {
     t.text_primary.alpha(0.88)
+}
+
+const CALLOUT_RAIL_W: f32 = 3.0; // matches rune-kit alert rail width
+
+fn alert_color(alert: Alert, t: &Tokens) -> Color {
+    match alert {
+        Alert::Note => t.accent,
+        Alert::Tip => t.success,
+        Alert::Important => t.merged,
+        Alert::Warning => t.warning,
+        Alert::Caution => t.error,
+    }
+}
+
+fn alert_icon(alert: Alert) -> &'static rune::Icon {
+    match alert {
+        Alert::Note => &attn_ui::icon::ALERT_NOTE,
+        Alert::Tip => &attn_ui::icon::ALERT_TIP,
+        Alert::Important => &attn_ui::icon::ALERT_IMPORTANT,
+        Alert::Warning => &attn_ui::icon::ALERT_WARNING,
+        Alert::Caution => &attn_ui::icon::ALERT_CAUTION,
+    }
 }
 
 /// A code block's band: the editor's ground raised half a step.
@@ -656,13 +876,14 @@ fn table_grid(editor: &Editor, key: &str, start: usize, access: Access, t: &Toke
 
 fn mermaid_block(
     editor: &Editor,
+    has_active_mark: bool,
     key: &str,
     row_key: &str,
     lines: std::ops::Range<usize>,
     access: Access,
     t: &Tokens,
 ) -> El {
-    let width = if super::margin::has_side_cards(editor) {
+    let width = if super::margin::has_side_cards(editor, has_active_mark) {
         editor.width.max(1.0)
     } else if editor.page_width > 1.0 {
         editor.page_width
