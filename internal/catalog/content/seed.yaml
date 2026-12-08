@@ -29,7 +29,7 @@ groups:
         - {need: "Wait with your session closed until a deadline, or until a child, blocker or mail wakes you", tools: [seed_wait], references: [garden]}
         - {need: "Update a seed's pulse or bed", tools: [seed_pulse, seed_bed_ls, seed_bed_assign]}
       notes: |
-        An update about a seed asks you to read what changed. Act only when it needs you or the user.
+        A seed update asks you to read what changed. Act only when it needs you or the user.
     reference:
       name: garden
       title: "The garden: seeds, plots, and reporting"
