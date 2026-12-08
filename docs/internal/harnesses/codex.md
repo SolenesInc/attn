@@ -140,6 +140,11 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
   tools are deferred. The rollout names the server in `world_state`
   `state.tools`, not in `additional_tools`, and the model's first script
   usually lists `ALL_TOOLS` to read their descriptions, one request per session.
+- **No MCP push `[0.174.0]`:** Codex declares no
+  `io.modelcontextprotocol/events`, calls no `events/*`, and drops an
+  unsolicited event, `resources/updated`, `tools/list_changed` and logging
+  notification without refetching. Whether any reaches the model was not
+  probed. Probe: seed `s-7qqgjf`, `r2-mcp-events-measurements.md`.
 
 ## Updates and versions
 

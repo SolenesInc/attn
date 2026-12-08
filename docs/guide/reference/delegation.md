@@ -178,18 +178,30 @@ desktop stays where it was; on Linux a web page opens in your browser. An
 agent's id still opens its card.
 
 A shell command in an ask, a code block in `sh`, `bash`, `zsh`, `fish` or
-`shell`, shows the machine and folder it runs in, and **Open in terminal** (`t`
-for the first) under it. The agent writes the place's
+`shell`, shows the machine and folder it runs in, and **Run** (`t` for the
+first) under it, with what running it does: which shell runs it, and what the
+agent hears. The agent writes the place's
 [machine path](using-outposts.md#start-on-an-outpost-from-the-launcher) after
 the block's language, as in ```` ```sh studio:~/shop ````; attn refuses an ask
-whose shell block names none. The shell opens in a tab of the panel with the
-command typed and not run, and takes the keyboard: Enter runs the command, and
-Cmd+Shift+R (Ctrl+Alt+R on Linux) gives the keyboard back to the question. A
-command of several lines keeps its lines in a shell that has bracketed paste on,
-as zsh, fish and bash 5.1 or later do by default. In any other shell its line
-breaks are removed and the lines run together, so read the command before you
-press Enter. While a command still runs, **Send** reads **Send and stop**, because the shell ends with the answer, as
-it does when you close its tab.
+whose shell block names none. After the path the block may name its shell,
+`shell=bash`, `shell=zsh` or `shell=fish`, which attn starts for it instead of
+your login shell, and `report=tail`, which sends the agent the command's last
+lines too. **Run** opens the shell in a tab of the panel, runs the command at
+once, and gives the shell the keyboard: Cmd+Shift+R (Ctrl+Alt+R on Linux) gives
+it back to the question. In bash, zsh and fish, attn first checks the
+command with the shell's own parser, and a command the shell refuses is typed
+and not run. A command of several lines runs only in a shell that has bracketed
+paste on, as zsh, fish and bash 5.1 or later do by default; in any other shell
+it is typed on one line and not run. When the command's line ends, attn tells
+the agent its exit status and how long it ran, or that nothing ran and why,
+without your typing anything; the last lines it sends have what looks like a
+secret replaced. Each run shows under its block once it ends, and your answer
+lists them, and names each block you never ran. A command that waits for input
+waits for you in its tab, and one that never ends reports nothing until you
+answer. **Run** on a command whose shell is still open shows that shell and runs
+nothing, and a command still running elsewhere does not run twice. While a
+command still runs, **Send** reads **Send and stop**, because the shell ends with
+the answer, as it does when you close its tab.
 **Move to desktop** keeps the shell: it moves to a tile beside the agent that
 asked, or onto the desktop you are on, and stays after you answer. The phone
 shows each command with **Copy** and the machine and folder it runs in.

@@ -121,6 +121,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdChatSignOut:                decodeInto[ChatSignOutMessage],
 	CmdChatInstall:                decodeInto[ChatInstallMessage],
 	CmdTileAssetRead:              decodeInto[TileAssetReadMessage],
+	CmdAskCommandCheck:            decodeInto[AskCommandCheckMessage],
 	CmdReviewFile:                 decodeInto[ReviewFileMessage],
 	CmdReviewSearch:               decodeInto[ReviewSearchMessage],
 	CmdReviewEdit:                 decodeInto[ReviewEditMessage],

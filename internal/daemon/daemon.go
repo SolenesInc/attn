@@ -839,6 +839,9 @@ func (d *Daemon) Start() error {
 		}
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
 		d.settleAskTerminals()
+		if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
+			d.logf("ask commands: ending the runs no daemon watches: %v", err)
+		}
 		d.settleStartupMoveCheckTerminals()
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
 		d.reconcileOutpostCommandTerminals()

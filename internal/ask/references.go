@@ -83,6 +83,12 @@ func References(markdown string, machines []machinename.Machine, place Place) ([
 				refused = &document.LineError{Line: line, Message: unplaced(fields[0], machines, place)}
 				return ast.WalkStop, nil
 			}
+			if shell {
+				if _, err := readBlockWords(fields[0], fields[2:]); err != nil {
+					refused = &document.LineError{Line: line, Message: err.Error()}
+					return ast.WalkStop, nil
+				}
+			}
 			if ok {
 				found = append(found, protocol.AskReference{Kind: protocol.AskReferenceKindCommand, Text: fields[1], Host: protocol.Ptr(mp.Machine.ID), Path: cleanPath(mp.Rest), Line: line})
 			}

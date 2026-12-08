@@ -40,3 +40,5 @@ replace superseded findings rather than appending probe logs.
     (newest `version` within 38.8 KB of EOF across 300 transcripts).
   - Codex `[0.162.1]`: first line is `session_meta` with `payload.cli_version`
     (~23 KB).
+- **No MCP push starts a turn for an idle Claude Code or Codex agent:** see
+  their files. Tell an agent something through its inbox.

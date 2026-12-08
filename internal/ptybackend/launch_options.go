@@ -14,6 +14,7 @@ func (opts SpawnOptions) PTY() pty.SpawnOptions {
 		AgentLoginShell: opts.AgentLoginShell,
 		TitleSignals:    opts.TitleSignals,
 		AgentArgv:       opts.AgentArgv,
+		Shell:           opts.Shell,
 		AgentEnv:        opts.AgentEnv,
 		ExternalCWD:     opts.ExternalCWD,
 		DaemonEnv:       opts.DaemonEnv,

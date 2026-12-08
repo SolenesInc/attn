@@ -47,10 +47,12 @@ type SpawnOptions struct {
 	AgentLoginShell  bool
 	TitleSignals     harness.TitleKind
 	AgentArgv        []string
-	AgentEnv         []string
-	ExternalCWD      string
-	DaemonEnv        []string
-	LifecycleID      string
+	// Shell is the path of the shell a shell session runs, on the session's machine; empty runs the login shell.
+	Shell       string
+	AgentEnv    []string
+	ExternalCWD string
+	DaemonEnv   []string
+	LifecycleID string
 
 	LoginShellEnv []string
 

@@ -2,8 +2,9 @@
 
 use attn_app::Action;
 use attn_protocol::{
-    Ask, AskReference, AttachResultMessage, InitialStateMessage, OutpostInfo, Session,
-    SessionRegisteredMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
+    Ask, AskCommand, AskCommandRun, AskReference, AttachResultMessage, InitialStateMessage,
+    OutpostInfo, Session, SessionRegisteredMessage, TerminalBinding,
+    TerminalBindingsUpdatedMessage,
 };
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::{Target, World, message};
@@ -44,6 +45,25 @@ fn asked() -> Ask {
         path: "/srv/shop".into(),
         line: 3,
     }]);
+    asked.commands = Some(vec![
+        AskCommand {
+            index: 1,
+            shell: Some("bash".into()),
+            tail: Some(true),
+            runs: Some(vec![AskCommandRun {
+                run: 1,
+                machine: "far".into(),
+                state: "ended".into(),
+                exit_code: Some(2),
+                duration_ms: Some(1500),
+                why: None,
+            }]),
+        },
+        AskCommand {
+            index: 2,
+            ..AskCommand::default()
+        },
+    ]);
     asked
 }
 
@@ -135,7 +155,7 @@ fn typed(world: &World, terminal: &str) -> String {
 }
 
 #[test]
-fn a_command_opens_in_a_terminal_the_ask_holds_where_its_block_names_typed_and_holding_the_keys() {
+fn a_command_runs_in_a_terminal_the_ask_holds_where_its_block_names_and_holding_the_keys() {
     let mut world = start(far_state());
     open_sheet(&mut world);
     assert_eq!(name(&world, "asks.command.0.place"), "far · /srv/shop");
@@ -144,16 +164,32 @@ fn a_command_opens_in_a_terminal_the_ask_holds_where_its_block_names_typed_and_h
         "far · /far/agent",
         "a block with no address runs at the ask's place"
     );
+    assert_eq!(
+        name(&world, "asks.command.0.terms"),
+        "Runs at once in bash. The agent gets its exit status and duration, and its last lines."
+    );
+    assert_eq!(
+        name(&world, "asks.command.1.terms"),
+        "Runs at once. The agent gets its exit status and duration."
+    );
+    assert_eq!(
+        name(&world, "asks.command.0.run.0"),
+        "Run 1 on far: exit 2 after 1.5 s"
+    );
+    assert!(!has(&world, "asks.command.1.run.0"));
 
     letter(&mut world, "t");
     let sent = spawns(&world);
     assert_eq!(sent.len(), 1, "t opens the first command");
     let spawn = &sent[0];
     assert_eq!(spawn["agent"], "shell");
-    assert_eq!(spawn["host"], "host-1");
-    assert_eq!(spawn["cwd"], "/srv/shop");
-    assert_eq!(spawn["typed"], "make check");
     assert_eq!(spawn["placement"]["ask_id"], ASK);
+    assert_eq!(spawn["placement"]["ask_command"], 1);
+    assert_eq!(spawn["typed"], "make check", "the block as the app read it");
+    assert!(
+        spawn["host"].is_null() && spawn["cwd"] == "",
+        "the home places the block it names: {spawn}"
+    );
     assert!(spawn["placement"]["desktop_id"].is_null(), "{spawn}");
     assert!(has(&world, "asks.panel.tab.0"));
     assert_eq!(name(&world, "asks.panel.note"), "Starting a shell…");
@@ -207,7 +243,7 @@ fn a_command_opens_in_a_terminal_the_ask_holds_where_its_block_names_typed_and_h
     click(&mut world, "asks.command.1.open");
     let sent = spawns(&world);
     assert_eq!(sent.len(), 2);
-    assert_eq!(sent[1]["cwd"], "/far/agent");
+    assert_eq!(sent[1]["placement"]["ask_command"], 2);
     assert_eq!(sent[1]["typed"], "ls -la");
     assert!(has(&world, "asks.panel.tab.1"));
 

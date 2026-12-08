@@ -48,6 +48,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.writeViewShot)
 	runs(parts, false, d.runOwnViewCommand)
 	runs(parts, true, d.readTileAsset)
+	runs(parts, true, d.checkAskCommand)
 	runs(parts, true, d.readReviewFile)
 	runs(parts, true, d.searchReview)
 	runs(parts, false, d.editReviewFile)
@@ -376,7 +377,7 @@ func (d *Daemon) readTerminalText(ctx context.Context, msg protocol.TerminalRead
 	if err != nil {
 		return protocol.TerminalText{}, err
 	}
-	return protocol.TerminalText{Text: info.Text, Block: protocolTerminalBlock(info.Block), AtPrompt: info.AtPrompt, IntegrationSeen: info.IntegrationSeen, LastBlockID: strconv.FormatUint(info.LastBlockID, 10), PromptBlockID: strconv.FormatUint(info.PromptBlockID, 10)}, nil
+	return protocol.TerminalText{Text: info.Text, Block: protocolTerminalBlock(info.Block), AtPrompt: info.AtPrompt, IntegrationSeen: info.IntegrationSeen, LastBlockID: strconv.FormatUint(info.LastBlockID, 10), PromptBlockID: strconv.FormatUint(info.PromptBlockID, 10), LastLineID: protocol.Ptr(int(info.LastLineID)), Prompts: protocol.Ptr(int(info.Prompts))}, nil
 }
 
 func (d *Daemon) waitTerminalBlock(ctx context.Context, msg protocol.TerminalWaitBlockMessage) (protocol.TerminalWaitResult, error) {
@@ -384,7 +385,7 @@ func (d *Daemon) waitTerminalBlock(ctx context.Context, msg protocol.TerminalWai
 	if err != nil {
 		return protocol.TerminalWaitResult{}, err
 	}
-	params := pty.WaitBlockParams{Until: string(msg.Until), FirstPrompt: protocol.Deref(msg.FirstPrompt)}
+	params := pty.WaitBlockParams{Until: string(msg.Until), FirstPrompt: protocol.Deref(msg.FirstPrompt), AfterLineID: uint64(protocol.Deref(msg.AfterLineID)), PastPrompts: uint64(protocol.Deref(msg.PastPrompts)), TailLines: protocol.Deref(msg.TailLines)}
 	if params.AfterBlockID, err = parseBlockID("after_block_id", msg.AfterBlockID); err != nil {
 		return protocol.TerminalWaitResult{}, err
 	}
@@ -395,7 +396,18 @@ func (d *Daemon) waitTerminalBlock(ctx context.Context, msg protocol.TerminalWai
 	if err != nil {
 		return protocol.TerminalWaitResult{}, err
 	}
-	return protocol.TerminalWaitResult{Block: protocolTerminalBlock(result.Block), Exited: protocol.Ptr(result.Exited), ExitCode: result.ExitCode}, nil
+	return protocol.TerminalWaitResult{Block: protocolTerminalBlock(result.Block), Line: protocolTerminalLine(result.Line), Refused: protocol.Ptr(result.Refused), Exited: protocol.Ptr(result.Exited), ExitCode: result.ExitCode}, nil
+}
+
+func protocolTerminalLine(line *pty.TextLine) *protocol.TerminalLine {
+	if line == nil {
+		return nil
+	}
+	var code *int
+	if line.ExitCode != nil {
+		code = protocol.Ptr(int(*line.ExitCode))
+	}
+	return &protocol.TerminalLine{ID: int(line.ID), ExitCode: code, DurationMs: int(line.DurationMs), Output: line.Output}
 }
 
 func parseBlockID(field string, given *string) (*uint64, error) {

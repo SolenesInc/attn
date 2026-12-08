@@ -42,6 +42,9 @@ func PrepareLaunch(opts SpawnOptions, logf LogFunc) (PreparedLaunch, error) {
 
 	prepared := PreparedLaunch{Agent: agent}
 	shellCandidates := preferredShellCandidates(loginShell)
+	if opts.Shell != "" {
+		shellCandidates = []string{opts.Shell}
+	}
 	if len(opts.AgentArgv) > 0 && !opts.AgentLoginShell && len(shellCandidates) > 1 {
 		shellCandidates = shellCandidates[:1]
 	}

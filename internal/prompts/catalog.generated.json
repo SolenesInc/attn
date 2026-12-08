@@ -9245,6 +9245,37 @@
                           ]
                         }
                       ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "runs",
+                          "kind": "text",
+                          "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.runs",
+                          "source": "content/ask/runs.md",
+                          "bindings": [
+                            {
+                              "name": "runs",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "runs",
+                                  "kind": "text",
+                                  "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
                     }
                   ]
                 }
@@ -9805,6 +9836,379 @@
                         "name": "answer",
                         "kind": "text",
                         "description": "The answer or follow-up as the ask's own addressee would have read it."
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "command-ended",
+          "delivery": "inbox_content",
+          "description": "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks, attn ran it, and the typed line ended. It carries the status of the line's last statement and its duration, and the last lines when the block asks with report=tail.",
+          "body": {
+            "kind": "text",
+            "id": "ask.command-ended",
+            "source": "content/ask/command-ended.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "Quoted ask subject."
+                  }
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              },
+              {
+                "name": "block",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "block",
+                    "kind": "text",
+                    "description": "The block's number among the ask's command blocks, from 1."
+                  }
+                }
+              },
+              {
+                "name": "machine",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "machine",
+                    "kind": "text",
+                    "description": "The machine the block ran on."
+                  }
+                }
+              },
+              {
+                "name": "folder",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "folder",
+                    "kind": "text",
+                    "description": "The folder the block ran in."
+                  }
+                }
+              },
+              {
+                "name": "status",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "status",
+                    "kind": "text",
+                    "description": "The status of the line's last statement, such as exit 2."
+                  }
+                }
+              },
+              {
+                "name": "duration",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "duration",
+                    "kind": "text",
+                    "description": "How long the line ran, such as 0.4 s."
+                  }
+                }
+              },
+              {
+                "name": "body",
+                "node": {
+                  "kind": "compose",
+                  "children": [
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "run",
+                          "kind": "text",
+                          "description": "The run's number among the block's runs, from 2; absent for its first run."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.command-run",
+                          "source": "content/ask/command-run.md",
+                          "bindings": [
+                            {
+                              "name": "run",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "run",
+                                  "kind": "text",
+                                  "description": "The run's number among the block's runs, from 2; absent for its first run."
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "tail",
+                          "kind": "text",
+                          "description": "The run's last lines, quoted by the adapter, with what looks like a secret redacted.",
+                          "trim_space": true
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.command-tail",
+                          "source": "content/ask/command-tail.md",
+                          "bindings": [
+                            {
+                              "name": "tail",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "tail",
+                                  "kind": "text",
+                                  "description": "The run's last lines, quoted by the adapter, with what looks like a secret redacted.",
+                                  "trim_space": true
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "redacted",
+                          "kind": "flag",
+                          "description": "attn changed the last lines to hide what looks like a secret."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.command-redacted",
+                          "source": "content/ask/command-redacted.md"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "text",
+                      "id": "ask.command-amend",
+                      "source": "content/ask/command-amend.md",
+                      "bindings": [
+                        {
+                          "name": "ask_id",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "ask_id",
+                              "kind": "text",
+                              "description": "Ask ID."
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "command-refused",
+          "delivery": "inbox_content",
+          "description": "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks and nothing ran: the block's shell refused it, or attn typed it without pressing Enter.",
+          "body": {
+            "kind": "text",
+            "id": "ask.command-refused",
+            "source": "content/ask/command-refused.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "Quoted ask subject."
+                  }
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              },
+              {
+                "name": "block",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "block",
+                    "kind": "text",
+                    "description": "The block's number among the ask's command blocks, from 1."
+                  }
+                }
+              },
+              {
+                "name": "machine",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "machine",
+                    "kind": "text",
+                    "description": "The machine the block was to run on."
+                  }
+                }
+              },
+              {
+                "name": "why",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "why",
+                    "kind": "text",
+                    "description": "Why nothing ran: the shell that refused the block with its own words quoted, or why attn did not press Enter, as a sentence."
+                  }
+                }
+              },
+              {
+                "name": "amend",
+                "node": {
+                  "kind": "text",
+                  "id": "ask.command-amend",
+                  "source": "content/ask/command-amend.md",
+                  "bindings": [
+                    {
+                      "name": "ask_id",
+                      "node": {
+                        "kind": "input",
+                        "field": {
+                          "name": "ask_id",
+                          "kind": "text",
+                          "description": "Ask ID."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "command-unseen",
+          "delivery": "inbox_content",
+          "description": "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks and attn cannot tell how its run ended.",
+          "body": {
+            "kind": "text",
+            "id": "ask.command-unseen",
+            "source": "content/ask/command-unseen.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "Quoted ask subject."
+                  }
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              },
+              {
+                "name": "block",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "block",
+                    "kind": "text",
+                    "description": "The block's number among the ask's command blocks, from 1."
+                  }
+                }
+              },
+              {
+                "name": "machine",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "machine",
+                    "kind": "text",
+                    "description": "The machine the block was to run on."
+                  }
+                }
+              },
+              {
+                "name": "why",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "why",
+                    "kind": "text",
+                    "description": "Why attn could not tell how the run ended, as a sentence."
+                  }
+                }
+              },
+              {
+                "name": "amend",
+                "node": {
+                  "kind": "text",
+                  "id": "ask.command-amend",
+                  "source": "content/ask/command-amend.md",
+                  "bindings": [
+                    {
+                      "name": "ask_id",
+                      "node": {
+                        "kind": "input",
+                        "field": {
+                          "name": "ask_id",
+                          "kind": "text",
+                          "description": "Ask ID."
+                        }
                       }
                     }
                   ]
@@ -11646,5 +12050,5 @@
       ]
     }
   ],
-  "definitions_hash": "7e5e76417e3cb44ffb22f90d5874fba45964df052998882d09b93c9ae60cf38f"
+  "definitions_hash": "7b95c5b929542044e464d1ce3ddcd9b46234e3127216c76b487e7df31755d02b"
 }

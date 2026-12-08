@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "09ca3b57e81c";
+pub const PROTOCOL_VERSION: &str = "eb8afa61a082";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -481,6 +481,8 @@ pub struct ArtifactWithdrawResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Ask {
     pub base_dir: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commands: Option<Vec<AskCommand>>,
     pub created_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crew_member: Option<String>,
@@ -599,6 +601,54 @@ pub struct AskChoice {
 pub struct AskCloseResult {
     pub id: String,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskCommand {
+    pub index: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<Vec<AskCommandRun>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<bool>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskCommandCheckMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell: Option<String>,
+    pub text: String,
+}
+
+impl AskCommandCheckMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "ask_command_check".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskCommandCheckResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+    pub shell: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskCommandRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i64>,
+    pub machine: String,
+    pub run: i64,
+    pub state: AskCommandRunState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+pub type AskCommandRunState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskDefault {
     pub choice: String,
@@ -13934,6 +13984,8 @@ pub struct SessionPlacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor_pane_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_command: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_sign_in: Option<ChatSignInPlace>,
@@ -15364,6 +15416,15 @@ pub struct TerminalLaunchResult {
     pub unrecorded: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TerminalLine {
+    pub duration_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i64>,
+    pub id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TerminalListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub terminals: Vec<TerminalEntry>,
@@ -15550,7 +15611,11 @@ pub struct TerminalText {
     pub block: Option<TerminalBlock>,
     pub integration_seen: bool,
     pub last_block_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_line_id: Option<i64>,
     pub prompt_block_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompts: Option<i64>,
     pub text: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15577,11 +15642,17 @@ impl TerminalThemeMessage {
 pub struct TerminalWaitBlockMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_block_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_line_id: Option<i64>,
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_prompt: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub past_prompt_block_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past_prompts: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail_lines: Option<i64>,
     pub terminal_id: TerminalID,
     pub until: TerminalWaitUntil,
 }
@@ -15603,6 +15674,10 @@ pub struct TerminalWaitResult {
     pub exit_code: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exited: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<TerminalLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<bool>,
 }
 pub type TerminalWaitUntil = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

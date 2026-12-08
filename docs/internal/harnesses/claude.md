@@ -194,6 +194,14 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   connection on 2.1.329, the oldest probed; on an older one that answers at
   once, the mod logs that answer and starts the turn, so it keeps the race
   (read from the mod, not probed). A session without the mod keeps it too.
+- **No MCP push starts a turn `[2.1.337]`:** Claude declares no
+  `io.modelcontextprotocol/events` and calls no `events/*`; it drops an
+  unsolicited event, `resources/updated` and a logging notification. It
+  refetches `tools/list` on `list_changed` and tells the model only on the next
+  user turn. The one push that starts a turn is a channel
+  (`notifications/claude/channel`), only in an interactive session on the
+  legacy handshake behind `--dangerously-load-development-channels`. Probe:
+  seed `s-7qqgjf`, `r2-mcp-events-measurements.md`.
 - **Tool results `[2.1.337, read from the binary]`:** a result with
   `structuredContent` reaches the model as its compact JSON, without its text
   blocks and with its other blocks. Behind gates (`mcp_content_over_structured`,

@@ -56,6 +56,7 @@ var homeGatewayFacts = bus.Filter{
 	FactAskOpened,
 	FactAskAmended,
 	FactAskClosed,
+	FactAskCommandEnded,
 	FactCrewRegistered,
 	FactCrewBound,
 	FactCrewReleased,

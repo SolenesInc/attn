@@ -215,6 +215,17 @@ impl WireFeeder {
     pub fn read_state(&self) -> serde_json::Value {
         self.blocks.read_state()
     }
+    pub fn line_outcome(
+        &self,
+        cols: u16,
+        after: u64,
+        past_prompts: u64,
+        tail_lines: usize,
+    ) -> Option<serde_json::Value> {
+        self.blocks
+            .line_outcome(&self.terminal, cols, after, past_prompts, tail_lines)
+    }
+
     pub fn read_block(&self, cols: u16, after: Option<u64>) -> Result<serde_json::Value, String> {
         self.blocks.read_block(&self.terminal, cols, after)
     }
@@ -486,5 +497,69 @@ mod tests {
         let alternate = feeder.kitty_image(6).map(|i| (i.width, i.height));
         std::fs::remove_file(&path).expect("remove png");
         assert_eq!((primary, alternate), (Some((3, 2)), Some((3, 2))));
+    }
+
+    #[test]
+    fn a_typed_line_ends_at_the_end_mark_of_its_first_start_or_is_refused_by_a_new_prompt() {
+        let outcome = |marks: &[&str], past_prompts: u64| {
+            let mut feeder =
+                WireFeeder::new(Terminal::new(60, 12).expect("terminal"), mint_epoch());
+            for mark in marks {
+                feeder.feed(mark.as_bytes());
+            }
+            feeder.line_outcome(60, 0, past_prompts, 2)
+        };
+        let prompt = "\x1b]133;A\x07$ ";
+        let start = "\x1b]133;C;cmdline=make\x07";
+        let mut line = outcome(
+            &[
+                prompt,
+                start,
+                "one\r\ntwo\r\nthree\r\n",
+                "\x1b]133;D;3\x07",
+                prompt,
+            ],
+            1,
+        )
+        .expect("ended")["line"]
+            .take();
+        assert!(line["duration_ms"].is_u64());
+        line["duration_ms"].take();
+        assert_eq!(
+            line,
+            serde_json::json!({"id": 1, "exit_code": 3, "duration_ms": null, "output": "two\nthree"})
+        );
+        let nested = outcome(
+            &[
+                prompt,
+                start,
+                prompt,
+                "\x1b]133;C\x07",
+                "\x1b]133;D;0\x07",
+                prompt,
+            ],
+            1,
+        );
+        assert_eq!(
+            nested, None,
+            "an inner shell's end mark ended the typed line"
+        );
+        let ended = outcome(
+            &[
+                prompt,
+                start,
+                prompt,
+                "\x1b]133;C\x07",
+                "\x1b]133;D;0\x07",
+                "\x1b]133;D;7\x07",
+            ],
+            1,
+        );
+        assert_eq!(ended.expect("ended")["line"]["exit_code"], 7);
+        assert_eq!(
+            outcome(&[prompt, prompt], 1),
+            Some(serde_json::json!({"refused": true}))
+        );
+        assert_eq!(outcome(&[prompt], 1), None);
     }
 }

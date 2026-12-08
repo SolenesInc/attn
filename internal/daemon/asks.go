@@ -1047,6 +1047,7 @@ func (d *Daemon) describeAsk(a store.Ask, parts []protocol.AskPart) (shownAsk, e
 		shown.wire.Parts = append(shown.wire.Parts, protocol.AskPart{Markdown: protocol.Ptr(amendment.Markdown), AmendedAt: protocol.Ptr(amendment.AmendedAt)})
 		shown.wire.References = append(shown.wire.References, d.wireReferences(amendment.References)...)
 	}
+	shown.wire.Commands = d.wireAskCommands(shown.wire)
 	if d.askStranded(a, "") {
 		shown.wire.Stranded = protocol.Ptr(true)
 	}

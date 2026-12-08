@@ -961,7 +961,7 @@ impl Session {
 
     pub fn wait_block(&self, params: &Value, cancelled: &AtomicBool) -> Result<Value, String> {
         let until = params["until"].as_str().unwrap_or_default();
-        if until != "prompt" && until != "exit" && until != "bracketed_paste" {
+        if !matches!(until, "prompt" | "exit" | "bracketed_paste" | "line") {
             return Err(format!("unknown wait condition {until:?}"));
         }
         let after = params["after_block_id"].as_u64();
@@ -985,6 +985,18 @@ impl Session {
                     && past_prompt.is_none_or(|id| state["prompt_block_id"].as_u64() != Some(id))
                 {
                     return Ok(json!({}));
+                }
+            }
+            if until == "line" {
+                let after = params["after_line_id"].as_u64().unwrap_or(0);
+                let past_prompts = params["past_prompts"].as_u64().unwrap_or(0);
+                let tail = usize::try_from(params["tail_lines"].as_u64().unwrap_or(0)).unwrap_or(0);
+                if let Some(outcome) =
+                    model
+                        .wire
+                        .line_outcome(model.cols, after, past_prompts, tail)
+                {
+                    return Ok(outcome);
                 }
             }
             if until == "bracketed_paste" && model.wire.terminal().dec_mode(2004) {

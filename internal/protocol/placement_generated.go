@@ -33,6 +33,7 @@ var Placements = map[string][]Placement{
 	"agent_launch_close":             {Placement{LocatorSession, "session_id"}},
 	"apply_monitor_view":             {Placement{LocatorHome, ""}},
 	"ask_amend":                      {Placement{LocatorHome, ""}},
+	"ask_command_check":              {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"ask_open":                       {Placement{LocatorHome, ""}},
 	"attachment_discard":             {Placement{LocatorHome, ""}},
 	"attachment_get":                 {Placement{LocatorHome, ""}},
@@ -337,6 +338,24 @@ func (m AskAmendMessage) Placement() Placement {
 }
 
 func (m AskAmendMessage) Locate() string {
+	return ""
+}
+
+func (AskCommandCheckMessage) CommandName() string {
+	return "ask_command_check"
+}
+
+func (m AskCommandCheckMessage) Placement() Placement {
+	if m.Host != nil {
+		return Placement{LocatorMachine, "host"}
+	}
+	return Placement{LocatorHere, ""}
+}
+
+func (m AskCommandCheckMessage) Locate() string {
+	if m.Host != nil {
+		return string(*m.Host)
+	}
 	return ""
 }
 

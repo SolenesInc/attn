@@ -454,9 +454,9 @@ fn runtime_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f str> {
         .map(|b| b.terminal_id.as_str())
 }
 
-/// Opens command `n` of ask `ask_id` in a terminal the ask holds, on the machine and in the
-/// folder the command names, with its text typed and not run, and gives that terminal the
-/// keyboard. A command it already opened shows its terminal again.
+/// Runs command `n` of ask `ask_id` in a terminal the ask holds, which the home opens on the
+/// machine and in the folder the command names, and gives that terminal the keyboard. A command
+/// it already opened shows its terminal again and runs nothing.
 pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut Tx) {
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask_id) else {
         return;
@@ -496,11 +496,10 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
     let spawn = SpawnSessionMessage {
         id: session.clone(),
         agent: "shell".into(),
-        host: command.host,
-        cwd: command.cwd,
         typed: Some(command.text),
         placement: Some(SessionPlacement {
             ask_id: Some(ask_id.to_owned()),
+            ask_command: i64::try_from(n + 1).ok(),
             ..SessionPlacement::default()
         }),
         cols: 80,

@@ -1,5 +1,7 @@
 package pty
 
+import "time"
+
 const maxBlocks = 200
 
 type sharedRef struct {
@@ -57,6 +59,40 @@ func (b *trackedBlock) release() {
 	}
 }
 
+type openLine struct {
+	id        uint64
+	depth     int
+	startedAt time.Time
+	outputRef *sharedRef
+}
+
+type endedLine struct {
+	id           uint64
+	exitCode     *int32
+	duration     time.Duration
+	outputRef    *sharedRef
+	endRef       *sharedRef
+	endInclusive bool
+}
+
+func (l *endedLine) release() {
+	for _, r := range []*sharedRef{l.outputRef, l.endRef} {
+		if r != nil {
+			r.release()
+		}
+	}
+}
+
+// lines tracks the line typed at the shell's prompt, from the first C at the prompt to the D that closes it. Marks
+// a program inside the line writes nest inside it and end nothing. A prompt at the shell with no C since the last
+// line counts in prompts: after a typed Enter, that is a line the shell refused.
+type lines struct {
+	open    *openLine
+	ended   *endedLine
+	lastID  uint64
+	prompts uint64
+}
+
 type blockTable struct {
 	completed       []*trackedBlock
 	pending         *trackedBlock
@@ -64,6 +100,7 @@ type blockTable struct {
 	integrationSeen bool
 	atPrompt        bool
 	lastCompletedID uint64
+	lines           lines
 }
 
 func newBlockTable() *blockTable {
@@ -72,13 +109,14 @@ func newBlockTable() *blockTable {
 
 func (bt *blockTable) ApplyMarker(m osc133Marker, ref blockRef, altScreen bool, pendingWrap bool) {
 	bt.integrationSeen = true
+	cur := newSharedRef(ref)
+	bt.applyToLine(m, cur, pendingWrap)
 	switch m.Kind {
 	case osc133PromptStart, osc133InputStart, osc133CommandEnd:
 		bt.atPrompt = true
 	case osc133PreExec:
 		bt.atPrompt = false
 	}
-	cur := newSharedRef(ref)
 
 	if bt.pending != nil && bt.pending.hasCommand &&
 		(m.Kind == osc133PromptStart || m.Kind == osc133InputStart || m.Kind == osc133PreExec) {
@@ -124,6 +162,30 @@ func (bt *blockTable) ApplyMarker(m osc133Marker, ref blockRef, altScreen bool, 
 	}
 
 	cur.freeIfUnheld()
+}
+
+func (bt *blockTable) applyToLine(m osc133Marker, cur *sharedRef, pendingWrap bool) {
+	l := &bt.lines
+	switch {
+	case l.open != nil && m.Kind == osc133PreExec:
+		l.open.depth++
+	case l.open != nil && m.Kind == osc133CommandEnd && l.open.depth > 0:
+		l.open.depth--
+	case l.open != nil && m.Kind == osc133CommandEnd:
+		if l.ended != nil {
+			l.ended.release()
+		}
+		open := l.open
+		l.open = nil
+		cur.acquire()
+		l.ended = &endedLine{id: open.id, exitCode: m.ExitCode, duration: time.Since(open.startedAt), outputRef: open.outputRef, endRef: cur, endInclusive: pendingWrap}
+	case l.open == nil && m.Kind == osc133PromptStart:
+		l.prompts++
+	case l.open == nil && m.Kind == osc133PreExec:
+		l.lastID++
+		cur.acquire()
+		l.open = &openLine{id: l.lastID, startedAt: time.Now(), outputRef: cur}
+	}
 }
 
 func (bt *blockTable) openPending(promptRef *sharedRef, altScreen bool) *trackedBlock {
@@ -177,6 +239,13 @@ func (bt *blockTable) Close() {
 		bt.pending.release()
 		bt.pending = nil
 	}
+	if bt.lines.open != nil && bt.lines.open.outputRef != nil {
+		bt.lines.open.outputRef.release()
+	}
+	if bt.lines.ended != nil {
+		bt.lines.ended.release()
+	}
+	bt.lines = lines{}
 }
 
 func (b *trackedBlock) resolve(pending bool) (AttachBlockData, bool) {

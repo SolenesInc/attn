@@ -36,13 +36,46 @@ func askRecipient() Recipient {
 	entries := ProducedBy(text("entries", "Each question's entry in order, joined by the adapter."), "ask/entry")
 	note := text("note", "The user's note, quoted by the adapter.")
 	files := Trimmed(ProducedBy(text("files", "The files the answer carried, one retrieval line each, rendered by the adapter."), "session/quick-capture-file"))
+	runs := text("runs", "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter.")
 	reply := Use("ask.answer", "content/ask/answer.md",
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
 		Bind("body", Compose(
 			When(Present(entries), Input(entries)),
 			When(Present(note), fragment("note", note)),
-			When(Present(files), Use("ask.files", "content/ask/files.md", Bind("files", Input(files)))))))
+			When(Present(files), Use("ask.files", "content/ask/files.md", Bind("files", Input(files)))),
+			When(Present(runs), Use("ask.runs", "content/ask/runs.md", Bind("runs", Input(runs)))))))
+	block := func() Node { return Input(text("block", "The block's number among the ask's command blocks, from 1.")) }
+	amend := Use("ask.command-amend", "content/ask/command-amend.md", Bind("ask_id", Input(text("ask_id", "Ask ID."))))
+	runNumber := text("run", "The run's number among the block's runs, from 2; absent for its first run.")
+	tail := Trimmed(text("tail", "The run's last lines, quoted by the adapter, with what looks like a secret redacted."))
+	commandEnded := Use("ask.command-ended", "content/ask/command-ended.md",
+		Bind("subject", Input(text("subject", "Quoted ask subject."))),
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
+		Bind("block", block()),
+		Bind("machine", Input(text("machine", "The machine the block ran on."))),
+		Bind("folder", Input(text("folder", "The folder the block ran in."))),
+		Bind("status", Input(text("status", "The status of the line's last statement, such as exit 2."))),
+		Bind("duration", Input(text("duration", "How long the line ran, such as 0.4 s."))),
+		Bind("body", Compose(
+			When(Present(runNumber), fragment("command-run", runNumber)),
+			When(Present(tail), fragment("command-tail", tail)),
+			When(flag("redacted", "attn changed the last lines to hide what looks like a secret."), fragment("command-redacted")),
+			amend)))
+	commandRefused := Use("ask.command-refused", "content/ask/command-refused.md",
+		Bind("subject", Input(text("subject", "Quoted ask subject."))),
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
+		Bind("block", block()),
+		Bind("machine", Input(text("machine", "The machine the block was to run on."))),
+		Bind("why", Input(text("why", "Why nothing ran: the shell that refused the block with its own words quoted, or why attn did not press Enter, as a sentence."))),
+		Bind("amend", amend))
+	commandUnseen := Use("ask.command-unseen", "content/ask/command-unseen.md",
+		Bind("subject", Input(text("subject", "Quoted ask subject."))),
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
+		Bind("block", block()),
+		Bind("machine", Input(text("machine", "The machine the block was to run on."))),
+		Bind("why", Input(text("why", "Why attn could not tell how the run ended, as a sentence."))),
+		Bind("amend", amend))
 	defaultDue := Use("ask.default-due", "content/ask/default-due.md",
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
@@ -72,6 +105,9 @@ func askRecipient() Recipient {
 		On("entry", "message_fragment", "One question and the user's answer to it.", entry),
 		On("entry-answer", "message_fragment", "The user's answer to one question, without the question: what a follow-up ask shows the user under the earlier question.", answer),
 		On("to-chief", "inbox_content", "The user's answer or follow-up to a stranded ask, sent to the profile's Chief because no agent would take it. It names the asker, the seed and why the reply came to the Chief, then carries the reply as the addressee would have read it.", toChief),
+		On("command-ended", "inbox_content", "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks, attn ran it, and the typed line ended. It carries the status of the line's last statement and its duration, and the last lines when the block asks with report=tail.", commandEnded),
+		On("command-refused", "inbox_content", "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks and nothing ran: the block's shell refused it, or attn typed it without pressing Enter.", commandRefused),
+		On("command-unseen", "inbox_content", "A notice to the ask's addressee while the ask is open: the user opened one of its command blocks and attn cannot tell how its run ended.", commandUnseen),
 		On("default-due", "inbox_content", "A notice to the ask's addressee once its default falls due with no answer: the agent goes with the default, and the ask stays open.", defaultDue),
 	}}
 }

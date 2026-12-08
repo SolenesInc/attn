@@ -716,7 +716,7 @@ fn part_reading(
     commands: &mut usize,
 ) -> El {
     let machines = crate::machine::Machines::of(&state.facts);
-    let bars: Vec<(usize, usize, String)> = super::commands::of_part(ask, source)
+    let bars: Vec<(usize, usize, Bar)> = super::commands::of_part(ask, source)
         .into_iter()
         .map(|command| {
             let n = *commands;
@@ -726,7 +726,7 @@ fn part_reading(
                 machines.name(command.host.as_deref()),
                 command.cwd
             );
-            (command.block, n, place)
+            (command.block, n, Bar::of(ask, n, place))
         })
         .collect();
     let (id, open, t) = (ask.id.clone(), ask.reply.is_none(), *prose.t);
@@ -741,14 +741,15 @@ fn part_reading(
         source,
         extra,
         move |card, frame| match bars.iter().find(|(block, _, _)| *block == frame.index) {
-            Some((_, n, place)) => col().w_full().child(
+            Some((_, n, bar)) => col().w_full().child(
                 col()
                     .key(command_key(*n))
                     .role("group")
                     .label("Command")
                     .w_full()
                     .child(card)
-                    .child(command_bar(&id, open, *n, place, &t)),
+                    .child(command_bar(&id, open, *n, bar, &t))
+                    .children(command_runs(*n, bar, &t)),
             ),
             None => card,
         },
@@ -763,12 +764,90 @@ pub(crate) fn open_command_key(n: usize) -> String {
     format!("asks.command.{n}.open")
 }
 
-/// Under command `n` of ask `id`: Open in terminal while the ask is `open`, and the `place`
-/// it runs in.
-fn command_bar(id: &str, open: bool, n: usize, place: &str, t: &Tokens) -> El {
+/// What a command shows under its block: the place it runs in, what running it does and tells
+/// the agent, and its runs so far, from the home's reading of the block.
+#[derive(Hash)]
+struct Bar {
+    place: String,
+    terms: String,
+    runs: Vec<String>,
+}
+
+impl Bar {
+    fn of(ask: &Ask, n: usize, place: String) -> Self {
+        let command =
+            (ask.commands.iter().flatten()).find(|c| usize::try_from(c.index).ok() == Some(n + 1));
+        let shell = command
+            .and_then(|c| c.shell.as_deref())
+            .map(|shell| format!(" in {shell}"))
+            .unwrap_or_default();
+        let tail = match command.and_then(|c| c.tail) {
+            Some(true) => ", and its last lines",
+            _ => "",
+        };
+        Self {
+            place,
+            terms: format!(
+                "Runs at once{shell}. The agent gets its exit status and duration{tail}."
+            ),
+            runs: (command
+                .and_then(|c| c.runs.as_deref())
+                .unwrap_or_default()
+                .iter())
+            .map(run_line)
+            .collect(),
+        }
+    }
+}
+
+fn run_line(run: &attn_protocol::AskCommandRun) -> String {
+    let outcome = match run.state.as_str() {
+        "ended" => format!(
+            "{} after {}",
+            run.exit_code.map_or_else(
+                || "no exit status".to_owned(),
+                |code| format!("exit {code}")
+            ),
+            run_duration(run.duration_ms.unwrap_or_default())
+        ),
+        "refused" => "refused, nothing ran".to_owned(),
+        "running" => "running".to_owned(),
+        _ => "attn did not see it end".to_owned(),
+    };
+    format!("Run {} on {}: {outcome}", run.run, run.machine)
+}
+
+fn run_duration(ms: i64) -> String {
+    if ms < 60_000 {
+        return format!("{:.1} s", ms as f64 / 1000.0);
+    }
+    let seconds = (ms + 500) / 1000;
+    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
+        (0, m, s) => format!("{m}m{s}s"),
+        (h, m, s) => format!("{h}h{m}m{s}s"),
+    }
+}
+
+/// The runs of command `n`, one line each, under its bar.
+fn command_runs(n: usize, bar: &Bar, t: &Tokens) -> Vec<El> {
+    (bar.runs.iter().enumerate())
+        .map(|(i, line)| {
+            words(line.clone(), Type::Mono, t.text_secondary)
+                .key(format!("asks.command.{n}.run.{i}"))
+                .label(line.clone())
+                .min_w(0.0)
+                .shrink()
+                .truncate()
+        })
+        .collect()
+}
+
+/// Under command `n` of ask `id`: Run while the ask is `open`, what running it does, and the
+/// place it runs in.
+fn command_bar(id: &str, open: bool, n: usize, bar: &Bar, t: &Tokens) -> El {
     let open = open.then(|| {
         let id = id.to_owned();
-        let button = Button::new("Open in terminal")
+        let button = Button::new("Run")
             .size(Size::Compact)
             .look(Look::Quiet)
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
@@ -780,17 +859,25 @@ fn command_bar(id: &str, open: bool, n: usize, place: &str, t: &Tokens) -> El {
         };
         El::from(button.build(t).key(open_command_key(n)))
     });
+    let terms = open.is_some().then(|| {
+        words(bar.terms.clone(), Type::Small, t.text_tertiary)
+            .key(format!("asks.command.{n}.terms"))
+            .label(bar.terms.clone())
+            .min_w(0.0)
+            .shrink()
+    });
     Inline::loose()
         .key(format!("asks.command.{n}.bar"))
         .children(open)
         .child(
-            words(place.to_owned(), Type::Mono, t.text_tertiary)
+            words(bar.place.clone(), Type::Mono, t.text_tertiary)
                 .key(format!("asks.command.{n}.place"))
-                .label(place.to_owned())
+                .label(bar.place.clone())
                 .min_w(0.0)
                 .shrink()
                 .truncate(),
         )
+        .children(terms)
 }
 
 /// The files the ask's links name, on the machines the daemon placed them on.

@@ -7094,7 +7094,7 @@ fn asks(dark: bool) {
 }
 
 /// The asks sheet on an ask that offers commands at the top level, in a numbered list's item and
-/// in a block quote, each with Open in terminal and the place it runs in.
+/// in a block quote, each with Run and the place it runs in.
 fn asks_commands(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {

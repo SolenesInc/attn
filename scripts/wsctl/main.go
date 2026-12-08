@@ -153,7 +153,7 @@ func addSession(args []string) error {
 	fs := flag.NewFlagSet("add-session", flag.ExitOnError)
 	profile := fs.String("profile", "", "owning profile id (defaults to the daemon's selected profile)")
 	place := fs.Bool("place", false, "place the session on the profile's current desktop beside its active pane")
-	ask := fs.String("ask", "", "the ask that holds the terminal, as an ask's Open in terminal places it")
+	ask := fs.String("ask", "", "the ask that holds the terminal, as an ask's Run places it")
 	cwd := fs.String("cwd", "", "session working directory (required)")
 	host := fs.String("host", "", "outpost name or id to run the terminal on (defaults to the home's machine)")
 	agent := fs.String("agent", "claude", "agent: claude | codex | shell")

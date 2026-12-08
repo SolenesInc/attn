@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/document"
 	"github.com/victorarias/attn/internal/inbox"
@@ -40,6 +41,7 @@ func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []
 		"entries": strings.Join(entries, "\n\n"),
 		"note":    blockquote(note),
 		"files":   inbox.FileLines(onNote),
+		"runs":    runLines(ask.Commands),
 	})
 	if len(text) > MaxAnswerBytes {
 		return "", fmt.Errorf("an answer holds at most %d KiB", MaxAnswerBytes>>10)
@@ -317,6 +319,49 @@ func attachedNames(files []protocol.Attachment) string {
 		names[i] = file.Name
 	}
 	return "Attached: " + strings.Join(names, ", ")
+}
+
+func runLines(commands []protocol.AskCommand) string {
+	var lines []string
+	for _, command := range commands {
+		if len(command.Runs) == 0 {
+			lines = append(lines, fmt.Sprintf("- Block %d: not opened in attn.", command.Index))
+		}
+		for _, run := range command.Runs {
+			lines = append(lines, fmt.Sprintf("- Block %d, run %d on %s: %s", command.Index, run.Run, run.Machine, runOutcome(run)))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func runOutcome(run protocol.AskCommandRun) string {
+	switch run.State {
+	case protocol.AskCommandRunStateEnded:
+		return RunStatus(run.ExitCode) + " after " + RunDuration(protocol.Deref(run.DurationMs)) + "."
+	case protocol.AskCommandRunStateRefused:
+		return "refused, so nothing ran: " + protocol.Deref(run.Why)
+	case protocol.AskCommandRunStateRunning:
+		return "still running when they answered; attn closes its shell."
+	default:
+		return "attn did not see it end: " + protocol.Deref(run.Why)
+	}
+}
+
+// RunStatus is a run's exit status as the agent reads it.
+func RunStatus(exitCode *int) string {
+	if exitCode == nil {
+		return "no exit status"
+	}
+	return "exit " + strconv.Itoa(*exitCode)
+}
+
+// RunDuration is a run's duration as the agent reads it: tenths of a second under a minute.
+func RunDuration(ms int) string {
+	d := time.Duration(ms) * time.Millisecond
+	if d < time.Minute {
+		return strconv.FormatFloat(d.Seconds(), 'f', 1, 64) + " s"
+	}
+	return d.Round(time.Second).String()
 }
 
 func blockquote(text string) string {

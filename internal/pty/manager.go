@@ -50,6 +50,7 @@ type SpawnOptions struct {
 	AgentLoginShell bool
 	TitleSignals    harness.TitleKind
 	AgentArgv       []string
+	Shell           string
 	AgentEnv        []string
 	ExternalCWD     string
 	DaemonEnv       []string

@@ -90,9 +90,10 @@ const (
 	FactAutomationChanged = "automation.changed"
 	FactTaskChanged       = "task.changed"
 
-	FactAskOpened  = "ask.opened"
-	FactAskClosed  = "ask.closed"
-	FactAskAmended = "ask.amended"
+	FactAskOpened       = "ask.opened"
+	FactAskClosed       = "ask.closed"
+	FactAskAmended      = "ask.amended"
+	FactAskCommandEnded = "ask.command.ended"
 
 	FactVentChanged = "vent.changed"
 
@@ -413,7 +414,7 @@ func buildWireProjections() []projection {
 			},
 		},
 		{
-			filter: bus.Filter{FactAskOpened, FactAskAmended, FactAskClosed},
+			filter: bus.Filter{FactAskOpened, FactAskAmended, FactAskClosed, FactAskCommandEnded},
 			apply:  func(d *Daemon, _ bus.Event) { d.projectAsks() },
 		},
 		{

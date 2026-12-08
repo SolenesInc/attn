@@ -890,6 +890,7 @@ pub(super) fn split_at(
             ),
             anchor_pane_id: Some(pane.pane_id.clone()),
             ask_id: None,
+            ask_command: None,
             move_check: None,
             chat_sign_in: None,
         }),

@@ -3052,6 +3052,11 @@ model SessionPlacement {
   // An open ask of the profile holds the shell's terminal instead of a pane.
   // Refused beside desktop_id or anchor_pane_id, and for an agent.
   ask_id?: string;
+  // Beside ask_id: the ask's command block to run, counted from 1 in reading
+  // order across the ask's parts. The daemon starts the block's shell on its
+  // machine in its folder, types the block and presses Enter, and tells the
+  // asking agent the outcome. The spawn then names no host, cwd or typed.
+  ask_command?: int32;
   // The failed check of this name, of a home move to the spawn's host, holds
   // the shell's terminal instead of a pane. Refused beside ask_id, desktop_id
   // or anchor_pane_id, for an agent, and without a host.
@@ -4000,7 +4005,8 @@ enum TerminalReadMode {
 enum TerminalWaitUntil {
   prompt,
   exit,
-  bracketed_paste
+  bracketed_paste,
+  line
 }
 model TerminalListResult {
   terminals: TerminalEntry[];
@@ -4049,8 +4055,19 @@ model TerminalBlock {
 }
 model TerminalWaitResult {
   block?: TerminalBlock;
+  line?: TerminalLine;
+  refused?: boolean;
   exited?: boolean;
   exit_code?: int32;
+}
+
+// A line typed at the shell's prompt that ended. Its exit_code is the status
+// of the last statement that ran; output holds its last tail_lines lines.
+model TerminalLine {
+  id: safeint;
+  exit_code?: int32;
+  duration_ms: safeint;
+  output?: string;
 }
 
 // Machine parts of terminal commands. The home runs a command's home part and
@@ -4586,8 +4603,15 @@ model TerminalText {
   integration_seen: boolean;
   last_block_id: int64;
   prompt_block_id: int64;
+  // The last line typed at the prompt, and the prompts the shell drew with no
+  // line since, counted from the terminal's start.
+  last_line_id?: safeint;
+  prompts?: safeint;
 }
 
+// until line answers with the first line typed after after_line_id once it
+// ends, or with refused once the shell draws a prompt past past_prompts and no
+// line started.
 @extension("x-on", #{ terminal: "terminal_id" })
 model TerminalWaitBlockMessage {
   cmd: "terminal_wait_block";
@@ -4596,6 +4620,9 @@ model TerminalWaitBlockMessage {
   after_block_id?: int64;
   past_prompt_block_id?: int64;
   first_prompt?: boolean;
+  after_line_id?: safeint;
+  past_prompts?: safeint;
+  tail_lines?: int32;
 }
 
 // Signals a terminal's process. stop records that the user stopped it;
@@ -6055,6 +6082,53 @@ model AskReference {
   line: int32;
 }
 
+// A command block of an ask, counted from 1 in reading order across its
+// parts, and what the asking agent receives when it runs: its exit status and
+// duration, and with tail its last lines. shell names the shell it runs in;
+// absent, the machine's login shell.
+model AskCommand {
+  index: int32;
+  shell?: string;
+  tail?: boolean;
+  runs?: AskCommandRun[];
+}
+
+enum AskCommandRunState {
+  running,
+  ended,
+  refused,
+  not_ended,
+}
+
+// One run of a command block, in a shell attn opened for it. exit_code is
+// the status of the last statement on the line. A refused run never ran: why
+// holds the shell's words. A run not_ended was still running when the ask was
+// answered or attn restarted.
+model AskCommandRun {
+  run: int32;
+  machine: string;
+  state: AskCommandRunState;
+  exit_code?: int32;
+  duration_ms?: safeint;
+  why?: string;
+}
+
+// Checks a command block on the machine named by host before attn types it:
+// the shell it runs in (shell, or the machine's login shell) is there, and
+// that shell's parser reads the text. refused holds the parser's words.
+@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
+model AskCommandCheckMessage {
+  cmd: "ask_command_check";
+  host?: string;
+  shell?: string;
+  text: string;
+}
+
+model AskCommandCheckResult {
+  shell: string;
+  refused?: string;
+}
+
 // An ask is about a seed its agent tends: the agent's stake, or the seed it
 // named. It is addressed to the seed's tender, so whoever tends the seed next
 // holds it, and harvest or wither closes it. The answer is a note on the seed.
@@ -6080,6 +6154,7 @@ model Ask {
   // when the ask opened or was amended. Clients follow these and never read an
   // address in the markdown.
   references?: AskReference[];
+  commands?: AskCommand[];
   created_at: string;
   re?: AskThread;
   reply?: AskReply;

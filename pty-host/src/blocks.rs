@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +54,34 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+struct OpenLine {
+    id: u64,
+    depth: u32,
+    started: Instant,
+    output: Option<Arc<TrackedRef>>,
+}
+
+struct EndedLine {
+    id: u64,
+    exit_code: Option<i32>,
+    duration_ms: u64,
+    output: Option<Arc<TrackedRef>>,
+    end: Option<Arc<TrackedRef>>,
+    end_inclusive: bool,
+}
+
+/// The line the user or attn typed at the shell's prompt, from the first C at the prompt to the
+/// D that closes it. Marks a program inside the line writes, such as fish's `read` prompt or a
+/// nested shell's commands, nest inside it and end nothing. A prompt at the shell with no C since
+/// the last line counts in `prompts`: after a typed Enter, that is a line the shell refused.
+#[derive(Default)]
+struct Lines {
+    open: Option<OpenLine>,
+    ended: Option<EndedLine>,
+    last_id: u64,
+    prompts: u64,
+}
+
 struct TrackedBlock {
     id: u64,
     prompt: Option<Arc<TrackedRef>>,
@@ -73,6 +102,7 @@ pub struct BlockTable {
     integration_seen: bool,
     at_prompt: bool,
     last_completed_id: u64,
+    lines: Lines,
 }
 
 impl BlockTable {
@@ -84,11 +114,13 @@ impl BlockTable {
             integration_seen: false,
             at_prompt: false,
             last_completed_id: 0,
+            lines: Lines::default(),
         }
     }
 
     pub fn apply(&mut self, marker: Marker, terminal: &Terminal) {
         self.integration_seen = true;
+        self.apply_to_line(&marker, terminal);
         self.at_prompt = marker.kind != MarkerKind::PreExec;
         let current = terminal.track_cursor().map(Arc::new);
         if self.pending.as_ref().is_some_and(|block| block.has_command)
@@ -154,6 +186,7 @@ impl BlockTable {
                 .last()
                 .is_some_and(|b| b.pending && b.command.is_none()),
             last_completed_id: 0,
+            lines: Lines::default(),
         };
         for block in blocks {
             let tracked = TrackedBlock {
@@ -183,7 +216,72 @@ impl BlockTable {
 
     pub fn read_state(&self) -> serde_json::Value {
         let prompt_block_id = self.pending.as_ref().map_or(self.next_id, |block| block.id);
-        serde_json::json!({"integration_seen": self.integration_seen, "at_prompt": self.at_prompt, "last_block_id": self.last_completed_id, "prompt_block_id": prompt_block_id})
+        serde_json::json!({"integration_seen": self.integration_seen, "at_prompt": self.at_prompt, "last_block_id": self.last_completed_id, "prompt_block_id": prompt_block_id, "last_line_id": self.lines.last_id, "prompts": self.lines.prompts})
+    }
+
+    fn apply_to_line(&mut self, marker: &Marker, terminal: &Terminal) {
+        let lines = &mut self.lines;
+        match (lines.open.as_mut(), marker.kind) {
+            (Some(open), MarkerKind::PreExec) => open.depth += 1,
+            (Some(open), MarkerKind::CommandEnd) if open.depth > 0 => open.depth -= 1,
+            (Some(_), MarkerKind::CommandEnd) => {
+                let Some(open) = lines.open.take() else {
+                    return;
+                };
+                lines.ended = Some(EndedLine {
+                    id: open.id,
+                    exit_code: marker.exit_code,
+                    duration_ms: u64::try_from(open.started.elapsed().as_millis())
+                        .unwrap_or(u64::MAX),
+                    output: open.output,
+                    end: terminal.track_cursor().map(Arc::new),
+                    end_inclusive: terminal.cursor_pending_wrap(),
+                });
+            }
+            (Some(_), _) | (None, MarkerKind::InputStart | MarkerKind::CommandEnd) => {}
+            (None, MarkerKind::PromptStart) => lines.prompts += 1,
+            (None, MarkerKind::PreExec) => {
+                lines.last_id += 1;
+                lines.open = Some(OpenLine {
+                    id: lines.last_id,
+                    depth: 0,
+                    started: Instant::now(),
+                    output: terminal.track_cursor().map(Arc::new),
+                });
+            }
+        }
+    }
+
+    /// The outcome of the first line typed after line `after`: the line once it ended, with
+    /// its last `tail_lines` lines of output, or `refused` once a prompt came back past
+    /// prompt `past_prompts` with no line started. None while neither has happened.
+    pub fn line_outcome(
+        &self,
+        terminal: &Terminal,
+        cols: u16,
+        after: u64,
+        past_prompts: u64,
+        tail_lines: usize,
+    ) -> Option<serde_json::Value> {
+        if let Some(ended) = self.lines.ended.as_ref().filter(|line| line.id > after) {
+            let output = match (point(ended.output.as_ref()), point(ended.end.as_ref())) {
+                (Some(start), Some(end)) if tail_lines > 0 => terminal
+                    .text_range(cols, start, end, ended.end_inclusive)
+                    .ok()
+                    .map(|text| last_lines(&text, tail_lines)),
+                _ => None,
+            };
+            return Some(serde_json::json!({"line": {
+                "id": ended.id,
+                "exit_code": ended.exit_code,
+                "duration_ms": ended.duration_ms,
+                "output": output,
+            }}));
+        }
+        (self.lines.open.is_none()
+            && self.lines.last_id == after
+            && self.lines.prompts > past_prompts)
+            .then(|| serde_json::json!({"refused": true}))
     }
 
     pub fn read_block(
@@ -247,6 +345,11 @@ impl BlockTable {
             self.completed.pop_front();
         }
     }
+}
+
+fn last_lines(text: &str, count: usize) -> String {
+    let lines: Vec<&str> = text.trim_end_matches('\n').split('\n').collect();
+    lines[lines.len().saturating_sub(count)..].join("\n")
 }
 
 fn point(reference: Option<&Arc<TrackedRef>>) -> Option<(i32, i32)> {

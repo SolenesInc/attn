@@ -26,6 +26,7 @@ var persistentFacts = map[string]bool{
 	"artifact.changed":               true,
 	"ask.closed":                     true,
 	"ask.amended":                    true,
+	"ask.command.ended":              true,
 	"vent.changed":                   true,
 	"profile.created":                true,
 	"profile.renamed":                true,

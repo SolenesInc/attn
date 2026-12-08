@@ -24,6 +24,8 @@ type ReadTextInfo struct {
 	AtPrompt        bool       `json:"at_prompt"`
 	LastBlockID     uint64     `json:"last_block_id"`
 	PromptBlockID   uint64     `json:"prompt_block_id"`
+	LastLineID      uint64     `json:"last_line_id"`
+	Prompts         uint64     `json:"prompts"`
 }
 
 type WaitBlockParams struct {
@@ -31,18 +33,51 @@ type WaitBlockParams struct {
 	PastPromptBlockID *uint64 `json:"past_prompt_block_id,omitempty"`
 	Until             string  `json:"until"`
 	FirstPrompt       bool    `json:"first_prompt,omitempty"`
+	AfterLineID       uint64  `json:"after_line_id,omitempty"`
+	PastPrompts       uint64  `json:"past_prompts,omitempty"`
+	TailLines         int     `json:"tail_lines,omitempty"`
 }
 
 type WaitBlockResult struct {
 	Block    *TextBlock `json:"block,omitempty"`
+	Line     *TextLine  `json:"line,omitempty"`
+	Refused  bool       `json:"refused,omitempty"`
 	Exited   bool       `json:"exited,omitempty"`
 	ExitCode *int       `json:"exit_code,omitempty"`
+}
+
+// TextLine is a typed line that ended: its status is the status of its last statement.
+type TextLine struct {
+	ID         uint64  `json:"id"`
+	ExitCode   *int32  `json:"exit_code,omitempty"`
+	DurationMs uint64  `json:"duration_ms"`
+	Output     *string `json:"output,omitempty"`
 }
 
 var ErrNoShellIntegration = errors.New("OSC 133 rule: this shell has no command marks; run --wait and wait --until prompt cannot work here; use send or run without --wait")
 
 func (bt *blockTable) readState() ReadTextInfo {
-	return ReadTextInfo{IntegrationSeen: bt.integrationSeen, AtPrompt: bt.atPrompt, LastBlockID: bt.lastCompletedID, PromptBlockID: bt.promptBlockID()}
+	return ReadTextInfo{IntegrationSeen: bt.integrationSeen, AtPrompt: bt.atPrompt, LastBlockID: bt.lastCompletedID, PromptBlockID: bt.promptBlockID(), LastLineID: bt.lines.lastID, Prompts: bt.lines.prompts}
+}
+
+func (bt *blockTable) lineOutcome(term *ghosttyvt.Terminal, params WaitBlockParams) (WaitBlockResult, bool) {
+	if ended := bt.lines.ended; ended != nil && ended.id > params.AfterLineID {
+		line := &TextLine{ID: ended.id, ExitCode: ended.exitCode, DurationMs: uint64(ended.duration.Milliseconds())}
+		sx, sy, startOK := ended.outputRef.point()
+		ex, ey, endOK := ended.endRef.point()
+		if params.TailLines > 0 && startOK && endOK {
+			if output, err := term.TextRange(sx, sy, ex, ey, ended.endInclusive); err == nil {
+				parts := strings.Split(strings.TrimRight(output, "\n"), "\n")
+				tail := strings.Join(parts[max(0, len(parts)-params.TailLines):], "\n")
+				line.Output = &tail
+			}
+		}
+		return WaitBlockResult{Line: line}, true
+	}
+	if bt.lines.open == nil && bt.lines.lastID == params.AfterLineID && bt.lines.prompts > params.PastPrompts {
+		return WaitBlockResult{Refused: true}, true
+	}
+	return WaitBlockResult{}, false
 }
 
 func (bt *blockTable) promptBlockID() uint64 {
@@ -126,7 +161,7 @@ func (s *Session) readText(mode string, lines int) (ReadTextInfo, error) {
 }
 
 func (s *Session) waitBlock(ctx context.Context, params WaitBlockParams) (WaitBlockResult, error) {
-	if params.Until != "prompt" && params.Until != "exit" && params.Until != "bracketed_paste" {
+	if params.Until != "prompt" && params.Until != "exit" && params.Until != "bracketed_paste" && params.Until != "line" {
 		return WaitBlockResult{}, fmt.Errorf("unknown wait condition %q", params.Until)
 	}
 	for {
@@ -156,6 +191,12 @@ func (s *Session) waitBlock(ctx context.Context, params WaitBlockParams) (WaitBl
 			case state.AtPrompt && (params.PastPromptBlockID == nil || state.PromptBlockID != *params.PastPromptBlockID):
 				s.replayMu.Unlock()
 				return WaitBlockResult{}, nil
+			}
+		}
+		if params.Until == "line" {
+			if outcome, ok := table.lineOutcome(s.ghostty, params); ok {
+				s.replayMu.Unlock()
+				return outcome, nil
 			}
 		}
 		if params.Until == "bracketed_paste" && s.ghostty.BracketedPaste() {

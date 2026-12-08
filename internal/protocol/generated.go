@@ -665,6 +665,9 @@ type Ask struct {
 	// BaseDir corresponds to the JSON schema field "base_dir".
 	BaseDir string `json:"base_dir"`
 
+	// Commands corresponds to the JSON schema field "commands".
+	Commands []AskCommand `json:"commands,omitempty,omitzero"`
+
 	// CreatedAt corresponds to the JSON schema field "created_at".
 	CreatedAt string `json:"created_at"`
 
@@ -809,6 +812,69 @@ type AskCloseResult struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 }
+
+type AskCommand struct {
+	// Index corresponds to the JSON schema field "index".
+	Index int `json:"index"`
+
+	// Runs corresponds to the JSON schema field "runs".
+	Runs []AskCommandRun `json:"runs,omitempty,omitzero"`
+
+	// Shell corresponds to the JSON schema field "shell".
+	Shell *string `json:"shell,omitempty,omitzero"`
+
+	// Tail corresponds to the JSON schema field "tail".
+	Tail *bool `json:"tail,omitempty,omitzero"`
+}
+
+type AskCommandCheckMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Shell corresponds to the JSON schema field "shell".
+	Shell *string `json:"shell,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type AskCommandCheckResult struct {
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *string `json:"refused,omitempty,omitzero"`
+
+	// Shell corresponds to the JSON schema field "shell".
+	Shell string `json:"shell"`
+}
+
+type AskCommandRun struct {
+	// DurationMs corresponds to the JSON schema field "duration_ms".
+	DurationMs *int `json:"duration_ms,omitempty,omitzero"`
+
+	// ExitCode corresponds to the JSON schema field "exit_code".
+	ExitCode *int `json:"exit_code,omitempty,omitzero"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run int `json:"run"`
+
+	// State corresponds to the JSON schema field "state".
+	State AskCommandRunState `json:"state"`
+
+	// Why corresponds to the JSON schema field "why".
+	Why *string `json:"why,omitempty,omitzero"`
+}
+
+type AskCommandRunState string
+
+const AskCommandRunStateEnded AskCommandRunState = "ended"
+const AskCommandRunStateNotEnded AskCommandRunState = "not_ended"
+const AskCommandRunStateRefused AskCommandRunState = "refused"
+const AskCommandRunStateRunning AskCommandRunState = "running"
 
 type AskDefault struct {
 	// Choice corresponds to the JSON schema field "choice".
@@ -15964,6 +16030,9 @@ type SessionPlacement struct {
 	// AnchorPaneID corresponds to the JSON schema field "anchor_pane_id".
 	AnchorPaneID *string `json:"anchor_pane_id,omitempty,omitzero"`
 
+	// AskCommand corresponds to the JSON schema field "ask_command".
+	AskCommand *int `json:"ask_command,omitempty,omitzero"`
+
 	// AskID corresponds to the JSON schema field "ask_id".
 	AskID *string `json:"ask_id,omitempty,omitzero"`
 
@@ -17535,6 +17604,20 @@ type TerminalLaunchResult struct {
 	Unrecorded *string `json:"unrecorded,omitempty,omitzero"`
 }
 
+type TerminalLine struct {
+	// DurationMs corresponds to the JSON schema field "duration_ms".
+	DurationMs int `json:"duration_ms"`
+
+	// ExitCode corresponds to the JSON schema field "exit_code".
+	ExitCode *int `json:"exit_code,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID int `json:"id"`
+
+	// Output corresponds to the JSON schema field "output".
+	Output *string `json:"output,omitempty,omitzero"`
+}
+
 type TerminalListResult struct {
 	// Terminals corresponds to the JSON schema field "terminals".
 	Terminals []TerminalEntry `json:"terminals"`
@@ -17737,8 +17820,14 @@ type TerminalText struct {
 	// LastBlockID corresponds to the JSON schema field "last_block_id".
 	LastBlockID string `json:"last_block_id"`
 
+	// LastLineID corresponds to the JSON schema field "last_line_id".
+	LastLineID *int `json:"last_line_id,omitempty,omitzero"`
+
 	// PromptBlockID corresponds to the JSON schema field "prompt_block_id".
 	PromptBlockID string `json:"prompt_block_id"`
+
+	// Prompts corresponds to the JSON schema field "prompts".
+	Prompts *int `json:"prompts,omitempty,omitzero"`
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
@@ -17768,6 +17857,9 @@ type TerminalWaitBlockMessage struct {
 	// AfterBlockID corresponds to the JSON schema field "after_block_id".
 	AfterBlockID *string `json:"after_block_id,omitempty,omitzero"`
 
+	// AfterLineID corresponds to the JSON schema field "after_line_id".
+	AfterLineID *int `json:"after_line_id,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -17776,6 +17868,12 @@ type TerminalWaitBlockMessage struct {
 
 	// PastPromptBlockID corresponds to the JSON schema field "past_prompt_block_id".
 	PastPromptBlockID *string `json:"past_prompt_block_id,omitempty,omitzero"`
+
+	// PastPrompts corresponds to the JSON schema field "past_prompts".
+	PastPrompts *int `json:"past_prompts,omitempty,omitzero"`
+
+	// TailLines corresponds to the JSON schema field "tail_lines".
+	TailLines *int `json:"tail_lines,omitempty,omitzero"`
 
 	// TerminalID corresponds to the JSON schema field "terminal_id".
 	TerminalID TerminalID `json:"terminal_id"`
@@ -17793,12 +17891,19 @@ type TerminalWaitResult struct {
 
 	// Exited corresponds to the JSON schema field "exited".
 	Exited *bool `json:"exited,omitempty,omitzero"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line *TerminalLine `json:"line,omitempty,omitzero"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *bool `json:"refused,omitempty,omitzero"`
 }
 
 type TerminalWaitUntil string
 
 const TerminalWaitUntilBracketedPaste TerminalWaitUntil = "bracketed_paste"
 const TerminalWaitUntilExit TerminalWaitUntil = "exit"
+const TerminalWaitUntilLine TerminalWaitUntil = "line"
 const TerminalWaitUntilPrompt TerminalWaitUntil = "prompt"
 
 type TerminalWriteMessage struct {

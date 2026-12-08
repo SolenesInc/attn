@@ -123,6 +123,7 @@ const (
 	CmdChatSignOut                = "chat_sign_out"
 	CmdChatInstall                = "chat_install"
 	CmdTileAssetRead              = "tile_asset_read"
+	CmdAskCommandCheck            = "ask_command_check"
 	CmdReviewFile                 = "review_file"
 	CmdReviewSearch               = "review_search"
 	CmdReviewEdit                 = "review_edit"

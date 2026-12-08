@@ -68,6 +68,7 @@ type spawnRequest struct {
 	worktree        *launchWorktree
 	repository      *foundRepository
 	protection      foregroundCleanupProtection
+	askCommand      *askCommandOpen
 }
 
 type spawnPlan struct {
@@ -127,6 +128,10 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 		return nil, &spawnRejection{err: fmt.Errorf("agent %q is not available", requestedAgent)}
 	}
 	isShell := agent == protocol.AgentShellValue
+	askCommand, err := d.prepareAskCommand(msg)
+	if err != nil {
+		return nil, &spawnRejection{err: err}
+	}
 	if host := protocol.Deref(msg.Host); host != "" {
 		place, err := d.readMachine(host)
 		if err != nil {
@@ -204,7 +209,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if err != nil {
 		return nil, &spawnRejection{err: err}
 	}
-	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal, startsSession: startsSession}, nil
+	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal, startsSession: startsSession, askCommand: askCommand}, nil
 }
 
 func checkLaunchWorktree(msg *protocol.SpawnSessionMessage, startsNewSession bool) error {
@@ -344,6 +349,9 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 	plan.spawnOpts = ptybackend.SpawnOptions{CWD: req.cwd, Agent: req.agent, Label: d.spawnShownLabel(req), Cols: uint16(msg.Cols), Rows: uint16(msg.Rows), ResumeSessionID: req.resumeSessionID, ResumePicker: protocol.Deref(msg.ResumePicker), YoloMode: protocol.Deref(msg.YoloMode), Theme: d.currentTerminalTheme(), Executable: strings.TrimSpace(configuredExecutable), AutoApprove: autoApprove, Model: strings.TrimSpace(protocol.Deref(msg.Model)), Effort: strings.TrimSpace(protocol.Deref(msg.Effort))}
 	if req.policy.command != nil {
 		plan.spawnOpts.AgentArgv = append([]string(nil), req.policy.command.Argv...)
+	}
+	if req.askCommand != nil {
+		plan.spawnOpts.Shell = req.askCommand.shell
 	}
 	if req.chat && req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "" {
 		plan.spawnOpts.Model, plan.spawnOpts.Effort = d.chatLaunchModel(req.agent, plan.spawnOpts.Model, plan.spawnOpts.Effort)
@@ -857,7 +865,9 @@ func (d *Daemon) startLaunchTerminal(ctx context.Context, req *spawnRequest) (pl
 	if outcome := d.commitSpawn(req, plan); outcome.err != nil {
 		return placementOutcome{}, &spawnRejection{err: outcome.err}
 	}
-	if typed := protocol.Deref(msg.Typed); typed != "" {
+	if req.askCommand != nil {
+		d.runAskCommand(msg.ID, *req.askCommand)
+	} else if typed := protocol.Deref(msg.Typed); typed != "" {
 		d.typeAtFirstPrompt(msg.ID, typed)
 	}
 	req.placed.session = msg.ID

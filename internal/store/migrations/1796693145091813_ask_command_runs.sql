@@ -1,0 +1,2 @@
+CREATE TABLE ask_command_runs ( ask_id TEXT NOT NULL, command INTEGER NOT NULL, run INTEGER NOT NULL, session_id TEXT NOT NULL, host TEXT NOT NULL, state TEXT NOT NULL, exit_code INTEGER, duration_ms INTEGER, why TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, PRIMARY KEY (ask_id, command, run) );
+CREATE TRIGGER ask_command_runs_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM ask_command_runs WHERE ask_id = OLD.id; END;
