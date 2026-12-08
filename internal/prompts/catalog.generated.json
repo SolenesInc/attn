@@ -1052,6 +1052,40 @@
                                       }
                                     ]
                                   }
+                                },
+                                {
+                                  "name": "view",
+                                  "node": {
+                                    "kind": "when",
+                                    "condition": {
+                                      "field": {
+                                        "name": "artifacts_enabled",
+                                        "kind": "flag",
+                                        "description": "Offer artifacts when the session launched with artifacts_enabled on."
+                                      },
+                                      "test": "enabled"
+                                    },
+                                    "children": [
+                                      {
+                                        "kind": "when",
+                                        "condition": {
+                                          "field": {
+                                            "name": "views_enabled",
+                                            "kind": "flag",
+                                            "description": "List views when the session launched with views_enabled on."
+                                          },
+                                          "test": "enabled"
+                                        },
+                                        "children": [
+                                          {
+                                            "kind": "text",
+                                            "id": "ask.visuals-view",
+                                            "source": "content/ask/visuals-view.md"
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
                                 }
                               ]
                             }
@@ -9084,6 +9118,40 @@
                           }
                         ]
                       }
+                    },
+                    {
+                      "name": "view",
+                      "node": {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "artifacts_enabled",
+                            "kind": "flag",
+                            "description": "Offer artifacts when the session launched with artifacts_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "when",
+                            "condition": {
+                              "field": {
+                                "name": "views_enabled",
+                                "kind": "flag",
+                                "description": "List views when the session launched with views_enabled on."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
+                              {
+                                "kind": "text",
+                                "id": "ask.visuals-view",
+                                "source": "content/ask/visuals-view.md"
+                              }
+                            ]
+                          }
+                        ]
+                      }
                     }
                   ]
                 }
@@ -9162,6 +9230,40 @@
                             "kind": "text",
                             "id": "ask.visuals-artifact",
                             "source": "content/ask/visuals-artifact.md"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "view",
+                      "node": {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "artifacts_enabled",
+                            "kind": "flag",
+                            "description": "Offer artifacts when the session launched with artifacts_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "when",
+                            "condition": {
+                              "field": {
+                                "name": "views_enabled",
+                                "kind": "flag",
+                                "description": "List views when the session launched with views_enabled on."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
+                              {
+                                "kind": "text",
+                                "id": "ask.visuals-view",
+                                "source": "content/ask/visuals-view.md"
+                              }
+                            ]
                           }
                         ]
                       }
@@ -12171,5 +12273,5 @@
       ]
     }
   ],
-  "definitions_hash": "df58f799d6c12f7487852ad8e188351762e13b2601fe05a73f499ceea5535f35"
+  "definitions_hash": "ca7aab7e4d8d8c0403f554b3e3f2c4a30f0fc95761752498ccb2d320072b7ded"
 }

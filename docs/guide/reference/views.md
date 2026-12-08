@@ -16,6 +16,16 @@ explore data, or watch something change. Ask for one in your own words, such as
 The agent writes the view and opens it with `attn open`. When an agent needs a
 decision or an answer from you, it opens an ask instead.
 
+When you must try something before you decide, such as two key flows, the ask
+links a view. With **Artifacts** also on in **Settings → Experimental**, Asks
+draws the view beside the question. Cmd+Option+→ (Ctrl+Shift+→ on Linux) moves
+the keyboard into the view, Cmd+Option+← (Ctrl+Shift+←) moves it back, and
+Cmd+Shift+Enter (Ctrl+Alt+Enter) gives the view the whole sheet and back. With
+**Scripted tiles** on too, a view's script can fill in the ask's answer as you
+try it. You answer in the ask, and nothing is sent until you send it. On the
+phone, the ask says the view opens in Attn on your computer, and you can still
+answer it there.
+
 Go through the view by keyboard:
 
 - The highlight starts on the first part of the view that takes keys, so the
