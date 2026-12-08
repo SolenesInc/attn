@@ -1,0 +1,1 @@
+The iOS app declares its export compliance again (`ITSAppUsesNonExemptEncryption: false`, the answer App Store Connect recorded for its standard algorithms). Without it, every TestFlight build since the post-quantum handshake sat at Missing Compliance, so iPhones stayed on a classical-only build that the home no longer answers.
