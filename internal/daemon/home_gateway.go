@@ -126,6 +126,11 @@ type homeGatewayConn struct {
 	changedSeedsMu sync.Mutex
 	changedSeeds   map[string]struct{}
 
+	artifactsChanged chan struct{}
+	artifactsMu      sync.Mutex
+	openArtifacts    map[string]struct{}
+	changedArtifacts map[string]struct{}
+
 	order       terminalOrder
 	terminalsMu sync.Mutex
 	terminals   map[protocol.TerminalID]*homeGatewayTerminal
@@ -177,6 +182,9 @@ func (d *Daemon) handleHomeGatewayFact(ev bus.Event) {
 	}
 	if strings.HasPrefix(ev.Name, "garden.seed.") {
 		d.homeGateway.seedChanged(ev.Subject)
+	}
+	if ev.Name == FactArtifactChanged {
+		d.homeGateway.artifactChanged(ev.Subject)
 	}
 	if d.homeGatewayGardenChanged(ev) {
 		d.homeGateway.nudgeGarden()
@@ -265,7 +273,8 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 	stopClosing := context.AfterFunc(d.life.Context(), func() { stream.Close() })
 	defer stopClosing()
 
-	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{}}
+	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
+		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}}
 	d.homeGateway.add(conn)
 	defer d.homeGateway.remove(conn)
 	if err := d.homeGatewayWelcome(conn); err != nil {
@@ -300,6 +309,10 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 				return err
 			}
 			if err := d.homeGatewaySendSeedChanges(conn); err != nil {
+				return err
+			}
+		case <-conn.artifactsChanged:
+			if err := d.homeGatewaySendArtifactChanges(conn); err != nil {
 				return err
 			}
 		case <-conn.pinged:

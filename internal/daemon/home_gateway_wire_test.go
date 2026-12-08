@@ -320,6 +320,7 @@ func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneCon
 	phone.welcomed()
 
 	for _, unread := range []struct{ frame, event, field string }{
+		{`{"cmd":"artifact_get","request_id":"r-artifact","artifact_id":"art-1","offset":"start"}`, "artifact_error", "offset"},
 		{`{"cmd":"ask_answer","request_id":"r-answer","ask_id":42,"answers":[]}`, "ask_answer_result", "ask_id"},
 		{`{"cmd":"ask_image","request_id":"r-image","ask_id":"a-1","src":"shot.png","offset":"start"}`, "ask_image_error", "offset"},
 		{`{"cmd":"ask_seed_mentions","request_id":"r-mentions","ask_id":7}`, "ask_seed_mentions_result", "ask_id"},
