@@ -9,7 +9,7 @@ groups:
       rows:
         - {need: "Write, see or change a view", tools: [view_shot, view_export, view_edit]}
     doc: |
-      A view is a markdown file, with the files it names, that attn draws in a tile for the user to check, choose, explore, play with, or watch things. `view_guide` says when to write one instead of a web page, how to write it, and how to change a view on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `views_enabled`.
+      A view is a markdown file, with the files it names, that attn draws in a tile for the user to go through items one by one, explore, play with, or watch things. `view_guide` says when to write one instead of a web page, how to write it, and how to change a view on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `views_enabled`.
     flags:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     sections:
@@ -37,7 +37,7 @@ commands:
     effect: read
     upfront: true
     doc: |
-      Write a view instead of a web page when the user should check, choose, explore, play with, or watch something: attn draws the view in a tile beside your session with no server to run, and what the user does in the view can come back to you as answers. Returns the view guide: how to write and check a view, its parts, an example, how to change a view on Home, where a view's values come from, and the commands a view can run. With `part`, returns that part's page: its arguments, slots, keys, what it reports, and an example.
+      Write a view instead of a web page when the user should go through items one by one, explore, play with, or watch something: attn draws the view in a tile beside your session with no server to run, and what the user does in the view can come back to you as answers. Returns the view guide: how to write and check a view, its parts, an example, how to change a view on Home, where a view's values come from, and the commands a view can run. With `part`, returns that part's page: its arguments, slots, keys, what it reports, and an example.
     args:
       - {name: part, type: name, cli: pos, placeholder: "<part>", doc: "one part, such as list"}
     errors:

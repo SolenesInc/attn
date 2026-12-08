@@ -10,10 +10,11 @@ views too, and any agent can change them for you.
 
 ## A view for one task
 
-When an agent needs you to check, compare, or choose things, it can open a view
-beside itself instead of asking in its terminal. Ask for one in your own words,
-such as "let me check these twelve clips" or "show me the three logos side by
-side". The agent writes the view and opens it with `attn open`.
+An agent can open a view beside itself when you want to go through many items,
+explore data, or watch something change. Ask for one in your own words, such as
+"let me check these twelve clips" or "show me the state of CI on main".
+The agent writes the view and opens it with `attn open`. When an agent needs a
+decision or an answer from you, it opens an ask instead.
 
 Go through the view by keyboard:
 

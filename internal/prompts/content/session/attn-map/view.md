@@ -1,1 +1,1 @@
-| Show the user a view to check, choose, explore, play with, or watch things, take its picture, or change, duplicate, or hide one on Home | `attn view guide`, `attn open`, `attn view shot`, `attn view` | |
+| Show the user a view to go through items one by one, explore, play with, or watch things, take its picture, or change, duplicate, or hide one on Home | `attn view guide`, `attn open`, `attn view shot`, `attn view` | |

@@ -18,7 +18,7 @@ the app still shows an older word, the page tells you which label to look for.
 | Topic | What it covers |
 |---|---|
 | [desktops](reference/desktops.md) | Desktop flow: desktops, tiles, moving agents between desktops, the row and the shelf, and profiles |
-| [views](reference/views.md) | Experimental: screens agents make for you to check, choose, or watch things, and a Home made of views any agent can change |
+| [views](reference/views.md) | Experimental: screens agents make for you to go through items, explore data, or watch things, and a Home made of views any agent can change |
 | [queue](reference/queue.md) | Queue flow: turns, settling, snoozing, priority and the automations queue |
 | [sessions](reference/sessions.md) | Opening agents and shells, worktrees, the terminal, restarts, the ledger, resume, and sending files to an agent |
 | [harnesses](reference/harnesses.md) | Built-in and plugin harnesses, what each harness supports, and choosing a harness |

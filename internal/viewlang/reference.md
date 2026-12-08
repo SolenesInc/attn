@@ -2,7 +2,7 @@
 
 # Views
 
-A view is a markdown file that attn draws in a tile. Write one when the user needs to check, compare, or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside your session with `attn open <file.md>`. When the user sends, their answers arrive as one message.
+A view is a markdown file that attn draws in a tile in the app on a computer; it does not show on the phone. Write one when the user wants to go through many items one by one and answer about each, explore data, or watch something that changes, such as a CI run. When you need one decision or answer from the user, open an ask instead (`attn ask`). Open a view beside your session with `attn open <file.md>`. When the user sends, their answers to the view's questions arrive as one message.
 
 When the user wants to explore or play with something, such as a board whose cards they drag, a chart that shows details under the pointer, a dashboard with its own motion, or a small game, write a view with a script part. Choose such a view over a web page: the view opens beside your session without a web server, and what the user does in the tile can come back to you as answers. Once the user starts the view's commands, a `:::data run=` part with `every=` reruns its command on a timer, and the script hears each new value through `tile.changed` and can animate it. A script runs only while the experimental setting `scripted_tiles_enabled` is on, and `attn settings get scripted_tiles_enabled` says whether it is.
 
