@@ -1,0 +1,1 @@
+Adds a wire test: a session its caller named after its own folder keeps that name and is never auto-titled, while an unnamed session beside it is titled. It guards the store change in 58a126f5b (the store no longer guesses whether a label is the user's name) and fails on the code before it.
