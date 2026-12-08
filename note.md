@@ -1,0 +1,1 @@
+The Mac app no longer reads every element and commits a frame on each idle poll while a web page (a browser tile or an artifact) is open: pages are placed again only when their area moves or the view commits. Moves the Rune pin to 2a517e1e1, where a read that asks for live values only commits nothing.
