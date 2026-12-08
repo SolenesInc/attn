@@ -1,0 +1,3 @@
+**Chat log store (unwired).** `internal/chatlog` keeps each ACP chat's entries, inputs, outbox, waiting calls, position and journal offset in `chatlog.db`, a SQLite file of its own beside `attn.db`, so streaming never waits on attn.db's write lock. One commit is one batch, whole or not at all; readers wait for a commit without polling. Nothing opens it yet: the harness host child (s-5ye4ah) writes it and the timeline child (s-4z5wca) reads it, behind `chat_agents_enabled`.
+
+`go run ./cmd/db-migrations new --chatlog <slug>` creates its migrations, and `make check-migrations` freezes them like attn.db's. Measured: five chats streaming at 46 lines/s commit at p99 3 to 4.6 ms beside a saturated attn.db writer (seed s-46mf1d, C6).
