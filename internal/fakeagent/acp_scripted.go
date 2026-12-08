@@ -305,8 +305,9 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	}
 	switch command {
 	case "gate":
+		call := "gate-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 		a.say(session, "before the gate")
-		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "gate", "title": "wait at the gate", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": call, "title": "wait at the gate", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
 		opened := make(chan struct{})
 		go func() {
 			if f, err := os.Open(arg); err == nil {
@@ -320,7 +321,7 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 			return
 		case <-opened:
 		}
-		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "gate", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
 		a.say(session, "after the gate")
 		ended("end_turn")
 	case "later":

@@ -83,7 +83,7 @@ func (d *Daemon) sendOutpostViews(ctx context.Context, conn *bridge.Conn) {
 			if !applied {
 				continue
 			}
-			if _, running := live[view.Key.V.Terminal]; !running && view.Exit.V == nil {
+			if _, running := live[view.Key.V.Terminal]; !running && view.Key.V.Terminal != chatAnchor(id) && view.Exit.V == nil {
 				continue
 			}
 			previous := acknowledged[id]

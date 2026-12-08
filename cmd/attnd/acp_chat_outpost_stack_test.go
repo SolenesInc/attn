@@ -1,0 +1,173 @@
+package main_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"syscall"
+	"testing"
+
+	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func acpChatOutpostPair(t *testing.T) *testworld.OutpostPair {
+	t.Helper()
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	requireStdout(t, home.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
+	awaitAgentAvailable(outpost.App(), fakeagent.ClaudeChat)
+	return pair
+}
+
+func acpGate(t *testing.T) (string, func()) {
+	t.Helper()
+	gate := filepath.Join(t.TempDir(), "gate")
+	if err := syscall.Mkfifo(gate, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return "gate " + gate, func() {
+		f, err := os.OpenFile(gate, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+}
+
+func sendToChat(t *testing.T, app *testworld.Peer, session, request, text string) {
+	t.Helper()
+	r := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: text},
+		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request })
+	if !r.Success {
+		t.Fatalf("sending %q to the chat on the outpost: %s", text, protocol.Deref(r.Error))
+	}
+}
+
+func (s *courierScreen) awaitRows(match func([]courierRow) bool) {
+	s.t.Helper()
+	for !match(s.rows) {
+		s.next()
+		s.ack()
+	}
+	s.requireInOrder()
+}
+
+func countTag(tag string, want int) func([]courierRow) bool {
+	return func(rows []courierRow) bool {
+		return len(slices.DeleteFunc(slices.Clone(rows), func(r courierRow) bool { return r.Tag != tag })) >= want
+	}
+}
+
+func TestAnACPChatOnAnOutpostStreamsToTheHomeAndLosesNoRowWhenItsBridgeDropsOrItsDaemonRestartsInATurn(t *testing.T) {
+	t.Parallel()
+	pair := acpChatOutpostPair(t)
+	app := pair.App
+	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {
+		t.Fatalf("the home started harness hosts %v for a chat on the outpost", hosts)
+	}
+
+	screen := watchCourier(t, app, session, "screen-1", nil)
+	if first := screen.next(); first.N != 1 || !first.Fresh {
+		t.Fatalf("the first message from the outpost was n %d fresh %v, want a fresh n 1", first.N, first.Fresh)
+	}
+	screen.ack()
+	first, releaseFirst := acpGate(t)
+	sendToChat(t, app, session, "words-1", first)
+	if got := pair.Outpost.AwaitACPRead(acpPrompt).Text; got != first {
+		t.Fatalf("the outpost's agent took %q, want %q", got, first)
+	}
+	screen.awaitRows(countTag("call", 1))
+	t.Logf("(1) the home's app started the chat on the outpost and its courier streamed the held turn up to its call, n %d", screen.n)
+
+	mark := app.EventCount()
+	pair.Disconnect()
+	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
+	outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
+	releaseFirst()
+	mark = app.EventCount()
+	pair.Reconnect()
+	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
+	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
+	back := screen.resumeOn(app, session)
+	if gap := back.next(); gap.Fresh || gap.N != screen.n+1 {
+		t.Fatalf("after the bridge returned the courier sent n %d fresh %v, want only the gap from n %d", gap.N, gap.Fresh, screen.n+1)
+	}
+	back.ack()
+	back.awaitRows(countTag("assistant", 2))
+	t.Logf("(2) the turn was let go while the bridge was down, and the courier resumed with only the gap and ran on to the turn's end, n %d", back.n)
+
+	second, releaseSecond := acpGate(t)
+	sendToChat(t, app, session, "words-2", second)
+	if got := pair.Outpost.AwaitACPRead(acpPrompt).Text; got != second {
+		t.Fatalf("the outpost's agent took %q, want %q", got, second)
+	}
+	back.awaitRows(countTag("call", 2))
+	mark = app.EventCount()
+	pair.Outpost.Signal(syscall.SIGKILL)
+	pair.Outpost.AwaitCrash()
+	restarted := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == back.courier })
+	outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
+	releaseSecond()
+	mark = app.EventCount()
+	pair.Outpost.Start()
+	stopRetries = pair.Home.FireTimers(bridge.RetryTimer)
+	defer stopRetries()
+	returned := outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	if away := protocol.Deref(restarted.Outpost); away != returned.ID {
+		t.Fatalf("the outpost's restart ended the courier with %q naming outpost %q, want %q, whose return lets the app watch again", restarted.Reason, away, returned.ID)
+	}
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	again := back.resumeOn(app, session)
+	if fresh := again.next(); !fresh.Fresh {
+		t.Fatalf("after the outpost's daemon restarted the courier sent n %d, want a fresh timeline", fresh.N)
+	}
+	again.ack()
+	again.awaitRows(countTag("assistant", 4))
+	t.Logf("(3) the outpost's daemon was killed in the second turn, which ran on in its harness host; the courier came back fresh at n %d", again.n)
+
+	raw, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)})
+	if failure != "" {
+		t.Fatalf("chat_rows for the chat on the outpost failed: %s", failure)
+	}
+	var page struct {
+		Rows []struct {
+			courierRow
+			Text string `json:"text"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &page); err != nil {
+		t.Fatalf("chat_rows page: %v: %s", err, raw)
+	}
+	var texts []string
+	var rows []courierRow
+	for _, r := range page.Rows {
+		texts = append(texts, r.Tag+": "+r.Text)
+		rows = append(rows, r.courierRow)
+	}
+	want := []string{"user: " + first, "assistant: before the gate", "call: ", "assistant: after the gate", "user: " + second, "assistant: before the gate", "call: ", "assistant: after the gate"}
+	if !slices.Equal(texts, want) {
+		t.Fatalf("the chat on the outpost reads %q, want each row of both turns once: %q", texts, want)
+	}
+	if !slices.Equal(again.rows, rows) {
+		t.Fatalf("the courier holds rows %v, chat_rows reads %v", again.rows, rows)
+	}
+	t.Log("(4) chat_rows across the bridge reads both turns, each row once and in order, as the courier holds them")
+
+	if err := pair.Home.Client().Unregister(protocol.SessionID(session)); err != nil {
+		t.Fatal(err)
+	}
+	pair.Outpost.AwaitACPRead(fakeagent.ACPStopped)
+	t.Log("(5) closing the chat at the home stopped its agent on the outpost")
+}
+
+const acpPrompt = "session/prompt"

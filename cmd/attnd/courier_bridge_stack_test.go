@@ -13,7 +13,9 @@ import (
 )
 
 type courierRow struct {
-	Entry int64 `json:"entry"`
+	Tag   string `json:"_tag"`
+	ID    string `json:"id"`
+	Entry int64  `json:"entry"`
 }
 
 type courierItem struct {
@@ -81,11 +83,12 @@ func (s *courierScreen) next() protocol.CourierFrame {
 				if kind != "p" {
 					continue
 				}
+				var at, deleted int
 				var inserted []courierRow
-				if err := json.Unmarshal(op[4], &inserted); err != nil {
-					s.t.Fatalf("splice in courier %s message %d: %v", s.courier, event.N, err)
+				if json.Unmarshal(op[2], &at) != nil || json.Unmarshal(op[3], &deleted) != nil || json.Unmarshal(op[4], &inserted) != nil {
+					s.t.Fatalf("splice in courier %s message %d: %s", s.courier, event.N, raw)
 				}
-				s.rows = append(s.rows, inserted...)
+				s.rows = slices.Concat(s.rows[:at], inserted, s.rows[at+deleted:])
 			}
 		}
 	}
