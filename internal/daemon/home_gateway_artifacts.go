@@ -64,7 +64,7 @@ func (d *Daemon) phoneArtifactChunk(conn *homeGatewayConn, command homegateway.H
 		Offset:     command.Offset,
 		Size:       version.Bytes,
 		Sha256:     version.SHA256,
-		States:     slices.Concat([]string{}, version.States),
+		States:     append([]string{}, version.States...),
 		Width:      optionalInt(version.Width),
 		Policy:     artifactPolicy,
 		DataBase64: base64.StdEncoding.EncodeToString(data),
