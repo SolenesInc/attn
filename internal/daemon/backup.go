@@ -60,6 +60,7 @@ func (d *Daemon) performDatabaseBackup() {
 		return
 	}
 	d.logf("database backup written to %s", path)
+	d.backUpChatLog(path)
 
 	d.lastBackupMu.Lock()
 	d.lastBackupAt = d.clock.Now().UTC()
@@ -67,6 +68,21 @@ func (d *Daemon) performDatabaseBackup() {
 
 	d.publishFact(FactBackupWritten, path, nil)
 	d.pruneEligibleDatabaseBackups()
+}
+
+func (d *Daemon) backUpChatLog(attnBackup string) {
+	d.chatAgents.mu.Lock()
+	log := d.chatAgents.log
+	d.chatAgents.mu.Unlock()
+	if log == nil {
+		return
+	}
+	path := store.ChatLogBackup(attnBackup)
+	if err := log.BackupTo(d.life.Context(), path); err != nil {
+		d.logf("chat log backup failed: %v", err)
+		return
+	}
+	d.logf("chat log backup written to %s", path)
 }
 
 func (d *Daemon) pruneEligibleDatabaseBackups() {

@@ -168,3 +168,65 @@ func TestAbortAllowsCommittingAndRollbackRemovesSnapshot(t *testing.T) {
 		t.Fatalf("snapshot.db still exists after Rollback: %v", err)
 	}
 }
+
+func TestApplyPutsTheCarriedChatLogInPlaceAndRollbackGivesBackTheOneItReplaced(t *testing.T) {
+	dataRoot := t.TempDir()
+	dbPath := filepath.Join(dataRoot, "attn.db")
+	chatLog := filepath.Join(dataRoot, "chatlog.db")
+	moveID := "m-chatlog"
+	if err := homemove.Write(dataRoot, homemove.Record{ID: moveID, Side: homemove.SideTo, HomeID: "home-1", Step: homemove.StepCommitted,
+		Enrollment: enrollment.Record{Role: enrollment.RoleHome, HomeID: "home-1", HomeDaemonID: "daemon-to", MachineID: "machine-to"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(homemove.StagedDatabase(dataRoot, moveID), []byte("staged-db"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeNote(t, homemove.StagedChatLog(dataRoot, moveID), "the home's chats")
+	writeNote(t, chatLog, "this machine's own chats")
+	if err := os.WriteFile(chatLog+"-shm", []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, applied, err := homemove.Apply(dataRoot, dbPath, homemove.ApplyHooks{}); err != nil || !applied {
+		t.Fatalf("Apply = applied:%v err:%v", applied, err)
+	}
+	if _, err := os.Stat(chatLog + "-shm"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("after Apply the replaced chat log's -shm is still beside chatlog.db: %v", err)
+	}
+	if got := readNote(t, chatLog); got != "the home's chats" {
+		t.Fatalf("after Apply chatlog.db holds %q, want the carried chat log", got)
+	}
+
+	if _, err := homemove.Rollback(dataRoot, dbPath, moveID); err != nil {
+		t.Fatal(err)
+	}
+	if got := readNote(t, chatLog); got != "this machine's own chats" {
+		t.Fatalf("after Rollback chatlog.db holds %q, want this machine's own", got)
+	}
+}
+
+func writeNote(t *testing.T, path, note string) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", "file:"+path+"?_journal_mode=WAL")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE notes (v TEXT); INSERT INTO notes (v) VALUES (?)`, note); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readNote(t *testing.T, path string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite3", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var note string
+	if err := db.QueryRow(`SELECT v FROM notes`).Scan(&note); err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return note
+}

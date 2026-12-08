@@ -14,6 +14,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/victorarias/attn/internal/attention"
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/protocol"
@@ -108,6 +109,16 @@ func Dir(dataRoot, id string) string { return filepath.Join(dataRoot, DirName, i
 func StagedDatabase(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "attn.db") }
 
 func Snapshot(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "snapshot.db") }
+
+// StagedChatLog is the home's chat log that a move to this machine carries; Apply puts it beside the database.
+func StagedChatLog(dataRoot, id string) string {
+	return filepath.Join(Dir(dataRoot, id), chatlog.FileName)
+}
+
+// ChatLogSnapshot is the old home's copy of its chat log for the move to carry.
+func ChatLogSnapshot(dataRoot, id string) string {
+	return filepath.Join(Dir(dataRoot, id), "chatlog-snapshot.db")
+}
 
 func StagedFiles(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "files") }
 
@@ -251,6 +262,11 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 			return record, false, err
 		}
 	}
+	if incoming := StagedChatLog(dataRoot, record.ID); exists(incoming) {
+		if err := swapDatabase(chatLogBeside(dbPath), incoming, filepath.Join(pre, chatlog.FileName)); err != nil {
+			return record, false, err
+		}
+	}
 	for _, name := range RewrittenFiles {
 		live, kept := filepath.Join(dataRoot, name), filepath.Join(pre, name)
 		if !exists(kept) && exists(live) {
@@ -293,7 +309,7 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 		}
 	}
 	crashpoint.At("home-move-apply-roots")
-	if err := removeIfExists(Snapshot(dataRoot, record.ID)); err != nil {
+	if err := removeSnapshots(dataRoot, record.ID); err != nil {
 		return record, false, err
 	}
 	if hooks.BeforeApplied != nil {
@@ -341,6 +357,11 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 			return record, err
 		}
 	}
+	if kept := filepath.Join(pre, chatlog.FileName); exists(kept) {
+		if err := swapDatabase(chatLogBeside(dbPath), kept, filepath.Join(back, chatlog.FileName)); err != nil {
+			return record, err
+		}
+	}
 	for _, name := range RewrittenFiles {
 		if kept := filepath.Join(pre, name); exists(kept) {
 			if err := os.Rename(kept, filepath.Join(dataRoot, name)); err != nil {
@@ -366,7 +387,7 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 			}
 		}
 	}
-	if err := removeIfExists(Snapshot(dataRoot, id)); err != nil {
+	if err := removeSnapshots(dataRoot, id); err != nil {
 		return record, err
 	}
 	record.Step = StepRolledBack
@@ -398,6 +419,31 @@ func CheckRoots(roots []string) error {
 		}
 	}
 	return nil
+}
+
+func chatLogBeside(dbPath string) string {
+	return filepath.Join(filepath.Dir(dbPath), chatlog.FileName)
+}
+
+func swapDatabase(live, incoming, keep string) error {
+	if exists(live) {
+		if err := checkpoint(live); err != nil {
+			return err
+		}
+		if err := moveInto(live, keep); err != nil {
+			return err
+		}
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := removeIfExists(live + suffix); err != nil {
+			return err
+		}
+	}
+	return os.Rename(incoming, live)
+}
+
+func removeSnapshots(dataRoot, id string) error {
+	return errors.Join(removeIfExists(Snapshot(dataRoot, id)), removeIfExists(ChatLogSnapshot(dataRoot, id)))
 }
 
 func moveInto(from, to string) error {

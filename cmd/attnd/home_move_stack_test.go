@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,8 +22,10 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -649,6 +652,9 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	requireStdout(t, home.Attn("view", "keep", home.Path("todo"), "--name", "todo"), "kept todo as version 1")
 	requireStdout(t, home.Attn("view", "data", "add", "todo", "items", "--item", `{"text": "moves with the home"}`), "added ", " to todo/items")
 
+	commitChat(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "the home's agent")
+	commitChat(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-own", "the outpost's own agent")
+
 	move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome")
 	if move.Step != "committed" || move.Error != nil {
 		t.Fatalf("move: %s", describeMove(move))
@@ -691,6 +697,15 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 		testworld.Await(newHome, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
 			return m.TileID == "tile-view-needs-me" && m.Answers != nil && len(m.Answers.Drafts) == 1 && slices.Equal(m.Answers.Drafts[0].Picked, []string{"64 px"})
 		})
+	})
+	t.Run("the chat log moves with the home and the target keeps its own aside", func(t *testing.T) {
+		if got := chatAgentSession(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-moved"); got != "the home's agent" {
+			t.Errorf("the new home's chat log holds c-moved with agent %q, want the home's", got)
+		}
+		kept := filepath.Join(filepath.Dir(homemove.PreMoveDatabase(outpost.Dir, protocol.Deref(move.ID))), chatlog.FileName)
+		if got := chatAgentSession(t, kept, "c-own"); got != "the outpost's own agent" {
+			t.Errorf("the chat log the move replaced, kept at %s, holds c-own with agent %q, want the outpost's own", kept, got)
+		}
 	})
 	t.Run("an edit of attn's view is read at the new home", func(t *testing.T) {
 		var read protocol.ViewReadResult
@@ -1964,4 +1979,30 @@ func TestAnAppAwayFromItsHomeReadsAndRollsBackThisMachinesMove(t *testing.T) {
 	if rollback.Success || !strings.Contains(protocol.Deref(rollback.Error), "no move to roll back") {
 		t.Fatalf("home_move_rollback with no move, away from the home: %+v", rollback)
 	}
+}
+
+func commitChat(t *testing.T, path, chat, agentSession string) {
+	t.Helper()
+	log, err := chatlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	if _, err := log.Chat(chat).Commit(context.Background(), chatlog.Batch{AgentSession: agentSession}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func chatAgentSession(t *testing.T, path, chat string) string {
+	t.Helper()
+	log, err := chatlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	head, err := log.Chat(chat).Head(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return head.AgentSession
 }

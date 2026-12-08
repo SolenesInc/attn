@@ -29,6 +29,7 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/enrollment"
@@ -233,6 +234,7 @@ func (d *Daemon) settleHomeMoveAtStart() error {
 	}
 	if record.ID != "" && (record.Step == homemove.StepApplied || record.Step == homemove.StepRolledBack) {
 		_ = os.Remove(homemove.Snapshot(d.dataRoot, record.ID))
+		_ = os.Remove(homemove.ChatLogSnapshot(d.dataRoot, record.ID))
 	}
 	return nil
 }
@@ -732,6 +734,10 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	if err := d.store.Snapshot(snapshot); err != nil {
 		return fail(fmt.Errorf("snapshot the home's database: %w", err))
 	}
+	chatLog, err := d.snapshotChatLog(ctx, homemove.ChatLogSnapshot(d.dataRoot, id))
+	if err != nil {
+		return fail(fmt.Errorf("snapshot the home's chat log: %w", err))
+	}
 	files, err := listMovingFiles(d.dataRoot, roots)
 	if err != nil {
 		return fail(err)
@@ -757,7 +763,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	record.Notebook = stage.Record.Notebook
 	record.Paths, stage.Record.Paths = plan.paths, plan.paths
 	steps.begin("copy")
-	if err := d.sendHomeMoveStage(ctx, plan.conn, stage, snapshot, files, steps); err != nil {
+	if err := d.sendHomeMoveStage(ctx, plan.conn, stage, snapshot, chatLog, files, steps); err != nil {
 		return fail(fmt.Errorf("stage the move on %s: %w", to.Name, err))
 	}
 	_ = os.Remove(snapshot)
@@ -1009,16 +1015,34 @@ func hashFile(path string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, err
 }
 
-func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage homeMoveStage, snapshot string, files []homemove.File, steps *moveSteps) error {
+func (d *Daemon) snapshotChatLog(ctx context.Context, to string) (string, error) {
+	d.chatAgents.mu.Lock()
+	defer d.chatAgents.mu.Unlock()
+	if d.chatAgents.log != nil {
+		return to, d.chatAgents.log.BackupTo(ctx, to)
+	}
+	if live := chatLogPath(); fileExists(live) {
+		return to, chatlog.Snapshot(ctx, live, to)
+	}
+	return "", nil
+}
+
+func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage homeMoveStage, snapshot, chatLog string, files []homemove.File, steps *moveSteps) error {
 	header, err := json.Marshal(stage)
 	if err != nil {
 		return err
 	}
-	database, err := os.Stat(snapshot)
-	if err != nil {
-		return err
+	total := 0
+	for _, database := range []string{snapshot, chatLog} {
+		if database == "" {
+			continue
+		}
+		info, err := os.Stat(database)
+		if err != nil {
+			return err
+		}
+		total += int(info.Size())
 	}
-	total := int(database.Size())
 	for _, file := range files {
 		total += int(file.Size)
 	}
@@ -1040,6 +1064,11 @@ func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage
 	archive := tar.NewWriter(compressed)
 	if err := addToArchive(archive, "attn.db", snapshot, homemove.File{Mode: 0o600}, counted); err != nil {
 		return err
+	}
+	if chatLog != "" {
+		if err := addToArchive(archive, chatlog.FileName, chatLog, homemove.File{Mode: 0o600}, counted); err != nil {
+			return err
+		}
 	}
 	for _, file := range files {
 		if err := addToArchive(archive, "files/"+file.Path, filepath.Join(d.dataRoot, filepath.FromSlash(file.Path)), file, counted); err != nil {
@@ -1325,6 +1354,8 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) (err erro
 		switch {
 		case header.Name == "attn.db":
 			target = snapshot
+		case header.Name == chatlog.FileName:
+			target = homemove.StagedChatLog(d.dataRoot, record.ID)
 		case isFile:
 			target = filepath.Join(homemove.StagedFiles(d.dataRoot, record.ID), filepath.FromSlash(want.Path))
 		default:

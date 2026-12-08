@@ -24,6 +24,8 @@ const (
 	backupNameSuffix = ".db"
 )
 
+const chatLogBackupPrefix = "chatlog-"
+
 const backupPremigrationKeep = 5
 
 const premigrationNamePrefix = "attn-premigration-"
@@ -142,11 +144,27 @@ func PruneBackups(dir string, keep int, protected map[string]struct{}) error {
 		if _, ok := protected[path]; ok {
 			continue
 		}
-		if err := os.Remove(path); err != nil && firstErr == nil {
-			firstErr = fmt.Errorf("remove %s: %w", name, err)
+		if err := os.Remove(path); err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("remove %s: %w", name, err)
+			}
+			continue
+		}
+		if err := os.Remove(ChatLogBackup(path)); err != nil && !os.IsNotExist(err) && firstErr == nil {
+			firstErr = fmt.Errorf("remove the chat log taken with %s: %w", name, err)
 		}
 	}
 	return firstErr
+}
+
+// ChatLogBackup is the chat log's copy taken with the rotating attn.db backup at backup: chatlog-<timestamp>.db
+// beside attn-<timestamp>.db. It is empty when backup is not a rotating backup.
+func ChatLogBackup(backup string) string {
+	name := filepath.Base(backup)
+	if _, ok := parseRotatingBackupName(name); !ok {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(backup), chatLogBackupPrefix+strings.TrimPrefix(name, backupNamePrefix))
 }
 
 func backupPreMigration(db *sql.DB, dbPath string, version int) (string, error) {

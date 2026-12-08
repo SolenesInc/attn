@@ -21,7 +21,7 @@ type chatAgents struct {
 	log   *chatlog.Log
 }
 
-func chatLogPath() string { return filepath.Join(filepath.Dir(config.DBPath()), "chatlog.db") }
+func chatLogPath() string { return filepath.Join(filepath.Dir(config.DBPath()), chatlog.FileName) }
 
 func (d *Daemon) chats() builtin.Chats {
 	return builtin.Chats{Hosts: d.chatHosts, Log: d.chatLog}

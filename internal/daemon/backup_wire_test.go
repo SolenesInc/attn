@@ -1,15 +1,20 @@
 package daemon_test
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -111,4 +116,61 @@ func TestTheDaemonBacksUpEveryIntervalAndTheAppsSettingsShowIt(t *testing.T) {
 	testworld.Await(app, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 		return lastBackup(m.Settings).Equal(started.Add(daemon.BackupInterval))
 	})
+}
+
+func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	backups := filepath.Join(w.Dir, "backups")
+	lastBackup := func(settings map[string]any) time.Time {
+		shown, _ := settings["db.last_backup_at"].(string)
+		at, _ := time.Parse(time.RFC3339, shown)
+		return at
+	}
+	started := lastBackup(app.Initial.Settings)
+	if started.IsZero() {
+		started = lastBackup(testworld.Await(app, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			return !lastBackup(m.Settings).IsZero()
+		}).Settings)
+	}
+	if taken := backupsNamed(t, backups, "chatlog-"); len(taken) != 0 {
+		t.Fatalf("with no chat, the backup at start took the chat log as %v", taken)
+	}
+	if _, err := os.Stat(filepath.Join(w.Dir, chatlog.FileName)); !os.IsNotExist(err) {
+		t.Fatalf("with no chat, the backup at start made %s (stat: %v)", chatlog.FileName, err)
+	}
+
+	session := acpChat(t, w, app, "find the flaky test")
+	idleRows(t, app, session, 0)
+	var older []string
+	for day := 1; day <= backupRotationKeep; day++ {
+		stamp := fmt.Sprintf("199912%02d-000000.db", day)
+		plantBackup(t, backups, "attn-"+stamp)
+		older = append(older, plantBackup(t, backups, "chatlog-"+stamp))
+	}
+	w.awaitTimer(daemon.BackupTimer)
+	w.advance(daemon.BackupInterval)
+	testworld.Await(app, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return lastBackup(m.Settings).Equal(started.Add(daemon.BackupInterval))
+	})
+
+	taken := slices.DeleteFunc(backupsNamed(t, backups, "chatlog-"), func(name string) bool { return strings.HasPrefix(name, "chatlog-1999") })
+	if len(taken) != 1 {
+		t.Fatalf("after a chat, the backup took the chat log as %v, want one copy", taken)
+	}
+	if twin := "attn-" + strings.TrimPrefix(taken[0], "chatlog-"); !slices.Contains(backupsNamed(t, backups, "attn-"), twin) {
+		t.Errorf("the chat log's copy %s has no attn.db backup %s taken with it", taken[0], twin)
+	}
+	assertMode(t, filepath.Join(backups, taken[0]), 0o600)
+	copied, err := chatlog.Open(filepath.Join(backups, taken[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	if head, err := copied.Chat(session).Head(context.Background()); err != nil || head.Position == 0 {
+		t.Errorf("the chat log's copy holds the chat at %+v (%v), want its commits", head, err)
+	}
+	if kept := backupsNamed(t, backups, "chatlog-1999"); !slices.Equal(kept, older[2:]) {
+		t.Errorf("the rotation kept the chat log copies %v, want %v: the two pruned with their attn.db backups", kept, older[2:])
+	}
 }

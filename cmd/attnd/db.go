@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/store"
@@ -57,6 +58,13 @@ commands:
         snapshot in the instance's backups directory. Pass an explicit path to
         restore from any snapshot, including a pre-migration one
         (attn-premigration-<version>-<timestamp>.db).
+
+        chatlog.db, the chat log beside attn.db, is restored with it when the
+        snapshot has a chatlog-<timestamp>.db twin in its directory; the daemon
+        takes one with each rotating backup once a chat has opened the chat
+        log. The current chatlog.db is preserved the same way, as
+        chatlog.db.pre-restore-<UTC timestamp>. A snapshot with no twin leaves
+        chatlog.db untouched.
 `)
 }
 
@@ -75,26 +83,52 @@ func runDBRestore(args []string) {
 	backupsDir := filepath.Join(config.DataDir(), "backups")
 	pidPath := filepath.Join(config.DataDir(), "attn.pid")
 
-	restoredFrom, preservedAs, err := restoreDatabase(dbPath, backupsDir, source, pidPath)
+	database, chatLog, err := restoreDatabase(dbPath, backupsDir, source, pidPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "attn db restore: %v\n", err)
 		exit(1)
 	}
 
-	fmt.Printf("restored attn.db from: %s\n", restoredFrom)
-	if preservedAs != "" {
-		fmt.Printf("previous attn.db preserved as: %s\n", preservedAs)
+	database.report("attn.db")
+	if chatLog.from == "" {
+		fmt.Printf("chatlog.db left untouched: no chat log backup was taken with %s\n", database.from)
 	} else {
-		fmt.Println("no previous attn.db existed to preserve")
+		chatLog.report(chatlog.FileName)
 	}
 	fmt.Println("conversation archives preserved; known archives are pinned until you unkeep or forget them")
 	fmt.Println("start the daemon when ready (e.g. `attn daemon ensure`, or reopen the app)")
 }
 
-func restoreDatabase(dbPath, backupsDir, source, pidPath string) (restoredFrom, preservedAs string, err error) {
+type restoredFile struct {
+	live        string
+	from        string
+	staged      string
+	preservedAs string
+}
+
+func (f restoredFile) report(name string) {
+	fmt.Printf("restored %s from: %s\n", name, f.from)
+	if f.preservedAs != "" {
+		fmt.Printf("previous %s preserved as: %s\n", name, f.preservedAs)
+	} else {
+		fmt.Printf("no previous %s existed to preserve\n", name)
+	}
+}
+
+func (f restoredFile) unpreserve() {
+	if f.preservedAs == "" {
+		return
+	}
+	_ = os.Rename(f.preservedAs, f.live)
+	for _, suffix := range []string{"-wal", "-shm"} {
+		_ = os.Rename(f.preservedAs+suffix, f.live+suffix)
+	}
+}
+
+func restoreDatabase(dbPath, backupsDir, source, pidPath string) (database, chatLog restoredFile, err error) {
 	release, err := acquireDaemonLock(pidPath)
 	if err != nil {
-		return "", "", err
+		return database, chatLog, err
 	}
 	defer release()
 
@@ -102,65 +136,77 @@ func restoreDatabase(dbPath, backupsDir, source, pidPath string) (restoredFrom, 
 	if srcPath == "" || srcPath == "latest" {
 		srcPath, err = latestRotatingBackup(backupsDir)
 		if err != nil {
-			return "", "", err
+			return database, chatLog, err
 		}
 	}
 
 	srcInfo, statErr := os.Stat(srcPath)
 	if statErr != nil {
-		return "", "", fmt.Errorf("backup file %s: %w", srcPath, statErr)
+		return database, chatLog, fmt.Errorf("backup file %s: %w", srcPath, statErr)
 	}
 	if !srcInfo.Mode().IsRegular() {
-		return "", "", fmt.Errorf("backup source %s is not a regular file", srcPath)
+		return database, chatLog, fmt.Errorf("backup source %s is not a regular file", srcPath)
+	}
+	if dstInfo, statErr := os.Stat(dbPath); statErr == nil && os.SameFile(srcInfo, dstInfo) {
+		return database, chatLog, fmt.Errorf("backup source %s is the live database at %s; choose a snapshot from the backups directory instead", srcPath, dbPath)
 	}
 
-	dstExists := false
-	if dstInfo, statErr := os.Stat(dbPath); statErr == nil {
-		dstExists = true
-		if os.SameFile(srcInfo, dstInfo) {
-			return "", "", fmt.Errorf("backup source %s is the live database at %s; choose a snapshot from the backups directory instead", srcPath, dbPath)
+	database = restoredFile{live: dbPath, from: srcPath}
+	files := []*restoredFile{&database}
+	if twin := store.ChatLogBackup(srcPath); twin != "" {
+		if info, err := os.Stat(twin); err == nil && info.Mode().IsRegular() {
+			chatLog = restoredFile{live: filepath.Join(filepath.Dir(dbPath), chatlog.FileName), from: twin}
+			files = append(files, &chatLog)
 		}
-	} else if !os.IsNotExist(statErr) {
-		return "", "", fmt.Errorf("stat existing db %s: %w", dbPath, statErr)
 	}
 
-	stagedPath, err := stageBackupCopy(srcPath, dbPath)
-	if err != nil {
-		return "", "", fmt.Errorf("stage backup %s: %w", srcPath, err)
-	}
-	stagedNeedsCleanup := true
+	placed := 0
 	defer func() {
-		if stagedNeedsCleanup {
-			_ = os.Remove(stagedPath)
+		if err == nil {
+			return
 		}
-	}()
-	if err := pinRestoredConversationArchives(stagedPath); err != nil {
-		return "", "", fmt.Errorf("preserve conversation archives: %w", err)
-	}
-
-	if dstExists {
-		preservedAs, err = preserveExistingDB(dbPath)
-		if err != nil {
-			return "", "", err
+		for _, f := range files[:placed] {
+			_ = os.Rename(f.live, f.staged)
 		}
-	} else {
-		for _, suffix := range []string{"-wal", "-shm"} {
-			_ = os.Remove(dbPath + suffix)
-		}
-	}
-
-	if err := os.Rename(stagedPath, dbPath); err != nil {
-		if preservedAs != "" {
-			_ = os.Rename(preservedAs, dbPath)
-			for _, suffix := range []string{"-wal", "-shm"} {
-				_ = os.Rename(preservedAs+suffix, dbPath+suffix)
+		for _, f := range files {
+			f.unpreserve()
+			if f.staged != "" {
+				_ = os.Remove(f.staged)
 			}
 		}
-		return "", "", fmt.Errorf("move staged backup into place: %w", err)
-	}
-	stagedNeedsCleanup = false
+	}()
 
-	return srcPath, preservedAs, nil
+	for _, f := range files {
+		if f.staged, err = stageBackupCopy(f.from, f.live); err != nil {
+			return database, chatLog, fmt.Errorf("stage backup %s: %w", f.from, err)
+		}
+	}
+	if err = pinRestoredConversationArchives(database.staged); err != nil {
+		return database, chatLog, fmt.Errorf("preserve conversation archives: %w", err)
+	}
+
+	for _, f := range files {
+		if _, statErr := os.Stat(f.live); os.IsNotExist(statErr) {
+			for _, suffix := range []string{"-wal", "-shm"} {
+				_ = os.Remove(f.live + suffix)
+			}
+			continue
+		} else if statErr != nil {
+			err = fmt.Errorf("stat existing db %s: %w", f.live, statErr)
+			return database, chatLog, err
+		}
+		if f.preservedAs, err = preserveExistingDB(f.live); err != nil {
+			return database, chatLog, err
+		}
+	}
+
+	for _, f := range files {
+		if err = os.Rename(f.staged, f.live); err != nil {
+			return database, chatLog, fmt.Errorf("move staged backup into place: %w", err)
+		}
+		placed++
+	}
+	return database, chatLog, nil
 }
 
 func pinRestoredConversationArchives(dbPath string) (err error) {
