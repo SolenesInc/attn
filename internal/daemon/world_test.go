@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -131,6 +132,9 @@ func (w *world) start() {
 	}
 	if w.pauses != nil {
 		w.pauses.Reopen()
+	}
+	if !w.bubbled {
+		w.T.Cleanup(func() { harnesshost.ReapDataDir(filepath.Dir(w.Socket)) })
 	}
 	if os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != "" && !w.bubbled && w.terms == nil {
 		w.T.Cleanup(func() {

@@ -25,11 +25,11 @@ const (
 	selfDir   = "scripts/harnesslint"
 )
 
-var builtinHarnessIDs = []string{"claude", "codex", "sigma"}
+var builtinHarnessIDs = []string{"claude-chat", "claude", "codex", "sigma"}
 
 const adapterPackages = "/internal/harness/internal/"
 
-var adapterImporters = []string{"/internal/harness/builtin", "/internal/harness/conformance"}
+var adapterImporters = []string{"/internal/harness/builtin", "/internal/harness/builtinfacts", "/internal/harness/conformance"}
 
 var leakOneParts = []string{"Keeper", "SpareStarter", "Targets", "ScreenReader", "Renamer", "Runs", "Channel"}
 

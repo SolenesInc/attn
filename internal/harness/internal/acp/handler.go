@@ -1,0 +1,555 @@
+package acp
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	acpconn "github.com/victorarias/attn/internal/acp"
+	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/harness"
+)
+
+const (
+	stopUnsent = "unsent"
+	outputMax  = 4096
+	patchLines = 200
+	pageSize   = 64
+)
+
+var setupMethods = []string{acpconn.MethodInitialize, acpconn.MethodSessionNew, acpconn.MethodSessionResume, acpconn.MethodSessionLoad}
+
+type handler struct {
+	c     *chat
+	agent acpconn.Agent
+
+	loaded  bool
+	seen    int64
+	newest  chatlog.Entry
+	message string
+	run     *openRun
+	usage   *acpconn.UsageUpdate
+	caps    acpconn.AgentCapabilities
+	cancels int64
+}
+
+type openRun struct {
+	calls   map[string]chatlog.Call
+	stopped bool
+}
+
+type step struct {
+	*acpconn.Step
+	waits   map[int64]chatlog.Wait
+	session string
+	exited  bool
+}
+
+func (s *step) waiting(methods ...string) *chatlog.Wait {
+	for _, w := range s.waits {
+		for _, m := range methods {
+			if w.Method == m {
+				return &w
+			}
+		}
+	}
+	return nil
+}
+
+func (s *step) call(method string, params any, input string) error {
+	id, err := s.Call(method, params, input)
+	if err == nil {
+		n, _ := id.Number()
+		s.waits[n] = chatlog.Wait{RPC: n, Method: method, Input: input}
+	}
+	return err
+}
+
+func (h *handler) Step(st *acpconn.Step) error {
+	ctx := h.c.h.host.Life().Context()
+	if err := h.sync(ctx, st.Head.Position); err != nil {
+		return err
+	}
+	s := &step{Step: st, waits: map[int64]chatlog.Wait{}, session: st.Head.AgentSession}
+	for _, w := range st.Waiting {
+		s.waits[w.RPC] = w
+	}
+	inputs, err := h.c.log.Inputs(ctx)
+	if err != nil {
+		return err
+	}
+	stored := storedInputs(inputs)
+	h.c.report(st.Head.Position, s.waiting(acpconn.MethodSessionPrompt) != nil || len(stored) > 0)
+	if st.Head.Journal.Offset == 0 && s.waiting(acpconn.MethodInitialize) == nil {
+		if err := s.call(acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}}, ""); err != nil {
+			return err
+		}
+	}
+	for _, got := range st.Got {
+		if err := h.take(s, got, stored); err != nil {
+			return err
+		}
+	}
+	if s.exited {
+		return nil
+	}
+	return h.pump(s, stored)
+}
+
+func storedInputs(inputs []chatlog.Input) []chatlog.Input {
+	var stored []chatlog.Input
+	for _, in := range inputs {
+		if in.State == chatlog.InputStored {
+			stored = append(stored, in)
+		}
+	}
+	return stored
+}
+
+func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) error {
+	switch {
+	case got.Exited != nil:
+		s.exited = true
+		if h.run != nil && s.waiting(acpconn.MethodSessionPrompt) != nil {
+			h.endRun(s, got, chatlog.End{Outcome: chatlog.CutShort, Calls: h.run.unreturned(h.agent.ID)})
+		}
+		if got.Exited.Stderr != "" {
+			h.c.h.host.Logf("%s: chat %s: agent %s exited %d: %s", h.c.h.def.ID, h.c.id, h.agent.ID, got.Exited.Code, got.Exited.Stderr)
+		}
+	case got.Answers != nil:
+		delete(s.waits, got.Answers.RPC)
+		return h.answered(s, got, *got.Answers, stored)
+	case got.Message == nil:
+	case got.Message.IsRequest():
+		return h.request(s, *got.Message)
+	case got.Message.Method == acpconn.MethodSessionUpdate:
+		if s.waiting(acpconn.MethodSessionLoad) == nil && h.run != nil {
+			return h.update(s, got)
+		}
+	}
+	return nil
+}
+
+func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored []chatlog.Input) error {
+	m := *got.Message
+	switch w.Method {
+	case acpconn.MethodInitialize:
+		init, err := acpconn.DecodeResult[acpconn.InitializeResult](m)
+		if err != nil {
+			h.setupFailed(s, got, err, stored)
+			return nil
+		}
+		h.caps = init.AgentCapabilities
+		return h.openSession(s)
+	case acpconn.MethodSessionNew:
+		session, err := acpconn.DecodeResult[acpconn.NewSessionResult](m)
+		if err != nil {
+			h.setupFailed(s, got, err, stored)
+			return nil
+		}
+		s.session = session.SessionID
+		s.SetAgentSession(session.SessionID)
+	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
+		if m.Error != nil {
+			h.c.h.host.Logf("%s: chat %s: %s refused, starting a new session: %v", h.c.h.def.ID, h.c.id, w.Method, m.Error)
+			return s.call(acpconn.MethodSessionNew, acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
+		}
+	case acpconn.MethodSessionPrompt:
+		if h.run != nil {
+			h.endRun(s, got, h.promptEnd(m))
+		}
+	}
+	return nil
+}
+
+func (h *handler) openSession(s *step) error {
+	switch {
+	case s.session != "" && h.caps.SessionCapabilities.Resume != nil:
+		return s.call(acpconn.MethodSessionResume, acpconn.LoadSessionParams{SessionID: s.session, Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
+	case s.session != "" && h.caps.LoadSession:
+		return s.call(acpconn.MethodSessionLoad, acpconn.LoadSessionParams{SessionID: s.session, Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
+	}
+	return s.call(acpconn.MethodSessionNew, acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, "")
+}
+
+func (h *handler) cwd() string {
+	if session := h.c.h.host.Sessions().Get(h.c.id); session != nil {
+		return session.Directory
+	}
+	return ""
+}
+
+func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored []chatlog.Input) {
+	if len(stored) > 0 {
+		in := stored[0]
+		s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+		h.openRun(s, in, got.At)
+		h.endRun(s, got, chatlog.End{Outcome: chatlog.Failed, StopReason: stopUnsent, Message: err.Error()})
+	}
+	h.c.h.host.Logf("%s: chat %s: the agent refused its session: %v", h.c.h.def.ID, h.c.id, err)
+	h.c.stopAgent(h.agent)
+}
+
+func (h *handler) promptEnd(m acpconn.Message) chatlog.End {
+	end := chatlog.End{}
+	result, err := acpconn.DecodeResult[acpconn.PromptResult](m)
+	switch {
+	case err != nil:
+		end.Outcome, end.Message = chatlog.Failed, err.Error()
+	case result.StopReason == acpconn.StopEndTurn:
+		end.Outcome = chatlog.Answered
+	case result.StopReason == acpconn.StopCancelled && h.run.stopped:
+		end.Outcome = chatlog.Interrupted
+	default:
+		end.Outcome, end.Message = chatlog.Failed, "the agent stopped its run: "+result.StopReason
+	}
+	end.StopReason = result.StopReason
+	if u := result.Usage; u != nil {
+		end.Usage = &chatlog.Usage{Input: u.InputTokens, Output: u.OutputTokens, CachedRead: u.CachedReadTokens, CachedWrite: u.CachedWriteTokens}
+	}
+	if u := h.usage; u != nil {
+		end.Context = &chatlog.Context{Used: u.Used, Size: u.Size}
+		if u.Cost != nil {
+			end.Cost = &chatlog.Cost{Amount: u.Cost.Amount, Currency: u.Cost.Currency}
+		}
+	}
+	return end
+}
+
+func (h *handler) request(s *step, m acpconn.Message) error {
+	if m.Method != acpconn.MethodRequestPermission {
+		return s.ReplyError(*m.ID, -32601, "attn offers no "+m.Method)
+	}
+	asked, err := acpconn.DecodeParams[acpconn.RequestPermissionParams](m)
+	if err != nil {
+		return s.ReplyError(*m.ID, -32602, err.Error())
+	}
+	return s.Reply(*m.ID, acpconn.RequestPermissionResult{Outcome: allow(asked.Options)})
+}
+
+func allow(options []acpconn.PermissionOption) acpconn.PermissionOutcome {
+	for _, kind := range []string{acpconn.AllowAlways, acpconn.AllowOnce} {
+		for _, o := range options {
+			if o.Kind == kind {
+				return acpconn.PermissionOutcome{Outcome: "selected", OptionID: o.OptionID}
+			}
+		}
+	}
+	return acpconn.PermissionOutcome{Outcome: "cancelled"}
+}
+
+func (h *handler) update(s *step, got acpconn.Received) error {
+	n, err := acpconn.DecodeParams[acpconn.SessionNotification](*got.Message)
+	if err != nil {
+		return nil
+	}
+	decoded, err := n.Update.Decode()
+	if err != nil {
+		return nil
+	}
+	switch u := decoded.(type) {
+	case *acpconn.ContentChunk:
+		h.chunk(s, n.Update.Kind, u, got)
+	case *acpconn.ToolCall:
+		h.toolCall(s, u, got.At)
+	case *acpconn.UsageUpdate:
+		h.usage = u
+	}
+	return nil
+}
+
+func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got acpconn.Received) {
+	if u.Content.Type != "text" || u.Content.Text == "" {
+		return
+	}
+	var data chatlog.Data
+	switch kind {
+	case acpconn.UpdateAgentMessageChunk:
+		data = chatlog.Assistant{Text: u.Content.Text, At: got.At}
+	case acpconn.UpdateAgentThoughtChunk:
+		data = chatlog.Reasoning{Text: u.Content.Text, At: got.At}
+	default:
+		return
+	}
+	if h.newest.Data != nil && h.newest.Data.Kind() == data.Kind() && (u.MessageID == "" || u.MessageID == h.message) {
+		s.Change(chatlog.Append{ID: h.newest.ID, Text: u.Content.Text})
+		return
+	}
+	id := "m/" + h.agent.ID + "/" + itoa(got.End)
+	s.Change(chatlog.Add{ID: id, Data: data})
+	h.newest, h.message = chatlog.Entry{ID: id, Data: data}, u.MessageID
+}
+
+func (h *handler) toolCall(s *step, u *acpconn.ToolCall, at int64) {
+	id := callID(h.agent.ID, u.ToolCallID)
+	call, known := h.run.calls[u.ToolCallID]
+	if !known {
+		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
+	}
+	mergeCall(&call, u, at)
+	h.run.calls[u.ToolCallID] = call
+	if known {
+		s.Change(chatlog.Set{ID: id, Data: call})
+		return
+	}
+	s.Change(chatlog.Add{ID: id, Data: call})
+	h.newest = chatlog.Entry{ID: id, Data: call}
+}
+
+func callID(agent, toolCall string) string { return "c/" + agent + "/" + toolCall }
+
+func (h *handler) pump(s *step, stored []chatlog.Input) error {
+	prompt := s.waiting(acpconn.MethodSessionPrompt)
+	if prompt != nil {
+		if h.cancels == prompt.RPC || h.run == nil {
+			return nil
+		}
+		if !h.run.stopped {
+			interrupt := firstInterrupt(stored)
+			if interrupt == nil {
+				return nil
+			}
+			notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: &interrupt.Author, At: h.c.now()}
+			s.Change(chatlog.Add{ID: "stop/" + interrupt.ID, Data: notice})
+			h.run.stopped = true
+		}
+		h.cancels = prompt.RPC
+		return s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
+	}
+	if len(stored) == 0 || s.session == "" || s.waiting(setupMethods...) != nil {
+		return nil
+	}
+	in := stored[0]
+	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: []acpconn.ContentBlock{acpconn.TextBlock(in.Text)}}, in.ID); err != nil {
+		return err
+	}
+	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+	h.openRun(s, in, h.c.now())
+	return nil
+}
+
+func firstInterrupt(stored []chatlog.Input) *chatlog.Input {
+	for i := range stored {
+		if stored[i].Turn == harness.Interrupt {
+			return &stored[i]
+		}
+	}
+	return nil
+}
+
+func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
+	user := chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}
+	id := "u/" + in.ID
+	s.Change(chatlog.Add{ID: id, Data: user})
+	h.newest = chatlog.Entry{ID: id, Data: user}
+	h.run = &openRun{calls: map[string]chatlog.Call{}}
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func (h *handler) endRun(s *step, got acpconn.Received, end chatlog.End) {
+	end.At = got.At
+	id := "end/" + h.agent.ID + "/" + itoa(got.End)
+	s.Change(chatlog.Add{ID: id, Data: end})
+	h.newest = chatlog.Entry{ID: id, Data: end}
+	h.run = nil
+}
+
+func (r *openRun) unreturned(agent string) []string {
+	var ids []string
+	for toolCall, call := range r.calls {
+		if call.Status == chatlog.CallRunning {
+			ids = append(ids, callID(agent, toolCall))
+		}
+	}
+	return ids
+}
+
+func (h *handler) sync(ctx context.Context, position int64) error {
+	if !h.loaded {
+		h.loaded, h.seen = true, position
+		return h.load(ctx)
+	}
+	if position <= h.seen {
+		return nil
+	}
+	read, err := h.c.log.Changed(ctx, h.seen)
+	if err != nil {
+		return err
+	}
+	for _, e := range read.Entries {
+		h.observe(e)
+	}
+	h.seen = read.Position
+	return nil
+}
+
+func (h *handler) load(ctx context.Context) error {
+	var run []chatlog.Entry
+	before := int64(0)
+	for {
+		page, err := h.c.log.Page(ctx, before, pageSize)
+		if err != nil {
+			return err
+		}
+		h.seen = max(h.seen, page.Position)
+		for i := len(page.Entries) - 1; i >= 0; i-- {
+			e := page.Entries[i]
+			run = append(run, e)
+			switch e.Data.(type) {
+			case chatlog.User, chatlog.End:
+				for j := len(run) - 1; j >= 0; j-- {
+					h.observe(run[j])
+				}
+				return nil
+			}
+		}
+		if len(page.Entries) < pageSize {
+			for j := len(run) - 1; j >= 0; j-- {
+				h.observe(run[j])
+			}
+			return nil
+		}
+		before = page.Entries[0].Seq
+	}
+}
+
+func (h *handler) observe(e chatlog.Entry) {
+	if e.Seq >= h.newest.Seq {
+		h.newest = e
+	}
+	switch d := e.Data.(type) {
+	case chatlog.User:
+		h.run = &openRun{calls: map[string]chatlog.Call{}}
+	case chatlog.End:
+		h.run = nil
+	case chatlog.Notice:
+		if h.run != nil && d.Event == chatlog.NoticeInterrupted {
+			h.run.stopped = true
+		}
+	case chatlog.Call:
+		if toolCall, ok := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ok && h.run != nil {
+			h.run.calls[toolCall] = d
+		}
+	}
+}
+
+func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
+	if u.Kind != nil {
+		c.Tool = toolKind(*u.Kind)
+		c.Name = *u.Kind
+	}
+	if u.Title != nil {
+		c.Title = *u.Title
+	}
+	if c.Name == "" {
+		c.Name = string(c.Tool)
+	}
+	if len(u.RawInput) > 0 && string(u.RawInput) != "{}" {
+		c.Input = u.RawInput
+		if subject := subjectOf(u.RawInput); subject != "" {
+			c.Subject = subject
+		}
+	}
+	if c.Subject == "" && len(u.Locations) > 0 {
+		c.Subject = u.Locations[0].Path
+	}
+	if u.Status != nil {
+		switch *u.Status {
+		case acpconn.ToolCompleted:
+			c.Status, c.Ended = chatlog.CallDone, at
+		case acpconn.ToolFailed:
+			c.Status, c.Ended = chatlog.CallFailed, at
+		default:
+			c.Status = chatlog.CallRunning
+		}
+	}
+	text, diff := contentOf(u.Content)
+	if text != "" {
+		c.Output = bound(text, c.Tool == chatlog.ToolExecute)
+	}
+	if diff != nil {
+		c.Diff = diff
+	}
+}
+
+func toolKind(kind string) chatlog.ToolKind {
+	switch kind {
+	case acpconn.ToolRead:
+		return chatlog.ToolRead
+	case acpconn.ToolEdit, acpconn.ToolDelete, acpconn.ToolMove:
+		return chatlog.ToolEdit
+	case acpconn.ToolExecute:
+		return chatlog.ToolExecute
+	case acpconn.ToolSearch:
+		return chatlog.ToolSearch
+	case acpconn.ToolFetch:
+		return chatlog.ToolFetch
+	}
+	return chatlog.ToolOther
+}
+
+var subjectKeys = []string{"command", "file_path", "path", "pattern", "url", "query"}
+
+func subjectOf(raw json.RawMessage) string {
+	var args map[string]any
+	if json.Unmarshal(raw, &args) != nil {
+		return ""
+	}
+	for _, key := range subjectKeys {
+		if s, ok := args[key].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func contentOf(content []acpconn.ToolCallContent) (string, *chatlog.Diff) {
+	var text strings.Builder
+	var diff *chatlog.Diff
+	for _, c := range content {
+		switch {
+		case c.Type == "content" && c.Content != nil && c.Content.Type == "text":
+			text.WriteString(c.Content.Text)
+		case c.Type == "diff":
+			diff = diffOf(c)
+		}
+	}
+	return text.String(), diff
+}
+
+func diffOf(c acpconn.ToolCallContent) *chatlog.Diff {
+	var removed []string
+	if c.OldText != nil && *c.OldText != "" {
+		removed = strings.Split(strings.TrimSuffix(*c.OldText, "\n"), "\n")
+	}
+	var added []string
+	if c.NewText != "" {
+		added = strings.Split(strings.TrimSuffix(c.NewText, "\n"), "\n")
+	}
+	d := &chatlog.Diff{Added: len(added), Removed: len(removed)}
+	var patch []string
+	for _, l := range removed {
+		patch = append(patch, "-"+l)
+	}
+	for _, l := range added {
+		patch = append(patch, "+"+l)
+	}
+	if len(patch) > patchLines {
+		patch, d.Truncated = patch[:patchLines], true
+	}
+	d.Patch = strings.Join(patch, "\n")
+	return d
+}
+
+func bound(text string, tail bool) chatlog.Output {
+	r := []rune(text)
+	if len(r) <= outputMax {
+		return chatlog.Output{Text: text}
+	}
+	if tail {
+		return chatlog.Output{Text: string(r[len(r)-outputMax:]), Truncated: true}
+	}
+	return chatlog.Output{Text: string(r[:outputMax]), Truncated: true}
+}

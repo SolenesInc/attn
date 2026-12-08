@@ -19,7 +19,7 @@ import (
 	creackpty "github.com/creack/pty"
 	"github.com/victorarias/attn/internal/ghosttyvt"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
@@ -565,7 +565,7 @@ func titleSignalsOfLaunch(kind harness.TitleKind, agent string) harness.TitleKin
 	if kind != harness.TitlesNone {
 		return kind
 	}
-	if facts, ok := builtin.FactsFor(agent); ok {
+	if facts, ok := builtinfacts.FactsFor(agent); ok {
 		return facts.Signals.Titles
 	}
 	return harness.TitlesNone
@@ -573,7 +573,7 @@ func titleSignalsOfLaunch(kind harness.TitleKind, agent string) harness.TitleKin
 
 func launchAgent(agent string, external bool) (string, error) {
 	a := strings.TrimSpace(strings.ToLower(agent))
-	if a == "shell" || external || builtin.Has(a) {
+	if a == "shell" || external || builtinfacts.Has(a) {
 		return a, nil
 	}
 	return "", fmt.Errorf("a launch of agent %q has no command to run", agent)

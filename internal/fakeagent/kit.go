@@ -42,6 +42,8 @@ type Kit struct {
 	nextServerBoot   func()
 	nextVersionProbe func()
 	fakes            []*fake
+	acpReads         map[string]chan ACPRead
+	acpCounts        map[string]int
 	servers          []*fake
 	failures         []string
 	headless         chan *HeadlessTask
@@ -92,6 +94,7 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	for _, h := range []Harness{Claude, Codex, Plug, Sigma, SampleServer} {
 		links[string(h)] = binary
 	}
+	links[ScriptedACPAgentName] = binary
 	if realClaude != "" {
 		delete(links, string(Claude))
 	}
@@ -119,6 +122,39 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	return k
 }
 
+// AwaitACPRead is the next prompt or cancel, by its method, that a scripted ACP agent of the world read.
+func (k *Kit) AwaitACPRead(method string) ACPRead {
+	k.t.Helper()
+	select {
+	case read := <-k.acpReadsOf(method):
+		return read
+	case <-time.After(HangGuard):
+		k.t.Fatalf("no scripted ACP agent read %s within %s", method, HangGuard)
+		return ACPRead{}
+	}
+}
+
+// ACPReadCount is how many times the scripted ACP agents of the world read method so far.
+func (k *Kit) ACPReadCount(method string) int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.acpCounts[method]
+}
+
+func (k *Kit) acpReadsOf(method string) chan ACPRead {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.acpReads == nil {
+		k.acpReads, k.acpCounts = map[string]chan ACPRead{}, map[string]int{}
+	}
+	reads, ok := k.acpReads[method]
+	if !ok {
+		reads = make(chan ACPRead, 64)
+		k.acpReads[method] = reads
+	}
+	return reads
+}
+
 func (k *Kit) Env() []string {
 	return []string{
 		"ATTN_TOOL_HOME=" + k.cfg.ToolHome,
@@ -127,6 +163,7 @@ func (k *Kit) Env() []string {
 		"ATTN_CLAUDE_EXECUTABLE=" + k.claude,
 		"ATTN_CODEX_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Codex)),
 		"ATTN_SIGMA_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Sigma)),
+		"ATTN_CLAUDE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, ScriptedACPAgentName),
 		"SIGMA_HOME=" + appServerHome(filepath.Dir(k.cfg.Control), Sigma),
 		"ATTN_SAMPLE_SERVER_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(SampleServer)),
 		"SAMPLE_SERVER_HOME=" + appServerHome(filepath.Dir(k.cfg.Control), SampleServer),
@@ -351,6 +388,16 @@ func (k *Kit) accept() {
 
 func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 	switch method {
+	case methodACPRead:
+		var read ACPRead
+		if err := json.Unmarshal(params, &read); err != nil {
+			return err
+		}
+		reads := k.acpReadsOf(read.Method)
+		k.mu.Lock()
+		k.acpCounts[read.Method]++
+		k.mu.Unlock()
+		reads <- read
 	case methodLaunched:
 		if err := json.Unmarshal(params, &f.launch); err != nil {
 			return err

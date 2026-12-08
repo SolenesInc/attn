@@ -15,11 +15,21 @@ import (
 )
 
 type chatRow struct {
-	Tag   string `json:"_tag"`
-	Entry int64  `json:"entry"`
-	Work  string `json:"work"`
-	Kind  string `json:"kind"`
-	Of    struct {
+	Tag       string `json:"_tag"`
+	ID        string `json:"id"`
+	Entry     int64  `json:"entry"`
+	Work      string `json:"work"`
+	Kind      string `json:"kind"`
+	Text      string `json:"text"`
+	Event     string `json:"event"`
+	Status    string `json:"status"`
+	Outcome   string `json:"outcome"`
+	Message   string `json:"message"`
+	RequestID string `json:"requestId"`
+	Withdrawn []struct {
+		Text string `json:"text"`
+	} `json:"withdrawn"`
+	Of struct {
 		Data json.RawMessage `json:"data"`
 	} `json:"of"`
 }
@@ -222,38 +232,53 @@ func TestWithChatAgentsOffACourierSendsEachSmallChangeWithoutWaitingForAcknowled
 }
 
 func TestAResumedCourierResendsWhatTheScreenReceivedButNeverAppliedAsItsStreamGoesOn(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.ack(screen.next().N)
-	server.ToolCall(conversation, bashCall("the same output each time"))
-	screen.ack(screen.next().N)
-	applied, held := screen.n, len(screen.rows)
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			sender := w.App()
+			session := fake.idle(t, w, app)
+			screen := watchChat(t, app, session, "screen-1", nil)
+			screen.ack(screen.next().N)
+			opened := len(screen.rows)
+			fake.activity(t, w, sender, session)
+			for len(screen.rows) < opened+fake.activityRows {
+				screen.ack(screen.next().N)
+			}
+			applied, held := screen.n, len(screen.rows)
 
-	server.ToolCall(conversation, bashCall("the same output each time"))
-	if unapplied := screen.received(); unapplied.N != applied+1 {
-		t.Fatalf("the change after n %d came as n %d", applied, unapplied.N)
-	}
-	app.Close()
-	server.ToolCall(conversation, bashCall("the same output each time"))
+			fake.activity(t, w, sender, session)
+			if unapplied := screen.received(); unapplied.N != applied+1 {
+				t.Fatalf("the change after n %d came as n %d", applied, unapplied.N)
+			}
+			app.Close()
+			fake.activity(t, w, sender, session)
 
-	back := screen.resumeOn(w.App(), session)
-	gap := back.next()
-	if gap.N != applied+1 || gap.Fresh {
-		t.Fatalf("the resumed courier sent n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, applied+1)
-	}
-	back.ack(gap.N)
-	for len(back.rows) < held+4 {
-		back.ack(back.next().N)
-	}
-	if got, want := len(back.rows), held+4; got != want || !slices.IsSorted(back.entries()) {
-		t.Errorf("after resuming from n %d the screen inflated %d rows, entries %v, want %d in order", applied, got, back.entries(), want)
-	}
-	last := back.n
-	server.ToolCall(conversation, bashCall("after the return"))
-	if after := back.next(); after.N != last+1 || len(back.rows) != held+6 {
-		t.Errorf("the resumed courier went on with n %d and %d rows, want n %d and %d rows", after.N, len(back.rows), last+1, held+6)
+			back := screen.resumeOn(w.App(), session)
+			gap := back.next()
+			if gap.N != applied+1 || gap.Fresh {
+				t.Fatalf("the resumed courier sent n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, applied+1)
+			}
+			back.ack(gap.N)
+			for len(back.rows) < held+2*fake.activityRows {
+				back.ack(back.next().N)
+			}
+			if got, want := len(back.rows), held+2*fake.activityRows; got != want || !slices.IsSorted(back.entries()) {
+				t.Errorf("after resuming from n %d the screen inflated %d rows, entries %v, want %d in order", applied, got, back.entries(), want)
+			}
+			last := back.n
+			fake.activity(t, w, sender, session)
+			if after := back.next(); after.N != last+1 {
+				t.Errorf("the resumed courier went on with n %d, want n %d", after.N, last+1)
+			}
+			for len(back.rows) < held+3*fake.activityRows {
+				back.ack(back.n)
+				back.next()
+			}
+			if got, want := len(back.rows), held+3*fake.activityRows; got != want || !slices.IsSorted(back.entries()) {
+				t.Errorf("the resumed courier went on to %d rows, entries %v, want %d in order", got, back.entries(), want)
+			}
+		})
 	}
 }
 

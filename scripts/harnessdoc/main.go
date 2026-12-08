@@ -89,7 +89,7 @@ func generate(path string) error {
 
 	host := &stubHost{}
 	servers := appserver.New(host)
-	harnesses := builtin.All(func(string) harness.Host { return host }, servers)
+	harnesses := builtin.All(func(string) harness.Host { return host }, servers, builtin.Chats{})
 	slices.SortFunc(harnesses, func(a, b harness.Harness) int {
 		return strings.Compare(a.Facts().ID, b.Facts().ID)
 	})

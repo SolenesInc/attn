@@ -6,14 +6,14 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
 var errNoCurrentSession = errors.New("not showing a session")
 
 func currentSession(c *client.Client) (protocol.SessionID, error) {
-	terminalID, err := harness.ResolveTerminalFromEnv(builtin.CallerEnvs()...)
+	terminalID, err := harness.ResolveTerminalFromEnv(builtinfacts.CallerEnvs()...)
 	if err != nil {
 		return "", err
 	}

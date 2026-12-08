@@ -17,7 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -334,7 +334,7 @@ func (h hostTerminals) Start(ctx context.Context, spec harness.TerminalSpec) err
 		agent = string(spec.ID)
 	}
 	env := []string{"ATTN_TERMINAL_ID=", "ATTN_SESSION_ID=", "ATTN_AGENT="}
-	for _, key := range harness.CallerEnvKeys(builtin.CallerEnvs()...) {
+	for _, key := range harness.CallerEnvKeys(builtinfacts.CallerEnvs()...) {
 		env = append(env, key+"=")
 	}
 	env = append(env, spec.Env...)

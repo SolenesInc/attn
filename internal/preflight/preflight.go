@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/config"
-	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -262,7 +262,7 @@ func headlessTasksSummary(health daemonHealth, healthErr error) string {
 func checkLaunchAgent(launch Launch, agents []harness.Descriptor, agentsErr error, add func(Check)) *harness.Descriptor {
 	name := launch.Agent.Value
 	if agentsErr != nil {
-		facts, ok := builtin.FactsFor(name)
+		facts, ok := builtinfacts.FactsFor(name)
 		if !ok {
 			add(warn("launch.agent", fmt.Sprintf("daemon could not list its agents (%v), so preflight cannot tell whether a plugin provides agent %q", agentsErr, name), "Start this instance's daemon from this build and rerun preflight."))
 			return nil

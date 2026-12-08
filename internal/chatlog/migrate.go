@@ -9,12 +9,15 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync"
 )
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-var migrationName = regexp.MustCompile(`^([0-9]{16})_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$`)
+var migrationName = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^([0-9]{16})_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$`)
+})
 
 type migration struct {
 	version int64
@@ -28,7 +31,7 @@ func migrations() ([]migration, error) {
 	}
 	var all []migration
 	for _, f := range files {
-		parts := migrationName.FindStringSubmatch(f.Name())
+		parts := migrationName().FindStringSubmatch(f.Name())
 		if parts == nil {
 			return nil, fmt.Errorf("chatlog: malformed migration name %q", f.Name())
 		}

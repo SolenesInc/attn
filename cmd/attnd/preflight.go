@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/preflight"
 )
 
@@ -147,7 +147,7 @@ options:
 }
 
 func builtinHarnesses() string {
-	names := builtin.IDs()
+	names := builtinfacts.IDs()
 	slices.Sort(names)
 	return strings.Join(names, ", ")
 }

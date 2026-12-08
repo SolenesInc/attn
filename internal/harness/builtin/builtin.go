@@ -2,57 +2,32 @@
 package builtin
 
 import (
-	"strings"
-
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/appserver"
+	"github.com/victorarias/attn/internal/harness/internal/acp"
+	"github.com/victorarias/attn/internal/harness/internal/acpdef"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
 	"github.com/victorarias/attn/internal/harness/internal/plugin"
 	"github.com/victorarias/attn/internal/harness/internal/sigma"
+	"github.com/victorarias/attn/internal/harnesshost"
 )
 
-// All are the built-in harnesses, their servers bound on servers.
-func All(host func(owner string) harness.Host, servers *appserver.Client) []harness.Harness {
-	return []harness.Harness{claude.New(host("")), codex.New(host), sigma.New(host(""), servers)}
+// Chats are what the chat harnesses share: the harness hosts their agents run in and the chat log, each made on
+// first use.
+type Chats struct {
+	Hosts func() (*harnesshost.Hosts, error)
+	Log   func() (*chatlog.Log, error)
 }
 
-func FactsFor(id harness.ID) (harness.Facts, bool) {
-	id = strings.TrimSpace(strings.ToLower(id))
-	for _, f := range allFacts() {
-		if f.ID == id {
-			return f, true
-		}
+// All are the built-in harnesses, their servers bound on servers and their chats kept by chats.
+func All(host func(owner string) harness.Host, servers *appserver.Client, chats Chats) []harness.Harness {
+	all := []harness.Harness{claude.New(host("")), codex.New(host), sigma.New(host(""), servers)}
+	for _, def := range acpdef.Definitions {
+		all = append(all, acp.New(def, host(""), acp.Deps{Hosts: chats.Hosts, Log: chats.Log}))
 	}
-	return harness.Facts{}, false
-}
-
-func Has(id harness.ID) bool {
-	_, ok := FactsFor(id)
-	return ok
-}
-
-func IDs() []harness.ID {
-	all := allFacts()
-	ids := make([]harness.ID, len(all))
-	for i, f := range all {
-		ids[i] = f.ID
-	}
-	return ids
-}
-
-func allFacts() []harness.Facts {
-	return []harness.Facts{claude.Facts(), codex.Facts(), sigma.Facts()}
-}
-
-func CallerEnvs() []harness.CallerEnv {
-	var callers []harness.CallerEnv
-	for _, f := range allFacts() {
-		if caller := f.Caller; caller != (harness.CallerEnv{}) {
-			callers = append(callers, caller)
-		}
-	}
-	return callers
+	return all
 }
 
 // PluginHarnesses are the harnesses of the agents plugins register.

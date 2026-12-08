@@ -19,7 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
@@ -330,7 +330,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	if err != nil {
 		return nil, err
 	}
-	if builtin.Has(agent) {
+	if builtinfacts.Has(agent) {
 		if err := d.requireCatalogAgent(context.Background(), protocol.Deref(msg.Host), agent, "", true); err != nil {
 			return nil, err
 		}

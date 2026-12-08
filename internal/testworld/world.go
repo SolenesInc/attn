@@ -432,6 +432,17 @@ func (w *World) CodexServer() *fakeagent.CodexServer {
 	return w.kit.CodexServer()
 }
 
+// AwaitACPRead is the next prompt or cancel, by its method, that a scripted ACP agent of the world read.
+func (w *World) AwaitACPRead(method string) fakeagent.ACPRead {
+	w.T.Helper()
+	return w.kit.AwaitACPRead(method)
+}
+
+// ACPReadCount is how many times the scripted ACP agents of the world read method so far.
+func (w *World) ACPReadCount(method string) int {
+	return w.kit.ACPReadCount(method)
+}
+
 func (w *World) AppServer(h fakeagent.Harness) *fakeagent.AppServer {
 	w.T.Helper()
 	return w.kit.AppServer(h)

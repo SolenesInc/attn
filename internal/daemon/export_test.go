@@ -48,6 +48,7 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 	if gardenClock != nil {
 		d.gardenNow = gardenClock
 	}
+	d.harnessHostBinary = os.Getenv("ATTN_TEST_PTY_HOST")
 	switch onHost := os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != ""; {
 	case terminals != nil:
 		d.ptyBackend = terminals

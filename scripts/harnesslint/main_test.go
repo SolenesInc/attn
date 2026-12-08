@@ -4,11 +4,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 )
 
 func TestBuiltinHarnessIDsMatchRegistry(t *testing.T) {
-	registered := builtin.IDs()
+	registered := builtinfacts.IDs()
 	want := make([]string, len(registered))
 	for i, id := range registered {
 		want[i] = string(id)
@@ -17,6 +17,6 @@ func TestBuiltinHarnessIDsMatchRegistry(t *testing.T) {
 	slices.Sort(want)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
-		t.Fatalf("builtinHarnessIDs %v does not match builtin.IDs() %v", got, want)
+		t.Fatalf("builtinHarnessIDs %v does not match builtinfacts.IDs() %v", got, want)
 	}
 }

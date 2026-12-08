@@ -55,8 +55,8 @@ func Run(t *testing.T, registered []harness.Harness, table []Row) {
 			if facts.ServerTerminal != nil {
 				anchor = facts.ServerTerminal(Profile)
 			}
-			if facts.Chat && (anchor == "" || facts.Recovery != harness.ByServer || !facts.ConversationIsSession) {
-				t.Errorf("the adapter %q states its sessions are chats, which run on its server, without a server terminal, recovery by server and a conversation that is the session", facts.ID)
+			if facts.Chat && (facts.Recovery != harness.ByServer || !facts.ConversationIsSession) {
+				t.Errorf("the adapter %q states its sessions are chats, which no terminal runs, without recovery by server and a conversation that is the session", facts.ID)
 			}
 			if anchor != row.ServerTerminal {
 				t.Errorf("the adapter %q anchors a server session's monitor on %q, want %q", facts.ID, anchor, row.ServerTerminal)

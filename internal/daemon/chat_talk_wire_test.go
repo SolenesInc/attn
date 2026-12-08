@@ -22,64 +22,82 @@ func requireTalked(t *testing.T, what string, r protocol.ChatResultMessage) {
 	}
 }
 
-func TestWordsSentTwiceUnderOneRequestReachTheChatOnceAndWordsSentWhileItWorksSteerTheRun(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-	sent := protocol.SessionID(session)
+func TestWordsSentTwiceUnderOneRequestReachTheChatOnceAndWordsSentWhileItWorksGoToItsRun(t *testing.T) {
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session := fake.idle(t, w, app)
+			sent := protocol.SessionID(session)
 
-	words := protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "find the flaky checkout test"}
-	requireTalked(t, "the first send", talkToChat(app, "words-1", words))
-	prompted := server.Prompted(conversation)
-	if prompted.Text != words.Text || prompted.AuthorID == "" || prompted.AuthorID == "attn" {
-		t.Fatalf("the chat got %q from %q, want the user's words", prompted.Text, prompted.AuthorID)
-	}
-	requireTalked(t, "the same send again", talkToChat(app, "words-1", words))
-	if got := server.Submissions(conversation); got != 1 {
-		t.Fatalf("a send made twice under one request reached the chat %d times, want once", got)
-	}
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+			held, release := fake.held(t)
+			words := protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: held}
+			requireTalked(t, "the first send", talkToChat(app, "words-1", words))
+			if got := fake.prompted(t, w, session); got != words.Text {
+				t.Fatalf("the chat got %q, want the user's words", got)
+			}
+			requireTalked(t, "the same send again", talkToChat(app, "words-1", words))
+			if got := fake.taken(w, session); got != 1 {
+				t.Fatalf("a send made twice under one request reached the chat %d times, want once", got)
+			}
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 
-	steer := protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "only the payment step"}
-	requireTalked(t, "a send while the chat works", talkToChat(app, "words-2", steer))
-	if got := server.Prompted(conversation); got.Text != steer.Text || !got.Steer {
-		t.Fatalf("words sent while the chat worked reached it as %+v, want them steering the run", got)
+			steer := protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "only the payment step"}
+			requireTalked(t, "a send while the chat works", talkToChat(app, "words-2", steer))
+			fake.steered(t, w, session, steer.Text, release)
+		})
 	}
 }
 
 func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContinueRunsItAgain(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	sent := protocol.SessionID(session)
-	waiting := "only the payment step"
-	requireTalked(t, "a send while the chat works", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: waiting}))
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.next()
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session := fake.idle(t, w, app)
+			sent := protocol.SessionID(session)
+			held, _ := fake.held(t)
+			requireTalked(t, "the first send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: held}))
+			fake.prompted(t, w, session)
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+			waiting := "only the payment step"
+			requireTalked(t, "a send while the chat works", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: waiting}))
+			screen := watchChat(t, app, session, "screen-1", nil)
+			screen.next()
 
-	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
-	server.AwaitInterrupted(session)
-	row := screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" })
-	var stop struct {
-		RequestID string `json:"requestId"`
-		Withdrawn []struct {
-			Text string `json:"text"`
-		} `json:"withdrawn"`
-	}
-	if err := json.Unmarshal(row.Of.Data, &stop); err != nil || stop.RequestID != "stop-1" || len(stop.Withdrawn) != 1 || stop.Withdrawn[0].Text != waiting {
-		t.Fatalf("the chat's interrupted row holds %s, want the stop's request and the words that waited", row.Of.Data)
-	}
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			stopping := len(app.Log())
+			requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
+			fake.stopped(t, w, session)
+			request, withdrawn := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" }))
+			if request != "stop-1" || len(withdrawn) != 1 || withdrawn[0] != waiting {
+				t.Fatalf("the chat's stop row names request %q and the words %q, want stop-1 and the words that waited", request, withdrawn)
+			}
+			testworld.AwaitSessionSince(app, stopping, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: sent}))
-	if got := server.Started(session).Continued; got != 1 {
-		t.Fatalf("the chat was continued %d times, want once", got)
-	}
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+			continuing := len(app.Log())
+			requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: sent}))
+			fake.continued(t, w, session)
+			testworld.AwaitSessionSince(app, continuing, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 
-	if r := talkToChat(app, "continue-2", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-2", SessionID: sent}); r.Success || protocol.Deref(r.Error) == "" {
-		t.Fatalf("continuing a chat that works answered %+v, want its server's refusal", r)
+			if r := talkToChat(app, "continue-2", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-2", SessionID: sent}); r.Success || protocol.Deref(r.Error) == "" {
+				t.Fatalf("continuing a chat that was just continued answered %+v, want a refusal", r)
+			}
+		})
 	}
+}
+
+func stopOf(t *testing.T, row chatRow) (string, []string) {
+	t.Helper()
+	if row.Tag == "entry" {
+		if err := json.Unmarshal(row.Of.Data, &row); err != nil {
+			t.Fatalf("the stop row holds %s: %v", row.Of.Data, err)
+		}
+	}
+	var texts []string
+	for _, w := range row.Withdrawn {
+		texts = append(texts, w.Text)
+	}
+	return row.RequestID, texts
 }
 
 func TestMovingAChatsRunToTheBackgroundAnswersTheJobEachCallBecameAndWhyTheRestStayed(t *testing.T) {

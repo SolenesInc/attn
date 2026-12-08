@@ -18,7 +18,7 @@ func (d *Daemon) adapt() {
 	host := d.host(appServerTerminalOwner)
 	d.appServer = appserver.New(host)
 	d.couriers = courier.New(&d.life, hostClock{d: d})
-	d.builtins = builtin.All(d.host, d.appServer)
+	d.builtins = builtin.All(d.host, d.appServer, d.chats())
 	d.pluginHarnesses = builtin.Plugins(host, d.appServer, pluginHost{d})
 }
 

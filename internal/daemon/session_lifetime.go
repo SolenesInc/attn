@@ -14,7 +14,7 @@ import (
 
 func (d *Daemon) lifetime(sessionID protocol.SessionID) harness.Lifetime {
 	agent, lifetime := d.store.SessionLifetime(sessionID)
-	if lifetime == harness.InServer && d.harnessOf(agent).Facts().ServerTerminal == nil {
+	if facts := d.harnessOf(agent).Facts(); lifetime == harness.InServer && facts.ServerTerminal == nil && !facts.Chat {
 		return harness.InTerminal
 	}
 	return lifetime
@@ -36,17 +36,30 @@ func (d *Daemon) conversationShowsInManyTerminals(sessionID protocol.SessionID) 
 	return d.lifetime(sessionID) == harness.InServer
 }
 
+// monitorAnchor is the terminal a server session's monitor is keyed on: its server's terminal, or for a chat whose
+// agent runs in no terminal, a name of its own.
 func (d *Daemon) monitorAnchor(sessionID protocol.SessionID) (harness.TerminalID, bool) {
 	agent, lifetime := d.store.SessionLifetime(sessionID)
 	session := d.store.Get(sessionID)
-	anchor := d.harnessOf(agent).Facts().ServerTerminal
-	if lifetime != harness.InServer || anchor == nil {
+	facts := d.harnessOf(agent).Facts()
+	if lifetime != harness.InServer {
+		return "", false
+	}
+	anchor := facts.ServerTerminal
+	if anchor == nil && facts.Chat {
+		return chatAnchor(sessionID), true
+	}
+	if anchor == nil {
 		return "", false
 	}
 	if session == nil {
 		return "", true
 	}
 	return anchor(session.ProfileID), true
+}
+
+func chatAnchor(sessionID protocol.SessionID) harness.TerminalID {
+	return harness.TerminalID("chat/" + string(sessionID))
 }
 
 func (d *Daemon) admitConversation(session *protocol.Session, conversation string) error {

@@ -18,11 +18,12 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	t.Setenv("ATTN_FAKE_PLUG_DISPLAY_NAME", "House")
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "resume,model_pin,effort_pin,yolo,launch_instructions,state_reporting,pull_request_reporting")
 	t.Setenv(fakeagent.PlugSkillDirsEnv, `[{"home_env":"HOUSE_HOME","default_home":".house"}]`)
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma, fakeagent.Plug)
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma, fakeagent.Plug, fakeagent.ClaudeChat)
 	app := w.App()
 	setSetting(t, app, "sigma_enabled", "true")
+	setSetting(t, app, "chat_agents_enabled", "true")
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		for _, id := range []string{"claude", "codex", "sigma", "house"} {
+		for _, id := range []string{"claude", "codex", "sigma", "house", "claude-chat"} {
 			h, ok := testworld.FindHarness(m.Harnesses, id)
 			if !ok || !h.Offered || h.Installation != protocol.HarnessInstallationInstalled {
 				return false
@@ -61,6 +62,11 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			ServerTerminal: "sigma-server",
 			Offered:        true,
 			OneShot:        true,
+		},
+		{
+			Facts:     harness.Facts{ID: "claude-chat", DisplayName: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ConversationIsSession: true, Chat: true},
+			SkillDirs: []string{home + "/.claude/skills"},
+			Offered:   true,
 		},
 		{
 			Facts: harness.Facts{ID: "house", DisplayName: "House", Options: harness.Options{Resume: true, Yolo: true, InitialPrompt: true, LaunchInstructions: true, ModelPin: true, EffortPin: true},

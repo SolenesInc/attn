@@ -1,0 +1,208 @@
+package fakeagent
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ClaudeChat is the chat harness the fake claude-agent-acp answers for.
+const ClaudeChat = Harness("claude-chat")
+
+// ScriptedACPAgentName is the fake harness command of the chat harnesses: an ACP agent that answers each prompt by
+// its words, so a test steers a turn from the composer.
+//
+//	gate <fifo>      streams a line and starts a call, then holds the turn until a writer opens fifo, which ends
+//	                 both, or attn cancels it
+//	call <n>         makes n calls that each end at once
+//	ask              asks attn's permission and answers with the option attn chose
+//	anything else    answers "you said: <words>"
+//
+// It tells the kit of each session call it reads before it acts on it.
+const ScriptedACPAgentName = "claude-agent-acp"
+
+const methodACPRead = "acp_read"
+
+// ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt or cancel.
+type ACPRead struct {
+	Method string `json:"method"`
+	Text   string `json:"text,omitempty"`
+}
+
+type scriptedACP struct {
+	out     *json.Encoder
+	outMu   sync.Mutex
+	control *rpcPeer
+	pending map[string]chan json.RawMessage
+	cancel  chan struct{}
+	nextID  int
+	mu      sync.Mutex
+}
+
+type acpLine struct {
+	ID     json.RawMessage `json:"id,omitempty"`
+	Method string          `json:"method,omitempty"`
+	Params json.RawMessage `json:"params,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+}
+
+func runScriptedACP() int {
+	cfg, err := loadConfig(programDir())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
+		return 1
+	}
+	control, err := dialControl(cfg, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
+		return 1
+	}
+	a := &scriptedACP{out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1)}
+	reader := bufio.NewReaderSize(os.Stdin, 1<<20)
+	for {
+		raw, err := reader.ReadBytes('\n')
+		if len(raw) == 0 && err != nil {
+			return 0
+		}
+		var l acpLine
+		if json.Unmarshal(raw, &l) != nil {
+			continue
+		}
+		a.handle(l)
+	}
+}
+
+func (a *scriptedACP) tell(read ACPRead) {
+	_ = a.control.call(context.Background(), methodACPRead, read, nil)
+}
+
+func (a *scriptedACP) send(v any) {
+	a.outMu.Lock()
+	defer a.outMu.Unlock()
+	_ = a.out.Encode(v)
+}
+
+func (a *scriptedACP) reply(id json.RawMessage, result any) {
+	a.send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+func (a *scriptedACP) update(session string, update map[string]any) {
+	a.send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": session, "update": update}})
+}
+
+func (a *scriptedACP) say(session, text string) {
+	a.update(session, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}})
+}
+
+func (a *scriptedACP) handle(l acpLine) {
+	switch {
+	case l.Method == "" && l.ID != nil:
+		a.mu.Lock()
+		answer := a.pending[string(l.ID)]
+		delete(a.pending, string(l.ID))
+		a.mu.Unlock()
+		if answer != nil {
+			answer <- l.Result
+		}
+	case l.Method == "initialize":
+		a.reply(l.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "sessionCapabilities": map[string]any{"resume": map[string]any{}}}, "authMethods": []any{}})
+	case l.Method == "session/new":
+		a.tell(ACPRead{Method: l.Method})
+		a.reply(l.ID, map[string]any{"sessionId": "fake-" + strconv.Itoa(os.Getpid())})
+	case l.Method == "session/resume" || l.Method == "session/load":
+		a.tell(ACPRead{Method: l.Method})
+		a.reply(l.ID, map[string]any{})
+	case l.Method == "session/cancel":
+		a.tell(ACPRead{Method: l.Method})
+		select {
+		case a.cancel <- struct{}{}:
+		default:
+		}
+	case l.Method == "session/prompt":
+		var p struct {
+			SessionID string `json:"sessionId"`
+			Prompt    []struct {
+				Text string `json:"text"`
+			} `json:"prompt"`
+		}
+		_ = json.Unmarshal(l.Params, &p)
+		var words []string
+		for _, block := range p.Prompt {
+			words = append(words, block.Text)
+		}
+		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, "")})
+		go a.turn(l.ID, p.SessionID, strings.Join(words, ""))
+	case l.ID != nil:
+		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32601, "message": "no " + l.Method}})
+	}
+}
+
+func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
+	ended := func(reason string) {
+		a.reply(id, map[string]any{"stopReason": reason, "usage": map[string]any{"inputTokens": 10, "outputTokens": 5, "totalTokens": 15}})
+	}
+	select {
+	case <-a.cancel:
+	default:
+	}
+	command, arg, _ := strings.Cut(words, " ")
+	switch command {
+	case "gate":
+		a.say(session, "before the gate")
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "gate", "title": "wait at the gate", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
+		opened := make(chan struct{})
+		go func() {
+			if f, err := os.Open(arg); err == nil {
+				f.Close()
+			}
+			close(opened)
+		}()
+		select {
+		case <-a.cancel:
+			ended("cancelled")
+			return
+		case <-opened:
+		}
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "gate", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
+		a.say(session, "after the gate")
+		ended("end_turn")
+	case "call":
+		n, _ := strconv.Atoi(arg)
+		for i := range n {
+			call := "call-" + strconv.Itoa(i) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+			a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": call, "title": "read a file", "kind": "read", "status": "in_progress", "rawInput": map[string]any{"path": "f" + strconv.Itoa(i)}})
+			a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
+		}
+		a.say(session, "made "+arg+" calls")
+		ended("end_turn")
+	case "ask":
+		a.mu.Lock()
+		a.nextID++
+		ask := json.RawMessage(strconv.Itoa(a.nextID))
+		answer := make(chan json.RawMessage, 1)
+		a.pending[string(ask)] = answer
+		a.mu.Unlock()
+		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": "ask"}, "options": []any{
+			map[string]any{"optionId": "no", "name": "No", "kind": "reject_once"},
+			map[string]any{"optionId": "once", "name": "Once", "kind": "allow_once"},
+			map[string]any{"optionId": "always", "name": "Always", "kind": "allow_always"},
+		}}})
+		var chosen struct {
+			Outcome struct {
+				OptionID string `json:"optionId"`
+			} `json:"outcome"`
+		}
+		_ = json.Unmarshal(<-answer, &chosen)
+		a.say(session, "allowed "+chosen.Outcome.OptionID)
+		ended("end_turn")
+	default:
+		a.say(session, "you said: "+words)
+		ended("end_turn")
+	}
+}

@@ -179,6 +179,14 @@ func (b *WorkerBackend) ValidateSharedCandidate(ctx context.Context, explicit bo
 	return nil
 }
 
+// LaunchArtifact is the shared PTY host build that new hosts run, checked first if no build has passed yet.
+func (b *WorkerBackend) LaunchArtifact(ctx context.Context) (ptyhost.Artifact, error) {
+	if err := b.RequireLaunchableHost(ctx); err != nil {
+		return ptyhost.Artifact{}, err
+	}
+	return b.launchArtifact()
+}
+
 func (b *WorkerBackend) promoteSharedArtifact(artifact ptyhost.Artifact) {
 	b.artifactMu.Lock()
 	previous := b.pinned.ID

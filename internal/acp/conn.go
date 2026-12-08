@@ -5,11 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/stepclock"
 )
+
+// RetryTimer names the wait before a chat opens its connection again after Run failed with an error other than ErrEnded.
+const RetryTimer stepclock.Name = "acp-chat-retry"
 
 // ErrEnded: the agent exited, or its host is gone, and the chat log holds everything its journal said.
 var ErrEnded = errors.New("acp: the agent ended")
@@ -22,8 +27,14 @@ type Agent struct {
 
 func (a Agent) dir() string { return a.Host.AgentDir(a.ID) }
 
-// journal names the agent's journal in chatlog.Mark.Host, so a chat's next agent reads its own journal from 0.
-func (a Agent) journal() string { return a.Host.Incarnation() + "/" + a.ID }
+// Journal names the agent's journal in chatlog.Mark.Host, so a chat's next agent reads its own journal from 0.
+func (a Agent) Journal() string { return a.Host.Incarnation() + "/" + a.ID }
+
+// JournalOf splits what Journal named into the host's incarnation and the agent's id.
+func JournalOf(mark string) (incarnation, agent string, ok bool) {
+	incarnation, agent, ok = strings.Cut(mark, "/")
+	return incarnation, agent, ok && incarnation != "" && agent != ""
+}
 
 // Handler turns what the agent said into the chat log's changes and the lines attn owes the agent.
 type Handler interface {
@@ -138,7 +149,7 @@ func (c *Conn) Run(ctx context.Context) error {
 			return err
 		}
 		offset := int64(0)
-		if head.Journal.Host == c.agent.journal() {
+		if head.Journal.Host == c.agent.Journal() {
 			offset = head.Journal.Offset
 		}
 		journal := harnesshost.JournalPath(c.agent.dir())
@@ -259,7 +270,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	}
 	batch := step.batch
 	if len(lines) > 0 {
-		batch.Journal = &chatlog.Mark{Host: c.agent.journal(), Offset: lines[len(lines)-1].End}
+		batch.Journal = &chatlog.Mark{Host: c.agent.Journal(), Offset: lines[len(lines)-1].End}
 	}
 	batch.Passed, batch.Answered = passed, answered
 	if ended {

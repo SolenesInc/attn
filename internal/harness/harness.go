@@ -273,7 +273,7 @@ type Facts struct {
 	ConversationIsSession bool
 	// ScrollToBottom is the input that brings the harness's own scrolled view back to its latest output after a client scrolled it with wheel reports; "" when it has none, and the client sends as many wheel-downs as it sent wheel-ups.
 	ScrollToBottom string
-	// Chat: every session is a chat. Its launch starts its conversation on the harness's server, no terminal ever runs it, and a desktop shows it in a chat pane.
+	// Chat: every session is a chat. Its launch starts its conversation on the harness's server or in the harness host, no terminal ever runs it, and a desktop shows it in a chat pane.
 	Chat bool
 	// ServerTerminal is the terminal a session's monitor is anchored on while its conversation runs in the harness's server. Nil for a harness with no server.
 	ServerTerminal func(profile string) TerminalID

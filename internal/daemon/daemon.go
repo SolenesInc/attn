@@ -182,6 +182,8 @@ type Daemon struct {
 	warningsMu              sync.RWMutex
 	ptyBackend              ptybackend.Backend
 	sharedPTYHost           *ptybackend.WorkerBackend
+	harnessHostBinary       string
+	chatAgents              chatAgents
 	upgradingMu             sync.Mutex
 	upgradingWorkers        map[harness.TerminalID]chan struct{}
 	ptyRecovered            chan struct{}
@@ -1704,6 +1706,7 @@ func (d *Daemon) stop() {
 
 	d.stopInbox()
 	d.stopAutoSettleTimers()
+	d.closeChatAgents()
 	// Store.Close drains connections and checkpoints the WAL so attn.db alone holds every commit.
 	if d.store != nil {
 		if err := d.store.Close(); err != nil {
