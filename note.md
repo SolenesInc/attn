@@ -1,0 +1,1 @@
+Fixes the outpost artifact stack test, which read the `receiver` event that landing 4 added to `/events` as a version.
