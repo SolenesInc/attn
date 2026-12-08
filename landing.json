@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "4318f9dadc903a2fb02f7d2b82698bda0c812437",
+  "head": "b5e1367f42c69abf0f008466be56de21b6f830be",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 62.731,
+    "ranOn": "b5e1367f42c69abf0f008466be56de21b6f830be"
+  },
+  "noMediaReason": "no visual surface: a host process mode and Go packages, nothing wired into the app",
+  "recordings": []
+}
