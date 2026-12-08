@@ -24,6 +24,7 @@ const (
 	TypesFile  = "types.yaml"
 	ServerFile = "server.yaml"
 
+	// Claude Code 2.1.340 cuts MCP server instructions at 4,096 characters; a 3,958-character tool description arrives whole.
 	MaxUpfrontChars = 4096
 )
 
