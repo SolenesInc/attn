@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "0928487a4729ebc410a4a38e72b0954803b7b20d",
+  "head": "5318948ed4f3c695e8547533937c240def56c757",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 24.037,
+    "ranOn": "5318948ed4f3c695e8547533937c240def56c757"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestEveryCommandStartsWithoutPayingForInitItNeverUses",
+    "owner": "s-3aeydt"
+  },
+  "recordings": []
+}
