@@ -96,6 +96,7 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	}
 	links[ScriptedACPAgentName] = binary
 	links[CodexACPAgentName] = binary
+	links[OpenCodeACPAgentName] = binary
 	for name := range recordedACPAgents {
 		links[name] = binary
 	}

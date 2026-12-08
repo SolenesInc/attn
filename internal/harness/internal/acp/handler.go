@@ -35,9 +35,10 @@ type handler struct {
 	turned     bool
 	background bool
 
-	calls     map[string]chatlog.Call
-	afterStop bool
-	last      int64
+	calls      map[string]chatlog.Call
+	afterStop  bool
+	last       int64
+	unprompted bool
 }
 
 type openRun struct {
@@ -200,11 +201,10 @@ func (h *handler) loadSession(session string) acpconn.LoadSessionParams {
 // its definition names. Each session call carries them, because an agent that resumes in a new process builds its
 // system prompt from that call alone.
 func (h *handler) instructions(tools []acpconn.MCPServer) (*acpconn.SystemPrompt, map[string]any) {
-	path := h.c.h.def.InstructionsMeta
-	if h.caps.SessionCapabilities.SystemPrompt == nil && len(path) == 0 {
-		h.c.h.host.Logf("%s: chat %s: the agent takes no system prompt, so it starts without attn's instructions", h.c.h.def.ID, h.c.id)
+	if !h.takesInstructionsInSession() {
 		return nil, nil
 	}
+	path := h.c.h.def.InstructionsMeta
 	text := h.c.h.host.Sessions().Instructions(h.c.id, len(tools) > 0)
 	if text == "" {
 		return nil, nil
@@ -217,6 +217,29 @@ func (h *handler) instructions(tools []acpconn.MCPServer) (*acpconn.SystemPrompt
 		meta = map[string]any{path[i]: meta}
 	}
 	return nil, meta
+}
+
+func (h *handler) takesInstructionsInSession() bool {
+	return h.caps.SessionCapabilities.SystemPrompt != nil || len(h.c.h.def.InstructionsMeta) > 0
+}
+
+// promptInstructions put attn's launch instructions in front of the first prompt an agent session takes, for an agent
+// that takes them in no session call (F26). Only an agent with attn's tools gets them, since they say what the tools
+// are for.
+func (h *handler) promptInstructions() []acpconn.ContentBlock {
+	if !h.unprompted || h.takesInstructionsInSession() {
+		return nil
+	}
+	tools := h.tools()
+	if len(tools) == 0 {
+		h.c.h.host.Logf("%s: chat %s: the agent takes no system prompt and no attn tools, so it starts without attn's instructions", h.c.h.def.ID, h.c.id)
+		return nil
+	}
+	text := h.c.h.host.Sessions().Instructions(h.c.id, true)
+	if text == "" {
+		return nil
+	}
+	return []acpconn.ContentBlock{acpconn.TextBlock(text)}
 }
 
 // tools are attn's MCP server for this chat alone, named again on each session call because the agent keeps none
@@ -456,7 +479,8 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	if interrupt := firstInterrupt(stored); interrupt != nil {
 		in = *interrupt
 	}
-	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: []acpconn.ContentBlock{acpconn.TextBlock(in.Text)}}, in.ID); err != nil {
+	prompt := append(h.promptInstructions(), acpconn.TextBlock(in.Text))
+	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
 		return err
 	}
 	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
@@ -550,6 +574,7 @@ func (h *handler) load(ctx context.Context) error {
 		return err
 	}
 	h.background = background
+	h.unprompted = true
 	var run []chatlog.Entry
 	before := int64(0)
 	for {
@@ -600,10 +625,12 @@ func (h *handler) observe(e chatlog.Entry) {
 	case chatlog.End:
 		h.run = nil
 		h.afterStop = d.Outcome == chatlog.Interrupted
+		h.unprompted = d.StopReason == stopUnsent
 	case chatlog.Notice:
 		if h.run != nil && d.Event == chatlog.NoticeInterrupted {
 			h.run.stopped = true
 		}
+		h.unprompted = h.unprompted || d.Event == chatlog.NoticeReset
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {
 			h.run = &openRun{own: true}

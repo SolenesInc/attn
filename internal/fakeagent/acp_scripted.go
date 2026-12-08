@@ -28,6 +28,14 @@ const CodexChat = Harness("codex-chat")
 // recorded. No other Codex turn was recorded, so other prompts get the scripted answers.
 const CodexACPAgentName = "codex-acp"
 
+// OpenCode is the chat harness the fake opencode answers for.
+const OpenCode = Harness("opencode")
+
+// OpenCodeACPAgentName is the fake opencode: the scripted ACP agent, answering initialize and session/new with the
+// lines of journals/opencode.journal, attn's journal of OpenCode 2.4.5 with no sign-in. No OpenCode turn was recorded,
+// so prompts get the scripted answers.
+const OpenCodeACPAgentName = "opencode"
+
 // codexACPJournal is the spike's Codex journals cut to the exchanges attn sends, with the agent's session id written
 // as @session@.
 //
@@ -171,8 +179,8 @@ type acpLine struct {
 
 func runScriptedACP(name string) int {
 	recorded := map[string]acpExchange{}
-	if name == CodexACPAgentName {
-		script, err := parseACPJournal(name, codexACPJournal)
+	if journal, ok := handshakeJournal(name); ok {
+		script, err := parseACPJournal(name, journal)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 			return 1
@@ -214,6 +222,19 @@ func runScriptedACP(name string) int {
 		}
 		a.handle(l)
 	}
+}
+
+// handshakeJournal is the journal a scripted agent that stands for a real one answers from, with the agent's session
+// id written as @session@.
+func handshakeJournal(name string) ([]byte, bool) {
+	switch name {
+	case CodexACPAgentName:
+		return codexACPJournal, true
+	case OpenCodeACPAgentName:
+		journal, err := recordedJournals.ReadFile("journals/opencode.journal")
+		return journal, err == nil
+	}
+	return nil, false
 }
 
 func (a *scriptedACP) tell(read ACPRead) {
@@ -311,7 +332,7 @@ func (a *scriptedACP) handle(l acpLine) {
 			words = append(words, block.Text)
 		}
 		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, "")})
-		go a.turn(l.ID, p.SessionID, strings.Join(words, ""))
+		go a.turn(l.ID, p.SessionID, words[len(words)-1])
 	case l.ID != nil:
 		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32601, "message": "no " + l.Method}})
 	}

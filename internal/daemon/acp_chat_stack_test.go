@@ -356,3 +356,42 @@ func TestWhatAStoppedRunSendsWhileTheDaemonIsDownLandsOnceAndTheChatTakesTheNext
 		t.Fatalf("after the restart the chat's rows are %q, want %q", got, want)
 	}
 }
+
+func TestAnOpenCodeChatGivesAttnsInstructionsToTheFirstPromptOfEachSessionThroughADaemonRestartAndAStartOver(t *testing.T) {
+	t.Parallel()
+	s, _, session := acpChatStack(t, fakeagent.OpenCode)
+	created := s.AwaitACPRead("session/new").Session
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app := s.App()
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+
+	talkUntilIdle(t, app, session, "words-1", "forget")
+	if first := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(first, "attn_record") || !strings.HasSuffix(first, "forget") {
+		t.Fatalf("the first prompt after a daemon restart is %q, want attn's launch instructions in front of the words", first)
+	}
+	held, _ := acpChatFake(fakeagent.OpenCode).held(t)
+	requireTalked(t, "a held send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: held}))
+	if next := s.AwaitACPRead(acpPrompt).Text; next != held {
+		t.Fatalf("the second prompt of the session is %q, want the words alone", next)
+	}
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	s.FireTimers(acp.RetryTimer)
+	killing := len(app.Log())
+	s.KillHarnessHosts()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
+	testworld.AwaitSessionSince(app, killing, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+
+	rows := talkUntilIdle(t, app, session, "words-3", "are you there?")
+	if fresh := s.AwaitACPRead("session/new").Session; fresh == created {
+		t.Fatalf("the new agent took session %q again after it refused to resume it", fresh)
+	}
+	if next := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(next, "attn_record") || !strings.HasSuffix(next, "are you there?") {
+		t.Fatalf("the first prompt of the session the chat started over in is %q, want attn's launch instructions in front of the words", next)
+	}
+	if last := rows[len(rows)-1]; last.Text != "you said: are you there?" {
+		t.Fatalf("the chat ends with %+v, want the answer in the new session", last)
+	}
+}

@@ -58,8 +58,9 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 	}
 }
 
-// The fake plays opencode.journal: OpenCode 2.4.5 answering initialize and session/new with no sign-in.
-func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndNoInstructions(t *testing.T) {
+// The fake answers initialize and session/new with opencode.journal, OpenCode 2.4.5 with no sign-in, and each prompt
+// as the scripted agent does.
+func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndAttnsInstructionsInFrontOfItsFirstPromptOnly(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.OpenCode, "")
@@ -70,6 +71,19 @@ func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndNoInstructions(t *testing.T) {
 	}
 	if rows := idleRows(t, app, session, 0); len(rows) != 0 {
 		t.Fatalf("a chat opened with no words shows %q", rowTexts(rows))
+	}
+
+	mark := sendToChat(t, app, session, "words-1", "hello")
+	if first := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(first, "attn_record") || !strings.HasSuffix(first, "hello") {
+		t.Fatalf("OpenCode's first prompt is %q, want attn's launch instructions in front of the words", first)
+	}
+	idleRows(t, app, session, mark)
+	mark = sendToChat(t, app, session, "words-2", "again")
+	if next := w.AwaitACPRead(acpPrompt).Text; next != "again" {
+		t.Fatalf("OpenCode's second prompt is %q, want the words alone, since its session took the instructions", next)
+	}
+	if got, want := strings.Join(rowTexts(idleRows(t, app, session, mark)), " | "), "user: hello | assistant: you said: hello | user: again | assistant: you said: again"; got != want {
+		t.Fatalf("the chat's rows are %q, want %q without attn's instructions", got, want)
 	}
 }
 

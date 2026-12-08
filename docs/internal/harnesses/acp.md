@@ -8,14 +8,15 @@ itself, so attn opens no run for what one sends with no prompt open
 cannot tell an idle agent from one whose command still runs, and keeps each
 agent while its chat is open (`MarksBackground`). Rules for adding claims:
 [Harness behavior](../harnesses.md). Versions are agy's, OpenCode's and
-pi-acp's. The fake plays attn's own journal of each
-(`internal/fakeagent/journals/`).
+pi-acp's. The fake plays attn's own journal of agy and
+Pi, and answers OpenCode's handshake from its journal and its prompts as the
+scripted agent does (`internal/fakeagent/journals/`).
 
 | | agy | OpenCode | Pi |
 |---|---|---|---|
 | Command | `agy acp` | `opencode acp` | `pi-acp`, which runs `pi` over pi's own RPC |
 | attn's tools | yes, over HTTP | yes, over HTTP | none |
-| attn's instructions | under `_meta` | none | none |
+| attn's instructions | under `_meta` | in front of a session's first prompt | none |
 | Skill folder attn fills | `~/.agents/skills` | `~/.agents/skills` | `~/.agents/skills` |
 | Own work | no | not measured | not measured |
 | Stops when idle | no | no | no |
@@ -55,11 +56,13 @@ pi-acp's. The fake plays attn's own journal of each
 
 ## OpenCode
 
-- **Tools, no instructions:** `initialize` states `mcpCapabilities.http`,
-  no `systemPrompt`, and `_meta.steering` `[2.4.5]`. attn gives it its
-  HTTP server, and it lists attn's tools after `session/new` with no turn.
-  It has no way to take launch instructions, so attn gives none and logs
-  that it took none.
+- **Tools, and instructions in the first prompt:** `initialize` states
+  `mcpCapabilities.http`, no `systemPrompt`, and `_meta.steering`
+  `[2.4.5]`. attn gives it its HTTP server, and it lists attn's tools after
+  `session/new` with no turn. It has no way to take launch instructions in
+  a session call, so attn puts them in front of the first prompt each of its
+  sessions takes: a new chat's, and the first after a start-over. A resumed
+  session took them already. Whether OpenCode follows them was not measured.
 - **No sign-in needed to open:** `initialize` and `session/new` answer
   with no account; a prompt needs `opencode auth login` `[2.4.5]`. No
   sign-in exists for a test account, so no live turn was run.

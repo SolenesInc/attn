@@ -12,9 +12,8 @@ import (
 
 // The chat harnesses the fake plays a recorded journal for.
 const (
-	Agy      = Harness("agy")
-	OpenCode = Harness("opencode")
-	Pi       = Harness("pi")
+	Agy = Harness("agy")
+	Pi  = Harness("pi")
 )
 
 //go:embed journals/*.journal
@@ -22,7 +21,7 @@ var recordedJournals embed.FS
 
 // recordedACPAgents are the harness commands the fake plays attn's own journal of a real agent for, by the name it
 // runs under.
-var recordedACPAgents = map[string]string{"agy": "agy.journal", "opencode": "opencode.journal", "pi-acp": "pi.journal"}
+var recordedACPAgents = map[string]string{"agy": "agy.journal", "pi-acp": "pi.journal"}
 
 func runRecordedACP(journal string) int {
 	data, err := recordedJournals.ReadFile(path.Join("journals", journal))
