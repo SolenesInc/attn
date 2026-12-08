@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Generated types job fails: harnessdoc links ghosttyvt cgo through harnesshost -> ptyworker/ptyhost",
+  "at": "2026-12-08T06:05:43.713Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/ptyworker/protocol.go",
+    "line": 9
+  },
+  "culprit": "5fb8121e03472f6adb0fa97759ad9e8f16299783"
+}
