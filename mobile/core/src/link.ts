@@ -23,6 +23,7 @@ export const homeAskMentionsApi = 9
 export const homeForgetApi = 13
 export const homePushBellApi = 16
 export const homePushReconcileApi = 17
+export const homeArtifactsApi = 18
 const outputFrame = 0x01
 const firstRetryMs = 100
 const maxRetryMs = 10_000
@@ -128,8 +129,13 @@ export type OpenTerminal = {
 
 export type OpenTerminalOn = (request: TerminalRequest, sink: TerminalSink) => OpenTerminal
 
+export type ArtifactChange = { readonly version: number; readonly withdrawn: boolean }
+
+type ArtifactChanged = { readonly artifactId: string } & ArtifactChange
+
 export type Link = Omit<Socket, 'send'> & {
   readonly openTerminal: (terminalId: string, request: TerminalRequest, sink: TerminalSink) => OpenTerminal
+  readonly watchArtifact: (artifactId: string, changed: (change: ArtifactChange) => void) => () => void
 }
 
 // The credit a phone grants each terminal: four Cloud Relay messages in flight, and always room for a whole screen.
@@ -177,6 +183,7 @@ const openSocket = (
   pairing: Pairing | undefined,
   onEvent: (event: LinkEvent) => void,
   onTerminal: (event: TerminalEvent) => void,
+  onArtifact: (event: ArtifactChanged) => void,
   onEnd: (reason: string, final: boolean, revoked: boolean) => void,
 ): Socket => {
   const url = phoneAddress(home)
@@ -340,6 +347,12 @@ const openSocket = (
         return onEvent({ _tag: 'SeedChanged', seedId: event.seed_id })
       case 'push_prefs':
         return onEvent({ _tag: 'PushPrefs', pushPrefs: event.push_prefs })
+      case 'artifact_changed':
+        return onArtifact({
+          artifactId: event.artifact_id,
+          version: event.version,
+          withdrawn: event.withdrawn ?? false,
+        })
       case 'seed_detail':
       case 'seed_error':
       case 'seed_result':
@@ -348,6 +361,8 @@ const openSocket = (
       case 'ask_seed_mentions_result':
       case 'ask_image_chunk':
       case 'ask_image_error':
+      case 'artifact_chunk':
+      case 'artifact_error':
       case 'crew_start_result':
       case 'pairing_revoke_result':
       case 'push_bell_set_result':
@@ -467,6 +482,9 @@ export const runLink = (
   let closed = false
   let api = 0
   const terminals = new Map<string, Attached>()
+  const artifacts = new Map<string, Set<(change: ArtifactChange) => void>>()
+  const openArtifact = (artifactId: string) =>
+    api >= homeArtifactsApi && socket?.send({ cmd: 'artifact_open', artifact_id: artifactId })
 
   const attach = (terminalId: string, attached: Attached) =>
     api >= homeTerminalApi &&
@@ -512,8 +530,12 @@ export const runLink = (
           if (api < homeTerminalApi) attached.sink.failed(olderHome(home.homeName))
           else attach(terminalId, attached)
         }
+        for (const artifactId of artifacts.keys()) openArtifact(artifactId)
       },
       onTerminal,
+      ({ artifactId, ...change }) => {
+        for (const changed of artifacts.get(artifactId) ?? []) changed(change)
+      },
       (reason, final, revoked) => {
         api = 0
         if (closed) return
@@ -531,9 +553,23 @@ export const runLink = (
       closed = true
       clearTimeout(retry)
       terminals.clear()
+      artifacts.clear()
       socket?.close()
     },
     request: (command) => socket!.request(command),
+    watchArtifact: (artifactId, changed) => {
+      const watchers = artifacts.get(artifactId) ?? new Set()
+      if (watchers.size === 0) {
+        artifacts.set(artifactId, watchers)
+        openArtifact(artifactId)
+      }
+      watchers.add(changed)
+      return () => {
+        if (!watchers.delete(changed) || watchers.size > 0 || artifacts.get(artifactId) !== watchers) return
+        artifacts.delete(artifactId)
+        if (api >= homeArtifactsApi) socket?.send({ cmd: 'artifact_close', artifact_id: artifactId })
+      }
+    },
     openTerminal: (terminalId, request, sink) => {
       const attached: Attached = { request, sink }
       terminals.set(terminalId, attached)
@@ -582,6 +618,7 @@ export const pairWithHome = (
           reject(new Error(`${home.homeName} is offline; open attn on it and scan again`))
         }
       },
+      () => {},
       () => {},
       (reason) => reject(new Error(reason)),
     )

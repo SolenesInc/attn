@@ -110,6 +110,40 @@ export const Side = (h: H) => h.view.style({ alignItems: 'flex-end', gap: 2 })
 export const Chevron = (h: H, palette: Palette) =>
   h.text.prop('importantForAccessibility', 'no').style({ fontSize: 20, color: palette.muted }).children('›')
 
+const barLooks = {
+  key: { box: { flex: 1, minWidth: 0 }, text: { fontFamily: 'monospace' } },
+  hide: { box: { flexGrow: 0, flexShrink: 0, paddingHorizontal: 10 }, text: { fontWeight: '600' } },
+} as const
+
+export const BarButton = (
+  h: H,
+  palette: Palette,
+  look: keyof typeof barLooks,
+  label: string,
+  onPress: AppMessage,
+  disabled: boolean,
+) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { backgroundColor: palette.line } } })
+    .key(label)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .style({
+      ...barLooks[look].box,
+      paddingVertical: 10,
+      alignItems: 'center',
+      borderRadius: 8,
+      backgroundColor: palette.surface,
+      opacity: disabled ? 0.4 : 1,
+    })
+    .children(
+      h.text
+        .prop('numberOfLines', 1)
+        .prop('adjustsFontSizeToFit', true)
+        .style({ ...barLooks[look].text, fontSize: 14, color: palette.text })
+        .children(label),
+    )
+
 export const QuietButton = (h: H, palette: Palette, label: string, onPress: AppMessage, disabled = false) =>
   Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.5 }, hitSlop: 8 } })
     .prop('accessibilityRole', 'button')

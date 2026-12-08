@@ -33,7 +33,8 @@ import {
 } from './model'
 import { Owner, answeringOf, askMarkdowns, askRowOf, draftOf, imageKey, replyFailure } from './Owner'
 import { Page, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter, zoomWidths } from './Page'
-import { AppRoute, mounted, navigationOf, showRoot } from './routes'
+import { AppRoute, mounted, navigationOf, openArtifact, showRoot } from './routes'
+import { artifactLink } from './artifactPage'
 import { Phone } from './Phone'
 import {
   Alert,
@@ -357,6 +358,7 @@ export const AskScreen = (
   open: OpenAsk,
   now: number,
   age: (since: number, now: number) => string,
+  shows: 'whole ask' | 'questions' = 'whole ask',
 ) => {
   const row = open.row
   if (!row) {
@@ -391,6 +393,7 @@ export const AskScreen = (
           if (!active.has(part.question.key)) return []
           return [QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now)]
         }
+        if (shows === 'questions') return []
         return [
           part.amendedAt === null
             ? Markdown(h, context, part.markdown ?? '').key(`part/${partIndex}`)
@@ -409,13 +412,17 @@ export const AskScreen = (
     .prop('testID', 'ask-screen')
     .style({ gap: 14, paddingTop: 4 })
     .children(
-      ask.re ? Follows(h, palette, context, ask.re, open.followsOpen, now, age) : null,
+      ask.re && shows === 'whole ask'
+        ? Follows(h, palette, context, ask.re, open.followsOpen, now, age)
+        : null,
       h.text
         .prop('accessibilityRole', 'header')
         .prop('accessibilityLabel', plainInline(ask.subject))
         .style({ fontSize: 22, fontWeight: '700', color: palette.text })
         .children(...InlineMarkdown(h, context, ask.subject)),
-      Muted(h, palette, `${row.from} · ${where(row.pairing)} · ${age(ask.createdAt, now)}`),
+      shows === 'whole ask'
+        ? Muted(h, palette, `${row.from} · ${where(row.pairing)} · ${age(ask.createdAt, now)}`)
+        : null,
       ask.stranded && !ask.reply
         ? h.text
             .prop('testID', 'ask-stranded')
@@ -496,7 +503,7 @@ const galleryOf = (owner: OwnerModel, asked: Asked, src: string): Zoom | null =>
   return at < 0 ? null : { kind: 'gallery', pictures: pictures.map(({ url, name }) => ({ url, name })), at }
 }
 
-const askContext = (
+export const askContext = (
   owner: OwnerModel,
   copied: Copied | null,
   mentions: ReadonlyArray<typeof SeedMention.Type>,
@@ -614,6 +621,10 @@ export const Ask = Native.component({
     const asked = $.props
     const key = askKey(asked.pairingId, asked.askId)
     switch (message._tag) {
+      case 'PressedLink': {
+        const artifact = artifactLink(message.url)
+        return artifact ? $.run(openArtifact({ ...asked, ...artifact })) : $.send(Owner, message)
+      }
       case 'Mounted': {
         const refreshed = refreshMentions(owner, asked, $.model.mentions)
         const seen = $.evolve({

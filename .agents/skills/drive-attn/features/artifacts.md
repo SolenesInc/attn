@@ -12,6 +12,7 @@ fetching from the home over the bridge and keeps no copy. Off by default behind
 - `artifact-publish`: fold a file's relative images, stylesheets, scripts, audio and video into one file and publish it, or a new version of it. The same bytes add nothing. A publish with no states or width keeps the last version's. Above 12 MiB is refused, above 2 MiB warns.
 - `artifact-list`, `artifact-show`: the profile's artifacts with their sizes; one artifact with its versions. Both, and withdraw, work with the setting off, so the user can reclaim the bytes.
 - `artifact-withdraw`: the publisher, the tender of the owner seed or the user withdraws an artifact and its bytes.
+- `artifact-phone`: from api 18, a link to an artifact in an ask opens it full screen on a paired phone. The phone reads the latest version in 40 KiB `artifact_get` chunks, 16 in flight, and keeps that version: while it holds the artifact open (`artifact_open` until `artifact_close` or the connection ends) the home sends `artifact_changed` on each new version and on withdraw, and a newer one shows "New version <n>", which loads it and keeps the link's state. The page loads at `https://<id>/` with the policy the home sends as a meta tag and a viewport of the design width. A key row sends ←↑↓→, Space, Enter and Esc to the page, and Answer opens the ask's questions over it. Above 12 MiB, on a load failure, with the setting off or for an artifact of another profile the screen shows why instead of a page.
 - `artifact-host`: `/` serves the latest version, `/v/<n>` version n, `/events` an event stream with one `version` event per new version and `withdrawn` at the end.
 
 ## How to get to it
@@ -23,6 +24,7 @@ fetching from the home over the bridge and keeps no copy. Off by default behind
 ### People
 
 - A browser at `http://<id>.localhost:<daemon port>/` on the home or an outpost.
+- On a paired phone, a link to `attn://artifact/<id>` in an ask (`mobile/app/src/ArtifactScreen.ts`, `internal/daemon/home_gateway_artifacts.go`).
 
 ### Triggers
 
@@ -37,4 +39,4 @@ Preconditions: a named instance (`make install INSTANCE=<name>`), `./attn settin
 3. Publishing the same file again prints `unchanged`; changing it and publishing prints version 2, and a held `curl -N .../events` prints `event: version` with `data: 2`.
 4. `attn artifact withdraw <name>` makes the address answer 410.
 
-Tests: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/artifacts_outpost_stack_test.go`, `internal/artifactsnap/artifactsnap_test.go`.
+Tests: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/home_gateway_artifacts_wire_test.go`, `mobile/app/src/Artifacts.play.test.ts`, `internal/daemon/artifacts_outpost_stack_test.go`, `internal/artifactsnap/artifactsnap_test.go`.
