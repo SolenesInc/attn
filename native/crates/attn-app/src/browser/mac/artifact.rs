@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_foundation::{NSData, NSDictionary, NSHTTPURLResponse, NSObject, NSString, ns_string};
 use objc2_web_kit::{
     WKNavigationAction, WKNavigationActionPolicy, WKNavigationType, WKURLSchemeHandler,
@@ -141,7 +141,7 @@ impl ArtifactBytes {
 
 /// What the daemon answered: its status, headers by lower-case name, and body.
 struct Answer {
-    status: u16,
+    status: i16,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
