@@ -467,7 +467,7 @@ describe('asks on the phone', () => {
               },
               { markdown: null, question: choiceQuestion },
             ]),
-            files: [{ text: 'notes/plan.md', machine: '', path: '/srv/shop/notes/plan.md' }],
+            files: [{ text: 'notes/plan.md', machine: '', path: '/srv/shop/notes/plan.md', view: false }],
             commands: [
               { text: 'far:/srv/shop', machine: 'far', path: '/srv/shop' },
               { text: 'local:/tmp/app', machine: '', path: '/tmp/app' },
@@ -497,7 +497,7 @@ describe('asks on the phone', () => {
             },
             { markdown: null, question: choiceQuestion },
           ]),
-          files: [{ text: 'notes/plan.md', machine: 'far', path: '/far/shop/notes/plan.md' }],
+          files: [{ text: 'notes/plan.md', machine: 'far', path: '/far/shop/notes/plan.md', view: false }],
         }
         yield* arrive(w, personal, [planned])
         yield* openFirstAsk(w)
@@ -507,6 +507,27 @@ describe('asks on the phone', () => {
           yield* w.prop(role('link', 'the guide'), 'accessibilityHint'),
           'https://example.com/guide',
         )
+      }),
+    ),
+  )
+
+  it.effect('says a linked view opens in attn on the computer and leaves the ask to answer here', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const switcher = {
+          ...ask('a-flow', 1, [
+            { markdown: 'Try [the switcher](switcher.md), then pick.', question: null },
+            { markdown: null, question: choiceQuestion },
+          ]),
+          files: [{ text: 'switcher.md', machine: 'far', path: '/far/shop/switcher.md', view: true }],
+        }
+        yield* arrive(w, personal, [switcher])
+        yield* openFirstAsk(w)
+        yield* w
+          .expect(testId('ask-view'))
+          .toHaveText('the switcher far · /far/shop/switcher.md (a view: open it in attn on your computer)')
+        yield* w.expect(role('link', 'the switcher')).toBeAbsent()
+        yield* w.expect(role('radio', /^Postgres/)).toExist()
       }),
     ),
   )

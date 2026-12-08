@@ -10,6 +10,7 @@ import { monospace, type H, type Palette } from './ui'
 import { diagramPage, webView } from './WebView'
 
 export type Place = { readonly machine: string; readonly path: string }
+export type LinkedFile = Place & { readonly view: boolean }
 
 export type ImageShown =
   | { readonly status: 'loading' }
@@ -32,7 +33,7 @@ export type MarkdownContext = {
   readonly diagram: (code: string) => DiagramState
   readonly mentions: SeedMentionIndex | null
   readonly openMention: ((seedId: string) => AppMessage) | null
-  readonly files: ReadonlyMap<string, Place>
+  readonly files: ReadonlyMap<string, LinkedFile>
   readonly commands: {
     readonly place: (address: string) => Place | null
     readonly copied: (text: string) => { readonly failure: string | null } | null
@@ -117,11 +118,19 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     const file = context.files.get(href)
     if (file)
       return h.text
-        .prop('testID', 'ask-file')
+        .prop('testID', file.view ? 'ask-view' : 'ask-file')
         .children(
           ...inlineChildren(node, true, images),
           ' ',
           h.text.style({ ...monospace, fontSize: 13 }).children(placeText(file)),
+          ...(file.view
+            ? [
+                ' ',
+                h.text
+                  .style({ fontSize: 13, color: palette.muted })
+                  .children('(a view: open it in attn on your computer)'),
+              ]
+            : []),
         )
     const label = textOf(node)
     return h.text

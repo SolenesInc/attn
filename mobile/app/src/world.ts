@@ -319,7 +319,8 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
   ...(ask.tooLarge === null
     ? {}
     : { too_large_bytes: ask.tooLarge.bytes, max_frame_bytes: ask.tooLarge.limit }),
-  files: ask.files.map((file) => ({ ...file })),
+  files: ask.files.map(({ text, machine, path }) => ({ text, machine, path })),
+  views: ask.files.filter((file) => file.view).map((file) => file.text),
   commands: ask.commands.map((command) => ({ ...command })),
   ...(ask.runsAt === null ? {} : { runs_at: { ...ask.runsAt } }),
   ...(ask.commandBlocks === null
