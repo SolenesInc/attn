@@ -1,0 +1,1 @@
+The Mac app places a hosted web page (a browser tile or an artifact) with one keyed element read instead of listing every element, so the placement that follows each commit costs a lookup per page. Moves the Rune pin to add `Tx::read_element(key)`.
