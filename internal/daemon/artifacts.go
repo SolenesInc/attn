@@ -174,17 +174,32 @@ func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a com
 	return found.explain(result, nil)
 }
 
-// callerOwners lists who may own the session's artifacts, the owner of a new one first: the seed it tends, then the
-// session, whose artifacts from before it tended the seed keep their names.
+// callerOwners lists who may own the session's artifacts, the owner of a new one first: the seed it tends (its stake,
+// else the one seed it claimed), then the seeds it tends besides, then the session, whose artifacts from before it
+// tended a seed keep their names. A session that claimed several seeds and holds no stake owns its new artifacts itself.
 func (d *Daemon) callerOwners(session protocol.SessionID) ([]store.ArtifactOwner, error) {
 	if session == "" {
 		return nil, command.Refuse(command.CodeUsage, "an artifact belongs to the seed a session tends or to the session; run this from an agent's session, or pass --session")
 	}
-	owners := []store.ArtifactOwner{}
-	if seed, ok := d.tendedStakeOf(session); ok {
-		owners = append(owners, store.ArtifactOwner{SeedID: seed.ID})
+	tended, err := d.seedsTendedBy(command.Caller{Session: session})
+	if err != nil {
+		return nil, err
 	}
-	return append(owners, store.ArtifactOwner{SessionID: string(session)}), nil
+	seeds := []store.ArtifactOwner{}
+	stake, staked := d.tendedStakeOf(session)
+	if staked {
+		seeds = append(seeds, store.ArtifactOwner{SeedID: stake.ID})
+	}
+	for _, id := range tended {
+		if !staked || id != stake.ID {
+			seeds = append(seeds, store.ArtifactOwner{SeedID: id})
+		}
+	}
+	itself := store.ArtifactOwner{SessionID: string(session)}
+	if !staked && len(seeds) > 1 {
+		return append([]store.ArtifactOwner{itself}, seeds...), nil
+	}
+	return append(seeds, itself), nil
 }
 
 func (d *Daemon) liveArtifactNamed(session protocol.SessionID, name string) (store.Artifact, store.ArtifactOwner, error) {

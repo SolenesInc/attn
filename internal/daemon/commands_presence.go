@@ -38,19 +38,34 @@ func (d *Daemon) presenceWithSeeds(c command.Caller) (protocol.PresenceResult, e
 			}
 		}
 	}
-	msg := seedListRequest{Cmd: cmdSeedList}
-	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
-		return protocol.PresenceResult{}, err
-	}
-	listed, err := d.seedList(&msg)
+	tended, err := d.seedsTendedBy(c)
 	if err != nil {
 		return protocol.PresenceResult{}, err
 	}
-	for _, seed := range listed.Seeds {
-		if seed.Tender != nil && protocol.Deref(seed.Tender.SessionID) == c.Session && seed.Status == garden.StatusGrowing && !slices.Contains(result.SeedIds, seed.ID) {
-			result.SeedIds = append(result.SeedIds, seed.ID)
+	for _, id := range tended {
+		if !slices.Contains(result.SeedIds, id) {
+			result.SeedIds = append(result.SeedIds, id)
 		}
 	}
 	return result, nil
+}
+
+// seedsTendedBy lists the growing seeds the caller's session tends, by delegation or by claiming them.
+func (d *Daemon) seedsTendedBy(c command.Caller) ([]string, error) {
+	msg := seedListRequest{Cmd: cmdSeedList}
+	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
+	if err := d.scoped(&msg, msg.Cmd); err != nil {
+		return nil, err
+	}
+	listed, err := d.seedList(&msg)
+	if err != nil {
+		return nil, err
+	}
+	tended := []string{}
+	for _, seed := range listed.Seeds {
+		if seed.Tender != nil && protocol.Deref(seed.Tender.SessionID) == c.Session && seed.Status == garden.StatusGrowing {
+			tended = append(tended, seed.ID)
+		}
+	}
+	return tended, nil
 }

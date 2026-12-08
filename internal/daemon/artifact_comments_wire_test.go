@@ -177,3 +177,39 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 		t.Fatalf("a phone of another profile commenting answered %+v, want no artifact %s", result, launcher)
 	}
 }
+
+func TestASessionThatClaimsASeedPublishesNewVersionsOfTheSeedsArtifacts(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "artifacts_enabled", "true")
+	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a := artifactWorld{t: t, w: w}
+	cwd := registerDelegationCaller(t, w, cli, "caller")
+	seed := plantDelegationSeed(t, cli, "caller", "Lay out the launcher")
+	first, err := cli.Delegate(delegateAtSeed("caller", cwd, seed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(first.SessionID))
+	published, err := a.publish(string(first.SessionID), "launcher.html", "<!doctype html><p>Two layouts</p>", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	claimer := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	w.Launched(claimer)
+	awaitClaudeAtItsPrompt(app, claimer)
+	var tended map[string]any
+	if err := cli.RunCommand("seed tend", protocol.SessionID(claimer), map[string]any{"seed": seed, "force": true}, &tended); err != nil {
+		t.Fatal(err)
+	}
+	again, err := a.publish(claimer, "launcher.html", "<!doctype html><p>Two layouts, closer</p>", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Artifact.ID != published.Artifact.ID || again.Artifact.Version != 2 {
+		t.Fatalf("the seed's new tender publishing launcher made %s version %d, want %s version 2", again.Artifact.ID, again.Artifact.Version, published.Artifact.ID)
+	}
+}
