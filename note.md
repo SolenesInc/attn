@@ -1,0 +1,1 @@
+A Claude chat over ACP now runs on an outpost with the outpost's daemon as its owner: the home sees the chat's state, watches it by courier across the bridge, and loses no row when the bridge drops or the outpost's daemon restarts in a turn. Behind `chat_agents_enabled`, off by default.
