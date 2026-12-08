@@ -34,13 +34,14 @@ type chat struct {
 	log   *chatlog.Chat
 	store *chatlog.Log
 
-	mu      sync.Mutex
-	agent   *acpconn.Agent
-	ending  bool
-	again   bool
-	closing bool
-	stops   map[string]bool
-	resting stepclock.Timer
+	mu        sync.Mutex
+	agent     *acpconn.Agent
+	ending    bool
+	again     bool
+	closing   bool
+	stops     map[string]bool
+	stoppedAt time.Time
+	resting   stepclock.Timer
 
 	reportMu sync.Mutex
 	reported int64
@@ -287,11 +288,52 @@ func (c *chat) report(position int64, working, turned bool) {
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
 }
 
-// interrupt stops the chat's run as the person: the inputs it had not sent come back in one interrupted notice, and
-// the agent's run is cancelled by the next step of its connection.
+// holding says whether attn's input waits out the person's stop; the person's own words end the wait.
+func (c *chat) holding(thePersons bool) (stoppedAt time.Time, holds bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if thePersons {
+		c.stoppedAt = time.Time{}
+		return time.Time{}, false
+	}
+	return c.stoppedAt, !c.stoppedAt.IsZero() && c.h.host.Clock().Now().Sub(c.stoppedAt) < harness.StopHold
+}
+
+func (c *chat) resumeInput() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stoppedAt = time.Time{}
+}
+
+// tookAs is how a run takes an input of turn now: an interrupt that meets a run with no interrupt ahead of it stops the
+// run and starts the next one; anything else waits for the run to end.
+func (c *chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUse, error) {
+	if turn != harness.Interrupt {
+		return harness.Queue, nil
+	}
+	running, err := runOpen(ctx, c.log)
+	if err != nil {
+		return harness.Queue, err
+	}
+	stored, err := c.log.Stored(ctx)
+	if err != nil {
+		return harness.Queue, err
+	}
+	if !running || firstInterrupt(stored) != nil {
+		return harness.Queue, nil
+	}
+	return harness.Interrupt, nil
+}
+
+// interrupt stops the chat's run as the person: the inputs it had not sent come back in one interrupted notice, attn's
+// rings among them go back to the inbox, and attn's input waits harness.StopHold. The agent's run is cancelled by the
+// next step of its connection.
 func (c *chat) interrupt(ctx context.Context, request string) error {
 	c.mu.Lock()
 	done := c.stops[request]
+	if !done {
+		c.stoppedAt = c.h.host.Clock().Now()
+	}
 	c.mu.Unlock()
 	if done {
 		return nil
@@ -307,9 +349,13 @@ func (c *chat) interrupt(ctx context.Context, request string) error {
 		}
 		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: c.now()}
 		var moved []chatlog.InputChange
+		var rings []chatlog.Input
 		for _, in := range inputs {
 			moved = append(moved, chatlog.Move{ID: in.ID, To: chatlog.InputWithdrawn})
 			notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text})
+			if in.Ring != nil {
+				rings = append(rings, in)
+			}
 		}
 		if !running && len(moved) == 0 {
 			return nil
@@ -318,12 +364,17 @@ func (c *chat) interrupt(ctx context.Context, request string) error {
 		if errors.Is(err, chatlog.ErrConflict) {
 			continue
 		}
-		if err == nil {
-			c.mu.Lock()
-			c.stops[request] = true
-			c.mu.Unlock()
+		if err != nil {
+			c.resumeInput()
+			return err
 		}
-		return err
+		c.mu.Lock()
+		c.stops[request] = true
+		c.mu.Unlock()
+		for _, in := range rings {
+			c.h.host.Events().Settled(in.ID, *in.Ring, false, nil, nil)
+		}
+		return nil
 	}
 }
 
@@ -389,6 +440,7 @@ func (c *chat) resume(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	c.resumeInput()
 	return c.serve(ctx)
 }
 

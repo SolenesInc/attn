@@ -22,6 +22,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 // MaxBatchLines bounds one batch of journal lines, so a catch-up never holds the writer long enough to stall another
@@ -235,6 +236,8 @@ type Input struct {
 	Text   string
 	Turn   harness.TurnUse
 	State  InputState
+	// Ring is the inbox ring the input carries, which goes back to the inbox if the input is withdrawn.
+	Ring *protocol.InboxRingRecord
 }
 
 // Wait is a call attn made to the agent, named by its JSON-RPC id, and the input it carried, if any.
@@ -451,10 +454,14 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, turn, state)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		ring, err := ringText(in.Ring)
+		if err != nil {
+			return false, err
+		}
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, turn, state, ring)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, turn, string(InputStored), w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, turn, string(InputStored), ring, w.chat)
 		if err != nil {
 			return false, err
 		}
@@ -486,6 +493,25 @@ func (w *writer) one(conflict, query string, args ...any) error {
 }
 
 var turnNames = map[harness.TurnUse]string{harness.Queue: "queue", harness.Steer: "steer", harness.Interrupt: "interrupt"}
+
+func ringText(ring *protocol.InboxRingRecord) (string, error) {
+	if ring == nil {
+		return "", nil
+	}
+	b, err := json.Marshal(ring)
+	return string(b), err
+}
+
+func ringOf(text string) (*protocol.InboxRingRecord, error) {
+	if text == "" {
+		return nil, nil
+	}
+	var ring protocol.InboxRingRecord
+	if err := json.Unmarshal([]byte(text), &ring); err != nil {
+		return nil, fmt.Errorf("chatlog: an input's ring: %w", err)
+	}
+	return &ring, nil
+}
 
 func turnName(t harness.TurnUse) (string, error) {
 	name, ok := turnNames[t]
@@ -603,7 +629,7 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 
 // Stored reads the inputs the chat holds to send, in the order it took them.
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state, ring FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 	if err != nil {
 		return nil, err
 	}
@@ -611,11 +637,14 @@ func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
 	var inputs []Input
 	for rows.Next() {
 		var in Input
-		var turn, state string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &turn, &state); err != nil {
+		var turn, state, ring string
+		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &turn, &state, &ring); err != nil {
 			return nil, err
 		}
 		if in.Turn, err = turnUse(turn); err != nil {
+			return nil, err
+		}
+		if in.Ring, err = ringOf(ring); err != nil {
 			return nil, err
 		}
 		in.State = InputState(state)

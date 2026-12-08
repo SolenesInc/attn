@@ -421,6 +421,9 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 		return nil
 	}
 	in := stored[0]
+	if interrupt := firstInterrupt(stored); interrupt != nil {
+		in = *interrupt
+	}
 	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: []acpconn.ContentBlock{acpconn.TextBlock(in.Text)}}, in.ID); err != nil {
 		return err
 	}

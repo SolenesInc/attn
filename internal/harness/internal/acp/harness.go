@@ -119,17 +119,27 @@ type conversation struct {
 }
 
 // Deliver takes custody of the input (D6): the chat stores it under its id and sends it when the agent can take it.
+// An interrupt that meets a run stops it and starts the next one; a steer waits for the run to end, as a queued input
+// does. After the person's stop, attn's own input waits harness.StopHold unless the person's words come first.
 func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Custody {
 	c, err := cv.h.heldChat(cv.session)
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Turn: in.Turn}}
+	thePersons := in.Voice == harness.VoiceUser && in.Ring == nil
+	if stoppedAt, holds := c.holding(thePersons); holds {
+		return harness.Custody{Outcome: harness.Stopped, At: stoppedAt}
+	}
+	took, err := c.tookAs(ctx, in.Turn)
+	if err != nil {
+		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+	}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Turn: took, Ring: in.Ring}}
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{taken}}); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
 	_ = c.serve(ctx)
-	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now()}
+	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
 }
 
 func (cv conversation) Compact(context.Context, harness.Input) harness.Custody {
