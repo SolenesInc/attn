@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "18e01b4f4bf68148432bd57831e2ed5ff2b393b3",
+  "head": "e02bf06843a1b1986256767ed78dcdc06dd659e7",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 58.669,
+    "ranOn": "e02bf06843a1b1986256767ed78dcdc06dd659e7"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestASteerOrInterruptToAClaudeWhoseModIsNotConnectedWaitsForTheModAndIsNeverTyped",
+    "owner": "s-yc8kms"
+  },
+  "recordings": []
+}
