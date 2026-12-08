@@ -809,9 +809,9 @@ func (d *Daemon) reopenAutomationSession(req automation.WorkRequest, directory s
 	if err := intent.UnattendedLaunch.WithLegacyDefaults().Validate(); err != nil {
 		return fmt.Errorf("reviewer continuity ledger launch contract is invalid: %w", err)
 	}
-	label := automationSessionLabel(req, directory)
+	label := automationSessionLabel(req)
 	_, err := d.reopenSessionRuntime(sessionReopenPlan{
-		SessionID: req.IDs.SessionID, Directory: directory, Title: label,
+		SessionID: req.IDs.SessionID, Directory: directory, UserLabel: label,
 		ProfileID:       req.IDs.ProfileID,
 		LaunchPlacement: launchPlacement{kind: "automation", itemID: strconv.Itoa(req.DefinitionID)},
 	})
@@ -838,7 +838,7 @@ func (d *Daemon) automationSessionLaunch(req automation.WorkRequest, directory, 
 		return "", "", err
 	}
 	prompt := automationSessionPrompt(req.Prompt, inputPath, req.IDs.SeedID, seed.Title, checkIDs, definitionName, pullRequestTarget, pullRequestErr == nil, inAutomationsQueue, d.carriesAgentTools(req.Launch.Agent))
-	return automationSessionLabel(req, directory), prompt, nil
+	return automationSessionLabel(req), prompt, nil
 }
 
 func (d *Daemon) automationDefinitionNow(id int) (name string, inAutomationsQueue bool) {
@@ -851,12 +851,9 @@ func (d *Daemon) automationDefinitionNow(id int) (name string, inAutomationsQueu
 	return definition.Name, json.Unmarshal([]byte(definition.SpecJSON), &spec) == nil && spec.RunsInAutomationsQueue()
 }
 
-func automationSessionLabel(req automation.WorkRequest, directory string) string {
-	label := filepath.Base(directory)
-	if _, reviewLabel, _, ok := automationReviewNames(req); ok {
-		label = reviewLabel
-	}
-	return label
+func automationSessionLabel(req automation.WorkRequest) string {
+	_, reviewLabel, _, _ := automationReviewNames(req)
+	return reviewLabel
 }
 
 func (d *Daemon) startAutomationSession(req automation.WorkRequest, directory, inputPath string) error {

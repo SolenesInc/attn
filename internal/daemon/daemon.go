@@ -1491,11 +1491,6 @@ func (d *Daemon) adoptLiveTerminal(sessionID protocol.SessionID, live liveTermin
 		report.MissingMetadata++
 		return
 	}
-	label := filepath.Base(directory)
-	if label == "" || label == "." || label == string(filepath.Separator) {
-		label = string(sessionID)
-	}
-
 	state, ok := sessionStateFromRecoveredInfo(info, d.signalsOf(harnessID(info.Agent)))
 	if !ok {
 		state = protocol.SessionStateLaunching
@@ -1509,7 +1504,6 @@ func (d *Daemon) adoptLiveTerminal(sessionID protocol.SessionID, live liveTermin
 	}
 	recoveredSession := &protocol.Session{
 		ID:             sessionID,
-		Label:          label,
 		Agent:          harnessID(info.Agent),
 		Directory:      directory,
 		ProfileID:      profile.ID,
@@ -1519,7 +1513,7 @@ func (d *Daemon) adoptLiveTerminal(sessionID protocol.SessionID, live liveTermin
 		LastSeen:       now,
 	}
 	if err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(foregroundCleanupProtection) error {
-		if err := d.store.AddChecked(recoveredSession); err != nil {
+		if err := d.store.AddChecked(recoveredSession, ""); err != nil {
 			return err
 		}
 		return d.placeLaunchedSession(recoveredSession, &launchPlacement{reopen: true}).err
@@ -4131,7 +4125,7 @@ func (d *Daemon) handleInjectTestSession(conn net.Conn, msg *protocol.InjectTest
 			return
 		}
 	}
-	if err := d.store.AddChecked(&msg.Session); err != nil {
+	if err := d.store.AddChecked(&msg.Session, msg.Session.Label); err != nil {
 		d.releaseCrewBindingIfSession(msg.Session.ID)
 		d.sendError(conn, err.Error())
 		return

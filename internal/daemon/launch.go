@@ -221,7 +221,7 @@ func (d *Daemon) resolveLaunchCwd(req *spawnRequest, path string) error {
 	req.cwd = path
 	req.resolvedCwd = path
 	if req.launch.recorded {
-		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req)); err != nil {
+		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req), req.chosenLabel()); err != nil {
 			return fmt.Errorf("record the resolved folder of session %s: %w", req.msg.ID, err)
 		}
 	}
@@ -262,7 +262,7 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 		req.terminal = d.launchTerminal(req)
 	}
 	session := d.spawnSessionRecord(req)
-	if err := d.store.AddCheckedUnlessTeardown(session); err != nil {
+	if err := d.store.AddCheckedUnlessTeardown(session, req.chosenLabel()); err != nil {
 		return &spawnRejection{err: fmt.Errorf("persist session launch intent: %w", err)}
 	}
 	request, err := d.marshalLaunchRequest(req, launchPolicyOf(req.policy))
@@ -577,7 +577,7 @@ func (d *Daemon) prepareRetryLaunch(ctx context.Context, id protocol.SessionID, 
 func (d *Daemon) recordChangedLaunch(req *spawnRequest, was launchRequest) *spawnRejection {
 	request, err := d.marshalLaunchRequest(req, was.Policy)
 	if err == nil {
-		err = d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req))
+		err = d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req), req.chosenLabel())
 	}
 	if err == nil && was.Spawn.Agent != req.msg.Agent {
 		err = d.store.SetSessionLifetime(req.msg.ID, harness.InTerminal)

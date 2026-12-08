@@ -89,6 +89,13 @@ func (d *Daemon) adoptOnHome(ctx context.Context, a harness.Adoption) error {
 	if err := d.applyOutpostCopy(conn.Context(), conn.Peer().HomeID, res.Copy); err != nil {
 		return fmt.Errorf("apply adopted session copy: %w", err)
 	}
+	if res.SessionID == nil || a.Title == "" {
+		return nil
+	}
+	if err := d.store.RecordAdoptedTitle(*res.SessionID, a.Title); err != nil {
+		return err
+	}
+	d.sessionMonitor(*res.SessionID).ReportHarnessTitle(a.Title)
 	return nil
 }
 
@@ -149,7 +156,7 @@ func (d *Daemon) commitLocalAdoption(a harness.Adoption) (protocol.SessionID, er
 		ID:           protocol.SessionID(uuid.NewString()),
 		Parent:       a.Parent,
 		Conversation: a.Conversation,
-		Title:        a.Title,
+		HarnessTitle: a.Title,
 		Reopen:       a.Reopen,
 		CanReopen:    d.canAutoReopen,
 	})

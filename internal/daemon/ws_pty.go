@@ -360,7 +360,6 @@ func buildStoredIntentSpawn(session *protocol.Session, intent store.LaunchIntent
 		Cwd:       session.Directory,
 		Agent:     session.Agent,
 		ProfileID: session.ProfileID,
-		Label:     protocol.Ptr(session.Label),
 		Cols:      cols,
 		Rows:      rows,
 		YoloMode:  protocol.Ptr(intent.YoloMode),

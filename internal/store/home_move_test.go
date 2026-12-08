@@ -53,7 +53,7 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 		t.Fatal(err)
 	}
 
-	homeStore.Add(&protocol.Session{ID: "home-live", Label: "home-live", Agent: "claude", Directory: "/work", ProfileID: profile.ID})
+	homeStore.Add(&protocol.Session{ID: "home-live", Label: "home-live", Agent: "claude", Directory: "/work", ProfileID: profile.ID}, "home-live")
 	if _, err := homeStore.db.Exec(`INSERT OR REPLACE INTO session_runtime (session_id, state, home_id) VALUES ('home-live', 'idle', '')`); err != nil {
 		t.Fatal(err)
 	}

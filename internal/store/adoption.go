@@ -14,7 +14,7 @@ type Adoption struct {
 	ID           protocol.SessionID
 	Parent       protocol.SessionID
 	Conversation string
-	Title        string
+	HarnessTitle string
 	Reopen       bool
 	CanReopen    func(protocol.SessionID) bool
 }
@@ -28,7 +28,7 @@ type AdoptionOutcome struct {
 func (s *Store) CommitAdoption(a Adoption) (AdoptionOutcome, error) {
 	var outcome AdoptionOutcome
 	a.Conversation = strings.TrimSpace(a.Conversation)
-	a.Title = strings.TrimSpace(a.Title)
+	a.HarnessTitle = strings.TrimSpace(a.HarnessTitle)
 	if a.ID == "" || a.Parent == "" || a.Conversation == "" {
 		return outcome, errors.New("adopt server conversation: id, parent and conversation are required")
 	}
@@ -97,13 +97,15 @@ func (s *Store) CommitAdoption(a Adoption) (AdoptionOutcome, error) {
 		}
 		if _, err := tx.Exec(`
 			UPDATE sessions
-			SET closed_at = '', closed_by = '', close_reason = '', lifetime = 'server',
-				user_label = CASE WHEN user_label = '' THEN ? ELSE user_label END
-			WHERE id = ?`, a.Title, closed); err != nil {
+			SET closed_at = '', closed_by = '', close_reason = '', lifetime = 'server'
+			WHERE id = ?`, closed); err != nil {
 			return outcome, fmt.Errorf("reopen adopted session %s: %w", closed, err)
 		}
 		if _, err := tx.Exec(`DELETE FROM session_exit_screens WHERE session_id = ?`, closed); err != nil {
 			return outcome, fmt.Errorf("clear exit screen of %s: %w", closed, err)
+		}
+		if err := recordAdoptedTitleTx(tx, closed, a.HarnessTitle); err != nil {
+			return outcome, err
 		}
 		if err := tx.Commit(); err != nil {
 			return outcome, fmt.Errorf("reopen adopted session %s: %w", closed, err)
@@ -119,25 +121,49 @@ func (s *Store) CommitAdoption(a Adoption) (AdoptionOutcome, error) {
 			return outcome, fmt.Errorf("adopt conversation %s: %w", a.Conversation, err)
 		}
 	}
-	label := a.Title
-	if label == "" {
-		label = DefaultSessionLabel(directory, a.ID)
-	}
 	at := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := tx.Exec(`
 		INSERT INTO sessions (
 			id, user_label, agent, directory, profile_id, launched_at, context_window_cap,
 			resume_session_id, launch_intent, priority, created_at, host, lifetime
 		)
-		SELECT ?, ?, agent, directory, profile_id, '', context_window_cap,
+		SELECT ?, '', agent, directory, profile_id, '', context_window_cap,
 			?, launch_intent, priority, ?, host, 'server'
 		FROM sessions WHERE id = ?`,
-		a.ID, label, a.Conversation, at, a.Parent,
+		a.ID, a.Conversation, at, a.Parent,
 	); err != nil {
 		return outcome, fmt.Errorf("insert adopted session %s: %w", a.ID, err)
+	}
+	if err := recordAdoptedTitleTx(tx, a.ID, a.HarnessTitle); err != nil {
+		return outcome, err
 	}
 	if err := tx.Commit(); err != nil {
 		return outcome, fmt.Errorf("insert adopted session %s: %w", a.ID, err)
 	}
 	return AdoptionOutcome{Session: a.ID, Created: true}, nil
+}
+
+func recordAdoptedTitleTx(tx *sql.Tx, id protocol.SessionID, title string) error {
+	if title == "" {
+		return nil
+	}
+	if _, err := tx.Exec(`INSERT INTO session_runtime (session_id, harness_title) VALUES (?, ?)
+		ON CONFLICT(session_id) DO UPDATE SET harness_title = excluded.harness_title`, id, title); err != nil {
+		return fmt.Errorf("record the title of adopted session %s: %w", id, err)
+	}
+	return nil
+}
+
+func (s *Store) RecordAdoptedTitle(id protocol.SessionID, title string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := recordAdoptedTitleTx(tx, id, strings.TrimSpace(title)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

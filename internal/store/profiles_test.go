@@ -41,7 +41,7 @@ func addProfileSession(t *testing.T, s *Store, id, profileID string) {
 	if err := s.AddChecked(&protocol.Session{
 		ID: protocol.SessionID(id), Label: id, Agent: "codex", Directory: "/tmp/project", ProfileID: profileID,
 		State: protocol.SessionStateIdle, StateSince: now, StateUpdatedAt: now, LastSeen: now,
-	}); err != nil {
+	}, id); err != nil {
 		t.Fatalf("adding session %s: %v", id, err)
 	}
 }
@@ -119,11 +119,11 @@ func TestReAddingASessionNeverChangesItsProfile(t *testing.T) {
 
 	session := s.Get("agent")
 	session.ProfileID = work.ID
-	if err := s.AddChecked(session); err != nil {
+	if err := s.AddChecked(session, ""); err != nil {
 		t.Fatal(err)
 	}
 	session.ProfileID = ""
-	if err := s.AddChecked(session); err != nil {
+	if err := s.AddChecked(session, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.Get("agent").ProfileID; got != home.ID {

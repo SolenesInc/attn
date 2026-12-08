@@ -340,7 +340,7 @@ func (d *Daemon) launchInWorktree(req *spawnRequest, path, branch string) error 
 	req.worktree.Path, req.worktree.Branch = path, branch
 	req.cwd = path
 	if req.launch.recorded {
-		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req)); err != nil {
+		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req), req.chosenLabel()); err != nil {
 			return fmt.Errorf("move session %s into its worktree: %w", req.msg.ID, err)
 		}
 	}

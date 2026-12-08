@@ -109,7 +109,7 @@ func (d *Daemon) resumeFromContinuation(protection foregroundCleanupProtection, 
 	reopened, err := d.reopenSessionRuntimeWithProtection(protection, sessionReopenPlan{
 		SessionID:       sessionID,
 		Directory:       continuation.Execution.Cwd,
-		Title:           seed.Title,
+		UserLabel:       seed.Title,
 		ProfileID:       profileID,
 		StartsLaunching: cause.mail,
 	})

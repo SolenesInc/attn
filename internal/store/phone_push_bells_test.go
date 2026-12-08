@@ -132,7 +132,7 @@ func TestPhonePushBellsMigrationPrefsExpiryAndCleanup(t *testing.T) {
 		{ID: "sess-keep", ProfileID: defaultProfileID, Label: "keep", Agent: "claude", Directory: "/tmp", State: protocol.SessionStateIdle, StateSince: base.Format(time.RFC3339), StateUpdatedAt: base.Format(time.RFC3339), LastSeen: base.Format(time.RFC3339)},
 	} {
 		copySess := sess
-		s.Add(&copySess)
+		s.Add(&copySess, copySess.Label)
 	}
 
 	shortExpiry := base.Add(15 * time.Minute)

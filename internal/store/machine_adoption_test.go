@@ -30,7 +30,7 @@ func TestAMachineThatAdoptsTheIDItsHomeGaveItKeepsNoReferenceToItsOldID(t *testi
 			t.Fatalf("%s: %v", query, err)
 		}
 	}
-	s.Add(&protocol.Session{ID: "own", Label: "own", Agent: "claude", Directory: "/work", ProfileID: profile.ID})
+	s.Add(&protocol.Session{ID: "own", Label: "own", Agent: "claude", Directory: "/work", ProfileID: profile.ID}, "own")
 	if got := s.Get("own"); got == nil || got.Host != nil {
 		t.Fatalf("before adoption: %+v, want this machine", got)
 	}

@@ -35,7 +35,7 @@ func TestArrangementInvariantsHoldUnderRandomOperations(t *testing.T) {
 			if err := s.AddChecked(&protocol.Session{
 				ID: protocol.SessionID(sessionIDs[i]), Label: sessionIDs[i], Agent: "codex", Directory: "/tmp/project", ProfileID: owner,
 				State: protocol.SessionStateIdle, StateSince: now, StateUpdatedAt: now, LastSeen: now,
-			}); err != nil {
+			}, ""); err != nil {
 				t.Fatalf("AddChecked: %v", err)
 			}
 		}

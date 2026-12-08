@@ -357,7 +357,6 @@ func (d *Daemon) performReopenLocked(
 	plan := sessionReopenPlan{
 		SessionID: verdict.SessionID,
 		Directory: verdict.Execution.Cwd,
-		Title:     verdict.Entry.Label,
 		ProfileID: profileID,
 		Beside:    beside,
 	}
@@ -499,7 +498,7 @@ func mutateReopenWorktreeAdmitted(
 type sessionReopenPlan struct {
 	SessionID       protocol.SessionID
 	Directory       string
-	Title           string
+	UserLabel       string
 	ProfileID       string
 	StartsLaunching bool
 	LaunchPlacement launchPlacement
@@ -574,9 +573,6 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	if strings.TrimSpace(entry.Agent) == "" {
 		return nil, fmt.Errorf("session %s saved no agent to start", plan.SessionID)
 	}
-	if strings.TrimSpace(plan.Title) == "" {
-		plan.Title = entry.Label
-	}
 	profileID := strings.TrimSpace(plan.ProfileID)
 	if profileID == "" {
 		if profileID, err = d.store.SessionProfileID(plan.SessionID); err != nil {
@@ -597,9 +593,13 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 
 	session := d.store.Get(plan.SessionID)
 	session.Directory = directory
-	session.Label = plan.Title
-	if err := d.store.AddCheckedUnlessTeardown(session); err != nil {
+	if err := d.store.AddCheckedUnlessTeardown(session, ""); err != nil {
 		return nil, err
+	}
+	if plan.UserLabel != "" {
+		if err := d.store.UpdateSessionLabel(session.ID, plan.UserLabel); err != nil {
+			return nil, err
+		}
 	}
 	if _, placed, err := d.store.SessionPlacement(session.ID); err != nil {
 		return nil, err

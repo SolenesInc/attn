@@ -243,25 +243,25 @@ func (s *Store) Close() error {
 	return nil
 }
 
-func (s *Store) Add(session *protocol.Session) {
-	if err := s.AddChecked(session); err != nil {
+func (s *Store) Add(session *protocol.Session, userLabel string) {
+	if err := s.AddChecked(session, userLabel); err != nil {
 		log.Printf("[store] Add: failed to insert session %s: %v", session.ID, err)
 	}
 }
 
-func (s *Store) AddChecked(session *protocol.Session) error {
+func (s *Store) AddChecked(session *protocol.Session, userLabel string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.addCheckedLocked(session, false)
+	return s.addCheckedLocked(session, userLabel, false)
 }
 
-func (s *Store) AddCheckedUnlessTeardown(session *protocol.Session) error {
+func (s *Store) AddCheckedUnlessTeardown(session *protocol.Session, userLabel string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.addCheckedLocked(session, true)
+	return s.addCheckedLocked(session, userLabel, true)
 }
 
-func (s *Store) addCheckedLocked(session *protocol.Session, rejectTeardown bool) error {
+func (s *Store) addCheckedLocked(session *protocol.Session, userLabel string, rejectTeardown bool) error {
 	if s.db == nil {
 		if _, closing := s.teardownIntents[session.ID]; rejectTeardown && closing {
 			return fmt.Errorf("session %s is closing", session.ID)
@@ -292,9 +292,9 @@ func (s *Store) addCheckedLocked(session *protocol.Session, rejectTeardown bool)
 				stored.ActivityAt = protocol.Ptr(protocol.Deref(existing.ActivityAt))
 			}
 		}
-		labels := initialSessionLabels(session)
-		if prior := s.sessions[session.ID]; prior != nil && prior.Label == session.Label {
-			labels = s.sessionLabels[session.ID]
+		labels := s.sessionLabels[session.ID]
+		if s.sessions[session.ID] == nil {
+			labels = SessionLabels{UserLabel: userLabel}
 		}
 		s.sessionLabels[session.ID] = labels
 		stored.Label = labels.shown(stored.ID, stored.Directory, stored.Agent)
@@ -323,27 +323,17 @@ func (s *Store) addCheckedLocked(session *protocol.Session, rejectTeardown bool)
 		return fmt.Errorf("add session %s: it names no agent", session.ID)
 	}
 	session.Agent = protocol.SessionAgent(normalizedAgent)
-	labels := initialSessionLabels(session)
-	var prior SessionLabels
-	err := s.db.QueryRow(`SELECT user_label,harness_title FROM sessions_with_runtime WHERE id=?`, session.ID).Scan(&prior.UserLabel, &prior.HarnessTitle)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if err == nil && prior.shown(session.ID, session.Directory, session.Agent) == session.Label {
-		labels.UserLabel = prior.UserLabel
-	}
-	_, err = s.db.Exec(`
+	_, err := s.db.Exec(`
 		INSERT INTO sessions
 		(id, user_label, agent, directory, profile_id, parent_session_id, priority, created_at, host, command_terminal)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
-			user_label = excluded.user_label,
 			agent = excluded.agent,
 			directory = excluded.directory,
 			profile_id = CASE WHEN sessions.profile_id = '' THEN excluded.profile_id ELSE sessions.profile_id END,
 			parent_session_id = excluded.parent_session_id`,
 		session.ID,
-		labels.UserLabel,
+		userLabel,
 		session.Agent,
 		session.Directory,
 		session.ProfileID,

@@ -55,16 +55,6 @@ func SessionLabelIsPlaceholder(label, directory string, id protocol.SessionID) b
 	return label == def || label == truncated || (idShapedSessionLabel().MatchString(label) && !sixLetterSessionWord().MatchString(label))
 }
 
-func initialSessionLabels(session *protocol.Session) SessionLabels {
-	if session.Label == "" {
-		return SessionLabels{}
-	}
-	if session.Agent != protocol.SessionAgentShell && SessionLabelIsPlaceholder(session.Label, session.Directory, session.ID) {
-		return SessionLabels{HarnessTitle: session.Label}
-	}
-	return SessionLabels{UserLabel: session.Label}
-}
-
 func (s *Store) SessionLabels(id protocol.SessionID) SessionLabels {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

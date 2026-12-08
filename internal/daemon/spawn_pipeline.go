@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -438,7 +437,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 	plan.spawnOpts.ID = terminal
 	plan.launchSession = d.spawnSessionRecord(req)
 	session := plan.launchSession
-	if err := d.store.AddCheckedUnlessTeardown(session); err != nil {
+	if err := d.store.AddCheckedUnlessTeardown(session, req.chosenLabel()); err != nil {
 		plan.rollback(d, msg.ID)
 		return &spawnOutcome{err: fmt.Errorf("persist session launch intent: %w", err)}
 	}
@@ -519,19 +518,22 @@ func (d *Daemon) abandonSpawn(req *spawnRequest, plan *spawnPlan, previousLifeti
 	plan.rollback(d, req.msg.ID)
 }
 
-func (d *Daemon) spawnUserLabel(req *spawnRequest) string {
-	return cmp.Or(d.store.SessionLabels(req.msg.ID).UserLabel, protocol.Deref(req.msg.Label))
+func (req *spawnRequest) chosenLabel() string {
+	return protocol.Deref(req.msg.Label)
 }
 
 func (d *Daemon) spawnShownLabel(req *spawnRequest) string {
-	if label := d.spawnUserLabel(req); label != "" || req.isShell {
+	if session := d.store.Get(req.msg.ID); session != nil {
+		return session.Label
+	}
+	if label := req.chosenLabel(); label != "" || req.isShell {
 		return label
 	}
 	return store.DefaultSessionLabel(req.cwd, req.msg.ID)
 }
 
 func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
-	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnUserLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
+	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnShownLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
 	session.Host = req.msg.Host
 	if req.policy.command != nil {
 		session.CommandTerminal = protocol.Ptr(true)
