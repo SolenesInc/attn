@@ -32,16 +32,17 @@ groups:
 
           An artifact opens on a phone screen (such as 390 px wide) as well as on a computer screen, so make it work well at both widths with readable text. Give every keyboard action a button or control in the artifact so the user can tap it on a phone. Pass `--width <px>` only for an artifact that cannot reflow to 390 px: the phone then shrinks the whole page to fit, shrinking body text with it.
 
-          To change the artifact, edit the file and publish it again under the same name. Publishing new bytes under the same name stores a new version at the same address, and publishing identical bytes adds nothing. An artifact the user has open in the Mac app or on the phone stays on the version they opened and offers a button to load the new version. A publish without `--states` or `--width` keeps those of the last version. Publishing under a different name creates a second artifact, so keep the same name when the user asks for a change.
+          To change the artifact, edit the file and publish it again under the same name. Publishing new bytes under the same name stores a new version at the same address, and publishing identical bytes adds nothing. An artifact the user has open in the Mac app or on the phone stays on the version they opened and offers a button to load the new version. A publish without `--states` or `--width` keeps those of the last version. To change only the states or the width, publish new bytes: identical bytes add nothing and keep the last version's states and width. Publishing under a different name creates a second artifact, so keep the same name when the user asks for a change.
         commands: [artifact publish]
       - title: What the snapshot holds
         text: |
           - attn inlines files loaded by relative path: images, CSS `url()` assets (such as fonts), audio, video, scripts, and stylesheets.
           - A link to a sibling file, such as `<a href="other.html">`, is dead in the snapshot. Put everything in one HTML file.
+          - attn does not fold in an iframe, frame, object or embed loaded by relative path, so it shows empty.
           - A policy blocks every network request from a published artifact. Use system fonts, or include any fonts and scripts locally.
           - attn refuses a version over {max_artifact_mib} MiB.
 
-          `attn artifact publish` warns about each link to another file, each file the page names that is missing, `--states` given to a page that never reads `location.hash`, and a version over {warn_artifact_mib} MiB.
+          `attn artifact publish` warns about each link to another file, each file the page names that is missing, each relative iframe, frame, object or embed, `--states` given to a page that never reads `location.hash`, and a version over {warn_artifact_mib} MiB.
       - title: Variants and states
         text: |
           To show several variants or states, put them all in one artifact. Give each one a URL fragment, such as `#cart`, `#paid`, or `#paid/receipt`. Read `location.hash` when the artifact loads, listen for `hashchange`, and show the matching variant. Add a control in the artifact that switches between variants. List the fragments (without `#`) in `--states` when you publish so an ask can link to each one.
@@ -56,7 +57,7 @@ groups:
           Keep the questions in the ask: the user answers there after they try the artifact.
       - title: Comments
         text: |
-          In the Mac app and on the phone, the user can select an element on the artifact, type a comment, and send it. The comments reach whoever tends the seed that owns the artifact, or else the session that published its latest version, as one message. The message names the artifact, its version, the window size, and, for each comment, the element's text and place. A comment points at one element. Fix what the user describes everywhere it applies. Edit the file, then publish it again under the same name. Do not open a new ask for the new version: an artifact the user has open in the Mac app or on the phone offers it.
+          In the Mac app and on the phone, the user can select an element on the artifact, type a comment, and send it. The comments reach whoever tends the seed that owns the artifact, or else the session that published its latest version while that session runs, as one message. With no tender and no running publisher, the user cannot send comments. The message names the artifact, its version, the window size, and, for each comment, the element's text and place. A comment points at one element. Fix what the user describes everywhere it applies. Edit the file, then publish it again under the same name. Do not open a new ask for the new version: an artifact the user has open in the Mac app or on the phone offers it, and the browser on Linux shows it on reload.
       - title: Other commands
         commands: [artifact list, artifact show, artifact withdraw]
 
@@ -67,7 +68,7 @@ commands:
     grant: full
     effect: record
     doc: |
-      Folds the HTML file at `path` and the images, stylesheets, scripts, audio and video it loads by relative path into one file, and publishes it to the home. The result's `address`, such as attn://artifact/art-7k3f9m, is the link an ask gives; add a state as its fragment, as in attn://artifact/art-7k3f9m#b. `url` is the artifact on your machine, for a browser or `curl` there, to look at what the user will see. Publishing new bytes under a name you already used adds a version; the same bytes add nothing and answer `unchanged`. A publish that gives no `states` or `width` keeps the last version's. `warnings` names each link to another file, which is dead in the artifact, each file the page names that is missing, and `states` given to a page that never reads `location.hash`. An artifact holds at most {max_artifact_mib} MiB; above {warn_artifact_mib} MiB it warns, because it reaches a phone slowly. The artifact cannot load anything from the network, so web fonts fall back to the system's.
+      Folds the HTML file at `path` and the images, stylesheets, scripts, audio and video it loads by relative path into one file, and publishes it to the home. The result's `address`, such as attn://artifact/art-7k3f9m, is the link an ask gives; add a state as its fragment, as in attn://artifact/art-7k3f9m#b. `url` is the artifact on your machine, for a browser or `curl` there, to look at what the user will see. Publishing new bytes under a name you already used adds a version; the same bytes add nothing and answer `unchanged`. A publish that gives no `states` or `width` keeps the last version's. `warnings` names each link to another file, which is dead in the artifact, each file the page names that is missing, each relative iframe, frame, object or embed, which shows empty, and `states` given to a page that never reads `location.hash`. An artifact holds at most {max_artifact_mib} MiB; above {warn_artifact_mib} MiB it warns, because it reaches a phone slowly. The artifact cannot load anything from the network, so web fonts fall back to the system's.
     args:
       - {name: path, type: path, cli: pos, required: true, placeholder: "<file.html>", doc: "the HTML file to publish"}
       - {name: name, type: name, cli: "--name", doc: "the artifact's name: lowercase letters, digits and dashes; the file's name by default"}
