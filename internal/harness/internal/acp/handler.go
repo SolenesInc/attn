@@ -34,10 +34,13 @@ type handler struct {
 	caps       acpconn.AgentCapabilities
 	turned     bool
 	background bool
+
+	calls     map[string]chatlog.Call
+	afterStop bool
+	last      int64
 }
 
 type openRun struct {
-	calls     map[string]chatlog.Call
 	stopped   bool
 	cancelled bool
 	own       bool
@@ -110,7 +113,7 @@ func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) er
 	case got.Exited != nil:
 		s.exited = true
 		if h.run != nil && (h.run.own || s.waiting(acpconn.MethodSessionPrompt) != nil) {
-			h.endRun(s, got, chatlog.End{Outcome: chatlog.CutShort, Calls: h.run.unreturned(h.agent.ID)})
+			h.endRun(s, got, chatlog.End{Outcome: chatlog.CutShort, Calls: h.unreturned()})
 		}
 		if got.Exited.Stderr != "" {
 			h.c.h.host.Logf("%s: chat %s: agent %s exited %d: %s", h.c.h.def.ID, h.c.id, h.agent.ID, got.Exited.Code, got.Exited.Stderr)
@@ -321,18 +324,16 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	}
 	switch u := decoded.(type) {
 	case *acpconn.ContentChunk:
-		if h.ownWork(s) {
+		if h.takesWork(s) {
 			h.chunk(s, n.Update.Kind, u, got)
 		}
 	case *acpconn.ToolCall:
-		if h.ownWork(s) {
-			h.toolCall(s, u, got.At)
-		}
+		return h.toolCall(s, n.Update.Kind, u, got.At)
 	case *acpconn.ConfigOptionUpdate:
 		h.takeModel(u.ConfigOptions)
 	case *acpconn.UsageUpdate:
 		h.usage = u
-		if origin := u.Origin(); h.run != nil && h.run.own && origin != "" && origin != acpconn.OriginHuman {
+		if h.run != nil && h.run.own && u.Cost != nil {
 			end := chatlog.End{Outcome: chatlog.Answered}
 			if h.run.stopped {
 				end = chatlog.End{Outcome: chatlog.Interrupted, StopReason: acpconn.StopCancelled}
@@ -343,11 +344,12 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	return nil
 }
 
-// ownWork opens a run for work the agent started by itself, such as after a background command ended (F20), and
-// says whether a run is open to take the update.
-func (h *handler) ownWork(s *step) bool {
-	if h.run == nil && s.session != "" && s.waiting(setupMethods...) == nil {
-		h.run = &openRun{calls: map[string]chatlog.Call{}, own: true}
+// takesWork opens a run for work the agent started by itself, such as after a background command ended (F20), and
+// says whether a run is open to take new work. Between a stop and the next prompt the agent starts no work of its
+// own, so what it sends then is the stopped work's and opens no run.
+func (h *handler) takesWork(s *step) bool {
+	if h.run == nil && h.c.h.def.OwnWork && !h.afterStop && s.session != "" && s.waiting(setupMethods...) == nil {
+		h.run = &openRun{own: true}
 		h.turned = true
 	}
 	return h.run != nil
@@ -375,25 +377,45 @@ func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got acpco
 	h.newest, h.message = chatlog.Entry{ID: id, Data: data}, u.MessageID
 }
 
-func (h *handler) toolCall(s *step, u *acpconn.ToolCall, at int64) {
+// toolCall sets a call the chat has, whichever run it began in, and adds a call only when the agent starts it.
+func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) error {
 	id := callID(h.agent.ID, u.ToolCallID)
-	call, known := h.run.calls[u.ToolCallID]
+	call, known, err := h.call(u.ToolCallID)
+	if err != nil {
+		return err
+	}
 	if !known {
+		if kind != acpconn.UpdateToolCall || !h.takesWork(s) {
+			return nil
+		}
 		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
 	}
 	running := call.Status == chatlog.CallRunning
 	mergeCall(&call, u, at)
-	h.run.calls[u.ToolCallID] = call
+	h.calls[u.ToolCallID] = call
 	if running && call.Status == chatlog.CallDone {
 		h.reportTool(call)
 	}
 	h.background = h.background || call.Task != ""
 	if known {
 		s.Change(chatlog.Set{ID: id, Data: call})
-		return
+		return nil
 	}
 	s.Change(chatlog.Add{ID: id, Data: call})
 	h.newest = chatlog.Entry{ID: id, Data: call}
+	return nil
+}
+
+func (h *handler) call(toolCall string) (chatlog.Call, bool, error) {
+	if call, ok := h.calls[toolCall]; ok {
+		return call, true, nil
+	}
+	e, found, err := h.c.log.Entry(h.c.h.host.Life().Context(), callID(h.agent.ID, toolCall))
+	if err != nil || !found {
+		return chatlog.Call{}, false, err
+	}
+	call, ok := e.Data.(chatlog.Call)
+	return call, ok, nil
 }
 
 func callID(agent, toolCall string) string { return "c/" + agent + "/" + toolCall }
@@ -447,7 +469,8 @@ func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
 	id := "u/" + in.ID
 	s.Change(chatlog.Add{ID: id, Data: user})
 	h.newest = chatlog.Entry{ID: id, Data: user}
-	h.run = &openRun{calls: map[string]chatlog.Call{}}
+	h.run = &openRun{}
+	h.afterStop = false
 	h.turned = true
 }
 
@@ -459,14 +482,20 @@ func (h *handler) endRun(s *step, got acpconn.Received, end chatlog.End) {
 	s.Change(chatlog.Add{ID: id, Data: end})
 	h.newest = chatlog.Entry{ID: id, Data: end}
 	h.run = nil
+	h.afterStop = end.Outcome == chatlog.Interrupted
 	h.turned = true
+	for toolCall, call := range h.calls {
+		if call.Status != chatlog.CallRunning {
+			delete(h.calls, toolCall)
+		}
+	}
 }
 
-func (r *openRun) unreturned(agent string) []string {
+func (h *handler) unreturned() []string {
 	var ids []string
-	for toolCall, call := range r.calls {
+	for toolCall, call := range h.calls {
 		if call.Status == chatlog.CallRunning {
-			ids = append(ids, callID(agent, toolCall))
+			ids = append(ids, callID(h.agent.ID, toolCall))
 		}
 	}
 	return ids
@@ -540,30 +569,34 @@ func (h *handler) load(ctx context.Context) error {
 	}
 }
 
+// observe learns an entry of the log. An entry it saw before and finds changed is a call set again, which opens
+// no run.
 func (h *handler) observe(e chatlog.Entry) {
-	if e.Seq >= h.newest.Seq {
-		h.newest = e
+	if call, ok := e.Data.(chatlog.Call); ok {
+		if toolCall, ours := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ours {
+			h.calls[toolCall] = call
+			h.background = h.background || call.Task != ""
+		}
 	}
+	if e.Seq <= h.last {
+		return
+	}
+	h.last = e.Seq
+	h.newest = e
 	switch d := e.Data.(type) {
 	case chatlog.User:
-		h.run = &openRun{calls: map[string]chatlog.Call{}}
+		h.run = &openRun{}
+		h.afterStop = false
 	case chatlog.End:
 		h.run = nil
+		h.afterStop = d.Outcome == chatlog.Interrupted
 	case chatlog.Notice:
 		if h.run != nil && d.Event == chatlog.NoticeInterrupted {
 			h.run.stopped = true
 		}
-	case chatlog.Assistant, chatlog.Reasoning:
+	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {
-			h.run = &openRun{calls: map[string]chatlog.Call{}, own: true}
-		}
-	case chatlog.Call:
-		if h.run == nil {
-			h.run = &openRun{calls: map[string]chatlog.Call{}, own: true}
-		}
-		if toolCall, ok := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ok {
-			h.run.calls[toolCall] = d
-			h.background = h.background || d.Task != ""
+			h.run = &openRun{own: true}
 		}
 	}
 }

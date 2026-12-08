@@ -299,3 +299,43 @@ func TestAChatWhoseAgentLostItsSessionSaysItStartsOverAndAnswersInANewOne(t *tes
 		t.Fatalf("the notice that the agent starts over is %+v, want a reset", notice)
 	}
 }
+
+func TestWhatAStoppedRunSendsWhileTheDaemonIsDownLandsOnceAndTheChatTakesTheNextInput(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	late := filepath.Join(t.TempDir(), "late")
+	if err := syscall.Mkfifo(late, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sent := protocol.SessionID(session)
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "subagent " + late}))
+	s.AwaitACPRead(acpPrompt)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	release, err := os.OpenFile(late, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.Close()
+	s.Start()
+	app = s.App()
+	watchChat(t, app, session, "screen-2", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Status == "failed" })
+
+	sending := len(app.Log())
+	requireTalked(t, "the next send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "are you there?"}))
+	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you there?" {
+		t.Fatalf("after the restart the agent took %q, want the next input", got)
+	}
+	rows := idleRows(t, app, session, sending)
+	if len(rows) < 4 || rows[3].Event != "interrupted" {
+		t.Fatalf("after the restart the chat's rows are %q, want the stop's notice fourth", rowTexts(rows))
+	}
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: subagent "+late+" | assistant: starting a subagent | call:  | notice: "+rows[3].Text+" | end:  | user: are you there? | assistant: you said: are you there?"; got != want {
+		t.Fatalf("after the restart the chat's rows are %q, want %q", got, want)
+	}
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/timeline"
+	"github.com/victorarias/attn/internal/timeline/timelinetest"
 	"pgregory.net/rapid"
 )
 
@@ -17,7 +18,7 @@ func TestADiffAppliedToWhatTheScreenHoldsGivesTheNewestTimeline(t *testing.T) {
 		after := drawTimeline(t, "after", &before)
 		held := decodeLoad(t, mustLoad(timeline.Start(before)))["timeline"].(map[string]any)
 		change := decodeLoad(t, mustLoad(timeline.Change(timeline.Diff(before, after))))
-		if err := apply(held, change["ops"].([]any)); err != nil {
+		if err := timelinetest.Apply(held, change["ops"].([]any)); err != nil {
 			t.Fatalf("the screen cannot apply the change: %v", err)
 		}
 		if want := plain(after); !reflect.DeepEqual(any(held), want) {

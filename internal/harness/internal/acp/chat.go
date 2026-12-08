@@ -112,7 +112,7 @@ func agentID(s harness.SessionID) (string, error) {
 func (c *chat) run(agent acpconn.Agent) {
 	ctx := c.h.host.Life().Context()
 	for {
-		err := acpconn.Open(c.log, agent, &handler{c: c, agent: agent}).Run(ctx)
+		err := acpconn.Open(c.log, agent, &handler{c: c, agent: agent, calls: map[string]chatlog.Call{}}).Run(ctx)
 		if errors.Is(err, acpconn.ErrEnded) || ctx.Err() != nil {
 			break
 		}

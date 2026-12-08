@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/timeline"
+	"github.com/victorarias/attn/internal/timeline/timelinetest"
 )
 
 // screen is a courier's screen reduced to what it holds: each load applied in turn, as the app applies it.
@@ -53,7 +54,7 @@ func (s *screen) pull() map[string]any {
 		if fresh {
 			s.t.Fatalf("a change marked fresh: %s", load)
 		}
-		if err := apply(s.held, item["ops"].([]any)); err != nil {
+		if err := timelinetest.Apply(s.held, item["ops"].([]any)); err != nil {
 			s.t.Fatalf("the screen cannot apply %s: %v", load, err)
 		}
 	default:
@@ -141,7 +142,7 @@ func TestAStreamedAnswerGrowsByItsNewTextAndTheChatIsWorkingUntilItsEnd(t *testi
 	if want := `[{"_tag":"change","ops":[["a",["rows",1,"text"],"lo"]]}]`; string(load) != want {
 		t.Fatalf("the append cost %s, want %s", load, want)
 	}
-	if err := apply(s.held, decodeLoad(t, load)["ops"].([]any)); err != nil {
+	if err := timelinetest.Apply(s.held, decodeLoad(t, load)["ops"].([]any)); err != nil {
 		t.Fatal(err)
 	}
 	if s.rows()[1]["streaming"] != true {

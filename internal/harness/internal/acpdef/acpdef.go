@@ -18,6 +18,10 @@ type Definition struct {
 	Args        []string
 	Env         []string
 	SkillDirs   func(lookupEnv func(string) string, homeDir string) ([]string, error)
+	// OwnWork says the agent runs work by itself between prompts, such as after a background command ends, and
+	// closes each with a usage_update that carries its cost (F20). Whatever an agent without it sends with no prompt
+	// open is not work.
+	OwnWork bool
 }
 
 // ClaudeChat is Claude Code in a chat, through Zed's claude-agent-acp.
@@ -27,6 +31,7 @@ var ClaudeChat = Definition{
 	Logo:        marks.Claude,
 	Provider:    harness.Provider{ID: "claude", Name: "Claude", Logo: marks.Claude},
 	Executable:  harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
+	OwnWork:     true,
 	SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
 		return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
 	},

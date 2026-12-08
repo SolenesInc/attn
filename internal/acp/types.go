@@ -370,30 +370,14 @@ type PlanEntry struct {
 	Status   string `json:"status"`
 }
 
-// UsageUpdate: the context window used and its size, and on Claude the cost of the conversation so far, across its turns and resumes. Meta holds Claude's
-// "_claude/origin", which tells a turn the agent started by itself (F20).
+// UsageUpdate: the context window used and its size. On Claude, the update that closes a turn, or work the agent
+// started by itself, carries the cost of the conversation so far, across its turns and resumes, and an update amid
+// one carries none (F20).
 type UsageUpdate struct {
 	Used int64           `json:"used"`
 	Size int64           `json:"size"`
 	Cost *Cost           `json:"cost,omitempty"`
 	Meta json.RawMessage `json:"_meta,omitempty"`
-}
-
-// OriginHuman is the origin of the usage that closes a turn a prompt started.
-const OriginHuman = "human"
-
-// Origin is who started the turn this usage closes: OriginHuman for a prompt's turn, another kind, such as
-// "task-notification", for work the agent started by itself, and empty when the agent does not say (F20).
-func (u UsageUpdate) Origin() string {
-	var meta struct {
-		Origin struct {
-			Kind string `json:"kind"`
-		} `json:"_claude/origin"`
-	}
-	if json.Unmarshal(u.Meta, &meta) != nil {
-		return ""
-	}
-	return meta.Origin.Kind
 }
 
 // Model is the model that spent the usage, where the agent names it in Meta, else "".

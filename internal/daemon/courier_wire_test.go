@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
+	"github.com/victorarias/attn/internal/timeline/timelinetest"
 )
 
 type chatRow struct {
@@ -34,21 +35,11 @@ type chatRow struct {
 	} `json:"of"`
 }
 
-type chatItem struct {
-	Tag      string `json:"_tag"`
-	Timeline struct {
-		Rows  []chatRow `json:"rows"`
-		State struct {
-			Status string `json:"status"`
-		} `json:"state"`
-	} `json:"timeline"`
-	Ops []json.RawMessage `json:"ops"`
-}
-
 type chatScreen struct {
 	t        *testing.T
 	app      *testworld.Peer
 	courier  string
+	held     map[string]any
 	rows     []chatRow
 	n        int
 	inflater courier.Inflater
@@ -65,6 +56,13 @@ func (s *chatScreen) resumeOn(app *testworld.Peer, session string) *chatScreen {
 	s.t.Helper()
 	back := watchChat(s.t, app, session, s.courier, protocol.Ptr(s.n))
 	back.rows, back.n, back.inflater = slices.Clone(s.rows), s.n, s.inflater
+	held, err := json.Marshal(s.held)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if err := json.Unmarshal(held, &back.held); err != nil {
+		s.t.Fatal(err)
+	}
 	return back
 }
 
@@ -89,30 +87,28 @@ func (s *chatScreen) apply(event protocol.CourierFrame) {
 	if err != nil {
 		s.t.Fatalf("chat message %d does not inflate: %v", event.N, err)
 	}
-	var items []chatItem
+	var items []map[string]any
 	if err := json.Unmarshal(load, &items); err != nil {
 		s.t.Fatalf("chat message %d items: %v: %s", event.N, err, load)
 	}
 	for _, item := range items {
-		switch item.Tag {
+		switch item["_tag"] {
 		case "timeline":
-			s.rows = item.Timeline.Rows
+			s.held, _ = item["timeline"].(map[string]any)
 		case "change":
-			for _, raw := range item.Ops {
-				var op []json.RawMessage
-				_ = json.Unmarshal(raw, &op)
-				var kind string
-				_ = json.Unmarshal(op[0], &kind)
-				if kind != "p" {
-					continue
-				}
-				var inserted []chatRow
-				if err := json.Unmarshal(op[4], &inserted); err != nil {
-					s.t.Fatalf("splice in chat message %d: %v", event.N, err)
-				}
-				s.rows = append(s.rows, inserted...)
+			ops, _ := item["ops"].([]any)
+			if err := timelinetest.Apply(s.held, ops); err != nil {
+				s.t.Fatalf("chat message %d does not apply: %v", event.N, err)
 			}
 		}
+	}
+	rows, err := json.Marshal(s.held["rows"])
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.rows = nil
+	if err := json.Unmarshal(rows, &s.rows); err != nil {
+		s.t.Fatalf("chat message %d rows: %v", event.N, err)
 	}
 	s.n = event.N
 }

@@ -69,32 +69,110 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 }
 
 func TestWorkTheAgentStartsByItselfShowsInItsChatAndWordsSentMeanwhileWaitForItToEnd(t *testing.T) {
+	for _, script := range []string{"later", "scheduled"} {
+		t.Run(script, func(t *testing.T) {
+			w := newWorld(t, fakeagent.ClaudeChat)
+			app := w.App()
+			later := filepath.Join(t.TempDir(), "later")
+			if err := syscall.Mkfifo(later, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			first := script + " " + later
+			session := acpChat(t, w, app, fakeagent.ClaudeChat, first)
+			watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+
+			sending := len(app.Log())
+			requireTalked(t, "a send while the agent works by itself", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "next"}))
+			release, err := os.OpenFile(later, os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			release.Close()
+			if got := w.AwaitACPRead(acpPrompt).Text; got != first {
+				t.Fatalf("the agent's first prompt is %q", got)
+			}
+			if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
+				t.Fatalf("the agent's second prompt is %q, want the words sent while it worked", got)
+			}
+			testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+			if got, want := strings.Join(rowTexts(rows), " | "), "user: "+first+" | assistant: i will finish later | call:  | assistant: finished on my own | user: next | assistant: you said: next"; got != want {
+				t.Fatalf("the chat's rows are %q, want the agent's own work before the words that waited for it", got)
+			}
+		})
+	}
+}
+
+func TestWhatAStoppedRunSendsAfterItsStopLandsOnceAndTheChatTakesTheNextInput(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
-	later := filepath.Join(t.TempDir(), "later")
-	if err := syscall.Mkfifo(later, 0o600); err != nil {
+	late := filepath.Join(t.TempDir(), "late")
+	if err := syscall.Mkfifo(late, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session := acpChat(t, w, app, fakeagent.ClaudeChat, "later "+later)
-	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	sent := protocol.SessionID(session)
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "subagent " + late}))
+	w.AwaitACPRead(acpPrompt)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
 
-	sending := len(app.Log())
-	requireTalked(t, "a send while the agent works by itself", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "next"}))
-	release, err := os.OpenFile(later, os.O_WRONLY, 0)
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
+	if end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" }); end.Outcome != "interrupted" {
+		t.Fatalf("the stopped run ends as %q, want interrupted", end.Outcome)
+	}
+	release, err := os.OpenFile(late, os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	release.Close()
-	if got := w.AwaitACPRead(acpPrompt).Text; got != "later "+later {
-		t.Fatalf("the agent's first prompt is %q", got)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Status == "failed" })
+
+	sending := len(app.Log())
+	requireTalked(t, "the next send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "are you there?"}))
+	if got := w.AwaitACPRead(acpPrompt).Text; got != "are you there?" {
+		t.Fatalf("after the stopped run's late updates the agent took %q, want the next input", got)
 	}
-	if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
-		t.Fatalf("the agent's second prompt is %q, want the words sent while it worked", got)
+	rows := idleRows(t, app, session, sending)
+	if len(rows) < 4 || rows[3].Event != "interrupted" {
+		t.Fatalf("the chat's rows are %q, want the stop's notice fourth", rowTexts(rows))
 	}
-	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: later "+later+" | assistant: i will finish later | call:  | assistant: finished on my own | user: next | assistant: you said: next"; got != want {
-		t.Fatalf("the chat's rows are %q, want the agent's own work before the words that waited for it", got)
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: subagent "+late+" | assistant: starting a subagent | call:  | notice: "+rows[3].Text+" | end:  | user: are you there? | assistant: you said: are you there?"; got != want {
+		t.Fatalf("the chat's rows are %q, want %q: each entry once and no words of the stopped work", got, want)
+	}
+}
+
+func TestWordsAnAgentSendsWithNoPromptOpenNeitherShowNorHoldTheChatWhenItStartsNoWorkOfItsOwn(t *testing.T) {
+	w := newWorld(t, fakeagent.CodexChat)
+	app := w.App()
+	late := filepath.Join(t.TempDir(), "late")
+	if err := syscall.Mkfifo(late, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	session := acpChat(t, w, app, fakeagent.CodexChat, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	sent := protocol.SessionID(session)
+	answering := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "warn " + late}))
+	w.AwaitACPRead(acpPrompt)
+	testworld.AwaitSessionSince(app, answering, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	screen := watchChat(t, app, session, "screen-1", nil)
+	release, err := os.OpenFile(late, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.Close()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Status == "done" })
+
+	sending := len(app.Log())
+	requireTalked(t, "the next send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "are you there?"}))
+	if got := w.AwaitACPRead(acpPrompt).Text; got != "are you there?" {
+		t.Fatalf("after the agent's words with no prompt open it took %q, want the next input", got)
+	}
+	rows := idleRows(t, app, session, sending)
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: warn "+late+" | call:  | user: are you there? | assistant: you said: are you there?"; got != want {
+		t.Fatalf("the chat's rows are %q, want %q: no row for %q", got, want, fakeagent.ACPModelWarning)
 	}
 }
 

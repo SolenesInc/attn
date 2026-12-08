@@ -568,6 +568,15 @@ func (c *Chat) From(ctx context.Context, from int64, limit int) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq >= ? ORDER BY seq LIMIT ?`, c.id, from, limit)
 }
 
+// Entry reads the entry id, and says whether the chat has it.
+func (c *Chat) Entry(ctx context.Context, id string) (Entry, bool, error) {
+	read, err := c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND id = ?`, c.id, id)
+	if err != nil || len(read.Entries) == 0 {
+		return Entry{}, false, err
+	}
+	return read.Entries[0], true, nil
+}
+
 // Marks reads the chat's ends and notices before seq before, oldest first: what its totals are made of, without
 // the messages and calls between them.
 func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {

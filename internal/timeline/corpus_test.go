@@ -12,6 +12,7 @@ import (
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/timeline"
+	"github.com/victorarias/attn/internal/timeline/timelinetest"
 )
 
 var update = flag.Bool("update", false, "rewrite the app's corpus of changes Go made, go-changes.json")
@@ -95,7 +96,7 @@ func recordedTimelines(t *testing.T) []recorded {
 		held := run.First
 		steps := []timeline.Timeline{fromPlain(t, held)}
 		for _, ops := range run.Changes {
-			if err := apply(held, ops); err != nil {
+			if err := timelinetest.Apply(held, ops); err != nil {
 				t.Fatalf("%s: %v", run.ID, err)
 			}
 			steps = append(steps, fromPlain(t, held))

@@ -43,10 +43,21 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
 
 - **Own turns:** after a background command ends, Claude runs a turn of its
   own. It arrives as updates with no `session/prompt` open, and ends with a
-  `usage_update` whose `_meta."_claude/origin".kind` is `task-notification`.
-  A prompt's turn ends with the same line and kind `human` `[0.115.1]`
-  (measured on 2026-12-08, F20 on plot `s-02kyhc`). attn shows that work as a
-  run of its own and holds input until it ends.
+  `usage_update` that carries a `cost` and whose
+  `_meta."_claude/origin".kind` is `task-notification`. A prompt's turn ends
+  with the same line and kind `human` `[0.115.1]` (measured on 2026-12-08,
+  F20 on plot `s-02kyhc`). A turn a scheduler fire starts, such as
+  ScheduleWakeup, a dynamic `/loop` or cron, ends with that line with no
+  `_meta`, and a `usage_update` amid a turn carries no `cost`
+  (`dist/v1/acp-agent.js`, the result's usage) `[0.115.1]`. attn shows that
+  work as a run of its own, ends it at the `usage_update` that carries a
+  `cost` whatever its origin, and holds input until it ends.
+- **After a stop:** until the next prompt, Claude starts no turn of its own
+  and drops what the stopped work still makes, but a background subagent's
+  calls that the stop left open can still get a `tool_call_update` after the
+  cancelled answer (`dist/v1/acp-agent.js`, `startAutonomousCycle` and
+  `closeStoppedSubagentToolCalls`) `[0.115.1]`. attn sets those calls, and
+  opens no run for anything Claude sends before the next prompt.
 - **Stopping it:** `session/cancel` interrupts that work too, and the cycle
   still ends at its result with the same `usage_update`
   (`dist/v1/acp-agent.js`, `cancelTurns` and the result's usage) `[0.115.1]`.

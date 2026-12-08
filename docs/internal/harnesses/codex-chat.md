@@ -25,10 +25,11 @@ package's. The journals behind each claim are on spike seed `s-0f85xz`, and
   answer was not measured. `session/load` replays the user's messages, and
   after its answer sends an `agent_message_chunk` that warns the session was
   recorded on another model, then a `session_info_update` with
-  `_meta.codex.threadStatus` `idle` `[2.13.0]`. A chunk after a resume
-  answer would open a run of the agent's own that nothing ends, because Codex
-  sends no `usage_update` of origin `task-notification`. Whether resume sends
-  it is not measured.
+  `_meta.codex.threadStatus` `idle` `[2.13.0]`. attn takes Codex to start
+  no work of its own, so it opens no run for what Codex sends with no prompt
+  open and drops such a warning. Whether Codex runs a turn by itself, as
+  Claude does after a background command, and whether resume sends the
+  warning, are not measured.
 
 ## One conversation, one app server
 

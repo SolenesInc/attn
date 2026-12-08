@@ -45,8 +45,16 @@ const promptSignedOut = "signed-out"
 //	                 both, or attn cancels it
 //	call <n>         makes n calls that each end at once
 //	later <fifo>     answers, then works on its own until a writer opens fifo, and ends that work with Claude's
-//	                 usage_update of origin task-notification, as Claude does after a background command ends
-//	                 or ends that work at attn's cancel with the same usage_update, as Claude does
+//	                 usage_update with its cost and origin task-notification, as Claude does after a background
+//	                 command ends, or ends that work at attn's cancel with the same usage_update, as Claude does. Amid
+//	                 that work it sends a usage_update without a cost, as Claude does after each message
+//	scheduled <fifo> does what later does, but its closing usage_update has no _meta, as Claude's has none for work
+//	                 a scheduler fire starts
+//	warn <fifo>      answers, leaving a call running, and once a writer opens fifo sends ACPModelWarning with no run
+//	                 open, as codex-acp does after session/load, then ends the call
+//	subagent <fifo>  starts a call of a background subagent and holds the turn until attn cancels it. Once it has
+//	                 answered the cancel, it waits for a writer to open fifo, then sends words of the stopped work and
+//	                 the end of the subagent's call, as claude-agent-acp does after a stop
 //	ask              asks attn's permission and answers with the option attn chose
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
 //	edit <path>      writes path with an edit call
@@ -60,6 +68,10 @@ const promptSignedOut = "signed-out"
 // than the turn before, and the answer to the prompt carries ACPTurnTokens.
 // It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
 const ScriptedACPAgentName = "claude-agent-acp"
+
+// ACPModelWarning is what the warn script says with no run open, as codex-acp warns after session/load that the
+// session was recorded with another model.
+const ACPModelWarning = "this session was recorded with another model"
 
 const (
 	ACPModel      = "claude-fake"
@@ -224,6 +236,20 @@ func (a *scriptedACP) update(session string, update map[string]any) {
 	a.send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": session, "update": update}})
 }
 
+// closeUsage sends the usage_update that closes a turn: the conversation's cost so far, ACPTurnCost more than the
+// turn before, with meta as its _meta.
+func (a *scriptedACP) closeUsage(session string, meta map[string]any) {
+	a.mu.Lock()
+	a.spent += ACPTurnCost
+	spent := a.spent
+	a.mu.Unlock()
+	usage := map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "cost": map[string]any{"amount": spent, "currency": "USD"}}
+	if meta != nil {
+		usage["_meta"] = meta
+	}
+	a.update(session, usage)
+}
+
 func (a *scriptedACP) say(session, text string) {
 	a.update(session, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}})
 }
@@ -337,11 +363,7 @@ func forgotten(session string) bool {
 
 func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	ended := func(reason string) {
-		a.mu.Lock()
-		a.spent += ACPTurnCost
-		spent := a.spent
-		a.mu.Unlock()
-		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "cost": map[string]any{"amount": spent, "currency": "USD"}, "_meta": map[string]any{"_claude/origin": map[string]any{"kind": "human"}, "_claude/model": ACPModel}})
+		a.closeUsage(session, map[string]any{"_claude/origin": map[string]any{"kind": "human"}, "_claude/model": ACPModel})
 		a.reply(id, map[string]any{"stopReason": reason, "usage": map[string]any{"inputTokens": 10, "outputTokens": ACPTurnTokens - 10, "totalTokens": ACPTurnTokens}})
 	}
 	select {
@@ -374,12 +396,16 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
 		a.say(session, "after the gate")
 		ended("end_turn")
-	case "later":
+	case "later", "scheduled":
 		a.say(session, "i will finish later")
 		ended("end_turn")
 		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "later", "title": "finish the background work", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
 		ownWorkEnded := func() {
-			a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "_meta": map[string]any{"_claude/origin": map[string]any{"kind": "task-notification"}}})
+			if command == "later" {
+				a.closeUsage(session, map[string]any{"_claude/origin": map[string]any{"kind": "task-notification"}, "_claude/model": ACPModel})
+				return
+			}
+			a.closeUsage(session, nil)
 		}
 		opened := make(chan struct{})
 		go func() {
@@ -395,6 +421,7 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		case <-opened:
 		}
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "later", "status": "completed"})
+		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 90, "size": 1000})
 		a.say(session, "finished on my own")
 		ownWorkEnded()
 	case "background":
@@ -407,6 +434,24 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		forget(session)
 		a.say(session, "forgotten")
 		ended("end_turn")
+	case "subagent":
+		a.say(session, "starting a subagent")
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "subagent-read", "title": "read a file", "kind": "read", "status": "in_progress", "rawInput": map[string]any{"path": "notes.md"}})
+		<-a.cancel
+		ended("cancelled")
+		if f, err := os.Open(arg); err == nil {
+			f.Close()
+		}
+		a.say(session, "words of the stopped work")
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "subagent-read", "status": "failed"})
+	case "warn":
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "warn-wait", "title": "wait in the background", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
+		ended("end_turn")
+		if f, err := os.Open(arg); err == nil {
+			f.Close()
+		}
+		a.say(session, ACPModelWarning)
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "warn-wait", "status": "completed"})
 	case "call":
 		n, _ := strconv.Atoi(arg)
 		for i := range n {
