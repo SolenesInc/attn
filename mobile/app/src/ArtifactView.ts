@@ -21,7 +21,7 @@ const iosLoadAllowed = (node: NativeNode, payload: Record<string, unknown> | und
   if (payload?.['isTopFrame'] === false) return /^(about|data|blob):/.test(url)
   const page = node.props['newSource'] as ArtifactPage | undefined
   if (page === undefined || withoutFragment(url) !== withoutFragment(page.baseUrl)) return false
-  if (url.includes('#')) return true
+  if (url.includes('#')) return payload?.['navigationType'] !== 'reload'
   if (loaded.has(node)) return false
   loaded.add(node)
   return true
