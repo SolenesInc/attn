@@ -25,6 +25,10 @@ type Definition struct {
 	// HTTPTools: the agent takes attn's MCP server over HTTP in its session calls, so its sessions carry attn's tools.
 	// agy does though its initialize states no mcpCapabilities.http (F25); pi-acp passes no MCP server to pi.
 	HTTPTools bool
+	// MarksBackground: the agent marks a command it leaves running on the call's update (claude-agent-acp's
+	// _meta.claudeCode.toolResponse.backgroundTaskId), so attn knows when its idle agent may stop. An agent that marks
+	// none may run such a command unseen, so its agent never stops for being idle.
+	MarksBackground bool
 	// InstructionsMeta is the _meta path under which an agent that takes no systemPrompt takes appended
 	// instructions as one string (F26).
 	InstructionsMeta []string
@@ -41,7 +45,8 @@ var ClaudeChat = Definition{
 	SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
 		return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
 	},
-	HTTPTools: true,
+	HTTPTools:       true,
+	MarksBackground: true,
 }
 
 // agentsSkills is the folder of Agent Skills that codex-acp, agy 1.5.24, OpenCode 2.4.5 and pi 1.3.0 all read.

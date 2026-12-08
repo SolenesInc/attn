@@ -104,7 +104,7 @@ func (h *handler) Step(st *acpconn.Step) error {
 	if err := h.pump(s, stored); err != nil {
 		return err
 	}
-	h.c.rest(h.agent, s.session != "" && h.run == nil && len(stored) == 0 && !h.background)
+	h.c.rest(h.agent, h.c.h.def.MarksBackground && s.session != "" && h.run == nil && len(stored) == 0 && !h.background)
 	return nil
 }
 

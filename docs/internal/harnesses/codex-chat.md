@@ -52,4 +52,6 @@ package's. The journals behind each claim are on spike seed `s-0f85xz`, and
   usage and cost, MCP, launch instructions, permission options, and kills in a
   turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
 - **Idle cost:** two processes, 259 MB, and 590 ms of CPU in 20 idle seconds
-  while signed out `[2.13.0]`.
+  while signed out `[2.13.0]`. No journal shows how Codex marks a command it
+  leaves running, so attn cannot tell an idle agent from one whose command
+  still runs, and keeps the agent while the chat is open.

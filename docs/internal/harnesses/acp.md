@@ -2,7 +2,11 @@
 
 The `agy`, `opencode` and `pi` harnesses run agents that speak ACP over
 stdio, as [Claude chat](claude-chat.md) does, behind `chat_agents_enabled`.
-This file holds where each differs from Claude chat. Rules for adding claims:
+This file holds where each differs from Claude chat. None starts work by
+itself, so attn opens no run for what one sends with no prompt open
+(`OwnWork`). None marks a command it leaves running, as Claude does, so attn
+cannot tell an idle agent from one whose command still runs, and keeps each
+agent while its chat is open (`MarksBackground`). Rules for adding claims:
 [Harness behavior](../harnesses.md). Versions are agy's, OpenCode's and
 pi-acp's. The fake plays attn's own journal of each
 (`internal/fakeagent/journals/`).
@@ -13,6 +17,8 @@ pi-acp's. The fake plays attn's own journal of each
 | attn's tools | yes, over HTTP | yes, over HTTP | none |
 | attn's instructions | under `_meta` | none | none |
 | Skill folder attn fills | `~/.agents/skills` | `~/.agents/skills` | `~/.agents/skills` |
+| Own work | no | not measured | not measured |
+| Stops when idle | no | no | no |
 | Live turn measured | yes | no sign-in | no sign-in |
 
 ## agy
@@ -30,7 +36,9 @@ pi-acp's. The fake plays attn's own journal of each
   prompt only when the work ends. Probe on 2026-12-08: no update arrived with
   no prompt open `[1.5.24]`. A user sees the chat working until the work
   ends or they stop it, and a stop ends the schedule with the prompt. Sigma's
-  `packages/agy/README.md` describes own turns on 1.5.13; 1.5.24 starts none.
+  `packages/agy/README.md` describes own turns on 1.5.13; 1.5.24 starts none,
+  so its definition leaves `OwnWork` unset and no turn ends without a Stop
+  hook.
 - **A late end after a stop:** after it answers a cancelled prompt
   `cancelled`, agy sends one more `tool_call_update` that fails the stopped
   call `[1.5.24]`. attn applies it to the call in the run that ended and

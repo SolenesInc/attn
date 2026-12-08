@@ -13,20 +13,20 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func acpChatStack(t *testing.T) (*testworld.Stack, *testworld.Peer, string) {
+func acpChatStack(t *testing.T, h fakeagent.Harness) (*testworld.Stack, *testworld.Peer, string) {
 	t.Helper()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
+	s := testworld.NewStack(t, testworld.WithAgents(h))
 	s.Start()
 	app := s.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	session := s.Spawn(app, fakeagent.ClaudeChat, s.Path("shop"))
+	session := s.Spawn(app, h, s.Path("shop"))
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	return s, app, session
 }
 
 func TestAChatsTurnRunsOnThroughADaemonKilledInItAndEachRowShowsOnce(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	held, release := acpChatFake(fakeagent.ClaudeChat).held(t)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
 	s.AwaitACPRead(acpPrompt)
@@ -54,7 +54,7 @@ func TestAChatsTurnRunsOnThroughADaemonKilledInItAndEachRowShowsOnce(t *testing.
 
 func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheSameSession(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	held, _ := acpChatFake(fakeagent.ClaudeChat).held(t)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
 	s.AwaitACPRead(acpPrompt)
@@ -94,7 +94,7 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 
 func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
 	s.AwaitACPRead(acpPrompt)
 	setSetting(t, app, "chat_agents_enabled", "false")
@@ -111,7 +111,7 @@ func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {
 
 func TestWorkTheAgentStartedByItselfRunsOnThroughADaemonKilledInIt(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	later := filepath.Join(t.TempDir(), "later")
 	if err := syscall.Mkfifo(later, 0o600); err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func idleTimeOver(s *testworld.Stack) {
 
 func TestAnIdleChatsAgentStopsAndItsNextInputResumesItsSessionInANewAgentWithEachRowOnce(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	created := s.AwaitACPRead("session/new").Session
 	talkUntilIdle(t, app, session, "words-1", "hello")
 
@@ -184,7 +184,7 @@ func TestAnIdleChatsAgentStopsAndItsNextInputResumesItsSessionInANewAgentWithEac
 
 func TestAChatWhoseAgentLeftACommandRunningKeepsItsAgentPastItsIdleTimeAndADaemonRestart(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	talkUntilIdle(t, app, session, "words-1", "background")
 	defer s.FireTimers(acp.IdleTimer)()
 
@@ -203,9 +203,25 @@ func TestAChatWhoseAgentLeftACommandRunningKeepsItsAgentPastItsIdleTimeAndADaemo
 	}
 }
 
+func TestAChatWhoseAgentMarksNoCommandItLeavesRunningKeepsItsAgentPastItsIdleTime(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.CodexChat)
+	talkUntilIdle(t, app, session, "words-1", "hello")
+	defer s.FireTimers(acp.IdleTimer)()
+
+	talkUntilIdle(t, app, session, "words-2", "next")
+	rows := talkUntilIdle(t, app, session, "words-3", "last")
+	if resumed := s.ACPReadCount("session/resume"); resumed != 0 {
+		t.Fatalf("the chat resumed %d times, want its agent kept, as a command it left running would go unseen", resumed)
+	}
+	if last := rows[len(rows)-1]; last.Text != "you said: last" {
+		t.Fatalf("the chat ends with %+v, want the answer to the last input", last)
+	}
+}
+
 func TestAChatsAgentRunsPastItsIdleTimeWhileATurnOrWorkItStartedByItselfRuns(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	gate := filepath.Join(t.TempDir(), "gate")
 	later := filepath.Join(t.TempDir(), "later")
 	for _, fifo := range []string{gate, later} {
@@ -246,7 +262,7 @@ func TestAChatsAgentRunsPastItsIdleTimeWhileATurnOrWorkItStartedByItselfRuns(t *
 
 func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	idleTimeOver(s)
 	gone := filepath.Join(t.TempDir(), "claude-agent-acp")
 	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -278,7 +294,7 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 
 func TestAChatWhoseAgentLostItsSessionSaysItStartsOverAndAnswersInANewOne(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	created := s.AwaitACPRead("session/new").Session
 	talkUntilIdle(t, app, session, "words-1", "forget")
 	idleTimeOver(s)
@@ -302,7 +318,7 @@ func TestAChatWhoseAgentLostItsSessionSaysItStartsOverAndAnswersInANewOne(t *tes
 
 func TestWhatAStoppedRunSendsWhileTheDaemonIsDownLandsOnceAndTheChatTakesTheNextInput(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t)
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
 	late := filepath.Join(t.TempDir(), "late")
 	if err := syscall.Mkfifo(late, 0o600); err != nil {
 		t.Fatal(err)
