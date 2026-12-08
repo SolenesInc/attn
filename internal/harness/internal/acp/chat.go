@@ -135,7 +135,7 @@ func (c *chat) run(agent acpconn.Agent) {
 		}
 	default:
 		if head, err := c.log.Head(ctx); err == nil {
-			c.report(head.Position, false)
+			c.report(head.Position, false, true)
 		}
 	}
 }
@@ -222,10 +222,11 @@ func (c *chat) removeJournal(mark string) {
 }
 
 // report tells attn how the chat stands at position: working while a run is open or input waits for a live agent.
-func (c *chat) report(position int64, working bool) {
+// While the chat stays as it was, only a run that opened or ended (turned) is news.
+func (c *chat) report(position int64, working, turned bool) {
 	c.reportMu.Lock()
 	defer c.reportMu.Unlock()
-	if position <= 0 || position == c.reported && working == c.working {
+	if position <= 0 || c.reported != 0 && working == c.working && (position == c.reported || !turned) {
 		return
 	}
 	c.reported, c.working = position, working
@@ -246,7 +247,7 @@ func (c *chat) interrupt(ctx context.Context, request string) error {
 		return nil
 	}
 	for {
-		inputs, err := c.log.Inputs(ctx)
+		inputs, err := c.log.Stored(ctx)
 		if err != nil {
 			return err
 		}
@@ -258,9 +259,6 @@ func (c *chat) interrupt(ctx context.Context, request string) error {
 		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: c.now()}
 		var moved []chatlog.InputChange
 		for _, in := range inputs {
-			if in.State != chatlog.InputStored {
-				continue
-			}
 			moved = append(moved, chatlog.Move{ID: in.ID, To: chatlog.InputWithdrawn})
 			notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text})
 		}

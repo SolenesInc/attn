@@ -17,6 +17,16 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   after `attn daemon stop` and `ensure`, a prompt asking for the last word the
   chat replied with got that word `[0.115.1]`.
 
+## Permissions
+
+- **Allow once:** attn answers each `session/request_permission` at once with
+  the allow-once option. An allow-always answer writes allow rules for
+  WebFetch domains and Skills into the project's `.claude/settings.local.json`
+  (`dist/permissions/effects.js`), and leaving plan mode with allow-always
+  clears the context or moves the session to auto or bypass mode
+  (`dist/permissions/options/tools.js`) `[0.115.1]`. Leaving plan mode always
+  offers an allow-once option, "Yes, manually approve edits" `[0.115.1]`.
+
 ## Model and sign-in
 
 - **Model:** the session's model is `ANTHROPIC_MODEL` if set, else

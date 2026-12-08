@@ -32,6 +32,7 @@ type handler struct {
 	usage   *acpconn.UsageUpdate
 	caps    acpconn.AgentCapabilities
 	cancels int64
+	turned  bool
 }
 
 type openRun struct {
@@ -75,12 +76,12 @@ func (h *handler) Step(st *acpconn.Step) error {
 	for _, w := range st.Waiting {
 		s.waits[w.RPC] = w
 	}
-	inputs, err := h.c.log.Inputs(ctx)
+	stored, err := h.c.log.Stored(ctx)
 	if err != nil {
 		return err
 	}
-	stored := storedInputs(inputs)
-	h.c.report(st.Head.Position, s.waiting(acpconn.MethodSessionPrompt) != nil || len(stored) > 0)
+	h.c.report(st.Head.Position, s.waiting(acpconn.MethodSessionPrompt) != nil || len(stored) > 0, h.turned)
+	h.turned = false
 	if st.Head.Journal.Offset == 0 && s.waiting(acpconn.MethodInitialize) == nil {
 		if err := s.call(acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}}, ""); err != nil {
 			return err
@@ -95,16 +96,6 @@ func (h *handler) Step(st *acpconn.Step) error {
 		return nil
 	}
 	return h.pump(s, stored)
-}
-
-func storedInputs(inputs []chatlog.Input) []chatlog.Input {
-	var stored []chatlog.Input
-	for _, in := range inputs {
-		if in.State == chatlog.InputStored {
-			stored = append(stored, in)
-		}
-	}
-	return stored
 }
 
 func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) error {
@@ -229,7 +220,7 @@ func (h *handler) request(s *step, m acpconn.Message) error {
 }
 
 func allow(options []acpconn.PermissionOption) acpconn.PermissionOutcome {
-	for _, kind := range []string{acpconn.AllowAlways, acpconn.AllowOnce} {
+	for _, kind := range []string{acpconn.AllowOnce, acpconn.AllowAlways} {
 		for _, o := range options {
 			if o.Kind == kind {
 				return acpconn.PermissionOutcome{Outcome: "selected", OptionID: o.OptionID}
@@ -344,6 +335,7 @@ func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
 	s.Change(chatlog.Add{ID: id, Data: user})
 	h.newest = chatlog.Entry{ID: id, Data: user}
 	h.run = &openRun{calls: map[string]chatlog.Call{}}
+	h.turned = true
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -354,6 +346,7 @@ func (h *handler) endRun(s *step, got acpconn.Received, end chatlog.End) {
 	s.Change(chatlog.Add{ID: id, Data: end})
 	h.newest = chatlog.Entry{ID: id, Data: end}
 	h.run = nil
+	h.turned = true
 }
 
 func (r *openRun) unreturned(agent string) []string {

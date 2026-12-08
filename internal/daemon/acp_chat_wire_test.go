@@ -56,6 +56,28 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 	if got := rowTexts(rows); len(got) != 4 || got[3] != "assistant: you said: and the tax test?" {
 		t.Fatalf("after a send the chat's rows are %q, want the answer to it last", got)
 	}
+
+	asking := len(app.Log())
+	requireTalked(t, "a send that asks", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "ask"}))
+	testworld.AwaitSessionSince(app, asking, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	rows = idleRows(t, app, session, asking)
+	if got := rowTexts(rows); got[len(got)-1] != "assistant: allowed once" {
+		t.Fatalf("after the agent asked, the chat's rows are %q, want it allowed once, which leaves no rule behind", got)
+	}
+}
+
+func TestAClosedChatOverACPOffersNoReopenBecauseItsLogLeftWithIt(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app, cli := w.App(), w.Client()
+	session := acpChat(t, w, app, "find the flaky test")
+	idleRows(t, app, session, 0)
+	closeSession(t, cli, session, "done")
+	awaitClosed(app, session)
+
+	verdict := reopenVerdict(t, cli, session)
+	if verdict.Reopenable || len(verdict.Actions) != 0 || !strings.Contains(protocol.Deref(verdict.Reason), "log goes when the chat closes") {
+		t.Fatalf("the verdict on a closed chat = %+v, want no reopen because its log went", verdict)
+	}
 }
 
 // chatFake is a chat harness's fake as the chat tests drive it, so one test holds for every kind of chat.

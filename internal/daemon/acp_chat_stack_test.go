@@ -83,3 +83,20 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 		t.Fatalf("the chat ends with %+v, want the answer to the next input", last)
 	}
 }
+
+func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
+	s.AwaitACPRead(acpPrompt)
+	setSetting(t, app, "chat_agents_enabled", "false")
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	if closed := closeFromApp(app, session); !closed.Accepted {
+		t.Fatalf("closing the chat: %s", protocol.Deref(closed.Error))
+	}
+	s.AwaitACPRead(fakeagent.ACPStopped)
+}

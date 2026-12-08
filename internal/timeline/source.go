@@ -153,7 +153,7 @@ func (v *view) apply(read chatlog.Read) {
 }
 
 func (v *view) timeline(ctx context.Context, chat *chatlog.Chat) (Timeline, error) {
-	inputs, err := chat.Inputs(ctx)
+	inputs, err := chat.Stored(ctx)
 	if err != nil {
 		return Timeline{}, err
 	}
@@ -175,9 +175,6 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		state.Context = nonzero(v.context)
 	}
 	for _, in := range inputs {
-		if in.State != chatlog.InputStored {
-			continue
-		}
 		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Steer: in.Turn == harness.Steer})
 	}
 	return state

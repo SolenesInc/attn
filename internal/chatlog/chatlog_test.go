@@ -293,12 +293,18 @@ func requireState(t *rapid.T, chat *chatlog.Chat, m model) {
 		}
 		requireEntries(t, page, m.head.Position, m.entries[max(before-1-limit, 0):before-1])
 	}
-	inputs, err := chat.Inputs(ctx)
+	stored, err := chat.Stored(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !equalOrEmpty(inputs, m.inputs) {
-		t.Fatalf("inputs %+v, want %+v", inputs, m.inputs)
+	var want []chatlog.Input
+	for _, in := range m.inputs {
+		if in.State == chatlog.InputStored {
+			want = append(want, in)
+		}
+	}
+	if !equalOrEmpty(stored, want) {
+		t.Fatalf("stored inputs %+v, want %+v", stored, want)
 	}
 	outbox, err := chat.Outbox(ctx)
 	if err != nil {

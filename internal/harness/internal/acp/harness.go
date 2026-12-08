@@ -141,14 +141,14 @@ func (cv conversation) Compact(context.Context, harness.Input) harness.Custody {
 
 func (cv conversation) CanCompact() error { return harness.NoCompaction(cv.h.def.ID) }
 
-func (h *Harness) End(_ context.Context, e harness.Ending) {
-	if !h.enabled() {
-		return
-	}
+func (h *Harness) End(ctx context.Context, e harness.Ending) {
 	c, err := h.chat(e.Session)
 	if err != nil {
 		h.host.Logf("%s: end chat %s: %v", h.def.ID, e.Session, err)
 		return
+	}
+	if err := c.recover(ctx); err != nil {
+		h.host.Logf("%s: find the agent of chat %s to end it: %v", h.def.ID, e.Session, err)
 	}
 	c.close()
 }
@@ -187,13 +187,13 @@ func (h *Harness) Conversations() harness.ConversationStore { return h }
 func (*Harness) Check(_ context.Context, refs []harness.ConversationRef) map[harness.ConversationRef]harness.Availability {
 	out := make(map[harness.ConversationRef]harness.Availability, len(refs))
 	for _, ref := range refs {
-		out[ref] = harness.Availability{Resumable: ref.ID != ""}
+		out[ref] = harness.Availability{Reason: "a chat's log goes when the chat closes"}
 	}
 	return out
 }
 
-func (*Harness) Prepare(_ context.Context, ref harness.ConversationRef) (bool, error) {
-	return ref.ID != "", nil
+func (*Harness) Prepare(context.Context, harness.ConversationRef) (bool, error) {
+	return false, nil
 }
 
 func (*Harness) Admit(harness.ConversationRef) error { return nil }

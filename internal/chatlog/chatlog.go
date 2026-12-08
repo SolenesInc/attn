@@ -570,9 +570,9 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 	return read, rows.Err()
 }
 
-// Inputs reads every input the chat took, in the order it took them.
-func (c *Chat) Inputs(ctx context.Context) ([]Input, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state FROM input WHERE chat = ? ORDER BY seq`, c.id)
+// Stored reads the inputs the chat holds to send, in the order it took them.
+func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
+	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 	if err != nil {
 		return nil, err
 	}

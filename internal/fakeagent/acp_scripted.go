@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -24,8 +26,11 @@ const ClaudeChat = Harness("claude-chat")
 //	ask              asks attn's permission and answers with the option attn chose
 //	anything else    answers "you said: <words>"
 //
-// It tells the kit of each session call it reads before it acts on it.
+// It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
 const ScriptedACPAgentName = "claude-agent-acp"
+
+// ACPStopped is the read the fake ACP agent reports when its input closes or it is told to terminate.
+const ACPStopped = "stopped"
 
 const methodACPRead = "acp_read"
 
@@ -64,11 +69,21 @@ func runScriptedACP() int {
 		return 1
 	}
 	a := &scriptedACP{out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1)}
+	stop := sync.OnceFunc(func() {
+		a.tell(ACPRead{Method: ACPStopped})
+		os.Exit(0)
+	})
+	terms := make(chan os.Signal, 1)
+	signal.Notify(terms, syscall.SIGTERM)
+	go func() {
+		<-terms
+		stop()
+	}()
 	reader := bufio.NewReaderSize(os.Stdin, 1<<20)
 	for {
 		raw, err := reader.ReadBytes('\n')
 		if len(raw) == 0 && err != nil {
-			return 0
+			stop()
 		}
 		var l acpLine
 		if json.Unmarshal(raw, &l) != nil {
