@@ -115,6 +115,9 @@ func homeGatewayAsk(wire protocol.Ask, machines map[string]string, api int) home
 		switch reference.Kind {
 		case protocol.AskReferenceKindFile:
 			out.Files = append(out.Files, placed)
+		case protocol.AskReferenceKindView:
+			out.Files = append(out.Files, placed)
+			out.Views = append(out.Views, reference.Text)
 		case protocol.AskReferenceKindCommand:
 			out.Commands = append(out.Commands, placed)
 		}

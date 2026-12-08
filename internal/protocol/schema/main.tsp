@@ -5156,6 +5156,18 @@ model ViewSendMessage {
   tile_id: string;
 }
 
+// The view file the Asks panel of this window shows, at a place the app
+// names that is on no desktop. The home delivers it as desktop_tile_content
+// for that place and takes the place's view messages, as for a tile, until
+// the app names another view or none (no tile_id).
+model AsksViewShowMessage {
+  cmd: "asks_view_show";
+  desktop_id?: string;
+  tile_id?: string;
+  host?: string;
+  path?: string;
+}
+
 // The app started the script of a tile it shows, the script failed or was
 // stopped, or the tile was hidden or closed. The home keeps the last report of
 // each tile on each desktop while the app stays connected, and view read says
@@ -6108,9 +6120,12 @@ model AskPart {
   amended_at?: utcDateTime;
 }
 
+// A view is a linked file written in the view language, which the app draws
+// beside the question; the home tags it when the ask opens or is amended.
 enum AskReferenceKind {
   file,
   command,
+  view,
 }
 
 // A place an ask's subject or markdown names: a link's file, or the folder

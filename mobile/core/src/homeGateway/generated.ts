@@ -279,6 +279,7 @@ export interface HomeGatewayAsk {
     stranded?:        boolean;
     subject:          string;
     too_large_bytes?: number;
+    views?:           string[];
     [property: string]: any;
 }
 
@@ -535,6 +536,7 @@ export interface Ask {
     stranded?:        boolean;
     subject:          string;
     too_large_bytes?: number;
+    views?:           string[];
     [property: string]: any;
 }
 
@@ -2634,6 +2636,7 @@ const typeMap: any = {
         { json: "stranded", js: "stranded", typ: u(undefined, true) },
         { json: "subject", js: "subject", typ: "" },
         { json: "too_large_bytes", js: "too_large_bytes", typ: u(undefined, 0) },
+        { json: "views", js: "views", typ: u(undefined, a("")) },
     ], "any"),
     "CommandBlockElement": o([
         { json: "index", js: "index", typ: 0 },
@@ -2803,6 +2806,7 @@ const typeMap: any = {
         { json: "stranded", js: "stranded", typ: u(undefined, true) },
         { json: "subject", js: "subject", typ: "" },
         { json: "too_large_bytes", js: "too_large_bytes", typ: u(undefined, 0) },
+        { json: "views", js: "views", typ: u(undefined, a("")) },
     ], "any"),
     "HomeGatewayAskFile": o([
         { json: "machine", js: "machine", typ: "" },

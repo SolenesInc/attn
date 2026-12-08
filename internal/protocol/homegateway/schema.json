@@ -374,6 +374,12 @@
         "maximum": 2147483647,
         "minimum": -2147483648,
         "type": "integer"
+      },
+      "views": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       }
     },
     "required": [

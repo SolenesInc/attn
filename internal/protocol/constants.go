@@ -70,6 +70,7 @@ const (
 	CmdViewSend                   = "view_send"
 	CmdArtifactComment            = "artifact_comment"
 	CmdViewScriptReport           = "view_script_report"
+	CmdAsksViewShow               = "asks_view_show"
 	CmdViewResponsesWrite         = "view_responses_write"
 	CmdViewFolderRead             = "view_folder_read"
 	CmdViewFolderWrite            = "view_folder_write"

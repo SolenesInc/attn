@@ -34,7 +34,7 @@ func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScri
 		return
 	}
 	profile := client.selectedProfile()
-	tile, err := d.shownViewTile(profile, msg.DesktopID, msg.TileID)
+	tile, err := d.shownViewTile(client, profile, msg.DesktopID, msg.TileID)
 	if err != nil {
 		d.logf("view script report: %v", err)
 		return

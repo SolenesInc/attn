@@ -25,7 +25,16 @@ type shownViewTile struct {
 	opener   protocol.SessionID
 }
 
-func (d *Daemon) shownViewTile(profileID, desktopID, tileID string) (shownViewTile, error) {
+// shownViewTile is the view client shows at a place: its Asks panel's view,
+// or a tile on a desktop of its profile.
+func (d *Daemon) shownViewTile(client *wsClient, profileID, desktopID, tileID string) (shownViewTile, error) {
+	if shown, ok := client.asksViewAt(desktopTileKey{desktopID: desktopID, tileID: tileID}); ok {
+		document, err := d.tileDocumentOf(profileID, shown.params)
+		if err != nil {
+			return shownViewTile{}, fmt.Errorf("the Asks panel shows no view file: %w", err)
+		}
+		return shownViewTile{document: document}, nil
+	}
 	desktop, err := d.store.GetDesktop(desktopID)
 	if err != nil || desktop.ProfileID != profileID {
 		return shownViewTile{}, fmt.Errorf("no desktop %s in this profile", desktopID)
@@ -91,7 +100,7 @@ func (d *Daemon) showsViewOwning(profileID string, owner protocol.AttachmentOwne
 
 func (d *Daemon) handleViewAnswer(client *wsClient, msg *protocol.ViewAnswerMessage) {
 	result := protocol.ViewAnswerResultMessage{Event: protocol.EventViewAnswerResult, RequestID: msg.RequestID}
-	if err := d.answerView(client.selectedProfile(), msg); err != nil {
+	if err := d.answerView(client, msg); err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	} else {
 		result.Success = true
@@ -99,8 +108,9 @@ func (d *Daemon) handleViewAnswer(client *wsClient, msg *protocol.ViewAnswerMess
 	d.sendToClient(client, result)
 }
 
-func (d *Daemon) answerView(profileID string, msg *protocol.ViewAnswerMessage) error {
-	tile, err := d.shownViewTile(profileID, msg.DesktopID, msg.TileID)
+func (d *Daemon) answerView(client *wsClient, msg *protocol.ViewAnswerMessage) error {
+	profileID := client.selectedProfile()
+	tile, err := d.shownViewTile(client, profileID, msg.DesktopID, msg.TileID)
 	if err != nil {
 		return err
 	}
@@ -222,7 +232,7 @@ func (d *Daemon) handleViewSend(client *wsClient, msg *protocol.ViewSendMessage)
 	profileID := client.selectedProfile()
 	d.life.Go("handleViewSend", func() {
 		result := protocol.ViewSendResultMessage{Event: protocol.EventViewSendResult, RequestID: msg.RequestID}
-		if sent, err := d.sendView(profileID, msg); err != nil {
+		if sent, err := d.sendView(client, profileID, msg); err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		} else {
 			result.Success, result.Sent = true, &sent
@@ -231,8 +241,8 @@ func (d *Daemon) handleViewSend(client *wsClient, msg *protocol.ViewSendMessage)
 	})
 }
 
-func (d *Daemon) sendView(profileID string, msg *protocol.ViewSendMessage) (protocol.ViewSent, error) {
-	tile, err := d.shownViewTile(profileID, msg.DesktopID, msg.TileID)
+func (d *Daemon) sendView(client *wsClient, profileID string, msg *protocol.ViewSendMessage) (protocol.ViewSent, error) {
+	tile, err := d.shownViewTile(client, profileID, msg.DesktopID, msg.TileID)
 	if err != nil {
 		return protocol.ViewSent{}, err
 	}

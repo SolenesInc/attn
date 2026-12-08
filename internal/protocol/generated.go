@@ -1212,6 +1212,7 @@ type AskReferenceKind string
 
 const AskReferenceKindCommand AskReferenceKind = "command"
 const AskReferenceKindFile AskReferenceKind = "file"
+const AskReferenceKindView AskReferenceKind = "view"
 
 type AskReply struct {
 	// AnsweredAt corresponds to the JSON schema field "answered_at".
@@ -1316,6 +1317,23 @@ type AsksUpdatedMessage struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
+}
+
+type AsksViewShowMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID *string `json:"desktop_id,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty,omitzero"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID *string `json:"tile_id,omitempty,omitzero"`
 }
 
 type AttachBlock struct {

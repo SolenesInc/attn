@@ -224,6 +224,9 @@ type HomeGatewayAsk struct {
 
 	// TooLargeBytes corresponds to the JSON schema field "too_large_bytes".
 	TooLargeBytes *int `json:"too_large_bytes,omitempty,omitzero"`
+
+	// Views corresponds to the JSON schema field "views".
+	Views []string `json:"views,omitempty,omitzero"`
 }
 
 type HomeGatewayAskAnswer struct {

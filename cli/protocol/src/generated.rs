@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "19efb2f73583";
+pub const PROTOCOL_VERSION: &str = "cf36f982703e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1019,6 +1019,28 @@ impl AsksUpdatedMessage {
     pub fn new() -> Self {
         Self {
             event: "asks_updated".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AsksViewShowMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_id: Option<String>,
+}
+
+impl AsksViewShowMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "asks_view_show".to_string(),
             ..Self::default()
         }
     }

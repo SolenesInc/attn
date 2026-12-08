@@ -68,6 +68,7 @@ type wsClient struct {
 
 	arrangementMu      sync.Mutex
 	shownTiles         []desktopMarkdownTile
+	asksView           *desktopMarkdownTile
 	arrangementsHeld   int
 	arrangementsMissed bool
 	arrangementPrint   [sha256.Size]byte
@@ -1359,6 +1360,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleArtifactComment(client, msg.(*protocol.ArtifactCommentMessage))
 	case protocol.CmdViewScriptReport:
 		d.handleViewScriptReport(client, msg.(*protocol.ViewScriptReportMessage))
+	case protocol.CmdAsksViewShow:
+		d.handleAsksViewShow(client, msg.(*protocol.AsksViewShowMessage))
 	case protocol.CmdReviewFile:
 		d.handleReviewFileWS(client, msg.(*protocol.ReviewFileMessage))
 	case protocol.CmdReviewSearch:

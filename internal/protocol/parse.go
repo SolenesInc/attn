@@ -68,6 +68,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdViewSend:                   decodeInto[ViewSendMessage],
 	CmdArtifactComment:            decodeInto[ArtifactCommentMessage],
 	CmdViewScriptReport:           decodeInto[ViewScriptReportMessage],
+	CmdAsksViewShow:               decodeInto[AsksViewShowMessage],
 	CmdViewResponsesWrite:         decodeInto[ViewResponsesWriteMessage],
 	CmdViewFolderRead:             decodeInto[ViewFolderReadMessage],
 	CmdViewFolderWrite:            decodeInto[ViewFolderWriteMessage],

@@ -37,7 +37,7 @@ func keyOfViewCommand(command protocol.ViewCommand) viewCommandKey {
 
 func (d *Daemon) handleViewRun(client *wsClient, msg *protocol.ViewRunMessage) {
 	result := protocol.ViewRunResultMessage{Event: protocol.EventViewRunResult, RequestID: msg.RequestID}
-	if err := d.runView(client.selectedProfile(), msg); err != nil {
+	if err := d.runView(client, client.selectedProfile(), msg); err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	} else {
 		result.Success = true
@@ -47,8 +47,8 @@ func (d *Daemon) handleViewRun(client *wsClient, msg *protocol.ViewRunMessage) {
 
 // runView starts the command a control of a tile's view names, from the row
 // the control is in, and keeps its phase on the tile until it ends.
-func (d *Daemon) runView(profileID string, msg *protocol.ViewRunMessage) error {
-	tile, err := d.shownViewTile(profileID, msg.DesktopID, msg.TileID)
+func (d *Daemon) runView(client *wsClient, profileID string, msg *protocol.ViewRunMessage) error {
+	tile, err := d.shownViewTile(client, profileID, msg.DesktopID, msg.TileID)
 	if err != nil {
 		return err
 	}

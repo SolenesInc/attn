@@ -258,7 +258,7 @@ func (d *Daemon) deliverToClient(
 	delivered := delivery.delivered[client]
 	onShown := map[desktopTileKey]bool{}
 	profileID := client.selectedProfile()
-	for _, tile := range client.shownTiles {
+	for _, tile := range client.shownPlaces() {
 		onShown[tile.key] = true
 		prev, hadDelivered := delivered[tile.key]
 		var document tileDocument
@@ -575,24 +575,17 @@ func profileViewCommandState(cmd protocol.ViewRunCommand, started []protocol.Vie
 // handleViewStart starts the commands of the view a tile shows, as the tile
 // was last sent them, in the profile of the tile's desktop.
 func (d *Daemon) handleViewStart(client *wsClient, msg *protocol.ViewStartMessage) {
-	if err := d.startView(client.selectedProfile(), msg.DesktopID, msg.TileID); err != nil {
+	if err := d.startView(client, client.selectedProfile(), msg.DesktopID, msg.TileID); err != nil {
 		d.logf("view_start %s on %s: %v", msg.TileID, msg.DesktopID, err)
 	}
 }
 
-func (d *Daemon) startView(profileID, desktopID, tileID string) error {
-	desktop, err := d.store.GetDesktop(desktopID)
-	if err != nil || desktop.ProfileID != profileID {
-		return fmt.Errorf("no desktop %s in this profile", desktopID)
-	}
-	tile, found := tileLeafByID(desktop.Tree, tileID)
-	if !found || tile.TileKind != string(layouttree.TileKindMarkdown) {
-		return fmt.Errorf("no markdown tile %s on desktop %s", tileID, desktopID)
-	}
-	document, err := d.tileDocumentOf(desktop.ProfileID, tile.TileParams)
+func (d *Daemon) startView(client *wsClient, profileID, desktopID, tileID string) error {
+	tile, err := d.shownViewTile(client, profileID, desktopID, tileID)
 	if err != nil {
 		return err
 	}
+	document := tile.document
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
 	held := delivery.documents[document]
@@ -606,7 +599,7 @@ func (d *Daemon) startView(profileID, desktopID, tileID string) error {
 	if len(commands) == 0 {
 		return fmt.Errorf("the tile shows no view with commands")
 	}
-	if err := d.store.StartViewCommands(desktop.ProfileID, document.path, d.machineFor(document.host).ID(), commands, time.Now()); err != nil {
+	if err := d.store.StartViewCommands(profileID, document.path, d.machineFor(document.host).ID(), commands, time.Now()); err != nil {
 		return err
 	}
 	delivery.mu.Lock()
@@ -614,7 +607,7 @@ func (d *Daemon) startView(profileID, desktopID, tileID string) error {
 		if held.startedSerial == nil {
 			held.startedSerial = map[string]int{}
 		}
-		held.startedSerial[desktop.ProfileID]++
+		held.startedSerial[profileID]++
 	}
 	delivery.signalHostLocked(document.host)
 	delivery.mu.Unlock()
