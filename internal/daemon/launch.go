@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -221,9 +220,6 @@ func (d *Daemon) launchHarnessName(req *spawnRequest) string {
 func (d *Daemon) resolveLaunchCwd(req *spawnRequest, path string) error {
 	req.cwd = path
 	req.resolvedCwd = path
-	if protocol.Deref(req.msg.Label) == "" && !req.isShell {
-		req.label = filepath.Base(path)
-	}
 	if req.launch.recorded {
 		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req)); err != nil {
 			return fmt.Errorf("record the resolved folder of session %s: %w", req.msg.ID, err)

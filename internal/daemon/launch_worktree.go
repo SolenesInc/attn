@@ -339,9 +339,6 @@ func (d *Daemon) makeRemoteLaunchWorktree(ctx context.Context, req *spawnRequest
 func (d *Daemon) launchInWorktree(req *spawnRequest, path, branch string) error {
 	req.worktree.Path, req.worktree.Branch = path, branch
 	req.cwd = path
-	if protocol.Deref(req.msg.Label) == "" && !req.isShell {
-		req.label = filepath.Base(path)
-	}
 	if req.launch.recorded {
 		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req)); err != nil {
 			return fmt.Errorf("move session %s into its worktree: %w", req.msg.ID, err)

@@ -1,10 +1,10 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -57,7 +57,6 @@ type spawnRequest struct {
 	existingSession *protocol.Session
 	cwd             string
 	resolvedCwd     string
-	label           string
 	spawnStartedAt  time.Time
 	resumeSessionID string
 	parentSessionID protocol.SessionID
@@ -278,16 +277,6 @@ func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
 		}
 		req.cwd = expandHome(req.cwd, machine.Home)
 	}
-	req.label = protocol.Deref(req.msg.Label)
-	if req.label == "" && !req.isShell {
-		req.label = filepath.Base(req.cwd)
-		if req.repository != nil {
-			req.label = req.repository.Identity.Name
-		}
-	}
-	if req.existingSession != nil && strings.TrimSpace(req.existingSession.Label) != "" {
-		req.label = req.existingSession.Label
-	}
 	if req.msg.Cols <= 0 || req.msg.Rows <= 0 || req.msg.Cols > maxPTYDimValue || req.msg.Rows > maxPTYDimValue {
 		return &spawnRejection{err: fmt.Errorf("invalid terminal size cols=%d rows=%d (expected 1..%d)", req.msg.Cols, req.msg.Rows, maxPTYDimValue)}
 	}
@@ -353,7 +342,7 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 	configuredExecutable := strings.TrimSpace(protocol.Deref(msg.Executable))
 	plan := &spawnPlan{}
 	autoApprove := facts.Options.AutoApprove && d.on(setting.AutoApproveEnabled)
-	plan.spawnOpts = ptybackend.SpawnOptions{CWD: req.cwd, Agent: req.agent, Label: req.label, Cols: uint16(msg.Cols), Rows: uint16(msg.Rows), ResumeSessionID: req.resumeSessionID, ResumePicker: protocol.Deref(msg.ResumePicker), YoloMode: protocol.Deref(msg.YoloMode), Theme: d.currentTerminalTheme(), Executable: strings.TrimSpace(configuredExecutable), AutoApprove: autoApprove, Model: strings.TrimSpace(protocol.Deref(msg.Model)), Effort: strings.TrimSpace(protocol.Deref(msg.Effort))}
+	plan.spawnOpts = ptybackend.SpawnOptions{CWD: req.cwd, Agent: req.agent, Label: d.spawnShownLabel(req), Cols: uint16(msg.Cols), Rows: uint16(msg.Rows), ResumeSessionID: req.resumeSessionID, ResumePicker: protocol.Deref(msg.ResumePicker), YoloMode: protocol.Deref(msg.YoloMode), Theme: d.currentTerminalTheme(), Executable: strings.TrimSpace(configuredExecutable), AutoApprove: autoApprove, Model: strings.TrimSpace(protocol.Deref(msg.Model)), Effort: strings.TrimSpace(protocol.Deref(msg.Effort))}
 	if req.policy.command != nil {
 		plan.spawnOpts.AgentArgv = append([]string(nil), req.policy.command.Argv...)
 	}
@@ -530,8 +519,19 @@ func (d *Daemon) abandonSpawn(req *spawnRequest, plan *spawnPlan, previousLifeti
 	plan.rollback(d, req.msg.ID)
 }
 
+func (d *Daemon) spawnUserLabel(req *spawnRequest) string {
+	return cmp.Or(d.store.SessionLabels(req.msg.ID).UserLabel, protocol.Deref(req.msg.Label))
+}
+
+func (d *Daemon) spawnShownLabel(req *spawnRequest) string {
+	if label := d.spawnUserLabel(req); label != "" || req.isShell {
+		return label
+	}
+	return store.DefaultSessionLabel(req.cwd, req.msg.ID)
+}
+
 func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
-	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, req.label, req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
+	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnUserLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
 	session.Host = req.msg.Host
 	if req.policy.command != nil {
 		session.CommandTerminal = protocol.Ptr(true)

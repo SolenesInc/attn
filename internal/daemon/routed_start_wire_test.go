@@ -525,3 +525,21 @@ func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBran
 		t.Errorf("the worktree of the late branch is at %s; want %s", got, late)
 	}
 }
+
+func TestAnAgentStartedByRepositoryIsTitledFromItsFirstPrompt(t *testing.T) {
+	w := newTitlingWorld(t, fakeagent.Claude)
+	app := w.App()
+	projects := resolverOn(t, app)
+	clone := cloneAt(t, filepath.Join(projects, "shop"), "https://forge.test/acme/shop.git")
+	session := w.Spawn(app, fakeagent.Claude, clone, func(m *protocol.SpawnSessionMessage) {
+		m.Cwd = ""
+		m.Repository = protocol.Ptr(routedRepository)
+	})
+	agent := w.Launched(session)
+	awaitLabel(app, session, "shop")
+
+	app.TypeLine(session, "the login form rejects valid passwords")
+	agent.Prompted()
+	w.HeadlessTask().Answer("Fix login flow")
+	awaitLabel(app, session, "Fix login flow")
+}
