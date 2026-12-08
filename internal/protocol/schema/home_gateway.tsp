@@ -501,9 +501,9 @@ model HomeGatewayArtifactGet {
 }
 
 // version is the version the chunk belongs to; size and sha256 (hex) are that
-// version's whole bytes. states and width are the version's, width absent when
-// the publisher gave none. policy is the Content-Security-Policy the artifact
-// runs under.
+// version's whole bytes, which the phone checks once it has them all. width is
+// the version's design width, absent when the publisher gave none. policy is the
+// Content-Security-Policy the artifact runs under.
 model HomeGatewayArtifactChunk {
   event: "artifact_chunk";
   request_id: string;
@@ -512,7 +512,6 @@ model HomeGatewayArtifactChunk {
   offset: int32;
   size: int32;
   sha256: string;
-  states: string[];
   width?: int32;
   policy: string;
   data_base64: string;

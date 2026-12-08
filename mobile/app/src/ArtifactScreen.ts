@@ -5,6 +5,9 @@ import * as Renderer from '@effect/ui/Renderer'
 import * as Subscription from '@effect/ui/Subscription'
 import { askKey, questionsOf } from 'attn-phone-core/asks/ask'
 import { fromBase64 } from 'attn-phone-core/bytes'
+import { homeArtifactsApi } from 'attn-phone-core/link'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import type { HomeGatewayArtifactChunk } from 'attn-phone-core/homeGateway/generated'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { artifactWebView } from './ArtifactView'
@@ -17,11 +20,11 @@ import {
   maxArtifactBytes,
 } from './artifactPage'
 import { AskScreen, askContext } from './AskScreen'
-import { AppMessage, isOwnerMessage } from './model'
+import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
 import { Owner, answeringOf, askRowOf, draftOf, replyFailure } from './Owner'
 import { paletteOf } from './Page'
 import { Phone, PhoneError } from './Phone'
-import { navigationOf } from './routes'
+import { mounted, navigationOf } from './routes'
 import { Alert, BarButton, QuietButton, waitedFor } from './ui'
 
 // 16 chunks in flight was the fastest setting F4 measured through the Cloud Relay (plot s-177022).
@@ -31,6 +34,13 @@ const mib = (bytes: number) => (bytes / (1 << 20)).toFixed(1)
 
 const tooLarge = (size: number) =>
   `This artifact holds ${mib(size)} MiB, and the phone shows at most ${mib(maxArtifactBytes)} MiB. Open it in attn on your computer.`
+
+const dropped = 'The connection to your computer dropped before the artifact arrived.'
+
+const damaged = 'The artifact arrived damaged: its bytes do not match what the home sent.'
+
+const tooOldHome = (homeName: string) =>
+  `attn on ${homeName} is too old to show artifacts on a phone; update it to the latest attn.`
 
 const readChunk = (
   phone: Phone['Service'],
@@ -47,6 +57,7 @@ const readChunk = (
       ...(version === null ? {} : { version }),
     })
     .pipe(
+      Effect.mapError(() => new PhoneError({ message: dropped })),
       Effect.filterOrFail(
         (reply): reply is HomeGatewayArtifactChunk => reply.event === 'artifact_chunk',
         (reply) =>
@@ -88,6 +99,8 @@ export class LoadArtifact extends Command.Service<LoadArtifact>()('attn/LoadArti
               ),
             { concurrency: artifactChunkWindow, discard: true },
           )
+          if (bytesToHex(sha256(bytes)) !== first.sha256)
+            return AppMessage.FailedArtifact({ message: damaged })
           return AppMessage.LoadedArtifact({
             version: first.version,
             html: artifactPage(new TextDecoder().decode(bytes), {
@@ -126,6 +139,9 @@ const artifactChanges = (pairingId: string, artifactId: string) =>
     ),
   )
 
+const homeOf = (owner: OwnerModel, pairingId: string) =>
+  owner.homes.find((home) => home.pairing.id === pairingId)
+
 type Asked = { readonly pairingId: string; readonly artifactId: string; readonly state: string }
 
 const load = ({ pairingId, artifactId, state }: Asked, version: number | null) =>
@@ -150,14 +166,30 @@ export const Artifact = Native.component({
     sheet: Schema.Boolean,
   }),
   message: AppMessage,
-  reads: { owner: Owner },
+  reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
 }).make({
   init: ($) =>
-    $.set({ shown: null, fetching: true, failure: '', latest: 0, withdrawn: false, sheet: false }).run(
-      load($.props, null),
+    $.set({ shown: null, fetching: false, failure: '', latest: 0, withdrawn: false, sheet: false }).run(
+      mounted,
     ),
   update: ($, message) => {
+    const begin = () => {
+      if ($.model.fetching || $.model.shown !== null || $.model.failure !== '') return $.model
+      const home = homeOf($.reads.owner, $.props.pairingId)
+      if (home === undefined || home.api === 0) return $.model
+      if (home.api < homeArtifactsApi) return $.evolve({ failure: tooOldHome(home.pairing.homeName) })
+      return $.evolve({ fetching: true }).run(load($.props, null))
+    }
     switch (message._tag) {
+      case 'Mounted':
+      case 'ChangedOwner':
+        return begin()
+      case 'PressedRetryArtifact':
+        return $.model.fetching
+          ? $.model
+          : $.evolve({ fetching: true, failure: '' }).run(
+              load($.props, $.model.shown === null ? null : $.model.latest),
+            )
       case 'LoadedArtifact':
         return $.evolve({
           shown: { version: message.version, html: message.html },
@@ -200,6 +232,9 @@ export const Artifact = Native.component({
       questionsOf(row.ask).length > 0
     const shown = model.shown
     const newer = shown !== null && model.latest > shown.version
+    const retry = model.withdrawn
+      ? null
+      : QuietButton(h, palette, 'Retry', AppMessage.PressedRetryArtifact(), model.fetching)
     return h.view
       .prop('testID', 'artifact-screen')
       .style({ flex: 1, backgroundColor: palette.page })
@@ -219,7 +254,7 @@ export const Artifact = Native.component({
               .style({ flex: 1, fontSize: 13, color: model.withdrawn ? palette.error : palette.muted })
               .children(
                 model.withdrawn
-                  ? 'Withdrawn: the agent took this artifact back'
+                  ? 'This artifact was withdrawn.'
                   : shown === null
                     ? ''
                     : `Version ${shown.version}`,
@@ -235,17 +270,20 @@ export const Artifact = Native.component({
               : null,
           ),
         shown !== null && model.failure !== ''
-          ? Alert(h, palette, model.failure).style({ paddingHorizontal: 16, paddingBottom: 8 })
+          ? h.view
+              .style({ paddingHorizontal: 16, paddingBottom: 8, gap: 8 })
+              .children(Alert(h, palette, model.failure), retry)
           : null,
         h.view.style({ flex: 1 }).children(
           shown === null
-            ? h.view
-                .style({ flex: 1, justifyContent: 'center', padding: 24 })
-                .children(
-                  model.failure === ''
-                    ? h.text.style({ fontSize: 15, color: palette.muted }).children('Loading the artifact…')
-                    : Alert(h, palette, model.failure).prop('testID', 'artifact-failure'),
-                )
+            ? h.view.style({ flex: 1, justifyContent: 'center', padding: 24 }).children(
+                model.failure === ''
+                  ? h.text.style({ fontSize: 15, color: palette.muted }).children('Loading the artifact…')
+                  : h.view
+                      .prop('testID', 'artifact-failure')
+                      .style({ gap: 12 })
+                      .children(Alert(h, palette, model.failure), retry),
+              )
             : artifactWebView
                 .key(`${artifactId}/${shown.version}`)
                 .ref(ArtifactView)

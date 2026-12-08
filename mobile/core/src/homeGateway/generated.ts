@@ -124,7 +124,6 @@ export interface HomeGatewayArtifactChunk {
     request_id:  string;
     sha256:      string;
     size:        number;
-    states:      string[];
     version:     number;
     width?:      number;
     [property: string]: any;
@@ -2301,7 +2300,6 @@ const typeMap: any = {
         { json: "request_id", js: "request_id", typ: "" },
         { json: "sha256", js: "sha256", typ: "" },
         { json: "size", js: "size", typ: 0 },
-        { json: "states", js: "states", typ: a("") },
         { json: "version", js: "version", typ: 0 },
         { json: "width", js: "width", typ: u(undefined, 0) },
     ], "any"),

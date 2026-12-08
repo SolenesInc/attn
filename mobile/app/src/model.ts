@@ -291,6 +291,7 @@ const screenCases = {
   FailedArtifact: { message: Schema.String },
   ChangedArtifact: { version: Schema.Finite, withdrawn: Schema.Boolean },
   PressedNewVersion: {},
+  PressedRetryArtifact: {},
   PressedArtifactKey: { key: Schema.Literals(artifactKeys) },
   FailedArtifactView: { message: Schema.String },
   PressedAnswerSheet: {},

@@ -40,7 +40,7 @@
 {"phone":{"cmd":"push_bell_clear","session_id":"$session","scope":"phone","request_id":"bell-clear"}}
 {"home":{"event":"push_bell_clear_result","request_id":"bell-clear","session_id":"$session"}}
 {"phone":{"cmd":"artifact_get","artifact_id":"$artifact","offset":0,"request_id":"artifact"}}
-{"home":{"artifact_id":"$artifact","data_base64":"text","event":"artifact_chunk","offset":0,"policy":"text","request_id":"artifact","sha256":"text","size":0,"states":[],"version":0}}
+{"home":{"artifact_id":"$artifact","data_base64":"text","event":"artifact_chunk","offset":0,"policy":"text","request_id":"artifact","sha256":"text","size":0,"version":0}}
 {"phone":{"cmd":"artifact_open","artifact_id":"$artifact"}}
 {"home":{"artifact_id":"$artifact","event":"artifact_changed","version":0}}
 {"phone":{"cmd":"artifact_close","artifact_id":"$artifact"}}

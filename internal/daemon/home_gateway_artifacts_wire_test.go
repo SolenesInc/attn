@@ -56,8 +56,8 @@ func TestHomeGatewaySendsAnArtifactInChunksAndTellsOnlyThePhonesHoldingItOpenOfN
 	if first.Sha256 != hex.EncodeToString(sum[:]) || first.Size != len(body) || len(body) <= 40<<10 || !strings.Contains(string(body), "<p>version one</p>") {
 		t.Fatalf("the phone assembled %d bytes with sha256 %x, and the first chunk says %d bytes with sha256 %s; want the published page in more than one chunk", len(body), sum, first.Size, first.Sha256)
 	}
-	if first.Version != 1 || strings.Join(first.States, ",") != "a,b" || first.Width == nil || *first.Width != 1200 || first.Policy != artifactPolicy {
-		t.Fatalf("the first chunk = version %d, states %v, width %v, policy %q; want version 1 with states a,b, width 1200 and the artifact policy", first.Version, first.States, first.Width, first.Policy)
+	if first.Version != 1 || first.Width == nil || *first.Width != 1200 || first.Policy != artifactPolicy {
+		t.Fatalf("the first chunk = version %d, width %v, policy %q; want version 1 with width 1200 and the artifact policy", first.Version, first.Width, first.Policy)
 	}
 
 	holder.open(id, 1, false)
