@@ -65,6 +65,16 @@ pub(super) fn suggestion_key(question: &str) -> String {
     format!("asks.q.{question}.suggestion")
 }
 
+pub(super) fn proposal_key(question: &str) -> String {
+    format!("asks.q.{question}.proposal")
+}
+
+pub(super) fn proposed_key(question: &str) -> String {
+    format!("asks.q.{question}.proposed")
+}
+
+const PROPOSED: &str = "Proposed by the page";
+
 pub(super) fn drop_key(question: &str) -> String {
     format!("asks.q.{question}.drop")
 }
@@ -1463,6 +1473,10 @@ fn question_section(
             format!("asks.q.{}.answer", question.key),
             body,
         ))
+        .push_all(
+            proposal_note(ask, question, kind, &answer, t)
+                .map(|note| Block::custom(format!("asks.q.{}.page", question.key), note)),
+        )
         .build(t)
         .map(|section| {
             section
@@ -1472,6 +1486,32 @@ fn question_section(
                 })
         })
         .wide()
+}
+
+/// Under a question's answer: that the artifact proposed the written answer it holds, or what the
+/// artifact proposes in place of the person's own answer, for them to take.
+fn proposal_note(
+    ask: &str,
+    question: &AskQuestion,
+    kind: Kind,
+    answer: &Shown<'_>,
+    t: &Tokens,
+) -> Option<El> {
+    let Shown::Draft(Some(answer)) = answer else {
+        return None;
+    };
+    if let Some(offered) = answer.offered() {
+        let (ask_id, key) = (ask.to_owned(), question.key.clone());
+        let take = Button::new(format!("The page proposes {}: take it", offered.said()))
+            .size(Size::Compact)
+            .look(Look::Plain)
+            .on_press(move |state: &mut State| super::proposals::take(state, &ask_id, &key))
+            .build(t)
+            .key(proposal_key(&question.key));
+        return Some(El::from(take).self_start());
+    }
+    (answer.taken().is_some() && !kind.chooses())
+        .then(|| words(PROPOSED, Type::Small, t.warning).key(proposed_key(&question.key)))
 }
 
 /// The key that picks choice `n` of a question, drawn in the active question alone; the
@@ -1636,7 +1676,13 @@ fn choice_list(
         if let Some(cap) = number_cap(i + 1, active, t).filter(|_| !replied) {
             shown = shown.trailing(cap);
         }
-        if recommended {
+        let proposed = matches!(answer, Shown::Draft(Some(a)) if a.taken().is_some_and(|p| p.answer == crate::browser::Proposed::Choice(choice.label.clone())));
+        if proposed {
+            shown = shown.tag(
+                words(PROPOSED, Type::Small, t.warning)
+                    .key(format!("{}.proposed", choice_key(&question.key, i))),
+            );
+        } else if recommended {
             shown = shown.tag(
                 words("Recommended", Type::Small, t.accent)
                     .key(format!("{}.recommended", choice_key(&question.key, i))),

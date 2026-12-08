@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Window } from 'happy-dom'
-import { artifactPage, layerScript } from './artifactPage'
+import { answeredScript, artifactPage, layerScript } from './artifactPage'
 
 const nonce = '5f3a9c0d1e2b4a6f'
 
@@ -103,5 +103,27 @@ describe('the comment layer in an artifact page', () => {
     assert.notInclude(source, nonce)
     assert.strictEqual(page.run('window.seen'), undefined)
     assert.strictEqual(page.posted.length, 1)
+  })
+})
+
+describe('window.attn.answer in an artifact page', () => {
+  it('posts the proposal and settles with what attn answers', async () => {
+    const page = open(board)
+    const run = (script: string) => page.window.eval(script) as Promise<unknown>
+    const taken = run("window.attn.answer({question: 'q1', choice: 'Grid'})")
+    const refused = run("window.attn.answer({question: 'q9', text: 'x'})").catch(
+      (error: Error) => error.message,
+    )
+    assert.deepStrictEqual(
+      page.posted.map((data) => JSON.parse(data)),
+      [
+        { answer: { id: 1, question: 'q1', choice: 'Grid' } },
+        { answer: { id: 2, question: 'q9', text: 'x' } },
+      ],
+    )
+    page.run(answeredScript(2, 'the ask has no question "q9"'))
+    page.run(answeredScript(1, null))
+    assert.strictEqual(await taken, undefined)
+    assert.strictEqual(await refused, 'the ask has no question "q9"')
   })
 })

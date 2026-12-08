@@ -39,11 +39,20 @@ export const Part = Schema.Struct({
 })
 export type Part = typeof Part.Type
 
+export const Proposal = Schema.Struct({
+  kind: Schema.Literals(['choice', 'text']),
+  value: Schema.String,
+  artifactId: Schema.String,
+  version: Schema.Finite,
+})
+export type Proposal = typeof Proposal.Type
+
 export const Answer = Schema.Struct({
   key: Schema.String,
   picked: Schema.Array(Schema.String),
   other: Schema.String,
   text: Schema.String,
+  proposal: Schema.optionalKey(Proposal),
 })
 export type Answer = typeof Answer.Type
 
@@ -232,6 +241,46 @@ export const emptyDraft: Draft = { answers: {}, note: '' }
 
 export const emptyAnswer = (key: string): Answer => ({ key, picked: [], other: '', text: '' })
 
+export const holdsProposal = (answer: Answer, proposal: Proposal): boolean =>
+  proposal.kind === 'choice'
+    ? answer.picked.length === 1 && answer.picked[0] === proposal.value && answer.other.trim() === ''
+    : answer.text.trim() === proposal.value.trim()
+
+export const blankAnswer = (answer: Answer): boolean =>
+  answer.picked.length === 0 && answer.other.trim() === '' && answer.text.trim() === ''
+
+export const takenProposal = (answer: Answer): Proposal | null =>
+  answer.proposal !== undefined && holdsProposal(answer, answer.proposal) ? answer.proposal : null
+
+export const takeProposal = (answer: Answer, proposal: Proposal): Answer =>
+  proposal.kind === 'choice'
+    ? { ...answer, picked: [proposal.value], other: '', proposal }
+    : { ...answer, text: proposal.value, proposal }
+
+const listed = (items: ReadonlyArray<string>) => items.map((item) => JSON.stringify(item)).join(', ')
+
+export const proposalRefusal = (
+  ask: PhoneAsk,
+  question: string,
+  proposed: { readonly kind: Proposal['kind']; readonly value: string },
+): string | null => {
+  const questions = questionsOf(ask)
+  if (questions.length === 0) return 'the ask this page was opened from asks no questions'
+  const asked = questions.find((candidate) => candidate.key === question)
+  if (!asked)
+    return `the ask has no question ${JSON.stringify(question)}; its questions are ${listed(questions.map((q) => q.key))}`
+  const choices = asked.kind === 'one' || asked.kind === 'any'
+  const written = asked.kind === 'text' || asked.kind === 'number'
+  if (choices && proposed.kind === 'text') return `question ${question} takes a choice: pass choice`
+  if (written && proposed.kind === 'choice') return `question ${question} takes a written answer: pass text`
+  if (!choices && !written) return `question ${question} takes no answer from a page`
+  if (choices && !asked.choices.some((choice) => choice.label === proposed.value))
+    return `question ${question} has no choice ${JSON.stringify(proposed.value)}; its choices are ${listed(asked.choices.map((choice) => choice.label))}`
+  if (written && proposed.value.trim() === '') return `the answer to question ${question} has no text`
+  const invalid = asked.kind === 'number' ? validateNumber(asked, proposed.value) : null
+  return invalid === null ? null : `question ${question}: ${invalid}`
+}
+
 type ChoiceAnswer = { readonly picked: ReadonlyArray<string>; readonly other: string }
 
 const whenMatches = (
@@ -332,12 +381,14 @@ export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGat
     const other = answer.other.trim()
     const text = answer.text.trim()
     if (answer.picked.length === 0 && !other && !text) return []
+    const taken = takenProposal(answer)
     return [
       {
         key: question.key,
         picked: [...answer.picked],
         ...(other ? { other } : {}),
         ...(text ? { text } : {}),
+        ...(taken ? { artifact: { artifact_id: taken.artifactId, version: taken.version } } : {}),
       },
     ]
   })

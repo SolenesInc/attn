@@ -3,9 +3,13 @@
 //! run, and whose page stays on its artifact. A pick layer runs in a content world of its own,
 //! which the artifact's script cannot reach: it does only what the app last told it, which it
 //! asks for each time a document loads, and while armed it shields the page from the person's
-//! clicks and reports the element under each.
+//! clicks and reports the element under each. In the page's own world `window.attn.answer` hands
+//! the app an answer the artifact proposes, which the app checks against the ask and only shows.
 
 use std::cell::{Cell, RefCell};
+
+use block2::{DynBlock, RcBlock};
+use objc2::runtime::AnyObject;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -19,17 +23,21 @@ use objc2::{
 use objc2_foundation::{NSData, NSDictionary, NSHTTPURLResponse, NSObject, NSString, ns_string};
 use objc2_web_kit::{
     WKContentWorld, WKNavigationAction, WKNavigationActionPolicy, WKNavigationType,
-    WKScriptMessage, WKScriptMessageHandler, WKURLSchemeHandler, WKURLSchemeTask,
-    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+    WKScriptMessage, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKURLSchemeHandler,
+    WKURLSchemeTask, WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
     WKWebViewConfiguration, WKWebsiteDataStore,
 };
 
 use super::{Heard, PageView, tell};
-use crate::browser::{Pick, PickLayer};
+use crate::browser::{Pick, PickLayer, Proposal, Proposed};
 
 const PICK_JS: &str = include_str!("pick.js");
 const PICK_WORLD: &str = "attn-artifact-comments";
 const PICKS: &str = "attnArtifactPick";
+const ANSWER_JS: &str = include_str!("answer.js");
+const ANSWERS: &str = "attnArtifactAnswer";
+const MALFORMED: &str =
+    "window.attn.answer takes {question, choice} or {question, text}, each a string";
 use crate::asks::artifacts;
 
 static DAEMON: OnceLock<String> = OnceLock::new();
@@ -43,7 +51,12 @@ thread_local! {
     static STARTED: Cell<u64> = const { Cell::new(0) };
     /// The artifact the app last asked the page to load, which the page may go to.
     static ASKED: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The `window.attn.answer` calls the app has not settled, by the number each was told as.
+    static REPLIES: RefCell<HashMap<u64, Reply>> = RefCell::new(HashMap::new());
+    static PROPOSED: Cell<u64> = const { Cell::new(0) };
 }
+
+type Reply = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 
 /// Artifacts load from the daemon at `daemon`, the app's own.
 pub(super) fn use_daemon(daemon: String) {
@@ -55,6 +68,7 @@ struct Kept {
     config: Retained<WKWebViewConfiguration>,
     _bytes: Retained<ArtifactBytes>,
     _picks: Retained<ArtifactPicks>,
+    _answers: Retained<ArtifactAnswers>,
 }
 
 /// The configuration of every artifact page, made once a run, so the pages share one store in
@@ -65,7 +79,9 @@ pub(super) fn config(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> 
             let config = unsafe { WKWebViewConfiguration::new(mtm) };
             let bytes = ArtifactBytes::new(mtm);
             let picks = ArtifactPicks::new(mtm);
+            let answers = ArtifactAnswers::new(mtm);
             let world = pick_world(mtm);
+            let page = unsafe { WKContentWorld::pageWorld(mtm) };
             unsafe {
                 config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
                 config.setURLSchemeHandler_forURLScheme(
@@ -87,11 +103,26 @@ pub(super) fn config(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> 
                     &world,
                     &NSString::from_str(PICKS),
                 );
+                scripts.addUserScript(
+                    &WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                        WKUserScript::alloc(mtm),
+                        &NSString::from_str(ANSWER_JS),
+                        WKUserScriptInjectionTime::AtDocumentStart,
+                        true,
+                        &page,
+                    ),
+                );
+                scripts.addScriptMessageHandlerWithReply_contentWorld_name(
+                    ProtocolObject::from_ref(&*answers),
+                    &page,
+                    &NSString::from_str(ANSWERS),
+                );
             }
             Kept {
                 config,
                 _bytes: bytes,
                 _picks: picks,
+                _answers: answers,
             }
         });
         kept.config.clone()
@@ -186,6 +217,90 @@ define_class!(
 impl ArtifactPicks {
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
         unsafe { msg_send![Self::alloc(mtm), init] }
+    }
+}
+
+/// What `window.attn.answer` hands the app, as JSON.
+#[derive(serde::Deserialize)]
+struct Answered {
+    question: String,
+    choice: Option<String>,
+    text: Option<String>,
+}
+
+fn proposal(said: &str) -> Option<Proposal> {
+    let answered = serde_json::from_str::<Answered>(said).ok()?;
+    let answer = match (answered.choice, answered.text) {
+        (Some(choice), None) => Proposed::Choice(choice),
+        (None, Some(text)) => Proposed::Text(text),
+        _ => return None,
+    };
+    Some(Proposal {
+        question: answered.question,
+        answer,
+    })
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AttnArtifactAnswers"]
+    struct ArtifactAnswers;
+
+    unsafe impl NSObjectProtocol for ArtifactAnswers {}
+
+    unsafe impl WKScriptMessageHandlerWithReply for ArtifactAnswers {
+        #[unsafe(method(userContentController:didReceiveScriptMessage:replyHandler:))]
+        fn heard(
+            &self,
+            _pages: &WKUserContentController,
+            message: &WKScriptMessage,
+            reply: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>,
+        ) {
+            let said = unsafe { message.body() }
+                .downcast_ref::<NSString>()
+                .map(NSString::to_string);
+            let Some(proposal) = said.as_deref().and_then(proposal) else {
+                return settle(&reply.copy(), Err(MALFORMED.to_owned()));
+            };
+            let page = (unsafe { message.webView() })
+                .and_then(|web| web.downcast::<PageView>().ok())
+                .map(|web| web.ivars().clone());
+            let Some(page) = page else {
+                return settle(&reply.copy(), Err("the page is gone".to_owned()));
+            };
+            let n = PROPOSED.get() + 1;
+            PROPOSED.set(n);
+            REPLIES.with_borrow_mut(|replies| replies.insert(n, reply.copy()));
+            tell(Heard::Proposed {
+                page,
+                proposal,
+                reply: n,
+            });
+        }
+    }
+);
+
+impl ArtifactAnswers {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![Self::alloc(mtm), init] }
+    }
+}
+
+/// Settles the `window.attn.answer` call the app heard as `n`.
+pub(super) fn reply(n: u64, outcome: Result<(), String>) {
+    if let Some(reply) = REPLIES.with_borrow_mut(|replies| replies.remove(&n)) {
+        settle(&reply, outcome);
+    }
+}
+
+fn settle(reply: &Reply, outcome: Result<(), String>) {
+    match outcome {
+        Ok(()) => reply.call((std::ptr::null_mut(), std::ptr::null_mut())),
+        Err(why) => {
+            let why = NSString::from_str(&why);
+            reply.call((std::ptr::null_mut(), Retained::as_ptr(&why).cast_mut()));
+        }
     }
 }
 

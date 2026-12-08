@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use attn_app::Action;
-use attn_app::browser::{Heard, PageId, Pick, PickLayer};
+use attn_app::browser::{Heard, PageId, Pick, PickLayer, Proposal, Proposed};
+use attn_protocol::{AskAnswerResultMessage, AskPart};
+use attn_testkit::message;
 use attn_testkit::{Daemon, Target, World};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -25,13 +27,21 @@ const SENT: &str = "asks.panel.artifact.comment.sent";
 /// A daemon with an ask that links `LINK`, serving version 1 of artifact `ID`, with
 /// `settings`.
 fn daemon(settings: &[(&str, &str)]) -> Daemon {
+    daemon_asking(settings, Vec::new())
+}
+
+/// A daemon with an ask that links `LINK` and asks `questions` after it, serving version 1 of
+/// artifact `ID`, with `settings`.
+fn daemon_asking(settings: &[(&str, &str)], questions: Vec<AskPart>) -> Daemon {
     let mut state = initial_state(with_browser(START), settings);
+    let mut parts = vec![super::asks::prose(&format!("See [the layouts]({LINK})."))];
+    parts.extend(questions);
     state.asks = Some(vec![super::asks::ask(
         "a-page",
         "s-a",
         "Pick a layout",
         5,
-        vec![super::asks::prose(&format!("See [the layouts]({LINK})."))],
+        parts,
     )]);
     let daemon = daemon_of(state);
     daemon.publish_artifact(ID, 1);
@@ -722,4 +732,211 @@ fn an_artifact_nobody_receives_comments_on_offers_no_comment_mode() {
     assert!(picks(&engine).is_empty(), "the comment key arms nothing");
     picked(&mut world, chip());
     assert!(!shows(&world, WORDS));
+}
+
+/// The app on version 1 of the artifact, opened from an ask that asks which layout reads better
+/// and what the heading should say.
+fn start_answering() -> (World, Engine) {
+    let daemon = daemon_asking(
+        &[ON],
+        vec![
+            super::asks::question(
+                "q1",
+                "one",
+                "Which layout reads better?",
+                &["Option A", "Option B"],
+            ),
+            super::asks::question("q2", "text", "What should the heading say?", &[]),
+        ],
+    );
+    daemon.on("ask_answer", |r| {
+        message(AskAnswerResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            ask_id: r["ask_id"].as_str().unwrap().into(),
+            success: true,
+            ..AskAnswerResultMessage::new()
+        })
+    });
+    let (mut world, engine) = start_on(daemon);
+    open_the_ask(&mut world);
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle_until("the app hears the artifact", |w| {
+        w.daemon.artifact_streams(ID) == 1
+    });
+    page_says(
+        &mut world,
+        Heard::Served {
+            url: page("#b"),
+            version: 1,
+        },
+    );
+    world.settle();
+    (world, engine)
+}
+
+/// The artifact calls `window.attn.answer` for the `reply`th time, and the app settles it.
+fn proposes(
+    world: &mut World,
+    engine: &Engine,
+    reply: u64,
+    question: &str,
+    answer: Proposed,
+) -> Result<(), String> {
+    page_says(
+        world,
+        Heard::Proposed {
+            page: PageId::Asks,
+            proposal: Proposal {
+                question: question.into(),
+                answer,
+            },
+            reply,
+        },
+    );
+    world.settle();
+    (engine.of(&PageId::Asks).into_iter())
+        .find_map(|asked| match asked {
+            Asked::Proposed(n, outcome) if n == reply => Some(outcome),
+            _ => None,
+        })
+        .expect("the app settles every call")
+}
+
+fn choice(label: &str) -> Proposed {
+    Proposed::Choice(label.into())
+}
+
+fn checked(world: &World, key: &str) -> bool {
+    super::asks::checked(world, key)
+}
+
+fn sent(world: &World) -> Vec<Value> {
+    (world.daemon.sent_of("ask_answer").into_iter())
+        .map(|sent| sent["answers"].clone())
+        .collect()
+}
+
+fn send(world: &mut World) {
+    world.gesture(|app| app.click(Target::key("asks.send")));
+    world.settle();
+}
+
+#[test]
+fn a_proposal_fills_an_empty_question_marked_as_the_pages_and_goes_only_with_the_persons_send() {
+    let (mut world, engine) = start_answering();
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q1", choice("Option B")),
+        Ok(())
+    );
+    assert!(checked(&world, "asks.q.q1.choice.1"));
+    assert!(shows(&world, "asks.q.q1.choice.1.proposed"));
+    assert_eq!(
+        proposes(
+            &mut world,
+            &engine,
+            2,
+            "q2",
+            Proposed::Text("Two layouts".into())
+        ),
+        Ok(())
+    );
+    assert!(shows(&world, "asks.q.q2.proposed"));
+    assert_eq!(
+        proposes(&mut world, &engine, 3, "q1", choice("Option A")),
+        Ok(()),
+        "a page that proposes again updates its proposal"
+    );
+    assert!(checked(&world, "asks.q.q1.choice.0") && !checked(&world, "asks.q.q1.choice.1"));
+    world.advance(Duration::from_secs(5));
+    assert!(sent(&world).is_empty(), "nothing goes before Send");
+
+    send(&mut world);
+    let seen = json!({"artifact_id": ID, "version": 1});
+    assert_eq!(
+        sent(&world),
+        [json!([
+            {"key": "q1", "picked": ["Option A"], "artifact": seen},
+            {"key": "q2", "picked": [], "text": "Two layouts", "artifact": seen},
+        ])]
+    );
+}
+
+#[test]
+fn a_proposal_never_replaces_the_persons_own_answer_and_waits_beside_it_until_they_take_it() {
+    let (mut world, engine) = start_answering();
+    super::asks::click(&mut world, "asks.q.q1.choice.0");
+    super::asks::type_into(&mut world, "asks.q.q2.text.field", "Pick one");
+    for (reply, proposal) in [
+        (1, ("q1", choice("Option B"))),
+        (2, ("q2", Proposed::Text("Two layouts".into()))),
+        (3, ("q1", choice("Option B"))),
+    ] {
+        assert_eq!(
+            proposes(&mut world, &engine, reply, proposal.0, proposal.1),
+            Ok(())
+        );
+    }
+    assert!(checked(&world, "asks.q.q1.choice.0") && !checked(&world, "asks.q.q1.choice.1"));
+    assert!(!shows(&world, "asks.q.q1.choice.1.proposed"));
+    assert_eq!(
+        said(&world, "asks.q.q1.proposal").as_deref(),
+        Some("The page proposes Option B: take it")
+    );
+    assert_eq!(
+        said(&world, "asks.q.q2.proposal").as_deref(),
+        Some("The page proposes “Two layouts”: take it")
+    );
+
+    super::asks::click(&mut world, "asks.q.q1.proposal");
+    world.settle();
+    assert!(checked(&world, "asks.q.q1.choice.1"));
+    assert!(shows(&world, "asks.q.q1.choice.1.proposed"));
+    assert!(!shows(&world, "asks.q.q1.proposal"));
+    send(&mut world);
+    assert_eq!(
+        sent(&world),
+        [json!([
+            {"key": "q1", "picked": ["Option B"], "artifact": {"artifact_id": ID, "version": 1}},
+            {"key": "q2", "picked": [], "text": "Pick one"},
+        ])],
+        "the written answer stays the person's own"
+    );
+}
+
+#[test]
+fn a_proposal_the_ask_cannot_take_is_refused_with_why_for_the_artifact_to_read() {
+    let (mut world, engine) = start_answering();
+    let refused = |outcome: Result<(), String>| outcome.expect_err("refused");
+    let unknown = refused(proposes(&mut world, &engine, 1, "q9", choice("Option A")));
+    assert_eq!(
+        unknown,
+        r#"the ask has no question "q9"; its questions are "q1", "q2""#
+    );
+    let label = refused(proposes(&mut world, &engine, 2, "q1", choice("Option C")));
+    assert_eq!(
+        label,
+        r#"question q1 has no choice "Option C"; its choices are "Option A", "Option B""#
+    );
+    let written = refused(proposes(
+        &mut world,
+        &engine,
+        3,
+        "q1",
+        Proposed::Text("B".into()),
+    ));
+    assert_eq!(written, "question q1 takes a choice: pass choice");
+    assert!(!checked(&world, "asks.q.q1.choice.0") && !checked(&world, "asks.q.q1.choice.1"));
+
+    let (mut world, engine) = start_on_the_artifact();
+    page_says(
+        &mut world,
+        Heard::Served {
+            url: page("#b"),
+            version: 1,
+        },
+    );
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q1", choice("Option A")),
+        Err("the ask this page was opened from asks no questions".into())
+    );
 }

@@ -230,6 +230,9 @@ type HomeGatewayAsk struct {
 }
 
 type HomeGatewayAskAnswer struct {
+	// Artifact corresponds to the JSON schema field "artifact".
+	Artifact *HomeGatewayAskAnswerArtifact `json:"artifact,omitempty,omitzero"`
+
 	// AttachmentNames corresponds to the JSON schema field "attachment_names".
 	AttachmentNames []string `json:"attachment_names,omitempty,omitzero"`
 
@@ -247,6 +250,14 @@ type HomeGatewayAskAnswer struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text *string `json:"text,omitempty,omitzero"`
+}
+
+type HomeGatewayAskAnswerArtifact struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
 }
 
 type HomeGatewayAskAnswerCommand struct {

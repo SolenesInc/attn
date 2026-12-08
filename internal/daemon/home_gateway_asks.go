@@ -211,7 +211,11 @@ func homeGatewayAskAnswers(answers []protocol.AskAnswer, files []protocol.Attach
 func (d *Daemon) homeGatewayAnswerAsk(conn *homeGatewayConn, command homegateway.HomeGatewayAskAnswerCommand) error {
 	answers := make([]protocol.AskAnswer, 0, len(command.Answers))
 	for _, answer := range command.Answers {
-		answers = append(answers, protocol.AskAnswer{Key: answer.Key, Picked: answer.Picked, Other: answer.Other, Text: answer.Text, Condition: answer.Condition})
+		taken := protocol.AskAnswer{Key: answer.Key, Picked: answer.Picked, Other: answer.Other, Text: answer.Text, Condition: answer.Condition}
+		if seen := answer.Artifact; seen != nil {
+			taken.Artifact = &protocol.AskAnswerArtifact{ArtifactID: seen.ArtifactID, Version: seen.Version}
+		}
+		answers = append(answers, taken)
 	}
 	result := homegateway.HomeGatewayAskAnswerResult{Event: "ask_answer_result", RequestID: command.RequestID, AskID: command.AskID}
 	err := d.answerAsk(&protocol.AskAnswerMessage{AskID: command.AskID, Answers: answers, Note: command.Note, ToChief: command.ToChief}, conn.phone.ProfileID)

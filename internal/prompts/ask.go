@@ -29,10 +29,12 @@ func askRecipient() Recipient {
 	answer := Choose(flag("unanswered", "The user left this question unanswered."),
 		fragment("entry-unanswered"),
 		Compose(When(Present(picked), choices), When(Present(condition), fragment("entry-condition", condition)), When(Present(other), fragment("entry-other", other)), When(Present(written), Input(written)), When(Present(questionFiles), Input(questionFiles))))
+	artifact := text("artifact", "The name of the artifact whose proposed answer the user took unchanged.")
+	tookFromArtifact := fragment("entry-artifact", artifact, text("artifact_version", "The artifact's version the user saw when they took its proposal."))
 	entry := Use("ask.entry", "content/ask/entry.md",
 		Bind("index", Input(text("index", "The question's position, from 1."))),
 		Bind("prompt", Input(text("prompt", "The question as the agent asked it."))),
-		Bind("answer", answer))
+		Bind("answer", Compose(answer, When(Present(artifact), tookFromArtifact))))
 	entries := ProducedBy(text("entries", "Each question's entry in order, joined by the adapter."), "ask/entry")
 	note := text("note", "The user's note, quoted by the adapter.")
 	files := Trimmed(ProducedBy(text("files", "The files the answer carried, one retrieval line each, rendered by the adapter."), "session/quick-capture-file"))

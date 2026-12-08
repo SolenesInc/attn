@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "663c0e8d5c09";
+pub const PROTOCOL_VERSION: &str = "e02c0795825c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -594,6 +594,8 @@ impl AskAmendMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<AskAnswerArtifact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
@@ -604,6 +606,11 @@ pub struct AskAnswer {
     pub picked: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskAnswerArtifact {
+    pub artifact_id: String,
+    pub version: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskAnswerMessage {

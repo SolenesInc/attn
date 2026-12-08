@@ -393,6 +393,9 @@
   },
   "HomeGatewayAskAnswer": {
     "properties": {
+      "artifact": {
+        "$ref": "HomeGatewayAskAnswerArtifact.json"
+      },
       "attachment_names": {
         "items": {
           "type": "string"
@@ -421,6 +424,23 @@
     "required": [
       "key",
       "picked"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAskAnswerArtifact": {
+    "properties": {
+      "artifact_id": {
+        "type": "string"
+      },
+      "version": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "artifact_id",
+      "version"
     ],
     "type": "object"
   },

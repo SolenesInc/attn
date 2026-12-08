@@ -8,8 +8,12 @@ import {
   emptyAnswer,
   numberHint,
   recommendedAnswers,
+  blankAnswer,
+  holdsProposal,
+  takenProposal,
   validateNumber,
   type Answer,
+  type Proposal,
   type Draft,
   type PhoneAsk,
   type Question,
@@ -75,6 +79,36 @@ export type OpenAsk = {
   readonly sending: boolean
   readonly error: string
   readonly followsOpen: boolean
+  readonly offered?: { readonly question: string; readonly proposal: Proposal } | null
+}
+
+const proposedLabel = 'Proposed by the page'
+
+const said = (proposal: Proposal) =>
+  proposal.kind === 'choice' ? proposal.value : `“${proposal.value.trim()}”`
+
+const Proposed = (
+  h: H,
+  palette: Palette,
+  asked: Asked,
+  question: Question,
+  answer: Answer,
+  offered: OpenAsk['offered'],
+) => {
+  const proposal = offered?.question === question.key ? offered.proposal : null
+  if (proposal !== null && !blankAnswer(answer) && !holdsProposal(answer, proposal))
+    return QuietButton(
+      h,
+      palette,
+      `The page proposes ${said(proposal)}: take it`,
+      AppMessage.TookProposal({ ...asked, key: question.key, proposal }),
+    ).prop('testID', 'ask-proposal')
+  return takenProposal(answer) !== null && (question.kind === 'text' || question.kind === 'number')
+    ? h.text
+        .prop('testID', 'ask-proposed')
+        .style({ fontSize: 13, fontWeight: '600', color: palette.waiting })
+        .children(proposedLabel)
+    : null
 }
 
 export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string) =>
@@ -119,6 +153,7 @@ const Choices = (
       ...question.choices.map((choice) => {
         const picked = answer.picked.includes(choice.label)
         const recommended = question.recommended === choice.label
+        const proposed = takenProposal(answer)?.value === choice.label
         return Pressable(h, {
           onPress: AppMessage.PressedChoice({ ...asked, key: question.key, label: choice.label }),
           props: { disabled: sending, pressedStyle: { opacity: 0.6 } },
@@ -154,11 +189,16 @@ const Choices = (
                   .style({ fontSize: 15, fontWeight: '600', color: palette.text })
                   .children(
                     ...InlineMarkdown(h, context, choice.label),
-                    recommended
+                    proposed
                       ? h.text
-                          .style({ fontSize: 12, fontWeight: '600', color: palette.working })
-                          .children('  recommended')
-                      : null,
+                          .prop('testID', 'ask-proposed')
+                          .style({ fontSize: 12, fontWeight: '600', color: palette.waiting })
+                          .children(`  ${proposedLabel.toLowerCase()}`)
+                      : recommended
+                        ? h.text
+                            .style({ fontSize: 12, fontWeight: '600', color: palette.working })
+                            .children('  recommended')
+                        : null,
                   ),
                 choice.description
                   ? h.text
@@ -325,6 +365,7 @@ const QuestionCard = (
                     'This phone app does not know this kind of question yet; answer it on your computer.',
                   )
                 : Choices(h, palette, asked, context, question, answer, answersInOneTap(ask), open.sending),
+      ask.reply ? null : Proposed(h, palette, asked, question, answer, open.offered),
     )
 }
 

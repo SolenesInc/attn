@@ -455,6 +455,10 @@ impl BrowserHost for WebKitHost {
         }
     }
 
+    fn proposed(&mut self, _page: &PageId, reply: u64, outcome: Result<(), String>) {
+        artifact::reply(reply, outcome);
+    }
+
     fn control(&mut self, page: &PageId, request: Control) {
         let Some(web) = self.web(page) else {
             return reply(

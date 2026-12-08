@@ -14,7 +14,9 @@ import (
 
 const MaxAnswerBytes = 16 << 10
 
-func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment) (string, error) {
+// Reply is the message the user's answer becomes. artifactNames names the artifacts whose proposed answers the user
+// took, by id; an artifact it does not name reads as its id.
+func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment, artifactNames map[string]string) (string, error) {
 	questions := Questions(ask.Parts)
 	byKey, active, err := resolveAnswers(questions, answers)
 	if err != nil {
@@ -32,7 +34,7 @@ func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []
 			continue
 		}
 		visible++
-		values := entryValues(visible, question, byKey[question.Key], inbox.FileLines(onQuestion[question.Key]))
+		values := entryValues(visible, question, byKey[question.Key], inbox.FileLines(onQuestion[question.Key]), artifactNames)
 		entries = append(entries, prompts.RenderText("ask", "entry", values))
 	}
 	text := prompts.RenderText("ask", "answer", prompts.Values{
@@ -199,6 +201,9 @@ func normalizeAnswer(question protocol.AskQuestion, answer protocol.AskAnswer) (
 	if condition != "" && len(picked) == 0 {
 		return answer, fmt.Errorf("question %s takes a condition only on a pick", question.Key)
 	}
+	if seen := answer.Artifact; seen != nil && (strings.TrimSpace(seen.ArtifactID) == "" || seen.Version < 1) {
+		return answer, fmt.Errorf("question %s names no artifact version its answer came from", question.Key)
+	}
 	switch question.Kind {
 	case protocol.AskQuestionKindText:
 		if len(picked) > 0 || other != "" {
@@ -237,10 +242,18 @@ func normalizeAnswer(question protocol.AskQuestion, answer protocol.AskAnswer) (
 	return answer, nil
 }
 
-func entryValues(index int, question protocol.AskQuestion, answer protocol.AskAnswer, files string) prompts.Values {
+func entryValues(index int, question protocol.AskQuestion, answer protocol.AskAnswer, files string, artifactNames map[string]string) prompts.Values {
 	values := answerValues(question, answer, files)
 	values["index"] = strconv.Itoa(index)
 	values["prompt"] = question.Prompt
+	values["artifact"], values["artifact_version"] = "", ""
+	if seen := answer.Artifact; seen != nil {
+		values["artifact"] = seen.ArtifactID
+		if name := artifactNames[seen.ArtifactID]; name != "" {
+			values["artifact"] = name
+		}
+		values["artifact_version"] = strconv.Itoa(seen.Version)
+	}
 	return values
 }
 

@@ -6,7 +6,7 @@ import { homeArtifactsApi } from 'attn-phone-core/link'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Effect } from 'effect'
-import { layerScript } from './artifactPage'
+import { answeredScript, layerScript } from './artifactPage'
 import { now, nth, personal, phone, role, testId, textbox, type World } from './world'
 
 const policy = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'"
@@ -56,12 +56,38 @@ const boardAsk: PhoneAsk = {
   commandBlocks: null,
 }
 
-const onPhone = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>, api = homeArtifactsApi) =>
+const headingAsk: PhoneAsk = {
+  ...boardAsk,
+  parts: [
+    ...boardAsk.parts,
+    {
+      markdown: null,
+      amendedAt: null,
+      question: {
+        key: 'q2',
+        kind: 'text',
+        prompt: 'What should the heading say?',
+        context: null,
+        choices: [],
+        recommended: null,
+        default: null,
+        when: [],
+        number: null,
+      },
+    },
+  ],
+}
+
+const onPhone = <E>(
+  body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>,
+  api = homeArtifactsApi,
+  ask = boardAsk,
+) =>
   phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
       yield* w.home(personal).welcome(api)
       yield* w.online(personal)
-      yield* w.home(personal).asks([boardAsk])
+      yield* w.home(personal).asks([ask])
       yield* w.press(nth(testId('ask-entry'), 0))
       yield* body(w)
     }),
@@ -471,6 +497,121 @@ describe('artifacts on the phone', () => {
         w.device.showKeyboard(300)
         yield* w.settle
         assert.strictEqual(yield* w.prop(testId('artifact-screen'), 'paddingBottom'), 300)
+      }),
+    ),
+  )
+})
+
+const proposes = (w: World, id: number, answer: object) =>
+  Effect.gen(function* () {
+    yield* w.artifactPage(JSON.stringify({ answer: { id, ...answer } }))
+    return w.injected().at(-1)
+  })
+
+const checkedIn = (w: World, locator: Locator.Locator) =>
+  Effect.map(
+    w.prop(locator, 'accessibilityState'),
+    (state) => (state as { readonly checked?: boolean } | undefined)?.checked,
+  )
+
+describe('an answer an artifact proposes on the phone', () => {
+  it.effect(
+    'shows as a chip; only a tap on it opens the answer sheet, filled in and marked proposed, and only Send sends',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          yield* openWithReceiver(w, undefined)
+          assert.strictEqual(
+            yield* proposes(w, 1, { question: 'q1', choice: 'List' }),
+            answeredScript(1, null),
+          )
+          yield* w.expect(role('button', 'Proposed answer: List ›')).toExist()
+          assert.strictEqual(
+            yield* proposes(w, 2, { question: 'q1', choice: 'Grid' }),
+            answeredScript(2, null),
+          )
+          yield* w.expect(role('button', 'Proposed answer: Grid ›')).toExist()
+          yield* w.expect(testId('artifact-answer')).toBeAbsent()
+          assert.deepStrictEqual(w.sent('ask_answer'), [])
+
+          yield* w.press(role('button', 'Proposed answer: Grid ›'))
+          yield* w.expect(testId('artifact-answer')).toExist()
+          assert.isTrue(yield* checkedIn(w, role('radio', 'Grid')))
+          yield* w.expect(testId('ask-proposed')).toExist()
+          yield* w.expect(testId('artifact-proposal')).toBeAbsent()
+          assert.deepStrictEqual(w.sent('ask_answer'), [])
+
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(w.sent('ask_answer').at(-1)?.command, {
+            cmd: 'ask_answer',
+            ask_id: 'a-board',
+            answers: [{ key: 'q1', picked: ['Grid'], artifact: { artifact_id: artifactId, version: 1 } }],
+            note: '',
+          })
+        }),
+      ),
+  )
+
+  it.effect("never replaces the user's own answer and waits beside it until they take it", () =>
+    onPhone(
+      (w) =>
+        Effect.gen(function* () {
+          yield* openWithReceiver(w, undefined)
+          yield* w.press(role('button', 'Answer'))
+          yield* w.press(role('radio', 'Grid'))
+          yield* w.type(textbox('What should the heading say?'), 'Pick one')
+          yield* proposes(w, 1, { question: 'q1', choice: 'List' })
+          assert.isTrue(yield* checkedIn(w, role('radio', 'Grid')))
+          yield* w.expect(role('button', 'The page proposes List: take it')).toExist()
+
+          yield* w.press(role('button', 'Hide'))
+          yield* w.press(role('button', 'Proposed answer: List ›'))
+          yield* w.expect(testId('artifact-answer')).toExist()
+          assert.isTrue(yield* checkedIn(w, role('radio', 'Grid')), 'the chip does not replace their pick')
+          yield* w.press(role('button', 'The page proposes List: take it'))
+          assert.isTrue(yield* checkedIn(w, role('radio', 'List')))
+          yield* w.expect(testId('ask-proposed')).toExist()
+
+          yield* proposes(w, 2, { question: 'q2', text: 'Two layouts' })
+          assert.strictEqual(yield* w.prop(textbox('What should the heading say?'), 'value'), 'Pick one')
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(w.sent('ask_answer').at(-1)?.command, {
+            cmd: 'ask_answer',
+            ask_id: 'a-board',
+            answers: [
+              { key: 'q1', picked: ['List'], artifact: { artifact_id: artifactId, version: 1 } },
+              { key: 'q2', picked: [], text: 'Pick one' },
+            ],
+            note: '',
+          })
+        }),
+      homeArtifactsApi,
+      headingAsk,
+    ),
+  )
+
+  it.effect('refuses a question or choice the ask does not have, telling the page why', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        yield* openWithReceiver(w, undefined)
+        assert.strictEqual(
+          yield* proposes(w, 1, { question: 'q9', choice: 'Grid' }),
+          answeredScript(1, 'the ask has no question "q9"; its questions are "q1"'),
+        )
+        assert.strictEqual(
+          yield* proposes(w, 2, { question: 'q1', choice: 'Table' }),
+          answeredScript(2, 'question q1 has no choice "Table"; its choices are "Grid", "List"'),
+        )
+        assert.strictEqual(
+          yield* proposes(w, 3, { question: 'q1', text: 'Grid' }),
+          answeredScript(3, 'question q1 takes a choice: pass choice'),
+        )
+        assert.strictEqual(
+          yield* proposes(w, 4, { question: 'q1' }),
+          answeredScript(4, 'window.attn.answer takes {question, choice} or {question, text}, each a string'),
+        )
+        yield* w.expect(testId('artifact-proposal')).toBeAbsent()
+        yield* w.expect(testId('artifact-answer')).toBeAbsent()
       }),
     ),
   )

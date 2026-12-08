@@ -1,5 +1,5 @@
 import * as UiSchema from '@effect/ui/UiSchema'
-import { Draft, PhoneAsk } from 'attn-phone-core/asks/ask'
+import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, Verb } from 'attn-phone-core/garden/seed'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
@@ -193,6 +193,7 @@ const ownerCases = {
   PressedChoice: { ...Asked, key: Schema.String, label: Schema.String },
   UpdatedOther: { ...Asked, key: Schema.String, value: Schema.String },
   UpdatedText: { ...Asked, key: Schema.String, value: Schema.String },
+  TookProposal: { ...Asked, key: Schema.String, proposal: Proposal },
   UpdatedAnswerNote: { ...Asked, value: Schema.String },
   PressedAcceptRecommended: Asked,
   PressedSend: Asked,
@@ -296,6 +297,7 @@ const screenCases = {
   PressedArtifactKey: { key: Schema.Literals(artifactKeys) },
   FailedArtifactView: { message: Schema.String },
   PressedAnswerSheet: {},
+  PressedProposal: {},
   PressedComment: {},
   LoadedArtifactPage: {},
   HeardArtifactPage: { data: Schema.String },

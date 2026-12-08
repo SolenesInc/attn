@@ -41,6 +41,11 @@ pub trait BrowserHost {
     fn pick(&mut self, page: &PageId, layer: PickLayer) {
         let _ = (page, layer);
     }
+    /// Settles the promise the page's `window.attn.answer` call `reply` gave its artifact: kept
+    /// when the app shows the proposal, else rejected with why not.
+    fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
+        let _ = (page, reply, outcome);
+    }
     /// The app quits: before the process ends, the engine keeps what the pages carry to the
     /// next launch.
     fn quit(&mut self) {}
@@ -88,6 +93,27 @@ pub enum Heard {
     /// The pick layer of a new document of the page's artifact loaded, doing nothing until the
     /// app tells it what to do.
     PickLayerLoaded { page: PageId },
+    /// The page's artifact proposed an answer to a question of the ask it was opened from, by the
+    /// call the host numbered `reply`.
+    Proposed {
+        page: PageId,
+        proposal: Proposal,
+        reply: u64,
+    },
+}
+
+/// An answer an artifact proposes with `window.attn.answer`: to the question with `question`'s
+/// key, one of its choices or a written answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposal {
+    pub question: String,
+    pub answer: Proposed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Proposed {
+    Choice(String),
+    Text(String),
 }
 
 /// What the pick layer of an artifact does, as the app alone decides.

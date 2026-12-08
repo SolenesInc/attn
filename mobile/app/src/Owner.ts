@@ -13,6 +13,7 @@ import {
   fromHomeGatewayAsk,
   recommendedAnswers,
   type Answer,
+  takeProposal,
   type Draft,
   type PhoneAsk,
 } from 'attn-phone-core/asks/ask'
@@ -1176,6 +1177,8 @@ export const Owner = Native.component({
     },
     UpdatedText: ($, { pairingId, askId, key, value }) =>
       withAnswer($.model, askKey(pairingId, askId), key, (answer) => ({ ...answer, text: value })),
+    TookProposal: ($, { pairingId, askId, key, proposal }) =>
+      withAnswer($.model, askKey(pairingId, askId), key, (answer) => takeProposal(answer, proposal)),
     UpdatedAnswerNote: ($, { pairingId, askId, value }) =>
       withDraft($.model, askKey(pairingId, askId), (draft) => ({ ...draft, note: value })),
     PressedAcceptRecommended: ($, { pairingId, askId }) => {

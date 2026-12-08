@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 
 pub use host::{
     Alert, AlertKind, BrowserHost, Control, Heard, PageEdit, PageId, Pick, PickLayer, Placement,
-    claims_key, hear, hosts_pages, page_alert, page_edit, quit, use_host,
+    Proposal, Proposed, claims_key, hear, hosts_pages, page_alert, page_edit, quit, use_host,
 };
 pub(crate) use view::{address_input, page_area, page_slot};
 
@@ -379,6 +379,18 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             | Heard::PickLayerLoaded {
                 page: PageId::Tile(_),
             } => {}
+            Heard::Proposed {
+                page,
+                proposal,
+                reply,
+            } => {
+                let outcome = match page {
+                    PageId::Asks => crate::asks::proposals::proposed(state, proposal),
+                    PageId::Tile(_) => Err(crate::asks::proposals::NOT_FROM_AN_ASK.to_owned()),
+                };
+                changed |= outcome.is_ok();
+                host::with_host(|h| h.proposed(&page, reply, outcome));
+            }
             Heard::Focused {
                 page: PageId::Tile(page),
             } => changed |= page_focused(state, page, tx),

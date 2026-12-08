@@ -9585,188 +9585,235 @@
               {
                 "name": "answer",
                 "node": {
-                  "kind": "choose",
-                  "condition": {
-                    "field": {
-                      "name": "unanswered",
-                      "kind": "flag",
-                      "description": "The user left this question unanswered."
-                    },
-                    "test": "enabled"
-                  },
+                  "kind": "compose",
                   "children": [
                     {
-                      "kind": "text",
-                      "id": "ask.entry-unanswered",
-                      "source": "content/ask/entry-unanswered.md"
-                    },
-                    {
-                      "kind": "compose",
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "unanswered",
+                          "kind": "flag",
+                          "description": "The user left this question unanswered."
+                        },
+                        "test": "enabled"
+                      },
                       "children": [
                         {
-                          "kind": "when",
-                          "condition": {
-                            "field": {
-                              "name": "picked",
-                              "kind": "text",
-                              "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
-                            },
-                            "test": "present"
-                          },
+                          "kind": "text",
+                          "id": "ask.entry-unanswered",
+                          "source": "content/ask/entry-unanswered.md"
+                        },
+                        {
+                          "kind": "compose",
                           "children": [
                             {
-                              "kind": "choose",
+                              "kind": "when",
                               "condition": {
                                 "field": {
-                                  "name": "recommended",
-                                  "kind": "flag",
-                                  "description": "The user picked the agent's recommendation alone."
+                                  "name": "picked",
+                                  "kind": "text",
+                                  "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
                                 },
-                                "test": "enabled"
+                                "test": "present"
+                              },
+                              "children": [
+                                {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "recommended",
+                                      "kind": "flag",
+                                      "description": "The user picked the agent's recommendation alone."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "ask.entry-recommended",
+                                      "source": "content/ask/entry-recommended.md",
+                                      "bindings": [
+                                        {
+                                          "name": "picked",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "picked",
+                                              "kind": "text",
+                                              "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "ask.entry-picked",
+                                      "source": "content/ask/entry-picked.md",
+                                      "bindings": [
+                                        {
+                                          "name": "picked",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "picked",
+                                              "kind": "text",
+                                              "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "when",
+                              "condition": {
+                                "field": {
+                                  "name": "condition",
+                                  "kind": "text",
+                                  "description": "The user's condition on their pick."
+                                },
+                                "test": "present"
                               },
                               "children": [
                                 {
                                   "kind": "text",
-                                  "id": "ask.entry-recommended",
-                                  "source": "content/ask/entry-recommended.md",
+                                  "id": "ask.entry-condition",
+                                  "source": "content/ask/entry-condition.md",
                                   "bindings": [
                                     {
-                                      "name": "picked",
+                                      "name": "condition",
                                       "node": {
                                         "kind": "input",
                                         "field": {
-                                          "name": "picked",
+                                          "name": "condition",
                                           "kind": "text",
-                                          "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
+                                          "description": "The user's condition on their pick."
                                         }
                                       }
                                     }
                                   ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "when",
+                              "condition": {
+                                "field": {
+                                  "name": "other",
+                                  "kind": "text",
+                                  "description": "The user's own answer to a choice question."
                                 },
+                                "test": "present"
+                              },
+                              "children": [
                                 {
                                   "kind": "text",
-                                  "id": "ask.entry-picked",
-                                  "source": "content/ask/entry-picked.md",
+                                  "id": "ask.entry-other",
+                                  "source": "content/ask/entry-other.md",
                                   "bindings": [
                                     {
-                                      "name": "picked",
+                                      "name": "other",
                                       "node": {
                                         "kind": "input",
                                         "field": {
-                                          "name": "picked",
+                                          "name": "other",
                                           "kind": "text",
-                                          "description": "The labels the user picked (for a :::question-multi each is quoted, comma separated), or the formatted number for a :::question-int or :::question-number."
+                                          "description": "The user's own answer to a choice question."
                                         }
                                       }
                                     }
                                   ]
                                 }
                               ]
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "when",
-                          "condition": {
-                            "field": {
-                              "name": "condition",
-                              "kind": "text",
-                              "description": "The user's condition on their pick."
                             },
-                            "test": "present"
-                          },
-                          "children": [
                             {
-                              "kind": "text",
-                              "id": "ask.entry-condition",
-                              "source": "content/ask/entry-condition.md",
-                              "bindings": [
+                              "kind": "when",
+                              "condition": {
+                                "field": {
+                                  "name": "text",
+                                  "kind": "text",
+                                  "description": "The user's written answer, quoted by the adapter."
+                                },
+                                "test": "present"
+                              },
+                              "children": [
                                 {
-                                  "name": "condition",
-                                  "node": {
-                                    "kind": "input",
-                                    "field": {
-                                      "name": "condition",
-                                      "kind": "text",
-                                      "description": "The user's condition on their pick."
-                                    }
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "text",
+                                    "kind": "text",
+                                    "description": "The user's written answer, quoted by the adapter."
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "when",
+                              "condition": {
+                                "field": {
+                                  "name": "question_files",
+                                  "kind": "text",
+                                  "description": "The files the user attached to a :::question-file, rendered by the adapter: one retrieval line each in an answer, their names in a follow-up.",
+                                  "trim_space": true
+                                },
+                                "test": "present"
+                              },
+                              "children": [
+                                {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "question_files",
+                                    "kind": "text",
+                                    "description": "The files the user attached to a :::question-file, rendered by the adapter: one retrieval line each in an answer, their names in a follow-up.",
+                                    "trim_space": true
                                   }
                                 }
                               ]
                             }
                           ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "artifact",
+                          "kind": "text",
+                          "description": "The name of the artifact whose proposed answer the user took unchanged."
                         },
+                        "test": "present"
+                      },
+                      "children": [
                         {
-                          "kind": "when",
-                          "condition": {
-                            "field": {
-                              "name": "other",
-                              "kind": "text",
-                              "description": "The user's own answer to a choice question."
-                            },
-                            "test": "present"
-                          },
-                          "children": [
+                          "kind": "text",
+                          "id": "ask.entry-artifact",
+                          "source": "content/ask/entry-artifact.md",
+                          "bindings": [
                             {
-                              "kind": "text",
-                              "id": "ask.entry-other",
-                              "source": "content/ask/entry-other.md",
-                              "bindings": [
-                                {
-                                  "name": "other",
-                                  "node": {
-                                    "kind": "input",
-                                    "field": {
-                                      "name": "other",
-                                      "kind": "text",
-                                      "description": "The user's own answer to a choice question."
-                                    }
-                                  }
+                              "name": "artifact",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "artifact",
+                                  "kind": "text",
+                                  "description": "The name of the artifact whose proposed answer the user took unchanged."
                                 }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "when",
-                          "condition": {
-                            "field": {
-                              "name": "text",
-                              "kind": "text",
-                              "description": "The user's written answer, quoted by the adapter."
-                            },
-                            "test": "present"
-                          },
-                          "children": [
-                            {
-                              "kind": "input",
-                              "field": {
-                                "name": "text",
-                                "kind": "text",
-                                "description": "The user's written answer, quoted by the adapter."
                               }
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "when",
-                          "condition": {
-                            "field": {
-                              "name": "question_files",
-                              "kind": "text",
-                              "description": "The files the user attached to a :::question-file, rendered by the adapter: one retrieval line each in an answer, their names in a follow-up.",
-                              "trim_space": true
                             },
-                            "test": "present"
-                          },
-                          "children": [
                             {
-                              "kind": "input",
-                              "field": {
-                                "name": "question_files",
-                                "kind": "text",
-                                "description": "The files the user attached to a :::question-file, rendered by the adapter: one retrieval line each in an answer, their names in a follow-up.",
-                                "trim_space": true
+                              "name": "artifact_version",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "artifact_version",
+                                  "kind": "text",
+                                  "description": "The artifact's version the user saw when they took its proposal."
+                                }
                               }
                             }
                           ]
@@ -12361,5 +12408,5 @@
       ]
     }
   ],
-  "definitions_hash": "20120a8d4d9e37a4aeb2c7c66e2c48d6f604922ca82f852cd2328f4d77092731"
+  "definitions_hash": "48a3895444b7a958041f55e92216e839a16da36fc96ada6bafb9c3025c1c4f23"
 }

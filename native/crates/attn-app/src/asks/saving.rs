@@ -86,6 +86,7 @@ fn restored_answers(answers: &[AskAnswer]) -> BTreeMap<String, Answer> {
                 other: TextEdit::new(a.other.clone().unwrap_or_default()),
                 text: TextEdit::new(a.text.clone().unwrap_or_default()),
                 condition: a.condition.clone().map(TextEdit::new),
+                proposal: super::proposals::Proposal::restored(a),
             };
             (a.key.clone(), answer)
         })
@@ -253,6 +254,7 @@ impl Answer {
             text: written(&self.text),
             condition: self.condition.as_ref().and_then(written),
             attachments: None,
+            artifact: self.taken().map(super::proposals::Proposal::seen),
         };
         let empty = answer.picked.is_empty()
             && answer.other.is_none()

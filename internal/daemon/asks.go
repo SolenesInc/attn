@@ -480,7 +480,7 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	if err != nil {
 		return err
 	}
-	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files)
+	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, d.proposingArtifactNames(profileID, msg.Answers))
 	if err != nil {
 		return err
 	}
@@ -499,6 +499,20 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		return fmt.Errorf("save the answer: %w", err)
 	}
 	return nil
+}
+
+// proposingArtifactNames names the artifacts of profileID whose proposed answers the user took, by id.
+func (d *Daemon) proposingArtifactNames(profileID string, answers []protocol.AskAnswer) map[string]string {
+	names := map[string]string{}
+	for _, answer := range answers {
+		if answer.Artifact == nil {
+			continue
+		}
+		if artifact, err := d.store.Artifact(answer.Artifact.ArtifactID); err == nil && artifact.ProfileID == profileID {
+			names[artifact.ID] = artifact.Name
+		}
+	}
+	return names
 }
 
 func (d *Daemon) handleAskDraftSave(client *wsClient, msg *protocol.AskDraftSaveMessage) {

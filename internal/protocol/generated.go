@@ -811,6 +811,9 @@ type AskAmendMessage struct {
 }
 
 type AskAnswer struct {
+	// Artifact corresponds to the JSON schema field "artifact".
+	Artifact *AskAnswerArtifact `json:"artifact,omitempty,omitzero"`
+
 	// Attachments corresponds to the JSON schema field "attachments".
 	Attachments []string `json:"attachments,omitempty,omitzero"`
 
@@ -828,6 +831,14 @@ type AskAnswer struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text *string `json:"text,omitempty,omitzero"`
+}
+
+type AskAnswerArtifact struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
 }
 
 type AskAnswerMessage struct {

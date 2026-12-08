@@ -64,7 +64,8 @@ const commentLayer = (nonce: string) =>
   'targetOf=call.bind(Object.getOwnPropertyDescriptor(Event.prototype,"target").get),' +
   'boxOf=call.bind(Element.prototype.getBoundingClientRect),append=call.bind(Element.prototype.append),' +
   'remove=call.bind(Element.prototype.remove),setAttribute=call.bind(Element.prototype.setAttribute),' +
-  'json=JSON.stringify,round=Math.round,freeze=Object.freeze,define=Object.defineProperty,' +
+  'json=JSON.stringify,round=Math.round,freeze=Object.freeze,define=Object.defineProperty,Promised=Promise,Failure=Error,' +
+  'pending={},answers=0,' +
   'outline=d.createElement("attn-pick"),told="off";' +
   'if(d.currentScript)remove(d.currentScript);' +
   'var textOf=function(el){return String(el.innerText||el.value||el.placeholder||el.alt||el.getAttribute("aria-label")||"").slice(0,400)};' +
@@ -79,13 +80,21 @@ const commentLayer = (nonce: string) =>
   `+'}')},true);` +
   '["pointerdown","pointerup","mousedown","mouseup","click","dblclick","auxclick","contextmenu","touchstart","touchend"].forEach(function(type){' +
   'listen(w,type,function(e){if(told==="off"||!e.isTrusted)return;stop(e);if(type!=="touchstart")prevent(e)},true)});' +
-  'define(w,"attnComments",{value:freeze({set:function(layer){if(layer==="off"||layer==="armed")remove(outline);told=layer}})})' +
+  'define(w,"attnComments",{value:freeze({set:function(layer){if(layer==="off"||layer==="armed")remove(outline);told=layer}})});' +
+  'define(w,"attn",{value:freeze({answer:freeze(function(proposal){var p=proposal||{},id=++answers;' +
+  'return new Promised(function(resolve,reject){pending[id]={resolve:resolve,reject:reject};' +
+  'post(json({answer:{id:id,question:p.question,choice:p.choice,text:p.text}}))})})})});' +
+  'define(w,"attnAnswered",{value:freeze(function(id,refusal){var p=pending[id];if(!p)return;delete pending[id];' +
+  'refusal===null?p.resolve():p.reject(new Failure(refusal))})})' +
   '})()</script>'
 
 export type CommentLayer = 'off' | 'armed' | 'marked' | 'held'
 
 export const layerScript = (layer: CommentLayer) =>
   `window.attnComments&&window.attnComments.set('${layer}');true`
+
+export const answeredScript = (id: number, refusal: string | null) =>
+  `window.attnAnswered&&window.attnAnswered(${id},${refusal === null ? 'null' : scriptText(refusal)});true`
 
 export const artifactPage = (
   html: string,

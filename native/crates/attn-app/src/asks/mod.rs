@@ -6,6 +6,7 @@ pub(crate) mod inline;
 mod mentions;
 pub(crate) mod motion;
 pub(crate) mod panel;
+pub(crate) mod proposals;
 mod saving;
 mod view;
 
@@ -820,6 +821,8 @@ pub(crate) struct Answer {
     pub text: TextEdit,
     /// The condition on the pick, once "Add a condition" opened its field.
     pub condition: Option<TextEdit>,
+    /// What an artifact the ask links last proposed for the question.
+    pub proposal: Option<proposals::Proposal>,
 }
 
 impl Answer {
@@ -1291,6 +1294,7 @@ impl Draft {
                     text: (!text.is_empty()).then(|| text.to_owned()),
                     condition: condition.map(str::to_owned),
                     attachments: None,
+                    artifact: answer.taken().map(proposals::Proposal::seen),
                 })
             })
             .collect()

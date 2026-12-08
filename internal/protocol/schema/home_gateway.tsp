@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 19;
+const HOME_GATEWAY_API_VERSION = 20;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -371,6 +371,14 @@ model HomeGatewayAskAnswer {
   text?: string;
   condition?: string;
   attachment_names?: string[];
+  // Since api 20: the artifact whose proposed answer you took, unchanged,
+  // and the version it showed.
+  artifact?: HomeGatewayAskAnswerArtifact;
+}
+
+model HomeGatewayAskAnswerArtifact {
+  artifact_id: string;
+  version: int32;
 }
 
 // attachment_names are the names of the files the answer carried.

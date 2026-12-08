@@ -4,7 +4,16 @@ import * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
 import * as Subscription from '@effect/ui/Subscription'
 import { KeyboardAvoidingView } from '@effect/ui-native/kit'
-import { askKey, questionsOf } from 'attn-phone-core/asks/ask'
+import {
+  askKey,
+  blankAnswer,
+  emptyAnswer,
+  holdsProposal,
+  proposalRefusal,
+  questionsOf,
+  takenProposal,
+  Proposal,
+} from 'attn-phone-core/asks/ask'
 import { fromBase64 } from 'attn-phone-core/bytes'
 import { homeArtifactsApi } from 'attn-phone-core/link'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -13,6 +22,7 @@ import type { HomeGatewayArtifactChunk } from 'attn-phone-core/homeGateway/gener
 import { Effect, Option, Queue, Schema, Stream } from 'effect'
 import { artifactPageName, artifactWebView } from './ArtifactView'
 import {
+  answeredScript,
   artifactBaseUrl,
   artifactKeyLabels,
   artifactKeys,
@@ -154,6 +164,25 @@ const decodePageMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ nonce: Schema.String, pick: Pick })),
 )
 
+const decodeAnswer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      answer: Schema.Struct({
+        id: Schema.Int,
+        question: Schema.optionalKey(Schema.Unknown),
+        choice: Schema.optionalKey(Schema.Unknown),
+        text: Schema.optionalKey(Schema.Unknown),
+      }),
+    }),
+  ),
+)
+
+const malformed = 'window.attn.answer takes {question, choice} or {question, text}, each a string'
+
+const notFromAnAsk = 'this page was not opened from an ask'
+
+const Offered = Schema.Struct({ question: Schema.String, proposal: Proposal })
+
 export class SendArtifactComments extends Command.Service<SendArtifactComments>()(
   'attn/SendArtifactComments',
   {
@@ -270,6 +299,7 @@ export const Artifact = Native.component({
     sending: Schema.Boolean,
     commentFailure: Schema.String,
     sent: Schema.Finite,
+    offered: Schema.NullOr(Offered),
   }),
   message: AppMessage,
   reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
@@ -289,6 +319,7 @@ export const Artifact = Native.component({
       sending: false,
       commentFailure: '',
       sent: 0,
+      offered: null,
     }).run(mounted),
   update: ($, message) => {
     const begin = () => {
@@ -346,6 +377,27 @@ export const Artifact = Native.component({
         return $.model.panel === 'comments'
           ? leaveComments({ panel: 'answer' })
           : $.evolve({ panel: $.model.panel === 'answer' ? 'none' : 'answer' })
+      case 'PressedProposal': {
+        const offered = $.model.offered
+        if (offered === null) return $.model
+        const opened =
+          $.model.panel === 'comments' ? leaveComments({ panel: 'answer' }) : $.evolve({ panel: 'answer' })
+        const { pairingId, askId } = $.props
+        const answer =
+          draftOf($.reads.owner, askKey(pairingId, askId)).answers[offered.question] ??
+          emptyAnswer(offered.question)
+        return blankAnswer(answer) || takenProposal(answer) !== null
+          ? opened.send(
+              Owner,
+              AppMessage.TookProposal({
+                pairingId,
+                askId,
+                key: offered.question,
+                proposal: offered.proposal,
+              }),
+            )
+          : opened
+      }
       case 'PressedComment':
         if ($.model.panel === 'comments') return leaveComments({ panel: 'none' })
         if (!$.model.receiver || $.model.shown === null) return $.model
@@ -353,6 +405,31 @@ export const Artifact = Native.component({
       case 'LoadedArtifactPage':
         return $.model.panel === 'comments' ? comments({}, true) : $.model
       case 'HeardArtifactPage': {
+        const answered = decodeAnswer(message.data)
+        if (Option.isSome(answered)) {
+          const { id, question, choice, text } = answered.value.answer
+          const proposed =
+            typeof choice === 'string' && text === undefined
+              ? ({ kind: 'choice', value: choice } as const)
+              : typeof text === 'string' && choice === undefined
+                ? ({ kind: 'text', value: text } as const)
+                : null
+          const row = askRowOf($.reads.owner, $.props.pairingId, $.props.askId)
+          const shown = $.model.shown
+          const refusal =
+            proposed === null || typeof question !== 'string'
+              ? malformed
+              : row === undefined || shown === null
+                ? notFromAnAsk
+                : row.ask.reply !== null
+                  ? 'the ask this page was opened from is already answered'
+                  : proposalRefusal(row.ask, question, proposed)
+          const reply = RunInArtifact.make({ script: answeredScript(id, refusal) })
+          if (refusal !== null || proposed === null || typeof question !== 'string' || shown === null)
+            return $.run(reply)
+          const proposal = { ...proposed, artifactId: $.props.artifactId, version: shown.version }
+          return $.evolve({ offered: { question, proposal } }).run(reply)
+        }
         const heard = decodePageMessage(message.data)
         const shown = $.model.shown
         if (
@@ -426,6 +503,16 @@ export const Artifact = Native.component({
       ? null
       : QuietButton(h, palette, 'Retry', AppMessage.PressedRetryArtifact(), model.fetching)
     const versioned = model.batch.some((comment) => comment.version !== model.batch[0]?.version)
+    const offered = answerable ? model.offered : null
+    const drafted = offered === null ? undefined : draftOf(owner, key).answers[offered.question]
+    const chip =
+      offered === null ||
+      model.panel === 'answer' ||
+      (drafted !== undefined && holdsProposal(drafted, offered.proposal))
+        ? null
+        : offered.proposal.kind === 'choice'
+          ? offered.proposal.value
+          : `“${offered.proposal.value.trim()}”`
     return KeyboardAvoidingView(h, {
       view: (avoiding) =>
         avoiding
@@ -495,6 +582,18 @@ export const Artifact = Native.component({
                     .on('contentProcessDidTerminate', () =>
                       AppMessage.FailedArtifactView({ message: 'iOS stopped the web view' }),
                     ),
+              chip === null
+                ? null
+                : h.view
+                    .style({ position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center' })
+                    .children(
+                      QuietButton(
+                        h,
+                        palette,
+                        `Proposed answer: ${chip} ›`,
+                        AppMessage.PressedProposal(),
+                      ).prop('testID', 'artifact-proposal'),
+                    ),
               model.panel === 'answer' && answerable
                 ? Sheet(h, palette, 'artifact-answer', '75%').children(
                     h.scroll
@@ -513,6 +612,7 @@ export const Artifact = Native.component({
                             sending: answering?.status === 'sending',
                             error: answering?.status === 'failed' ? answering.message : '',
                             followsOpen: false,
+                            offered,
                           },
                           owner.now,
                           waitedFor,
