@@ -211,11 +211,14 @@ func TestADelegationCrashedAroundItsTendFinishesWithOnePlantAndOneTend(t *testin
 				Authorization: protocol.Ptr("Land it once its checks pass."),
 				Assignment:    protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Say hello")},
 			}
+			crashing := s.PauseAt(row.crashAt)
 			s.StartCrashingAt(row.crashAt)
 			accepted, err := s.Client().StartDelegation(request)
 			if err != nil {
 				t.Fatal(err)
 			}
+			crashing.Await()
+			crashing.Release()
 			s.AwaitCrash()
 
 			failure, sessions := "", 1
