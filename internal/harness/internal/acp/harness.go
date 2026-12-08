@@ -5,7 +5,6 @@ package acp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -49,10 +48,6 @@ func (h *Harness) Health(context.Context) harness.Health {
 	return h.host.ExecutableHealth(h.Facts(), h.enabled())
 }
 
-func (h *Harness) Models(context.Context) (harness.Models, error) {
-	return harness.NoModelDiscovery, nil
-}
-
 func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 	return harness.Planned{Lifetime: harness.InServer, Conversation: harness.ConversationIs(string(req.Session))}, nil
 }
@@ -68,6 +63,9 @@ func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harnes
 		return harness.Command{}, err
 	}
 	h.host.Sessions().BeginLaunch(req.Session, "", c.epoch(), "")
+	if err := h.askLaunchModel(ctx, c, req); err != nil {
+		return harness.Command{}, err
+	}
 	var first []chatlog.InputChange
 	if strings.TrimSpace(req.InitialPrompt) != "" {
 		first = append(first, chatlog.Take{Input: chatlog.Input{ID: string(req.Session) + ":" + req.Lifecycle, Author: author(harness.VoiceUser), Text: req.InitialPrompt, Turn: harness.Queue}})
@@ -247,12 +245,6 @@ func (h *Harness) Continue(ctx context.Context, s harness.SessionID) error {
 		return err
 	}
 	return c.resume(ctx)
-}
-
-var errModelLater = errors.New("a chat over ACP runs on its agent's default model; picking one comes with the launcher")
-
-func (h *Harness) Model(context.Context, harness.SessionID, string, string) (string, error) {
-	return "", errModelLater
 }
 
 func deref(n *int) int {

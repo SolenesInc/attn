@@ -150,6 +150,9 @@ type SessionMode struct {
 	Description string `json:"description,omitempty"`
 }
 
+// CodeAuthRequired is the JSON-RPC error code of ACP's auth_required: the agent needs a sign-in first.
+const CodeAuthRequired = -32000
+
 // Config option categories attn reads.
 const (
 	CategoryModel        = "model"

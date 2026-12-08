@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 import { harnessArtifactsRoot } from './common.mjs';
 import { MOCK_AGENT_AGENTS, MOCK_AGENT_EXECUTABLE, MOCK_MODEL_CALLS } from './mockAgent.mjs';
+import { MOCK_ACP_AGENT_EXECUTABLE } from './mockAcpAgent.mjs';
 import { MOCK_SIGMA_EXECUTABLE } from './mockSigma.mjs';
 import { appCliInTree } from './platform.mjs';
 import { assertFreshWorldTargetSafe } from './freshWorld.mjs';
@@ -15,7 +16,7 @@ import {
   instanceCliEnv,
 } from './harnessInstance.mjs';
 
-export const TRIPWIRE_BINARIES = ['claude', 'codex', 'sigma'];
+export const TRIPWIRE_BINARIES = ['claude', 'codex', 'sigma', 'claude-agent-acp'];
 
 // Not 1 and not 127: an agent binary that fails on its own, or is missing, must
 // stay distinguishable from one the tripwire refused to run.
@@ -40,10 +41,12 @@ const EXECUTABLE_VARS = {
   claude: 'ATTN_CLAUDE_EXECUTABLE',
   codex: 'ATTN_CODEX_EXECUTABLE',
   sigma: 'ATTN_SIGMA_EXECUTABLE',
+  'claude-agent-acp': 'ATTN_CLAUDE_CHAT_EXECUTABLE',
 };
 
 function mockExecutable(name) {
   if (name === 'sigma') return MOCK_SIGMA_EXECUTABLE;
+  if (name === 'claude-agent-acp') return MOCK_ACP_AGENT_EXECUTABLE;
   return MOCK_AGENT_AGENTS.includes(name) ? MOCK_AGENT_EXECUTABLE : null;
 }
 

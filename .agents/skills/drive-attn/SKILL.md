@@ -54,7 +54,8 @@ this checkout. The file's `unset` line drops the identity of the session you
 run in, so the instance does not mistake your shell for one of its terminals.
 The `unset` line also drops an inherited `ATTN_ANALYTICS_INGEST_URL`, so
 analytics uploads go nowhere. With the exports in the file, the daemon
-launches the mock agent for `claude` and `codex`, refuses headless model
+launches the mock agent for `claude` and `codex` and the mock ACP agent for
+`claude-chat`, refuses headless model
 tasks, keeps secrets such as `brout.secrets` in its database instead of your
 keychain, and talks to the mock GitHub. `ATTN_TOOL_HOME` gives the instance a
 scratch harness home. The daemon looks for Claude Code's, Codex's and Sigma's

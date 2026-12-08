@@ -73,6 +73,9 @@ func place(entries []chatlog.Entry, o Options) []placed {
 			p.row = callRow(e, d, runOver)
 			p.folds, p.call, p.began, p.endedAt = true, &d, d.Started, d.Ended
 		case chatlog.Notice:
+			if d.Quiet() {
+				continue
+			}
 			p.row = noticeRow(e, d)
 		case chatlog.End:
 			items = append(items, placed{id: e.ID, seq: e.Seq, end: true})

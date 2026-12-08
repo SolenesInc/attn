@@ -155,6 +155,7 @@ type Chat struct {
 type Head struct {
 	Position     int64
 	AgentSession string
+	AgentConfig  string
 	Journal      Mark
 	OutSeq       int64
 }
@@ -180,6 +181,8 @@ type Batch struct {
 	Answered []int64
 	// AgentSession: the agent's own id for the chat, once the agent gives it.
 	AgentSession string
+	// AgentConfig: the agent's own settings for the chat, as the JSON of its latest answer that named them.
+	AgentConfig string
 }
 
 type Change interface{ change() }
@@ -284,11 +287,12 @@ func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
 		return head, nil
 	}
 	head.Position = w.at
-	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, journal_host, journal_offset, out_seq)
-		VALUES (?, ?, ?, ?, ?, ?)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET position = excluded.position, agent_session = excluded.agent_session,
-			journal_host = excluded.journal_host, journal_offset = excluded.journal_offset, out_seq = excluded.out_seq`,
-		c.id, head.Position, head.AgentSession, head.Journal.Host, head.Journal.Offset, head.OutSeq); err != nil {
+			agent_config = excluded.agent_config, journal_host = excluded.journal_host, journal_offset = excluded.journal_offset,
+			out_seq = excluded.out_seq`,
+		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.OutSeq); err != nil {
 		return Head{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -365,6 +369,10 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	}
 	if b.AgentSession != "" && b.AgentSession != head.AgentSession {
 		head.AgentSession = b.AgentSession
+		changed = true
+	}
+	if b.AgentConfig != "" && b.AgentConfig != head.AgentConfig {
+		head.AgentConfig = b.AgentConfig
 		changed = true
 	}
 	return changed, nil
@@ -537,8 +545,8 @@ type querier interface {
 
 func readHead(ctx context.Context, q querier, chat string) (Head, error) {
 	var h Head
-	err := q.QueryRowContext(ctx, `SELECT position, agent_session, journal_host, journal_offset, out_seq FROM chat WHERE id = ?`, chat).
-		Scan(&h.Position, &h.AgentSession, &h.Journal.Host, &h.Journal.Offset, &h.OutSeq)
+	err := q.QueryRowContext(ctx, `SELECT position, agent_session, agent_config, journal_host, journal_offset, out_seq FROM chat WHERE id = ?`, chat).
+		Scan(&h.Position, &h.AgentSession, &h.AgentConfig, &h.Journal.Host, &h.Journal.Offset, &h.OutSeq)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Head{}, nil
 	}

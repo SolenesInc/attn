@@ -20,6 +20,7 @@ scripted agent does (`internal/fakeagent/journals/`).
 | Skill folder attn fills | `~/.agents/skills` | `~/.agents/skills` | `~/.agents/skills` |
 | Own work | no | not measured | not measured |
 | Stops when idle | no | no | no |
+| Model and effort picked in the chat | both | model only | neither |
 | Live turn measured | yes | no sign-in | no sign-in |
 
 ## agy
@@ -46,11 +47,13 @@ scripted agent does (`internal/fakeagent/journals/`).
   opens no work for it.
 - **Permissions:** request ids are strings (`"1"`), and each request in the
   probe offered only `allow_once` and `reject_once` `[1.5.24]`.
-- **Model and sign-in:** attn sets no model, so a chat runs on agy's default.
-  agy signs in through the keyring and `~/.config`: run it with `HOME` and
-  `XDG_CONFIG_HOME` in a tool home and `DBUS_SESSION_BUS_ADDRESS` naming
-  no socket, as `sign-in.sh` does for Sigma's agy, or it uses and can
-  overwrite the user's own sign-in `[1.5.24]`.
+- **Model and sign-in:** `session/new` offers config options of category
+  `model` and `thought_level` (`low`, `medium`, `high`, `xhigh`), so a chat
+  picks both as Claude chat does `[1.5.24]`. agy signs in through the
+  keyring and `~/.config`: run it with `HOME` and `XDG_CONFIG_HOME` in a
+  tool home and `DBUS_SESSION_BUS_ADDRESS` naming no socket, as
+  `sign-in.sh` does for Sigma's agy, or it uses and can overwrite the
+  user's own sign-in `[1.5.24]`.
 - **Skills:** a skill in `~/.agents/skills` is listed in
   `available_commands_update` after `session/new` `[1.5.24]`.
 
@@ -64,8 +67,9 @@ scripted agent does (`internal/fakeagent/journals/`).
   sessions takes: a new chat's, and the first after a start-over. A resumed
   session took them already. Whether OpenCode follows them was not measured.
 - **No sign-in needed to open:** `initialize` and `session/new` answer
-  with no account; a prompt needs `opencode auth login` `[2.4.5]`. No
-  sign-in exists for a test account, so no live turn was run.
+  with no account, and `session/new` offers a config option of category
+  `model` and none of `thought_level`, so a chat picks its model alone; a
+  prompt needs `opencode auth login` `[2.4.5]`. No sign-in exists for a test account, so no live turn was run.
 - **Skills:** `~/.agents/skills`, `~/.claude/skills` and
   `~/.config/opencode/skill(s)` are all listed after `session/new`
   `[2.4.5]` (probe on 2026-12-08).

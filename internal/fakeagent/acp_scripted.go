@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,10 +71,14 @@ const promptSignedOut = "signed-out"
 //	background       starts a call that returns with a command left running, as Claude's backgrounded Bash does
 //	forget           answers, and from then on every scripted agent refuses to resume or load its session, as after
 //	                 a home move to a machine without the agent's own transcript
+//	model            answers "on <model> at <effort>", the config options it runs the turn on
 //	anything else    answers "you said: <words>"
 //
 // Each turn ends as Claude's do: a usage_update names ACPModel and the conversation's cost so far, ACPTurnCost more
 // than the turn before, and the answer to the prompt carries ACPTurnTokens.
+//
+// Its sessions offer the models FakeACPModels and the efforts FakeACPEfforts as config options, and start on the
+// first of each.
 // It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
 const ScriptedACPAgentName = "claude-agent-acp"
 
@@ -92,7 +97,14 @@ const ACPStopped = "stopped"
 
 const methodACPRead = "acp_read"
 
-// ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt or cancel. A session call
+// FakeACPModels and FakeACPEfforts are the values of the scripted ACP agent's model and effort config options.
+var (
+	FakeACPModels  = []string{"default", "haiku", "opus"}
+	FakeACPEfforts = []string{"default", "low", "medium", "high"}
+)
+
+// ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt, cancel, or
+// set_config_option, whose Text is "<config id>=<value>". A session call
 // carries its MCP servers, the instructions of its system prompt, and the session session/new made or resume and load
 // take back.
 type ACPRead struct {
@@ -168,6 +180,8 @@ type scriptedACP struct {
 	spent    float64
 	mu       sync.Mutex
 	recorded map[string]acpExchange
+	model    string
+	effort   string
 }
 
 type acpLine struct {
@@ -199,7 +213,7 @@ func runScriptedACP(name string) int {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
 		return 1
 	}
-	a := &scriptedACP{out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded}
+	a := &scriptedACP{out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, model: FakeACPModels[0], effort: FakeACPEfforts[0]}
 	stop := sync.OnceFunc(func() {
 		a.tell(ACPRead{Method: ACPStopped})
 		os.Exit(0)
@@ -306,13 +320,15 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.replay(l.ID, ex, session)
 			return
 		}
-		a.reply(l.ID, map[string]any{"sessionId": session})
+		a.reply(l.ID, map[string]any{"sessionId": session, "configOptions": a.configOptions()})
 	case l.Method == "session/resume" || l.Method == "session/load":
 		if resumed := a.session(l, ""); forgotten(resumed) {
 			a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32002, "message": "Resource not found: " + resumed}})
 			return
 		}
-		a.reply(l.ID, map[string]any{})
+		a.reply(l.ID, map[string]any{"configOptions": a.configOptions()})
+	case l.Method == "session/set_config_option":
+		a.setConfigOption(l)
 	case l.Method == "session/cancel":
 		a.tell(ACPRead{Method: l.Method})
 		select {
@@ -525,8 +541,49 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	case "presence":
 		a.say(session, a.presence())
 		ended("end_turn")
+	case "model":
+		a.mu.Lock()
+		model, effort := a.model, a.effort
+		a.mu.Unlock()
+		a.say(session, "on "+model+" at "+effort)
+		ended("end_turn")
 	default:
 		a.say(session, "you said: "+words)
 		ended("end_turn")
 	}
+}
+
+func (a *scriptedACP) configOptions() []any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	option := func(id, category, current string, values []string) map[string]any {
+		var options []any
+		for _, v := range values {
+			options = append(options, map[string]any{"value": v, "name": strings.ToUpper(v[:1]) + v[1:]})
+		}
+		return map[string]any{"id": id, "name": id, "category": category, "type": "select", "currentValue": current, "options": options}
+	}
+	return []any{option("model", "model", a.model, FakeACPModels), option("effort", "thought_level", a.effort, FakeACPEfforts)}
+}
+
+func (a *scriptedACP) setConfigOption(l acpLine) {
+	var p struct {
+		ConfigID string `json:"configId"`
+		Value    string `json:"value"`
+	}
+	_ = json.Unmarshal(l.Params, &p)
+	a.tell(ACPRead{Method: "session/set_config_option", Text: p.ConfigID + "=" + p.Value})
+	a.mu.Lock()
+	switch {
+	case p.ConfigID == "model" && slices.Contains(FakeACPModels, p.Value):
+		a.model = p.Value
+	case p.ConfigID == "effort" && slices.Contains(FakeACPEfforts, p.Value):
+		a.effort = p.Value
+	default:
+		a.mu.Unlock()
+		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32602, "message": "no value " + p.Value + " for " + p.ConfigID}})
+		return
+	}
+	a.mu.Unlock()
+	a.reply(l.ID, map[string]any{"configOptions": a.configOptions()})
 }

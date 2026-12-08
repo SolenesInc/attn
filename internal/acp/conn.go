@@ -120,6 +120,9 @@ func (s *Step) Input(changes ...chatlog.InputChange) {
 
 func (s *Step) SetAgentSession(id string) { s.batch.AgentSession = id }
 
+// SetAgentConfig records the agent's own settings for the chat, as the JSON of the answer that named them.
+func (s *Step) SetAgentConfig(config string) { s.batch.AgentConfig = config }
+
 // Conn is attn's side of one agent's ACP connection. It keeps no state of its own: its offset, its outbox and the
 // calls it waits on are in the chat log, so a Conn opened again carries on where the last one stopped.
 type Conn struct {

@@ -20,7 +20,9 @@ package's. The journals behind each claim are on spike seed `s-0f85xz`, and
 - **Before its session:** `session/new` sends `_auth/status_update` and
   `auth/status_update` before its answer, and its answer carries `models` and
   `configOptions` (`model`, `reasoning_effort`, `fast-mode`, `mode`,
-  `collaboration_mode`) `[2.13.0]`. attn reads none of them.
+  `collaboration_mode`) `[2.13.0]`. attn reads `model`, of category `model`,
+  and `reasoning_effort`, of category `thought_level`, with `low`, `medium`,
+  `high`, `xhigh`, `max` and `ultra`, as it reads Claude's.
 - **Resume:** attn sends `session/resume`, because Codex states it. Its
   answer was not measured. `session/load` replays the user's messages, and
   after its answer sends an `agent_message_chunk` that warns the session was

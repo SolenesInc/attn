@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -30,7 +31,7 @@ type handler struct {
 	message    string
 	run        *openRun
 	usage      *acpconn.UsageUpdate
-	model      string
+	model      *chatlog.Model
 	caps       acpconn.AgentCapabilities
 	turned     bool
 	background bool
@@ -51,7 +52,18 @@ type step struct {
 	*acpconn.Step
 	waits   map[int64]chatlog.Wait
 	session string
+	config  config
 	exited  bool
+	notes   int
+}
+
+func (s *step) setConfig(options []acpconn.ConfigOption) {
+	raw, err := json.Marshal(options)
+	if err != nil || len(options) == 0 {
+		return
+	}
+	s.config = options
+	s.SetAgentConfig(string(raw))
 }
 
 func (s *step) waiting(methods ...string) *chatlog.Wait {
@@ -79,7 +91,7 @@ func (h *handler) Step(st *acpconn.Step) error {
 	if err := h.sync(ctx, st.Head.Position); err != nil {
 		return err
 	}
-	s := &step{Step: st, waits: map[int64]chatlog.Wait{}, session: st.Head.AgentSession}
+	s := &step{Step: st, waits: map[int64]chatlog.Wait{}, session: st.Head.AgentSession, config: configOf(st.Head.AgentConfig)}
 	for _, w := range st.Waiting {
 		s.waits[w.RPC] = w
 	}
@@ -152,11 +164,11 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 		}
 		s.session = session.SessionID
 		s.SetAgentSession(session.SessionID)
-		h.takeModel(session.ConfigOptions)
+		h.started(s, got, session.ConfigOptions)
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error == nil {
 			if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
-				h.takeModel(loaded.ConfigOptions)
+				h.started(s, got, loaded.ConfigOptions)
 			}
 			return nil
 		}
@@ -165,9 +177,16 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 			return s.call(acpconn.MethodSessionLoad, h.loadSession(s.session), "")
 		}
 		return h.startOver(s, got.At)
+	case acpconn.MethodSetConfigOption:
+		set, err := acpconn.DecodeResult[acpconn.SetConfigOptionResult](m)
+		if err != nil {
+			h.noteModel(s, got, h.c.h.model(s.config), "could not switch the model: "+err.Error())
+			return nil
+		}
+		s.setConfig(set.ConfigOptions)
 	case acpconn.MethodSessionPrompt:
 		if h.run != nil {
-			h.endRun(s, got, h.promptEnd(m))
+			h.endRun(s, got, h.promptEnd(s, m))
 		}
 	}
 	return nil
@@ -280,7 +299,7 @@ func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored [
 	h.c.stopAgent(h.agent)
 }
 
-func (h *handler) promptEnd(m acpconn.Message) chatlog.End {
+func (h *handler) promptEnd(s *step, m acpconn.Message) chatlog.End {
 	end := chatlog.End{}
 	result, err := acpconn.DecodeResult[acpconn.PromptResult](m)
 	switch {
@@ -297,21 +316,11 @@ func (h *handler) promptEnd(m acpconn.Message) chatlog.End {
 	if u := result.Usage; u != nil {
 		end.Usage = &chatlog.Usage{Input: u.InputTokens, Output: u.OutputTokens, CachedRead: u.CachedReadTokens, CachedWrite: u.CachedWriteTokens}
 	}
-	return h.usageEnd(end)
+	return h.usageEnd(s, end)
 }
 
-// takeModel keeps the model the agent's model option names, for runs whose usage names none.
-func (h *handler) takeModel(options []acpconn.ConfigOption) {
-	for _, o := range options {
-		var model string
-		if o.Category == acpconn.CategoryModel && json.Unmarshal(o.CurrentValue, &model) == nil && model != "" {
-			h.model = model
-		}
-	}
-}
-
-func (h *handler) usageEnd(end chatlog.End) chatlog.End {
-	end.Model = h.model
+func (h *handler) usageEnd(s *step, end chatlog.End) chatlog.End {
+	end.Model = s.config.current(acpconn.CategoryModel)
 	if u := h.usage; u != nil {
 		end.Context = &chatlog.Context{Used: u.Used, Size: u.Size}
 		if model := u.Model(); model != "" {
@@ -363,7 +372,10 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	case *acpconn.ToolCall:
 		return h.toolCall(s, n.Update.Kind, u, got.At)
 	case *acpconn.ConfigOptionUpdate:
-		h.takeModel(u.ConfigOptions)
+		s.setConfig(u.ConfigOptions)
+		if s.waiting(acpconn.MethodSetConfigOption) == nil && (h.model == nil || !h.model.Asked) {
+			h.settled(s, got)
+		}
 	case *acpconn.UsageUpdate:
 		h.usage = u
 		if h.run != nil && h.run.own && u.Cost != nil {
@@ -371,7 +383,7 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 			if h.run.stopped {
 				end = chatlog.End{Outcome: chatlog.Interrupted, StopReason: acpconn.StopCancelled}
 			}
-			h.endRun(s, got, h.usageEnd(end))
+			h.endRun(s, got, h.usageEnd(s, end))
 		}
 	}
 	return nil
@@ -472,7 +484,13 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 		h.run.cancelled = true
 		return s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
 	}
-	if len(stored) == 0 || s.session == "" || s.waiting(setupMethods...) != nil || h.c.leaving(h.agent) {
+	if s.session == "" || s.waiting(setupMethods...) != nil || h.c.leaving(h.agent) {
+		return nil
+	}
+	if switching, err := h.switchModel(s); switching || err != nil {
+		return err
+	}
+	if len(stored) == 0 {
 		return nil
 	}
 	in := stored[0]
@@ -575,6 +593,11 @@ func (h *handler) load(ctx context.Context) error {
 	}
 	h.background = background
 	h.unprompted = true
+	model, err := chatModel(ctx, h.c.log)
+	if err != nil {
+		return err
+	}
+	h.model = model
 	var run []chatlog.Entry
 	before := int64(0)
 	for {
@@ -631,6 +654,9 @@ func (h *handler) observe(e chatlog.Entry) {
 			h.run.stopped = true
 		}
 		h.unprompted = h.unprompted || d.Event == chatlog.NoticeReset
+		if d.Model != nil {
+			h.model = d.Model
+		}
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {
 			h.run = &openRun{own: true}
@@ -764,4 +790,58 @@ func bound(text string, tail bool) chatlog.Output {
 		return chatlog.Output{Text: string(r[len(r)-outputMax:]), Truncated: true}
 	}
 	return chatlog.Output{Text: string(r[:outputMax]), Truncated: true}
+}
+
+// started takes what a new or resumed session runs on. A chat that has not run before takes the agent's model; a
+// chat that has keeps its own, which the next step asks of the agent.
+func (h *handler) started(s *step, got acpconn.Received, options []acpconn.ConfigOption) {
+	s.setConfig(options)
+	if h.model == nil {
+		h.settled(s, got)
+	}
+}
+
+// switchModel asks the agent for the chat's model, then its effort, one call at a time, before the next prompt. Once
+// the agent runs on them, or offers no way to, the chat records what it runs on. It says whether a call waits.
+func (h *handler) switchModel(s *step) (bool, error) {
+	if s.waiting(acpconn.MethodSetConfigOption) != nil {
+		return true, nil
+	}
+	want := h.model
+	if want == nil || s.config.option(acpconn.CategoryModel) == nil {
+		return false, nil
+	}
+	now := h.c.h.model(s.config)
+	set := func(category, value string) (bool, error) {
+		params := acpconn.SetConfigOptionParams{SessionID: s.session, ConfigID: s.config.option(category).ID, Value: value}
+		return true, s.call(acpconn.MethodSetConfigOption, params, "")
+	}
+	switch {
+	case want.ID != "" && want.ID != now.ID && s.config.offers(acpconn.CategoryModel, want.ID):
+		return set(acpconn.CategoryModel, want.ID)
+	case want.ID != "" && want.ID != now.ID:
+		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no model %s", h.c.h.def.DisplayName, want.ID))
+	case want.Effort != "" && want.Effort != now.Effort && s.config.offers(acpconn.CategoryThoughtLevel, want.Effort):
+		return set(acpconn.CategoryThoughtLevel, want.Effort)
+	case want.Effort != "" && want.Effort != now.Effort:
+		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no effort %s on %s", h.c.h.def.DisplayName, want.Effort, now.ID))
+	case want.Asked:
+		h.settled(s, acpconn.Received{At: h.c.now()})
+	}
+	return false, nil
+}
+
+// settled records what the agent runs on as the chat's model, when the chat holds another.
+func (h *handler) settled(s *step, got acpconn.Received) {
+	if now := h.c.h.model(s.config); now.ID != "" && (h.model == nil || *h.model != now) {
+		h.noteModel(s, got, now, "")
+	}
+}
+
+// noteModel makes model the chat's model; text, when the agent did not take the model the person picked, says why.
+func (h *handler) noteModel(s *step, got acpconn.Received, model chatlog.Model, text string) {
+	s.notes++
+	id := fmt.Sprintf("model/%s/%d/%d", h.agent.ID, s.Head.Position, s.notes)
+	s.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &model, At: got.At}})
+	h.model = &model
 }

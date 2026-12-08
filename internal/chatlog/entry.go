@@ -121,15 +121,29 @@ const (
 )
 
 // Notice is something that happened to the chat between its messages. An interrupted notice carries the stop's
-// RequestID and the inputs the stop withdrew, oldest first.
+// RequestID and the inputs the stop withdrew, oldest first. A model notice carries the model the chat runs on from
+// then on; one with neither author nor text only changes how the chat stands, and draws no row.
 type Notice struct {
 	Event     NoticeEvent `json:"event"`
 	Author    *Author     `json:"author,omitempty"`
 	Text      string      `json:"text"`
 	RequestID string      `json:"request_id,omitempty"`
 	Withdrawn []Withdrawn `json:"withdrawn,omitempty"`
+	Model     *Model      `json:"model,omitempty"`
 	At        int64       `json:"at"`
 }
+
+// Model is a chat's model and effort, as its agent's provider names them. Asked: the person picked it and the agent
+// has not yet said it runs on it.
+type Model struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
+	Effort   string `json:"effort,omitempty"`
+	Asked    bool   `json:"asked,omitempty"`
+}
+
+// Quiet says the notice draws no row.
+func (n Notice) Quiet() bool { return n.Model != nil && n.Author == nil && n.Text == "" }
 
 type Withdrawn struct {
 	Input  string `json:"input"`

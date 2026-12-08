@@ -395,3 +395,32 @@ func TestAnOpenCodeChatGivesAttnsInstructionsToTheFirstPromptOfEachSessionThroug
 		t.Fatalf("the chat ends with %+v, want the answer in the new session", last)
 	}
 }
+
+func TestAChatKeepsItsModelWhenItsAgentStartsAgainAfterItsHarnessHostDied(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.ClaudeChat)
+	requireTalked(t, "pick haiku", pickModel(t, app, session, "model-1", "haiku", ""))
+	held, _ := acpChatFake(fakeagent.ClaudeChat).held(t)
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
+	s.AwaitACPRead(acpSetConfig)
+	s.AwaitACPRead(acpPrompt)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+
+	s.FireTimers(acp.RetryTimer)
+	killing := len(app.Log())
+	s.KillHarnessHosts()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
+	testworld.AwaitSessionSince(app, killing, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	sending := len(app.Log())
+	requireTalked(t, "the next send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "model"}))
+	s.AwaitACPRead("session/resume")
+	if got := s.AwaitACPRead(acpSetConfig).Text; got != "model=haiku" {
+		t.Fatalf("the new agent was set %q, want the chat's model before its turn", got)
+	}
+	s.AwaitACPRead(acpPrompt)
+	rows := idleRows(t, app, session, sending)
+	if last := rows[len(rows)-1]; last.Text != "on haiku at default" {
+		t.Fatalf("the chat ends with %+v, want its turn on haiku", last)
+	}
+}

@@ -7,6 +7,12 @@ export const scenarioCatalog = [
     freshWorldAfter: true,
   },
   {
+    id: 'native-acp-chat',
+    runnerId: 'NATIVE-ACP-CHAT',
+    label: 'A Claude chat over ACP starts from the launcher and is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them, words sent while it works steer it, Escape stops the run, and the continue chord runs it again',
+    command: ['node', 'scripts/real-app-harness/scenario-native-acp-chat.mjs'],
+  },
+  {
     id: 'native-sidebar-session',
     runnerId: 'NATIVE-SIDEBAR-SESSION',
     label: 'The native app launches parked, lists a shell session in its sidebar, takes a press on its row and paints the session menu row that keys reach',

@@ -32,6 +32,9 @@ type Definition struct {
 	// InstructionsMeta is the _meta path under which an agent that takes no systemPrompt takes appended
 	// instructions as one string (F26).
 	InstructionsMeta []string
+	// Models and Efforts: the agent offers a session config option of category model, and one of category
+	// thought_level, so a chat picks its model and effort. OpenCode 2.4.5 offers a model alone, pi-acp neither.
+	Models, Efforts bool
 }
 
 // ClaudeChat is Claude Code in a chat, through Zed's claude-agent-acp.
@@ -47,6 +50,8 @@ var ClaudeChat = Definition{
 	},
 	HTTPTools:       true,
 	MarksBackground: true,
+	Models:          true,
+	Efforts:         true,
 }
 
 // agentsSkills is the folder of Agent Skills that codex-acp, agy 1.5.24, OpenCode 2.4.5 and pi 1.3.0 all read.
@@ -63,6 +68,8 @@ var CodexChat = Definition{
 	Executable:  harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"},
 	SkillDirs:   agentsSkills,
 	HTTPTools:   true,
+	Models:      true,
+	Efforts:     true,
 }
 
 // Agy is Antigravity's agy, which speaks ACP itself.
@@ -76,6 +83,8 @@ var Agy = Definition{
 	SkillDirs:        agentsSkills,
 	HTTPTools:        true,
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
+	Models:           true,
+	Efforts:          true,
 }
 
 // OpenCode is OpenCode, which speaks ACP itself.
@@ -86,6 +95,7 @@ var OpenCode = Definition{
 	Args:        []string{"acp"},
 	SkillDirs:   agentsSkills,
 	HTTPTools:   true,
+	Models:      true,
 }
 
 // Pi is the pi coding agent, through pi-acp: pi itself speaks only its own RPC.
@@ -105,7 +115,8 @@ func (def Definition) Facts() harness.Facts {
 		DisplayName:           def.DisplayName,
 		Logo:                  def.Logo,
 		Provider:              def.Provider,
-		Options:               harness.Options{InitialPrompt: true},
+		Options:               harness.Options{InitialPrompt: true, ModelPin: def.Models, EffortPin: def.Efforts},
+		ModelDiscovery:        def.Models,
 		Executable:            def.Executable,
 		SkillDirs:             def.SkillDirs,
 		Signals:               harness.Signals{StateAuthority: harness.StateByHarness},

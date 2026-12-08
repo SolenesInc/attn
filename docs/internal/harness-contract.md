@@ -73,6 +73,9 @@ unless the harness must ship built-in. For a built-in adapter:
    states `mcpCapabilities.http`, and appends attn's launch instructions as
    `systemPrompt` when it states `sessionCapabilities.systemPrompt`. An agent that states neither starts
    without them, and the daemon log says so.
+   The adapter lists the agent's
+   models and efforts from its config options of category `model` and
+   `thought_level`, so an agent that offers neither has no model choice.
 2. Register in `internal/harness/builtin/builtin.go` (`All`), its
    facts in `internal/harness/builtinfacts`, and add `<name>` to
    `builtinHarnessIDs` in `scripts/harnesslint/main.go`.

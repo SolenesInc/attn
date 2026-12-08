@@ -60,6 +60,7 @@
   },
   "seconds": {
     "native-agent-queue": 4.5,
+    "native-acp-chat": 20,
     "native-chat-talk": 20,
     "native-codex-shared": 11.4,
     "native-notebook-review-marks": 40,

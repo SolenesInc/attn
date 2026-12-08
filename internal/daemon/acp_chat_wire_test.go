@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -439,3 +441,151 @@ const (
 	acpPrompt = "session/prompt"
 	acpCancel = "session/cancel"
 )
+
+const acpSetConfig = "session/set_config_option"
+
+func pickModel(t *testing.T, app *testworld.Peer, session, request, model, effort string) protocol.ChatResultMessage {
+	t.Helper()
+	return talkToChat(app, request, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: protocol.SessionID(session), Model: model, Effort: protocol.Ptr(effort)})
+}
+
+// chatModelShown is the model a chat's state names to a screen that opens it now.
+func chatModelShown(t *testing.T, app *testworld.Peer, session, screen string) protocol.ChatModelSelection {
+	t.Helper()
+	app.Send(protocol.ChatWatchMessage{Cmd: protocol.CmdChatWatch, SessionID: protocol.SessionID(session), Courier: screen})
+	frame := testworld.Await(app, testworld.EventCourierFrame, func(e protocol.CourierFrame) bool { return e.Courier == screen })
+	var inflater courier.Inflater
+	load, err := inflater.Inflate(frame.Load, frame.Fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []struct {
+		Timeline struct {
+			State protocol.ChatState `json:"state"`
+		} `json:"timeline"`
+	}
+	if err := json.Unmarshal(load, &items); err != nil || len(items) == 0 || items[0].Timeline.State.Model == nil {
+		t.Fatalf("the chat's first load names no model: %v: %s", err, load)
+	}
+	return *items[0].Timeline.State.Model
+}
+
+func TestAModelPickedBeforeAChatsFirstTurnRunsItAndStartsTheNextChatOfItsHarness(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	requireTalked(t, "pick haiku at high", pickModel(t, app, session, "model-1", "haiku", "high"))
+	sending := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "model"}))
+	for _, want := range []string{"model=haiku", "effort=high"} {
+		if got := w.AwaitACPRead(acpSetConfig).Text; got != want {
+			t.Fatalf("the agent was set %q, want %q before the turn", got, want)
+		}
+	}
+	if got := w.AwaitACPRead(acpPrompt).Text; got != "model" {
+		t.Fatalf("the agent's first prompt is %q", got)
+	}
+	rows := rowTexts(idleRows(t, app, session, sending))
+	if len(rows) != 3 || !strings.HasPrefix(rows[0], "notice: ") || !strings.HasSuffix(rows[0], " switched the model") || rows[2] != "assistant: on haiku at high" {
+		t.Fatalf("the chat's rows are %q, want the pick, then the turn on haiku at high", rows)
+	}
+	if got := chatModelShown(t, app, session, "screen-1"); got.Provider != "claude" || protocol.Deref(got.Model) != "haiku" || protocol.Deref(got.Effort) != "high" {
+		t.Fatalf("the chat shows %+v, want claude haiku at high", got)
+	}
+
+	if r := pickModel(t, app, session, "model-2", "sonnet", ""); r.Success {
+		t.Fatalf("a model the agent does not offer was picked: %+v", r)
+	}
+
+	next := w.Spawn(app, fakeagent.ClaudeChat, w.Path("next"), func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
+	if got := strings.Join(rowTexts(idleRows(t, app, next, 0)), " | "); got != "user: model | assistant: on haiku at high" {
+		t.Fatalf("the next chat's rows are %q, want its first turn on the model picked last, with no pick of its own", got)
+	}
+}
+
+func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChat(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	found := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: string(fakeagent.ClaudeChat), RequestID: "models"},
+		protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == "models" })
+	if !found.Success {
+		t.Fatalf("listing the chat harness's models: %s", protocol.Deref(found.Error))
+	}
+	var ids []string
+	for _, m := range found.Models {
+		ids = append(ids, m.ID)
+		if m.Provider != "claude" || protocol.Deref(m.Family) != m.ID || !slices.Equal(m.EffortLevels, fakeagent.FakeACPEfforts) || m.EffortSupport != protocol.ModelCapabilitySupportSupported {
+			t.Fatalf("model %+v, want it on provider claude, its family its id, and the agent's efforts", m)
+		}
+	}
+	if !slices.Equal(ids, fakeagent.FakeACPModels) {
+		t.Fatalf("the harness lists %q, want the agent's %q", ids, fakeagent.FakeACPModels)
+	}
+}
+
+func TestAChatDelegatedWithOrWithoutAModelRunsItsBriefOnThatModelOrTheAgentsDefaultAtMediumEffort(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	cwd := w.Path("shop")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		name, model string
+		set         []string
+		shown       string
+	}{
+		{name: "on-haiku", model: "haiku", set: []string{"model=haiku", "effort=medium"}, shown: "haiku"},
+		{name: "on-the-default", set: []string{"effort=medium"}, shown: "default"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			mark := len(app.Log())
+			request := brief(cwd, "model")
+			request.Agent = protocol.Ptr(string(fakeagent.ClaudeChat))
+			request.Label = protocol.Ptr(row.name)
+			if row.model != "" {
+				request.Model = protocol.Ptr(row.model)
+			}
+			result, err := cli.Delegate(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range row.set {
+				if got := w.AwaitACPRead(acpSetConfig).Text; got != want {
+					t.Fatalf("the agent was set %q, want %q before the brief", got, want)
+				}
+			}
+			if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, row.name) {
+				t.Fatalf("the agent's first prompt is %q, want the delegation's brief", got)
+			}
+			idleRows(t, app, string(result.SessionID), mark)
+			if got := chatModelShown(t, app, string(result.SessionID), "screen-"+row.name); protocol.Deref(got.Model) != row.shown || protocol.Deref(got.Effort) != "medium" {
+				t.Fatalf("the delegated chat shows %+v, want %s at medium", got, row.shown)
+			}
+		})
+	}
+}
+
+func TestAChatReloadedAfterAPickKeepsThePickOverTheModelItLaunchedOn(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	setSetting(t, app, "chat_model_claude-chat", "haiku")
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	requireTalked(t, "pick opus", pickModel(t, app, session, "model-1", "opus", ""))
+
+	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
+	if !reloaded.Success {
+		t.Fatalf("reloading the chat failed: %s", protocol.Deref(reloaded.Error))
+	}
+	sending := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "model"}))
+	rows := rowTexts(idleRows(t, app, session, sending))
+	if last := rows[len(rows)-1]; last != "assistant: on opus at default" {
+		t.Fatalf("the reloaded chat's rows are %q, want its turn on the opus it was switched to", rows)
+	}
+}

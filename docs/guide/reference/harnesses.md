@@ -15,9 +15,9 @@ Attn hosts coding agent CLIs as they are. Claude Code, Codex, and Sigma are buil
 | Automation executable override | No | Yes | No | No | No | No | No | No | No |
 | Initial prompt and delegation | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`initial_prompt`) |
 | Launch guidance | No | Yes | No | Yes | No | No | No | Yes | Declared (`launch_instructions`) |
-| Model pin | No | Yes | No | Yes | No | No | No | Yes | Declared (`model_pin`) |
-| Effort pin | No | Yes | No | Yes | No | No | No | Yes | Declared (`effort_pin`) |
-| Model discovery | No | Yes | No | Yes | No | No | No | Yes | Declared (`model_discovery` or `server_binding`) |
+| Model pin | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes | Declared (`model_pin`) |
+| Effort pin | Yes | Yes | Yes | Yes | Yes | No | No | Yes | Declared (`effort_pin`) |
+| Model discovery | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes | Declared (`model_discovery` or `server_binding`) |
 | Context window cap | No | Yes | No | Yes | No | No | No | No | No |
 | Automation advisor model | No | Yes | No | No | No | No | No | No | No |
 | One-shot calls (background tasks and `attn model`) | No | Yes | No | Yes | No | No | No | Yes | No |

@@ -74,6 +74,7 @@ type view struct {
 	compactedAt  int64
 	runStart     int64
 	runStartedAt int64
+	model        *chatlog.Model
 }
 
 func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
@@ -121,6 +122,9 @@ func (v *view) learn(e chatlog.Entry) {
 	case chatlog.Notice:
 		if d.Event == chatlog.NoticeCompacted {
 			v.compactedAt = max(v.compactedAt, e.Seq)
+		}
+		if d.Model != nil {
+			v.model = d.Model
 		}
 	default:
 		if v.runStart == 0 {
@@ -171,6 +175,9 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		tokens += spent
 	}
 	state.Tokens = nonzero(tokens)
+	if m := v.model; m != nil {
+		state.Model = &protocol.ChatModelSelection{Provider: m.Provider, Model: optional(m.ID), Effort: optional(m.Effort)}
+	}
 	if v.contextAt > v.compactedAt && v.context > 0 {
 		state.Context = nonzero(v.context)
 	}

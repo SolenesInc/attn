@@ -105,12 +105,26 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
 
 ## Model and sign-in
 
-- **Model:** the session's model is `ANTHROPIC_MODEL` if set, else
+- **Starting model:** a session starts on `ANTHROPIC_MODEL` if set, else
   `model` in Claude Code's settings, else Claude Code's default `[0.115.1]`
-  (`dist/session-model.js`). attn sets none, so a chat runs on the agent's
-  default.
+  (`dist/session-model.js`).
+- **Models and efforts:** `session/new`, `session/resume` and
+  `session/set_config_option` answer with the session's `configOptions`:
+  `model`, of category `model`, with `default` ("Default (recommended)"),
+  `sonnet`, `fable`, `opus` and `haiku`, and `effort`, of category
+  `thought_level`, with `default`, `low`, `medium`, `high`, `xhigh` and
+  `max` `[0.115.1]`. Probe on 2026-12-08 on a signed-in test account, with
+  no turn: `initialize` took 0.4 s and `session/new` 0.7 s, `session/new`
+  wrote no transcript, and the efforts were the same after switching to
+  `haiku` and to `opus`. attn lists the harness's models from a
+  `session/new` in a scratch folder, and sends the model the person picks,
+  then the effort, with `session/set_config_option` before the chat's next
+  prompt.
 - **Sign-in and transcripts:** it reads `CLAUDE_CONFIG_DIR` and
   `ANTHROPIC_CONFIG_DIR` as Claude Code does. Probe on 2026-12-08: with both
   pointing at a tool home signed in to a test account and
   `ANTHROPIC_MODEL=haiku`, three turns answered, and their transcripts under
-  `$CLAUDE_CONFIG_DIR/projects` name `claude-haiku-5-5` `[0.115.1]`.
+  `$CLAUDE_CONFIG_DIR/projects` name `claude-haiku-5-5` `[0.115.1]`. A
+  second probe set no `ANTHROPIC_MODEL`: a chat started from the launcher
+  on "Default (recommended)", Haiku picked before its first turn, and that
+  turn's transcript names `claude-haiku-5-5` `[0.115.1]`.
