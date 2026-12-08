@@ -57,6 +57,9 @@ pub struct Browsers {
     asks: Option<AsksPage>,
     /// In a tile window, its browser tile's page and where the window shows it.
     out: Option<Out>,
+    /// The commit (`rune::commit_generation`) whose frame the pages were last placed from,
+    /// while none of them still moved in it; `None` places them again at the next poll.
+    placed_at: Option<u64>,
     waits: HashMap<String, Wait>,
     /// Counts changes to what the tiles show of the pages, for the view's memo.
     revision: u64,
@@ -202,6 +205,9 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     }
     let mut changed = keep_pages(state);
     changed |= keep_asks_page(state);
+    if changed {
+        place_again(state);
+    }
     changed |= heard(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, tx);
@@ -550,7 +556,7 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
         show(state, &key, at);
     }
     let asks = state.browser.asks.is_some();
-    if keys.is_empty() && !asks {
+    if (keys.is_empty() && !asks) || in_place(state) {
         return;
     }
     let mut elements: Vec<String> = keys.iter().map(view::page_key).collect();
@@ -564,6 +570,7 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
                     .cloned()
             })
             .collect();
+        place_from(state, &found);
         let asks_at = if asks { found.pop().flatten() } else { None };
         let dock_left = state.window.width.window - crate::shell::dock_width(state);
         let zoom = crate::settings::text_scale(&state.facts.settings);
@@ -594,6 +601,25 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
             tx.live_only();
         }
     });
+}
+
+/// Whether the pages show where the last frame put their areas: no commit since they were
+/// placed from a frame in which none of them moved, and no area moved since.
+fn in_place(state: &State) -> bool {
+    state.browser.placed_at == Some(rune::commit_generation())
+}
+
+/// The pages are placed from the last frame, which `found` their areas in: placed until the
+/// next commit, unless an area still moves in it.
+fn place_from(state: &mut State, found: &[Option<rune::ElementInfo>]) {
+    let moving = found.iter().flatten().any(|e| e.moving);
+    state.browser.placed_at = (!moving).then(rune::commit_generation);
+}
+
+/// Places the pages again at the next poll: they changed, or an area moved without a commit
+/// (a scroll, or a spring coming to rest).
+pub(crate) fn place_again(state: &mut State) {
+    state.browser.placed_at = None;
 }
 
 /// Shows the page over `at`, or hides it; false when it already showed there.
@@ -680,6 +706,7 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
         }
         state.browser.focused = None;
         state.browser.addresses.clear();
+        place_again(state);
         state.browser.out = page.map(|page| Out {
             page,
             at: None,
@@ -689,14 +716,26 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
     let Some(page) = state.browser.out.as_ref().map(|out| out.page.clone()) else {
         return false;
     };
+    if !in_place(state) {
+        report_out(state, page, tx);
+    }
+    hand_keys(state, tx);
+    false
+}
+
+/// In a tile window: reads where the last frame put the window's page area, and tells the main
+/// window when that moved the page.
+fn report_out(state: &State, page: TileKey, tx: &mut Tx) {
     let window = state.window.tile.as_ref().map(|tile| tile.key().to_owned());
     let key = view::page_key(&page);
     tx.read_elements(move |state: &mut State, all: &[rune::ElementInfo], tx| {
         let zoom = crate::settings::text_scale(&state.facts.settings);
-        let at = all
+        let found = all
             .iter()
             .find(|e| !e.exiting && e.key.as_ref() == Some(&key))
-            .cloned()
+            .cloned();
+        place_from(state, std::slice::from_ref(&found));
+        let at = found
             .filter(|e| !e.inert && !e.exiting && e.opacity > 0.0)
             .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
             .map(|e| Placement {
@@ -714,8 +753,6 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
         out.at = at.clone();
         report(state, page.clone(), at);
     });
-    hand_keys(state, tx);
-    false
 }
 
 fn is_browser(state: &State, desktop: &str, leaf: &str) -> bool {

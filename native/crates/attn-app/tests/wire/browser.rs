@@ -313,8 +313,11 @@ fn address(world: &World) -> String {
 }
 
 fn page_rect(world: &World) -> [f32; 4] {
-    world
-        .runtime()
+    area_in(world.runtime())
+}
+
+fn area_in(window: &rune::Runtime<attn_app::State>) -> [f32; 4] {
+    window
         .elements()
         .into_iter()
         .find(|e| !e.exiting && e.key.as_deref() == Some(&format!("tile.{TILE}.page.{DESKTOP}")))
@@ -1179,6 +1182,33 @@ fn a_popped_out_browser_tile_shows_its_page_in_its_window_where_agents_act_on_it
     );
     assert_eq!(tile_address(&world, &window), "https://link.example/");
     assert_eq!(stored(&world), vec!["https://link.example/"]);
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}
+
+#[test]
+fn the_page_follows_its_area_when_the_window_resizes() {
+    let (mut world, engine) = start(START);
+    let before = engine.shown().expect("the page shows").frame;
+
+    world.resize((1800.0, 1000.0));
+    let rect = page_rect(&world);
+    assert_ne!(rect, before, "the page area resized with the window");
+    assert_eq!(engine.shown().expect("the page shows").frame, rect);
+    rest(&mut world);
+}
+
+#[test]
+fn a_popped_out_page_follows_its_area_when_its_tile_window_resizes() {
+    let (mut world, engine, window) = start_popped_out(START);
+    let before = engine.shown().expect("the page shows").frame;
+
+    world.resize_tile_window(&window, (700.0, 600.0));
+    let rect = area_in(world.tile_runtime(&window));
+    assert_ne!(rect, before, "the page area resized with the tile window");
+    let shown = engine.shown().expect("the page shows in the tile window");
+    assert_eq!(shown.window.as_deref(), Some(window.as_str()));
+    assert_eq!(shown.frame, rect);
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }

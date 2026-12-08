@@ -44,8 +44,13 @@ pub(crate) fn page_slot(key: String) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .on_layout_tx(|_: &mut State, _, tx: &mut Tx| tx.live_only())
-        .on_drawn_layout_tx(|_: &mut State, _, tx: &mut Tx| tx.live_only())
+        .on_layout_tx(area_moved)
+        .on_drawn_layout_tx(area_moved)
+}
+
+fn area_moved(state: &mut State, _: [f32; 4], tx: &mut Tx) {
+    super::place_again(state);
+    tx.live_only();
 }
 
 /// Where the tile's page shows. The page is a native view the host places over this area, in
