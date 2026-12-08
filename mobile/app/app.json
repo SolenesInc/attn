@@ -20,7 +20,8 @@
       "bundleIdentifier": "codes.attn.mobile",
       "infoPlist": {
         "NSCameraUsageDescription": "attn scans the pairing code your computer shows.",
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": ["remote-notification"],
+        "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "VMGP8G85TK"
     },
