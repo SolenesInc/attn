@@ -130,10 +130,19 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 			t.Errorf("block 1 run %d reads %+v; want exit 0 with a duration", run.Run, run)
 		}
 	}
-	open(2)
+	failed := open(2)
 	if run := awaitRuns(2, protocol.AskCommandRunStateEnded)[0]; protocol.Deref(run.ExitCode) != 3 {
 		t.Errorf("block 2 reads %+v; want exit 3, the status of its last statement", run)
 	}
+	if _, err := cli.AskAmend(protocol.SessionID(asker), asked.ID, "Fixed:\n\n~~~sh home:"+w.Path("shop")+" shell=bash\necho fixed\n~~~\n", w.Path("shop")); err != nil {
+		t.Fatalf("amending the ask with a fixed block: %v", err)
+	}
+	showsAgain(2, failed)
+	fixed := open(7)
+	if fixed == failed {
+		t.Errorf("the fixed block opened the failed block's shell %s; want a shell of its own", failed)
+	}
+	awaitRuns(7, protocol.AskCommandRunStateEnded)
 	open(3)
 	awaitRuns(3, protocol.AskCommandRunStateRefused)
 	waiting := open(4)
@@ -167,7 +176,7 @@ func TestTheAskingAgentHearsOnceHowEachRunOfABlockEndedAndTheAnswerListsEveryRun
 			told[m[1]]++
 		}
 	}
-	if want := map[string]int{"1": 2, "2": 1, "3": 1, "4": 1, "6": 2}; !maps.Equal(told, want) {
+	if want := map[string]int{"1": 2, "2": 1, "3": 1, "4": 1, "6": 2, "7": 1}; !maps.Equal(told, want) {
 		t.Errorf("the agent was told %v times per block; want %v (once per run, never for the block that never ends):\n%s", told, want, inboxContents(items))
 	}
 	contents := inboxContents(items)
