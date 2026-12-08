@@ -170,6 +170,7 @@ func (p acpSessionParams) read(method string) ACPRead {
 }
 
 type scriptedACP struct {
+	name     string
 	out      *json.Encoder
 	outMu    sync.Mutex
 	control  *rpcPeer
@@ -192,6 +193,9 @@ type acpLine struct {
 }
 
 func runScriptedACP(name string) int {
+	if name == ScriptedACPAgentName && slices.Equal(os.Args[1:], ACPLogin) {
+		return signInToACP(name)
+	}
 	recorded := map[string]acpExchange{}
 	if journal, ok := handshakeJournal(name); ok {
 		script, err := parseACPJournal(name, journal)
@@ -213,7 +217,7 @@ func runScriptedACP(name string) int {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
 		return 1
 	}
-	a := &scriptedACP{out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, model: FakeACPModels[0], effort: FakeACPEfforts[0]}
+	a := &scriptedACP{name: name, out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, model: FakeACPModels[0], effort: FakeACPEfforts[0]}
 	stop := sync.OnceFunc(func() {
 		a.tell(ACPRead{Method: ACPStopped})
 		os.Exit(0)
@@ -312,7 +316,7 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.replay(l.ID, ex, "")
 			return
 		}
-		a.reply(l.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": []any{}})
+		a.reply(l.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": authMethods(l.Params)})
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
 		a.session(l, session)
@@ -320,6 +324,7 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.replay(l.ID, ex, session)
 			return
 		}
+		a.send(map[string]any{"jsonrpc": "2.0", "method": "auth/status_update", "params": authStatus(a.name)})
 		a.reply(l.ID, map[string]any{"sessionId": session, "configOptions": a.configOptions()})
 	case l.Method == "session/resume" || l.Method == "session/load":
 		if resumed := a.session(l, ""); forgotten(resumed) {
@@ -589,4 +594,49 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 	}
 	a.mu.Unlock()
 	a.reply(l.ID, map[string]any{"configOptions": a.configOptions()})
+}
+
+// ACPLogin is the scripted agent's own sign-in, the args of the terminal auth method its initialize lists when the
+// client runs logins in a terminal, as claude-agent-acp 0.115.1 lists "--cli auth login --claudeai".
+var ACPLogin = []string{"--cli", "auth", "login", "--claudeai"}
+
+// ACPAccount is the account the scripted agent says it is signed in as.
+const ACPAccount = "Claude subscription"
+
+func signedOutPath(name string) string { return filepath.Join(programDir(), name+"-signed-out") }
+
+func signedOut(name string) bool {
+	_, err := os.Stat(signedOutPath(name))
+	return err == nil
+}
+
+func signInToACP(name string) int {
+	if err := os.Remove(signedOutPath(name)); err != nil && !os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+		return 1
+	}
+	fmt.Println("Login successful.")
+	return 0
+}
+
+func authMethods(params json.RawMessage) []any {
+	var p struct {
+		ClientCapabilities struct {
+			Auth struct {
+				Terminal bool `json:"terminal"`
+			} `json:"auth"`
+		} `json:"clientCapabilities"`
+	}
+	_ = json.Unmarshal(params, &p)
+	if !p.ClientCapabilities.Auth.Terminal {
+		return []any{}
+	}
+	return []any{map[string]any{"id": "claude-ai-login", "name": "Claude Subscription", "type": "terminal", "args": ACPLogin}}
+}
+
+func authStatus(name string) map[string]any {
+	if signedOut(name) {
+		return map[string]any{"state": "unauthenticated"}
+	}
+	return map[string]any{"state": "authenticated", "accounts": []any{map[string]any{"label": ACPAccount, "active": true}}}
 }

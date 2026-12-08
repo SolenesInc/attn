@@ -135,13 +135,50 @@ func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.Launc
 // Models are what the harness command offers a new session, read from a session in a scratch folder that never
 // takes a turn.
 func (h *Harness) Models(ctx context.Context) (harness.Models, error) {
+	p, err := h.probe(ctx)
+	if err == nil && p.signIn.state == signedOut && p.config == nil {
+		err = errSignIn
+	}
+	if err != nil {
+		return harness.Models{}, fmt.Errorf("ask %s for its models: %w", h.def.DisplayName, err)
+	}
+	return harness.Models{List: h.catalog(p.config), Detail: "Models " + h.def.DisplayName + " offers a new chat."}, nil
+}
+
+var errSignIn = errors.New("it asks you to sign in first")
+
+// probed is what the harness command says of itself and of a new session in a scratch folder that never takes a
+// turn.
+type probed struct {
+	version string
+	logins  []acpconn.AuthMethod
+	signIn  signIn
+	config  config
+}
+
+type signInState uint8
+
+const (
+	signInUnknown signInState = iota
+	signedIn
+	signedOut
+)
+
+// signIn is whether the agent says it is signed in, and as whom: by auth/status_update before its session, or by
+// refusing the session with auth_required. An agent that does neither leaves it unknown.
+type signIn struct {
+	state   signInState
+	account string
+}
+
+func (h *Harness) probe(ctx context.Context) (probed, error) {
 	executable, err := h.host.Executable(h.Facts(), "")
 	if err != nil {
-		return harness.Models{}, err
+		return probed{}, err
 	}
-	dir, err := os.MkdirTemp("", "attn-acp-models-")
+	dir, err := os.MkdirTemp("", "attn-acp-probe-")
 	if err != nil {
-		return harness.Models{}, err
+		return probed{}, err
 	}
 	defer os.RemoveAll(dir)
 	cmd := exec.CommandContext(ctx, executable, h.def.Args...)
@@ -150,33 +187,29 @@ func (h *Harness) Models(ctx context.Context) (harness.Models, error) {
 	cmd.Stderr = io.Discard
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return harness.Models{}, err
+		return probed{}, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return harness.Models{}, err
+		return probed{}, err
 	}
 	if err := cmd.Start(); err != nil {
-		return harness.Models{}, fmt.Errorf("start %s: %w", executable, err)
+		return probed{}, fmt.Errorf("start %s: %w", executable, err)
 	}
 	defer func() {
 		_ = stdin.Close()
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 	}()
-	offered, err := newSessionConfig(stdin, stdout, dir)
+	p, err := probeSession(stdin, stdout, dir)
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
-	if err != nil {
-		return harness.Models{}, fmt.Errorf("ask %s for its models: %w", h.def.DisplayName, err)
-	}
-	return harness.Models{List: h.catalog(offered), Detail: "Models " + h.def.DisplayName + " offers a new chat."}, nil
+	return p, err
 }
 
-var errSignIn = errors.New("it asks you to sign in first")
-
-func newSessionConfig(stdin io.Writer, stdout io.Reader, dir string) (config, error) {
+func probeSession(stdin io.Writer, stdout io.Reader, dir string) (probed, error) {
+	var p probed
 	lines := bufio.NewScanner(stdout)
 	lines.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	call := func(id int64, method string, params any) (acpconn.Message, error) {
@@ -189,7 +222,13 @@ func newSessionConfig(stdin io.Writer, stdout io.Reader, dir string) (config, er
 		}
 		for lines.Scan() {
 			m, err := acpconn.ParseMessage(lines.Bytes())
-			if err != nil || !m.IsResponse() {
+			if err != nil {
+				continue
+			}
+			if m.IsNotification() && m.Method == acpconn.MethodAuthStatusUpdate {
+				p.signIn = signInOf(m.Params)
+			}
+			if !m.IsResponse() {
 				continue
 			}
 			if n, ok := m.ID.Number(); ok && n == id {
@@ -198,22 +237,56 @@ func newSessionConfig(stdin io.Writer, stdout io.Reader, dir string) (config, er
 		}
 		return acpconn.Message{}, cmp.Or(lines.Err(), io.ErrUnexpectedEOF)
 	}
-	init, err := call(1, acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}})
-	if err == nil {
-		_, err = acpconn.DecodeResult[acpconn.InitializeResult](init)
-	}
+	init, err := call(1, acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientCapabilities: acpconn.ClientCapabilities{Auth: &acpconn.AuthCapabilities{Terminal: true}}, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}})
 	if err != nil {
-		return nil, err
+		return probed{}, err
+	}
+	said, err := acpconn.DecodeResult[acpconn.InitializeResult](init)
+	if err != nil {
+		return probed{}, err
+	}
+	if said.AgentInfo != nil {
+		p.version = said.AgentInfo.Version
+	}
+	for _, m := range said.AuthMethods {
+		if m.Type == acpconn.AuthTerminal {
+			p.logins = append(p.logins, m)
+		}
 	}
 	answer, err := call(2, acpconn.MethodSessionNew, acpconn.NewSessionParams{Cwd: dir, MCPServers: []acpconn.MCPServer{}})
 	if err != nil {
-		return nil, err
+		return probed{}, err
 	}
 	session, err := acpconn.DecodeResult[acpconn.NewSessionResult](answer)
 	if refused := (*acpconn.Error)(nil); errors.As(err, &refused) && refused.Code == acpconn.CodeAuthRequired {
-		return nil, errSignIn
+		p.signIn = signIn{state: signedOut}
+		return p, nil
 	}
-	return config(session.ConfigOptions), err
+	if err != nil {
+		return probed{}, err
+	}
+	p.config = config(session.ConfigOptions)
+	return p, nil
+}
+
+func signInOf(params json.RawMessage) signIn {
+	var update acpconn.AuthStatusUpdate
+	if json.Unmarshal(params, &update) != nil {
+		return signIn{}
+	}
+	switch update.State {
+	case acpconn.AuthAuthenticated:
+		in := signIn{state: signedIn}
+		for _, a := range update.Accounts {
+			if a.Active {
+				in.account = a.Label
+			}
+		}
+		return in
+	case acpconn.AuthUnauthenticated:
+		return signIn{state: signedOut}
+	}
+	return signIn{}
 }
 
 // catalog is each model a session offers, with the efforts it offers.

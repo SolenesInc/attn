@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -18,32 +19,64 @@ func (d *Daemon) registerChatAccountParts(parts map[string]machinePart) {
 	runs(parts, false, d.installChatProvider)
 }
 
+// accounts are the accounts of agent on this machine: its harness's own, else those of its app server.
+func (d *Daemon) accounts(agent string) harness.Accounts {
+	if h, err := d.harness(agent); err == nil {
+		if accounts, ok := harness.As[harness.Accounts](h); ok {
+			return accounts
+		}
+	}
+	return serverAccounts{servers: d.appServer, agent: agent}
+}
+
+type serverAccounts struct {
+	servers *appserver.Client
+	agent   string
+}
+
+func (s serverAccounts) Providers(ctx context.Context, refresh bool) ([]protocol.ChatProvider, error) {
+	return s.servers.ChatProviders(ctx, s.agent, refresh)
+}
+
+func (s serverAccounts) SignIn(ctx context.Context, provider string) (protocol.ChatSignIn, error) {
+	return s.servers.ChatSignIn(ctx, s.agent, provider)
+}
+
+func (s serverAccounts) SignInAnswer(ctx context.Context, provider, flow string, answer harness.SignInAnswer) (protocol.ChatSignIn, error) {
+	return s.servers.ChatSignInAnswer(ctx, s.agent, provider, flow, answer)
+}
+
+func (s serverAccounts) SignOut(ctx context.Context, provider string) error {
+	return s.servers.ChatSignOut(ctx, s.agent, provider)
+}
+
+func (s serverAccounts) Install(ctx context.Context, provider string, cancel bool) (protocol.ChatInstallResult, error) {
+	return s.servers.ChatInstall(ctx, s.agent, provider, cancel)
+}
+
 func (d *Daemon) listChatProviders(ctx context.Context, msg protocol.ChatProvidersMessage) (protocol.ChatProvidersResult, error) {
-	providers, err := d.appServer.ChatProviders(ctx, msg.Agent, protocol.Deref(msg.Refresh))
+	providers, err := d.accounts(msg.Agent).Providers(ctx, protocol.Deref(msg.Refresh))
 	return protocol.ChatProvidersResult{Providers: providers}, err
 }
 
 func (d *Daemon) signInToChatProvider(ctx context.Context, msg protocol.ChatSignInMessage) (protocol.ChatSignIn, error) {
-	return d.appServer.ChatSignIn(ctx, msg.Agent, msg.Provider)
+	return d.accounts(msg.Agent).SignIn(ctx, msg.Provider)
 }
 
 func (d *Daemon) answerChatSignIn(ctx context.Context, msg protocol.ChatSignInAnswerMessage) (protocol.ChatSignIn, error) {
-	return d.appServer.ChatSignInAnswer(ctx, msg.Agent, msg.Provider, msg.Flow, appserver.SignInAnswer{Exited: msg.Exited, Pasted: msg.Pasted, Cancel: protocol.Deref(msg.Cancel)})
+	return d.accounts(msg.Agent).SignInAnswer(ctx, msg.Provider, msg.Flow, harness.SignInAnswer{Exited: msg.Exited, Pasted: msg.Pasted, Cancel: protocol.Deref(msg.Cancel)})
 }
 
 func (d *Daemon) installChatProvider(ctx context.Context, msg protocol.ChatInstallMessage) (protocol.ChatInstallResult, error) {
-	return d.appServer.ChatInstall(ctx, msg.Agent, msg.Provider, protocol.Deref(msg.Cancel))
+	return d.accounts(msg.Agent).Install(ctx, msg.Provider, protocol.Deref(msg.Cancel))
 }
 
 func (d *Daemon) signOutOfChatProvider(ctx context.Context, msg protocol.ChatSignOutMessage) (protocol.ChatProvidersResult, error) {
-	return d.providersAfter(ctx, msg.Agent, d.appServer.ChatSignOut(ctx, msg.Agent, msg.Provider))
-}
-
-func (d *Daemon) providersAfter(ctx context.Context, agent string, err error) (protocol.ChatProvidersResult, error) {
-	if err != nil {
+	accounts := d.accounts(msg.Agent)
+	if err := accounts.SignOut(ctx, msg.Provider); err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
-	providers, err := d.appServer.ChatProviders(ctx, agent, true)
+	providers, err := accounts.Providers(ctx, true)
 	return protocol.ChatProvidersResult{Providers: providers}, err
 }
 

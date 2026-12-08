@@ -127,6 +127,15 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	return k
 }
 
+// SignOutOfACP signs the scripted ACP agent out, as a person signed out of Claude Code: its sessions then say it is
+// unauthenticated until a run of its ACPLogin signs it in.
+func (k *Kit) SignOutOfACP() {
+	k.t.Helper()
+	if err := os.WriteFile(filepath.Join(k.cfg.Bin, ScriptedACPAgentName+"-signed-out"), nil, 0o600); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
 // AwaitACPRead is the next prompt or cancel, by its method, that a scripted ACP agent of the world read.
 func (k *Kit) AwaitACPRead(method string) ACPRead {
 	k.t.Helper()

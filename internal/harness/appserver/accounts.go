@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/victorarias/attn/internal/effectrpc"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -153,18 +154,10 @@ func (l *Link) keepSignIn(provider string, started authState, release func()) {
 	}
 }
 
-// SignInAnswer is what the person did for a sign-in: the exit of its terminal, the code or address they pasted, or a
-// cancel. The zero answer only waits for the sign-in to end.
-type SignInAnswer struct {
-	Exited *bool
-	Pasted *string
-	Cancel bool
-}
-
 // ChatSignInAnswer gives the sign-in the person's answer and answers the sign-in once it has ended, or at once with the
 // sign-in still waiting and why when the server refuses the answer as not this sign-in's. A pasted answer goes to the
 // sign-in as the code its page shows or as the address its browser landed on, by how the sign-in runs.
-func (c *Client) ChatSignInAnswer(ctx context.Context, agent, provider, flow string, answer SignInAnswer) (protocol.ChatSignIn, error) {
+func (c *Client) ChatSignInAnswer(ctx context.Context, agent, provider, flow string, answer harness.SignInAnswer) (protocol.ChatSignIn, error) {
 	l, err := c.accounts(agent)
 	if err != nil {
 		return protocol.ChatSignIn{}, err

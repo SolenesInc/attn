@@ -35,6 +35,16 @@ type Definition struct {
 	// Models and Efforts: the agent offers a session config option of category model, and one of category
 	// thought_level, so a chat picks its model and effort. OpenCode 2.4.5 offers a model alone, pi-acp neither.
 	Models, Efforts bool
+	// Login is the agent's own sign-in for an agent whose initialize lists no auth method of type terminal, as
+	// codex-acp 2.13.0 and OpenCode 2.4.5 list none.
+	Login *Login
+}
+
+// Login is a sign-in command attn runs in a terminal: Executable with Args, or the agent's own executable with Args
+// when Executable names none.
+type Login struct {
+	Executable harness.Executable
+	Args       []string
 }
 
 // ClaudeChat is Claude Code in a chat, through Zed's claude-agent-acp.
@@ -70,6 +80,7 @@ var CodexChat = Definition{
 	HTTPTools:   true,
 	Models:      true,
 	Efforts:     true,
+	Login:       &Login{Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Args: []string{"login", "--device-auth"}},
 }
 
 // Agy is Antigravity's agy, which speaks ACP itself.
@@ -96,6 +107,7 @@ var OpenCode = Definition{
 	SkillDirs:   agentsSkills,
 	HTTPTools:   true,
 	Models:      true,
+	Login:       &Login{Args: []string{"auth", "login"}},
 }
 
 // Pi is the pi coding agent, through pi-acp: pi itself speaks only its own RPC.

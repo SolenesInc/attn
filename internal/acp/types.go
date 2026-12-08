@@ -30,6 +30,13 @@ type InitializeParams struct {
 type ClientCapabilities struct {
 	FS       FileSystemCapability `json:"fs"`
 	Terminal bool                 `json:"terminal"`
+	Auth     *AuthCapabilities    `json:"auth,omitempty"`
+}
+
+// AuthCapabilities: with Terminal, the client runs an agent's login in a terminal, so the agent lists its methods
+// of type terminal.
+type AuthCapabilities struct {
+	Terminal bool `json:"terminal"`
 }
 
 type FileSystemCapability struct {
@@ -75,8 +82,36 @@ type SessionCapabilities struct {
 }
 
 type AuthMethod struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Description string            `json:"description,omitempty"`
+	Type        string            `json:"type,omitempty"`
+	Args        []string          `json:"args,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
+}
+
+// AuthTerminal is the type of an auth method the client runs as the agent's own command with the method's Args and
+// Env, in a terminal the person types in.
+const AuthTerminal = "terminal"
+
+// MethodAuthStatusUpdate is the notification in which claude-agent-acp 0.115.1 and codex-acp 2.13.0 say, before
+// they answer session/new, whether they are signed in, and as whom.
+const MethodAuthStatusUpdate = "auth/status_update"
+
+// Auth states of an auth/status_update.
+const (
+	AuthAuthenticated   = "authenticated"
+	AuthUnauthenticated = "unauthenticated"
+)
+
+type AuthStatusUpdate struct {
+	State    string        `json:"state"`
+	Accounts []AuthAccount `json:"accounts,omitempty"`
+}
+
+type AuthAccount struct {
+	Label       string `json:"label"`
+	Active      bool   `json:"active"`
 	Description string `json:"description,omitempty"`
 }
 

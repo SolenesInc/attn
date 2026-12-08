@@ -32,6 +32,8 @@ type Harness struct {
 
 	mu    sync.Mutex
 	chats map[harness.SessionID]*chat
+
+	accounts accounts
 }
 
 func New(def acpdef.Definition, host harness.Host, deps Deps) *Harness {

@@ -52,6 +52,9 @@ func (w *World) AskFolderTrustAtNextBoot() {
 	w.kit.AskFolderTrustAtNextBoot()
 }
 
+// SignOutOfACP signs the world's scripted ACP agent out, as a person signed out of Claude Code.
+func (w *World) SignOutOfACP() { w.kit.SignOutOfACP() }
+
 func (w *World) SetClaudeFolderTrust(dir string) {
 	w.kit.SetClaudeFolderTrust(dir)
 }
