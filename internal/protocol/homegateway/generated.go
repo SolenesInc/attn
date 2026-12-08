@@ -4,6 +4,102 @@ package homegateway
 
 import "time"
 
+type HomeGatewayArtifactChanged struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Withdrawn corresponds to the JSON schema field "withdrawn".
+	Withdrawn *bool `json:"withdrawn,omitempty,omitzero"`
+}
+
+type HomeGatewayArtifactChunk struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// DataBase64 corresponds to the JSON schema field "data_base64".
+	DataBase64 string `json:"data_base64"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// Policy corresponds to the JSON schema field "policy".
+	Policy string `json:"policy"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Sha256 corresponds to the JSON schema field "sha256".
+	Sha256 string `json:"sha256"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// States corresponds to the JSON schema field "states".
+	States []string `json:"states"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width *int `json:"width,omitempty,omitzero"`
+}
+
+type HomeGatewayArtifactClose struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+}
+
+type HomeGatewayArtifactError struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message string `json:"message"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayArtifactGet struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+}
+
+type HomeGatewayArtifactOpen struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+}
+
 type HomeGatewayAsk struct {
 	// Chief corresponds to the JSON schema field "chief".
 	Chief *bool `json:"chief,omitempty,omitzero"`

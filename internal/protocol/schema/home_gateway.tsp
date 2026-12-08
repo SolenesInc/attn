@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 17;
+const HOME_GATEWAY_API_VERSION = 18;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -484,6 +484,68 @@ model HomeGatewayAskImageError {
   event: "ask_image_error";
   request_id: string;
   message: string;
+}
+
+// Since api 18: reads one chunk of an artifact an ask links as
+// attn://artifact/<id>, from offset: of version, or of the latest version when
+// version is absent. The home answers with artifact_chunk, or artifact_error
+// when artifacts are off on the home or the artifact is withdrawn, unknown or
+// in another profile. Chunks follow ask_image's rule: every chunk but the last
+// holds the same number of bytes.
+model HomeGatewayArtifactGet {
+  cmd: "artifact_get";
+  request_id: string;
+  artifact_id: string;
+  version?: int32;
+  offset: int32;
+}
+
+// version is the version the chunk belongs to; size and sha256 (hex) are that
+// version's whole bytes. states and width are the version's, width absent when
+// the publisher gave none. policy is the Content-Security-Policy the artifact
+// runs under.
+model HomeGatewayArtifactChunk {
+  event: "artifact_chunk";
+  request_id: string;
+  artifact_id: string;
+  version: int32;
+  offset: int32;
+  size: int32;
+  sha256: string;
+  states: string[];
+  width?: int32;
+  policy: string;
+  data_base64: string;
+}
+
+model HomeGatewayArtifactError {
+  event: "artifact_error";
+  request_id: string;
+  artifact_id: string;
+  message: string;
+}
+
+// Since api 18: a phone holds an artifact open from artifact_open until
+// artifact_close or the end of the conversation. The home answers artifact_open
+// with artifact_changed for the artifact as it is, and sends artifact_changed
+// again each time a version is published or the artifact is withdrawn. An
+// artifact the phone may not read gets no answer.
+model HomeGatewayArtifactOpen {
+  cmd: "artifact_open";
+  artifact_id: string;
+}
+
+model HomeGatewayArtifactClose {
+  cmd: "artifact_close";
+  artifact_id: string;
+}
+
+// version is the latest version.
+model HomeGatewayArtifactChanged {
+  event: "artifact_changed";
+  artifact_id: string;
+  version: int32;
+  withdrawn?: boolean;
 }
 
 // Since api 4: a phone opens a session's terminal with terminal_attach. The

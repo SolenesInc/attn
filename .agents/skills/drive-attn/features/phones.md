@@ -15,7 +15,7 @@ The Cloud Relay contract is `docs/internal/cloud-relay-contract.md`, and
 cloud link is `internal/cloudlink` (home keys in the data directory as
 `cloud_sign_key`, `cloud_noise_key` and `cloud_home_id`), pairings are the
 `phone_pairings` table, the daemon side is `internal/daemon/phones.go`, the
-Home Gateway is `internal/daemon/home_gateway.go`, `home_gateway_asks.go`, `home_gateway_terminal.go` and `home_gateway_garden.go`, the phone
+Home Gateway is `internal/daemon/home_gateway.go`, `home_gateway_asks.go`, `home_gateway_terminal.go`, `home_gateway_garden.go` and `home_gateway_artifacts.go`, the phone
 app is `mobile/app` (what TestFlight and App Distribution ship), running the platform-free core in `mobile/core`, the Home Gateway API is
 `internal/protocol/schema/home_gateway.tsp`, and `scripts/check-home-gateway-compat`
 refuses a Home Gateway change that is not an addition, unless the change raises `HOME_GATEWAY_API_VERSION`. The phone's Noise framing is

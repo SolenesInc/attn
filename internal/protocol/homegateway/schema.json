@@ -1,4 +1,178 @@
 {
+  "HomeGatewayArtifactChanged": {
+    "properties": {
+      "artifact_id": {
+        "type": "string"
+      },
+      "event": {
+        "const": "artifact_changed",
+        "type": "string"
+      },
+      "version": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "withdrawn": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "event",
+      "artifact_id",
+      "version"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayArtifactChunk": {
+    "properties": {
+      "artifact_id": {
+        "type": "string"
+      },
+      "data_base64": {
+        "type": "string"
+      },
+      "event": {
+        "const": "artifact_chunk",
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "policy": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "sha256": {
+        "type": "string"
+      },
+      "size": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "states": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "version": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "width": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "artifact_id",
+      "version",
+      "offset",
+      "size",
+      "sha256",
+      "states",
+      "policy",
+      "data_base64"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayArtifactClose": {
+    "properties": {
+      "artifact_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "artifact_close",
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "artifact_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayArtifactError": {
+    "properties": {
+      "artifact_id": {
+        "type": "string"
+      },
+      "event": {
+        "const": "artifact_error",
+        "type": "string"
+      },
+      "message": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "artifact_id",
+      "message"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayArtifactGet": {
+    "properties": {
+      "artifact_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "artifact_get",
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "version": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "artifact_id",
+      "offset"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayArtifactOpen": {
+    "properties": {
+      "artifact_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "artifact_open",
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "artifact_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayAsk": {
     "properties": {
       "chief": {

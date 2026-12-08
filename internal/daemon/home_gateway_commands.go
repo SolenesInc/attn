@@ -21,9 +21,13 @@ type homeGatewayAddress struct {
 	SeedID     string `json:"seed_id"`
 	SessionID  string `json:"session_id"`
 	CrewMember string `json:"crew_member"`
+	ArtifactID string `json:"artifact_id"`
 }
 
 var homeGatewayCommands = map[string]homeGatewayCommand{
+	"artifact_close":    homeGatewayServes((*Daemon).homeGatewayArtifactClose, nil),
+	"artifact_get":      homeGatewayServes((*Daemon).homeGatewayArtifactGet, artifactGetUnread),
+	"artifact_open":     homeGatewayServes((*Daemon).homeGatewayArtifactOpen, nil),
 	"ask_answer":        homeGatewayServes((*Daemon).homeGatewayAnswerAsk, askAnswerUnread),
 	"ask_image":         homeGatewayServes((*Daemon).homeGatewayAskImage, askImageUnread),
 	"ask_seed_mentions": homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
@@ -46,11 +50,15 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 }
 
 // homeGatewayServes runs a command that decodes, and answers one that does not with unread, keeping the phone connected.
+// A command with no answer has no unread.
 func homeGatewayServes[T any](run func(*Daemon, *homeGatewayConn, T) error, unread func(homeGatewayAddress, string) any) homeGatewayCommand {
 	return func(d *Daemon, conn *homeGatewayConn, cmd string, frame []byte) error {
 		var command T
 		if err := json.Unmarshal(frame, &command); err != nil {
 			d.logf("Home Gateway: phone %s sent %s, which does not decode: %v", conn.phone.PhoneID, frame, err)
+			if unread == nil {
+				return nil
+			}
 			var to homeGatewayAddress
 			_ = json.Unmarshal(frame, &to)
 			return homeGatewaySend(conn, unread(to, homeGatewayUnreadReason(cmd, err)))

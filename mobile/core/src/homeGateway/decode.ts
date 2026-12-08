@@ -11,6 +11,9 @@ import {
   HomeGatewayWaitEndCause,
   HomeGatewayWaitWakes,
   HomeGatewayWakeCheckState,
+  type HomeGatewayArtifactChanged,
+  type HomeGatewayArtifactChunk,
+  type HomeGatewayArtifactError,
   type HomeGatewayAskAnswerResult,
   type HomeGatewayAskEvent,
   type HomeGatewayAskImageChunk,
@@ -52,6 +55,9 @@ export type HomeGatewayEvent =
   | HomeGatewayAskImageChunk
   | HomeGatewayAskImageError
   | HomeGatewayAskSeedMentionsResult
+  | HomeGatewayArtifactChunk
+  | HomeGatewayArtifactError
+  | HomeGatewayArtifactChanged
   | TerminalScreen
   | TerminalResized
   | TerminalError
@@ -224,6 +230,12 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayAskImageChunk(frame)
     case 'ask_image_error':
       return Convert.toHomeGatewayAskImageError(frame)
+    case 'artifact_chunk':
+      return Convert.toHomeGatewayArtifactChunk(frame)
+    case 'artifact_error':
+      return Convert.toHomeGatewayArtifactError(frame)
+    case 'artifact_changed':
+      return Convert.toHomeGatewayArtifactChanged(frame)
     case 'garden_seeds':
       return Convert.toHomeGatewayGardenSeeds(
         JSON.stringify({ ...message, seeds: withKnownStatuses(message.seeds) }),
