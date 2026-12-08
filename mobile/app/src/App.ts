@@ -4,6 +4,7 @@ import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import * as Component from '@effect/ui/Component'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
+import { Artifact, LoadArtifact } from './ArtifactScreen'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { Garden, GetSeed, MoveSeed, Seed } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -138,6 +139,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
     Session: ({ params }) => Session(s, { props: params }),
+    Artifact: ({ params, search }) => Artifact(s, { props: { ...params, state: search.state ?? '' } }),
   })
 }
 
@@ -168,7 +170,8 @@ export const AppNoDeps = Native.component({
   view: (h, stack) =>
     Owner(h, {
       view: ({ dark: isDark }) => {
-        const inSession = topOf(stack) === 'Session'
+        const top = topOf(stack)
+        const fullscreen = top === 'Session' || top === 'Artifact'
         return SafeArea(h)
           .style({ flex: 1, backgroundColor: (isDark ? dark : light).page })
           .children(
@@ -177,8 +180,8 @@ export const AppNoDeps = Native.component({
               screen: (s, entry) => ScreenOf(s, stack, entry),
               transition: StackSlide.slide({ swipeBack: StackSwipe.swipeBack() }),
             }).key(rootOf(stack)),
-            inSession ? null : TabBar(h, { props: { tab: rootOf(stack) } }),
-            inSession ? null : DiagramRenderers(h, {}),
+            fullscreen ? null : TabBar(h, { props: { tab: rootOf(stack) } }),
+            fullscreen ? null : DiagramRenderers(h, {}),
           )
       },
     }),
@@ -202,6 +205,7 @@ export const appLayers = Layer.mergeAll(
   SendAnswer.layer,
   GetAskSeedMentions.layer,
   LoadImage.layer,
+  LoadArtifact.layer,
   CopyText.layer,
   GetSeed.layer,
   AddNote.layer,

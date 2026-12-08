@@ -12,6 +12,7 @@ import {
   QueueSession,
 } from 'attn-phone-core/queue'
 import { terminalKeys } from 'attn-phone-core/terminal/keys'
+import { artifactKeys } from './artifactPage'
 import { Schema } from 'effect'
 import { PushToken } from 'attn-phone-core/push'
 
@@ -286,6 +287,13 @@ const screenCases = {
   TappedTerminal: {},
   ChangedKeyboard: { height: Schema.Finite },
   ChangedTerminalStatus: { text: Schema.String },
+  LoadedArtifact: { version: Schema.Finite, html: Schema.String },
+  FailedArtifact: { message: Schema.String },
+  ChangedArtifact: { version: Schema.Finite, withdrawn: Schema.Boolean },
+  PressedNewVersion: {},
+  PressedArtifactKey: { key: Schema.Literals(artifactKeys) },
+  FailedArtifactView: { message: Schema.String },
+  PressedAnswerSheet: {},
   PressedToggleBellMenu: {},
   PressedBellScope: { scope: KnownPushBellScope },
   PressedBellDuration: { durationMs: Schema.NullOr(Schema.Finite) },

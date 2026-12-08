@@ -27,7 +27,14 @@ import type {
   HomeGatewaySessionState,
   HomeGatewayWaitWakes,
 } from 'attn-phone-core/homeGateway/generated'
-import type { LinkEvent, OpenTerminal, Reply, TerminalRequest, TerminalSink } from 'attn-phone-core/link'
+import type {
+  ArtifactChange,
+  LinkEvent,
+  OpenTerminal,
+  Reply,
+  TerminalRequest,
+  TerminalSink,
+} from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
 import { Effect, Layer, Queue, Stream } from 'effect'
@@ -367,6 +374,18 @@ const makeWorld = (options: Options) =>
     }> = []
     const terminals: Array<Terminal> = []
     const posted: Array<{ readonly node: unknown; readonly message: unknown }> = []
+    const injected: Array<string> = []
+    const artifactWatches: Array<string> = []
+    const artifactChanges = new Map<string, Queue.Queue<ArtifactChange>>()
+    const artifactChangesOf = (pairingId: string, artifactId: string) =>
+      Effect.suspend(() => {
+        const key = `${pairingId}/${artifactId}`
+        const known = artifactChanges.get(key)
+        if (known) return Effect.succeed(known)
+        return Effect.tap(Queue.unbounded<ArtifactChange>(), (created) =>
+          Effect.sync(() => artifactChanges.set(key, created)),
+        )
+      })
     const links = new Map<string, Queue.Queue<LinkEvent>>()
     const linkLog: Array<string> = []
     const linkOf = (pairingId: string) =>
@@ -438,6 +457,15 @@ const makeWorld = (options: Options) =>
           ...answer,
         })),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
+      watchArtifact: (pairingId, artifactId) =>
+        Stream.unwrap(
+          Effect.map(artifactChangesOf(pairingId, artifactId), (changes) => {
+            artifactWatches.push(`open ${artifactId}`)
+            return Stream.fromQueue(changes).pipe(
+              Stream.ensuring(Effect.sync(() => artifactWatches.push(`close ${artifactId}`))),
+            )
+          }),
+        ),
       attachTerminal: (pairingId, terminalId, request, sink): OpenTerminal => {
         const terminal: Terminal = { pairingId, terminalId, request, sink, input: [], closed: false }
         terminals.push(terminal)
@@ -463,6 +491,7 @@ const makeWorld = (options: Options) =>
       measure: () => undefined,
       command: (node, name, args) => {
         if (name === 'postMessage') posted.push({ node, message: JSON.parse(String(args?.[0])) })
+        if (name === 'injectJavaScript') injected.push(String(args?.[0]))
       },
       accessibilityEvent: () => {},
     })
@@ -538,6 +567,11 @@ const makeWorld = (options: Options) =>
       garden: (seeds: ReadonlyArray<GardenSeed>) =>
         linkEvent(pairing.id, { _tag: 'Garden', seeds: seeds.map(gatewaySeed) }),
       seedChanged: (seedId: string) => linkEvent(pairing.id, { _tag: 'SeedChanged', seedId }),
+      artifactChanged: (artifactId: string, change: ArtifactChange) =>
+        artifactChangesOf(pairing.id, artifactId).pipe(
+          Effect.tap((changes) => Queue.offer(changes, change)),
+          Effect.andThen(settle),
+        ),
       offline: () => linkEvent(pairing.id, { _tag: 'HomeOffline' }),
       lost: (reason: string) => linkEvent(pairing.id, { _tag: 'Lost', reason }),
       closed: (reason: string, revoked = false) => linkEvent(pairing.id, { _tag: 'Closed', reason, revoked }),
@@ -659,6 +693,8 @@ const makeWorld = (options: Options) =>
           settle,
         ),
       posted: () => posted.map((entry) => entry.message),
+      injected: () => injected,
+      artifactWatches: () => artifactWatches,
     }
   })
 

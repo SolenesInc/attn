@@ -15,6 +15,10 @@ export const AppRoute = Route.union({
   Session: Route.make('/session/:pairingId/:sessionId', {
     params: { pairingId: Schema.String, sessionId: Schema.String },
   }),
+  Artifact: Route.make('/artifact/:pairingId/:askId/:artifactId', {
+    params: { pairingId: Schema.String, askId: Schema.String, artifactId: Schema.String },
+    search: { state: Schema.optional(Schema.String) },
+  }),
 })
 export type AppRoute = typeof AppRoute.Type
 
@@ -23,6 +27,16 @@ export type TabRoot = Extract<AppRoute, { readonly _tag: 'Queue' | 'Pairings' | 
 export const open = (route: AppRoute) => Router.push(AppRoute, route).pipe(Command.asNoop)
 
 export const back = Router.Back.make().pipe(Command.asNoop)
+
+export const openArtifact = ({
+  state,
+  ...params
+}: {
+  readonly pairingId: string
+  readonly askId: string
+  readonly artifactId: string
+  readonly state: string
+}) => open(AppRoute.Artifact({ params, search: state === '' ? {} : { state } }))
 
 export class ShowRoot extends Command.Service<ShowRoot>()('attn/ShowRoot', {
   args: { root: AppRoute, top: Schema.NullOr(AppRoute) },

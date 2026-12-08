@@ -10,6 +10,7 @@ import {
 import {
   pairWithHome,
   runLink,
+  type ArtifactChange,
   type Link,
   type LinkEvent,
   type OpenTerminal,
@@ -74,6 +75,13 @@ type Attachment = {
   request: TerminalRequest
   readonly sink: TerminalSink
   open: OpenTerminal | null
+}
+
+type Watch = {
+  readonly pairingId: string
+  readonly artifactId: string
+  readonly changed: (change: ArtifactChange) => void
+  stop: (() => void) | null
 }
 
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
@@ -308,6 +316,7 @@ export class Phone extends Context.Service<
       request: TerminalRequest,
       sink: TerminalSink,
     ) => OpenTerminal
+    readonly watchArtifact: (pairingId: string, artifactId: string) => Stream.Stream<ArtifactChange>
   }
 >()('attn/Phone') {
   static readonly layer = Layer.effect(
@@ -324,6 +333,11 @@ export class Phone extends Context.Service<
       }
       const attachmentsOf = (pairingId: string) =>
         [...attachments].filter((attachment) => attachment.pairingId === pairingId)
+      const watches = new Set<Watch>()
+      const watchOn = (link: Link, watch: Watch) => {
+        watch.stop = link.watchArtifact(watch.artifactId, watch.changed)
+      }
+      const watchesOf = (pairingId: string) => [...watches].filter((watch) => watch.pairingId === pairingId)
 
       const loadOrCreateKeys = async (): Promise<PhoneKeys> => {
         const existing = await readExistingDeviceKeys(keychain, deviceName)
@@ -425,6 +439,7 @@ export class Phone extends Context.Service<
                   })
                   links.set(target.id, link)
                   for (const attachment of attachmentsOf(target.id)) attachOn(link, attachment)
+                  for (const watch of watchesOf(target.id)) watchOn(link, watch)
                   return link
                 }),
               ),
@@ -433,6 +448,7 @@ export class Phone extends Context.Service<
                   if (links.get(target.id) !== link) return link.close()
                   links.delete(target.id)
                   for (const attachment of attachmentsOf(target.id)) attachment.open = null
+                  for (const watch of watchesOf(target.id)) watch.stop = null
                   link.close()
                 }),
             ).pipe(
@@ -562,6 +578,28 @@ export class Phone extends Context.Service<
             },
           }
         },
+        watchArtifact: (pairingId, artifactId) =>
+          Stream.callback<ArtifactChange>((queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                const watch: Watch = {
+                  pairingId,
+                  artifactId,
+                  changed: (change) => Queue.offerUnsafe(queue, change),
+                  stop: null,
+                }
+                watches.add(watch)
+                const link = links.get(pairingId)
+                if (link !== undefined) watchOn(link, watch)
+                return watch
+              }),
+              (watch) =>
+                Effect.sync(() => {
+                  watches.delete(watch)
+                  watch.stop?.()
+                }),
+            ).pipe(Effect.andThen(Effect.never)),
+          ),
       }
     }),
   )

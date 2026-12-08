@@ -73,8 +73,11 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   `topShouldStartLoadWithRequest` with the `RNCWebViewModule` TurboModule's
   `shouldStartLoadWithLockIdentifier(true, lockIdentifier)`. Without that
   answer the page never loads and nothing reports an error.
-  `src/webViewMessages.ts` does both for every WebView in the app, routing
-  messages by the view's `messagingModuleName`. `Native.defineView` keys a
+  Android asks the same module's `onShouldStartLoadWithRequest` about each
+  navigation and lets it through when no module answers.
+  `src/webViewMessages.ts` registers the module for every WebView in the app,
+  routing messages by the view's `messagingModuleName` and refusing every
+  Android navigation, and answers iOS's holds. `Native.defineView` keys a
   view by its tag, so each kind of WebView needs a tag of its own.
 - `attn-tile-view` runs one scripted tile in a native view (`src/TileView.ts`):
   the Rust crate `native/crates/attn-tile-mobile` drives Rune's `LayerHost`
