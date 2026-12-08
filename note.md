@@ -1,0 +1,1 @@
+Behind `artifacts_enabled`, a session that claims a seed with `attn seed tend` now publishes new versions of that seed's artifacts instead of new artifacts of its own, as a delegated session already did.
