@@ -1,0 +1,175 @@
+package fakeagent
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"syscall"
+)
+
+// ACPAgentName is the fake harness command: it plays a harness journal the ACP spike recorded, answering each line
+// attn sends with the lines the real agent wrote next.
+const ACPAgentName = "fake-acp-agent"
+
+type acpExchange struct {
+	expect acpShape
+	reply  [][]byte
+}
+
+type acpShape struct {
+	Method string
+	ID     json.RawMessage
+}
+
+func runACPAgent(args []string) int {
+	fs := flag.NewFlagSet(ACPAgentName, flag.ContinueOnError)
+	journal := fs.String("journal", "", "a recorded harness journal to play")
+	received := fs.String("received", "", "a file that gets each line the agent reads, as it reads it")
+	sessionChild := fs.String("session-child", "", "a FIFO held open by a command started in the agent's session")
+	detachedChild := fs.String("detached-child", "", "a FIFO held open by a command started in a session of its own")
+	exitCode := fs.Int("exit", -1, "exit with this code once the children run, without reading stdin")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	for _, child := range []struct {
+		fifo     string
+		detached bool
+	}{{*sessionChild, false}, {*detachedChild, true}} {
+		if child.fifo == "" {
+			continue
+		}
+		if err := startHeldChild(child.fifo, child.detached); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", ACPAgentName, err)
+			return 1
+		}
+	}
+	if *exitCode >= 0 {
+		return *exitCode
+	}
+	var script []acpExchange
+	if *journal != "" {
+		var err error
+		if script, err = loadACPJournal(*journal); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", ACPAgentName, err)
+			return 1
+		}
+	}
+	var log io.Writer = io.Discard
+	if *received != "" {
+		f, err := os.OpenFile(*received, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", ACPAgentName, err)
+			return 1
+		}
+		defer f.Close()
+		log = f
+	}
+	return playACP(os.Stdin, os.Stdout, log, script)
+}
+
+func startHeldChild(fifo string, detached bool) error {
+	f, err := os.OpenFile(fifo, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	cmd := exec.Command("sleep", "3600")
+	cmd.Stdout = f
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: detached, Setpgid: !detached}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(f, "%d\n", cmd.Process.Pid)
+	return err
+}
+
+func loadACPJournal(path string) ([]acpExchange, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var script []acpExchange
+	for _, raw := range bytes.Split(data, []byte("\n")) {
+		kind, rest, ok := bytes.Cut(raw, []byte(" "))
+		if !ok {
+			continue
+		}
+		_, text, _ := bytes.Cut(rest, []byte(" "))
+		switch string(kind) {
+		case ">":
+			_, line, _ := bytes.Cut(text, []byte(" "))
+			shape, err := acpShapeOf(line)
+			if err != nil {
+				return nil, err
+			}
+			script = append(script, acpExchange{expect: shape})
+		case "<":
+			if len(script) == 0 {
+				return nil, fmt.Errorf("%s: the agent speaks before attn", path)
+			}
+			script[len(script)-1].reply = append(script[len(script)-1].reply, append([]byte(nil), text...))
+		}
+	}
+	return script, nil
+}
+
+func acpShapeOf(line []byte) (acpShape, error) {
+	var shape acpShape
+	err := json.Unmarshal(line, &shape)
+	return shape, err
+}
+
+func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange) int {
+	reader := bufio.NewReaderSize(in, 1<<20)
+	next := 0
+	for {
+		line, err := reader.ReadBytes('\n')
+		if len(line) == 0 && err != nil {
+			return 0
+		}
+		if _, err := log.Write(line); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: record a line: %v\n", ACPAgentName, err)
+			return 1
+		}
+		if next >= len(script) {
+			fmt.Fprintf(os.Stderr, "%s: line past the end of the recording: %s", ACPAgentName, line)
+			return 3
+		}
+		got, err := acpShapeOf(line)
+		if err != nil || got.Method != script[next].expect.Method {
+			fmt.Fprintf(os.Stderr, "%s: line %d is %s, the recording has %s next\n", ACPAgentName, next+1, line, script[next].expect.Method)
+			return 3
+		}
+		for _, reply := range script[next].reply {
+			reply = withRequestID(reply, script[next].expect.ID, got.ID)
+			if _, err := out.Write(append(reply, '\n')); err != nil {
+				return 1
+			}
+		}
+		next++
+	}
+}
+
+func withRequestID(reply []byte, recorded, sent json.RawMessage) []byte {
+	if len(recorded) == 0 || len(sent) == 0 {
+		return reply
+	}
+	var message map[string]json.RawMessage
+	if json.Unmarshal(reply, &message) != nil {
+		return reply
+	}
+	if _, isRequest := message["method"]; isRequest || !bytes.Equal(message["id"], recorded) {
+		return reply
+	}
+	message["id"] = sent
+	rewritten, err := json.Marshal(message)
+	if err != nil {
+		return reply
+	}
+	return rewritten
+}

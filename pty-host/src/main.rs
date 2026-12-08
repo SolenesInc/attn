@@ -2,6 +2,7 @@ mod blocks;
 mod boundary;
 mod ghostty;
 mod handover;
+mod harness;
 mod host;
 mod input_queue;
 mod outbox;
@@ -30,6 +31,7 @@ fn main() {
     let result = match std::env::args().nth(1).as_deref() {
         Some(probe_child::FLAG) => probe_child::run(),
         Some(handover::ADOPT_FLAG) => adopt(),
+        Some(harness::FLAG) => harness_host(),
         _ => run(),
     };
     if let Err(error) = result {
@@ -45,6 +47,18 @@ fn run() -> Result<(), String> {
         artifact: required(&args, "generation")?,
         socket_path: required(&args, "socket-path")?,
         registry_dir: required(&args, "registry-dir")?,
+        host_registry_path: required(&args, "host-registry-path")?,
+        control_token: required(&args, "control-token")?,
+        idle_timeout: idle_timeout(&args)?,
+    })
+}
+
+fn harness_host() -> Result<(), String> {
+    let args = parse_args(std::env::args().skip(2))?;
+    harness::run(harness::Config {
+        daemon_instance_id: required(&args, "daemon-instance-id")?,
+        generation: required(&args, "generation")?,
+        socket_path: required(&args, "socket-path")?,
         host_registry_path: required(&args, "host-registry-path")?,
         control_token: required(&args, "control-token")?,
         idle_timeout: idle_timeout(&args)?,

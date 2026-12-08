@@ -137,6 +137,9 @@ func Main() {
 	if name == LanguageServerName {
 		os.Exit(runLanguageServer())
 	}
+	if name == ACPAgentName {
+		os.Exit(runACPAgent(os.Args[1:]))
+	}
 	program, ok := programs[name]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "fakeagent: run as %q; it runs only under the names a test world links to it\n", name)

@@ -21,6 +21,7 @@ import (
 	"github.com/victorarias/attn/internal/codenav"
 	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
@@ -343,7 +344,8 @@ func (s *Stack) reap() {
 			s.T.Errorf("PTY worker for session %s (pid %d) %s: %v", r.SessionID, r.WorkerPID, r.Outcome, r.Err)
 		}
 	}
-	reaped := append(ptyhost.ReapDataDir(s.Dir), plugins.ReapRuntimeProcesses(stepclock.Process(), s.Dir)...)
+	reaped := append(ptyhost.ReapDataDir(s.Dir), harnesshost.ReapDataDir(s.Dir)...)
+	reaped = append(reaped, plugins.ReapRuntimeProcesses(stepclock.Process(), s.Dir)...)
 	reaped = append(reaped, codenav.Reap(nil, filepath.Join(s.Dir, "code-navigation", "servers"))...)
 	for _, r := range reaped {
 		if r.Outcome != procreap.ReapTerminated && r.Outcome != procreap.ReapAlreadyGone {

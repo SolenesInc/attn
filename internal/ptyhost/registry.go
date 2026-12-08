@@ -49,10 +49,14 @@ func LogPath(dataRoot, daemonInstanceID string) string {
 }
 
 func SocketPath(dataRoot, daemonInstanceID, incarnation string) (string, error) {
-	root := filepath.Join(Root(dataRoot, daemonInstanceID), "sock")
+	return SocketPathIn(filepath.Join(Root(dataRoot, daemonInstanceID), "sock"), incarnation)
+}
+
+// SocketPathIn names an incarnation's socket in root, cut to fit the platform's limit on a socket's path.
+func SocketPathIn(root, incarnation string) (string, error) {
 	incarnation = strings.TrimSpace(incarnation)
 	if incarnation == "" || strings.ContainsAny(incarnation, `/\\`) {
-		return "", errors.New("invalid PTY host incarnation")
+		return "", errors.New("invalid host incarnation")
 	}
 	limit := 104
 	if runtime.GOOS == "linux" {
@@ -69,14 +73,19 @@ func SocketPath(dataRoot, daemonInstanceID, incarnation string) (string, error) 
 }
 
 func ValidateSocketPath(dataRoot, daemonInstanceID, socketPath string) error {
-	root := filepath.Clean(filepath.Join(Root(dataRoot, daemonInstanceID), "sock"))
+	return ValidateSocketPathIn(filepath.Join(Root(dataRoot, daemonInstanceID), "sock"), socketPath)
+}
+
+// ValidateSocketPathIn refuses a socket path that is not a .sock file directly in root.
+func ValidateSocketPathIn(root, socketPath string) error {
+	root = filepath.Clean(root)
 	clean := filepath.Clean(socketPath)
 	rel, err := filepath.Rel(root, clean)
 	if err != nil || rel == "." || rel == ".." || strings.Contains(rel, string(filepath.Separator)) || strings.HasPrefix(rel, "..") {
-		return errors.New("PTY host socket is outside its socket directory")
+		return errors.New("host socket is outside its socket directory")
 	}
 	if filepath.Ext(rel) != ".sock" {
-		return errors.New("PTY host socket has an invalid filename")
+		return errors.New("host socket has an invalid filename")
 	}
 	return nil
 }

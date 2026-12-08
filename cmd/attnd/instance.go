@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/desktopentry"
+	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/plugins"
@@ -320,6 +321,17 @@ func stopTerminals(w io.Writer, dataDir string) error {
 		if result.Outcome != procreap.ReapTerminated && result.Outcome != procreap.ReapAlreadyGone {
 			return fmt.Errorf("shared PTY host %s was not stopped (%s): %v; instance data was preserved", result.ID, result.Outcome, result.Err)
 		}
+	}
+
+	harnessHosts := harnesshost.ReapDataDir(dataDir)
+	reportProcReap(w, "harness hosts", "incarnation", harnessHosts)
+	for _, result := range harnessHosts {
+		if result.Outcome != procreap.ReapTerminated && result.Outcome != procreap.ReapAlreadyGone {
+			return fmt.Errorf("harness host %s was not stopped (%s): %v; instance data was preserved", result.ID, result.Outcome, result.Err)
+		}
+	}
+	if pids, err := harnesshost.RunningHostPIDs(dataDir); err != nil || len(pids) > 0 {
+		return fmt.Errorf("harness hosts still run from %s with no registry to stop them through (pids %v, %v): their agents would be orphaned; instance data was preserved. Check each PID's command, stop it by PID, and re-run", dataDir, pids, err)
 	}
 
 	unregistered, err := ptyhost.RunningHostPIDs(dataDir)

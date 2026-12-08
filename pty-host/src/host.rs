@@ -1434,7 +1434,7 @@ fn validate_config(cfg: &Config) -> Result<(), String> {
     Ok(())
 }
 
-fn write_json_atomic(path: &str, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn write_json_atomic(path: &str, value: &impl Serialize) -> Result<(), String> {
     let path = PathBuf::from(path);
     let parent = path
         .parent()
