@@ -1,0 +1,1 @@
+Test-only: the ACP chat tests added in de4f7bcc5 wait for the reply row on the chat screen instead of the first idle session frame after a mark, which the run before could still send. The Codex warning test failed 3 of 10 under -race; it and the two stop tests now pass 20 of 20.
