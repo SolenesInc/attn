@@ -255,15 +255,18 @@ func TestASteerOrInterruptToAClaudeWhoseModIsNotConnectedWaitsForTheModAndIsNeve
 			registerSessions(t, w, cli, "lead")
 			session, run := moddedClaude(t, w, app)
 			modLost(w, run)
-			workingOn(t, app, run, session, "refactor the cache")
+			working := workingOn(t, app, run, session, "refactor the cache")
 
 			sent := sendPeerMessage(t, cli, "lead", session, "Rename the flag to ttl_seconds.", flag)
 			if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, claudeModNotConnectedDetail) {
 				t.Fatalf("the %s to a Claude whose mod is not connected = %+v, want queued for the mod", flag, sent)
 			}
 			run.Reply("Refactored. <!-- attn:state=waiting_input -->")
+			waiting := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 			nothingElsePrompted(t, app, run, session)
+			working = testworld.AwaitStateAfter(app, waiting, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 			run.Reply("Noted. <!-- attn:state=waiting_input -->")
+			testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 
 			run.ModReload()
 			if got := run.Prompted(); !strings.Contains(got, inboxDoorbell) || strings.Contains(got, "ttl_seconds") || !run.ThroughMod {
