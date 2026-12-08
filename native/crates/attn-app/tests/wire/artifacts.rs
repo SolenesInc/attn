@@ -945,6 +945,39 @@ fn a_proposal_waits_beside_the_persons_own_answer_and_taking_it_keeps_theirs_to_
 }
 
 #[test]
+fn restoring_the_persons_answer_after_taking_a_proposal_brings_back_their_condition() {
+    let (mut world, engine) = start_answering();
+    super::asks::click(&mut world, "asks.q.q1.choice.0");
+    super::asks::click(&mut world, "asks.q.q1.condition");
+    super::asks::type_into(
+        &mut world,
+        "asks.q.q1.condition.field",
+        "only if B ships first",
+    );
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q1", choice("Option B")),
+        Ok(())
+    );
+    super::asks::click(&mut world, "asks.q.q1.proposal");
+    world.settle();
+    assert_eq!(
+        said(&world, "asks.q.q1.restore").as_deref(),
+        Some("Restore your answer: Option A, “only if B ships first”")
+    );
+
+    super::asks::click(&mut world, "asks.q.q1.restore");
+    world.settle();
+    send(&mut world);
+    assert_eq!(
+        sent(&world),
+        [json!([
+            {"key": "q1", "picked": ["Option A"], "condition": "only if B ships first"},
+        ])],
+        "the restored answer keeps the condition the person wrote under their pick"
+    );
+}
+
+#[test]
 fn once_the_person_clears_what_a_proposal_filled_the_pages_next_proposal_waits_beside_it() {
     let (mut world, engine) = start_answering();
     assert_eq!(

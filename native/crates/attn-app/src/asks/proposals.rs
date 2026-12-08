@@ -57,6 +57,7 @@ pub(crate) struct FromPage {
 /// The person's own answer, as they left it.
 pub(crate) struct Mine {
     picked: Vec<String>,
+    condition: Option<String>,
     other: String,
     text: String,
 }
@@ -64,7 +65,9 @@ pub(crate) struct Mine {
 impl Mine {
     /// The answer as the person reads it.
     pub(crate) fn said(&self) -> String {
-        let written = [&self.other, &self.text].into_iter();
+        let written = [self.condition.as_ref(), Some(&self.other), Some(&self.text)]
+            .into_iter()
+            .flatten();
         (self.picked.iter().cloned())
             .chain(written.filter(|w| !w.trim().is_empty()).map(|w| quoted(w)))
             .collect::<Vec<_>>()
@@ -139,6 +142,7 @@ impl Answer {
     fn mine(&self) -> Mine {
         Mine {
             picked: self.picked.clone(),
+            condition: self.condition.as_ref().map(|c| c.text.clone()),
             other: self.other.text.clone(),
             text: self.text.text.clone(),
         }
@@ -146,6 +150,7 @@ impl Answer {
 
     fn put_back(&mut self, kind: Kind, mine: Mine) {
         self.replace_picks(kind, mine.picked);
+        self.condition = mine.condition.map(TextEdit::new);
         self.other = super::rewritten(&self.other, mine.other);
         self.text = super::rewritten(&self.text, mine.text);
     }
