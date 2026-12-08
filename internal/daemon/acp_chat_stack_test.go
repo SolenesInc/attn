@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -99,4 +100,34 @@ func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {
 		t.Fatalf("closing the chat: %s", protocol.Deref(closed.Error))
 	}
 	s.AwaitACPRead(fakeagent.ACPStopped)
+}
+
+func TestWorkTheAgentStartedByItselfRunsOnThroughADaemonKilledInIt(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	later := filepath.Join(t.TempDir(), "later")
+	if err := syscall.Mkfifo(later, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "later " + later}))
+	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	release, err := os.OpenFile(later, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.Close()
+	s.Start()
+	app = s.App()
+
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: later "+later+" | assistant: i will finish later | call:  | assistant: finished on my own"; got != want {
+		t.Fatalf("after the restart the chat's rows are %q, want the agent's own work whole", got)
+	}
+	if call := rows[2]; call.Status != "done" {
+		t.Fatalf("the agent's own call reads %+v after the restart, want it done", call)
+	}
 }

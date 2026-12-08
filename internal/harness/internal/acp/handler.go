@@ -38,6 +38,7 @@ type handler struct {
 type openRun struct {
 	calls   map[string]chatlog.Call
 	stopped bool
+	own     bool
 }
 
 type step struct {
@@ -80,7 +81,7 @@ func (h *handler) Step(st *acpconn.Step) error {
 	if err != nil {
 		return err
 	}
-	h.c.report(st.Head.Position, s.waiting(acpconn.MethodSessionPrompt) != nil || len(stored) > 0, h.turned)
+	h.c.report(st.Head.Position, s.waiting(acpconn.MethodSessionPrompt) != nil || len(stored) > 0 || h.run != nil && h.run.own, h.turned)
 	h.turned = false
 	if st.Head.Journal.Offset == 0 && s.waiting(acpconn.MethodInitialize) == nil {
 		if err := s.call(acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}}, ""); err != nil {
@@ -102,7 +103,7 @@ func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) er
 	switch {
 	case got.Exited != nil:
 		s.exited = true
-		if h.run != nil && s.waiting(acpconn.MethodSessionPrompt) != nil {
+		if h.run != nil && (h.run.own || s.waiting(acpconn.MethodSessionPrompt) != nil) {
 			h.endRun(s, got, chatlog.End{Outcome: chatlog.CutShort, Calls: h.run.unreturned(h.agent.ID)})
 		}
 		if got.Exited.Stderr != "" {
@@ -115,7 +116,7 @@ func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) er
 	case got.Message.IsRequest():
 		return h.request(s, *got.Message)
 	case got.Message.Method == acpconn.MethodSessionUpdate:
-		if s.waiting(acpconn.MethodSessionLoad) == nil && h.run != nil {
+		if s.waiting(acpconn.MethodSessionLoad) == nil {
 			return h.update(s, got)
 		}
 	}
@@ -199,6 +200,10 @@ func (h *handler) promptEnd(m acpconn.Message) chatlog.End {
 	if u := result.Usage; u != nil {
 		end.Usage = &chatlog.Usage{Input: u.InputTokens, Output: u.OutputTokens, CachedRead: u.CachedReadTokens, CachedWrite: u.CachedWriteTokens}
 	}
+	return h.usageEnd(end)
+}
+
+func (h *handler) usageEnd(end chatlog.End) chatlog.End {
 	if u := h.usage; u != nil {
 		end.Context = &chatlog.Context{Used: u.Used, Size: u.Size}
 		if u.Cost != nil {
@@ -241,13 +246,30 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	}
 	switch u := decoded.(type) {
 	case *acpconn.ContentChunk:
-		h.chunk(s, n.Update.Kind, u, got)
+		if h.ownWork(s) {
+			h.chunk(s, n.Update.Kind, u, got)
+		}
 	case *acpconn.ToolCall:
-		h.toolCall(s, u, got.At)
+		if h.ownWork(s) {
+			h.toolCall(s, u, got.At)
+		}
 	case *acpconn.UsageUpdate:
 		h.usage = u
+		if origin := u.Origin(); h.run != nil && h.run.own && origin != "" && origin != acpconn.OriginHuman {
+			h.endRun(s, got, h.usageEnd(chatlog.End{Outcome: chatlog.Answered}))
+		}
 	}
 	return nil
+}
+
+// ownWork opens a run for work the agent started by itself, such as after a background command ended (F20), and
+// says whether a run is open to take the update.
+func (h *handler) ownWork(s *step) bool {
+	if h.run == nil && s.session != "" && s.waiting(setupMethods...) == nil {
+		h.run = &openRun{calls: map[string]chatlog.Call{}, own: true}
+		h.turned = true
+	}
+	return h.run != nil
 }
 
 func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got acpconn.Received) {
@@ -308,7 +330,7 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 		h.cancels = prompt.RPC
 		return s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
 	}
-	if len(stored) == 0 || s.session == "" || s.waiting(setupMethods...) != nil {
+	if len(stored) == 0 || s.session == "" || s.waiting(setupMethods...) != nil || h.run != nil && h.run.own {
 		return nil
 	}
 	in := stored[0]
@@ -421,8 +443,15 @@ func (h *handler) observe(e chatlog.Entry) {
 		if h.run != nil && d.Event == chatlog.NoticeInterrupted {
 			h.run.stopped = true
 		}
+	case chatlog.Assistant, chatlog.Reasoning:
+		if h.run == nil {
+			h.run = &openRun{calls: map[string]chatlog.Call{}, own: true}
+		}
 	case chatlog.Call:
-		if toolCall, ok := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ok && h.run != nil {
+		if h.run == nil {
+			h.run = &openRun{calls: map[string]chatlog.Call{}, own: true}
+		}
+		if toolCall, ok := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ok {
 			h.run.calls[toolCall] = d
 		}
 	}

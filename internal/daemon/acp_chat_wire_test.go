@@ -66,6 +66,36 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 	}
 }
 
+func TestWorkTheAgentStartsByItselfShowsInItsChatAndWordsSentMeanwhileWaitForItToEnd(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	later := filepath.Join(t.TempDir(), "later")
+	if err := syscall.Mkfifo(later, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	session := acpChat(t, w, app, "later "+later)
+	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+
+	sending := len(app.Log())
+	requireTalked(t, "a send while the agent works by itself", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "next"}))
+	release, err := os.OpenFile(later, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.Close()
+	if got := w.AwaitACPRead(acpPrompt).Text; got != "later "+later {
+		t.Fatalf("the agent's first prompt is %q", got)
+	}
+	if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
+		t.Fatalf("the agent's second prompt is %q, want the words sent while it worked", got)
+	}
+	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: later "+later+" | assistant: i will finish later | call:  | assistant: finished on my own | user: next | assistant: you said: next"; got != want {
+		t.Fatalf("the chat's rows are %q, want the agent's own work before the words that waited for it", got)
+	}
+}
+
 func TestAClosedChatOverACPOffersNoReopenBecauseItsLogLeftWithIt(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app, cli := w.App(), w.Client()

@@ -360,6 +360,23 @@ type UsageUpdate struct {
 	Meta json.RawMessage `json:"_meta,omitempty"`
 }
 
+// OriginHuman is the origin of the usage that closes a turn a prompt started.
+const OriginHuman = "human"
+
+// Origin is who started the turn this usage closes: OriginHuman for a prompt's turn, another kind, such as
+// "task-notification", for work the agent started by itself, and empty when the agent does not say (F20).
+func (u UsageUpdate) Origin() string {
+	var meta struct {
+		Origin struct {
+			Kind string `json:"kind"`
+		} `json:"_claude/origin"`
+	}
+	if json.Unmarshal(u.Meta, &meta) != nil {
+		return ""
+	}
+	return meta.Origin.Kind
+}
+
 type Cost struct {
 	Amount   float64 `json:"amount"`
 	Currency string  `json:"currency"`

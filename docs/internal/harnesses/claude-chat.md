@@ -17,6 +17,15 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   after `attn daemon stop` and `ensure`, a prompt asking for the last word the
   chat replied with got that word `[0.115.1]`.
 
+## Work it starts by itself
+
+- **Own turns:** after a background command ends, Claude runs a turn of its
+  own. It arrives as updates with no `session/prompt` open, and ends with a
+  `usage_update` whose `_meta."_claude/origin".kind` is `task-notification`.
+  A prompt's turn ends with the same line and kind `human` `[0.115.1]`
+  (measured on 2026-12-08, F20 on plot `s-02kyhc`). attn shows that work as a
+  run of its own and holds input until it ends.
+
 ## Permissions
 
 - **Allow once:** attn answers each `session/request_permission` at once with

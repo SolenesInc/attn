@@ -23,6 +23,8 @@ const ClaudeChat = Harness("claude-chat")
 //	gate <fifo>      streams a line and starts a call, then holds the turn until a writer opens fifo, which ends
 //	                 both, or attn cancels it
 //	call <n>         makes n calls that each end at once
+//	later <fifo>     answers, then works on its own until a writer opens fifo, and ends that work with Claude's
+//	                 usage_update of origin task-notification, as Claude does after a background command ends
 //	ask              asks attn's permission and answers with the option attn chose
 //	anything else    answers "you said: <words>"
 //
@@ -187,6 +189,16 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "gate", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
 		a.say(session, "after the gate")
 		ended("end_turn")
+	case "later":
+		a.say(session, "i will finish later")
+		ended("end_turn")
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "later", "title": "finish the background work", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
+		if f, err := os.Open(arg); err == nil {
+			f.Close()
+		}
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "later", "status": "completed"})
+		a.say(session, "finished on my own")
+		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "_meta": map[string]any{"_claude/origin": map[string]any{"kind": "task-notification"}}})
 	case "call":
 		n, _ := strconv.Atoi(arg)
 		for i := range n {
