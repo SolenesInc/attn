@@ -86,6 +86,26 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		t.Fatalf("first publish answered %+v, want launcher version 1 at its attn://artifact address with states a,b", launcher.Artifact)
 	}
 
+	t.Run("the publish names where to look at it and states the page never reads", func(t *testing.T) {
+		if launcher.URL != "http://"+hostOf(launcher.Artifact.ID)+":"+port+"/" {
+			t.Fatalf("publish answered url %v, want http://%s:%s/", launcher.URL, hostOf(launcher.Artifact.ID), port)
+		}
+		if len(launcher.Warnings) != 1 || !strings.Contains(launcher.Warnings[0], "never reads location.hash") {
+			t.Fatalf("states for a page that never reads location.hash answered warnings %q, want one naming location.hash", launcher.Warnings)
+		}
+		reads, err := a.publish(agent, "reads.html", "<!doctype html><script>document.title = location.hash</script>", map[string]any{"states": "a,b"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(reads.Warnings) != 0 {
+			t.Fatalf("states for a page that reads location.hash answered warnings %q, want none", reads.Warnings)
+		}
+		var withdrawn protocol.ArtifactWithdrawResult
+		if err := w.Client().RunCommand("artifact withdraw", protocol.SessionID(agent), map[string]any{"artifact": "reads"}, &withdrawn); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("the same bytes add no version", func(t *testing.T) {
 		again, err := a.publish(agent, "launcher.html", "<!doctype html><p>launcher v1</p>", nil)
 		if err != nil {
@@ -184,8 +204,8 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !again.Unchanged || strings.Join(again.Artifact.States, ",") != "a,b" || len(again.Warnings) != 1 {
-			t.Fatalf("unchanged bytes with new states answered %+v, want unchanged, states a,b and one warning", again)
+		if !again.Unchanged || strings.Join(again.Artifact.States, ",") != "a,b" || !strings.Contains(strings.Join(again.Warnings, "\n"), "stay as they were") {
+			t.Fatalf("unchanged bytes with new states answered %+v, want unchanged, states a,b and a warning that they stay", again)
 		}
 	})
 

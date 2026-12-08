@@ -1757,6 +1757,7 @@ model ArtifactPublishResult {
   artifact: ArtifactSummary;
   unchanged: boolean; // the bytes were the latest version's, so nothing was added
   warnings: string[];
+  url: string; // the artifact on the publishing machine's daemon, for a browser or curl there
 }
 
 model ArtifactListResult {

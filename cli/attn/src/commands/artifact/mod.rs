@@ -75,6 +75,7 @@ impl Family for Artifact {
             "publish" => {
                 let published: ArtifactPublishResult = result.whole().map_err(|e| fail(run, e))?;
                 let mut text = summary_line(&published.artifact);
+                let _ = write!(text, "\nlook at it on this machine: {}", published.url);
                 if published.unchanged {
                     text.push_str("\nunchanged: the same bytes as the latest version");
                 }

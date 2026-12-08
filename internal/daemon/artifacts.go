@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -156,6 +157,9 @@ func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a com
 		warnings = append(warnings, fmt.Sprintf("the artifact holds %.1f MiB, so it reaches a phone slowly", float64(len(body))/(1<<20)))
 	}
 	request := artifactPublish{Session: c.Session, Name: name, States: artifactStates(a.States), Width: int(protocol.Deref(a.Width))}
+	if len(request.States) > 0 && !bytes.Contains(body, []byte("location.hash")) && !bytes.Contains(body, []byte("hashchange")) {
+		warnings = append(warnings, fmt.Sprintf("states %s are given, but the page never reads location.hash, so every state shows the same page", strings.Join(request.States, ",")))
+	}
 	var result protocol.ArtifactPublishResult
 	if d.enrollmentStatus().IsOutpost() {
 		result, err = d.publishArtifactOnHome(ctx, request, body)
@@ -166,6 +170,7 @@ func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a com
 		return nil, err
 	}
 	result.Warnings = append(warnings, result.Warnings...)
+	result.URL = fmt.Sprintf("http://%s.localhost:%d/", result.Artifact.ID, d.httpListener.Addr().(*net.TCPAddr).Port)
 	return found.explain(result, nil)
 }
 

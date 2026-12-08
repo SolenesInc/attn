@@ -589,6 +589,9 @@ type ArtifactPublishResult struct {
 	// Unchanged corresponds to the JSON schema field "unchanged".
 	Unchanged bool `json:"unchanged"`
 
+	// URL corresponds to the JSON schema field "url".
+	URL string `json:"url"`
+
 	// Warnings corresponds to the JSON schema field "warnings".
 	Warnings []string `json:"warnings"`
 }
