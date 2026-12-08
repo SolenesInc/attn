@@ -1,1 +1,1 @@
-The ask is still open. If the block was wrong, add only a corrected block with `attn ask amend {{ask_id}}` (the ask tool's amend); do not resend the ask or its questions.
+The ask is still open. If this run changes what the user needs to know, whether the block was wrong or its result calls for another step, add only the new facts or a corrected block with `attn ask amend {{ask_id}}` (`ask_amend`); do not resend the ask or its questions.
