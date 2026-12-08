@@ -1243,6 +1243,74 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
 }
 
 #[test]
+fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_gives_the_keyboard_to_the_composer()
+ {
+    use super::settings::harness_catalogs::{model, picker_open};
+    let mut chat = built_in_harnesses()[0].clone();
+    chat.id = "claude-chat".into();
+    chat.name = "Claude".into();
+    chat.chat = true;
+    chat.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![chat]);
+    daemon.on("harness_models", |_| {
+        let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
+            provider: "claude".into(),
+            family: Some(id.into()),
+            ..model("claude-chat", id, name, None, &["default", "low", "high"])
+        };
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: vec![offered("default", "Default"), offered("haiku", "Haiku")],
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_providers", |_| {
+        message(attn_protocol::ChatProvidersResultMessage {
+            agent: "claude-chat".into(),
+            success: false,
+            error: Some("claude-chat lists no accounts".into()),
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        })
+    });
+    daemon.on("chat_model", |_| talked());
+    let mut world = start_as(
+        daemon,
+        Session {
+            agent: "claude-chat".into(),
+            ..sigma(None)
+        },
+    );
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "idle", "approvals": [], "model": {"provider": "claude", "model": "default"}}),
+        ),
+    );
+    press_chord(&mut world, "mod+shift+m");
+    world.gesture(|app| app.type_text("haiku"));
+    press(&mut world, Key::Enter);
+    assert!(!picker_open(&world));
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "haiku"})],
+        "the pick names the model by the id the harness lists"
+    );
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "closing the picker gives the keyboard to the composer, where the chat's chords work"
+    );
+    press_chord(&mut world, "mod+shift+m");
+    assert!(
+        picker_open(&world),
+        "the model chord opens the picker again"
+    );
+}
+
+#[test]
 fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_the_home() {
     let mut harness = built_in_harnesses()[0].clone();
     harness.id = "sigma".into();

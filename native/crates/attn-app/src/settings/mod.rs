@@ -82,9 +82,15 @@ pub(crate) fn route_overlay(
     route::overlay(state, t, scale, layers);
 }
 
-/// Opens the model picker over the window for `target`, or closes it when it is open on it.
-pub(crate) fn open_route_picker(state: &mut State, target: RouteTarget, tx: &mut Tx) {
-    route::toggle(state, target, tx);
+/// Opens the model picker over the window for `target`, or closes it when it is open on it;
+/// closing it gives the keyboard to `opener`.
+pub(crate) fn open_route_picker(
+    state: &mut State,
+    target: RouteTarget,
+    opener: String,
+    tx: &mut Tx,
+) {
+    route::toggle(state, target, opener, tx);
 }
 
 /// Opens the picker of `target` on `provider`, a provider of its harness; closing it gives the
@@ -100,9 +106,14 @@ pub(crate) fn open_route_picker_on(
 }
 
 /// Opens the model picker over the window for `target` on its effort column, or closes it when
-/// already open on `target`.
-pub(crate) fn open_route_picker_effort(state: &mut State, target: RouteTarget, tx: &mut Tx) {
-    route::open_effort(state, target, tx);
+/// already open on `target`; closing it gives the keyboard to `opener`.
+pub(crate) fn open_route_picker_effort(
+    state: &mut State,
+    target: RouteTarget,
+    opener: String,
+    tx: &mut Tx,
+) {
+    route::open_effort(state, target, opener, tx);
 }
 
 pub(crate) fn close_route_picker(state: &mut State, tx: &mut Tx) {

@@ -1589,12 +1589,12 @@ pub(crate) fn wanted(state: &State, target: &Target) -> Option<(String, bool)> {
     Some((h.id.clone(), h.discovery))
 }
 
-pub(super) fn toggle(state: &mut State, target: Target, tx: &mut Tx) {
+pub(super) fn toggle(state: &mut State, target: Target, opener: String, tx: &mut Tx) {
     if picker(state).is_some_and(|p| p.target.id == target.id) {
         close(state, tx);
         return;
     }
-    open(state, target, (None, None), tx);
+    open(state, target, (None, Some(opener)), tx);
 }
 
 /// Opens the picker of `target`, on the provider `provider` of its harness when given; closing
@@ -1649,12 +1649,12 @@ pub(super) fn open(
     super::invalidate(state);
 }
 
-pub(super) fn open_effort(state: &mut State, target: Target, tx: &mut Tx) {
+pub(super) fn open_effort(state: &mut State, target: Target, opener: String, tx: &mut Tx) {
     if picker(state).is_some_and(|p| p.target.id == target.id) {
         close(state, tx);
         return;
     }
-    open(state, target, (None, None), tx);
+    open(state, target, (None, Some(opener)), tx);
     if let Some(p) = picker_mut(state)
         && p.column == Column::Models
     {

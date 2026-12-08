@@ -1341,11 +1341,16 @@ pub(super) fn chords(
         return true;
     }
     if chord(MODEL_CHORD).matches(ev) && super::state_line::names_a_model(chat) {
-        crate::settings::open_route_picker(state, model_target(session), tx);
+        crate::settings::open_route_picker(state, model_target(session), composer_key(pane), tx);
         return true;
     }
     if chord(EFFORT_CHORD).matches(ev) && super::state_line::names_a_model(chat) {
-        crate::settings::open_route_picker_effort(state, model_target(session), tx);
+        crate::settings::open_route_picker_effort(
+            state,
+            model_target(session),
+            composer_key(pane),
+            tx,
+        );
         return true;
     }
     if chord(BACKGROUND_CHORD).matches(ev) && waits_on_a_command(chat) {
