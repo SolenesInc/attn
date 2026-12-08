@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
@@ -11,11 +12,16 @@ type lastRunRead struct {
 	endID string
 	end   *chatlog.End
 	user  *chatlog.User
-	calls map[string]chatlog.Call
+	calls []callEntry
+}
+
+type callEntry struct {
+	id   string
+	call chatlog.Call
 }
 
 func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
-	run := lastRunRead{calls: map[string]chatlog.Call{}}
+	run := lastRunRead{}
 	before := int64(0)
 	for {
 		page, err := log.Page(ctx, before, pageSize)
@@ -37,7 +43,7 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 				}
 			case chatlog.Call:
 				if run.end != nil {
-					run.calls[e.ID] = d
+					run.calls = append([]callEntry{{id: e.ID, call: d}}, run.calls...)
 				}
 			}
 		}
@@ -78,18 +84,18 @@ func (r lastRunRead) facts() string {
 	case chatlog.CutShort:
 		b.WriteString("Your last turn was cut short: your process ended before it finished.")
 	case chatlog.Interrupted:
-		b.WriteString("The user stopped your last turn before it finished.")
+		b.WriteString("The user stopped your last turn.")
 	default:
 		b.WriteString("Your last turn failed: " + r.end.Message + ".")
 	}
 	var started []string
-	for _, id := range r.end.Calls {
-		if call, ok := r.calls[id]; ok {
-			started = append(started, "- "+strings.TrimSpace(call.Name+" "+call.Subject))
+	for _, c := range r.calls {
+		if c.call.Status == chatlog.CallRunning || slices.Contains(r.end.Calls, c.id) {
+			started = append(started, "- "+strings.TrimSpace(c.call.Name+" "+c.call.Subject))
 		}
 	}
 	if len(started) > 0 {
-		b.WriteString(" These calls had started and not returned, so check what each did before you run it again:\n" + strings.Join(started, "\n"))
+		b.WriteString(" These calls had started and not returned:\n" + strings.Join(started, "\n"))
 	}
 	b.WriteString("\nCarry on from where you stopped.")
 	return b.String()

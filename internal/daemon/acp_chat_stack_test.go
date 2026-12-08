@@ -467,9 +467,9 @@ func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThe
 	afterStop := continued("continue-3")
 
 	for _, c := range []struct{ after, got, want string }{
-		{"its process died", afterDeath, "Your last turn was cut short: your process ended before it finished. These calls had started and not returned, so check what each did before you run it again:\n- execute wait " + strings.TrimPrefix(cut, "gate ") + "\nCarry on from where you stopped."},
+		{"its process died", afterDeath, "Your last turn was cut short: your process ended before it finished. These calls had started and not returned:\n- execute wait " + strings.TrimPrefix(cut, "gate ") + "\nCarry on from where you stopped."},
 		{"it failed", afterFailure, "Your last turn failed: the agent stopped its run: refusal.\nCarry on from where you stopped."},
-		{"the person stopped it", afterStop, "The user stopped your last turn before it finished.\nCarry on from where you stopped."},
+		{"the person stopped it", afterStop, "The user stopped your last turn. These calls had started and not returned:\n- execute wait " + strings.TrimPrefix(stopped, "gate ") + "\nCarry on from where you stopped."},
 	} {
 		if c.got != c.want {
 			t.Errorf("continue after %s sent %q, want %q", c.after, c.got, c.want)
