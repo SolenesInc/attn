@@ -1,0 +1,1 @@
+In the Mac app, restoring the person's own answer after taking a page's proposal brings back the condition they wrote under their pick (the phone cannot write conditions).
