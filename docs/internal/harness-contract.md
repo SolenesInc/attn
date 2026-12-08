@@ -37,7 +37,6 @@ harness id or assume single-harness behavior.
     (Claude mod)
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
-  - `Facts.Chat`, which only Sigma states true (Sigma chats)
 - **Not leaks:** `Facts` fields (every adapter states all of them), CLI hook
   adapters in `cli/attn/src/hooks/{claude,codex}.rs`, and `pty-host` title
   parsers selected via spawn `TitleKind`.
@@ -61,12 +60,18 @@ unless the harness must ship built-in. For a built-in adapter:
    `internal/harness/internal/marks`.
 
    A harness whose sessions are chats states `Facts.Chat` and implements
-   `harness.Chat`. Its `Launch` starts the conversation on its server and
-   returns no command, and it must state `ServerTerminal`,
+   `harness.Chat`. Its `Launch` starts the conversation on its server or in
+   the harness host and returns no command, and it must state
    `Recovery: ByServer` and `ConversationIsSession`, which the conformance
-   suite checks.
-2. Register in `internal/harness/builtin/builtin.go` (`All`, `launchers`) and
-   add `<name>` to `builtinHarnessIDs` in `scripts/harnesslint/main.go`.
+   suite checks. A chat's monitor is keyed on its `ServerTerminal`, or on
+   `chat/<session>` when it states none.
+
+   A coding harness that speaks ACP needs no adapter: add its harness
+   definition to `internal/harness/internal/acpdef`, and the ACP adapter in
+   `internal/harness/internal/acp` runs it.
+2. Register in `internal/harness/builtin/builtin.go` (`All`), its
+   facts in `internal/harness/builtinfacts`, and add `<name>` to
+   `builtinHarnessIDs` in `scripts/harnesslint/main.go`.
 3. If hook-based, add `cli/attn/src/hooks/<name>.rs` emitting existing neutral
    evidence messages.
 4. Add a fake in `internal/fakeagent/` and a conformance row in

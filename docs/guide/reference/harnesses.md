@@ -5,25 +5,25 @@ Attn hosts coding agent CLIs as they are. Claude Code, Codex, and Sigma are buil
 ## Capability table
 
 <!-- BEGIN GENERATED HARNESS TABLE -->
-| Capability | Claude Code | Codex | Sigma | Plugin harness |
-|---|---|---|---|---|
-| Offered by default | Yes | Yes | Experimental (`sigma_enabled`) | While plugin is connected |
-| Executable setting | `claude_executable` (`ATTN_CLAUDE_EXECUTABLE`, default `claude`) | `codex_executable` (`ATTN_CODEX_EXECUTABLE`, default `codex`) | `sigma_executable` (`ATTN_SIGMA_EXECUTABLE`, default `sigma`) | Owned by plugin (optional `<harness>_executable`) |
-| Resume closed session | Yes | Yes | Yes | Declared (`resume`) |
-| YOLO approval bypass | Yes | Yes | Yes | Declared (`yolo`) |
-| Auto-approve | Yes | Yes | Yes (unreviewed) | No |
-| Automation executable override | Yes | No | No | No |
-| Initial prompt and delegation | Yes | Yes | Yes | Declared (`initial_prompt`) |
-| Launch guidance | Yes | Yes | Yes | Declared (`launch_instructions`) |
-| Model pin | Yes | Yes | Yes | Declared (`model_pin`) |
-| Effort pin | Yes | Yes | Yes | Declared (`effort_pin`) |
-| Model discovery | Yes | Yes | Yes | Declared (`model_discovery` or `server_binding`) |
-| Context window cap | Yes | Yes | No | No |
-| Automation advisor model | Yes | No | No | No |
-| One-shot calls (background tasks and `attn model`) | Yes | Yes | Yes | No |
-| Session activity lines | Yes | Yes | Yes | With `server_binding` and `watch` ability |
-| Lost-terminal state recovery | From terminal claims | From terminal claims | From server | From terminal claims, or from server (`server_binding`) |
-| Folder trust pre-check | Yes | Yes | No | No |
+| Capability | Claude Code | Claude | Codex | Sigma | Plugin harness |
+|---|---|---|---|---|---|
+| Offered by default | Yes | Experimental (`chat_agents_enabled`) | Yes | Experimental (`sigma_enabled`) | While plugin is connected |
+| Executable setting | `claude_executable` (`ATTN_CLAUDE_EXECUTABLE`, default `claude`) | `claude-chat_executable` (`ATTN_CLAUDE_CHAT_EXECUTABLE`, default `claude-agent-acp`) | `codex_executable` (`ATTN_CODEX_EXECUTABLE`, default `codex`) | `sigma_executable` (`ATTN_SIGMA_EXECUTABLE`, default `sigma`) | Owned by plugin (optional `<harness>_executable`) |
+| Resume closed session | Yes | No | Yes | Yes | Declared (`resume`) |
+| YOLO approval bypass | Yes | No | Yes | Yes | Declared (`yolo`) |
+| Auto-approve | Yes | No | Yes | Yes (unreviewed) | No |
+| Automation executable override | Yes | No | No | No | No |
+| Initial prompt and delegation | Yes | Yes | Yes | Yes | Declared (`initial_prompt`) |
+| Launch guidance | Yes | No | Yes | Yes | Declared (`launch_instructions`) |
+| Model pin | Yes | No | Yes | Yes | Declared (`model_pin`) |
+| Effort pin | Yes | No | Yes | Yes | Declared (`effort_pin`) |
+| Model discovery | Yes | No | Yes | Yes | Declared (`model_discovery` or `server_binding`) |
+| Context window cap | Yes | No | Yes | No | No |
+| Automation advisor model | Yes | No | No | No | No |
+| One-shot calls (background tasks and `attn model`) | Yes | No | Yes | Yes | No |
+| Session activity lines | Yes | No | Yes | Yes | With `server_binding` and `watch` ability |
+| Lost-terminal state recovery | From terminal claims | From server | From terminal claims | From server | From terminal claims, or from server (`server_binding`) |
+| Folder trust pre-check | Yes | No | Yes | No | No |
 <!-- END GENERATED HARNESS TABLE -->
 
 Compact on close (`attn agent close --self --compact`, and `attn seed wait` when it closes a session) runs over a harness's direct channel or server: the [Claude mod](using-claude-mod.md) for Claude Code, [shared Codex](using-shared-codex.md) for Codex, the [Sigma](using-sigma.md) server for Sigma, a plugin that declares `message_delivery` and `compaction`, or a server-backed plugin that declares the `compact` ability. Claude Code and Codex sessions compact on your home machine and on an outpost, and plugin sessions on your home machine only.
