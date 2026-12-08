@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b5e1367f42c69abf0f008466be56de21b6f830be",
+  "head": "2f7bd7e95a406b286cce5416cddfb65000a512a9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 84.69,
+    "ranOn": "2f7bd7e95a406b286cce5416cddfb65000a512a9"
+  },
+  "noMediaReason": "no visible surface: an unwired Go package, protocol models and a courier cap behind an off-by-default setting",
+  "recordings": []
+}
