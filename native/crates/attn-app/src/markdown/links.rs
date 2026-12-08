@@ -2,7 +2,8 @@
 //! document, a web or mail link opens in its handler, a local file opens with the system's
 //! opener when its kind is safe, and a file on another machine opens in a tile when it is markdown,
 //! as does a markdown file the daemon placed on a machine, this app's included. While Asks is
-//! open, a markdown file opens in the panel beside the question instead of a tile.
+//! open, a markdown file opens in the panel beside the question instead of a tile. An artifact
+//! opens as a web link does, from the app's daemon.
 
 use std::path::Path;
 
@@ -19,6 +20,11 @@ pub(crate) enum Target {
     Fragment(String),
     External(String),
     Local(String),
+    /// An artifact, `attn://artifact/<id>`, in the state its link names.
+    Artifact {
+        id: String,
+        state: Option<String>,
+    },
 }
 
 const SAFE_DOCUMENTS: [&str; 6] = ["md", "markdown", "pdf", "rst", "text", "txt"];
@@ -46,6 +52,8 @@ pub(crate) fn resolve_with_root(
         return match scheme.to_ascii_lowercase().as_str() {
             "http" | "https" | "mailto" => Some(Target::External(href.to_owned())),
             "file" => file_url_path(&href[scheme.len() + 1..]).map(Target::Local),
+            "attn" => crate::asks::artifacts::link(href)
+                .map(|(id, at)| Target::Artifact { id, state: at }),
             _ => None,
         };
     }
@@ -99,7 +107,9 @@ pub(crate) fn verdict(target: Option<&Target>, away: Option<&str>) -> Verdict {
     };
     match (target, away) {
         (None, _) => shown(None),
-        (Some(Target::Fragment(_) | Target::External(_)), _) => follows(None),
+        (Some(Target::Fragment(_) | Target::External(_) | Target::Artifact { .. }), _) => {
+            follows(None)
+        }
         (Some(Target::Local(path)), None) if is_safe_local(path) => follows(Some(path.clone())),
         (Some(Target::Local(path)), None) => shown(Some(format!("Blocked local target: {path}"))),
         (Some(Target::Local(path)), Some(name)) if is_markdown(path) => {
@@ -365,6 +375,9 @@ fn follow_as(
             let id = decoded(&fragment);
             tx.scroll_key_to(format!("{}/{id}", document.view), 0.0);
         }
+        (Some(Target::Artifact { id, state: at }), _) => {
+            crate::asks::artifacts::open(state, id, at, default_browser, tx)
+        }
         (Some(Target::External(url)), _)
             if is_web(&url) && !default_browser && crate::asks::panel::shows_web(state) =>
         {
@@ -402,7 +415,8 @@ pub(crate) type Follow = fn(&mut State, &Document, &str, &mut Tx);
 /// with `follow`, open a web link in the default browser, or copy where it goes.
 pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Follow, tx: &mut Tx) {
     let web = match resolve(&document.path, href) {
-        Some(Target::External(url)) if is_web(&url) => Some(url),
+        Some(Target::External(url)) if is_web(&url) => Some(Target::External(url)),
+        Some(target @ Target::Artifact { .. }) => Some(target),
         _ => None,
     };
     let mut popup = PopupMenu::new()
@@ -417,7 +431,10 @@ pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Fo
         (at.x, at.y),
         move |state: &mut State, picked, tx| match (picked, &web) {
             (Some("open"), _) => follow(state, &document, &href, tx),
-            (Some("open-default"), Some(url)) => {
+            (Some("open-default"), Some(Target::Artifact { id, state: at })) => {
+                crate::asks::artifacts::open_in_browser(state, id, at.as_deref(), tx)
+            }
+            (Some("open-default"), Some(Target::External(url))) => {
                 if let Err(why) = tx.open_url(url) {
                     state
                         .window

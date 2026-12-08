@@ -282,6 +282,7 @@ pub fn bind(
     let wake: rune::Waker = Arc::new(move || woken(Box::new(|_, _| {})));
     deliver(Box::new(move |state, _| {
         state.pictures.start(wake.clone());
+        state.window.asks.feeds.start(wake.clone());
         state.views.sounds.start(wake.clone());
         state.views.scripts.set_waker(wake.clone());
         state.logos.start(wake);
@@ -345,6 +346,7 @@ pub fn bind(
                 picker::reconnected(state, tx);
                 crew::reconnected(state, tx);
                 view::scripts_reconnected(state);
+                state.window.asks.feeds.reconnected();
             }
             if let Some(keymap) = keymap {
                 if let Some(menus) = &state.menus {
@@ -549,6 +551,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     presence::follow(state);
     let expired = shell::expire(state, now, tx) || expired;
     desktop::header_pop::preview_marks(state);
+    let artifacts = asks::artifacts::poll(state);
     let browsed_pages = browser::follow(state, tx);
     let scrolled_chat = chat::follow_scroll(state);
     let launch_tiles = launch_tile::poll(state, now, tx);
@@ -565,6 +568,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || reported
         || recounted
         || browsed_pages
+        || artifacts
         || scrolled_chat
         || told
         || aged

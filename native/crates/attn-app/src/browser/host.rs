@@ -76,6 +76,8 @@ pub enum Heard {
     Alerted { page: PageId },
     /// A Command-click on a link in a page asked to open `url` in the default browser instead.
     OpenExternal { url: String },
+    /// The Asks panel's page loaded `url`, an artifact's address, at the artifact's `version`.
+    Served { url: String, version: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

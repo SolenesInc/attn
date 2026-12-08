@@ -758,6 +758,23 @@ impl World {
         self.exchange(None);
     }
 
+    /// Settles until `done` holds, waiting between tries for the pulse a change beats: for what
+    /// reaches the app or the daemon on a socket of its own, such as an artifact's `/events`.
+    pub fn settle_until(&mut self, what: &str, done: impl Fn(&World) -> bool) {
+        loop {
+            let seen = self.pulse.count();
+            self.settle();
+            if done(self) {
+                return;
+            }
+            assert!(
+                self.pulse.wait_past(seen, STUCK),
+                "nothing changed for {STUCK:?} while waiting for {what}\n{}",
+                self.screen()
+            );
+        }
+    }
+
     /// Runs `cause`, a user action or a change the daemon sends, and records the window for the
     /// motion gate: the app and the daemon finish their exchange before the app's clock moves,
     /// then `secs` of motion play at `hz` frames a second, and the window settles.

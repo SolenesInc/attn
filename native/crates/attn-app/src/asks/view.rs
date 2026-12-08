@@ -17,6 +17,7 @@ use super::inline::Line;
 use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
 use crate::State;
 use crate::desktop::header_pop::{self, Pop, What};
+use crate::keymap::{Focus, Press};
 use crate::markdown::{self, ids, images, links};
 use crate::sidebar::queue;
 use crate::terminal::{Known, Subject};
@@ -160,6 +161,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
     let beside_panel = shown
         .as_deref()
         .and_then(|id| super::panel::view(state, id, scale, t));
+    let artifact_wide = super::panel::wide(state);
     let beside = match beside_panel {
         Some(_) => wide >= RAIL_W + QUESTION_W + PANEL_LEAST,
         None => wide >= BESIDE_LEAST,
@@ -229,12 +231,14 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .push_all(blocks)
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
                 .build(t);
-            let panes = row().w_full().h_full().child(rail);
+            let panes = row().w_full().h_full();
             let panes = match beside_panel {
+                Some(beside) if artifact_wide => panes.child(beside.grow_from(1.0, 0.0)),
                 Some(beside) => panes
+                    .child(rail)
                     .child(reading.grow(0.0).w(question_w).min_w(question_w))
                     .child(beside.grow_from(1.0, 0.0)),
-                None => panes.child(reading.grow_from(1.0, 0.0)),
+                None => panes.child(rail).child(reading.grow_from(1.0, 0.0)),
             };
             (frame, panel.h_full().child(panes))
         }
@@ -257,6 +261,9 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
                 .build(t);
             let shown = match beside_panel {
+                Some(beside) if artifact_wide => {
+                    row().w_full().h_full().child(beside.grow_from(1.0, 0.0))
+                }
                 Some(beside) => row()
                     .w_full()
                     .h_full()
@@ -2280,6 +2287,9 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// The keys Asks takes wherever the keyboard is in it, its panel's terminal too: send, and
 /// the panel's tab chords.
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if super::panel::shows_artifact(state) && artifact_key(state, ev, tx) {
+        return true;
+    }
     let m = ev.mods;
     if ev.key == Key::Enter && (m.cmd || m.ctrl) {
         super::send(state, tx);
@@ -2297,6 +2307,41 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return super::panel::step(state, -1, tx);
     }
     pressed(close_tab_chord()) && super::panel::close_tab(state, tx)
+}
+
+/// The keys an artifact tab gives a meaning in Asks: the key that focuses a desktop's pane gives
+/// the artifact the whole sheet and gives it back, the keys that move between panes move the
+/// keyboard into the artifact and back to the question, and the reload key loads the version
+/// the tab offers.
+fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    use crate::action::Action;
+    let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
+        return false;
+    };
+    match action {
+        Action::TerminalToggleMaximize => {
+            let asks = &mut state.window.asks;
+            asks.artifact_wide = !asks.artifact_wide;
+            if asks.artifact_wide {
+                crate::browser::asks_page_keys_beside(state, super::SHEET);
+                tx.focus(super::SHEET, false);
+            } else {
+                crate::browser::asks_page_lets_go(state);
+                state.window.asks.take_keyboard = true;
+                super::follow(state, tx);
+            }
+            true
+        }
+        Action::TerminalFocusRight => crate::browser::asks_page_takes_keys(state, tx),
+        Action::TerminalFocusLeft => {
+            crate::browser::asks_page_lets_go(state);
+            true
+        }
+        action if crate::keymap::page_key(&action) == Some(crate::keymap::PageKey::Reload) => {
+            super::panel::load_offered(state)
+        }
+        _ => false,
+    }
 }
 
 /// The `?` an agent's row carries for its open asks, with their number past one.

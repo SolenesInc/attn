@@ -299,11 +299,34 @@ fn keep_asks_page(state: &mut State) -> bool {
             true
         }
         (Some(page), true, Some(url)) if page.url != url => {
-            host::with_host(|h| h.navigate(&PageId::Asks, &url));
+            if is_artifact(&page.url) == is_artifact(&url) {
+                host::with_host(|h| h.navigate(&PageId::Asks, &url));
+            } else {
+                host::with_host(|h| h.close(&PageId::Asks));
+                host::forget(&PageId::Asks);
+                host::with_host(|h| h.open(&PageId::Asks, &url));
+                page.shown = None;
+                page.keys_beside = None;
+                browsers.focused.take_if(|f| *f == PageId::Asks);
+            }
             page.url = url;
             true
         }
         _ => false,
+    }
+}
+
+/// Whether `url` is an artifact's, which the page loads with a configuration of its own.
+fn is_artifact(url: &str) -> bool {
+    crate::asks::artifacts::is_page(url)
+}
+
+/// The Asks panel's page told the app where its artifact is: its page address follows, so the
+/// page loads nothing for it.
+fn follow_asks_page(state: &mut State) {
+    let shown = crate::asks::panel::shown_web(state);
+    if let (Some(page), Some(url)) = (state.browser.asks.as_mut(), shown) {
+        page.url = url;
     }
 }
 
@@ -330,8 +353,18 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 url,
             } => changed |= located(state, page, url, tx),
             Heard::Located {
-                page: PageId::Asks, ..
-            } => {}
+                page: PageId::Asks,
+                url,
+            } => {
+                crate::asks::panel::located(state, &url);
+                follow_asks_page(state);
+                changed = true;
+            }
+            Heard::Served { url, version } => {
+                crate::asks::panel::served(state, &url, version);
+                follow_asks_page(state);
+                changed = true;
+            }
             Heard::Focused {
                 page: PageId::Tile(page),
             } => changed |= page_focused(state, page, tx),
@@ -954,6 +987,35 @@ pub(crate) fn claim_keys(keymap: &crate::keymap::Keymap) {
 pub(crate) fn asks_page_lets_go(state: &mut State) {
     if let Some(page) = state.browser.asks.as_mut() {
         page.keys_beside = None;
+    }
+}
+
+/// The Asks panel's page takes the keyboard, as a click in it gives it; false while it does not
+/// show.
+pub(crate) fn asks_page_takes_keys(state: &mut State, tx: &Tx) -> bool {
+    let Some(page) = state
+        .browser
+        .asks
+        .as_mut()
+        .filter(|page| page.shown.is_some())
+    else {
+        return false;
+    };
+    page.keys_beside = tx.focused().map(str::to_owned);
+    state.browser.focused = Some(PageId::Asks);
+    host::with_host(|h| h.focus(&PageId::Asks, true));
+    true
+}
+
+/// The Asks sheet moves its focus to `key`: the panel's page keeps the keyboard it holds.
+pub(crate) fn asks_page_keys_beside(state: &mut State, key: &str) {
+    if let Some(page) = state
+        .browser
+        .asks
+        .as_mut()
+        .filter(|p| p.keys_beside.is_some())
+    {
+        page.keys_beside = Some(key.to_owned());
     }
 }
 

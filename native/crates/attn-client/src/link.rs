@@ -221,6 +221,7 @@ struct Shared {
     system: SystemProbe,
     store: Store,
     client_id: String,
+    daemon: String,
 }
 
 impl Shared {
@@ -298,6 +299,11 @@ impl Shared {
 pub struct Commands(Option<Arc<Shared>>);
 
 impl Commands {
+    /// The address of the daemon the link connects to, such as `127.0.0.1:9849`.
+    pub fn daemon(&self) -> Option<&str> {
+        self.0.as_ref().map(|shared| shared.daemon.as_str())
+    }
+
     pub fn send(&self, command: &impl Serialize) -> Result<(), NotConnected> {
         let shared = self.0.as_ref().ok_or(NotConnected)?;
         shared.send(serde_json::to_string(command).expect("a protocol command serializes"))
@@ -403,6 +409,7 @@ impl Link {
             system: config.system.clone(),
             store: store.clone(),
             client_id: config.client_id.clone(),
+            daemon: config.daemon.clone(),
         });
         let (stop, stopped) = watch::channel(false);
         let task = Task {

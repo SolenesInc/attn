@@ -69,6 +69,7 @@ fn main() -> ExitCode {
     let app = app.on_ready({
         let pages = handle.clone();
         let cookie_jar = attn_app::instance::browser_cookie_jar(&launch.instance.bundle_id);
+        let daemon = format!("127.0.0.1:{}", launch.instance.ws_port);
         move |window| {
             let pages = pages.clone();
             attn_app::browser::mac::install(
@@ -76,6 +77,7 @@ fn main() -> ExitCode {
                 move || pages.wake(),
                 automation,
                 cookie_jar.clone(),
+                daemon.clone(),
             );
         }
     });

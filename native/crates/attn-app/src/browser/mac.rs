@@ -37,6 +37,7 @@ use serde_json::{Map, Value, json};
 use super::{Alert, AlertKind, BrowserHost, Control, Heard, PageId, Placement};
 use crate::keymap::Zoom;
 
+mod artifact;
 mod session_cookies;
 
 /// The agent's page script.
@@ -135,13 +136,16 @@ pub fn adopt_tile_window(key: &str, window: &rune::WindowHandle) {
 
 /// Runs browser tiles' pages in `window`'s content view. `wake` brings the window to a frame,
 /// where it takes what the pages said. A parked automation window keeps its pages drawing.
-/// `cookie_jar` keeps the pages' session cookies from one launch to the next.
+/// `cookie_jar` keeps the pages' session cookies from one launch to the next. Artifacts load from
+/// `daemon`, the address of the app's own daemon.
 pub fn install(
     window: &rune::WindowHandle,
     wake: impl Fn() + 'static,
     automation: bool,
     cookie_jar: Option<std::path::PathBuf>,
+    daemon: String,
 ) {
+    artifact::use_daemon(daemon);
     let Some(content) = content_view(window) else {
         eprintln!("attn-app: browser tiles are off: the window has no content view");
         return;
@@ -186,6 +190,7 @@ struct Shown {
     web: Retained<PageView>,
     location: Retained<LocationWatch>,
     _dialogs: Retained<PageDialogs>,
+    artifact: bool,
 }
 
 impl WebKitHost {
@@ -302,7 +307,13 @@ impl BrowserHost for WebKitHost {
         let clip = PageClip::new(mtm, none);
         clip.setClipsToBounds(true);
         clip.setHidden(true);
-        let web = PageView::new(mtm, page.clone(), none, &self.config);
+        let artifact = crate::asks::artifacts::is_page(url);
+        let config = if artifact {
+            artifact::config(mtm)
+        } else {
+            self.config.clone()
+        };
+        let web = PageView::new(mtm, page.clone(), none, &config);
         if self.unoccluded {
             let _: () = unsafe { msg_send![&*web, _setWindowOcclusionDetectionEnabled: false] };
         }
@@ -320,9 +331,12 @@ impl BrowserHost for WebKitHost {
                 std::ptr::null_mut(),
             );
         }
-        session_cookies::watch(&web);
+        if !artifact {
+            session_cookies::watch(&web);
+        }
         clip.addSubview(&web);
         self.content.addSubview(&clip);
+        artifact::asked(url);
         load(&web, url);
         self.pages.insert(
             page.clone(),
@@ -331,12 +345,14 @@ impl BrowserHost for WebKitHost {
                 web,
                 location,
                 _dialogs: dialogs,
+                artifact,
             },
         );
     }
 
     fn navigate(&mut self, page: &PageId, url: &str) {
         if let Some(web) = self.web(page) {
+            artifact::asked(url);
             load(&web, url);
         }
     }
@@ -374,7 +390,9 @@ impl BrowserHost for WebKitHost {
             shown
                 .web
                 .removeObserver_forKeyPath(&shown.location, ns_string!("URL"));
-            session_cookies::unwatch(&shown.web);
+            if !shown.artifact {
+                session_cookies::unwatch(&shown.web);
+            }
             shown.web.stopLoading();
             shown.web.setUIDelegate(None);
             shown.web.setNavigationDelegate(None);
@@ -1163,6 +1181,8 @@ define_class!(
             if matches!(scheme.as_deref(), Some("http" | "https")) {
                 session_cookies::changed();
                 tell(Heard::Located { page: self.ivars().clone(), url });
+            } else if crate::asks::artifacts::is_page(&url) {
+                tell(Heard::Located { page: self.ivars().clone(), url });
             }
         }
     }
@@ -1267,10 +1287,14 @@ define_class!(
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
         fn webView_decidePolicyForNavigationAction_decisionHandler(
             &self,
-            _webview: &WKWebView,
+            webview: &WKWebView,
             action: &WKNavigationAction,
             decision: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
         ) {
+            if let Some(policy) = artifact::decide(webview, action) {
+                decision.call((policy,));
+                return;
+            }
             let policy = match external_link(action) {
                 Some(url) => {
                     tell(Heard::OpenExternal { url });

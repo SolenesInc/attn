@@ -109,6 +109,24 @@ struct Script {
     /// The daemon `/ws/machine` reaches: the app's machine's own, beside this one that relays the
     /// app to a home elsewhere.
     machine_daemon: Option<SocketAddr>,
+    artifacts: HashMap<String, Artifact>,
+}
+
+/// An artifact the daemon serves: its latest version, whether its agent withdrew it, and the
+/// `/events` streams open on it.
+#[derive(Default)]
+struct Artifact {
+    version: u32,
+    withdrawn: bool,
+    streams: Vec<mpsc::UnboundedSender<Option<String>>>,
+}
+
+impl Artifact {
+    /// Sends `event` on every open stream, or ends them on `None`.
+    fn tell(&mut self, event: Option<String>) {
+        self.streams
+            .retain(|stream| stream.send(event.clone()).is_ok());
+    }
 }
 
 #[derive(Default)]
@@ -181,6 +199,7 @@ impl Daemon {
                 handlers: HashMap::new(),
                 in_turn: HashMap::new(),
                 machine_daemon: None,
+                artifacts: HashMap::new(),
             }),
             log: Mutex::new(Log::default()),
             pulse,
@@ -425,6 +444,40 @@ impl Daemon {
         queue(&self.shared, &open, Out::Text(reply.to_string()));
     }
 
+    /// Publishes version `version` of artifact `id`, as `attn artifact publish` does at the
+    /// home: each `/events` stream open on it hears the version.
+    pub fn publish_artifact(&self, id: &str, version: u32) {
+        let mut script = self.shared.script.lock().unwrap();
+        let artifact = script.artifacts.entry(id.to_owned()).or_default();
+        artifact.version = version;
+        artifact.tell(Some(format!("event: version\ndata: {version}\n\n")));
+    }
+
+    /// Withdraws artifact `id`: its streams hear `withdrawn` and end, and it answers 410 after.
+    pub fn withdraw_artifact(&self, id: &str) {
+        let mut script = self.shared.script.lock().unwrap();
+        let artifact = script.artifacts.entry(id.to_owned()).or_default();
+        artifact.withdrawn = true;
+        let version = artifact.version;
+        artifact.tell(Some(format!("event: withdrawn\ndata: {version}\n\n")));
+        artifact.tell(None);
+    }
+
+    /// Ends every artifact's `/events` streams, as the daemon's stop does.
+    pub fn end_artifact_streams(&self) {
+        let mut script = self.shared.script.lock().unwrap();
+        for artifact in script.artifacts.values_mut() {
+            artifact.tell(None);
+        }
+    }
+
+    /// How many `/events` streams are open on artifact `id`.
+    pub fn artifact_streams(&self, id: &str) -> usize {
+        let script = self.shared.script.lock().unwrap();
+        (script.artifacts.get(id))
+            .map_or(0, |a| a.streams.iter().filter(|s| !s.is_closed()).count())
+    }
+
     /// Hangs up on the app, as a daemon restart does.
     pub fn disconnect(&self) {
         let open = self.shared.log.lock().unwrap().connections.pop();
@@ -661,6 +714,9 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
         );
         let _ = stream.write_all(response.as_bytes()).await;
         return;
+    }
+    if let Some(id) = artifact_host(&head) {
+        return artifact_events(shared, id, &head, stream).await;
     }
     shared.log.lock().unwrap().attempts += 1;
     shared.pulse.beat();
@@ -902,6 +958,64 @@ fn addressed_to_an_ip(head: &[u8]) -> bool {
                 && (host == "localhost" || host.parse::<std::net::IpAddr>().is_ok())
         })
     })
+}
+
+/// The artifact a request's `Host` names, `<id>.localhost`, as the real daemon serves each
+/// artifact on its own origin.
+fn artifact_host(head: &[u8]) -> Option<String> {
+    String::from_utf8_lossy(head).lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        let host = value.trim().split(':').next()?;
+        let id = host.strip_suffix(".localhost")?;
+        (name.eq_ignore_ascii_case("host") && id.starts_with("art-")).then(|| id.to_owned())
+    })
+}
+
+/// Answers an artifact's `/events`: its latest version, then each one published, until it is
+/// withdrawn, the streams end or the app hangs up. Beats the pulse as a stream opens and ends.
+async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut stream: TcpStream) {
+    let (out, mut events) = mpsc::unbounded_channel();
+    let opened = {
+        let mut script = shared.script.lock().unwrap();
+        match script.artifacts.get_mut(&id) {
+            Some(_) if !head.starts_with(b"GET /events ") => Err("404 Not Found"),
+            Some(artifact) if artifact.withdrawn => Err("410 Gone"),
+            Some(artifact) => {
+                artifact.streams.push(out);
+                Ok(artifact.version)
+            }
+            None => Err("404 Not Found"),
+        }
+    };
+    let version = match opened {
+        Ok(version) => version,
+        Err(status) => {
+            let answer = format!("HTTP/1.0 {status}\r\nContent-Length: 0\r\n\r\n");
+            let _ = stream.write_all(answer.as_bytes()).await;
+            return;
+        }
+    };
+    shared.pulse.beat();
+    let first = format!(
+        "HTTP/1.0 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: version\ndata: {version}\n\n"
+    );
+    if stream.write_all(first.as_bytes()).await.is_ok() {
+        let mut read = [0u8; 64];
+        loop {
+            tokio::select! {
+                event = events.recv() => match event {
+                    Some(Some(event)) if stream.write_all(event.as_bytes()).await.is_ok() => {}
+                    _ => break,
+                },
+                n = stream.read(&mut read) => if !matches!(n, Ok(n) if n > 0) {
+                    break;
+                },
+            }
+        }
+    }
+    drop(events);
+    let _ = stream.shutdown().await;
+    shared.pulse.beat();
 }
 
 async fn read_head(stream: &mut TcpStream) -> Option<Vec<u8>> {

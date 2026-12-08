@@ -1,0 +1,305 @@
+//! Artifacts in the Asks panel's page: a configuration of their own whose scheme handler loads
+//! `attn-artifact://<id>/` from the app's daemon, whose storage lives in memory for the app's
+//! run, and whose page stays on its artifact.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::sync::OnceLock;
+
+use objc2::rc::Retained;
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2_foundation::{NSData, NSDictionary, NSHTTPURLResponse, NSObject, NSString, ns_string};
+use objc2_web_kit::{
+    WKNavigationAction, WKNavigationActionPolicy, WKNavigationType, WKURLSchemeHandler,
+    WKURLSchemeTask, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+};
+
+use super::{Heard, tell};
+use crate::asks::artifacts;
+
+static DAEMON: OnceLock<String> = OnceLock::new();
+
+type Task = Retained<ProtocolObject<dyn WKURLSchemeTask>>;
+
+thread_local! {
+    static CONFIG: RefCell<Option<(Retained<WKWebViewConfiguration>, Retained<ArtifactBytes>)>> =
+        const { RefCell::new(None) };
+    /// The loads the handler started and WebKit has not stopped, by the number each started as.
+    static TASKS: RefCell<HashMap<u64, Task>> = RefCell::new(HashMap::new());
+    static STARTED: Cell<u64> = const { Cell::new(0) };
+    /// The artifact the app last asked the page to load, which the page may go to.
+    static ASKED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Artifacts load from the daemon at `daemon`, the app's own.
+pub(super) fn use_daemon(daemon: String) {
+    let _ = DAEMON.set(daemon);
+}
+
+/// The configuration of every artifact page, made once a run, so the pages share one store in
+/// memory: loading a newer version keeps an artifact's storage, and nothing reaches the disk.
+pub(super) fn config(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
+    CONFIG.with_borrow_mut(|slot| {
+        let (config, _) = slot.get_or_insert_with(|| {
+            let config = unsafe { WKWebViewConfiguration::new(mtm) };
+            let bytes = ArtifactBytes::new(mtm);
+            unsafe {
+                config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
+                config.setURLSchemeHandler_forURLScheme(
+                    Some(ProtocolObject::from_ref(&*bytes)),
+                    &NSString::from_str(artifacts::SCHEME),
+                );
+            }
+            (config, bytes)
+        });
+        config.clone()
+    })
+}
+
+/// The app asks the page to load `url`, which the page may then go to.
+pub(super) fn asked(url: &str) {
+    if let Some(page) = artifacts::page(url) {
+        ASKED.with_borrow_mut(|asked| *asked = Some(page.id));
+    }
+}
+
+fn is_artifact_view(web: &WKWebView) -> bool {
+    let scheme = NSString::from_str(artifacts::SCHEME);
+    unsafe { web.configuration().urlSchemeHandlerForURLScheme(&scheme) }.is_some()
+}
+
+fn text_of(url: Option<Retained<objc2_foundation::NSURL>>) -> Option<String> {
+    url.and_then(|url| url.absoluteString())
+        .map(|url| url.to_string())
+}
+
+/// Where an artifact page may go, `None` for any other page: in its main frame within its own
+/// artifact or the one the app asked for; a link the person pressed to the web opens in the
+/// default browser; nothing else.
+pub(super) fn decide(
+    web: &WKWebView,
+    action: &WKNavigationAction,
+) -> Option<WKNavigationActionPolicy> {
+    if !is_artifact_view(web) {
+        return None;
+    }
+    let to = text_of(unsafe { action.request() }.URL()).unwrap_or_default();
+    let main = unsafe { action.targetFrame() }.is_some_and(|frame| unsafe { frame.isMainFrame() });
+    let id_of = |url: &str| artifacts::page(url).map(|page| page.id);
+    let to_id = id_of(&to);
+    let from_id = text_of(unsafe { web.URL() }).and_then(|from| id_of(&from));
+    let asked = ASKED.with_borrow(Clone::clone);
+    let own = to_id.is_some() && (to_id == from_id || to_id == asked);
+    if main && own {
+        return Some(WKNavigationActionPolicy::Allow);
+    }
+    let pressed = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
+    if pressed && crate::markdown::links::is_web(&to) {
+        tell(Heard::OpenExternal { url: to });
+    }
+    Some(WKNavigationActionPolicy::Cancel)
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AttnArtifactBytes"]
+    struct ArtifactBytes;
+
+    unsafe impl NSObjectProtocol for ArtifactBytes {}
+
+    #[allow(non_snake_case)]
+    unsafe impl WKURLSchemeHandler for ArtifactBytes {
+        #[unsafe(method(webView:startURLSchemeTask:))]
+        fn webView_startURLSchemeTask(
+            &self,
+            _web: &WKWebView,
+            task: &ProtocolObject<dyn WKURLSchemeTask>,
+        ) {
+            start(task);
+        }
+
+        #[unsafe(method(webView:stopURLSchemeTask:))]
+        fn webView_stopURLSchemeTask(
+            &self,
+            _web: &WKWebView,
+            task: &ProtocolObject<dyn WKURLSchemeTask>,
+        ) {
+            TASKS.with_borrow_mut(|tasks| tasks.retain(|_, held| !std::ptr::eq(&**held, task)));
+        }
+    }
+);
+
+impl ArtifactBytes {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![Self::alloc(mtm), init] }
+    }
+}
+
+/// What the daemon answered: its status, headers by lower-case name, and body.
+struct Answer {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Answer {
+    fn header(&self, name: &str) -> Option<&str> {
+        (self.headers.iter())
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// Asks the daemon for what the task loads on a thread of its own, and answers the task on the
+/// main thread, where WebKit takes its answers.
+fn start(task: &ProtocolObject<dyn WKURLSchemeTask>) {
+    let request = unsafe { task.request() };
+    let url = text_of(request.URL()).unwrap_or_default();
+    let main = text_of(request.mainDocumentURL()).is_some_and(|main| main == url);
+    let n = STARTED.get() + 1;
+    STARTED.set(n);
+    TASKS.with_borrow_mut(|tasks| tasks.insert(n, task.retain()));
+    let daemon = DAEMON.get().cloned();
+    let asking = url.clone();
+    let spawned = std::thread::Builder::new()
+        .name("artifact-bytes".into())
+        .spawn(move || {
+            let answer = fetch(daemon.as_deref(), &asking);
+            dispatch2::DispatchQueue::main().exec_async(move || finish(n, &asking, main, answer));
+        });
+    if let Err(why) = spawned {
+        finish(n, &url, main, Err(why.to_string()));
+    }
+}
+
+/// Asks the daemon at `daemon` for the artifact address `url`, by the artifact's own origin.
+fn fetch(daemon: Option<&str>, url: &str) -> Result<Answer, String> {
+    let page = artifacts::page(url).ok_or("not an artifact's address")?;
+    let daemon = daemon.ok_or("the app has no daemon")?;
+    let (_, port) = daemon
+        .rsplit_once(':')
+        .ok_or("the daemon's address has no port")?;
+    let rest = &url[artifacts::SCHEME.len() + "://".len() + page.id.len()..];
+    let path = rest
+        .split('#')
+        .next()
+        .filter(|p| !p.is_empty())
+        .unwrap_or("/");
+    let mut socket = TcpStream::connect(daemon).map_err(|why| why.to_string())?;
+    let request = format!(
+        "GET {path} HTTP/1.0\r\nHost: {}.localhost:{port}\r\n\r\n",
+        page.id
+    );
+    socket
+        .write_all(request.as_bytes())
+        .map_err(|why| why.to_string())?;
+    let mut all = Vec::new();
+    socket
+        .read_to_end(&mut all)
+        .map_err(|why| why.to_string())?;
+    let end =
+        (all.windows(4).position(|w| w == b"\r\n\r\n")).ok_or("the daemon's answer ended early")?;
+    let head = String::from_utf8_lossy(&all[..end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let status = (lines.next())
+        .and_then(|line| line.split(' ').nth(1))
+        .and_then(|status| status.parse().ok())
+        .ok_or("the daemon's answer has no status")?;
+    let headers = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned()))
+        .collect();
+    Ok(Answer {
+        status,
+        headers,
+        body: all[end + 4..].to_vec(),
+    })
+}
+
+/// Answers load `n` of `url` unless WebKit stopped it: the artifact as the daemon served it,
+/// with the version a page load pins, or a page that says why there is none.
+fn finish(n: u64, url: &str, main: bool, answer: Result<Answer, String>) {
+    let Some(task) = TASKS.with_borrow_mut(|tasks| tasks.remove(&n)) else {
+        return;
+    };
+    let answer = match answer {
+        Ok(answer) if answer.status == 200 => {
+            let version = answer
+                .header("attn-artifact-version")
+                .and_then(|v| v.parse().ok());
+            if let Some(version) = version.filter(|_| main) {
+                tell(Heard::Served {
+                    url: url.to_owned(),
+                    version,
+                });
+            }
+            answer
+        }
+        Ok(answer) => refusal(&answer),
+        Err(why) => said(&format!("The daemon did not answer: {why}")),
+    };
+    let Some(address) = (unsafe { task.request() }).URL() else {
+        return;
+    };
+    let kept = ["content-type", "content-security-policy"];
+    let pairs: Vec<(Retained<NSString>, Retained<NSString>)> = (answer.headers.iter())
+        .filter(|(name, _)| kept.contains(&name.as_str()))
+        .map(|(name, value)| (NSString::from_str(name), NSString::from_str(value)))
+        .collect();
+    let names: Vec<&NSString> = pairs.iter().map(|(name, _)| &**name).collect();
+    let values: Vec<&NSString> = pairs.iter().map(|(_, value)| &**value).collect();
+    let fields = NSDictionary::from_slices(&names, &values);
+    let Some(response) = NSHTTPURLResponse::initWithURL_statusCode_HTTPVersion_headerFields(
+        NSHTTPURLResponse::alloc(),
+        &address,
+        isize::from(answer.status),
+        Some(ns_string!("HTTP/1.1")),
+        Some(&fields),
+    ) else {
+        return;
+    };
+    unsafe {
+        task.didReceiveResponse(&response);
+        task.didReceiveData(&NSData::with_bytes(&answer.body));
+        task.didFinish();
+    }
+}
+
+/// The page that says why the daemon served no artifact.
+fn refusal(answer: &Answer) -> Answer {
+    let daemon_said = String::from_utf8_lossy(&answer.body).trim().to_owned();
+    match answer.status {
+        410 => said("The agent withdrew this artifact."),
+        404 => said(&format!(
+            "Artifacts are off, or the daemon knows no such artifact: {daemon_said}"
+        )),
+        status => said(&format!(
+            "The daemon could not serve this artifact ({status}): {daemon_said}"
+        )),
+    }
+}
+
+fn said(words: &str) -> Answer {
+    let words = words
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let body = format!(
+        "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><body style=\"font: 13px -apple-system, sans-serif; margin: 24px\"><p>{words}</p>"
+    );
+    Answer {
+        status: 200,
+        headers: vec![
+            ("content-type".into(), "text/html; charset=utf-8".into()),
+            (
+                "content-security-policy".into(),
+                "default-src 'none'; style-src 'unsafe-inline'".into(),
+            ),
+        ],
+        body: body.into_bytes(),
+    }
+}

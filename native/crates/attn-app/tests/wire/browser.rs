@@ -20,11 +20,11 @@ use serde_json::{Value, json};
 
 const DESKTOP: &str = "work/desktop_1";
 const TILE: &str = "tile-browser";
-const START: &str = "https://start.example/";
+pub(super) const START: &str = "https://start.example/";
 
 /// What the window asked of the web engine, in order.
 #[derive(Clone, Debug, PartialEq)]
-enum Asked {
+pub(super) enum Asked {
     Open(String),
     Navigate(String),
     Reload,
@@ -39,7 +39,7 @@ enum Asked {
 
 /// What the window asked of the web engine, by page, in order.
 #[derive(Clone, Default)]
-struct Engine(Rc<RefCell<Vec<(PageId, Asked)>>>);
+pub(super) struct Engine(Rc<RefCell<Vec<(PageId, Asked)>>>);
 
 impl Engine {
     /// What the window asked of the browser tile's page since the last call.
@@ -56,7 +56,7 @@ impl Engine {
         self.of(&page_id())
     }
 
-    fn of(&self, page: &PageId) -> Vec<Asked> {
+    pub(super) fn of(&self, page: &PageId) -> Vec<Asked> {
         (self.0.borrow().iter())
             .filter(|(on, _)| on == page)
             .map(|(_, asked)| asked.clone())
@@ -68,7 +68,7 @@ impl Engine {
         self.shown_of(&page_id())
     }
 
-    fn shown_of(&self, page: &PageId) -> Option<Placement> {
+    pub(super) fn shown_of(&self, page: &PageId) -> Option<Placement> {
         self.of(page)
             .into_iter()
             .rev()
@@ -169,7 +169,7 @@ fn desktop_on(tree: Value, revision: i64, active: &str) -> Desktop {
     }
 }
 
-fn with_browser(url: &str) -> Value {
+pub(super) fn with_browser(url: &str) -> Value {
     row(vec![pane("a"), browser_at(url)])
 }
 
@@ -186,8 +186,14 @@ fn daemon(tree: Value) -> Daemon {
     daemon_with(tree, &[])
 }
 
-fn daemon_with(tree: Value, settings: &[(&str, &str)]) -> Daemon {
-    let daemon = Daemon::scripted().state(InitialStateMessage {
+pub(super) fn daemon_with(tree: Value, settings: &[(&str, &str)]) -> Daemon {
+    daemon_of(initial_state(tree, settings))
+}
+
+/// What the daemon's hello answers: the work profile with agent `s-a` and its desktop laid out
+/// as `tree`, with `settings`.
+pub(super) fn initial_state(tree: Value, settings: &[(&str, &str)]) -> InitialStateMessage {
+    InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![profile()]),
         sessions: Some(vec![Session {
@@ -206,7 +212,12 @@ fn daemon_with(tree: Value, settings: &[(&str, &str)]) -> Daemon {
                 .collect(),
         ),
         ..InitialStateMessage::new()
-    });
+    }
+}
+
+/// A daemon whose hello answers `initial_state` and that stores where browser tiles browse.
+pub(super) fn daemon_of(initial_state: InitialStateMessage) -> Daemon {
+    let daemon = Daemon::scripted().state(initial_state);
     daemon.on("desktop_update_tile", |r| {
         json!({"event": "desktop_update_tile_result", "request_id": r["request_id"], "success": true})
     });
@@ -218,7 +229,7 @@ fn start(url: &str) -> (World, Engine) {
     start_on(daemon(with_browser(url)))
 }
 
-fn start_on(daemon: Daemon) -> (World, Engine) {
+pub(super) fn start_on(daemon: Daemon) -> (World, Engine) {
     let engine = Engine::default();
     browser::use_host(Box::new(Scripted(engine.clone())));
     let mut world = World::start_sized(daemon, (1600.0, 900.0));
@@ -240,7 +251,7 @@ fn arrange(world: &mut World, desktop: Desktop) {
 }
 
 /// The page tells the window something, as WebKit's callbacks do between frames.
-fn page_says(world: &mut World, heard: Heard) {
+pub(super) fn page_says(world: &mut World, heard: Heard) {
     browser::hear(heard);
     world.gesture(|app| app.update(|_, _| {}));
 }
@@ -307,14 +318,14 @@ fn rest(world: &mut World) {
 }
 
 /// The key `action` has by default on this platform.
-fn chord_of(action: Action) -> KeyEvent {
+pub(super) fn chord_of(action: Action) -> KeyEvent {
     match Keymap::from_setting(None, attn_testkit::platform()).binding(&action) {
         Some(Binding::Chord(chord)) => key_event(&chord),
         other => panic!("{action:?} has no single chord: {other:?}"),
     }
 }
 
-fn press(world: &mut World, action: Action) {
+pub(super) fn press(world: &mut World, action: Action) {
     let ev = chord_of(action);
     world.gesture(|app| app.key(ev));
 }
