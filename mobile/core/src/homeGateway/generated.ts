@@ -158,10 +158,11 @@ export enum HomeGatewayArtifactCloseCmd {
 }
 
 export interface HomeGatewayArtifactComment {
-    box:   Box;
-    path:  string;
-    text:  string;
-    words: string;
+    box:     Box;
+    path:    string;
+    text:    string;
+    version: number;
+    words:   string;
     [property: string]: any;
 }
 
@@ -178,7 +179,6 @@ export interface HomeGatewayArtifactCommentCommand {
     cmd:         HomeGatewayArtifactCommentCommandCmd;
     comments:    CommentElement[];
     request_id:  string;
-    version:     number;
     window:      Window;
     [property: string]: any;
 }
@@ -188,10 +188,11 @@ export enum HomeGatewayArtifactCommentCommandCmd {
 }
 
 export interface CommentElement {
-    box:   Box;
-    path:  string;
-    text:  string;
-    words: string;
+    box:     Box;
+    path:    string;
+    text:    string;
+    version: number;
+    words:   string;
     [property: string]: any;
 }
 
@@ -2434,6 +2435,7 @@ const typeMap: any = {
         { json: "box", js: "box", typ: r("Box") },
         { json: "path", js: "path", typ: "" },
         { json: "text", js: "text", typ: "" },
+        { json: "version", js: "version", typ: 0 },
         { json: "words", js: "words", typ: "" },
     ], "any"),
     "Box": o([
@@ -2447,13 +2449,13 @@ const typeMap: any = {
         { json: "cmd", js: "cmd", typ: r("HomeGatewayArtifactCommentCommandCmd") },
         { json: "comments", js: "comments", typ: a(r("CommentElement")) },
         { json: "request_id", js: "request_id", typ: "" },
-        { json: "version", js: "version", typ: 0 },
         { json: "window", js: "window", typ: r("Window") },
     ], "any"),
     "CommentElement": o([
         { json: "box", js: "box", typ: r("Box") },
         { json: "path", js: "path", typ: "" },
         { json: "text", js: "text", typ: "" },
+        { json: "version", js: "version", typ: 0 },
         { json: "words", js: "words", typ: "" },
     ], "any"),
     "Window": o([

@@ -145,7 +145,9 @@ const Pick = Schema.Struct({
 })
 type Pick = typeof Pick.Type
 
-const Comment = Schema.Struct({ ...Pick.fields, words: Schema.String })
+const Picked = Schema.Struct({ ...Pick.fields, version: Schema.Finite })
+
+const Comment = Schema.Struct({ ...Picked.fields, words: Schema.String })
 
 const decodePageMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ nonce: Schema.String, pick: Pick })),
@@ -157,7 +159,6 @@ export class SendArtifactComments extends Command.Service<SendArtifactComments>(
     args: {
       pairingId: Schema.String,
       artifactId: Schema.String,
-      version: Schema.Finite,
       comments: Schema.NonEmptyArray(Comment),
     },
     success: AppMessage,
@@ -166,14 +167,19 @@ export class SendArtifactComments extends Command.Service<SendArtifactComments>(
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, artifactId, version, comments }) =>
+      return ({ pairingId, artifactId, comments }) =>
         phone
           .request(pairingId, {
             cmd: 'artifact_comment',
             artifact_id: artifactId,
-            version,
             window: comments[comments.length - 1].window,
-            comments: comments.map(({ text, path, box, words }) => ({ text, path, box, words })),
+            comments: comments.map(({ version, text, path, box, words }) => ({
+              version,
+              text,
+              path,
+              box,
+              words,
+            })),
           })
           .pipe(
             Effect.match({
@@ -256,10 +262,9 @@ export const Artifact = Native.component({
     receiver: Schema.Boolean,
     panel: Panel,
     armed: Schema.Boolean,
-    picked: Schema.NullOr(Pick),
+    picked: Schema.NullOr(Picked),
     words: Schema.String,
     batch: Schema.Array(Comment),
-    batchVersion: Schema.NullOr(Schema.Finite),
     sending: Schema.Boolean,
     commentFailure: Schema.String,
   }),
@@ -279,7 +284,6 @@ export const Artifact = Native.component({
       picked: null,
       words: '',
       batch: [],
-      batchVersion: null,
       sending: false,
       commentFailure: '',
     }).run(mounted),
@@ -343,48 +347,43 @@ export const Artifact = Native.component({
         return $.model.panel === 'comments' && $.model.picked === null ? arm() : $.model
       case 'HeardArtifactPage': {
         const heard = decodePageMessage(message.data)
+        const shown = $.model.shown
         if (
           Option.isNone(heard) ||
-          heard.value.nonce !== $.model.shown?.nonce ||
+          shown === null ||
+          heard.value.nonce !== shown.nonce ||
           !$.model.armed ||
           $.model.panel !== 'comments'
         )
           return $.model
-        return $.evolve({ armed: false, picked: heard.value.pick, words: '' })
+        return $.evolve({ armed: false, picked: { ...heard.value.pick, version: shown.version }, words: '' })
       }
       case 'UpdatedCommentWords':
         return $.evolve({ words: message.value })
       case 'PressedAddComment': {
         const { picked, words } = $.model
         if (picked === null || words.trim() === '') return $.model
-        return arm({
-          batch: [...$.model.batch, { ...picked, words: words.trim() }],
-          batchVersion: $.model.batchVersion ?? $.model.shown?.version ?? null,
-        })
+        return arm({ batch: [...$.model.batch, { ...picked, words: words.trim() }] })
       }
       case 'PressedPickAgain':
         return arm()
-      case 'PressedRemoveComment': {
-        const batch = $.model.batch.filter((_, index) => index !== message.index)
-        return $.evolve({ batch, batchVersion: batch.length === 0 ? null : $.model.batchVersion })
-      }
+      case 'PressedRemoveComment':
+        return $.evolve({ batch: (batch) => batch.filter((_, index) => index !== message.index) })
       case 'PressedSendComments': {
         const [first, ...rest] = $.model.batch
-        const version = $.model.batchVersion
-        if ($.model.sending || version === null || first === undefined) return $.model
+        if ($.model.sending || first === undefined) return $.model
         return $.evolve({ sending: true, commentFailure: '' }).run(
           SendArtifactComments.make({
             pairingId: $.props.pairingId,
             artifactId: $.props.artifactId,
-            version,
             comments: [first, ...rest],
           }),
         )
       }
       case 'SucceededSendComments':
         return $.model.panel === 'comments'
-          ? leaveComments({ sending: false, batch: [], batchVersion: null, panel: 'none' })
-          : $.evolve({ sending: false, batch: [], batchVersion: null })
+          ? leaveComments({ sending: false, batch: [], panel: 'none' })
+          : $.evolve({ sending: false, batch: [] })
       case 'FailedSendComments':
         return $.evolve({ sending: false, commentFailure: message.message })
       default: {

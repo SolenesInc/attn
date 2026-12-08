@@ -85,6 +85,9 @@ type HomeGatewayArtifactComment struct {
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
 
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
 	// Words corresponds to the JSON schema field "words".
 	Words string `json:"words"`
 }
@@ -101,9 +104,6 @@ type HomeGatewayArtifactCommentCommand struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
 
 	// Window corresponds to the JSON schema field "window".
 	Window HomeGatewayArtifactWindow `json:"window"`

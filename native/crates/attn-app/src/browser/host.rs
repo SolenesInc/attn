@@ -36,11 +36,10 @@ pub trait BrowserHost {
     /// Runs an agent's action on the page. The answer comes back through [`hear`] as
     /// [`Heard::Answered`].
     fn control(&mut self, page: &PageId, request: Control);
-    /// Arms one pick in the page's artifact, clearing the element an earlier pick outlined: the
-    /// next element the person clicks is outlined and comes back as [`Heard::Picked`]. Unarmed,
-    /// it clears the outline and no click picks.
-    fn pick(&mut self, page: &PageId, armed: bool) {
-        let _ = (page, armed);
+    /// Tells the pick layer of the page's artifact what to do; the layer keeps it until told
+    /// otherwise, and asks again through [`Heard::PickLayerLoaded`] each time a document loads.
+    fn pick(&mut self, page: &PageId, layer: PickLayer) {
+        let _ = (page, layer);
     }
     /// The app quits: before the process ends, the engine keeps what the pages carry to the
     /// next launch.
@@ -84,8 +83,23 @@ pub enum Heard {
     OpenExternal { url: String },
     /// The Asks panel's page loaded `url`, an artifact's address, at the artifact's `version`.
     Served { url: String, version: u32 },
-    /// The person clicked an element of the page's artifact while a pick was armed.
+    /// The person clicked an element of the page's artifact while its pick layer was armed.
     Picked { page: PageId, pick: Pick },
+    /// The pick layer of a new document of the page's artifact loaded, doing nothing until the
+    /// app tells it what to do.
+    PickLayerLoaded { page: PageId },
+}
+
+/// What the pick layer of an artifact does, as the app alone decides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickLayer {
+    /// No click picks and nothing is outlined.
+    Off,
+    /// Each click the person makes reaches only the layer, which outlines the element under it
+    /// and reports it as a pick.
+    Armed,
+    /// No click picks, and the element picked last stays outlined.
+    Held,
 }
 
 /// The element a pick found: its visible text, a short CSS path to it, its box and the size of

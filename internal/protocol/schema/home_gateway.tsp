@@ -567,20 +567,20 @@ model HomeGatewayArtifactWindow {
 // text, path and box are the picked element's as the artifact's page reported
 // them; words are what the user typed in the phone's own box.
 model HomeGatewayArtifactComment {
+  version: int32;
   text: string;
   path: string;
   box: HomeGatewayArtifactBox;
   words: string;
 }
 
-// Since api 19: the user's comments on spots of version of an artifact, seen
-// in window. The home types them as one message to the artifact's receiver and
+// Since api 19: the user's comments on spots of versions of an artifact, each
+// on the version it was picked on, seen in window. The home types them as one message to the artifact's receiver and
 // answers artifact_comment_result; error is absent on success.
 model HomeGatewayArtifactCommentCommand {
   cmd: "artifact_comment";
   request_id: string;
   artifact_id: string;
-  version: int32;
   window: HomeGatewayArtifactWindow;
   comments: HomeGatewayArtifactComment[];
 }

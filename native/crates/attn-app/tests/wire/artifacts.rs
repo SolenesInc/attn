@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use attn_app::Action;
-use attn_app::browser::{Heard, PageId, Pick};
+use attn_app::browser::{Heard, PageId, Pick, PickLayer};
 use attn_testkit::{Daemon, Target, World};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -325,14 +325,18 @@ fn start_commenting() -> (World, Engine) {
     (world, engine)
 }
 
-/// Whether the app armed (true) or cleared (false) a pick in the panel's page, in order.
-fn picks(engine: &Engine) -> Vec<bool> {
+/// What the app told the pick layer of the panel's page, in order.
+fn picks(engine: &Engine) -> Vec<PickLayer> {
     (engine.of(&PageId::Asks).into_iter())
         .filter_map(|asked| match asked {
-            Asked::Pick(armed) => Some(armed),
+            Asked::Pick(layer) => Some(layer),
             _ => None,
         })
         .collect()
+}
+
+fn layer(engine: &Engine) -> Option<PickLayer> {
+    picks(engine).last().copied()
 }
 
 fn chip() -> Pick {
@@ -364,6 +368,11 @@ fn picked(world: &mut World, pick: Pick) {
     world.settle();
 }
 
+fn layer_loads(world: &mut World) {
+    page_says(world, Heard::PickLayerLoaded { page: PageId::Asks });
+    world.settle();
+}
+
 fn focused(world: &World) -> Option<String> {
     world.screen().focused().and_then(|n| n.key)
 }
@@ -372,8 +381,7 @@ fn said(world: &World, key: &str) -> Option<String> {
     world.screen().find(Target::key(key)).and_then(|n| n.name)
 }
 
-fn write(world: &mut World, words: &str) {
-    world.gesture(|app| app.type_text(words));
+fn enter(world: &mut World) {
     world.gesture(|app| {
         app.key(KeyEvent {
             key: Key::Enter,
@@ -383,26 +391,42 @@ fn write(world: &mut World, words: &str) {
     world.settle();
 }
 
-fn answer_comments(world: &World, error: Option<&str>) {
-    let error = error.map(str::to_owned);
-    world.daemon.on("artifact_comment", move |r: &Value| {
-        let mut reply = json!({"event": "artifact_comment_result", "request_id": r["request_id"], "success": error.is_none()});
-        if let Some(error) = &error {
-            reply["error"] = json!(error);
-        }
-        vec![reply]
-    });
+fn write(world: &mut World, words: &str) {
+    world.gesture(|app| app.type_text(words));
+    enter(world);
+}
+
+fn comment_on(world: &mut World) {
+    world.gesture(|app| app.click(Target::key(COMMENT)));
+    world.settle();
+}
+
+fn result(request: &Value, error: Option<&str>) -> Value {
+    let mut reply = json!({"event": "artifact_comment_result", "request_id": request["request_id"], "success": error.is_none()});
+    if let Some(error) = error {
+        reply["error"] = json!(error);
+    }
+    reply
 }
 
 #[test]
-fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command() {
+fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command_each_with_its_version()
+ {
     let (mut world, engine) = start_commenting();
-    world.gesture(|app| app.click(Target::key(COMMENT)));
-    world.settle();
-    assert_eq!(picks(&engine), [true], "comment mode arms one pick");
+    comment_on(&mut world);
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Armed),
+        "comment mode arms the layer"
+    );
     assert!(!shows(&world, WORDS), "no box before a pick");
 
     picked(&mut world, chip());
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Held),
+        "the pick stays outlined"
+    );
     assert_eq!(
         focused(&world).as_deref(),
         Some(WORDS),
@@ -413,12 +437,28 @@ fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command(
         Some("On “oma ×3”")
     );
     write(&mut world, "what is the x2, x3 in the machines?");
-    assert_eq!(picks(&engine), [true, true], "adding arms the next pick");
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Armed),
+        "adding arms the layer again"
+    );
     assert_eq!(
         said(&world, "asks.panel.artifact.comment.0.said").as_deref(),
         Some("1. On “oma ×3”: what is the x2, x3 in the machines?")
     );
 
+    world.daemon.publish_artifact(ID, 2);
+    world.settle_until("the panel offers version 2", |w| shows(w, LOAD));
+    world.gesture(|app| app.click(Target::key(LOAD)));
+    world.settle();
+    layer_loads(&mut world);
+    page_says(
+        &mut world,
+        Heard::Served {
+            url: page("v/2#b"),
+            version: 2,
+        },
+    );
     picked(&mut world, heading());
     world.gesture(|app| app.type_text("make the heading smaller"));
     world.gesture(|app| app.click(Target::key(ADD)));
@@ -428,22 +468,23 @@ fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command(
         "nothing goes before Send"
     );
 
-    answer_comments(&world, None);
     world.gesture(|app| app.click(Target::key(SEND)));
-    world.settle_until("the comments are sent", |w| !shows(w, SEND));
+    world.settle();
     let sent = world.daemon.sent_of("artifact_comment");
     assert_eq!(sent.len(), 1, "one command for the batch");
     assert_eq!(sent[0]["artifact_id"], ID);
-    assert_eq!(sent[0]["version"], 1);
     assert_eq!(sent[0]["window"], json!({"width": 1100, "height": 813}));
     assert_eq!(
         sent[0]["comments"],
         json!([
-            {"text": "oma ×3", "path": "div.as > span.mchips > span.mchip", "box": {"x": 694, "y": 380, "width": 54, "height": 18}, "words": "what is the x2, x3 in the machines?"},
-            {"text": "Two layouts", "path": "body > h1", "box": {"x": 8, "y": 16, "width": 1084, "height": 37}, "words": "make the heading smaller"},
-        ])
+            {"version": 1, "text": "oma ×3", "path": "div.as > span.mchips > span.mchip", "box": {"x": 694, "y": 380, "width": 54, "height": 18}, "words": "what is the x2, x3 in the machines?"},
+            {"version": 2, "text": "Two layouts", "path": "body > h1", "box": {"x": 8, "y": 16, "width": 1084, "height": 37}, "words": "make the heading smaller"},
+        ]),
+        "each comment names the version it was picked on"
     );
-    assert_eq!(picks(&engine).last(), Some(&false), "the outline clears");
+    world.daemon.reply_to(&sent[0], result(&sent[0], None));
+    world.settle_until("the comments are sent", |w| !shows(w, SEND));
+    assert_eq!(layer(&engine), Some(PickLayer::Off), "the outline clears");
     assert!(shows(&world, COMMENT), "comment mode ends");
 }
 
@@ -455,17 +496,21 @@ fn a_pick_attn_did_not_arm_is_ignored_and_nothing_reaches_the_daemon() {
         !shows(&world, WORDS),
         "a pick outside comment mode opens no box"
     );
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Off),
+        "the layer hears it picks nothing"
+    );
 
-    world.gesture(|app| app.click(Target::key(COMMENT)));
-    world.settle();
+    comment_on(&mut world);
     picked(&mut world, chip());
     picked(&mut world, heading());
     assert_eq!(
         said(&world, "asks.panel.artifact.comment.on").as_deref(),
         Some("On “oma ×3”"),
-        "one pick for each time attn arms one"
+        "one pick for each time attn arms the layer"
     );
-    assert_eq!(picks(&engine), [true]);
+    assert_eq!(layer(&engine), Some(PickLayer::Held));
 
     world.gesture(|app| {
         app.key(KeyEvent {
@@ -475,22 +520,88 @@ fn a_pick_attn_did_not_arm_is_ignored_and_nothing_reaches_the_daemon() {
     });
     world.settle();
     assert!(!shows(&world, WORDS), "Escape leaves comment mode");
-    assert_eq!(picks(&engine), [true, false]);
+    assert_eq!(layer(&engine), Some(PickLayer::Off));
     picked(&mut world, heading());
     assert!(!shows(&world, WORDS));
     assert!(world.daemon.sent_of("artifact_comment").is_empty());
 }
 
 #[test]
-fn a_refused_send_keeps_the_comments_and_says_why() {
-    let (mut world, _engine) = start_commenting();
-    press(&mut world, Action::NotebookComment);
+fn adding_a_comment_with_no_words_keeps_the_pick_and_the_box() {
+    let (mut world, engine) = start_commenting();
+    comment_on(&mut world);
+    picked(&mut world, chip());
+    enter(&mut world);
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(WORDS),
+        "Enter in an empty box keeps the keyboard there"
+    );
+    world.gesture(|app| app.click(Target::key(ADD)));
     world.settle();
+    assert!(
+        !shows(&world, "asks.panel.artifact.comment.0"),
+        "nothing gathered"
+    );
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Held),
+        "the layer still holds the pick"
+    );
+    world.gesture(|app| app.click(Target::key(WORDS)));
+    write(&mut world, "what is the x2?");
+    assert!(shows(&world, "asks.panel.artifact.comment.0"));
+    assert_eq!(layer(&engine), Some(PickLayer::Armed));
+}
+
+#[test]
+fn a_new_document_of_the_artifact_hears_from_the_app_what_its_layer_does() {
+    let (mut world, engine) = start_commenting();
+    layer_loads(&mut world);
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Off),
+        "outside comment mode it picks nothing"
+    );
+
+    comment_on(&mut world);
+    let told = picks(&engine).len();
+    layer_loads(&mut world);
+    assert_eq!(picks(&engine).len(), told + 1);
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Armed),
+        "a reload in comment mode arms it again"
+    );
+
+    picked(&mut world, chip());
+    layer_loads(&mut world);
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Held),
+        "a pick being written stays held"
+    );
+}
+
+#[test]
+fn a_pick_during_a_send_is_ignored_and_a_refusal_arms_the_layer_again() {
+    let (mut world, engine) = start_commenting();
+    comment_on(&mut world);
     picked(&mut world, chip());
     write(&mut world, "what is the x2?");
-    let why = "the session that published it has ended, so no agent receives your comments on artifact art-m0qake";
-    answer_comments(&world, Some(why));
     world.gesture(|app| app.click(Target::key(SEND)));
+    world.settle();
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Off),
+        "nothing picks while the comments go"
+    );
+    picked(&mut world, heading());
+    assert!(!shows(&world, WORDS), "a pick during the send opens no box");
+
+    let why = "the session that published it has ended, so no agent receives your comments on artifact art-m0qake";
+    let sent = world.daemon.sent_of("artifact_comment");
+    world.daemon.reply_to(&sent[0], result(&sent[0], Some(why)));
     world.settle_until("the refusal shows", |w| {
         shows(w, "asks.panel.artifact.comment.refused")
     });
@@ -502,7 +613,41 @@ fn a_refused_send_keeps_the_comments_and_says_why() {
         shows(&world, "asks.panel.artifact.comment.0"),
         "the comment stays"
     );
-    assert!(shows(&world, SEND), "to send again");
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Armed),
+        "the layer picks again"
+    );
+    picked(&mut world, heading());
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.on").as_deref(),
+        Some("On “Two layouts”")
+    );
+}
+
+#[test]
+fn the_key_that_comments_on_a_selection_turns_comment_mode_on_and_off_on_an_artifact_tab() {
+    let (mut world, engine) = start_commenting();
+    press(&mut world, Action::NotebookComment);
+    world.settle();
+    assert_eq!(layer(&engine), Some(PickLayer::Armed), "from the question");
+    press(&mut world, Action::NotebookComment);
+    world.settle();
+    assert_eq!(layer(&engine), Some(PickLayer::Off));
+
+    press(&mut world, Action::TerminalFocusRight);
+    assert_eq!(
+        engine.of(&PageId::Asks).last(),
+        Some(&Asked::Focus(true)),
+        "the keyboard is in the artifact"
+    );
+    press(&mut world, Action::NotebookComment);
+    world.settle();
+    assert_eq!(
+        layer(&engine),
+        Some(PickLayer::Armed),
+        "and from the artifact"
+    );
 }
 
 #[test]

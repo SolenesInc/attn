@@ -1,8 +1,9 @@
 //! Artifacts in the Asks panel's page: a configuration of their own whose scheme handler loads
 //! `attn-artifact://<id>/` from the app's daemon, whose storage lives in memory for the app's
 //! run, and whose page stays on its artifact. A pick layer runs in a content world of its own,
-//! which the artifact's script cannot reach: armed by the app, it shields the page from the
-//! person's next click and reports the element under it.
+//! which the artifact's script cannot reach: it does only what the app last told it, which it
+//! asks for each time a document loads, and while armed it shields the page from the person's
+//! clicks and reports the element under each.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -24,7 +25,7 @@ use objc2_web_kit::{
 };
 
 use super::{Heard, PageView, tell};
-use crate::browser::Pick;
+use crate::browser::{Pick, PickLayer};
 
 const PICK_JS: &str = include_str!("pick.js");
 const PICK_WORLD: &str = "attn-artifact-comments";
@@ -101,12 +102,12 @@ fn pick_world(mtm: MainThreadMarker) -> Retained<WKContentWorld> {
     unsafe { WKContentWorld::worldWithName(&NSString::from_str(PICK_WORLD), mtm) }
 }
 
-/// Arms one pick in the artifact page `web`, or clears the element a pick outlined.
-pub(super) fn pick(web: &WKWebView, armed: bool, mtm: MainThreadMarker) {
-    let call = if armed {
-        "window.__attnPick?.arm()"
-    } else {
-        "window.__attnPick?.clear()"
+/// Tells the pick layer of the artifact page `web` what to do.
+pub(super) fn pick(web: &WKWebView, layer: PickLayer, mtm: MainThreadMarker) {
+    let call = match layer {
+        PickLayer::Off => "window.__attnPick?.set('off')",
+        PickLayer::Armed => "window.__attnPick?.set('armed')",
+        PickLayer::Held => "window.__attnPick?.set('held')",
     };
     unsafe {
         web.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
@@ -119,7 +120,19 @@ pub(super) fn pick(web: &WKWebView, armed: bool, mtm: MainThreadMarker) {
     }
 }
 
-/// What the pick layer reports, as JSON.
+/// What the pick layer says, as JSON: that it loaded, or the element a click picked.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Said {
+    Loaded {
+        #[serde(rename = "loaded")]
+        _loaded: bool,
+    },
+    Picked {
+        pick: Reported,
+    },
+}
+
 #[derive(serde::Deserialize)]
 struct Reported {
     text: String,
@@ -143,7 +156,7 @@ define_class!(
             let Some(said) = body.downcast_ref::<NSString>().map(NSString::to_string) else {
                 return;
             };
-            let Ok(reported) = serde_json::from_str::<Reported>(&said) else {
+            let Ok(said) = serde_json::from_str::<Said>(&said) else {
                 return;
             };
             let Some(web) = (unsafe { message.webView() }) else {
@@ -152,15 +165,18 @@ define_class!(
             let Ok(web) = web.downcast::<PageView>() else {
                 return;
             };
-            let pick = Pick {
-                text: reported.text,
-                path: reported.path,
-                rect: reported.rect,
-                window: reported.window,
-            };
-            tell(Heard::Picked {
-                page: web.ivars().clone(),
-                pick,
+            let page = web.ivars().clone();
+            tell(match said {
+                Said::Loaded { .. } => Heard::PickLayerLoaded { page },
+                Said::Picked { pick } => Heard::Picked {
+                    page,
+                    pick: Pick {
+                        text: pick.text,
+                        path: pick.path,
+                        rect: pick.rect,
+                        window: pick.window,
+                    },
+                },
             });
         }
     }

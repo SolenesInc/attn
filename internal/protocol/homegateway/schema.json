@@ -140,11 +140,17 @@
       "text": {
         "type": "string"
       },
+      "version": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
       "words": {
         "type": "string"
       }
     },
     "required": [
+      "version",
       "text",
       "path",
       "box",
@@ -170,11 +176,6 @@
       "request_id": {
         "type": "string"
       },
-      "version": {
-        "maximum": 2147483647,
-        "minimum": -2147483648,
-        "type": "integer"
-      },
       "window": {
         "$ref": "HomeGatewayArtifactWindow.json"
       }
@@ -183,7 +184,6 @@
       "cmd",
       "request_id",
       "artifact_id",
-      "version",
       "window",
       "comments"
     ],

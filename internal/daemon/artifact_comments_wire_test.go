@@ -18,19 +18,19 @@ import (
 )
 
 var launcherComments = []protocol.ArtifactComment{
-	{Text: "oma ×3", Path: "div.as > span.mchips > span.mchip", Box: protocol.ArtifactBox{X: 694, Y: 380, Width: 54, Height: 18}, Words: "what is the x2, x3 in the machines?"},
-	{Text: "  ", Path: "div.q > div.qbox > input#qin", Box: protocol.ArtifactBox{X: 308, Y: 248, Width: 670, Height: 20}, Words: "positioning of form fields seems misaligned\nthe buttons too"},
+	{Version: 1, Text: "oma ×3", Path: "div.as > span.mchips > span.mchip", Box: protocol.ArtifactBox{X: 694, Y: 380, Width: 54, Height: 18}, Words: "what is the x2, x3 in the machines?"},
+	{Version: 2, Text: "  ", Path: "div.q > div.qbox > input#qin", Box: protocol.ArtifactBox{X: 308, Y: 248, Width: 670, Height: 20}, Words: "positioning of form fields seems misaligned\nthe buttons too"},
 }
 
-const launcherCommentsMessage = "The user commented on artifact launcher (version 1), seen in a 1100×813 window:\n\n" +
-	"1. On “oma ×3” (div.as > span.mchips > span.mchip, 54×18 at 694,380): what is the x2, x3 in the machines?\n" +
-	"2. On an element with no text (div.q > div.qbox > input#qin, 670×20 at 308,248):\n   > positioning of form fields seems misaligned\n   > the buttons too"
+const launcherCommentsMessage = "The user commented on artifact launcher, seen in a 1100×813 window:\n\n" +
+	"1. On “oma ×3” in version 1 (div.as > span.mchips > span.mchip, 54×18 at 694,380): what is the x2, x3 in the machines?\n" +
+	"2. On an element with no text in version 2 (div.q > div.qbox > input#qin, 670×20 at 308,248):\n   > positioning of form fields seems misaligned\n   > the buttons too"
 
 func commentFromApp(app *testworld.Peer, id string, comments []protocol.ArtifactComment) protocol.ArtifactCommentResultMessage {
 	app.T.Helper()
 	requestID := uuid.NewString()
 	return testworld.Request(app, protocol.ArtifactCommentMessage{
-		Cmd: protocol.CmdArtifactComment, RequestID: requestID, ArtifactID: id, Version: 1,
+		Cmd: protocol.CmdArtifactComment, RequestID: requestID, ArtifactID: id,
 		Window: protocol.ArtifactWindow{Width: 1100, Height: 813}, Comments: comments,
 	}, protocol.EventArtifactCommentResult, func(r protocol.ArtifactCommentResultMessage) bool { return r.RequestID == requestID })
 }
@@ -39,9 +39,9 @@ func (p *testPhone) comment(id string, words string) homegateway.HomeGatewayArti
 	p.t.Helper()
 	requestID := uuid.NewString()
 	frame := p.request(homegateway.HomeGatewayArtifactCommentCommand{
-		Cmd: "artifact_comment", RequestID: requestID, ArtifactID: id, Version: 1,
+		Cmd: "artifact_comment", RequestID: requestID, ArtifactID: id,
 		Window:   homegateway.HomeGatewayArtifactWindow{Width: 390, Height: 760},
-		Comments: []homegateway.HomeGatewayArtifactComment{{Text: "Two layouts", Path: "body > p", Box: homegateway.HomeGatewayArtifactBox{X: 8, Y: 16, Width: 374, Height: 18}, Words: words}},
+		Comments: []homegateway.HomeGatewayArtifactComment{{Version: 1, Text: "Two layouts", Path: "body > p", Box: homegateway.HomeGatewayArtifactBox{X: 8, Y: 16, Width: 374, Height: 18}, Words: words}},
 	}, requestID)
 	var result homegateway.HomeGatewayArtifactCommentResult
 	if err := json.Unmarshal(frame, &result); err != nil || result.Event != "artifact_comment_result" {
@@ -103,9 +103,9 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 		awaitClaudeAtItsPrompt(app, id)
 		return id, run
 	}
-	publish := func(session, name string) string {
+	publish := func(session, name, page string) string {
 		t.Helper()
-		published, err := a.publish(session, name+".html", "<!doctype html><p>Two layouts</p>", nil)
+		published, err := a.publish(session, name+".html", page, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +119,8 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 		t.Fatal(err)
 	}
 	w.Launched(string(first.SessionID))
-	launcher := publish(string(first.SessionID), "launcher")
+	launcher := publish(string(first.SessionID), "launcher", "<!doctype html><p>Two layouts</p>")
+	publish(string(first.SessionID), "launcher", "<!doctype html><p>Two layouts, closer</p>")
 	handover := delegateAtSeed("caller", cwd, seed)
 	handover.Assignment.Handover = &protocol.DelegateHandover{}
 	second, err := cli.Delegate(handover)
@@ -139,7 +140,7 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	}
 
 	notes, notesRun := start()
-	board := publish(notes, "board")
+	board := publish(notes, "board", "<!doctype html><p>Two layouts</p>")
 	phone := connectPhone(t, w, "phone", app.SelectedProfile())
 	phone.welcomed()
 	if !phone.receiverOf(board) || streamedReceiver(t, w, board) != "true" {
@@ -161,7 +162,7 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	if result := phone.comment(board, "still too big"); result.Error == nil || !strings.Contains(*result.Error, "has ended") {
 		t.Fatalf("commenting with no receiver from the phone answered %+v, want a refusal saying the publisher ended", result)
 	}
-	if result := commentFromApp(app, board, launcherComments); result.Success || !strings.Contains(protocol.Deref(result.Error), "no agent receives your comments") {
+	if result := commentFromApp(app, board, launcherComments[:1]); result.Success || !strings.Contains(protocol.Deref(result.Error), "no agent receives your comments") {
 		t.Fatalf("commenting with no receiver from the app answered %+v, want a refusal", result)
 	}
 

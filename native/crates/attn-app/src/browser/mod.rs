@@ -23,8 +23,8 @@ use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 
 pub use host::{
-    Alert, AlertKind, BrowserHost, Control, Heard, PageEdit, PageId, Pick, Placement, claims_key,
-    hear, hosts_pages, page_alert, page_edit, quit, use_host,
+    Alert, AlertKind, BrowserHost, Control, Heard, PageEdit, PageId, Pick, PickLayer, Placement,
+    claims_key, hear, hosts_pages, page_alert, page_edit, quit, use_host,
 };
 pub(crate) use view::{address_input, page_area, page_slot};
 
@@ -363,16 +363,21 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             Heard::Served { url, version } => {
                 crate::asks::panel::served(state, &url, version);
                 follow_asks_page(state);
-                crate::asks::comments::reloaded(state);
                 changed = true;
             }
             Heard::Picked {
                 page: PageId::Asks,
                 pick,
             } => changed |= crate::asks::comments::picked(state, pick, tx),
+            Heard::PickLayerLoaded { page: PageId::Asks } => {
+                crate::asks::comments::layer_loaded(state)
+            }
             Heard::Picked {
                 page: PageId::Tile(_),
                 ..
+            }
+            | Heard::PickLayerLoaded {
+                page: PageId::Tile(_),
             } => {}
             Heard::Focused {
                 page: PageId::Tile(page),
@@ -986,9 +991,9 @@ fn handle(page: &TileKey) -> String {
     format!("browser-{}-{}", safe(&page.desktop), safe(&page.tile))
 }
 
-/// Arms one pick in the Asks panel's artifact, or clears the element a pick outlined.
-pub(crate) fn pick_in_asks_page(armed: bool) {
-    host::with_host(|h| h.pick(&PageId::Asks, armed));
+/// Tells the pick layer of the Asks panel's artifact what to do.
+pub(crate) fn pick_in_asks_page(layer: PickLayer) {
+    host::with_host(|h| h.pick(&PageId::Asks, layer));
 }
 
 /// Tells the pages which keys the window takes from them.
