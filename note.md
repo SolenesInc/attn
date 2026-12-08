@@ -1,0 +1,1 @@
+Behind `artifacts_enabled`, `attn artifact publish` now prints a local URL so an agent can look at what the user will see, and warns when `--states` are given to a page that never reads `location.hash`.
