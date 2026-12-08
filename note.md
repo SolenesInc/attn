@@ -1,0 +1,1 @@
+native-acp-chat now queues the restore of `new_session_agent` before it picks Claude chat in the launcher, so the scenario no longer leaves the launcher's last pick at `claude-chat` for the scenarios after it. Repairs main CI (run 48006816879).
