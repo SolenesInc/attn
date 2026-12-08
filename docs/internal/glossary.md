@@ -57,7 +57,7 @@ code navigation         definition, uses and type of a name, answered by a
 
 ```text
 view                    a screen an agent lays out in the view language for
-│                       the user to check, choose or watch things; like a form
+│                       the user to go through items, explore or watch things; like a form
 │                       or a dashboard. A tile draws it
 ├─ part (1..n)          one block of a view that attn draws; like a widget
 │  └─ script (0..1)     a part whose Luau program draws the whole tile; like
