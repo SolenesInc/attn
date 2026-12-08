@@ -28,6 +28,7 @@ the user said about it.
 - In a markdown tile in Read mode or a seed tile (`native/crates/attn-app/src/markdown/annotating.rs`): select text, then press Delete, Comment, Quick label, or a label's emoji on the toolbar. In Edit mode, select text and choose Comment (see [notebook.md](notebook.md)).
 - The tile header (`native/crates/attn-app/src/markdown/sending.rs`): "Overall note", "Notes <n>", which opens the "Review notes" list, the send button ("Send <n>" to the bound session, or "Note on seed <n>"; "Review <n>" on a review document, which opens the send sheet ([markdown.md](markdown.md))), and "Change annotation destination" with its menu of this profile's live sessions (current desktop first).
 - Where people see what agents do: the batch arrives in the agent's conversation as the user's message, and the agent's reply follows in its terminal.
+- Palette commands `notebook-comment` ("Add comment on selection"), `notebook-choose-agent` ("Choose the note's agent") and `markdown-toggle-mode`, which run the actions `notebook.comment`, `notebook.chooseAgent` and `markdown.toggleMode` (`Ctrl+Alt+/`, `Ctrl+Alt+Shift+T` and `Ctrl+Alt+Shift+E` on Linux; `native/crates/attn-app/src/palette/commands.rs`).
 
 ### Agents
 

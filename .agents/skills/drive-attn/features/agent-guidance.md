@@ -38,7 +38,7 @@ in [crew.md](crew.md), delegation openings and the attn-workflow skill in
 - `attn skill` (`internal/catalog/content/skill.yaml`, handler in `internal/reading/reading.go`): no flag prints the attn map, `--list` names the references, `--reference <name>` prints that reference. The running daemon answers; when the CLI cannot connect to one (none runs, or a sandbox blocks the socket), it runs `attnd _run-command` (`cmd/attnd/run_command.go`), which runs the same handler. The same command is the `skill` tool on `/mcp`, and a terminal that shows no session may run it.
 - The attn map names wrapping up and closing yourself, and the wrap-up reference also covers "can I close you?". The routine is `attn skill --reference wrap-up`. `converse-and-observe` also points to the routine and names `attn agent close --self -m "reason"`.
 - `attn prompts` (`cmd/attnd/prompts.go`): `list`, `show <recipient>`, `render <recipient> <event>` and `explain <recipient> <event>`, with `--set name=value` and `--json`.
-- `attn presence` (`cmd/attnd/main.go`), which tells a shell whether it runs inside attn, and the tool `presence` over `/mcp` (`internal/catalog/content/presence.yaml`, `internal/daemon/commands_presence.go`).
+- `attn presence` (`cli/attn/src/commands/presence.rs`), which tells a shell whether it runs inside attn, and the tool `presence` over `/mcp` (`internal/catalog/content/presence.yaml`, `internal/daemon/commands_presence.go`).
 - `attn --help` and each verb's help, which the attn map names as the authority for syntax.
 - Prompts: the launch instructions, composed in `internal/prompts/session.go` from files under `internal/prompts/content/`. Each part comes in this order, when it applies:
   - A crew member's priming, with `session/quick-capture.md`.
@@ -50,11 +50,11 @@ in [crew.md](crew.md), delegation openings and the attn-workflow skill in
   - Vents: `session/vent-guidance.md`, then `vent-tools.md` or `vent-attn-only.md`, then `vent-rules.md`.
   - `session/pull-request-guidance.md`.
 
-  A launch that carries the tools leaves out `garden-cli.md`, `garden-v2-cli.md`, `session/queue.md`, `ask/cli.md`, the vents and the pull request guidance. The references are in `skills/attn/references/`.
+  A launch that carries the tools leaves out `garden-cli.md`, `garden-v2-cli.md`, `session/queue.md`, `ask/cli.md`, the vents and the pull request guidance. The references are in `internal/prompts/content/skills/attn/references/`.
 
 ### Triggers
 
-- Every launch composes the launch instructions and hands them over the harness's own channel: appended system instructions for Claude Code (`internal/harness/internal/claude/cli.go`), developer instructions for Codex (`internal/harness/internal/codex/hooks.go`), and the driver of a plugin that takes them (`internal/harness/internal/plugin/plugin.go`).
+- Every launch composes the launch instructions and hands them over the harness's own channel: appended system instructions for Claude Code (`internal/harness/internal/claude/cli.go`), developer instructions for Codex (`internal/harness/internal/codex/shared.go`), and the driver of a plugin that takes them (`internal/harness/internal/plugin/plugin.go`).
 - At startup, and when a harness executable setting is saved, the daemon replaces the retired `attn` skill in `~/.claude/skills/attn` and `~/.agents/skills/attn` with its pointer (`internal/prompts/content/skills/attn/SKILL.md`), then syncs the enabled workflow skill (`internal/attnskill/attnskill.go`). A named instance other than `dev` skips this unless the shell sets `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1` and `ATTN_TOOL_HOME`. A scenario sets all three.
 
 ## Driving it

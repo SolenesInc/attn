@@ -16,6 +16,7 @@ fetching from the home over the bridge and keeps no copy. A paired phone loads t
 - `artifact-host`: `/` serves the latest version, `/v/<n>` version n, `/events` an event stream with one `version` event per new version and `withdrawn` at the end.
 
 ## How to get to it
+- A pressed `attn://artifact/<id>` link in an ask opens in the Asks panel as an artifact tab, or in the default browser; with `artifacts_enabled` off the app says to turn it on in Settings › Experimental (`native/crates/attn-app/src/asks/artifacts.rs`, test `native/crates/attn-app/tests/wire/artifacts.rs`).
 
 ### Agents
 

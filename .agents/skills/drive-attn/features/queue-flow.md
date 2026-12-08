@@ -54,6 +54,7 @@ queue flow then moves the user on (`run-settle`).
 - Home shows the turns under "Your turn", snoozed agents with their unsnooze button, and "All settled" when nothing is owed. The recipe for them is in [home.md](home.md).
 - Where people see what agents do: the waiting count, each turn's age, the priority flag, the countdown on the tile and the order of the rows.
 - Their own shell: `attn settings set queue_mode_enabled true`, and the `attn session` verbs below, which work from a plain shell.
+- `session.nextRun` (`mod+shift+j`, `mod+alt+j` on Linux) and the palette command `next-run-needing-you` jump to the oldest automation turn ([automations.md](automations.md)).
 
 ### Agents
 
@@ -75,7 +76,7 @@ queue flow then moves the user on (`run-settle`).
 - A snooze ends at its deadline and the turn opens again if the agent is stopped. An agent that exits or turns unknown ends its own snooze (`internal/sessionmonitor/turns.go`).
 - attn arms auto-settle after the arm delay once the user's prompt set the agent working, counts down, and settles the turn. Typing or moving the pointer holds the countdown until five quiet seconds pass (`internal/sessionmonitor/autosettle.go`).
 - When the turn of the agent on screen closes and no navigation of the user's own is under way, the app moves them to the head of the queue if it is a priority turn, otherwise to the next owed turn, or home with "Take me to the next agent that needs you" checked when none is owed. When the closed turn was the automations queue's, the app moves them to that queue's next owed turn, and after its last to the queue's head, or home. The app does not move them when the agent closed the turn itself (`turn_by_agent`) or the agent is offline (`advance_after_turn_closed` in `native/crates/attn-app/src/sidebar/queue.rs`).
-- When the user closes the agent on screen in queue flow, the app jumps as ⌘J does, past the closing agent: with ⌘W, the pane's ⌘W in a split, or the row's "Close session". With nobody waiting, the user stays where the close leaves them. For an agent of the automations queue the app does what `run-settle` does instead. The app does not move them for a shell, one of two tiles showing the agent, an agent that is not on screen, a close refused for crew, the Chief or an offline host, or an agent closed from the CLI (`move_on_from` in `native/crates/attn-app/src/sidebar/actions.rs`).
+- When the user closes the agent on screen in queue flow, the app jumps as ⌘J does, past the closing agent: with ⌘W, the pane's ⌘W in a split, a tile close that ends the agent's session, or the row's "Close session". With nobody waiting, the user stays where the close leaves them. For an agent of the automations queue the app does what `run-settle` does instead. The app does not move them for a shell, one of two tiles showing the agent, an agent that is not on screen, a close refused for crew, the Chief or an offline host, or an agent closed from the CLI (`CloseAdvance` in `native/crates/attn-app/src/sidebar/actions.rs`).
 
 ## Driving it
 

@@ -54,6 +54,7 @@ sessions on a launch desktop.
 - Launch desktop field in the crew launch tab and the automation form (`native/crates/attn-app/src/launch_desktop.rs`): a select named "Desktop", keyed `crew.launch.<member>.desktop` and `automations.form.<id>.desktop`.
 - Where people see what agents do: the sidebar lists a terminal that an agent opens or moves under the desktop the terminal sits on. An empty desktop shows the launcher (`launcher`, `native/crates/attn-app/src/picker/view.rs`).
 - Their own shell: the `--launch-desktop` verbs below. `attn terminal` refuses without a session.
+- With `views_enabled` on, the palette commands `tile-look-islands` and `tile-look-flush`, and the Settings → Appearance row `settings.row.tile-look`.
 
 ### Agents
 

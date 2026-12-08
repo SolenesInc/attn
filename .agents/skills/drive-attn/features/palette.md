@@ -27,6 +27,7 @@ top. Commands the user picks often rise in the list.
 - The commands come from `native/crates/attn-app/src/palette/commands.rs` and `native/crates/attn-app/src/harness/codex/mod.rs`. Each command belongs to a feature, and that feature's file covers how to drive it.
 - ⌘P opens other finders, not this palette: the markdown opener ([markdown.md](markdown.md)), or the note finder inside the notebook or an editor tile ([notebook.md](notebook.md)).
 - Where people see what agents do: each agent row's status (`chief`, `waiting`, `approval`, `working`, `idle`, `snoozed`, or `between sessions` for a crew member), its turn age, its desktop's number, the priority flag, and ⌘J beside the head of the queue.
+- `route-delegations` ("Route <name>'s delegations…") joins the commands about the agent on screen while `delegation_routing_enabled` and `repository_resolver_enabled` are on and an outpost exists ([machines.md](machines.md)); Escape returns from its routing rows to the commands.
 
 ### Agents
 
