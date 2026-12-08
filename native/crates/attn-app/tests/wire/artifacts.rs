@@ -774,11 +774,13 @@ fn start_answering() -> (World, Engine) {
     (world, engine)
 }
 
-/// The artifact calls `window.attn.answer` for the `reply`th time, and the app settles it.
-fn proposes(
+/// The artifact's document at `url` calls `window.attn.answer` for the `reply`th time, and the
+/// app settles it.
+fn proposes_from(
     world: &mut World,
     engine: &Engine,
     reply: u64,
+    url: String,
     question: &str,
     answer: Proposed,
 ) -> Result<(), String> {
@@ -786,6 +788,7 @@ fn proposes(
         world,
         Heard::Proposed {
             page: PageId::Asks,
+            url,
             proposal: Proposal {
                 question: question.into(),
                 answer,
@@ -802,8 +805,24 @@ fn proposes(
         .expect("the app settles every call")
 }
 
+/// The document `start_answering` loaded, version 1 at the artifact's latest address, calls
+/// `window.attn.answer`.
+fn proposes(
+    world: &mut World,
+    engine: &Engine,
+    reply: u64,
+    question: &str,
+    answer: Proposed,
+) -> Result<(), String> {
+    proposes_from(world, engine, reply, page("#b"), question, answer)
+}
+
 fn choice(label: &str) -> Proposed {
     Proposed::Choice(label.into())
+}
+
+fn text(text: &str) -> Proposed {
+    Proposed::Text(text.into())
 }
 
 fn checked(world: &World, key: &str) -> bool {
@@ -821,6 +840,18 @@ fn send(world: &mut World) {
     world.settle();
 }
 
+fn clear(world: &mut World, key: &str) {
+    super::asks::click(world, key);
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Backspace,
+            mods: Mods::default(),
+        })
+    });
+    world.settle();
+}
+
 #[test]
 fn a_proposal_fills_an_empty_question_marked_as_the_pages_and_goes_only_with_the_persons_send() {
     let (mut world, engine) = start_answering();
@@ -831,13 +862,7 @@ fn a_proposal_fills_an_empty_question_marked_as_the_pages_and_goes_only_with_the
     assert!(checked(&world, "asks.q.q1.choice.1"));
     assert!(shows(&world, "asks.q.q1.choice.1.proposed"));
     assert_eq!(
-        proposes(
-            &mut world,
-            &engine,
-            2,
-            "q2",
-            Proposed::Text("Two layouts".into())
-        ),
+        proposes(&mut world, &engine, 2, "q2", text("Two layouts")),
         Ok(())
     );
     assert!(shows(&world, "asks.q.q2.proposed"));
@@ -862,13 +887,13 @@ fn a_proposal_fills_an_empty_question_marked_as_the_pages_and_goes_only_with_the
 }
 
 #[test]
-fn a_proposal_never_replaces_the_persons_own_answer_and_waits_beside_it_until_they_take_it() {
+fn a_proposal_waits_beside_the_persons_own_answer_and_taking_it_keeps_theirs_to_restore() {
     let (mut world, engine) = start_answering();
     super::asks::click(&mut world, "asks.q.q1.choice.0");
     super::asks::type_into(&mut world, "asks.q.q2.text.field", "Pick one");
     for (reply, proposal) in [
         (1, ("q1", choice("Option B"))),
-        (2, ("q2", Proposed::Text("Two layouts".into()))),
+        (2, ("q2", text("Two layouts"))),
         (3, ("q1", choice("Option B"))),
     ] {
         assert_eq!(
@@ -892,6 +917,22 @@ fn a_proposal_never_replaces_the_persons_own_answer_and_waits_beside_it_until_th
     assert!(checked(&world, "asks.q.q1.choice.1"));
     assert!(shows(&world, "asks.q.q1.choice.1.proposed"));
     assert!(!shows(&world, "asks.q.q1.proposal"));
+    assert_eq!(
+        said(&world, "asks.q.q1.restore").as_deref(),
+        Some("Restore your answer: Option A")
+    );
+
+    super::asks::click(&mut world, "asks.q.q1.restore");
+    world.settle();
+    assert!(checked(&world, "asks.q.q1.choice.0") && !checked(&world, "asks.q.q1.choice.1"));
+    assert_eq!(
+        said(&world, "asks.q.q1.proposal").as_deref(),
+        Some("The page proposes Option B: take it"),
+        "the page's proposal waits beside the restored answer"
+    );
+
+    super::asks::click(&mut world, "asks.q.q1.proposal");
+    world.settle();
     send(&mut world);
     assert_eq!(
         sent(&world),
@@ -901,6 +942,134 @@ fn a_proposal_never_replaces_the_persons_own_answer_and_waits_beside_it_until_th
         ])],
         "the written answer stays the person's own"
     );
+}
+
+#[test]
+fn once_the_person_clears_what_a_proposal_filled_the_pages_next_proposal_waits_beside_it() {
+    let (mut world, engine) = start_answering();
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q2", text("Two layouts")),
+        Ok(())
+    );
+    assert!(shows(&world, "asks.q.q2.proposed"));
+    clear(&mut world, "asks.q.q2.text.field");
+    assert_eq!(
+        proposes(&mut world, &engine, 2, "q2", text("Three layouts")),
+        Ok(())
+    );
+    assert!(!shows(&world, "asks.q.q2.proposed"));
+    assert_eq!(
+        said(&world, "asks.q.q2.proposal").as_deref(),
+        Some("The page proposes “Three layouts”: take it")
+    );
+
+    super::asks::click(&mut world, "asks.q.q1.choice.0");
+    send(&mut world);
+    assert_eq!(
+        sent(&world),
+        [json!([{"key": "q1", "picked": ["Option A"]}])],
+        "the cleared question stays blank"
+    );
+}
+
+#[test]
+fn a_choice_the_person_picks_themselves_is_theirs_though_the_page_proposed_it() {
+    let (mut world, engine) = start_answering();
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q1", choice("Option B")),
+        Ok(())
+    );
+    super::asks::click(&mut world, "asks.q.q1.choice.0");
+    super::asks::click(&mut world, "asks.q.q1.choice.1");
+    world.settle();
+    assert!(checked(&world, "asks.q.q1.choice.1"));
+    assert!(!shows(&world, "asks.q.q1.choice.1.proposed"));
+
+    send(&mut world);
+    assert_eq!(
+        sent(&world),
+        [json!([{"key": "q1", "picked": ["Option B"]}])]
+    );
+}
+
+#[test]
+fn a_proposal_belongs_to_the_document_that_made_it_and_waits_only_while_that_document_shows() {
+    let (mut world, engine) = start_answering();
+    super::asks::click(&mut world, "asks.q.q1.choice.0");
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q1", choice("Option B")),
+        Ok(())
+    );
+    assert!(shows(&world, "asks.q.q1.proposal"));
+
+    world.daemon.publish_artifact(ID, 2);
+    world.settle_until("the panel offers version 2", |w| shows(w, LOAD));
+    world.gesture(|app| app.click(Target::key(LOAD)));
+    world.settle();
+    assert!(
+        !shows(&world, "asks.q.q1.proposal"),
+        "the proposal of a document no longer shown is gone"
+    );
+    assert_eq!(
+        proposes(&mut world, &engine, 2, "q2", text("Two layouts")),
+        Ok(()),
+        "version 1's document still calls while version 2 loads"
+    );
+    assert_eq!(
+        proposes_from(
+            &mut world,
+            &engine,
+            3,
+            "attn-artifact://art-m1other/#b".into(),
+            "q1",
+            choice("Option A"),
+        ),
+        Err("this page is no longer shown".into())
+    );
+
+    page_says(
+        &mut world,
+        Heard::Served {
+            url: page("v/2#b"),
+            version: 2,
+        },
+    );
+    assert_eq!(
+        proposes_from(
+            &mut world,
+            &engine,
+            4,
+            page("v/2#b"),
+            "q1",
+            choice("Option B")
+        ),
+        Ok(())
+    );
+    super::asks::click(&mut world, "asks.q.q1.proposal");
+    world.settle();
+    send(&mut world);
+    assert_eq!(
+        sent(&world),
+        [json!([
+            {"key": "q1", "picked": ["Option B"], "artifact": {"artifact_id": ID, "version": 2}},
+            {"key": "q2", "picked": [], "text": "Two layouts", "artifact": {"artifact_id": ID, "version": 1}},
+        ])]
+    );
+}
+
+#[test]
+fn the_strip_of_an_artifact_that_holds_the_sheet_says_the_page_proposed_the_answer() {
+    let (mut world, engine) = start_answering();
+    press(&mut world, Action::TerminalToggleMaximize);
+    world.settle();
+    assert!(shows(&world, STRIP));
+    assert!(!shows(&world, "asks.panel.question.proposed"));
+
+    assert_eq!(
+        proposes(&mut world, &engine, 1, "q1", choice("Option B")),
+        Ok(())
+    );
+    assert!(shows(&world, "asks.panel.question.proposed"));
 }
 
 #[test]
@@ -917,13 +1086,7 @@ fn a_proposal_the_ask_cannot_take_is_refused_with_why_for_the_artifact_to_read()
         label,
         r#"question q1 has no choice "Option C"; its choices are "Option A", "Option B""#
     );
-    let written = refused(proposes(
-        &mut world,
-        &engine,
-        3,
-        "q1",
-        Proposed::Text("B".into()),
-    ));
+    let written = refused(proposes(&mut world, &engine, 3, "q1", text("B")));
     assert_eq!(written, "question q1 takes a choice: pass choice");
     assert!(!checked(&world, "asks.q.q1.choice.0") && !checked(&world, "asks.q.q1.choice.1"));
 

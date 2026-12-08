@@ -61,6 +61,9 @@ pub(crate) struct Panel {
     commands: HashMap<usize, String>,
     /// The version each artifact tab shows, by artifact, once its page has loaded one.
     pinned: HashMap<String, u32>,
+    /// The version each artifact tab's page loaded at the artifact's latest address, before the
+    /// tab pinned one.
+    at_latest: HashMap<String, u32>,
     /// The tabs, an artifact or a view, that hold the whole sheet, the question folded into a
     /// strip.
     wide: HashSet<Reference>,
@@ -278,6 +281,7 @@ impl Panel {
                 .any(|tab| matches!(tab, Reference::Artifact { id: shown, .. } if shown == id))
         };
         self.pinned.retain(|id, _| open(id));
+        self.at_latest.retain(|id, _| open(id));
         let widened: HashSet<Reference> = tabs.iter().filter_map(Reference::widens).collect();
         self.wide.retain(|tab| widened.contains(tab));
         self.comments.retain(|id, _| open(id));
@@ -508,8 +512,24 @@ pub(crate) fn served(state: &mut State, url: &str, version: u32) {
         return;
     };
     if let Some(panel) = shown_artifact_panel(state, &page.id) {
+        if page.version.is_none() {
+            panel.at_latest.insert(page.id.clone(), version);
+        }
         panel.pinned.insert(page.id, version);
     }
+}
+
+/// The ask on screen while its panel shows the artifact of `page`, a document's address, with
+/// the version that document loaded.
+pub(super) fn loaded(
+    state: &State,
+    page: &super::artifacts::Page,
+) -> Option<(String, Option<u32>)> {
+    let ask = shown_ask(state)?;
+    let panel = state.window.asks.panels.of(&ask)?;
+    let shows = matches!(panel.shown(), Some(Reference::Artifact { id, .. }) if *id == page.id);
+    let version = (page.version).or_else(|| panel.at_latest.get(&page.id).copied());
+    shows.then_some((ask, version))
 }
 
 /// The panel's page is at `url` now, an artifact's address its own script may change the state
@@ -1384,12 +1404,22 @@ fn question_strip(state: &State, ask: &str, t: &Tokens) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
+        .children(super::proposals::holds_any(state, ask).then(|| {
+            attn_ui::system::words(
+                super::view::PROPOSED,
+                attn_ui::system::Type::Small,
+                t.warning,
+            )
+            .key(QUESTION_STRIP_PROPOSED)
+        }))
         .children(back.map(|back| {
             attn_ui::system::words(back, attn_ui::system::Type::Small, t.text_secondary)
         }))
 }
 
 pub(crate) const QUESTION_STRIP: &str = "asks.panel.question";
+
+pub(crate) const QUESTION_STRIP_PROPOSED: &str = "asks.panel.question.proposed";
 
 /// Where the shell `session` runs: its machine and folder.
 fn place(state: &State, machines: &crate::machine::Machines, session: &str) -> String {

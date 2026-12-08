@@ -381,11 +381,12 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             } => {}
             Heard::Proposed {
                 page,
+                url,
                 proposal,
                 reply,
             } => {
                 let outcome = match page {
-                    PageId::Asks => crate::asks::proposals::proposed(state, proposal),
+                    PageId::Asks => crate::asks::proposals::proposed(state, &url, proposal),
                     PageId::Tile(_) => Err(crate::asks::proposals::NOT_FROM_AN_ASK.to_owned()),
                 };
                 changed |= outcome.is_ok();

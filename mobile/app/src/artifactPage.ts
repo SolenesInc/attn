@@ -83,7 +83,7 @@ const commentLayer = (nonce: string) =>
   'define(w,"attnComments",{value:freeze({set:function(layer){if(layer==="off"||layer==="armed")remove(outline);told=layer}})});' +
   'define(w,"attn",{value:freeze({answer:freeze(function(proposal){var p=proposal||{},id=++answers;' +
   'return new Promised(function(resolve,reject){pending[id]={resolve:resolve,reject:reject};' +
-  'post(json({answer:{id:id,question:p.question,choice:p.choice,text:p.text}}))})})})});' +
+  `post(json({nonce:"${nonce}",answer:{id:id,question:p.question,choice:p.choice,text:p.text}}))})})})});` +
   'define(w,"attnAnswered",{value:freeze(function(id,refusal){var p=pending[id];if(!p)return;delete pending[id];' +
   'refusal===null?p.resolve():p.reject(new Failure(refusal))})})' +
   '})()</script>'

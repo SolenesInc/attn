@@ -194,6 +194,7 @@ const ownerCases = {
   UpdatedOther: { ...Asked, key: Schema.String, value: Schema.String },
   UpdatedText: { ...Asked, key: Schema.String, value: Schema.String },
   TookProposal: { ...Asked, key: Schema.String, proposal: Proposal },
+  RestoredAnswer: { ...Asked, key: Schema.String },
   UpdatedAnswerNote: { ...Asked, value: Schema.String },
   PressedAcceptRecommended: Asked,
   PressedSend: Asked,

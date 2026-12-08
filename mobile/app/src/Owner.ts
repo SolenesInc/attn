@@ -13,6 +13,8 @@ import {
   fromHomeGatewayAsk,
   recommendedAnswers,
   type Answer,
+  changedByPerson,
+  restoreMine,
   takeProposal,
   type Draft,
   type PhoneAsk,
@@ -1152,14 +1154,16 @@ export const Owner = Native.component({
       if (!ask || !question || answeringOf($.model, askKey(pairingId, askId))?.status === 'sending')
         return $.model
       const picked = withAnswer($.model, askKey(pairingId, askId), key, (answer) =>
-        question.kind === 'one'
-          ? { ...answer, picked: [label], other: '' }
-          : {
-              ...answer,
-              picked: answer.picked.includes(label)
-                ? answer.picked.filter((value) => value !== label)
-                : [...answer.picked, label],
-            },
+        changedByPerson(
+          question.kind === 'one'
+            ? { ...answer, picked: [label], other: '' }
+            : {
+                ...answer,
+                picked: answer.picked.includes(label)
+                  ? answer.picked.filter((value) => value !== label)
+                  : [...answer.picked, label],
+              },
+        ),
       )
       if (!answersInOneTap(ask)) return picked
       const out = sendDraft(picked, pairingId, askId)
@@ -1170,15 +1174,21 @@ export const Owner = Native.component({
         (part) => part.question?.key === key,
       )?.question
       return withAnswer($.model, askKey(pairingId, askId), key, (answer) =>
-        question?.kind === 'one' && value.trim() !== ''
-          ? { ...answer, other: value, picked: [] }
-          : { ...answer, other: value },
+        changedByPerson(
+          question?.kind === 'one' && value.trim() !== ''
+            ? { ...answer, other: value, picked: [] }
+            : { ...answer, other: value },
+        ),
       )
     },
     UpdatedText: ($, { pairingId, askId, key, value }) =>
-      withAnswer($.model, askKey(pairingId, askId), key, (answer) => ({ ...answer, text: value })),
+      withAnswer($.model, askKey(pairingId, askId), key, (answer) =>
+        changedByPerson({ ...answer, text: value }),
+      ),
     TookProposal: ($, { pairingId, askId, key, proposal }) =>
       withAnswer($.model, askKey(pairingId, askId), key, (answer) => takeProposal(answer, proposal)),
+    RestoredAnswer: ($, { pairingId, askId, key }) =>
+      withAnswer($.model, askKey(pairingId, askId), key, restoreMine),
     UpdatedAnswerNote: ($, { pairingId, askId, value }) =>
       withDraft($.model, askKey(pairingId, askId), (draft) => ({ ...draft, note: value })),
     PressedAcceptRecommended: ($, { pairingId, askId }) => {

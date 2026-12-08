@@ -269,11 +269,13 @@ define_class!(
             let Some(page) = page else {
                 return settle(&reply.copy(), Err("the page is gone".to_owned()));
             };
+            let url = text_of(unsafe { message.frameInfo().request().URL() }).unwrap_or_default();
             let n = PROPOSED.get() + 1;
             PROPOSED.set(n);
             REPLIES.with_borrow_mut(|replies| replies.insert(n, reply.copy()));
             tell(Heard::Proposed {
                 page,
+                url,
                 proposal,
                 reply: n,
             });

@@ -8,8 +8,9 @@ import {
   emptyAnswer,
   numberHint,
   recommendedAnswers,
-  blankAnswer,
   holdsProposal,
+  proposalSaid,
+  replacedAnswer,
   takenProposal,
   validateNumber,
   type Answer,
@@ -84,9 +85,6 @@ export type OpenAsk = {
 
 const proposedLabel = 'Proposed by the page'
 
-const said = (proposal: Proposal) =>
-  proposal.kind === 'choice' ? proposal.value : `“${proposal.value.trim()}”`
-
 const Proposed = (
   h: H,
   palette: Palette,
@@ -96,19 +94,31 @@ const Proposed = (
   offered: OpenAsk['offered'],
 ) => {
   const proposal = offered?.question === question.key ? offered.proposal : null
-  if (proposal !== null && !blankAnswer(answer) && !holdsProposal(answer, proposal))
+  if (proposal !== null && !holdsProposal(answer, proposal))
     return QuietButton(
       h,
       palette,
-      `The page proposes ${said(proposal)}: take it`,
+      `The page proposes ${proposalSaid(proposal)}: take it`,
       AppMessage.TookProposal({ ...asked, key: question.key, proposal }),
     ).prop('testID', 'ask-proposal')
-  return takenProposal(answer) !== null && (question.kind === 'text' || question.kind === 'number')
-    ? h.text
-        .prop('testID', 'ask-proposed')
-        .style({ fontSize: 13, fontWeight: '600', color: palette.waiting })
-        .children(proposedLabel)
-    : null
+  const written = question.kind === 'text' || question.kind === 'number'
+  const mine = replacedAnswer(answer)
+  return h.view.children(
+    takenProposal(answer) !== null && written
+      ? h.text
+          .prop('testID', 'ask-proposed')
+          .style({ fontSize: 13, fontWeight: '600', color: palette.waiting })
+          .children(proposedLabel)
+      : null,
+    mine === null
+      ? null
+      : QuietButton(
+          h,
+          palette,
+          `Restore your answer: ${mine}`,
+          AppMessage.RestoredAnswer({ ...asked, key: question.key }),
+        ).prop('testID', 'ask-restore'),
+  )
 }
 
 export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string) =>

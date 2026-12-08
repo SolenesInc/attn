@@ -47,12 +47,20 @@ export const Proposal = Schema.Struct({
 })
 export type Proposal = typeof Proposal.Type
 
+const Mine = Schema.Struct({
+  picked: Schema.Array(Schema.String),
+  other: Schema.String,
+  text: Schema.String,
+})
+type Mine = typeof Mine.Type
+
 export const Answer = Schema.Struct({
   key: Schema.String,
   picked: Schema.Array(Schema.String),
   other: Schema.String,
   text: Schema.String,
-  proposal: Schema.optionalKey(Proposal),
+  took: Schema.optionalKey(Proposal),
+  mine: Schema.optionalKey(Mine),
 })
 export type Answer = typeof Answer.Type
 
@@ -250,12 +258,43 @@ export const blankAnswer = (answer: Answer): boolean =>
   answer.picked.length === 0 && answer.other.trim() === '' && answer.text.trim() === ''
 
 export const takenProposal = (answer: Answer): Proposal | null =>
-  answer.proposal !== undefined && holdsProposal(answer, answer.proposal) ? answer.proposal : null
+  answer.took !== undefined && holdsProposal(answer, answer.took) ? answer.took : null
 
-export const takeProposal = (answer: Answer, proposal: Proposal): Answer =>
-  proposal.kind === 'choice'
-    ? { ...answer, picked: [proposal.value], other: '', proposal }
-    : { ...answer, text: proposal.value, proposal }
+const quoted = (text: string) => `“${text.trim()}”`
+
+export const proposalSaid = (proposal: Proposal): string =>
+  proposal.kind === 'choice' ? proposal.value : quoted(proposal.value)
+
+export const replacedAnswer = (answer: Answer): string | null => {
+  const mine = takenProposal(answer) === null ? undefined : answer.mine
+  if (mine === undefined) return null
+  const written = [mine.other, mine.text].filter((value) => value.trim() !== '').map(quoted)
+  return [...mine.picked, ...written].join(', ')
+}
+
+const withoutPage = ({ took: _took, mine: _mine, ...answer }: Answer): Answer => answer
+
+export const takeProposal = (answer: Answer, proposal: Proposal): Answer => {
+  const mine =
+    takenProposal(answer) !== null
+      ? answer.mine
+      : blankAnswer(answer)
+        ? undefined
+        : { picked: answer.picked, other: answer.other, text: answer.text }
+  const filled =
+    proposal.kind === 'choice'
+      ? { ...withoutPage(answer), picked: [proposal.value], other: '', took: proposal }
+      : { ...withoutPage(answer), text: proposal.value, took: proposal }
+  return mine === undefined ? filled : { ...filled, mine }
+}
+
+export const restoreMine = (answer: Answer): Answer =>
+  answer.mine === undefined || takenProposal(answer) === null
+    ? answer
+    : { ...withoutPage(answer), ...answer.mine }
+
+export const changedByPerson = (answer: Answer): Answer =>
+  answer.took === undefined || takenProposal(answer) !== null ? answer : withoutPage(answer)
 
 const listed = (items: ReadonlyArray<string>) => items.map((item) => JSON.stringify(item)).join(', ')
 

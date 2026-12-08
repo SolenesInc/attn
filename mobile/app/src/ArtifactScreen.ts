@@ -10,6 +10,7 @@ import {
   emptyAnswer,
   holdsProposal,
   proposalRefusal,
+  proposalSaid,
   questionsOf,
   takenProposal,
   Proposal,
@@ -167,6 +168,7 @@ const decodePageMessage = Schema.decodeUnknownOption(
 const decodeAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
+      nonce: Schema.String,
       answer: Schema.Struct({
         id: Schema.Int,
         question: Schema.optionalKey(Schema.Unknown),
@@ -180,6 +182,8 @@ const decodeAnswer = Schema.decodeUnknownOption(
 const malformed = 'window.attn.answer takes {question, choice} or {question, text}, each a string'
 
 const notFromAnAsk = 'this page was not opened from an ask'
+
+const tooLargeToAnswer = 'the ask this page was opened from is too large to answer on the phone'
 
 const Offered = Schema.Struct({ question: Schema.String, proposal: Proposal })
 
@@ -353,6 +357,7 @@ export const Artifact = Native.component({
       case 'LoadedArtifact':
         return $.evolve({
           shown: { version: message.version, html: message.html, nonce: message.nonce },
+          offered: null,
           fetching: false,
           failure: '',
           latest: (latest) => Math.max(latest, message.version),
@@ -360,7 +365,11 @@ export const Artifact = Native.component({
       case 'FailedArtifact':
         return $.evolve({ fetching: false, failure: message.message })
       case 'FailedArtifactView':
-        return $.evolve({ shown: null, failure: `The artifact did not load: ${message.message}` })
+        return $.evolve({
+          shown: null,
+          offered: null,
+          failure: `The artifact did not load: ${message.message}`,
+        })
       case 'ChangedArtifact': {
         const changed = { latest: message.version, withdrawn: message.withdrawn, receiver: message.receiver }
         return !message.receiver && $.model.panel === 'comments'
@@ -407,6 +416,8 @@ export const Artifact = Native.component({
       case 'HeardArtifactPage': {
         const answered = decodeAnswer(message.data)
         if (Option.isSome(answered)) {
+          const shown = $.model.shown
+          if (shown === null || answered.value.nonce !== shown.nonce) return $.model
           const { id, question, choice, text } = answered.value.answer
           const proposed =
             typeof choice === 'string' && text === undefined
@@ -415,18 +426,18 @@ export const Artifact = Native.component({
                 ? ({ kind: 'text', value: text } as const)
                 : null
           const row = askRowOf($.reads.owner, $.props.pairingId, $.props.askId)
-          const shown = $.model.shown
           const refusal =
             proposed === null || typeof question !== 'string'
               ? malformed
-              : row === undefined || shown === null
+              : row === undefined
                 ? notFromAnAsk
                 : row.ask.reply !== null
                   ? 'the ask this page was opened from is already answered'
-                  : proposalRefusal(row.ask, question, proposed)
+                  : row.ask.tooLarge !== null
+                    ? tooLargeToAnswer
+                    : proposalRefusal(row.ask, question, proposed)
           const reply = RunInArtifact.make({ script: answeredScript(id, refusal) })
-          if (refusal !== null || proposed === null || typeof question !== 'string' || shown === null)
-            return $.run(reply)
+          if (refusal !== null || proposed === null || typeof question !== 'string') return $.run(reply)
           const proposal = { ...proposed, artifactId: $.props.artifactId, version: shown.version }
           return $.evolve({ offered: { question, proposal } }).run(reply)
         }
@@ -510,9 +521,7 @@ export const Artifact = Native.component({
       model.panel === 'answer' ||
       (drafted !== undefined && holdsProposal(drafted, offered.proposal))
         ? null
-        : offered.proposal.kind === 'choice'
-          ? offered.proposal.value
-          : `“${offered.proposal.value.trim()}”`
+        : proposalSaid(offered.proposal)
     return KeyboardAvoidingView(h, {
       view: (avoiding) =>
         avoiding

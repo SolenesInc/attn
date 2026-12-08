@@ -93,10 +93,11 @@ pub enum Heard {
     /// The pick layer of a new document of the page's artifact loaded, doing nothing until the
     /// app tells it what to do.
     PickLayerLoaded { page: PageId },
-    /// The page's artifact proposed an answer to a question of the ask it was opened from, by the
-    /// call the host numbered `reply`.
+    /// The page's document at `url` proposed an answer to a question of the ask its artifact was
+    /// opened from, by the call the host numbered `reply`.
     Proposed {
         page: PageId,
+        url: String,
         proposal: Proposal,
         reply: u64,
     },

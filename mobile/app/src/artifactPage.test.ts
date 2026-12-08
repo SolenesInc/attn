@@ -117,8 +117,8 @@ describe('window.attn.answer in an artifact page', () => {
     assert.deepStrictEqual(
       page.posted.map((data) => JSON.parse(data)),
       [
-        { answer: { id: 1, question: 'q1', choice: 'Grid' } },
-        { answer: { id: 2, question: 'q9', text: 'x' } },
+        { nonce, answer: { id: 1, question: 'q1', choice: 'Grid' } },
+        { nonce, answer: { id: 2, question: 'q9', text: 'x' } },
       ],
     )
     page.run(answeredScript(2, 'the ask has no question "q9"'))

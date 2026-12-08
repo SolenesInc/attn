@@ -821,8 +821,8 @@ pub(crate) struct Answer {
     pub text: TextEdit,
     /// The condition on the pick, once "Add a condition" opened its field.
     pub condition: Option<TextEdit>,
-    /// What an artifact the ask links last proposed for the question.
-    pub proposal: Option<proposals::Proposal>,
+    /// What the artifact's page did with the answer.
+    pub from_page: proposals::FromPage,
 }
 
 impl Answer {
@@ -1622,14 +1622,17 @@ fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str)
         }
         Kind::Text | Kind::File | Kind::Number | Kind::Unknown => {}
     }
+    answer.changed_by_person();
 }
 
 /// A one-choice question's written answer replaces its pick.
 pub(crate) fn other_edited(state: &mut State, ask: &str, question: &str, kind: Kind) {
     state.draft(ask).sends_after_upload = None;
+    let answer = state.answer(ask, question);
     if kind == Kind::One {
-        state.answer(ask, question).replace_picks(kind, Vec::new());
+        answer.replace_picks(kind, Vec::new());
     }
+    answer.changed_by_person();
 }
 
 /// Opens the field for a condition on the question's pick and moves the keyboard into it.
@@ -1707,6 +1710,7 @@ pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
             }
             Kind::File | Kind::Unknown => {}
         }
+        answer.changed_by_person();
     }
 }
 

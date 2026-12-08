@@ -73,7 +73,11 @@ pub(super) fn proposed_key(question: &str) -> String {
     format!("asks.q.{question}.proposed")
 }
 
-const PROPOSED: &str = "Proposed by the page";
+pub(super) const PROPOSED: &str = "Proposed by the page";
+
+pub(super) fn restore_key(question: &str) -> String {
+    format!("asks.q.{question}.restore")
+}
 
 pub(super) fn drop_key(question: &str) -> String {
     format!("asks.q.{question}.drop")
@@ -1116,6 +1120,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
         Some(answers) => super::active_questions(ask, super::AnswerSource::Reply(answers)),
         None => super::active_questions(ask, super::AnswerSource::Draft(draft)),
     };
+    let on_screen = super::proposals::on_screen(state, &ask.id);
     let mut index = 0;
     let mut commands = 0;
     for (at, part) in ask.parts.iter().enumerate() {
@@ -1140,7 +1145,10 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                         state.window.asks.dropping_on.as_ref() == Some(&question.key),
                     ),
                 };
-                question_section(&ask.id, index, question, answer, files, active, &prose, t)
+                let on_screen = on_screen.as_ref().map(|(a, v)| (a.as_str(), *v));
+                question_section(
+                    &ask.id, index, question, answer, files, active, on_screen, &prose, t,
+                )
             }
             None => Block::custom(
                 format!("asks.part.{at}.block"),
@@ -1212,6 +1220,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                             format!("What else should {} know?", item.from)
                         },
                         move |state: &mut State| super::follow_up_edit(state, &id),
+                        |_: &mut State, _: &mut Tx| {},
                         t,
                     ),
                 ));
@@ -1235,6 +1244,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                     "Note",
                     &note_placeholder,
                     move |state: &mut State| state.note(&id),
+                    |_: &mut State, _: &mut Tx| {},
                     t,
                 )
                 .on_press_within(move |state: &mut State, _: &mut Tx| {
@@ -1402,6 +1412,7 @@ fn question_section(
     answer: Shown<'_>,
     files: Files<'_>,
     active: bool,
+    on_screen: Option<(&str, u32)>,
     prose: &Prose<'_>,
     t: &Tokens,
 ) -> Block {
@@ -1474,7 +1485,7 @@ fn question_section(
             body,
         ))
         .push_all(
-            proposal_note(ask, question, kind, &answer, t)
+            proposal_note(ask, question, kind, &answer, on_screen, t)
                 .map(|note| Block::custom(format!("asks.q.{}.page", question.key), note)),
         )
         .build(t)
@@ -1488,30 +1499,51 @@ fn question_section(
         .wide()
 }
 
-/// Under a question's answer: that the artifact proposed the written answer it holds, or what the
-/// artifact proposes in place of the person's own answer, for them to take.
+/// Under a question's answer: the artifact's proposal waiting beside the person's own answer, for
+/// them to take, or that the answer holds the artifact's proposal, with the person's own answer
+/// it replaced, for them to restore.
 fn proposal_note(
     ask: &str,
     question: &AskQuestion,
     kind: Kind,
     answer: &Shown<'_>,
+    on_screen: Option<(&str, u32)>,
     t: &Tokens,
 ) -> Option<El> {
     let Shown::Draft(Some(answer)) = answer else {
         return None;
     };
-    if let Some(offered) = answer.offered() {
-        let (ask_id, key) = (ask.to_owned(), question.key.clone());
-        let take = Button::new(format!("The page proposes {}: take it", offered.said()))
-            .size(Size::Compact)
-            .look(Look::Plain)
-            .on_press(move |state: &mut State| super::proposals::take(state, &ask_id, &key))
-            .build(t)
-            .key(proposal_key(&question.key));
-        return Some(El::from(take).self_start());
+    let (ask_id, key) = (ask.to_owned(), question.key.clone());
+    let note = |said: String, key: String, pressed: fn(&mut State, &str, &str)| {
+        let (ask_id, question) = (ask_id.clone(), question.key.clone());
+        El::from(
+            Button::new(said)
+                .size(Size::Compact)
+                .look(Look::Plain)
+                .on_press(move |state: &mut State| pressed(state, &ask_id, &question))
+                .build(t)
+                .key(key),
+        )
+        .self_start()
+    };
+    if let Some(waiting) = answer.waiting(on_screen) {
+        return Some(note(
+            format!("The page proposes {}: take it", waiting.said()),
+            proposal_key(&key),
+            super::proposals::take,
+        ));
     }
-    (answer.taken().is_some() && !kind.chooses())
-        .then(|| words(PROPOSED, Type::Small, t.warning).key(proposed_key(&question.key)))
+    let proposed = (answer.taken().is_some() && !kind.chooses())
+        .then(|| words(PROPOSED, Type::Small, t.warning).key(proposed_key(&key)));
+    let restore = answer.replaced().map(|mine| {
+        note(
+            format!("Restore your answer: {}", mine.said()),
+            restore_key(&key),
+            super::proposals::restore,
+        )
+    });
+    (proposed.is_some() || restore.is_some())
+        .then(|| Stack::tight().w_full().children(proposed).children(restore))
 }
 
 /// The key that picks choice `n` of a question, drawn in the active question alone; the
@@ -1542,12 +1574,16 @@ fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                 _ => "Your answer…".to_owned(),
             };
             let (ask_id, q) = (ask.to_owned(), key.clone());
+            let (changed_in, changed_q) = (ask.to_owned(), key.clone());
             let field = written_field(
                 edit,
                 &text_key(&key),
                 &Line::plain(&question.prompt),
                 &placeholder,
                 move |state: &mut State| &mut state.answer(&ask_id, &q).text,
+                move |state: &mut State, _: &mut Tx| {
+                    state.answer(&changed_in, &changed_q).changed_by_person()
+                },
                 t,
             );
             let suggestion = question
@@ -1563,6 +1599,7 @@ fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                             .on_press(move |state: &mut State| {
                                 let answer = state.answer(&ask_id, &q);
                                 answer.text = super::rewritten(&answer.text, r.clone());
+                                answer.changed_by_person();
                             })
                             .build(t)
                             .key(suggestion_key(&key)),
@@ -1594,12 +1631,16 @@ fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                 _ => "Number".to_owned(),
             };
             let (ask_id, q) = (ask.to_owned(), key.clone());
+            let (changed_in, changed_q) = (ask.to_owned(), key.clone());
             let empty_edit = rune::TextEdit::default();
             let input = TextInput::new(edit.unwrap_or(&empty_edit))
                 .key(number_key(&key))
                 .label(Line::plain(&question.prompt))
                 .placeholder(placeholder)
                 .on_edit(move |state: &mut State| &mut state.answer(&ask_id, &q).text)
+                .on_change(move |state: &mut State, _: &mut Tx| {
+                    state.answer(&changed_in, &changed_q).changed_by_person()
+                })
                 .on_key(field_key)
                 .on_input_paste(super::paste_into_field);
             let field = El::from(number_box(input, FieldState::failed_if(error.is_some()), t));
@@ -1631,6 +1672,7 @@ fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                             .on_press(move |state: &mut State| {
                                 let answer = state.answer(&ask_id, &q);
                                 answer.text = super::rewritten(&answer.text, r.clone());
+                                answer.changed_by_person();
                             })
                             .build(t)
                             .key(suggestion_key(&key)),
@@ -1825,6 +1867,7 @@ fn written_field(
     label: &str,
     placeholder: &str,
     lens: impl for<'a> Fn(&'a mut State) -> &'a mut rune::TextEdit + 'static,
+    changed: impl Fn(&mut State, &mut Tx) + 'static,
     t: &Tokens,
 ) -> El {
     let empty = rune::TextEdit::default();
@@ -1834,6 +1877,7 @@ fn written_field(
         .placeholder(placeholder.to_owned())
         .resizable()
         .on_edit(lens)
+        .on_change(changed)
         .on_key(field_key)
         .on_input_paste(super::paste_into_field);
     area_box(area, FieldState::Ready, t).into()
