@@ -44,6 +44,8 @@ Try each layout: [list](attn://artifact/art-7k3f9m#list), [cards](attn://artifac
 
 Keep the questions in the ask: the user answers there after they try the artifact.
 
+Most artifacts need no answer of their own: the ask's questions are enough. Call `window.attn.answer({question: "<key>", choice: "<label>"})` with a question's key and one of its choices, or `{question, text}` for a written answer, only when the answer is something the user makes in the artifact and could not easily retype in the ask, such as a color they tuned, a layout they arranged or text they edited, and only when they commit it, not when they switch tabs or states. attn shows it as a proposed answer on the ask and sends nothing until the user sends. The call's promise rejects with why when the ask cannot take the answer. The browser on Linux has no `window.attn`.
+
 ## Comments
 
 In the Mac app and on the phone, the user can select an element on the artifact, type a comment, and send it. The comments reach whoever tends the seed that owns the artifact, or else the session that published its latest version while that session runs, as one message. With no tender and no running publisher, the user cannot send comments. The message names the artifact, its version, the window size, and, for each comment, the element's text and place. A comment points at one element. Fix what the user describes everywhere it applies. Edit the file, then publish it again under the same name. Do not open a new ask for the new version: an artifact the user has open in the Mac app or on the phone offers it, and the browser on Linux shows it on reload.
