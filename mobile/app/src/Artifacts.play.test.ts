@@ -6,7 +6,7 @@ import { homeArtifactsApi } from 'attn-phone-core/link'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Effect } from 'effect'
-import { clearPickScript, pickScript } from './artifactPage'
+import { layerScript } from './artifactPage'
 import { now, nth, personal, phone, role, testId, textbox, type World } from './world'
 
 const policy = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'"
@@ -271,14 +271,15 @@ describe('artifacts on the phone', () => {
           const nonce = yield* openWithReceiver(w, true)
           assert.match(nonce, /^[0-9a-f]{32}$/)
           yield* w.press(role('button', 'Comment'))
-          assert.strictEqual(w.injected().at(-1), pickScript)
+          assert.strictEqual(w.injected().at(-1), layerScript('armed'))
           yield* w.expect(Locator.text('Tap the part of the artifact you want to comment on.')).toExist()
 
           yield* w.artifactPage(picked(nonce))
           yield* w.expect(Locator.text('On “oma ×3”')).toExist()
+          assert.strictEqual(w.injected().at(-1), layerScript('marked'))
           yield* w.type(textbox('Comment'), 'what is the x2, x3 in the machines?')
           yield* w.press(role('button', 'Add'))
-          assert.strictEqual(w.injected().at(-1), pickScript)
+          assert.strictEqual(w.injected().at(-1), layerScript('armed'))
           yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2, x3 in the machines?')).toExist()
 
           yield* w.artifactPage(picked(nonce, title))
@@ -288,11 +289,14 @@ describe('artifacts on the phone', () => {
           yield* w.press(role('button', 'Remove comment 2'))
           yield* w.expect(Locator.text('2. On “Machines”: call them hosts')).toBeAbsent()
           yield* w.press(role('button', 'Hide'))
-          assert.strictEqual(w.injected().at(-1), clearPickScript)
+          assert.strictEqual(w.injected().at(-1), layerScript('off'))
           yield* w.press(role('button', 'Comment'))
           yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2, x3 in the machines?')).toExist()
 
           yield* w.press(role('button', 'Send 1 comment'))
+          assert.strictEqual(w.injected().at(-1), layerScript('held'))
+          yield* w.artifactPage(picked(nonce, title))
+          yield* w.expect(testId('comment-picked')).toBeAbsent()
           const sent = w.home(personal).request('artifact_comment')
           assert.deepStrictEqual(sent.command, {
             cmd: 'artifact_comment',
@@ -315,6 +319,7 @@ describe('artifacts on the phone', () => {
           })
           yield* w.expect(Locator.text('the session that published this artifact has ended')).toExist()
           yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2, x3 in the machines?')).toExist()
+          assert.strictEqual(w.injected().at(-1), layerScript('armed'))
 
           yield* w.press(role('button', 'Send 1 comment'))
           yield* w.replyTo(w.home(personal).request('artifact_comment'), {
@@ -322,9 +327,11 @@ describe('artifacts on the phone', () => {
             artifact_id: artifactId,
           })
           yield* w.expect(testId('artifact-comments')).toBeAbsent()
-          assert.strictEqual(w.injected().at(-1), clearPickScript)
+          assert.strictEqual(w.injected().at(-1), layerScript('off'))
+          assert.deepStrictEqual(yield* w.texts(testId('comments-sent')), ['Sent 1 comment.'])
           yield* w.press(role('button', 'Comment'))
           yield* w.expect(testId('comment')).toBeAbsent()
+          yield* w.expect(testId('comments-sent')).toBeAbsent()
         }),
       ),
   )
@@ -337,6 +344,7 @@ describe('artifacts on the phone', () => {
         yield* w.artifactPage(picked(first))
         yield* w.type(textbox('Comment'), 'what is the x2, x3 in the machines?')
         yield* w.press(role('button', 'Add'))
+        yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2, x3 in the machines?')).toExist()
 
         yield* w.home(personal).artifactChanged(artifactId, { version: 2, withdrawn: false, receiver: true })
         yield* w.press(role('button', 'New version 2'))
@@ -345,6 +353,8 @@ describe('artifacts on the phone', () => {
         yield* w.artifactPage(picked(nonceOf((yield* page(w)).html), title))
         yield* w.type(textbox('Comment'), 'call them hosts')
         yield* w.press(role('button', 'Add'))
+        yield* w.expect(Locator.text('1. On “oma ×3” (v1): what is the x2, x3 in the machines?')).toExist()
+        yield* w.expect(Locator.text('2. On “Machines” (v2): call them hosts')).toExist()
 
         yield* w.press(role('button', 'Send 2 comments'))
         const sent = w.home(personal).request('artifact_comment').command
@@ -375,12 +385,12 @@ describe('artifacts on the phone', () => {
         yield* w.home(personal).artifactChanged(artifactId, { version: 1, withdrawn: false, receiver: false })
         yield* w.expect(testId('artifact-comments')).toBeAbsent()
         yield* w.expect(role('button', 'Comment')).toBeAbsent()
-        assert.strictEqual(w.injected().at(-1), clearPickScript)
+        assert.strictEqual(w.injected().at(-1), layerScript('off'))
       }),
     ),
   )
 
-  it.effect("takes only a pick attn armed, carrying the nonce of the page's current load", () =>
+  it.effect("takes a pick only in comment mode, carrying the nonce of the page's current load", () =>
     onPhone((w) =>
       Effect.gen(function* () {
         const first = yield* openWithReceiver(w, true)
@@ -398,15 +408,68 @@ describe('artifacts on the phone', () => {
         const second = nonceOf((yield* page(w)).html)
         assert.notStrictEqual(second, first)
         yield* w.fire(testId('artifact'), 'loadingFinish', {})
-        assert.strictEqual(w.injected().at(-1), pickScript)
+        assert.strictEqual(w.injected().at(-1), layerScript('armed'))
         yield* w.artifactPage(picked(first))
         yield* w.expect(testId('comment-picked')).toBeAbsent()
 
         yield* w.artifactPage(picked(second))
         yield* w.expect(Locator.text('On “oma ×3”')).toExist()
-        yield* w.artifactPage(picked(second, title))
-        yield* w.expect(Locator.text('On “oma ×3”')).toExist()
-        yield* w.expect(Locator.text('On “Machines”')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('moves the comment being written, with its words, to the next thing the user taps', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const nonce = yield* openWithReceiver(w, true)
+        yield* w.press(role('button', 'Comment'))
+        yield* w.artifactPage(picked(nonce))
+        yield* w.type(textbox('Comment'), 'make it bigger')
+        yield* w.artifactPage(picked(nonce, title))
+        yield* w.expect(Locator.text('On “Machines”')).toExist()
+        yield* w.expect(Locator.text('On “oma ×3”')).toBeAbsent()
+        assert.strictEqual(w.injected().at(-1), layerScript('marked'))
+        yield* w.press(role('button', 'Add'))
+        yield* w.expect(Locator.text('1. On “Machines”: make it bigger')).toExist()
+      }),
+    ),
+  )
+
+  it.effect(
+    'drops the comment being written when the user leaves comment mode, and keeps those gathered',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const nonce = yield* openWithReceiver(w, true)
+          yield* w.press(role('button', 'Comment'))
+          yield* w.artifactPage(picked(nonce))
+          yield* w.type(textbox('Comment'), 'what is the x2?')
+          yield* w.press(role('button', 'Add'))
+          yield* w.artifactPage(picked(nonce, title))
+          yield* w.type(textbox('Comment'), 'smaller')
+          yield* w.press(role('button', 'Hide'))
+          assert.strictEqual(w.injected().at(-1), layerScript('off'))
+
+          yield* w.press(role('button', 'Comment'))
+          assert.strictEqual(w.injected().at(-1), layerScript('armed'))
+          yield* w.expect(testId('comment-picked')).toBeAbsent()
+          yield* w.expect(Locator.text('Tap the part of the artifact you want to comment on.')).toExist()
+          yield* w.expect(Locator.text('1. On “oma ×3”: what is the x2?')).toExist()
+          yield* w.artifactPage(picked(nonce, title))
+          assert.strictEqual(yield* w.prop(textbox('Comment'), 'value'), '')
+        }),
+      ),
+  )
+
+  it.effect('keeps the comment box above the keyboard', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const nonce = yield* openWithReceiver(w, true)
+        yield* w.press(role('button', 'Comment'))
+        yield* w.artifactPage(picked(nonce))
+        w.device.showKeyboard(300)
+        yield* w.settle
+        assert.strictEqual(yield* w.prop(testId('artifact-screen'), 'paddingBottom'), 300)
       }),
     ),
   )

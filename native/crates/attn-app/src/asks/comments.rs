@@ -15,9 +15,10 @@ use rune_kit::TextArea;
 use crate::State;
 use crate::browser::{Pick, PickLayer};
 
-/// One artifact's comments in one ask's panel: those gathered for the next send, and while
-/// comment mode is on, the element picked for the one being written with the version it was
-/// picked on. It alone decides what the artifact's pick layer does.
+/// One artifact's comments in one ask's panel: those gathered for the next send, while comment
+/// mode is on the element picked for the one being written with the version it was picked on,
+/// and how many the last send delivered until comment mode comes on again. It alone decides
+/// what the artifact's pick layer does.
 #[derive(Default)]
 pub(crate) struct Comments {
     on: bool,
@@ -25,6 +26,7 @@ pub(crate) struct Comments {
     gathered: Vec<Comment>,
     sending: bool,
     refused: Option<String>,
+    sent: Option<usize>,
 }
 
 /// A gathered comment: the element, the version it was picked on, and the person's words.
@@ -36,10 +38,11 @@ struct Comment {
 
 impl Comments {
     fn layer(&self) -> PickLayer {
-        match (self.on, &self.picked, self.sending) {
-            (false, _, _) | (true, None, true) => PickLayer::Off,
-            (true, Some(_), _) => PickLayer::Held,
-            (true, None, false) => PickLayer::Armed,
+        match (self.on, self.sending, &self.picked) {
+            (false, _, _) => PickLayer::Off,
+            (true, true, _) => PickLayer::Held,
+            (true, false, None) => PickLayer::Armed,
+            (true, false, Some(_)) => PickLayer::Marked,
         }
     }
 }
@@ -60,6 +63,7 @@ pub(crate) const WORDS: &str = "asks.panel.artifact.comment.words";
 pub(crate) const ADD: &str = "asks.panel.artifact.comment.add";
 pub(crate) const SEND: &str = "asks.panel.artifact.comment.send";
 pub(crate) const DONE: &str = "asks.panel.artifact.comment.done";
+pub(crate) const SENT: &str = "asks.panel.artifact.comment.sent";
 const QUOTE_CHARS: usize = 60;
 
 /// Whether the artifact on screen offers comment mode: its page shows a version and the daemon
@@ -93,6 +97,7 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) -> bool {
     comments.on = true;
     comments.picked = None;
     comments.refused = None;
+    comments.sent = None;
     sync(state);
     true
 }
@@ -109,19 +114,21 @@ pub(crate) fn leave(state: &mut State, tx: &mut Tx) {
 }
 
 /// The person picked an element in the artifact on screen: taken only while the comments arm
-/// the layer, on the version the page shows, it opens attn's box for their words and takes the
-/// keyboard from the page. A pick they do not want tells the layer again what to do.
+/// the layer, on the version the page shows, it opens attn's box for their words, or moves the
+/// comment being written there with its words, and takes the keyboard from the page. A pick
+/// they do not want tells the layer again what to do.
 pub(crate) fn picked(state: &mut State, pick: Pick, tx: &mut Tx) -> bool {
     let pinned = super::panel::shown_artifact(state).and_then(|(_, pinned)| pinned);
     let wanted = super::panel::shown_comments_mut(state)
-        .filter(|c| c.layer() == PickLayer::Armed)
+        .filter(|c| matches!(c.layer(), PickLayer::Armed | PickLayer::Marked))
         .zip(pinned);
     let Some((comments, version)) = wanted else {
         sync(state);
         return false;
     };
-    comments.picked = Some((pick, version));
-    state.window.asks.panels.comment_words = rune::TextEdit::default();
+    if comments.picked.replace((pick, version)).is_none() {
+        state.window.asks.panels.comment_words = rune::TextEdit::default();
+    }
     sync(state);
     crate::browser::asks_page_lets_go(state);
     tx.focus(WORDS, false);
@@ -225,7 +232,10 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
             comments.sending = false;
             comments.refused = refused;
             if sent {
-                *comments = Comments::default();
+                *comments = Comments {
+                    sent: Some(comments.gathered.len()),
+                    ..Comments::default()
+                };
             }
             if shown {
                 sync(state);
@@ -274,7 +284,11 @@ fn quote(pick: &Pick) -> String {
 /// what to pick or attn's box for the words on the element picked.
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
     let comments = super::panel::shown_comments(state)?;
-    if !comments.on && comments.gathered.is_empty() && comments.refused.is_none() {
+    if !comments.on
+        && comments.gathered.is_empty()
+        && comments.refused.is_none()
+        && comments.sent.is_none()
+    {
         return None;
     }
     let small = |said: String, key: String| {
@@ -284,13 +298,19 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
             .min_w(0.0)
             .truncate()
     };
+    let first = comments.gathered.first().map(|comment| comment.version);
+    let versioned = (comments.gathered.iter()).any(|comment| Some(comment.version) != first);
     let gathered = comments.gathered.iter().enumerate().map(|(n, comment)| {
+        let version = match versioned {
+            true => format!(" (v{})", comment.version),
+            false => String::new(),
+        };
         Inline::joined()
             .key(format!("asks.panel.artifact.comment.{n}"))
             .w_full()
             .child(small(
                 format!(
-                    "{}. On {}: {}",
+                    "{}. On {}{version}: {}",
                     n + 1,
                     quote(&comment.pick),
                     comment.words.lines().next().unwrap_or("")
@@ -329,6 +349,12 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
             "asks.panel.artifact.comment.pick".into(),
         ),
     });
+    let sent = (comments.sent)
+        .map(|count| match count {
+            1 => "Sent 1 comment.".to_owned(),
+            n => format!("Sent {n} comments."),
+        })
+        .map(|said| small(said, SENT.into()));
     let refused = (comments.refused.clone())
         .map(|why| Refusal::new("asks.panel.artifact.comment.refused", why).build(t));
     let count = comments.gathered.len();
@@ -391,6 +417,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
         .w_full()
         .children(gathered)
         .children(writing)
+        .children(sent)
         .children(refused)
         .child(actions);
     Some(Block::custom("asks.panel.artifact.comments.block", body))

@@ -488,7 +488,7 @@ const makeWorld = (options: Options) =>
       blur: () => {},
       scrollTo: () => {},
       scrollToEnd: () => {},
-      measure: () => undefined,
+      measure: () => wholeWindow,
       command: (node, name, args) => {
         if (name === 'postMessage') posted.push({ node, message: JSON.parse(String(args?.[0])) })
         if (name === 'injectJavaScript') injected.push(String(args?.[0]))
@@ -752,6 +752,9 @@ const nativeHost = (os: 'ios' | 'android') => {
     runsMounts: true,
   }
 }
+
+/** The test host lays nothing out, so each view it measures fills TestDevice's 390 × 844 window. */
+const wholeWindow = { x: 0, y: 0, width: 390, height: 844 }
 
 export const phone = <E>(options: Options, body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
   Effect.gen(function* () {

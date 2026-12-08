@@ -107,6 +107,7 @@ pub(super) fn pick(web: &WKWebView, layer: PickLayer, mtm: MainThreadMarker) {
     let call = match layer {
         PickLayer::Off => "window.__attnPick?.set('off')",
         PickLayer::Armed => "window.__attnPick?.set('armed')",
+        PickLayer::Marked => "window.__attnPick?.set('marked')",
         PickLayer::Held => "window.__attnPick?.set('held')",
     };
     unsafe {

@@ -96,9 +96,11 @@ pub enum PickLayer {
     /// No click picks and nothing is outlined.
     Off,
     /// Each click the person makes reaches only the layer, which outlines the element under it
-    /// and reports it as a pick.
+    /// and reports it as a pick; nothing is outlined until then.
     Armed,
-    /// No click picks, and the element picked last stays outlined.
+    /// As armed, with the element picked last outlined until a click picks another.
+    Marked,
+    /// Clicks reach only the layer and pick nothing, and the element picked last stays outlined.
     Held,
 }
 
