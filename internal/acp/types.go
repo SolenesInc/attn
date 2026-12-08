@@ -354,7 +354,7 @@ type PlanEntry struct {
 	Status   string `json:"status"`
 }
 
-// UsageUpdate: the context window used and its size, and on Claude the cost of the turn so far. Meta holds Claude's
+// UsageUpdate: the context window used and its size, and on Claude the cost of the conversation so far, across its turns and resumes. Meta holds Claude's
 // "_claude/origin", which tells a turn the agent started by itself (F20).
 type UsageUpdate struct {
 	Used int64           `json:"used"`
@@ -378,6 +378,17 @@ func (u UsageUpdate) Origin() string {
 		return ""
 	}
 	return meta.Origin.Kind
+}
+
+// Model is the model that spent the usage, where the agent names it in Meta, else "".
+func (u UsageUpdate) Model() string {
+	var meta struct {
+		Model string `json:"_claude/model"`
+	}
+	if json.Unmarshal(u.Meta, &meta) != nil {
+		return ""
+	}
+	return meta.Model
 }
 
 type Cost struct {

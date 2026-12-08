@@ -64,12 +64,12 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			OneShot:        true,
 		},
 		{
-			Facts:     harness.Facts{ID: "claude-chat", DisplayName: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ConversationIsSession: true, AgentTools: true, Chat: true},
+			Facts:     harness.Facts{ID: "claude-chat", DisplayName: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, AgentTools: true, Chat: true},
 			SkillDirs: []string{home + "/.claude/skills"},
 			Offered:   true,
 		},
 		{
-			Facts:     harness.Facts{ID: "codex-chat", DisplayName: "Codex chat", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ConversationIsSession: true, AgentTools: true, Chat: true},
+			Facts:     harness.Facts{ID: "codex-chat", DisplayName: "Codex chat", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: harness.Options{InitialPrompt: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, AgentTools: true, Chat: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},

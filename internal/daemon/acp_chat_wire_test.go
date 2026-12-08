@@ -1,8 +1,10 @@
 package daemon_test
 
 import (
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -117,6 +119,79 @@ func TestACodexChatShowsTheRunCodexFailedAndWhy(t *testing.T) {
 	rows := idleRows(t, app, session, 0)
 	if len(rows) != 2 || rows[0].Text != "signed-out" || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") {
 		t.Fatalf("the chat's rows are %+v, want the words and then a failed run that says Codex wants a sign-in", rows)
+	}
+}
+
+func transcriptTexts(events []protocol.SessionTranscriptEvent) []string {
+	var texts []string
+	for _, e := range events {
+		texts = append(texts, e.Kind+": "+protocol.Deref(e.ToolName)+protocol.Deref(e.Text))
+	}
+	return texts
+}
+
+func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app, cli := w.App(), w.Client()
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "deploy with token=do-not-leak")
+	idleRows(t, app, session, 0)
+
+	read, err := cli.SessionTranscript(session, "")
+	if err != nil {
+		t.Fatalf("read the chat's transcript: %v", err)
+	}
+	want := []string{"user: deploy with token=[REDACTED]", "assistant: you said: deploy with token=[REDACTED]"}
+	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd || read.NextCursor == "" {
+		t.Fatalf("the chat's transcript = %q (at end %v, cursor %q), want %q with a cursor", got, read.AtEnd, read.NextCursor, want)
+	}
+
+	sending := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "call 1"}))
+	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	idleRows(t, app, session, sending)
+	next, err := cli.SessionTranscript(session, read.NextCursor)
+	if err != nil {
+		t.Fatalf("read the chat's transcript on from its cursor: %v", err)
+	}
+	want = []string{"user: call 1", `tool_call: read{"path":"f0"}`, "tool_result: read", "assistant: made 1 calls"}
+	if got := transcriptTexts(next.Events); !slices.Equal(got, want) || !next.AtEnd {
+		t.Fatalf("the chat's transcript after its cursor = %q (at end %v), want only the second run, %q", got, next.AtEnd, want)
+	}
+
+	peek, err := cli.AgentPeek(session)
+	if err != nil || protocol.Deref(peek.LastAssistantMessage) != "made 1 calls" {
+		t.Fatalf("peek at the chat = %q, %v, want its last reply", protocol.Deref(peek.LastAssistantMessage), err)
+	}
+}
+
+func TestAChatOverACPCostsWhatEachRunAddedToTheCostItsAgentReports(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "first")
+	idleRows(t, app, session, 0)
+	usage := awaitUsageTokens(app, session, fakeagent.ACPTurnTokens)
+	if usage.CostUsd == nil || math.Abs(*usage.CostUsd-fakeagent.ACPTurnCost) > 1e-12 {
+		t.Fatalf("after one run the chat's usage = %+v, want it to cost %v", usage, fakeagent.ACPTurnCost)
+	}
+
+	sending := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "second"}))
+	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	idleRows(t, app, session, sending)
+	usage = awaitUsageTokens(app, session, 2*fakeagent.ACPTurnTokens)
+	if want := 2 * fakeagent.ACPTurnCost; usage.CostUsd == nil || math.Abs(*usage.CostUsd-want) > 1e-12 {
+		t.Fatalf("after two runs the chat's usage = %+v, want it to cost %v: the agent reports the conversation's cost so far", usage, want)
+	}
+}
+
+func TestAChatOverACPWhoseCallEditsAMarkdownFileShowsItAsTheSessionsEditedFile(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	plan := markdownFile(t, w, "plan.md")
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "edit "+plan)
+	idleRows(t, app, session, 0)
+	if got := recentCount(app, plan); got != 1 {
+		t.Fatalf("plan.md, written by the chat's call, counts %d, want 1", got)
 	}
 }
 

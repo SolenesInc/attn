@@ -18,7 +18,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/timeline"
-	"github.com/victorarias/attn/internal/transcript"
 )
 
 // Deps are what every chat harness of a daemon shares: its harness hosts and its chat log, each made on first use.
@@ -198,22 +197,6 @@ func (*Harness) Prepare(context.Context, harness.ConversationRef) (bool, error) 
 
 func (h *Harness) Admit(ref harness.ConversationRef) error {
 	return harness.HeldElsewhere(h.host.Sessions(), h.def.ID, ref.ID)
-}
-
-func (*Harness) Page(context.Context, harness.ConversationRef, string, int) (transcript.EventPage, error) {
-	return transcript.EventPage{}, harness.ErrTranscriptUnavailable
-}
-
-func (*Harness) LastReply(context.Context, harness.ConversationRef, int) (string, error) {
-	return "", nil
-}
-
-func (*Harness) Window(context.Context, harness.ConversationRef) (harness.AssistantWindow, bool) {
-	return harness.AssistantWindow{}, false
-}
-
-func (*Harness) Activity(context.Context, harness.ConversationRef, string, string) (protocol.TranscriptActivityResult, error) {
-	return protocol.TranscriptActivityResult{}, nil
 }
 
 func (*Harness) Version(harness.ConversationRef) string { return "" }

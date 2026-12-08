@@ -154,6 +154,7 @@ type End struct {
 	Usage      *Usage   `json:"usage,omitempty"`
 	Cost       *Cost    `json:"cost,omitempty"`
 	Context    *Context `json:"context,omitempty"`
+	Model      string   `json:"model,omitempty"`
 	At         int64    `json:"at"`
 }
 
@@ -165,6 +166,7 @@ type Usage struct {
 	CachedWrite int64 `json:"cached_write,omitempty"`
 }
 
+// Cost is what the agent says its conversation has cost so far, not the run alone.
 type Cost struct {
 	Amount   float64 `json:"amount"`
 	Currency string  `json:"currency"`

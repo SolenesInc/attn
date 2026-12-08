@@ -537,6 +537,11 @@ func (c *Chat) Page(ctx context.Context, before int64, limit int) (Read, error) 
 		c.id, before, limit)
 }
 
+// From reads at most limit entries from seq from on, oldest first.
+func (c *Chat) From(ctx context.Context, from int64, limit int) (Read, error) {
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq >= ? ORDER BY seq LIMIT ?`, c.id, from, limit)
+}
+
 // Marks reads the chat's ends and notices before seq before, oldest first: what its totals are made of, without
 // the messages and calls between them.
 func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {

@@ -42,6 +42,31 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   (measured on 2026-12-08, F20 on plot `s-02kyhc`). attn shows that work as a
   run of its own and holds input until it ends.
 
+## Usage, titles and calls
+
+- **Cost:** the `cost` in a `usage_update` is the conversation's cost so far,
+  not the turn's. It grows across turns and across a resume in a new process:
+  in the spike's journals (`internal/acp/testdata`), `claude-a` reported
+  0.00202 USD after its first turn and 0.00223 after a 4-token second, and
+  `claude-resume`, the same conversation resumed in a new process, reported
+  0.00254 after its one turn `[0.115.1]`. attn charges each run what its end
+  adds to the cost last reported, and starts again from nothing when the cost
+  drops, as it does for a new conversation.
+- **Tokens and model:** the answer to `session/prompt` carries the turn's
+  tokens, with cache writes not split by how long they last, and the
+  `usage_update` before it names the model in `_meta."_claude/model"`
+  (`claude-haiku-5-5`) `[0.115.1]`. A model attn has no price for costs what
+  the agent reported.
+- **Title:** during the first turn, a `session_info_update` carries a title
+  Claude made, such as "Ls and note.txt file" `[0.115.1]`. attn reports it as
+  the harness's title.
+- **Calls:** a call opens with `rawInput: {}`, and a later
+  `tool_call_update` carries the input. Write is `kind: "edit"` with
+  `rawInput.file_path`, and Bash is `kind: "execute"` with
+  `rawInput.command` and its output in a `console` block `[0.115.1]`. attn
+  reads the files a call edited and the pull requests it opened by the call's
+  kind, not by Claude's tool name.
+
 ## Permissions
 
 - **Allow once:** attn answers each `session/request_permission` at once with

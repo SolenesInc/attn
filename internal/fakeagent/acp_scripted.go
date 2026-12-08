@@ -46,10 +46,19 @@ const promptSignedOut = "signed-out"
 //	                 usage_update of origin task-notification, as Claude does after a background command ends
 //	ask              asks attn's permission and answers with the option attn chose
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
+//	edit <path>      writes path with an edit call
 //	anything else    answers "you said: <words>"
 //
+// Each turn ends as Claude's do: a usage_update names ACPModel and the conversation's cost so far, ACPTurnCost more
+// than the turn before, and the answer to the prompt carries ACPTurnTokens.
 // It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
 const ScriptedACPAgentName = "claude-agent-acp"
+
+const (
+	ACPModel      = "claude-fake"
+	ACPTurnCost   = 0.01
+	ACPTurnTokens = 15
+)
 
 // ACPStopped is the read the fake ACP agent reports when its input closes or it is told to terminate.
 const ACPStopped = "stopped"
@@ -119,6 +128,7 @@ type scriptedACP struct {
 	cancel   chan struct{}
 	nextID   int
 	servers  []ACPServer
+	spent    float64
 	mu       sync.Mutex
 	recorded map[string]acpExchange
 }
@@ -292,7 +302,12 @@ func (a *scriptedACP) presence() string {
 
 func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	ended := func(reason string) {
-		a.reply(id, map[string]any{"stopReason": reason, "usage": map[string]any{"inputTokens": 10, "outputTokens": 5, "totalTokens": 15}})
+		a.mu.Lock()
+		a.spent += ACPTurnCost
+		spent := a.spent
+		a.mu.Unlock()
+		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "cost": map[string]any{"amount": spent, "currency": "USD"}, "_meta": map[string]any{"_claude/origin": map[string]any{"kind": "human"}, "_claude/model": ACPModel}})
+		a.reply(id, map[string]any{"stopReason": reason, "usage": map[string]any{"inputTokens": 10, "outputTokens": ACPTurnTokens - 10, "totalTokens": ACPTurnTokens}})
 	}
 	select {
 	case <-a.cancel:
@@ -342,6 +357,12 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 			a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
 		}
 		a.say(session, "made "+arg+" calls")
+		ended("end_turn")
+	case "edit":
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "edit", "title": "Write " + arg, "kind": "edit", "status": "pending", "rawInput": map[string]any{}})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "edit", "rawInput": map[string]any{"file_path": arg, "content": "# Plan\n"}, "locations": []any{map[string]any{"path": arg}}})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "edit", "status": "completed", "content": []any{map[string]any{"type": "diff", "path": arg, "oldText": nil, "newText": "# Plan\n"}}})
+		a.say(session, "wrote "+arg)
 		ended("end_turn")
 	case "ask":
 		a.mu.Lock()

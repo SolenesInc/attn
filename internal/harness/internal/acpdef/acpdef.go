@@ -58,6 +58,7 @@ func (def Definition) Facts() harness.Facts {
 		SkillDirs:             def.SkillDirs,
 		Signals:               harness.Signals{StateAuthority: harness.StateByHarness},
 		Recovery:              harness.ByServer,
+		Activity:              true,
 		ConversationIsSession: true,
 		AgentTools:            true,
 		Chat:                  true,

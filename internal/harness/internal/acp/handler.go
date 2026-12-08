@@ -242,6 +242,7 @@ func (h *handler) promptEnd(m acpconn.Message) chatlog.End {
 func (h *handler) usageEnd(end chatlog.End) chatlog.End {
 	if u := h.usage; u != nil {
 		end.Context = &chatlog.Context{Used: u.Used, Size: u.Size}
+		end.Model = u.Model()
 		if u.Cost != nil {
 			end.Cost = &chatlog.Cost{Amount: u.Cost.Amount, Currency: u.Cost.Currency}
 		}
@@ -288,6 +289,10 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	case *acpconn.ToolCall:
 		if h.ownWork(s) {
 			h.toolCall(s, u, got.At)
+		}
+	case *acpconn.SessionInfoUpdate:
+		if u.Title != nil && strings.TrimSpace(*u.Title) != "" {
+			h.c.h.host.Events().Named(h.c.id, strings.TrimSpace(*u.Title))
 		}
 	case *acpconn.UsageUpdate:
 		h.usage = u
@@ -336,8 +341,12 @@ func (h *handler) toolCall(s *step, u *acpconn.ToolCall, at int64) {
 	if !known {
 		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
 	}
+	running := call.Status == chatlog.CallRunning
 	mergeCall(&call, u, at)
 	h.run.calls[u.ToolCallID] = call
+	if running && call.Status == chatlog.CallDone {
+		h.reportTool(call)
+	}
 	if known {
 		s.Change(chatlog.Set{ID: id, Data: call})
 		return
@@ -375,6 +384,7 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	}
 	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
 	h.openRun(s, in, h.c.now())
+	h.c.h.host.Events().Prompt(harness.FromSession(h.c.id), h.c.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
 	return nil
 }
 
@@ -420,7 +430,11 @@ func (r *openRun) unreturned(agent string) []string {
 func (h *handler) sync(ctx context.Context, position int64) error {
 	if !h.loaded {
 		h.loaded, h.seen = true, position
-		return h.load(ctx)
+		if err := h.load(ctx); err != nil {
+			return err
+		}
+		h.reportUsage(ctx)
+		return nil
 	}
 	if position <= h.seen {
 		return nil
@@ -429,10 +443,20 @@ func (h *handler) sync(ctx context.Context, position int64) error {
 	if err != nil {
 		return err
 	}
+	ended, answered := false, false
 	for _, e := range read.Entries {
 		h.observe(e)
+		if end, ok := e.Data.(chatlog.End); ok {
+			ended, answered = true, answered || end.Outcome == chatlog.Answered
+		}
 	}
 	h.seen = read.Position
+	if answered {
+		h.c.h.host.Events().Replied(h.c.id)
+	}
+	if ended {
+		h.reportUsage(ctx)
+	}
 	return nil
 }
 
