@@ -24,22 +24,23 @@ type handler struct {
 	c     *chat
 	agent acpconn.Agent
 
-	loaded  bool
-	seen    int64
-	newest  chatlog.Entry
-	message string
-	run     *openRun
-	usage   *acpconn.UsageUpdate
-	model   string
-	caps    acpconn.AgentCapabilities
-	cancels int64
-	turned  bool
+	loaded     bool
+	seen       int64
+	newest     chatlog.Entry
+	message    string
+	run        *openRun
+	usage      *acpconn.UsageUpdate
+	model      string
+	caps       acpconn.AgentCapabilities
+	turned     bool
+	background bool
 }
 
 type openRun struct {
-	calls   map[string]chatlog.Call
-	stopped bool
-	own     bool
+	calls     map[string]chatlog.Call
+	stopped   bool
+	cancelled bool
+	own       bool
 }
 
 type step struct {
@@ -97,7 +98,11 @@ func (h *handler) Step(st *acpconn.Step) error {
 	if s.exited {
 		return nil
 	}
-	return h.pump(s, stored)
+	if err := h.pump(s, stored); err != nil {
+		return err
+	}
+	h.c.rest(h.agent, s.session != "" && h.run == nil && len(stored) == 0 && !h.background)
+	return nil
 }
 
 func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) error {
@@ -145,13 +150,17 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 		s.SetAgentSession(session.SessionID)
 		h.takeModel(session.ConfigOptions)
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
-		if m.Error != nil {
-			h.c.h.host.Logf("%s: chat %s: %s refused, starting a new session: %v", h.c.h.def.ID, h.c.id, w.Method, m.Error)
-			return s.call(acpconn.MethodSessionNew, h.newSession(), "")
+		if m.Error == nil {
+			if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
+				h.takeModel(loaded.ConfigOptions)
+			}
+			return nil
 		}
-		if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
-			h.takeModel(loaded.ConfigOptions)
+		h.c.h.host.Logf("%s: chat %s: %s refused: %v", h.c.h.def.ID, h.c.id, w.Method, m.Error)
+		if w.Method == acpconn.MethodSessionResume && h.caps.LoadSession {
+			return s.call(acpconn.MethodSessionLoad, h.loadSession(s.session), "")
 		}
+		return h.startOver(s, got.At)
 	case acpconn.MethodSessionPrompt:
 		if h.run != nil {
 			h.endRun(s, got, h.promptEnd(m))
@@ -161,13 +170,13 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 }
 
 func (h *handler) openSession(s *step) error {
-	if s.session != "" && (h.caps.SessionCapabilities.Resume != nil || h.caps.LoadSession) {
-		tools := h.tools()
-		params := acpconn.LoadSessionParams{SessionID: s.session, Cwd: h.cwd(), MCPServers: tools, SystemPrompt: h.systemPrompt(tools)}
-		if h.caps.SessionCapabilities.Resume != nil {
-			return s.call(acpconn.MethodSessionResume, params, "")
-		}
-		return s.call(acpconn.MethodSessionLoad, params, "")
+	switch {
+	case s.session != "" && h.caps.SessionCapabilities.Resume != nil:
+		return s.call(acpconn.MethodSessionResume, h.loadSession(s.session), "")
+	case s.session != "" && h.caps.LoadSession:
+		return s.call(acpconn.MethodSessionLoad, h.loadSession(s.session), "")
+	case s.session != "":
+		return h.startOver(s, h.c.now())
 	}
 	return s.call(acpconn.MethodSessionNew, h.newSession(), "")
 }
@@ -175,6 +184,11 @@ func (h *handler) openSession(s *step) error {
 func (h *handler) newSession() acpconn.NewSessionParams {
 	tools := h.tools()
 	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: tools, SystemPrompt: h.systemPrompt(tools)}
+}
+
+func (h *handler) loadSession(session string) acpconn.LoadSessionParams {
+	tools := h.tools()
+	return acpconn.LoadSessionParams{SessionID: session, Cwd: h.cwd(), MCPServers: tools, SystemPrompt: h.systemPrompt(tools)}
 }
 
 // systemPrompt appends attn's launch instructions. Each session call carries it, because an agent that resumes in a
@@ -204,6 +218,12 @@ func (h *handler) tools() []acpconn.MCPServer {
 	}
 	auth := acpconn.HTTPHeader{Name: "Authorization", Value: "Bearer " + tools.Credential}
 	return []acpconn.MCPServer{{Type: "http", Name: tools.Name, URL: tools.URL, Headers: []acpconn.HTTPHeader{auth}}}
+}
+
+// startOver opens a new session for a chat whose agent cannot take its old one back, and says so in the chat.
+func (h *handler) startOver(s *step, at int64) error {
+	s.Change(chatlog.Add{ID: "reset/" + h.agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "the agent could not resume its session, so it starts over without what came before", At: at}})
+	return s.call(acpconn.MethodSessionNew, h.newSession(), "")
 }
 
 func (h *handler) cwd() string {
@@ -313,7 +333,11 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	case *acpconn.UsageUpdate:
 		h.usage = u
 		if origin := u.Origin(); h.run != nil && h.run.own && origin != "" && origin != acpconn.OriginHuman {
-			h.endRun(s, got, h.usageEnd(chatlog.End{Outcome: chatlog.Answered}))
+			end := chatlog.End{Outcome: chatlog.Answered}
+			if h.run.stopped {
+				end = chatlog.End{Outcome: chatlog.Interrupted, StopReason: acpconn.StopCancelled}
+			}
+			h.endRun(s, got, h.usageEnd(end))
 		}
 	}
 	return nil
@@ -363,6 +387,7 @@ func (h *handler) toolCall(s *step, u *acpconn.ToolCall, at int64) {
 	if running && call.Status == chatlog.CallDone {
 		h.reportTool(call)
 	}
+	h.background = h.background || call.Task != ""
 	if known {
 		s.Change(chatlog.Set{ID: id, Data: call})
 		return
@@ -373,10 +398,11 @@ func (h *handler) toolCall(s *step, u *acpconn.ToolCall, at int64) {
 
 func callID(agent, toolCall string) string { return "c/" + agent + "/" + toolCall }
 
+// pump sends the agent the oldest stored input when no run is open, and cancels an open run that a stop or an
+// interrupting input ended, whether a prompt started it or the agent did.
 func (h *handler) pump(s *step, stored []chatlog.Input) error {
-	prompt := s.waiting(acpconn.MethodSessionPrompt)
-	if prompt != nil {
-		if h.cancels == prompt.RPC || h.run == nil {
+	if s.waiting(acpconn.MethodSessionPrompt) != nil || h.run != nil && h.run.own {
+		if h.run == nil || h.run.cancelled {
 			return nil
 		}
 		if !h.run.stopped {
@@ -388,10 +414,10 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 			s.Change(chatlog.Add{ID: "stop/" + interrupt.ID, Data: notice})
 			h.run.stopped = true
 		}
-		h.cancels = prompt.RPC
+		h.run.cancelled = true
 		return s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
 	}
-	if len(stored) == 0 || s.session == "" || s.waiting(setupMethods...) != nil || h.run != nil && h.run.own {
+	if len(stored) == 0 || s.session == "" || s.waiting(setupMethods...) != nil || h.c.leaving(h.agent) {
 		return nil
 	}
 	in := stored[0]
@@ -477,6 +503,11 @@ func (h *handler) sync(ctx context.Context, position int64) error {
 }
 
 func (h *handler) load(ctx context.Context) error {
+	background, err := h.c.log.Backgrounded(ctx, callID(h.agent.ID, ""))
+	if err != nil {
+		return err
+	}
+	h.background = background
 	var run []chatlog.Entry
 	before := int64(0)
 	for {
@@ -529,6 +560,7 @@ func (h *handler) observe(e chatlog.Entry) {
 		}
 		if toolCall, ok := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ok {
 			h.run.calls[toolCall] = d
+			h.background = h.background || d.Task != ""
 		}
 	}
 }
@@ -549,6 +581,9 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 		if subject := subjectOf(u.RawInput); subject != "" {
 			c.Subject = subject
 		}
+	}
+	if task := u.BackgroundTask(); task != "" {
+		c.Task = task
 	}
 	if len(u.Locations) > 0 {
 		c.Paths = c.Paths[:0:0]

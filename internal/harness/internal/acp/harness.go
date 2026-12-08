@@ -128,9 +128,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{taken}}); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	if err := c.start(ctx, "", nil); err != nil {
-		cv.h.host.Logf("%s: start the agent of chat %s for input %s: %v", cv.h.def.ID, cv.session, in.ID, err)
-	}
+	_ = c.serve(ctx)
 	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now()}
 }
 

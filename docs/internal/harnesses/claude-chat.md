@@ -10,8 +10,14 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
 - **Capabilities:** `initialize` answers `loadSession: true`, the
   `session/resume` method, `_meta.claudeCode.promptQueueing` and the
   `_session/steering` request `[0.115.1]` (`dist/v1/acp-agent.js`). attn uses
-  `session/new`, `session/resume`, `session/prompt` and `session/cancel`, and
-  none of the extensions.
+  `session/new`, `session/resume`, `session/load`, `session/prompt` and
+  `session/cancel`, and none of the extensions.
+- **Resume:** in a new process, `session/resume` replays nothing and the
+  next prompt knows the history `[0.115.1]`. Probe on 2026-12-08 (spike
+  `s-0f85xz`): from spawn to the answer to `initialize` took 431 ms, and
+  `session/resume` answered 614 ms later. `session/load` replays each
+  message whole, with the live `messageId` and `toolCallId`, before it
+  answers, and took 1.14 s `[0.115.1]`.
 - **Survives a daemon restart:** the agent runs in the harness host, so a
   daemon restart leaves it and its conversation running. Probe on 2026-12-08:
   after `attn daemon stop` and `ensure`, a prompt asking for the last word the
@@ -41,6 +47,18 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   A prompt's turn ends with the same line and kind `human` `[0.115.1]`
   (measured on 2026-12-08, F20 on plot `s-02kyhc`). attn shows that work as a
   run of its own and holds input until it ends.
+- **Stopping it:** `session/cancel` interrupts that work too, and the cycle
+  still ends at its result with the same `usage_update`
+  (`dist/v1/acp-agent.js`, `cancelTurns` and the result's usage) `[0.115.1]`.
+  attn ends the run as interrupted.
+- **Background commands:** the `tool_call_update` of a Bash call that went to
+  the background carries `_meta.claudeCode.toolResponse.backgroundTaskId`
+  (spike journal `claude-bg`) `[0.115.1]`. Only a client that declares the
+  AIR `asyncTasks` capability hears when the task ends
+  (`dist/async-tasks.js`), and declaring it also changes how the agent
+  reports its own turns and stops workflows on cancel `[0.115.1]`. attn
+  declares none, so it keeps an agent that left a command running until the
+  chat closes or the agent ends.
 
 ## Usage, titles and calls
 

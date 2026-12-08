@@ -48,6 +48,30 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 	}
 }
 
+// runOpen says whether the chat's newest run has not ended.
+func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
+	before := int64(0)
+	for {
+		page, err := log.Page(ctx, before, pageSize)
+		if err != nil {
+			return false, err
+		}
+		for i := len(page.Entries) - 1; i >= 0; i-- {
+			switch page.Entries[i].Data.(type) {
+			case chatlog.End:
+				return false, nil
+			case chatlog.Notice:
+			default:
+				return true, nil
+			}
+		}
+		if len(page.Entries) < pageSize {
+			return false, nil
+		}
+		before = page.Entries[0].Seq
+	}
+}
+
 func (r lastRunRead) facts() string {
 	var b strings.Builder
 	switch r.end.Outcome {

@@ -3,12 +3,14 @@ package fakeagent
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,10 +46,14 @@ const promptSignedOut = "signed-out"
 //	call <n>         makes n calls that each end at once
 //	later <fifo>     answers, then works on its own until a writer opens fifo, and ends that work with Claude's
 //	                 usage_update of origin task-notification, as Claude does after a background command ends
+//	                 or ends that work at attn's cancel with the same usage_update, as Claude does
 //	ask              asks attn's permission and answers with the option attn chose
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
 //	edit <path>      writes path with an edit call
 //	pr <url>         opens the pull request at url with an execute call
+//	background       starts a call that returns with a command left running, as Claude's backgrounded Bash does
+//	forget           answers, and from then on every scripted agent refuses to resume or load its session, as after
+//	                 a home move to a machine without the agent's own transcript
 //	anything else    answers "you said: <words>"
 //
 // Each turn ends as Claude's do: a usage_update names ACPModel and the conversation's cost so far, ACPTurnCost more
@@ -67,7 +73,8 @@ const ACPStopped = "stopped"
 const methodACPRead = "acp_read"
 
 // ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt or cancel. A session call
-// carries its MCP servers, and session/new the instructions of its system prompt and the session it made.
+// carries its MCP servers, the instructions of its system prompt, and the session session/new made or resume and load
+// take back.
 type ACPRead struct {
 	Method       string      `json:"method"`
 	Text         string      `json:"text,omitempty"`
@@ -85,6 +92,7 @@ type ACPServer struct {
 }
 
 type acpSessionParams struct {
+	SessionID  string `json:"sessionId"`
 	MCPServers []struct {
 		Type    string `json:"type"`
 		Name    string `json:"name"`
@@ -245,7 +253,10 @@ func (a *scriptedACP) handle(l acpLine) {
 		}
 		a.reply(l.ID, map[string]any{"sessionId": session})
 	case l.Method == "session/resume" || l.Method == "session/load":
-		a.session(l, "")
+		if resumed := a.session(l, ""); forgotten(resumed) {
+			a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32002, "message": "Resource not found: " + resumed}})
+			return
+		}
 		a.reply(l.ID, map[string]any{})
 	case l.Method == "session/cancel":
 		a.tell(ACPRead{Method: l.Method})
@@ -272,16 +283,18 @@ func (a *scriptedACP) handle(l acpLine) {
 	}
 }
 
-// session tells the kit of a session call, naming the session it made, and keeps its MCP servers.
-func (a *scriptedACP) session(l acpLine, made string) {
+// session tells the kit of a session call, naming the session it made or takes back, keeps its MCP servers, and
+// returns that session.
+func (a *scriptedACP) session(l acpLine, made string) string {
 	var p acpSessionParams
 	_ = json.Unmarshal(l.Params, &p)
 	read := p.read(l.Method)
-	read.Session = made
+	read.Session = cmp.Or(made, p.SessionID)
 	a.mu.Lock()
 	a.servers = read.Servers
 	a.mu.Unlock()
 	a.tell(read)
+	return read.Session
 }
 
 func (a *scriptedACP) presence() string {
@@ -299,6 +312,27 @@ func (a *scriptedACP) presence() string {
 		return result.Text
 	}
 	return "no attn server"
+}
+
+func forgottenPath() string { return filepath.Join(programDir(), "forgotten-acp-sessions") }
+
+func forget(session string) {
+	f, err := os.OpenFile(forgottenPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintln(f, session)
+}
+
+func forgotten(session string) bool {
+	data, _ := os.ReadFile(forgottenPath())
+	for _, line := range strings.Split(string(data), "\n") {
+		if line == session {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
@@ -344,12 +378,35 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.say(session, "i will finish later")
 		ended("end_turn")
 		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "later", "title": "finish the background work", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
-		if f, err := os.Open(arg); err == nil {
-			f.Close()
+		ownWorkEnded := func() {
+			a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "_meta": map[string]any{"_claude/origin": map[string]any{"kind": "task-notification"}}})
+		}
+		opened := make(chan struct{})
+		go func() {
+			if f, err := os.Open(arg); err == nil {
+				f.Close()
+			}
+			close(opened)
+		}()
+		select {
+		case <-a.cancel:
+			ownWorkEnded()
+			return
+		case <-opened:
 		}
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "later", "status": "completed"})
 		a.say(session, "finished on my own")
-		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "_meta": map[string]any{"_claude/origin": map[string]any{"kind": "task-notification"}}})
+		ownWorkEnded()
+	case "background":
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "background", "title": "run the dev server", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "serve", "run_in_background": true}})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "background", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "Bash", "toolResponse": map[string]any{"backgroundTaskId": "task-1"}}}})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "background", "status": "completed"})
+		a.say(session, "the server runs in the background")
+		ended("end_turn")
+	case "forget":
+		forget(session)
+		a.say(session, "forgotten")
+		ended("end_turn")
 	case "call":
 		n, _ := strconv.Atoi(arg)
 		for i := range n {

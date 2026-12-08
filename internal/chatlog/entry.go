@@ -80,7 +80,7 @@ const (
 )
 
 // Call is one call of a tool. Input holds its whole arguments, and Paths the files its agent says it works on.
-// Append grows its output's text.
+// Append grows its output's text. Task names the background task the call left running when it returned.
 type Call struct {
 	Tool    ToolKind        `json:"tool"`
 	Name    string          `json:"name"`
@@ -93,6 +93,7 @@ type Call struct {
 	Output  Output          `json:"output"`
 	Started int64           `json:"started"`
 	Ended   int64           `json:"ended,omitempty"`
+	Task    string          `json:"task,omitempty"`
 }
 
 // Diff is an edit's change as unified diff lines.
@@ -116,6 +117,7 @@ const (
 	NoticeContinued   NoticeEvent = "continued"
 	NoticeModel       NoticeEvent = "model"
 	NoticeCompacted   NoticeEvent = "compacted"
+	NoticeReset       NoticeEvent = "reset"
 )
 
 // Notice is something that happened to the chat between its messages. An interrupted notice carries the stop's

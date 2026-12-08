@@ -16,6 +16,9 @@ import (
 // RetryTimer names the wait before a chat opens its connection again after Run failed with an error other than ErrEnded.
 const RetryTimer stepclock.Name = "acp-chat-retry"
 
+// IdleTimer names the wait after which a chat's agent that has nothing to do stops.
+const IdleTimer stepclock.Name = "acp-chat-idle"
+
 // ErrEnded: the agent exited, or its host is gone, and the chat log holds everything its journal said.
 var ErrEnded = errors.New("acp: the agent ended")
 

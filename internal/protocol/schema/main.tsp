@@ -12035,8 +12035,9 @@ model ChatWorkRow {
   ms?: safeint;
 }
 
-// started, forked, withdrew, reset, configured, target_changed and
-// mcp_unlisted are Sigma's.
+// reset: the chat's agent started over without what came before, as
+// Sigma's reset or an ACP agent that could not resume its session. started,
+// forked, withdrew, configured, target_changed and mcp_unlisted are Sigma's.
 enum ChatNoticeEvent {
   interrupted,
   continued,

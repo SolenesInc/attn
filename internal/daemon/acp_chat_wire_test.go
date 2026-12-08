@@ -98,6 +98,36 @@ func TestWorkTheAgentStartsByItselfShowsInItsChatAndWordsSentMeanwhileWaitForItT
 	}
 }
 
+func TestAStopEndsWorkTheAgentStartedByItselfAndTheChatTakesWordsAgain(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	later := filepath.Join(t.TempDir(), "later")
+	if err := syscall.Mkfifo(later, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "later "+later)
+	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+
+	stopping := len(app.Log())
+	requireTalked(t, "a stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
+	w.AwaitACPRead(acpCancel)
+	rows := idleRows(t, app, session, stopping)
+	if last := rows[len(rows)-1]; last.Tag != "end" || last.Outcome != "interrupted" {
+		t.Fatalf("after the stop the chat's rows are %q ending with %+v, want the agent's own work interrupted", rowTexts(rows), last)
+	}
+
+	sending := len(app.Log())
+	requireTalked(t, "a send after the stop", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "next"}))
+	w.AwaitACPRead(acpPrompt)
+	if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
+		t.Fatalf("after the stop the agent took %q, want the words sent next", got)
+	}
+	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	if rows := idleRows(t, app, session, sending); rows[len(rows)-1].Text != "you said: next" {
+		t.Fatalf("after the stop the chat's rows are %q, want the answer to the words sent next", rowTexts(rows))
+	}
+}
+
 func TestAClosedChatOverACPOffersNoReopenBecauseItsLogLeftWithIt(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app, cli := w.App(), w.Client()

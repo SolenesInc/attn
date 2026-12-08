@@ -138,3 +138,164 @@ func TestWorkTheAgentStartedByItselfRunsOnThroughADaemonKilledInIt(t *testing.T)
 		t.Fatalf("the agent's own call reads %+v after the restart, want it done", call)
 	}
 }
+
+func talkUntilIdle(t *testing.T, app *testworld.Peer, session, request, words string) []chatRow {
+	t.Helper()
+	sending := len(app.Log())
+	requireTalked(t, request, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
+	testworld.AwaitSessionSince(app, sending, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
+	return idleRows(t, app, session, sending)
+}
+
+func requireEachRowOnce(t *testing.T, rows []chatRow) {
+	t.Helper()
+	ids := map[string]bool{}
+	for _, r := range rows {
+		if ids[r.ID] {
+			t.Fatalf("row %s shows twice in %q", r.ID, rowTexts(rows))
+		}
+		ids[r.ID] = true
+	}
+}
+
+func idleTimeOver(s *testworld.Stack) {
+	s.AwaitArmed(acp.IdleTimer)
+	s.FirePending(acp.IdleTimer)
+	s.AwaitACPRead(fakeagent.ACPStopped)
+}
+
+func TestAnIdleChatsAgentStopsAndItsNextInputResumesItsSessionInANewAgentWithEachRowOnce(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	created := s.AwaitACPRead("session/new").Session
+	talkUntilIdle(t, app, session, "words-1", "hello")
+
+	idleTimeOver(s)
+
+	rows := talkUntilIdle(t, app, session, "words-2", "are you back?")
+	if got := s.AwaitACPRead("session/resume").Session; got != created {
+		t.Fatalf("the new agent resumed session %q, want the chat's %q", got, created)
+	}
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: you said: hello | user: are you back? | assistant: you said: are you back?"; got != want {
+		t.Fatalf("after the resume the chat's rows are %q, want %q", got, want)
+	}
+	requireEachRowOnce(t, rows)
+}
+
+func TestAChatWhoseAgentLeftACommandRunningKeepsItsAgentPastItsIdleTimeAndADaemonRestart(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	talkUntilIdle(t, app, session, "words-1", "background")
+	defer s.FireTimers(acp.IdleTimer)()
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	talkUntilIdle(t, app, session, "words-2", "next")
+	rows := talkUntilIdle(t, app, session, "words-3", "last")
+	if resumed := s.ACPReadCount("session/resume"); resumed != 0 {
+		t.Fatalf("the chat resumed %d times, want its agent kept while the command it left running may still run", resumed)
+	}
+	if last := rows[len(rows)-1]; last.Text != "you said: last" {
+		t.Fatalf("the chat ends with %+v, want the answer to the last input", last)
+	}
+}
+
+func TestAChatsAgentRunsPastItsIdleTimeWhileATurnOrWorkItStartedByItselfRuns(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	gate := filepath.Join(t.TempDir(), "gate")
+	later := filepath.Join(t.TempDir(), "later")
+	for _, fifo := range []string{gate, later} {
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release := func(fifo string) {
+		go func() {
+			if f, err := os.OpenFile(fifo, os.O_WRONLY, 0); err == nil {
+				f.Close()
+			}
+		}()
+	}
+
+	requireTalked(t, "a send held at a gate", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "gate " + gate}))
+	screen := watchChat(t, app, session, "screen-1", nil)
+	held := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	s.FirePending(acp.IdleTimer)
+	release(gate)
+	screen.awaitRow(func(r chatRow) bool { return r.Text == "after the gate" })
+
+	requireTalked(t, "a send that leaves work for later", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "later " + later}))
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.ID != held.ID })
+	s.FirePending(acp.IdleTimer)
+	working := len(app.Log())
+	release(later)
+	idleRows(t, app, session, working)
+
+	rows := talkUntilIdle(t, app, session, "words-3", "next")
+	if resumed := s.ACPReadCount("session/resume"); resumed != 0 {
+		t.Fatalf("the chat resumed %d times, want the agent kept while its turn or its own work ran", resumed)
+	}
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: gate "+gate+" | assistant: before the gate | call:  | assistant: after the gate | user: later "+later+" | assistant: i will finish later | call:  | assistant: finished on my own | user: next | assistant: you said: next"; got != want {
+		t.Fatalf("the chat's rows are %q, want each turn and the agent's own work run to their end", got)
+	}
+}
+
+func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	idleTimeOver(s)
+	gone := filepath.Join(t.TempDir(), "claude-agent-acp")
+	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "claude-chat_executable", gone)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
+	screen := watchChat(t, app, session, "screen-1", nil)
+	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
+	if end.Outcome != "failed" || !strings.Contains(end.Message, "could not start the agent") {
+		t.Fatalf("the words an agent that could not start never took end as %+v, want a failed run that says why", end)
+	}
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | end: "; got != want {
+		t.Fatalf("the chat's rows are %q, want %q", got, want)
+	}
+
+	setSetting(t, app, "claude-chat_executable", "")
+	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}))
+	s.AwaitACPRead("session/resume")
+	if got := s.AwaitACPRead(acpPrompt).Text; got != "hello" {
+		t.Fatalf("continue sent %q, want the words the failed start never sent", got)
+	}
+}
+
+func TestAChatWhoseAgentLostItsSessionSaysItStartsOverAndAnswersInANewOne(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t)
+	created := s.AwaitACPRead("session/new").Session
+	talkUntilIdle(t, app, session, "words-1", "forget")
+	idleTimeOver(s)
+
+	rows := talkUntilIdle(t, app, session, "words-2", "hello again")
+	for _, method := range []string{"session/resume", "session/load"} {
+		if got := s.AwaitACPRead(method).Session; got != created {
+			t.Fatalf("the new agent asked %s for %q, want the chat's %q", method, got, created)
+		}
+	}
+	if fresh := s.AwaitACPRead("session/new").Session; fresh == created {
+		t.Fatalf("the new agent took session %q again after it refused to resume it", fresh)
+	}
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: forget | assistant: forgotten | notice: the agent could not resume its session, so it starts over without what came before | user: hello again | assistant: you said: hello again"; got != want {
+		t.Fatalf("the chat's rows are %q, want %q", got, want)
+	}
+	if notice := rows[2]; notice.Event != "reset" {
+		t.Fatalf("the notice that the agent starts over is %+v, want a reset", notice)
+	}
+}

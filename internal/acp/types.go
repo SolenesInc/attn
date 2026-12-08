@@ -330,6 +330,22 @@ type ToolCall struct {
 	Meta       json.RawMessage   `json:"_meta,omitempty"`
 }
 
+// BackgroundTask is the task a call left running when it returned, as Claude's tool_call_update names it in
+// "_meta.claudeCode.toolResponse.backgroundTaskId", and empty for any other call.
+func (t ToolCall) BackgroundTask() string {
+	var meta struct {
+		ClaudeCode struct {
+			ToolResponse struct {
+				BackgroundTaskID string `json:"backgroundTaskId"`
+			} `json:"toolResponse"`
+		} `json:"claudeCode"`
+	}
+	if json.Unmarshal(t.Meta, &meta) != nil {
+		return ""
+	}
+	return meta.ClaudeCode.ToolResponse.BackgroundTaskID
+}
+
 type ToolCallContent struct {
 	Type       string        `json:"type"`
 	Content    *ContentBlock `json:"content,omitempty"`
