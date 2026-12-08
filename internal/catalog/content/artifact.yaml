@@ -5,7 +5,7 @@ groups:
     summary: "publish a web page the user opens from an ask"
     map:
       setting: artifacts_enabled
-      lead: "For a web page to try, or icons, a text field or a scroll area, use `artifact_publish`."
+      lead: "For a web page to try, icons, a text field or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
       rows:
         - {need: "Publish an artifact", tools: [artifact_publish, artifact_withdraw], references: [artifacts]}
     doc: |

@@ -424,7 +424,7 @@ func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheViewOnlyWhileArtifac
 		}
 		return session.InitializeResult().Instructions
 	}
-	const artifact = "For a web page to try, or icons, a text field or a scroll area, use `artifact_publish`."
+	const artifact = "For a web page to try, icons, a text field or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
 	setSetting(t, app, "views_enabled", "true")
 
 	if off := instructions(); strings.Contains(off, artifact) || strings.Contains(off, "(artifacts)") {

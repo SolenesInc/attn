@@ -24,9 +24,9 @@ groups:
         - {need: "Find work to pick up; read or claim a seed or plan", tools: [seed_ready, seed_show, seed_tend], references: [garden]}
         - {need: "Record progress, report delegated work, prove a check", tools: [seed_note, seed_check_report], references: [delegated-agent]}
         - {need: "Finish, pause, abandon or give back a seed", tools: [seed_harvest, seed_park, seed_wither, seed_replant]}
-        - {need: "Track new work, find existing work, split a plan", tools: [seed_search, seed_plant, seed_plot, seed_link], references: [garden]}
+        - {need: "Track or find work, split a plan", tools: [seed_search, seed_plant, seed_plot, seed_link], references: [garden]}
         - {need: "Change a seed's body, checks or files", tools: [seed_edit, seed_check_add, seed_attach]}
-        - {need: "Wait with your session closed until a deadline, or until a child, blocker or mail wakes you", tools: [seed_wait], references: [garden]}
+        - {need: "Wait with your session closed until a deadline, child, blocker or mail wakes you", tools: [seed_wait], references: [garden]}
         - {need: "Update a seed's pulse or bed", tools: [seed_pulse, seed_bed_ls, seed_bed_assign]}
       notes: |
         A seed update asks you to read what changed. Act only when it needs you or the user.
