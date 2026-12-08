@@ -1773,6 +1773,49 @@ model ArtifactWithdrawResult {
   artifact: ArtifactSummary;
 }
 
+// A box in CSS pixels of the window the artifact was seen in.
+model ArtifactBox {
+  x: int32;
+  y: int32;
+  width: int32;
+  height: int32;
+}
+
+model ArtifactWindow {
+  width: int32;
+  height: int32;
+}
+
+// One comment: the picked element's visible text, a short CSS path to it and
+// its box, as the artifact's page reported them, and the words the user typed
+// in attn's own box.
+model ArtifactComment {
+  text: string;
+  path: string;
+  box: ArtifactBox;
+  words: string;
+}
+
+// The user sends comments on spots of version of an artifact, seen in window.
+// The home types them as one message into the conversation of whoever tends
+// the seed that owns the artifact, else of the session that published its
+// latest version, and refuses them when neither can receive them.
+model ArtifactCommentMessage {
+  cmd: "artifact_comment";
+  request_id: string;
+  artifact_id: string;
+  version: int32;
+  window: ArtifactWindow;
+  comments: ArtifactComment[];
+}
+
+model ArtifactCommentResultMessage {
+  event: "artifact_comment_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
 enum NotebookEditOutcome {
   applied, // the note holds the replacement, and its file did when the command answered
   suggested, // the replacement waits in the note as a suggestion for the user
@@ -11476,6 +11519,7 @@ alias DaemonEvent =
   | AskDraftSaveResultMessage
   | ViewAnswerResultMessage
   | ViewSendResultMessage
+  | ArtifactCommentResultMessage
   | AskImageResultMessage
   | AskSeedMentionsResultMessage
   | AsksUpdatedMessage

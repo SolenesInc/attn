@@ -93,7 +93,8 @@ func (d *Daemon) phoneArtifactChanged(conn *homeGatewayConn, id string) (homegat
 	if err != nil {
 		return homegateway.HomeGatewayArtifactChanged{}, false
 	}
-	changed := homegateway.HomeGatewayArtifactChanged{Event: "artifact_changed", ArtifactID: artifact.ID, Version: artifact.Latest().Version}
+	_, receiver := d.artifactReceiver(artifact)
+	changed := homegateway.HomeGatewayArtifactChanged{Event: "artifact_changed", ArtifactID: artifact.ID, Version: artifact.Latest().Version, Receiver: protocol.Ptr(receiver)}
 	if !artifact.WithdrawnAt.IsZero() {
 		changed.Withdrawn = protocol.Ptr(true)
 	}

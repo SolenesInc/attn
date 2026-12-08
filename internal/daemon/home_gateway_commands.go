@@ -26,6 +26,7 @@ type homeGatewayAddress struct {
 
 var homeGatewayCommands = map[string]homeGatewayCommand{
 	"artifact_close":    homeGatewayServes((*Daemon).homeGatewayArtifactClose, nil),
+	"artifact_comment":  homeGatewayServes((*Daemon).homeGatewayArtifactComment, artifactCommentUnread),
 	"artifact_get":      homeGatewayServes((*Daemon).homeGatewayArtifactGet, artifactGetUnread),
 	"artifact_open":     homeGatewayServes((*Daemon).homeGatewayArtifactOpen, nil),
 	"ask_answer":        homeGatewayServes((*Daemon).homeGatewayAnswerAsk, askAnswerUnread),

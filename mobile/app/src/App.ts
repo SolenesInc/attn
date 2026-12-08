@@ -4,7 +4,7 @@ import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import * as Component from '@effect/ui/Component'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
-import { Artifact, LoadArtifact } from './ArtifactScreen'
+import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { Garden, GetSeed, MoveSeed, Seed } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -206,6 +206,7 @@ export const appLayers = Layer.mergeAll(
   GetAskSeedMentions.layer,
   LoadImage.layer,
   LoadArtifact.layer,
+  SendArtifactComments.layer,
   CopyText.layer,
   GetSeed.layer,
   AddNote.layer,

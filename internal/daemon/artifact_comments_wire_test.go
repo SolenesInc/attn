@@ -1,0 +1,178 @@
+package daemon_test
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+var launcherComments = []protocol.ArtifactComment{
+	{Text: "oma ×3", Path: "div.as > span.mchips > span.mchip", Box: protocol.ArtifactBox{X: 694, Y: 380, Width: 54, Height: 18}, Words: "what is the x2, x3 in the machines?"},
+	{Text: "  ", Path: "div.q > div.qbox > input#qin", Box: protocol.ArtifactBox{X: 308, Y: 248, Width: 670, Height: 20}, Words: "positioning of form fields seems misaligned\nthe buttons too"},
+}
+
+const launcherCommentsMessage = "The user commented on artifact launcher (version 1), seen in a 1100×813 window:\n\n" +
+	"1. On “oma ×3” (div.as > span.mchips > span.mchip, 54×18 at 694,380): what is the x2, x3 in the machines?\n" +
+	"2. On an element with no text (div.q > div.qbox > input#qin, 670×20 at 308,248):\n   > positioning of form fields seems misaligned\n   > the buttons too"
+
+func commentFromApp(app *testworld.Peer, id string, comments []protocol.ArtifactComment) protocol.ArtifactCommentResultMessage {
+	app.T.Helper()
+	requestID := uuid.NewString()
+	return testworld.Request(app, protocol.ArtifactCommentMessage{
+		Cmd: protocol.CmdArtifactComment, RequestID: requestID, ArtifactID: id, Version: 1,
+		Window: protocol.ArtifactWindow{Width: 1100, Height: 813}, Comments: comments,
+	}, protocol.EventArtifactCommentResult, func(r protocol.ArtifactCommentResultMessage) bool { return r.RequestID == requestID })
+}
+
+func (p *testPhone) comment(id string, words string) homegateway.HomeGatewayArtifactCommentResult {
+	p.t.Helper()
+	requestID := uuid.NewString()
+	frame := p.request(homegateway.HomeGatewayArtifactCommentCommand{
+		Cmd: "artifact_comment", RequestID: requestID, ArtifactID: id, Version: 1,
+		Window:   homegateway.HomeGatewayArtifactWindow{Width: 390, Height: 760},
+		Comments: []homegateway.HomeGatewayArtifactComment{{Text: "Two layouts", Path: "body > p", Box: homegateway.HomeGatewayArtifactBox{X: 8, Y: 16, Width: 374, Height: 18}, Words: words}},
+	}, requestID)
+	var result homegateway.HomeGatewayArtifactCommentResult
+	if err := json.Unmarshal(frame, &result); err != nil || result.Event != "artifact_comment_result" {
+		p.t.Fatalf("the home answered %s, want artifact_comment_result", frame)
+	}
+	return result
+}
+
+func (p *testPhone) receiverOf(id string) bool {
+	p.t.Helper()
+	p.send(homegateway.HomeGatewayArtifactOpen{Cmd: "artifact_open", ArtifactID: id})
+	var changed homegateway.HomeGatewayArtifactChanged
+	p.next("artifact_changed", &changed)
+	p.send(homegateway.HomeGatewayArtifactClose{Cmd: "artifact_close", ArtifactID: id})
+	if changed.ArtifactID != id || changed.Receiver == nil {
+		p.t.Fatalf("artifact_changed = %+v, want %s saying whether it has a receiver", changed, id)
+	}
+	return *changed.Receiver
+}
+
+// streamedReceiver reads the artifact's /events stream as the Mac app does, up to its first version.
+func streamedReceiver(t *testing.T, w *world, id string) string {
+	t.Helper()
+	conn, err := net.Dial("tcp", w.WSAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_, port, _ := net.SplitHostPort(w.WSAddr)
+	fmt.Fprintf(conn, "GET /events HTTP/1.0\r\nHost: %s:%s\r\nAccept: text/event-stream\r\n\r\n", hostOf(id), port)
+	lines := bufio.NewScanner(conn)
+	receiver := ""
+	for lines.Scan() {
+		switch line := lines.Text(); {
+		case line == "event: receiver":
+			lines.Scan()
+			receiver = strings.TrimPrefix(lines.Text(), "data: ")
+		case line == "event: version":
+			return receiver
+		}
+	}
+	t.Fatalf("the /events stream of %s ended before a version: %v", id, lines.Err())
+	return ""
+}
+
+func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "artifacts_enabled", "true")
+	setSetting(t, app, "phone_access_enabled", "true")
+	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a := artifactWorld{t: t, w: w}
+	start := func() (string, *fakeagent.Run) {
+		t.Helper()
+		id := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+		run := w.Launched(id)
+		awaitClaudeAtItsPrompt(app, id)
+		return id, run
+	}
+	publish := func(session, name string) string {
+		t.Helper()
+		published, err := a.publish(session, name+".html", "<!doctype html><p>Two layouts</p>", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return published.Artifact.ID
+	}
+
+	cwd := registerDelegationCaller(t, w, cli, "caller")
+	seed := plantDelegationSeed(t, cli, "caller", "Lay out the launcher")
+	first, err := cli.Delegate(delegateAtSeed("caller", cwd, seed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(first.SessionID))
+	launcher := publish(string(first.SessionID), "launcher")
+	handover := delegateAtSeed("caller", cwd, seed)
+	handover.Assignment.Handover = &protocol.DelegateHandover{}
+	second, err := cli.Delegate(handover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tender := w.Launched(string(second.SessionID))
+	tender.Prompted()
+	tender.Reply("Picked up the launcher. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, string(second.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+
+	if result := commentFromApp(app, launcher, launcherComments); !result.Success {
+		t.Fatalf("commenting on the seed's artifact answered %s, want it sent", protocol.Deref(result.Error))
+	}
+	if got := tender.DeliveredPrompt(); got != launcherCommentsMessage {
+		t.Fatalf("the seed's tender was typed\n%s\nwant\n%s", got, launcherCommentsMessage)
+	}
+
+	notes, notesRun := start()
+	board := publish(notes, "board")
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.welcomed()
+	if !phone.receiverOf(board) || streamedReceiver(t, w, board) != "true" {
+		t.Fatalf("an artifact whose publisher runs says it has no receiver")
+	}
+	if result := phone.comment(board, "make the heading smaller"); result.Error != nil {
+		t.Fatalf("commenting from the phone answered %s, want it sent", *result.Error)
+	}
+	if got := notesRun.Prompted(); !strings.HasPrefix(got, "The user commented on artifact board (version 1), seen in a 390×760 window:") || !strings.HasSuffix(got, "): make the heading smaller") {
+		t.Fatalf("the publisher of an artifact of no seed was typed %q, want the phone's comment", got)
+	}
+
+	if closed := closeFromApp(app, notes); !closed.Accepted {
+		t.Fatalf("close %s: %+v", notes, closed)
+	}
+	if phone.receiverOf(board) || streamedReceiver(t, w, board) != "false" {
+		t.Fatalf("an artifact whose publisher ended says it has a receiver")
+	}
+	if result := phone.comment(board, "still too big"); result.Error == nil || !strings.Contains(*result.Error, "has ended") {
+		t.Fatalf("commenting with no receiver from the phone answered %+v, want a refusal saying the publisher ended", result)
+	}
+	if result := commentFromApp(app, board, launcherComments); result.Success || !strings.Contains(protocol.Deref(result.Error), "no agent receives your comments") {
+		t.Fatalf("commenting with no receiver from the app answered %+v, want a refusal", result)
+	}
+
+	side := createProfile(app, "Side")
+	selectProfile(app, side.ID)
+	if result := commentFromApp(app, launcher, launcherComments); result.Success || protocol.Deref(result.Error) != "no artifact "+launcher {
+		t.Fatalf("an app on another profile commenting answered %+v, want no artifact %s", result, launcher)
+	}
+	stranger := connectPhone(t, w, "stranger", side.ID)
+	stranger.welcomed()
+	if result := stranger.comment(launcher, "from elsewhere"); result.Error == nil || *result.Error != "no artifact "+launcher {
+		t.Fatalf("a phone of another profile commenting answered %+v, want no artifact %s", result, launcher)
+	}
+}

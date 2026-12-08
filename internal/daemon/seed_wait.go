@@ -315,6 +315,8 @@ func (d *Daemon) waitEndOf(seed garden.Seed, wait store.SeedWait, item inbox.Ite
 		end.Cause, end.Detail = garden.WaitEndAnswer, "ask "+item.Key+" withdrawn"
 	case item.Kind == inbox.ViewAnswers:
 		end.Cause, end.Detail = garden.WaitEndAnswer, "the answers to "+item.Source
+	case item.Kind == inbox.ArtifactComments:
+		end.Cause, end.Detail = garden.WaitEndAnswer, "the comments on "+item.Source
 	case item.Kind == inbox.Notice && item.Notice != nil && item.Notice.Kind == protocol.SupervisorNoticeKindDelegateCheck:
 		end.Cause, end.Detail = garden.WaitEndMessage, "the supervisor's check on a delegate"
 	case item.Kind == inbox.SeedUpdate:

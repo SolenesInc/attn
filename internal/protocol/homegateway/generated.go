@@ -4,12 +4,29 @@ package homegateway
 
 import "time"
 
+type HomeGatewayArtifactBox struct {
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+
+	// X corresponds to the JSON schema field "x".
+	X int `json:"x"`
+
+	// Y corresponds to the JSON schema field "y".
+	Y int `json:"y"`
+}
+
 type HomeGatewayArtifactChanged struct {
 	// ArtifactID corresponds to the JSON schema field "artifact_id".
 	ArtifactID string `json:"artifact_id"`
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Receiver corresponds to the JSON schema field "receiver".
+	Receiver *bool `json:"receiver,omitempty,omitzero"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
@@ -58,6 +75,54 @@ type HomeGatewayArtifactClose struct {
 	Cmd string `json:"cmd"`
 }
 
+type HomeGatewayArtifactComment struct {
+	// Box corresponds to the JSON schema field "box".
+	Box HomeGatewayArtifactBox `json:"box"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words string `json:"words"`
+}
+
+type HomeGatewayArtifactCommentCommand struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Comments corresponds to the JSON schema field "comments".
+	Comments []HomeGatewayArtifactComment `json:"comments"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Window corresponds to the JSON schema field "window".
+	Window HomeGatewayArtifactWindow `json:"window"`
+}
+
+type HomeGatewayArtifactCommentResult struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewayArtifactError struct {
 	// ArtifactID corresponds to the JSON schema field "artifact_id".
 	ArtifactID string `json:"artifact_id"`
@@ -95,6 +160,14 @@ type HomeGatewayArtifactOpen struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+}
+
+type HomeGatewayArtifactWindow struct {
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
 }
 
 type HomeGatewayAsk struct {

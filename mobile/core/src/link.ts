@@ -129,7 +129,11 @@ export type OpenTerminal = {
 
 export type OpenTerminalOn = (request: TerminalRequest, sink: TerminalSink) => OpenTerminal
 
-export type ArtifactChange = { readonly version: number; readonly withdrawn: boolean }
+export type ArtifactChange = {
+  readonly version: number
+  readonly withdrawn: boolean
+  readonly receiver: boolean
+}
 
 type ArtifactChanged = { readonly artifactId: string } & ArtifactChange
 
@@ -352,6 +356,7 @@ const openSocket = (
           artifactId: event.artifact_id,
           version: event.version,
           withdrawn: event.withdrawn ?? false,
+          receiver: event.receiver ?? false,
         })
       case 'seed_detail':
       case 'seed_error':
@@ -363,6 +368,7 @@ const openSocket = (
       case 'ask_image_error':
       case 'artifact_chunk':
       case 'artifact_error':
+      case 'artifact_comment_result':
       case 'crew_start_result':
       case 'pairing_revoke_result':
       case 'push_bell_set_result':

@@ -1,6 +1,8 @@
 //! Artifacts in the Asks panel's page: a configuration of their own whose scheme handler loads
 //! `attn-artifact://<id>/` from the app's daemon, whose storage lives in memory for the app's
-//! run, and whose page stays on its artifact.
+//! run, and whose page stays on its artifact. A pick layer runs in a content world of its own,
+//! which the artifact's script cannot reach: armed by the app, it shields the page from the
+//! person's next click and reports the element under it.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -10,14 +12,23 @@ use std::sync::OnceLock;
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2::{
+    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
+};
 use objc2_foundation::{NSData, NSDictionary, NSHTTPURLResponse, NSObject, NSString, ns_string};
 use objc2_web_kit::{
-    WKNavigationAction, WKNavigationActionPolicy, WKNavigationType, WKURLSchemeHandler,
-    WKURLSchemeTask, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+    WKContentWorld, WKNavigationAction, WKNavigationActionPolicy, WKNavigationType,
+    WKScriptMessage, WKScriptMessageHandler, WKURLSchemeHandler, WKURLSchemeTask,
+    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+    WKWebViewConfiguration, WKWebsiteDataStore,
 };
 
-use super::{Heard, tell};
+use super::{Heard, PageView, tell};
+use crate::browser::Pick;
+
+const PICK_JS: &str = include_str!("pick.js");
+const PICK_WORLD: &str = "attn-artifact-comments";
+const PICKS: &str = "attnArtifactPick";
 use crate::asks::artifacts;
 
 static DAEMON: OnceLock<String> = OnceLock::new();
@@ -25,8 +36,7 @@ static DAEMON: OnceLock<String> = OnceLock::new();
 type Task = Retained<ProtocolObject<dyn WKURLSchemeTask>>;
 
 thread_local! {
-    static CONFIG: RefCell<Option<(Retained<WKWebViewConfiguration>, Retained<ArtifactBytes>)>> =
-        const { RefCell::new(None) };
+    static CONFIG: RefCell<Option<Kept>> = const { RefCell::new(None) };
     /// The loads the handler started and WebKit has not stopped, by the number each started as.
     static TASKS: RefCell<HashMap<u64, Task>> = RefCell::new(HashMap::new());
     static STARTED: Cell<u64> = const { Cell::new(0) };
@@ -39,24 +49,127 @@ pub(super) fn use_daemon(daemon: String) {
     let _ = DAEMON.set(daemon);
 }
 
+/// The configuration every artifact page shares, with the handlers it holds.
+struct Kept {
+    config: Retained<WKWebViewConfiguration>,
+    _bytes: Retained<ArtifactBytes>,
+    _picks: Retained<ArtifactPicks>,
+}
+
 /// The configuration of every artifact page, made once a run, so the pages share one store in
 /// memory: loading a newer version keeps an artifact's storage, and nothing reaches the disk.
 pub(super) fn config(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
     CONFIG.with_borrow_mut(|slot| {
-        let (config, _) = slot.get_or_insert_with(|| {
+        let kept = slot.get_or_insert_with(|| {
             let config = unsafe { WKWebViewConfiguration::new(mtm) };
             let bytes = ArtifactBytes::new(mtm);
+            let picks = ArtifactPicks::new(mtm);
+            let world = pick_world(mtm);
             unsafe {
                 config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
                 config.setURLSchemeHandler_forURLScheme(
                     Some(ProtocolObject::from_ref(&*bytes)),
                     &NSString::from_str(artifacts::SCHEME),
                 );
+                let scripts = config.userContentController();
+                scripts.addUserScript(
+                    &WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                        WKUserScript::alloc(mtm),
+                        &NSString::from_str(PICK_JS),
+                        WKUserScriptInjectionTime::AtDocumentStart,
+                        true,
+                        &world,
+                    ),
+                );
+                scripts.addScriptMessageHandler_contentWorld_name(
+                    ProtocolObject::from_ref(&*picks),
+                    &world,
+                    &NSString::from_str(PICKS),
+                );
             }
-            (config, bytes)
+            Kept {
+                config,
+                _bytes: bytes,
+                _picks: picks,
+            }
         });
-        config.clone()
+        kept.config.clone()
     })
+}
+
+fn pick_world(mtm: MainThreadMarker) -> Retained<WKContentWorld> {
+    unsafe { WKContentWorld::worldWithName(&NSString::from_str(PICK_WORLD), mtm) }
+}
+
+/// Arms one pick in the artifact page `web`, or clears the element a pick outlined.
+pub(super) fn pick(web: &WKWebView, armed: bool, mtm: MainThreadMarker) {
+    let call = if armed {
+        "window.__attnPick?.arm()"
+    } else {
+        "window.__attnPick?.clear()"
+    };
+    unsafe {
+        web.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
+            &NSString::from_str(call),
+            None,
+            None,
+            &pick_world(mtm),
+            None,
+        );
+    }
+}
+
+/// What the pick layer reports, as JSON.
+#[derive(serde::Deserialize)]
+struct Reported {
+    text: String,
+    path: String,
+    rect: [i64; 4],
+    window: [i64; 2],
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AttnArtifactPicks"]
+    struct ArtifactPicks;
+
+    unsafe impl NSObjectProtocol for ArtifactPicks {}
+
+    unsafe impl WKScriptMessageHandler for ArtifactPicks {
+        #[unsafe(method(userContentController:didReceiveScriptMessage:))]
+        fn heard(&self, _pages: &WKUserContentController, message: &WKScriptMessage) {
+            let body = unsafe { message.body() };
+            let Some(said) = body.downcast_ref::<NSString>().map(NSString::to_string) else {
+                return;
+            };
+            let Ok(reported) = serde_json::from_str::<Reported>(&said) else {
+                return;
+            };
+            let Some(web) = (unsafe { message.webView() }) else {
+                return;
+            };
+            let Ok(web) = web.downcast::<PageView>() else {
+                return;
+            };
+            let pick = Pick {
+                text: reported.text,
+                path: reported.path,
+                rect: reported.rect,
+                window: reported.window,
+            };
+            tell(Heard::Picked {
+                page: web.ivars().clone(),
+                pick,
+            });
+        }
+    }
+);
+
+impl ArtifactPicks {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![Self::alloc(mtm), init] }
+    }
 }
 
 /// The app asks the page to load `url`, which the page may then go to.

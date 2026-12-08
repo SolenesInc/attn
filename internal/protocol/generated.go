@@ -577,6 +577,68 @@ type ApprovePRMessage struct {
 	ID string `json:"id"`
 }
 
+type ArtifactBox struct {
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+
+	// X corresponds to the JSON schema field "x".
+	X int `json:"x"`
+
+	// Y corresponds to the JSON schema field "y".
+	Y int `json:"y"`
+}
+
+type ArtifactComment struct {
+	// Box corresponds to the JSON schema field "box".
+	Box ArtifactBox `json:"box"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words string `json:"words"`
+}
+
+type ArtifactCommentMessage struct {
+	// ArtifactID corresponds to the JSON schema field "artifact_id".
+	ArtifactID string `json:"artifact_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Comments corresponds to the JSON schema field "comments".
+	Comments []ArtifactComment `json:"comments"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Window corresponds to the JSON schema field "window".
+	Window ArtifactWindow `json:"window"`
+}
+
+type ArtifactCommentResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type ArtifactListResult struct {
 	// Artifacts corresponds to the JSON schema field "artifacts".
 	Artifacts []ArtifactSummary `json:"artifacts"`
@@ -654,6 +716,14 @@ type ArtifactVersionSummary struct {
 
 	// Width corresponds to the JSON schema field "width".
 	Width *int `json:"width,omitempty,omitzero"`
+}
+
+type ArtifactWindow struct {
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
 }
 
 type ArtifactWithdrawResult struct {
