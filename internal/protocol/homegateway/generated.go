@@ -43,9 +43,6 @@ type HomeGatewayArtifactChunk struct {
 	// Size corresponds to the JSON schema field "size".
 	Size int `json:"size"`
 
-	// States corresponds to the JSON schema field "states".
-	States []string `json:"states"`
-
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
 

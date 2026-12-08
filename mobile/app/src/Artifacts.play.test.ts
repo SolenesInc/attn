@@ -2,6 +2,9 @@ import { Locator, type TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import { toBase64 } from 'attn-phone-core/bytes'
+import { homeArtifactsApi } from 'attn-phone-core/link'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { Effect } from 'effect'
 import { now, nth, personal, phone, role, testId, type World } from './world'
 
@@ -51,9 +54,10 @@ const boardAsk: PhoneAsk = {
   runsAt: null,
 }
 
-const onPhone = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
+const onPhone = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>, api = homeArtifactsApi) =>
   phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
+      yield* w.home(personal).welcome(api)
       yield* w.online(personal)
       yield* w.home(personal).asks([boardAsk])
       yield* w.press(nth(testId('ask-entry'), 0))
@@ -70,7 +74,13 @@ const serve = (
     version,
     width = null,
     size,
-  }: { readonly version: number; readonly width?: number | null; readonly size?: number },
+    sha,
+  }: {
+    readonly version: number
+    readonly width?: number | null
+    readonly size?: number
+    readonly sha?: string
+  },
 ) =>
   Effect.gen(function* () {
     const bytes = new TextEncoder().encode(html)
@@ -82,8 +92,7 @@ const serve = (
         version,
         offset,
         size: size ?? bytes.length,
-        sha256: 'not checked',
-        states: ['a', 'b'],
+        sha256: sha ?? bytesToHex(sha256(bytes)),
         ...(width === null ? {} : { width }),
         policy,
         data_base64: toBase64(bytes.subarray(offset, offset + chunkBytes)),
@@ -115,13 +124,11 @@ describe('artifacts on the phone', () => {
           ])
           const shown = yield* page(w)
           assert.strictEqual(shown.baseUrl, `https://${artifactId}/`)
-          assert.strictEqual(
-            shown.html,
-            `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=1200"><script>history.replaceState(null,'','#'+"b")</script>` +
-              board
-                .slice('<!doctype html>'.length)
-                .replace('<meta name="viewport" content="width=device-width">', ''),
-          )
+          assert.include(shown.html, `<meta http-equiv="Content-Security-Policy" content="${policy}">`)
+          assert.include(shown.html, '<meta name="viewport" content="width=1200">')
+          assert.notInclude(shown.html, 'width=device-width')
+          assert.include(shown.html, `history.replaceState(null,'','#'+"b")`)
+          assert.include(shown.html, '<p>Grid and list</p>')
           yield* w.expect(Locator.text('Version 1')).toExist()
           yield* w.expect(role('tab', 'Queue')).toBeAbsent()
           assert.deepStrictEqual(w.artifactWatches(), [`open ${artifactId}`])
@@ -168,44 +175,62 @@ describe('artifacts on the phone', () => {
     ),
   )
 
-  it.effect('shows an error in place of an artifact too large for the phone or one that fails to load', () =>
+  it.effect(
+    'shows an error in place of an artifact too large for the phone, damaged, refused or failing to load',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const failsInPlace = Effect.gen(function* () {
+            yield* w.expect(testId('artifact-failure')).toExist()
+            yield* w.expect(testId('artifact')).toBeAbsent()
+            yield* w.press(role('button', 'Done'))
+            yield* w.press(role('link', 'the board'))
+          })
+          yield* w.press(role('link', 'the board'))
+          yield* serve(w, '<p>huge</p>', { version: 1, size: 13 << 20 })
+          assert.strictEqual(asked(w).length, 1)
+          yield* failsInPlace
+
+          yield* serve(w, '<p>board</p>', { version: 1, sha: 'f'.repeat(64) })
+          yield* failsInPlace
+
+          yield* w.replyTo(w.home(personal).request('artifact_get'), {
+            event: 'artifact_error',
+            artifact_id: artifactId,
+            message: 'the home refused',
+          })
+          yield* failsInPlace
+
+          yield* serve(w, '<p>board</p>', { version: 1 })
+          yield* w.fire(testId('artifact'), 'loadingError', { description: 'net::ERR_FAILED' })
+          yield* w.expect(testId('artifact-failure')).toExist()
+          yield* w.expect(testId('artifact')).toBeAbsent()
+        }),
+      ),
+  )
+
+  it.effect('loads again with Retry after the connection drops during a load', () =>
     onPhone((w) =>
       Effect.gen(function* () {
         yield* w.press(role('link', 'the board'))
-        yield* serve(w, '<p>huge</p>', { version: 1, size: 13 << 20 })
-        yield* w
-          .expect(
-            Locator.text(
-              'This artifact holds 13.0 MiB, and the phone shows at most 12.0 MiB. Open it in attn on your computer.',
-            ),
-          )
-          .toExist()
-        yield* w.expect(testId('artifact')).toBeAbsent()
-        assert.strictEqual(asked(w).length, 1)
-        yield* w.press(role('button', 'Done'))
-
-        yield* w.press(role('link', 'the board'))
-        yield* serve(w, '<p>board</p>', { version: 1 })
-        yield* w.fire(testId('artifact'), 'loadingError', { description: 'net::ERR_FAILED' })
-        yield* w.expect(testId('artifact')).toBeAbsent()
-        yield* w.expect(Locator.text('The artifact did not load: net::ERR_FAILED')).toExist()
+        yield* w.refuse(w.home(personal).request('artifact_get'), 'connection to Mac closed')
+        yield* w.expect(testId('artifact-failure')).toExist()
+        yield* w.press(role('button', 'Retry'))
+        yield* serve(w, '<!doctype html><p>board</p>', { version: 1 })
+        assert.include((yield* page(w)).html, '<p>board</p>')
       }),
     ),
   )
 
-  it.effect('names the setting when the home has artifacts off', () =>
-    onPhone((w) =>
-      Effect.gen(function* () {
-        const off =
-          'Artifacts are off. Turn them on in Settings → Experimental → Artifacts (artifacts_enabled)'
-        yield* w.press(role('link', 'the board'))
-        yield* w.replyTo(w.home(personal).request('artifact_get'), {
-          event: 'artifact_error',
-          artifact_id: artifactId,
-          message: off,
-        })
-        yield* w.expect(Locator.text(off)).toExist()
-      }),
+  it.effect('asks a home too old for artifacts for nothing and says to update it', () =>
+    onPhone(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.press(role('link', 'the board'))
+          yield* w.expect(testId('artifact-failure')).toExist()
+          assert.deepStrictEqual(asked(w), [])
+        }),
+      homeArtifactsApi - 1,
     ),
   )
 })

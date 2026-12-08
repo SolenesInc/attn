@@ -4,7 +4,7 @@ An agent publishes one self-contained HTML file to the home, and an ask links to
 it. The home keeps every version. Each artifact has its own web origin,
 `<id>.localhost` on the daemon's port, where the id starts `art-`, under a policy that blocks every
 request off the artifact. An outpost's daemon answers the same address by
-fetching from the home over the bridge and keeps no copy. Off by default behind
+fetching from the home over the bridge and keeps no copy. A paired phone loads the bytes over the Home Gateway at `https://<id>/`, a host with no parent domain, under the same policy. Off by default behind
 `artifacts_enabled`.
 
 ## Sub-features
@@ -12,7 +12,7 @@ fetching from the home over the bridge and keeps no copy. Off by default behind
 - `artifact-publish`: fold a file's relative images, stylesheets, scripts, audio and video into one file and publish it, or a new version of it. The same bytes add nothing. A publish with no states or width keeps the last version's. Above 12 MiB is refused, above 2 MiB warns.
 - `artifact-list`, `artifact-show`: the profile's artifacts with their sizes; one artifact with its versions. Both, and withdraw, work with the setting off, so the user can reclaim the bytes.
 - `artifact-withdraw`: the publisher, the tender of the owner seed or the user withdraws an artifact and its bytes.
-- `artifact-phone`: from api 18, a link to an artifact in an ask opens it full screen on a paired phone. The phone reads the latest version in 40 KiB `artifact_get` chunks, 16 in flight, and keeps that version: while it holds the artifact open (`artifact_open` until `artifact_close` or the connection ends) the home sends `artifact_changed` on each new version and on withdraw, and a newer one shows "New version <n>", which loads it and keeps the link's state. The page loads at `https://<id>/` with the policy the home sends as a meta tag and a viewport of the design width. A key row sends ←↑↓→, Space, Enter and Esc to the page, and Answer opens the ask's questions over it. Above 12 MiB, on a load failure, with the setting off or for an artifact of another profile the screen shows why instead of a page.
+- `artifact-phone`: from api 18, a link to an artifact in an ask opens it full screen on a paired phone, pinned to the version it opened. While it is open, a newer version shows "New version <n>", which loads it and keeps the link's state, and a withdraw says so. A key row sends keys to the page, and Answer opens the ask's questions over it. A page too large for the phone, a failed or dropped load, the setting off, or an artifact of another profile shows why, with Retry.
 - `artifact-host`: `/` serves the latest version, `/v/<n>` version n, `/events` an event stream with one `version` event per new version and `withdrawn` at the end.
 
 ## How to get to it

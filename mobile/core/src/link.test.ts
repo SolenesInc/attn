@@ -187,6 +187,44 @@ describe('a terminal the phone opened', () => {
   })
 })
 
+describe('an artifact the phone holds open', () => {
+  const artifactCommands = () =>
+    cloudRelay.commands.filter(
+      (command) => command.cmd === 'artifact_open' || command.cmd === 'artifact_close',
+    )
+
+  it('opens it once, hears its new versions, opens it again after a reconnect, and closes it when the last watcher stops', async () => {
+    await connect()
+    const heard: Array<unknown> = []
+    const stopFirst = link.watchArtifact('art-1', (change) => heard.push(change))
+    const stopSecond = link.watchArtifact('art-1', () => {})
+    await vi.advanceTimersByTimeAsync(1)
+    expect(artifactCommands()).toEqual([{ cmd: 'artifact_open', artifact_id: 'art-1' }])
+
+    cloudRelay.sockets[0]!.toPhone({ event: 'artifact_changed', artifact_id: 'art-1', version: 2 })
+    cloudRelay.sockets[0]!.toPhone({ event: 'artifact_changed', artifact_id: 'art-2', version: 5 })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(heard).toEqual([{ version: 2, withdrawn: false }])
+
+    cloudRelay.homeAnswersPings = false
+    await vi.advanceTimersByTimeAsync(pingIntervalMs + pongDeadlineMs)
+    cloudRelay.homeAnswersPings = true
+    await vi.advanceTimersByTimeAsync(100)
+    expect(cloudRelay.sockets).toHaveLength(2)
+    expect(artifactCommands()).toEqual([
+      { cmd: 'artifact_open', artifact_id: 'art-1' },
+      { cmd: 'artifact_open', artifact_id: 'art-1' },
+    ])
+
+    stopFirst()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(artifactCommands()).toHaveLength(2)
+    stopSecond()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(artifactCommands().at(-1)).toEqual({ cmd: 'artifact_close', artifact_id: 'art-1' })
+  })
+})
+
 describe('a phone keeps its home’s garden', () => {
   const seed = (id: string, title: string) => ({
     id,
