@@ -1,0 +1,1 @@
+ACP chats (behind `chat_agents_enabled`): Continue now tells the agent only what the chat log holds — how its last turn ended (cut short, failed with the reason, or stopped by the user) and the calls that started and did not return — then "Carry on from where you stopped." No advice, and never the stopped turn's words again.

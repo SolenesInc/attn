@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "f8f63f9296e168264a6dbc808256cb985a200106",
+  "head": "c96057e66d1d0647c2bf607f3e26c498b9c19be3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 50.867,
+    "ranOn": "c96057e66d1d0647c2bf607f3e26c498b9c19be3"
+  },
+  "noMediaReason": "daemon-only change: the text Continue sends to the agent",
+  "recordings": []
+}
