@@ -120,6 +120,13 @@ type acpSessionParams struct {
 			Text string `json:"text"`
 		} `json:"content"`
 	} `json:"systemPrompt"`
+	Meta struct {
+		Antigravity struct {
+			SystemPrompt struct {
+				Append string `json:"append"`
+			} `json:"systemPrompt"`
+		} `json:"antigravity"`
+	} `json:"_meta"`
 }
 
 func (p acpSessionParams) read(method string) ACPRead {
@@ -138,6 +145,7 @@ func (p acpSessionParams) read(method string) ACPRead {
 			read.Instructions += block.Text
 		}
 	}
+	read.Instructions += p.Meta.Antigravity.SystemPrompt.Append
 	return read
 }
 

@@ -143,6 +143,9 @@ func Main() {
 	if name == ScriptedACPAgentName || name == CodexACPAgentName {
 		os.Exit(runScriptedACP(name))
 	}
+	if journal, ok := recordedACPAgents[name]; ok {
+		os.Exit(runRecordedACP(journal))
+	}
 	program, ok := programs[name]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "fakeagent: run as %q; it runs only under the names a test world links to it\n", name)

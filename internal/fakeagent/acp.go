@@ -69,7 +69,7 @@ func runACPAgent(args []string) int {
 		defer f.Close()
 		log = f
 	}
-	return playACP(os.Stdin, os.Stdout, log, script)
+	return playACP(os.Stdin, os.Stdout, log, script, nil)
 }
 
 func startHeldChild(fifo string, detached bool) error {
@@ -128,7 +128,9 @@ func acpShapeOf(line []byte) (acpShape, error) {
 	return shape, err
 }
 
-func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange) int {
+// playACP answers each line attn sends with the lines the recording has after it, and hands each line it reads to
+// heard when there is one.
+func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, heard func(acpLine)) int {
 	reader := bufio.NewReaderSize(in, 1<<20)
 	next := 0
 	for {
@@ -148,6 +150,11 @@ func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange) i
 		if err != nil || got.Method != script[next].expect.Method {
 			fmt.Fprintf(os.Stderr, "%s: line %d is %s, the recording has %s next\n", ACPAgentName, next+1, line, script[next].expect.Method)
 			return 3
+		}
+		if heard != nil {
+			var l acpLine
+			_ = json.Unmarshal(line, &l)
+			heard(l)
 		}
 		for _, reply := range script[next].reply {
 			reply = withRequestID(reply, script[next].expect.ID, got.ID)
