@@ -81,7 +81,10 @@ func page(ctx context.Context, log *chatlog.Chat, at string, limit int) (transcr
 			return transcript.EventPage{}, err
 		}
 		for _, e := range read.Entries {
-			events, open := entryEvents(e, e.Seq == newest)
+			events, open, err := readEvents(ctx, log, e, e.Seq == newest)
+			if err != nil {
+				return transcript.EventPage{}, err
+			}
 			skip := 0
 			if e.Seq == from.seq {
 				if from.events > len(events) {
@@ -115,9 +118,22 @@ func newestSeq(ctx context.Context, log *chatlog.Chat) (int64, error) {
 	return read.Entries[0].Seq, nil
 }
 
+// readEvents is entryEvents for an entry of log: a call that never returned is over once its run ended.
+func readEvents(ctx context.Context, log *chatlog.Chat, e chatlog.Entry, newest bool) ([]transcript.Event, bool, error) {
+	over := false
+	if call, ok := e.Data.(chatlog.Call); ok && call.Status == chatlog.CallRunning {
+		var err error
+		if over, err = log.EndsAfter(ctx, e.Seq); err != nil {
+			return nil, false, err
+		}
+	}
+	events, open := entryEvents(e, newest, over)
+	return events, open, nil
+}
+
 // entryEvents is what a reader sees of an entry now, cursors aside, and whether the entry can still show more: a
-// message is whole once another entry follows it, and a call once it returned.
-func entryEvents(e chatlog.Entry, newest bool) ([]transcript.Event, bool) {
+// message is whole once another entry follows it, and a call once it returned or its run is over.
+func entryEvents(e chatlog.Entry, newest, over bool) ([]transcript.Event, bool) {
 	var events []transcript.Event
 	open := false
 	switch d := e.Data.(type) {
@@ -132,7 +148,7 @@ func entryEvents(e chatlog.Entry, newest bool) ([]transcript.Event, bool) {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindThinking, Role: "assistant", Text: d.Text})
 		}
 	case chatlog.Call:
-		open = d.Status == chatlog.CallRunning
+		open = d.Status == chatlog.CallRunning && !over
 		if len(d.Input) > 0 || !open {
 			events = append(events, transcript.Event{Timestamp: stamp(d.Started), Kind: transcript.EventKindToolCall, ToolName: d.Name, ToolCallID: e.ID, Text: callInput(d)})
 		}
@@ -215,7 +231,7 @@ func (h *Harness) Window(ctx context.Context, ref harness.ConversationRef) (harn
 		entries = entries[1:]
 	}
 	for i, e := range entries {
-		events, _ := entryEvents(e, i == len(entries)-1)
+		events, _ := entryEvents(e, i == len(entries)-1, false)
 		window.Apply(events)
 	}
 	messages, report := window.Snapshot()
@@ -236,7 +252,10 @@ func (h *Harness) Activity(ctx context.Context, ref harness.ConversationRef, kin
 		}
 		result.Available = true
 		for i, e := range read.Entries {
-			events, open := entryEvents(e, i == len(read.Entries)-1)
+			events, open, err := readEvents(ctx, log, e, i == len(read.Entries)-1)
+			if err != nil {
+				return protocol.TranscriptActivityResult{}, err
+			}
 			result.Head = protocol.Ptr(cursor{seq: e.Seq, events: len(events)}.String())
 			if open {
 				break

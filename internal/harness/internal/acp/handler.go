@@ -30,6 +30,7 @@ type handler struct {
 	message string
 	run     *openRun
 	usage   *acpconn.UsageUpdate
+	model   string
 	caps    acpconn.AgentCapabilities
 	cancels int64
 	turned  bool
@@ -142,10 +143,14 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 		}
 		s.session = session.SessionID
 		s.SetAgentSession(session.SessionID)
+		h.takeModel(session.ConfigOptions)
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error != nil {
 			h.c.h.host.Logf("%s: chat %s: %s refused, starting a new session: %v", h.c.h.def.ID, h.c.id, w.Method, m.Error)
 			return s.call(acpconn.MethodSessionNew, h.newSession(), "")
+		}
+		if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
+			h.takeModel(loaded.ConfigOptions)
 		}
 	case acpconn.MethodSessionPrompt:
 		if h.run != nil {
@@ -239,10 +244,23 @@ func (h *handler) promptEnd(m acpconn.Message) chatlog.End {
 	return h.usageEnd(end)
 }
 
+// takeModel keeps the model the agent's model option names, for runs whose usage names none.
+func (h *handler) takeModel(options []acpconn.ConfigOption) {
+	for _, o := range options {
+		var model string
+		if o.Category == acpconn.CategoryModel && json.Unmarshal(o.CurrentValue, &model) == nil && model != "" {
+			h.model = model
+		}
+	}
+}
+
 func (h *handler) usageEnd(end chatlog.End) chatlog.End {
+	end.Model = h.model
 	if u := h.usage; u != nil {
 		end.Context = &chatlog.Context{Used: u.Used, Size: u.Size}
-		end.Model = u.Model()
+		if model := u.Model(); model != "" {
+			end.Model = model
+		}
 		if u.Cost != nil {
 			end.Cost = &chatlog.Cost{Amount: u.Cost.Amount, Currency: u.Cost.Currency}
 		}
@@ -290,10 +308,8 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 		if h.ownWork(s) {
 			h.toolCall(s, u, got.At)
 		}
-	case *acpconn.SessionInfoUpdate:
-		if u.Title != nil && strings.TrimSpace(*u.Title) != "" {
-			h.c.h.host.Events().Named(h.c.id, strings.TrimSpace(*u.Title))
-		}
+	case *acpconn.ConfigOptionUpdate:
+		h.takeModel(u.ConfigOptions)
 	case *acpconn.UsageUpdate:
 		h.usage = u
 		if origin := u.Origin(); h.run != nil && h.run.own && origin != "" && origin != acpconn.OriginHuman {
@@ -534,8 +550,14 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 			c.Subject = subject
 		}
 	}
-	if c.Subject == "" && len(u.Locations) > 0 {
-		c.Subject = u.Locations[0].Path
+	if len(u.Locations) > 0 {
+		c.Paths = c.Paths[:0:0]
+		for _, l := range u.Locations {
+			c.Paths = append(c.Paths, l.Path)
+		}
+	}
+	if c.Subject == "" && len(c.Paths) > 0 {
+		c.Subject = c.Paths[0]
 	}
 	if u.Status != nil {
 		switch *u.Status {

@@ -87,6 +87,9 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 	if last := rows[len(rows)-1]; last.Tag != "assistant" || last.Text != "you said: are you back?" {
 		t.Fatalf("the chat ends with %+v, want the answer to the next input", last)
 	}
+	if read := s.Attn("session", "transcript", session); read.Code != 0 || !strings.Contains(read.Stdout, "you said: are you back?") {
+		t.Fatalf("the transcript past the call the dead agent never returned (exit %d) reads:\n%s%s\nwant the next input's answer", read.Code, read.Stdout, read.Stderr)
+	}
 }
 
 func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {

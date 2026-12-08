@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 
+	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/sessioncost"
@@ -23,8 +24,9 @@ func (h *handler) reportUsage(ctx context.Context) {
 	}
 }
 
-// spentBy is one observation for each run that spent tokens or money. An end's cost is the conversation's so far, so a
-// run's is what it adds to the last one known; a lower one is a new conversation, which starts from nothing.
+// spentBy is one observation for each run that spent tokens or money. An end's cost is the session's so far, as ACP's
+// usage_update defines it, so a run's is what it adds to the last one counted; a lower one is a new session, which
+// starts from nothing.
 func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 	var spent []sessioncost.Observation
 	model, paid := "", 0.0
@@ -40,15 +42,17 @@ func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 		if u := end.Usage; u != nil {
 			usage = sessioncost.Usage{InputTokens: u.Input, OutputTokens: u.Output, CacheReadInputTokens: u.CachedRead, UnclassifiedCacheWriteTokens: u.CachedWrite}
 		}
+		counted := paid
 		if c := end.Cost; c != nil && c.Currency == "USD" {
+			usage.ReportedCostUSD, counted = c.Amount-paid, c.Amount
 			if c.Amount < paid {
-				paid = 0
+				usage.ReportedCostUSD = c.Amount
 			}
-			usage.ReportedCostUSD, paid = c.Amount-paid, c.Amount
 		}
 		if model == "" || !usage.HasUsage() {
 			continue
 		}
+		paid = counted
 		spent = append(spent, sessioncost.Observation{ObservationID: e.ID, Model: model, Purpose: sessioncost.PurposeAgent, Usage: usage})
 	}
 	return spent
@@ -61,7 +65,13 @@ func (h *handler) reportTool(call chatlog.Call) {
 	var use harness.ToolUse
 	switch call.Tool {
 	case chatlog.ToolEdit:
-		use.EditedFiles = tooldetect.MarkdownEdits("edit", call.Input, h.cwd(), home)
+		if call.Name != acpconn.ToolEdit {
+			break
+		}
+		use.EditedFiles = tooldetect.MarkdownFiles(call.Paths, h.cwd(), home)
+		if len(call.Paths) == 0 {
+			use.EditedFiles = tooldetect.MarkdownEdits("edit", call.Input, h.cwd(), home)
+		}
 	case chatlog.ToolExecute:
 		use.PullRequests = tooldetect.PullRequestsCreated("shell", call.Input, call.Output.Text)
 	}

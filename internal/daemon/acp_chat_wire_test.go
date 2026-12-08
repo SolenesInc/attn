@@ -162,6 +162,31 @@ func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testi
 	if err != nil || protocol.Deref(peek.LastAssistantMessage) != "made 1 calls" {
 		t.Fatalf("peek at the chat = %q, %v, want its last reply", protocol.Deref(peek.LastAssistantMessage), err)
 	}
+	messageWindowShowing(app, session, "made 1 calls")
+
+	held, release := acpChatFake(fakeagent.ClaudeChat).held(t)
+	sending = len(app.Log())
+	requireTalked(t, "a held send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: held}))
+	w.AwaitACPRead(acpPrompt)
+	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Kind == "execute" })
+	during, err := cli.SessionTranscript(session, next.NextCursor)
+	if err != nil {
+		t.Fatalf("read the chat's transcript during a run: %v", err)
+	}
+	want = []string{"user: " + held, "assistant: before the gate", "tool_call: execute{\"command\":\"wait " + strings.TrimPrefix(held, "gate ") + "\"}"}
+	if got := transcriptTexts(during.Events); !slices.Equal(got, want) || !during.AtEnd {
+		t.Fatalf("the transcript of a run whose call has not returned = %q (at end %v), want %q and nothing of the call's result yet", got, during.AtEnd, want)
+	}
+	release()
+	idleRows(t, app, session, sending)
+	after, err := cli.SessionTranscript(session, during.NextCursor)
+	if err != nil {
+		t.Fatalf("read the chat's transcript after the run: %v", err)
+	}
+	want = []string{"tool_result: executeopened", "assistant: after the gate"}
+	if got := transcriptTexts(after.Events); !slices.Equal(got, want) {
+		t.Fatalf("the transcript from the cursor read during the run = %q, want only what came since, %q", got, want)
+	}
 }
 
 func TestAChatOverACPCostsWhatEachRunAddedToTheCostItsAgentReports(t *testing.T) {
@@ -184,7 +209,7 @@ func TestAChatOverACPCostsWhatEachRunAddedToTheCostItsAgentReports(t *testing.T)
 	}
 }
 
-func TestAChatOverACPWhoseCallEditsAMarkdownFileShowsItAsTheSessionsEditedFile(t *testing.T) {
+func TestAChatOverACPRecordsTheMarkdownFileItsCallEditedAndThePullRequestItsCommandOpened(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
 	plan := markdownFile(t, w, "plan.md")
@@ -192,6 +217,14 @@ func TestAChatOverACPWhoseCallEditsAMarkdownFileShowsItAsTheSessionsEditedFile(t
 	idleRows(t, app, session, 0)
 	if got := recentCount(app, plan); got != 1 {
 		t.Fatalf("plan.md, written by the chat's call, counts %d, want 1", got)
+	}
+
+	sending := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "pr " + shopPull(7)}))
+	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	now := testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if got := pullNumbers(now); !slices.Equal(got, []int{7}) {
+		t.Fatalf("the chat's pull requests are %v, want 7, opened by its command", got)
 	}
 }
 

@@ -16,7 +16,8 @@ replace superseded findings rather than appending probe logs.
 - [Sigma](harnesses/sigma.md): Sigma server (formerly Nisse), authors,
   steering/interrupt, lineage, timeline, MCP, ephemeral runs.
 - [Claude chat](harnesses/claude-chat.md): `claude-agent-acp` over ACP,
-  capabilities, restarts, model and sign-in.
+  capabilities, restarts, attn's tools and instructions, work it starts by
+  itself, usage, titles, calls, permissions, model and sign-in.
 - [Codex chat](harnesses/codex-chat.md): `codex-acp` over ACP, how it
   differs from Claude chat, and one conversation per app server.
 

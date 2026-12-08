@@ -79,12 +79,14 @@ const (
 	CallInterrupted CallStatus = "interrupted"
 )
 
-// Call is one call of a tool. Input holds its whole arguments. Append grows its output's text.
+// Call is one call of a tool. Input holds its whole arguments, and Paths the files its agent says it works on.
+// Append grows its output's text.
 type Call struct {
 	Tool    ToolKind        `json:"tool"`
 	Name    string          `json:"name"`
 	Title   string          `json:"title,omitempty"`
 	Subject string          `json:"subject,omitempty"`
+	Paths   []string        `json:"paths,omitempty"`
 	Status  CallStatus      `json:"status"`
 	Input   json.RawMessage `json:"input,omitempty"`
 	Diff    *Diff           `json:"diff,omitempty"`

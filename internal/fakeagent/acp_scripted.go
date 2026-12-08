@@ -47,6 +47,7 @@ const promptSignedOut = "signed-out"
 //	ask              asks attn's permission and answers with the option attn chose
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
 //	edit <path>      writes path with an edit call
+//	pr <url>         opens the pull request at url with an execute call
 //	anything else    answers "you said: <words>"
 //
 // Each turn ends as Claude's do: a usage_update names ACPModel and the conversation's cost so far, ACPTurnCost more
@@ -363,6 +364,12 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "edit", "rawInput": map[string]any{"file_path": arg, "content": "# Plan\n"}, "locations": []any{map[string]any{"path": arg}}})
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "edit", "status": "completed", "content": []any{map[string]any{"type": "diff", "path": arg, "oldText": nil, "newText": "# Plan\n"}}})
 		a.say(session, "wrote "+arg)
+		ended("end_turn")
+	case "pr":
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "pr", "title": "Terminal", "kind": "execute", "status": "pending", "rawInput": map[string]any{}})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "pr", "rawInput": map[string]any{"command": "gh pr create --fill"}, "title": "gh pr create --fill"})
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "pr", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "```console\n" + arg + "\n```"}}}})
+		a.say(session, "opened "+arg)
 		ended("end_turn")
 	case "ask":
 		a.mu.Lock()
