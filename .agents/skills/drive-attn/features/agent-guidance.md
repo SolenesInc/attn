@@ -74,7 +74,7 @@ Preconditions:
 
 `<terminal>` below is the agent's terminal id from `wsctl list`.
 
-- **Read the map and references.** Run `./attn skill | head -1`: it prints `## What attn can do`. `./attn --help` prints the same map. `./attn skill --list` prints `ask`, `browser`, `callouts`, `charter`, `code-navigation`, `converse-and-observe`, `delegated-agent`, `delegation-roles`, `delegation`, `delivery`, `garden`, `markdown`, `notebook`, `onboarding`, `review`, `showing`, `terminal` and `wrap-up`, one per line. `./attn skill --reference garden` prints the garden reference. `./attn skill --reference nope` exits 1 with `skill: no bundled reference "nope"; bundled references:` and the list.
+- **Read the map and references.** Run `./attn skill | head -1`: it prints `## What attn can do`. `./attn --help` prints the same map. `./attn skill --list` prints `artifacts`, `ask`, `browser`, `callouts`, `charter`, `code-navigation`, `converse-and-observe`, `delegated-agent`, `delegation-roles`, `delegation`, `delivery`, `garden`, `markdown`, `notebook`, `onboarding`, `review`, `showing`, `terminal` and `wrap-up`, one per line. `./attn skill --reference garden` prints the garden reference. `./attn skill --reference nope` exits 1 with `skill: no bundled reference "nope"; bundled references:` and the list.
 - **Wrap up with real harnesses.** This checks model judgment, so the baseline mock cannot prove it.
   - On a named instance set `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1` and `ATTN_TOOL_HOME` to an isolated home, with Claude and Codex configured to keep their transcripts in that home.
   - Use authorized authentication and real harness executables.

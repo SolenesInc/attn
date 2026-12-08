@@ -20,6 +20,7 @@ var (
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
 	viewsEnabled           = FlagField("views_enabled", "List views when the session launched with views_enabled on.")
+	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts when the session launched with artifacts_enabled on.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
 
@@ -106,10 +107,12 @@ func attnMapNode(launch, tools bool) Node {
 		parts = append(parts, attnMapPart("ask-reference"), attnMapPart("table"))
 		return Trim(Join("", append(parts, attnMapTable(attnMapRows, false)...)...))
 	}
+	artifactRows := []attnMapRow{{"artifact", []string{"artifact"}}}
 	viewRows := []attnMapRow{{"view", []string{"view"}}}
-	everyRow := slices.Concat(attnMapRows, viewRows)
+	everyRow := slices.Concat(attnMapRows, artifactRows, viewRows)
 	parts = append(parts, cliTeaching(attnMapPart("table"), attnMapFamilies(everyRow)...))
 	parts = append(parts, attnMapTable(attnMapRows, true)...)
+	parts = append(parts, When(Enabled(artifactsEnabled), Join("", attnMapTable(artifactRows, true)...)))
 	parts = append(parts, When(Enabled(viewsEnabled), Join("", attnMapTable(viewRows, true)...)))
 	return Trim(Join("", parts...))
 }
@@ -216,6 +219,7 @@ type Launch struct {
 	Vent                   bool
 	ToolVents              bool
 	Views                  bool
+	Artifacts              bool
 	Crew                   string
 	AgentTools             bool
 	ClaudeCodePeerTools    bool
@@ -231,6 +235,7 @@ func (l Launch) Values() Values {
 		ventEnabled.Name:            strconv.FormatBool(l.Vent),
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
 		viewsEnabled.Name:           strconv.FormatBool(l.Views),
+		artifactsEnabled.Name:       strconv.FormatBool(l.Artifacts),
 		crewPriming.Name:            l.Crew,
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),

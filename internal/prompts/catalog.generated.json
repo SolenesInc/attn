@@ -573,6 +573,46 @@
                         "kind": "when",
                         "condition": {
                           "field": {
+                            "name": "artifacts_enabled",
+                            "kind": "flag",
+                            "description": "Offer artifacts when the session launched with artifacts_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "join",
+                            "children": [
+                              {
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "agent_tools",
+                                    "kind": "flag",
+                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
+                                  {
+                                    "kind": "compose"
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "session.attn-map.artifact",
+                                    "source": "content/session/attn-map/artifact.md",
+                                    "keep_final_newline": true
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
                             "name": "views_enabled",
                             "kind": "flag",
                             "description": "List views when the session launched with views_enabled on."
@@ -990,7 +1030,30 @@
                             "node": {
                               "kind": "text",
                               "id": "ask.visuals",
-                              "source": "content/ask/visuals.md"
+                              "source": "content/ask/visuals.md",
+                              "bindings": [
+                                {
+                                  "name": "artifact",
+                                  "node": {
+                                    "kind": "when",
+                                    "condition": {
+                                      "field": {
+                                        "name": "artifacts_enabled",
+                                        "kind": "flag",
+                                        "description": "Offer artifacts when the session launched with artifacts_enabled on."
+                                      },
+                                      "test": "enabled"
+                                    },
+                                    "children": [
+                                      {
+                                        "kind": "text",
+                                        "id": "ask.visuals-artifact",
+                                        "source": "content/ask/visuals-artifact.md"
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
                             }
                           }
                         ]
@@ -6844,6 +6907,18 @@
           }
         },
         {
+          "id": "artifacts",
+          "delivery": "reference",
+          "description": "Printed on demand by attn skill --reference.",
+          "body": {
+            "kind": "text",
+            "id": "attn-skill.artifacts",
+            "source": "content/skills/attn/references/artifacts.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        },
+        {
           "id": "ask",
           "delivery": "reference",
           "description": "Printed on demand by attn skill --reference.",
@@ -8987,7 +9062,30 @@
                 "node": {
                   "kind": "text",
                   "id": "ask.visuals",
-                  "source": "content/ask/visuals.md"
+                  "source": "content/ask/visuals.md",
+                  "bindings": [
+                    {
+                      "name": "artifact",
+                      "node": {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "artifacts_enabled",
+                            "kind": "flag",
+                            "description": "Offer artifacts when the session launched with artifacts_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "ask.visuals-artifact",
+                            "source": "content/ask/visuals-artifact.md"
+                          }
+                        ]
+                      }
+                    }
+                  ]
                 }
               }
             ]
@@ -9045,7 +9143,30 @@
                 "node": {
                   "kind": "text",
                   "id": "ask.visuals",
-                  "source": "content/ask/visuals.md"
+                  "source": "content/ask/visuals.md",
+                  "bindings": [
+                    {
+                      "name": "artifact",
+                      "node": {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "artifacts_enabled",
+                            "kind": "flag",
+                            "description": "Offer artifacts when the session launched with artifacts_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "ask.visuals-artifact",
+                            "source": "content/ask/visuals-artifact.md"
+                          }
+                        ]
+                      }
+                    }
+                  ]
                 }
               }
             ]
@@ -12050,5 +12171,5 @@
       ]
     }
   ],
-  "definitions_hash": "7b95c5b929542044e464d1ce3ddcd9b46234e3127216c76b487e7df31755d02b"
+  "definitions_hash": "df58f799d6c12f7487852ad8e188351762e13b2601fe05a73f499ceea5535f35"
 }

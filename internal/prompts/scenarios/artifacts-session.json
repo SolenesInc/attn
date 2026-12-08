@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "artifacts-session",
+  "description": "Ordinary session that launched with artifacts_enabled on, so its ask rules offer an artifact and its map lists artifacts.",
+  "recipient": "session",
+  "event": "launch",
+  "values": {
+    "garden_available": "true",
+    "asks_enabled": "true",
+    "vent_enabled": "false",
+    "crew_priming": "",
+    "self_report_pull_requests": "false",
+    "tool_vents_enabled": "false",
+    "artifacts_enabled": "true"
+  }
+}

@@ -1,0 +1,2 @@
+
+- Something the user must try before they answer, such as a prototype with a text field or several layouts: publish an artifact and link its address in the ask. When the artifact has states, add one link per state, such as `[open layout B](attn://artifact/art-7k3f9m#b)`. Read the `artifacts` reference first, and keep the questions in the ask. Do not link an HTML file's path, and do not start a web server.

@@ -1,7 +1,7 @@
 package prompts
 
 var (
-	askVisuals    = Use("ask.visuals", "content/ask/visuals.md")
+	askVisuals    = Use("ask.visuals", "content/ask/visuals.md", Bind("artifact", When(Enabled(artifactsEnabled), Use("ask.visuals-artifact", "content/ask/visuals-artifact.md"))))
 	askQuestion   = Use("ask.example-question", "content/ask/example-question.md")
 	askExample    = Use("ask.example", "content/ask/example.md", Bind("question", askQuestion))
 	askRules      = Use("ask.rules", "content/ask/rules.md", Bind("visuals", askVisuals))

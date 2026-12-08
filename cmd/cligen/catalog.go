@@ -26,6 +26,8 @@ const (
 	protocolSchemas = "internal/protocol/schema/tsp-output/json-schema"
 )
 
+var everyFeatureOn = prompts.Values{"artifacts_enabled": "true"}
+
 var catalogValues = map[string]string{
 	"default_results":         fmt.Sprint(garden.DefaultSearchResults),
 	"max_results":             fmt.Sprint(garden.MaxSearchResults),
@@ -35,14 +37,14 @@ var catalogValues = map[string]string{
 	"max_note_kib":            fmt.Sprint(garden.MaxNoteBytes >> 10),
 	"max_inbox":               fmt.Sprint(inbox.MaxInboxLimit),
 	"vent_text_limit":         fmt.Sprint(analytics.VentTextLimit),
-	"ask_reference_rules":     prompts.RenderText("ask", "rules", nil),
+	"ask_reference_rules":     prompts.RenderText("ask", "rules", everyFeatureOn),
 	"max_artifact_mib":        fmt.Sprint(artifactsnap.MaxBytes >> 20),
 	"warn_artifact_mib":       fmt.Sprint(artifactsnap.WarnBytes >> 20),
 }
 
 var surfaceValues = map[string]map[surface]string{
 	"ask_rules": {
-		cliSurface:  prompts.RenderText("ask", "help-rules", nil),
+		cliSurface:  prompts.RenderText("ask", "help-rules", everyFeatureOn),
 		toolSurface: prompts.RenderText("ask", "tool-rules", nil),
 	},
 	"ask_details": {

@@ -1,0 +1,54 @@
+# Artifacts
+
+An artifact is one self-contained HTML file that you publish for the user. attn stores a snapshot of the file at the home. The user opens the artifact from an ask on any machine (in the Mac app or in the browser on Linux) and on the phone, even after your session ends. Publishing requires the experimental setting `artifacts_enabled`, and `attn settings get artifacts_enabled` says whether it is on.
+
+Publish an artifact when the user needs to try a web page, a mockup, or a prototype with icons, a text field, a scroll area, or several layouts. For the layout, flow, or key handling of attn's own UI, write a view instead (`attn view guide`). A view shows only in the app on a computer, not on the phone, while an ask and its artifacts open on both. For screenshots or GIFs that you already have, put them in the ask: its gallery pairs and plays them in the app and on the phone.
+
+Do not start a local web server: the phone has no HTTP route to your machine, and a snapshot stays available after your session ends. Do not publish to an outside service: attn stores the artifact and shows it to the user itself. Do not link an HTML file's path in an ask: a linked file is not an artifact, so it has no snapshot, no versions and no comments.
+
+## Publish and replace
+
+```sh
+attn artifact publish checkout.html --name checkout-flow --states cart,paid
+```
+
+The command prints the artifact's address, such as `attn://artifact/art-7k3f9m`, and an address on your machine, `http://<id>.localhost:<port>/`. Open that address in a browser on your machine, or fetch it with `curl`, to look at what the user will see. An artifact's name is unique within its owner: the seed you tend, or your session when you tend none.
+
+An artifact opens on a phone screen (such as 390 px wide) as well as on a computer screen, so make it work well at both widths with readable text. Give every keyboard action a button or control in the artifact so the user can tap it on a phone. Pass `--width <px>` only for an artifact that cannot reflow to 390 px: the phone then shrinks the whole page to fit, shrinking body text with it.
+
+To change the artifact, edit the file and publish it again under the same name. Publishing new bytes under the same name stores a new version at the same address, and publishing identical bytes adds nothing. An artifact the user has open in the Mac app or on the phone stays on the version they opened and offers a button to load the new version. A publish without `--states` or `--width` keeps those of the last version. Publishing under a different name creates a second artifact, so keep the same name when the user asks for a change.
+
+- `attn artifact publish <file.html> [--name <name>] [--states <a,b>] [--width <px>] [--json]`: publish an HTML file as an artifact, or a new version of one
+
+## What the snapshot holds
+
+- attn inlines files loaded by relative path: images, CSS `url()` assets (such as fonts), audio, video, scripts, and stylesheets.
+- A link to a sibling file, such as `<a href="other.html">`, is dead in the snapshot. Put everything in one HTML file.
+- A policy blocks every network request from a published artifact. Use system fonts, or include any fonts and scripts locally.
+- attn refuses a version over 12 MiB.
+
+`attn artifact publish` warns about each link to another file, each file the page names that is missing, `--states` given to a page that never reads `location.hash`, and a version over 2 MiB.
+
+## Variants and states
+
+To show several variants or states, put them all in one artifact. Give each one a URL fragment, such as `#cart`, `#paid`, or `#paid/receipt`. Read `location.hash` when the artifact loads, listen for `hashchange`, and show the matching variant. Add a control in the artifact that switches between variants. List the fragments (without `#`) in `--states` when you publish so an ask can link to each one.
+
+## Ask about an artifact
+
+Link the address that `attn artifact publish` printed in the ask's markdown, with one link per state:
+
+```markdown
+Try each layout: [list](attn://artifact/art-7k3f9m#list), [cards](attn://artifact/art-7k3f9m#cards).
+```
+
+Keep the questions in the ask: the user answers there after they try the artifact.
+
+## Comments
+
+In the Mac app and on the phone, the user can select an element on the artifact, type a comment, and send it. The comments reach whoever tends the seed that owns the artifact, or else the session that published its latest version, as one message. The message names the artifact, its version, the window size, and, for each comment, the element's text and place. A comment points at one element. Fix what the user describes everywhere it applies. Edit the file, then publish it again under the same name. Do not open a new ask for the new version: an artifact the user has open in the Mac app or on the phone offers it.
+
+## Other commands
+
+- `attn artifact list [--json]`: list this profile's artifacts with their sizes
+- `attn artifact show <name|id> [--json]`: show one artifact and its versions
+- `attn artifact withdraw <name|id> [--json]`: withdraw an artifact and delete every version

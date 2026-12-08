@@ -19,7 +19,7 @@ server:
   description: attn's commands to track, report or hand off work, and to reach the user and other agents.
   intro: |
     attn runs the commands below as functions in a script. If each command only reads or records your work, call `attn_record`, which needs no permission. If one acts, such as `seed_harvest` or `agent_msg`, call `attn_do`. `ask` and `skill` are separate tools. Call a command whose signature `attn_record` or `attn_do` shows. Before you first call another, read its row's reference in parentheses with `skill({reference: "…"})`, or its rules with `skill({command: "…"})`. For `guide X`, call `guide({topic: "X"})`.
-  leads: [ask, view]
+  leads: [ask, artifact, view]
   record:
     title: Read and record with attn commands
     script: the script, in JavaScript

@@ -10,6 +10,7 @@ An ask renders markdown in the app and on the phone, including Mermaid diagrams,
 
 - Flow, structure or states, such as options that differ in how components connect, what calls what in what order, or which states something passes through: draw a compact `mermaid` code block (`flowchart`, `sequenceDiagram` or `stateDiagram-v2`) for each flow, not an SVG file. A table of their trade-offs goes beside the diagram, not in place of it.
 - UI layout, styling or a before-and-after look: show local PNG, JPEG, GIF, WebP, BMP or TIFF screenshots with `![alt](path)`, not HTML `<img>` tags, remote URLs or `data:` URLs.
+- Something the user must try before they answer, such as a prototype with a text field or several layouts: publish an artifact and link its address in the ask. When the artifact has states, add one link per state, such as `[open layout B](attn://artifact/art-7k3f9m#b)`. Read the `artifacts` reference first, and keep the questions in the ask. Do not link an HTML file's path, and do not start a web server.
 - Options compared across two or more criteria: use a small markdown table.
 - Concrete code, schema or config changes: use a short fenced code block or `diff`.
 - A choice already clear in two sentences: skip the visual.

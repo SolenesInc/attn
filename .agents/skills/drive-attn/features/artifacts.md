@@ -22,6 +22,7 @@ fetching from the home over the bridge and keeps no copy. A paired phone loads t
 ### Agents
 
 - `attn artifact publish <file> [--name] [--states a,b] [--width <px>]`, `attn artifact list`, `attn artifact show <name|id>`, `attn artifact withdraw <name|id>`, and the tools `artifact_publish`, `artifact_list`, `artifact_show` and `artifact_withdraw` over `/mcp` (`internal/catalog/content/artifact.yaml`, `internal/daemon/artifacts.go`, `internal/artifactsnap`, `cli/attn/src/commands/artifact`).
+- Prompts: `attn skill --reference artifacts`, generated from `internal/catalog/content/artifact.yaml` into `internal/prompts/content/skills/attn/references/artifacts.md`. While the setting is on, the MCP instructions carry the artifact lead and row, a CLI session's map carries its row (`internal/prompts/content/session/attn-map/artifact.md`), and the ask rules carry the artifact bullet (`internal/prompts/content/ask/visuals-artifact.md`). The ask reference and `attn ask --help` always carry that bullet. The view guide says when an artifact is the choice over a scripted view (`internal/viewlang/catalog/reference.go`).
 
 ### People
 
