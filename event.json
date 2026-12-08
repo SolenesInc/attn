@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An Edit-mode markdown tile on a file outside the Notebook never follows changes on disk",
+  "at": "2026-12-08T00:34:47.367Z",
+  "detail": "e72320262 unified markdown Read/Edit modes. A local .md file outside the profile's Notebook root opened in Edit mode never refreshes from disk.\n\nCode: native/crates/attn-app/src/notebook/mod.rs:663 (follow_watches .filter(|s| !s.pinned)), with changes_of at :401 and follow_disk at :770.\nTrigger: a local .md file outside the Notebook is opened in Edit mode ('attn open --edit', which the attn markdown reference tells agents to use \"when writing a document together with the user\", or the Read|Edit switch). params_for_markdown_file (mod.rs:329) gives the pinned surface root = Some(parent dir). That dir is never sent as an FsWatchMessage, so facts.file_changes stays 0, follow_disk returns early, and io::follow_disk never runs. The Read-mode 750 ms tile watcher skips Edit-mode tiles (internal/daemon/desktop_tile_content.go:115). The file is not a live doc, because only Notebook notes are.\nEffect: an agent rewrites the file while the user has it in Edit mode. The editor keeps the stale text. The user's next autosave sends the old base_hash and gets a save-conflict notice, not the agent's edit. Nothing is lost, since the conflict is visible. The editor does not follow disk the way the folder notebook tile did before this commit (its roots were watched).\nVerified by a fresh subagent that tried to refute it.\nFix: include pinned surfaces' parent dirs in follow_watches (drop or narrow the !s.pinned filter; follow_disk already skips the tree listing for pinned) and add a test that an on-disk change reaches a pinned tile for a non-Notebook file.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/mod.rs",
+    "line": 663
+  },
+  "culprit": "e723202622c3026a321b8050b7029dabac458b10"
+}
