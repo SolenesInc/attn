@@ -6,18 +6,20 @@
   let host = null;
   let shield = null;
   let outline = null;
-  let armed = false;
+  let told = 'off';
   let picked = null;
   const place = () => {
-    if (!picked || !picked.isConnected) {
+    if (!outline) return;
+    if (told === 'off' || !picked || !picked.isConnected) {
       outline.style.display = 'none';
       return;
     }
     const r = picked.getBoundingClientRect();
     Object.assign(outline.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   };
-  const mount = () => {
-    if (host && host.isConnected) return;
+  const mounted = () => {
+    if (host && host.isConnected) return true;
+    if (!doc.documentElement) return false;
     host = doc.createElement('attn-pick');
     host.setAttribute('style', 'all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;display:block!important');
     const root = host.attachShadow({ mode: 'closed' });
@@ -25,6 +27,16 @@
     shield = root.getElementById('s');
     outline = root.getElementById('o');
     doc.documentElement.append(host);
+    return true;
+  };
+  const apply = () => {
+    if (told === 'off' && !host) return;
+    if (!mounted()) {
+      doc.addEventListener('DOMContentLoaded', apply, { once: true });
+      return;
+    }
+    shield.style.display = told === 'armed' ? 'block' : 'none';
+    place();
   };
   const under = (x, y) => doc.elementsFromPoint(x, y).find((el) => el !== host) ?? null;
   const textOf = (el) => String(el.innerText || el.value || el.placeholder || el.alt || el.getAttribute('aria-label') || '').slice(0, 400);
@@ -39,16 +51,16 @@
   const pick = (event) => {
     const el = under(event.clientX, event.clientY);
     if (!el) return;
-    armed = false;
-    shield.style.display = 'none';
     picked = el;
     place();
     const r = el.getBoundingClientRect();
     post({
-      text: textOf(el),
-      path: pathOf(el),
-      rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-      window: [win.innerWidth, win.innerHeight],
+      pick: {
+        text: textOf(el),
+        path: pathOf(el),
+        rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+        window: [win.innerWidth, win.innerHeight],
+      },
     });
   };
   for (const type of shielded) {
@@ -58,7 +70,7 @@
         if (!host || event.target !== host) return;
         event.stopImmediatePropagation();
         event.preventDefault();
-        if (type === 'pointerup' && event.isTrusted && armed) pick(event);
+        if (type === 'pointerup' && event.isTrusted && told === 'armed') pick(event);
       },
       { capture: true },
     );
@@ -66,19 +78,11 @@
   win.addEventListener('scroll', () => picked && place(), { capture: true, passive: true });
   win.addEventListener('resize', () => picked && place());
   win.__attnPick = {
-    arm() {
-      mount();
-      picked = null;
-      place();
-      armed = true;
-      shield.style.display = 'block';
-    },
-    clear() {
-      if (!host) return;
-      armed = false;
-      picked = null;
-      shield.style.display = 'none';
-      place();
+    set(layer) {
+      if (layer === 'armed' || layer === 'off') picked = null;
+      told = layer;
+      apply();
     },
   };
+  post({ loaded: true });
 })();

@@ -13,26 +13,46 @@ use rune::{El, Key, KeyEvent, Tx};
 use rune_kit::TextArea;
 
 use crate::State;
-use crate::browser::Pick;
+use crate::browser::{Pick, PickLayer};
 
 /// One artifact's comments in one ask's panel: those gathered for the next send, and while
-/// comment mode is on, the element picked for the one being written.
+/// comment mode is on, the element picked for the one being written with the version it was
+/// picked on. It alone decides what the artifact's pick layer does.
 #[derive(Default)]
 pub(crate) struct Comments {
     on: bool,
-    picked: Option<Pick>,
-    gathered: Vec<(Pick, String)>,
-    /// The version the first gathered comment was written on, which the send names.
-    version: Option<u32>,
+    picked: Option<(Pick, u32)>,
+    gathered: Vec<Comment>,
     sending: bool,
     refused: Option<String>,
 }
 
+/// A gathered comment: the element, the version it was picked on, and the person's words.
+struct Comment {
+    pick: Pick,
+    version: u32,
+    words: String,
+}
+
 impl Comments {
-    /// Whether a pick in the page is the one attn asked for.
-    fn armed(&self) -> bool {
-        self.on && self.picked.is_none() && !self.sending
+    fn layer(&self) -> PickLayer {
+        match (self.on, &self.picked, self.sending) {
+            (false, _, _) | (true, None, true) => PickLayer::Off,
+            (true, Some(_), _) => PickLayer::Held,
+            (true, None, false) => PickLayer::Armed,
+        }
     }
+}
+
+/// Tells the pick layer of the artifact on screen what its comments say it does.
+fn sync(state: &State) {
+    let layer = super::panel::shown_comments(state).map_or(PickLayer::Off, Comments::layer);
+    crate::browser::pick_in_asks_page(layer);
+}
+
+/// The pick layer of the artifact on screen loaded in a new document: it hears what to do.
+pub(crate) fn layer_loaded(state: &State) {
+    sync(state);
 }
 
 pub(crate) const COMMENT: &str = "asks.panel.artifact.comment";
@@ -73,7 +93,7 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) -> bool {
     comments.on = true;
     comments.picked = None;
     comments.refused = None;
-    crate::browser::pick_in_asks_page(true);
+    sync(state);
     true
 }
 
@@ -84,31 +104,32 @@ pub(crate) fn leave(state: &mut State, tx: &mut Tx) {
     };
     comments.on = false;
     comments.picked = None;
-    crate::browser::pick_in_asks_page(false);
+    sync(state);
     tx.focus(super::SHEET, false);
 }
 
-/// The person picked an element in the artifact on screen: taken only while attn armed the
-/// pick, it opens attn's box for their words and takes the keyboard from the page.
+/// The person picked an element in the artifact on screen: taken only while the comments arm
+/// the layer, on the version the page shows, it opens attn's box for their words and takes the
+/// keyboard from the page. A pick they do not want tells the layer again what to do.
 pub(crate) fn picked(state: &mut State, pick: Pick, tx: &mut Tx) -> bool {
-    let Some(comments) = super::panel::shown_comments_mut(state).filter(|c| c.armed()) else {
+    let pinned = super::panel::shown_artifact(state).and_then(|(_, pinned)| pinned);
+    let wanted = super::panel::shown_comments_mut(state)
+        .filter(|c| c.layer() == PickLayer::Armed)
+        .zip(pinned);
+    let Some((comments, version)) = wanted else {
+        sync(state);
         return false;
     };
-    comments.picked = Some(pick);
+    comments.picked = Some((pick, version));
     state.window.asks.panels.comment_words = rune::TextEdit::default();
+    sync(state);
     crate::browser::asks_page_lets_go(state);
     tx.focus(WORDS, false);
     true
 }
 
-/// The artifact's page loaded again, which forgets an armed pick: attn arms it again.
-pub(crate) fn reloaded(state: &State) {
-    if super::panel::shown_comments(state).is_some_and(Comments::armed) {
-        crate::browser::pick_in_asks_page(true);
-    }
-}
-
-/// Gathers the comment being written and arms a pick for the next; false when it has no words.
+/// Gathers the comment being written and arms the layer for the next; false when it has no
+/// words, which keeps the comment being written.
 fn add(state: &mut State) -> bool {
     let written = state
         .window
@@ -118,17 +139,22 @@ fn add(state: &mut State) -> bool {
         .text
         .trim()
         .to_owned();
-    let pinned = super::panel::shown_artifact(state).and_then(|(_, pinned)| pinned);
+    if written.is_empty() {
+        return false;
+    }
     let Some(comments) = super::panel::shown_comments_mut(state) else {
         return false;
     };
-    let Some(pick) = comments.picked.take().filter(|_| !written.is_empty()) else {
+    let Some((pick, version)) = comments.picked.take() else {
         return false;
     };
-    comments.gathered.push((pick, written));
-    comments.version = comments.version.or(pinned);
+    comments.gathered.push(Comment {
+        pick,
+        version,
+        words: written,
+    });
     state.window.asks.panels.comment_words = rune::TextEdit::default();
-    crate::browser::pick_in_asks_page(true);
+    sync(state);
     true
 }
 
@@ -137,9 +163,6 @@ fn remove(state: &mut State, n: usize) {
         && n < comments.gathered.len()
     {
         comments.gathered.remove(n);
-        if comments.gathered.is_empty() {
-            comments.version = None;
-        }
     }
 }
 
@@ -151,37 +174,35 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
     let Some(comments) = super::panel::shown_comments_mut(state) else {
         return;
     };
-    let Some(version) = comments.version.filter(|_| !comments.sending) else {
-        return;
-    };
-    let Some((last, _)) = comments.gathered.last() else {
+    let Some(last) = comments.gathered.last().filter(|_| !comments.sending) else {
         return;
     };
     let window = ArtifactWindow {
-        width: last.window[0],
-        height: last.window[1],
+        width: last.pick.window[0],
+        height: last.pick.window[1],
     };
     let sent: Vec<ArtifactComment> = (comments.gathered.iter())
-        .map(|(pick, words)| ArtifactComment {
-            text: pick.text.clone(),
-            path: pick.path.clone(),
+        .map(|comment| ArtifactComment {
+            version: i64::from(comment.version),
+            text: comment.pick.text.clone(),
+            path: comment.pick.path.clone(),
             r#box: ArtifactBox {
-                x: pick.rect[0],
-                y: pick.rect[1],
-                width: pick.rect[2],
-                height: pick.rect[3],
+                x: comment.pick.rect[0],
+                y: comment.pick.rect[1],
+                width: comment.pick.rect[2],
+                height: comment.pick.rect[3],
             },
-            words: words.clone(),
+            words: comment.words.clone(),
         })
         .collect();
     comments.sending = true;
     comments.refused = None;
+    sync(state);
     let artifact_id = id.clone();
     state.ask(
         move |request_id| ArtifactCommentMessage {
             request_id,
             artifact_id,
-            version: i64::from(version),
             window,
             comments: sent,
             ..ArtifactCommentMessage::new()
@@ -200,28 +221,31 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
             let Some(comments) = super::panel::comments_of(state, &ask, &id) else {
                 return;
             };
-            let Some(why) = refused else {
-                *comments = Comments::default();
-                if shown {
-                    crate::browser::pick_in_asks_page(false);
-                    tx.focus(super::SHEET, false);
-                }
-                return;
-            };
+            let sent = refused.is_none();
             comments.sending = false;
-            comments.refused = Some(why);
+            comments.refused = refused;
+            if sent {
+                *comments = Comments::default();
+            }
+            if shown {
+                sync(state);
+            }
+            if shown && sent {
+                tx.focus(super::SHEET, false);
+            }
         },
         tx,
     );
 }
 
-/// The keys of attn's box for the words: Enter gathers the comment, Shift-Enter starts a new
-/// line, Escape leaves comment mode.
+/// The keys of attn's box for the words: Enter gathers the comment once it has words,
+/// Shift-Enter starts a new line, Escape leaves comment mode.
 fn words_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Enter if !ev.mods.shift && !(ev.mods.cmd || ev.mods.ctrl) => {
-            add(state);
-            tx.focus(super::SHEET, false);
+            if add(state) {
+                tx.focus(super::SHEET, false);
+            }
             true
         }
         Key::Escape => {
@@ -260,34 +284,30 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
             .min_w(0.0)
             .truncate()
     };
-    let gathered = comments
-        .gathered
-        .iter()
-        .enumerate()
-        .map(|(n, (pick, said))| {
-            Inline::joined()
-                .key(format!("asks.panel.artifact.comment.{n}"))
-                .w_full()
-                .child(small(
-                    format!(
-                        "{}. On {}: {}",
-                        n + 1,
-                        quote(pick),
-                        said.lines().next().unwrap_or("")
-                    ),
-                    format!("asks.panel.artifact.comment.{n}.said"),
-                ))
-                .child(El::from(
-                    Button::new("Remove")
-                        .size(Size::Compact)
-                        .look(Look::Quiet)
-                        .on_press_tx(move |state: &mut State, _: &mut Tx| remove(state, n))
-                        .build(t)
-                        .key(format!("asks.panel.artifact.comment.{n}.remove")),
-                ))
-        });
+    let gathered = comments.gathered.iter().enumerate().map(|(n, comment)| {
+        Inline::joined()
+            .key(format!("asks.panel.artifact.comment.{n}"))
+            .w_full()
+            .child(small(
+                format!(
+                    "{}. On {}: {}",
+                    n + 1,
+                    quote(&comment.pick),
+                    comment.words.lines().next().unwrap_or("")
+                ),
+                format!("asks.panel.artifact.comment.{n}.said"),
+            ))
+            .child(El::from(
+                Button::new("Remove")
+                    .size(Size::Compact)
+                    .look(Look::Quiet)
+                    .on_press_tx(move |state: &mut State, _: &mut Tx| remove(state, n))
+                    .build(t)
+                    .key(format!("asks.panel.artifact.comment.{n}.remove")),
+            ))
+    });
     let writing = comments.on.then(|| match &comments.picked {
-        Some(pick) => Stack::tight()
+        Some((pick, _)) => Stack::tight()
             .w_full()
             .child(small(
                 format!("On {}", quote(pick)),
@@ -327,14 +347,17 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
                 .key(SEND),
         )
     });
+    let unwritten = (state.window.asks.panels.comment_words.text.trim()).is_empty();
     let add = (comments.picked.is_some() && comments.on).then(|| {
         El::from(
             Button::new("Add  ⏎")
                 .size(Size::Compact)
                 .look(Look::Quiet)
+                .disabled(unwritten)
                 .on_press_tx(|state: &mut State, tx: &mut Tx| {
-                    add(state);
-                    tx.focus(super::SHEET, false);
+                    if add(state) {
+                        tx.focus(super::SHEET, false);
+                    }
                 })
                 .build(t)
                 .key(ADD),

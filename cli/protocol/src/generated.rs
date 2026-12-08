@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "87e12b8eee13";
+pub const PROTOCOL_VERSION: &str = "3538d8ef742c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -438,6 +438,7 @@ pub struct ArtifactComment {
     pub r#box: ArtifactBox,
     pub path: String,
     pub text: String,
+    pub version: i64,
     pub words: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -447,7 +448,6 @@ pub struct ArtifactCommentMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub comments: Vec<ArtifactComment>,
     pub request_id: String,
-    pub version: i64,
     pub window: ArtifactWindow,
 }
 

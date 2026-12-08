@@ -50,13 +50,13 @@ func (d *Daemon) handleArtifactComment(client *wsClient, msg *protocol.ArtifactC
 
 func (d *Daemon) homeGatewayArtifactComment(conn *homeGatewayConn, command homegateway.HomeGatewayArtifactCommentCommand) error {
 	msg := protocol.ArtifactCommentMessage{
-		ArtifactID: command.ArtifactID, Version: command.Version,
-		Window:   protocol.ArtifactWindow{Width: command.Window.Width, Height: command.Window.Height},
-		Comments: make([]protocol.ArtifactComment, 0, len(command.Comments)),
+		ArtifactID: command.ArtifactID,
+		Window:     protocol.ArtifactWindow{Width: command.Window.Width, Height: command.Window.Height},
+		Comments:   make([]protocol.ArtifactComment, 0, len(command.Comments)),
 	}
 	for _, c := range command.Comments {
 		box := protocol.ArtifactBox{X: c.Box.X, Y: c.Box.Y, Width: c.Box.Width, Height: c.Box.Height}
-		msg.Comments = append(msg.Comments, protocol.ArtifactComment{Text: c.Text, Path: c.Path, Box: box, Words: c.Words})
+		msg.Comments = append(msg.Comments, protocol.ArtifactComment{Version: c.Version, Text: c.Text, Path: c.Path, Box: box, Words: c.Words})
 	}
 	result := homegateway.HomeGatewayArtifactCommentResult{Event: "artifact_comment_result", RequestID: command.RequestID, ArtifactID: command.ArtifactID}
 	if err := d.commentOnArtifact(conn.phone.ProfileID, msg); err != nil {
@@ -69,7 +69,7 @@ func artifactCommentUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewayArtifactCommentResult{Event: "artifact_comment_result", RequestID: to.RequestID, ArtifactID: to.ArtifactID, Error: &why}
 }
 
-// commentOnArtifact types the user's comments on a version of an artifact of profileID into its receiver's conversation,
+// commentOnArtifact types the user's comments on versions of an artifact of profileID into its receiver's conversation,
 // as one message in the user's voice.
 func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommentMessage) error {
 	if !d.on(setting.ArtifactsEnabled) {
@@ -86,13 +86,13 @@ func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommen
 	if !artifact.WithdrawnAt.IsZero() {
 		return fmt.Errorf("artifact %s was withdrawn, so your comments were not sent", artifact.Name)
 	}
-	if _, ok := artifact.Version(msg.Version); !ok {
-		return fmt.Errorf("artifact %s has versions 1 to %d", artifact.Name, len(artifact.Versions))
-	}
 	if len(msg.Comments) == 0 {
 		return errors.New("there are no comments to send")
 	}
 	for _, comment := range msg.Comments {
+		if _, ok := artifact.Version(comment.Version); !ok {
+			return fmt.Errorf("artifact %s has versions 1 to %d", artifact.Name, len(artifact.Versions))
+		}
 		if strings.TrimSpace(comment.Words) == "" {
 			return errors.New("a comment has no words")
 		}
@@ -101,7 +101,7 @@ func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommen
 	if !ok {
 		return fmt.Errorf("%s, so no agent receives your comments on artifact %s", artifactWithoutReceiver(artifact), artifact.Name)
 	}
-	text := artifactCommentsText(artifact.Name, msg.Version, msg.Window, msg.Comments)
+	text := artifactCommentsText(artifact.Name, msg.Window, msg.Comments)
 	if _, err := d.sendToInbox(inbox.Item{To: to, Kind: inbox.ArtifactComments, Source: artifact.ID, Text: text}); err != nil {
 		return err
 	}
@@ -118,10 +118,19 @@ func artifactWithoutReceiver(a store.Artifact) string {
 	return "the session that published it has ended"
 }
 
-// artifactCommentsText is the message a batch of comments becomes, as F10 on s-177022 gives it.
-func artifactCommentsText(name string, version int, window protocol.ArtifactWindow, comments []protocol.ArtifactComment) string {
+// artifactCommentsText is the message a batch of comments becomes, as F10 on s-177022 gives it: the version once when
+// every comment is on the same one, else on each comment.
+func artifactCommentsText(name string, window protocol.ArtifactWindow, comments []protocol.ArtifactComment) string {
+	one := true
+	for _, comment := range comments {
+		one = one && comment.Version == comments[0].Version
+	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "The user commented on artifact %s (version %d), seen in a %d×%d window:\n", name, version, window.Width, window.Height)
+	if one {
+		fmt.Fprintf(&out, "The user commented on artifact %s (version %d), seen in a %d×%d window:\n", name, comments[0].Version, window.Width, window.Height)
+	} else {
+		fmt.Fprintf(&out, "The user commented on artifact %s, seen in a %d×%d window:\n", name, window.Width, window.Height)
+	}
 	for i, comment := range comments {
 		spot := "an element with no text"
 		if text := artifactQuote(comment.Text); text != "" {
@@ -136,6 +145,9 @@ func artifactCommentsText(name string, version int, window protocol.ArtifactWind
 			words = "\n   > " + strings.ReplaceAll(words, "\n", "\n   > ")
 		} else {
 			words = " " + words
+		}
+		if !one {
+			spot = fmt.Sprintf("%s in version %d", spot, comment.Version)
 		}
 		fmt.Fprintf(&out, "\n%d. On %s (%s):%s", i+1, spot, where, words)
 	}

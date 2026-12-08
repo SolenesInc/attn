@@ -297,10 +297,10 @@ describe('artifacts on the phone', () => {
           assert.deepStrictEqual(sent.command, {
             cmd: 'artifact_comment',
             artifact_id: artifactId,
-            version: 1,
             window: { width: 390, height: 760 },
             comments: [
               {
+                version: 1,
                 text: 'oma ×3',
                 path: 'div.as > span.mchips > span.mchip',
                 box: { x: 694, y: 380, width: 54, height: 18 },
@@ -329,7 +329,7 @@ describe('artifacts on the phone', () => {
       ),
   )
 
-  it.effect('sends a batch with the version its first comment was picked on, though a newer one loads', () =>
+  it.effect('sends each comment with the version it was picked on, though a newer one loads mid-batch', () =>
     onPhone((w) =>
       Effect.gen(function* () {
         const first = yield* openWithReceiver(w, true)
@@ -347,7 +347,17 @@ describe('artifacts on the phone', () => {
         yield* w.press(role('button', 'Add'))
 
         yield* w.press(role('button', 'Send 2 comments'))
-        assert.strictEqual(w.home(personal).request('artifact_comment').command['version'], 1)
+        const sent = w.home(personal).request('artifact_comment').command
+        assert.notProperty(sent, 'version')
+        assert.deepStrictEqual(
+          (sent['comments'] as ReadonlyArray<{ readonly version: number; readonly words: string }>).map(
+            ({ version, words }) => [version, words],
+          ),
+          [
+            [1, 'what is the x2, x3 in the machines?'],
+            [2, 'call them hosts'],
+          ],
+        )
       }),
     ),
   )

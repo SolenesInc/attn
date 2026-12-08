@@ -2,7 +2,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use attn_app::browser::{self, Alert, AlertKind, BrowserHost, Control, Heard, PageId, Placement};
+use attn_app::browser::{
+    self, Alert, AlertKind, BrowserHost, Control, Heard, PageId, PickLayer, Placement,
+};
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
 use attn_protocol::{
@@ -35,7 +37,7 @@ pub(super) enum Asked {
     Place(Option<Placement>),
     Focus(bool),
     Control(Control),
-    Pick(bool),
+    Pick(PickLayer),
 }
 
 /// What the window asked of the web engine, by page, in order.
@@ -129,8 +131,8 @@ impl BrowserHost for Scripted {
     fn control(&mut self, page: &PageId, request: Control) {
         self.note(page, Asked::Control(request));
     }
-    fn pick(&mut self, page: &PageId, armed: bool) {
-        self.note(page, Asked::Pick(armed));
+    fn pick(&mut self, page: &PageId, layer: PickLayer) {
+        self.note(page, Asked::Pick(layer));
     }
 }
 

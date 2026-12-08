@@ -13,7 +13,8 @@ fetching from the home over the bridge and keeps no copy. A paired phone loads t
 - `artifact-list`, `artifact-show`: the profile's artifacts with their sizes; one artifact with its versions. Both, and withdraw, work with the setting off, so the user can reclaim the bytes.
 - `artifact-withdraw`: the publisher, the tender of the owner seed or the user withdraws an artifact and its bytes.
 - `artifact-phone`: from api 18, a link to an artifact in an ask opens it full screen on a paired phone, pinned to the version it opened. While it is open, a newer version shows "New version <n>", which loads it and keeps the link's state, and a withdraw says so. A key row sends keys to the page, and Answer opens the ask's questions over it. A page too large for the phone, a failed or dropped load, the setting off, or an artifact of another profile shows why, with Retry.
-- `artifact-host`: `/` serves the latest version, `/v/<n>` version n, `/events` an event stream with one `version` event per new version and `withdrawn` at the end.
+- `artifact-host`: `/` serves the latest version, `/v/<n>` version n, `/events` an event stream with one `version` event per new version, each after a `receiver` event that says whether comments have a receiver, and `withdrawn` at the end.
+- `artifact-comments`: the user picks an element in an artifact and types words for it in a box attn draws, never in the artifact. Send gives the batch, each comment with the version it was picked on, to the tender of the owner seed, else to the session that published the latest version, as one typed message. With neither, no client offers comment mode and the home refuses. On the phone from api 19.
 
 ## How to get to it
 - A pressed `attn://artifact/<id>` link in an ask opens in the Asks panel as an artifact tab, or in the default browser; with `artifacts_enabled` off the app says to turn it on in Settings › Experimental (`native/crates/attn-app/src/asks/artifacts.rs`, test `native/crates/attn-app/tests/wire/artifacts.rs`).
@@ -25,7 +26,8 @@ fetching from the home over the bridge and keeps no copy. A paired phone loads t
 ### People
 
 - A browser at `http://<id>.localhost:<daemon port>/` on the home or an outpost.
-- On a paired phone, a link to `attn://artifact/<id>` in an ask (`mobile/app/src/ArtifactScreen.ts`, `internal/daemon/home_gateway_artifacts.go`).
+- On a paired phone, a link to `attn://artifact/<id>` in an ask (`mobile/app/src/ArtifactScreen.ts`, `internal/daemon/home_gateway_artifacts.go`); Comment on the artifact screen turns comment mode on.
+- In the Mac app, a link in an ask opens the artifact in a tab of the Asks panel (`native/crates/attn-app/src/asks/artifacts.rs`); the tab's Comment button or ⌥⌘/ turns comment mode on and off, and Escape leaves it (`asks/comments.rs`, `browser/mac/pick.js`, `internal/daemon/artifact_comments.go`).
 
 ### Triggers
 
@@ -40,4 +42,4 @@ Preconditions: a named instance (`make install INSTANCE=<name>`), `./attn settin
 3. Publishing the same file again prints `unchanged`; changing it and publishing prints version 2, and a held `curl -N .../events` prints `event: version` with `data: 2`.
 4. `attn artifact withdraw <name>` makes the address answer 410.
 
-Tests: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/home_gateway_artifacts_wire_test.go`, `mobile/app/src/Artifacts.play.test.ts`, `internal/daemon/artifacts_outpost_stack_test.go`, `internal/artifactsnap/artifactsnap_test.go`.
+Tests: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/home_gateway_artifacts_wire_test.go`, `internal/daemon/artifact_comments_wire_test.go`, `native/crates/attn-app/tests/wire/artifacts.rs`, `mobile/app/src/Artifacts.play.test.ts`, `mobile/app/src/artifactPage.test.ts`, `internal/daemon/artifacts_outpost_stack_test.go`, `internal/artifactsnap/artifactsnap_test.go`.

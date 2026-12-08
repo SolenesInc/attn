@@ -44,7 +44,7 @@
 {"phone":{"cmd":"artifact_open","artifact_id":"$artifact"}}
 {"home":{"artifact_id":"$artifact","event":"artifact_changed","receiver":false,"version":0}}
 {"phone":{"cmd":"artifact_close","artifact_id":"$artifact"}}
-{"phone":{"cmd":"artifact_comment","artifact_id":"$artifact","version":1,"window":{"width":390,"height":760},"comments":[{"text":"Two layouts","path":"body \u003e p","box":{"x":8,"y":16,"width":374,"height":18},"words":"make the heading smaller"}],"request_id":"comment"}}
+{"phone":{"cmd":"artifact_comment","artifact_id":"$artifact","window":{"width":390,"height":760},"comments":[{"version":1,"text":"Two layouts","path":"body \u003e p","box":{"x":8,"y":16,"width":374,"height":18},"words":"make the heading smaller"}],"request_id":"comment"}}
 {"home":{"artifact_id":"$artifact","event":"artifact_comment_result","request_id":"comment"}}
 {"phone":{"cmd":"plant_seed_from_the_future","request_id":"future"}}
 {"home":{"cmd":"plant_seed_from_the_future","event":"unserved","request_id":"future"}}

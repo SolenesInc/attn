@@ -67,7 +67,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{18, `{"cmd":"artifact_get","artifact_id":"$artifact","offset":0,"request_id":"artifact"}`, []string{"artifact_chunk"}},
 	{18, `{"cmd":"artifact_open","artifact_id":"$artifact"}`, []string{"artifact_changed"}},
 	{18, `{"cmd":"artifact_close","artifact_id":"$artifact"}`, nil},
-	{19, `{"cmd":"artifact_comment","artifact_id":"$artifact","version":1,"window":{"width":390,"height":760},"comments":[{"text":"Two layouts","path":"body > p","box":{"x":8,"y":16,"width":374,"height":18},"words":"make the heading smaller"}],"request_id":"comment"}`, []string{"artifact_comment_result"}},
+	{19, `{"cmd":"artifact_comment","artifact_id":"$artifact","window":{"width":390,"height":760},"comments":[{"version":1,"text":"Two layouts","path":"body > p","box":{"x":8,"y":16,"width":374,"height":18},"words":"make the heading smaller"}],"request_id":"comment"}`, []string{"artifact_comment_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

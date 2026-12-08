@@ -34,7 +34,7 @@ use objc2_web_kit::{
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Map, Value, json};
 
-use super::{Alert, AlertKind, BrowserHost, Control, Heard, PageId, Placement};
+use super::{Alert, AlertKind, BrowserHost, Control, Heard, PageId, PickLayer, Placement};
 use crate::keymap::Zoom;
 
 mod artifact;
@@ -449,9 +449,9 @@ impl BrowserHost for WebKitHost {
         }
     }
 
-    fn pick(&mut self, page: &PageId, armed: bool) {
+    fn pick(&mut self, page: &PageId, layer: PickLayer) {
         if let Some(shown) = self.pages.get(page).filter(|shown| shown.artifact) {
-            artifact::pick(&shown.web, armed, self.mtm);
+            artifact::pick(&shown.web, layer, self.mtm);
         }
     }
 

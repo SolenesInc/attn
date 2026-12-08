@@ -1789,14 +1789,16 @@ model ArtifactWindow {
 // One comment: the picked element's visible text, a short CSS path to it and
 // its box, as the artifact's page reported them, and the words the user typed
 // in attn's own box.
+// The user's words on a spot of the version of an artifact they picked it on.
 model ArtifactComment {
+  version: int32;
   text: string;
   path: string;
   box: ArtifactBox;
   words: string;
 }
 
-// The user sends comments on spots of version of an artifact, seen in window.
+// The user sends comments on spots of versions of an artifact, seen in window.
 // The home types them as one message into the conversation of whoever tends
 // the seed that owns the artifact, else of the session that published its
 // latest version, and refuses them when neither can receive them.
@@ -1804,7 +1806,6 @@ model ArtifactCommentMessage {
   cmd: "artifact_comment";
   request_id: string;
   artifact_id: string;
-  version: int32;
   window: ArtifactWindow;
   comments: ArtifactComment[];
 }
