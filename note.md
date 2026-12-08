@@ -1,0 +1,1 @@
+Behind `artifacts_enabled`, agents learn artifacts: a new `attn skill --reference artifacts`, an artifact lead between the ask and view leads in attn's instructions (shown only while the setting is on), an artifact bullet in the ask rules and a sentence in the view guide. Seven instruction rows are shortened to keep the text under its 4,096-character limit.
