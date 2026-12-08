@@ -261,3 +261,26 @@ func TestAgentsFindTheActiveAttnFirstOnTheirPath(t *testing.T) {
 		}
 	}
 }
+
+func TestANameTheCallerChoseIsNeverReplacedByATitleEvenWhenItIsTheFoldersName(t *testing.T) {
+	w := newTitlingWorld(t, fakeagent.Claude)
+	app := w.App()
+	named := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr("shop") })
+	namedAgent := w.Launched(named)
+	unnamed := w.Spawn(app, fakeagent.Claude, w.Path("cart"))
+	unnamedAgent := w.Launched(unnamed)
+
+	app.TypeLine(named, "the login form rejects valid passwords")
+	namedAgent.Prompted()
+	app.TypeLine(unnamed, "the cart total ignores discounts")
+	unnamedAgent.Prompted()
+	task := w.HeadlessTask()
+	if !strings.Contains(task.Prompt, "cart total") {
+		t.Fatalf("the first title task asked about %q; want only the unnamed session titled", task.Prompt)
+	}
+	task.Answer("Fix cart discounts")
+	awaitLabel(app, unnamed, "Fix cart discounts")
+	if label := queriedSession(t, w.Client(), named).Label; label != "shop" {
+		t.Errorf("the session named shop shows %q; want the name its caller chose", label)
+	}
+}
