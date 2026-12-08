@@ -128,3 +128,15 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   second probe set no `ANTHROPIC_MODEL`: a chat started from the launcher
   on "Default (recommended)", Haiku picked before its first turn, and that
   turn's transcript names `claude-haiku-5-5` `[0.115.1]`.
+- **Who is signed in:** before it answers `session/new`, it sends
+  `auth/status_update` with `state` `authenticated` and the account as
+  `{label: "Claude subscription", active: true}`, or `unauthenticated`
+  with no account, and still answers the session `[0.115.1]` (probe on
+  2026-12-08, signed in to a test account and signed out). attn's sign-in
+  check reads it from the probe that lists the models.
+- **Its own login:** `initialize` lists no auth method unless the client
+  states `auth.terminal`. With it, it lists two of type `terminal`:
+  `claude-ai-login` ("Claude Subscription", args
+  `--cli auth login --claudeai`) and `console-login` (args
+  `--cli auth login --console`) `[0.115.1]`. attn runs the first as
+  `claude-agent-acp` with those args in a terminal on the chat's machine.

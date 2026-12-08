@@ -54,6 +54,12 @@ scripted agent does (`internal/fakeagent/journals/`).
   tool home and `DBUS_SESSION_BUS_ADDRESS` naming no socket, as
   `sign-in.sh` does for Sigma's agy, or it uses and can overwrite the
   user's own sign-in `[1.5.24]`.
+- **Its own login:** with the client's `auth.terminal`, `initialize` adds
+  `terminal-login` of type `terminal` with args `--login` ("Log in with
+  your Google account by pasting a code in a terminal; works over SSH"), so
+  attn runs `agy acp --login` in a terminal. Signed out, `session/new`
+  answers -32000 `Authentication required` `[1.5.24]` (probe on
+  2026-12-08).
 - **Skills:** a skill in `~/.agents/skills` is listed in
   `available_commands_update` after `session/new` `[1.5.24]`.
 
@@ -70,6 +76,10 @@ scripted agent does (`internal/fakeagent/journals/`).
   with no account, and `session/new` offers a config option of category
   `model` and none of `thought_level`, so a chat picks its model alone; a
   prompt needs `opencode auth login` `[2.4.5]`. No sign-in exists for a test account, so no live turn was run.
+- **Its own login:** `initialize` lists `opencode-login`, whose
+  description says to run `opencode auth login` and which is not of type
+  `terminal` `[2.4.5]`, so attn runs `opencode auth login` in a
+  terminal. Nothing in a session says whether it is signed in.
 - **Skills:** `~/.agents/skills`, `~/.claude/skills` and
   `~/.config/opencode/skill(s)` are all listed after `session/new`
   `[2.4.5]` (probe on 2026-12-08).
@@ -83,6 +93,8 @@ scripted agent does (`internal/fakeagent/journals/`).
 - **Sign-in:** with no pi sign-in, `session/new` fails `-32000
   Authentication required` `[0.0.35]`, which the chat shows as a failed
   end of its first run. No sign-in exists for a test account, so no live
-  turn was run.
+  turn was run. `initialize` lists `pi_terminal_login` of type
+  `terminal` with args `--terminal-login`, which attn runs as
+  `pi-acp --terminal-login` in a terminal `[0.0.35]`.
 - **Skills:** pi reads `~/.agents/skills` and `~/.pi/agent/skills`
   (pi 1.3.0 source).

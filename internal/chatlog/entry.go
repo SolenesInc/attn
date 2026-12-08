@@ -162,6 +162,9 @@ const (
 	CutShort Outcome = "cut_short"
 )
 
+// ReasonSignedOut is the Reason of a run that ended because its agent asks for a sign-in first.
+const ReasonSignedOut = "signed_out"
+
 // End closes a run. Every run has exactly one.
 type End struct {
 	Outcome    Outcome  `json:"outcome"`

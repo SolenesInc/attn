@@ -92,8 +92,8 @@ func (h *Harness) SignIn(ctx context.Context, provider string) (protocol.ChatSig
 		return protocol.ChatSignIn{}, fmt.Errorf("%s offers no sign-in attn can run in a terminal", h.def.DisplayName)
 	}
 	facts := h.Facts()
-	if login := h.def.Login; len(said.logins) == 0 && login.Executable.Default != "" {
-		facts = harness.Facts{ID: harness.ID(login.Executable.Default), Executable: login.Executable}
+	if login := h.def.Login; len(said.logins) == 0 && login.Of != "" {
+		facts = harness.Facts{ID: login.Of, Executable: login.Executable}
 	}
 	executable, err := h.host.Executable(facts, "")
 	if err != nil {

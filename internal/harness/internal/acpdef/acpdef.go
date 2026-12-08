@@ -40,9 +40,10 @@ type Definition struct {
 	Login *Login
 }
 
-// Login is a sign-in command attn runs in a terminal: Executable with Args, or the agent's own executable with Args
-// when Executable names none.
+// Login is a sign-in command attn runs in a terminal: the executable of harness Of with Args, as Codex chat signs in
+// with Codex's own login, or the agent's own executable with Args when Of names none.
 type Login struct {
+	Of         harness.ID
 	Executable harness.Executable
 	Args       []string
 }
@@ -80,7 +81,7 @@ var CodexChat = Definition{
 	HTTPTools:   true,
 	Models:      true,
 	Efforts:     true,
-	Login:       &Login{Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Args: []string{"login", "--device-auth"}},
+	Login:       &Login{Of: "codex", Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Args: []string{"login", "--device-auth"}},
 }
 
 // Agy is Antigravity's agy, which speaks ACP itself.

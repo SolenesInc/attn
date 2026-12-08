@@ -50,6 +50,13 @@ package's. The journals behind each claim are on spike seed `s-0f85xz`, and
   that message. An `auth.json` written from a test account's access token
   signs `codex-acp` in, and every turn then fails with 401
   `rejected_by_access_enforcement` `[2.13.0]`.
+- **No login of its own:** `initialize` lists `api-key` and `chat-gpt`,
+  neither of type `terminal`, even when the client states `auth.terminal`;
+  with no Codex sign-in, `session/new` answers -32000 `Authentication
+  required` `[2.13.0]` (probe on 2026-12-08 with an empty `HOME`). attn
+  signs Codex chat in with Codex's own `codex login --device-auth` in a
+  terminal, as the `codex` harness resolves its executable, because the
+  sign-in lands in the `CODEX_HOME` both share.
 - **Not measured:** how a turn ends, a cancel, a second prompt during a turn,
   usage and cost, MCP, launch instructions, permission options, and kills in a
   turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).

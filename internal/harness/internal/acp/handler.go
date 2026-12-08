@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -294,7 +295,9 @@ func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored [
 		in := stored[0]
 		s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
 		h.openRun(s, in, got.At)
-		h.endRun(s, got, chatlog.End{Outcome: chatlog.Failed, StopReason: stopUnsent, Message: err.Error()})
+		end := failedEnd(err)
+		end.StopReason = stopUnsent
+		h.endRun(s, got, end)
 	}
 	h.c.h.host.Logf("%s: chat %s: the agent refused its session: %v", h.c.h.def.ID, h.c.id, err)
 	h.c.stopAgent(h.agent)
@@ -309,12 +312,22 @@ func (h *handler) exitEnd(s *step, exit acpconn.Exit) chatlog.End {
 	return chatlog.End{Outcome: chatlog.CutShort, Calls: h.unreturned()}
 }
 
+// failedEnd ends a run the agent failed with err, as signed out when the agent asks for a sign-in, so the chat offers
+// one.
+func failedEnd(err error) chatlog.End {
+	end := chatlog.End{Outcome: chatlog.Failed, Message: err.Error()}
+	if refused := (*acpconn.Error)(nil); errors.As(err, &refused) && refused.Code == acpconn.CodeAuthRequired {
+		end.Reason = chatlog.ReasonSignedOut
+	}
+	return end
+}
+
 func (h *handler) promptEnd(s *step, m acpconn.Message) chatlog.End {
 	end := chatlog.End{}
 	result, err := acpconn.DecodeResult[acpconn.PromptResult](m)
 	switch {
 	case err != nil:
-		end.Outcome, end.Message = chatlog.Failed, err.Error()
+		end = failedEnd(err)
 	case result.StopReason == acpconn.StopEndTurn:
 		end.Outcome = chatlog.Answered
 	case result.StopReason == acpconn.StopCancelled && h.run.stopped:

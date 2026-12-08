@@ -227,8 +227,8 @@ func TestACodexChatShowsTheRunCodexFailedAndWhy(t *testing.T) {
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.CodexChat, "signed-out")
 	rows := idleRows(t, app, session, 0)
-	if len(rows) != 2 || rows[0].Text != "signed-out" || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") {
-		t.Fatalf("the chat's rows are %+v, want the words and then a failed run that says Codex wants a sign-in", rows)
+	if len(rows) != 2 || rows[0].Text != "signed-out" || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") || rows[1].Reason != "signed_out" {
+		t.Fatalf("the chat's rows are %+v, want the words and then a failed run, signed out, that says Codex wants a sign-in", rows)
 	}
 }
 

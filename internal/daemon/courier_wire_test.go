@@ -26,6 +26,7 @@ type chatRow struct {
 	Status    string `json:"status"`
 	Outcome   string `json:"outcome"`
 	Message   string `json:"message"`
+	Reason    string `json:"reason"`
 	RequestID string `json:"requestId"`
 	Withdrawn []struct {
 		Text string `json:"text"`
