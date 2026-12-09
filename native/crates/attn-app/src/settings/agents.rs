@@ -25,6 +25,7 @@ use crate::{State, setting};
 const DEFAULT_AGENT: &str = "new_session_agent";
 const AUTO_APPROVE: &str = "auto_approve_enabled";
 const ASKS: &str = "asks_enabled";
+const ARTIFACTS: &str = "artifacts_enabled";
 const TENDER_RESUME: &str = "garden.tender_resume";
 const OWN_PR_COMMENTS: &str = "pull_requests.own_comments";
 
@@ -298,6 +299,7 @@ fn session_defaults(state: &State, t: &Tokens) -> Block {
         );
     }
     let asks = feature(ASKS);
+    let artifacts = feature(ARTIFACTS);
     section
         .push(
             SettingRow::new(
@@ -328,6 +330,16 @@ fn session_defaults(state: &State, t: &Tokens) -> Block {
             .build(t),
         )
         .push_all(asks_motion(state, t))
+        .push(
+            SettingRow::new(
+                "settings.row.artifacts",
+                artifacts.name,
+                artifacts.summary,
+                feature_switch(state, ARTIFACTS, Beside::Nothing, t),
+            )
+            .note(feature_note(state, ARTIFACTS, t))
+            .build(t),
+        )
         .build(t)
 }
 

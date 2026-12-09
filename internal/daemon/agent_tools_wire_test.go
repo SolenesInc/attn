@@ -427,10 +427,6 @@ func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheViewOnlyWhileArtifac
 	const artifact = "For a web page to try, icons, a text field or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
 	setSetting(t, app, "views_enabled", "true")
 
-	if off := instructions(); strings.Contains(off, artifact) || strings.Contains(off, "(artifacts)") {
-		t.Fatalf("with artifacts off, the instructions still offer an artifact:\n%s", off)
-	}
-	setSetting(t, app, "artifacts_enabled", "true")
 	on := instructions()
 	opening := strings.SplitN(on, "\n", 2)[0]
 	ask, offer, view := strings.Index(opening, "open an ask"), strings.Index(opening, artifact), strings.Index(opening, "show a view")
@@ -442,6 +438,11 @@ func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheViewOnlyWhileArtifac
 	}
 	if reference := resultText(agent.mustCall(t, "skill", map[string]any{"reference": "artifacts"})); !strings.HasPrefix(reference, "# Artifacts\n") {
 		t.Fatalf("the artifacts reference the row names is not bundled:\n%s", reference)
+	}
+
+	setSetting(t, app, "artifacts_enabled", "false")
+	if off := instructions(); strings.Contains(off, artifact) || strings.Contains(off, "(artifacts)") {
+		t.Fatalf("with artifacts off, the instructions still offer an artifact:\n%s", off)
 	}
 }
 

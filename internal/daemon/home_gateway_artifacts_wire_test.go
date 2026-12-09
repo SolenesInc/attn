@@ -21,7 +21,6 @@ func TestHomeGatewaySendsAnArtifactInChunksAndTellsOnlyThePhonesHoldingItOpenOfN
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
-	setSetting(t, app, "artifacts_enabled", "true")
 	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -133,12 +133,13 @@ var (
 		Since:   "2026-12-05",
 		Search:  "views tiles script luau games boards draw",
 	})
-	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. Experimental; off by default.", Info{
+	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. On by default.", Info{
 		Name:    "Artifacts",
 		Summary: "Let agents publish web pages that asks link to, kept at the home with every version, and opened on any machine and on the phone.",
 		Group:   Interface,
 		Applies: Now,
-		Stage:   Experimental,
+		Stage:   OnByDefault,
+		Where:   "Agents and models → Session defaults",
 		Since:   "2026-12-08",
 		Search:  "artifacts pages html publish web prototype mockup",
 	})

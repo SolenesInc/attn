@@ -15,7 +15,7 @@ use super::browser::{
 const ID: &str = "art-m0qake";
 const NAME: &str = "layouts";
 const LINK: &str = "attn://artifact/art-m0qake#b";
-const ON: (&str, &str) = ("artifacts_enabled", "true");
+const OFF: (&str, &str) = ("artifacts_enabled", "false");
 const LOAD: &str = "asks.panel.artifact.load";
 const STRIP: &str = "asks.panel.question";
 const COMMENT: &str = "asks.panel.artifact.comment";
@@ -65,7 +65,7 @@ fn start(settings: &[(&str, &str)]) -> (World, Engine) {
 
 /// The app with the artifact open in the panel's page.
 fn start_on_the_artifact() -> (World, Engine) {
-    let (mut world, engine) = start(&[ON]);
+    let (mut world, engine) = start(&[]);
     world.gesture(|app| app.click(Target::key(LINK)));
     world.settle_until("the app hears the artifact's versions", |w| {
         w.daemon.artifact_streams(ID) == 1
@@ -200,7 +200,7 @@ fn closing_the_artifacts_tab_ends_its_stream() {
 #[test]
 fn an_artifact_link_opens_the_default_browser_at_the_apps_daemon_without_a_web_engine_or_with_command()
  {
-    let mut world = World::start_sized(daemon(&[ON]), (1600.0, 900.0));
+    let mut world = World::start_sized(daemon(&[]), (1600.0, 900.0));
     world.open_desktop();
     open_the_ask(&mut world);
     world.gesture(|app| app.click(Target::key(LINK)));
@@ -217,7 +217,7 @@ fn an_artifact_link_opens_the_default_browser_at_the_apps_daemon_without_a_web_e
     );
     drop(world);
 
-    let (mut world, engine) = start(&[ON]);
+    let (mut world, engine) = start(&[]);
     let cmd = Mods {
         cmd: true,
         logo: crate::wire::mac(),
@@ -238,14 +238,14 @@ fn an_artifact_link_opens_the_default_browser_at_the_apps_daemon_without_a_web_e
 
 #[test]
 fn with_artifacts_off_an_artifact_link_opens_nothing_and_says_how_to_turn_them_on() {
-    let (mut world, engine) = start(&[]);
+    let (mut world, engine) = start(&[OFF]);
     world.gesture(|app| app.click(Target::key(LINK)));
     world.settle();
     assert!(world.opened_links().is_empty());
     assert!(loads(&engine).is_empty());
     assert_eq!(
         notice(&world).as_deref(),
-        Some("Artifacts are off: turn on artifacts_enabled in Settings › Experimental")
+        Some("Artifacts are off: turn them on in Settings › Agents and models › Session defaults")
     );
 }
 
@@ -320,7 +320,7 @@ fn an_artifact_opened_after_a_wide_one_closed_keeps_the_question_beside_it() {
 
 /// The app on the artifact's version 1, which the daemon says someone receives comments on.
 fn start_commenting() -> (World, Engine) {
-    let daemon = daemon(&[ON]);
+    let daemon = daemon(&[]);
     daemon.artifact_receiver(ID, true);
     let (mut world, engine) = start_on(daemon);
     open_the_ask(&mut world);
@@ -785,7 +785,7 @@ fn an_artifact_nobody_receives_comments_on_offers_no_comment_mode() {
 /// opened, the daemon taking its answer.
 fn start_answering_unopened() -> (World, Engine) {
     let daemon = daemon_asking(
-        &[ON],
+        &[],
         vec![
             super::asks::question(
                 "q1",

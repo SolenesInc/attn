@@ -12,7 +12,8 @@ use rune::Tx;
 use crate::State;
 
 pub(crate) const SETTING: &str = "artifacts_enabled";
-const OFF: &str = "Artifacts are off: turn on artifacts_enabled in Settings › Experimental";
+const OFF: &str =
+    "Artifacts are off: turn them on in Settings › Agents and models › Session defaults";
 /// The scheme the panel's page loads an artifact by, from a handler that asks the app's daemon.
 pub(crate) const SCHEME: &str = "attn-artifact";
 

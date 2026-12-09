@@ -4,8 +4,8 @@ An agent publishes one self-contained HTML file to the home, and an ask links to
 it. The home keeps every version. Each artifact has its own web origin,
 `<id>.localhost` on the daemon's port, where the id starts `art-`, under a policy that blocks every
 request off the artifact. An outpost's daemon answers the same address by
-fetching from the home over the bridge and keeps no copy. A paired phone loads the bytes over the Home Gateway at `https://<id>/`, a host with no parent domain, under the same policy. Off by default behind
-`artifacts_enabled`.
+fetching from the home over the bridge and keeps no copy. A paired phone loads the bytes over the Home Gateway at `https://<id>/`, a host with no parent domain, under the same policy. On by default behind
+`artifacts_enabled`, whose switch is in Settings → Agents and models → Session defaults.
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ fetching from the home over the bridge and keeps no copy. A paired phone loads t
 - `artifact-seen`: an answer lists each artifact of the ask the user opened in the app they answered from, as a `- <name>: version <n>` line, at the version it last showed there when they sent. The list is kept after the Mac tab closes or the phone's artifact screen is left. An artifact they never opened there is not listed. It comes from the Mac app, and from the phone from api 21 (`artifacts_seen` on `ask_answer`). It does not come from the Linux app, which opens artifacts in the browser and does not know the version shown.
 
 ## How to get to it
-- A pressed `attn://artifact/<id>` link in an ask opens in the Asks panel as an artifact tab, or the artifact's page in the default browser; with `artifacts_enabled` off the app says to turn it on in Settings › Experimental (`native/crates/attn-app/src/asks/artifacts.rs`, test `native/crates/attn-app/tests/wire/artifacts.rs`).
+- A pressed `attn://artifact/<id>` link in an ask opens in the Asks panel as an artifact tab, or the artifact's page in the default browser; with `artifacts_enabled` off the app says to turn it on in Settings › Agents and models › Session defaults (`native/crates/attn-app/src/asks/artifacts.rs`, test `native/crates/attn-app/tests/wire/artifacts.rs`).
 
 ### Agents
 
@@ -40,7 +40,7 @@ fetching from the home over the bridge and keeps no copy. A paired phone loads t
 
 ## Driving it
 
-Preconditions: a named instance (`make install INSTANCE=<name>`), `./attn settings set artifacts_enabled true`, and an agent session to publish from, since an artifact belongs to the seed the session tends or to the session.
+Preconditions: a named instance (`make install INSTANCE=<name>`) and an agent session to publish from, since an artifact belongs to the seed the session tends or to the session.
 
 1. From the agent's session, `attn artifact publish page.html --states a,b` prints the name, the address `attn://artifact/<id>`, the version and the size.
 2. `curl -sI -H "Host: <id>.localhost:<port>" http://127.0.0.1:<port>/` answers 200 with `Content-Security-Policy: default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'`.

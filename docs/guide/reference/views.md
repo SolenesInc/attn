@@ -17,7 +17,8 @@ The agent writes the view and opens it with `attn open`. When an agent needs a
 decision or an answer from you, it opens an ask instead.
 
 When you must try something before you decide, such as two key flows, the ask
-links a view. With **Artifacts** also on in **Settings → Experimental**, Asks
+links a view. With **Artifacts** on, as it is by default (**Settings → Agents and
+models → Session defaults**), Asks
 draws the view beside the question. Cmd+Option+→ (Ctrl+Shift+→ on Linux) moves
 the keyboard into the view, Cmd+Option+← (Ctrl+Shift+←) moves it back, and
 Cmd+Shift+Enter (Ctrl+Alt+Enter) gives the view the whole sheet and back. With

@@ -264,6 +264,33 @@ fn the_resume_choice_saves_says_what_ends_a_wait_and_an_unset_or_older_value_res
 }
 
 #[test]
+fn artifacts_start_on_beside_asks_with_nothing_stored_and_switch_both_ways() {
+    let mut world = on_agents(BOTH);
+    let key = "settings.feature.artifacts_enabled";
+    assert!(
+        world
+            .screen()
+            .descendants(Target::key("settings.block.session-defaults"))
+            .iter()
+            .any(|n| n.key.as_deref() == Some(key))
+    );
+    assert_eq!(node(&world, key).name.as_deref(), Some("Artifacts"));
+    assert!(node(&world, key).is("checked"));
+    click(&mut world, key);
+    assert!(!node(&world, key).is("checked"));
+    click(&mut world, key);
+    assert!(node(&world, key).is("checked"));
+    assert_eq!(
+        writes(&world),
+        saved(&[
+            ("artifacts_enabled", "false"),
+            ("artifacts_enabled", "true")
+        ])
+    );
+    rest(&mut world);
+}
+
+#[test]
 fn auto_approve_starts_on_switches_both_ways_and_says_sigma_skips_review_while_offered() {
     let mut world = on_agents(&both(&[("auto_approve_enabled", "false")]));
     let approve = toggle("auto_approve_enabled");

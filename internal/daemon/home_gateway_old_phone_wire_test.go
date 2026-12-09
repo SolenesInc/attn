@@ -87,7 +87,6 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	giveImportedMemberAHarness(t, cli, "keel")
 	setSetting(t, app, "phone_access_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
-	setSetting(t, app, "artifacts_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	w.Launched(session)
 	awaitClaudeAtItsPrompt(app, session)

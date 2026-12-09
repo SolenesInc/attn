@@ -97,6 +97,7 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 	agent := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	w.Launched(agent)
 
+	setSetting(t, app, "artifacts_enabled", "false")
 	if _, err := a.publish(agent, "off.html", "<p>off</p>", nil); err == nil || !strings.Contains(err.Error(), "artifacts_enabled") {
 		t.Fatalf("publish with artifacts off answered %v, want a refusal naming artifacts_enabled", err)
 	}

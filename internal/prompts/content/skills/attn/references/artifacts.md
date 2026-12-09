@@ -1,6 +1,6 @@
 # Artifacts
 
-An artifact is one self-contained HTML file that you publish for the user. attn stores a snapshot of the file at the home. The user opens the artifact from an ask on any machine (in the Mac app or in the browser on Linux) and on the phone, even after your session ends. Publishing requires the experimental setting `artifacts_enabled`, and `attn settings get artifacts_enabled` says whether it is on.
+An artifact is one self-contained HTML file that you publish for the user. attn stores a snapshot of the file at the home. The user opens the artifact from an ask on any machine (in the Mac app or in the browser on Linux) and on the phone, even after your session ends. Publishing requires the setting `artifacts_enabled`, which is on by default, and `attn settings get artifacts_enabled` says whether it is on.
 
 Publish an artifact when the user needs to try a web page, a mockup, or a prototype with icons, a text field, a scroll area, or several layouts. For the layout, flow, or key handling of attn's own UI, write a view instead (`attn view guide`). A view shows only in the app on a computer, not on the phone, while an ask and its artifacts open on both. For screenshots or GIFs that you already have, put them in the ask: its gallery pairs and plays them in the app and on the phone.
 

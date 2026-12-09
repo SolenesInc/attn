@@ -101,7 +101,6 @@ func streamedOpening(t *testing.T, w *world, id string) (name, receiver string) 
 func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "artifacts_enabled", "true")
 	setSetting(t, app, "phone_access_enabled", "true")
 	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
 		t.Fatal(err)
@@ -217,7 +216,6 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 func TestASessionThatClaimsASeedPublishesNewVersionsOfTheSeedsArtifacts(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "artifacts_enabled", "true")
 	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
 		t.Fatal(err)
 	}

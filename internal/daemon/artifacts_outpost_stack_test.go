@@ -24,7 +24,6 @@ func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithI
 	pair.Start()
 	app := pair.App
 	awaitOutpostInSync(app, pair.Host)
-	setSetting(t, app, "artifacts_enabled", "true")
 	agent := home.Spawn(app, fakeagent.Claude, outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	run := outpost.LaunchedCarrying(app.Terminal(agent))
 
