@@ -406,6 +406,11 @@ func (p *testPhone) answer(askID string, answers []homegateway.HomeGatewayAskAns
 	return p.sendAnswer(homegateway.HomeGatewayAskAnswerCommand{AskID: askID, Answers: answers, Note: &note})
 }
 
+func (p *testPhone) answerSeeing(askID string, answers []homegateway.HomeGatewayAskAnswer, seen []homegateway.HomeGatewayAskAnswerArtifact) homegateway.HomeGatewayAskAnswerResult {
+	p.t.Helper()
+	return p.sendAnswer(homegateway.HomeGatewayAskAnswerCommand{AskID: askID, Answers: answers, ArtifactsSeen: seen})
+}
+
 func (p *testPhone) answerToChief(askID string, answers []homegateway.HomeGatewayAskAnswer) homegateway.HomeGatewayAskAnswerResult {
 	p.t.Helper()
 	return p.sendAnswer(homegateway.HomeGatewayAskAnswerCommand{AskID: askID, Answers: answers, ToChief: protocol.Ptr(true)})

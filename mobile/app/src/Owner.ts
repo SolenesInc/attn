@@ -7,6 +7,7 @@ import {
   askFrom,
   askKey,
   draftAnswers,
+  draftArtifactsSeen,
   draftSendable,
   emptyAnswer,
   emptyDraft,
@@ -281,6 +282,7 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
     pairingId: Schema.String,
     askId: Schema.String,
     answers: Schema.Array(Schema.Unknown),
+    artifactsSeen: Schema.Array(Schema.Unknown),
     note: Schema.String,
     toChief: Schema.Boolean,
   },
@@ -289,7 +291,7 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, askId, answers, note, toChief }) =>
+      return ({ pairingId, askId, answers, artifactsSeen, note, toChief }) =>
         phone
           .request(pairingId, {
             cmd: 'ask_answer',
@@ -297,6 +299,7 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
             answers,
             note,
             ...(toChief ? { to_chief: true } : {}),
+            ...(artifactsSeen.length > 0 ? { artifacts_seen: artifactsSeen } : {}),
           })
           .pipe(
             Effect.match({
@@ -665,6 +668,7 @@ const sendDraft = (model: OwnerModel, pairingId: string, askId: string): Out => 
         pairingId: row.pairing.id,
         askId: row.ask.id,
         answers: draftAnswers(row.ask, draft),
+        artifactsSeen: draftArtifactsSeen(draft),
         note: draft.note.trim(),
         toChief: row.toChief,
       }),
@@ -1189,6 +1193,17 @@ export const Owner = Native.component({
       withAnswer($.model, askKey(pairingId, askId), key, (answer) => takeProposal(answer, proposal)),
     RestoredAnswer: ($, { pairingId, askId, key }) =>
       withAnswer($.model, askKey(pairingId, askId), key, restoreMine),
+    ShowedArtifactVersion: ($, { pairingId, askId, artifactId, version }) => {
+      const key = askKey(pairingId, askId)
+      const draft = draftOf($.model, key)
+      if (askRowOf($.model, pairingId, askId)?.ask.reply !== null) return $.model
+      return $.evolve({
+        drafts: (drafts) => ({
+          ...drafts,
+          [key]: { ...draft, artifactsSeen: { ...draft.artifactsSeen, [artifactId]: version } },
+        }),
+      })
+    },
     UpdatedAnswerNote: ($, { pairingId, askId, value }) =>
       withDraft($.model, askKey(pairingId, askId), (draft) => ({ ...draft, note: value })),
     PressedAcceptRecommended: ($, { pairingId, askId }) => {

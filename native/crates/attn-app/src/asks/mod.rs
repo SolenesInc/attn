@@ -1776,6 +1776,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
         note: (!note.is_empty()).then_some(note),
         attachments: (!attachments.is_empty()).then_some(attachments),
         to_chief: chief.then_some(true),
+        artifacts_seen: Some(panel::seen_artifacts(state, &id)).filter(|seen| !seen.is_empty()),
         ..AskAnswerMessage::new()
     };
     state.ask_as(

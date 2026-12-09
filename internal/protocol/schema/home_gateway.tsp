@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 20;
+const HOME_GATEWAY_API_VERSION = 21;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -460,6 +460,9 @@ model HomeGatewayAskAnswerCommand {
   // Since api 10: send the answer to the profile's Chief, because the ask is
   // stranded; the desktop's ask_answer to_chief says what refuses it.
   to_chief?: boolean;
+  // Since api 21: each artifact of the ask you opened on this phone, at the
+  // version it last showed; the agent reads them with the answer.
+  artifacts_seen?: HomeGatewayAskAnswerArtifact[];
 }
 
 model HomeGatewayAskAnswerResult {

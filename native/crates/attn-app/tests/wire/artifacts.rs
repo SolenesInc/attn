@@ -13,6 +13,7 @@ use super::browser::{
 };
 
 const ID: &str = "art-m0qake";
+const NAME: &str = "layouts";
 const LINK: &str = "attn://artifact/art-m0qake#b";
 const ON: (&str, &str) = ("artifacts_enabled", "true");
 const LOAD: &str = "asks.panel.artifact.load";
@@ -44,6 +45,7 @@ fn daemon_asking(settings: &[(&str, &str)], questions: Vec<AskPart>) -> Daemon {
         parts,
     )]);
     let daemon = daemon_of(state);
+    daemon.name_artifact(ID, NAME);
     daemon.publish_artifact(ID, 1);
     daemon
 }
@@ -99,10 +101,10 @@ fn an_artifact_link_opens_in_the_panels_page_and_keeps_its_version_until_the_per
     let (mut world, engine) = start_on_the_artifact();
     assert!(world.opened_links().is_empty(), "no system browser");
     assert_eq!(loads(&engine), [Asked::Open(page("#b"))]);
-    assert_eq!(
-        (world.screen().find(Target::key("asks.panel.tab.0"))).and_then(|tab| tab.name),
-        Some(ID.to_owned())
-    );
+    world.settle_until("the tab reads the artifact's name", |w| {
+        (w.screen().find(Target::key("asks.panel.tab.0"))).and_then(|tab| tab.name)
+            == Some(NAME.to_owned())
+    });
 
     page_says(
         &mut world,
@@ -734,9 +736,9 @@ fn an_artifact_nobody_receives_comments_on_offers_no_comment_mode() {
     assert!(!shows(&world, WORDS));
 }
 
-/// The app on version 1 of the artifact, opened from an ask that asks which layout reads better
-/// and what the heading should say.
-fn start_answering() -> (World, Engine) {
+/// The app on an ask with two questions that links the artifact, which the person has not
+/// opened, the daemon taking its answer.
+fn start_answering_unopened() -> (World, Engine) {
     let daemon = daemon_asking(
         &[ON],
         vec![
@@ -759,6 +761,13 @@ fn start_answering() -> (World, Engine) {
     });
     let (mut world, engine) = start_on(daemon);
     open_the_ask(&mut world);
+    (world, engine)
+}
+
+/// The app on an ask with two questions and the artifact open at version 1, the daemon taking
+/// its answer.
+fn start_answering() -> (World, Engine) {
+    let (mut world, engine) = start_answering_unopened();
     world.gesture(|app| app.click(Target::key(LINK)));
     world.settle_until("the app hears the artifact", |w| {
         w.daemon.artifact_streams(ID) == 1
@@ -850,6 +859,48 @@ fn clear(world: &mut World, key: &str) {
         })
     });
     world.settle();
+}
+
+#[test]
+fn an_answer_names_each_artifact_the_person_opened_at_the_version_it_last_showed() {
+    let (mut world, _engine) = start_answering();
+    world.daemon.publish_artifact(ID, 2);
+    world.settle_until("the panel offers version 2", |w| shows(w, LOAD));
+    world.gesture(|app| app.click(Target::key(LOAD)));
+    world.settle();
+    page_says(
+        &mut world,
+        Heard::Served {
+            url: page("v/2#b"),
+            version: 2,
+        },
+    );
+    world.daemon.publish_artifact(ID, 3);
+    world.settle_until("the panel offers version 3", |w| shows(w, LOAD));
+    world.gesture(|app| app.click(Target::key("asks.panel.close-tab")));
+    world.settle();
+
+    super::asks::click(&mut world, "asks.q.q1.choice.0");
+    send(&mut world);
+    let answered = world.daemon.sent_of("ask_answer");
+    assert_eq!(
+        answered[0]["artifacts_seen"],
+        json!([{"artifact_id": ID, "version": 2}]),
+        "the person saw version 2, though the agent published version 3 and the tab is closed"
+    );
+}
+
+#[test]
+fn an_answer_names_no_artifact_the_person_never_opened() {
+    let (mut world, _engine) = start_answering_unopened();
+    super::asks::click(&mut world, "asks.q.q1.choice.0");
+    send(&mut world);
+    let answered = world.daemon.sent_of("ask_answer");
+    assert_eq!(
+        answered[0]["answers"],
+        json!([{"key": "q1", "picked": ["Option A"]}])
+    );
+    assert!(answered[0].get("artifacts_seen").is_none());
 }
 
 #[test]

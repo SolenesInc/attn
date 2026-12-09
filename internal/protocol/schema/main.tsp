@@ -6433,8 +6433,8 @@ model AskAnswer {
   artifact?: AskAnswerArtifact;
 }
 
-// An artifact the ask links proposed the answer with window.attn.answer, and
-// the user took it while the artifact showed version.
+// An artifact the ask links, at the version the user had on screen: when they
+// took the answer it proposed with window.attn.answer, or when they sent.
 model AskAnswerArtifact {
   artifact_id: string;
   version: int32;
@@ -6448,6 +6448,9 @@ model AskAnswerMessage {
   answers: AskAnswer[];
   note?: string;
   attachments?: string[];
+  // Each artifact of the ask the user opened in the app they answer from, at the
+  // version it last showed there; the agent reads them with the answer.
+  artifacts_seen?: AskAnswerArtifact[];
   // Send the answer to the profile's Chief, because the ask is stranded. Refused
   // while an agent takes the answer, and when the profile has no Chief. An ask
   // about a seed still keeps the answer as a note.

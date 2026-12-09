@@ -217,8 +217,12 @@ func (d *Daemon) homeGatewayAnswerAsk(conn *homeGatewayConn, command homegateway
 		}
 		answers = append(answers, taken)
 	}
+	seen := make([]protocol.AskAnswerArtifact, len(command.ArtifactsSeen))
+	for i, artifact := range command.ArtifactsSeen {
+		seen[i] = protocol.AskAnswerArtifact{ArtifactID: artifact.ArtifactID, Version: artifact.Version}
+	}
 	result := homegateway.HomeGatewayAskAnswerResult{Event: "ask_answer_result", RequestID: command.RequestID, AskID: command.AskID}
-	err := d.answerAsk(&protocol.AskAnswerMessage{AskID: command.AskID, Answers: answers, Note: command.Note, ToChief: command.ToChief}, conn.phone.ProfileID)
+	err := d.answerAsk(&protocol.AskAnswerMessage{AskID: command.AskID, Answers: answers, Note: command.Note, ToChief: command.ToChief, ArtifactsSeen: seen}, conn.phone.ProfileID)
 	if err != nil {
 		d.logf("asks: answer to %s from the phone refused: %v", command.AskID, err)
 		result.Error = protocol.Ptr(err.Error())

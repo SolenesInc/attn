@@ -56,6 +56,8 @@ groups:
 
           Keep the questions in the ask: the user answers there after they try the artifact.
 
+          The answer lists each artifact of the ask that the user opened in the app they answered from, with the version it showed when they sent, so you can tell when they answered on an older version than your latest. The Mac app and the phone list them. The browser on Linux does not, so an answer from there lists none. An answer that lists none says nothing about which version the user saw.
+
           Most artifacts need no answer of their own: the ask's questions are enough. Call `window.attn.answer({question: "<key>", choice: "<label>"})` with a question's key and one of its choices, or `{question, text}` for a written answer, only when the answer is something the user makes in the artifact and could not easily retype in the ask, such as a color they tuned, a layout they arranged or text they edited, and only when they commit it, not when they switch tabs or states. attn shows it as a proposed answer on the ask and sends nothing until the user sends. The call's promise rejects with why when the ask cannot take the answer. The browser on Linux has no `window.attn`.
       - title: Comments
         text: |

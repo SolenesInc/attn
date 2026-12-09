@@ -845,6 +845,9 @@ type AskAnswerMessage struct {
 	// Answers corresponds to the JSON schema field "answers".
 	Answers []AskAnswer `json:"answers"`
 
+	// ArtifactsSeen corresponds to the JSON schema field "artifacts_seen".
+	ArtifactsSeen []AskAnswerArtifact `json:"artifacts_seen,omitempty,omitzero"`
+
 	// AskID corresponds to the JSON schema field "ask_id".
 	AskID string `json:"ask_id"`
 

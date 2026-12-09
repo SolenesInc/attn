@@ -262,7 +262,7 @@ func TestReplyRendersEachAnswerForTheAgent(t *testing.T) {
 		"an unanswered question":   {protocol.AskAnswer{Key: "q1", Picked: []string{"Redis"}}, 3, "3. Banner text?\n\nUnanswered."},
 	} {
 		t.Run(name, func(t *testing.T) {
-			text, err := ask.Reply(a, []protocol.AskAnswer{tc.answer}, "", nil, nil)
+			text, err := ask.Reply(a, []protocol.AskAnswer{tc.answer}, "", nil, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -301,7 +301,7 @@ func TestReplyOpensWithTheAskAndEndsWithTheReminder(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			text, err := ask.Reply(protocol.Ask{ID: "a-2", Subject: "Heads up", Parts: tc.parts}, tc.answers, tc.note, nil, nil)
+			text, err := ask.Reply(protocol.Ask{ID: "a-2", Subject: "Heads up", Parts: tc.parts}, tc.answers, tc.note, nil, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -336,7 +336,7 @@ func TestReplyRefusesAnswersTheAskCannotHold(t *testing.T) {
 		"text for file":            {[]protocol.AskAnswer{{Key: "q3", Picked: []string{}, Text: protocol.Ptr("x")}}, "", "question q3 takes files"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := ask.Reply(a, tc.answers, tc.note, nil, nil)
+			_, err := ask.Reply(a, tc.answers, tc.note, nil, nil, nil)
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
@@ -589,7 +589,7 @@ Any notes?
 			{Key: "mode", Picked: []string{"Simple"}},
 			{Key: "notes", Picked: []string{}, Text: protocol.Ptr("All good")},
 		}
-		reply, err := ask.Reply(a, answers, "", nil, nil)
+		reply, err := ask.Reply(a, answers, "", nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -619,7 +619,7 @@ Any notes?
 			{Key: "mode", Picked: []string{}, Other: protocol.Ptr("Canary")},
 			{Key: "timeout", Picked: []string{}, Text: protocol.Ptr(" 2.50 ")},
 		}
-		reply, err := ask.Reply(a, answers, "", nil, nil)
+		reply, err := ask.Reply(a, answers, "", nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -646,7 +646,7 @@ Any notes?
 			{Key: "workers", Picked: []string{}, Text: protocol.Ptr("08")},
 			{Key: "timeout", Picked: []string{}, Text: protocol.Ptr("5")},
 		}
-		reply, err := ask.Reply(a, answers, "", nil, nil)
+		reply, err := ask.Reply(a, answers, "", nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -722,7 +722,7 @@ Any notes?
 			},
 		} {
 			t.Run(name, func(t *testing.T) {
-				_, err := ask.Reply(a, tc.answers, "", nil, nil)
+				_, err := ask.Reply(a, tc.answers, "", nil, nil, nil)
 				if err == nil || err.Error() != tc.want {
 					t.Fatalf("err = %v, want %q", err, tc.want)
 				}

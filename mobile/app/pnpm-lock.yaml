@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   '@effect/ui-native@0.0.0':
-    hash: d19dfa261baa27d3896ae211ea49f52b0451def4e04cb113c72f31cbd21cc799
+    hash: fd19d00d96668883e7b668c24f15dce7202ede941e303d036cd912b25fb02609
     path: patches/@effect__ui-native@0.0.0.patch
 
 importers:
@@ -18,7 +18,7 @@ importers:
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.5)
       '@effect/ui-native':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@df04560
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@df04560(patch_hash=d19dfa261baa27d3896ae211ea49f52b0451def4e04cb113c72f31cbd21cc799)(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.5))(effect@4.1.5)(flow-remove-types@2.343.0)(react-native@0.88.1(@babel/core@7.29.13)(react@19.3.0))(sucrase@3.35.1)(vite@8.3.5(@types/node@26.6.6)(terser@5.51.4))
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@df04560(patch_hash=fd19d00d96668883e7b668c24f15dce7202ede941e303d036cd912b25fb02609)(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.5))(effect@4.1.5)(flow-remove-types@2.343.0)(react-native@0.88.1(@babel/core@7.29.13)(react@19.3.0))(sucrase@3.35.1)(vite@8.3.5(@types/node@26.6.6)(terser@5.51.4))
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
@@ -3798,7 +3798,7 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.63.0
       '@effect/tsgo-win32-x64': 0.63.0
 
-  '@effect/ui-native@https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@df04560(patch_hash=d19dfa261baa27d3896ae211ea49f52b0451def4e04cb113c72f31cbd21cc799)(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.5))(effect@4.1.5)(flow-remove-types@2.343.0)(react-native@0.88.1(@babel/core@7.29.13)(react@19.3.0))(sucrase@3.35.1)(vite@8.3.5(@types/node@26.6.6)(terser@5.51.4))':
+  '@effect/ui-native@https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@df04560(patch_hash=fd19d00d96668883e7b668c24f15dce7202ede941e303d036cd912b25fb02609)(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.5))(effect@4.1.5)(flow-remove-types@2.343.0)(react-native@0.88.1(@babel/core@7.29.13)(react@19.3.0))(sucrase@3.35.1)(vite@8.3.5(@types/node@26.6.6)(terser@5.51.4))':
     dependencies:
       '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560(effect@4.1.5)
       effect: 4.1.5

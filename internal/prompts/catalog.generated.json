@@ -9473,6 +9473,37 @@
                       "kind": "when",
                       "condition": {
                         "field": {
+                          "name": "artifacts_seen",
+                          "kind": "text",
+                          "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.artifacts-seen",
+                          "source": "content/ask/artifacts-seen.md",
+                          "bindings": [
+                            {
+                              "name": "artifacts_seen",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "artifacts_seen",
+                                  "kind": "text",
+                                  "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
                           "name": "runs",
                           "kind": "text",
                           "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
@@ -12408,5 +12439,5 @@
       ]
     }
   ],
-  "definitions_hash": "48a3895444b7a958041f55e92216e839a16da36fc96ada6bafb9c3025c1c4f23"
+  "definitions_hash": "f6288fe9297e7365b49575d013cfc44177dc1aafed811f633b69b7e6570fd9c4"
 }

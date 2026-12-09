@@ -66,6 +66,14 @@ func (p *testPhone) receiverOf(id string) bool {
 // streamedReceiver reads the artifact's /events stream as the Mac app does, up to its first version.
 func streamedReceiver(t *testing.T, w *world, id string) string {
 	t.Helper()
+	_, receiver := streamedOpening(t, w, id)
+	return receiver
+}
+
+// streamedOpening reads the artifact's /events stream as the Mac app does, up to its first version: the name and
+// whether someone receives comments.
+func streamedOpening(t *testing.T, w *world, id string) (name, receiver string) {
+	t.Helper()
 	conn, err := net.Dial("tcp", w.WSAddr)
 	if err != nil {
 		t.Fatal(err)
@@ -74,18 +82,20 @@ func streamedReceiver(t *testing.T, w *world, id string) string {
 	_, port, _ := net.SplitHostPort(w.WSAddr)
 	fmt.Fprintf(conn, "GET /events HTTP/1.0\r\nHost: %s:%s\r\nAccept: text/event-stream\r\n\r\n", hostOf(id), port)
 	lines := bufio.NewScanner(conn)
-	receiver := ""
 	for lines.Scan() {
 		switch line := lines.Text(); {
+		case line == "event: name":
+			lines.Scan()
+			name = strings.TrimPrefix(lines.Text(), "data: ")
 		case line == "event: receiver":
 			lines.Scan()
 			receiver = strings.TrimPrefix(lines.Text(), "data: ")
 		case line == "event: version":
-			return receiver
+			return name, receiver
 		}
 	}
 	t.Fatalf("the /events stream of %s ended before a version: %v", id, lines.Err())
-	return ""
+	return "", ""
 }
 
 func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *testing.T) {
@@ -150,6 +160,9 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	phone.welcomed()
 	if !phone.receiverOf(board) || streamedReceiver(t, w, board) != "true" {
 		t.Fatalf("an artifact whose publisher runs says it has no receiver")
+	}
+	if name, _ := streamedOpening(t, w, board); name != "board" {
+		t.Fatalf("the /events stream of board names it %q, want its name for the Mac app's tab", name)
 	}
 	if result := phone.comment(board, "make the heading smaller"); result.Error != nil {
 		t.Fatalf("commenting from the phone answered %s, want it sent", *result.Error)

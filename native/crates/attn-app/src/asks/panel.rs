@@ -7,9 +7,9 @@ use std::hash::{Hash, Hasher};
 
 use attn_client::{Facts, TileKey};
 use attn_protocol::{
-    AsksViewShowMessage, DesktopShowSessionMessage, SessionPlacement, SpawnResultMessage,
-    SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage, TileDocumentReadResultMessage,
-    UnregisterMessage,
+    AskAnswerArtifact, AsksViewShowMessage, DesktopShowSessionMessage, SessionPlacement,
+    SpawnResultMessage, SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage,
+    TileDocumentReadResultMessage, UnregisterMessage,
 };
 use attn_ui::blocks::{
     Block, CountSide, Inline, MemberState, Place, Prose, Sheet, Shelf, ShelfEntry, ShelfMember,
@@ -64,6 +64,8 @@ pub(crate) struct Panel {
     /// The version each artifact tab's page loaded at the artifact's latest address, before the
     /// tab pinned one.
     at_latest: HashMap<String, u32>,
+    /// The version each artifact the person opened last showed, kept after its tab closes.
+    seen: HashMap<String, u32>,
     /// The tabs, an artifact or a view, that hold the whole sheet, the question folded into a
     /// strip.
     wide: HashSet<Reference>,
@@ -515,8 +517,24 @@ pub(crate) fn served(state: &mut State, url: &str, version: u32) {
         if page.version.is_none() {
             panel.at_latest.insert(page.id.clone(), version);
         }
+        panel.seen.insert(page.id.clone(), version);
         panel.pinned.insert(page.id, version);
     }
+}
+
+/// Each artifact the person opened in the panel of `ask`, at the version it last showed, by id.
+pub(super) fn seen_artifacts(state: &State, ask: &str) -> Vec<AskAnswerArtifact> {
+    let Some(panel) = state.window.asks.panels.by_ask.get(ask) else {
+        return Vec::new();
+    };
+    let mut seen: Vec<AskAnswerArtifact> = (panel.seen.iter())
+        .map(|(id, version)| AskAnswerArtifact {
+            artifact_id: id.clone(),
+            version: i64::from(*version),
+        })
+        .collect();
+    seen.sort_by(|a, b| a.artifact_id.cmp(&b.artifact_id));
+    seen
 }
 
 /// The ask on screen while its panel shows the artifact of `page`, a document's address, with
@@ -1539,7 +1557,9 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
                 None => name,
             }
         }
-        Reference::Artifact { id, .. } => id.clone(),
+        Reference::Artifact { id, .. } => (state.window.asks.feeds.of(id))
+            .and_then(|feed| feed.name.clone())
+            .unwrap_or_else(|| id.clone()),
         Reference::Web(url) => {
             let rest = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
             rest.split(['/', '?', '#'])

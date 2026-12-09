@@ -438,12 +438,13 @@ export interface HomeGatewayAskAnswerArtifact {
 }
 
 export interface HomeGatewayAskAnswerCommand {
-    answers:    AnswerElement[];
-    ask_id:     string;
-    cmd:        HomeGatewayAskAnswerCommandCmd;
-    note?:      string;
-    request_id: string;
-    to_chief?:  boolean;
+    answers:         AnswerElement[];
+    artifacts_seen?: Artifact[];
+    ask_id:          string;
+    cmd:             HomeGatewayAskAnswerCommandCmd;
+    note?:           string;
+    request_id:      string;
+    to_chief?:       boolean;
     [property: string]: any;
 }
 
@@ -2763,6 +2764,7 @@ const typeMap: any = {
     ], "any"),
     "HomeGatewayAskAnswerCommand": o([
         { json: "answers", js: "answers", typ: a(r("AnswerElement")) },
+        { json: "artifacts_seen", js: "artifacts_seen", typ: u(undefined, a(r("Artifact"))) },
         { json: "ask_id", js: "ask_id", typ: "" },
         { json: "cmd", js: "cmd", typ: r("HomeGatewayAskAnswerCommandCmd") },
         { json: "note", js: "note", typ: u(undefined, "") },

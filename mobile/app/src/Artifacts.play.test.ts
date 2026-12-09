@@ -204,6 +204,7 @@ describe('artifacts on the phone', () => {
             ask_id: 'a-board',
             answers: [{ key: 'q1', picked: ['Grid'] }],
             note: '',
+            artifacts_seen: [{ artifact_id: artifactId, version: 1 }],
           })
 
           yield* w.press(role('button', 'Done'))
@@ -404,6 +405,46 @@ describe('artifacts on the phone', () => {
     ),
   )
 
+  it.effect(
+    'tells the home which version of the artifact the user last saw, after the screen closed and the agent published another',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          yield* openWithReceiver(w, undefined)
+          yield* w.home(personal).artifactChanged(artifactId, { version: 2, withdrawn: false })
+          yield* w.press(role('button', 'New version 2'))
+          yield* serve(w, '<!doctype html><p>second board</p>', { version: 2 })
+          yield* w.expect(Locator.text('Version 2')).toExist()
+          yield* w.home(personal).artifactChanged(artifactId, { version: 3, withdrawn: false })
+          yield* w.expect(role('button', 'New version 3')).toExist()
+
+          yield* w.press(role('button', 'Done'))
+          yield* w.press(role('radio', 'Grid'))
+          assert.deepStrictEqual(w.sent('ask_answer').at(-1)?.command, {
+            cmd: 'ask_answer',
+            ask_id: 'a-board',
+            answers: [{ key: 'q1', picked: ['Grid'] }],
+            note: '',
+            artifacts_seen: [{ artifact_id: artifactId, version: 2 }],
+          })
+        }),
+      ),
+  )
+
+  it.effect('names no artifact in the answer of a user who opened none', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        yield* w.press(role('radio', 'Grid'))
+        assert.deepStrictEqual(w.sent('ask_answer').at(-1)?.command, {
+          cmd: 'ask_answer',
+          ask_id: 'a-board',
+          answers: [{ key: 'q1', picked: ['Grid'] }],
+          note: '',
+        })
+      }),
+    ),
+  )
+
   it.effect('offers comments only while the home says they have a receiver', () =>
     onPhone((w) =>
       Effect.gen(function* () {
@@ -553,6 +594,7 @@ describe('an answer an artifact proposes on the phone', () => {
             ask_id: 'a-board',
             answers: [{ key: 'q1', picked: ['Grid'], artifact: { artifact_id: artifactId, version: 1 } }],
             note: '',
+            artifacts_seen: [{ artifact_id: artifactId, version: 1 }],
           })
         }),
       ),
@@ -594,6 +636,7 @@ describe('an answer an artifact proposes on the phone', () => {
               { key: 'q2', picked: [], text: 'Pick one' },
             ],
             note: '',
+            artifacts_seen: [{ artifact_id: artifactId, version: 1 }],
           })
         }),
       homeArtifactsApi,
@@ -636,6 +679,7 @@ describe('an answer an artifact proposes on the phone', () => {
             ask_id: 'a-board',
             answers: [{ key: 'q1', picked: ['List'] }],
             note: '',
+            artifacts_seen: [{ artifact_id: artifactId, version: 1 }],
           })
         }),
       homeArtifactsApi,
@@ -673,6 +717,7 @@ describe('an answer an artifact proposes on the phone', () => {
           ask_id: 'a-board',
           answers: [{ key: 'q1', picked: ['Grid'], artifact: { artifact_id: artifactId, version: 2 } }],
           note: '',
+          artifacts_seen: [{ artifact_id: artifactId, version: 2 }],
         })
       }),
     ),

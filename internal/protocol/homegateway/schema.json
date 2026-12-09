@@ -452,6 +452,12 @@
         },
         "type": "array"
       },
+      "artifacts_seen": {
+        "items": {
+          "$ref": "HomeGatewayAskAnswerArtifact.json"
+        },
+        "type": "array"
+      },
       "ask_id": {
         "type": "string"
       },

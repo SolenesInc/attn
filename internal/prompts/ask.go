@@ -39,6 +39,7 @@ func askRecipient() Recipient {
 	note := text("note", "The user's note, quoted by the adapter.")
 	files := Trimmed(ProducedBy(text("files", "The files the answer carried, one retrieval line each, rendered by the adapter."), "session/quick-capture-file"))
 	runs := text("runs", "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter.")
+	artifactsSeen := text("artifacts_seen", "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter.")
 	reply := Use("ask.answer", "content/ask/answer.md",
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
@@ -46,6 +47,7 @@ func askRecipient() Recipient {
 			When(Present(entries), Input(entries)),
 			When(Present(note), fragment("note", note)),
 			When(Present(files), Use("ask.files", "content/ask/files.md", Bind("files", Input(files)))),
+			When(Present(artifactsSeen), Use("ask.artifacts-seen", "content/ask/artifacts-seen.md", Bind("artifacts_seen", Input(artifactsSeen)))),
 			When(Present(runs), Use("ask.runs", "content/ask/runs.md", Bind("runs", Input(runs)))))))
 	block := func() Node { return Input(text("block", "The block's number among the ask's command blocks, from 1.")) }
 	amend := Use("ask.command-amend", "content/ask/command-amend.md", Bind("ask_id", Input(text("ask_id", "Ask ID."))))

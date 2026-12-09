@@ -481,7 +481,13 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id 
 		return err == nil && flusher.Flush() == nil && !change.Withdrawn
 	}
 	artifact, err := d.store.Artifact(id)
-	if err != nil || !send(artifactChanged{Version: artifact.Latest().Version, Withdrawn: !artifact.WithdrawnAt.IsZero()}) {
+	if err != nil {
+		return
+	}
+	if _, err := fmt.Fprintf(w, "event: name\ndata: %s\n\n", artifact.Name); err != nil {
+		return
+	}
+	if !send(artifactChanged{Version: artifact.Latest().Version, Withdrawn: !artifact.WithdrawnAt.IsZero()}) {
 		return
 	}
 	for {

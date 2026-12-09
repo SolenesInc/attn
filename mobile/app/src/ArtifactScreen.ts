@@ -392,7 +392,15 @@ export const Artifact = Native.component({
           fetching: false,
           failure: '',
           latest: (latest) => Math.max(latest, message.version),
-        })
+        }).send(
+          Owner,
+          AppMessage.ShowedArtifactVersion({
+            pairingId: $.props.pairingId,
+            askId: $.props.askId,
+            artifactId: $.props.artifactId,
+            version: message.version,
+          }),
+        )
       case 'FailedArtifact':
         return $.evolve({ fetching: false, failure: message.message })
       case 'FailedArtifactView':

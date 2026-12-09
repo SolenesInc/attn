@@ -1,3 +1,23 @@
+diff --git a/dist/NativeHost.js b/dist/NativeHost.js
+index 697e29fdbebb479debccaaf43fa2624117036380..910b4fee527db74db94286b4cf31df644266f9fb 100644
+--- a/dist/NativeHost.js
++++ b/dist/NativeHost.js
+@@ -312,6 +312,15 @@ export const make = options => {
+       markDirty(parent);
+     },
+     remove(n) {
++      // A focused input that leaves the tree is blurred first, as React
++      // Native's own `TextInput` is: the keyboard would stay up with no
++      // input left to blur.
++      for (let p = focus.node; p !== undefined; p = p.parent) {
++        if (p === n) {
++          command(focus.node, "blur");
++          break;
++        }
++      }
+       drop(n);
+       unlink(n);
+     },
 diff --git a/dist/internal/kinds.js b/dist/internal/kinds.js
 index 2dc1733a26add7e5935de2b9627ceb848a9a9cba..bc5a1e813164adb8cc50acd9187182a09345b384 100644
 --- a/dist/internal/kinds.js
@@ -67,6 +87,26 @@ index 1799e2d44ed0d8830d661b76895cc36340f57a36..cfb9c8b34dc4ea72eb505026ac0d7501
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
   * 20 by default as React Native's `Pressable` allows. A node native hasn't
+diff --git a/src/NativeHost.ts b/src/NativeHost.ts
+index 14b0722e93557135a6614e3a388b1550937a1731..e75fa6079644c6546f7c6ce653e4716609c0da90 100644
+--- a/src/NativeHost.ts
++++ b/src/NativeHost.ts
+@@ -438,6 +438,15 @@ export const make = (options: Options): {
+       markDirty(parent)
+     },
+     remove(n) {
++      // A focused input that leaves the tree is blurred first, as React
++      // Native's own `TextInput` is: the keyboard would stay up with no
++      // input left to blur.
++      for (let p = focus.node; p !== undefined; p = p.parent) {
++        if (p === n) {
++          command(focus.node!, "blur")
++          break
++        }
++      }
+       drop(n)
+       unlink(n)
+     },
 diff --git a/src/internal/kinds.ts b/src/internal/kinds.ts
 index 8e630ce2e27aea7cfa58538d2dc8f8a6920b3e1e..bcb7cc46be15f31a17246d96be1f15e9eb597ba1 100644
 --- a/src/internal/kinds.ts

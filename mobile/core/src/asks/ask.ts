@@ -1,4 +1,8 @@
-import type { HomeGatewayAsk, HomeGatewayAskAnswer } from '../homeGateway/generated'
+import type {
+  HomeGatewayAsk,
+  HomeGatewayAskAnswer,
+  HomeGatewayAskAnswerArtifact,
+} from '../homeGateway/generated'
 import { Schema } from 'effect'
 
 export const QuestionKind = Schema.Literals(['one', 'any', 'text', 'file', 'number', 'unknown'])
@@ -242,10 +246,11 @@ export const answersInOneTap = (ask: PhoneAsk): boolean => {
 export const Draft = Schema.Struct({
   answers: Schema.Record(Schema.String, Answer),
   note: Schema.String,
+  artifactsSeen: Schema.Record(Schema.String, Schema.Finite),
 })
 export type Draft = typeof Draft.Type
 
-export const emptyDraft: Draft = { answers: {}, note: '' }
+export const emptyDraft: Draft = { answers: {}, note: '', artifactsSeen: {} }
 
 export const emptyAnswer = (key: string): Answer => ({ key, picked: [], other: '', text: '' })
 
@@ -432,6 +437,11 @@ export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGat
     ]
   })
 }
+
+export const draftArtifactsSeen = (draft: Draft): ReadonlyArray<HomeGatewayAskAnswerArtifact> =>
+  Object.entries(draft.artifactsSeen)
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([artifact_id, version]) => ({ artifact_id, version }))
 
 export const draftSendable = (ask: PhoneAsk, draft: Draft): boolean => {
   const active = activeQuestions(ask, draft.answers)

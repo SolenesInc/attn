@@ -14,9 +14,10 @@ import (
 
 const MaxAnswerBytes = 16 << 10
 
-// Reply is the message the user's answer becomes. artifactNames names the artifacts whose proposed answers the user
-// took, by id; an artifact it does not name reads as its id.
-func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment, artifactNames map[string]string) (string, error) {
+// Reply is the message the user's answer becomes. seen names each artifact of the ask the user opened where they
+// answered, at the version it last showed. artifactNames names the artifacts the answer names, by id; an artifact it
+// does not name reads as its id.
+func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment, seen []protocol.AskAnswerArtifact, artifactNames map[string]string) (string, error) {
 	questions := Questions(ask.Parts)
 	byKey, active, err := resolveAnswers(questions, answers)
 	if err != nil {
@@ -25,6 +26,10 @@ func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []
 	note = strings.TrimSpace(note)
 	if len(byKey) == 0 && note == "" && len(files) == 0 {
 		return "", fmt.Errorf("answer at least one question, write a note or attach a file")
+	}
+	seenLines, err := artifactsSeenLines(seen, artifactNames)
+	if err != nil {
+		return "", err
 	}
 	onQuestion, onNote := FilesByQuestion(answers, files)
 	entries := make([]string, 0, len(questions))
@@ -38,12 +43,13 @@ func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []
 		entries = append(entries, prompts.RenderText("ask", "entry", values))
 	}
 	text := prompts.RenderText("ask", "answer", prompts.Values{
-		"subject": strconv.Quote(ask.Subject),
-		"ask_id":  ask.ID,
-		"entries": strings.Join(entries, "\n\n"),
-		"note":    blockquote(note),
-		"files":   inbox.FileLines(onNote),
-		"runs":    runLines(ask.Commands),
+		"subject":        strconv.Quote(ask.Subject),
+		"ask_id":         ask.ID,
+		"entries":        strings.Join(entries, "\n\n"),
+		"note":           blockquote(note),
+		"files":          inbox.FileLines(onNote),
+		"runs":           runLines(ask.Commands),
+		"artifacts_seen": seenLines,
 	})
 	if len(text) > MaxAnswerBytes {
 		return "", fmt.Errorf("an answer holds at most %d KiB", MaxAnswerBytes>>10)
@@ -201,7 +207,7 @@ func normalizeAnswer(question protocol.AskQuestion, answer protocol.AskAnswer) (
 	if condition != "" && len(picked) == 0 {
 		return answer, fmt.Errorf("question %s takes a condition only on a pick", question.Key)
 	}
-	if seen := answer.Artifact; seen != nil && (strings.TrimSpace(seen.ArtifactID) == "" || seen.Version < 1) {
+	if seen := answer.Artifact; seen != nil && !namesVersion(*seen) {
 		return answer, fmt.Errorf("question %s names no artifact version its answer came from", question.Key)
 	}
 	switch question.Kind {
@@ -248,13 +254,32 @@ func entryValues(index int, question protocol.AskQuestion, answer protocol.AskAn
 	values["prompt"] = question.Prompt
 	values["artifact"], values["artifact_version"] = "", ""
 	if seen := answer.Artifact; seen != nil {
-		values["artifact"] = seen.ArtifactID
-		if name := artifactNames[seen.ArtifactID]; name != "" {
-			values["artifact"] = name
-		}
+		values["artifact"] = artifactName(*seen, artifactNames)
 		values["artifact_version"] = strconv.Itoa(seen.Version)
 	}
 	return values
+}
+
+func namesVersion(seen protocol.AskAnswerArtifact) bool {
+	return strings.TrimSpace(seen.ArtifactID) != "" && seen.Version >= 1
+}
+
+func artifactName(seen protocol.AskAnswerArtifact, names map[string]string) string {
+	if name := names[seen.ArtifactID]; name != "" {
+		return name
+	}
+	return seen.ArtifactID
+}
+
+func artifactsSeenLines(seen []protocol.AskAnswerArtifact, names map[string]string) (string, error) {
+	lines := make([]string, len(seen))
+	for i, artifact := range seen {
+		if !namesVersion(artifact) {
+			return "", fmt.Errorf("the answer names an artifact the user opened without the version it showed")
+		}
+		lines[i] = fmt.Sprintf("- %s: version %d", artifactName(artifact, names), artifact.Version)
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 func answerValues(question protocol.AskQuestion, answer protocol.AskAnswer, files string) prompts.Values {

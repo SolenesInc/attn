@@ -480,7 +480,7 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	if err != nil {
 		return err
 	}
-	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, d.proposingArtifactNames(profileID, msg.Answers))
+	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, d.answerArtifactNames(profileID, msg))
 	if err != nil {
 		return err
 	}
@@ -501,14 +501,18 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	return nil
 }
 
-// proposingArtifactNames names the artifacts of profileID whose proposed answers the user took, by id.
-func (d *Daemon) proposingArtifactNames(profileID string, answers []protocol.AskAnswer) map[string]string {
-	names := map[string]string{}
-	for _, answer := range answers {
-		if answer.Artifact == nil {
-			continue
+// answerArtifactNames names the artifacts of profileID the answer names, by id: those whose proposed answers the user
+// took and those they opened.
+func (d *Daemon) answerArtifactNames(profileID string, msg *protocol.AskAnswerMessage) map[string]string {
+	named := slices.Clone(msg.ArtifactsSeen)
+	for _, answer := range msg.Answers {
+		if answer.Artifact != nil {
+			named = append(named, *answer.Artifact)
 		}
-		if artifact, err := d.store.Artifact(answer.Artifact.ArtifactID); err == nil && artifact.ProfileID == profileID {
+	}
+	names := map[string]string{}
+	for _, seen := range named {
+		if artifact, err := d.store.Artifact(seen.ArtifactID); err == nil && artifact.ProfileID == profileID {
 			names[artifact.ID] = artifact.Name
 		}
 	}

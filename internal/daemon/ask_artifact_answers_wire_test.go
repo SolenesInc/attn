@@ -13,9 +13,19 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAnAnswerTakenFromAnArtifactsProposalTellsTheAgentWhichArtifactVersionProposedIt(t *testing.T) {
+// storesAsked is a world whose agent published three versions of the artifact stores and is at its prompt, ready to ask.
+type storesAsked struct {
+	w      *world
+	app    *testworld.Peer
+	asker  string
+	agent  *fakeagent.Run
+	stores string
+}
+
+func askingAboutStores(t *testing.T) storesAsked {
+	t.Helper()
 	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
+	app := w.App()
 	setSetting(t, app, "asks_enabled", "true")
 	setSetting(t, app, "artifacts_enabled", "true")
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -26,16 +36,79 @@ func TestAnAnswerTakenFromAnArtifactsProposalTellsTheAgentWhichArtifactVersionPr
 	agent := w.Launched(asker)
 	awaitClaudeAtItsPrompt(app, asker)
 	a := artifactWorld{t: t, w: w}
-	for _, page := range []string{"<!doctype html><p>Two stores</p>", "<!doctype html><p>Two stores, closer</p>"} {
-		if _, err := a.publish(asker, "stores.html", page, nil); err != nil {
+	var stores string
+	for _, page := range []string{"<!doctype html><p>Two stores</p>", "<!doctype html><p>Two stores, closer</p>", "<!doctype html><p>Two stores, closest</p>"} {
+		published, err := a.publish(asker, "stores.html", page, nil)
+		if err != nil {
 			t.Fatal(err)
 		}
+		stores = published.Artifact.ID
 	}
-	published, err := a.publish(asker, "stores.html", "<!doctype html><p>Two stores, closest</p>", nil)
+	return storesAsked{w: w, app: app, asker: asker, agent: agent, stores: stores}
+}
+
+func (s storesAsked) ask(t *testing.T) string {
+	t.Helper()
+	opened, err := s.w.Client().AskOpen(protocol.SessionID(s.asker), "", cacheAsk, "", s.w.Path("shop"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stores := published.Artifact.ID
+	return opened.ID
+}
+
+func (s storesAsked) answerFromApp(t *testing.T, askID string, answer protocol.AskAnswer, seen []protocol.AskAnswerArtifact) {
+	t.Helper()
+	requestID := uuid.NewString()
+	answered := testworld.Request(s.app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: requestID, AskID: askID,
+		Answers: []protocol.AskAnswer{answer}, ArtifactsSeen: seen,
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == requestID })
+	if !answered.Success {
+		t.Fatalf("answering from the app failed: %s", protocol.Deref(answered.Error))
+	}
+}
+
+func (s storesAsked) agentTakesTheAnswer() {
+	s.agent.Reply("Noted. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(s.app, s.asker, func(session protocol.Session) bool {
+		return session.State == protocol.SessionStateWaitingInput
+	})
+}
+
+const artifactsSeenLead = "The user opened these artifacts of this ask in the app they answered from, each at the version it showed when they sent:"
+
+func TestAnAnswerTellsTheAgentWhichVersionOfEachArtifactTheUserHadOpen(t *testing.T) {
+	s := askingAboutStores(t)
+	onVersionTwo := artifactsSeenLead + "\n\n- stores: version 2\n"
+
+	s.answerFromApp(t, s.ask(t), protocol.AskAnswer{Key: "q1", Picked: []string{"Postgres"}}, []protocol.AskAnswerArtifact{{ArtifactID: s.stores, Version: 2}})
+	if typed := s.agent.Prompted(); !strings.Contains(typed, onVersionTwo) {
+		t.Fatalf("the agent was typed\n%s\nwant the app's answer to say the user had version 2 of stores open, though version 3 is published", typed)
+	}
+	s.agentTakesTheAnswer()
+
+	fromPhone := s.ask(t)
+	phone := connectPhone(t, s.w, "phone", s.app.SelectedProfile())
+	phone.welcomed()
+	result := phone.answerSeeing(fromPhone, []homegateway.HomeGatewayAskAnswer{{Key: "q1", Picked: []string{"Redis"}}}, []homegateway.HomeGatewayAskAnswerArtifact{{ArtifactID: s.stores, Version: 2}})
+	if result.Error != nil {
+		t.Fatalf("answering from the phone failed: %s", *result.Error)
+	}
+	if typed := s.agent.Prompted(); !strings.Contains(typed, "Answer: Redis") || !strings.Contains(typed, onVersionTwo) {
+		t.Fatalf("the agent was typed\n%s\nwant the phone's answer to say the user had version 2 of stores open", typed)
+	}
+	s.agentTakesTheAnswer()
+
+	s.answerFromApp(t, s.ask(t), protocol.AskAnswer{Key: "q1", Picked: []string{"Postgres"}}, nil)
+	if typed := s.agent.Prompted(); !strings.Contains(typed, "Answer: Postgres") || strings.Contains(typed, "stores") {
+		t.Fatalf("the agent was typed\n%s\nwant an answer from a user who opened no artifact to name none", typed)
+	}
+	s.agentTakesTheAnswer()
+}
+
+func TestAnAnswerTakenFromAnArtifactsProposalTellsTheAgentWhichArtifactVersionProposedIt(t *testing.T) {
+	s := askingAboutStores(t)
+	w, app, cli, asker, agent, stores := s.w, s.app, s.w.Client(), s.asker, s.agent, s.stores
 
 	fromApp, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "", w.Path("shop"))
 	if err != nil {
