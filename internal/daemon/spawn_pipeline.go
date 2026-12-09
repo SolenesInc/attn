@@ -40,6 +40,7 @@ type internalSpawnPolicy struct {
 	beforeTerminal         func() error
 	// The client that asked; it gets the placement as its own answer before any broadcast of it.
 	requester *wsClient
+	opener    terminalClient
 }
 
 type spawnRequest struct {
@@ -864,6 +865,9 @@ func (d *Daemon) startLaunchTerminal(ctx context.Context, req *spawnRequest) (pl
 		return placementOutcome{}, &spawnRejection{err: outcome.err}
 	} else if outcome.alreadyLive {
 		return placementOutcome{session: msg.ID}, nil
+	}
+	if req.askCommand != nil && req.policy.opener != nil {
+		d.ptySizes.request(req.policy.opener, protocol.PtyResizeMessage{Cmd: protocol.CmdPtyResize, ID: req.terminal, Cols: msg.Cols, Rows: msg.Rows})
 	}
 	if outcome := d.commitSpawn(req, plan); outcome.err != nil {
 		return placementOutcome{}, &spawnRejection{err: outcome.err}

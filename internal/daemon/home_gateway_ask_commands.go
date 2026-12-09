@@ -24,7 +24,7 @@ func (d *Daemon) homeGatewayAskCommandOpen(conn *homeGatewayConn, command homega
 		Rows:      command.Rows,
 		Placement: &protocol.SessionPlacement{AskID: protocol.Ptr(command.AskID), AskCommand: protocol.Ptr(command.Index)},
 	}
-	placed, rejection := d.runSpawnPipelineReporting(msg, internalSpawnPolicy{userStarted: true})
+	placed, rejection := d.runSpawnPipelineReporting(msg, internalSpawnPolicy{userStarted: true, opener: conn})
 	if rejection != nil {
 		d.logf("asks: phone %s could not run block %d of ask %s: %v", conn.phone.PhoneID, command.Index, command.AskID, rejection.err)
 		result.Error = protocol.Ptr(rejection.reason().Error())

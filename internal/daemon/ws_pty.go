@@ -327,7 +327,7 @@ func applyBranchInfo(session *protocol.Session, branchInfo *git.BranchInfo) {
 }
 
 func (d *Daemon) handleSpawnSession(client *wsClient, msg *protocol.SpawnSessionMessage) {
-	placed, rejection := d.runSpawnPipelineReporting(msg, internalSpawnPolicy{userStarted: true, requester: client})
+	placed, rejection := d.runSpawnPipelineReporting(msg, internalSpawnPolicy{userStarted: true, requester: client, opener: client})
 	d.answerSpawn(client, msg.ID, placed, rejection)
 }
 

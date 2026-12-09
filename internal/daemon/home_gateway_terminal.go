@@ -82,8 +82,9 @@ func (d *Daemon) homeGatewayAttach(conn *homeGatewayConn, message homegateway.Te
 		d.homeGatewayTerminalError(conn, id, fmt.Sprintf("terminal %s is not a session terminal of this pairing's profile", id))
 		return
 	}
-	d.homeGatewayDetach(conn, id)
+	d.homeGatewayCloseStream(conn, id)
 	if !d.homeGatewayRequestSize(conn, id, message.Cols, message.Rows) {
+		d.homeGatewayReleaseSize(conn, id)
 		return
 	}
 	terminal := &homeGatewayTerminal{id: id, conn: conn, credit: message.Credit, screensAsked: 1}
@@ -111,6 +112,11 @@ func (d *Daemon) homeGatewayOpenStream(terminal *homeGatewayTerminal) (ptybacken
 }
 
 func (d *Daemon) homeGatewayDetach(conn *homeGatewayConn, id protocol.TerminalID) {
+	d.homeGatewayCloseStream(conn, id)
+	d.homeGatewayReleaseSize(conn, id)
+}
+
+func (d *Daemon) homeGatewayCloseStream(conn *homeGatewayConn, id protocol.TerminalID) {
 	conn.terminalsMu.Lock()
 	terminal := conn.terminals[id]
 	delete(conn.terminals, id)
@@ -118,7 +124,6 @@ func (d *Daemon) homeGatewayDetach(conn *homeGatewayConn, id protocol.TerminalID
 	if terminal != nil {
 		terminal.detach()
 	}
-	d.homeGatewayReleaseSize(conn, id)
 }
 
 func (d *Daemon) homeGatewayEnd(terminal *homeGatewayTerminal) {
