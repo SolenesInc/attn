@@ -16,7 +16,7 @@ The command prints the artifact's address, such as `attn://artifact/art-7k3f9m`,
 
 An artifact opens on a phone screen (such as 390 px wide) as well as on a computer screen, so make it work well at both widths with readable text. Give every keyboard action a button or control in the artifact so the user can tap it on a phone. Pass `--width <px>` only for an artifact that cannot reflow to 390 px: the phone then shrinks the whole page to fit, shrinking body text with it.
 
-To change the artifact, edit the file and publish it again under the same name. Publishing new bytes under the same name stores a new version at the same address, and publishing identical bytes adds nothing. An artifact the user has open in the Mac app or on the phone stays on the version they opened and offers a button to load the new version. A publish without `--states` or `--width` keeps those of the last version. To change only the states or the width, publish new bytes: identical bytes add nothing and keep the last version's states and width. Publishing under a different name creates a second artifact, so keep the same name when the user asks for a change.
+To change the artifact, edit the file and publish it again under the same name. Publishing new bytes under the same name stores a new version at the same address, and publishing identical bytes adds nothing. An artifact the user has open stays on the version they opened and offers a button to load the new version. A publish without `--states` or `--width` keeps those of the last version. To change only the states or the width, publish new bytes: identical bytes add nothing and keep the last version's states and width. Publishing under a different name creates a second artifact, so keep the same name when the user asks for a change.
 
 - `attn artifact publish <file.html> [--name <name>] [--states <a,b>] [--width <px>] [--json]`: publish an HTML file as an artifact, or a new version of one
 
@@ -48,7 +48,7 @@ Most artifacts need no answer of their own: the ask's questions are enough. Call
 
 ## Comments
 
-In the Mac app and on the phone, the user can select an element on the artifact, type a comment, and send it. The comments reach whoever tends the seed that owns the artifact, or else the session that published its latest version while that session runs, as one message. With no tender and no running publisher, the user cannot send comments. The message names the artifact, its version, the window size, and, for each comment, the element's text and place. A comment points at one element. Fix what the user describes everywhere it applies. Edit the file, then publish it again under the same name. Do not open a new ask for the new version: an artifact the user has open in the Mac app or on the phone offers it, and the browser on Linux shows it on reload.
+In the Mac app, in the browser on Linux and on the phone, the user can select an element on the artifact, type a comment, and send it. The comments reach whoever tends the seed that owns the artifact, or else the session that published its latest version while that session runs, as one message. With no tender and no running publisher, the user cannot send comments. The message names the artifact, its version, the window size, and, for each comment, the element's text and place. A comment points at one element. Fix what the user describes everywhere it applies. Edit the file, then publish it again under the same name. Do not open a new ask for the new version: the artifact the user has open offers it.
 
 ## Other commands
 

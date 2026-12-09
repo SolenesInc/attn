@@ -2,6 +2,8 @@ package daemon_test
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -15,7 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithItsNewVersions(t *testing.T) {
+func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithItsNewVersionsAndTakesCommentsThere(t *testing.T) {
 	home := testworld.NewStack(t)
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -24,7 +26,7 @@ func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithI
 	awaitOutpostInSync(app, pair.Host)
 	setSetting(t, app, "artifacts_enabled", "true")
 	agent := home.Spawn(app, fakeagent.Claude, outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-	outpost.LaunchedCarrying(app.Terminal(agent))
+	run := outpost.LaunchedCarrying(app.Terminal(agent))
 
 	page := outpost.Path("shop", "launcher.html")
 	publish := func(html string) protocol.ArtifactPublishResult {
@@ -105,5 +107,35 @@ func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithI
 	}
 	if next := nextVersion(); next != "2" {
 		t.Fatalf("the event stream on the outpost announced version %s, want 2", next)
+	}
+
+	pageHost := "attn." + first.Artifact.ID + ".localhost:" + port
+	fromPage := func(method, path string, body io.Reader) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(method, "http://127.0.0.1:"+port+path, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = pageHost
+		req.Header.Set("Origin", "http://"+pageHost)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	if framing := fromPage(http.MethodGet, "/", nil); framing.StatusCode != http.StatusOK || !strings.Contains(framing.Header.Get("Content-Security-Policy"), "frame-src http://"+first.Artifact.ID+".localhost:"+port+";") {
+		t.Fatalf("the outpost served the artifact's page as %d with policy %q, want it framing the artifact at the outpost's address", framing.StatusCode, framing.Header.Get("Content-Security-Policy"))
+	}
+	batch, err := json.Marshal(map[string]any{"window": protocol.ArtifactWindow{Width: 1100, Height: 813}, "comments": launcherComments})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent := fromPage(http.MethodPost, "/comment", bytes.NewReader(batch)); sent.StatusCode != http.StatusNoContent {
+		t.Fatalf("commenting from the artifact's page on the outpost answered %d, want it sent", sent.StatusCode)
+	}
+	if got := run.Prompted(); got != launcherCommentsMessage {
+		t.Fatalf("the publisher on the outpost was typed\n%s\nwant the message the app sends\n%s", got, launcherCommentsMessage)
 	}
 }

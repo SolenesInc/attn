@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}</title>
+<link rel="stylesheet" href="/page.css">
+<header>
+  <strong>{{name}}</strong>
+  <span id="version"></span>
+  <button id="newer" hidden></button>
+  <span id="said" role="status"></span>
+  <span id="unshown" role="alert" hidden>The browser did not show the comment box. Send any comments you have, then <a href="" target="_blank" rel="noopener">open this page in a new tab</a> to comment again.</span>
+  <button id="send" hidden></button>
+  <button id="comment" hidden></button>
+</header>
+<main>
+  <div id="cover" hidden><div id="outline" hidden></div></div>
+  <ol id="gathered" hidden></ol>
+</main>
+<script src="/page.js"></script>
+</html>

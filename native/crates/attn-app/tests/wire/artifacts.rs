@@ -206,7 +206,7 @@ fn an_artifact_link_opens_the_default_browser_at_the_apps_daemon_without_a_web_e
     let port = world.daemon.address().port();
     assert_eq!(
         world.opened_links(),
-        [format!("http://{ID}.localhost:{port}/#b")]
+        [format!("http://attn.{ID}.localhost:{port}/#b")]
     );
     assert_eq!(
         world.daemon.artifact_streams(ID),
@@ -229,7 +229,7 @@ fn an_artifact_link_opens_the_default_browser_at_the_apps_daemon_without_a_web_e
     let port = world.daemon.address().port();
     assert_eq!(
         world.opened_links(),
-        [format!("http://{ID}.localhost:{port}/#b")]
+        [format!("http://attn.{ID}.localhost:{port}/#b")]
     );
     assert!(loads(&engine).is_empty(), "no panel page");
 }

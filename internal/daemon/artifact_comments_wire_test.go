@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -95,7 +96,11 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	a := artifactWorld{t: t, w: w}
+	_, port, err := net.SplitHostPort(w.WSAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := artifactWorld{t: t, w: w, port: port}
 	start := func() (string, *fakeagent.Run) {
 		t.Helper()
 		id := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -153,6 +158,21 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 		t.Fatalf("the publisher of an artifact of no seed was typed %q, want the phone's comment", got)
 	}
 
+	draft, draftRun := start()
+	sheet := publish(draft, "launcher", "<!doctype html><p>One layout</p>")
+	publish(draft, "launcher", "<!doctype html><p>One layout, wider</p>")
+	for _, origin := range []string{hostOf(sheet), "127.0.0.1", "evil.example", ""} {
+		if status, why := a.commentFromPage(pageOf(sheet), origin, launcherComments); status != http.StatusForbidden {
+			t.Fatalf("a comment post with Origin %q answered %d %s, want 403", origin, status, why)
+		}
+	}
+	if status, why := a.commentFromPage(pageOf(sheet), pageOf(sheet), launcherComments); status != http.StatusNoContent {
+		t.Fatalf("commenting from the artifact's page answered %d %s, want it sent", status, why)
+	}
+	if got := draftRun.Prompted(); got != launcherCommentsMessage {
+		t.Fatalf("the publisher was typed\n%s\nfrom the artifact's page, want the message the app sends\n%s", got, launcherCommentsMessage)
+	}
+
 	if closed := closeFromApp(app, notes); !closed.Accepted {
 		t.Fatalf("close %s: %+v", notes, closed)
 	}
@@ -164,6 +184,9 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	}
 	if result := commentFromApp(app, board, launcherComments[:1]); result.Success || !strings.Contains(protocol.Deref(result.Error), "no agent receives your comments") {
 		t.Fatalf("commenting with no receiver from the app answered %+v, want a refusal", result)
+	}
+	if status, why := a.commentFromPage(pageOf(board), pageOf(board), launcherComments[:1]); status != http.StatusUnprocessableEntity || !strings.Contains(why, "no agent receives your comments") {
+		t.Fatalf("commenting with no receiver from the artifact's page answered %d %s, want a refusal saying why", status, why)
 	}
 
 	side := createProfile(app, "Side")

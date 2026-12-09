@@ -121,7 +121,7 @@ pub(crate) fn open_in_browser(state: &mut State, id: &str, at: Option<&str>, tx:
         .map(|(_, port)| port.to_owned());
     let opened = match port {
         Some(port) => {
-            let url = format!("http://{id}.localhost:{port}/{}", fragment(at));
+            let url = format!("http://attn.{id}.localhost:{port}/{}", fragment(at));
             tx.open_url(&url).map_err(|why| why.to_string())
         }
         None => Err("not connected to the daemon".to_owned()),

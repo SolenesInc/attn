@@ -1,6 +1,8 @@
 package daemon_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -54,6 +56,32 @@ func (a artifactWorld) get(host, method, path string, header map[string]string) 
 }
 
 func hostOf(id string) string { return id + ".localhost" }
+
+func pageOf(id string) string { return "attn." + hostOf(id) }
+
+func (a artifactWorld) commentFromPage(host, origin string, comments []protocol.ArtifactComment) (int, string) {
+	a.t.Helper()
+	batch, err := json.Marshal(map[string]any{"window": protocol.ArtifactWindow{Width: 1100, Height: 813}, "comments": comments})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, "http://127.0.0.1:"+a.port+"/comment", bytes.NewReader(batch))
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	req.Host = host + ":" + a.port
+	req.Header.Set("Content-Type", "application/json")
+	if origin != "" {
+		req.Header.Set("Origin", "http://"+origin+":"+a.port)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, strings.TrimSpace(string(body))
+}
 
 func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
@@ -151,6 +179,30 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		}
 	})
 
+	t.Run("its page for the browser frames only the artifact and serves nothing of the daemon", func(t *testing.T) {
+		host, page := hostOf(launcher.Artifact.ID), pageOf(launcher.Artifact.ID)
+		status, header, body := a.get(page, http.MethodGet, "/", nil)
+		policy := header.Get("Content-Security-Policy")
+		if status != http.StatusOK || !strings.Contains(body, "launcher") || !strings.Contains(policy, "frame-src http://"+host+":"+port+";") || !strings.Contains(policy, "frame-ancestors 'none'") || !strings.Contains(policy, "default-src 'none'") {
+			t.Fatalf("the page answered %d %q with policy %q, want launcher's page framing only http://%s:%s", status, body, policy, host, port)
+		}
+		status, header, body = a.get(host, http.MethodGet, "/pick/1", nil)
+		if status != http.StatusOK || !strings.HasPrefix(body, "<!doctype html><script>") || !strings.HasSuffix(body, "</script><p>launcher v1</p>") || header.Get("Content-Security-Policy") != artifactPolicy {
+			t.Fatalf("GET /pick/1 answered %d %q with policy %q, want version 1 with the pick layer after its doctype under the artifact policy", status, body, header.Get("Content-Security-Policy"))
+		}
+		for _, path := range []string{"/ws", "/mcp", "/health", "/agents", "/v/1", "/pick/1"} {
+			if status, _, body := a.get(page, http.MethodGet, path, nil); status == http.StatusOK || status == http.StatusSwitchingProtocols || strings.Contains(body, "launcher v") {
+				t.Errorf("GET %s on the page's address answered %d %q, want a refusal", path, status, body)
+			}
+		}
+		if status, _, _ := a.get(page, http.MethodPost, "/mcp", nil); status != http.StatusMethodNotAllowed {
+			t.Errorf("POST /mcp on the page's address answered %d, want 405", status)
+		}
+		if status, _ := a.commentFromPage(host, page, launcherComments[:1]); status != http.StatusMethodNotAllowed {
+			t.Errorf("POST /comment on the artifact's own address answered %d, want 405", status)
+		}
+	})
+
 	t.Run("the daemon refuses the artifact's origin", func(t *testing.T) {
 		status, _, _ := a.get("127.0.0.1", http.MethodGet, "/ws", map[string]string{
 			"Origin": "http://" + hostOf(launcher.Artifact.ID) + ":" + port, "Connection": "Upgrade", "Upgrade": "websocket",
@@ -216,6 +268,9 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		}
 		if status, _, _ := a.get(hostOf(launcher.Artifact.ID), http.MethodGet, "/v/1", nil); status != http.StatusGone {
 			t.Fatalf("a withdrawn artifact answered %d, want 410", status)
+		}
+		if status, _, _ := a.get(pageOf(launcher.Artifact.ID), http.MethodGet, "/", nil); status != http.StatusGone {
+			t.Fatalf("a withdrawn artifact's page answered %d, want 410", status)
 		}
 		var listed protocol.ArtifactListResult
 		if err := w.Client().RunCommand("artifact list", protocol.SessionID(agent), map[string]any{}, &listed); err != nil {

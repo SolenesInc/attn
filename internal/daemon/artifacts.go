@@ -46,7 +46,7 @@ const (
 var (
 	artifactNamePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`) })
 	artifactNameRun     = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^a-z0-9]+`) })
-	artifactHostPattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(art-[0-9a-z]+)\.localhost$`) })
+	artifactHostPattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(attn\.)?(art-[0-9a-z]+)\.localhost$`) })
 )
 
 type artifactChanged struct {
@@ -346,78 +346,101 @@ func (d *Daemon) runArtifactWithdraw(_ context.Context, c command.Caller, a comm
 	return protocol.ArtifactWithdrawResult{Artifact: artifactSummary(withdrawn)}, nil
 }
 
-func artifactHostID(host string) (string, bool) {
+func artifactHostID(host string) (id string, page bool, ok bool) {
 	match := artifactHostPattern().FindStringSubmatch(normalizeWSHost(host))
 	if match == nil {
-		return "", false
+		return "", false, false
 	}
-	return match[1], true
+	return match[2], match[1] != "", true
 }
 
 // artifactHosts answers an artifact's own address and hands every other request to next.
 func (d *Daemon) artifactHosts(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, ok := artifactHostID(r.Host)
+		id, page, ok := artifactHostID(r.Host)
 		switch {
 		case !ok:
 			next.ServeHTTP(w, r)
 		case d.enrollmentStatus().IsOutpost():
 			d.relayArtifactToHome(w, r)
 		default:
-			d.serveArtifact(w, r, id)
+			d.serveArtifactHost(w, r, id, page)
 		}
 	})
 }
 
-func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string) {
+func (d *Daemon) serveArtifactHost(w http.ResponseWriter, r *http.Request, id string, page bool) {
 	setNoStoreHeaders(w.Header())
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if r.URL.Path == "/favicon.ico" {
+	switch {
+	case r.URL.Path == "/favicon.ico":
 		w.WriteHeader(http.StatusNoContent)
-		return
+	case page:
+		d.serveArtifactPage(w, r, id)
+	default:
+		d.serveArtifact(w, r, id)
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		http.Error(w, "an artifact's address only serves the artifact", http.StatusMethodNotAllowed)
-		return
-	}
+}
+
+func (d *Daemon) servedArtifact(w http.ResponseWriter, id string) (store.Artifact, bool) {
 	if !d.on(setting.ArtifactsEnabled) {
 		http.Error(w, "artifacts are off: "+setting.ArtifactsEnabled.Refusal().Error(), http.StatusNotFound)
-		return
+		return store.Artifact{}, false
 	}
 	artifact, err := d.store.Artifact(id)
 	switch {
 	case errors.Is(err, store.ErrArtifactNotFound):
 		http.Error(w, "no artifact "+id, http.StatusNotFound)
-		return
+		return store.Artifact{}, false
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return store.Artifact{}, false
 	case !artifact.WithdrawnAt.IsZero():
 		http.Error(w, "artifact "+artifact.Name+" was withdrawn", http.StatusGone)
+		return store.Artifact{}, false
+	}
+	return artifact, true
+}
+
+func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "an artifact's address only serves the artifact", http.StatusMethodNotAllowed)
+		return
+	}
+	artifact, ok := d.servedArtifact(w, id)
+	if !ok {
 		return
 	}
 	version := artifact.Latest()
+	layered := false
 	switch {
 	case r.URL.Path == "/":
 	case r.URL.Path == "/events":
 		d.serveArtifactEvents(w, r, artifact.ID)
 		return
-	case strings.HasPrefix(r.URL.Path, "/v/"):
-		n, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/v/"))
-		var ok bool
+	default:
+		number, pinned := strings.CutPrefix(r.URL.Path, "/v/")
+		if !pinned {
+			number, layered = strings.CutPrefix(r.URL.Path, artifactPickPath)
+		}
+		if !pinned && !layered {
+			http.Error(w, "an artifact's address only serves the artifact", http.StatusNotFound)
+			return
+		}
+		n, err := strconv.Atoi(number)
 		if version, ok = artifact.Version(n); err != nil || !ok {
 			http.Error(w, fmt.Sprintf("artifact %s has versions 1 to %d", artifact.Name, len(artifact.Versions)), http.StatusNotFound)
 			return
 		}
-	default:
-		http.Error(w, "an artifact's address only serves the artifact", http.StatusNotFound)
-		return
 	}
 	body, err := os.ReadFile(artifactFile(artifact.ID, version.SHA256))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if layered {
+		body = withPickLayer(body)
 	}
 	w.Header().Set("Content-Security-Policy", artifactPolicy)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -618,8 +641,8 @@ func (d *Daemon) serveArtifactChannel(machine string, conn *bridge.Conn, incomin
 
 func (d *Daemon) serveArtifactForOutpost(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "close")
-	if id, ok := artifactHostID(r.Host); ok {
-		d.serveArtifact(w, r, id)
+	if id, page, ok := artifactHostID(r.Host); ok {
+		d.serveArtifactHost(w, r, id, page)
 		return
 	}
 	if r.Method != http.MethodPost || r.URL.Path != artifactPublishPath {
