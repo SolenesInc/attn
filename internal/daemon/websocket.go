@@ -1168,6 +1168,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleLiveDocRefine(client, msg.(*protocol.LiveDocRefineMessage))
 	case protocol.CmdLiveDocSuggestion:
 		d.handleLiveDocSuggestion(client, msg.(*protocol.LiveDocSuggestionMessage))
+	case protocol.CmdDocumentRefine:
+		d.handleDocumentRefine(client, msg.(*protocol.DocumentRefineMessage))
 	case protocol.CmdApprovePR:
 		d.handleApprovePRWS(client, msg.(*protocol.ApprovePRMessage))
 	case protocol.CmdMergePR:

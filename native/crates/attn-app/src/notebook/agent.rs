@@ -5,8 +5,8 @@
 
 use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotationAnchor, Session};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Inline, Stack};
-use attn_ui::system::{Button, Look, Size, Type, keycaps, words};
+use attn_ui::blocks::{Card, Inline, Standing};
+use attn_ui::system::{Button, Look, Radius, Size, Type, keycaps, raised, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 use rune_kit::{Menu, MenuItem, Placement, TextInput};
 
@@ -45,6 +45,7 @@ pub(crate) struct Agent {
 /// A comment being written on a passage.
 #[derive(Clone)]
 pub(crate) struct Comment {
+    pub(crate) range: std::ops::Range<usize>,
     anchor: MarkdownAnnotationAnchor,
     quote: String,
     pub(crate) words: TextEdit,
@@ -505,11 +506,14 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     editor.margin.control_focused = false;
     let text = editor.doc.text();
     let quote = quoted(text.get(range.clone()).unwrap_or_default());
-    let Some(anchor) = crate::markdown::anchor_in(&text, range) else {
+    let Some(anchor) = crate::markdown::anchor_in(&text, range.clone()) else {
         return false;
     };
+    editor.margin.comment_range = Some(range.clone());
+    editor.doc.set_track_edits(true);
     let agent = state.notebook.agents.entry(id.clone()).or_default();
     agent.comment = Some(Comment {
+        range,
         anchor,
         quote,
         words: TextEdit::default(),
@@ -585,20 +589,33 @@ fn persist_mark(
                 return;
             };
             let unpinned_open = state.notebook.surface(&answered).is_some_and(|s| !s.pinned);
+            let mut restored_range = None;
             if unpinned_open {
                 let agent = state.notebook.agents.entry(answered.clone()).or_default();
                 if agent.comment.is_none() {
+                    restored_range = restore.as_ref().map(|c| c.range.clone());
                     agent.comment = restore;
                 }
                 agent.sent = Some(Sent::Failed(why));
             } else {
                 if let Some(agent) = state.notebook.agents.get_mut(&answered) {
                     if agent.comment.is_none() {
+                        restored_range = restore.as_ref().map(|c| c.range.clone());
                         agent.comment = restore;
                     }
                     agent.sent = Some(Sent::Failed(why.clone()));
                 }
                 state.window.notify(why, tx);
+            }
+            if let Some(range) = restored_range
+                && let Some(Draft::Note(editor)) = state
+                    .notebook
+                    .surface_mut(&answered)
+                    .and_then(|s| s.open_mut())
+                    .map(|o| &mut o.draft)
+            {
+                editor.margin.comment_range = Some(range);
+                editor.doc.set_track_edits(true);
             }
             state.notebook.revision += 1;
         },
@@ -666,7 +683,7 @@ fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some(file) = file else {
         return;
     };
-    let written = agent.comment.take().expect("found above");
+    let mut written = agent.comment.take().expect("found above");
     agent.sent = None;
     if let Some(Draft::Note(editor)) = state
         .notebook
@@ -674,6 +691,9 @@ fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         .and_then(|s| s.open_mut())
         .map(|o| &mut o.draft)
     {
+        if let Some(range) = editor.margin.comment_range.take() {
+            written.range = range;
+        }
         let (a, b) = editor.doc.range();
         if a != b {
             editor.move_to(b, false);
@@ -738,13 +758,28 @@ fn cancel(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         agent.comment = None;
         agent.menu = false;
     }
+    if let Some(Draft::Note(editor)) = state
+        .notebook
+        .surface_mut(id)
+        .and_then(|s| s.open_mut())
+        .map(|o| &mut o.draft)
+    {
+        editor.margin.comment_range = None;
+    }
     state.notebook.revision += 1;
     back_to_the_note(state, &view::key(id, "editor"), tx);
 }
 
-/// The comment bar of surface `id`, over its status line.
-pub(crate) fn bar(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: &Tokens) -> El {
-    let (edited, keyed) = (id.clone(), id.clone());
+/// The inline floating comment popover of surface `id`, anchored directly beside its passage.
+pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: &Tokens) -> El {
+    let (edited, keyed, card_keyed, saved, cancelled, outside) = (
+        id.clone(),
+        id.clone(),
+        id.clone(),
+        id.clone(),
+        id.clone(),
+        id.clone(),
+    );
     let to = match name {
         Some(name) => format!("Comment to {name} on “{}”", comment.quote),
         None => format!("Comment on “{}”", comment.quote),
@@ -754,34 +789,74 @@ pub(crate) fn bar(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: &Tok
         .label(to.clone())
         .placeholder("Write a comment…")
         .on_edit(move |state: &mut State| {
-            &mut state
-                .notebook
+            let notebook = &mut state.notebook;
+            match notebook
                 .agents
                 .get_mut(&edited)
                 .and_then(|a| a.comment.as_mut())
-                .expect("the comment bar shows")
-                .words
+            {
+                Some(comment) => &mut comment.words,
+                None => {
+                    notebook.closed_input = TextEdit::default();
+                    &mut notebook.closed_input
+                }
+            }
         })
         .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
         .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| bar_key(state, &keyed, ev, tx))
         .build(attn_ui::kit(t));
-    Stack::tight()
-        .key(view::key(id, "comment"))
-        .w_full()
-        .child(
+    let cancel_btn = Button::new("Cancel")
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .trailing(keycaps(["Esc"], t))
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| cancel(state, &cancelled, tx))
+        .build(t)
+        .key(view::key(id, "comment.cancel"));
+    let add_btn = Button::new("Add note")
+        .size(Size::Compact)
+        .look(Look::Primary)
+        .disabled(comment.words.text.trim().is_empty())
+        .trailing(keycaps(["⏎"], t))
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| save_comment(state, &saved, tx))
+        .build(t)
+        .key(view::key(id, "comment.add"));
+    let card = Card::new(view::key(id, "comment"))
+        .standing(Standing::Picked)
+        .push(
             words(to, Type::Small, t.text_secondary)
                 .single_line()
                 .truncate(),
         )
-        .child(field)
-        .child(
+        .push(field)
+        .push(
             Inline::tight()
-                .child(keycaps(["⏎"], t))
-                .child(words("add note", Type::Small, t.text_tertiary))
-                .child(keycaps(["Esc"], t))
-                .child(words("cancel", Type::Small, t.text_tertiary))
-                .a11y_hidden(),
+                .w_full()
+                .justify_end()
+                .child(El::from(cancel_btn))
+                .child(El::from(add_btn)),
         )
+        .build(t)
+        .w_full()
+        .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift);
+            if plain && matches!(ev.key, Key::Escape) {
+                cancel(state, &card_keyed, tx);
+                return true;
+            }
+            false
+        })
+        .on_press_outside(move |state: &mut State, tx: &mut Tx| {
+            let empty = state
+                .notebook
+                .agents
+                .get(&outside)
+                .and_then(|a| a.comment.as_ref())
+                .is_some_and(|c| c.words.text.trim().is_empty());
+            if empty {
+                cancel(state, &outside, tx);
+            }
+        });
+    raised(card, Radius::Card, t)
 }
 
 fn bar_key(state: &mut State, id: &SurfaceId, ev: &KeyEvent, tx: &mut Tx) -> bool {

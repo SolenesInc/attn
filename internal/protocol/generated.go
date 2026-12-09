@@ -6509,6 +6509,46 @@ type DocumentQuery struct {
 	Sort *DocumentSort `json:"sort,omitempty,omitzero"`
 }
 
+type DocumentRefineMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action LiveDocRefineAction `json:"action"`
+
+	// After corresponds to the JSON schema field "after".
+	After string `json:"after"`
+
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *string `json:"ask,omitempty,omitzero"`
+
+	// Before corresponds to the JSON schema field "before".
+	Before string `json:"before"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Passage corresponds to the JSON schema field "passage".
+	Passage string `json:"passage"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type DocumentRefineResultMessage struct {
+	// Alternatives corresponds to the JSON schema field "alternatives".
+	Alternatives []string `json:"alternatives,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type DocumentRevision struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`

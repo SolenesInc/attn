@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6585c5415b26";
+pub const PROTOCOL_VERSION: &str = "942a7d7679fc";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5648,6 +5648,47 @@ pub struct DocumentQuery {
     pub namespace: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<DocumentSort>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocumentRefineMessage {
+    pub action: LiveDocRefineAction,
+    pub after: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    pub before: String,
+    pub cmd: String,
+    pub passage: String,
+    pub request_id: String,
+}
+
+impl DocumentRefineMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "document_refine".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocumentRefineResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternatives: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub ok: bool,
+    pub request_id: String,
+}
+
+impl DocumentRefineResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "document_refine_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocumentRevision {

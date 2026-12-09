@@ -223,23 +223,43 @@ impl Doc {
     /// Puts `text` where `a..b` was, keeping the ids of lines that stay; returns where it ends.
     fn splice(&mut self, a: Pos, b: Pos, text: &str) -> Pos {
         if self.track_edits.get() && !self.edits_overflow {
-            if self.edits.len() >= TRACKED_EDITS_CAP {
-                self.edits.clear();
-                self.edits_overflow = true;
+            let at = self.offset(a);
+            let del = if a.line == b.line {
+                b.col - a.col
             } else {
-                let at = self.offset(a);
-                let del = if a.line == b.line {
-                    b.col - a.col
+                (self.lines[a.line].len() - a.col)
+                    + 1
+                    + self.lines[a.line + 1..b.line]
+                        .iter()
+                        .map(|l| l.len() + 1)
+                        .sum::<usize>()
+                    + b.col
+            };
+            let ins = text.len();
+            let merged = if let Some(prev) = self.edits.last_mut() {
+                if del == 0 && at == prev.0 + prev.2 {
+                    prev.2 += ins;
+                    true
+                } else if ins == 0 && prev.2 == 0 && at + del == prev.0 {
+                    prev.0 = at;
+                    prev.1 += del;
+                    true
+                } else if ins == 0 && prev.2 == 0 && at == prev.0 {
+                    prev.1 += del;
+                    true
                 } else {
-                    (self.lines[a.line].len() - a.col)
-                        + 1
-                        + self.lines[a.line + 1..b.line]
-                            .iter()
-                            .map(|l| l.len() + 1)
-                            .sum::<usize>()
-                        + b.col
-                };
-                self.edits.push((at, del, text.len()));
+                    false
+                }
+            } else {
+                false
+            };
+            if !merged {
+                if self.edits.len() >= TRACKED_EDITS_CAP {
+                    self.edits.clear();
+                    self.edits_overflow = true;
+                } else {
+                    self.edits.push((at, del, ins));
+                }
             }
         }
         let head = self.lines[a.line][..a.col].to_owned();

@@ -1,31 +1,37 @@
-//! The margin beside a live note (D4): a card for each suggestion on the note, at the line its
-//! passage starts on, the details card of an edit to review, and the selection's chip that opens
-//! the refinements menu. A suggestion's card holds
-//! the keyboard when the user moves to it; while it does, its word diff shows in the text, Tab
-//! accepts it and Esc drops it. On a page too narrow for the margin the cards sit under the
-//! line their passage ends on.
+//! Margin and cursor-anchored overlays for a markdown note: persistent suggestion and attribution
+//! cards (in the right margin on wide pages, right-aligned below their passage when narrow), plus
+//! transient floating overlays anchored beside the active selection or caret (inline comment
+//! popover, Refine typed-ask popover, unified selection pill, and mark inspection card). A
+//! suggestion's card holds the keyboard when focused; while it does, its word diff shows in the
+//! text, Tab accepts it, and Esc drops it.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use attn_protocol::MarkdownAnnotation;
+use attn_protocol::{DocumentRefineMessage, DocumentRefineResultMessage, MarkdownAnnotation};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Card, Inline, Stack, Standing, Toolbar};
+use attn_ui::blocks::{Card, Inline, Standing, Toolbar};
 use attn_ui::system::{
-    Button, IconSize, Look, Reading, Size, Type, icon_button, keycaps, words, written_as,
+    Button, IconSize, Look, Radius, Reading, Size, Type, icon_button, keycaps, raised, words,
+    written_as,
 };
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, text};
+use rune::{Align, El, Key, KeyEvent, Side, TextEdit, Tx, col, el, text};
 use rune_kit::{Menu, MenuItem, Placement, Spinner, TextInput};
 
 use super::markdown::Shown;
-use super::{Editor, Pos};
+use super::{Editor, Kind, Pos};
 use crate::State;
-use crate::notebook::live::{AuthorKind, Splice, Suggestion, SuggestionMode, SuggestionState};
+use crate::notebook::live::{
+    Author, AuthorKind, Splice, Suggestion, SuggestionMode, SuggestionState,
+};
+use crate::requests::Answer;
 
-/// How wide a margin card stands, and how far right of the text the margin sits; a page with
-/// less room than both beside the text shows its cards under their lines.
+/// How wide a margin card stands, and how far right of the text the margin sits.
 pub(crate) const CARD_W: f32 = 280.0;
 pub(crate) const CARD_GAP: f32 = 32.0;
+const MARK_CARD_W: f32 = 260.0;
+const OVERLAY_EDGE: f32 = 8.0;
+const POPUP_GAP: f32 = 6.0;
 /// The room between two cards the margin stacks.
 const STACK_GAP: f32 = 8.0;
 /// How tall a card stands before it has been laid out: a head, two lines and its actions.
@@ -115,12 +121,16 @@ pub(crate) enum SelectionMenu {
 /// The margin of a live note's editor.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Margin {
-    /// The note is live: its selection can be refined.
+    /// The note is live: suggestions route through the daemon's live document.
     pub(crate) live: bool,
     /// The note's suggestions where they stand in the editor's text, in text order.
     pub(crate) suggestions: Vec<Suggestion>,
     /// The alternative each card shows, by suggestion; the first when it has none here.
     picked: BTreeMap<String, usize>,
+    /// Active non-live suggestion request generation tokens, keyed by suggestion id.
+    local_runs: BTreeMap<String, u64>,
+    /// Live byte span of an open inline comment popover on this editor, shifted across edits.
+    pub(crate) comment_range: Option<Range<usize>>,
     /// The suggestion whose card holds the keyboard.
     pub(crate) focused: Option<String>,
     pub(crate) menu: Option<SelectionMenu>,
@@ -188,6 +198,61 @@ impl Margin {
             asking.range = splices
                 .iter()
                 .fold(asking.range.clone(), crate::notebook::live::range_through);
+        }
+    }
+
+    pub(crate) fn tracks_edits(&self) -> bool {
+        self.comment_range.is_some()
+            || (!self.live && (!self.suggestions.is_empty() || self.asking.is_some()))
+    }
+
+    /// Shifts ephemeral non-live suggestions, any open ask prompt, and any open comment popover
+    /// anchor across edits, snapping clamped fallback offsets to UTF-8 boundaries on overflow.
+    pub(crate) fn carry_edits(
+        &mut self,
+        edits: Option<&[(usize, usize, usize)]>,
+        snap: impl Fn(usize) -> usize,
+    ) {
+        if !self.tracks_edits() {
+            return;
+        }
+        let track_local = !self.live && (!self.suggestions.is_empty() || self.asking.is_some());
+        let Some(edits) = edits else {
+            if let Some(range) = self.comment_range.as_mut() {
+                range.start = snap(range.start);
+                range.end = snap(range.end).max(range.start);
+            }
+            if track_local {
+                self.asking = None;
+                for s in &mut self.suggestions {
+                    s.start = snap(s.start);
+                    s.end = snap(s.end).max(s.start);
+                    if matches!(s.state, SuggestionState::Pending | SuggestionState::Ready) {
+                        s.state = SuggestionState::Stale;
+                    }
+                }
+            }
+            return;
+        };
+        for &(at, del, ins) in edits {
+            if let Some(range) = self.comment_range.as_mut() {
+                *range = crate::notebook::live::range_through_edit(range.clone(), at, del, ins);
+            }
+            if track_local {
+                if let Some(asking) = self.asking.as_mut() {
+                    asking.range = crate::notebook::live::range_through_edit(
+                        asking.range.clone(),
+                        at,
+                        del,
+                        ins,
+                    );
+                }
+                let carried = std::mem::take(&mut self.suggestions)
+                    .into_iter()
+                    .map(|s| s.through_edit(at, del, ins))
+                    .collect();
+                self.suggestions = carried;
+            }
         }
     }
 
@@ -281,7 +346,7 @@ fn ask_key(editor: &str) -> String {
 /// Whether element `focused` stands in the margin of the editor keyed `editor`: a card, a part
 /// of one, or the selection's chip. Their keys are theirs, never the note's.
 pub(crate) fn holds(editor: &str, focused: &str) -> bool {
-    focused.strip_prefix(editor).is_some_and(|rest| {
+    let in_editor = focused.strip_prefix(editor).is_some_and(|rest| {
         [
             ".review",
             ".suggestion.",
@@ -294,11 +359,16 @@ pub(crate) fn holds(editor: &str, focused: &str) -> bool {
         ]
         .iter()
         .any(|p| rest.starts_with(p))
-    })
+    });
+    let in_comment = editor
+        .strip_suffix(".editor")
+        .and_then(|surface| focused.strip_prefix(surface))
+        .is_some_and(|rest| rest == ".comment" || rest.starts_with(".comment."));
+    in_editor || in_comment
 }
 
 /// Whether the editor's page leaves room for the margin beside the text.
-pub(crate) fn beside(editor: &Editor) -> bool {
+fn beside(editor: &Editor) -> bool {
     editor.gutter >= CARD_W + CARD_GAP
 }
 
@@ -306,11 +376,12 @@ pub(crate) fn beside(editor: &Editor) -> bool {
 struct Placed {
     key: String,
     anchor: usize,
+    under: usize,
     focused: bool,
     el: El,
 }
 
-/// The line a passage of `range` ends on, which a card sits under on a narrow page.
+/// The line a passage of `range` ends on.
 fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
     let end = editor.doc.pos(range.end);
     match end.col {
@@ -319,74 +390,29 @@ fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
     }
 }
 
-fn cards(
-    editor: &Editor,
-    key: &str,
-    active_mark: Option<(usize, &MarkdownAnnotation)>,
-    only_under: Option<usize>,
-    now_ms: i64,
-    t: &Tokens,
-) -> Vec<Placed> {
-    let keep = |under: usize| only_under.is_none_or(|line| line == under);
+fn persistent_cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<Placed> {
     let margin = &editor.margin;
     let mut placed: Vec<Placed> = margin
         .suggestions
         .iter()
-        .filter_map(|s| {
+        .map(|s| {
             let range = s.start..s.end.max(s.start);
-            let under = last_line(editor, &range);
-            keep(under).then(|| Placed {
+            Placed {
                 key: card_key(key, &s.id),
                 anchor: editor.doc.pos(range.start).line,
+                under: last_line(editor, &range),
                 focused: margin.focused.as_deref() == Some(s.id.as_str()),
                 el: card(editor, key, s, t),
-            })
+            }
         })
         .collect();
-    if let Some(asking) = margin.asking.as_ref().filter(|a| a.of.is_none()) {
-        let under = last_line(editor, &asking.range);
-        if keep(under) {
-            placed.push(Placed {
-                key: ask_key(key),
-                anchor: editor.doc.pos(asking.range.start).line,
-                focused: true,
-                el: ask_card(key, None, asking, t),
-            });
-        }
-    } else if let Some(range) = selected_range(editor)
-        .filter(|_| editor.focused || margin.control_focused || margin.menu.is_some())
-    {
-        let under = last_line(editor, &range);
-        if keep(under) {
-            placed.push(Placed {
-                key: chip_key(key),
-                anchor: editor.doc.pos(range.start).line,
-                focused: true,
-                el: chip(
-                    key,
-                    editor.margin.live,
-                    editor.margin.menu == Some(SelectionMenu::Labels),
-                    t,
-                ),
-            });
-        }
-    } else if let Some((line, mark)) = active_mark
-        && keep(line)
-    {
-        placed.push(Placed {
-            key: mark_card_key(key, &mark.id),
-            anchor: line,
-            focused: false,
-            el: mark_card(key, mark, t),
-        });
-    }
     if editor.attribution.carded(editor).is_some()
         && let Some((line, el)) = super::attribution::card(editor, key, now_ms, t)
-        && keep(line)
     {
         placed.push(Placed {
             key: super::attribution::card_key(key),
             anchor: line,
+            under: line,
             focused: editor.attribution.chosen.is_some(),
             el,
         });
@@ -415,12 +441,6 @@ pub(crate) fn selected_range(editor: &Editor) -> Option<Range<usize>> {
     (!range.is_empty()).then_some(range)
 }
 
-/// The selection, in bytes of the editor's text, when the note is live and something is
-/// selected.
-fn selection(editor: &Editor) -> Option<Range<usize>> {
-    editor.margin.live.then(|| selected_range(editor)).flatten()
-}
-
 /// The tops of cards of `heights` anchored at `anchors`, in order: each at its anchor unless
 /// the card above reaches it, then just under that card. The focused card stays at its anchor
 /// and pushes the cards above it up.
@@ -444,29 +464,38 @@ fn stack(anchors: &[f32], heights: &[f32], focused: Option<usize>) -> Vec<f32> {
     tops
 }
 
-/// The margin column right of the text of the editor keyed `key`, when its page leaves room,
-/// and after the text the room its lowest card reaches past it, so the page scrolls to that card.
-pub(crate) fn column(
-    editor: &Editor,
-    key: &str,
-    active_mark: Option<(usize, &MarkdownAnnotation)>,
-    now_ms: i64,
-    t: &Tokens,
-) -> Vec<El> {
-    if !beside(editor) {
-        return Vec::new();
-    }
-    let placed = cards(editor, key, active_mark, None, now_ms, t);
+/// Persistent suggestion and attribution cards rendered outside virtual-row flow: in the right
+/// margin on wide pages, and right-aligned below their passage on narrow pages.
+pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<El> {
+    let placed = persistent_cards(editor, key, now_ms, t);
     if placed.is_empty() {
         return Vec::new();
     }
-    let top = rune::memo::layout_with(&format!("{key}.rows"), |r| r[1]).unwrap_or(0.0);
+    let wide = beside(editor);
+    let [top, width] = rune::memo::layout_with(key, |r| [r[1], r[2]])
+        .unwrap_or([0.0, editor.page_width.max(editor.width)]);
     let anchors: Vec<f32> = placed
         .iter()
         .map(|p| {
-            let line = format!("{key}.line.{}", editor.doc.id(p.anchor));
-            rune::memo::layout_with(&line, |r| r[1])
-                .map_or(p.anchor as f32 * editor.row_height(p.anchor), |y| y - top)
+            let row = if wide { p.anchor } else { p.under };
+            let line = format!("{key}.line.{}", editor.doc.id(row));
+            rune::memo::layout(&line).map_or_else(
+                || {
+                    let y = row as f32 * editor.row_height(row);
+                    if wide {
+                        y
+                    } else {
+                        y + editor.row_height(row) + POPUP_GAP
+                    }
+                },
+                |r| {
+                    if wide {
+                        r[1] - top
+                    } else {
+                        r[1] - top + r[3] + POPUP_GAP
+                    }
+                },
+            )
         })
         .collect();
     let heights: Vec<f32> = placed
@@ -477,19 +506,26 @@ pub(crate) fn column(
     let lowest = tops
         .iter()
         .zip(&heights)
-        .map(|(top, h)| top + h)
+        .map(|(y, h)| y + h)
         .fold(0.0, f32::max);
     let text = rune::memo::layout_with(&format!("{key}.rows"), |r| r[3]).unwrap_or(0.0);
+    let x = if wide {
+        editor.gutter + editor.width + CARD_GAP
+    } else {
+        (width - CARD_W - OVERLAY_EDGE).max(OVERLAY_EDGE)
+    };
     let column = col()
         .key(format!("{key}.margin"))
-        .absolute(editor.gutter + editor.width + CARD_GAP, 0.0)
+        .absolute(x, 0.0)
         .w(CARD_W)
-        .children(
-            placed
-                .into_iter()
-                .zip(tops)
-                .map(|(p, top)| p.el.absolute(0.0, top).w(CARD_W)),
-        );
+        .children(placed.into_iter().zip(tops).map(|(p, y)| {
+            let card = if wide {
+                p.el
+            } else {
+                raised(p.el, Radius::Card, t)
+            };
+            card.absolute(0.0, y).w(CARD_W)
+        }));
     let reach = el()
         .key(format!("{key}.margin.reach"))
         .w_full()
@@ -498,29 +534,79 @@ pub(crate) fn column(
     vec![column, reach]
 }
 
-/// The cards that sit under line `line` of the editor keyed `key`, on a page too narrow for
-/// the margin.
-pub(crate) fn under(
+fn anchor_box(editor: &Editor, key: &str, range: &Range<usize>) -> (f32, f32, f32) {
+    let line = last_line(editor, range);
+    let end = editor.doc.pos(range.end);
+    let end_col = if end.line == line {
+        end.col
+    } else {
+        editor.doc.line(line).len()
+    };
+    let [tb_x, tb_y] = rune::memo::layout_with(key, |r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
+    let rows_x = rune::memo::layout_with(&format!("{key}.rows"), |r| r[0])
+        .map_or(editor.gutter, |x| x - tb_x);
+    let line_key = format!("{key}.line.{}", editor.doc.id(line));
+    let ly = rune::memo::layout_with(&line_key, |r| r[1])
+        .map_or_else(|| line as f32 * editor.row_height(line), |y| y - tb_y);
+    let active = editor.active(line);
+    let caret = editor.rect_at(Pos::new(line, end_col));
+    let pad_top = editor.row_vertical_pad(line).0;
+    let x = rows_x + editor.row_x_origin(line, active) + caret[0];
+    let y_top = ly + pad_top + caret[1];
+    let line_h = caret[3].max(Reading::Text.written().line_px());
+    (x, y_top, line_h)
+}
+
+/// Active transient overlay anchored beside the cursor or selection, out of document flow:
+/// comment popover, Refine typed-ask popover, unified selection pill (after pointer release), or
+/// caret-inside-mark inspection card.
+pub(crate) fn floating(
     editor: &Editor,
     key: &str,
-    line: usize,
-    active_mark: Option<(usize, &MarkdownAnnotation)>,
-    now_ms: i64,
+    scroll_key: &str,
+    active_mark: Option<&MarkdownAnnotation>,
+    comment: Option<(Range<usize>, El)>,
     t: &Tokens,
-) -> Option<El> {
-    if beside(editor) {
-        return None;
-    }
-    let here: Vec<El> = cards(editor, key, active_mark, Some(line), now_ms, t)
-        .into_iter()
-        .map(|p| p.el.w_full().max_w(CARD_W * 1.5))
-        .collect();
-    (!here.is_empty()).then(|| {
-        Stack::loose()
-            .key(format!("{key}.under.{line}"))
-            .w_full()
-            .children(here)
-    })
+) -> Vec<El> {
+    let margin = &editor.margin;
+    let (range, fixed_w, content) = if let Some((range, el)) = comment {
+        (range, Some(CARD_W), el)
+    } else if let Some(asking) = margin.asking.as_ref().filter(|a| a.of.is_none()) {
+        let el = raised(
+            track_control_focus(ask_card(key, None, asking, t), key),
+            Radius::Card,
+            t,
+        );
+        (asking.range.clone(), Some(CARD_W), el)
+    } else if !editor.dragging
+        && let Some(range) = selected_range(editor)
+            .filter(|_| editor.focused || margin.control_focused || margin.menu.is_some())
+    {
+        let el = chip(key, margin.menu == Some(SelectionMenu::Labels), t);
+        (range, None, el)
+    } else if let Some(mark) = active_mark {
+        let at = editor.doc.offset(editor.doc.caret);
+        let el = raised(mark_card(key, mark, t), Radius::Card, t);
+        (at..at, Some(MARK_CARD_W), el)
+    } else {
+        return Vec::new();
+    };
+    let (x, y_top, line_h) = anchor_box(editor, key, &range);
+    let anchor_key = format!("{key}.overlay.anchor");
+    let anchor = el()
+        .key(anchor_key.clone())
+        .absolute(x, y_top)
+        .w(1.0)
+        .h(line_h)
+        .inert();
+    let positioned = content
+        .anchored(anchor_key, Side::Top, Align::Center, POPUP_GAP)
+        .anchored_in(scroll_key);
+    let positioned = match fixed_w {
+        Some(w) => positioned.w(w),
+        None => positioned,
+    };
+    vec![anchor, positioned]
 }
 
 fn track_control_focus(el: El, key: &str) -> El {
@@ -583,11 +669,27 @@ fn mark_card(key: &str, mark: &MarkdownAnnotation, t: &Tokens) -> El {
     )
 }
 
-fn chip(key: &str, live: bool, picking: bool, t: &Tokens) -> El {
+fn chip(key: &str, picking: bool, t: &Tokens) -> El {
     let tool = |part: &str, glyph: attn_ui::Glyph, label: &str| {
         icon_button(format!("{key}.{part}"), label, glyph, IconSize::Small).size(Size::Compact)
     };
-    let (deleted, commented, picked) = (key.to_owned(), key.to_owned(), key.to_owned());
+    let (opened, deleted, commented, picked) = (
+        key.to_owned(),
+        key.to_owned(),
+        key.to_owned(),
+        key.to_owned(),
+    );
+    let refine: El = El::from(
+        Button::new("Refine")
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .trailing(keycaps([refine_keys()], t))
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                open_menu(state, &opened, tx);
+            })
+            .build(t),
+    )
+    .key(format!("{key}.refine.button"));
     let mut actions: Vec<El> = vec![
         tool(
             "delete-chip",
@@ -643,32 +745,15 @@ fn chip(key: &str, live: bool, picking: bool, t: &Tokens) -> El {
                 .into(),
         );
     }
-    let bar = Inline::tight().child(
+    let bar = raised(
         Toolbar::new(format!("{key}.annotate"), "Annotate selection")
+            .group(vec![refine])
             .group(actions)
             .build(t),
+        Radius::Control,
+        t,
     );
-    if !live {
-        return track_control_focus(bar.key(chip_key(key)), key);
-    }
-    let opened = key.to_owned();
-    let refine = Inline::tight().child(
-        El::from(
-            Button::new("Refine")
-                .size(Size::Compact)
-                .look(Look::Quiet)
-                .trailing(keycaps([refine_keys()], t))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    open_menu(state, &opened, tx);
-                })
-                .build(t),
-        )
-        .key(format!("{key}.refine.button")),
-    );
-    track_control_focus(
-        Stack::tight().child(bar).child(refine).key(chip_key(key)),
-        key,
-    )
+    track_control_focus(Inline::tight().child(bar).key(chip_key(key)), key)
 }
 
 fn toggle_label_picker(state: &mut State, key: &str, tx: &mut Tx) {
@@ -703,12 +788,12 @@ pub(crate) fn is_refine_key(ev: &KeyEvent) -> bool {
 }
 
 /// Opens the refinements menu over the selection of the editor keyed `key`. False when nothing
-/// in a live note is selected.
+/// is selected.
 pub(crate) fn open_menu(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
         return false;
     };
-    if selection(editor).is_none() {
+    if selected_range(editor).is_none() {
         return false;
     }
     editor.margin.menu = Some(SelectionMenu::Refine);
@@ -734,17 +819,291 @@ fn run(state: &mut State, key: &str, how: Refinement, ask: String, tx: &mut Tx) 
     };
     let range = match editor.margin.asking.take() {
         Some(asking) => Some(asking.range),
-        None => selection(editor),
+        None => selected_range(editor),
     };
     editor.margin.menu = None;
     editor.margin.control_focused = false;
+    let is_live = editor.margin.live;
     if let Some(range) = range {
         let end = editor.doc.pos(range.end);
         editor.move_to(end, false);
-        crate::notebook::live_docs::refine(state, key, range, how, ask);
+        if is_live {
+            crate::notebook::live_docs::refine(state, key, range, how, ask);
+        } else {
+            local_refine(state, key, range, how, ask, tx);
+        }
     }
     state.notebook.revision += 1;
     crate::notebook::back_to_the_note(state, key, tx);
+}
+
+fn surrounding_paragraphs(text: &str, start: usize, end: usize) -> (String, String) {
+    let from = text[..start].rfind("\n\n").unwrap_or(0);
+    let prev = text[..from].rfind("\n\n").unwrap_or(0);
+    let before = text[prev..from].trim().to_owned();
+    let after = match text[end..].find("\n\n") {
+        None => String::new(),
+        Some(rel) => {
+            let rest = text[end + rel..].trim_start_matches('\n');
+            let cut = rest.find("\n\n").unwrap_or(rest.len());
+            rest[..cut].trim().to_owned()
+        }
+    };
+    (before, after)
+}
+
+struct LocalRefine {
+    id: String,
+    run_id: u64,
+    how: Refinement,
+    ask: String,
+    before: String,
+    passage: String,
+    after: String,
+}
+
+fn send_local_refine(state: &mut State, key: &str, req: LocalRefine, tx: &mut Tx) {
+    let LocalRefine {
+        id,
+        run_id,
+        how,
+        ask,
+        before,
+        passage,
+        after,
+    } = req;
+    let editor_key = key.to_owned();
+    let ask_opt = (how == Refinement::Ask).then_some(ask);
+    state.ask(
+        move |request_id| DocumentRefineMessage {
+            request_id,
+            action: how.wire().to_owned(),
+            ask: ask_opt,
+            before,
+            passage,
+            after,
+            ..DocumentRefineMessage::new()
+        },
+        move |state, answer, _| {
+            let Some(editor) = crate::notebook::editor_of_mut(state, &editor_key) else {
+                return;
+            };
+            if editor.margin.local_runs.get(&id).copied() != Some(run_id) {
+                return;
+            }
+            editor.margin.local_runs.remove(&id);
+            let Some(s) = editor.margin.suggestions.iter_mut().find(|s| s.id == id) else {
+                return;
+            };
+            let parsed = match answer {
+                Answer::Reply(reply) => {
+                    serde_json::from_value::<DocumentRefineResultMessage>(reply.body).map_or_else(
+                        |_| Err("unexpected refine reply".to_owned()),
+                        |msg| {
+                            if msg.ok {
+                                let alts = msg.alternatives.unwrap_or_default();
+                                if alts.is_empty() {
+                                    Err("the model answered no alternative".to_owned())
+                                } else {
+                                    Ok(alts)
+                                }
+                            } else {
+                                Err(msg
+                                    .error
+                                    .unwrap_or_else(|| "could not refine passage".to_owned()))
+                            }
+                        },
+                    )
+                }
+                _ => Err("disconnected while refining".to_owned()),
+            };
+            match parsed {
+                Ok(alternatives) => {
+                    s.alternatives = alternatives;
+                    if s.state == SuggestionState::Pending {
+                        s.state = SuggestionState::Ready;
+                    }
+                }
+                Err(why) => {
+                    s.state = SuggestionState::Failed;
+                    s.error = why;
+                }
+            }
+            state.notebook.revision += 1;
+        },
+        tx,
+    );
+}
+
+fn local_refine(
+    state: &mut State,
+    key: &str,
+    range: Range<usize>,
+    how: Refinement,
+    ask: String,
+    tx: &mut Tx,
+) {
+    if range.is_empty() {
+        return;
+    }
+    state.notebook.next_local_refine += 1;
+    let seq = state.notebook.next_local_refine;
+    let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
+        return;
+    };
+    let text = editor.doc.text();
+    let Some(passage) = text.get(range.clone()).map(str::to_owned) else {
+        return;
+    };
+    let (before, after) = surrounding_paragraphs(&text, range.start, range.end);
+    let id = format!("local-{seq}");
+    let ask = ask.trim().to_owned();
+    let suggestion = Suggestion {
+        id: id.clone(),
+        edit: id.clone(),
+        author: Author {
+            kind: AuthorKind::Refine,
+            session_id: String::new(),
+            name: String::new(),
+            harness: String::new(),
+            model_call: String::new(),
+        },
+        action: how.wire().to_owned(),
+        ask: ask.clone(),
+        start: range.start,
+        end: range.end,
+        asked: passage.clone(),
+        state: SuggestionState::Pending,
+        alternatives: Vec::new(),
+        error: String::new(),
+        mode: how.mode(),
+    };
+    editor.margin.suggestions.push(suggestion);
+    editor.margin.suggestions.sort_by_key(|s| (s.start, s.end));
+    editor.margin.local_runs.insert(id.clone(), seq);
+    editor.doc.set_track_edits(true);
+    send_local_refine(
+        state,
+        key,
+        LocalRefine {
+            id,
+            run_id: seq,
+            how,
+            ask,
+            before,
+            passage,
+            after,
+        },
+        tx,
+    );
+}
+
+fn local_act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
+    let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
+        return;
+    };
+    match what {
+        Act::Dismiss => {
+            editor.margin.suggestions.retain(|s| s.id != id);
+            editor.margin.picked.remove(id);
+            editor.margin.local_runs.remove(id);
+        }
+        Act::Retry(new_ask) => {
+            let text = editor.doc.text();
+            let Some(idx) = editor.margin.suggestions.iter().position(|s| s.id == id) else {
+                return;
+            };
+            let range = editor.margin.suggestions[idx].start..editor.margin.suggestions[idx].end;
+            let Some(passage) = (range.start < range.end)
+                .then(|| text.get(range.clone()).map(str::to_owned))
+                .flatten()
+            else {
+                state
+                    .window
+                    .notify("Its passage is gone; select the text again".to_owned(), tx);
+                return;
+            };
+            let run_id = {
+                state.notebook.next_local_refine += 1;
+                state.notebook.next_local_refine
+            };
+            let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
+                return;
+            };
+            let s = &mut editor.margin.suggestions[idx];
+            if let Some(ask) = new_ask.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+                s.action = Refinement::Ask.wire().to_owned();
+                s.ask = ask.to_owned();
+                s.mode = SuggestionMode::Replace;
+            }
+            let how = Refinement::of(&s.action).unwrap_or(Refinement::Ask);
+            let ask = s.ask.clone();
+            s.asked = passage.clone();
+            s.state = SuggestionState::Pending;
+            s.alternatives.clear();
+            s.error.clear();
+            editor.margin.local_runs.insert(id.to_owned(), run_id);
+            let (before, after) = surrounding_paragraphs(&text, range.start, range.end);
+            send_local_refine(
+                state,
+                key,
+                LocalRefine {
+                    id: id.to_owned(),
+                    run_id,
+                    how,
+                    ask,
+                    before,
+                    passage,
+                    after,
+                },
+                tx,
+            );
+        }
+        Act::Accept(picked) => {
+            let Some(s) = editor
+                .margin
+                .suggestions
+                .iter()
+                .find(|s| s.id == id)
+                .cloned()
+            else {
+                return;
+            };
+            let Some(alt) = (s.state == SuggestionState::Ready)
+                .then(|| s.alternatives.get(picked).cloned())
+                .flatten()
+            else {
+                return;
+            };
+            let total = editor.doc.offset(editor.doc.end());
+            if s.start > s.end || s.end > total {
+                return;
+            }
+            match s.mode {
+                SuggestionMode::Replace => {
+                    let from = editor.doc.pos(s.start);
+                    let to = editor.doc.pos(s.end);
+                    editor.doc.select(from, to);
+                    editor.doc.replace(&alt, Kind::Other, tx.clock());
+                }
+                SuggestionMode::InsertAfter => {
+                    let end_line = editor.doc.pos(s.end).line;
+                    let line_end = Pos::new(end_line, editor.doc.line(end_line).len());
+                    editor.doc.select(line_end, line_end);
+                    editor.doc.replace(
+                        &format!("\n\n{}", alt.trim_end_matches('\n')),
+                        Kind::Other,
+                        tx.clock(),
+                    );
+                }
+            }
+            editor.margin.suggestions.retain(|o| o.id != id);
+            editor.margin.picked.remove(id);
+            editor.margin.local_runs.remove(id);
+            editor.refresh();
+            crate::notebook::edited_editor(state, key, tx);
+        }
+    }
 }
 
 /// Starts a typed ask of the selection of the editor keyed `key`, or new words for suggestion
@@ -761,7 +1120,7 @@ fn start_ask(state: &mut State, key: &str, of: Option<String>, tx: &mut Tx) {
             (s.start..s.end, s.ask.clone())
         }
         None => {
-            let Some(range) = selection(editor) else {
+            let Some(range) = selected_range(editor) else {
                 return;
             };
             (range, String::new())
@@ -774,6 +1133,9 @@ fn start_ask(state: &mut State, key: &str, of: Option<String>, tx: &mut Tx) {
         range,
         words: TextEdit::new(&words),
     });
+    if !editor.margin.live {
+        editor.doc.set_track_edits(true);
+    }
     state.notebook.revision += 1;
     tx.focus_when_shown(ask_key(key), false);
 }
@@ -856,7 +1218,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
         let closed = key.clone();
         let menu = Refinement::NAMED.into_iter().map(item).chain([ask]).fold(
             Menu::new(format!("{key}.refine.menu"))
-                .anchor(chip_key(&key))
+                .anchor(format!("{key}.refine.button"))
                 .placement(Placement::BottomStart)
                 .label("Refine the selection")
                 .open(true)
@@ -1099,13 +1461,19 @@ fn pick(state: &mut State, key: &str, id: &str, by: isize) {
 /// keyboard back to the text.
 fn act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
     let leaves = matches!(what, Act::Accept(_) | Act::Dismiss);
+    let mut is_live = false;
     if let Some(editor) = crate::notebook::editor_of_mut(state, key) {
+        is_live = editor.margin.live;
         editor.margin.asking = None;
         if leaves && editor.margin.focused.as_deref() == Some(id) {
             editor.margin.focused = None;
         }
     }
-    crate::notebook::live_docs::act(state, key, id, what);
+    if is_live {
+        crate::notebook::live_docs::act(state, key, id, what);
+    } else {
+        local_act(state, key, id, what, tx);
+    }
     state.notebook.revision += 1;
     if leaves {
         crate::notebook::back_to_the_note(state, key, tx);
@@ -1123,8 +1491,19 @@ fn ask_card(key: &str, of: Option<&str>, asking: &Asking, t: &Tokens) -> El {
         .label("Ask for the passage")
         .placeholder("Ask for this passage…")
         .on_edit(move |state: &mut State| {
-            let editor = crate::notebook::editor_of_mut(state, &edit_key).expect("the ask shows");
-            &mut editor.margin.asking.as_mut().expect("the ask shows").words
+            if crate::notebook::editor_of(state, &edit_key)
+                .is_some_and(|editor| editor.margin.asking.is_some())
+            {
+                return &mut crate::notebook::editor_of_mut(state, &edit_key)
+                    .expect("checked above")
+                    .margin
+                    .asking
+                    .as_mut()
+                    .expect("checked above")
+                    .words;
+            }
+            state.notebook.closed_input = TextEdit::default();
+            &mut state.notebook.closed_input
         })
         .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
         .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {

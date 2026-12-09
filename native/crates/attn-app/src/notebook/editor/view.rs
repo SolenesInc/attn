@@ -38,35 +38,54 @@ pub(crate) type Access = for<'a> fn(&'a mut State, &str) -> Option<&'a mut Edito
 /// How the editor finds itself in the window's state to build a row.
 pub(crate) type Read = for<'a> fn(&'a State, &str) -> Option<&'a Editor>;
 
+/// Active review-draft inputs supplied to [`view`]: document URI, pending draft, glowing mark ID,
+/// and an optional floating inline comment popover `(range, element)`.
+pub(crate) type ReviewInputs<'a> = (
+    Option<&'a str>,
+    Option<&'a crate::markdown::drafts::Draft>,
+    Option<&'a str>,
+    Option<(std::ops::Range<usize>, El)>,
+);
+
+/// Clears active editor interaction state when a primary press lands outside its scroll pane.
+pub(crate) fn press_outside(state: &mut State, key: &str, access: Access, tx: &mut Tx) {
+    let mine = tx.focused() == Some(key);
+    if let Some(editor) = access(state, key)
+        && (editor.focused || editor.dragging || editor.editing_block.is_some())
+    {
+        editor.focused = false;
+        editor.dragging = false;
+        editor.drag_marks = None;
+        editor.editing_block = None;
+        editor.preedit = None;
+        if mine {
+            tx.blur();
+        }
+        state.notebook.revision += 1;
+    }
+}
+
 /// The editor keyed `key`, labelled `label` for assistive technology, its lines at the
 /// manuscript's measure centred across the page, hanging the caret's marks in the gutter when the
 /// page leaves one. Rows build only near the viewport, each keyed by its line's id so a row keeps
 /// its layout while lines come and go.
 pub(crate) fn view(
     editor: &Editor,
-    key: &str,
+    (key, scroll_key): (&str, &str),
     label: &str,
     (read, access): (Read, Access),
-    (file_uri, draft, glow, has_comment): (
-        Option<&str>,
-        Option<&crate::markdown::drafts::Draft>,
-        Option<&str>,
-        bool,
-    ),
+    (file_uri, draft, glow, comment): ReviewInputs<'_>,
     now_ms: i64,
     t: &Tokens,
 ) -> El {
+    let has_comment = comment.is_some();
     let caret_mark_id = editor.mark_at_caret(draft);
-    let active_mark = draft.zip(caret_mark_id.as_deref()).and_then(|(d, id)| {
-        d.marks
-            .iter()
-            .find(|m| m.id == id)
-            .map(|m| (editor.doc.caret.line, m))
-    });
+    let active_mark = draft
+        .zip(caret_mark_id.as_deref())
+        .and_then(|(d, id)| d.marks.iter().find(|m| m.id == id));
     let match_lines = editor.find_match_lines();
     let row_uri = file_uri.map(str::to_owned);
-    let row_glow = glow.map(str::to_owned).or_else(|| caret_mark_id.clone());
-    let row_caret_mark = caret_mark_id;
+    let row_glow = glow.map(str::to_owned).or(caret_mark_id);
     let (row_key, build_key) = (key.to_owned(), key.to_owned());
     let ids = editor.doc.ids();
     let tokens = *t;
@@ -107,25 +126,6 @@ pub(crate) fn view(
                         doc: doc.as_ref(),
                     };
                     let line = format!("{build_key}.line.{}", editor.doc.id(i));
-                    let under_cards = (!super::margin::beside(editor))
-                        .then(|| {
-                            let under_mark =
-                                draft.zip(row_caret_mark.as_deref()).and_then(|(d, id)| {
-                                    d.marks
-                                        .iter()
-                                        .find(|m| m.id == id)
-                                        .map(|m| (editor.doc.caret.line, m))
-                                });
-                            super::margin::under(
-                                editor,
-                                &build_key,
-                                i,
-                                under_mark,
-                                state.window.now_ms,
-                                &tokens,
-                            )
-                        })
-                        .flatten();
                     let built = line_row(
                         editor,
                         (&state.pictures, place.as_ref()),
@@ -137,16 +137,12 @@ pub(crate) fn view(
                         &tokens,
                     );
                     if built.hidden {
-                        match under_cards {
-                            Some(cards) => col().key(line).w_full().child(built.el).child(cards),
-                            None => built.el.key(line),
-                        }
+                        built.el.key(line)
                     } else {
                         col()
                             .key(line.clone())
                             .w_full()
                             .child(built.el.key(format!("{line}.text")))
-                            .children(under_cards)
                             .description(built.desc)
                     }
                 }
@@ -162,7 +158,6 @@ pub(crate) fn view(
         });
     let key_for_keys = key.to_owned();
     let key_for_width = key.to_owned();
-    let key_for_outside = key.to_owned();
     let key_for_focus = key.to_owned();
     let textbox = col()
         .key(key.to_owned())
@@ -176,22 +171,6 @@ pub(crate) fn view(
         )
         .focusable(true)
         .w_full()
-        .on_press_outside(move |state: &mut State, tx: &mut Tx| {
-            let mine = tx.focused() == Some(key_for_outside.as_str());
-            if let Some(editor) = access(state, &key_for_outside)
-                && (editor.focused || editor.dragging || editor.editing_block.is_some())
-            {
-                editor.focused = false;
-                editor.dragging = false;
-                editor.drag_marks = None;
-                editor.editing_block = None;
-                editor.preedit = None;
-                if mine {
-                    tx.blur();
-                }
-                state.notebook.revision += 1;
-            }
-        })
         .on_focus_change(move |state: &mut State, focused, _: &mut Tx| {
             if let Some(editor) = access(state, &key_for_focus)
                 && !focused
@@ -286,7 +265,15 @@ pub(crate) fn view(
             handled
         })
         .child(rows)
-        .children(super::margin::column(editor, key, active_mark, now_ms, t));
+        .children(super::margin::column(editor, key, now_ms, t))
+        .children(super::margin::floating(
+            editor,
+            key,
+            scroll_key,
+            active_mark,
+            comment,
+            t,
+        ));
     row()
         .key(format!("{key}.page"))
         .w_full()

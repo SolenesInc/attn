@@ -591,14 +591,25 @@ fn page(
     let (keys, now_ms) = (&bar.keys, bar.now_ms);
     let file_uri = bar.agent.uri.as_deref();
     let file_draft = file_uri.and_then(|u| bar.drafts.get(u));
+    let talk = &bar.agent;
+    let comment_range = match &open.draft {
+        Draft::Note(editor) => editor.margin.comment_range.clone(),
+        Draft::Field(_) => None,
+    };
+    let comment_popover = talk.comment.as_ref().map(|c| {
+        (
+            comment_range.unwrap_or_else(|| c.range.clone()),
+            super::agent::popover(id, c, talk.name.as_deref(), t),
+        )
+    });
     let (editor, find, words_written) = match &open.draft {
         Draft::Note(editor) => (
             super::editor::view(
                 editor,
-                &key(id, "editor"),
+                (&key(id, "editor"), &key(id, "scroll")),
                 "Note",
                 (super::editor_of, super::editor_of_mut),
-                (file_uri, file_draft, bar.glow, bar.agent.comment.is_some()),
+                (file_uri, file_draft, bar.glow, comment_popover),
                 now_ms,
                 t,
             ),
@@ -631,7 +642,6 @@ fn page(
         1 => "1 word".to_owned(),
         n => format!("{n} words"),
     };
-    let talk = &bar.agent;
     let chip = (!surface.pinned).then(|| {
         super::agent::chip(
             id,
@@ -640,10 +650,6 @@ fn page(
             t,
         )
     });
-    let commenting = talk
-        .comment
-        .as_ref()
-        .map(|c| super::agent::bar(id, c, talk.name.as_deref(), t));
     let line = Inline::loose()
         .children(chip)
         .child(words(counted, Type::Small, t.text_tertiary).key(key(id, "words")))
@@ -677,6 +683,7 @@ fn page(
                 crate::markdown::card_fit(surface.gutter_w.map(|w| w as u32), f32::INFINITY);
             let card = UiSurface::document(editor, padding, t);
             let scroll_y = surface.scroll_y.clone();
+            let outside_key = key(id, "editor");
             let scroll = col()
                 .key(key(id, "scroll"))
                 .role("article")
@@ -688,6 +695,9 @@ fn page(
                     stick_bottom: false,
                 })
                 .on_scroll_offset(move |at: rune::ScrollPos| scroll_y.set(at.offset[1]))
+                .on_press_outside(move |state: &mut State, tx: &mut Tx| {
+                    super::editor::press_outside(state, &outside_key, super::editor_of_mut, tx);
+                })
                 .items_center()
                 .child(card)
                 .scroll_bar_styled(attn_ui::document_scroll_bar(t));
@@ -702,14 +712,12 @@ fn page(
     };
     sheet.footer(Block::custom(
         key(id, "status.line"),
-        Stack::loose().w_full().children(commenting).child(
-            row()
-                .w_full()
-                .items_center()
-                .justify_between()
-                .child(authorship.unwrap_or_else(row))
-                .child(line),
-        ),
+        row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .child(authorship.unwrap_or_else(row))
+            .child(line),
     ))
 }
 

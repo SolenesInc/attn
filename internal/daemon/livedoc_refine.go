@@ -68,6 +68,74 @@ func (d *Daemon) handleLiveDocSuggestion(client *wsClient, msg *protocol.LiveDoc
 	d.routeLiveDocSuggestion(client, msg.Doc, msg.Client, msg.Suggestion, func(ld *liveDoc) { ld.receiveSuggestionAct(msg.Client, profile, *msg) })
 }
 
+func (d *Daemon) handleDocumentRefine(client *wsClient, msg *protocol.DocumentRefineMessage) {
+	if msg.RequestID == "" {
+		return
+	}
+	fail := func(err string) {
+		d.sendToClient(client, protocol.DocumentRefineResultMessage{
+			Event:     protocol.EventDocumentRefineResult,
+			RequestID: msg.RequestID,
+			Ok:        false,
+			Error:     protocol.Ptr(err),
+		})
+	}
+	if _, known := editorRefineTiers[msg.Action]; !known {
+		fail(fmt.Sprintf("%q is not a refinement", msg.Action))
+		return
+	}
+	ask := strings.TrimSpace(protocol.Deref(msg.Ask))
+	if msg.Action == protocol.LiveDocRefineActionAsk && ask == "" {
+		fail("an ask needs the words to ask")
+		return
+	}
+	if strings.TrimSpace(msg.Passage) == "" {
+		fail("a refinement needs a passage")
+		return
+	}
+	if !d.modelCallsRunning.admit() {
+		fail(fmt.Sprintf("%d model calls are already running, attn's limit; retry when one answers", modelCallsRunningTripwire))
+		return
+	}
+	profile := d.profileForClient(client)
+	before, after := msg.Before, msg.After
+	s := livedoc.Suggestion{
+		Action: string(msg.Action),
+		Ask:    ask,
+		Asked:  msg.Passage,
+	}
+	ran := d.life.Go("document refine", func() {
+		defer d.modelCallsRunning.done()
+		ctx, cancel := context.WithCancel(d.life.Context())
+		defer cancel()
+		if !d.life.Go("document refine cancel", func() {
+			select {
+			case <-client.gone:
+				cancel()
+			case <-ctx.Done():
+			}
+		}) {
+			cancel()
+			return
+		}
+		refined := d.refine(ctx, profile, s, before, after)
+		if refined.err != nil {
+			fail(refined.err.Error())
+			return
+		}
+		d.sendToClient(client, protocol.DocumentRefineResultMessage{
+			Event:        protocol.EventDocumentRefineResult,
+			RequestID:    msg.RequestID,
+			Ok:           true,
+			Alternatives: refined.alternatives,
+		})
+	})
+	if !ran {
+		d.modelCallsRunning.done()
+		fail("daemon is stopping")
+	}
+}
+
 func (d *Daemon) routeLiveDocSuggestion(conn *wsClient, doc, clientID, suggestion string, fn func(ld *liveDoc)) {
 	ld := d.liveDocMember(conn, doc, clientID)
 	if ld == nil || !ld.post(func() { fn(ld) }) {

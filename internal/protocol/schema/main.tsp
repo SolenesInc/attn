@@ -2109,6 +2109,24 @@ model LiveDocRevertMessage {
   edit: string;
 }
 
+model DocumentRefineMessage {
+  cmd: "document_refine";
+  request_id: string;
+  action: LiveDocRefineAction;
+  ask?: string;
+  before: string;
+  passage: string;
+  after: string;
+}
+
+model DocumentRefineResultMessage {
+  event: "document_refine_result";
+  request_id: string;
+  ok: boolean;
+  alternatives?: string[];
+  error?: string;
+}
+
 // Ask a model to refine the passage start..end of the client's text at rev
 // base. The daemon adds the suggestion with the id the client chose, pending,
 // as a suggest entry, and another suggest entry makes it ready or failed when
@@ -11549,6 +11567,7 @@ alias DaemonEvent =
   | LiveDocSnapshotMessage
   | LiveDocOpsMessage
   | LiveDocRefusedMessage
+  | DocumentRefineResultMessage
   | TaskListResultMessage
   | TaskRetryResultMessage
   | TasksChangedMessage

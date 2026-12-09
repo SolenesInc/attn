@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/protocol"
@@ -705,5 +706,89 @@ func TestAnOpenDocumentFollowsItsFileWhenItIsRenamed(t *testing.T) {
 	liveAwaitWrittenOut(t, app, root, "final.md")
 	if got := liveFile(t, root, "final.md"); got != "final draft\n" {
 		t.Fatalf("final.md holds %q", got)
+	}
+}
+
+func TestDocumentRefineAnswersWithoutAnOpenLiveDoc(t *testing.T) {
+	w := newTitlingWorld(t, fakeagent.Claude)
+	app := w.TrustedApp()
+	setSetting(t, app, "model_calls.agent", "claude")
+	var seenPrompts []string
+	var mode string
+	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+		seenPrompts = append(seenPrompts, task.Prompt)
+		switch mode {
+		case "ok":
+			task.Answer(`{"alternatives":["Crisp line.","Shorter line."]}`)
+		case "fail":
+			task.Fail("model exploded")
+		}
+	})
+	send := func(msg protocol.DocumentRefineMessage) protocol.DocumentRefineResultMessage {
+		return fsRequest[protocol.DocumentRefineResultMessage](app, protocol.EventDocumentRefineResult, func(id *string) any {
+			msg.Cmd = protocol.CmdDocumentRefine
+			msg.RequestID = *id
+			return msg
+		})
+	}
+	for _, tc := range []struct {
+		name    string
+		action  protocol.LiveDocRefineAction
+		ask     string
+		passage string
+		wantErr string
+	}{
+		{name: "unknown action", action: "bogus", passage: "hello", wantErr: "not a refinement"},
+		{name: "empty ask", action: protocol.LiveDocRefineActionAsk, ask: "   ", passage: "hello", wantErr: "needs the words"},
+		{name: "blank passage", action: protocol.LiveDocRefineActionTighten, passage: " \n ", wantErr: "needs a passage"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := send(protocol.DocumentRefineMessage{
+				Action:  tc.action,
+				Ask:     protocol.Ptr(tc.ask),
+				Passage: tc.passage,
+			})
+			if res.Ok || !strings.Contains(protocol.Deref(res.Error), tc.wantErr) {
+				t.Fatalf("got ok=%v err=%q, want failure containing %q", res.Ok, protocol.Deref(res.Error), tc.wantErr)
+			}
+		})
+	}
+
+	mode = "ok"
+	res := send(protocol.DocumentRefineMessage{
+		Action:  protocol.LiveDocRefineActionAsk,
+		Ask:     protocol.Ptr("make it punchy"),
+		Before:  "Lead context.",
+		Passage: "Very wordy target passage.",
+		After:   "Trailing context.",
+	})
+	if !res.Ok || !slices.Equal(res.Alternatives, []string{"Crisp line.", "Shorter line."}) {
+		t.Fatalf("got ok=%v alts=%v err=%q", res.Ok, res.Alternatives, protocol.Deref(res.Error))
+	}
+	if len(seenPrompts) != 1 {
+		t.Fatalf("expected 1 headless prompt, got %d", len(seenPrompts))
+	}
+	for _, want := range []string{"make it punchy", "Lead context.", "Very wordy target passage.", "Trailing context."} {
+		if !strings.Contains(seenPrompts[0], want) {
+			t.Fatalf("headless prompt missing %q:\n%s", want, seenPrompts[0])
+		}
+	}
+
+	mode = "fail"
+	failed := send(protocol.DocumentRefineMessage{
+		Action:  protocol.LiveDocRefineActionTighten,
+		Passage: "Fail this once.",
+	})
+	if failed.Ok || !strings.Contains(protocol.Deref(failed.Error), "model exploded") {
+		t.Fatalf("got ok=%v err=%q, want failure containing model exploded", failed.Ok, protocol.Deref(failed.Error))
+	}
+
+	mode = "ok"
+	afterFail := send(protocol.DocumentRefineMessage{
+		Action:  protocol.LiveDocRefineActionTighten,
+		Passage: "Slot released.",
+	})
+	if !afterFail.Ok {
+		t.Fatalf("follow-up refine failed after prior error: %q", protocol.Deref(afterFail.Error))
 	}
 }

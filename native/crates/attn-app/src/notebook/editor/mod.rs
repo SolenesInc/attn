@@ -23,7 +23,7 @@ use rune_kit::syntax::Highlight;
 
 pub(crate) use doc::{Doc, Kind, Pos};
 pub(crate) use keys::{on_key, paste};
-pub(crate) use view::view;
+pub(crate) use view::{press_outside, view};
 
 use markdown::{BlockMarks, InlineMarks, LineKind, Marks, Shown};
 
@@ -149,7 +149,7 @@ impl AnnotationCache {
         self.by_line.clear();
     }
 
-    fn carry(&mut self, edits: Option<Vec<(usize, usize, usize)>>, lines: &[String]) {
+    fn carry(&mut self, edits: Option<&[(usize, usize, usize)]>, lines: &[String]) {
         if self.key.is_none() {
             return;
         }
@@ -161,7 +161,7 @@ impl AnnotationCache {
             return;
         }
         let mut changed = false;
-        for (at, del, ins) in edits {
+        for &(at, del, ins) in edits {
             for painted in &mut self.painted {
                 for range in &mut painted.source {
                     if at + del <= range.start {
@@ -261,7 +261,13 @@ impl Editor {
             let edits = self.doc.take_edits();
             self.annotation_cache
                 .borrow_mut()
-                .carry(edits, self.doc.lines());
+                .carry(edits.as_deref(), self.doc.lines());
+            let doc = &self.doc;
+            self.margin
+                .carry_edits(edits.as_deref(), |off| doc.offset(doc.pos(off)));
+            if !self.margin.tracks_edits() && self.annotation_cache.borrow().key.is_none() {
+                self.doc.set_track_edits(false);
+            }
         }
         if margin::selected_range(self).is_none() {
             self.margin.menu = None;
@@ -656,7 +662,7 @@ impl Editor {
 
     fn ensure_marks(&self, draft: Option<&crate::markdown::drafts::Draft>) -> bool {
         let Some(draft) = draft.filter(|d| !d.marks.is_empty()) else {
-            self.doc.set_track_edits(false);
+            self.doc.set_track_edits(self.margin.tracks_edits());
             let mut cache = self.annotation_cache.borrow_mut();
             if cache.key.is_some() {
                 cache.clear();
@@ -978,7 +984,7 @@ impl Editor {
         }
     }
 
-    fn row_x_origin(&self, i: usize, active: bool) -> f32 {
+    pub(super) fn row_x_origin(&self, i: usize, active: bool) -> f32 {
         let indent = self.row_indent(i, active);
         if matches!(
             self.kinds()[i],
@@ -1197,7 +1203,7 @@ impl Editor {
     }
 
     /// The rect `[x, y, w, h]` a caret at `p` draws within its row.
-    fn rect_at(&self, p: Pos) -> [f32; 4] {
+    pub(super) fn rect_at(&self, p: Pos) -> [f32; 4] {
         if let Some(rect) = self.hung_caret(p) {
             return rect;
         }
@@ -1783,7 +1789,7 @@ mod tests {
             .into_iter()
             .map(str::to_owned)
             .collect();
-        cache.carry(Some(vec![(0, 0, "prefix ".len())]), &shifted_lines);
+        cache.carry(Some(&[(0, 0, "prefix ".len())]), &shifted_lines);
         assert!(cache.key.is_some());
         assert_eq!(cache.by_line[&0][0].cols, 13..17);
         assert_eq!(cache.by_line[&2][0].cols, 0..3);

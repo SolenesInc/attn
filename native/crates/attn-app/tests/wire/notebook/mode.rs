@@ -1644,9 +1644,12 @@ fn cursor_walk_and_selection_keep_table_width_blank_lines_and_sibling_code_spans
     let table_selected = el_rect(&world, &|k| k.ends_with(".table"));
     let below_selected = el_rect(&world, &|k| k == "notebook.tile.m.editor.line.8");
     let chip = el_rect(&world, &|k| k == "notebook.tile.m.editor.delete-chip");
+    let refine = el_rect(&world, &|k| k == "notebook.tile.m.editor.refine.button");
     assert!(
-        chip[0] >= below_selected[0] + below_selected[2],
-        "selection controls must mount in the right margin so beside(editor) holds: chip={chip:?} row={below_selected:?}"
+        chip[0] < below_selected[0] + below_selected[2]
+            && refine[1] + refine[3] <= below_selected[1]
+            && below_selected[1] - (refine[1] + refine[3]) <= 40.0,
+        "unified selection pill must float adjacent above the cursor: refine={refine:?} chip={chip:?} row={below_selected:?}"
     );
     assert!(
         (table_before[2] - table_selected[2]).abs() <= 0.5,
@@ -1722,6 +1725,283 @@ fn cursor_walk_and_selection_keep_table_width_blank_lines_and_sibling_code_spans
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some("notebook.tile.m.editor")
     );
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn floating_pill_waits_for_release_comment_anchors_inline_and_non_live_doc_refines() {
+    let source =
+        "Context before.\n\nMake this verbose sentence much shorter right now.\n\nContext after.\n";
+    let path = "/repo/plain.md";
+    let disk = Disk::default();
+    let plain = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": path }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_with(&disk, Some(row(vec![plain])));
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: path.into(),
+        content: source.into(),
+        hash: Some("h-plain".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    world.daemon.on("document_refine", |_| Vec::<Value>::new());
+    let el_rect = |w: &World, key: &str| -> Option<[f32; 4]> {
+        w.runtime()
+            .elements()
+            .iter()
+            .find(|e| e.key.as_deref() == Some(key) && e.rect[2] > 0.0)
+            .map(|e| e.rect)
+    };
+    let line0 = el_rect(&world, "notebook.tile.m.editor.line.0").expect("line 0 rect");
+    let y0 = line0[1] + line0[3] / 2.0;
+    world.gesture(|d| {
+        d.click_at((line0[0] + 2.0, y0));
+        d.press("home");
+        d.press("shift+end");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.comment-chip")));
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.comment").is_some(),
+        "top-of-document selection pill stays clickable and opens inline comment popover"
+    );
+    world.gesture(|d| {
+        d.press("escape");
+        d.press("escape");
+    });
+    world.settle();
+
+    let line = el_rect(&world, "notebook.tile.m.editor.line.2").expect("target line rect");
+    let y = line[1] + line[3] / 2.0;
+    let drag_end_x = line[0] + 120.0;
+
+    world.gesture(|d| {
+        d.runtime.pointer_down(line[0] + 2.0, y);
+        d.runtime.pointer_move(drag_end_x, y);
+    });
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.editor.refine.button").is_none(),
+        "selection pill stays hidden while dragging before pointer release"
+    );
+
+    world.gesture(|d| d.runtime.pointer_up(drag_end_x, y));
+    world.settle();
+    let pill = el_rect(&world, "notebook.tile.m.editor.refine")
+        .expect("selection pill appears after pointer release on non-live document");
+    let pill_gap_above = (line[1] - (pill[1] + pill[3])).abs();
+    let pill_gap_below = (pill[1] - (line[1] + line[3])).abs();
+    assert!(
+        pill_gap_above.min(pill_gap_below) <= 16.0,
+        "selection pill sits adjacent to the selected line: pill={pill:?} line={line:?}"
+    );
+    let pill_center_x = pill[0] + pill[2] / 2.0;
+    assert!(
+        (pill_center_x - drag_end_x).abs() <= pill[2] * 0.75,
+        "selection pill centers horizontally near drag endpoint {drag_end_x}: pill={pill:?}"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.comment-chip")));
+    world.settle();
+    let comment_box = el_rect(&world, "notebook.tile.m.comment").expect("inline comment popover");
+    let comment_gap_above = (line[1] - (comment_box[1] + comment_box[3])).abs();
+    let comment_gap_below = (comment_box[1] - (line[1] + line[3])).abs();
+    assert!(
+        comment_gap_above.min(comment_gap_below) <= 16.0,
+        "comment popover anchors directly beside the selected line: comment={comment_box:?} line={line:?}"
+    );
+
+    world.gesture(|d| d.click_at((line0[0] + 2.0, y0)));
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.comment").is_none(),
+        "clicking outside an empty inline comment popover closes it"
+    );
+
+    world.gesture(|d| {
+        d.click_at((line[0] + 2.0, y));
+        d.press("home");
+        d.press("shift+end");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.comment-chip")));
+    world.settle();
+    world.gesture(|d| {
+        d.type_text("keep draft");
+        d.click_at((line0[0] + 2.0, y0));
+    });
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.comment").is_some(),
+        "clicking outside a non-empty inline comment popover keeps the draft open"
+    );
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.comment.field"));
+        d.press("tab");
+        d.press("escape");
+    });
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.comment").is_none()
+            && shows_line(&world, "Make this verbose sentence much shorter right now."),
+        "escape from a focused comment popover button closes the popover without editing text"
+    );
+
+    world.gesture(|d| {
+        d.click_at((line[0] + 2.0, y));
+        d.press("home");
+        d.press("shift+end");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.refine.button")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.refine.tighten")));
+    world.settle();
+
+    let reqs = world.daemon.sent_of("document_refine");
+    assert_eq!(
+        reqs.len(),
+        1,
+        "non-live tile sends stateless document_refine"
+    );
+    assert!(world.daemon.sent_of("live_doc_refine").is_empty());
+    assert_eq!(reqs[0]["action"], "tighten");
+    assert!(reqs[0].get("ask").is_none());
+    assert_eq!(reqs[0]["before"], "Context before.");
+    assert_eq!(
+        reqs[0]["passage"],
+        "Make this verbose sentence much shorter right now."
+    );
+    assert_eq!(reqs[0]["after"], "Context after.");
+    let req1 = reqs[0]["request_id"].as_str().expect("req1 id").to_owned();
+
+    world.gesture(|d| {
+        d.click_at((line0[0] + 2.0, y0));
+        d.press("home");
+        d.type_text("Prefix ");
+    });
+    world.settle();
+    world.daemon.emit(json!({
+        "event": "document_refine_result",
+        "request_id": req1,
+        "ok": true,
+        "alternatives": ["Shorten this sentence."],
+    }));
+    world.settle();
+
+    let find_card = |w: &World| {
+        w.runtime().elements().iter().find_map(|e| {
+            e.key
+                .as_deref()
+                .filter(|k| {
+                    k.starts_with("notebook.tile.m.editor.suggestion.")
+                        && k.matches('.').count() == 5
+                })
+                .map(str::to_owned)
+        })
+    };
+    let card_key = find_card(&world).expect("local refine suggestion card");
+    world.gesture(|d| {
+        d.click(Target::key(&card_key));
+        d.press("tab");
+    });
+    world.settle();
+    assert!(
+        shows_line(&world, "Prefix Context before.")
+            && shows_line(&world, "Shorten this sentence."),
+        "accepting pending local refine shifts across edits typed above without corrupting them"
+    );
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    let writes = world.daemon.sent_of("tile_document_write");
+    assert!(
+        writes.iter().any(|w| {
+            w["content"].as_str().is_some_and(|c| {
+                c.contains("Prefix Context before.") && c.contains("Shorten this sentence.")
+            })
+        }),
+        "accepted non-live refine persists via tile_document_write: {writes:?}"
+    );
+
+    let line2 = el_rect(&world, "notebook.tile.m.editor.line.2").expect("updated line 2 rect");
+    let y2 = line2[1] + line2[3] / 2.0;
+    world.gesture(|d| {
+        d.click_at((line2[0] + 2.0, y2));
+        d.press("home");
+        d.press("shift+end");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.refine.button")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.refine.clarify")));
+    world.settle();
+    let req2 = world.daemon.sent_of("document_refine")[1]["request_id"]
+        .as_str()
+        .expect("req2 id")
+        .to_owned();
+
+    world.gesture(|d| {
+        d.click_at((line2[0] + 2.0, y2));
+        d.press("home");
+        d.press("right");
+        d.type_text("!");
+    });
+    world.settle();
+    let card2 = find_card(&world).expect("second local refine card");
+    world.gesture(|d| d.click(Target::key(format!("{card2}.retry"))));
+    world.settle();
+    let reqs = world.daemon.sent_of("document_refine");
+    assert_eq!(
+        reqs.len(),
+        3,
+        "retrying stale local refine dispatches a new request"
+    );
+    let req3 = reqs[2]["request_id"].as_str().expect("req3 id").to_owned();
+
+    world.daemon.emit(json!({
+        "event": "document_refine_result",
+        "request_id": req2,
+        "ok": true,
+        "alternatives": ["STALE REPLY MUST BE IGNORED"],
+    }));
+    world.settle();
+    assert!(
+        el_rect(&world, &format!("{card2}.accept")).is_none(),
+        "late superseded reply must not flip a retried card ready"
+    );
+
+    world.daemon.emit(json!({
+        "event": "document_refine_result",
+        "request_id": req3,
+        "ok": false,
+        "error": "provider failed",
+    }));
+    world.settle();
+    assert!(
+        world.runtime().elements().iter().any(|e| {
+            e.label
+                .as_deref()
+                .or(e.text.as_deref())
+                .is_some_and(|s| s.contains("provider failed"))
+        }),
+        "failed local refine surfaces its error instead of staying pending"
+    );
+
+    world.gesture(|d| d.click(Target::key(format!("{card2}.dismiss"))));
+    world.settle();
+    assert!(find_card(&world).is_none());
+    assert!(world.daemon.sent_of("live_doc_suggestion").is_empty());
     world.advance(Duration::from_secs(1));
     world.settle();
     assert!(world.runtime_is_at_rest());

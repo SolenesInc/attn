@@ -607,34 +607,54 @@ pub(crate) struct Suggestion {
     pub(crate) mode: SuggestionMode,
 }
 
-/// Where `range` of a text stands after splice `s`: text put in at its start goes before it,
-/// and text put in inside it or removed from it moves its end.
-pub(crate) fn range_through(range: std::ops::Range<usize>, s: &Splice) -> std::ops::Range<usize> {
-    let (mut start, mut end) = (range.start, range.end);
-    if s.del > 0 {
-        start = through_delete(start, s);
-        end = through_delete(end, s);
-    }
-    let n = s.ins.len();
-    if n > 0 {
-        if start >= s.at {
-            start += n;
+/// Where `range` of a text stands after editing `at..at + del` to `ins` bytes.
+pub(crate) fn range_through_edit(
+    range: std::ops::Range<usize>,
+    at: usize,
+    del: usize,
+    ins: usize,
+) -> std::ops::Range<usize> {
+    let shift_del = |offset: usize| {
+        if offset <= at {
+            offset
+        } else {
+            offset.saturating_sub(del).max(at)
         }
-        if end > s.at {
-            end += n;
+    };
+    let (mut start, mut end) = (range.start, range.end);
+    if del > 0 {
+        start = shift_del(start);
+        end = shift_del(end);
+    }
+    if ins > 0 {
+        if start >= at {
+            start += ins;
+        }
+        if end > at {
+            end += ins;
         }
     }
     start..end.max(start)
 }
 
+/// Where `range` of a text stands after splice `s`: text put in at its start goes before it,
+/// and text put in inside it or removed from it moves its end.
+pub(crate) fn range_through(range: std::ops::Range<usize>, s: &Splice) -> std::ops::Range<usize> {
+    range_through_edit(range, s.at, s.del, s.ins.len())
+}
+
 impl Suggestion {
-    pub(crate) fn through(mut self, s: &Splice) -> Suggestion {
-        let removes_inside = s.del > 0 && s.at < self.end && s.at + s.del > self.start;
-        let puts_inside = !s.ins.is_empty() && s.at > self.start && s.at < self.end;
+    pub(crate) fn through(self, s: &Splice) -> Suggestion {
+        self.through_edit(s.at, s.del, s.ins.len())
+    }
+
+    pub(crate) fn through_edit(mut self, at: usize, del: usize, ins: usize) -> Suggestion {
+        let removes_inside = del > 0 && at < self.end && at + del > self.start;
+        let puts_inside = ins > 0 && at > self.start && at < self.end;
         if removes_inside || puts_inside {
             self.go_stale();
         }
-        let moved = range_through(self.start..self.end, s);
+        let moved = range_through_edit(self.start..self.end, at, del, ins);
         (self.start, self.end) = (moved.start, moved.end);
         self
     }

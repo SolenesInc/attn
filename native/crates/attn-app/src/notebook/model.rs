@@ -49,6 +49,10 @@ pub struct Notebook {
     /// The line the caret lands on in each new note, by its Notebook path, until an editor
     /// shows it.
     pub(crate) landing: BTreeMap<String, usize>,
+    /// Scratch buffer handed to Rune's blur-time `on_edit` callback after an inline popover closes.
+    pub(crate) closed_input: TextEdit,
+    /// Monotonic counter shared across editors so async `document_refine` replies never collide across files or tiles.
+    pub(crate) next_local_refine: u64,
     next_write: u64,
 }
 
