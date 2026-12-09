@@ -129,9 +129,9 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 
 // SignOutOfACP signs the scripted ACP agent out, as a person signed out of Claude Code: its sessions then say it is
 // unauthenticated until a run of its ACPLogin signs it in.
-func (k *Kit) SignOutOfACP() {
+func (k *Kit) SignOutOfACP(agent string) {
 	k.t.Helper()
-	if err := os.WriteFile(filepath.Join(k.cfg.Bin, ScriptedACPAgentName+"-signed-out"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(k.cfg.Bin, agent+"-signed-out"), nil, 0o600); err != nil {
 		k.t.Fatal(err)
 	}
 }

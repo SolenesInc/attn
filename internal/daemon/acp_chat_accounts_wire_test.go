@@ -16,7 +16,7 @@ func TestAChatAgentSignsInThroughItsOwnLoginInATerminalAndThenSaysWhoItIs(t *tes
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	w.SignOutOfACP()
+	w.SignOutOfACP(fakeagent.ScriptedACPAgentName)
 
 	claude := testworld.ChatProviders(app, "", string(fakeagent.ClaudeChat))["claude"]
 	if claude.Status != protocol.ChatProviderStatusSignedOut || !slices.Equal(claude.SignIn, []string{"terminal"}) {
@@ -39,6 +39,21 @@ func TestAChatAgentSignsInThroughItsOwnLoginInATerminalAndThenSaysWhoItIs(t *tes
 	claude = testworld.ChatProviders(app, "", string(fakeagent.ClaudeChat))["claude"]
 	if claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != fakeagent.ACPAccount {
 		t.Fatalf("after the sign-in Claude lists as %+v; want ready as %q", claude, fakeagent.ACPAccount)
+	}
+}
+
+func TestASignedOutChatAgentThatRefusesItsSessionEndsTheRunSignedOutAndNamesItsProvider(t *testing.T) {
+	w := newWorld(t, fakeagent.CodexChat)
+	app := w.App()
+	w.SignOutOfACP(fakeagent.CodexACPAgentName)
+
+	session := acpChat(t, w, app, fakeagent.CodexChat, "hello")
+	if rows := idleRows(t, app, session, 0); rows[len(rows)-1].Tag != "end" || rows[len(rows)-1].Reason != "signed_out" {
+		t.Fatalf("the chat's rows are %+v, want its run ended signed out", rows)
+	}
+	named := chatModelShown(t, app, session, "screen-1").Provider
+	if provider, listed := testworld.ChatProviders(app, "", string(fakeagent.CodexChat))[named]; !listed || provider.Status != protocol.ChatProviderStatusSignedOut {
+		t.Fatalf("the chat names provider %q, listed as %+v; want the signed-out provider chat_providers lists, so the app offers its sign-in", named, provider)
 	}
 }
 

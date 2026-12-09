@@ -320,6 +320,10 @@ func (a *scriptedACP) handle(l acpLine) {
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
 		a.session(l, session)
+		if _, ok := a.recorded[l.Method]; ok && signedOut(a.name) {
+			a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
+			return
+		}
 		if ex, ok := a.recorded[l.Method]; ok {
 			a.replay(l.ID, ex, session)
 			return

@@ -119,12 +119,11 @@ func pickID() (string, error) {
 	return "model/" + hex.EncodeToString(b), nil
 }
 
-// askLaunchModel asks for the model the launch names, for a chat that has none yet: a chat launched again keeps the
-// model it was switched to. The notice draws no row, because the person picked the model in an earlier chat.
+// askLaunchModel asks for the model the launch names, or the agent's own when it names none, for a chat that has none
+// yet, so the chat names its provider before its agent answers, as a signed-out agent never does: a chat launched
+// again keeps the model it was switched to. The notice draws no row, because the person picked the model in an
+// earlier chat.
 func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.LaunchRequest) error {
-	if req.Options.Model == "" && req.Options.Effort == "" {
-		return nil
-	}
 	current, err := chatModel(ctx, c.log)
 	if err != nil || current != nil {
 		return err
