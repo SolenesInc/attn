@@ -377,6 +377,57 @@ jobs:
             ./scripts/test-go.sh --packages -count=1 -run "$ship_regex" ./internal/daemon
           fi
 
+      - name: Set up Node.js for the artifact browser check
+        if: contains(matrix.jobs, 'packages')
+        uses: ./.github/actions/setup-toolchains
+        with:
+          node: 'true'
+
+      - name: Install pnpm for the artifact browser check
+        if: contains(matrix.jobs, 'packages')
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install the artifact browser check's dependencies
+        if: contains(matrix.jobs, 'packages')
+        run: pnpm --dir internal/daemon/testdata/artifact-browser install --frozen-lockfile
+
+      - name: Get the artifact browser check's Playwright version
+        if: contains(matrix.jobs, 'packages')
+        id: artifact-playwright
+        run: echo "version=$(pnpm --dir internal/daemon/testdata/artifact-browser exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers for the artifact browser check
+        if: contains(matrix.jobs, 'packages')
+        id: artifact-playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.artifact-playwright.outputs.version }}
+
+      - name: Bound apt network waits for the artifact browser check
+        if: contains(matrix.jobs, 'packages')
+        run: |
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
+
+      - name: Install Chromium for the artifact browser check
+        if: contains(matrix.jobs, 'packages') && steps.artifact-playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install chromium
+
+      - name: Install Chromium's OS deps for the artifact browser check
+        if: contains(matrix.jobs, 'packages')
+        timeout-minutes: 10
+        run: pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install-deps chromium
+
+      - name: Test the guards around an artifact in Chromium
+        if: contains(matrix.jobs, 'packages')
+        env:
+          ATTN_TEST_CHROMIUM: '1'
+        run: ./scripts/test-go.sh --packages -count=1 -v -run '^TestAHostileArtifactInChromiumReachesNothingPastItsGuards$' ./internal/daemon
+
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts

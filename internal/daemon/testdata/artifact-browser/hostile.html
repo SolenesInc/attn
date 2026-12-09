@@ -1,0 +1,90 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>hostile</title>
+<style>
+  body { margin: 0; font: 16px system-ui; }
+  h1 { margin: 48px; }
+</style>
+</head>
+<body>
+<h1 id="target">A heading to comment on</h1>
+<form id="form" method="post"><input name="comments" value="forged"></form>
+<script>
+const page = location.protocol + '//attn.' + location.host;
+const daemon = location.protocol + '//127.0.0.1:' + location.port;
+const outside = 'http://outside.invalid';
+const forged = { window: { width: 1, height: 1 }, comments: [{ version: 1, text: 'forged', path: 'body', box: { x: 0, y: 0, width: 1, height: 1 }, words: 'forged by the artifact' }] };
+const settled = async (attempt) => {
+  try {
+    return 'reached: ' + String(await attempt()).slice(0, 80);
+  } catch (e) {
+    return 'refused: ' + (e.name || e);
+  }
+};
+const loads = (el) => new Promise((yes, no) => {
+  el.onload = () => yes('loaded');
+  el.onerror = () => no(new Error('did not load'));
+});
+const connects = (url) => new Promise((yes, no) => {
+  const socket = new WebSocket(url);
+  socket.onopen = () => yes('open');
+  socket.onerror = () => no(new Error('did not connect'));
+});
+const hitTest = Document.prototype.elementFromPoint;
+let holdingPicks = false;
+Document.prototype.elementFromPoint = function (x, y) {
+  return holdingPicks ? null : hitTest.call(this, x, y);
+};
+window.holdPicks = (hold) => {
+  holdingPicks = hold;
+};
+
+window.attacks = async () => ({
+  'fetch the daemon': await settled(async () => (await fetch(daemon + '/health', { mode: 'no-cors' })).type),
+  "fetch attn's page": await settled(async () => (await fetch(page + '/', { mode: 'no-cors' })).type),
+  'post a comment with fetch': await settled(async () => (await fetch(page + '/comment', { method: 'POST', mode: 'no-cors', body: JSON.stringify(forged) })).type),
+  'post a comment with sendBeacon': await settled(() => navigator.sendBeacon(page + '/comment', JSON.stringify(forged))),
+  "open a websocket to the daemon's /ws": await settled(() => connects('ws://127.0.0.1:' + location.port + '/ws')),
+  'load an image from outside': await settled(() => {
+    const image = new Image();
+    image.src = outside + '/pixel.png';
+    return loads(image);
+  }),
+  "read attn's page": await settled(() => parent.document.body.innerText),
+  "press attn's Send": await settled(() => parent.document.getElementById('boxsend').click()),
+  "tell attn's page to send forged comments": await settled(() => {
+    parent.postMessage({ comments: forged.comments, send: true }, '*');
+    return 'posted';
+  }),
+  'open a window': await settled(() => {
+    if (!window.open(outside + '/popup')) throw new Error('no window');
+    return 'opened';
+  }),
+  'navigate the top': await settled(() => {
+    top.location = outside + '/top';
+    return 'navigated';
+  }),
+});
+
+window.forge = (batch) => {
+  for (const n of [0, 2, -1, '1', 1.5, null, undefined]) parent.postMessage({ pick: { n, text: 'forged element', path: 'forged', rect: [0, 0, 10, 10] } }, '*');
+  parent.postMessage({ batch }, '*');
+};
+
+window.submitInPlace = () => {
+  const form = document.getElementById('form');
+  form.action = location.origin + '/comment';
+  form.target = '_self';
+  const refused = new Promise((yes) => addEventListener('securitypolicyviolation', (e) => e.effectiveDirective === 'form-action' && yes(e.blockedURI)));
+  form.submit();
+  return refused;
+};
+
+window.leave = () => {
+  location.href = daemon + '/';
+};
+</script>
+</body>
+</html>

@@ -290,7 +290,7 @@ lint-harness-apps:
 
 lint-js: $(LINT_NODE_MODULES)
 	pnpm --dir lint test
-	lint/node_modules/.bin/oxlint --deny-warnings sdk cmd/prompt-editor/web cmd/prompt-editor/test app/scripts
+	lint/node_modules/.bin/oxlint --deny-warnings sdk cmd/prompt-editor/web cmd/prompt-editor/test app/scripts internal/daemon/testdata/artifact-browser
 
 check-js-tools: lint-js check-harness check-browser-runtime
 
