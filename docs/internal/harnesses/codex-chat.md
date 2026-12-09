@@ -57,6 +57,10 @@ package's. The journals behind each claim are on spike seed `s-0f85xz`, and
   signs Codex chat in with Codex's own `codex login --device-auth` in a
   terminal, as the `codex` harness resolves its executable, because the
   sign-in lands in the `CODEX_HOME` both share.
+- **Download:** codex-acp ships on npm only, with no archive in the ACP
+  registry, and runs the `codex` it finds through `CODEX_PATH` or `PATH`;
+  its package depends on `@openai/codex` `^0.172.0` `[2.13.0]`. attn installs
+  both into its own folder with npm and puts their `.bin` first on PATH.
 - **Not measured:** how a turn ends, a cancel, a second prompt during a turn,
   usage and cost, MCP, launch instructions, permission options, and kills in a
   turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).

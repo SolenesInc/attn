@@ -128,15 +128,22 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   second probe set no `ANTHROPIC_MODEL`: a chat started from the launcher
   on "Default (recommended)", Haiku picked before its first turn, and that
   turn's transcript names `claude-haiku-5-5` `[0.115.1]`.
-- **Who is signed in:** before it answers `session/new`, it sends
+- **Who is signed in:** around its answer to `session/new` it sends
   `auth/status_update` with `state` `authenticated` and the account as
   `{label: "Claude subscription", active: true}`, or `unauthenticated`
   with no account, and still answers the session `[0.115.1]` (probe on
-  2026-12-08, signed in to a test account and signed out). attn's sign-in
-  check reads it from the probe that lists the models.
+  2026-12-08, signed in to a test account and signed out). It usually comes
+  before the answer, and once in three probes started together on a fresh
+  config folder it came 327 ms after it `[0.115.1]` (probe on 2026-12-09), so
+  attn's sign-in check reads on past the answer until it comes.
 - **Its own login:** `initialize` lists no auth method unless the client
   states `auth.terminal`. With it, it lists two of type `terminal`:
   `claude-ai-login` ("Claude Subscription", args
   `--cli auth login --claudeai`) and `console-login` (args
   `--cli auth login --console`) `[0.115.1]`. attn runs the first as
   `claude-agent-acp` with those args in a terminal on the chat's machine.
+- **Download:** the ACP registry's claude-acp 0.115.1 archive for
+  linux-x64 is 246,186,474 bytes and holds `claude-agent-acp` with the
+  Claude Code 2.1.337 it runs, `claude`; its sha256 matches the registry's,
+  and run alone from it, `--cli auth status` and `initialize` answer as the
+  npm package does `[0.115.1]` (probe on 2026-12-09 with an empty `HOME`).

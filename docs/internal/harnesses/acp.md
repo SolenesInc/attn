@@ -62,6 +62,13 @@ scripted agent does (`internal/fakeagent/journals/`).
   2026-12-08).
 - **Skills:** a skill in `~/.agents/skills` is listed in
   `available_commands_update` after `session/new` `[1.5.24]`.
+- **Download:** Google's updater names the newest agy for each platform at
+  `…/manifests/<os>_<cpu>.json`, with the archive and its sha512;
+  the archive holds one program, `antigravity`, which answers `--version`
+  and `acp` as agy does, its `initialize` listing the same `terminal-login`
+  `[1.5.27]` (probe on 2026-12-09). The manifest names only the newest, so
+  attn pins 1.5.27; agy updates itself in place once it runs (Sigma's
+  `packages/agy/src/install.ts`).
 
 ## OpenCode
 
@@ -83,6 +90,10 @@ scripted agent does (`internal/fakeagent/journals/`).
 - **Skills:** `~/.agents/skills`, `~/.claude/skills` and
   `~/.config/opencode/skill(s)` are all listed after `session/new`
   `[2.4.5]` (probe on 2026-12-08).
+- **Download:** each GitHub release names a sha256 `digest` for its
+  archives, which hold one program, `opencode` `[2.4.5]`. 2.4.6 also lists
+  `opencode-login` as type `terminal` with args `--login` `[2.4.6]` (probe
+  on 2026-12-09).
 
 ## Pi
 
@@ -96,5 +107,8 @@ scripted agent does (`internal/fakeagent/journals/`).
   turn was run. `initialize` lists `pi_terminal_login` of type
   `terminal` with args `--terminal-login`, which attn runs as
   `pi-acp --terminal-login` in a terminal `[0.0.35]`.
+- **Download:** pi-acp ships on npm only and runs `pi` from `PATH`, so attn
+  installs `pi-acp` 0.0.35 with `@earendil-works/pi-coding-agent` 1.3.0
+  into its own folder.
 - **Skills:** pi reads `~/.agents/skills` and `~/.pi/agent/skills`
   (pi 1.3.0 source).
